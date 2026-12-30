@@ -32,7 +32,9 @@ try {
   await P.navigate(`${origin}/agents/`);
 
   // ---- no way to a host is offered (the preview switch is off): none is promised
-  await P.until(`!!document.querySelector("#editor .mb")`);
+  // (the header says which agent there is a moment after the page is up)
+  const known = `!!document.getElementById("who").textContent`;
+  await P.until(`!!document.querySelector("#editor .mb") && ${known}`);
   await P.ev(`(document.getElementById("who").click(), true)`);
   const none = await P.ev(`document.getElementById("who-info").innerText`);
   ok(/Nobody answers/.test(none) && !/\bhost\b/i.test(none) && !(await P.ev(`!!document.getElementById("sb-hosts-btn")`)), "where the page offers no hosts, a new chat promises none", none);
@@ -40,14 +42,14 @@ try {
   await P.navigate(`${origin}/agents/`);
 
   // ---- a new person: from a new chat to a host
-  await P.until(`!!document.getElementById("sb-hosts-btn")`);
+  await P.until(`!!document.getElementById("sb-hosts-btn") && ${known}`);
   await P.ev(`(document.getElementById("who").click(), true)`);
   const pop = await P.ev(`document.getElementById("who-info").innerText`);
   ok(/Nobody answers in this chat yet/.test(pop) && /Add a host…/.test(pop) && /Use an open model/.test(pop) && !/Use your own Claude/.test(pop), "a new chat's popover has the ways to an agent", pop);
   await P.ev(`(document.querySelector("#who-info .who-host")?.click(), true)`);
   ok(await seen(`/Add a host/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`, 3000), "…and its button opens Add a host");
   const how = await P.ev(text(DLG));
-  ok(/Each browser is paired by itself/.test(how) && /current pair/.test(how), "a second browser: it says how to get a link from a host there is", how);
+  ok(/Already a host\?/.test(how) && /current pair/.test(how), "a second browser: it says how to get a link from a host there is", how);
   const names = await P.ev(`[...document.querySelectorAll("#sb-hosts-btn, #sb-hosts-home")].map((b) => b.textContent + " " + b.title).join(" ")`);
   ok(!/computer/i.test(how + names) && /\+ Host/.test(names), "a host is called a host, everywhere", { how, names });
   await P.ev(`(${DLG}?.querySelector(".sb-close").click(), true)`);
@@ -61,7 +63,7 @@ try {
   await P.ev(`(() => { const d = document.querySelector(".sbag-dlg"); d.querySelector("input[type=text]").value = ${JSON.stringify(link())}; [...d.querySelectorAll("button")].find((b) => b.textContent === "Connect").click(); return true; })()`);
   ok(await seen(`/^Pair this browser with a host\\?/.test(${text(DLG)}) && !document.querySelector(".sbag-dlg")`, 3000), "a host's link pasted in Connect: asked about as if it had been opened", await P.ev(`${text(DLG)} + (document.querySelector(".sbag-dlg .err")?.textContent ?? "")`));
   const ask = await P.ev(text(DLG));
-  ok(/never use one that someone sent you/i.test(ask) && H.transport.sessions.list().devices.length === 0, "…with the same warning, and nothing paired until Pair is pressed", ask);
+  ok(/one that someone sent you would give them your browser/i.test(ask) && H.transport.sessions.list().devices.length === 0, "…with the same warning, and nothing paired until Pair is pressed", ask);
   ok(!/\brelay\b|wss?:/.test(ask) && /on this device, port \d+/.test(ask), "…and says where it is without a relay's address", ask);
   if (!(await P.ev(`!!${DLG}?.querySelector(".sb-yes")`))) await P.navigate(link());
   await P.until(`!!${DLG}?.querySelector(".sb-yes")`);
@@ -81,7 +83,7 @@ try {
     const T = await B.tab();
     await T.navigate(link());
     let named = true;
-    try { await T.until(`/^Pair this browser with lab box\\?/.test(${text(DLG)}) && /paired with it already/.test(${text(DLG)})`, 5000); } catch { named = false; }
+    try { await T.until(`/^Pair this browser with lab box\\?/.test(${text(DLG)}) && /paired already/.test(${text(DLG)})`, 5000); } catch { named = false; }
     ok(named, "…also where the link opens a new tab", await T.ev(text(DLG)));
     await B.send("Target.closeTarget", { targetId: T.targetId });
   }

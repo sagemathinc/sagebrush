@@ -21,6 +21,7 @@
 // __SAGEBRUSH_PACKAGES__ when it is loaded.
 import { sha256Hex } from "../src/runtime/sha256";
 import { retrySync } from "./fetch-retry";
+import { needsOnce } from "./needs-once.js";
 import type { ChunkRef, LibManifest } from "./lib-chunks.mts";
 
 declare const __SB_LIB__: LibManifest;
@@ -93,7 +94,8 @@ export async function digestHex(bytes: ArrayBuffer | Uint8Array): Promise<string
 
 // Told each chunk fetched from the site and installed (its file, lib/...):
 // the page has the service worker keep it, which a chunk fetched before the
-// service worker controlled the page (a first visit) went past (web/sw.js)
+// service worker controlled the page (a first visit) went past (web/sw.js).
+// Not told one that is online only: it is never kept
 let onInstalled: ((file: string) => void) | null = null;
 export function onChunkInstalled(f: (file: string) => void) {
   onInstalled = f;
@@ -125,7 +127,7 @@ function install(group: string, kind: Kind, bytes: Uint8Array) {
   }
   installed.add(group + "." + kind);
   // (not a downloaded file's own copy: web/runner, files mode)
-  if (!g.__SB_FILES__) {
+  if (!g.__SB_FILES__ && !M.onlineOnly?.includes(group)) {
     try {
       onInstalled?.(M.chunks[group][kind]!.file);
     } catch {}
@@ -189,7 +191,7 @@ function fetchOnce(url: string, again = false): Uint8Array {
   return new Uint8Array(x.response);
 }
 
-function checkedBytes(ref: ChunkRef): Uint8Array {
+function checkedBytes(ref: Pick<ChunkRef, "file" | "sha256">): Uint8Array {
   const url = chunkUrl(ref.file);
   if (url === null) throw new Error("not in this file's engine");
   return fetchChecked(url, ref.sha256, "not the chunk this worker was built with");
@@ -200,7 +202,9 @@ function checkedBytes(ref: ChunkRef): Uint8Array {
 // name for "This function" (lib/_rill/parts/__init__.py).
 function missing(group: string, file: string, e: any, item = M.items?.[group] ?? (group.startsWith("rill-") ? "rill" : group)) {
   const offline = navigator.onLine === false;
-  if (offline && M.onlineOnly?.includes(group)) return "This function needs a connection: this part of R isn't kept for offline use.";
+  if (offline && group.startsWith("rill-") && M.onlineOnly?.includes(group)) return "This function needs a connection: this part of R isn't kept for offline use.";
+  // (kept only once used: in no offline item either)
+  if (offline && M.keptOnce?.includes(group)) return needsOnce(`The Python package ${group.replace(/^(?:mod|pkg(?:-pypi)?)-/, "")}`);
   const what = item.startsWith("pkg-") ? `The package ${item.slice(4)}` : `The ${ITEM_NAMES[item] ?? item} (${group})`;
   try {
     onMissing?.({ code: offline ? "SB_OFFLINE_MISSING" : "SB_FETCH_FAILED", item, group, offline, ...(typeof e?.status === "number" ? { status: e.status } : {}) });
@@ -229,11 +233,7 @@ export function loadJit(host: typeof import("./jit-host")): typeof import("../sr
   const ref = M.jit;
   if (!ref) return null;
   try {
-    const code = JSON.parse(new TextDecoder().decode(checkedBytes(ref)));
-    const factory = new Function("jitHost", `"use strict"; const module = { exports: {} };
-${code}
-return module.exports;`);
-    const compiler = factory(host);
+    const compiler = runCode("jitHost", host, JSON.parse(new TextDecoder().decode(checkedBytes(ref))));
     if (!g.__SB_FILES__) {
       try { onInstalled?.(ref.file); } catch {}
     }
@@ -243,6 +243,50 @@ return module.exports;`);
     try { host.R.stderr.write(`JIT unavailable, running interpreted. ${why}\n`); } catch {}
     return null;
   }
+}
+// (a part of the runtime fetched at its first use, web/lazy-code.mts)
+function runCode(name: string, host: unknown, code: string): any {
+  return new Function(name, `"use strict"; const module = { exports: {} };
+${code}
+return module.exports;`)(host);
+}
+
+// The packs (web/algos-chunk.mts): their index, fetched at the first import of `_packs`, `_algos` or `_skltree`, and the
+// files it lists, each at its first use; the index's SHA-256 is in the manifest, the files' in the index. A pack has
+// no name in this worker.
+type AlgosIndex = { areas: Record<string, string>; python: Record<string, string>; code: string };
+let algosIndex: AlgosIndex | null = null;
+function algosFile(file: string, sha256: string): Uint8Array {
+  try {
+    return checkedBytes({ file, sha256 });
+  } catch (e) {
+    // (in no offline item: web/algos-chunk.mts)
+    if (navigator.onLine === false) throw new Error("This function needs a connection: its compiled part isn't kept for offline use.");
+    throw new Error(missing("mod-algos", file, e, "modules"));
+  }
+}
+function packs(): AlgosIndex {
+  if (algosIndex === null) {
+    const ref = M.algos;
+    if (!ref) throw new Error("this worker carries no packs");
+    const index = JSON.parse(new TextDecoder().decode(algosFile(ref.file, ref.sha256)));
+    if (index?.format !== "sagebrush-algos") throw new Error("not the packs' index");
+    for (const [path, sha] of Object.entries<string>(index.python)) {
+      if (path === PACKS) continue;
+      Object.defineProperty(lib, path, { enumerable: true, get: () => (sources[path] ??= packSource(sha)) });
+    }
+    algosIndex = index;
+  }
+  return algosIndex!;
+}
+const packSource = (sha: string): string => JSON.parse(new TextDecoder().decode(algosFile(`lib/algos/${sha}.json`, sha)));
+/** The code of `_algos` and `_skltree` (src/runtime/algos-chunk.ts), given this worker's runtime. */
+export const loadAlgos = (host: typeof import("./algos-host")): typeof import("../src/runtime/algos-chunk") => runCode("algosHost", host, packs().code);
+/** The WebAssembly module of an area of the packs' kernels. */
+export function areaBytes(area: string): Uint8Array {
+  const { areas } = packs();
+  if (!Object.hasOwn(areas, area)) throw new Error(`this build has no area ${area}`);
+  return algosFile(`lib/algos/${areas[area]}.wasm`, areas[area]);
 }
 
 // The deflater is a checked library chunk too. Only the worker shim can
@@ -264,6 +308,8 @@ for (const [path, group] of Object.entries(M.files)) {
     },
   });
 }
+const PACKS = "_packs/__init__.py";
+if (M.algos) Object.defineProperty(lib, PACKS, { enumerable: true, get: () => (sources[PACKS] ??= packSource(packs().python[PACKS])) });
 g.__PYJS_LIB__ = lib;
 // (a package's files and pins: its group fetched the first time either is asked for, src/compile.ts mountPackage)
 const pkgLoaded = (group: string) => {

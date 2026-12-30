@@ -1,0 +1,16 @@
+B(RIF(RIF(1,4),RIF(2,3)))                            [1.0000000000000000 .. 4.0000000000000000]
+B(RIF(RIF(2,3),RIF(1,4)))                            [1.0000000000000000 .. 4.0000000000000000]
+B(RIF(RIF(1,4),2))                                   [1.0000000000000000 .. 4.0000000000000000]
+B(RIF(2,RIF(1,4)))                                   [1.0000000000000000 .. 4.0000000000000000]
+B(RIF(RIF(nan),1))                                   [.. NaN ..]
+B(RIF(RIF('[2 .. 1]'),RIF('[2 .. 1]')))              [2.0000000000000000 .. 1.0000000000000000]
+B(RIF(RIF('[2 .. 1]')))                              [2.0000000000000000 .. 1.0000000000000000]
+B(RIF(oo,-oo))                                       [-infinity .. +infinity]
+B(RIF(oo,1/3))                                       [0.33333333333333331 .. +infinity]
+RIF(inf) != oo                                       False
+RIF(-inf) != oo                                      True
+RIF(-inf) != -oo                                     False
+RIF(nan) != oo                                       True
+RIF(nan) != -oo                                      True
+RIF('[2 .. 1]') != oo                                True
+RIF(1/3).intersection(RIF(5))                        ValueError: intersection of non-overlapping intervals

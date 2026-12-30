@@ -1,0 +1,160 @@
+# What is known of a series, and what is not: values at 0, resultants and discriminants of polynomials over series,
+# square roots, equality, order, membership, and the integral and derivative by a variable of the coefficients.
+def show(label, f):
+    try:
+        print(label, "|", f())
+    except Exception as e:
+        print(label, "|", type(e).__name__)
+
+S = QQ[['x']]; x = S.gen(); P = S['y']; y = P.gen(); h = O(x^2)
+L = LaurentSeriesRing(QQ, 't'); t = L.gen()
+A = QQ[['a']]; a = A.gen(); B = A[['u']]; u = B.gen()
+Z = ZZ[['x']]; z = Z.gen(); K = Qp(5, 4); T = K[['x']]; X = T.gen()
+
+print("-- at an exact 0")
+f = (1 + h)*y + x^2
+show("f(0), f(y=0), f(QQ(0)), f(S(0)), f(x^3)", lambda: (f(0), f(y=0), f(QQ(0)), f(S(0)), f(x^3)))
+show("own precision", lambda: P([x + O(x^3), 1 + h])(0))
+g = B([a^2, O(a^2)])
+show("g(0), g(QQ(0)), g(u=0), g(1)", lambda: (g(0), g(QQ(0)), g(u=0), g(1)))
+show("a constant O(a^2)", lambda: (B['y'].gen() + B([O(a^2)]))(0))
+for w in [L(0), S(0), QQ['t'](0), 0]:
+    show("the ring of a value at 0", lambda: (1 + t + O(t^3))(w).parent())
+
+print("-- resultants and discriminants")
+show("y^2 + b*y", lambda: (y^2 + (x + h)*y).discriminant())
+show("c*y^2, y + x", lambda: ((1 + h)*y^2).resultant(y + x))
+show("degree 3", lambda: (y^3 + (x + O(x^3))*y + x^2 + O(x^5)).discriminant())
+show("degree 3, two", lambda: (x*y^3 + (2 + O(x^2))*y + x^3).resultant((1 + O(x^3))*y^2 + (x^2 + O(x^4))))
+show("GF(5)", lambda: (lambda v, Y: ((v + O(v^2))*Y^2 + v^2*Y + v^3 + O(v^4)).discriminant())(GF(5)[['v']].gen(), GF(5)[['v']]['Y'].gen()))
+Y = L['Y'].gen()
+show("Laurent", lambda: ((1/t + O(t))*Y^2 + Y + t^2 + O(t^3)).resultant(Y + 1/t^2))
+Y = B['Y'].gen()
+show("over QQ[[a]]", lambda: (Y^2 + B([a + O(a^2), 1], 2)*Y).discriminant())
+show("over Qp", lambda: (lambda Y: (Y^2 + (X + O(X^2))*Y).discriminant())(T['Y'].gen()))
+
+print("-- square roots")
+for r, c, n in [(x, 1, 1), (x, 1, 2), (z, 1, 1), (z, 1, 2), (z, 4, 1), (x, 2, 1)]:
+    show("(c + r).sqrt(n)", lambda: (lambda s: (s, s.parent()))((c + r).sqrt(n)))
+show("known exactly", lambda: ((1 + 2*x + x^2).sqrt(), (1 + 2*x + x^2).sqrt(2), (1 + 2*x + x^2).sqrt(1), (4*x^2).sqrt(1)))
+show("a term past the precision", lambda: ((1 + 2*x + x^2 + x^30).sqrt(), (1 + 2*x + x^2 + x^3).sqrt(3)))
+r = Zmod(9)[['x']].gen()
+show("mod 9", lambda: [(1 + 3*r + r^2).sqrt(n) for n in [1, 2, 3, 4]])
+show("mod 9, exact", lambda: ((1 + 3*r).sqrt(), (1 + 3*r).sqrt(2)))
+show("mod 8", lambda: (1 + Zmod(8)[['x']].gen()).sqrt(1))
+v = GF(2)[['x']].gen(); w = GF(4, 'w')[['x']].gen()
+show("mod 2", lambda: ((1 + O(v^2)).sqrt(), (1 + O(v^3)).sqrt(), (1 + v^2 + O(v^5)).sqrt(), (1 + v^2).sqrt()))
+show("mod 2, no square", lambda: (1 + v).sqrt())
+show("GF(4)", lambda: (GF(4, 'w').gen() + w^2 + O(w^4)).sqrt())
+M = LaurentSeriesRing(QQ, 't', default_prec=4); m = M.gen()
+show("Laurent", lambda: ((1 + m).sqrt(True), (1 + m).sqrt(2), (1 + m).sqrt(True)^2 == 1 + m, (1 + m).sqrt(all=True)))
+show("Laurent, O()", lambda: (O(m^4).sqrt(), O(m^3).sqrt(), M(0).sqrt()))
+show("(t^2 + t^3)^e", lambda: [((m^2 + m^3)^e).prec() for e in [1/2, 3/2]] + [((x^2 + x^3)^e).prec() for e in [1/2, 3/2]])
+
+print("-- equality, order, membership")
+D = PowerSeriesRing(GF(5), 'x', default_prec=2); d = D.gen(); q = GF(5)['x'].gen(); p = QQ['x'].gen()
+show("1/(1 + q^2)", lambda: (1/(1 + q^2) == D(1), D(1) == 1/(1 + q^2), D(1) + O(d^2) == 1/(1 + q^2), 1/(1 + q^2) == 1/(1 + d^2)))
+show("1/(1 + p^30)", lambda: (S(1) == 1/(1 + p^30), S(1) == 1/(1 + p^19), 1/x == 1/p, 1/(1 - x) == 1/(1 - p)))
+show("1 < 1/(1 + p^30)", lambda: (S(1) < 1/(1 + p^30), S(1) < 1/(1 - p^3)))
+R = QQ['x, y']
+show("O(x^2) and QQ['x, y']", lambda: (O(x^2) == R.gen(0)^2, R.gen(0)^2 == O(x^2), O(x^2) == R(0), 1 + O(x^2) == 1 + R.gen(0)^2, O(x^2) == p^2))
+J = LaurentSeriesRing(RIF, 'x'); i = RIF(1, 2)
+show("intervals", lambda: (J(i) == J(i), J(i) != J(i), J(i) == J(RIF(2, 3)), J(i) == J(RIF(3, 4)), J([i, 1]) == J([i, 2]), RIF[['x']](i) == RIF[['x']](i)))
+show("p-adic order", lambda: (T(0) < T(1), T(1) < T(0), T(0) < T(X), T(1) < T(2), sorted([T(X), T(0), T(1)])))
+for C in [ZZ, QQ['a'], ZZ['a'], Zmod(4), GF(4, 'w')]:
+    show("the x of GF(2)[[x]] and GF(2)((x))", lambda: (C, v in C[['x']], LaurentSeriesRing(GF(2), 'x').gen() in LaurentSeriesRing(C, 'x')))
+
+print("-- terms O()")
+f = T([1, K(0, 2)])
+show("p-adic", lambda: (f, f.degree(), f.exponents(), f.coefficients(), T([K(0, 2)]).degree(), T([K(0, 2), 1]).exponents()))
+show("degrees", lambda: (O(t^2).degree(), O(t^-2).degree(), L(0).degree(), O(x^2).degree(), S(0).degree()))
+show("reverse", lambda: (Z['y']([1, O(z)]).reverse(), Z['y']([z, 1, O(z^2)]).reverse(), P([x, 1, O(x^2)]).reverse()))
+show("gcd", lambda: (y.gcd(1 + h), P(1 + h).gcd(y), P(1).gcd(y), y.gcd(1 + x)))
+show("shift", lambda: (x.shift(1), x.shift(-1)))
+show("shift(1/2)", lambda: x.shift(1/2))
+show("add_bigoh(1/2)", lambda: x.add_bigoh(1/2))
+show("S(1/(1 - p), n)", lambda: (S(1/(1 - p)).prec(), S(1/(1 - p), prec=25).prec(), S(1/(1 - p), 25)[24], S(p^2/(1 - p), 3), S(1/(1 - p), oo).prec()))
+
+print("-- calculus")
+show("integral(a)", lambda: (u.integral(a), u.integral(u), (a*u^2 + a^2).integral(a), B([O(a^2), 1]).integral(a)))
+show("integral(a), O()", lambda: (a^2*u + O(u^4)).integral(a))
+show("integral(x)", lambda: u.integral(x))
+show("derivative(a)", lambda: ((a*u).derivative(a), (a^3*u^2).derivative(a, 2), (a^3*u^2).derivative(a, u), B([a, a^2 + O(a^3)], 4).derivative(a)))
+show("derivative(x)", lambda: u.derivative(x))
+c = ZZ['a'].gen(); n = ZZ['a'][['u']].gen()
+show("over ZZ['a']", lambda: (n.integral(c), (c*n).derivative(c)))
+show("over ZZ['a'], halves", lambda: (c*n).integral(c))
+show("of O(t^3)", lambda: O(t^3).derivative())
+show("char 2", lambda: ((1 + v^2).integral(), (1 + v^2 + O(v^4)).integral()))
+show("char 2, x", lambda: v.integral())
+e = Zmod(4)[['x']].gen()
+show("cos, sin mod 4", lambda: e.cos(1))
+show("cos mod 4", lambda: e.cos(2))
+show("sin mod 4", lambda: e.sin(3))
+show("log(0)", lambda: S(0).log())
+show("quo_rem", lambda: (t.quo_rem(1), t.quo_rem(t^2), (1 + t).quo_rem(2 + O(t^3))))
+show("quo_rem(0)", lambda: t.quo_rem(0))
+show("characteristic", lambda: (P.characteristic().parent(), S.characteristic().parent()))
+
+print("-- the variable, however it is printed")
+for C in [RR, RDF, CC, RealField(100), Qp(5, 4), Zp(5, 4), RR['a'], RIF, SR]:
+    for G in [PowerSeriesRing(C, 'x'), LaurentSeriesRing(C, 'x')]:
+        g = G.gen(); s = 1 + g + O(g^3)
+        show("integral(x)", lambda: (C, s.integral(g) == s.integral()))
+        show("derivative(x)", lambda: (s.derivative(g) == s.derivative(), (g^3).derivative(g, 2) == (g^3).derivative(2), (g^3).derivative(g, g) == (g^3).derivative(2)))
+show("other series", lambda: [(lambda G: G.gen().derivative(2*G.gen()))(RR[['x']])])
+show("other series", lambda: [(lambda G: G.gen().derivative(1 + G.gen()))(RR[['x']])])
+show("other series", lambda: x.derivative(x^2))
+
+print("-- powers to fractions in characteristic p")
+for C, n in [(GF(3), 2), (GF(3), 3), (GF(3), 4), (GF(5), 3), (GF(5), 5), (GF(5), 12), (GF(9, 'c'), 6), (GF(2), 6), (Zmod(9), 6)]:
+    w = LaurentSeriesRing(C, 'w', default_prec=n).gen()
+    v = PowerSeriesRing(C, 'v', default_prec=n).gen()
+    for g in [w, v]:
+        for h, e in [(g^2 + g^3, 1/2), (g^2 + g^3, 3/2), (1 + g, -1/2), (1 + g, 2/3), (g^3 + g^4, 1/3), (1 + g + O(g^9), 1/2), (1 + g, 1/5), ((1 + g)^4, 5/2)]:
+            show((C, n, e), lambda: h^e)
+show("p-th roots", lambda: [(1 + v^3)^(1/3) for v in [GF(3)[['v']].gen(), LaurentSeriesRing(GF(9, 'c'), 'v').gen()]])
+show("p-th root to a precision", lambda: (lambda v: (1 + v^3 + O(v^7))^(1/3))(GF(3)[['v']].gen()))
+show("(1 + x)^4, to 5/2", lambda: (lambda v: ((1 + v)^4)^(5/2))(PowerSeriesRing(QQ, 'v', default_prec=6).gen()))
+
+print("-- polynomials over series")
+Y = B['Y'].gen()
+show("13 rows", lambda: ((Y^7 + (u + O(u^2))*Y).discriminant(), ((1 + O(u^2))*Y^12).resultant(Y + u), ((1 + O(u^2))*Y^11).resultant(Y + u)))
+h = O(x^2)
+show("an unknown leading coefficient", lambda: P([1, x, h]).resultant(y + x))
+show("an unknown leading coefficient", lambda: P([1, x, h]).discriminant())
+for e in [(P(1), P(2)), (P(2), P(1)), (P(1 + h), P(2)), (P(1), P(2 + x)), (P(2 + x), P(3 + x)), (P(3), P(2 + h)), (y, P(2 + x)), (P(2 + x), y)]:
+    show("gcd of units", lambda: e[0].gcd(e[1]))
+W = SR[['x']]['y']
+show("gcd over SR", lambda: (W(1).gcd(W.gen()), W.gen().gcd(W(1)), W(2).gcd(W.gen())))
+
+print("-- Laurent series")
+show("shift", lambda: (t.shift(1/2), t.shift(-3/2), t.shift(1.5)))
+show("add_bigoh", lambda: (t.add_bigoh(1/2), t.add_bigoh(-3/2)))
+show("O(5/2)", lambda: t.O(5/2))
+show("quo_rem", lambda: (t.quo_rem(QQ[['t']].gen()), t.quo_rem(ZZ[['t']].gen()), t.quo_rem(QQ['t'].gen()), QQ[['t']].gen().quo_rem(t)))
+show("all roots", lambda: [s.sqrt(extend=False, all=True) for s in [t, 2 + t, -t^2, 4*t^2]])
+show("all roots, power series", lambda: x.sqrt(extend=False, all=True))
+M = LaurentSeriesRing(QQ, 't', default_prec=8); m = M.gen()
+show("of exact squares", lambda: (((-3/4*m^2 + 4*m^3 + 4*m^4)^2).sqrt(), ((m^3 + m^4)^2).sqrt(), ((m^-3 + m^4)^2).sqrt()))
+m = LaurentSeriesRing(Zmod(4), 't').gen()
+show("an extension mod 4", lambda: (3 + m + O(m^6)).sqrt(extend=True, name='r'))
+G = LaurentSeriesRing(K, 'v'); v = G.gen()
+show("p-adic degrees", lambda: (G([0, K(0, 2)]).degree(), G([K(0, 2)], prec=4).degree(), (K(0, 2) + O(v)).degree(), (v^-1*K(0, 2) + K(0, 2) + O(v)).degree(), G(0).degree(), G(K(0, 2)).degree(), (v + K(0, 3)*v^2).degree()))
+show("a p-adic root", lambda: (1 + K(0, 2)*X).sqrt(3))
+show("a p-adic root, its precision", lambda: ((1 + K(0, 2)*X).sqrt(2).prec(), (4*X^2).sqrt().prec()))
+
+print("-- quo_rem of a power series by a Laurent series")
+g = L.gen(); s = QQ[['t']].gen()
+for o in [g, g^2, 1/g, 1 + g, g + g^2 + O(g^4), O(g^2), L(0)]:
+    show(o, lambda: [((f.quo_rem(o)), f.quo_rem(o)[0].parent()) for f in [s, s + s^2, s^3]])
+show("of precision 3", lambda: ((1 + s + O(s^3)).quo_rem(g), O(s^2).quo_rem(g), QQ[['t']](0).quo_rem(g^2)))
+show("a pole", lambda: QQ[['t']](0).quo_rem(1/g))
+
+print("-- p-adic coefficients in powers")
+V = PowerSeriesRing(K, 'z', default_prec=2).gen(); d = K(1, 2)
+show("prec", lambda: [((1 + 2*V + d*V^2)^e).prec() for e in [1/2, 3/2, -1/2]])
+show("prec", lambda: [(((1 + V)^2)^e).prec() for e in [1/2, 3/2]])
+h = O(x^2)
+show("nothing known", lambda: P([h, h, h]).discriminant())
+show("nothing known", lambda: P([h, h, h]).resultant(P([h, h])))

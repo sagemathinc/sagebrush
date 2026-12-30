@@ -803,8 +803,8 @@ ok(actorOf("Claude Code", "claude-code") === "agent:Claude-Code" && actorOf("", 
 // ---- chat plan PR 3: the grant's id (Q1), git_branch's routing, and notebook.edit's branch check
 {
   const S = server(pairOk), W = fakeWs();
-  const owners = [];
-  const verbsFor = (actor, host) => { owners.push(host?.owner); const v = W.verbsFor(actor); v.holdChange = async (p) => { W.checked = (W.checked ?? []).concat(p); if (p.startsWith("/Branches/theirs/")) throw Object.assign(new Error("this branch was made under another connection: ask the person to remove it, or make a new one with git_branch"), { code: "invalid" }); W.held = (W.held ?? 0) + 1; return () => { W.held--; }; }; return v; };
+  const owners = [], lives = [];
+  const verbsFor = (actor, host) => { owners.push(host?.owner); lives.push(host?.live); const v = W.verbsFor(actor); v.holdChange = async (p) => { W.checked = (W.checked ?? []).concat(p); if (p.startsWith("/Branches/theirs/")) throw Object.assign(new Error("this branch was made under another connection: ask the person to remove it, or make a new one with git_branch"), { code: "invalid" }); W.held = (W.held ?? 0) + 1; return () => { W.held--; }; }; return v; };
   const branches = [];
   let edits = 0;
   const holds = [], heldAtApply = [];
@@ -815,9 +815,11 @@ ok(actorOf("Claude Code", "claude-code") === "agent:Claude-Code" && actorOf("", 
   await P.allow({ folders: ["/"], write: true, expires: Date.now() + 3_600_000 }, true);
   const id1 = P.grant.id;
   ok(/^[0-9a-f]{32}$/.test(id1) && owners.at(-1)() === id1, "a grant gets a page-made random id, the owner forAgent is given");
+  ok(lives.at(-1)() === true, "the grant in force: live() says so");
   ok([...W.store.values()].some((k) => k.grant.id === id1), "a remembered grant is kept with its id");
   await P.allow({ folders: ["/", "/A"], write: true, expires: Date.now() + 3_600_000 }, true);
   ok(P.grant.id === id1, "the same pairing's grant changed: the same id");
+  ok(lives.length === 2 && lives[0]() === false && lives[1]() === true, "the grant replaced: live() is the new one's alone, so a change still waiting under the one before isn't made");
   await P.allow({ folders: ["/"], write: true, expires: Date.now() + 3_600_000, id: "zz" }, true);
   ok(P.grant.id === id1, "an id that isn't one: not taken");
   const r = await S.request("workspace.git_branch", { name: "fix-plots" });
@@ -842,6 +844,7 @@ ok(actorOf("Claude Code", "claude-code") === "agent:Claude-Code" && actorOf("", 
   await until(() => branches.at(-1)?.name === "slow");
   await P.revoke("revoked by the person");
   ok(branches.at(-1).live() === false, "revoked during git_branch: its live() is false at once");
+  ok(lives.every((l) => l() === false), "revoked: no grant of it is live");
   await slow;
   S.srv.stop(true);
   const S2 = server(pairOk), P2 = new AgentPairing(S2.port, { code: "abcd" }, { verbsFor, gitBranch, store: W.storeApi, trashEntry: W.trashEntry, page });
@@ -1038,12 +1041,6 @@ for (const [what, grant] of [["a folder, not Everything", { folders: ["/A"], wri
     delete globalThis.BroadcastChannel;
     ok(typeof globalThis.BroadcastChannel === "undefined" && bad.every((p) => make(p) === "refused"), "without BroadcastChannel: the same ports refused", bad.map(make));
   } finally { globalThis.BroadcastChannel = BC; }
-  // (over a runner's link there is no local port: none is checked, with or without BroadcastChannel)
-  const viaLink = () => { try { const P = new AgentPairing(0, { link: { socket: () => ({ send() {}, close() {}, addEventListener() {}, removeEventListener() {} }), ready: () => undefined, send: () => "ok", owe: () => true, answer() {}, disconnect: async () => {} }, computer: "box" }, { verbsFor: W.verbsFor, store: W.storeApi, trashEntry: W.trashEntry, page }); P.drop?.("test"); return "admitted"; } catch (e) { return "refused: " + e.message; } };
-  const withBc = viaLink();
-  let withoutBc;
-  try { delete globalThis.BroadcastChannel; withoutBc = viaLink(); } finally { globalThis.BroadcastChannel = BC; }
-  ok(withBc === "admitted" && withoutBc === "admitted", "a pairing over a runner's link: no port is checked (port 0 admitted), with or without BroadcastChannel", { withBc, withoutBc });
 }
 // ---- a .tex this agent made runs once by itself in the editor that shows it (decided Nov 19 2026,
 // agent-made-tex.ts): an editor asks over the site's channel whether the file at a revision may; the pairing says

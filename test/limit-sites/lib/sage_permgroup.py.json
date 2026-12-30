@@ -1,9 +1,4 @@
 {
- "lib/sage_permgroup.py ::  :: _ISO_MAX = 5040 #0": {
-  "class": "coverage",
-  "owner": "permutation groups",
-  "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
- },
  "lib/sage_permgroup.py :: PermutationGroup.__contains__ :: except (TypeError, ValueError, KeyError, AssertionError, NameError, AttributeError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage permutation groups",
@@ -24,6 +19,11 @@
   "owner": "Sage ranges",
   "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
  },
+ "lib/sage_permgroup.py :: PermutationGroup.conjugacy_class :: raise TypeError(\"unsupported operand type(s) for +: 'int' and 'sage.groups.perm_gps.permgroup_element.%s'\" % name) #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "The text of the error that Sage 10.10 prints for an element of another group; no size is limited."
+ },
  "lib/sage_permgroup.py :: PermutationGroup.cycle_index :: counts = self.cycle_type_counts(limit=order, samples=0) #0": {
   "class": "none",
   "owner": "Sage groups",
@@ -36,26 +36,6 @@
  "lib/sage_permgroup.py :: PermutationGroup.group_id :: raise NotImplementedError(\"group_id for this permutation group\") #0": {
   "class": "coverage",
   "owner": "Sage groups"
- },
- "lib/sage_permgroup.py :: PermutationGroup.is_isomorphic :: if n > _ISO_MAX: #0": {
-  "class": "coverage",
-  "owner": "permutation groups",
-  "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
- },
- "lib/sage_permgroup.py :: PermutationGroup.is_isomorphic :: raise NotImplementedError(\"is_isomorphic of permutation groups of order %d (above %d) is not available in Sagebrush yet\" % (n, _ISO_MAX)) #0": {
-  "class": "coverage",
-  "owner": "permutation groups",
-  "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
- },
- "lib/sage_permgroup.py :: PermutationGroup.is_isomorphic :: there is none. Groups of order above _ISO_MAX, or a search past #0": {
-  "class": "none",
-  "owner": "permutation groups",
-  "reason": "is_isomorphic's docstring describing its refusals: matched words, no limit"
- },
- "lib/sage_permgroup.py :: PermutationGroup.is_isomorphic.extends :: raise NotImplementedError(\"is_isomorphic: the isomorphism search passed %d steps; not available in Sagebrush for these groups yet\" % _ISO_STEPS) #0": {
-  "class": "coverage",
-  "owner": "permutation groups",
-  "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
  },
  "lib/sage_permgroup.py :: PermutationGroupElement.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self._parent, other.parent())) #0": {
   "class": "none",

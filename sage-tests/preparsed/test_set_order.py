@@ -199,6 +199,37 @@ message(lambda: Set([_sage_const_1 ]).issubset(Set([[]])))
 message(lambda: Set(int(_sage_const_2 )))
 check(lambda: Set([_sage_const_1 ]).issuperset(Set([_sage_const_2 , []])))
 check(lambda: Set([_sage_const_1 ]).issubset(Set([_sage_const_1 , []])))
+check(lambda: [Set([_sage_const_1 , _sage_const_2 ]).issubset(Set(iter(v))) for v in ([_sage_const_1 , _sage_const_2 , []], [_sage_const_2 , _sage_const_1 , _sage_const_1 ], [_sage_const_1 , _sage_const_4 , _sage_const_1 ])])
+check(lambda: Set([_sage_const_1 ]).issubset(Set([[], _sage_const_1 ])))
+check(lambda: Set([_sage_const_1 ]).issuperset(Set([[], _sage_const_2 ])))
+check(lambda: [Set().issubset(Set(iter(v))) for v in ([], [_sage_const_1 ])])
+check(lambda: Set([_sage_const_1 , _sage_const_2 ]).issubset(Set([_sage_const_1 , [], _sage_const_2 ])))
+check(lambda: Set([_sage_const_1 , _sage_const_2 ]).issuperset(Set([_sage_const_1 , _sage_const_2 , []])))
+
+
+# A comparison goes through an iterator only as far as it needs to.
+def walks(a, b):
+    out = []
+    for method in ("issubset", "issuperset"):
+        for wrap in (iter, list, Set):
+            other = wrap(b)
+            try:
+                r = getattr(Set(a), method)(other)
+            except TypeError:
+                r = "TypeError"
+            out.append((r, len(list(other))) if wrap is iter else r)
+    return out
+
+
+for b in ([], [_sage_const_1 ], [[]], [_sage_const_1 , []], [[], _sage_const_1 ], [[], _sage_const_1 , []], [[], _sage_const_2 , []], [_sage_const_2 , _sage_const_1 , [], _sage_const_3 ], [_sage_const_1 , [], _sage_const_2 ], [_sage_const_1 , _sage_const_1 , _sage_const_2 , []], [_sage_const_2 , _sage_const_3 , _sage_const_1 , _sage_const_4 ], [_sage_const_1 /_sage_const_2 , _sage_const_1 ],
+          [_sage_const_1 , vector([_sage_const_1 ])], [vector([_sage_const_1 ]), _sage_const_1 ], [_sage_const_2 , matrix([[_sage_const_1 ]])], [matrix([[_sage_const_1 ]])]):
+    check(lambda: [walks(a, b) for a in ([], [_sage_const_1 ], [_sage_const_1 , _sage_const_2 ], [_sage_const_2 , _sage_const_1 , _sage_const_3 ], [_sage_const_1 /_sage_const_2 ])])
+check(lambda: (Set([_sage_const_1 , _sage_const_2 ]).issubset(iter(NonNegativeIntegers())), Set([_sage_const_1 , _sage_const_2 ]).issuperset(iter(NonNegativeIntegers()))))
+check(lambda: Set([Mod(_sage_const_1 , _sage_const_4 ), Mod(_sage_const_1 , _sage_const_6 )]).issubset(iter([_sage_const_1 , _sage_const_1 ])))
+check(lambda: Set([Mod(_sage_const_1 , _sage_const_4 ), Mod(_sage_const_1 , _sage_const_6 )]).issuperset(iter([_sage_const_1 , _sage_const_1 , _sage_const_2 ])))
+check(lambda: (Set([_sage_const_1 /_sage_const_2 ]).issubset(iter([_sage_const_0p5 , _sage_const_1 /_sage_const_2 ])), Set([_sage_const_1 /_sage_const_2 ]).issubset(iter([_sage_const_0p5 ])), Set([_sage_const_1 /_sage_const_2 ]).issuperset(iter([_sage_const_1 /_sage_const_2 , _sage_const_0p5 ]))))
+check(lambda: Set(IntegerRange(_sage_const_3 )).issubset(iter([_sage_const_2 , _sage_const_0 , _sage_const_5 , _sage_const_1 , []])))
+check(lambda: (Set([vector([_sage_const_1 ])]), Set([matrix([[_sage_const_1 ]]), _sage_const_1 ]).cardinality(), _sage_const_1  in Set([_sage_const_1 , vector([_sage_const_1 ])])))
 check(lambda: {_sage_const_1 } in Set([frozenset([_sage_const_1 ])]))
 check(lambda: [Set(IntegerRange(n)).an_element() for n in [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 ]])
 check(lambda: (Set(IntegerRange(_sage_const_2 , _sage_const_10 , _sage_const_2 )).list(), Set(IntegerRange(_sage_const_2 , _sage_const_10 , _sage_const_2 )).an_element()))

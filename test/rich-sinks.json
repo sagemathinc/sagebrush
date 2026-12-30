@@ -56,7 +56,7 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: markEdited :: cell.el.classList.toggle(\"edited\", cell.type === \"code\" && !!cell.out.firstChild && cell.ranText != null && cell.ta.value != cell.ranText); #0": {
+  "web/notebook/notebook.js :: markEdited :: const edited = cell.el.classList.toggle(\"edited\", cell.type === \"code\" && !!cell.out.firstChild && cell.ranText != null && !asRan(cell)); #0": {
    "owner": "phase-2",
    "role": "host"
   },
@@ -120,6 +120,10 @@
    "owner": "phase-2",
    "role": "host"
   },
+  "web/notebook/notebook.js :: reactiveLoad :: const pending = as ? cells().filter((c) => ran.has(c.id) && c.out.firstChild) : []; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
   "web/notebook/notebook.js :: whole :: const after = outputText(c.out), [beforeText, beforeWhole, beforeShort, beforeFull] = before.get(c.id) ?? [\"\", \"\", \"\", \"\"]; #0": {
    "owner": "phase-2",
    "role": "agent-text"
@@ -175,6 +179,10 @@
   "web/notebook-console.ts :: pictures :: interact(spec: object) { const box = pictures(); nb.output.forget(box); box.replaceChildren(); nb.output.interact(box, spec); out(\"[controls shown on the right]\\n\", false); }, #0": {
    "owner": "phase-3",
    "role": "host"
+  },
+  "web/agents/page/bookmark-files.ts :: picOf :: for (const x of cell.out.querySelectorAll<HTMLImageElement | HTMLCanvasElement>(\"img, canvas\")) { #0": {
+   "owner": "phase-2",
+   "role": "pixels"
   }
  },
  "sinks": {
@@ -207,7 +215,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/header.ts :: renderHeader :: $(\"#who-info\").innerHTML = live() #0": {
+  "web/agents/page/header.ts :: renderHeader :: $(\"#who-info\").innerHTML = waits #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -529,6 +537,10 @@
    "kind": "host",
    "owner": "host"
   },
+  "web/notebook/notebook.js :: drawn :: t.innerHTML = renderMarkdown(text, { attachments, fileFolder: folder, fileImage: (p) => ({ url: `blob:${p}`, w: 1, h: 1 }), cocalcBlobs, myst: directives?.plainHook() }); #0": {
+   "kind": "none",
+   "owner": "host"
+  },
   "web/notebook/output-frames.js :: createOutputFrames :: export function createOutputFrames({ srcdoc = null, url = null, cap = DEFAULT_CAP, root = null, onEvent = () => {}, loadMs = LOAD_MS, commitMs = COMMIT_MS } = {}) { #0": {
    "kind": "renderer",
    "owner": "renderer"
@@ -664,6 +676,10 @@
     "web/board/code.ts :: text"
    ]
   },
+  "web/share-client/notebook-share.ts :: openShareNotebook :: d.innerHTML = HTML; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
   "web/share-client/list-view.ts :: rowEl :: el.innerHTML = `<label><input type=\"checkbox\"><span class=\"lock\" title=\"Always included\" aria-label=\"Always included\" hidden><svg width=\"11\" height=\"13\" viewBox=\"0 0 11 13\" aria-hidden=\"true\"><rect x=\"0.5\" y=\"5.5\" width=\"10\" height=\"7\" rx=\"1.5\" fill=\"currentColor\"/><path d=\"M2.5 5.5V3.8a3 3 0 0 1 6 0v1.7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\"/></svg></span><span class=\"name\"></span><span class=\"size\"></span></label><div class=\"why\"></div>`; #0": {
    "kind": "host",
    "owner": "host"
@@ -718,7 +734,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/latex/boot.ts :: commentMarkdown :: box.innerHTML = markdown(text, { texParens: true, remote: \"click\" }); #0": {
+  "web/latex/boot-place.ts :: commentMarkdown :: box.innerHTML = markdown(text, { texParens: true, remote: \"click\" }); #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": []
@@ -965,7 +981,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/hosts.ts :: refused :: d.innerHTML = `<h3>This pairing link can't be used</h3><p>${esc(message)}</p><p class=\"muted small\">${esc(WARNING)}</p><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
+  "web/agents/page/hosts.ts :: refused :: d.innerHTML = `<h3>This pairing link can't be used</h3><p>${esc(message)}</p><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -981,12 +997,12 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/cloud/linux/src/frame-client.js :: bootLinux :: xt = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: \"monospace\", scrollback: 5000, theme: { background: \"#0e1116\" }, linkHandler }); #0": {
+  "web/cloud/linux/src/frame-client.js :: startLinux :: xt = new Terminal({ cursorBlink: true, fontSize: 14, fontFamily: 'ui-monospace, \"SF Mono\", Menlo, Consolas, monospace', scrollback: 5000, theme: look?.colors ?? OWN_COLORS, minimumContrastRatio: 4.5, linkHandler }); #0": {
    "kind": "rich",
    "owner": "terminal",
    "readers": []
   },
-  "web/cloud/linux/src/frame-client.js :: bootLinux :: try { const { WebLinksAddon } = await import(WEB_LINKS); xt.loadAddon(new WebLinksAddon((e, uri) => linkHandler.activate(e, uri))); } catch {} #0": {
+  "web/cloud/linux/src/frame-client.js :: startLinux :: try { const { WebLinksAddon } = await itsFiles(import(WEB_LINKS)); xt.loadAddon(new WebLinksAddon((e, uri) => linkHandler.activate(e, uri))); } catch {} #0": {
    "kind": "rich",
    "owner": "terminal",
    "readers": []
@@ -1011,19 +1027,11 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/copy-code.ts :: show :: if (!doneTimer) btn.innerHTML = COPY_ICON; #0": {
+  "web/agents/copy-code.ts :: say :: const say = (done: boolean) => { btn.innerHTML = done ? DONE_ICON : COPY_ICON; btn.title = done ? \"Copied\" : \"Copy\"; }; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/copy-code.ts :: show :: btn.innerHTML = DONE_ICON; btn.title = \"Copied\"; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/copy-code.ts :: show :: doneTimer = window.setTimeout(() => { doneTimer = 0; btn.innerHTML = COPY_ICON; btn.title = \"Copy\"; }, 1500); #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/page/files.ts :: back :: if (ext === \"md\" || ext === \"markdown\") { const d = Object.assign(document.createElement(\"div\"), { className: \"doc board-text\" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; } #0": {
+  "web/agents/page/files.ts :: previewIn :: if (ext === \"md\" || ext === \"markdown\") { const d = Object.assign(document.createElement(\"div\"), { className: \"doc board-text\" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; } #0": {
    "kind": "rich",
    "owner": "phase-4",
    "readers": []
@@ -1066,7 +1074,11 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/view.ts :: k :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${tag ? \" \" + tag : \"\"}</div>${info ? `<div class=\"who-info\">${esc(info)}</div>` : \"\"}${parts.join(\"\")}${status}${retryLine}`; #0": {
+  "web/workspace/agent-chat/view.ts :: again :: if (!line.matches(\":active\") && nowShown(scope, now).shown !== was) { const on = line.contains(document.activeElement); line.innerHTML = `<span class=\"spinner\"></span>${nowWords(turn, s, !!h.redraw)}`; press(); if (on) line.querySelector<HTMLElement>(\"[data-now]\")?.focus({ preventScroll: true }); } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/workspace/agent-chat/view.ts :: k :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${beside}${tag ? \" \" + tag : \"\"}</div>${under}${parts.join(\"\")}${status}${retryLine}`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1116,11 +1128,11 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>${none ? \"Add a host\" : \"Your hosts\"}</h3><p class=\"sb-hosts-what\">A host runs Claude Code or Codex for you, on a Linux machine or a Mac of yours. You talk to it from here.</p><div class=\"arts-list sb-hosts-list\"></div><div class=\"sb-hosts-add\"></div><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
+  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3></h3><p class=\"sb-hosts-what\"></p><div class=\"arts-list sb-hosts-list\"></div><div class=\"sb-hosts-add\"></div><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/questions.ts :: draw :: ask.innerHTML = `<div class=\"board-text\">${md(b.q.text)}</div>`; #0": {
+  "web/agents/page/questions.ts :: draw :: ask.innerHTML = `<div class=\"board-text\">${chatMd(b.q.text)}</div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1134,6 +1146,10 @@
   },
   "web/mdedit/from-html.ts :: fromHtml :: const body = new DOMParser().parseFromString(html, \"text/html\").body; #0": {
    "kind": "none",
+   "owner": "host"
+  },
+  "web/agents/bookmarks/view.ts :: mountBookmarks :: toggle.innerHTML = SIDE; #0": {
+   "kind": "host",
    "owner": "host"
   }
  }

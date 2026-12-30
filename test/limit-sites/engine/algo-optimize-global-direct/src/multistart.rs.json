@@ -1,0 +1,67 @@
+{
+ "engine/algo-optimize-global-direct/src/multistart.rs ::  :: pub max_evals: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/src/multistart.rs ::  :: pub max_rounds: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/src/multistart.rs :: default :: max_evals: 200_000, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/src/multistart.rs :: default :: max_rounds: 20, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/src/multistart.rs :: multistart :: if evals >= opts.max_evals { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/src/multistart.rs :: multistart :: if evals >= opts.max_evals { #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/src/multistart.rs :: multistart :: if opts.max_evals == 0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/src/multistart.rs :: multistart :: if opts.max_rounds == 0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/src/multistart.rs :: multistart :: if opts.skip.checked_add(opts.samples.saturating_mul(opts.max_rounds).min(opts.max_evals) as u64).is_none() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/src/multistart.rs :: multistart :: if rounds >= opts.max_rounds { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/src/multistart.rs :: multistart :: let local = LocalOptions { max_evals: opts.local.max_evals.min(opts.max_evals - evals), ..opts.local }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/src/multistart.rs :: multistart :: return Err(Error::BadOption(\"max_evals\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/src/multistart.rs :: multistart :: return Err(Error::BadOption(\"max_rounds\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

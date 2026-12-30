@@ -50,6 +50,11 @@ def has_class(v, name):
     return cls is not None and name in cls.data
 
 
+def plain(v):
+    """Whether v has no attribute but names, which an argument may always have: m[1, 2] of a labelled matrix has one."""
+    return not v.attrs or set(v.attrs) == {"names"}
+
+
 class RList:
     """A list (R's generic vector): its elements, each a value (an RVector, an RList or NULL), and its attributes
     (A3's lists: names only).  A class of its own, not an RVector type, so every builtin written for atomic
@@ -119,6 +124,16 @@ class Lang:
 
     def __repr__(self):
         return "Lang(%r, %r)" % (self.fn, self.args)
+
+
+def head_of(e):
+    """The head of call e as text, a name or a string before its bracket ("f"(1) is f(1), and the constant
+    NA_character_ the name NA, R 4.5.3); None for any other head, and for what is no call.  Whatever reads a tree
+    without running it asks here."""
+    fn = e.fn if isinstance(e, Lang) else None
+    if isinstance(fn, RVector) and fn.type == "character":
+        return "NA" if fn.data[0] is None else fn.data[0]
+    return fn.name if isinstance(fn, Sym) else None
 
 
 class ShownCall(Lang):

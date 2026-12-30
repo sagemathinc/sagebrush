@@ -95,7 +95,8 @@ def cumtrapz_(*args):
     x, y = (None, args[0]) if len(args) == 1 else (args[0], args[1])
     d = _m._dims(y)
     if len(d) > 2:
-        raise _err("cumtrapz: Sagebrush integrates arrays of at most 2 dimensions.")
+        from _matlab_poly import _along_dim
+        return _along_dim(cumtrapz_, x, y, d, dim, True)
     if dim is None:
         dim = _m._default_dim(d)
     elif dim < 1:
@@ -167,9 +168,20 @@ def rref_(nargout, a, tol=None):
     cls = _floating(a, "rref")
     A = _mat(a).astype(np.complex128 if _arr(a).dtype.kind == "c" else np.float64)
     m, n = A.shape
-    # (values near the ends of the range: over a power of two, which leaves the reduced form as it is)
+    # (values near the ends of the range: times a power of two, which leaves the reduced form as it is; not where the
+    # smallest ones would be rounded by it, or the products of the largest and the smallest are out of range)
     s = _m._extreme(A, -900, 900)
-    A = _m._scale2(A, s) if s else A
+    B = _m._scale2(A, s) if s else A
+    size = np.abs(np.concatenate([A.real.reshape(-1), A.imag.reshape(-1)])) if A.dtype.kind == "c" else np.abs(A.reshape(-1))
+    finite = bool(np.all(np.isfinite(size)))
+    size = size[size > 0]
+    if finite and size.size and (not np.array_equal(_m._scale2(B, -s), A) or _math.frexp(float(np.max(size)))[1] - _math.frexp(float(np.min(size)))[1] > 900):
+        R, piv = _rref_wide(A, tol, cls)
+        R = _m._finish(_m._contig(R.T), cls)
+        return R if nargout <= 1 else [R, _m._box(np.array(piv, dtype=np.float64).reshape((-1, 1)) if piv else np.zeros((0, 1)))]
+    if s and not np.array_equal(_m._scale2(B, -s), A, equal_nan=True):
+        s, B = 0, A
+    A = B
     if tol is None:
         eps = 2.0 ** -23 if cls == "single" else 2.0 ** -52
         tol = max(m, n) * eps * (float(np.max(np.sum(np.where(np.isnan(A), 0, np.abs(A)), axis=1))) if A.size else 0.0)
@@ -215,6 +227,51 @@ def rref_(nargout, a, tol=None):
     if nargout <= 1:
         return R
     return [R, _m._box(np.array(piv, dtype=np.float64).reshape((-1, 1)) if piv else np.zeros((0, 1)))]
+
+
+def _rref_wide(A, tol, cls):
+    """(R, pivot columns) as rref_ finds them, for finite A, in numbers whose exponents have no bounds"""
+    from _matlab_matfun import _wadd, _wfloat, _wnorm
+    m, n = A.shape
+    W = _wnorm(np.array(A), np.zeros((m, n)))
+    if tol is None:
+        # (the largest sum of a row's magnitudes, over 2^top)
+        top = float(np.max(W[1]))
+        eps = 2.0 ** -23 if cls == "single" else 2.0 ** -52
+        tol = max(m, n) * eps * float(np.max(np.sum(np.abs(_wfloat(W, -top)), axis=1)))
+    else:
+        top, tol = 0.0, float(_scalar(tol))
+        if 0 < tol < _math.inf:
+            tol, top = _math.frexp(tol)
+    piv = []
+    i = j = 0
+    while i < m and j < n:
+        c, e = W[0][i:, j], W[1][i:, j]
+        near = float(np.max(e))
+        k = int(np.argmax(np.abs(c) * 2.0 ** np.maximum(e - near, -1000.0)))
+        # (compared as logarithms: the difference of the exponents may be out of range)
+        if c[k] == 0 or tol > 0 and not _math.log2(abs(c[k])) + near > _math.log2(tol) + top:
+            W[0][i:, j], W[1][i:, j] = 0, -1e9
+            j += 1
+            continue
+        piv.append(float(j + 1))
+        k += i
+        if k != i:
+            for a in W:
+                a[[i, k], j:] = a[[k, i], j:]
+        row = _wnorm(W[0][i, j:] / W[0][i, j], W[1][i, j:] - W[1][i, j])
+        f, g = np.array(W[0][:, j:j + 1]), np.array(W[1][:, j:j + 1])
+        f[i], g[i] = 0, -1e9
+        P = _wnorm(-f * row[0].reshape((1, -1)), g + row[1].reshape((1, -1)))
+        P = _wadd((W[0][:, j:], W[1][:, j:]), P)
+        W[0][:, j:], W[1][:, j:] = P
+        W[0][i, j:], W[1][i, j:] = row
+        # (the pivot column is a column of the identity)
+        W[0][:, j], W[1][:, j] = 0, -1e9
+        W[0][i, j], W[1][i, j] = 1, 0
+        i += 1
+        j += 1
+    return _wfloat(W) + 0.0, piv
 
 
 # ------------------------------------------------------------------ vecnorm
@@ -1048,3 +1105,175 @@ def allfinite_(A):
 
 
 _m._lazy_loaded(__name__)
+
+
+# ---- cubic interpolation of data far from 1 (for lib/_matlab_numeric.py)
+
+class _Wide:
+    """a real number n * 2^e, n an integer of up to 2200 bits: arithmetic that can't leave the range of doubles on the way
+    to a result inside it, nor lose a small number beside a large one"""
+    __slots__ = ("n", "e")
+
+    def __init__(self, x, e=0):
+        if type(x) is float:
+            m, k = _math.frexp(x)
+            x, e = int(_math.ldexp(m, 53)), k - 53
+        k = x.bit_length() - 2200
+        self.n, self.e = (x >> k, e + k) if k > 0 else (x, e)
+
+    def over(self, e):
+        """this number over 2^e, as a double"""
+        n, e = abs(self.n), self.e - e
+        k = n.bit_length() - 64
+        if k > 0:
+            # (64 bits, the last one set when any after it is: rounded once)
+            n, e = n >> k | (n & (1 << k) - 1 != 0), e + k
+        try:
+            r = _math.ldexp(float(n), e)
+        except OverflowError:
+            r = _math.inf
+        return -r if self.n < 0 else r
+
+    def top(self):
+        """e with 2^(e-1) <= |this number| < 2^e"""
+        return self.n.bit_length() + self.e
+
+    def __float__(self):
+        return self.over(0)
+
+    def __add__(self, o):
+        o = o if type(o) is _Wide else _Wide(o)
+        a, b = (self, o) if self.e >= o.e else (o, self)
+        if a.n == 0 or a.top() - b.top() > 2300 and b.n:
+            return b if a.n == 0 else a
+        return _Wide((a.n << a.e - b.e) + b.n, b.e) if b.n else a
+
+    def __mul__(self, o):
+        o = o if type(o) is _Wide else _Wide(o)
+        return _Wide(self.n * o.n, self.e + o.e)
+
+    def __truediv__(self, o):
+        o = o if type(o) is _Wide else _Wide(o)
+        k = max(2200 + o.n.bit_length() - self.n.bit_length(), 0)
+        return _Wide((self.n << k) // o.n, self.e - k - o.e)
+
+    __radd__, __rmul__ = __add__, __mul__
+
+    def __rtruediv__(self, o):
+        return _Wide(o) / self
+
+    def __pow__(self, n):
+        return self if n == 1 else self * self ** (n - 1)
+
+    def __neg__(self):
+        return _Wide(-self.n, self.e)
+
+    def __abs__(self):
+        return _Wide(abs(self.n), self.e)
+
+    def __sub__(self, o):
+        return self + -o
+
+    def __rsub__(self, o):
+        return -self + o
+
+    def _sign(self, o):
+        return (self + -o).n
+
+    def __eq__(self, o):
+        return self._sign(o) == 0
+
+    def __ne__(self, o):
+        return self._sign(o) != 0
+
+    def __lt__(self, o):
+        return self._sign(o) < 0
+
+    def __le__(self, o):
+        return self._sign(o) <= 0
+
+    def __gt__(self, o):
+        return self._sign(o) > 0
+
+    def __ge__(self, o):
+        return self._sign(o) >= 0
+
+
+def _wide_cubic(kind, X, y, qs, slopes=None):
+    """the values at qs (extrapolating with the end pieces) of the cubic interpolant kind ("pchip", "makima", "spline" or
+    "cubic") through the finite values y at the sorted finite points X, with the end slopes slopes for a clamped spline:
+    its coefficients as _Wide numbers, for data that aren't _matlab_numeric._ordinary"""
+    n = len(X)
+    x, v = [_Wide(t) for t in X], [_Wide(t) for t in y]
+    h = [b - a for a, b in zip(x, x[1:])]
+    # (each piece in powers of t = (q - x(k)) / h(k))
+    if kind == "spline" and n == 3 and slopes is None:
+        # (the parabola through the points)
+        a, b = (v[1] - v[0]) / h[0], (v[2] - v[1]) / h[1]
+        c = (b - a) / (h[0] + h[1]) if abs(b - a) > 2.0 ** -49 * abs(a) else _Wide(0.0)
+        rows = [(v[k], v[k + 1] - v[k] - c * h[k] * h[k], c * h[k] * h[k], _Wide(0.0)) for k in (0, 1)]
+    elif kind == "spline" and n == 2 and slopes is None:
+        # (spline's page: with two points, the line through them)
+        rows = [(v[0], v[1] - v[0], _Wide(0.0), _Wide(0.0))]
+    else:
+        if slopes is not None:
+            d = _wide_clamped(h, v, *slopes)
+        elif kind == "pchip":
+            d = _m._pchip_slopes(x, v)
+        elif kind == "spline":
+            d = _m._spline_slopes(x, v, True)
+        else:
+            import _matlab_poly as mp  # (loaded here: it isn't in MATLAB's start)
+            d = (mp._makima_slopes if kind == "makima" else mp._keys_slopes)(x, v)
+        rows = []
+        for k in range(n - 1):
+            s = (v[k + 1] - v[k]) / h[k]
+            a, b = d[k] - s, d[k + 1] - s
+            if max(abs(a), abs(b)) <= 2.0 ** -49 * abs(s):
+                # (slopes within the chord's rounding: the line, as _cubic_coefs has it)
+                rows.append((v[k], v[k + 1] - v[k], _Wide(0.0), _Wide(0.0)))
+            else:
+                rows.append((v[k], h[k] * d[k], -(2 * a + b) * h[k], (a + b) * h[k]))
+
+    pieces = len(rows)
+    q = np.asarray(qs, dtype=np.float64)
+    k = np.clip(np.searchsorted(np.array(X), q, side="right") - 1, 0, pieces - 1)
+    unit = [_math.frexp(max(abs(X[i]), abs(X[i + 1])))[1] for i in range(pieces)]
+    size = [max([c.top() for c in r if c.n] or [0]) for r in rows]
+    C = np.array([[c.over(e) for c in r] for r, e in zip(rows, size)])[k]
+    two = lambda e: np.array([_math.ldexp(1.0, max(-1000, min(1000, t))) for t in e])[k]
+    a, b = two([-(e // 2) for e in unit]), two([-(e - e // 2) for e in unit])
+    with np.errstate(all="ignore"):
+        away = q * a * b - np.array(X)[k] * a * b
+        t = away / np.array([w.over(e) for w, e in zip(h, unit)])[k]
+        part = [C[:, g] * t ** g for g in range(4)]
+        r = C[:, 0] + t * (C[:, 1] + t * (C[:, 2] + t * C[:, 3]))
+        # (one by one: queries whose t is itself out of range, and where the terms cancel)
+        far = np.abs(r) < 2.0 ** -20 * np.maximum(np.maximum(np.abs(part[0]), np.abs(part[1])), np.maximum(np.abs(part[2]), np.abs(part[3])))
+        far |= (q != np.array(X)[k]) & ~((np.abs(t) > 2.0 ** -900) & (np.abs(t) < 2.0 ** 60)) | (np.abs(np.array(size)[k]) > 1900)
+        far &= ~np.isnan(q)
+        r = r * two([e // 2 for e in size]) * two([e - e // 2 for e in size])
+    for i in np.flatnonzero(far).tolist():
+        c, p = rows[int(k[i])], float(q[i])
+        if _math.isinf(p):
+            lead = [g for g in (3, 2, 1) if c[g].n]
+            r[i] = (_math.inf if (c[lead[0]].n > 0) == (p > 0 or lead[0] % 2 == 0) else -_math.inf) if lead else float(c[0])
+        else:
+            w = (_Wide(p) - x[int(k[i])]) / h[int(k[i])]
+            r[i] = float(c[0] + w * (c[1] + w * (c[2] + w * c[3])))
+    return r
+
+
+def _wide_clamped(h, v, s0, s1):
+    """_clamped_slopes for wide steps h and values v"""
+    n = len(v)
+    s0, s1 = _Wide(s0), _Wide(s1)
+    delta = [(b - a) / w for a, b, w in zip(v, v[1:], h)]
+    if s0 == s1 and all([t == s0 for t in delta]):
+        return [s0] * n
+    r, sub, diag, sup = [s0] + [0.0] * (n - 2) + [s1], [0.0] * n, [1.0] * n, [0.0] * n
+    for k in range(1, n - 1):
+        sub[k], diag[k], sup[k] = h[k], 2 * (h[k - 1] + h[k]), h[k - 1]
+        r[k] = 3 * (h[k] * delta[k - 1] + h[k - 1] * delta[k])
+    import _matlab_numeric
+    return _matlab_numeric._tridiag_solve(sub, diag, sup, r)

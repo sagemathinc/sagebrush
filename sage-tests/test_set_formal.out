@@ -1,0 +1,109 @@
+True +Infinity False False [0, 1, -1] [0, 1, -1]
+Z & Q True False True False NotImplementedError [0,1,-1,2,-2,3,-3,4,-4] -2 2 [0,1,-1,2,-2,3,-3,4,-4]
+Z + Q True True True False False AttributeError AttributeError AttributeError [0,1,-1,2,-2,3,-3,4,-4]
+Z - Q False False False False NotImplementedError
+Z ^ Q False True False False NotImplementedError
+Z & N True False True False NotImplementedError [0,1,2,3,4,5,6,7,8] 4 3 [0,1,2,3,4,5,6,7,8]
+Z + N True False True False False [0,1,-1,2,-2,3,-3,4,-4] -2 2 [0,1,-1,2,-2,3,-3,4,-4]
+Z - N False False False False NotImplementedError [-1,-2,-3,-4,-5,-6,-7,-8,-9] -5 -4 [-1,-2,-3,-4,-5,-6,-7,-8,-9]
+Z ^ N False False False False NotImplementedError [-1,-2,-3,-4,-5,-6,-7,-8,-9] -5 -4 [-1,-2,-3,-4,-5,-6,-7,-8,-9]
+Z & P False False True False NotImplementedError
+Z + P True False True False False
+Z - P True False False False NotImplementedError
+Z ^ P True False False False NotImplementedError
+Z & V True False False False True
+Z + V True False True True False +Infinity
+Z - V False False True False False +Infinity
+Z ^ V False False True True False +Infinity
+Z & F False False True False True
+Z + F True True True TypeError False
+Z - F True False False False False
+Z ^ F True True False TypeError False
+Q & Z True False True False NotImplementedError [0,1,-1,2,-2,3,-3,4,-4] -2 2 [0,1,-1,2,-2,3,-3,4,-4]
+Q + Z True True True False False AttributeError AttributeError AttributeError [0,1,-1,1/2,-1/2,2,-2,1/3,-1/3]
+Q - Z False True False False NotImplementedError AttributeError AttributeError AttributeError [1/2,-1/2,1/3,-1/3,2/3,-2/3,3/2,-3/2,1/4]
+Q ^ Z False True False False NotImplementedError AttributeError AttributeError AttributeError [1/2,-1/2,1/3,-1/3,2/3,-2/3,3/2,-3/2,1/4]
+Q & N True False True False NotImplementedError [0,1,2,3,4,5,6,7,8] 4 3 [0,1,2,3,4,5,6,7,8]
+Q + N True True True False False AttributeError AttributeError AttributeError [0,1,-1,1/2,-1/2,2,-2,1/3,-1/3]
+Q - N False True False False NotImplementedError AttributeError AttributeError AttributeError [-1,1/2,-1/2,-2,1/3,-1/3,-3,2/3,-2/3]
+Q ^ N False True False False NotImplementedError AttributeError AttributeError AttributeError [-1,1/2,-1/2,-2,1/3,-1/3,-3,2/3,-2/3]
+Q & P False False True False NotImplementedError
+Q + P True True True False False
+Q - P True True False False NotImplementedError
+Q ^ P True True False False NotImplementedError
+Q & V True False False False True
+Q + V True True True True False +Infinity
+Q - V False True True False False +Infinity
+Q ^ V False True True True False +Infinity
+Q & F False True True False True
+Q + F True True True TypeError False
+Q - F True False False False False
+Q ^ F True False False TypeError False
+N & Z True False True False NotImplementedError [0,1,2,3,4,5,6,7,8] 4 3 [0,1,2,3,4,5,6,7,8]
+N + Z True False True False False [0,1,2,3,4,5,6,7,8] 4 3 [0,1,2,3,4,5,6,7,8]
+N - Z False False False False NotImplementedError
+N ^ Z False False False False NotImplementedError
+N & Q True False True False NotImplementedError [0,1,2,3,4,5,6,7,8] 4 3 [0,1,2,3,4,5,6,7,8]
+N + Q True True True False False AttributeError AttributeError AttributeError [0,1,2,3,4,5,6,7,8]
+N - Q False False False False NotImplementedError
+N ^ Q False True False False NotImplementedError
+N & P False False True False NotImplementedError
+N + P True False True False False
+N - P True False False False NotImplementedError
+N ^ P True False False False NotImplementedError
+N & V True False False False True
+N + V True False True True False +Infinity
+N - V False False True False False +Infinity
+N ^ V False False True True False +Infinity
+N & F False False True False True
+N + F True True True TypeError False
+N - F True False False False False
+N ^ F True True False TypeError False
+V & Z True False False False True
+V + Z True False True True False +Infinity
+V ^ Z False False True True False +Infinity
+V & Q True False False False True
+V + Q True True True True False +Infinity
+V ^ Q False True True True False +Infinity
+V & N True False False False True
+V + N True False True True False +Infinity
+V ^ N False False True True False +Infinity
+V & P False False False False True
+V + P True False True True False +Infinity
+V ^ P True False True True False +Infinity
+F & Z False False True TypeError True
+F + Z True True True TypeError False
+F - Z False True False TypeError True
+F ^ Z True True False TypeError False
+F & Q False True True TypeError True
+F + Q True True True TypeError False
+F - Q False False False TypeError True
+F ^ Q True False False TypeError False
+F & N False False True TypeError True
+F + N True True True TypeError False
+F - N False True False TypeError True
+F ^ N True True False TypeError False
+F & P False False True TypeError True
+F + P False True True TypeError False
+F - P False True False TypeError True
+F ^ P False True False TypeError False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError True True False
+[0] [0] 0 0 0 None 0 0 0 0 [0] [0] [0] 0 True [(0,0)] 1 1 True False True True True False
+[0] [0,7] 0 7 0 1 0 0 0 7 [0,7] [0,7] [0,7] 7 True [(0,0),(1,7)] 2 2 True False False True True True
+[7] [7] 7 7 None 0 7 7 7 7 [7] [7] [7] 7 True [(0,7)] 1 1 True False False True False True
+[7] 7 None 0 7 7 7 7 True [(0,7)] False True False True
+[7] 7 None 0 7 7 7 10 True [(0,7),(1,3)] False True False True
+[7] 7 None 0 7 7 7 7 True [(0,7)] False True False True
+1 1 1 False False
+0 0 0 True True
+1 1 1 True False
+TypeError TypeError TypeError True False
+0 0 0 True True
+['True', 'False', 'True', 'False', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['True', 'False', 'TypeError']

@@ -1,0 +1,17 @@
+{
+ "engine/algo-descent-derivative-free/src/linear.rs :: check :: if outputs.checked_add(n).and_then(|k| k.checked_mul(n + 1)).is_none_or(|v| v > isize::MAX as usize / 8) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/src/linear.rs :: insert :: if best.0 != usize::MAX && (better || best.2 >= 0.5) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/src/linear.rs :: insert :: let mut best = (usize::MAX, 0.0, 0.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

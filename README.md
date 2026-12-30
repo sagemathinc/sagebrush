@@ -129,8 +129,9 @@ heuristic stopping estimate, as in PARI's `quadclassunit`.
     10^41). Quintics and sextics are 5-122x slower at every size tested.
     Rerun: `sagebrush bench nf --large`.
 - **Integer algorithms:** factoring (Pollard rho, ECM and the quadratic sieve), discrete
-  logarithms modulo a prime (Pohlig-Hellman, with baby-step giant-step and Pollard rho), the
-  Hermite and Smith normal forms, exact LLL, and complex roots to any precision.
+  logarithms modulo a prime (Pohlig-Hellman, with baby-step giant-step, Pollard rho and
+  Gaussian-integer index calculus), the Hermite and Smith normal forms, exact LLL, and complex
+  roots to any precision.
 
 **Exact linear algebra and polynomial arithmetic** (`engine/arith`,
 MIT/Apache, clean-room; the layer FLINT provides for Sage; see
@@ -470,8 +471,8 @@ Sage code then runs natively (the engines compiled for your machine, the
 Gröbner bases over QQ on every core):
 
 ```sh
-.venv/bin/python -m sagebrush FILE.sage        # or -c "CODE"
-.venv/bin/python -m sagebrush -c 'R = PolynomialRing(QQ, "x", 8)
+.venv/bin/sagebrush FILE.sage                  # or -c "CODE"
+.venv/bin/sagebrush -c 'R = PolynomialRing(QQ, "x", 8)
 print(len(sage.rings.ideal.Katsura(R).groebner_basis()))'
 ```
 

@@ -534,13 +534,18 @@ test("ci.yml: the long tier's jobs and steps run only where the changes job says
   const numbl = step("the Numbl corpus");
   assert.match(numbl, /if: needs\.changes\.outputs\.long == 'true'/);
   assert.match(numbl, /web-tests\.mjs run web-runner-sync\.2/);
-  const art = step("the agents chat's artifacts, without LaTeX and with its test build");
-  assert.match(art, /if: needs\.changes\.outputs\.long == 'true'/);
-  assert.match(art, /SAGEBRUSH_LATEX_PREVIEW=0 bun web\/build\.ts\n\s+node scripts\/web-tests\.mjs run web-artifacts\.3\n/);
-  assert.match(art, /SAGEBRUSH_LATEX_PREVIEW=test bun web\/build\.ts\n\s+node scripts\/web-tests\.mjs run web-artifacts\.2/);
-  // (the ordinary artifacts step: the default build and .1 only)
+  // (web-artifacts' two builds of the long tier: one in each of its parts, with its own setting and suites, and not the other's)
+  const parts = [["the agents chat's artifacts, without LaTeX", 1, "0", 3], ["the agents chat's artifacts, with LaTeX's test build", 2, "test", 2]] as const;
+  for (const [name, part, setting, suites] of parts) {
+    const art = step(name);
+    assert.match(art, new RegExp(`\\n\\s+if: needs\\.changes\\.outputs\\.long == 'true' && matrix\\.part == '${part}'\\n`), name);
+    assert.match(art, new RegExp(`SAGEBRUSH_AGENTS=1 SAGEBRUSH_LATEX_PREVIEW=${setting} bun web/build\\.ts\\n\\s+node scripts/web-tests\\.mjs run web-artifacts\\.${suites}(?![0-9])`), name);
+    assert.deepEqual([[...art.matchAll(/SAGEBRUSH_LATEX_PREVIEW=/g)].length, [...art.matchAll(/web-tests\.mjs run /g)].length], [1, 1], name);
+  }
+  // (the ordinary artifacts step: the default build and .1 only, in both parts)
   const plain = step("the agents chat's artifacts");
-  assert.doesNotMatch(plain, /web-artifacts\.[23]|SAGEBRUSH_LATEX_PREVIEW/);
+  assert.doesNotMatch(plain, /web-artifacts\.[23]|SAGEBRUSH_LATEX_PREVIEW|\bif:/);
+  assert.match(plain, /web-tests\.mjs run web-artifacts\.1 --shard \$\{\{ matrix\.part \}\}\/2$/);
   assert.match(step("the documents' sync"), /web-tests\.mjs run web-runner-sync\.1(?![0-9])/);
   assert.doesNotMatch(step("the documents' sync"), /web-runner-sync\.2|web-tests\.mjs run web-runner-sync(?![.])/);
   // (the controls: long-only jobs the final gate waits for; nightly.yml is gone, so they never run twice)
@@ -1408,8 +1413,8 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   assert.deepEqual([on.pr_fast, off.pr_fast], ["true", "false"]);
   // (on: the gates only: census, checks' and the size gate's inputs, the modules' build, node-tests' first shard)
   const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_fast", "node_tests", "node_tests_shards", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", "app_build"]);
-  // (and engine_smoke: files has a Rust source)
-  for (const [k, v] of Object.entries(on)) if (!kept.has(k) && k !== "engine_smoke") assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
+  // (and engine_smoke: files has a Rust source; and engine_cpython: files has one of the package's tests)
+  for (const [k, v] of Object.entries(on)) if (!kept.has(k) && k !== "engine_smoke" && k !== "engine_cpython") assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build, on.node_tests, on.census, on.engine_smoke], ["true", off.wasm_build, "true", "true", "true"]);
   // (a Rust change keeps the engine's Rust jobs under fast, and under light and fast together, as an ordinary pull request
   // into master runs; test-only changes included; nothing else does)
@@ -1436,9 +1441,9 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   }
   for (const f of ["lib/_rillx.py", "lib/_matlab.py", "test/conformance/python/x.json", "test/rill/x.ts", "web/rill-tests/x.ts", "src/rillx.ts", "src/rill.tsx", "scripts/rillgates.mjs", "catalog/rillx/a.json"])
     assert.notEqual(classify([f], "", FAST).node_tests_shards, "[1,2,3,4,5,6,7,8]", f);
-  // (full-tier paths, engine-cpython's, the LaTeX caps' and the examples' selections all wait for the train)
+  // (full-tier paths, the LaTeX caps' and the examples' selections all wait for the train)
   assert.equal(off.full, "true");
-  for (const k of ["engine_cpython", "engine_clippy", "latex_budget"]) assert.equal(on[k], "false", k);
+  for (const k of ["engine_clippy", "latex_budget"]) assert.equal(on[k], "false", k);
   // (app_build under fast: off only where light would turn it off; a full-tier path keeps the desktop build, as under
   // light: Codex's case on #12183, web/workspace/api.ts, whose later full-ci label reruns ci.yml but not app.yml)
   assert.equal(on.app_build, "true", "files with a full-tier path");
@@ -1568,14 +1573,14 @@ test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path
   // (each rule alone, exactly, so a rule that loses a job fails here (Codex on #10082))
   assert.deepEqual(plan(["lib/numpy/core.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
   assert.deepEqual(plan(["lib/_matlab_numeric.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
-  assert.deepEqual(plan(["web/latex/x.ts"]).would_run, ["census", "changes", "checks", "ci", "records", "size-base", "size-gate", "size-totals", "web-artifacts", "web-browser"]);
+  assert.deepEqual(plan(["web/latex/x.ts"]).would_run, ["census", "changes", "checks", "ci", "records", "size-base", "size-gate", "size-totals", "web-artifacts", "web-artifacts-files", "web-browser"]);
   // (a changed WebKit suite keeps webkit (Codex on #10082))
   assert.ok(plan(["web/latex/test-latex-webkit-wrap.mjs"]).would_run.includes("webkit"));
   assert.ok(!plan(["web/latex/x.ts"]).would_run.includes("webkit"));
   assert.ok(m.would_skip.includes("web-browser") && m.would_skip.includes("engine-rust") && !m.would_skip.includes("node-tests"));
   const l = plan(["web/latex/x.ts", "articles/latex/a.md", "bench/latex/run.mjs"]);
   assert.deepEqual(l.rules, ["latex"]);
-  assert.ok(l.would_run.includes("web-browser") && l.would_run.includes("web-artifacts") && !l.would_run.includes("node-tests"));
+  assert.ok(l.would_run.includes("web-browser") && l.would_run.includes("web-artifacts") && l.would_run.includes("web-artifacts-files") && !l.would_run.includes("node-tests"));
   assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "engine-cpython", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
   const u = plan(["lib/_matlab.py", "README.md"]);
   assert.equal(u.mapped, false);
@@ -1753,4 +1758,26 @@ test("a Sage-library change keeps engine-cpython (test_audit.py) on a fast pull 
   }
   // (other library changes on a fast pull request still leave engine-cpython to the train)
   for (const f of ["lib/_matlab.py", "lib/numpy/linalg.py", "src/compile.ts"]) assert.equal(classify([f], "", FAST).engine_cpython, "false", f);
+});
+
+// The package's own files keep engine-cpython on a fast pull request: only that job runs its tests, test_pairing.py's
+// check that every engine/py/test_*.py is in a list among them (Codex on #25001: modsym.py or mp.rs alone skipped it)
+test("a change to the CPython package itself keeps engine-cpython on a fast pull request; its copies of lib/ don't", () => {
+  const sw = join(dir, "pr-ci-fast-package");
+  writeFileSync(sw, "true\n");
+  const FAST = { CI_PR_FAST_FILE: sw, GITHUB_BASE_REF: "master" };
+  for (const f of ["engine/py/python/sagebrush/modsym.py", "engine/py/python/sagebrush/remote/fd.py", "engine/py/src/mp.rs", "engine/py/Cargo.toml",
+    "engine/py/pyproject.toml", "engine/py/test_pairing.py", "engine/py/test_new.py", "engine/py/test_remote_dpop_cases.json"])
+    for (const env of [FAST, { ...FAST, CI_PR_LIGHT: "true" }, { ...FAST, CI_PR_LIGHT: "true", CI_PATH_AWARE: "true" }]) {
+      const o = classify([f], "", env);
+      assert.deepEqual([o.pr_fast, o.engine_cpython, o.engine_clippy], ["true", "true", "false"], `${f} ${JSON.stringify(env)}`);
+      assert.ok(!o.plan_skip.includes(",engine-cpython,"), `${f}: ${o.plan_skip}`);
+    }
+  // (the copies scripts/sync-python-package.sh writes, a page, and the rest of the engine wait for the train; a batch runs them)
+  const waits = ["engine/py/python/sagebrush/_sagelib/_matlab.py", "engine/py/python/sagebrush/_sagelib/docs-index-python.json", "engine/py/README.md", "engine/poly/src/lib.rs", "engine/pyx/a.rs"];
+  for (const f of waits) {
+    assert.equal(classify([f], "", FAST).engine_cpython, "false", f);
+    assert.equal(classify([f], "", { ...FAST, GITHUB_HEAD_REF: "batch/x" }).engine_cpython, "true", f);
+  }
+  assert.equal(classify([...waits, "engine/py/test_new.py"], "", FAST).engine_cpython, "true", "one of the package's files among them");
 });

@@ -42,7 +42,7 @@ for n in [10^20, 10^20 + 1, -(10^20 + 1), 10^1000, 10^1000 + 1]:
 for n in [9 * 10^15 + 1, 2^53 - 1, -(2^53 - 1), 2^53, 2^53 + 2]:
     print(p(RR(-1), RR(n)), p(RR(-1e300), RR(n)), p(RR(-1e-300), RR(n)))
 
-# CC: generic_power's own steps
+# CC: each part rounded once
 for b in [CC(1, 1), CC(0.6, 0.8), CC(1.0000001, 1e-7), CC(0, 1.0001)]:
     for n in [101, 10^4 + 1, -(10^4 + 1), 10^6]:
         print(p(b, n))

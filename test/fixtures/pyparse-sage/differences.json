@@ -1,0 +1,2165 @@
+[
+ {
+  "title": "A range as an index",
+  "own": true,
+  "why": "In Sage this calls x, so for a list it fails with \"'list' object is not callable\". Turned round by SUBSCRIPT_RANGE.",
+  "rows": [
+   [
+    0,
+    "x[1..3]",
+    null
+   ],
+   [
+    0,
+    "a[1..2]",
+    null
+   ],
+   [
+    0,
+    "a.b[1..2]",
+    null
+   ],
+   [
+    0,
+    "x[1..3,2]",
+    null
+   ],
+   [
+    0,
+    "x[1,2..3]",
+    null
+   ],
+   [
+    0,
+    "R.<x> = QQ[1..3]",
+    null
+   ],
+   [
+    0,
+    "x[1..3, step=2]",
+    null
+   ],
+   [
+    0,
+    "x[1..\n  20, step=3]",
+    null
+   ],
+   [
+    0,
+    "2 [1..3]",
+    null
+   ],
+   [
+    0,
+    "[1..3][1..2]",
+    null
+   ],
+   [
+    0,
+    "x[*a..b]",
+    null
+   ],
+   [
+    0,
+    "x[a:=1..2]",
+    null
+   ]
+  ]
+ },
+ {
+  "title": "The value of R.<x> = v",
+  "own": true,
+  "why": "Sage puts the names into whatever bracket comes last, or nowhere, and so do we. We refuse the values for which its text can't run: the names go to a number or to x.0 (`S + 1` becomes S + Integer(1, names=('x',)), a TypeError; in a file the number is a name made at its top, so there `V.<a,b> = K^2` and `R.<x>, n = S, 3` are read), or the value never has generators: \"s\", -S, not S, a == b, a lambda, a dict or set; a list or several values, when no name stands beside R. An empty [] gets the names only at the value's end.",
+  "rows": [
+   [
+    0,
+    "K.<a> = f() + 1",
+    null
+   ],
+   [
+    0,
+    "K.<a> = -f(1)",
+    null
+   ],
+   [
+    0,
+    "R.<x> = \"s\"",
+    null
+   ],
+   [
+    0,
+    "R.<x> = 5",
+    null
+   ],
+   [
+    0,
+    "R.<x> = [1]",
+    null
+   ],
+   [
+    0,
+    "R.<x> = {}",
+    null
+   ],
+   [
+    0,
+    "R.<x> = a, b[]",
+    null
+   ],
+   [
+    0,
+    "R.<x> = QQ[[],[]]",
+    "R = QQ[[], []]; (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x> = QQ[x,[]]",
+    "R = QQ[x, []]; (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x> = a = 5",
+    null
+   ],
+   [
+    0,
+    "R.<x>, phi = S, 3",
+    null
+   ],
+   [
+    0,
+    "R.<x> = -f(1)",
+    null
+   ],
+   [
+    0,
+    "R.<x> = ~f(1)",
+    null
+   ],
+   [
+    0,
+    "R.<x> = yield 5",
+    null
+   ],
+   [
+    0,
+    "R.<x> = S or T,",
+    null
+   ],
+   [
+    0,
+    "R.<x>, phi = S, x.0",
+    null
+   ],
+   [
+    0,
+    "R.<x> = not QQ['x']",
+    null
+   ],
+   [
+    0,
+    "R.<x> = lambda: QQ['x']",
+    null
+   ],
+   [
+    0,
+    "R.<x> = QQ['x'], ",
+    null
+   ],
+   [
+    0,
+    "R.<x> = QQ['x'] + 0",
+    null
+   ],
+   [
+    0,
+    "R.<x> = QQ['x']^1",
+    null
+   ],
+   [
+    0,
+    "R.<x> = -QQ['x']",
+    null
+   ],
+   [
+    0,
+    "R.<x> = QQ['x'] == QQ['x']",
+    null
+   ],
+   [
+    0,
+    "R.<x> = f'x'",
+    null
+   ],
+   [
+    0,
+    "R.<x> = 's'",
+    null
+   ],
+   [
+    0,
+    "R.<x> = ZZ['x'].0",
+    null
+   ],
+   [
+    0,
+    "R.<x>, phi = QQ['x'], 3",
+    null
+   ],
+   [
+    0,
+    "S.<y> = GF(4), ",
+    null
+   ],
+   [
+    0,
+    "S.<y> = GF(4),5",
+    null
+   ],
+   [
+    0,
+    "S.<y> = [GF(4)]",
+    null
+   ],
+   [
+    0,
+    "S.<y> = lambda: GF(4)",
+    null
+   ],
+   [
+    0,
+    "S.<y> = 'GF(4)'",
+    null
+   ],
+   [
+    0,
+    "S.<y> = {}",
+    null
+   ],
+   [
+    0,
+    "S.<y> = []",
+    null
+   ],
+   [
+    0,
+    "S.<y> = *GF(4)",
+    null
+   ],
+   [
+    0,
+    "S.<y> = not GF(4)",
+    null
+   ],
+   [
+    0,
+    "S.<y> = GF(4)^1",
+    null
+   ],
+   [
+    0,
+    "S.<y> = GF(4)*1",
+    null
+   ],
+   [
+    0,
+    "S.<y> = -GF(4)",
+    null
+   ],
+   [
+    0,
+    "S.<y> = 1 < GF(4)",
+    null
+   ],
+   [
+    0,
+    "L=[QQ['x'],3]\nR.<x>, phi = *L",
+    null
+   ],
+   [
+    0,
+    "R.<x> = 5 if a else 6",
+    null
+   ],
+   [
+    0,
+    "R.<x> = 5 or 's'",
+    null
+   ],
+   [
+    0,
+    "R.<x> = S % 5",
+    null
+   ],
+   [
+    0,
+    "R.<x>, a = [b, []]",
+    "R, a  = [b, []]; (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x>, a = {b, c}",
+    null
+   ],
+   [
+    0,
+    "R.<x>, a = yield b, 5",
+    null
+   ],
+   [
+    0,
+    "R.<x> = lambda: S",
+    null
+   ]
+  ]
+ },
+ {
+  "title": "Several values after f(x) =",
+  "own": true,
+  "why": "Two values are a TypeError in Sage when it runs. Round brackets around the values work in both. One value with a comma after it, and *v, are read as in Sage.",
+  "rows": [
+   [
+    0,
+    "f(x) = x, 2",
+    null
+   ],
+   [
+    0,
+    "f(x) = x if y else z, 2",
+    null
+   ],
+   [
+    0,
+    "f(x) = x,x",
+    null
+   ],
+   [
+    0,
+    "f(x) = x,1",
+    null
+   ],
+   [
+    0,
+    "f(x) = x,*[]",
+    null
+   ],
+   [
+    0,
+    "f(x) = x,x,",
+    null
+   ],
+   [
+    0,
+    "f(x) = *a, b",
+    null
+   ],
+   [
+    0,
+    "f(x) = a, *b",
+    null
+   ],
+   [
+    0,
+    "f(x) = *a, *b",
+    null
+   ],
+   [
+    0,
+    "f(x) = y := 2, 3",
+    null
+   ]
+  ]
+ },
+ {
+  "title": "Implicit multiplication after a keyword",
+  "own": true,
+  "why": "After `and`, `or`, `not`, `in`, `is`, `if`, `else`, `from` and `await` Sage makes a product at some places (`a in x y`, `if not x y:`) and none at others (`for i in x y:`, `not x y`), and no page gives the rule. We make it after these words everywhere, and never after another keyword (`return x y`), as in Sage. The words are PRODUCT_AFTER in sage-choices.ts.",
+  "rows": [
+   [
+    5,
+    "for x in y z: pass",
+    "for x in y*z: pass"
+   ],
+   [
+    3,
+    "for x in y z: pass",
+    "for x in y*z: pass"
+   ],
+   [
+    10,
+    "for x in y z: pass",
+    "for x in y*z: pass"
+   ],
+   [
+    3,
+    "if x y: pass",
+    "if x*y: pass"
+   ],
+   [
+    3,
+    "not x y",
+    "not x*y"
+   ],
+   [
+    3,
+    "for i in x y: pass",
+    "for i in x*y: pass"
+   ],
+   [
+    3,
+    "await x y",
+    "await x*y"
+   ],
+   [
+    3,
+    "a = not x y",
+    "a = not x*y"
+   ],
+   [
+    10,
+    "if x y: pass",
+    "if x*y: pass"
+   ],
+   [
+    10,
+    "not x y",
+    "not x*y"
+   ],
+   [
+    10,
+    "for i in x y: pass",
+    "for i in x*y: pass"
+   ],
+   [
+    10,
+    "await x y",
+    "await x*y"
+   ],
+   [
+    10,
+    "a = not x y",
+    "a = not x*y"
+   ],
+   [
+    3,
+    "[not x y]",
+    "[not x*y]"
+   ],
+   [
+    3,
+    "(await x y)",
+    "(await x*y)"
+   ],
+   [
+    3,
+    "a not in x y",
+    "a not in x*y"
+   ],
+   [
+    3,
+    "a is not x y",
+    "a is not x*y"
+   ],
+   [
+    3,
+    "if a and x y: pass",
+    "if a and x*y: pass"
+   ],
+   [
+    10,
+    "[not x y]",
+    "[not x*y]"
+   ],
+   [
+    10,
+    "(await x y)",
+    "(await x*y)"
+   ],
+   [
+    10,
+    "a not in x y",
+    "a not in x*y"
+   ],
+   [
+    10,
+    "a is not x y",
+    "a is not x*y"
+   ],
+   [
+    10,
+    "if a and x y: pass",
+    "if a and x*y: pass"
+   ],
+   [
+    3,
+    "t = await x y",
+    "t = await x*y"
+   ],
+   [
+    3,
+    "u v; await x y",
+    "u*v; await x*y"
+   ],
+   [
+    3,
+    "await x y z",
+    "await x*y*z"
+   ],
+   [
+    3,
+    "await x 2",
+    "await x*Integer(2)"
+   ],
+   [
+    3,
+    "await x y + z w",
+    "await x*y + z*w"
+   ],
+   [
+    3,
+    "await x y^2",
+    "await x*y**Integer(2)"
+   ],
+   [
+    3,
+    "await x  y",
+    "await x*y"
+   ],
+   [
+    3,
+    "if x y z: pass",
+    "if x*y*z: pass"
+   ],
+   [
+    3,
+    "if x 2: pass",
+    "if x*Integer(2): pass"
+   ],
+   [
+    3,
+    "if x y + z w: pass",
+    "if x*y + z*w: pass"
+   ],
+   [
+    3,
+    "if x y^2: pass",
+    "if x*y**Integer(2): pass"
+   ],
+   [
+    3,
+    "if x  y: pass",
+    "if x*y: pass"
+   ],
+   [
+    3,
+    "t = not x y",
+    "t = not x*y"
+   ],
+   [
+    3,
+    "(not x y)",
+    "(not x*y)"
+   ],
+   [
+    3,
+    "u v; not x y",
+    "u*v; not x*y"
+   ],
+   [
+    3,
+    "not x y z",
+    "not x*y*z"
+   ],
+   [
+    3,
+    "not x 2",
+    "not x*Integer(2)"
+   ],
+   [
+    3,
+    "not x y + z w",
+    "not x*y + z*w"
+   ],
+   [
+    3,
+    "not x y^2",
+    "not x*y**Integer(2)"
+   ],
+   [
+    3,
+    "not x  y",
+    "not x*y"
+   ],
+   [
+    3,
+    "t = a is not x y",
+    "t = a is not x*y"
+   ],
+   [
+    3,
+    "(a is not x y)",
+    "(a is not x*y)"
+   ],
+   [
+    3,
+    "u v; a is not x y",
+    "u*v; a is not x*y"
+   ],
+   [
+    3,
+    "a is not x y z",
+    "a is not x*y*z"
+   ],
+   [
+    3,
+    "a is not x 2",
+    "a is not x*Integer(2)"
+   ],
+   [
+    3,
+    "a is not x y + z w",
+    "a is not x*y + z*w"
+   ],
+   [
+    3,
+    "a is not x y^2",
+    "a is not x*y**Integer(2)"
+   ],
+   [
+    3,
+    "a is not x  y",
+    "a is not x*y"
+   ],
+   [
+    3,
+    "t = a not in x y",
+    "t = a not in x*y"
+   ],
+   [
+    3,
+    "(a not in x y)",
+    "(a not in x*y)"
+   ],
+   [
+    3,
+    "u v; a not in x y",
+    "u*v; a not in x*y"
+   ],
+   [
+    3,
+    "a not in x y z",
+    "a not in x*y*z"
+   ],
+   [
+    3,
+    "a not in x 2",
+    "a not in x*Integer(2)"
+   ],
+   [
+    3,
+    "a not in x y + z w",
+    "a not in x*y + z*w"
+   ],
+   [
+    3,
+    "a not in x y^2",
+    "a not in x*y**Integer(2)"
+   ],
+   [
+    3,
+    "a not in x  y",
+    "a not in x*y"
+   ],
+   [
+    3,
+    "raise e from x y",
+    "raise e from x*y"
+   ],
+   [
+    10,
+    "raise e from x y",
+    "raise e from x*y"
+   ],
+   [
+    3,
+    "u v; raise e from x y",
+    "u*v; raise e from x*y"
+   ],
+   [
+    3,
+    "raise e from x y z",
+    "raise e from x*y*z"
+   ],
+   [
+    3,
+    "raise e from x 2",
+    "raise e from x*Integer(2)"
+   ],
+   [
+    3,
+    "raise e from x y + z w",
+    "raise e from x*y + z*w"
+   ],
+   [
+    3,
+    "raise e from x y^2",
+    "raise e from x*y**Integer(2)"
+   ],
+   [
+    3,
+    "raise e from x  y",
+    "raise e from x*y"
+   ],
+   [
+    3,
+    "for i in x y z: pass",
+    "for i in x*y*z: pass"
+   ],
+   [
+    3,
+    "for i in x 2: pass",
+    "for i in x*Integer(2): pass"
+   ],
+   [
+    3,
+    "for i in x y + z w: pass",
+    "for i in x*y + z*w: pass"
+   ],
+   [
+    3,
+    "for i in x y^2: pass",
+    "for i in x*y**Integer(2): pass"
+   ],
+   [
+    3,
+    "for i in x  y: pass",
+    "for i in x*y: pass"
+   ],
+   [
+    3,
+    "return x if y else z w",
+    "return x if y else z*w"
+   ],
+   [
+    10,
+    "return x if y else z w",
+    "return x if y else z*w"
+   ],
+   [
+    3,
+    "[f(x y) for x in a b if c d]",
+    "[f(x*y) for x in a*b if c*d]"
+   ],
+   [
+    10,
+    "[f(x y) for x in a b if c d]",
+    "[f(x*y) for x in a*b if c*d]"
+   ],
+   [
+    3,
+    "if x in a b and c d: pass",
+    "if x in a*b and c*d: pass"
+   ],
+   [
+    10,
+    "if x in a b and c d: pass",
+    "if x in a*b and c*d: pass"
+   ],
+   [
+    3,
+    "if x y and z w: pass",
+    "if x*y and z*w: pass"
+   ],
+   [
+    10,
+    "if x y and z w: pass",
+    "if x*y and z*w: pass"
+   ]
+  ]
+ },
+ {
+  "title": "Implicit multiplication with an f-string",
+  "own": true,
+  "why": "No product with a plain string in Sage either; only the letter before it (f, t) makes the difference. Sage's product repeats the text; read here, a forgotten comma would do that without a word.",
+  "rows": [
+   [
+    3,
+    "x f\"s\"",
+    null
+   ],
+   [
+    10,
+    "x f\"s\"",
+    null
+   ],
+   [
+    1,
+    "2f\"{2^3}\"",
+    null
+   ],
+   [
+    3,
+    "[1..3] f\"a\"",
+    null
+   ]
+  ]
+ },
+ {
+  "title": "Implicit multiplication with ...",
+  "own": true,
+  "why": "Sage makes a product with Ellipsis, a TypeError when it runs. \"...\" is no factor here.",
+  "rows": [
+   [
+    3,
+    "x ...",
+    null
+   ],
+   [
+    3,
+    "[x ...]",
+    null
+   ],
+   [
+    2,
+    "(x) ...",
+    null
+   ],
+   [
+    1,
+    "2 ...",
+    null
+   ],
+   [
+    1,
+    "[1 ...]",
+    null
+   ],
+   [
+    1,
+    "[1...3]",
+    null
+   ]
+  ]
+ },
+ {
+  "title": "A number before a keyword",
+  "own": true,
+  "why": "The digits stay a Python int in Sage, or its text is broken. We make them Sage's Integer, as everywhere, and with implicit multiplication the word stays a keyword.",
+  "rows": [
+   [
+    0,
+    "1if x else 2",
+    "Integer(1) if x else Integer(2)"
+   ],
+   [
+    0,
+    "1or 2",
+    "Integer(1) or Integer(2)"
+   ],
+   [
+    0,
+    "5in L",
+    "Integer(5) in L"
+   ],
+   [
+    5,
+    "2if x else 3",
+    "Integer(2) if x else Integer(3)"
+   ],
+   [
+    1,
+    "2if x else 3",
+    "Integer(2) if x else Integer(3)"
+   ],
+   [
+    2,
+    "2if x else 3",
+    "Integer(2) if x else Integer(3)"
+   ],
+   [
+    3,
+    "2if x else 3",
+    "Integer(2) if x else Integer(3)"
+   ],
+   [
+    10,
+    "2if x else 3",
+    "Integer(2) if x else Integer(3)"
+   ],
+   [
+    0,
+    "2if x else 3",
+    "Integer(2) if x else Integer(3)"
+   ],
+   [
+    0,
+    "007if x else 3",
+    "Integer(7) if x else Integer(3)"
+   ],
+   [
+    0,
+    "1_0if x else 3",
+    "Integer(1_0) if x else Integer(3)"
+   ],
+   [
+    0,
+    "2.5if x else 3",
+    "RealNumber('2.5') if x else Integer(3)"
+   ],
+   [
+    0,
+    "0x1fif x else 3",
+    "Integer(0x1f) if x else Integer(3)"
+   ],
+   [
+    0,
+    "2.if x else 3",
+    "RealNumber('2.') if x else Integer(3)"
+   ],
+   [
+    3,
+    "007if x else 3",
+    "Integer(7) if x else Integer(3)"
+   ],
+   [
+    3,
+    "2.5if x else 3",
+    "RealNumber('2.5') if x else Integer(3)"
+   ],
+   [
+    3,
+    "0x1fif x else 3",
+    "Integer(0x1f) if x else Integer(3)"
+   ],
+   [
+    0,
+    "1jif x else 2",
+    "ComplexNumber(0, '1') if x else Integer(2)"
+   ],
+   [
+    0,
+    "5.if x else 2",
+    "RealNumber('5.') if x else Integer(2)"
+   ],
+   [
+    3,
+    "x.0if a else b",
+    "x.gen(0) if a else b"
+   ],
+   [
+    3,
+    "x.0and b",
+    "x.gen(0) and b"
+   ],
+   [
+    3,
+    "x.00if 1 else 2",
+    "x.gen(00)if Integer(1) else Integer(2)"
+   ],
+   [
+    3,
+    "5r.5if x else 2",
+    "5.5if x else Integer(2)"
+   ]
+  ]
+ },
+ {
+  "title": "A keyword before .5",
+  "own": true,
+  "why": "Sage reads a generator, which is an error. We read the number.",
+  "rows": [
+   [
+    0,
+    "1 if 0 else.5",
+    "Integer(1) if Integer(0) else RealNumber('.5')"
+   ],
+   [
+    0,
+    "x if y else.0",
+    "x if y else RealNumber('.0')"
+   ],
+   [
+    0,
+    "return.5",
+    "return RealNumber('.5')"
+   ],
+   [
+    0,
+    "not.5",
+    "not RealNumber('.5')"
+   ],
+   [
+    0,
+    "if.5:pass",
+    "if RealNumber('.5'): pass"
+   ]
+  ]
+ },
+ {
+  "title": "Numbers in match patterns",
+  "own": true,
+  "why": "Sage's text is a class pattern. We keep Python's meaning, a number.",
+  "rows": [
+   [
+    0,
+    "match x:\n  case 1: pass",
+    "match x:\n  case 1: pass"
+   ],
+   [
+    1,
+    "match x:\n  case 1: pass",
+    "match x:\n  case 1: pass"
+   ],
+   [
+    2,
+    "match x:\n  case 1: pass",
+    "match x:\n  case 1: pass"
+   ],
+   [
+    3,
+    "match x:\n  case 1: pass",
+    "match x:\n  case 1: pass"
+   ],
+   [
+    10,
+    "match x:\n  case 1: pass",
+    "match x:\n  case 1: pass"
+   ],
+   [
+    0,
+    "match x:\n  case -1.5: pass",
+    "match x:\n  case -1.5: pass"
+   ]
+  ]
+ },
+ {
+  "title": "A statement after a colon",
+  "own": true,
+  "why": "Sage leaves the form unchanged there, so it is a SyntaxError. It is a statement like any other here.",
+  "rows": [
+   [
+    0,
+    "if 1: K.<x> = QQ[]",
+    "if Integer(1):\n  K = QQ['x']; (x,) = K._first_ngens(1)"
+   ],
+   [
+    0,
+    "for i in L: K.<x> = QQ[]",
+    "for i in L:\n  K = QQ['x']; (x,) = K._first_ngens(1)"
+   ],
+   [
+    0,
+    "if 1: f(x) = x",
+    "if Integer(1):\n  var(\"x\"); f = symbolic_expression(x).function(x)"
+   ],
+   [
+    0,
+    "for x in y: f(x) = x",
+    "for x in y:\n  var(\"x\"); f = symbolic_expression(x).function(x)"
+   ],
+   [
+    0,
+    "if a: R.<x>, phi = S",
+    "if a:\n  R, phi = S; (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "if c: R.<x> = S or f(1)",
+    "if c: R = S or f(Integer(1), names=('x',)); (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "if c: R.<x>, a = b, c",
+    "if c: R, a  = b, c; (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "if c: f(x) = x,",
+    "if c: var(\"x\"); f = symbolic_expression(x,).function(x)"
+   ]
+  ]
+ },
+ {
+  "title": "A comment between the brackets of a declaration",
+  "own": true,
+  "why": "Sage leaves the form unchanged, or puts a comma after the comment, so it is a SyntaxError. A comment has no meaning here, as everywhere in Python.",
+  "rows": [
+   [
+    0,
+    "f(x, # c\ny) = 2",
+    "var(\"x,y\"); f = symbolic_expression(Integer(2)).function(x,y)"
+   ],
+   [
+    0,
+    "f(x # c\n) = 2",
+    "var(\"x\"); f = symbolic_expression(Integer(2)).function(x)"
+   ],
+   [
+    0,
+    "R.<x> = f(# c\n)",
+    "R = f(names=('x',)); (x,) = R._first_ngens(1)"
+   ]
+  ]
+ },
+ {
+  "title": "R.<x>,= S",
+  "own": true,
+  "why": "Sage reads this only with something between the comma and the \"=\", as in \"R.<x>, = S\". A blank has no meaning here, as in Python.",
+  "rows": [
+   [
+    0,
+    "R.<x>,= S",
+    "R, = S; (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x>,=S",
+    "R, = S; (x,) = R._first_ngens(1)"
+   ]
+  ]
+ },
+ {
+  "title": "A line that ends beside the dot of x.0",
+  "own": true,
+  "why": "Sage's text is xRealNumber('.0') or x.Integer(0), which nothing has. (R.<x> = v is read with a line's end on either side of its dot.)",
+  "rows": [
+   [
+    0,
+    "x\\\n.00",
+    null
+   ]
+  ]
+ },
+ {
+  "title": "Python's own numbers followed by a dot",
+  "own": true,
+  "why": "A SyntaxError in Sage. (5r.0, 5r. and 5r.e5 are Python's numbers 5.0, 5. and 5.e5 in both.) Outside brackets 5r..real is 5.0.real there; two dots are a range's here.",
+  "rows": [
+   [
+    0,
+    "1r.real",
+    "(1).real"
+   ],
+   [
+    0,
+    "2r.real",
+    "(2).real"
+   ],
+   [
+    0,
+    "2L.real",
+    "(2).real"
+   ],
+   [
+    0,
+    "1_0r.real",
+    "(1_0).real"
+   ],
+   [
+    0,
+    "1_0L.real",
+    "(1_0).real"
+   ],
+   [
+    0,
+    "5r. x",
+    "5 . x"
+   ],
+   [
+    0,
+    "5r.real",
+    "5 .real"
+   ],
+   [
+    0,
+    "5r.x",
+    "5 .x"
+   ],
+   [
+    0,
+    "5r.e",
+    "5 .e"
+   ],
+   [
+    0,
+    "5r.e+5",
+    "5.e+5"
+   ],
+   [
+    0,
+    "5r.r",
+    "5 .r"
+   ],
+   [
+    0,
+    "5r.E",
+    "5 .E"
+   ],
+   [
+    1,
+    "5r. x",
+    "5 . x"
+   ],
+   [
+    1,
+    "5r.real",
+    "5 .real"
+   ],
+   [
+    1,
+    "5r.x",
+    "5 .x"
+   ],
+   [
+    1,
+    "5r.e",
+    "5 .e"
+   ],
+   [
+    1,
+    "5r.e+5",
+    "5.e+5"
+   ],
+   [
+    1,
+    "5r.r",
+    "5 .r"
+   ],
+   [
+    1,
+    "5r.E",
+    "5 .E"
+   ],
+   [
+    3,
+    "5r. x",
+    "5 . x"
+   ],
+   [
+    3,
+    "5r.real",
+    "5 .real"
+   ],
+   [
+    3,
+    "5r.x",
+    "5 .x"
+   ],
+   [
+    3,
+    "5r.e",
+    "5 .e"
+   ],
+   [
+    3,
+    "5r.e+5",
+    "5.e+5"
+   ],
+   [
+    3,
+    "5r.r",
+    "5 .r"
+   ],
+   [
+    3,
+    "5r.E",
+    "5 .E"
+   ],
+   [
+    0,
+    "5L.real",
+    "5 .real"
+   ],
+   [
+    0,
+    "5R.real",
+    "5 .real"
+   ],
+   [
+    0,
+    "5r.bit_length()",
+    "5 .bit_length()"
+   ],
+   [
+    0,
+    "5r..real",
+    null
+   ],
+   [
+    0,
+    "5r.e5r",
+    "5 .e5r"
+   ],
+   [
+    0,
+    "5r.R",
+    "5 .R"
+   ],
+   [
+    0,
+    "5r.L",
+    "5 .L"
+   ],
+   [
+    0,
+    "5r.jr",
+    "5 .jr"
+   ],
+   [
+    0,
+    "5r.rr",
+    "5 .rr"
+   ],
+   [
+    0,
+    "5r._5",
+    "5 ._5"
+   ],
+   [
+    0,
+    "5r. real",
+    "5 . real"
+   ],
+   [
+    0,
+    "5r.imag",
+    "5 .imag"
+   ],
+   [
+    0,
+    "5r.__class__",
+    "5 .__class__"
+   ],
+   [
+    0,
+    "5r.a",
+    "5 .a"
+   ]
+  ]
+ },
+ {
+  "title": "Generators of numbers and constants",
+  "own": true,
+  "why": "Sage writes a call of gen, an AttributeError when it runs.",
+  "rows": [
+   [
+    0,
+    "1.0.0",
+    null
+   ],
+   [
+    0,
+    "5.0.0",
+    null
+   ],
+   [
+    0,
+    "0x1.5",
+    null
+   ],
+   [
+    0,
+    "None.0",
+    null
+   ],
+   [
+    0,
+    "True.0",
+    null
+   ],
+   [
+    0,
+    "2.5_2.5",
+    null
+   ],
+   [
+    0,
+    "2.5.0",
+    null
+   ],
+   [
+    0,
+    "0x1f_2.5",
+    null
+   ],
+   [
+    0,
+    "0x1f.0",
+    null
+   ],
+   [
+    0,
+    "2e+1.5",
+    null
+   ],
+   [
+    0,
+    ".5.5",
+    null
+   ]
+  ]
+ },
+ {
+  "title": "A generator's number",
+  "own": true,
+  "why": "We take plain decimal digits directly after the dot, with or without r or l, and .00 as 0; the rest we refuse. x.0.1 is a generator of a generator, where Sage's text is a SyntaxError. With implicit multiplication x.0e-1 is x.0 times e, minus 1, where Sage makes no product and its text is a SyntaxError. After x. Sage reads 0x1f, 0b1 and 0o7 as numbers, which gives x.Integer(0x1f), a call of an attribute that nothing has.",
+  "rows": [
+   [
+    0,
+    "x. 0",
+    null
+   ],
+   [
+    0,
+    "x.0.1",
+    "x.gen(0).gen(1)"
+   ],
+   [
+    0,
+    "G.0.1.2",
+    "G.gen(0).gen(1).gen(2)"
+   ],
+   [
+    0,
+    "x.0.1.2",
+    "x.gen(0).gen(1).gen(2)"
+   ],
+   [
+    0,
+    "R.1.5",
+    "R.gen(1).gen(5)"
+   ],
+   [
+    0,
+    "x.1.5",
+    "x.gen(1).gen(5)"
+   ],
+   [
+    0,
+    "A.0r.1",
+    "A.gen(0).gen(1)"
+   ],
+   [
+    0,
+    "A.0r.1r",
+    "A.gen(0).gen(1)"
+   ],
+   [
+    0,
+    "x.9007199254740993.0",
+    "x.gen(9007199254740993).gen(0)"
+   ],
+   [
+    0,
+    "x().0.1",
+    "x().gen(0).gen(1)"
+   ],
+   [
+    1,
+    "x.0e-1",
+    "x.gen(0)*e-Integer(1)"
+   ],
+   [
+    0,
+    "x.0x1f",
+    null
+   ],
+   [
+    1,
+    "x.0x1f",
+    null
+   ],
+   [
+    0,
+    "x.0b1",
+    null
+   ],
+   [
+    0,
+    "x.0o7",
+    null
+   ],
+   [
+    0,
+    "x.0X1F",
+    null
+   ],
+   [
+    0,
+    "x.00.0",
+    "x.gen(00).gen(0)"
+   ],
+   [
+    1,
+    "x.00.0",
+    "x.gen(00).gen(0)"
+   ],
+   [
+    3,
+    "x.00.0",
+    "x.gen(00).gen(0)"
+   ],
+   [
+    0,
+    "R.0.0",
+    "R.gen(0).gen(0)"
+   ],
+   [
+    0,
+    "R.00.0",
+    "R.gen(00).gen(0)"
+   ],
+   [
+    0,
+    "R.0.00",
+    "R.gen(0).gen(00)"
+   ],
+   [
+    0,
+    "R. 0",
+    null
+   ],
+   [
+    0,
+    "S.0x1",
+    null
+   ],
+   [
+    0,
+    "S.0b1",
+    null
+   ],
+   [
+    0,
+    "S.0o1",
+    null
+   ],
+   [
+    0,
+    "S.1.0",
+    "S.gen(1).gen(0)"
+   ],
+   [
+    0,
+    "S.0.1",
+    "S.gen(0).gen(1)"
+   ],
+   [
+    0,
+    "R. 00",
+    null
+   ],
+   [
+    0,
+    "R.00.5",
+    "R.gen(00).gen(5)"
+   ]
+  ]
+ },
+ {
+  "title": "Ranges with another keyword than step, two commas or two pairs of dots",
+  "own": true,
+  "why": "Another keyword is a TypeError in Sage when it runs, and so are [1.. ..5] and class A(1..3). Two commas are an error everywhere else in Python; Sage's text drops one of them.",
+  "rows": [
+   [
+    0,
+    "f(1..3, k=2)",
+    null
+   ],
+   [
+    0,
+    "[1.. ..5]",
+    null
+   ],
+   [
+    0,
+    "[1..3, foo=2]",
+    null
+   ],
+   [
+    0,
+    "f(1..3, step=2, k=1)",
+    null
+   ],
+   [
+    0,
+    "class A(1..3): pass",
+    null
+   ],
+   [
+    0,
+    "[1..3, k=2]",
+    null
+   ],
+   [
+    0,
+    "sum(1..3, k=2)",
+    null
+   ],
+   [
+    0,
+    "sum(1..3, start=2)",
+    null
+   ],
+   [
+    0,
+    "max(1..3, key=lambda t:-t)",
+    null
+   ],
+   [
+    0,
+    "sorted(1..3, reverse=True)",
+    null
+   ],
+   [
+    0,
+    "sorted(1..3, key=None)",
+    null
+   ],
+   [
+    0,
+    "[1..3,step=2,k=3]",
+    null
+   ],
+   [
+    0,
+    "[1..3,,]",
+    null
+   ],
+   [
+    0,
+    "[1..3,,*[5]]",
+    null
+   ],
+   [
+    0,
+    "[1..3,*a,k=2]",
+    null
+   ],
+   [
+    0,
+    "[1..3,*a,,]",
+    null
+   ]
+  ]
+ },
+ {
+  "title": "Numbers that Sage reads as two things",
+  "own": false,
+  "why": "Sage's text is a name such as _7, a product with a name such as b1, or an int without digits. We give Python's error, or the number typed. (With implicit multiplication 0_7 is 0 times the name _7, here as in Sage.)",
+  "rows": [
+   [
+    0,
+    "0_7",
+    null
+   ],
+   [
+    0,
+    "00_1",
+    null
+   ],
+   [
+    0,
+    "00",
+    "Integer(0)"
+   ],
+   [
+    0,
+    "0_0",
+    "Integer(0)"
+   ],
+   [
+    1,
+    "0b1x",
+    null
+   ],
+   [
+    2,
+    "0b1x",
+    null
+   ],
+   [
+    3,
+    "0b1x",
+    null
+   ],
+   [
+    10,
+    "0b1x",
+    null
+   ],
+   [
+    1,
+    "0b12",
+    null
+   ],
+   [
+    2,
+    "0b12",
+    null
+   ],
+   [
+    3,
+    "0b12",
+    null
+   ],
+   [
+    10,
+    "0b12",
+    null
+   ],
+   [
+    3,
+    "0b1 x",
+    "Integer(0b1)*x"
+   ],
+   [
+    10,
+    "0b1 x",
+    "Integer(0b1)*x"
+   ],
+   [
+    3,
+    "0o7 x",
+    "Integer(0o7)*x"
+   ],
+   [
+    10,
+    "0o7 x",
+    "Integer(0o7)*x"
+   ],
+   [
+    0,
+    "007_2",
+    null
+   ],
+   [
+    0,
+    "007_2_3",
+    null
+   ],
+   [
+    0,
+    "0_9",
+    null
+   ],
+   [
+    1,
+    "0b",
+    null
+   ],
+   [
+    1,
+    "0o",
+    null
+   ],
+   [
+    0,
+    "00_0",
+    "Integer(0)"
+   ],
+   [
+    1,
+    "00_0",
+    "Integer(0)*_0"
+   ],
+   [
+    0,
+    "00.x",
+    "Integer(0).x"
+   ],
+   [
+    1,
+    "00_x",
+    "Integer(0)*_x"
+   ],
+   [
+    1,
+    "0b1+1",
+    "Integer(0b1)+Integer(1)"
+   ],
+   [
+    1,
+    "0b1.x",
+    "Integer(0b1).x"
+   ],
+   [
+    1,
+    "0X_FF",
+    "Integer(0xFF)"
+   ]
+  ]
+ },
+ {
+  "title": "2E-1 with implicit multiplication",
+  "own": true,
+  "why": "The same number: Sage writes a small e, we keep what was typed.",
+  "rows": [
+   [
+    1,
+    "2E-1",
+    "RealNumber('2E-1')"
+   ],
+   [
+    1,
+    "007E-1",
+    "RealNumber('007E-1')"
+   ],
+   [
+    1,
+    "2.5E-1",
+    "RealNumber('2.5E-1')"
+   ]
+  ]
+ },
+ {
+  "title": "\"_\" after 0x, 0b or 0o",
+  "own": true,
+  "why": "Sage leaves these numbers alone, so 0x_ff is Python's int and 0x_ff/2 a float, while 0xff is an Integer. We make them Integers too. With a suffix, as in 0x_ffr, they are an error in both.",
+  "rows": [
+   [
+    0,
+    "0x_ff",
+    "Integer(0xff)"
+   ],
+   [
+    0,
+    "0X_FF",
+    "Integer(0xff)"
+   ],
+   [
+    0,
+    "0b_1.x",
+    "Integer(0b1).x"
+   ],
+   [
+    0,
+    "0o_7_2",
+    "Integer(0o72)"
+   ],
+   [
+    0,
+    "f\"{0x_ff}\"",
+    "f\"{Integer(0xff)}\""
+   ],
+   [
+    0,
+    "0x_1",
+    "Integer(0x_1)"
+   ]
+  ]
+ },
+ {
+  "title": "Hexadecimal and binary numbers with j",
+  "own": true,
+  "why": "Sage makes ComplexNumber(0, '0x1'). Python refuses the form, and we follow Python.",
+  "rows": [
+   [
+    0,
+    "0x1j",
+    null
+   ],
+   [
+    1,
+    "0x1j",
+    null
+   ],
+   [
+    3,
+    "0x1j",
+    null
+   ],
+   [
+    10,
+    "0x1j",
+    null
+   ],
+   [
+    0,
+    "0b1j",
+    null
+   ],
+   [
+    0,
+    "0x1fj",
+    null
+   ],
+   [
+    0,
+    "0x1fJ",
+    null
+   ],
+   [
+    0,
+    "0x1fe1j",
+    null
+   ]
+  ]
+ },
+ {
+  "title": "Names in odd places",
+  "own": false,
+  "why": "Sage's text is broken, or names no variable.",
+  "rows": [
+   [
+    0,
+    "K.<x.y> = QQ[]",
+    null
+   ],
+   [
+    0,
+    "R.<x...> = QQ[]",
+    null
+   ],
+   [
+    0,
+    "f(*x) = x",
+    null
+   ],
+   [
+    0,
+    "f(x) = y = 2",
+    null
+   ],
+   [
+    0,
+    "f(x) = ",
+    null
+   ]
+  ]
+ },
+ {
+  "title": "Letters that Python reads as others, in f(𝑥) = ...",
+  "own": true,
+  "why": "Python reads the name 𝑥 as x, and ﬁ as fi. Sage calls var(\"𝑥\"), which binds a name that no program can reach, and the next step looks for x: a NameError, unless x is there already. We call var(\"x\"), so the form works; the variable is printed as x. In R.<𝑥> = QQ[] the ring gets the letters as typed, as in Sage.",
+  "rows": [
+   [
+    0,
+    "f(𝑥) = 𝑥 + 1",
+    "var(\"x\"); f = symbolic_expression(x + Integer(1)).function(x)"
+   ],
+   [
+    0,
+    "f(𝑥,y) = 𝑥 + 1",
+    "var(\"x,y\"); f = symbolic_expression(x + Integer(1)).function(x,y)"
+   ],
+   [
+    0,
+    "f(é) = 1",
+    "var(\"é\"); f = symbolic_expression(Integer(1)).function(é)"
+   ],
+   [
+    0,
+    "f(ⅷ) = 1",
+    "var(\"viii\"); f = symbolic_expression(Integer(1)).function(viii)"
+   ],
+   [
+    0,
+    "f(µ) = µ",
+    "var(\"μ\"); f = symbolic_expression(μ).function(μ)"
+   ]
+  ]
+ },
+ {
+  "title": "names= or step= given twice",
+  "own": false,
+  "why": "The same error as Python's for Sage's text, but in what was typed, and already from the parser.",
+  "rows": [
+   [
+    0,
+    "R.<x> = f(names='q')",
+    null
+   ],
+   [
+    0,
+    "[1..3, step=2, step=3]",
+    null
+   ]
+  ]
+ },
+ {
+  "title": "Forms that Sage breaks",
+  "own": false,
+  "why": "Sage's text is a SyntaxError or means something else; the meaning is clear.",
+  "rows": [
+   [
+    0,
+    "R.<x> = PolynomialRing(QQ,)",
+    "R = PolynomialRing(QQ, names=('x',)); (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x> = f(1,)",
+    "R = f(Integer(1), names=('x',)); (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x> = f(a for a in b)",
+    "R = f((a for a in b), names=('x',)); (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x> = f(i for i in y)",
+    "R = f((i for i in y), names=('x',)); (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "from ... import x",
+    "from ... import x"
+   ],
+   [
+    3,
+    "f\"\\N{DIGIT ONE}{2^3}\"",
+    "f\"1{Integer(2)**Integer(3)}\""
+   ],
+   [
+    1,
+    "2.0x",
+    "RealNumber('2.0')*x"
+   ],
+   [
+    0,
+    "R.<x> = S if c else f(1,)",
+    "R = S if c else f(Integer(1), names=('x',)); (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x> = S if c else f(i for i in y)",
+    "R = S if c else f((i for i in y), names=('x',)); (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x> = S or f(1,)",
+    "R = S or f(Integer(1), names=('x',)); (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x> = S or f(t for t in [])",
+    "R = S or f((t for t in []), names=('x',)); (x,) = R._first_ngens(1)"
+   ]
+  ]
+ },
+ {
+  "title": "soft keywords",
+  "own": true,
+  "why": "With implicit multiplication Sage makes a product of the words match, case and type. We read Python's statements first.",
+  "rows": [
+   [
+    3,
+    "type x = y",
+    "type x = y"
+   ],
+   [
+    10,
+    "type x = y",
+    "type x = y"
+   ],
+   [
+    3,
+    "match x y:\n  case 1: pass",
+    "match x*y:\n  case 1: pass"
+   ],
+   [
+    10,
+    "match x y:\n  case 1: pass",
+    "match x*y:\n  case 1: pass"
+   ],
+   [
+    3,
+    "match x y z:\n  case 1: pass",
+    "match x*y*z:\n  case 1: pass"
+   ],
+   [
+    3,
+    "match x 2:\n  case 1: pass",
+    "match x*Integer(2):\n  case 1: pass"
+   ],
+   [
+    3,
+    "match x y + z w:\n  case 1: pass",
+    "match x*y + z*w:\n  case 1: pass"
+   ],
+   [
+    3,
+    "match x y^2:\n  case 1: pass",
+    "match x*y**Integer(2):\n  case 1: pass"
+   ],
+   [
+    3,
+    "match f(x) y:\n  case 1: pass",
+    "match f(x)*y:\n  case 1: pass"
+   ],
+   [
+    3,
+    "match 2 x:\n  case 1: pass",
+    "match Integer(2)*x:\n  case 1: pass"
+   ],
+   [
+    3,
+    "match x  y:\n  case 1: pass",
+    "match x*y:\n  case 1: pass"
+   ]
+  ]
+ },
+ {
+  "title": "A trailing comma in f(x,) = ...",
+  "own": false,
+  "why": "The same variables: Sage calls var(\"x,\").",
+  "rows": [
+   [
+    0,
+    "f(x,) = x",
+    "var(\"x\"); f = symbolic_expression(x).function(x)"
+   ],
+   [
+    0,
+    "f(x,\n)=x",
+    "var(\"x\"); f = symbolic_expression(x).function(x)"
+   ],
+   [
+    0,
+    "f(x, y,) = 2",
+    "var(\"x,y\"); f = symbolic_expression(Integer(2)).function(x,y)"
+   ]
+  ]
+ },
+ {
+  "title": "f\"{x=}\"",
+  "own": false,
+  "why": "Sage shows its rewritten text before the =, we show what was typed.",
+  "rows": [
+   [
+    0,
+    "f'{x^2=}'",
+    "f'x^2={x**Integer(2)!r}'"
+   ],
+   [
+    0,
+    "f'{1=}'",
+    "f'1={Integer(1)!r}'"
+   ],
+   [
+    3,
+    "f\"{x y=}\"",
+    "f\"x y={x*y!r}\""
+   ]
+  ]
+ },
+ {
+  "title": "Real numbers in an f-string inside an f-string",
+  "own": false,
+  "why": "The same value: Sage avoids the quotes with str().join(map(chr, ...)).",
+  "rows": [
+   [
+    0,
+    "f'{f\"{1.5}\"}'",
+    "f'{f\"{RealNumber('1.5')}\"}'"
+   ],
+   [
+    0,
+    "f\"{f'{2e+1}'}\"",
+    "f\"{f'{RealNumber(\"2e+1\")}'}\""
+   ]
+  ]
+ }
+]

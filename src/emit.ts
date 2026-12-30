@@ -7,11 +7,13 @@ import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, USE, annotati
 
 const BIN: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "<<": "lshift", ">>": "rshift", "&": "and", "|": "or", "^": "xor", "@": "matmul", "sage/": "sagediv", "sage**": "sagepow" };
 const CMP: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
-const UNARY: Record<string, string> = { "-": "neg", "+": "pos", "~": "invert" };
+const UNARY: Record<string, string> = { "-": "neg", "+": "pos", "~": "invert", "sage~": "sageinvert" };
 // an __annotate__'s format parameter: a JS name no source name compiles to
 const ANNOT_FORMAT = "$afmt";
 
 const REUSING = new Set(["add", "sub", "mul", "truediv"]);
+// The operators that read a Sage number beside a NumPy one (runtime/index.ts, SAGE_OPS): besides / and ** of Sage source
+const SAGE_NP = new Set(["add", "sub", "mul", "floordiv", "mod", "lshift", "rshift", "and", "or", "xor"]);
 const FRESH_OPS = new Set(["add", "sub", "mul", "truediv", "floordiv", "mod", "pow"]);
 const tmpOperand = (e: A.Expr) => (e.k === "BinOp" && FRESH_OPS.has(BIN[e.op])) || (e.k === "UnaryOp" && e.op === "-");
 
@@ -105,6 +107,8 @@ const MODULE_SITES = 4096;
 export interface Compiled {
   code: string;
   lineMap: number[];
+  /** The __future__ features it is compiled with (src/frontend.ts; none for the library's). */
+  future?: number;
   /** Its functions know their script ($src). */
   stamped?: boolean;
 }
@@ -117,6 +121,8 @@ export class Emitter {
   private moduleSites = 0;
   // (whether a class body reads a global through $M)
   private usesM = false;
+  // (the __future__ features the code is compiled with, its functions' co_flags too)
+  private future = 0;
   private counter = 0;
   private cells = 0;
 
@@ -127,8 +133,14 @@ export class Emitter {
     /** Functions with loops may be compiled without a marker (src/jit/auto.ts). */
     private auto = false,
     /** Its functions know the script they are from: the compiler reads their source there (src/jit/compiler.ts). */
-    private stamped = false
+    private stamped = false,
+    /** A module of the library or of a package: its sites' functions are shared (src/runtime/object.ts siteMaker). */
+    private library = false,
+    // Code recorded for other engines must choose its read at run time too.
+    private poll: "plain" | "atomic" | "portable" = "plain"
   ) {}
+
+  private get intrCheck() { return this.poll === "atomic" ? ATOMIC_CHECK : this.poll === "portable" ? POLL_CHECK : INTR_CHECK; }
 
   // ------------------------------------------------------------ output
 
@@ -161,7 +173,7 @@ export class Emitter {
   }
 
   site(kind: string, name: string, n?: number): string {
-    return this.hoist(`R.${kind}(${q(name)}${n === undefined ? "" : ", " + n})`);
+    return this.hoist(`R.${kind}(${q(name)}${n === undefined ? "" : ", " + n}${this.library ? ", 1" : ""})`);
   }
   fail(msg: string, line = this.line): never {
     throw new SyntaxErr(msg, line);
@@ -459,7 +471,7 @@ export class Emitter {
   ex(e: A.Expr): string {
     switch (e.k) {
       case "Name":
-        return this.load(e.id, false, e.alt);
+        return e.sage ? `R.sageForm(${this.load(e.id, false, e.alt)})` : this.load(e.id, false, e.alt);
       case "Const":
         return this.constant(e.value);
       case "FString":
@@ -468,8 +480,9 @@ export class Emitter {
         // an operand that is itself an operator expression may be a
         // temporary array the operation can reuse (FRESH in runtime/ops.ts)
         const w = (tmpOperand(e.left) ? 1 : 0) | (tmpOperand(e.right) ? 2 : 0);
-        if (w && REUSING.has(BIN[e.op])) return `${BIN[e.op]}T(${this.ex(e.left)}, ${this.ex(e.right)}, ${w})`;
-        return `${BIN[e.op]}(${this.ex(e.left)}, ${this.ex(e.right)})`;
+        const op = (e.sage && SAGE_NP.has(BIN[e.op]) ? "s" : "") + BIN[e.op], side = e.sage ? `, ${e.sage}` : "";
+        if (w && REUSING.has(BIN[e.op])) return `${op}T(${this.ex(e.left)}, ${this.ex(e.right)}, ${w}${side})`;
+        return `${op}(${this.ex(e.left)}, ${this.ex(e.right)}${side})`;
       }
       case "UnaryOp":
         if (e.op === "not") return `!${this.bool(e.operand)}`;
@@ -490,7 +503,7 @@ export class Emitter {
       case "Call":
         return this.call(e);
       case "Attribute":
-        return `${this.site("siteGet", e.attr)}(${this.attrBase(e.value)})`;
+        return `${this.site("siteGet", e.attr)}(${this.attrOwner(e)})`;
       case "Subscript":
         return `getitem(${this.ex(e.value)}, ${this.ex(e.index)})`;
       case "Slice":
@@ -737,7 +750,7 @@ export class Emitter {
     if (simple) {
       if (f.k === "Attribute") {
         const s = this.site("siteCall", f.attr, e.args.length);
-        const obj = this.attrBase(f.value), l = { t: null as string | null, attr: f.attr };
+        const obj = this.attrOwner(f), l = { t: null as string | null, attr: f.attr };
         this.fn.lookups.push(l);
         const args = e.args.map((a) => this.ex(a));
         this.fn.lookups.pop();
@@ -947,7 +960,7 @@ export class Emitter {
       if (lone) steps.push(`${pt} = R.starArgs(${pt}, ${builtin})`);
       steps.push(`R.kwDone(${nt})`);
       const callerLocals = scope.kind === "module" ? "null" : `() => ${localsExpr()}`;
-      return `(${steps.join(", ")}, R.introCall(${q(f.id)}, ${pt}, ${nt}, ${vt}, [], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${e.future ? ", true" : ""}))`;
+      return `(${steps.join(", ")}, R.introCall(${q(f.id)}, ${pt}, ${nt}, ${vt}, [], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${e.future ? `, ${e.future}` : ""}))`;
     }
     if (n < 1 || n > 3) return null;
     const slots: (A.Expr | undefined)[] = [...e.args];
@@ -970,7 +983,7 @@ export class Emitter {
     const callerLocals = scope.kind === "module" ? "null" : slots[1] === undefined && slots[2] === undefined ? localsExpr() : `() => ${localsExpr()}`;
     const fn = f.id === "eval" ? "R.evalIn" : "R.execIn";
     // (a function's exec and eval run in its globals, $G)
-    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${args[3] !== undefined ? `, ${args[3]}` : e.future && fn === "R.execIn" ? ", undefined" : ""}${e.future ? ", true" : ""}))`;
+    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${args[3] !== undefined ? `, ${args[3]}` : e.future && fn === "R.execIn" ? ", undefined" : ""}${e.future ? `, ${e.future}` : ""}))`;
   }
 
   // `tuple(x for ...)`, `sum(...)`, `any(...)` etc. on the builtin: run the
@@ -1021,6 +1034,11 @@ export class Emitter {
     return this.isZeroArgSuper(v) ? this.zeroArgSuper(true) : this.ex(v);
   }
 
+  // (in code written in Sage, sage.all's sqrt is the function's form for it, as the bare name's: R.sageOwner)
+  attrOwner(e: Extract<A.Expr, { k: "Attribute" }>): string {
+    return e.sage ? `R.sageOwner(${this.attrBase(e.value)}, ${q(e.attr)})` : this.attrBase(e.value);
+  }
+
   // super() with no arguments, as CPython's super_init_without_args: the
   // code's first argument (none: "no arguments"; deleted: "arg[0] deleted")
   // and its free __class__ (none: "cell not found"), the class's cell or a
@@ -1062,7 +1080,7 @@ export class Emitter {
       const head = i === 0 ? "" : `${it} = iter(${this.ex(g.iter)}); `;
       const assign = this.assignCode(g.target, v);
       const conds = g.ifs.map((c) => `if (${this.bool(c)}) { `).join("");
-      loops.push(`${head}for (let ${v} = ${it}.$next(); ${v} !== DONE; ${v} = ${it}.$next()) { ${INTR_CHECK} ${assign} ${conds}`);
+      loops.push(`${head}for (let ${v} = ${it}.$next(); ${v} !== DONE; ${v} = ${it}.$next()) { ${this.intrCheck} ${assign} ${conds}`);
       closes.push("}".repeat(1 + g.ifs.length));
     });
     // The element is compiled after the targets, so the comprehension
@@ -1190,8 +1208,9 @@ export class Emitter {
     this.fn = saved;
     // (its class cell, as a def's: sys._sagebrush_class_cell)
     const cell = usesClass ? this.classCellOf(scope) : null;
-    if (cell !== null) return `withClassCell(${this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig)}, ${cell})`;
-    return this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig);
+    const code = this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig);
+    const f = this.future ? `R.withCoFlags(${code}, ${this.future})` : code;
+    return cell !== null ? `withClassCell(${f}, ${cell})` : f;
   }
   lambdaCode(star: string, self: string, ps: string, pro: string[], decls: string[], live: boolean, body: string, scope: Scope, defaults: string, kwdefaults: string, sig: string): string {
     return `defn(function${star} ${self}(${ps}) { ${pro.join(" ")} ${decls.length ? `let ${decls.join(", ")}; ` : ""}${live ? `const $live = R.frameEnter(); try { return ${body}; } finally { R.frameLeave($live); }` : `return ${body};`} }, "<lambda>", ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, null, $g)`;
@@ -1303,7 +1322,7 @@ export class Emitter {
       case "While":
         return this.loop(st.orelse, () => {
           this.w(`while (${this.bool(st.test)}) {`);
-          this.w(`${PAD}${INTR_CHECK}`);
+          this.w(`${PAD}${this.intrCheck}`);
           this.block(st.body);
           this.w("}");
         });
@@ -1315,7 +1334,7 @@ export class Emitter {
           this.w(`${it} = iter(${this.ex(st.iter)});`);
           this.w(`for (let ${v} = ${it}.$next(); ${v} !== DONE; ${v} = ${it}.$next()) {`);
           this.indent++;
-          this.w(INTR_CHECK);
+          this.w(this.intrCheck);
           this.w(this.assignCode(st.target, v));
           this.indent--;
           this.block(st.body);
@@ -1348,7 +1367,7 @@ export class Emitter {
           if (a.name === "*") {
             if (this.fn.scope.kind !== "module") this.fail("import * only allowed at module level");
             this.w(`importStar(${m}, $g);`);
-          } else this.w(this.storeName(a.asname ?? a.name, `importFrom(${m}, ${q(a.name)})`));
+          } else this.w(this.storeName(a.asname ?? a.name, a.sage ? `R.sageForm(importFrom(${m}, ${q(a.name)}))` : `importFrom(${m}, ${q(a.name)})`));
         }
         return;
       }
@@ -1403,7 +1422,7 @@ export class Emitter {
       if (args.length === 3) this.w(`if (${it} === null) { if (${step} > 0 ? ${i} >= ${end} : ${i} <= ${end}) break; ${v} = ${i}; ${i} += ${step}; }`);
       else this.w(`if (${it} === null) { if (${i} >= ${end}) break; ${v} = ${i}++; }`);
       this.w(`else { ${v} = ${it}.$next(); if (${v} === DONE) break; }`);
-      this.w(INTR_CHECK);
+      this.w(this.intrCheck);
       this.w(this.assignCode(st.target, v));
       this.indent--;
       this.block(st.body);
@@ -1441,18 +1460,18 @@ export class Emitter {
   }
 
   augAssign(st: Extract<A.Stmt, { k: "AugAssign" }>) {
-    const op = "i" + BIN[st.op];
+    const op = (st.sage && SAGE_NP.has(BIN[st.op]) ? "s" : "") + "i" + BIN[st.op], side = st.sage ? `, ${st.sage}` : "";
     const t = st.target;
-    if (t.k === "Name") return this.w(this.storeName(t.id, `${op}(${this.load(t.id, false, t.alt)}, ${this.ex(st.value)})`));
+    if (t.k === "Name") return this.w(this.storeName(t.id, `${op}(${this.load(t.id, false, t.alt)}, ${this.ex(st.value)}${side})`));
     if (t.k === "Attribute") {
       const o = this.temp();
       this.w(`${o} = ${this.ex(t.value)};`);
-      return this.w(`${this.site("siteSet", t.attr)}(${o}, ${op}(${this.site("siteGet", t.attr)}(${o}), ${this.ex(st.value)}));`);
+      return this.w(`${this.site("siteSet", t.attr)}(${o}, ${op}(${this.site("siteGet", t.attr)}(${o}), ${this.ex(st.value)}${side}));`);
     }
     if (t.k === "Subscript") {
       const o = this.temp(), k = this.temp();
       this.w(`${o} = ${this.ex(t.value)}; ${k} = ${this.ex(t.index)};`);
-      return this.w(`setitem(${o}, ${k}, ${op}(getitem(${o}, ${k}), ${this.ex(st.value)}));`);
+      return this.w(`setitem(${o}, ${k}, ${op}(getitem(${o}, ${k}), ${this.ex(st.value)}${side}));`);
     }
     this.fail("illegal expression for augmented assignment");
   }
@@ -1572,6 +1591,7 @@ export class Emitter {
     if (hot) this.w("} finally { if ($t === true) $h.leave(); }");
     this.w(`}${scope.isAsync ? ")" : ""}, ${q(st.name)}, ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, ${doc}, $g);`);
     this.w(`${f}.$line = ${st.line};`);
+    if (this.future) this.w(`${f}.$coFlags |= ${this.future};`);
     if (this.stamped && scope.qualname === st.name) this.w(`${f}.$src = $S;`);
     if (hot) this.w(`R.hot(${f});`);
     // (the class cell its body, or a function in it, reads for __class__ or super(): CPython's free __class__, which
@@ -1767,7 +1787,8 @@ export class Emitter {
 
   // ------------------------------------------------------------ module
 
-  module(body: A.Stmt[], evalMode = false): Compiled {
+  module(body: A.Stmt[], evalMode = false, future = 0): Compiled {
+    this.future = future;
     this.fn = new Fn(this.top, null, "$module$$", null);
     if (evalMode) {
       if (body.length !== 1 || body[0].k !== "Expr") this.fail("invalid syntax", body[0]?.line ?? 1);
@@ -1794,7 +1815,7 @@ export class Emitter {
     const head = [
       `(function $module$$${live ? LIVE_MARK : ""}($g, R${this.stamped ? ", $S" : ""}) {`,
       '"use strict";',
-      `const {${RUNTIME_NAMES.join(", ")}} = R;`,
+      `const {${this.poll === "portable" ? POLL_NAMES : DIRECT_NAMES}} = R;`,
       "const $G = R.realGlobals($g);",
       "const $GL = R.globalLoads($G);",
       "const $B = R.builtinsOf($G);",
@@ -1817,7 +1838,7 @@ export class Emitter {
     }
     out.push("})");
     lineMap.push(0);
-    return { code: out.join("\n"), lineMap, stamped: this.stamped };
+    return { code: out.join("\n"), lineMap, stamped: this.stamped, future };
   }
 
 }
@@ -1861,18 +1882,22 @@ function* allScopes(s: Scope): Generator<Scope> {
 }
 
 // Ctrl-C: every loop iteration of compiled Python tests the interrupt flag
-// (runtime/interrupt.ts), one typed-array load.
+// (runtime/interrupt.ts), one load, atomic on shared memory in SpiderMonkey.
 // (bits 0 and 4: Ctrl-C and the page's flush request; the word's other bits,
 // a frame request or a persistent armed allowance, never take a loop to
 // interrupted(); src/runtime/interrupt.ts)
 const INTR_CHECK = "if (INTR[0] & 17) interrupted();";
+const ATOMIC_CHECK = "if (Atomics.load(INTR, 0) & 17) interrupted();";
+const POLL_CHECK = "if (POLL() & 17) interrupted();";
 
 // Runtime helpers referenced by generated code.
 const RUNTIME_NAMES = [
   "add", "sub", "mul", "truediv", "floordiv", "mod", "pow", "lshift", "rshift", "and", "or", "xor", "matmul",
   "iadd", "isub", "imul", "itruediv", "ifloordiv", "imod", "ipow", "ilshift", "irshift", "iand", "ior", "ixor", "imatmul",
   "addT", "subT", "mulT", "truedivT",
-  "sagediv", "isagediv", "sagepow", "isagepow",
+  "sagediv", "isagediv", "sagepow", "isagepow", "sageinvert",
+  "sadd", "ssub", "smul", "sfloordiv", "smod", "slshift", "srshift", "sand", "sor", "sxor", "saddT", "ssubT", "smulT",
+  "siadd", "sisub", "simul", "sifloordiv", "simod", "silshift", "sirshift", "siand", "sior", "sixor",
   "neg", "pos", "invert", "truth", "lt", "le", "gt", "ge", "eq", "ne", "is", "contains",
   "getitem", "setitem", "delitem", "PySlice", "tuple", "newSet", "setAdd", "newDict", "dictSet", "dictUpdate", "dictOf",
   "iter", "DONE", "unpack", "unpackEx", "toArray", "listItems", "fmt", "formatConvert", "fcat", "fbox", "callObj", "callKw", "callEx", "superOf", "superAttr", "superNoArgs", "newCell", "varCell", "withClassCell", "classCellGet",
@@ -1881,6 +1906,8 @@ const RUNTIME_NAMES = [
   "importModule", "importTop", "importAs", "importFromStmt", "importFrom", "importStar", "resolveRelative", "delattr", "Ellipsis", "T", "typeOf",
   "sortedKeys", "INTR", "interrupted",
 ];
+const DIRECT_NAMES = RUNTIME_NAMES.join(", ");
+const POLL_NAMES = RUNTIME_NAMES.map(n => n === "INTR" ? "POLL" : n).join(", ");
 
 // Whether evaluating e can suspend its frame (yield, yield from, await),
 // outside a lambda's body, which is its own frame; a lambda's defaults are

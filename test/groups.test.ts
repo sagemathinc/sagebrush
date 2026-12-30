@@ -217,7 +217,7 @@ print(E.rank_bounds(), E.descent_assumptions())
   // Selmer ranks: Sha(571a1)[2] = (Z/2)^2; 234446a1 has rank 4.
   assert.deepEqual(out.trim().split("\n"), [
     "11a1 0 (0, 0)", "37a1 1 (1, 1)", "389a1 2 (2, 2)", "5077a1 3 (3, 3)", "571a1 2 (0, 2)", "4",
-    "(0, 2) []",
+    "(1, 2) ['GRH']",
   ]);
 });
 
@@ -236,11 +236,11 @@ for lab, model in [('11a1', '11a1'), ('37a1', '37a1'), ('389a1', '389a1'),
         print(E.rank(**opts), len(G), round(float(E.regulator_of_points(G)), 10) if G else 1)
 `);
   assert.deepEqual(out.trim().split("\n"), [
-    "11a1 quartic [] 0", "0 0 1", "0 0 1",
-    "37a1 quartic [] 1", "1 1 0.0511114082", "1 1 0.0511114082",
-    "389a1 quartic [] 2", "2 2 0.1524601779", "2 2 0.1524601779",
-    "5077a1 quartic [] 3", "3 3 0.4171435588", "3 3 0.4171435588",
-    "8255g2 cubic [] 2", "2 2 0.1828870257", "2 2 0.1828870257",
+    "11a1 quartic ['GRH'] 0", "0 0 1", "0 0 1",
+    "37a1 quartic ['GRH'] 1", "1 1 0.0511114082", "1 1 0.0511114082",
+    "389a1 quartic ['GRH'] 2", "2 2 0.1524601779", "2 2 0.1524601779",
+    "5077a1 quartic ['GRH'] 3", "3 3 0.4171435588", "3 3 0.4171435588",
+    "8255g2 cubic ['GRH'] 2", "2 2 0.1828870257", "2 2 0.1828870257",
   ]);
 });
 
@@ -277,7 +277,7 @@ for reason in ["floating point", "h R is near its estimate (uncertified stopping
     if "estimate" in reason:
         E._general_two_descent(algorithm="cubic")
     print(E.rank_bounds(), E.rank(proof=False), len(E.gens(proof=False)))
-    a = E.descent_assumptions()
+    a = [x for x in E.descent_assumptions() if x != "GRH"]
     print(len(a) == 1 and reason in a[0], refused(E.selmer_rank), refused(E.two_descent))
     for f in (E.rank, E.gens):
         print(refused(f), refused(f, proof=True))
@@ -528,7 +528,9 @@ print([all(t==1 for t in x.determinant_character().values()) for x in MathieuGro
 print([SymmetricGroup(n).irreducible_characters()[1].determinant_character().values() for n in [3,4,5]])
 `);
   assert.deepEqual(out.trim().split("\n"), [
-    "[(1, 1, 1, 1), (1, -zeta3 - 1, zeta3, 1), (1, zeta3, -zeta3 - 1, 1), (3, 0, 0, -1)]",
+    // (the order of character_table(), always; Sage 10.10 has it once the classes were listed, else the one of
+    // degree 3 last: design/sage-deviations/group-classes.md)
+    "[(1, 1, 1, 1), (3, 0, 0, -1), (1, zeta3, -zeta3 - 1, 1), (1, -zeta3 - 1, zeta3, 1)]",
     "[(1, 1, 1, 1), (1, 1, -1, -1), (1, -1, 1, -1), (1, -1, -1, 1)]",
     "[True, True, True, True, True]",
     "[6, 12, 60, 168, 660, 1092]",
@@ -570,8 +572,8 @@ for G in [TransitiveGroup(5,3), TransitiveGroup(4,2)]:
     // Sage's [(), (2,3,5,4), (2,4,5,3), (2,5)(3,4), (1,2,3,4,5)]
     // after reversing columns 1..3 (zero based).
     "[(), (2,3)(4,5), (2,4,3,5), (2,5,3,4), (1,2,5,4,3)]",
-    // Sage 10.10 [['1', '1', '1', '1', '1'], ['1', '-1', '-1', '1', '1'], ['1', 'zeta4', '-zeta4', '-1', '1'], ['1', '-zeta4', 'zeta4', '-1', '1'], ['4', '0', '0', '0', '-1']]
-    "[['1', '1', '1', '1', '1'], ['1', '1', '-1', '-1', '1'], ['1', '-1', '-zeta4', 'zeta4', '1'], ['1', '-1', 'zeta4', '-zeta4', '1'], ['4', '0', '0', '0', '-1']]",
+    // Sage 10.10 prints this table for the group of the same points, PermutationGroup([[(1,2,5,4,3)],[(2,4,3,5)]])
+    "[['1', '1', '1', '1', '1'], ['1', '1', '-1', '-1', '1'], ['1', '-1', 'zeta4', '-zeta4', '1'], ['1', '-1', '-zeta4', 'zeta4', '1'], ['4', '0', '0', '0', '-1']]",
     // 4T2 has different generators of the same Klein group, permuting the linear characters.
     "[(), (1,2)(3,4), (1,3)(2,4), (1,4)(2,3)]",
     // Sage 10.10 [['1', '1', '1', '1'], ['1', '-1', '-1', '1'], ['1', '1', '-1', '-1'], ['1', '-1', '1', '-1']]
@@ -667,7 +669,7 @@ try:
 finally:
     _capacity.heap_figure = old
 `);
-  assert.deepEqual(out.trim().split("\n"), ["1225", "Character table False", "Symmetric group classes False"]);
+  assert.deepEqual(out.trim().split("\n"), ["1225", "Symmetric group classes False", "Symmetric group classes False"]);
 });
 
 // For n = 0, 1, 2 Sage 10.10 gave [0] and degrees [0, 1] on
@@ -731,7 +733,8 @@ probe(lambda: C.conjugacy_class(S('(1,3)')) == D.conjugacy_class(S('(1,3)')))
     "ValueError",
     "(1,2,3,4)",
     "[(), (), (1,2), (2,3), (2,3,4), (2,3,4,5)]",
-    "ValueError",
+    // ({(1,3), (2,4)} in both groups; Sage 10.10: ValueError. design/sage-deviations/group-classes.md)
+    "True",
   ]);
 });
 
@@ -797,12 +800,14 @@ for n in [9,12]:
     "Cyclotomic Field of order 1 and degree 1",
     "3",
     "1",
-    "GAPError",
-    "GAPError",
+    // (True and False are 1 and 0, an exponent of QQ that is whole is that number; Sage 10.10: GAPError twice and
+    // NotImplementedError. design/sage-deviations/group-classes.md)
+    "[1, 1, 1]",
+    "[1, 0, 2]",
     "AttributeError",
     "GAPError",
     "TypeError",
-    "NotImplementedError",
+    "True",
     "NotImplementedError",
     "True",
     "[1, -zeta3 - 1, zeta3, -zeta9^5 - zeta9^2, zeta9, -zeta9^4 - zeta9, zeta9^5, zeta9^4, zeta9^2]",
@@ -810,7 +815,7 @@ for n in [9,12]:
   ]);
 });
 
-test("Sage 10.10 determinants with fractional irreducible multiplicities", () => {
+test("a determinant of a class function that is no difference of characters is refused", () => {
   const out = cli("--sage", "-c", `
 def det(G,v):
     try: print(G.character(v).determinant_character().values())
@@ -823,17 +828,9 @@ det(CyclicPermutationGroup(3), [2,z,z**2])
 det(CyclicPermutationGroup(4), [2,1,2,1])
 det(CyclicPermutationGroup(6), [2,0,0,0,0,0])
 `);
-  assert.deepEqual(out.trim().split("\n"), [
-    "[1, -1, zeta3]",
-    "GAPError",
-    "[1, 1, -zeta3 - 1]",
-    "[1, -1, -zeta3 - 1]",
-    "[1, -1, -zeta3 - 1]",
-    "GAPError",
-    "[1, 1, zeta3]",
-    "[1, -zeta4, 1, -zeta4]",
-    "[1, zeta3 + 1, zeta3, -1, zeta3, zeta3 + 1]",
-  ]);
+  // (Sage 10.10 prints class functions that are no characters for seven of the nine, [1, -1, zeta3] for the first:
+  // design/sage-deviations/group-classes.md)
+  assert.deepEqual(out.trim().split("\n"), Array(9).fill("GAPError"));
 });
 
 test("Sage 10.10 symmetric cycle classes also supply character columns", () => {
@@ -1388,6 +1385,17 @@ print(len(list(PermutationGroup([(1,2,3,4,5,6,7),(1,2)]))))
   assert.deepEqual(out.trim().split("\n"), ["60 60 True", "5040"]);
 });
 
+test("a permutation group is iterated without making all its elements first", () => {
+  const out = cli("--sage", "-c", `
+G = MathieuGroup(24)
+print([g for _, g in zip(range(3), PermutationGroup([tuple(range(1, 31)), (1,2)]))])
+print(next(iter(G)), len({g for _, g in zip(range(1000), G)}))
+D = PermutationGroup([[(i, i+1) for i in range(1, 121, 2)], tuple(range(121, 127)), (121,122)])
+print(D.order(), len(set(D)), len(D.list()))
+`);
+  assert.deepEqual(out.trim().split("\n"), ["[(), (1,2), (1,30,29,28,27,26,25,24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2)]", "() 1000", "1440 1440 1440"]);
+});
+
 test("AlternatingGroup(3) is generated by (1,2,3) alone and lists its elements in Sage 10.10's order", () => {
   const out = cli("--sage", "-c", `
 A = AlternatingGroup(3)
@@ -1450,4 +1458,38 @@ print(h.gen() in g, g.is_subgroup(h), (g.gen()*h.gen()).parent().order())
 print(P.algebra(QQ).gens(), PermutationGroup([[('x','z')]], domain=['x','y','z']).algebra(QQ).gens())
 `);
   assert.equal(out, "False False 6 False\nFalse False 6\n(('a','c'),) (('x','z'),)\n");
+});
+
+test("character tables of larger groups: C240 within the default memory, each value made once, the relations between rows", () => {
+  // (the work is counted, not timed; an abelian group's table needs nothing of the engine but its elements)
+  const out = cli("--sage", "-c", `
+import sage_permgroup, _sage_characters
+asked, traces = [], []
+call, trace = sage_permgroup._call, _sage_characters._trace
+def counted(query, **args):
+    asked.append(args.get("what"))
+    return call(query, **args)
+def traced(m, spectrum):
+    traces.append(m)
+    return trace(m, spectrum)
+sage_permgroup._call, _sage_characters._trace = counted, traced
+T = CyclicPermutationGroup(240).character_table()
+print(T.dimensions(), T.base_ring(), ["characters"] in asked, len(traces))
+z = T[1, 1]
+print(z.multiplicative_order(), len(set(T.column(1))), all(r[1]*r[238] == r[239] and r[0] == 1 for r in T.rows()), len(T.str().split(chr(10))))
+for G in [PSL(2, 49), MathieuGroup(22), MathieuGroup(11), PermutationGroup([[(1,2,3,4)],[(1,3)],[(5,6,7,8)],[(5,7)]])]:
+    del traces[:]
+    T = G.character_table(); sizes = [int(c.cardinality()) for c in G.conjugacy_classes()]; n = int(G.order())
+    values = set(x for r in T.rows() for x in r); place = {x: complex(x) for x in values}; rows = [[place[x] for x in r] for r in T.rows()]
+    print(len(rows), sorted(T.column(0)), len(traces) <= len(values)*len(set(g.order() for g in G.conjugacy_classes_representatives())),
+          all(abs(sum(x*y.conjugate()*s for x, y, s in zip(a, b, sizes)) - (n if i == j else 0)) < 1e-6*n for i, a in enumerate(rows) for j, b in enumerate(rows)))
+`);
+  assert.deepEqual(out.trim().split("\n").map((line) => line.replace(/^(\d+) \[.*\] /, "$1 ")), [
+    "(240, 240) Cyclotomic Field of order 240 and degree 64 False 240",
+    "2 240 True 240",
+    "27 True True",
+    "12 True True",
+    "10 True True",
+    "25 True True",
+  ]);
 });

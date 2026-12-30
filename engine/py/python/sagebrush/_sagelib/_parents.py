@@ -48,6 +48,17 @@ from fractions import Fraction as _Fraction
 from sys import modules as _modules
 from weakref import ref as _ref
 
+# The class of symbolic expressions: _sage_expr puts it here as it defines it, so nothing is a symbolic expression while
+# that module isn't loaded (Magma mode's start and Python's leave it out: some MB of heap).
+_EXPRESSION = ()
+
+
+def _is_expression(x):
+    """Whether x is a symbolic expression (an element of Sage's SR), asked
+    without loading the symbolic ring's module.  The library asks it here
+    only: test/sage-expression-question.test.ts."""
+    return isinstance(x, _EXPRESSION)
+
 __all__ = ["CoercionException", "Parent", "Element", "Map", "IdentityMorphism", "CompositeMap",
            "Action", "ConstructionFunctor", "FractionField", "SetPythonType", "parent_of",
            "pushout", "coercion_model"]
@@ -298,7 +309,7 @@ def _layer(x):
 
 def _has_embedding(K):
     """Whether the number field K has an embedding in the complex numbers."""
-    return getattr(K, "_emb", None) is not None or getattr(K, "_cyclotomic_order", None) is not None
+    return getattr(K, "_emb", None) is not None
 
 
 def _embedded(x, real):
@@ -328,6 +339,21 @@ def _rules():
 _member_rules = None
 
 
+def in_no_ring(x):
+    """Whether x is an element of no ring, though it may convert into one
+    when that is asked for, QQ(x): a cusp, a Hecke operator, an element of
+    an additive group.  It never coerces: it is in no ring, and no
+    coefficient or entry.
+
+    EXAMPLES::
+
+        sage: import _parents
+        sage: _parents.in_no_ring(Cusp(1/2)), _parents.in_no_ring(1/2), Cusp(1/2) in QQ['x'], QQ(Cusp(1/2))
+        (True, False, False, 1/2)
+    """
+    return getattr(type(x), "_no_scalar", False)
+
+
 def member(R, x):
     return _rules().member(R, x)
 
@@ -341,15 +367,15 @@ def value_member(R, x):
 
 
 def polynomial_member(R, x, B=None):
-    return _rules().polynomial_member(R, x, B)
+    return not in_no_ring(x) and _rules().polynomial_member(R, x, B)
 
 
 def fraction_member(F, x):
-    return _rules().fraction_member(F, x)
+    return not in_no_ring(x) and _rules().fraction_member(F, x)
 
 
 def series_member(R, x):
-    return _rules().series_member(R, x)
+    return not in_no_ring(x) and _rules().series_member(R, x)
 
 
 def matrix_member(M, x):
@@ -381,6 +407,12 @@ class _NotOfFactorization:
 
     def __get__(self, F, cls=None):
         raise AttributeError("'%s' object has no attribute '%s'" % ((cls or type(F)).__name__, self._name))
+
+
+def _int_powers(pairs):
+    """The pairs (p, e) with Python ints as exponents, which Sage has there too; only what factor(n) of an integer
+    itself returns has Integers (under CPython, sagebrush/_integers.py)."""
+    return [(p, int(e) if isinstance(e, int) else e) for p, e in pairs]
 
 
 def _remake_factorization(cls, pairs, state):
@@ -416,6 +448,13 @@ class FactorizationOrder:
 
     def __reduce__(self):
         return _remake_factorization, (type(self), list(self), self.__dict__)
+
+    def __copy__(self):
+        return _remake_factorization(type(self), _int_powers(self), self.__dict__)
+
+    def __deepcopy__(self, memo):
+        from copy import deepcopy
+        return _remake_factorization(type(self), deepcopy(_int_powers(self), memo), deepcopy(self.__dict__, memo))
 
     def __hash__(self):
         return hash((getattr(self, "_unit", 1), tuple(self)))
@@ -459,7 +498,7 @@ class FactorizationOrder:
         raise TypeError("factorization entries cannot be assigned")
 
     def __neg__(self):
-        return _remake_factorization(type(self), list(self), dict(self.__dict__, _unit=-self._unit))
+        return _remake_factorization(type(self), _int_powers(self), dict(self.__dict__, _unit=-self._unit))
 
     def __sub__(self, other):
         return self.value() - (other.value() if isinstance(other, FactorizationOrder) else other)
@@ -582,6 +621,7 @@ class FactorizationOrder:
 
     # rewritten from public sources: Sage 10.10 printed answers, DECISIONS-10 §§7–8
     def _set_powers(self, pairs, unit, scalar, sort=True):
+        pairs = _int_powers(pairs)
         if not scalar and pairs and not _is_a(pairs[0][0], _POLYNOMIALS):
             parent = parent_of(pairs[0][0])
             if hasattr(parent, "is_commutative"):
@@ -838,6 +878,7 @@ class Map:
     """
 
     _kind = "Coercion map"
+    _only = False  # (whether there is no other ring morphism from this domain to this codomain)
 
     def __init__(self, domain, codomain, fn=None, kind=None, injective=None, surjective=None):
         self._domain = SetPythonType(domain) if isinstance(domain, type) else domain
@@ -886,16 +927,13 @@ class Map:
         return s if d is None else s + "\n  Defn:   " + d
 
     def _key(self):
-        return (type(self), self._kind, id(self._domain), id(self._codomain))
+        return (self._only or (type(self), self._kind), id(self._domain), id(self._codomain))
 
     def __eq__(self, other):
-        return isinstance(other, Map) and self._key() == other._key()
-
-    def __ne__(self, other):
-        return not self.__eq__(other)
+        return self._key() == other._key() if isinstance(other, Map) else NotImplemented
 
     def __hash__(self):
-        return hash(self._key())
+        return hash((id(self._domain), id(self._codomain)))  # (that of an equal finite field morphism)
 
     def is_injective(self):
         if self._injective is None:
@@ -960,6 +998,7 @@ class CompositeMap(Map):
     def __init__(self, first, second):
         Map.__init__(self, first._domain, second._codomain)
         self._first, self._second = first, second
+        self._only = first._only and second._only
 
     def _call_(self, x):
         return self._second._call_(self._first._call_(x))
@@ -970,7 +1009,7 @@ class CompositeMap(Map):
                          + ["          " + b[0]] + ["        " + t for t in b[1:]])
 
     def _key(self):
-        return (CompositeMap, self._first._key(), self._second._key())
+        return Map._key(self) if self._only else (CompositeMap, self._first._key(), self._second._key())
 
     def first(self):
         return self._first
@@ -1267,7 +1306,7 @@ class ParentMethods:
                 real = False
             elif t == "NumberField_absolute":
                 emb, n = getattr(S, "_emb", None), getattr(S, "_cyclotomic_order", None)
-                if emb is None and n is None:
+                if emb is None:
                     return False
                 real = (n is not None and n <= 2) or (n is None and "I" not in str(emb))
             if real is not None:

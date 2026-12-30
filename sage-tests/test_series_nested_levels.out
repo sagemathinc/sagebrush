@@ -1,0 +1,2280 @@
+QQ((y))[[x]] g | x[z] in + -> 2*x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] in r+ -> 2*x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] in * -> x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] in - -> 0 | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] in == -> (True, True) | 
+QQ((y))[[x]] g | x[z] out + -> z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] out r+ -> z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] out * -> x*z | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] out - -> -z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] out == -> (False, False) | 
+QQ((y))[[x]] g | x[z] in*out+1 + -> x*z + 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] in*out+1 r+ -> x*z + 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] in*out+1 * -> x^2*z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] in*out+1 - -> -x*z - 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] g | x[z] 1 + -> 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] 1 r+ -> 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] 1 * -> x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] 1 - -> -1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | x[z] 1 == -> (False, False) | 
+QQ((y))[[x]] c | x[z] in + -> y + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] in r+ -> y + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] in * -> y*x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] in - -> y - x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] in == -> (False, False) | 
+QQ((y))[[x]] c | x[z] out + -> z + y | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] out r+ -> z + y | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] out * -> y*z | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] out - -> -z + y | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] out == -> (False, False) | 
+QQ((y))[[x]] c | x[z] in*out+1 + -> x*z + 1 + y | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] in*out+1 r+ -> x*z + 1 + y | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] in*out+1 * -> y*x*z + y | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] in*out+1 - -> -x*z - 1 + y | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] c | x[z] 1 + -> 1 + y | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] 1 r+ -> 1 + y | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] 1 * -> y | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] 1 - -> -1 + y | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | x[z] 1 == -> (False, False) | 
+QQ((y))[[x]] gO | x[z] in + -> 2*x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] in r+ -> 2*x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] in * -> x^2 + O(x^4) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] in - -> 0 | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] in == -> (True, True) | 
+QQ((y))[[x]] gO | x[z] out + -> z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] out r+ -> z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] out * -> (x + O(x^3))*z | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] out - -> -z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] out == -> (False, False) | 
+QQ((y))[[x]] gO | x[z] in*out+1 + -> x*z + 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] in*out+1 r+ -> x*z + 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] in*out+1 * -> (x^2 + O(x^4))*z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] in*out+1 - -> -x*z - 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] gO | x[z] 1 + -> 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] 1 r+ -> 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] 1 * -> x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] 1 - -> -1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | x[z] 1 == -> (False, False) | 
+QQ((y))((x)) g | x[z] in + -> TypeError
+QQ((y))((x)) g | x[z] in r+ -> TypeError
+QQ((y))((x)) g | x[z] in * -> TypeError
+QQ((y))((x)) g | x[z] in - -> TypeError
+QQ((y))((x)) g | x[z] in == -> (False, False) | 
+QQ((y))((x)) g | x[z] out + -> TypeError
+QQ((y))((x)) g | x[z] out r+ -> TypeError
+QQ((y))((x)) g | x[z] out * -> TypeError
+QQ((y))((x)) g | x[z] out - -> TypeError
+QQ((y))((x)) g | x[z] out == -> (False, False) | 
+QQ((y))((x)) g | x[z] in*out+1 + -> TypeError
+QQ((y))((x)) g | x[z] in*out+1 r+ -> TypeError
+QQ((y))((x)) g | x[z] in*out+1 * -> TypeError
+QQ((y))((x)) g | x[z] in*out+1 - -> TypeError
+QQ((y))((x)) g | x[z] in*out+1 == -> (False, False) | 
+QQ((y))((x)) g | x[z] 1 + -> TypeError
+QQ((y))((x)) g | x[z] 1 r+ -> TypeError
+QQ((y))((x)) g | x[z] 1 * -> TypeError
+QQ((y))((x)) g | x[z] 1 - -> TypeError
+QQ((y))((x)) g | x[z] 1 == -> (False, False) | 
+QQ((y))((x)) c | x[z] in + -> TypeError
+QQ((y))((x)) c | x[z] in r+ -> TypeError
+QQ((y))((x)) c | x[z] in * -> TypeError
+QQ((y))((x)) c | x[z] in - -> TypeError
+QQ((y))((x)) c | x[z] in == -> (False, False) | 
+QQ((y))((x)) c | x[z] out + -> TypeError
+QQ((y))((x)) c | x[z] out r+ -> TypeError
+QQ((y))((x)) c | x[z] out * -> TypeError
+QQ((y))((x)) c | x[z] out - -> TypeError
+QQ((y))((x)) c | x[z] out == -> (False, False) | 
+QQ((y))((x)) c | x[z] in*out+1 + -> TypeError
+QQ((y))((x)) c | x[z] in*out+1 r+ -> TypeError
+QQ((y))((x)) c | x[z] in*out+1 * -> TypeError
+QQ((y))((x)) c | x[z] in*out+1 - -> TypeError
+QQ((y))((x)) c | x[z] in*out+1 == -> (False, False) | 
+QQ((y))((x)) c | x[z] 1 + -> TypeError
+QQ((y))((x)) c | x[z] 1 r+ -> TypeError
+QQ((y))((x)) c | x[z] 1 * -> TypeError
+QQ((y))((x)) c | x[z] 1 - -> TypeError
+QQ((y))((x)) c | x[z] 1 == -> (False, False) | 
+QQ((y))((x)) gO | x[z] in + -> TypeError
+QQ((y))((x)) gO | x[z] in r+ -> TypeError
+QQ((y))((x)) gO | x[z] in * -> TypeError
+QQ((y))((x)) gO | x[z] in - -> TypeError
+QQ((y))((x)) gO | x[z] in == -> (False, False) | 
+QQ((y))((x)) gO | x[z] out + -> TypeError
+QQ((y))((x)) gO | x[z] out r+ -> TypeError
+QQ((y))((x)) gO | x[z] out * -> TypeError
+QQ((y))((x)) gO | x[z] out - -> TypeError
+QQ((y))((x)) gO | x[z] out == -> (False, False) | 
+QQ((y))((x)) gO | x[z] in*out+1 + -> TypeError
+QQ((y))((x)) gO | x[z] in*out+1 r+ -> TypeError
+QQ((y))((x)) gO | x[z] in*out+1 * -> TypeError
+QQ((y))((x)) gO | x[z] in*out+1 - -> TypeError
+QQ((y))((x)) gO | x[z] in*out+1 == -> (False, False) | 
+QQ((y))((x)) gO | x[z] 1 + -> TypeError
+QQ((y))((x)) gO | x[z] 1 r+ -> TypeError
+QQ((y))((x)) gO | x[z] 1 * -> TypeError
+QQ((y))((x)) gO | x[z] 1 - -> TypeError
+QQ((y))((x)) gO | x[z] 1 == -> (False, False) | 
+QQ[[y]][[x]] g | x[z] in + -> 2*x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] in r+ -> 2*x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] in * -> x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] in - -> 0 | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] in == -> (True, True) | 
+QQ[[y]][[x]] g | x[z] out + -> z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] out r+ -> z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] out * -> x*z | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] out - -> -z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] out == -> (False, False) | 
+QQ[[y]][[x]] g | x[z] in*out+1 + -> x*z + 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] in*out+1 r+ -> x*z + 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] in*out+1 * -> x^2*z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] in*out+1 - -> -x*z - 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] g | x[z] 1 + -> 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] 1 r+ -> 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] 1 * -> x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] 1 - -> -1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | x[z] 1 == -> (False, False) | 
+QQ[[y]][[x]] c | x[z] in + -> y + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] in r+ -> y + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] in * -> y*x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] in - -> y - x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] in == -> (False, False) | 
+QQ[[y]][[x]] c | x[z] out + -> z + y | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] out r+ -> z + y | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] out * -> y*z | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] out - -> -z + y | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] out == -> (False, False) | 
+QQ[[y]][[x]] c | x[z] in*out+1 + -> x*z + 1 + y | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] in*out+1 r+ -> x*z + 1 + y | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] in*out+1 * -> y*x*z + y | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] in*out+1 - -> -x*z - 1 + y | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] c | x[z] 1 + -> 1 + y | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] 1 r+ -> 1 + y | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] 1 * -> y | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] 1 - -> -1 + y | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | x[z] 1 == -> (False, False) | 
+QQ[[y]][[x]] gO | x[z] in + -> 2*x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] in r+ -> 2*x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] in * -> x^2 + O(x^4) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] in - -> 0 | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] in == -> (True, True) | 
+QQ[[y]][[x]] gO | x[z] out + -> z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] out r+ -> z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] out * -> (x + O(x^3))*z | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] out - -> -z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] out == -> (False, False) | 
+QQ[[y]][[x]] gO | x[z] in*out+1 + -> x*z + 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] in*out+1 r+ -> x*z + 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] in*out+1 * -> (x^2 + O(x^4))*z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] in*out+1 - -> -x*z - 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] gO | x[z] 1 + -> 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] 1 r+ -> 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] 1 * -> x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] 1 - -> -1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | x[z] 1 == -> (False, False) | 
+QQ[[y]]((x)) g | x[z] in + -> TypeError
+QQ[[y]]((x)) g | x[z] in r+ -> TypeError
+QQ[[y]]((x)) g | x[z] in * -> TypeError
+QQ[[y]]((x)) g | x[z] in - -> TypeError
+QQ[[y]]((x)) g | x[z] in == -> (False, False) | 
+QQ[[y]]((x)) g | x[z] out + -> TypeError
+QQ[[y]]((x)) g | x[z] out r+ -> TypeError
+QQ[[y]]((x)) g | x[z] out * -> TypeError
+QQ[[y]]((x)) g | x[z] out - -> TypeError
+QQ[[y]]((x)) g | x[z] out == -> (False, False) | 
+QQ[[y]]((x)) g | x[z] in*out+1 + -> TypeError
+QQ[[y]]((x)) g | x[z] in*out+1 r+ -> TypeError
+QQ[[y]]((x)) g | x[z] in*out+1 * -> TypeError
+QQ[[y]]((x)) g | x[z] in*out+1 - -> TypeError
+QQ[[y]]((x)) g | x[z] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) g | x[z] 1 + -> TypeError
+QQ[[y]]((x)) g | x[z] 1 r+ -> TypeError
+QQ[[y]]((x)) g | x[z] 1 * -> TypeError
+QQ[[y]]((x)) g | x[z] 1 - -> TypeError
+QQ[[y]]((x)) g | x[z] 1 == -> (False, False) | 
+QQ[[y]]((x)) c | x[z] in + -> TypeError
+QQ[[y]]((x)) c | x[z] in r+ -> TypeError
+QQ[[y]]((x)) c | x[z] in * -> TypeError
+QQ[[y]]((x)) c | x[z] in - -> TypeError
+QQ[[y]]((x)) c | x[z] in == -> (False, False) | 
+QQ[[y]]((x)) c | x[z] out + -> TypeError
+QQ[[y]]((x)) c | x[z] out r+ -> TypeError
+QQ[[y]]((x)) c | x[z] out * -> TypeError
+QQ[[y]]((x)) c | x[z] out - -> TypeError
+QQ[[y]]((x)) c | x[z] out == -> (False, False) | 
+QQ[[y]]((x)) c | x[z] in*out+1 + -> TypeError
+QQ[[y]]((x)) c | x[z] in*out+1 r+ -> TypeError
+QQ[[y]]((x)) c | x[z] in*out+1 * -> TypeError
+QQ[[y]]((x)) c | x[z] in*out+1 - -> TypeError
+QQ[[y]]((x)) c | x[z] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) c | x[z] 1 + -> TypeError
+QQ[[y]]((x)) c | x[z] 1 r+ -> TypeError
+QQ[[y]]((x)) c | x[z] 1 * -> TypeError
+QQ[[y]]((x)) c | x[z] 1 - -> TypeError
+QQ[[y]]((x)) c | x[z] 1 == -> (False, False) | 
+QQ[[y]]((x)) gO | x[z] in + -> TypeError
+QQ[[y]]((x)) gO | x[z] in r+ -> TypeError
+QQ[[y]]((x)) gO | x[z] in * -> TypeError
+QQ[[y]]((x)) gO | x[z] in - -> TypeError
+QQ[[y]]((x)) gO | x[z] in == -> (False, False) | 
+QQ[[y]]((x)) gO | x[z] out + -> TypeError
+QQ[[y]]((x)) gO | x[z] out r+ -> TypeError
+QQ[[y]]((x)) gO | x[z] out * -> TypeError
+QQ[[y]]((x)) gO | x[z] out - -> TypeError
+QQ[[y]]((x)) gO | x[z] out == -> (False, False) | 
+QQ[[y]]((x)) gO | x[z] in*out+1 + -> TypeError
+QQ[[y]]((x)) gO | x[z] in*out+1 r+ -> TypeError
+QQ[[y]]((x)) gO | x[z] in*out+1 * -> TypeError
+QQ[[y]]((x)) gO | x[z] in*out+1 - -> TypeError
+QQ[[y]]((x)) gO | x[z] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) gO | x[z] 1 + -> TypeError
+QQ[[y]]((x)) gO | x[z] 1 r+ -> TypeError
+QQ[[y]]((x)) gO | x[z] 1 * -> TypeError
+QQ[[y]]((x)) gO | x[z] 1 - -> TypeError
+QQ[[y]]((x)) gO | x[z] 1 == -> (False, False) | 
+QQ[[x]] g | x[z] in + -> 2*x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] in r+ -> 2*x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] in * -> x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] in - -> 0 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] in == -> (True, True) | 
+QQ[[x]] g | x[z] out + -> z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] out r+ -> z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] out * -> x*z | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] out - -> -z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] out == -> (False, False) | 
+QQ[[x]] g | x[z] in*out+1 + -> x*z + 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] in*out+1 r+ -> x*z + 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] in*out+1 * -> x^2*z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] in*out+1 - -> -x*z - 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] in*out+1 == -> (False, False) | 
+QQ[[x]] g | x[z] 1 + -> 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] 1 r+ -> 1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] 1 * -> x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] 1 - -> -1 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[z] 1 == -> (False, False) | 
+QQ[[x]] c | x[z] in + -> 2 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] in r+ -> 2 + x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] in * -> 2*x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] in - -> 2 - x | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] in == -> (False, False) | 
+QQ[[x]] c | x[z] out + -> z + 2 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] out r+ -> z + 2 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] out * -> 2*z | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] out - -> -z + 2 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] out == -> (False, False) | 
+QQ[[x]] c | x[z] in*out+1 + -> x*z + 3 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] in*out+1 r+ -> x*z + 3 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] in*out+1 * -> 2*x*z + 2 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] in*out+1 - -> -x*z + 1 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] in*out+1 == -> (False, False) | 
+QQ[[x]] c | x[z] 1 + -> 3 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] 1 r+ -> 3 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] 1 * -> 2 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] 1 - -> 1 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[z] 1 == -> (False, False) | 
+QQ[[x]] gO | x[z] in + -> 2*x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] in r+ -> 2*x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] in * -> x^2 + O(x^4) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] in - -> 0 | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] in == -> (True, True) | 
+QQ[[x]] gO | x[z] out + -> z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] out r+ -> z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] out * -> (x + O(x^3))*z | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] out - -> -z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] out == -> (False, False) | 
+QQ[[x]] gO | x[z] in*out+1 + -> x*z + 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] in*out+1 r+ -> x*z + 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] in*out+1 * -> (x^2 + O(x^4))*z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] in*out+1 - -> -x*z - 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] in*out+1 == -> (False, False) | 
+QQ[[x]] gO | x[z] 1 + -> 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] 1 r+ -> 1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] 1 * -> x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] 1 - -> -1 + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[z] 1 == -> (False, False) | 
+QQ((x)) g | x[z] in + -> 2*x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] in r+ -> 2*x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] in * -> x^2 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] in - -> 0 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] in == -> (True, True) | 
+QQ((x)) g | x[z] out + -> z + x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] out r+ -> z + x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] out * -> x*z | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] out - -> -z + x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] out == -> (False, False) | 
+QQ((x)) g | x[z] in*out+1 + -> x*z + 1 + x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] in*out+1 r+ -> x*z + 1 + x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] in*out+1 * -> x^2*z + x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] in*out+1 - -> -x*z - 1 + x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] in*out+1 == -> (False, False) | 
+QQ((x)) g | x[z] 1 + -> 1 + x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] 1 r+ -> 1 + x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] 1 * -> x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] 1 - -> -1 + x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[z] 1 == -> (False, False) | 
+QQ((x)) c | x[z] in + -> 2 + x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] in r+ -> 2 + x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] in * -> 2*x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] in - -> 2 - x | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] in == -> (False, False) | 
+QQ((x)) c | x[z] out + -> z + 2 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] out r+ -> z + 2 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] out * -> 2*z | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] out - -> -z + 2 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] out == -> (False, False) | 
+QQ((x)) c | x[z] in*out+1 + -> x*z + 3 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] in*out+1 r+ -> x*z + 3 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] in*out+1 * -> 2*x*z + 2 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] in*out+1 - -> -x*z + 1 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] in*out+1 == -> (False, False) | 
+QQ((x)) c | x[z] 1 + -> 3 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] 1 r+ -> 3 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] 1 * -> 2 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] 1 - -> 1 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[z] 1 == -> (False, False) | 
+QQ((x)) gO | x[z] in + -> 2*x + O(x^3) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] in r+ -> 2*x + O(x^3) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] in * -> x^2 + O(x^4) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] in - -> 0 | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] in == -> (True, True) | 
+QQ((x)) gO | x[z] out + -> z + x + O(x^3) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] out r+ -> z + x + O(x^3) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] out * -> (x + O(x^3))*z | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] out - -> -z + x + O(x^3) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] out == -> (False, False) | 
+QQ((x)) gO | x[z] in*out+1 + -> x*z + 1 + x + O(x^3) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] in*out+1 r+ -> x*z + 1 + x + O(x^3) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] in*out+1 * -> (x^2 + O(x^4))*z + x + O(x^3) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] in*out+1 - -> -x*z - 1 + x + O(x^3) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] in*out+1 == -> (False, False) | 
+QQ((x)) gO | x[z] 1 + -> 1 + x + O(x^3) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] 1 r+ -> 1 + x + O(x^3) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] 1 * -> x + O(x^3) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] 1 - -> -1 + x + O(x^3) | Univariate Polynomial Ring in z over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[z] 1 == -> (False, False) | 
+QQ((y))[[x]] g | y[z] in + -> TypeError
+QQ((y))[[x]] g | y[z] in r+ -> TypeError
+QQ((y))[[x]] g | y[z] in * -> TypeError
+QQ((y))[[x]] g | y[z] in - -> TypeError
+QQ((y))[[x]] g | y[z] in == -> (False, False) | 
+QQ((y))[[x]] g | y[z] out + -> TypeError
+QQ((y))[[x]] g | y[z] out r+ -> TypeError
+QQ((y))[[x]] g | y[z] out * -> TypeError
+QQ((y))[[x]] g | y[z] out - -> TypeError
+QQ((y))[[x]] g | y[z] out == -> (False, False) | 
+QQ((y))[[x]] g | y[z] in*out+1 + -> TypeError
+QQ((y))[[x]] g | y[z] in*out+1 r+ -> TypeError
+QQ((y))[[x]] g | y[z] in*out+1 * -> TypeError
+QQ((y))[[x]] g | y[z] in*out+1 - -> TypeError
+QQ((y))[[x]] g | y[z] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] g | y[z] 1 + -> TypeError
+QQ((y))[[x]] g | y[z] 1 r+ -> TypeError
+QQ((y))[[x]] g | y[z] 1 * -> TypeError
+QQ((y))[[x]] g | y[z] 1 - -> TypeError
+QQ((y))[[x]] g | y[z] 1 == -> (False, False) | 
+QQ((y))[[x]] c | y[z] in + -> TypeError
+QQ((y))[[x]] c | y[z] in r+ -> TypeError
+QQ((y))[[x]] c | y[z] in * -> TypeError
+QQ((y))[[x]] c | y[z] in - -> TypeError
+QQ((y))[[x]] c | y[z] in == -> (False, False) | 
+QQ((y))[[x]] c | y[z] out + -> TypeError
+QQ((y))[[x]] c | y[z] out r+ -> TypeError
+QQ((y))[[x]] c | y[z] out * -> TypeError
+QQ((y))[[x]] c | y[z] out - -> TypeError
+QQ((y))[[x]] c | y[z] out == -> (False, False) | 
+QQ((y))[[x]] c | y[z] in*out+1 + -> TypeError
+QQ((y))[[x]] c | y[z] in*out+1 r+ -> TypeError
+QQ((y))[[x]] c | y[z] in*out+1 * -> TypeError
+QQ((y))[[x]] c | y[z] in*out+1 - -> TypeError
+QQ((y))[[x]] c | y[z] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] c | y[z] 1 + -> TypeError
+QQ((y))[[x]] c | y[z] 1 r+ -> TypeError
+QQ((y))[[x]] c | y[z] 1 * -> TypeError
+QQ((y))[[x]] c | y[z] 1 - -> TypeError
+QQ((y))[[x]] c | y[z] 1 == -> (False, False) | 
+QQ((y))[[x]] gO | y[z] in + -> TypeError
+QQ((y))[[x]] gO | y[z] in r+ -> TypeError
+QQ((y))[[x]] gO | y[z] in * -> TypeError
+QQ((y))[[x]] gO | y[z] in - -> TypeError
+QQ((y))[[x]] gO | y[z] in == -> (False, False) | 
+QQ((y))[[x]] gO | y[z] out + -> TypeError
+QQ((y))[[x]] gO | y[z] out r+ -> TypeError
+QQ((y))[[x]] gO | y[z] out * -> TypeError
+QQ((y))[[x]] gO | y[z] out - -> TypeError
+QQ((y))[[x]] gO | y[z] out == -> (False, False) | 
+QQ((y))[[x]] gO | y[z] in*out+1 + -> TypeError
+QQ((y))[[x]] gO | y[z] in*out+1 r+ -> TypeError
+QQ((y))[[x]] gO | y[z] in*out+1 * -> TypeError
+QQ((y))[[x]] gO | y[z] in*out+1 - -> TypeError
+QQ((y))[[x]] gO | y[z] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] gO | y[z] 1 + -> TypeError
+QQ((y))[[x]] gO | y[z] 1 r+ -> TypeError
+QQ((y))[[x]] gO | y[z] 1 * -> TypeError
+QQ((y))[[x]] gO | y[z] 1 - -> TypeError
+QQ((y))[[x]] gO | y[z] 1 == -> (False, False) | 
+QQ((y))((x)) g | y[z] in + -> TypeError
+QQ((y))((x)) g | y[z] in r+ -> TypeError
+QQ((y))((x)) g | y[z] in * -> TypeError
+QQ((y))((x)) g | y[z] in - -> TypeError
+QQ((y))((x)) g | y[z] in == -> (False, False) | 
+QQ((y))((x)) g | y[z] out + -> TypeError
+QQ((y))((x)) g | y[z] out r+ -> TypeError
+QQ((y))((x)) g | y[z] out * -> TypeError
+QQ((y))((x)) g | y[z] out - -> TypeError
+QQ((y))((x)) g | y[z] out == -> (False, False) | 
+QQ((y))((x)) g | y[z] in*out+1 + -> TypeError
+QQ((y))((x)) g | y[z] in*out+1 r+ -> TypeError
+QQ((y))((x)) g | y[z] in*out+1 * -> TypeError
+QQ((y))((x)) g | y[z] in*out+1 - -> TypeError
+QQ((y))((x)) g | y[z] in*out+1 == -> (False, False) | 
+QQ((y))((x)) g | y[z] 1 + -> TypeError
+QQ((y))((x)) g | y[z] 1 r+ -> TypeError
+QQ((y))((x)) g | y[z] 1 * -> TypeError
+QQ((y))((x)) g | y[z] 1 - -> TypeError
+QQ((y))((x)) g | y[z] 1 == -> (False, False) | 
+QQ((y))((x)) c | y[z] in + -> TypeError
+QQ((y))((x)) c | y[z] in r+ -> TypeError
+QQ((y))((x)) c | y[z] in * -> TypeError
+QQ((y))((x)) c | y[z] in - -> TypeError
+QQ((y))((x)) c | y[z] in == -> (False, False) | 
+QQ((y))((x)) c | y[z] out + -> TypeError
+QQ((y))((x)) c | y[z] out r+ -> TypeError
+QQ((y))((x)) c | y[z] out * -> TypeError
+QQ((y))((x)) c | y[z] out - -> TypeError
+QQ((y))((x)) c | y[z] out == -> (False, False) | 
+QQ((y))((x)) c | y[z] in*out+1 + -> TypeError
+QQ((y))((x)) c | y[z] in*out+1 r+ -> TypeError
+QQ((y))((x)) c | y[z] in*out+1 * -> TypeError
+QQ((y))((x)) c | y[z] in*out+1 - -> TypeError
+QQ((y))((x)) c | y[z] in*out+1 == -> (False, False) | 
+QQ((y))((x)) c | y[z] 1 + -> TypeError
+QQ((y))((x)) c | y[z] 1 r+ -> TypeError
+QQ((y))((x)) c | y[z] 1 * -> TypeError
+QQ((y))((x)) c | y[z] 1 - -> TypeError
+QQ((y))((x)) c | y[z] 1 == -> (False, False) | 
+QQ((y))((x)) gO | y[z] in + -> TypeError
+QQ((y))((x)) gO | y[z] in r+ -> TypeError
+QQ((y))((x)) gO | y[z] in * -> TypeError
+QQ((y))((x)) gO | y[z] in - -> TypeError
+QQ((y))((x)) gO | y[z] in == -> (False, False) | 
+QQ((y))((x)) gO | y[z] out + -> TypeError
+QQ((y))((x)) gO | y[z] out r+ -> TypeError
+QQ((y))((x)) gO | y[z] out * -> TypeError
+QQ((y))((x)) gO | y[z] out - -> TypeError
+QQ((y))((x)) gO | y[z] out == -> (False, False) | 
+QQ((y))((x)) gO | y[z] in*out+1 + -> TypeError
+QQ((y))((x)) gO | y[z] in*out+1 r+ -> TypeError
+QQ((y))((x)) gO | y[z] in*out+1 * -> TypeError
+QQ((y))((x)) gO | y[z] in*out+1 - -> TypeError
+QQ((y))((x)) gO | y[z] in*out+1 == -> (False, False) | 
+QQ((y))((x)) gO | y[z] 1 + -> TypeError
+QQ((y))((x)) gO | y[z] 1 r+ -> TypeError
+QQ((y))((x)) gO | y[z] 1 * -> TypeError
+QQ((y))((x)) gO | y[z] 1 - -> TypeError
+QQ((y))((x)) gO | y[z] 1 == -> (False, False) | 
+QQ[[y]][[x]] g | y[z] in + -> TypeError
+QQ[[y]][[x]] g | y[z] in r+ -> TypeError
+QQ[[y]][[x]] g | y[z] in * -> TypeError
+QQ[[y]][[x]] g | y[z] in - -> TypeError
+QQ[[y]][[x]] g | y[z] in == -> (False, False) | 
+QQ[[y]][[x]] g | y[z] out + -> TypeError
+QQ[[y]][[x]] g | y[z] out r+ -> TypeError
+QQ[[y]][[x]] g | y[z] out * -> TypeError
+QQ[[y]][[x]] g | y[z] out - -> TypeError
+QQ[[y]][[x]] g | y[z] out == -> (False, False) | 
+QQ[[y]][[x]] g | y[z] in*out+1 + -> TypeError
+QQ[[y]][[x]] g | y[z] in*out+1 r+ -> TypeError
+QQ[[y]][[x]] g | y[z] in*out+1 * -> TypeError
+QQ[[y]][[x]] g | y[z] in*out+1 - -> TypeError
+QQ[[y]][[x]] g | y[z] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] g | y[z] 1 + -> TypeError
+QQ[[y]][[x]] g | y[z] 1 r+ -> TypeError
+QQ[[y]][[x]] g | y[z] 1 * -> TypeError
+QQ[[y]][[x]] g | y[z] 1 - -> TypeError
+QQ[[y]][[x]] g | y[z] 1 == -> (False, False) | 
+QQ[[y]][[x]] c | y[z] in + -> TypeError
+QQ[[y]][[x]] c | y[z] in r+ -> TypeError
+QQ[[y]][[x]] c | y[z] in * -> TypeError
+QQ[[y]][[x]] c | y[z] in - -> TypeError
+QQ[[y]][[x]] c | y[z] in == -> (False, False) | 
+QQ[[y]][[x]] c | y[z] out + -> TypeError
+QQ[[y]][[x]] c | y[z] out r+ -> TypeError
+QQ[[y]][[x]] c | y[z] out * -> TypeError
+QQ[[y]][[x]] c | y[z] out - -> TypeError
+QQ[[y]][[x]] c | y[z] out == -> (False, False) | 
+QQ[[y]][[x]] c | y[z] in*out+1 + -> TypeError
+QQ[[y]][[x]] c | y[z] in*out+1 r+ -> TypeError
+QQ[[y]][[x]] c | y[z] in*out+1 * -> TypeError
+QQ[[y]][[x]] c | y[z] in*out+1 - -> TypeError
+QQ[[y]][[x]] c | y[z] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] c | y[z] 1 + -> TypeError
+QQ[[y]][[x]] c | y[z] 1 r+ -> TypeError
+QQ[[y]][[x]] c | y[z] 1 * -> TypeError
+QQ[[y]][[x]] c | y[z] 1 - -> TypeError
+QQ[[y]][[x]] c | y[z] 1 == -> (False, False) | 
+QQ[[y]][[x]] gO | y[z] in + -> TypeError
+QQ[[y]][[x]] gO | y[z] in r+ -> TypeError
+QQ[[y]][[x]] gO | y[z] in * -> TypeError
+QQ[[y]][[x]] gO | y[z] in - -> TypeError
+QQ[[y]][[x]] gO | y[z] in == -> (False, False) | 
+QQ[[y]][[x]] gO | y[z] out + -> TypeError
+QQ[[y]][[x]] gO | y[z] out r+ -> TypeError
+QQ[[y]][[x]] gO | y[z] out * -> TypeError
+QQ[[y]][[x]] gO | y[z] out - -> TypeError
+QQ[[y]][[x]] gO | y[z] out == -> (False, False) | 
+QQ[[y]][[x]] gO | y[z] in*out+1 + -> TypeError
+QQ[[y]][[x]] gO | y[z] in*out+1 r+ -> TypeError
+QQ[[y]][[x]] gO | y[z] in*out+1 * -> TypeError
+QQ[[y]][[x]] gO | y[z] in*out+1 - -> TypeError
+QQ[[y]][[x]] gO | y[z] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] gO | y[z] 1 + -> TypeError
+QQ[[y]][[x]] gO | y[z] 1 r+ -> TypeError
+QQ[[y]][[x]] gO | y[z] 1 * -> TypeError
+QQ[[y]][[x]] gO | y[z] 1 - -> TypeError
+QQ[[y]][[x]] gO | y[z] 1 == -> (False, False) | 
+QQ[[y]]((x)) g | y[z] in + -> TypeError
+QQ[[y]]((x)) g | y[z] in r+ -> TypeError
+QQ[[y]]((x)) g | y[z] in * -> TypeError
+QQ[[y]]((x)) g | y[z] in - -> TypeError
+QQ[[y]]((x)) g | y[z] in == -> (False, False) | 
+QQ[[y]]((x)) g | y[z] out + -> TypeError
+QQ[[y]]((x)) g | y[z] out r+ -> TypeError
+QQ[[y]]((x)) g | y[z] out * -> TypeError
+QQ[[y]]((x)) g | y[z] out - -> TypeError
+QQ[[y]]((x)) g | y[z] out == -> (False, False) | 
+QQ[[y]]((x)) g | y[z] in*out+1 + -> TypeError
+QQ[[y]]((x)) g | y[z] in*out+1 r+ -> TypeError
+QQ[[y]]((x)) g | y[z] in*out+1 * -> TypeError
+QQ[[y]]((x)) g | y[z] in*out+1 - -> TypeError
+QQ[[y]]((x)) g | y[z] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) g | y[z] 1 + -> TypeError
+QQ[[y]]((x)) g | y[z] 1 r+ -> TypeError
+QQ[[y]]((x)) g | y[z] 1 * -> TypeError
+QQ[[y]]((x)) g | y[z] 1 - -> TypeError
+QQ[[y]]((x)) g | y[z] 1 == -> (False, False) | 
+QQ[[y]]((x)) c | y[z] in + -> TypeError
+QQ[[y]]((x)) c | y[z] in r+ -> TypeError
+QQ[[y]]((x)) c | y[z] in * -> TypeError
+QQ[[y]]((x)) c | y[z] in - -> TypeError
+QQ[[y]]((x)) c | y[z] in == -> (False, False) | 
+QQ[[y]]((x)) c | y[z] out + -> TypeError
+QQ[[y]]((x)) c | y[z] out r+ -> TypeError
+QQ[[y]]((x)) c | y[z] out * -> TypeError
+QQ[[y]]((x)) c | y[z] out - -> TypeError
+QQ[[y]]((x)) c | y[z] out == -> (False, False) | 
+QQ[[y]]((x)) c | y[z] in*out+1 + -> TypeError
+QQ[[y]]((x)) c | y[z] in*out+1 r+ -> TypeError
+QQ[[y]]((x)) c | y[z] in*out+1 * -> TypeError
+QQ[[y]]((x)) c | y[z] in*out+1 - -> TypeError
+QQ[[y]]((x)) c | y[z] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) c | y[z] 1 + -> TypeError
+QQ[[y]]((x)) c | y[z] 1 r+ -> TypeError
+QQ[[y]]((x)) c | y[z] 1 * -> TypeError
+QQ[[y]]((x)) c | y[z] 1 - -> TypeError
+QQ[[y]]((x)) c | y[z] 1 == -> (False, False) | 
+QQ[[y]]((x)) gO | y[z] in + -> TypeError
+QQ[[y]]((x)) gO | y[z] in r+ -> TypeError
+QQ[[y]]((x)) gO | y[z] in * -> TypeError
+QQ[[y]]((x)) gO | y[z] in - -> TypeError
+QQ[[y]]((x)) gO | y[z] in == -> (False, False) | 
+QQ[[y]]((x)) gO | y[z] out + -> TypeError
+QQ[[y]]((x)) gO | y[z] out r+ -> TypeError
+QQ[[y]]((x)) gO | y[z] out * -> TypeError
+QQ[[y]]((x)) gO | y[z] out - -> TypeError
+QQ[[y]]((x)) gO | y[z] out == -> (False, False) | 
+QQ[[y]]((x)) gO | y[z] in*out+1 + -> TypeError
+QQ[[y]]((x)) gO | y[z] in*out+1 r+ -> TypeError
+QQ[[y]]((x)) gO | y[z] in*out+1 * -> TypeError
+QQ[[y]]((x)) gO | y[z] in*out+1 - -> TypeError
+QQ[[y]]((x)) gO | y[z] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) gO | y[z] 1 + -> TypeError
+QQ[[y]]((x)) gO | y[z] 1 r+ -> TypeError
+QQ[[y]]((x)) gO | y[z] 1 * -> TypeError
+QQ[[y]]((x)) gO | y[z] 1 - -> TypeError
+QQ[[y]]((x)) gO | y[z] 1 == -> (False, False) | 
+QQ[[x]] g | y[z] in + -> TypeError
+QQ[[x]] g | y[z] in r+ -> TypeError
+QQ[[x]] g | y[z] in * -> TypeError
+QQ[[x]] g | y[z] in - -> TypeError
+QQ[[x]] g | y[z] in == -> (False, False) | 
+QQ[[x]] g | y[z] out + -> TypeError
+QQ[[x]] g | y[z] out r+ -> TypeError
+QQ[[x]] g | y[z] out * -> TypeError
+QQ[[x]] g | y[z] out - -> TypeError
+QQ[[x]] g | y[z] out == -> (False, False) | 
+QQ[[x]] g | y[z] in*out+1 + -> TypeError
+QQ[[x]] g | y[z] in*out+1 r+ -> TypeError
+QQ[[x]] g | y[z] in*out+1 * -> TypeError
+QQ[[x]] g | y[z] in*out+1 - -> TypeError
+QQ[[x]] g | y[z] in*out+1 == -> (False, False) | 
+QQ[[x]] g | y[z] 1 + -> TypeError
+QQ[[x]] g | y[z] 1 r+ -> TypeError
+QQ[[x]] g | y[z] 1 * -> TypeError
+QQ[[x]] g | y[z] 1 - -> TypeError
+QQ[[x]] g | y[z] 1 == -> (False, False) | 
+QQ[[x]] c | y[z] in + -> TypeError
+QQ[[x]] c | y[z] in r+ -> TypeError
+QQ[[x]] c | y[z] in * -> TypeError
+QQ[[x]] c | y[z] in - -> TypeError
+QQ[[x]] c | y[z] in == -> (False, False) | 
+QQ[[x]] c | y[z] out + -> TypeError
+QQ[[x]] c | y[z] out r+ -> TypeError
+QQ[[x]] c | y[z] out * -> TypeError
+QQ[[x]] c | y[z] out - -> TypeError
+QQ[[x]] c | y[z] out == -> (False, False) | 
+QQ[[x]] c | y[z] in*out+1 + -> TypeError
+QQ[[x]] c | y[z] in*out+1 r+ -> TypeError
+QQ[[x]] c | y[z] in*out+1 * -> TypeError
+QQ[[x]] c | y[z] in*out+1 - -> TypeError
+QQ[[x]] c | y[z] in*out+1 == -> (False, False) | 
+QQ[[x]] c | y[z] 1 + -> TypeError
+QQ[[x]] c | y[z] 1 r+ -> TypeError
+QQ[[x]] c | y[z] 1 * -> TypeError
+QQ[[x]] c | y[z] 1 - -> TypeError
+QQ[[x]] c | y[z] 1 == -> (False, False) | 
+QQ[[x]] gO | y[z] in + -> TypeError
+QQ[[x]] gO | y[z] in r+ -> TypeError
+QQ[[x]] gO | y[z] in * -> TypeError
+QQ[[x]] gO | y[z] in - -> TypeError
+QQ[[x]] gO | y[z] in == -> (False, False) | 
+QQ[[x]] gO | y[z] out + -> TypeError
+QQ[[x]] gO | y[z] out r+ -> TypeError
+QQ[[x]] gO | y[z] out * -> TypeError
+QQ[[x]] gO | y[z] out - -> TypeError
+QQ[[x]] gO | y[z] out == -> (False, False) | 
+QQ[[x]] gO | y[z] in*out+1 + -> TypeError
+QQ[[x]] gO | y[z] in*out+1 r+ -> TypeError
+QQ[[x]] gO | y[z] in*out+1 * -> TypeError
+QQ[[x]] gO | y[z] in*out+1 - -> TypeError
+QQ[[x]] gO | y[z] in*out+1 == -> (False, False) | 
+QQ[[x]] gO | y[z] 1 + -> TypeError
+QQ[[x]] gO | y[z] 1 r+ -> TypeError
+QQ[[x]] gO | y[z] 1 * -> TypeError
+QQ[[x]] gO | y[z] 1 - -> TypeError
+QQ[[x]] gO | y[z] 1 == -> (False, False) | 
+QQ((x)) g | y[z] in + -> TypeError
+QQ((x)) g | y[z] in r+ -> TypeError
+QQ((x)) g | y[z] in * -> TypeError
+QQ((x)) g | y[z] in - -> TypeError
+QQ((x)) g | y[z] in == -> (False, False) | 
+QQ((x)) g | y[z] out + -> TypeError
+QQ((x)) g | y[z] out r+ -> TypeError
+QQ((x)) g | y[z] out * -> TypeError
+QQ((x)) g | y[z] out - -> TypeError
+QQ((x)) g | y[z] out == -> (False, False) | 
+QQ((x)) g | y[z] in*out+1 + -> TypeError
+QQ((x)) g | y[z] in*out+1 r+ -> TypeError
+QQ((x)) g | y[z] in*out+1 * -> TypeError
+QQ((x)) g | y[z] in*out+1 - -> TypeError
+QQ((x)) g | y[z] in*out+1 == -> (False, False) | 
+QQ((x)) g | y[z] 1 + -> TypeError
+QQ((x)) g | y[z] 1 r+ -> TypeError
+QQ((x)) g | y[z] 1 * -> TypeError
+QQ((x)) g | y[z] 1 - -> TypeError
+QQ((x)) g | y[z] 1 == -> (False, False) | 
+QQ((x)) c | y[z] in + -> TypeError
+QQ((x)) c | y[z] in r+ -> TypeError
+QQ((x)) c | y[z] in * -> TypeError
+QQ((x)) c | y[z] in - -> TypeError
+QQ((x)) c | y[z] in == -> (False, False) | 
+QQ((x)) c | y[z] out + -> TypeError
+QQ((x)) c | y[z] out r+ -> TypeError
+QQ((x)) c | y[z] out * -> TypeError
+QQ((x)) c | y[z] out - -> TypeError
+QQ((x)) c | y[z] out == -> (False, False) | 
+QQ((x)) c | y[z] in*out+1 + -> TypeError
+QQ((x)) c | y[z] in*out+1 r+ -> TypeError
+QQ((x)) c | y[z] in*out+1 * -> TypeError
+QQ((x)) c | y[z] in*out+1 - -> TypeError
+QQ((x)) c | y[z] in*out+1 == -> (False, False) | 
+QQ((x)) c | y[z] 1 + -> TypeError
+QQ((x)) c | y[z] 1 r+ -> TypeError
+QQ((x)) c | y[z] 1 * -> TypeError
+QQ((x)) c | y[z] 1 - -> TypeError
+QQ((x)) c | y[z] 1 == -> (False, False) | 
+QQ((x)) gO | y[z] in + -> TypeError
+QQ((x)) gO | y[z] in r+ -> TypeError
+QQ((x)) gO | y[z] in * -> TypeError
+QQ((x)) gO | y[z] in - -> TypeError
+QQ((x)) gO | y[z] in == -> (False, False) | 
+QQ((x)) gO | y[z] out + -> TypeError
+QQ((x)) gO | y[z] out r+ -> TypeError
+QQ((x)) gO | y[z] out * -> TypeError
+QQ((x)) gO | y[z] out - -> TypeError
+QQ((x)) gO | y[z] out == -> (False, False) | 
+QQ((x)) gO | y[z] in*out+1 + -> TypeError
+QQ((x)) gO | y[z] in*out+1 r+ -> TypeError
+QQ((x)) gO | y[z] in*out+1 * -> TypeError
+QQ((x)) gO | y[z] in*out+1 - -> TypeError
+QQ((x)) gO | y[z] in*out+1 == -> (False, False) | 
+QQ((x)) gO | y[z] 1 + -> TypeError
+QQ((x)) gO | y[z] 1 r+ -> TypeError
+QQ((x)) gO | y[z] 1 * -> TypeError
+QQ((x)) gO | y[z] 1 - -> TypeError
+QQ((x)) gO | y[z] 1 == -> (False, False) | 
+QQ((y))[[x]] g | z[x] in + -> TypeError
+QQ((y))[[x]] g | z[x] in r+ -> TypeError
+QQ((y))[[x]] g | z[x] in * -> TypeError
+QQ((y))[[x]] g | z[x] in - -> TypeError
+QQ((y))[[x]] g | z[x] in == -> (False, False) | 
+QQ((y))[[x]] g | z[x] out + -> TypeError
+QQ((y))[[x]] g | z[x] out r+ -> TypeError
+QQ((y))[[x]] g | z[x] out * -> TypeError
+QQ((y))[[x]] g | z[x] out - -> TypeError
+QQ((y))[[x]] g | z[x] out == -> (False, False) | 
+QQ((y))[[x]] g | z[x] in*out+1 + -> TypeError
+QQ((y))[[x]] g | z[x] in*out+1 r+ -> TypeError
+QQ((y))[[x]] g | z[x] in*out+1 * -> TypeError
+QQ((y))[[x]] g | z[x] in*out+1 - -> TypeError
+QQ((y))[[x]] g | z[x] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] g | z[x] 1 + -> TypeError
+QQ((y))[[x]] g | z[x] 1 r+ -> TypeError
+QQ((y))[[x]] g | z[x] 1 * -> TypeError
+QQ((y))[[x]] g | z[x] 1 - -> TypeError
+QQ((y))[[x]] g | z[x] 1 == -> (False, False) | 
+QQ((y))[[x]] c | z[x] in + -> TypeError
+QQ((y))[[x]] c | z[x] in r+ -> TypeError
+QQ((y))[[x]] c | z[x] in * -> TypeError
+QQ((y))[[x]] c | z[x] in - -> TypeError
+QQ((y))[[x]] c | z[x] in == -> (False, False) | 
+QQ((y))[[x]] c | z[x] out + -> TypeError
+QQ((y))[[x]] c | z[x] out r+ -> TypeError
+QQ((y))[[x]] c | z[x] out * -> TypeError
+QQ((y))[[x]] c | z[x] out - -> TypeError
+QQ((y))[[x]] c | z[x] out == -> (False, False) | 
+QQ((y))[[x]] c | z[x] in*out+1 + -> TypeError
+QQ((y))[[x]] c | z[x] in*out+1 r+ -> TypeError
+QQ((y))[[x]] c | z[x] in*out+1 * -> TypeError
+QQ((y))[[x]] c | z[x] in*out+1 - -> TypeError
+QQ((y))[[x]] c | z[x] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] c | z[x] 1 + -> TypeError
+QQ((y))[[x]] c | z[x] 1 r+ -> TypeError
+QQ((y))[[x]] c | z[x] 1 * -> TypeError
+QQ((y))[[x]] c | z[x] 1 - -> TypeError
+QQ((y))[[x]] c | z[x] 1 == -> (False, False) | 
+QQ((y))[[x]] gO | z[x] in + -> TypeError
+QQ((y))[[x]] gO | z[x] in r+ -> TypeError
+QQ((y))[[x]] gO | z[x] in * -> TypeError
+QQ((y))[[x]] gO | z[x] in - -> TypeError
+QQ((y))[[x]] gO | z[x] in == -> (False, False) | 
+QQ((y))[[x]] gO | z[x] out + -> TypeError
+QQ((y))[[x]] gO | z[x] out r+ -> TypeError
+QQ((y))[[x]] gO | z[x] out * -> TypeError
+QQ((y))[[x]] gO | z[x] out - -> TypeError
+QQ((y))[[x]] gO | z[x] out == -> (False, False) | 
+QQ((y))[[x]] gO | z[x] in*out+1 + -> TypeError
+QQ((y))[[x]] gO | z[x] in*out+1 r+ -> TypeError
+QQ((y))[[x]] gO | z[x] in*out+1 * -> TypeError
+QQ((y))[[x]] gO | z[x] in*out+1 - -> TypeError
+QQ((y))[[x]] gO | z[x] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] gO | z[x] 1 + -> TypeError
+QQ((y))[[x]] gO | z[x] 1 r+ -> TypeError
+QQ((y))[[x]] gO | z[x] 1 * -> TypeError
+QQ((y))[[x]] gO | z[x] 1 - -> TypeError
+QQ((y))[[x]] gO | z[x] 1 == -> (False, False) | 
+QQ((y))((x)) g | z[x] in + -> TypeError
+QQ((y))((x)) g | z[x] in r+ -> TypeError
+QQ((y))((x)) g | z[x] in * -> TypeError
+QQ((y))((x)) g | z[x] in - -> TypeError
+QQ((y))((x)) g | z[x] in == -> (False, False) | 
+QQ((y))((x)) g | z[x] out + -> TypeError
+QQ((y))((x)) g | z[x] out r+ -> TypeError
+QQ((y))((x)) g | z[x] out * -> TypeError
+QQ((y))((x)) g | z[x] out - -> TypeError
+QQ((y))((x)) g | z[x] out == -> (False, False) | 
+QQ((y))((x)) g | z[x] in*out+1 + -> TypeError
+QQ((y))((x)) g | z[x] in*out+1 r+ -> TypeError
+QQ((y))((x)) g | z[x] in*out+1 * -> TypeError
+QQ((y))((x)) g | z[x] in*out+1 - -> TypeError
+QQ((y))((x)) g | z[x] in*out+1 == -> (False, False) | 
+QQ((y))((x)) g | z[x] 1 + -> TypeError
+QQ((y))((x)) g | z[x] 1 r+ -> TypeError
+QQ((y))((x)) g | z[x] 1 * -> TypeError
+QQ((y))((x)) g | z[x] 1 - -> TypeError
+QQ((y))((x)) g | z[x] 1 == -> (False, False) | 
+QQ((y))((x)) c | z[x] in + -> TypeError
+QQ((y))((x)) c | z[x] in r+ -> TypeError
+QQ((y))((x)) c | z[x] in * -> TypeError
+QQ((y))((x)) c | z[x] in - -> TypeError
+QQ((y))((x)) c | z[x] in == -> (False, False) | 
+QQ((y))((x)) c | z[x] out + -> TypeError
+QQ((y))((x)) c | z[x] out r+ -> TypeError
+QQ((y))((x)) c | z[x] out * -> TypeError
+QQ((y))((x)) c | z[x] out - -> TypeError
+QQ((y))((x)) c | z[x] out == -> (False, False) | 
+QQ((y))((x)) c | z[x] in*out+1 + -> TypeError
+QQ((y))((x)) c | z[x] in*out+1 r+ -> TypeError
+QQ((y))((x)) c | z[x] in*out+1 * -> TypeError
+QQ((y))((x)) c | z[x] in*out+1 - -> TypeError
+QQ((y))((x)) c | z[x] in*out+1 == -> (False, False) | 
+QQ((y))((x)) c | z[x] 1 + -> TypeError
+QQ((y))((x)) c | z[x] 1 r+ -> TypeError
+QQ((y))((x)) c | z[x] 1 * -> TypeError
+QQ((y))((x)) c | z[x] 1 - -> TypeError
+QQ((y))((x)) c | z[x] 1 == -> (False, False) | 
+QQ((y))((x)) gO | z[x] in + -> TypeError
+QQ((y))((x)) gO | z[x] in r+ -> TypeError
+QQ((y))((x)) gO | z[x] in * -> TypeError
+QQ((y))((x)) gO | z[x] in - -> TypeError
+QQ((y))((x)) gO | z[x] in == -> (False, False) | 
+QQ((y))((x)) gO | z[x] out + -> TypeError
+QQ((y))((x)) gO | z[x] out r+ -> TypeError
+QQ((y))((x)) gO | z[x] out * -> TypeError
+QQ((y))((x)) gO | z[x] out - -> TypeError
+QQ((y))((x)) gO | z[x] out == -> (False, False) | 
+QQ((y))((x)) gO | z[x] in*out+1 + -> TypeError
+QQ((y))((x)) gO | z[x] in*out+1 r+ -> TypeError
+QQ((y))((x)) gO | z[x] in*out+1 * -> TypeError
+QQ((y))((x)) gO | z[x] in*out+1 - -> TypeError
+QQ((y))((x)) gO | z[x] in*out+1 == -> (False, False) | 
+QQ((y))((x)) gO | z[x] 1 + -> TypeError
+QQ((y))((x)) gO | z[x] 1 r+ -> TypeError
+QQ((y))((x)) gO | z[x] 1 * -> TypeError
+QQ((y))((x)) gO | z[x] 1 - -> TypeError
+QQ((y))((x)) gO | z[x] 1 == -> (False, False) | 
+QQ[[y]][[x]] g | z[x] in + -> TypeError
+QQ[[y]][[x]] g | z[x] in r+ -> TypeError
+QQ[[y]][[x]] g | z[x] in * -> TypeError
+QQ[[y]][[x]] g | z[x] in - -> TypeError
+QQ[[y]][[x]] g | z[x] in == -> (False, False) | 
+QQ[[y]][[x]] g | z[x] out + -> TypeError
+QQ[[y]][[x]] g | z[x] out r+ -> TypeError
+QQ[[y]][[x]] g | z[x] out * -> TypeError
+QQ[[y]][[x]] g | z[x] out - -> TypeError
+QQ[[y]][[x]] g | z[x] out == -> (False, False) | 
+QQ[[y]][[x]] g | z[x] in*out+1 + -> TypeError
+QQ[[y]][[x]] g | z[x] in*out+1 r+ -> TypeError
+QQ[[y]][[x]] g | z[x] in*out+1 * -> TypeError
+QQ[[y]][[x]] g | z[x] in*out+1 - -> TypeError
+QQ[[y]][[x]] g | z[x] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] g | z[x] 1 + -> TypeError
+QQ[[y]][[x]] g | z[x] 1 r+ -> TypeError
+QQ[[y]][[x]] g | z[x] 1 * -> TypeError
+QQ[[y]][[x]] g | z[x] 1 - -> TypeError
+QQ[[y]][[x]] g | z[x] 1 == -> (False, False) | 
+QQ[[y]][[x]] c | z[x] in + -> TypeError
+QQ[[y]][[x]] c | z[x] in r+ -> TypeError
+QQ[[y]][[x]] c | z[x] in * -> TypeError
+QQ[[y]][[x]] c | z[x] in - -> TypeError
+QQ[[y]][[x]] c | z[x] in == -> (False, False) | 
+QQ[[y]][[x]] c | z[x] out + -> TypeError
+QQ[[y]][[x]] c | z[x] out r+ -> TypeError
+QQ[[y]][[x]] c | z[x] out * -> TypeError
+QQ[[y]][[x]] c | z[x] out - -> TypeError
+QQ[[y]][[x]] c | z[x] out == -> (False, False) | 
+QQ[[y]][[x]] c | z[x] in*out+1 + -> TypeError
+QQ[[y]][[x]] c | z[x] in*out+1 r+ -> TypeError
+QQ[[y]][[x]] c | z[x] in*out+1 * -> TypeError
+QQ[[y]][[x]] c | z[x] in*out+1 - -> TypeError
+QQ[[y]][[x]] c | z[x] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] c | z[x] 1 + -> TypeError
+QQ[[y]][[x]] c | z[x] 1 r+ -> TypeError
+QQ[[y]][[x]] c | z[x] 1 * -> TypeError
+QQ[[y]][[x]] c | z[x] 1 - -> TypeError
+QQ[[y]][[x]] c | z[x] 1 == -> (False, False) | 
+QQ[[y]][[x]] gO | z[x] in + -> TypeError
+QQ[[y]][[x]] gO | z[x] in r+ -> TypeError
+QQ[[y]][[x]] gO | z[x] in * -> TypeError
+QQ[[y]][[x]] gO | z[x] in - -> TypeError
+QQ[[y]][[x]] gO | z[x] in == -> (False, False) | 
+QQ[[y]][[x]] gO | z[x] out + -> TypeError
+QQ[[y]][[x]] gO | z[x] out r+ -> TypeError
+QQ[[y]][[x]] gO | z[x] out * -> TypeError
+QQ[[y]][[x]] gO | z[x] out - -> TypeError
+QQ[[y]][[x]] gO | z[x] out == -> (False, False) | 
+QQ[[y]][[x]] gO | z[x] in*out+1 + -> TypeError
+QQ[[y]][[x]] gO | z[x] in*out+1 r+ -> TypeError
+QQ[[y]][[x]] gO | z[x] in*out+1 * -> TypeError
+QQ[[y]][[x]] gO | z[x] in*out+1 - -> TypeError
+QQ[[y]][[x]] gO | z[x] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] gO | z[x] 1 + -> TypeError
+QQ[[y]][[x]] gO | z[x] 1 r+ -> TypeError
+QQ[[y]][[x]] gO | z[x] 1 * -> TypeError
+QQ[[y]][[x]] gO | z[x] 1 - -> TypeError
+QQ[[y]][[x]] gO | z[x] 1 == -> (False, False) | 
+QQ[[y]]((x)) g | z[x] in + -> TypeError
+QQ[[y]]((x)) g | z[x] in r+ -> TypeError
+QQ[[y]]((x)) g | z[x] in * -> TypeError
+QQ[[y]]((x)) g | z[x] in - -> TypeError
+QQ[[y]]((x)) g | z[x] in == -> (False, False) | 
+QQ[[y]]((x)) g | z[x] out + -> TypeError
+QQ[[y]]((x)) g | z[x] out r+ -> TypeError
+QQ[[y]]((x)) g | z[x] out * -> TypeError
+QQ[[y]]((x)) g | z[x] out - -> TypeError
+QQ[[y]]((x)) g | z[x] out == -> (False, False) | 
+QQ[[y]]((x)) g | z[x] in*out+1 + -> TypeError
+QQ[[y]]((x)) g | z[x] in*out+1 r+ -> TypeError
+QQ[[y]]((x)) g | z[x] in*out+1 * -> TypeError
+QQ[[y]]((x)) g | z[x] in*out+1 - -> TypeError
+QQ[[y]]((x)) g | z[x] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) g | z[x] 1 + -> TypeError
+QQ[[y]]((x)) g | z[x] 1 r+ -> TypeError
+QQ[[y]]((x)) g | z[x] 1 * -> TypeError
+QQ[[y]]((x)) g | z[x] 1 - -> TypeError
+QQ[[y]]((x)) g | z[x] 1 == -> (False, False) | 
+QQ[[y]]((x)) c | z[x] in + -> TypeError
+QQ[[y]]((x)) c | z[x] in r+ -> TypeError
+QQ[[y]]((x)) c | z[x] in * -> TypeError
+QQ[[y]]((x)) c | z[x] in - -> TypeError
+QQ[[y]]((x)) c | z[x] in == -> (False, False) | 
+QQ[[y]]((x)) c | z[x] out + -> TypeError
+QQ[[y]]((x)) c | z[x] out r+ -> TypeError
+QQ[[y]]((x)) c | z[x] out * -> TypeError
+QQ[[y]]((x)) c | z[x] out - -> TypeError
+QQ[[y]]((x)) c | z[x] out == -> (False, False) | 
+QQ[[y]]((x)) c | z[x] in*out+1 + -> TypeError
+QQ[[y]]((x)) c | z[x] in*out+1 r+ -> TypeError
+QQ[[y]]((x)) c | z[x] in*out+1 * -> TypeError
+QQ[[y]]((x)) c | z[x] in*out+1 - -> TypeError
+QQ[[y]]((x)) c | z[x] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) c | z[x] 1 + -> TypeError
+QQ[[y]]((x)) c | z[x] 1 r+ -> TypeError
+QQ[[y]]((x)) c | z[x] 1 * -> TypeError
+QQ[[y]]((x)) c | z[x] 1 - -> TypeError
+QQ[[y]]((x)) c | z[x] 1 == -> (False, False) | 
+QQ[[y]]((x)) gO | z[x] in + -> TypeError
+QQ[[y]]((x)) gO | z[x] in r+ -> TypeError
+QQ[[y]]((x)) gO | z[x] in * -> TypeError
+QQ[[y]]((x)) gO | z[x] in - -> TypeError
+QQ[[y]]((x)) gO | z[x] in == -> (False, False) | 
+QQ[[y]]((x)) gO | z[x] out + -> TypeError
+QQ[[y]]((x)) gO | z[x] out r+ -> TypeError
+QQ[[y]]((x)) gO | z[x] out * -> TypeError
+QQ[[y]]((x)) gO | z[x] out - -> TypeError
+QQ[[y]]((x)) gO | z[x] out == -> (False, False) | 
+QQ[[y]]((x)) gO | z[x] in*out+1 + -> TypeError
+QQ[[y]]((x)) gO | z[x] in*out+1 r+ -> TypeError
+QQ[[y]]((x)) gO | z[x] in*out+1 * -> TypeError
+QQ[[y]]((x)) gO | z[x] in*out+1 - -> TypeError
+QQ[[y]]((x)) gO | z[x] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) gO | z[x] 1 + -> TypeError
+QQ[[y]]((x)) gO | z[x] 1 r+ -> TypeError
+QQ[[y]]((x)) gO | z[x] 1 * -> TypeError
+QQ[[y]]((x)) gO | z[x] 1 - -> TypeError
+QQ[[y]]((x)) gO | z[x] 1 == -> (False, False) | 
+QQ[[x]] g | z[x] in + -> z + x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] in r+ -> z + x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] in * -> z*x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] in - -> -z + x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] in == -> (False, False) | 
+QQ[[x]] g | z[x] out + -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] out r+ -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] out * -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] out - -> 0 | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] out == -> (True, True) | 
+QQ[[x]] g | z[x] in*out+1 + -> 1 + (z + 1)*x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] in*out+1 r+ -> 1 + (z + 1)*x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] in*out+1 * -> x + z*x^2 | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] in*out+1 - -> -1 + (-z + 1)*x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] in*out+1 == -> (False, False) | 
+QQ[[x]] g | z[x] 1 + -> 1 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] 1 r+ -> 1 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] 1 * -> x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] 1 - -> -1 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] g | z[x] 1 == -> (False, False) | 
+QQ[[x]] c | z[x] in + -> z + 2 | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] in r+ -> z + 2 | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] in * -> 2*z | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] in - -> -z + 2 | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] in == -> (False, False) | 
+QQ[[x]] c | z[x] out + -> 2 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] out r+ -> 2 + x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] out * -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] out - -> 2 - x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] out == -> (False, False) | 
+QQ[[x]] c | z[x] in*out+1 + -> 3 + z*x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] in*out+1 r+ -> 3 + z*x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] in*out+1 * -> 2 + 2*z*x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] in*out+1 - -> 1 - z*x | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] in*out+1 == -> (False, False) | 
+QQ[[x]] c | z[x] 1 + -> 3 | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] 1 r+ -> 3 | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] 1 * -> 2 | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] 1 - -> 1 | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] c | z[x] 1 == -> (False, False) | 
+QQ[[x]] gO | z[x] in + -> z + x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] in r+ -> z + x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] in * -> z*x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] in - -> -z + x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] in == -> (False, False) | 
+QQ[[x]] gO | z[x] out + -> 2*x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] out r+ -> 2*x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] out * -> x^2 + O(x^4) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] out - -> O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] out == -> (True, True) | 
+QQ[[x]] gO | z[x] in*out+1 + -> 1 + (z + 1)*x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] in*out+1 r+ -> 1 + (z + 1)*x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] in*out+1 * -> x + z*x^2 + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] in*out+1 - -> -1 + (-z + 1)*x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] in*out+1 == -> (False, False) | 
+QQ[[x]] gO | z[x] 1 + -> 1 + x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] 1 r+ -> 1 + x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] 1 * -> x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] 1 - -> -1 + x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in z over Rational Field
+QQ[[x]] gO | z[x] 1 == -> (False, False) | 
+QQ((x)) g | z[x] in + -> TypeError
+QQ((x)) g | z[x] in r+ -> TypeError
+QQ((x)) g | z[x] in * -> TypeError
+QQ((x)) g | z[x] in - -> TypeError
+QQ((x)) g | z[x] in == -> (False, False) | 
+QQ((x)) g | z[x] out + -> TypeError
+QQ((x)) g | z[x] out r+ -> TypeError
+QQ((x)) g | z[x] out * -> TypeError
+QQ((x)) g | z[x] out - -> TypeError
+QQ((x)) g | z[x] out == -> (False, False) | 
+QQ((x)) g | z[x] in*out+1 + -> TypeError
+QQ((x)) g | z[x] in*out+1 r+ -> TypeError
+QQ((x)) g | z[x] in*out+1 * -> TypeError
+QQ((x)) g | z[x] in*out+1 - -> TypeError
+QQ((x)) g | z[x] in*out+1 == -> (False, False) | 
+QQ((x)) g | z[x] 1 + -> TypeError
+QQ((x)) g | z[x] 1 r+ -> TypeError
+QQ((x)) g | z[x] 1 * -> TypeError
+QQ((x)) g | z[x] 1 - -> TypeError
+QQ((x)) g | z[x] 1 == -> (False, False) | 
+QQ((x)) c | z[x] in + -> TypeError
+QQ((x)) c | z[x] in r+ -> TypeError
+QQ((x)) c | z[x] in * -> TypeError
+QQ((x)) c | z[x] in - -> TypeError
+QQ((x)) c | z[x] in == -> (False, False) | 
+QQ((x)) c | z[x] out + -> TypeError
+QQ((x)) c | z[x] out r+ -> TypeError
+QQ((x)) c | z[x] out * -> TypeError
+QQ((x)) c | z[x] out - -> TypeError
+QQ((x)) c | z[x] out == -> (False, False) | 
+QQ((x)) c | z[x] in*out+1 + -> TypeError
+QQ((x)) c | z[x] in*out+1 r+ -> TypeError
+QQ((x)) c | z[x] in*out+1 * -> TypeError
+QQ((x)) c | z[x] in*out+1 - -> TypeError
+QQ((x)) c | z[x] in*out+1 == -> (False, False) | 
+QQ((x)) c | z[x] 1 + -> TypeError
+QQ((x)) c | z[x] 1 r+ -> TypeError
+QQ((x)) c | z[x] 1 * -> TypeError
+QQ((x)) c | z[x] 1 - -> TypeError
+QQ((x)) c | z[x] 1 == -> (False, False) | 
+QQ((x)) gO | z[x] in + -> TypeError
+QQ((x)) gO | z[x] in r+ -> TypeError
+QQ((x)) gO | z[x] in * -> TypeError
+QQ((x)) gO | z[x] in - -> TypeError
+QQ((x)) gO | z[x] in == -> (False, False) | 
+QQ((x)) gO | z[x] out + -> TypeError
+QQ((x)) gO | z[x] out r+ -> TypeError
+QQ((x)) gO | z[x] out * -> TypeError
+QQ((x)) gO | z[x] out - -> TypeError
+QQ((x)) gO | z[x] out == -> (False, False) | 
+QQ((x)) gO | z[x] in*out+1 + -> TypeError
+QQ((x)) gO | z[x] in*out+1 r+ -> TypeError
+QQ((x)) gO | z[x] in*out+1 * -> TypeError
+QQ((x)) gO | z[x] in*out+1 - -> TypeError
+QQ((x)) gO | z[x] in*out+1 == -> (False, False) | 
+QQ((x)) gO | z[x] 1 + -> TypeError
+QQ((x)) gO | z[x] 1 r+ -> TypeError
+QQ((x)) gO | z[x] 1 * -> TypeError
+QQ((x)) gO | z[x] 1 - -> TypeError
+QQ((x)) gO | z[x] 1 == -> (False, False) | 
+QQ((y))[[x]] g | z[y] in + -> TypeError
+QQ((y))[[x]] g | z[y] in r+ -> TypeError
+QQ((y))[[x]] g | z[y] in * -> TypeError
+QQ((y))[[x]] g | z[y] in - -> TypeError
+QQ((y))[[x]] g | z[y] in == -> (False, False) | 
+QQ((y))[[x]] g | z[y] out + -> TypeError
+QQ((y))[[x]] g | z[y] out r+ -> TypeError
+QQ((y))[[x]] g | z[y] out * -> TypeError
+QQ((y))[[x]] g | z[y] out - -> TypeError
+QQ((y))[[x]] g | z[y] out == -> (False, False) | 
+QQ((y))[[x]] g | z[y] in*out+1 + -> TypeError
+QQ((y))[[x]] g | z[y] in*out+1 r+ -> TypeError
+QQ((y))[[x]] g | z[y] in*out+1 * -> TypeError
+QQ((y))[[x]] g | z[y] in*out+1 - -> TypeError
+QQ((y))[[x]] g | z[y] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] g | z[y] 1 + -> TypeError
+QQ((y))[[x]] g | z[y] 1 r+ -> TypeError
+QQ((y))[[x]] g | z[y] 1 * -> TypeError
+QQ((y))[[x]] g | z[y] 1 - -> TypeError
+QQ((y))[[x]] g | z[y] 1 == -> (False, False) | 
+QQ((y))[[x]] c | z[y] in + -> TypeError
+QQ((y))[[x]] c | z[y] in r+ -> TypeError
+QQ((y))[[x]] c | z[y] in * -> TypeError
+QQ((y))[[x]] c | z[y] in - -> TypeError
+QQ((y))[[x]] c | z[y] in == -> (False, False) | 
+QQ((y))[[x]] c | z[y] out + -> TypeError
+QQ((y))[[x]] c | z[y] out r+ -> TypeError
+QQ((y))[[x]] c | z[y] out * -> TypeError
+QQ((y))[[x]] c | z[y] out - -> TypeError
+QQ((y))[[x]] c | z[y] out == -> (False, False) | 
+QQ((y))[[x]] c | z[y] in*out+1 + -> TypeError
+QQ((y))[[x]] c | z[y] in*out+1 r+ -> TypeError
+QQ((y))[[x]] c | z[y] in*out+1 * -> TypeError
+QQ((y))[[x]] c | z[y] in*out+1 - -> TypeError
+QQ((y))[[x]] c | z[y] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] c | z[y] 1 + -> TypeError
+QQ((y))[[x]] c | z[y] 1 r+ -> TypeError
+QQ((y))[[x]] c | z[y] 1 * -> TypeError
+QQ((y))[[x]] c | z[y] 1 - -> TypeError
+QQ((y))[[x]] c | z[y] 1 == -> (False, False) | 
+QQ((y))[[x]] gO | z[y] in + -> TypeError
+QQ((y))[[x]] gO | z[y] in r+ -> TypeError
+QQ((y))[[x]] gO | z[y] in * -> TypeError
+QQ((y))[[x]] gO | z[y] in - -> TypeError
+QQ((y))[[x]] gO | z[y] in == -> (False, False) | 
+QQ((y))[[x]] gO | z[y] out + -> TypeError
+QQ((y))[[x]] gO | z[y] out r+ -> TypeError
+QQ((y))[[x]] gO | z[y] out * -> TypeError
+QQ((y))[[x]] gO | z[y] out - -> TypeError
+QQ((y))[[x]] gO | z[y] out == -> (False, False) | 
+QQ((y))[[x]] gO | z[y] in*out+1 + -> TypeError
+QQ((y))[[x]] gO | z[y] in*out+1 r+ -> TypeError
+QQ((y))[[x]] gO | z[y] in*out+1 * -> TypeError
+QQ((y))[[x]] gO | z[y] in*out+1 - -> TypeError
+QQ((y))[[x]] gO | z[y] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] gO | z[y] 1 + -> TypeError
+QQ((y))[[x]] gO | z[y] 1 r+ -> TypeError
+QQ((y))[[x]] gO | z[y] 1 * -> TypeError
+QQ((y))[[x]] gO | z[y] 1 - -> TypeError
+QQ((y))[[x]] gO | z[y] 1 == -> (False, False) | 
+QQ((y))((x)) g | z[y] in + -> TypeError
+QQ((y))((x)) g | z[y] in r+ -> TypeError
+QQ((y))((x)) g | z[y] in * -> TypeError
+QQ((y))((x)) g | z[y] in - -> TypeError
+QQ((y))((x)) g | z[y] in == -> (False, False) | 
+QQ((y))((x)) g | z[y] out + -> TypeError
+QQ((y))((x)) g | z[y] out r+ -> TypeError
+QQ((y))((x)) g | z[y] out * -> TypeError
+QQ((y))((x)) g | z[y] out - -> TypeError
+QQ((y))((x)) g | z[y] out == -> (False, False) | 
+QQ((y))((x)) g | z[y] in*out+1 + -> TypeError
+QQ((y))((x)) g | z[y] in*out+1 r+ -> TypeError
+QQ((y))((x)) g | z[y] in*out+1 * -> TypeError
+QQ((y))((x)) g | z[y] in*out+1 - -> TypeError
+QQ((y))((x)) g | z[y] in*out+1 == -> (False, False) | 
+QQ((y))((x)) g | z[y] 1 + -> TypeError
+QQ((y))((x)) g | z[y] 1 r+ -> TypeError
+QQ((y))((x)) g | z[y] 1 * -> TypeError
+QQ((y))((x)) g | z[y] 1 - -> TypeError
+QQ((y))((x)) g | z[y] 1 == -> (False, False) | 
+QQ((y))((x)) c | z[y] in + -> TypeError
+QQ((y))((x)) c | z[y] in r+ -> TypeError
+QQ((y))((x)) c | z[y] in * -> TypeError
+QQ((y))((x)) c | z[y] in - -> TypeError
+QQ((y))((x)) c | z[y] in == -> (False, False) | 
+QQ((y))((x)) c | z[y] out + -> TypeError
+QQ((y))((x)) c | z[y] out r+ -> TypeError
+QQ((y))((x)) c | z[y] out * -> TypeError
+QQ((y))((x)) c | z[y] out - -> TypeError
+QQ((y))((x)) c | z[y] out == -> (False, False) | 
+QQ((y))((x)) c | z[y] in*out+1 + -> TypeError
+QQ((y))((x)) c | z[y] in*out+1 r+ -> TypeError
+QQ((y))((x)) c | z[y] in*out+1 * -> TypeError
+QQ((y))((x)) c | z[y] in*out+1 - -> TypeError
+QQ((y))((x)) c | z[y] in*out+1 == -> (False, False) | 
+QQ((y))((x)) c | z[y] 1 + -> TypeError
+QQ((y))((x)) c | z[y] 1 r+ -> TypeError
+QQ((y))((x)) c | z[y] 1 * -> TypeError
+QQ((y))((x)) c | z[y] 1 - -> TypeError
+QQ((y))((x)) c | z[y] 1 == -> (False, False) | 
+QQ((y))((x)) gO | z[y] in + -> TypeError
+QQ((y))((x)) gO | z[y] in r+ -> TypeError
+QQ((y))((x)) gO | z[y] in * -> TypeError
+QQ((y))((x)) gO | z[y] in - -> TypeError
+QQ((y))((x)) gO | z[y] in == -> (False, False) | 
+QQ((y))((x)) gO | z[y] out + -> TypeError
+QQ((y))((x)) gO | z[y] out r+ -> TypeError
+QQ((y))((x)) gO | z[y] out * -> TypeError
+QQ((y))((x)) gO | z[y] out - -> TypeError
+QQ((y))((x)) gO | z[y] out == -> (False, False) | 
+QQ((y))((x)) gO | z[y] in*out+1 + -> TypeError
+QQ((y))((x)) gO | z[y] in*out+1 r+ -> TypeError
+QQ((y))((x)) gO | z[y] in*out+1 * -> TypeError
+QQ((y))((x)) gO | z[y] in*out+1 - -> TypeError
+QQ((y))((x)) gO | z[y] in*out+1 == -> (False, False) | 
+QQ((y))((x)) gO | z[y] 1 + -> TypeError
+QQ((y))((x)) gO | z[y] 1 r+ -> TypeError
+QQ((y))((x)) gO | z[y] 1 * -> TypeError
+QQ((y))((x)) gO | z[y] 1 - -> TypeError
+QQ((y))((x)) gO | z[y] 1 == -> (False, False) | 
+QQ[[x]] g | z[y] in + -> TypeError
+QQ[[x]] g | z[y] in r+ -> TypeError
+QQ[[x]] g | z[y] in * -> TypeError
+QQ[[x]] g | z[y] in - -> TypeError
+QQ[[x]] g | z[y] in == -> (False, False) | 
+QQ[[x]] g | z[y] out + -> TypeError
+QQ[[x]] g | z[y] out r+ -> TypeError
+QQ[[x]] g | z[y] out * -> TypeError
+QQ[[x]] g | z[y] out - -> TypeError
+QQ[[x]] g | z[y] out == -> (False, False) | 
+QQ[[x]] g | z[y] in*out+1 + -> TypeError
+QQ[[x]] g | z[y] in*out+1 r+ -> TypeError
+QQ[[x]] g | z[y] in*out+1 * -> TypeError
+QQ[[x]] g | z[y] in*out+1 - -> TypeError
+QQ[[x]] g | z[y] in*out+1 == -> (False, False) | 
+QQ[[x]] g | z[y] 1 + -> TypeError
+QQ[[x]] g | z[y] 1 r+ -> TypeError
+QQ[[x]] g | z[y] 1 * -> TypeError
+QQ[[x]] g | z[y] 1 - -> TypeError
+QQ[[x]] g | z[y] 1 == -> (False, False) | 
+QQ[[x]] c | z[y] in + -> TypeError
+QQ[[x]] c | z[y] in r+ -> TypeError
+QQ[[x]] c | z[y] in * -> TypeError
+QQ[[x]] c | z[y] in - -> TypeError
+QQ[[x]] c | z[y] in == -> (False, False) | 
+QQ[[x]] c | z[y] out + -> TypeError
+QQ[[x]] c | z[y] out r+ -> TypeError
+QQ[[x]] c | z[y] out * -> TypeError
+QQ[[x]] c | z[y] out - -> TypeError
+QQ[[x]] c | z[y] out == -> (False, False) | 
+QQ[[x]] c | z[y] in*out+1 + -> TypeError
+QQ[[x]] c | z[y] in*out+1 r+ -> TypeError
+QQ[[x]] c | z[y] in*out+1 * -> TypeError
+QQ[[x]] c | z[y] in*out+1 - -> TypeError
+QQ[[x]] c | z[y] in*out+1 == -> (False, False) | 
+QQ[[x]] c | z[y] 1 + -> TypeError
+QQ[[x]] c | z[y] 1 r+ -> TypeError
+QQ[[x]] c | z[y] 1 * -> TypeError
+QQ[[x]] c | z[y] 1 - -> TypeError
+QQ[[x]] c | z[y] 1 == -> (False, False) | 
+QQ[[x]] gO | z[y] in + -> TypeError
+QQ[[x]] gO | z[y] in r+ -> TypeError
+QQ[[x]] gO | z[y] in * -> TypeError
+QQ[[x]] gO | z[y] in - -> TypeError
+QQ[[x]] gO | z[y] in == -> (False, False) | 
+QQ[[x]] gO | z[y] out + -> TypeError
+QQ[[x]] gO | z[y] out r+ -> TypeError
+QQ[[x]] gO | z[y] out * -> TypeError
+QQ[[x]] gO | z[y] out - -> TypeError
+QQ[[x]] gO | z[y] out == -> (False, False) | 
+QQ[[x]] gO | z[y] in*out+1 + -> TypeError
+QQ[[x]] gO | z[y] in*out+1 r+ -> TypeError
+QQ[[x]] gO | z[y] in*out+1 * -> TypeError
+QQ[[x]] gO | z[y] in*out+1 - -> TypeError
+QQ[[x]] gO | z[y] in*out+1 == -> (False, False) | 
+QQ[[x]] gO | z[y] 1 + -> TypeError
+QQ[[x]] gO | z[y] 1 r+ -> TypeError
+QQ[[x]] gO | z[y] 1 * -> TypeError
+QQ[[x]] gO | z[y] 1 - -> TypeError
+QQ[[x]] gO | z[y] 1 == -> (False, False) | 
+QQ((x)) g | z[y] in + -> TypeError
+QQ((x)) g | z[y] in r+ -> TypeError
+QQ((x)) g | z[y] in * -> TypeError
+QQ((x)) g | z[y] in - -> TypeError
+QQ((x)) g | z[y] in == -> (False, False) | 
+QQ((x)) g | z[y] out + -> TypeError
+QQ((x)) g | z[y] out r+ -> TypeError
+QQ((x)) g | z[y] out * -> TypeError
+QQ((x)) g | z[y] out - -> TypeError
+QQ((x)) g | z[y] out == -> (False, False) | 
+QQ((x)) g | z[y] in*out+1 + -> TypeError
+QQ((x)) g | z[y] in*out+1 r+ -> TypeError
+QQ((x)) g | z[y] in*out+1 * -> TypeError
+QQ((x)) g | z[y] in*out+1 - -> TypeError
+QQ((x)) g | z[y] in*out+1 == -> (False, False) | 
+QQ((x)) g | z[y] 1 + -> TypeError
+QQ((x)) g | z[y] 1 r+ -> TypeError
+QQ((x)) g | z[y] 1 * -> TypeError
+QQ((x)) g | z[y] 1 - -> TypeError
+QQ((x)) g | z[y] 1 == -> (False, False) | 
+QQ((x)) c | z[y] in + -> TypeError
+QQ((x)) c | z[y] in r+ -> TypeError
+QQ((x)) c | z[y] in * -> TypeError
+QQ((x)) c | z[y] in - -> TypeError
+QQ((x)) c | z[y] in == -> (False, False) | 
+QQ((x)) c | z[y] out + -> TypeError
+QQ((x)) c | z[y] out r+ -> TypeError
+QQ((x)) c | z[y] out * -> TypeError
+QQ((x)) c | z[y] out - -> TypeError
+QQ((x)) c | z[y] out == -> (False, False) | 
+QQ((x)) c | z[y] in*out+1 + -> TypeError
+QQ((x)) c | z[y] in*out+1 r+ -> TypeError
+QQ((x)) c | z[y] in*out+1 * -> TypeError
+QQ((x)) c | z[y] in*out+1 - -> TypeError
+QQ((x)) c | z[y] in*out+1 == -> (False, False) | 
+QQ((x)) c | z[y] 1 + -> TypeError
+QQ((x)) c | z[y] 1 r+ -> TypeError
+QQ((x)) c | z[y] 1 * -> TypeError
+QQ((x)) c | z[y] 1 - -> TypeError
+QQ((x)) c | z[y] 1 == -> (False, False) | 
+QQ((x)) gO | z[y] in + -> TypeError
+QQ((x)) gO | z[y] in r+ -> TypeError
+QQ((x)) gO | z[y] in * -> TypeError
+QQ((x)) gO | z[y] in - -> TypeError
+QQ((x)) gO | z[y] in == -> (False, False) | 
+QQ((x)) gO | z[y] out + -> TypeError
+QQ((x)) gO | z[y] out r+ -> TypeError
+QQ((x)) gO | z[y] out * -> TypeError
+QQ((x)) gO | z[y] out - -> TypeError
+QQ((x)) gO | z[y] out == -> (False, False) | 
+QQ((x)) gO | z[y] in*out+1 + -> TypeError
+QQ((x)) gO | z[y] in*out+1 r+ -> TypeError
+QQ((x)) gO | z[y] in*out+1 * -> TypeError
+QQ((x)) gO | z[y] in*out+1 - -> TypeError
+QQ((x)) gO | z[y] in*out+1 == -> (False, False) | 
+QQ((x)) gO | z[y] 1 + -> TypeError
+QQ((x)) gO | z[y] 1 r+ -> TypeError
+QQ((x)) gO | z[y] 1 * -> TypeError
+QQ((x)) gO | z[y] 1 - -> TypeError
+QQ((x)) gO | z[y] 1 == -> (False, False) | 
+QQ((y))((x)) g | x[y] in + -> TypeError
+QQ((y))((x)) g | x[y] in r+ -> TypeError
+QQ((y))((x)) g | x[y] in * -> TypeError
+QQ((y))((x)) g | x[y] in - -> TypeError
+QQ((y))((x)) g | x[y] in == -> (False, False) | 
+QQ((y))((x)) g | x[y] out + -> TypeError
+QQ((y))((x)) g | x[y] out r+ -> TypeError
+QQ((y))((x)) g | x[y] out * -> TypeError
+QQ((y))((x)) g | x[y] out - -> TypeError
+QQ((y))((x)) g | x[y] out == -> (False, False) | 
+QQ((y))((x)) g | x[y] in*out+1 + -> TypeError
+QQ((y))((x)) g | x[y] in*out+1 r+ -> TypeError
+QQ((y))((x)) g | x[y] in*out+1 * -> TypeError
+QQ((y))((x)) g | x[y] in*out+1 - -> TypeError
+QQ((y))((x)) g | x[y] in*out+1 == -> (False, False) | 
+QQ((y))((x)) g | x[y] 1 + -> TypeError
+QQ((y))((x)) g | x[y] 1 r+ -> TypeError
+QQ((y))((x)) g | x[y] 1 * -> TypeError
+QQ((y))((x)) g | x[y] 1 - -> TypeError
+QQ((y))((x)) g | x[y] 1 == -> (False, False) | 
+QQ((y))((x)) c | x[y] in + -> TypeError
+QQ((y))((x)) c | x[y] in r+ -> TypeError
+QQ((y))((x)) c | x[y] in * -> TypeError
+QQ((y))((x)) c | x[y] in - -> TypeError
+QQ((y))((x)) c | x[y] in == -> (False, False) | 
+QQ((y))((x)) c | x[y] out + -> TypeError
+QQ((y))((x)) c | x[y] out r+ -> TypeError
+QQ((y))((x)) c | x[y] out * -> TypeError
+QQ((y))((x)) c | x[y] out - -> TypeError
+QQ((y))((x)) c | x[y] out == -> (False, False) | 
+QQ((y))((x)) c | x[y] in*out+1 + -> TypeError
+QQ((y))((x)) c | x[y] in*out+1 r+ -> TypeError
+QQ((y))((x)) c | x[y] in*out+1 * -> TypeError
+QQ((y))((x)) c | x[y] in*out+1 - -> TypeError
+QQ((y))((x)) c | x[y] in*out+1 == -> (False, False) | 
+QQ((y))((x)) c | x[y] 1 + -> TypeError
+QQ((y))((x)) c | x[y] 1 r+ -> TypeError
+QQ((y))((x)) c | x[y] 1 * -> TypeError
+QQ((y))((x)) c | x[y] 1 - -> TypeError
+QQ((y))((x)) c | x[y] 1 == -> (False, False) | 
+QQ((y))((x)) gO | x[y] in + -> TypeError
+QQ((y))((x)) gO | x[y] in r+ -> TypeError
+QQ((y))((x)) gO | x[y] in * -> TypeError
+QQ((y))((x)) gO | x[y] in - -> TypeError
+QQ((y))((x)) gO | x[y] in == -> (False, False) | 
+QQ((y))((x)) gO | x[y] out + -> TypeError
+QQ((y))((x)) gO | x[y] out r+ -> TypeError
+QQ((y))((x)) gO | x[y] out * -> TypeError
+QQ((y))((x)) gO | x[y] out - -> TypeError
+QQ((y))((x)) gO | x[y] out == -> (False, False) | 
+QQ((y))((x)) gO | x[y] in*out+1 + -> TypeError
+QQ((y))((x)) gO | x[y] in*out+1 r+ -> TypeError
+QQ((y))((x)) gO | x[y] in*out+1 * -> TypeError
+QQ((y))((x)) gO | x[y] in*out+1 - -> TypeError
+QQ((y))((x)) gO | x[y] in*out+1 == -> (False, False) | 
+QQ((y))((x)) gO | x[y] 1 + -> TypeError
+QQ((y))((x)) gO | x[y] 1 r+ -> TypeError
+QQ((y))((x)) gO | x[y] 1 * -> TypeError
+QQ((y))((x)) gO | x[y] 1 - -> TypeError
+QQ((y))((x)) gO | x[y] 1 == -> (False, False) | 
+QQ[[y]][[x]] g | x[y] in + -> TypeError
+QQ[[y]][[x]] g | x[y] in r+ -> TypeError
+QQ[[y]][[x]] g | x[y] in * -> TypeError
+QQ[[y]][[x]] g | x[y] in - -> TypeError
+QQ[[y]][[x]] g | x[y] in == -> (False, False) | 
+QQ[[y]][[x]] g | x[y] out + -> TypeError
+QQ[[y]][[x]] g | x[y] out r+ -> TypeError
+QQ[[y]][[x]] g | x[y] out * -> TypeError
+QQ[[y]][[x]] g | x[y] out - -> TypeError
+QQ[[y]][[x]] g | x[y] out == -> (False, False) | 
+QQ[[y]][[x]] g | x[y] in*out+1 + -> TypeError
+QQ[[y]][[x]] g | x[y] in*out+1 r+ -> TypeError
+QQ[[y]][[x]] g | x[y] in*out+1 * -> TypeError
+QQ[[y]][[x]] g | x[y] in*out+1 - -> TypeError
+QQ[[y]][[x]] g | x[y] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] g | x[y] 1 + -> TypeError
+QQ[[y]][[x]] g | x[y] 1 r+ -> TypeError
+QQ[[y]][[x]] g | x[y] 1 * -> TypeError
+QQ[[y]][[x]] g | x[y] 1 - -> TypeError
+QQ[[y]][[x]] g | x[y] 1 == -> (False, False) | 
+QQ[[y]][[x]] c | x[y] in + -> TypeError
+QQ[[y]][[x]] c | x[y] in r+ -> TypeError
+QQ[[y]][[x]] c | x[y] in * -> TypeError
+QQ[[y]][[x]] c | x[y] in - -> TypeError
+QQ[[y]][[x]] c | x[y] in == -> (False, False) | 
+QQ[[y]][[x]] c | x[y] out + -> TypeError
+QQ[[y]][[x]] c | x[y] out r+ -> TypeError
+QQ[[y]][[x]] c | x[y] out * -> TypeError
+QQ[[y]][[x]] c | x[y] out - -> TypeError
+QQ[[y]][[x]] c | x[y] out == -> (False, False) | 
+QQ[[y]][[x]] c | x[y] in*out+1 + -> TypeError
+QQ[[y]][[x]] c | x[y] in*out+1 r+ -> TypeError
+QQ[[y]][[x]] c | x[y] in*out+1 * -> TypeError
+QQ[[y]][[x]] c | x[y] in*out+1 - -> TypeError
+QQ[[y]][[x]] c | x[y] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] c | x[y] 1 + -> TypeError
+QQ[[y]][[x]] c | x[y] 1 r+ -> TypeError
+QQ[[y]][[x]] c | x[y] 1 * -> TypeError
+QQ[[y]][[x]] c | x[y] 1 - -> TypeError
+QQ[[y]][[x]] c | x[y] 1 == -> (False, False) | 
+QQ[[y]][[x]] gO | x[y] in + -> TypeError
+QQ[[y]][[x]] gO | x[y] in r+ -> TypeError
+QQ[[y]][[x]] gO | x[y] in * -> TypeError
+QQ[[y]][[x]] gO | x[y] in - -> TypeError
+QQ[[y]][[x]] gO | x[y] in == -> (False, False) | 
+QQ[[y]][[x]] gO | x[y] out + -> TypeError
+QQ[[y]][[x]] gO | x[y] out r+ -> TypeError
+QQ[[y]][[x]] gO | x[y] out * -> TypeError
+QQ[[y]][[x]] gO | x[y] out - -> TypeError
+QQ[[y]][[x]] gO | x[y] out == -> (False, False) | 
+QQ[[y]][[x]] gO | x[y] in*out+1 + -> TypeError
+QQ[[y]][[x]] gO | x[y] in*out+1 r+ -> TypeError
+QQ[[y]][[x]] gO | x[y] in*out+1 * -> TypeError
+QQ[[y]][[x]] gO | x[y] in*out+1 - -> TypeError
+QQ[[y]][[x]] gO | x[y] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] gO | x[y] 1 + -> TypeError
+QQ[[y]][[x]] gO | x[y] 1 r+ -> TypeError
+QQ[[y]][[x]] gO | x[y] 1 * -> TypeError
+QQ[[y]][[x]] gO | x[y] 1 - -> TypeError
+QQ[[y]][[x]] gO | x[y] 1 == -> (False, False) | 
+QQ[[x]] g | x[y] in + -> 2*x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] in r+ -> 2*x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] in * -> x^2 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] in - -> 0 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] in == -> (True, True) | 
+QQ[[x]] g | x[y] out + -> y + x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] out r+ -> y + x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] out * -> x*y | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] out - -> -y + x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] out == -> (False, False) | 
+QQ[[x]] g | x[y] in*out+1 + -> x*y + 1 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] in*out+1 r+ -> x*y + 1 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] in*out+1 * -> x^2*y + x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] in*out+1 - -> -x*y - 1 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] in*out+1 == -> (False, False) | 
+QQ[[x]] g | x[y] 1 + -> 1 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] 1 r+ -> 1 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] 1 * -> x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] 1 - -> -1 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] g | x[y] 1 == -> (False, False) | 
+QQ[[x]] c | x[y] in + -> 2 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] in r+ -> 2 + x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] in * -> 2*x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] in - -> 2 - x | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] in == -> (False, False) | 
+QQ[[x]] c | x[y] out + -> y + 2 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] out r+ -> y + 2 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] out * -> 2*y | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] out - -> -y + 2 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] out == -> (False, False) | 
+QQ[[x]] c | x[y] in*out+1 + -> x*y + 3 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] in*out+1 r+ -> x*y + 3 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] in*out+1 * -> 2*x*y + 2 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] in*out+1 - -> -x*y + 1 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] in*out+1 == -> (False, False) | 
+QQ[[x]] c | x[y] 1 + -> 3 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] 1 r+ -> 3 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] 1 * -> 2 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] 1 - -> 1 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] c | x[y] 1 == -> (False, False) | 
+QQ[[x]] gO | x[y] in + -> 2*x + O(x^3) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] in r+ -> 2*x + O(x^3) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] in * -> x^2 + O(x^4) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] in - -> 0 | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] in == -> (True, True) | 
+QQ[[x]] gO | x[y] out + -> y + x + O(x^3) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] out r+ -> y + x + O(x^3) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] out * -> (x + O(x^3))*y | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] out - -> -y + x + O(x^3) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] out == -> (False, False) | 
+QQ[[x]] gO | x[y] in*out+1 + -> x*y + 1 + x + O(x^3) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] in*out+1 r+ -> x*y + 1 + x + O(x^3) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] in*out+1 * -> (x^2 + O(x^4))*y + x + O(x^3) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] in*out+1 - -> -x*y - 1 + x + O(x^3) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] in*out+1 == -> (False, False) | 
+QQ[[x]] gO | x[y] 1 + -> 1 + x + O(x^3) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] 1 r+ -> 1 + x + O(x^3) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] 1 * -> x + O(x^3) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] 1 - -> -1 + x + O(x^3) | Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+QQ[[x]] gO | x[y] 1 == -> (False, False) | 
+QQ((x)) g | x[y] in + -> 2*x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] in r+ -> 2*x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] in * -> x^2 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] in - -> 0 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] in == -> (True, True) | 
+QQ((x)) g | x[y] out + -> y + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] out r+ -> y + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] out * -> x*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] out - -> -y + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] out == -> (False, False) | 
+QQ((x)) g | x[y] in*out+1 + -> x*y + 1 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] in*out+1 r+ -> x*y + 1 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] in*out+1 * -> x^2*y + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] in*out+1 - -> -x*y - 1 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] in*out+1 == -> (False, False) | 
+QQ((x)) g | x[y] 1 + -> 1 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] 1 r+ -> 1 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] 1 * -> x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] 1 - -> -1 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) g | x[y] 1 == -> (False, False) | 
+QQ((x)) c | x[y] in + -> 2 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] in r+ -> 2 + x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] in * -> 2*x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] in - -> 2 - x | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] in == -> (False, False) | 
+QQ((x)) c | x[y] out + -> y + 2 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] out r+ -> y + 2 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] out * -> 2*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] out - -> -y + 2 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] out == -> (False, False) | 
+QQ((x)) c | x[y] in*out+1 + -> x*y + 3 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] in*out+1 r+ -> x*y + 3 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] in*out+1 * -> 2*x*y + 2 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] in*out+1 - -> -x*y + 1 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] in*out+1 == -> (False, False) | 
+QQ((x)) c | x[y] 1 + -> 3 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] 1 r+ -> 3 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] 1 * -> 2 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] 1 - -> 1 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) c | x[y] 1 == -> (False, False) | 
+QQ((x)) gO | x[y] in + -> 2*x + O(x^3) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] in r+ -> 2*x + O(x^3) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] in * -> x^2 + O(x^4) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] in - -> 0 | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] in == -> (True, True) | 
+QQ((x)) gO | x[y] out + -> y + x + O(x^3) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] out r+ -> y + x + O(x^3) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] out * -> (x + O(x^3))*y | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] out - -> -y + x + O(x^3) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] out == -> (False, False) | 
+QQ((x)) gO | x[y] in*out+1 + -> x*y + 1 + x + O(x^3) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] in*out+1 r+ -> x*y + 1 + x + O(x^3) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] in*out+1 * -> (x^2 + O(x^4))*y + x + O(x^3) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] in*out+1 - -> -x*y - 1 + x + O(x^3) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] in*out+1 == -> (False, False) | 
+QQ((x)) gO | x[y] 1 + -> 1 + x + O(x^3) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] 1 r+ -> 1 + x + O(x^3) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] 1 * -> x + O(x^3) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] 1 - -> -1 + x + O(x^3) | Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+QQ((x)) gO | x[y] 1 == -> (False, False) | 
+QQ((y))[[x]] g | y[x] in + -> y + x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] in r+ -> y + x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] in * -> y*x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] in - -> -y + x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] in == -> (False, False) | 
+QQ((y))[[x]] g | y[x] out + -> 2*x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] out r+ -> 2*x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] out * -> x^2 | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] out - -> 0 | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] out == -> (True, True) | 
+QQ((y))[[x]] g | y[x] in*out+1 + -> 1 + (1 + y)*x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] in*out+1 r+ -> 1 + (1 + y)*x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] in*out+1 * -> x + y*x^2 | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] in*out+1 - -> -1 + (1 - y)*x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] g | y[x] 1 + -> 1 + x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] 1 r+ -> 1 + x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] 1 * -> x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] 1 - -> -1 + x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] g | y[x] 1 == -> (False, False) | 
+QQ((y))[[x]] c | y[x] in + -> 2*y | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] in r+ -> 2*y | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] in * -> y^2 | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] in - -> 0 | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] in == -> (True, True) | 
+QQ((y))[[x]] c | y[x] out + -> y + x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] out r+ -> y + x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] out * -> y*x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] out - -> y - x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] out == -> (False, False) | 
+QQ((y))[[x]] c | y[x] in*out+1 + -> 1 + y + y*x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] in*out+1 r+ -> 1 + y + y*x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] in*out+1 * -> y + y^2*x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] in*out+1 - -> -1 + y - y*x | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] c | y[x] 1 + -> 1 + y | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] 1 r+ -> 1 + y | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] 1 * -> y | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] 1 - -> -1 + y | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] c | y[x] 1 == -> (False, False) | 
+QQ((y))[[x]] gO | y[x] in + -> y + x + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] in r+ -> y + x + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] in * -> y*x + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] in - -> -y + x + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] in == -> (False, False) | 
+QQ((y))[[x]] gO | y[x] out + -> 2*x + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] out r+ -> 2*x + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] out * -> x^2 + O(x^4) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] out - -> O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] out == -> (True, True) | 
+QQ((y))[[x]] gO | y[x] in*out+1 + -> 1 + (1 + y)*x + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] in*out+1 r+ -> 1 + (1 + y)*x + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] in*out+1 * -> x + y*x^2 + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] in*out+1 - -> -1 + (1 - y)*x + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] gO | y[x] 1 + -> 1 + x + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] 1 r+ -> 1 + x + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] 1 * -> x + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] 1 - -> -1 + x + O(x^3) | Power Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))[[x]] gO | y[x] 1 == -> (False, False) | 
+QQ((y))((x)) g | y[x] in + -> y + x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] in r+ -> y + x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] in * -> y*x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] in - -> -y + x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] in == -> (False, False) | 
+QQ((y))((x)) g | y[x] out + -> 2*x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] out r+ -> 2*x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] out * -> x^2 | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] out - -> 0 | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] out == -> (True, True) | 
+QQ((y))((x)) g | y[x] in*out+1 + -> 1 + (1 + y)*x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] in*out+1 r+ -> 1 + (1 + y)*x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] in*out+1 * -> x + y*x^2 | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] in*out+1 - -> -1 + (1 - y)*x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] in*out+1 == -> (False, False) | 
+QQ((y))((x)) g | y[x] 1 + -> 1 + x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] 1 r+ -> 1 + x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] 1 * -> x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] 1 - -> -1 + x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) g | y[x] 1 == -> (False, False) | 
+QQ((y))((x)) c | y[x] in + -> 2*y | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] in r+ -> 2*y | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] in * -> y^2 | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] in - -> 0 | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] in == -> (True, True) | 
+QQ((y))((x)) c | y[x] out + -> y + x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] out r+ -> y + x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] out * -> y*x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] out - -> y - x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] out == -> (False, False) | 
+QQ((y))((x)) c | y[x] in*out+1 + -> (1 + y) + y*x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] in*out+1 r+ -> (1 + y) + y*x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] in*out+1 * -> y + y^2*x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] in*out+1 - -> (-1 + y) - y*x | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] in*out+1 == -> (False, False) | 
+QQ((y))((x)) c | y[x] 1 + -> (1 + y) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] 1 r+ -> (1 + y) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] 1 * -> y | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] 1 - -> (-1 + y) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) c | y[x] 1 == -> (False, False) | 
+QQ((y))((x)) gO | y[x] in + -> y + x + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] in r+ -> y + x + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] in * -> y*x + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] in - -> -y + x + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] in == -> (False, False) | 
+QQ((y))((x)) gO | y[x] out + -> 2*x + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] out r+ -> 2*x + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] out * -> x^2 + O(x^4) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] out - -> O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] out == -> (True, True) | 
+QQ((y))((x)) gO | y[x] in*out+1 + -> 1 + (1 + y)*x + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] in*out+1 r+ -> 1 + (1 + y)*x + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] in*out+1 * -> x + y*x^2 + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] in*out+1 - -> -1 + (1 - y)*x + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] in*out+1 == -> (False, False) | 
+QQ((y))((x)) gO | y[x] 1 + -> 1 + x + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] 1 r+ -> 1 + x + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] 1 * -> x + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] 1 - -> -1 + x + O(x^3) | Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+QQ((y))((x)) gO | y[x] 1 == -> (False, False) | 
+QQ[[y]][[x]] g | y[x] in + -> y + x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] in r+ -> y + x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] in * -> y*x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] in - -> -y + x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] in == -> (False, False) | 
+QQ[[y]][[x]] g | y[x] out + -> 2*x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] out r+ -> 2*x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] out * -> x^2 | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] out - -> 0 | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] out == -> (True, True) | 
+QQ[[y]][[x]] g | y[x] in*out+1 + -> 1 + (1 + y)*x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] in*out+1 r+ -> 1 + (1 + y)*x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] in*out+1 * -> x + y*x^2 | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] in*out+1 - -> -1 + (1 - y)*x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] g | y[x] 1 + -> 1 + x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] 1 r+ -> 1 + x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] 1 * -> x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] 1 - -> -1 + x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] g | y[x] 1 == -> (False, False) | 
+QQ[[y]][[x]] c | y[x] in + -> 2*y | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] in r+ -> 2*y | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] in * -> y^2 | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] in - -> 0 | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] in == -> (True, True) | 
+QQ[[y]][[x]] c | y[x] out + -> y + x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] out r+ -> y + x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] out * -> y*x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] out - -> y - x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] out == -> (False, False) | 
+QQ[[y]][[x]] c | y[x] in*out+1 + -> 1 + y + y*x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] in*out+1 r+ -> 1 + y + y*x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] in*out+1 * -> y + y^2*x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] in*out+1 - -> -1 + y - y*x | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] c | y[x] 1 + -> 1 + y | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] 1 r+ -> 1 + y | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] 1 * -> y | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] 1 - -> -1 + y | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] c | y[x] 1 == -> (False, False) | 
+QQ[[y]][[x]] gO | y[x] in + -> y + x + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] in r+ -> y + x + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] in * -> y*x + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] in - -> -y + x + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] in == -> (False, False) | 
+QQ[[y]][[x]] gO | y[x] out + -> 2*x + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] out r+ -> 2*x + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] out * -> x^2 + O(x^4) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] out - -> O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] out == -> (True, True) | 
+QQ[[y]][[x]] gO | y[x] in*out+1 + -> 1 + (1 + y)*x + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] in*out+1 r+ -> 1 + (1 + y)*x + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] in*out+1 * -> x + y*x^2 + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] in*out+1 - -> -1 + (1 - y)*x + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] gO | y[x] 1 + -> 1 + x + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] 1 r+ -> 1 + x + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] 1 * -> x + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] 1 - -> -1 + x + O(x^3) | Power Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]][[x]] gO | y[x] 1 == -> (False, False) | 
+QQ[[y]]((x)) g | y[x] in + -> y + x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] in r+ -> y + x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] in * -> y*x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] in - -> -y + x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] in == -> (False, False) | 
+QQ[[y]]((x)) g | y[x] out + -> 2*x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] out r+ -> 2*x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] out * -> x^2 | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] out - -> 0 | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] out == -> (True, True) | 
+QQ[[y]]((x)) g | y[x] in*out+1 + -> 1 + (1 + y)*x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] in*out+1 r+ -> 1 + (1 + y)*x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] in*out+1 * -> x + y*x^2 | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] in*out+1 - -> -1 + (1 - y)*x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) g | y[x] 1 + -> 1 + x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] 1 r+ -> 1 + x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] 1 * -> x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] 1 - -> -1 + x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) g | y[x] 1 == -> (False, False) | 
+QQ[[y]]((x)) c | y[x] in + -> 2*y | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] in r+ -> 2*y | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] in * -> y^2 | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] in - -> 0 | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] in == -> (True, True) | 
+QQ[[y]]((x)) c | y[x] out + -> y + x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] out r+ -> y + x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] out * -> y*x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] out - -> y - x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] out == -> (False, False) | 
+QQ[[y]]((x)) c | y[x] in*out+1 + -> (1 + y) + y*x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] in*out+1 r+ -> (1 + y) + y*x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] in*out+1 * -> y + y^2*x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] in*out+1 - -> (-1 + y) - y*x | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) c | y[x] 1 + -> (1 + y) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] 1 r+ -> (1 + y) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] 1 * -> y | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] 1 - -> (-1 + y) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) c | y[x] 1 == -> (False, False) | 
+QQ[[y]]((x)) gO | y[x] in + -> y + x + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] in r+ -> y + x + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] in * -> y*x + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] in - -> -y + x + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] in == -> (False, False) | 
+QQ[[y]]((x)) gO | y[x] out + -> 2*x + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] out r+ -> 2*x + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] out * -> x^2 + O(x^4) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] out - -> O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] out == -> (True, True) | 
+QQ[[y]]((x)) gO | y[x] in*out+1 + -> 1 + (1 + y)*x + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] in*out+1 r+ -> 1 + (1 + y)*x + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] in*out+1 * -> x + y*x^2 + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] in*out+1 - -> -1 + (1 - y)*x + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) gO | y[x] 1 + -> 1 + x + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] 1 r+ -> 1 + x + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] 1 * -> x + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] 1 - -> -1 + x + O(x^3) | Laurent Series Ring in x over Power Series Ring in y over Rational Field
+QQ[[y]]((x)) gO | y[x] 1 == -> (False, False) | 
+QQ[[x]] g | y[x] in + -> y + x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] in r+ -> y + x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] in * -> y*x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] in - -> -y + x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] in == -> (False, False) | 
+QQ[[x]] g | y[x] out + -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] out r+ -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] out * -> x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] out - -> 0 | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] out == -> (True, True) | 
+QQ[[x]] g | y[x] in*out+1 + -> 1 + (y + 1)*x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] in*out+1 r+ -> 1 + (y + 1)*x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] in*out+1 * -> x + y*x^2 | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] in*out+1 - -> -1 + (-y + 1)*x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] in*out+1 == -> (False, False) | 
+QQ[[x]] g | y[x] 1 + -> 1 + x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] 1 r+ -> 1 + x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] 1 * -> x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] 1 - -> -1 + x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] g | y[x] 1 == -> (False, False) | 
+QQ[[x]] c | y[x] in + -> y + 2 | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] in r+ -> y + 2 | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] in * -> 2*y | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] in - -> -y + 2 | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] in == -> (False, False) | 
+QQ[[x]] c | y[x] out + -> 2 + x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] out r+ -> 2 + x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] out * -> 2*x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] out - -> 2 - x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] out == -> (False, False) | 
+QQ[[x]] c | y[x] in*out+1 + -> 3 + y*x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] in*out+1 r+ -> 3 + y*x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] in*out+1 * -> 2 + 2*y*x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] in*out+1 - -> 1 - y*x | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] in*out+1 == -> (False, False) | 
+QQ[[x]] c | y[x] 1 + -> 3 | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] 1 r+ -> 3 | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] 1 * -> 2 | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] 1 - -> 1 | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] c | y[x] 1 == -> (False, False) | 
+QQ[[x]] gO | y[x] in + -> y + x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] in r+ -> y + x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] in * -> y*x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] in - -> -y + x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] in == -> (False, False) | 
+QQ[[x]] gO | y[x] out + -> 2*x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] out r+ -> 2*x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] out * -> x^2 + O(x^4) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] out - -> O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] out == -> (True, True) | 
+QQ[[x]] gO | y[x] in*out+1 + -> 1 + (y + 1)*x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] in*out+1 r+ -> 1 + (y + 1)*x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] in*out+1 * -> x + y*x^2 + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] in*out+1 - -> -1 + (-y + 1)*x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] in*out+1 == -> (False, False) | 
+QQ[[x]] gO | y[x] 1 + -> 1 + x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] 1 r+ -> 1 + x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] 1 * -> x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] 1 - -> -1 + x + O(x^3) | Power Series Ring in x over Univariate Polynomial Ring in y over Rational Field
+QQ[[x]] gO | y[x] 1 == -> (False, False) | 
+QQ((x)) g | y[x] in + -> TypeError
+QQ((x)) g | y[x] in r+ -> TypeError
+QQ((x)) g | y[x] in * -> TypeError
+QQ((x)) g | y[x] in - -> TypeError
+QQ((x)) g | y[x] in == -> (False, False) | 
+QQ((x)) g | y[x] out + -> TypeError
+QQ((x)) g | y[x] out r+ -> TypeError
+QQ((x)) g | y[x] out * -> TypeError
+QQ((x)) g | y[x] out - -> TypeError
+QQ((x)) g | y[x] out == -> (False, False) | 
+QQ((x)) g | y[x] in*out+1 + -> TypeError
+QQ((x)) g | y[x] in*out+1 r+ -> TypeError
+QQ((x)) g | y[x] in*out+1 * -> TypeError
+QQ((x)) g | y[x] in*out+1 - -> TypeError
+QQ((x)) g | y[x] in*out+1 == -> (False, False) | 
+QQ((x)) g | y[x] 1 + -> TypeError
+QQ((x)) g | y[x] 1 r+ -> TypeError
+QQ((x)) g | y[x] 1 * -> TypeError
+QQ((x)) g | y[x] 1 - -> TypeError
+QQ((x)) g | y[x] 1 == -> (False, False) | 
+QQ((x)) c | y[x] in + -> TypeError
+QQ((x)) c | y[x] in r+ -> TypeError
+QQ((x)) c | y[x] in * -> TypeError
+QQ((x)) c | y[x] in - -> TypeError
+QQ((x)) c | y[x] in == -> (False, False) | 
+QQ((x)) c | y[x] out + -> TypeError
+QQ((x)) c | y[x] out r+ -> TypeError
+QQ((x)) c | y[x] out * -> TypeError
+QQ((x)) c | y[x] out - -> TypeError
+QQ((x)) c | y[x] out == -> (False, False) | 
+QQ((x)) c | y[x] in*out+1 + -> TypeError
+QQ((x)) c | y[x] in*out+1 r+ -> TypeError
+QQ((x)) c | y[x] in*out+1 * -> TypeError
+QQ((x)) c | y[x] in*out+1 - -> TypeError
+QQ((x)) c | y[x] in*out+1 == -> (False, False) | 
+QQ((x)) c | y[x] 1 + -> TypeError
+QQ((x)) c | y[x] 1 r+ -> TypeError
+QQ((x)) c | y[x] 1 * -> TypeError
+QQ((x)) c | y[x] 1 - -> TypeError
+QQ((x)) c | y[x] 1 == -> (False, False) | 
+QQ((x)) gO | y[x] in + -> TypeError
+QQ((x)) gO | y[x] in r+ -> TypeError
+QQ((x)) gO | y[x] in * -> TypeError
+QQ((x)) gO | y[x] in - -> TypeError
+QQ((x)) gO | y[x] in == -> (False, False) | 
+QQ((x)) gO | y[x] out + -> TypeError
+QQ((x)) gO | y[x] out r+ -> TypeError
+QQ((x)) gO | y[x] out * -> TypeError
+QQ((x)) gO | y[x] out - -> TypeError
+QQ((x)) gO | y[x] out == -> (False, False) | 
+QQ((x)) gO | y[x] in*out+1 + -> TypeError
+QQ((x)) gO | y[x] in*out+1 r+ -> TypeError
+QQ((x)) gO | y[x] in*out+1 * -> TypeError
+QQ((x)) gO | y[x] in*out+1 - -> TypeError
+QQ((x)) gO | y[x] in*out+1 == -> (False, False) | 
+QQ((x)) gO | y[x] 1 + -> TypeError
+QQ((x)) gO | y[x] 1 r+ -> TypeError
+QQ((x)) gO | y[x] 1 * -> TypeError
+QQ((x)) gO | y[x] 1 - -> TypeError
+QQ((x)) gO | y[x] 1 == -> (False, False) | 
+QQ((y))[[x]] g | z[w] in + -> TypeError
+QQ((y))[[x]] g | z[w] in r+ -> TypeError
+QQ((y))[[x]] g | z[w] in * -> TypeError
+QQ((y))[[x]] g | z[w] in - -> TypeError
+QQ((y))[[x]] g | z[w] in == -> (False, False) | 
+QQ((y))[[x]] g | z[w] out + -> TypeError
+QQ((y))[[x]] g | z[w] out r+ -> TypeError
+QQ((y))[[x]] g | z[w] out * -> TypeError
+QQ((y))[[x]] g | z[w] out - -> TypeError
+QQ((y))[[x]] g | z[w] out == -> (False, False) | 
+QQ((y))[[x]] g | z[w] in*out+1 + -> TypeError
+QQ((y))[[x]] g | z[w] in*out+1 r+ -> TypeError
+QQ((y))[[x]] g | z[w] in*out+1 * -> TypeError
+QQ((y))[[x]] g | z[w] in*out+1 - -> TypeError
+QQ((y))[[x]] g | z[w] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] g | z[w] 1 + -> TypeError
+QQ((y))[[x]] g | z[w] 1 r+ -> TypeError
+QQ((y))[[x]] g | z[w] 1 * -> TypeError
+QQ((y))[[x]] g | z[w] 1 - -> TypeError
+QQ((y))[[x]] g | z[w] 1 == -> (False, False) | 
+QQ((y))[[x]] c | z[w] in + -> TypeError
+QQ((y))[[x]] c | z[w] in r+ -> TypeError
+QQ((y))[[x]] c | z[w] in * -> TypeError
+QQ((y))[[x]] c | z[w] in - -> TypeError
+QQ((y))[[x]] c | z[w] in == -> (False, False) | 
+QQ((y))[[x]] c | z[w] out + -> TypeError
+QQ((y))[[x]] c | z[w] out r+ -> TypeError
+QQ((y))[[x]] c | z[w] out * -> TypeError
+QQ((y))[[x]] c | z[w] out - -> TypeError
+QQ((y))[[x]] c | z[w] out == -> (False, False) | 
+QQ((y))[[x]] c | z[w] in*out+1 + -> TypeError
+QQ((y))[[x]] c | z[w] in*out+1 r+ -> TypeError
+QQ((y))[[x]] c | z[w] in*out+1 * -> TypeError
+QQ((y))[[x]] c | z[w] in*out+1 - -> TypeError
+QQ((y))[[x]] c | z[w] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] c | z[w] 1 + -> TypeError
+QQ((y))[[x]] c | z[w] 1 r+ -> TypeError
+QQ((y))[[x]] c | z[w] 1 * -> TypeError
+QQ((y))[[x]] c | z[w] 1 - -> TypeError
+QQ((y))[[x]] c | z[w] 1 == -> (False, False) | 
+QQ((y))[[x]] gO | z[w] in + -> TypeError
+QQ((y))[[x]] gO | z[w] in r+ -> TypeError
+QQ((y))[[x]] gO | z[w] in * -> TypeError
+QQ((y))[[x]] gO | z[w] in - -> TypeError
+QQ((y))[[x]] gO | z[w] in == -> (False, False) | 
+QQ((y))[[x]] gO | z[w] out + -> TypeError
+QQ((y))[[x]] gO | z[w] out r+ -> TypeError
+QQ((y))[[x]] gO | z[w] out * -> TypeError
+QQ((y))[[x]] gO | z[w] out - -> TypeError
+QQ((y))[[x]] gO | z[w] out == -> (False, False) | 
+QQ((y))[[x]] gO | z[w] in*out+1 + -> TypeError
+QQ((y))[[x]] gO | z[w] in*out+1 r+ -> TypeError
+QQ((y))[[x]] gO | z[w] in*out+1 * -> TypeError
+QQ((y))[[x]] gO | z[w] in*out+1 - -> TypeError
+QQ((y))[[x]] gO | z[w] in*out+1 == -> (False, False) | 
+QQ((y))[[x]] gO | z[w] 1 + -> TypeError
+QQ((y))[[x]] gO | z[w] 1 r+ -> TypeError
+QQ((y))[[x]] gO | z[w] 1 * -> TypeError
+QQ((y))[[x]] gO | z[w] 1 - -> TypeError
+QQ((y))[[x]] gO | z[w] 1 == -> (False, False) | 
+QQ((y))((x)) g | z[w] in + -> TypeError
+QQ((y))((x)) g | z[w] in r+ -> TypeError
+QQ((y))((x)) g | z[w] in * -> TypeError
+QQ((y))((x)) g | z[w] in - -> TypeError
+QQ((y))((x)) g | z[w] in == -> (False, False) | 
+QQ((y))((x)) g | z[w] out + -> TypeError
+QQ((y))((x)) g | z[w] out r+ -> TypeError
+QQ((y))((x)) g | z[w] out * -> TypeError
+QQ((y))((x)) g | z[w] out - -> TypeError
+QQ((y))((x)) g | z[w] out == -> (False, False) | 
+QQ((y))((x)) g | z[w] in*out+1 + -> TypeError
+QQ((y))((x)) g | z[w] in*out+1 r+ -> TypeError
+QQ((y))((x)) g | z[w] in*out+1 * -> TypeError
+QQ((y))((x)) g | z[w] in*out+1 - -> TypeError
+QQ((y))((x)) g | z[w] in*out+1 == -> (False, False) | 
+QQ((y))((x)) g | z[w] 1 + -> TypeError
+QQ((y))((x)) g | z[w] 1 r+ -> TypeError
+QQ((y))((x)) g | z[w] 1 * -> TypeError
+QQ((y))((x)) g | z[w] 1 - -> TypeError
+QQ((y))((x)) g | z[w] 1 == -> (False, False) | 
+QQ((y))((x)) c | z[w] in + -> TypeError
+QQ((y))((x)) c | z[w] in r+ -> TypeError
+QQ((y))((x)) c | z[w] in * -> TypeError
+QQ((y))((x)) c | z[w] in - -> TypeError
+QQ((y))((x)) c | z[w] in == -> (False, False) | 
+QQ((y))((x)) c | z[w] out + -> TypeError
+QQ((y))((x)) c | z[w] out r+ -> TypeError
+QQ((y))((x)) c | z[w] out * -> TypeError
+QQ((y))((x)) c | z[w] out - -> TypeError
+QQ((y))((x)) c | z[w] out == -> (False, False) | 
+QQ((y))((x)) c | z[w] in*out+1 + -> TypeError
+QQ((y))((x)) c | z[w] in*out+1 r+ -> TypeError
+QQ((y))((x)) c | z[w] in*out+1 * -> TypeError
+QQ((y))((x)) c | z[w] in*out+1 - -> TypeError
+QQ((y))((x)) c | z[w] in*out+1 == -> (False, False) | 
+QQ((y))((x)) c | z[w] 1 + -> TypeError
+QQ((y))((x)) c | z[w] 1 r+ -> TypeError
+QQ((y))((x)) c | z[w] 1 * -> TypeError
+QQ((y))((x)) c | z[w] 1 - -> TypeError
+QQ((y))((x)) c | z[w] 1 == -> (False, False) | 
+QQ((y))((x)) gO | z[w] in + -> TypeError
+QQ((y))((x)) gO | z[w] in r+ -> TypeError
+QQ((y))((x)) gO | z[w] in * -> TypeError
+QQ((y))((x)) gO | z[w] in - -> TypeError
+QQ((y))((x)) gO | z[w] in == -> (False, False) | 
+QQ((y))((x)) gO | z[w] out + -> TypeError
+QQ((y))((x)) gO | z[w] out r+ -> TypeError
+QQ((y))((x)) gO | z[w] out * -> TypeError
+QQ((y))((x)) gO | z[w] out - -> TypeError
+QQ((y))((x)) gO | z[w] out == -> (False, False) | 
+QQ((y))((x)) gO | z[w] in*out+1 + -> TypeError
+QQ((y))((x)) gO | z[w] in*out+1 r+ -> TypeError
+QQ((y))((x)) gO | z[w] in*out+1 * -> TypeError
+QQ((y))((x)) gO | z[w] in*out+1 - -> TypeError
+QQ((y))((x)) gO | z[w] in*out+1 == -> (False, False) | 
+QQ((y))((x)) gO | z[w] 1 + -> TypeError
+QQ((y))((x)) gO | z[w] 1 r+ -> TypeError
+QQ((y))((x)) gO | z[w] 1 * -> TypeError
+QQ((y))((x)) gO | z[w] 1 - -> TypeError
+QQ((y))((x)) gO | z[w] 1 == -> (False, False) | 
+QQ[[y]][[x]] g | z[w] in + -> TypeError
+QQ[[y]][[x]] g | z[w] in r+ -> TypeError
+QQ[[y]][[x]] g | z[w] in * -> TypeError
+QQ[[y]][[x]] g | z[w] in - -> TypeError
+QQ[[y]][[x]] g | z[w] in == -> (False, False) | 
+QQ[[y]][[x]] g | z[w] out + -> TypeError
+QQ[[y]][[x]] g | z[w] out r+ -> TypeError
+QQ[[y]][[x]] g | z[w] out * -> TypeError
+QQ[[y]][[x]] g | z[w] out - -> TypeError
+QQ[[y]][[x]] g | z[w] out == -> (False, False) | 
+QQ[[y]][[x]] g | z[w] in*out+1 + -> TypeError
+QQ[[y]][[x]] g | z[w] in*out+1 r+ -> TypeError
+QQ[[y]][[x]] g | z[w] in*out+1 * -> TypeError
+QQ[[y]][[x]] g | z[w] in*out+1 - -> TypeError
+QQ[[y]][[x]] g | z[w] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] g | z[w] 1 + -> TypeError
+QQ[[y]][[x]] g | z[w] 1 r+ -> TypeError
+QQ[[y]][[x]] g | z[w] 1 * -> TypeError
+QQ[[y]][[x]] g | z[w] 1 - -> TypeError
+QQ[[y]][[x]] g | z[w] 1 == -> (False, False) | 
+QQ[[y]][[x]] c | z[w] in + -> TypeError
+QQ[[y]][[x]] c | z[w] in r+ -> TypeError
+QQ[[y]][[x]] c | z[w] in * -> TypeError
+QQ[[y]][[x]] c | z[w] in - -> TypeError
+QQ[[y]][[x]] c | z[w] in == -> (False, False) | 
+QQ[[y]][[x]] c | z[w] out + -> TypeError
+QQ[[y]][[x]] c | z[w] out r+ -> TypeError
+QQ[[y]][[x]] c | z[w] out * -> TypeError
+QQ[[y]][[x]] c | z[w] out - -> TypeError
+QQ[[y]][[x]] c | z[w] out == -> (False, False) | 
+QQ[[y]][[x]] c | z[w] in*out+1 + -> TypeError
+QQ[[y]][[x]] c | z[w] in*out+1 r+ -> TypeError
+QQ[[y]][[x]] c | z[w] in*out+1 * -> TypeError
+QQ[[y]][[x]] c | z[w] in*out+1 - -> TypeError
+QQ[[y]][[x]] c | z[w] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] c | z[w] 1 + -> TypeError
+QQ[[y]][[x]] c | z[w] 1 r+ -> TypeError
+QQ[[y]][[x]] c | z[w] 1 * -> TypeError
+QQ[[y]][[x]] c | z[w] 1 - -> TypeError
+QQ[[y]][[x]] c | z[w] 1 == -> (False, False) | 
+QQ[[y]][[x]] gO | z[w] in + -> TypeError
+QQ[[y]][[x]] gO | z[w] in r+ -> TypeError
+QQ[[y]][[x]] gO | z[w] in * -> TypeError
+QQ[[y]][[x]] gO | z[w] in - -> TypeError
+QQ[[y]][[x]] gO | z[w] in == -> (False, False) | 
+QQ[[y]][[x]] gO | z[w] out + -> TypeError
+QQ[[y]][[x]] gO | z[w] out r+ -> TypeError
+QQ[[y]][[x]] gO | z[w] out * -> TypeError
+QQ[[y]][[x]] gO | z[w] out - -> TypeError
+QQ[[y]][[x]] gO | z[w] out == -> (False, False) | 
+QQ[[y]][[x]] gO | z[w] in*out+1 + -> TypeError
+QQ[[y]][[x]] gO | z[w] in*out+1 r+ -> TypeError
+QQ[[y]][[x]] gO | z[w] in*out+1 * -> TypeError
+QQ[[y]][[x]] gO | z[w] in*out+1 - -> TypeError
+QQ[[y]][[x]] gO | z[w] in*out+1 == -> (False, False) | 
+QQ[[y]][[x]] gO | z[w] 1 + -> TypeError
+QQ[[y]][[x]] gO | z[w] 1 r+ -> TypeError
+QQ[[y]][[x]] gO | z[w] 1 * -> TypeError
+QQ[[y]][[x]] gO | z[w] 1 - -> TypeError
+QQ[[y]][[x]] gO | z[w] 1 == -> (False, False) | 
+QQ[[y]]((x)) g | z[w] in + -> TypeError
+QQ[[y]]((x)) g | z[w] in r+ -> TypeError
+QQ[[y]]((x)) g | z[w] in * -> TypeError
+QQ[[y]]((x)) g | z[w] in - -> TypeError
+QQ[[y]]((x)) g | z[w] in == -> (False, False) | 
+QQ[[y]]((x)) g | z[w] out + -> TypeError
+QQ[[y]]((x)) g | z[w] out r+ -> TypeError
+QQ[[y]]((x)) g | z[w] out * -> TypeError
+QQ[[y]]((x)) g | z[w] out - -> TypeError
+QQ[[y]]((x)) g | z[w] out == -> (False, False) | 
+QQ[[y]]((x)) g | z[w] in*out+1 + -> TypeError
+QQ[[y]]((x)) g | z[w] in*out+1 r+ -> TypeError
+QQ[[y]]((x)) g | z[w] in*out+1 * -> TypeError
+QQ[[y]]((x)) g | z[w] in*out+1 - -> TypeError
+QQ[[y]]((x)) g | z[w] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) g | z[w] 1 + -> TypeError
+QQ[[y]]((x)) g | z[w] 1 r+ -> TypeError
+QQ[[y]]((x)) g | z[w] 1 * -> TypeError
+QQ[[y]]((x)) g | z[w] 1 - -> TypeError
+QQ[[y]]((x)) g | z[w] 1 == -> (False, False) | 
+QQ[[y]]((x)) c | z[w] in + -> TypeError
+QQ[[y]]((x)) c | z[w] in r+ -> TypeError
+QQ[[y]]((x)) c | z[w] in * -> TypeError
+QQ[[y]]((x)) c | z[w] in - -> TypeError
+QQ[[y]]((x)) c | z[w] in == -> (False, False) | 
+QQ[[y]]((x)) c | z[w] out + -> TypeError
+QQ[[y]]((x)) c | z[w] out r+ -> TypeError
+QQ[[y]]((x)) c | z[w] out * -> TypeError
+QQ[[y]]((x)) c | z[w] out - -> TypeError
+QQ[[y]]((x)) c | z[w] out == -> (False, False) | 
+QQ[[y]]((x)) c | z[w] in*out+1 + -> TypeError
+QQ[[y]]((x)) c | z[w] in*out+1 r+ -> TypeError
+QQ[[y]]((x)) c | z[w] in*out+1 * -> TypeError
+QQ[[y]]((x)) c | z[w] in*out+1 - -> TypeError
+QQ[[y]]((x)) c | z[w] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) c | z[w] 1 + -> TypeError
+QQ[[y]]((x)) c | z[w] 1 r+ -> TypeError
+QQ[[y]]((x)) c | z[w] 1 * -> TypeError
+QQ[[y]]((x)) c | z[w] 1 - -> TypeError
+QQ[[y]]((x)) c | z[w] 1 == -> (False, False) | 
+QQ[[y]]((x)) gO | z[w] in + -> TypeError
+QQ[[y]]((x)) gO | z[w] in r+ -> TypeError
+QQ[[y]]((x)) gO | z[w] in * -> TypeError
+QQ[[y]]((x)) gO | z[w] in - -> TypeError
+QQ[[y]]((x)) gO | z[w] in == -> (False, False) | 
+QQ[[y]]((x)) gO | z[w] out + -> TypeError
+QQ[[y]]((x)) gO | z[w] out r+ -> TypeError
+QQ[[y]]((x)) gO | z[w] out * -> TypeError
+QQ[[y]]((x)) gO | z[w] out - -> TypeError
+QQ[[y]]((x)) gO | z[w] out == -> (False, False) | 
+QQ[[y]]((x)) gO | z[w] in*out+1 + -> TypeError
+QQ[[y]]((x)) gO | z[w] in*out+1 r+ -> TypeError
+QQ[[y]]((x)) gO | z[w] in*out+1 * -> TypeError
+QQ[[y]]((x)) gO | z[w] in*out+1 - -> TypeError
+QQ[[y]]((x)) gO | z[w] in*out+1 == -> (False, False) | 
+QQ[[y]]((x)) gO | z[w] 1 + -> TypeError
+QQ[[y]]((x)) gO | z[w] 1 r+ -> TypeError
+QQ[[y]]((x)) gO | z[w] 1 * -> TypeError
+QQ[[y]]((x)) gO | z[w] 1 - -> TypeError
+QQ[[y]]((x)) gO | z[w] 1 == -> (False, False) | 
+QQ[[x]] g | z[w] in + -> TypeError
+QQ[[x]] g | z[w] in r+ -> TypeError
+QQ[[x]] g | z[w] in * -> TypeError
+QQ[[x]] g | z[w] in - -> TypeError
+QQ[[x]] g | z[w] in == -> (False, False) | 
+QQ[[x]] g | z[w] out + -> TypeError
+QQ[[x]] g | z[w] out r+ -> TypeError
+QQ[[x]] g | z[w] out * -> TypeError
+QQ[[x]] g | z[w] out - -> TypeError
+QQ[[x]] g | z[w] out == -> (False, False) | 
+QQ[[x]] g | z[w] in*out+1 + -> TypeError
+QQ[[x]] g | z[w] in*out+1 r+ -> TypeError
+QQ[[x]] g | z[w] in*out+1 * -> TypeError
+QQ[[x]] g | z[w] in*out+1 - -> TypeError
+QQ[[x]] g | z[w] in*out+1 == -> (False, False) | 
+QQ[[x]] g | z[w] 1 + -> TypeError
+QQ[[x]] g | z[w] 1 r+ -> TypeError
+QQ[[x]] g | z[w] 1 * -> TypeError
+QQ[[x]] g | z[w] 1 - -> TypeError
+QQ[[x]] g | z[w] 1 == -> (False, False) | 
+QQ[[x]] c | z[w] in + -> TypeError
+QQ[[x]] c | z[w] in r+ -> TypeError
+QQ[[x]] c | z[w] in * -> TypeError
+QQ[[x]] c | z[w] in - -> TypeError
+QQ[[x]] c | z[w] in == -> (False, False) | 
+QQ[[x]] c | z[w] out + -> TypeError
+QQ[[x]] c | z[w] out r+ -> TypeError
+QQ[[x]] c | z[w] out * -> TypeError
+QQ[[x]] c | z[w] out - -> TypeError
+QQ[[x]] c | z[w] out == -> (False, False) | 
+QQ[[x]] c | z[w] in*out+1 + -> TypeError
+QQ[[x]] c | z[w] in*out+1 r+ -> TypeError
+QQ[[x]] c | z[w] in*out+1 * -> TypeError
+QQ[[x]] c | z[w] in*out+1 - -> TypeError
+QQ[[x]] c | z[w] in*out+1 == -> (False, False) | 
+QQ[[x]] c | z[w] 1 + -> TypeError
+QQ[[x]] c | z[w] 1 r+ -> TypeError
+QQ[[x]] c | z[w] 1 * -> TypeError
+QQ[[x]] c | z[w] 1 - -> TypeError
+QQ[[x]] c | z[w] 1 == -> (False, False) | 
+QQ[[x]] gO | z[w] in + -> TypeError
+QQ[[x]] gO | z[w] in r+ -> TypeError
+QQ[[x]] gO | z[w] in * -> TypeError
+QQ[[x]] gO | z[w] in - -> TypeError
+QQ[[x]] gO | z[w] in == -> (False, False) | 
+QQ[[x]] gO | z[w] out + -> TypeError
+QQ[[x]] gO | z[w] out r+ -> TypeError
+QQ[[x]] gO | z[w] out * -> TypeError
+QQ[[x]] gO | z[w] out - -> TypeError
+QQ[[x]] gO | z[w] out == -> (False, False) | 
+QQ[[x]] gO | z[w] in*out+1 + -> TypeError
+QQ[[x]] gO | z[w] in*out+1 r+ -> TypeError
+QQ[[x]] gO | z[w] in*out+1 * -> TypeError
+QQ[[x]] gO | z[w] in*out+1 - -> TypeError
+QQ[[x]] gO | z[w] in*out+1 == -> (False, False) | 
+QQ[[x]] gO | z[w] 1 + -> TypeError
+QQ[[x]] gO | z[w] 1 r+ -> TypeError
+QQ[[x]] gO | z[w] 1 * -> TypeError
+QQ[[x]] gO | z[w] 1 - -> TypeError
+QQ[[x]] gO | z[w] 1 == -> (False, False) | 
+QQ((x)) g | z[w] in + -> TypeError
+QQ((x)) g | z[w] in r+ -> TypeError
+QQ((x)) g | z[w] in * -> TypeError
+QQ((x)) g | z[w] in - -> TypeError
+QQ((x)) g | z[w] in == -> (False, False) | 
+QQ((x)) g | z[w] out + -> TypeError
+QQ((x)) g | z[w] out r+ -> TypeError
+QQ((x)) g | z[w] out * -> TypeError
+QQ((x)) g | z[w] out - -> TypeError
+QQ((x)) g | z[w] out == -> (False, False) | 
+QQ((x)) g | z[w] in*out+1 + -> TypeError
+QQ((x)) g | z[w] in*out+1 r+ -> TypeError
+QQ((x)) g | z[w] in*out+1 * -> TypeError
+QQ((x)) g | z[w] in*out+1 - -> TypeError
+QQ((x)) g | z[w] in*out+1 == -> (False, False) | 
+QQ((x)) g | z[w] 1 + -> TypeError
+QQ((x)) g | z[w] 1 r+ -> TypeError
+QQ((x)) g | z[w] 1 * -> TypeError
+QQ((x)) g | z[w] 1 - -> TypeError
+QQ((x)) g | z[w] 1 == -> (False, False) | 
+QQ((x)) c | z[w] in + -> TypeError
+QQ((x)) c | z[w] in r+ -> TypeError
+QQ((x)) c | z[w] in * -> TypeError
+QQ((x)) c | z[w] in - -> TypeError
+QQ((x)) c | z[w] in == -> (False, False) | 
+QQ((x)) c | z[w] out + -> TypeError
+QQ((x)) c | z[w] out r+ -> TypeError
+QQ((x)) c | z[w] out * -> TypeError
+QQ((x)) c | z[w] out - -> TypeError
+QQ((x)) c | z[w] out == -> (False, False) | 
+QQ((x)) c | z[w] in*out+1 + -> TypeError
+QQ((x)) c | z[w] in*out+1 r+ -> TypeError
+QQ((x)) c | z[w] in*out+1 * -> TypeError
+QQ((x)) c | z[w] in*out+1 - -> TypeError
+QQ((x)) c | z[w] in*out+1 == -> (False, False) | 
+QQ((x)) c | z[w] 1 + -> TypeError
+QQ((x)) c | z[w] 1 r+ -> TypeError
+QQ((x)) c | z[w] 1 * -> TypeError
+QQ((x)) c | z[w] 1 - -> TypeError
+QQ((x)) c | z[w] 1 == -> (False, False) | 
+QQ((x)) gO | z[w] in + -> TypeError
+QQ((x)) gO | z[w] in r+ -> TypeError
+QQ((x)) gO | z[w] in * -> TypeError
+QQ((x)) gO | z[w] in - -> TypeError
+QQ((x)) gO | z[w] in == -> (False, False) | 
+QQ((x)) gO | z[w] out + -> TypeError
+QQ((x)) gO | z[w] out r+ -> TypeError
+QQ((x)) gO | z[w] out * -> TypeError
+QQ((x)) gO | z[w] out - -> TypeError
+QQ((x)) gO | z[w] out == -> (False, False) | 
+QQ((x)) gO | z[w] in*out+1 + -> TypeError
+QQ((x)) gO | z[w] in*out+1 r+ -> TypeError
+QQ((x)) gO | z[w] in*out+1 * -> TypeError
+QQ((x)) gO | z[w] in*out+1 - -> TypeError
+QQ((x)) gO | z[w] in*out+1 == -> (False, False) | 
+QQ((x)) gO | z[w] 1 + -> TypeError
+QQ((x)) gO | z[w] 1 r+ -> TypeError
+QQ((x)) gO | z[w] 1 * -> TypeError
+QQ((x)) gO | z[w] 1 - -> TypeError
+QQ((x)) gO | z[w] 1 == -> (False, False) | 

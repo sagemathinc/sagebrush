@@ -108,7 +108,7 @@ solve(x==2,x)[0] | Finite Field of size 2 (usin | x
 (x+I)*(x-I) | Finite Field of size 5 | TypeError
 (x+I)*(x-I) | Finite Field in c of size 3^ | TypeError
 (x+I)*(x-I) | Ring of integers modulo 6 | TypeError
-(x+I)*(x-I) | Number Field in a with defin | TypeError
+(x+I)*(x-I) | Number Field in a with defin | ValueError
 (x+I)*(x-I) | Cyclotomic Field of order 4  | x^2 + 1
 (x+I)*(x-I) | Algebraic Real Field | ValueError
 (x+I)*(x-I) | Algebraic Field | x^2 + 1
@@ -123,7 +123,7 @@ x-I | Rational Field | TypeError
 x-I | Finite Field of size 5 | TypeError
 x-I | Finite Field in c of size 3^ | TypeError
 x-I | Ring of integers modulo 6 | TypeError
-x-I | Number Field in a with defin | TypeError
+x-I | Number Field in a with defin | ValueError
 x-I | Cyclotomic Field of order 4  | x - zeta4
 x-I | Algebraic Real Field | ValueError
 x-I | Algebraic Field | x - I
@@ -138,7 +138,7 @@ I*x | Rational Field | TypeError
 I*x | Finite Field of size 5 | TypeError
 I*x | Finite Field in c of size 3^ | TypeError
 I*x | Ring of integers modulo 6 | TypeError
-I*x | Number Field in a with defin | TypeError
+I*x | Number Field in a with defin | ValueError
 I*x | Cyclotomic Field of order 4  | zeta4*x
 I*x | Algebraic Real Field | ValueError
 I*x | Algebraic Field | I*x
@@ -963,7 +963,7 @@ SR(I) | Rational Field | TypeError
 SR(I) | Finite Field of size 5 | TypeError
 SR(I) | Finite Field in c of size 3^ | TypeError
 SR(I) | Ring of integers modulo 6 | TypeError
-SR(I) | Number Field in a with defin | TypeError
+SR(I) | Number Field in a with defin | ValueError
 SR(I) | Cyclotomic Field of order 4  | zeta4
 SR(I) | Algebraic Real Field | ValueError
 SR(I) | Algebraic Field | I
@@ -1368,7 +1368,7 @@ sqrt(-1)*x | Rational Field | TypeError
 sqrt(-1)*x | Finite Field of size 5 | TypeError
 sqrt(-1)*x | Finite Field in c of size 3^ | TypeError
 sqrt(-1)*x | Ring of integers modulo 6 | TypeError
-sqrt(-1)*x | Number Field in a with defin | TypeError
+sqrt(-1)*x | Number Field in a with defin | ValueError
 sqrt(-1)*x | Cyclotomic Field of order 4  | zeta4*x
 sqrt(-1)*x | Algebraic Real Field | ValueError
 sqrt(-1)*x | Algebraic Field | I*x
@@ -1383,7 +1383,7 @@ sqrt(-4)*x | Rational Field | TypeError
 sqrt(-4)*x | Finite Field of size 5 | TypeError
 sqrt(-4)*x | Finite Field in c of size 3^ | TypeError
 sqrt(-4)*x | Ring of integers modulo 6 | TypeError
-sqrt(-4)*x | Number Field in a with defin | TypeError
+sqrt(-4)*x | Number Field in a with defin | ValueError
 sqrt(-4)*x | Cyclotomic Field of order 4  | 2*zeta4*x
 sqrt(-4)*x | Algebraic Real Field | ValueError
 sqrt(-4)*x | Algebraic Field | 2*I*x
@@ -1593,7 +1593,7 @@ x^2*sqrt(5)^2 | Finite Field of size 2 (usin | x^2
 [I,1] | Finite Field of size 5 | TypeError
 [I,1] | Finite Field in c of size 3^ | TypeError
 [I,1] | Ring of integers modulo 6 | TypeError
-[I,1] | Number Field in a with defin | TypeError
+[I,1] | Number Field in a with defin | ValueError
 [I,1] | Cyclotomic Field of order 4  | x + zeta4
 [I,1] | Algebraic Real Field | ValueError
 [I,1] | Algebraic Field | x + I
@@ -1834,7 +1834,7 @@ sum | Finite Field of size 2 (usin | x
 [False, False, False, False, True, True, True, True, False, False, True, True, True, False]
 [[False, False, True, True, False, True, True], [False, False, True, True, False, True, True], [False, False, False, False, False, False, False]]
 524288 True
-Converting an expression of degree 1048576 to a dense polynomial 
+2097152 True
 Converting an expression of degree 1099511627776 to a dense polynomial 
-Converting an expression of degree 2000000 to a dense polynomial 
-Converting an expression of degree 2000000 to a dense polynomial 
+Converting an expression of degree 1000000000000 to a dense polynomial 
+Converting an expression of degree 1000000000000 to a dense polynomial 

@@ -44,6 +44,8 @@ const signer = (sk) => { const pub = ed25519.getPublicKey(sk); return { pub, sig
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "../../site/package.json"));
 const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
+// (a client whose connection can be cut; none when the portable server's suite runs this one, in Bun)
+const WebSocket = process.versions.bun ? null : createRequire(require.resolve("miniflare"))("ws");
 
 const SITE = "https://sagebrush.test";
 const ORIGIN = "wss://sagebrush.test";
@@ -90,7 +92,7 @@ function leg(ws) {
   ws.accept();
   const wake = () => { for (const w of L.waiters.splice(0)) w(); };
   ws.addEventListener("message", (e) => { L.got.push(typeof e.data === "string" ? e.data : new Uint8Array(e.data)); wake(); });
-  ws.addEventListener("close", (e) => { L.closed = e.code; wake(); });
+  ws.addEventListener("close", (e) => { L.closed = e.code; L.why = e.reason; wake(); });
   L.send = (t) => ws.send(t);
   L.next = async (ms = 3000) => {
     const end = Date.now() + ms;
@@ -114,6 +116,16 @@ async function dial(path, headers = {}) {
   const r = await site(path, { headers: { upgrade: "websocket", ...headers } });
   return { status: r.status, leg: r.webSocket ? leg(r.webSocket) : null };
 }
+/** The same, over a connection of its own (not in Bun) that can stop reading: `ws.pause()`, and it answers nothing more,
+ *  not even a close.  Its site is http: a page's origin there, and what a host signs, say so. */
+async function wire(path, headers = {}) {
+  const to = new URL(await mf.ready), ws = new WebSocket(`ws://${to.host}${path}`, { headers: { ...headers, host: new URL(SITE).host } });
+  const L = leg(Object.assign(ws, { accept() {} }));
+  ws.on("error", () => {});
+  await new Promise((r, no) => { ws.on("open", r); ws.on("error", no); });
+  return { status: 101, leg: L };
+}
+const bare = (origin) => origin.replace(/^(ws|http)s:/, "$1:");
 /** A host's registration: {L, ch, okMsg, id}. */
 async function register(s, token, o = {}) {
   const id = o.id ?? idOf(s.pub);
@@ -125,14 +137,14 @@ async function register(s, token, o = {}) {
   d.leg.send(JSON.stringify(msg));
   return { L: d.leg, ch, okMsg: await d.leg.json(o.wait ?? 3000), id };
 }
-async function connect(id, { cookie, token, headers = {}, more = {} } = {}) {
-  const d = await dial(`/relay/v1/connect?host=${id}`, { ...(cookie ? { cookie, origin: SITE } : {}), ...headers });
+async function connect(id, { cookie, token, headers = {}, more = {}, own = false } = {}) {
+  const d = await (own ? wire : dial)(`/relay/v1/connect?host=${id}`, { ...(cookie ? { cookie, origin: own ? bare(SITE) : SITE } : {}), ...headers });
   if (d.leg) d.leg.send(JSON.stringify({ t: "connect", ...(token ? { token } : {}), ...more }));
   return d;
 }
 async function accept(s, id, pipe, o = {}) {
-  const d = await dial(`/relay/v1/accept?pipe=${pipe}&host=${id}`, o.headers ?? {});
-  d.leg?.send(JSON.stringify({ t: "accept", id: o.claim ?? id, sig: (o.signer ?? s).sign(acceptText(o.origin ?? ORIGIN, pipe)), ...(o.more ?? {}) }));
+  const d = await (o.own ? wire : dial)(`/relay/v1/accept?pipe=${pipe}&host=${id}`, o.headers ?? {});
+  d.leg?.send(JSON.stringify({ t: "accept", id: o.claim ?? id, sig: (o.signer ?? s).sign(acceptText(o.origin ?? (o.own ? bare(ORIGIN) : ORIGIN), pipe)), ...(o.more ?? {}) }));
   return d;
 }
 
@@ -148,7 +160,8 @@ const ca = await session(A), cb = await session(B), cn = await session(N);
   ok(row && /^[0-9a-f]{64}$/.test(row.hash) && row.hash !== r.body.token, "only the token's SHA-256 is stored");
   ok((await post("/api/relay/v1/tokens", { label: "x" })).status === 401, "signed out: 401");
   ok((await post("/api/relay/v1/tokens", { label: "x" }, { cookie: ca, origin: "https://evil.test" })).status === 403, "cross-site: 403");
-  ok((await newToken(cn)).status === 403, "an account the relay isn't enabled for: 403");
+  const not = await newToken(cn);
+  ok(not.status === 403 && not.body.invitation === true, "an account the relay isn't enabled for: 403, for want of an invitation", not);
   ok((await newToken(ca, "")).status === 400 && (await newToken(ca, "a\nb")).status === 400, "a label that's empty or has control characters: 400");
   const inert = await site("/api/relay/v1/tokens", { headers: { cookie: ca, "x-test-unbound": "1" } });
   ok(inert.status === 404, "without its binding the relay is inert: 404", inert.status);
@@ -253,6 +266,39 @@ const tokB = (await newToken(cb, "host B")).body;
   ok(await a.leg.next() === "ping", "text client to host, as it is");
   c.leg.close();
   ok((await a.leg.closedWith()) !== null, "one side's close closes the other");
+  // (each side's own close is answered with its own code and reason; the other side gets 1000, or a code of 4000 to 4999)
+  for (const side of ["client", "host"]) {
+    const c1 = await connect(id, { cookie: ca }), a1 = await accept(s, id, (await h.L.json())?.pipe), why = "a".repeat(121);
+    c1.leg.send("x"); await a1.leg.next();
+    const [by, peer] = side === "client" ? [c1.leg, a1.leg] : [a1.leg, c1.leg];
+    by.ws.close(1001, why);
+    const got = [await by.closedWith(), by.why, await peer.closedWith(), peer.why];
+    ok(JSON.stringify(got) === JSON.stringify([1001, why, 1000, why.slice(0, 120)]), `a ${side} closes with 1001: that is its own answer, 1000 the other's`, got);
+  }
+  // (a side that goes without a close: 1000 for the other too, with no words of the platform's. The host's side on a
+  //  connection of its own, which can be cut)
+  if (WebSocket) {
+    const c1 = await connect(id, { cookie: ca }), pipe = (await h.L.json())?.pipe, to = new URL(await mf.ready);
+    const cut = new WebSocket(`ws://${to.host}/relay/v1/accept?pipe=${pipe}&host=${id}`, { headers: { host: new URL(SITE).host } });
+    await new Promise((r, no) => { cut.on("open", r); cut.on("error", no); });
+    cut.send(JSON.stringify({ t: "accept", id, sig: s.sign(acceptText(ORIGIN.replace("wss:", "ws:"), pipe)) }));
+    cut.send("here");
+    const first = await c1.leg.next();
+    cut.terminate();
+    const got = [first, await c1.leg.closedWith(), c1.leg.why];
+    ok(JSON.stringify(got) === JSON.stringify(["here", 1000, ""]), "a host's side cut off: 1000 to the client, without a reason", got);
+  }
+  // (…and so is a socket that isn't in a pipe: a host's own, and one that hasn't connected or accepted yet)
+  const h3s = newSigner(), h3 = await register(h3s, tokA.token);
+  const early = await dial(`/relay/v1/connect?host=${id}`, { cookie: ca, origin: SITE });
+  const wait = await connect(id, { cookie: ca }), late = await dial(`/relay/v1/accept?pipe=${(await h.L.json())?.pipe}&host=${id}`);
+  for (const [what, l] of [["a registered host", h3.L], ["a client before its connect", early.leg], ["a host before its accept", late.leg]]) {
+    l.close();
+    const got = [await l.closedWith(), l.why];
+    ok(got[0] === 1000 && got[1] === "bye", `${what} closes: answered at once, 1000`, got);
+  }
+  wait.leg.close();
+  await wait.leg.closedWith();
   // (a close without a code is 1005 to the relay, which no close may carry: answered all the same)
   for (const side of ["client", "host"]) {
     const c1 = await connect(id, { cookie: ca }), a1 = await accept(s, id, (await h.L.json())?.pipe);
@@ -747,11 +793,13 @@ for (const when of ["first", "second"]) {
 {
   const t = (await newToken(ca, "far past the limit")).body;
   const old = Array.from({ length: 130 }, () => idOf(newSigner().pub)), count = async () => (await db.prepare("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).first()).n;
-  const fill = async (hosts) => { for (const h of hosts) await db.prepare("INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(t.id, h, A).run(); };
+  const fill = (hosts) => db.batch(hosts.map((h) => db.prepare("INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(t.id, h, A)));
+  // (each of the 130 is asked, and on a busy disk that takes longer than a host has to register)
+  const slow = { wait: 30_000, headers: { "x-test-limits": JSON.stringify({ registerMs: 30_000 }) } };
   await fill(old);
   const s = newSigner();
   await fill([idOf(s.pub)]);
-  const r = await register(s, t.token);
+  const r = await register(s, t.token, slow);
   ok(r.okMsg?.t === "ok" && await count() <= 31, "a token with 131 rows from before the limit, none connected: the last of its hosts registers at its first try", { closed: r.L.closed, n: await count() });
   // (16 live among them: all the rest are asked, and it's still refused)
   const live = [r];
@@ -760,7 +808,7 @@ for (const when of ["first", "second"]) {
   await fill(old);
   const last = newSigner();
   await fill([idOf(last.pub)]);
-  const no = await register(last, t.token);
+  const no = await register(last, t.token, slow);
   ok(live.every((x) => x.okMsg && x.L.closed === null) && no.okMsg === null && (await no.L.closedWith()) === 4429 && await count() === 17, "…with 16 of them live: refused, 4429, once every gone one is out of the list", { closed: no.L.closed, n: await count() });
   live[3].L.close(); await sleep(100);
   ok((await register(last, t.token)).okMsg?.t === "ok" && await count() === 16, "…and let in when one of the 16 goes");
@@ -837,11 +885,16 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
 {
   // (a Worker's socket doesn't say what waits, so there what's unproven is what's limited; the portable server's does)
   const says = "answer" in mf, MiB = 2 ** 20, READS = { reads: 1 }, isMark = (t) => typeof t === "string" && t.startsWith('{"t":"mark"');
-  const open = async (limits, client, host, token = tokA.token, cookie = ca) => {
+  // (`own`: the side, "c" or "a", that gets a connection of its own: `wire`)
+  const open = async (limits, client, host, token = tokA.token, cookie = ca, own = "") => {
     const s = newSigner(), h = await register(s, token), headers = { "x-test-limits": JSON.stringify({ pipeOpenBurst: 100, ...limits }) };
-    const pipe = async (cl = client, ho = host) => { const c = await connect(h.id, { cookie, headers, more: cl }); return { c: c.leg, a: (await accept(s, h.id, (await h.L.json())?.pipe, { more: ho })).leg }; };
-    return { s, h, pipe, ...(await pipe()) };
+    const pipe = async (cl = client, ho = host) => { const c = await connect(h.id, { cookie, headers, more: cl, own: own === "c" }); return { c: c.leg, a: (await accept(s, h.id, (await h.L.json())?.pipe, { more: ho, own: own === "a" })).leg }; };
+    const first = await pipe(); own = "";
+    return { s, h, pipe, ...first };
   };
+  /** One pipe's reader stops, as one on a line that broke: it neither reads nor answers a close. (One that does answer it
+   *  has read everything, and nothing of its is held any more: whether the relay counts before or after that is chance.) */
+  const stops = async (l, by) => { by.send(new Uint8Array(1)); await l.next(8000); l.ws.pause(); };
   /** what a leg gets: its bytes counted, its texts kept, its marks answered or not */
   const reader = (l, answers) => { const r = { bytes: 0, texts: [] }; r.done = (async () => { for (let m; (m = await l.next(8000)) !== null; ) { if (typeof m !== "string") r.bytes += m.length; else { r.texts.push(m); if (isMark(m) && (answers === true || answers-- > 0)) l.send(m); } if (m === "end") return; } })(); return r; };
   const fill = (l, bytes) => { let n = 0; for (; n < bytes; n += 60_000) l.send(new Uint8Array(60_000)); return n; };
@@ -946,13 +999,38 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       c.send(m); await sleep(700);
       ok((await c.next(300)) === null, "…once");
       h.L.close();
+      const up = await open({ quietMs: 300 }, {}, READS);
+      up.c.send(new Uint8Array(20_000)); await up.a.next();
+      const u = await up.a.next(5000);
+      ok(isMark(u), "…and so is a host's side", u);
+      up.h.L.close();
     })(),
     says ? null : (async () => {
-      // (what closed connections still hold: a peer that neither reads nor goes keeps it. Here all of them do read, but the
-      // relay can't know)
+      // (the same limit, for what a host's side hadn't said it read when its client closed; and nobody comes back)
+      const { h, c, a } = await open({ closedBytesPerId: MiB, quietMs: 60_000, registerMs: 2000 }, {}, READS, tokA.token, ca, "a"); await stops(a, c);
+      // (closed once the alarm for the pipe's start is past: the next one would be long after)
+      fill(c, 1.5 * MiB); await sleep(2500); c.close();
+      ok((await h.L.closedWith(20_000)) !== null, "too much that a host's side hadn't said it read: every connection of this host ends", h.L.closed);
+      const stored = async () => (await site(`/__stored?host=${h.id}`)).text();
+      let left; for (let i = 0; i < 200 && (left = await stored()) !== ""; i++) await sleep(100);
+      ok(left === "", "…and when nobody comes back, nothing stays stored", left);
+      a.ws.terminate();
+    })(),
+    says ? null : (async () => {
+      // (writing the usage takes a while: whoever comes meanwhile would be cut off a moment later)
+      const { h, c, a } = await open({ closedBytesPerId: MiB, quietMs: 60_000, meterMs: 3000 }, READS, {}, tokA.token, ca, "c"); await stops(c, a);
+      fill(a, 1.5 * MiB); await sleep(300); a.close();
+      // (from the moment it has the close: asked until then)
+      let at; do { await sleep(50); at = await Promise.all([dial(`/relay/v1/host?host=${h.id}`), dial(`/relay/v1/connect?host=${h.id}`, { cookie: ca, origin: SITE })]); } while (h.L.closed === null && !at.every((d) => d.status === 503));
+      ok(h.L.closed === null && at.every((d) => d.status === 503 && !d.leg), "while it starts again, nobody new is let in: 503", [h.L.closed, at.map((d) => d.status)]);
+      ok((await h.L.closedWith(20_000)) !== null, "(then every connection ends)");
+      c.ws.terminate();
+    })(),
+    says ? null : (async () => {
+      // (what closed connections still hold: a peer that neither reads nor goes keeps it)
       // (the other account: nothing else here is metered to it meanwhile)
-      const p = await open({ closedBytesPerId: MiB, quietMs: 60_000 }, READS, {}, tokB.token, cb), q = await p.pipe({}, {}), u = await p.pipe();
-      reader(p.c, false); reader(u.c, false);
+      const p = await open({ closedBytesPerId: MiB, quietMs: 60_000 }, READS, {}, tokB.token, cb, "c"), q = await p.pipe({}, {}), u = await p.pipe();
+      await stops(p.c, p.a); reader(u.c, false);
       const day = async () => (await db.prepare("SELECT SUM(bytes_down) AS n FROM relay_usage WHERE account_id = ?1").bind(B).first()).n ?? 0;
       const before = await day(), n0 = fill(u.a, MiB / 2); await sleep(200); u.a.close(); await u.c.closedWith();
       await sleep(200);
@@ -960,13 +1038,16 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       q.a.send(new Uint8Array(12_345)); await q.c.next();
       const waiting = (await connect(p.h.id, { cookie: cb })).leg; await p.h.L.json(); waiting.send(new Uint8Array(9)); await sleep(100);
       const n = fill(p.a, 1.5 * MiB); await sleep(300); p.a.close();
-      const ended = await Promise.all([p.h.L, q.a, q.c, waiting].map((l) => l.closedWith(5000)));
+      const ended = await Promise.all([p.h.L, q.a, q.c, waiting].map((l) => l.closedWith(20_000)));
       ok(ended.every((x) => x !== null), "with too much: every connection of this host ends", ended);
-      ok((await day()) - before === n0 + n + 12_345, "…its usage is written, that of the pipes still open too", [before, await day(), n0, n]);
+      p.c.ws.terminate();
+      ok((await day()) - before === n0 + n + 12_345 + 1, "…its usage is written, that of the pipes still open too", [before, await day(), n0, n]);
       ok((await (await site(`/__held?host=${p.h.id}`)).text()) === "0", "…and what was held for a pipe not taken is gone");
+      // (a second, however long the next lines take: the time it started again is moved)
+      const again = async (ms) => (await site(`/__again?host=${p.h.id}&ms=${ms}`)).text(), kept = await again(-60_000);
       const h2 = await register(p.s, tokB.token), soon = await connect(p.h.id, { cookie: cb });
-      ok(h2.okMsg?.t === "ok" && (await soon.leg.closedWith()) === 4430, "the host is back at once; a pipe within a second of it is refused, 4430", [h2.okMsg, soon.leg.closed]);
-      await sleep(1100);
+      ok(kept === "ok" && h2.okMsg?.t === "ok" && (await soon.leg.closedWith()) === 4430, "the host is back at once; a pipe within a second of it is refused, 4430", [kept, h2.okMsg, soon.leg.closed]);
+      await again(1000);
       const c3 = (await connect(p.h.id, { cookie: cb })).leg, a3 = (await accept(p.s, p.h.id, (await h2.L.json())?.pipe)).leg;
       c3.send("hi"); ok((await a3.next()) === "hi", "…and after it, opened");
       h2.L.close();
@@ -1013,6 +1094,43 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       p.h.L.close(); s.h.L.close();
     })(),
   ]);
+  // (with a token of their own: it may have 16 hosts, and those above have most of them)
+  const tokC = (await newToken(ca, "windows that shrink")).body;
+  await Promise.all([
+    ...["down", "up"].map(async (dir) => {
+      // (240,000 bytes: too few for a mark while the window is large, and more than half of what it is once a third pipe opens.
+      // A sender that then waits for the reader would wait for good, were the reader not asked)
+      const total = 4 * MiB, p = await open({ unprovenBytesPerId: total, bufferedBytesPerId: total, windowBytes: total / 8, quietMs: 60_000 }, READS, READS, tokC.token), texts = [];
+      const [from, to] = dir === "down" ? [p.a, p.c] : [p.c, p.a];
+      for (let i = 0; i < 4; i++) from.send(new Uint8Array(60_000));
+      const q = await p.pipe(); await sleep(300);
+      const early = to.got.filter(isMark).length, r = await p.pipe(); reader(to, true);
+      for (let m; (m = await from.next(3000)) !== null; ) { texts.push(m); if (m.startsWith('{"t":"read","n":240000,')) break; }
+      ok(early === 0 && texts.at(-1)?.startsWith('{"t":"read","n":240000,'), `a window shrinks to where its reader has to be asked: it is, and the sender hears what it has read (${dir})`, [early, texts]);
+      for (const x of [q, r]) x.c.close(); p.h.L.close();
+    }),
+    ...["down", "up"].map(async (dir) => {
+      // (the same 240,000, for a reader that answers nothing: with five pipes they fill its window, and nothing else is sent)
+      const total = 4 * MiB, p = await open({ unprovenBytesPerId: total, bufferedBytesPerId: total, windowBytes: total / 8, quietMs: 60_000, stalledMs: 600, slowestBytesPerS: 10 * MiB }, READS, READS, tokC.token), more = [];
+      const [from, to] = dir === "down" ? [p.a, p.c] : [p.c, p.a]; reader(to, false);
+      for (let i = 0; i < 4; i++) from.send(new Uint8Array(60_000));
+      await sleep(1000);
+      const before = from.closed; for (let i = 0; i < 4; i++) more.push(await p.pipe());
+      ok(before === null && (await from.closedWith(8000)) === 4413 && more.every((x) => x.c.closed === null), `a window shrinks to what its reader hasn't answered for: given up if it still doesn't, 4413 (${dir})`, [before, from.closed, more.map((x) => x.c.closed)]);
+      p.h.L.close();
+    }),
+    ...["down", "up"].map(async (dir) => {
+      if (says) return;
+      // (what its reader did say it read doesn't count, however much it was)
+      const p = await open({ closedBytesPerId: MiB, quietMs: 60_000 }, READS, READS, tokC.token), [from, to] = dir === "down" ? [p.a, p.c] : [p.c, p.a], r = reader(to, true), q = await p.pipe();
+      const n = fill(from, 1.5 * MiB);
+      for (let i = 0; i < 250 && r.bytes < n; i++) await sleep(20);
+      await sleep(500); from.close(); await to.closedWith(); await sleep(500);
+      q.a.send(new Uint8Array(7)); let m; do m = await q.c.next(); while (typeof m === "string");
+      ok(r.bytes === n && p.h.L.closed === null && m?.length === 7, `a pipe ends after much that its reader said it read: the host's connections stay (${dir})`, [r.bytes, n, p.h.L.closed, m]);
+      p.h.L.close();
+    }),
+  ]);
 }
 
 // ---- a session's end ends the pipes it opened, and no others
@@ -1026,6 +1144,9 @@ async function hostOf(cookie, headers = {}) {
   const pipe = async (o) => { const c = await connect(h.id, o), said = await h.L.json(15_000); if (!said?.pipe) throw new Error(`the host heard of no pipe within 15 s (it heard ${JSON.stringify(said)}; the client's end: ${c.leg ? c.leg.closed ?? "open" : `refused, ${c.status}`}, the host's: ${h.L.closed ?? "open"})`); const a = await accept(s, h.id, said.pipe); c.leg.send("x"); return { c: c.leg, a: a.leg, open: await a.leg.next() === "x" }; };
   return { t, s, id: h.id, L: h.L, pipe };
 }
+/** each time a host's object woke, its next alarm is at the latest when the pipe looked at longest ago is due, `ms` after
+ *  that look (or at once, if that has passed): asked of the object itself, as a busy machine may be late with the rest */
+const inTime = async (id, ms) => { const l = (await (await site(`/__looks?host=${id}`)).json()).filter((x) => x.seen !== null); return [l.length > 0 && l.every((x) => x.alarm !== null && x.alarm <= Math.max(x.seen + ms, x.now + 10)), l]; };
 const through = async (p) => { if (p.c.closed !== null || p.a.closed !== null) return false; p.c.send("still"); p.a.send("back"); return await p.a.next() === "still" && await p.c.next() === "back"; };
 const ended = async (p, ms) => (await p.c.closedWith(ms)) === 4403 && (await p.a.closedWith(ms)) === 4403;
 const refused = async (id, o) => (await (await connect(id, o)).leg.closedWith()) === 4403;
@@ -1076,7 +1197,7 @@ const lateOpen = (async () => {
   await gone(one);
   await sleep(5400 - (Date.now() - t0));
   const q = await h.pipe({ cookie: two, headers: lim });
-  return { open: p.open && q.open && p.c.closed === null, ended: await ended(p, 5000), ms: Date.now() - t0, stays: await through(q), h };
+  return { open: p.open && q.open && p.c.closed === null, ended: await ended(p, 10_000), ms: Date.now() - t0, looks: await inTime(h.id, 6000), stays: await through(q), h };
 })();
 
 // ---- …and a host's own link, with no pipe open, within hostRecheckMs (the alarm at registerMs is the first to look when)
@@ -1109,7 +1230,7 @@ const noPipe = (async () => {
 
   {
     const l = await lateOpen, n = await noPipe;
-    ok(l.open && l.ended && l.ms < 6600, "a session gone, and another pipe opened at that host just before the look: it ends to its time all the same", [l.open, l.ended, l.ms]);
+    ok(l.open && l.ended && l.looks[0], "a session gone, and another pipe opened at that host just before the look: it ends to its time all the same", [l.open, l.ended, l.ms, l.looks]);
     ok(l.stays && l.h.L.closed === null, "…and the other pipe and the host's link stay");
     ok(n.before && n.ended, "an account disabled and nobody told the relay: its host's link ends too, with no pipe open", [n.before, n.ended]);
     ok(n.stays, "…and another account's stays, looked at again and again");
@@ -1123,8 +1244,8 @@ const noPipe = (async () => {
     await sleep(1200);
     ok(await through(p2), "the database can't be asked: an open pipe goes on for now");
     ok((await p2.c.closedWith(6000)) === 4408 && h.L.closed === null, "…and ends after unsureMs, 4408 (it comes again); the host's link stays", p2.c.closed);
-    const code = await p4.c.closedWith(9000), ms = Date.now() - t3;
-    ok(code === 4408 && ms >= 6400 && ms < 6900, "…as unsureMs is over, not at the next try after it", [code, ms]);
+    const code = await p4.c.closedWith(20_000), ms = Date.now() - t3, looks = await inTime(h3.id, 6500);
+    ok(code === 4408 && ms >= 6400 && looks[0], "…as unsureMs is over, not at the next try after it", [code, ms, looks]);
     h3.L.close();
   } finally { await db.prepare("ALTER TABLE sessions_away RENAME TO sessions").run(); }
   const p3 = await h.pipe({ cookie: two, headers: lim });

@@ -83,7 +83,9 @@ impl TaskPool {
     fn add_thread(&self, initial_fn: Option<Box<dyn FnMut() + Send>>) {
         let sharing = self.sharing.clone();
 
-        thread::spawn(move || {
+        // (Sagebrush, VENDORED.md: with no thread to be had, `initial_fn` is dropped, which closes its connection;
+        // upstream panics)
+        let started = thread::Builder::new().spawn(move || {
             let sharing = sharing;
             let _active_guard = Registration::new(&sharing.active_tasks);
 
@@ -127,6 +129,9 @@ impl TaskPool {
                 task();
             }
         });
+        if let Err(e) = started {
+            log::error!("No thread for a connection: {}", e);
+        }
     }
 }
 

@@ -284,16 +284,20 @@ _N = _p * (313 * (_p - 1) + 1) * (353 * (_p - 1) + 1)
 assert not nf.is_prime(_N)
 assert nf.factor_integer(2**64 + 1) == [(274177, 1), (67280421310721, 1)]
 # discrete logarithms in a subgroup of prime order: the scan (2 has order 11
-# modulo 23) and rho (4 has order q modulo the safe prime 2 q + 1), and the
+# modulo 23), Pollard's rho, and the index calculus (q = 2^100 + 955), and the
 # refusals as ValueError
 assert nf.dlog(9, 2, 23, 11) == 5
 _q = 1000000000061
 assert nf.dlog(pow(4, 987654321, 2 * _q + 1), 4, 2 * _q + 1, _q) == 987654321
+_q100 = (1 << 100) + 955
+assert nf.dlog(pow(4, 987654321098765432109876543210, 2 * _q100 + 1), 4, 2 * _q100 + 1, _q100) == 987654321098765432109876543210
 assert "h is not a power of g" in raises(ValueError, nf.dlog, 5, 2, 23, 11)
 assert "p must be an odd prime" in raises(ValueError, nf.dlog, 9, 2, 25, 11)
 from sagebrush.sage import Mod as _Mod
 _g = _Mod(4, 2 * _q + 1)
 assert (_g**123456789012).log(_g) == 123456789012
+_g100 = _Mod(4, 2 * _q100 + 1)
+assert (_g100**987654321098765432109876543210).log(_g100) == 987654321098765432109876543210
 print("arith ok")
 # systematic review G1/G2/ASR: inhomogeneous Groebner bases proven through
 # the homogenized ideal; the cache keeps its proof status; bases immutable
@@ -634,7 +638,7 @@ _U = RealField(100, rnd="RNDU")  # R2-NUM-F10
 assert _U(_Fr(1, 2**300)).exp() > 1 and (_U(1) + _U(_Fr(1, 2**98))).log() > _U(_Fr(1, 2**98)) - _U(_Fr(1, 2**197))
 from sagebrush.sage import EllipticCurve
 _E5077 = EllipticCurve([0, 0, 1, -7, 6]); _E5077.rank_bounds()  # R2-EC-F1
-assert _E5077.descent_assumptions() == [] and _E5077.rank() == _E5077.rank(proof=True) == _E5077.rank(proof=False) == 3
+assert _E5077.descent_assumptions() == ["GRH"] and _E5077.rank() == _E5077.rank(proof=True) == _E5077.rank(proof=False) == 3
 _E389 = EllipticCurve("389a1"); _P, _Q = _E389(0, 0), _E389(1, 0)  # R2-EC-F3
 assert abs(_E389.regulator_of_points([_P, 300 * _P + _Q]) - _E389.regulator_of_points([_P, _Q])) < 1e-15
 import _sage_ec as _ecm
@@ -928,7 +932,8 @@ assert bool(_binom(_x, _n2 - 1).subs(x=_n2) == _SR(_n2))
 assert bool(_binom(_x, 0).subs(x=_n2) == 1)
 assert bool(_binom(_x, 2).subs(x=_n2) == _SR(_n2 * (_n2 - 1) // 2))
 assert bool(_binom(_x, 1000).subs(x=_n2) == _SR(_math.comb(_n2, 1000)))
-assert "at least" in raises(NotImplementedError, lambda: _binom(_x, 2000).subs(x=_n2))
+# (2,000 factors are multiplied out, as in Sage, so the size is known exactly)
+assert "3980948 bits in a symbolic expression" in raises(NotImplementedError, lambda: _binom(_x, 2000).subs(x=_n2))
 # CORR-684-1: any n past the doubles, small k or small n - k
 for _n3 in [10**309, 10**400, 2**5000 + 12345]:
     for _k in [2, 3, 7, 50]:

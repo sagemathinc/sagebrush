@@ -1,0 +1,62 @@
+{
+ "lib/_sage_log.py ::  :: The result is correctly rounded, except that real_log_gamma, and logs to a negative or complex base, stop at a cap #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the precision at which the rounding loop stops for a value that may be exactly a tie: the result is then within the stated error of the exact value, still given; refuses nothing"
+ },
+ "lib/_sage_log.py ::  :: the last enclosure, which is below 2^-(p+8) of the result. If it is not that narrow, NotImplementedError is raised: a part #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_log.py :: _loop :: cap += min(_deep(*deep), _DEEP) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_log.py :: _loop :: cap = w + 8 * p + 512 #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the precision at which the rounding loop stops for a value that may be exactly a tie: the result is then within the stated error of the exact value, still given; refuses nothing"
+ },
+ "lib/_sage_log.py :: _loop :: deep: None, or the arguments of _deep, the bits that the input can make cancel: up to _DEEP of them are added to the cap when #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_log.py :: _loop :: if capped and w > cap: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the precision at which the rounding loop stops for a value that may be exactly a tie: the result is then within the stated error of the exact value, still given; refuses nothing"
+ },
+ "lib/_sage_log.py :: _loop :: if capped and w >= cap and deep is not None: #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_log.py :: _loop :: if capped and w >= cap: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the precision at which the rounding loop stops for a value that may be exactly a tie: the result is then within the stated error of the exact value, still given; refuses nothing"
+ },
+ "lib/_sage_log.py :: _loop :: raise NotImplementedError(\"a part of this logarithm is 0 or so close to 0 that its digits cannot be found \" #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "a part of a logarithm to a negative or complex base that no enclosure of a sensible size separates from 0: said, never guessed as 0"
+ },
+ "lib/_sage_log.py :: _loop :: w = cap #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the precision at which the rounding loop stops for a value that may be exactly a tie: the result is then within the stated error of the exact value, still given; refuses nothing"
+ },
+ "lib/_sage_log.py :: _stirling_sum :: if n > limit: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the number of terms of Stirling's series up to its smallest term; refuses nothing"
+ },
+ "lib/_sage_log.py :: _stirling_sum :: limit = (355 * _shift(X, Xe)) // 113 + 1 #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the number of terms of Stirling's series up to its smallest term; refuses nothing"
+ }
+}

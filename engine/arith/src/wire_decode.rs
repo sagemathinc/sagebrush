@@ -228,6 +228,8 @@ fn fault(f: Fault) -> WireError {
     match f {
         Fault::Overrun => internal("a gcd check exceeded its admitted work"),
         Fault::Invariant => internal("a gcd check failed an invariant"),
+        // (its workspace is allocated here, infallibly: no kernel of it says so)
+        Fault::Memory => internal("a gcd check had no memory"),
     }
 }
 

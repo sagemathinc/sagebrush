@@ -10,7 +10,7 @@ import { KERNEL_SPECS } from "../src/modes";
 test("installed bundle paths remain absolute when Jupyter starts elsewhere (#710)", () => {
   const root = mkdtempSync(join(tmpdir(), "sb-kernel-prefix-"));
   const cwd = process.cwd(), main = require.main!, filename = main.filename;
-  const lib = (globalThis as any).__PYJS_LIB__;
+  const lib = (globalThis as any).__PYJS_LIB__, side = (globalThis as any).__SAGEBRUSH_ALGOS_SIDE__;
   const env = process.env.JUPYTER_DATA_DIR;
   const out = process.stdout.write;
   try {
@@ -24,6 +24,9 @@ test("installed bundle paths remain absolute when Jupyter starts elsewhere (#710
     writeFileSync(bundle, bytes);
     main.filename = bundle;
     (globalThis as any).__PYJS_LIB__ = {};
+    // (the file the bundle reads the packs' modules from, beside it: scripts/build-cli.mjs)
+    (globalThis as any).__SAGEBRUSH_ALGOS_SIDE__ = { file: "sagebrush-algos.bin", areas: {} };
+    writeFileSync(join(root, "sagebrush-algos.bin"), "the modules");
     process.chdir(installer);
     (process.stdout as any).write = () => true;
     for (const [args, data] of [
@@ -40,6 +43,7 @@ test("installed bundle paths remain absolute when Jupyter starts elsewhere (#710
         assert.ok(isAbsolute(k.argv[1]), `absolute copied bundle: ${k.argv[1]}`);
         assert.equal(k.argv[1], join(dir, "sagebrush.cjs"));
         assert.equal(readFileSync(k.argv[1], "utf8"), bytes);
+        assert.equal(readFileSync(join(dir, "sagebrush-algos.bin"), "utf8"), "the modules", "the bundle's file of modules beside its copy");
         const run = spawnSync(k.argv[0], k.argv.slice(1), { cwd: notebook, encoding: "utf8", timeout: 10_000 });
         assert.equal(run.status, 0, run.stderr);
         assert.deepEqual(JSON.parse(run.stdout), ["--jupyter-kernel", "{connection_file}", "--mode", mode]);
@@ -53,6 +57,8 @@ test("installed bundle paths remain absolute when Jupyter starts elsewhere (#710
     main.filename = filename;
     if (lib === undefined) delete (globalThis as any).__PYJS_LIB__;
     else (globalThis as any).__PYJS_LIB__ = lib;
+    if (side === undefined) delete (globalThis as any).__SAGEBRUSH_ALGOS_SIDE__;
+    else (globalThis as any).__SAGEBRUSH_ALGOS_SIDE__ = side;
     if (env === undefined) delete process.env.JUPYTER_DATA_DIR;
     else process.env.JUPYTER_DATA_DIR = env;
     rmSync(root, { recursive: true, force: true });

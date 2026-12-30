@@ -16,7 +16,7 @@ default, where a real Sage may be installed: install() is explicit.
 import sys
 import types
 
-_SOURCES = ["sage_all", "_sage_modular", "_sage_dirichlet", "_sage_ff", "_sage_ffmat", "_sage_qqbar", "_sage_mpoly", "_sage_frac", "_sage_real", "_sage_rdf", "_sage_series", "_sage_graph", "_sage_graph_generators", "_sage_graph_plot", "_sage_sandpile", "_sage_lie", "_sage_crystals", "_sage_polyhedra", "_sage_coding", "_sage_manifolds", "_sage_milp", "_sage_poly", "_sage_nf",
+_SOURCES = ["sage_all", "_sage_modular", "_sage_dirichlet", "_sage_ff", "_sage_ffmat", "_sage_qqbar", "_sage_mpoly", "_sage_frac", "_sage_real", "_sage_rdf", "_sage_series", "_sage_graph", "_sage_graph_generators", "_sage_graph_plot", "_sage_sandpile", "_sage_lie", "_sage_crystals", "_sage_polyhedra", "_sage_coding", "_sage_manifolds", "_sage_milp", "_sage_sdp", "_sage_poly", "_sage_nf",
             "_sage_nf_ideal", "_sage_nf_classgroup",
             "_sage_matrix", "_sage_free_module", "_sage_expr", "_sage_lang", "sage_plot", "sage_plot3d", "sage_permgroup",
             "_sage_families"]
@@ -34,6 +34,10 @@ _PREFER_SUBMODULE = {"sage"} | {"sage." + p for p in (
 
 # modules whose `import *` gives only these names (as in Sage)
 _EXPLICIT = {"sage.manifolds.operators": ["grad", "div", "curl", "laplacian"]}
+
+
+# Modules whose names are those of one of ours, all of them public there and few in a session (sage.symbolic.units.convert)
+_IS = {"sage.symbolic.units": "_sage_units"}
 
 
 # Names of an interactive session that few modules have, as in Sage: any other
@@ -145,6 +149,9 @@ class _SageModule(types.ModuleType):
             # the Sage layer, so the whole layer is imported then, not before
             # (the root package has no name sage, as Sage's: its star import
             # leaves it out)
+            if self.__name__ in _IS:
+                self.__all__ = list(__import__(_IS[self.__name__]).__all__)
+                return self.__all__
             if only is not None:
                 self.__all__ = list(only)
                 return self.__all__
@@ -153,6 +160,10 @@ class _SageModule(types.ModuleType):
             return self.__all__
         if name.startswith("__"):
             raise AttributeError(name)
+        if self.__name__ in _IS:
+            m = __import__(_IS[self.__name__])
+            if name in m.__all__:
+                return getattr(m, name)
         if name == "sage" and self.__name__ != "sage" and only is None:
             # sage_all adds this to __all__ when it starts with the shim installed;
             # every module but the root has it (from sage import sage is an
@@ -183,7 +194,11 @@ class _SageModule(types.ModuleType):
         if not name.startswith("_") and _gives(self.__name__, name):
             src = _source_of(name)
             if src is not None:
-                return getattr(sys.modules.get(src) or __import__(src), name)
+                value = getattr(sys.modules.get(src) or __import__(src), name)
+                own = sys.modules.get("_sage_integers")
+                # (a Python program's function: the one that gives Sage's Integers, where it was made from this one)
+                user = None if own is None else own._USER.get(name)
+                return value if user is None or user.__wrapped__ is not value else user
             # a submodule by attribute (sage.rings.ideal.Katsura without an
             # import, as in a Sage session)
             if name.islower() and _child_exists(self.__name__, name):

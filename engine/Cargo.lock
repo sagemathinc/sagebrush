@@ -769,13 +769,1602 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
-name = "sagebrush-algos"
+name = "sagebrush-algos-airy"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-airy-airy",
+ "sagebrush-algos-airy-fresnel",
+]
+
+[[package]]
+name = "sagebrush-algos-airy-airy"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-algos-airy-airy-check",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-airy-airy-check"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-airy-fresnel"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-algos-airy-fresnel-check",
+ "sagebrush-algos-special-faddeeva",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-airy-fresnel-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-faddeeva",
+ "sagebrush-ball",
+]
+
+[[package]]
+name = "sagebrush-algos-approx"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-approx-taylor-diff",
+]
+
+[[package]]
+name = "sagebrush-algos-approx-taylor-diff"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-approx-taylor-diff-check",
+]
+
+[[package]]
+name = "sagebrush-algos-approx-taylor-diff-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-arima"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-audio"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-bayes"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-bessel"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-bessel-bessel-deriv-zeros",
+ "sagebrush-algos-bessel-bessel-int",
+]
+
+[[package]]
+name = "sagebrush-algos-bessel-bessel-deriv-zeros"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-bessel-bessel-int",
+]
+
+[[package]]
+name = "sagebrush-algos-bessel-bessel-int"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-bessel-bessel-int-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-bessel-bessel-int",
+ "sagebrush-ball",
+]
+
+[[package]]
+name = "sagebrush-algos-biology"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-boundary"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-bounded"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-bounded-nnls-bvls",
+]
+
+[[package]]
+name = "sagebrush-algos-bounded-nnls-bvls"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-bounded-nnls-bvls-check",
+]
+
+[[package]]
+name = "sagebrush-algos-bounded-nnls-bvls-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-causal"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-certify"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-certify-certify",
+]
+
+[[package]]
+name = "sagebrush-algos-certify-certify"
+version = "0.1.0"
+dependencies = [
+ "num-integer",
+ "num-traits",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-charts"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-chebyshev"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-chebyshev-barycentric",
+]
+
+[[package]]
+name = "sagebrush-algos-chebyshev-barycentric"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-chebyshev-barycentric-check",
+]
+
+[[package]]
+name = "sagebrush-algos-chebyshev-barycentric-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
+]
+
+[[package]]
+name = "sagebrush-algos-chemistry"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-choice"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-classify"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-cluster"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "kmeans",
+ "linkage",
+]
+
+[[package]]
+name = "sagebrush-algos-cones"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-cones-sdp-ipm",
+ "sagebrush-algos-cones-socp-ipm",
+]
+
+[[package]]
+name = "sagebrush-algos-cones-sdp-ipm"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-cones-socp-ipm"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-contour"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-control"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-convex"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-convex-transport",
+]
+
+[[package]]
+name = "sagebrush-algos-convex-transport"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-counts"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-cubature"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-cubature-cubature",
+]
+
+[[package]]
+name = "sagebrush-algos-cubature-cubature"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-curves"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-cylinder"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-cylinder-bessel-complex",
+ "sagebrush-algos-cylinder-kelvin-struve",
+]
+
+[[package]]
+name = "sagebrush-algos-cylinder-bessel-complex"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-bessel-bessel-int",
+]
+
+[[package]]
+name = "sagebrush-algos-cylinder-bessel-complex-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-cylinder-bessel-complex",
+ "sagebrush-ball",
+]
+
+[[package]]
+name = "sagebrush-algos-cylinder-kelvin-struve"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-cylinder-bessel-complex",
+ "sagebrush-ball",
+]
+
+[[package]]
+name = "sagebrush-algos-dates"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-density"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-density-dbscan",
+ "sagebrush-algos-density-hdbscan",
+]
+
+[[package]]
+name = "sagebrush-algos-density-dbscan"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-density-dbscan-check",
+]
+
+[[package]]
+name = "sagebrush-algos-density-dbscan-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-density-hdbscan"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-density-hdbscan-check",
+]
+
+[[package]]
+name = "sagebrush-algos-density-hdbscan-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-descent"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-descent-curve-fit",
+ "sagebrush-algos-descent-derivative-free",
+ "sagebrush-algos-descent-large-unconstrained",
+]
+
+[[package]]
+name = "sagebrush-algos-descent-curve-fit"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-tails",
+]
+
+[[package]]
+name = "sagebrush-algos-descent-derivative-free"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-descent-large-unconstrained"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-design"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-distributions"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-dynamics"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-eigen"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-eigs"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-ensemble"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-errors"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-factors"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-finance"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-forecast"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-frames"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-frames-fill",
+ "sagebrush-algos-frames-groupby",
+]
+
+[[package]]
+name = "sagebrush-algos-frames-fill"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-frames-fill-check",
+]
+
+[[package]]
+name = "sagebrush-algos-frames-fill-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-frames-groupby"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-glm"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-hazards"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-hulls"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-hypergeo"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-hypothesis"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-image"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-interior"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-interior-interior-filter",
+]
+
+[[package]]
+name = "sagebrush-algos-interior-interior-filter"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-interior-interior-filter-check",
+]
+
+[[package]]
+name = "sagebrush-algos-interior-interior-filter-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-interpolate"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-interpolate-bspline",
+ "sagebrush-algos-interpolate-gridded-nd",
+ "sagebrush-algos-interpolate-piecewise-cubic",
+ "sagebrush-algos-interpolate-scipy-splines",
+]
+
+[[package]]
+name = "sagebrush-algos-interpolate-bspline"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-interpolate-gridded-nd"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-interpolate-bspline",
+ "sagebrush-algos-interpolate-piecewise-cubic",
+]
+
+[[package]]
+name = "sagebrush-algos-interpolate-piecewise-cubic"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-interpolate-scipy-splines"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-interpolate-bspline",
+]
+
+[[package]]
+name = "sagebrush-algos-kernels"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-krylov"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-latent"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-layout"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-leastsq"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-linear"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-linmod"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-linprog"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-linprog-basis-lu",
+ "sagebrush-algos-linprog-dual-simplex",
+]
+
+[[package]]
+name = "sagebrush-algos-linprog-basis-lu"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-linprog-dual-simplex"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-linprog-dual-simplex-check",
+]
+
+[[package]]
+name = "sagebrush-algos-linprog-dual-simplex-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-logits"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-loops"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-manifold"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-mateq"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-matfun"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-mathieu"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-mathieu-mathieu",
+ "sagebrush-algos-mathieu-wright",
+]
+
+[[package]]
+name = "sagebrush-algos-mathieu-mathieu"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-mathieu-wright"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-mathieu-wright-check",
+ "sagebrush-algos-special-lambertw",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-mathieu-wright-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-mesh"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-metrics"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-metrics-calibration",
+ "sagebrush-algos-metrics-cluster-metrics",
+ "sagebrush-algos-metrics-rank-metrics",
+]
+
+[[package]]
+name = "sagebrush-algos-metrics-calibration"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-metrics-calibration-check",
+]
+
+[[package]]
+name = "sagebrush-algos-metrics-calibration-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-metrics-cluster-metrics"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-metrics-rank-metrics"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-mip"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-mip-mip-branch-bound",
+ "sagebrush-algos-mip-ranging",
+]
+
+[[package]]
+name = "sagebrush-algos-mip-mip-branch-bound"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-linprog-dual-simplex",
+ "sagebrush-algos-mip-mip-branch-bound-check",
+]
+
+[[package]]
+name = "sagebrush-algos-mip-mip-branch-bound-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-mip-ranging"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-mixed"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-mixtures"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-mixtures-gmm-em",
+]
+
+[[package]]
+name = "sagebrush-algos-mixtures-gmm-em"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-mixtures-gmm-em-check",
+]
+
+[[package]]
+name = "sagebrush-algos-mixtures-gmm-em-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-modes"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-modes-kde-meanshift",
+]
+
+[[package]]
+name = "sagebrush-algos-modes-kde-meanshift"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-multiple"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-multivariate"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-neural"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-nonlinear"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-nonlinear-sqp-filter",
+]
+
+[[package]]
+name = "sagebrush-algos-nonlinear-sqp-filter"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-quadprog-active-set",
+]
+
+[[package]]
+name = "sagebrush-algos-normals"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-ode"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-optimize"
 version = "0.1.0"
 dependencies = [
  "algohost",
  "diffevol",
- "kmeans",
- "linkage",
+ "sagebrush-algos-optimize-dual-annealing",
+ "sagebrush-algos-optimize-global-direct",
+ "sagebrush-algos-optimize-qap",
+]
+
+[[package]]
+name = "sagebrush-algos-optimize-dual-annealing"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-optimize-dual-annealing-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-optimize-dual-annealing",
+]
+
+[[package]]
+name = "sagebrush-algos-optimize-global-direct"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
+]
+
+[[package]]
+name = "sagebrush-algos-optimize-qap"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-optimize-qap-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-optimize-qap",
+]
+
+[[package]]
+name = "sagebrush-algos-orthogonal"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-orthogonal-gauss-legendre",
+ "sagebrush-algos-orthogonal-golub-welsch",
+]
+
+[[package]]
+name = "sagebrush-algos-orthogonal-gauss-legendre"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-orthogonal-gauss-legendre-check",
+]
+
+[[package]]
+name = "sagebrush-algos-orthogonal-gauss-legendre-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-orthogonal-golub-welsch"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-orthogonal-golub-welsch-check",
+]
+
+[[package]]
+name = "sagebrush-algos-orthogonal-golub-welsch-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-panel"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-parabolic"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-parabolic-parabolic-cylinder",
+]
+
+[[package]]
+name = "sagebrush-algos-parabolic-parabolic-cylinder"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-parabolic-parabolic-cylinder-check",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-parabolic-parabolic-cylinder-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-partition"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-partition-birch",
+ "sagebrush-algos-partition-kmeans-variants",
+]
+
+[[package]]
+name = "sagebrush-algos-partition-birch"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-partition-kmeans-variants"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-partition-kmeans-variants-check",
+]
+
+[[package]]
+name = "sagebrush-algos-partition-kmeans-variants-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-pde"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-penalised"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-physics"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-plant"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-polyfit"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-polyfit-lsq-polyfit",
+]
+
+[[package]]
+name = "sagebrush-algos-polyfit-lsq-polyfit"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-polyfit-lsq-polyfit-check",
+]
+
+[[package]]
+name = "sagebrush-algos-polyfit-lsq-polyfit-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-polygons"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-power"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-quadprog"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-quadprog-active-set",
+ "sagebrush-algos-quadprog-ipm",
+]
+
+[[package]]
+name = "sagebrush-algos-quadprog-active-set"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-quadprog-ipm"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-quadprog-ipm-check",
+]
+
+[[package]]
+name = "sagebrush-algos-quadprog-ipm-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-quadrature"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-quadrature-adaptive-gk",
+ "sagebrush-algos-quadrature-fixed-rules",
+ "sagebrush-algos-quadrature-quadgk",
+ "sagebrush-algos-quadrature-tanhsinh",
+]
+
+[[package]]
+name = "sagebrush-algos-quadrature-adaptive-gk"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-glibm",
+]
+
+[[package]]
+name = "sagebrush-algos-quadrature-fixed-rules"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-quadrature-quadgk"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-quadrature-tanhsinh"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-quadrature-tanhsinh-check",
+ "sagebrush-ball",
+]
+
+[[package]]
+name = "sagebrush-algos-quadrature-tanhsinh-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-quality"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-rational"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-rational-aaa",
+ "sagebrush-algos-rational-pade-fh",
+]
+
+[[package]]
+name = "sagebrush-algos-rational-aaa"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-rational-aaa-check",
+]
+
+[[package]]
+name = "sagebrush-algos-rational-aaa-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-rational-pade-fh"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-rational-pade-fh-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-rational-pade-fh",
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-records"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-records-quantiles",
+]
+
+[[package]]
+name = "sagebrush-algos-records-quantiles"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-register"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-regress"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-repeated"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-resample"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-resistant"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-risks"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-roots"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-roots-poly-roots",
+]
+
+[[package]]
+name = "sagebrush-algos-roots-poly-roots"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-roots-poly-roots-check",
+]
+
+[[package]]
+name = "sagebrush-algos-roots-poly-roots-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-sampler"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-scattered"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-scattered-rbf",
+ "sagebrush-algos-scattered-scattered",
+ "sagebrush-algos-scattered-sphere-lebedev",
+ "sagebrush-algos-scattered-spherical-harmonics",
+]
+
+[[package]]
+name = "sagebrush-algos-scattered-rbf"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-scattered-scattered"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-scattered-sphere-lebedev"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-scattered-spherical-harmonics"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-season"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-segment"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-sequence"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-shapes"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-signal"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-smooth"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-solvers"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-solvers-nonlinear-systems",
+]
+
+[[package]]
+name = "sagebrush-algos-solvers-nonlinear-systems"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-sparse"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-spatial"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-special"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-special-faddeeva",
+ "sagebrush-algos-special-lambertw",
+ "sagebrush-algos-special-tails",
+]
+
+[[package]]
+name = "sagebrush-algos-special-faddeeva"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-algos-special-faddeeva-check",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-special-faddeeva-check"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-special-lambertw"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-lambertw-check",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-special-lambertw-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-special-tails"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-tails-check",
+]
+
+[[package]]
+name = "sagebrush-algos-special-tails-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-spectra"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-spectrum"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-statespace"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-survey"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-survival"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-tables"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-text"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-text-difflib",
+]
+
+[[package]]
+name = "sagebrush-algos-text-difflib"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-text-difflib-check",
+]
+
+[[package]]
+name = "sagebrush-algos-text-difflib-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-transforms"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-transforms-hankel-abel",
+ "sagebrush-algos-transforms-laplace-inversion",
+ "sagebrush-algos-transforms-oscillatory-weighted",
+]
+
+[[package]]
+name = "sagebrush-algos-transforms-hankel-abel"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-transforms-laplace-inversion"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-transforms-oscillatory-weighted"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-quadrature-adaptive-gk",
+ "sagebrush-glibm",
+]
+
+[[package]]
+name = "sagebrush-algos-triangles"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-vision"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-volatility"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-wavelets"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-waves"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-windows"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-windows-roll-moments",
+ "sagebrush-algos-windows-roll-order",
+]
+
+[[package]]
+name = "sagebrush-algos-windows-roll-moments"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-windows-roll-moments-check",
+]
+
+[[package]]
+name = "sagebrush-algos-windows-roll-moments-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-windows-roll-order"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-windows-roll-order-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-windows-roll-order",
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-zeta"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-zeta-misc-elementary",
+]
+
+[[package]]
+name = "sagebrush-algos-zeta-misc-elementary"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-zeta-misc-elementary-check",
+ "sagebrush-glibm",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-zeta-misc-elementary-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
 ]
 
 [[package]]
@@ -977,6 +2566,7 @@ dependencies = [
 name = "sagebrush-node"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "napi",
  "napi-build",
  "napi-derive",

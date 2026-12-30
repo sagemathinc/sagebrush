@@ -4,8 +4,8 @@
 // startCloud), each device's origin serving the built site and forwarding the rest (cloud-devices.mjs deviceOrigin):
 //   - signed in, the page makes My files (the account has none yet) and shows its recovery sheet; the Files tree's
 //     place for this browser's files is "☁ My files", its line "saved";
-//   - a file that was in this browser before: the notice "2 files are stored only in this browser." with Move them to
-//     Cloud; moved, it goes up;
+//   - files made in this browser before the first sign-in: they are in My files, and the notice says so; Undo: "2 files are
+//     stored only in this browser." with Move them to Cloud; moved, they go up;
 //   - offline (the browser's own, through CDP), a new file: the line says "offline · 1 change waiting to sync"; back
 //     online it goes up by itself and the line says "saved";
 //   - the other device, signed in to the same account: approved from the first (test-agents-keys.mjs has that in full), it has both
@@ -13,13 +13,14 @@
 //     later, long before the timed look, and a look that finds nothing changes nothing in the tree;
 //   - a text and a notebook changed on both while offline, in different places: each has both changes, with no copy made;
 //   - Sign out with a change not in Cloud yet: asked first; staying keeps the page and the change, which goes up later;
-//   - an open file's edit that can't be saved (the file changed elsewhere meanwhile, "Not saved"), then Sign out: the
+//   - an open file's edit of a line that was changed elsewhere meanwhile, then Sign out: the
 //     text is kept as a copy beside the file, and goes up with the account's other changes;
 //   - the account's lookup failing (503) as the page loads, a file made offline: once back online the account is read
 //     again, My files starts by itself and the file goes up;
 //   - Not now on the notice, then another file held back: the notice is back;
 //   - My files' own code not loaded (or not yet) in a browser that is its copy, then Sign out: asked, for what waits isn't
 //     known; loaded a moment later, waited for, and what was made meanwhile goes up;
+//   - a page left open across another account's time here: what is typed there isn't saved, it says so, and the text stays;
 //   - the classic page open while the account signs out in another tab: it lets go of the files too.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium node web/cloud/sync/test-agents-my-files.mjs
 import { execFileSync } from "node:child_process";
@@ -34,7 +35,7 @@ import { device, deviceOrigin, offline } from "../../workspace/cloud-devices.mjs
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DIST = join(here, "../..", "dist");
-const A = "a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1a901";
+const A = "a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1a901", B = "a9f1a9f1-0002-4a9f-8a9f-a9f1a9f1a902";
 let failures = 0, count = 0;
 const J = JSON.stringify;
 const ok = (c, msg, detail) => {
@@ -48,14 +49,15 @@ if (!existsSync(join(DIST, "agents", "agents.js")) || !existsSync(join(DIST, "sa
 }
 
 // (the tree's place row for this browser's files: its label and its line)
-const PLACE = `(() => { const n = [...document.querySelectorAll("#side-files-body .ft-name")].find((x) => x.textContent === "My files" || x.textContent === "This browser"); const row = n?.parentElement; return n ? { label: n.textContent, line: row?.querySelector(".ft-status")?.textContent ?? "", icon: row?.textContent.includes("☁") ?? false } : null; })()`;
+const PLACE = `(() => { const n = [...document.querySelectorAll("#side-files-body .ft-name")].find((x) => x.textContent === "My files" || x.textContent === "This browser"); const row = n?.closest(".ft-row"); return n ? { label: n.textContent, line: row?.querySelector(".ft-status")?.textContent ?? row?.querySelector(".ft-dot")?.title ?? "", icon: !!row?.querySelector('[data-icon="mine"]') } : null; })()`;
 const W = `window.__pageFiles.w`;
 
-const h = await startCloud({ accounts: [A], cloud: true, bindings: { SYNC_E2E: "1", R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) } });
+const h = await startCloud({ accounts: [A, B], cloud: true, bindings: { SYNC_E2E: "1", R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) } });
 // (`pages`: what the origins serve in place of the built site's file)
+// (isolated, as the site is: a notebook runs in the sealed frame, and without it the page asks before it runs anything)
 const devices = [], origins = [], pages = {};
 try {
-  for (const cookie of [await h.signIn(A), await h.signIn(A)]) origins.push(await deviceOrigin({ target: h.url, cookie, files: DIST, pages }));
+  for (const cookie of [await h.signIn(A), await h.signIn(A)]) origins.push(await deviceOrigin({ target: h.url, cookie, files: DIST, pages, isolated: true }));
   for (let i = 0; i < 2; i++) devices.push(await device());
   // (each tab's JS dialogs (confirm): recorded, answered as `answer` says)
   const dialogs = [];
@@ -121,12 +123,20 @@ try {
   await a.ev(`(document.querySelector("dialog.mfk[open] input").value = ${J(end)}, true)`);
   await press(a, "Go on");
   ok(true, "a: signed in, no My files yet: made without a question, and its recovery sheet shown");
-  await a.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "saved"`, 30000);
+  // (the first account ever in this browser: what was made before is its own, said, with the way back)
+  const NOTICE = `document.querySelector("#side-files-body .ft-notice")?.textContent ?? ""`, notice = (label) => a.until(`(() => { const b = [...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === ${J(label)}); b?.click(); return !!b; })()`, 30000);
+  await a.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "saved" && /before signing in/.test(${NOTICE})`, 30000);
+  const p0 = await line(a), n0 = await a.ev(NOTICE);
+  ok(p0.label === "My files" && p0.icon && p0.line === "saved" && /^2 files you made here before signing in are in .*My files now, so they go with your account\./.test(n0) && n0.endsWith("OKUndo"), "a: the Files tree's place is My files, with its cloud, its line \"saved\"; the files made before the first sign-in are in it, and it says so, with an Undo", { p0, n0 });
+  await notice("Undo");
+  await a.until(`(${PLACE})?.label === "My files" && /^saved .+ only in this browser/.test((${PLACE}).line)`, 30000);
   const p1 = await line(a);
-  ok(p1.label === "My files" && p1.icon && p1.line === "saved", "a: the Files tree's place is ☁ My files, its line \"saved\"", p1);
-  await a.until(`!!document.querySelector("#side-files-body .ft-notice")`);
-  const notice = await a.ev(`document.querySelector("#side-files-body .ft-notice").textContent`);
-  ok(/^2 files are stored only in this browser\./.test(notice) && notice.includes("Move them to Cloud") && notice.includes("Not now"), "a: the files from before: the notice, Move them to Cloud or Not now", notice);
+  ok(p1.line === "saved · 2 files only in this browser" && (await get(a, "/before.txt")) !== null && (await a.ev(`document.querySelector("#toast")?.textContent ?? ""`)).startsWith("2 files are only in this browser again"), "a: undone: they are only in this browser again, where they were, and its line says how many", p1);
+  // (Undo said it: asked again only once there are more; here as if a new tab looked)
+  await a.ev(`(sessionStorage.clear(), dispatchEvent(new Event("focus")), true)`);
+  await put(a, "/table0.txt", "drawn anew"); await a.until(`/stored only/.test(${NOTICE})`, 30000);
+  const heldNote = await a.ev(NOTICE);
+  ok(/^2 files are stored only in this browser\./.test(heldNote) && heldNote.includes("Move them to Cloud") && heldNote.includes("Not now"), "a: files only here: the notice, Move them to Cloud or Not now", heldNote);
   await a.ev(`[...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === "Move them to Cloud").click()`);
   await a.until(`!document.querySelector("#side-files-body .ft-notice") && (${PLACE}).line === "saved"`, 30000);
   ok((await a.ev(`document.querySelector("#toast")?.textContent ?? ""`)).startsWith("Moved 2 files into My files"), "a: moved: the notice gone, said, the line back to saved");
@@ -143,9 +153,9 @@ try {
     const on = await shown("early.ipynb"), chip = await a.ev(`document.querySelector("#chip80 .chip-place").textContent`);
     // (run, so that it's the same one that goes on under its new name)
     // (clicked, as a person does: while the notebook still opens, only that keeps the focus there, page/pane-hosts.ts)
-    const six = `[...document.querySelectorAll("#artifacts .cell textarea")].find((x) => x.value === "6 * 7" && x.offsetParent)`;
-    await a.until(`!!${six}`, 20000);
-    const at = await a.ev(`(() => { const t = ${six}; t.scrollIntoView({ block: "nearest" }); const r = t.getBoundingClientRect(); return [r.x + Math.min(40, r.width / 2), r.y + r.height / 2]; })()`);
+    const six = `[...document.querySelectorAll("#artifacts .cell textarea")].find((x) => x.value === "6 * 7" && x.offsetParent && x.checkVisibility({ visibilityProperty: true }))`; // (a notebook is shown once it's all there)
+    await a.until(`(() => { const t = ${six}; if (!t) return false; t.scrollIntoView({ block: "nearest" }); const r = t.getBoundingClientRect(); window.__at = [r.x + Math.min(40, r.width / 2), r.y + r.height / 2]; return true; })()`, 20000);
+    const at = await a.ev("window.__at");
     for (const type of ["mousePressed", "mouseReleased"]) await a.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
     await a.until(`(() => { const t = ${six}; if (!t || document.activeElement !== t) return false; window.__ranIn = t.closest(".cell"); return true; })()`, 20000);
     for (const type of ["keyDown", "keyUp"]) await a.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
@@ -189,7 +199,7 @@ try {
   await a.until(`!!${DLG}?.querySelector("input")`, 30000);
   await a.ev(`(${DLG}.querySelector("input").value = ${J(digits)}, true)`);
   await press(a, "Go on");
-  await a.until(`/choose They match/.test(${DLG}?.innerText ?? "")`, 30000);
+  await a.until(`/click "They match"/.test(${DLG}?.innerText ?? "")`, 30000);
   await press(b, "They match");
   await press(a, "Done");
   ok(true, "b: signed in to the same account: approved from a, by the digits it shows");
@@ -347,22 +357,52 @@ try {
     await c.send("Page.close").catch(() => {});
   }
 
+  // (✎ Edit or View, there once the file is read; the head's Copy address and Reload, there before, are drawn as it is)
+  const MODE = `[...document.querySelectorAll('#artifacts .mode-toggle:not(.place-copy, .place-reload)')].find((x) => !x.hidden && x.offsetParent !== null)`;
+
+  // ---- a page left open across another account's time here (it heard nothing of it): what is typed there isn't saved, and it says so
+  {
+    const c = await tab(0); // (a tab of its own)
+    await c.send("Page.bringToFront");
+    const ROW = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === "browser" && r.querySelector('.ft-name')?.textContent === "left-open.txt")`, TA = `document.querySelector('#artifacts textarea.code-edit')`;
+    await put(c, "/left-open.txt", "as it was");
+    await c.until(`!!${ROW}`, 10000);
+    await c.ev(`(${ROW}.click(), true)`);
+    await c.until(`[...document.querySelectorAll('#artifacts .place-head')].some((h) => h.offsetParent !== null && h.textContent.startsWith("left-open.txt"))`, 20000);
+    await c.until(`!!${MODE}`, 20000);
+    await c.ev(`(() => { const t = ${MODE}; if (t.textContent !== "View") t.click(); return true; })()`);
+    await c.until(`!!${TA}`);
+    // (without the other tab of this browser: reading its account again, it writes the number of who is in over this one)
+    await offline(a, true); await a.until(`navigator.onLine === false`);
+    const COUNT = "sagebrush-signed-in-count", count = await c.ev(`localStorage.getItem(${J(COUNT)})`);
+    await c.ev(`(localStorage.setItem(${J(COUNT)}, Date.now() + 1000 + " somebody-else 1"), ${TA}.value += ", and more", ${TA}.dispatchEvent(new Event("input")), true)`);
+    await quiet(c.until(`/another account was signed in here/.test(document.querySelector("#artifacts").innerText + (document.querySelector("#toast")?.innerText ?? ""))`, 10000));
+    const now = await c.ev(`({ typed: ${TA}?.value ?? null, says: [...document.querySelectorAll('#artifacts .saved, #artifacts .pane-bar, #toast')].filter((x) => !x.hidden).map((x) => x.textContent) })`);
+    now.file = await get(a, "/left-open.txt"); // (the other tab's: this page may have let go of its files by now)
+    ok(now.typed === "as it was, and more" && now.file === "as it was" && now.says.some((x) => /another account was signed in here/.test(x)), "a: a file typed in on a page left open across another account's time here: not saved, the page says so, and the text is still there to copy", now);
+    await c.ev(`(localStorage.setItem(${J(COUNT)}, ${J(count)}), ${TA}.dispatchEvent(new Event("input")), true)`);
+    await quiet(c.until(`[...document.querySelectorAll('#artifacts .saved')].some((x) => x.offsetParent !== null && x.textContent === "Saved")`, 15000));
+    await c.send("Page.close").catch(() => {});
+    await a.send("Page.bringToFront");
+    await offline(a, false); await a.until(`navigator.onLine === true`);
+  }
+
   // ---- an open file's edit that couldn't be saved: Sign out keeps it as a copy
   {
     const ROW = (name) => `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === "browser" && !r.classList.contains('ft-place') && r.querySelector('.ft-name')?.textContent === ${J(name)})`;
     await put(a, "/stale.txt", "first version");
-    await a.until(`(${PLACE}).line === "saved"`, 30000);
+    await a.until(`/^saved/.test((${PLACE}).line)`, 30000);
     await b.until(`${W}.stat("/stale.txt").then((e) => !!e)`, 30000);
     await a.until(`!!${ROW("stale.txt")}`, 10000);
     await a.ev(`(${ROW("stale.txt")}.click(), true)`);
     // (its own head: the file opened earlier has a button and a "Saved" too)
     await a.until(`[...document.querySelectorAll('#artifacts .place-head')].some((h) => h.offsetParent !== null && h.textContent.startsWith("stale.txt"))`, 20000);
-    await a.until(`[...document.querySelectorAll('#artifacts .mode-toggle')].some((t) => !t.hidden && t.offsetParent !== null) && [...document.querySelectorAll('#artifacts .saved')].some((s) => s.textContent === "Saved")`, 20000);
-    await a.ev(`(() => { const t = [...document.querySelectorAll('#artifacts .mode-toggle')].find((x) => !x.hidden && x.offsetParent !== null); if (t.textContent !== "View") t.click(); return true; })()`);
+    await a.until(`!!${MODE} && [...document.querySelectorAll('#artifacts .saved')].some((s) => s.textContent === "Saved")`, 20000);
+    await a.ev(`(() => { const t = ${MODE}; if (t.textContent !== "View") t.click(); return true; })()`);
     await a.until(`!!document.querySelector('#artifacts textarea.code-edit')`);
     // (changed elsewhere as it's typed in, before that is saved: an edit made after such a change goes on top of it)
     await a.ev(`(() => { const ta = document.querySelector('#artifacts textarea.code-edit'); ta.value += " plus my edit"; ta.dispatchEvent(new Event("input")); return ${W}.putFile("/stale.txt", new TextEncoder().encode("changed elsewhere")).then(() => true); })()`);
-    await a.until(`[...document.querySelectorAll('#artifacts .saved')].some((s) => /^Not saved/.test(s.textContent)) || [...document.querySelectorAll('#artifacts .pane-bar')].some((x) => !x.hidden && /changed elsewhere/.test(x.textContent))`, 10000);
+    await a.until(`[...document.querySelectorAll('#artifacts .saved')].some((s) => /^Saved in stale \\(copy\\)\\.txt/.test(s.textContent)) || [...document.querySelectorAll('#artifacts .pane-bar')].some((x) => !x.hidden && /changed elsewhere/.test(x.textContent))`, 10000);
     // (and a notebook opened after it, the one shown at the sign-out)
     await a.ev(`${W}.create("/shut.ipynb", { content: { cells: [{ id: "c1", type: "code", code: "6 * 7", outputs: [] }] } }).then(() => true)`);
     await a.until(`!!${ROW("shut.ipynb")}`, 10000);
@@ -374,8 +414,8 @@ try {
     await a.ev(`([...document.querySelectorAll('#artifacts [data-tab]')].find((x) => /table\\.csv/.test(x.textContent)).dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), true)`);
     await a.ev(`(${ROW("shut.ipynb")}.click(), true)`);
     await a.until(`[...document.querySelectorAll('#artifacts .place-head')].some((h) => h.offsetParent !== null && h.textContent.startsWith("shut.ipynb"))`, 20000);
-    const loads0 = a.loads;
-    await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
+    const loads0 = a.loads, linked = await a.ev(`${W}.stat("/table.csv").then((e) => e.fid)`);
+    await a.ev(`(() => { history.replaceState(history.state, "", location.pathname + location.search + "#aside=NOT-FOR-THE-SITE"); document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
     await asks(a, "Sign out?");
     await press(a, "Sign out");
     for (let i = 0; i < 300 && a.loads === loads0; i++) await new Promise((r) => setTimeout(r, 100));
@@ -383,6 +423,11 @@ try {
     const KEPT = `${W}.list("/").then(async (l) => { for (const e of l) { const p = e.path ?? "/" + e.name; if (/stale/.test(p) && p !== "/stale.txt" && new TextDecoder().decode((await ${W}.read(p)).content) === "first version plus my edit") return p; } return null; })`;
     const copy = (await quiet(b.until(`${KEPT}.then((p) => !!p)`, 30000))) !== null ? await b.ev(KEPT) : null;
     ok(!!copy && (await get(b, "/stale.txt")) === "changed elsewhere", "a: Sign out with an open file's edit that couldn't be saved (changed elsewhere meanwhile): kept as a copy beside it, which the other device has, and nothing written over", { copy, stale: await get(b, "/stale.txt") });
+    const FILES = `(() => { const l = document.querySelector("#side-files-body .files-locked"), bar = document.querySelector("#ws-error"); return { says: l?.textContent, to: l?.querySelector("a")?.getAttribute("href") ?? "", hash: location.hash, bar: !bar.hidden }; })()`;
+    await quiet(a.until(`(${FILES}).says`, 20000));
+    const out = await quiet(a.ev(FILES));
+    ok(out?.says === "Sign in to see your files." && out.to.startsWith("/auth/login?return=") && !out.bar, "a: signed out: Files says to sign in, with its link; there's no bar as if something had failed", out);
+    ok(out?.hash === "#aside=NOT-FOR-THE-SITE" && !out.to.includes("NOT-FOR"), "a: …and the link hasn't what's after the address's #", out);
     // (what the panes left open say then)
     const PANE = `[...document.querySelectorAll('#artifacts .pane-host')].find((x) => x.offsetParent !== null)?.innerText.replace(/\\s+/g, " ").trim() ?? null`;
     const says = async (name) => ((await quiet(a.until(`(${PANE} ?? "").includes(${J(`You're signed out. Sign in to open ${name} from your My files. Nothing of it is lost.`)})`, 20000))) !== null ? true : await a.ev(PANE));
@@ -393,9 +438,28 @@ try {
     const csv = await says("table.csv");
     const places = await a.ev(`[...document.querySelectorAll('#artifacts .pane-host .place-where')].map((x) => x.textContent)`);
     ok(nb === true && file === true && csv === true && places.length === 3 && places.every((x) => /My files/.test(x)), "a: …and the notebook that was open, the file and the CSV say that they open again once signed in, and are in My files", { nb, file, csv, places });
+    // (somebody else signed in)
+    origins[0].session(await h.signIn(B));
+    await a.send("Page.reload");
+    await quiet(a.until(`/another account/.test((${FILES}).says ?? "") && !!document.querySelector("#acctslot .sbacct-btn")`, 20000));
+    const theirs = await quiet(a.ev(FILES));
+    ok(theirs?.says === "The files in this browser are another account's." && !theirs.to && !theirs.bar, "a: …somebody else signed in: Files says whose the files are", theirs);
+    // (a link to one of them: said, nothing else shown, and it waits in the address)
+    const LINK = `({ said: document.querySelector("#toast").textContent, code: new URLSearchParams(location.search).get("code"), none: document.body.classList.contains("home-empty") })`;
+    const beside = await a.ev("location.href");
+    await a.ev(`(location.assign(location.pathname + "?code=${linked}"), true)`);
+    await quiet(a.until(`/files here are an account's/.test((${LINK}).said) && (${LINK}).none`, 20000));
+    const link = await quiet(a.ev(LINK));
+    ok(/files here are an account's/.test(link?.said) && link.none && link.code === linked, "a: …a link to one of those files: says that it can't be looked for, and shows no other", link);
     // (signed in again: this browser is one of the account's still, or is approved once more; the files come back by themselves)
     origins[0].session(await h.signIn(A));
     await a.send("Page.reload");
+    // (the sign-out deleted this browser's copies: what comes back from Cloud has an id of its own here, which the link can't know)
+    await quiet(a.until(`/signed out here since/.test((${LINK}).said)`, 60000));
+    const old = await quiet(a.ev(LINK));
+    ok(/signed out here since/.test(old?.said) && old.none && old.code === null, "a: …its account signed in again: says why it can't be found, and shows no other", old);
+    await a.ev(`(location.assign(${J(beside)}), true)`);
+    await quiet(a.until(`document.querySelectorAll('#artifacts [data-tab]').length >= 3`, 40000));
     const back = async (name, has) => { await a.ev(`(() => { [...document.querySelectorAll('#artifacts [data-tab]')].find((x) => x.textContent.includes(${J(name)}))?.click(); return true; })()`); return (await quiet(a.until(`(() => { const p = [...document.querySelectorAll('#artifacts .pane-host')].find((x) => x.offsetParent !== null); return !!p && (p.innerText + [...p.querySelectorAll("textarea")].map((t) => t.value).join()).includes(${J(has)}) && !/isn't in this browser/.test(document.querySelector("#artifacts").innerText); })()`, 40000))) !== null ? true : await a.ev(`document.querySelector("#artifacts").innerText.slice(0, 400)`); };
     await quiet(a.until(`(${PLACE})?.line === "saved"`, 40000));
     const again = [await back("shut.ipynb", "6 * 7"), await back("table.csv", "2"), await back("stale.txt", "changed elsewhere")];

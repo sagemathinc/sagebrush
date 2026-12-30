@@ -44,17 +44,21 @@ export type ConnectOptions = {
   handshakeMs?: number;
   /** how long a socket to this device may take to open: the browser may hold it while it asks the person (loopback.ts) */
   askMs?: number;
+  /** called just before the socket is made (hosts.ts dial: from then on the browser may ask the person) */
+  onDial?: () => void;
   /** stops it while the way in isn't open yet: its socket is closed, and none is made after */
   signal?: AbortSignal;
 };
 /** Why a way in failed. `unopened`: its socket never opened; `silent`: and the browser closed it without an event, as
- *  WebKit does with a socket to this device from an https: page (loopback.ts). */
-export type Failed = { code: number; reason: string; unopened?: true; silent?: true };
+ *  WebKit does with a socket to this device from an https: page (loopback.ts); `unanswered`: the person closed the
+ *  browser's question about this device (hosts.ts dial). */
+export type Failed = { code: number; reason: string; unopened?: true; silent?: true; unanswered?: true };
 export const HANDSHAKE_MS = 10_000;
 export const ASK_MS = 60_000;
 /** the host's code for a call that came too late (host/src/protocol.ts ERR.LATE), and what its clocks may miss (beat.ts
  *  MARGIN_MS), with what this device's and the host's drift apart in OLD_MS (100 ms: 160 parts in a million) */
-const LATE = -32005, MARGIN_MS = 1100;
+export const LATE = -32005;
+const MARGIN_MS = 1100;
 /** a host's time older than this isn't counted on from: the host is asked first (a page in the background asks nothing for
  *  hours, and by then the clocks have drifted) */
 export const OLD_MS = 600_000;
@@ -75,7 +79,9 @@ export type HostClient = {
   readonly trip: { ms: number; at: number } | undefined;
   /** whether the host refuses a call that comes after this has stopped waiting for it */
   readonly dated: boolean;
-  call(method: string, params?: unknown, ms?: number): Promise<Reply>;
+  /** still: asked each time it is sent, which may be a while after this (the host's time asked first; a second try): no, and
+   *  it isn't */
+  call(method: string, params?: unknown, ms?: number, still?: () => boolean): Promise<Reply>;
   /** Whether the host still answers: asked with a ping, and given longer while something big is on its way. `slow`: told
    *  once if nothing at all has been heard SLOW_MS after (and that longer). */
   alive(ms?: number, slow?: () => void): Promise<boolean>;
@@ -89,7 +95,7 @@ export type HostClient = {
 
 /** Calls a host answers at once, so the time to the answer is the way there and back. (A host that doesn't know one says so
  *  as quickly.) */
-const QUICK = new Set(["ping"]);
+const QUICK = new Set(["ping", "term.input", "term.resize"]);
 /** …and how many of the last ones count: the middle one of them, so that a single slow one changes nothing. */
 const TRIPS = 7;
 
@@ -130,6 +136,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   if (linkEpoch() !== epoch) return { failed: { code: 1000, reason: "signed out" } };
   if (o.signal?.aborted) return { failed: { code: 4499, reason: "stopped", unopened: true } };
   const WS = o.WebSocketImpl ?? WebSocket;
+  try { o.onDial?.(); } catch {}
   // (a direct connection's is open already: direct.ts)
   const ws = "direct" in a.way ? (a.way.direct as unknown as WebSocket) : new WS(socketUrl(a));
   ws.binaryType = "arraybuffer";
@@ -157,8 +164,8 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   const put = (m: Uint8Array | string) => ws.send(m as Uint8Array<ArrayBuffer>);
   // (through the relay: what this browser sends waits here while the host is behind, not at the relay)
   const line = viaRelay ? paced(put, () => kill(4413, "too much waiting for the host")) : null;
-  // (open or opening, it's closed by a sign-out, in this tab or another)
-  untrack = trackLink(() => kill(1000, "signed out"));
+  // (open or opening, it's closed by a sign-out, in this tab or another, and the host is told: this browser's key is gone)
+  untrack = trackLink(() => { if (ch && !ended) try { for (const m of ch.seal(JSON.stringify({ jsonrpc: "2.0", id: ++n, method: "device.leave", params: {} }))) (line?.send ?? put)(m); } catch {} kill(1000, "signed out"); });
   // (the handshake has `limit` to finish: a socket that opens but never answers fails, and the next way is tried)
   const late = () => { if (!ch) kill(4408, "the host didn't answer in time"); };
   // (to this device, `limit` starts once the socket is open: until then the browser may be asking the person)
@@ -230,7 +237,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     get waiting() { return waiting.size; },
     get trip() { return trips.length ? { ms: [...trips].sort((a, b) => a - b)[trips.length >> 1], at: tripAt } : undefined; },
     get dated() { return !!beat; },
-    call(method, params = {}, ms = 15_000) {
+    call(method, params = {}, ms = 15_000, still) {
       if (ended) return Promise.resolve({ closed: ended, unsent: true });
       if (!ch) return Promise.resolve({ closed: { code: 4400, reason: "the channel isn't open" }, unsent: true });
       return new Promise<Reply>((resolve) => {
@@ -239,6 +246,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
         const t = setTimeout(() => { over = true; waiting.delete(id); resolve({ timeout: true, ...(id ? {} : { unsent: true }) }); try { o.onTimeout?.(); } catch {} }, ms);
         const done = (r: Reply) => { clearTimeout(t); resolve(r); };
         const go = () => {
+          if (still && !still()) { over = true; done({ closed: { code: 4400, reason: "it's no longer to be sent" }, unsent: true }); return; }
           id = ++n;
           // (until this stops waiting, in the host's time: what's left of `ms`, from now)
           const by = beat && { e: beat.e, t: Math.floor(beat.t + since(beat.came).least + ms - since(began).most - MARGIN_MS) };

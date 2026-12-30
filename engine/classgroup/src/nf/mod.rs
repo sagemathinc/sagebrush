@@ -9,6 +9,7 @@ pub mod cost;
 pub mod dlog;
 pub mod factor;
 pub mod grh;
+pub mod gsieve;
 pub mod mem;
 pub mod miller;
 pub mod localunits;

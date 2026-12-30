@@ -9,8 +9,7 @@
 // references is ported; marimo's SQL cells and its per-variable metadata
 // (annotations, import data, closures' required refs) are not.  The real
 // marimo is the oracle: test/dataflow.test.ts compares the two.
-import { parse } from "../pyparse/src/index";
-import { preparse } from "./sagepre";
+import { argumentNames, rawParse } from "./sage-tree";
 import { magmaToPython } from "./magma";
 import { matlabToPython } from "./matlab";
 import { ipythonSyntax, analysisSource, ipythonCleanup } from "./help-syntax";
@@ -1104,8 +1103,8 @@ class Visitor {
 
 /**
  * A cell's definitions, references and deleted references, as marimo's
- * compile_cell computes them.  Sage cells are analyzed after preparsing, and
- * Magma cells after translation to Python, as they run.  In Sage, a top-level
+ * analysis gives them.  A Sage cell is read in Sage's own syntax: `R.<x> = QQ[]` defines R and x, `f(x) = x^2` f and,
+ * as the var("x") in it does, x.  At its top level a call of Sage's
  * `var('x y')` (or `function('f')`) defines its names, as running it does.
  */
 export function analyzeCell(source: string, cellId = "c", opts: { mode?: DocumentMode; strict?: boolean; rNames?: boolean; octave?: boolean } = {}): CellAnalysis {
@@ -1132,16 +1131,17 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   const marks = ipython ? assignedMagicLines(source, opts.mode === "sage") : undefined;
   if (ipython) source = ipythonSyntax(source, opts.mode === "sage", false);
   const octaveUpdates = opts.octave ? new Set<string>() : undefined;
-  if (opts.mode === "sage") source = preparse(source);
   // (the translation's `from _magma import *` brings Magma's functions, not the notebook's names)
-  else if (opts.mode === "magma") source = magmaToPython(source, "<cell>").replace(/^from _magma import \*\n/, "");
+  if (opts.mode === "magma") source = magmaToPython(source, "<cell>").replace(/^from _magma import \*\n/, "");
   // (MATLAB's translation, in cell mode: its two first lines are the runtime's,
   // and its own names (_m, _L, temporaries) start with _, the cell's own)
   else if (opts.mode === "matlab") source = matlabToPython(source, "<cell>", { cell: true, octaveUpdates }).replace(/^import _matlab as _m\n_m\.begin\([^\n]*\)\n/, "");
-  const tree = parse(source, "exec") as Node;
+  const tree = rawParse(source, "exec", { sage: opts.mode === "sage" }) as Node;
   // (the visit below reshapes the tree: MATLAB's names passed as text are read first)
   const mnames = opts.mode === "matlab" ? matlabNames(tree) : null;
   if (ipython) expandMagics(tree, codeParser(opts.mode === "sage"), opts.mode === "sage", marks);
+  // (`f(x) = x^2` calls var() without saying so: known from the tree, that of a %time too)
+  const injecting = opts.mode === "sage" && (/\b(var|function)\b/.test(source) || argumentNames(tree).size > 0);
   const handlers = exceptNames(tree);
   // (strict: exactly marimo's analysis, without our corrections for Python's
   // scoping: class scopes, defaults, `x += 1`, `del` in a class body)
@@ -1150,7 +1150,7 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   const top = v.blocks[0];
   // (a cell that binds var or function itself calls its own, which binds nothing.  Each module-level statement read
   // on its own, as Python scopes it (a comprehension's own u isn't a read): linear)
-  const units = opts.mode === "sage" && /\b(var|function)\b/.test(source) ? sageUnits(tree) : [];
+  const units = injecting ? sageUnits(tree) : [];
   const unitRefs: Set<string>[] = [], unitBinds: Set<string>[] = [];
   for (const u of units) {
     const sv = new Visitor("cell_" + cellId, !!opts.strict);
@@ -1193,13 +1193,11 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   const injectedBy = new Map([...injects].map((n) => [n, injectCalls.get(n)!.values().next().value!.func.id as string]));
   if (opts.mode === "matlab") {
     // (MATLAB's ans is every bare expression's value: no cell's to share; and
-    // the translation's own machinery reads globals(), locals() and, in its handlers, BaseException, a name the
-    // cell reads only when it names it: then the translation looks it up by its text. A variable the cell names
-    // globals or locals is _k_globals, below)
+    // the translation's own machinery reads globals() and locals(), and no other name of Python's. A variable
+    // the cell names globals or locals is _k_globals, below)
     defs.delete("ans");
     for (const n of ["ans", "globals", "locals"]) refs.delete(n);
     const mn = mnames!;
-    if (!mn.lookups.has("BaseException")) refs.delete("BaseException");
     // (the names the translation spells another way or passes as text: matlabNames, read before the visit)
     for (const n of mn.keywordDefs) defs.add(n);
     // (and read: the translation looks it up by its text, "_k_lambda" in globals())
@@ -1496,7 +1494,7 @@ function maybeWalrus(st: Node): Set<string> {
 // The names a Sage cell's module-level `var("x y")`, `var("x", "y")`, `var(["x", "y"])` or `function("f")` calls
 // bind in the notebook's namespace, also inside if, for, while, try, with or match blocks (#5466), with the indices in
 // sageUnits of the statements that bind each, and each one's call there in `calls`: the call alone, or its value
-// assigned (`a = var("u")`, `a: T = var("u")`, and f(t) = ...'s preparsed `__tmp__ = var("t")`), or the call inside
+// assigned (`a = var("u")`, `a: T = var("u")`, and the var("t") that `f(t) = ...` stands for), or the call inside
 // such a statement's larger expression (`a = 1 + var("u")`, #7564); not a var or function the cell has surely bound
 // itself (`binds`, each unit's) in an earlier statement or earlier in the statement, nor after a var("var").
 function sageInjected(units: SageUnit[], binds: Set<string>[], calls: Map<string, Map<number, Node>>): Map<string, number[]> {

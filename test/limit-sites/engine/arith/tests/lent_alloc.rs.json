@@ -1,0 +1,27 @@
+{
+ "engine/arith/tests/lent_alloc.rs :: lent_memory_is_what_is_allocated :: (\"clear\", &halves, \"\", usize::MAX), #0": {
+  "class": "none",
+  "owner": "zpoly_divrem",
+  "reason": "test code: how many buffers are failed in turn; refuses nothing itself"
+ },
+ "engine/arith/tests/lent_alloc.rs :: lent_memory_is_what_is_allocated :: (\"clear\", &long, \"\", usize::MAX), #0": {
+  "class": "none",
+  "owner": "zpoly_divrem",
+  "reason": "test code: how many buffers are failed in turn; refuses nothing itself"
+ },
+ "engine/arith/tests/lent_alloc.rs :: lent_memory_is_what_is_allocated :: (\"divrem over Q\", &halves, \"2,1\", usize::MAX), #0": {
+  "class": "none",
+  "owner": "zpoly_divrem",
+  "reason": "test code: how many buffers are failed in turn; refuses nothing itself"
+ },
+ "engine/arith/tests/lent_alloc.rs :: lent_memory_is_what_is_allocated :: (\"divrem over Z\", &format!(\"1{},1,1\", zeros(9_000_000)), \"2,1\", usize::MAX), #0": {
+  "class": "none",
+  "owner": "zpoly_divrem",
+  "reason": "test code: how many buffers are failed in turn; refuses nothing itself"
+ },
+ "engine/arith/tests/lent_alloc.rs :: lent_memory_is_what_is_allocated :: (\"eval\", &halves, \"2\", usize::MAX), #0": {
+  "class": "none",
+  "owner": "zpoly_divrem",
+  "reason": "test code: how many buffers are failed in turn; refuses nothing itself"
+ }
+}

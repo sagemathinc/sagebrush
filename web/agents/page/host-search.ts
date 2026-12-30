@@ -4,12 +4,14 @@
 // it is now; the others' kept copies (hostlink/chat-cache.ts) are read into memory once, as the search box opens, only
 // their texts, a tool's output cut to BODY_MAX, KEEP_MAX characters in all, the chats seen last first; and let go a while
 // after it closes. A host is asked one search at a time: of those typed meanwhile, only the latest. What it answers is
-// checked: nothing but results, of a bounded number and size, gets into the list.
-import { fieldsOf, type SearchField } from "../../workspace/agent-chat/search";
+// checked: nothing but results, of a bounded number and size, gets into the list. A chat's name is looked for in the page's
+// own list of the host's chats, so one is found by it with the host away, or too old to be asked.
+import { fieldsOf, type SearchField, type SearchOptions } from "../../workspace/agent-chat/search";
+import { madeTitles, titlesFrom } from "../../workspace/agent-chat/title";
 import type { Thread } from "../../workspace/agent-chat/events";
 import type { chatCache } from "../../workspace/hostlink/chat-cache";
 import type { Reply } from "../../workspace/hostlink/host-client";
-import { searchFields, type ChatHit, type SearchPlace } from "../chat-search-ui";
+import { searchFields, titleField, type ChatHit, type SearchPlace } from "../chat-search-ui";
 
 export const BODY_MAX = 4_000, KEEP_MAX = 60_000_000;
 const LET_GO_MS = 120_000;
@@ -18,7 +20,7 @@ const LET_GO_MS = 120_000;
 export type HostToSearch = {
   id: string;
   name: string;
-  /** its chats, the latest first */
+  /** its chats, the latest first; a new one the person has named, and not written in, too */
   chats: { id: string; title: string; updated: number }[];
   /** a chat open here, with something in it */
   open(chat: string): Thread | undefined;
@@ -30,6 +32,8 @@ export type HostToSearch = {
 };
 /** the host's codes for a method it doesn't have */
 const UNKNOWN_METHOD = -32601;
+/** how many messages of a chat are read to tell whether its title was made of one, and how long that may take */
+const TOLD_MAX = 3, TOLD_MS = 5_000;
 /** the most results of one answer, and the longest snippet and id in one (host/src/chats/search-index.ts gives less) */
 const HITS_MAX = 300, SNIPPET_MAX = 1000, ID_MAX = 300;
 const CHAT_ID = /^[a-z2-7]{16}$/, isId = (x: unknown): x is string => typeof x === "string" && x.length <= ID_MAX;
@@ -41,7 +45,7 @@ function hitOf(h: any, title: (chat: string) => string): ChatHit | null {
   return { chat: h.conversation, title: title(h.conversation), t: h.t, entry: h.entry, kind: h.kind === "user" ? "user" : "turn", field: h.field, key: isId(h.key) ? h.key : "", ...(Number.isSafeInteger(h.piece) && h.piece > 0 ? { piece: h.piece } : {}), seq: h.seq, snippet: { text: s.text, start: s.start, end: s.end }, n: h.n, ...(h.more ? { more: true as const } : {}) };
 }
 
-type Texts = { at: number; fields: SearchField[]; size: number };
+type Texts = { at: number; fields: SearchField[]; /** the titles its messages may have given it */ made: string[]; size: number };
 const short = (f: SearchField): SearchField => (f.field === "body" && f.text.length > BODY_MAX ? { ...f, text: f.text.slice(0, BODY_MAX) } : f);
 
 export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "get">) {
@@ -79,48 +83,79 @@ export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "g
       const fields = [...fieldsOf(c.thread)].map(short), n = fields.reduce((s, f) => s + f.text.length, 0);
       if (size + n > KEEP_MAX) { full = n <= KEEP_MAX; continue; }
       for (let j = rows.length - 1; j > i && all + n > KEEP_MAX; j--) leave(key(rows[j].host, rows[j].chat));
-      kept.set(k, { at: r.at, fields, size: n });
+      kept.set(k, { at: r.at, fields, made: madeTitles(c.thread), size: n });
       size += n; all += n;
       await new Promise((f) => setTimeout(f));
     }
     read = true;
   }
   const held = () => [...kept.values()].reduce((s, t) => s + t.size, 0);
-  const drop = () => { turn++; kept.clear(); reading = null; read = false; };
+  /** the titles that messages found by a host would give their chats, by host and chat; and which were read for it */
+  const told = new Map<string, Set<string>>(), looked = new Set<string>();
+  const drop = () => { turn++; kept.clear(); told.clear(); looked.clear(); reading = null; read = false; };
+
+  /** A host's chats by name. One made of what was said in it only repeats a message: it's left out where that's known, from
+   *  the messages here or those its host found (tell). */
+  const byName = (h: HostToSearch, c: HostToSearch["chats"][number]) => {
+    const t = h.open(c.id), k = key(h.id, c.id), made = t ? madeTitles(t) : kept.get(k)?.made;
+    return c.title && !made?.includes(c.title) && !(!t && told.get(k)?.has(c.title)) ? [titleField(c.title)] : [];
+  };
+  const names = (h: HostToSearch, query: string, o: SearchOptions) => searchFields(h.chats.map((c) => ({ id: c.id, title: c.title, fields: byName(h, c) })), query, o);
+  /** Of the chats found both by name and by the person's messages, and not here: whether one of those gave it its name. Only
+   *  the message itself is read, once. */
+  async function tell(h: HostToSearch, named: ChatHit[], hits: ChatHit[]) {
+    const mine = turn, titles = new Set(named.map((x) => x.chat)), first = new Map<string, ChatHit[]>();
+    for (const x of hits) if (x.kind === "user" && x.field === "text" && titles.has(x.chat) && !h.open(x.chat) && !kept.has(key(h.id, x.chat))) first.set(x.chat, [...(first.get(x.chat) ?? []), x]);
+    await Promise.all([...first].flatMap(([chat, l]) => l.sort((a, b) => a.seq! - b.seq!).slice(0, TOLD_MAX).map(async ({ seq }) => {
+      const k = key(h.id, chat), at = `${k}\n${seq}`;
+      if (looked.has(at)) return;
+      const r = await h.call("chat.events", { conversation: chat, after: seq! - 1, max: 1 }, TOLD_MS), e = (r.result as { events?: { seq?: unknown; method?: unknown; params?: { text?: unknown } }[] } | undefined)?.events?.[0];
+      if (turn !== mine || e?.seq !== seq || e?.method !== "chat.message" || typeof e.params?.text !== "string") return;
+      looked.add(at);
+      told.set(k, new Set([...(told.get(k) ?? []), ...titlesFrom(e.params.text)]));
+    })));
+  }
 
   return {
     places(hosts: () => HostToSearch[]): SearchPlace[] {
       clearTimeout(letGo);
+      // (a host's chats as they are now, not as the search began)
+      const now = (h: HostToSearch) => hosts().find((x) => x.id === h.id) ?? h;
       return hosts().map((h) => ({
         id: h.id,
         name: h.name,
         here: (query, o) => searchFields((function* () {
-          for (const c of [...h.chats].sort((a, b) => b.updated - a.updated)) {
-            const t = h.open(c.id), title = c.title || "New chat";
-            if (t) yield { id: c.id, title, fields: fieldsOf(t) };
-            else { const k = kept.get(key(h.id, c.id)); if (k) yield { id: c.id, title, fields: k.fields }; }
+          for (const c of [...now(h).chats].sort((a, b) => b.updated - a.updated)) {
+            const t = h.open(c.id);
+            yield { id: c.id, title: c.title || "New chat", fields: (function* () { yield* t ? fieldsOf(t) : kept.get(key(h.id, c.id))?.fields ?? []; yield* byName(h, c); })() };
           }
         })(), query, o),
+        names: (query, o) => names(now(h), query, o),
+        titles: () => new Map(now(h).chats.map((c) => [c.id, c.title || "New chat"])),
         ready() {
           if (read) return null;
           return (reading ??= readAll(hosts).finally(() => { reading = null; }));
         },
         away: h.away,
-        async ask(query, o) {
+        async ask(query, o, current = () => true) {
           if (query.length > 500) return { none: "long" };
           if (!(await h.connect())) return { none: "off" };
-          if (!(await itsTurn(h.id))) return { none: "failed" };
+          // The connection opening can itself start a fresh search. Send the words only once.
+          if (!current() || !(await itsTurn(h.id))) return { none: "failed" };
+          if (!current()) { askedIt(h.id); return { none: "failed" }; }
           const r = await h.call("chat.search", { query, matchCase: !!o.matchCase, wholeWord: !!o.wholeWord }, 15_000).finally(() => askedIt(h.id));
           if (r.closed) return { none: "off" };
           if (r.timeout) return { none: "slow" };
           if (r.error) return r.error.code === UNKNOWN_METHOD ? { none: "old" } : { none: "failed", why: String(r.error.message).slice(0, 200) };
           const a = r.result as { hits?: unknown; cut?: unknown; more?: unknown; reading?: { done?: unknown; total?: unknown }; unread?: unknown } | undefined;
           if (!Array.isArray(a?.hits)) return { none: "failed" };
-          // (its chats as they're named now)
-          const names = new Map((hosts().find((x) => x.id === h.id)?.chats ?? h.chats).map((c) => [c.id, c.title]));
+          // (its chats as they're named now, also those this browser had no list of before it was connected)
+          const titles = new Map(now(h).chats.map((c) => [c.id, c.title]));
+          const hits = a.hits.slice(0, HITS_MAX).map((x) => hitOf(x, (c) => titles.get(c) || "Chat")).filter((x) => x !== null);
+          await tell(now(h), names(now(h), query, o).hits, hits);
           const done = Number(a.reading?.done), total = Number(a.reading?.total);
           return {
-            hits: a.hits.slice(0, HITS_MAX).map((x) => hitOf(x, (c) => names.get(c) || "Chat")).filter((x) => x !== null), more: a.more === true,
+            hits, more: a.more === true,
             cut: new Set(Array.isArray(a.cut) ? a.cut.slice(0, HITS_MAX).filter(isId) : []),
             ...(a.reading ? { reading: total > 0 ? Math.min(1, done / total) : 0 } : {}), ...(Array.isArray(a.unread) && a.unread.length ? { unread: a.unread.length } : {}),
           };

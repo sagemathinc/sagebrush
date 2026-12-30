@@ -9,7 +9,7 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
- "lib/_magma_classes.py :: conjugacy_classes :: allow = _m._COLLECT_MAX * _m._COLLECT_COST #0": {
+ "lib/_magma_classes.py :: _other_classes :: allow, each = _m._COLLECT_MAX * _m._COLLECT_COST, 2 * _CLASS_BYTES + 24 * n #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -19,7 +19,7 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
- "lib/_magma_classes.py :: conjugacy_classes :: allow = _m._COLLECT_MAX * _m._COLLECT_COST #1": {
+ "lib/_magma_classes.py :: conjugacy_classes :: allow = _m._COLLECT_MAX * _m._COLLECT_COST #0": {
   "class": "2",
   "disposition": {
    "2": {

@@ -9,7 +9,7 @@ import { DiskBackend } from "../store/backend-disk.ts";
 import { flushUsage, handle, type Env } from "../store/handler.ts";
 import { FileLedgers } from "../store/ledger-disk.ts";
 import { COPY_MS, usageKey } from "../store/usage.ts";
-import { gate, openDatabase } from "./disk-gate.ts";
+import { gate, openDatabase, syncNew } from "./disk-gate.ts";
 
 export interface HostDrives {
   /** turned off: nobody may use it, and the store is there only so that what's to be removed is (a deleted account's) */
@@ -20,6 +20,8 @@ export interface HostDrives {
   admin_key: string;
   /** bytes each host's copy may take */
   bytes?: number;
+  /** how many volumes one account may make, in so many seconds (tests; 5 a minute unless set) */
+  makes?: [number, number];
   /** where the site has the store, if not at STORE_PATH */
   path?: string;
 }
@@ -42,7 +44,7 @@ export const hadHostDrives = (dataDir: string) => existsSync(join(dataDir, "host
 
 export function startHostDrives(dataDir: string, origin: string, o: HostDrives) {
   const at = o.path ?? STORE_PATH;
-  const dir = join(dataDir, "host-drives"), backend = gated(new DiskBackend(dir)), ledgers = new FileLedgers(dir, undefined, undefined, openDatabase);
+  const dir = join(dataDir, "host-drives"), backend = gated(new DiskBackend(dir)), ledgers = new FileLedgers(dir, undefined, undefined, openDatabase, syncNew);
   const env: Env = {
     STORE_KEY: o.store_key, ADMIN_KEY: o.admin_key, backend, ledger: (b, v) => ledgers.for(b, v), BASE_PATH: at, PUBLIC_URL: origin + at,
     // (an object of a host's is at most some 17 MB: a pack of the format)

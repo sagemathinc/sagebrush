@@ -1,0 +1,157 @@
+{
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: cancelling :: (10, Box::new(agg(&g, b, Agg::Max))), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: cancelling :: (14, Box::new(|c| transform(&g, w, Agg::Max, &O, c).err())), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: cancelling :: (8, Box::new(cum(&g, w, Cum::Max))), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: check :: \"cummax\" => cum(Cum::Max), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: check :: \"idxmax\" => agg(Agg::IdxMax), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: check :: \"max\" => agg(Agg::Max), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: check :: \"rank_max\" | \"rank_max_desc\" => rk(RankMethod::Max), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: check :: \"t_max\" => broadcast(g, &agg(Agg::Max), C).unwrap(), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: corners :: for f in [Cum::Min, Cum::Max] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: empty_groups :: for a in [Mean, Var { ddof: 0 }, Sd { ddof: 0 }, Min, Max, IdxMin, IdxMax, First, Last, Nth(0), Nth(-1), NthRow(0), Median, Quantile(0.3), Mode, Skew] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: errors :: assert_eq!(Grouping::from_ids(vec![], MAX_ROWS + 1, C), Err(Error::TooManyRows)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: errors :: assert_eq!(group(MAX_ROWS + 1, &[k], &d, C), Err(Error::TooManyRows)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: errors :: assert_eq!(group(MAX_ROWS, &[k], &d, C), Err(Error::Length { expected: MAX_ROWS, got: 2 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: errors :: for k in [i64::MIN, i64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: errors_that_do_not_count :: let v = Values::i64(&[i64::MAX, 2, 0, i64::MAX, 3]).with_valid(&[true, true, false, true, true]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: keys_order_and_equality :: let g = group(3, &[Key::I64(&[i64::MAX, i64::MIN, 0]).into()], &sorted, C).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: large_integers :: let (lo, hi, b) = (i64::MIN, i64::MAX, 1i64 << 60); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: names_and_columns :: (Error::TooManyGroups { limit: 5 }, \"the product of the levels has more than 5 groups\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: names_and_columns :: (Error::TooManyRows, \"too many rows or groups (the limit is 2147483646)\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: names_and_columns :: assert_eq!((MAX_ROWS, NO_ROW, never()), (2_147_483_646, 4_294_967_295, false)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: names_and_columns :: let c = aggregate(&g, Values::i64(&[5, 6]).with_valid(&ok), Agg::Max, &O, C).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: products_of_levels :: assert_eq!(group_product(1, &huge, &GroupOptions::default(), usize::MAX, C), Err(Error::TooManyGroups { limit: MAX_ROWS })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: products_of_levels :: assert_eq!(group_product(4, &keys, &GroupOptions::default(), 7, C), Err(Error::TooManyGroups { limit: 7 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: products_of_levels :: assert_eq!(ints(&agg(Agg::Max))[5], None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: products_of_levels :: let huge = [KeyColumn::from(Key::Code { codes: &[0], levels: u32::MAX as usize }); 16]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: questions_asked :: assert_eq!(asked(&|c| drop(aggregate(&g, v, Agg::Max, &O, c).unwrap())), 3 + 3 + 2); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: questions_asked :: assert_eq!(asked(&|c| drop(cumulative(&g, v, Cum::Max, c).unwrap())), 3 + 3 + 3); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: questions_asked :: assert_eq!(asked(&|c| drop(group_product(3 * S, &code, &d, usize::MAX, c).unwrap())), 14 * 3); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: questions_asked :: let few = asked(&|c| drop(group_product(1, &none, &d, usize::MAX, c).unwrap())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: questions_asked :: let first = asked(&|c| drop(group_product(1, &code, &d, usize::MAX, c).unwrap())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: zeros_are_positive :: for a in [Agg::Min, Agg::Max, Agg::First] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

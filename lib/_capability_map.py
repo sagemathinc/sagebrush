@@ -37,6 +37,8 @@ SAGE_AREAS = [
     ("_sage_coding", "coding theory", "code"),
     ("_sage_manifolds", "manifolds and differential geometry", "manifold"),
     ("_sage_milp", "linear and mixed integer programming", "program"),
+    ("_sage_sdp", "semidefinite programming", "semidefinite"),
+    ("_sage_units", "units of measurement", "units"),
     ("_sage_table", "tables of values (text, LaTeX, HTML)", "table"),
     ("sage_plot", "2D plots", "graphics"),
     ("sage_plot3d", "3D plots", "plot3d"),
@@ -47,7 +49,7 @@ MAGMA_QUERIES = {
     "structures": "ring", "integers": "prime", "rationals and reals": "real", "strings and printing": "string",
     "sequences and sets": "sequence", "records": "record", "polynomials": "polynomial",
     "maps": "map", "modular forms": "modular", "elliptic curves": "elliptic", "number fields": "number field", "matrices": "matrix",
-    "finite fields": "finite field", "function fields": "rational function",
+    "finite fields": "finite field", "function fields": "rational function", "power and Laurent series": "series",
 }
 
 # MATLAB: areas by the module that implements a function, then by its name

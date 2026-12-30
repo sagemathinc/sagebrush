@@ -1,0 +1,32 @@
+{
+ "engine/algo-mip-mip-branch-bound-check/src/lib.rs :: add3 :: let low = (ab & u64::MAX as u128) * mc as u128; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound-check/src/lib.rs :: point :: let ulp = if size == f64::MAX { size - size.next_down() } else { size.next_up() - size }.max(f64::MIN_POSITIVE); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound-check/src/lib.rs :: sums :: assert_eq!(sum(&[(-tiny, tiny, tiny), (max, max, max), (-max, max, max)]), -1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound-check/src/lib.rs :: sums :: assert_eq!(sum(&[(tiny, tiny, tiny), (max, max, max), (-max, max, max)]), 1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound-check/src/lib.rs :: sums :: assert_eq!(sum(&vec![(max, max, -max); 1000]), -1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound-check/src/lib.rs :: sums :: let (tiny, max) = (f64::from_bits(1), f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

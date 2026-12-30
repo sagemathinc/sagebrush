@@ -1,6 +1,6 @@
 # Files open for writing: text files' positions, truncation, line ends and byte-order marks, appenders, several handles
 # on one file, renames and removals under an open file, buffering, codecs.open, and bytearray's and list's slices.
-# test/text-files.test.ts; the .out is CPython 3.14.10's. The rows are the issues' own; the four generators' sessions
+# test/text-files.test.ts; the .out is CPython 3.14.10's. The rows are the issues' own; the five generators' sessions
 # are printed as checksums, ten a line (python3 test/text_file_cases.py fuzz NAME SEED prints one session).
 import codecs, json, os, random, sys, tempfile, warnings, zlib
 warnings.simplefilter("ignore")
@@ -400,8 +400,200 @@ def handles(seed, say):
         except Exception as e: out.append(('close',type(e).__name__))
     os.chdir(root); say(seed,out,tree(d))
 
+# A file opened only to read, and written by another while it is open: read at the first read, on at its end, and again
+# after a seek from the end, as CPython's buffers have it
+def changing(label, first, *steps):
+    for mode, kw in (("r", {}), ("r", {"newline": ""}), ("rb", {})):
+        p = "changing"
+        with open(p, "wb") as f:
+            f.write(first)
+        r, out = open(p, mode, **({} if mode == "rb" else {"encoding": "utf-8"}), **kw), []
+        for s in steps:
+            if isinstance(s, tuple):
+                how, data = s
+                if how == "replace":
+                    with open(p + ".new", "wb") as f:
+                        f.write(data)
+                    os.replace(p + ".new", p)
+                else:
+                    with open(p, how) as f:
+                        f.write(data)
+            else:
+                try:
+                    out.append(eval("r." + s) if s != "list" else list(r))
+                except Exception as e:
+                    out.append(type(e).__name__)
+        r.close()
+        print(label, mode, kw, ascii(out))
+changing("appended before the first read", b"a\n", ("ab", b"b\n"), "read()")
+changing("rewritten before the first read, the same size", b"a\n", ("wb", b"b\n"), "read()")
+changing("emptied before the first read", b"a\n", ("wb", b""), "read()")
+changing("replaced before the first read", b"a\n", ("replace", b"b\n"), "read()")
+changing("appended at the end", b"a\n", "read()", ("ab", b"b\nc"), "read()", ("ab", b"d\n"), "readline()", "readline()")
+changing("followed by lines", b"a\nb\n", "list", ("ab", "é\n".encode()), "readline()", "readline()", ("ab", b"z\n"), "list")
+changing("a last line that goes on", b"a\nb", "readline()", ("ab", b"c\nd\n"), "readline()", "read()")
+changing("read again from the start", b"one\n", "read()", ("wb", b"two!\n"), "read(1)", "seek(0)", "read()", "seek(0)", ("ab", b"x"), "read()")
+changing("the end is where it is now", b"one\n", ("ab", b"two\n"), "seek(0, 2)", ("ab", b"three\n"), "read()", "tell()")
+changing("read past what was there", b"abc", "read(1)", ("ab", b"def"), "read(4)", "read()")
+changing("shortened after a read", b"abc\ndef\n", "readline()", "readline()", ("wb", b"x\n"), "readline()", "tell()", "seek(0)", "readline()")
+changing("a seek before the first read", "aé\nb\n".encode(), "seek(4)", ("ab", b"c\n"), "read()")
+changing("not text any more", b"ab\n", ("wb", b"\xff\n"), "read()")
+def moved():
+    p = os.path.abspath("relative")
+    with open(p, "w") as f:
+        f.write("a")
+    was = os.getcwd()
+    r = open("relative")
+    os.mkdir("elsewhere")
+    os.chdir("elsewhere")
+    with open(p, "a") as f:
+        f.write("b")
+    os.chdir(was)
+    return r.read()
+print("a relative path, the folder changed", repr(moved()))
 
-GENERATORS = {f.__name__: f for f in (positions, modes, codecs_, handles)}
+
+# PR #25658: a file changed while it is open to be read
+def A(b):
+    with open("f", "ab") as h: h.write(b)
+W(b'abc',"f"); r=open('f','rb'); t("changed 4",lambda:r.readline(None))
+W(b'abc',"f"); r=open('f'); r.read(1); W(b'XYZ',"f"); t("changed 5",lambda:r.seek(-1)); t("changed 5",r.read)
+W(b'abc',"f"); r=open('f'); W(b'abc'+b'x'*8192+b'\xff',"f"); t("changed 6",lambda:r.read(1))
+W(b'abc',"f"); r=open('f'); W(b'XY\xc3',"f"); t("changed 6",lambda:r.seek(0,2))
+for m in ('r','rb'):
+    W(b'abc',"f"); r=open('f',m); r.read(); W(b'XYZd',"f"); t("changed 7",lambda:(r.read(),r.seek(0),r.read()))
+    W(b'a'*200000,"f"); r=open('f',m); r.read(1); W(b'B'*200000,"f"); t("changed 8",lambda:(r.seek(150000),r.read(2)))
+W(b'a',"f"); r=open('f'); r.read(); W('é'.encode(),"f"); t("changed 9",lambda:r.seek(0,2)); t("changed 9",r.read)
+W(b'a\r',"f"); r=open('f'); t("changed 10",r.read); A(b'\nb'); t("changed 10",r.read)
+W(b'abc',"f"); r=open('f','rb'); r.readline(0); W(b'XYZ',"f"); t("changed 11",r.read)
+W(b'abc',"f"); r=open('f','rb'); r.read1(1); A(b'def'); t("changed read1",lambda:r.read1(5)); t("changed rest",r.read)
+class Two:
+    def __index__(s): return 2
+r=open('f','rb'); t("changed idx",lambda:r.readline(Two())); t("changed peek",lambda:r.peek(3)); b=bytearray(3); t("changed into1",lambda:(r.readinto1(b),b)); t("changed tell",r.tell)
+# (a method bound before the file changed, called after the object reads on; what the program has set on the object stays)
+CALLS = {"readline": ((), (0,), (2,)), "read": ((), (2,)), "readlines": ((), (1,)), "tell": ((),), "seek": ((0,), (0, 2)),
+    "close": ((),), "readable": ((),), "writable": ((),), "seekable": ((),), "isatty": ((),), "flush": ((),),
+    "write": (("x",), (b"x",)), "writelines": (((),), (["x"],)), "truncate": ((),), "__iter__": ((),), "__enter__": ((),),
+    "__exit__": ((None, None, None),), "__next__": ((),), "read1": ((), (2,)), "peek": ((),), "readinto": ((bytearray(3),),),
+    "readinto1": ((bytearray(3),),), "__repr__": ((),)}
+for kw in {}, {"newline": ""}, {"mode": "rb"}, {"mode": "rb", "buffering": 4}:
+    for n, argss in CALLS.items():
+        for a in argss:
+            W(b"one\nab\r\nend", "f"); r = open("f", **kw); r.label = "log"
+            if hasattr(r, n):
+                m = getattr(r, n); r.read(1); A(b"two\r\nthree\nfour")
+                def go():
+                    r.read(3); v = m(*a); return "itself" if v is r else v
+                t("bound %s %s" % (n, sorted(kw)), go); t("bound then", lambda: (r.closed, r.label, r.closed or r.read()))
+            r.close()
+for m, end in ("r", ""), ("rb", b""):
+    W(b"one\n", "f"); r = open("f", m); i = iter(r.readline, end); next(i); A(b"two\n"); t("bound iter", lambda: list(i))
+    W(b"abc", "f"); r = open("f", m); c = r.close; A(b"d"); r.read(); t("bound close", lambda: (c(), r.closed))
+# (each step an expression, or bytes appended)
+def steps(first, kw, *todo):
+    W(first, "f"); r = open("f", **kw)
+    for x in todo:
+        if isinstance(x, bytes): A(x)
+        else: t("steps " + x, lambda: eval(x, {"r": r}))
+    r.close()
+steps(b"one\ntwo\r", {}, "r.readline()", b"\nthree\n", "list(r)")
+steps(b"one\ntwo\r", {}, "r.readline()", "r.read(4)", b"\nthree\n", "r.read()")
+steps(b"one\ntwo\r", {"newline": ""}, "r.readline()", b"\nthree\n", "list(r)")
+steps(b"\r", {}, "r.readline(0)", b"\n", "r.read()")
+steps(b"abc\n", {"newline": "\r\n"}, "r.read(1)", b"def", "r.readline(10)")
+for x in "r.read()", "r.read(2)", "r.readline()", "r.readline(3)", "r.readlines()":
+    steps(b"abc", {}, "r.seek(5)", b"123456", x, "r.tell()")
+    steps(b"abc", {}, "r.seek(5)", x, "r.tell()", b"123456", x, "r.tell()")
+steps(b"abcdefgh", {"mode": "rb", "buffering": 4}, "r.read1()", b"xyz", "r.read1(2)", "r.read1()")
+# (replaced twice, the second file with the first's inode, perhaps)
+for m in ("r", "rb"):
+    W(b"first", "f"); r = open("f", m)
+    for b in (b"second", b"third, longer"): W(b, "g"); os.replace("g", "f")
+    t("replaced twice", lambda: (r.read(), r.seek(0), r.read()))
+W(b"a\r"*9000, "f"); r = open("f"); t("changed lines", lambda: r.readlines(2)); A(b"zz"); t("changed lines", lambda: (lambda s: (len(s), s[:4]))(r.read()))
+
+# a file open to be read while other handles write, append to, truncate or replace it (PR #25658): each read gives what
+# CPython's buffers would have by then
+def some_text(R, enc, big):
+    pool = {"utf-8": ["a", "b", "\n", "\r\n", "\r", "é", "€", "😀", "line "], "latin-1": ["a", "\n", "\r\n", "\r", "é", "word"], "utf-16": ["a", "\n", "\r\n", "é", "😀"], "ascii": ["a", "b", "\n", "\r\n", "\r", "xyz"]}[enc]
+    n = R.choice([0, 1, 3, 10, 40]) if not big else R.choice([3000, 9000, 20000])
+    if big:
+        block = "".join(R.choice(pool) for _ in range(R.choice([7, 60, 997])))
+        s = (block * (n // max(1, len(block)) + 1))[:n]
+    else:
+        s = "".join(R.choice(pool) for _ in range(n))
+    b = s.encode(enc)
+    if enc == "utf-8" and R.random() < .1: b = b + R.choice([b"\xc3", b"\xe2\x82", b"\xff"])
+    return b
+def changing(seed, out):
+    R = random.Random(seed)
+    name = "f%d" % seed
+    big = R.random() < .2
+    enc = R.choice(["utf-8", "utf-8", "ascii", "latin-1", "utf-16"])
+    binary = R.random() < .45
+    with open(name, "wb") as f: f.write(some_text(R, enc, big))
+    buf = R.choice([-1, -1, -1, 2, 5, 16, 100, 8192])
+    nl = R.choice([None, None, "", "\n", "\r", "\r\n"])
+    out("open", binary, enc, buf, repr(nl), big)
+    r = open(name, "rb", buffering=buf) if binary else open(name, "r", encoding=enc, newline=nl, buffering=buf)
+    marks = [0]; dirty = False
+    def short(v):
+        if isinstance(v, (str, bytes)) and len(v) > 60: return (len(v), zlib.crc32(v if isinstance(v, bytes) else v.encode("utf-8", "surrogatepass")), v[:12], v[-12:])
+        return v
+    for _ in range(R.randint(3, 14)):
+        n = R.choice([0, 1, 2, 3, 5, 17]) if not big or R.random() < .5 else R.choice([100, 5000, 8191, 8192, 8193, 30000])
+        op = R.choice(["read", "read", "readall", "readline", "readlinen", "seek0", "seekm", "seekend", "tell", "tell", "next", "readlines", "rewrite", "append", "append", "trunc", "replace", "bin", "bin", "badseek", "same"])
+        if op == 'replace' and dirty: continue
+        if op in ('rewrite', 'same', 'append', 'trunc'): dirty = True
+        try:
+            if op == "read": v = r.read(n)
+            elif op == "readall": v = r.read()
+            elif op == "readline": v = r.readline()
+            elif op == "readlinen": v = r.readline(n)
+            elif op == "seek0": v = r.seek(0)
+            elif op == "seekm":
+                if binary and R.random() < .6: v = r.seek(R.choice([n, 3 * n]))
+                else:
+                    v = r.seek(R.choice(marks))
+                    if not binary: v = None
+            elif op == "seekend": v = r.seek(0, 2)
+            elif op == "tell": v = r.tell(); marks.append(v); v = v if binary else None
+            elif op == "next": v = next(r, None)
+            elif op == "readlines": v = short("|".join(map(str, r.readlines(n or 1))))
+            elif op == "rewrite":
+                with open(name, "wb") as f: v = f.write(some_text(R, enc, big))
+            elif op == "same":
+                b = open(name, "rb").read() if os.path.exists(name) else b""
+                b = bytes(b[::-1]) if enc != "utf-16" else b
+                with open(name, "wb") as f: v = f.write(b)
+            elif op == "append":
+                b = some_text(R, enc, big and R.random() < .5)
+                with open(name, "ab") as f: v = f.write(b)
+            elif op == "trunc":
+                if os.path.exists(name): os.truncate(name, min(n, os.path.getsize(name)))
+                v = None
+            elif op == "replace":
+                with open(name + "n", "wb") as f: f.write(some_text(R, enc, big))
+                os.replace(name + "n", name); v = None
+            elif op == "bin":
+                if not binary: v = r.read(n)
+                else:
+                    k = R.choice(["peek", "read1", "into", "into1", "cur"])
+                    if k == "peek": v = r.peek(n)[:1]
+                    elif k == "read1": v = r.read1(n)
+                    elif k == "cur": v = r.seek(R.choice([n, -n, 0]), 1)
+                    else:
+                        b = bytearray(n); v = (r.readinto if k == "into" else r.readinto1)(b), short(bytes(b))
+                    op = k
+            else: v = r.seek(-1)
+        except Exception as e: v = type(e).__name__ if isinstance(e, UnicodeError) else (type(e).__name__, str(e)[:90])
+        out(op, n, short(v))
+    r.close()
+    for f in (name, name + "n"):
+        if os.path.exists(f): os.remove(f)
+
+
+GENERATORS = {f.__name__: f for f in (positions, modes, codecs_, handles, changing)}
 # (sessions that end in a state where a position is an opaque number and CPython's C decoder and its own Lib/_pyio.py
 # give different ones: design/python-deviations.md)
 SKIP = {"modes": (101, 257)}

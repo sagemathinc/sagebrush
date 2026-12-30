@@ -742,9 +742,9 @@ try {
     await PE.ev(`code(() => apF.approve())`);
     const n = await PN.ev(`code(async () => { let code = null; try { await rq.approved({ ...fast, signal: ctlN.signal }); } catch (e) { code = e.code; }
       const p5 = (await fetch("/api/sync/v1/e2e/enroll/${s}/5", { headers: { "x-test-as": "F" } })).status;
-      await rq.cancel().catch(() => {}); const idF = await idOf("F"); return { code, p5, left: (await pendingKeys()).filter((k) => String(k).includes(idF)).length }; })`);
+      await rq.cancel().catch(() => {}); const idF = await idOf("F"); return { code, p5, left: (await pendingKeys()).filter((k) => String(k).includes(idF) && !String(k).startsWith("O:")).length }; })`);
     await PE.ev(`code(() => apF.cancel())`);
-    ok(n.ok?.code === "cancelled" && n.ok?.p5 === 404 && n.ok?.left === 0, "N: a Cancel as the approval arrives is honoured before the commit: approved() refuses, no last step is posted, nothing is left pending", n);
+    ok(n.ok?.code === "cancelled" && n.ok?.p5 === 404 && n.ok?.left === 0, "N: a Cancel as the approval arrives is honoured before the commit: approved() refuses, no last step is posted, nothing is left pending (but that it was begun here)", n);
   }
   {
     // (b) E's Cancel as phase 5 arrives: complete() refuses before storing the add; nothing is appended

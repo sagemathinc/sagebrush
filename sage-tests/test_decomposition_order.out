@@ -1,0 +1,24 @@
+3 [(1, 1), (1, -zeta3 - 1), (1, zeta3)]
+4 [(1, -1), (1, 1), (1, -zeta4), (1, zeta4)]
+5 [(1, 1), (1, -zeta5^3 - zeta5^2 - zeta5 - 1), (1, zeta5^3), (1, zeta5^2), (1, zeta5)]
+7 [(1, 1), (1, -zeta7^5 - zeta7^4 - zeta7^3 - zeta7^2 - zeta7 - 1), (1, zeta7^5), (1, zeta7^4), (1, zeta7^3), (1, zeta7^2), (1, zeta7)]
+8 [(1, -1), (1, 1), (1, -zeta4), (1, zeta4), (1, -zeta8), (1, -zeta8^3), (1, zeta8^3), (1, zeta8)]
+9 [(1, 1), (1, -zeta3 - 1), (1, zeta3), (1, -zeta9^5 - zeta9^2), (1, zeta9), (1, -zeta9^4 - zeta9), (1, zeta9^5), (1, zeta9^4), (1, zeta9^2)]
+10 [(1, -1), (1, 1), (1, -zeta5), (1, -zeta5^2), (1, -zeta5^3), (1, zeta5^3 + zeta5^2 + zeta5 + 1), (1, -zeta5^3 - zeta5^2 - zeta5 - 1), (1, zeta5^3), (1, zeta5^2), (1, zeta5)]
+11 [(1, 1), (1, -zeta11^9 - zeta11^8 - zeta11^7 - zeta11^6 - zeta11^5 - zeta11^4 - zeta11^3 - zeta11^2 - zeta11 - 1), (1, zeta11^9), (1, zeta11^8), (1, zeta11^7), (1, zeta11^6), (1, zeta11^5), (1, zeta11^4), (1, zeta11^3), (1, zeta11^2), (1, zeta11)]
+12 [(1, -1), (1, 1), (1, -zeta3), (1, zeta3 + 1), (1, -zeta3 - 1), (1, zeta3), (1, -zeta4), (1, zeta4), (1, zeta12), (1, zeta12^3 - zeta12), (1, -zeta12^3 + zeta12), (1, -zeta12)]
+14 [(1, -1), (1, 1), (1, -zeta7), (1, -zeta7^2), (1, -zeta7^3), (1, -zeta7^4), (1, -zeta7^5), (1, zeta7^5 + zeta7^4 + zeta7^3 + zeta7^2 + zeta7 + 1), (1, -zeta7^5 - zeta7^4 - zeta7^3 - zeta7^2 - zeta7 - 1), (1, zeta7^5), (1, zeta7^4), (1, zeta7^3), (1, zeta7^2), (1, zeta7)]
+15 [(1, 1), (1, -zeta3 - 1), (1, zeta3), (1, -zeta5^3 - zeta5^2 - zeta5 - 1), (1, zeta5^3), (1, zeta5^2), (1, zeta5), (1, -zeta15^7 + zeta15^6 - zeta15^4 + zeta15^3 - zeta15^2 + 1), (1, -zeta15^7 + zeta15^5 - zeta15^4 - zeta15 + 1), (1, -zeta15^6 - zeta15), (1, zeta15^7 - zeta15^5 + zeta15^4 - zeta15^3 + zeta15 - 1), (1, zeta15^7), (1, zeta15^4), (1, zeta15^2), (1, zeta15)]
+16 [(1, -1), (1, 1), (1, -zeta4), (1, zeta4), (1, -zeta8), (1, -zeta8^3), (1, zeta8^3), (1, zeta8), (1, -zeta16), (1, -zeta16^3), (1, -zeta16^5), (1, -zeta16^7), (1, zeta16^7), (1, zeta16^5), (1, zeta16^3), (1, zeta16)]
+18 [(1, -1), (1, 1), (1, -zeta3), (1, zeta3 + 1), (1, -zeta3 - 1), (1, zeta3), (1, -zeta9^5 - zeta9^2), (1, -zeta9^2), (1, zeta9), (1, -zeta9^4), (1, -zeta9^5), (1, zeta9^4 + zeta9), (1, -zeta9^4 - zeta9), (1, zeta9^5), (1, zeta9^4), (1, -zeta9), (1, zeta9^2), (1, zeta9^5 + zeta9^2)]
+20 [(1, -1), (1, 1), (1, -zeta4), (1, zeta4), (1, -zeta5), (1, -zeta5^2), (1, -zeta5^3), (1, zeta5^3 + zeta5^2 + zeta5 + 1), (1, -zeta5^3 - zeta5^2 - zeta5 - 1), (1, zeta5^3), (1, zeta5^2), (1, zeta5), (1, -zeta20), (1, -zeta20^7 + zeta20^5 - zeta20^3 + zeta20), (1, zeta20^3), (1, zeta20^7), (1, -zeta20^7), (1, -zeta20^3), (1, zeta20^7 - zeta20^5 + zeta20^3 - zeta20), (1, zeta20)]
+[(1, [1, -1, 1, 1, -1, -1, 1]), (-2, [1, 1, 1, 1, 1, 1, 1]), (1, [4, -2, 0, 1, 1, 0, -1]), (1, [4, 2, 0, 1, -1, 0, -1]), (1, [5, -1, 1, -1, -1, 1, 0]), (1, [5, 1, 1, -1, 1, -1, 0]), (1, [6, 0, -2, 0, 0, 0, 1])]
+True
+[(-2, [1, 1, 1, 1, 1, 1, 1]), (1, [5, 1, -1, 2, -1, 0, 0]), (1, [5, 1, 2, -1, -1, 0, 0]), (1, [8, 0, -1, -1, 0, zeta5^3 + zeta5^2 + 1, -zeta5^3 - zeta5^2]), (1, [8, 0, -1, -1, 0, -zeta5^3 - zeta5^2, zeta5^3 + zeta5^2 + 1]), (1, [9, 1, 0, 0, 1, -1, -1]), (1, [10, -2, 1, 1, 0, 0, 0])]
+True
+[(1, [1, -1, 1, 1]), (-2, [1, 1, 1, 1]), (1, [2, 0, zeta5^3 + zeta5^2, -zeta5^3 - zeta5^2 - 1]), (1, [2, 0, -zeta5^3 - zeta5^2 - 1, zeta5^3 + zeta5^2])]
+True
+[(1, [1, -1, 1, 1, 1]), (-2, [1, 1, 1, 1, 1]), (1, [2, 0, zeta7^4 + zeta7^3, -zeta7^5 - zeta7^4 - zeta7^3 - zeta7^2 - 1, zeta7^5 + zeta7^2]), (1, [2, 0, zeta7^5 + zeta7^2, zeta7^4 + zeta7^3, -zeta7^5 - zeta7^4 - zeta7^3 - zeta7^2 - 1]), (1, [2, 0, -zeta7^5 - zeta7^4 - zeta7^3 - zeta7^2 - 1, zeta7^5 + zeta7^2, zeta7^4 + zeta7^3])]
+True
+[(-2, [1, 1, 1, 1, 1, 1]), (1, [3, 0, -zeta7^4 - zeta7^2 - zeta7 - 1, zeta7^4 + zeta7^2 + zeta7, -1, 1]), (1, [3, 0, zeta7^4 + zeta7^2 + zeta7, -zeta7^4 - zeta7^2 - zeta7 - 1, -1, 1]), (1, [6, 0, -1, -1, 2, 0]), (1, [7, 1, 0, 0, -1, -1]), (1, [8, -1, 1, 1, 0, 0])]
+True

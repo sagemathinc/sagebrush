@@ -7,7 +7,9 @@
 // - Nothing is assumed of a call that got no answer: what was typed stays, and the page says so.
 // - What the person types is theirs until it's posted: kept in the tab through a redraw, another thread and a reload.
 import type { Answer, Board, Boards, Head, Note, Post, Who } from "./data";
-import { EVERY, isPerson, needs } from "./data";
+import { asksOf, EVERY, isPerson, needs } from "./data";
+import { asNow, GONE, headNow, openThreads, type Page } from "./threads";
+import { calledScope } from "../project-names";
 import css from "./board.css" with { type: "text" };
 
 export type ViewOptions = {
@@ -20,7 +22,7 @@ export type ViewOptions = {
   /** the thread shown changed ("<computer>/<thread>", "" for none) */
   at: (key: string) => void;
 };
-export type View = { open(key: string): void; changed(host: string | null, thread?: string): void; gone(): void };
+export type View = { open(key: string): void; renamed(host: string, chats: { id: string; handle?: string }[]): void; changed(host: string | null, thread?: string): void; gone(): void };
 
 type Kid = Node | string | null | undefined | false;
 type Props = Record<string, unknown>;
@@ -47,10 +49,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const groupOf = (scope: string) => (scope.startsWith("group:") ? scope.slice(6) : null);
 /** Who a post is for, in words. */
-const forWhom = (host: string, scope: string, to: string[] = []) => (scope === EVERY ? "for every agent on every host" : to.length ? `for ${list(to.map((h) => `@${h}`))} on ${host}` : groupOf(scope) ? `for group ${groupOf(scope)} on ${host}` : `for everyone on ${host}`);
-const place = (host: string, scope: string) => (scope === EVERY ? "every host" : groupOf(scope) ? `group ${groupOf(scope)} on ${host}` : host);
+const forWhom = (host: string, scope: string, to: string[] = []) => (scope === EVERY ? "for every agent on every host" : to.length ? `for ${list(to.map((h) => `@${h}`))} on ${host}` : groupOf(scope) ? `for ${calledScope(scope)} on ${host}` : `for everyone on ${host}`);
+const place = (host: string, scope: string) => (scope === EVERY ? "every host" : groupOf(scope) ? `${calledScope(scope)} on ${host}` : host);
 
-const SHOW = ["All", "Your instructions", "Needs an answer", "Claimed", "Done"] as const;
+const SHOW = ["All", "Your instructions", "Needs you", "Claimed", "Done"] as const;
 type Show = (typeof SHOW)[number];
 /** Of one host's done threads, those read: as shown, and how far down its own list that is. */
 type Old = { threads: Head[]; more: boolean; last?: string; read: number };
@@ -66,7 +68,7 @@ const icon = (box: number, d: string) => {
 const PANEL = "M4 3h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 3v12", GLASS = "M7 2.4a4.6 4.6 0 1 0 0 9.2 4.6 4.6 0 0 0 0-9.2M10.5 10.5 14 14";
 
 export function mountBoard(root: HTMLElement, o: ViewOptions): View {
-  const { boards } = o;
+  const { boards } = o, read = openThreads(boards);
   if (!document.getElementById("board-css")) document.head.append(el("style", "", { id: "board-css" }, css));
   /** what the right side shows: a thread, the form for a new instruction, a note of memory, or nothing */
   let shown: { kind: "thread"; host: string; id: string } | { kind: "new" } | { kind: "note"; host: string; note: Note } | null = null;
@@ -85,7 +87,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     return v;
   };
   /** the agents chosen, as a draft has them; null: none were ever chosen in it */
-  const chosenIn = (k: string): string[] | null => { try { const v = JSON.parse(draft(k)); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : null; } catch { return null; } };
+  const chosenIn = (k: string): Chosen[] | null => { try { const v = JSON.parse(draft(k)); return Array.isArray(v) ? v.flatMap((x) => (typeof x === "string" ? [{ name: x }] : typeof x?.name === "string" ? [x as Chosen] : [])) : null; } catch { return null; } };
 
   // ---- the parts that stay
   const search = el("input", "", { type: "search", placeholder: "Search posts and memory", "aria-label": "Search posts and memory" });
@@ -118,18 +120,18 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
 
   // ---- the list
   const chosen = (host: string, id: string) => shown?.kind === "thread" && shown.host === host && shown.id === id;
-  type Need = { question?: true; rules?: number; doubt?: true };
+  type Need = { rules?: number; doubt?: true };
   function stateChip(t: Head) {
     return t.state === "claimed" && t.claim ? el("span", "state claimed", {}, `Claimed by ${nameOf(t.claim.by)}`) : t.state === "done" ? el("span", "state done", {}, "Done") : t.state === "quiet" ? el("span", "state", {}, "Quiet") : t.state ? el("span", "state", {}, "Open") : null;
   }
-  const needWords = (n: Need) => [n.doubt && "Is this yours?", n.question && "Needs your answer", n.rules && (n.rules === 1 ? "Rule to keep or drop" : `${n.rules} rules to keep or drop`)].filter(Boolean).join(" · ");
+  const needWords = (n: Need) => [n.doubt && "Is this yours?", n.rules && (n.rules === 1 ? "Rule to keep or drop" : `${n.rules} rules to keep or drop`)].filter(Boolean).join(" · ");
   function rowOf(b: Board, t: Head, need: Need = {}, by?: string, extra?: string) {
-    const words = needWords(need), chip = stateChip(t);
+    const words = needWords(need), chip = stateChip(t), asks = asksOf(t);
     const r = el("button", `th${chosen(b.id, t.id) ? " on" : ""}`, { type: "button", "data-key": `${b.id}/${t.id}`, ...(chosen(b.id, t.id) ? { "aria-current": "true" } : {}) },
       el("div", "t", {}, el("span", "", {}, t.title), time(t.updated)),
       el("div", "m", {}, by ?? `${nameOf(t.by)} · ${place(b.name, t.scope)}`),
       extra ? el("div", "x", {}, extra) : null,
-      el("div", "s", {}, chip, words ? el("span", "you", {}, words) : null, t.untrusted ? el("span", "you", {}, "Changed outside the host") : null, t.replies !== undefined ? el("span", "n", {}, t.replies === 1 ? "1 reply" : `${t.replies} replies`) : null));
+      el("div", "s", {}, chip, asks ? el("span", "asks", {}, asks === "waits" ? "Waiting for an agent" : "Answered") : null, words ? el("span", "you", {}, words) : null, t.untrusted ? el("span", "you", {}, "Changed outside the host") : null, t.replies !== undefined ? el("span", "n", {}, t.replies === 1 ? "1 reply" : `${t.replies} replies`) : null));
     r.onclick = () => go({ kind: "thread", host: b.id, id: t.id });
     return r;
   }
@@ -172,7 +174,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     trouble.hidden = !trouble.children.length;
     const out: (Node | null)[] = [];
     // (a computer whose board can't be shown now, and why)
-    for (const b of all) if (b.on && b.failed) out.push(el("p", "off", {}, `${b.name}: its board couldn't be read (${b.failed}). It's asked again by itself.`)); else if (!b.on) out.push(el("p", "off", {}, `${b.name}: ${b.loaded && b.has ? "not connected, so this may be out of date" : `not connected${b.failed ? ` (${b.failed})` : ""}`}`)); else if (b.has === false) out.push(el("p", "off", {}, `${b.name} runs an older host program, with no message board.`)); else if (!b.loaded) out.push(el("p", "off", {}, `${b.name}: reading its board…`));
+    for (const b of all) if (b.on && b.failed) out.push(el("p", "off", {}, `${b.name}: its board couldn't be read (${b.failed}). It's asked again by itself.`)); else if (!b.on && b.coming) out.push(el("p", "off", {}, `${b.name}: ${b.coming}${b.loaded && b.has ? " This may be out of date." : ""}`)); else if (!b.on) out.push(el("p", "off", {}, `${b.name}: ${b.loaded && b.has ? "not connected, so this may be out of date" : `not connected${b.failed ? ` (${b.failed})` : ""}`}`)); else if (b.has === false) out.push(el("p", "off", {}, `${b.name} runs an older host program, with no message board.`)); else if (!b.loaded) out.push(el("p", "off", {}, `${b.name}: reading its board…`));
     if (!all.length) out.push(none("No computer is paired with this browser. Add one under Agents: its agents get a message board, and you can read it here."));
     if (query) {
       if (!found) out.push(none("Searching…"));
@@ -187,21 +189,32 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       const done = [...(old ?? new Map())].flatMap(([id, x]) => { const b = boards.get(id); return b ? x.threads.filter((t: Head) => t.state === "done").map((t: Head) => ({ b, t })) : []; }).sort((x, y) => y.t.updated - x.t.updated);
       out.push(...done.map((r) => rowOf(r.b, r.t)));
       if (!done.length) out.push(none(old ? "Nothing is done yet." : "Reading…"));
+      if (old && boards.get(EVERY)) out.push(none("Threads for every host are cleared from here 14 days after they end. What you said and haven't ended stays."));
       if (missed.length) out.push(none(`Not read: ${list(missed)}.`));
       if ([...(old?.values() ?? [])].some((x) => x.more)) out.push(button("Show older ones", () => void more("done", true), "btn b-more"));
     } else {
-      const pick = show === "Needs an answer" ? need : show === "Claimed" ? rs.filter((r) => r.t.state === "claimed") : rs;
+      const pick = show === "Needs you" ? need : show === "Claimed" ? rs.filter((r) => r.t.state === "claimed") : rs;
       const mine = pick.filter((r) => r.mine?.holds), doubt = pick.filter((r) => r.mine && !r.mine.holds), rest = show === "Your instructions" ? [] : pick.filter((r) => !r.mine);
       out.push(group("Not known to be yours", doubt.map(rowFor)));
       out.push(group(show === "Your instructions" || show === "All" ? "Your instructions in force" : "In your threads", mine.map(rowFor), "mine"));
       out.push(group("From agents", rest.map(rowFor)));
-      if (!mine.length && !doubt.length && !rest.length && all.some((b) => b.has)) out.push(none(show === "All" ? "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
+      // (not while one is still being reached or read, which is said above: there may be something on its board)
+      if (!mine.length && !doubt.length && !rest.length && all.some((b) => b.has) && !all.some((b) => b.has === undefined && !b.failed && (b.on || b.coming))) out.push(none(show === "All" ? "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
       if (show === "All" && all.some((b) => b.more)) out.push(none("Only the latest threads are listed: search finds the others."));
     }
     threads.replaceChildren(...out.filter((x): x is Node => !!x));
     threads.scrollTop = top;
+    clearTimeout(nearing); nearing = setTimeout(near, 200);
     if (focus) root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   }
+  // (what the person will probably open is read before they do: the row the pointer or the focus is on, and quietly the
+  //  first ones there are)
+  const inRow = (e: Event | Element) => { const m = /^([^/]+)\/(t[0-9a-f]{10})(\/|$)/.exec((e instanceof Element ? e : (e.target as Element).closest?.<HTMLElement>("[data-key]"))?.getAttribute("data-key") ?? ""); return m && { host: m[1], thread: m[2] }; };
+  const near = () => { if (document.visibilityState !== "visible" || !listEl.getClientRects().length) return; const l = new Map<string, { host: string; thread: string }>(); for (const e of threads.querySelectorAll("[data-key]")) { const x = inRow(e); if (x) l.set(`${x.host}/${x.thread}`, x); if (l.size >= 8) break; } read.ahead([...l.values()]); };
+  let nearing: ReturnType<typeof setTimeout> | undefined, over: ReturnType<typeof setTimeout> | undefined;
+  const soon = (ms: number) => (e: Event) => { const x = inRow(e); clearTimeout(over); if (x) over = setTimeout(() => read.early(x.host, x.thread), ms); };
+  threads.addEventListener("pointerover", soon(60)); threads.addEventListener("focusin", soon(60));
+  threads.addEventListener("pointerdown", (e) => { const x = inRow(e); if (x) read.early(x.host, x.thread); });
   const snippet = (s: string) => { const t = s.replace(/\s+/g, " ").trim(); if (t.length <= 160) return t; const w = query.toLowerCase().split(/\s+/)[0], i = Math.max(0, t.toLowerCase().indexOf(w) - 40); return `${i ? "…" : ""}${t.slice(i, i + 160)}…`; };
   /** The done threads of every computer, page by page (`on`: the next page), one reading after another. */
   const more = (what: "done", on = false) => (oldLine = oldLine.then(async () => {
@@ -227,6 +240,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   /** Show this; `push`: it's the person's move, so the address follows. */
   function go(x: typeof shown, push = true) {
     const was = shown;
+    if (pane) mark(pane);
     shown = x;
     root.classList.toggle("open", !!x);
     if (push && (x?.kind === "thread" || was?.kind === "thread" || !x)) o.at(x?.kind === "thread" ? `${x.host}/${x.id}` : "");
@@ -243,37 +257,116 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   const heading = (text: string) => el("h2", "", { tabIndex: -1 }, text);
   const back = () => button("‹ Board", () => { go(null); threads.focus({ preventScroll: true }); }, "btn b-back");
 
-  /** Agents of a computer the person can name, by handle (asked once a minute at most). */
+  /** Agents of a computer the person can name (asked once a minute at most, unless `now`; null: it didn't answer that). */
   const agents = new Map<string, { at: number; list: Agent[] }>();
-  async function agentsOf(host: string): Promise<Agent[]> {
+  async function agentsOf(host: string): Promise<Agent[]>;
+  async function agentsOf(host: string, now: true): Promise<Agent[] | null>;
+  async function agentsOf(host: string, now?: true): Promise<Agent[] | null> {
     const a = agents.get(host);
-    if (a && Date.now() - a.at < 60_000) return a.list;
+    if (!now && a && Date.now() - a.at < 60_000) return a.list;
     const r = await boards.call<{ agents: Agent[] }>(host, "messages.list");
-    if (!("ok" in r)) return a?.list ?? [];
+    if (!("ok" in r)) return now ? null : a?.list ?? [];
     agents.set(host, { at: Date.now(), list: r.ok.agents });
     return r.ok.agents;
   }
+  /** One a post is for: the conversation that was ticked, whatever it's called later, and its name. `had`: the post is for it
+   *  already, and its host didn't say which conversation it is. */
+  type Chosen = { id?: string; name: string; had?: true; gone?: true };
+  type Whom = { host: string; scope: () => string; el: HTMLElement; names: () => string[]; sent: () => { to?: string[]; for?: (string | null)[] }; same: (x: Post) => boolean; doubt: () => string; fresh: (now?: true) => Promise<void>; check: (to: string[], ids: (string | null)[], scope: string) => Promise<string>; again: () => void };
+  const pickers = new Set<Whom>();
+  const hadBy = (x: Post): Chosen[] => (x.to ?? []).map((name, i) => (x.for?.[i] ? { id: x.for[i], name } : { name, had: true }));
   /** Who a post is for: everyone there, or the agents ticked, which stay with the draft (`key`): a post meant for one never
-   *  goes to all because its form was drawn again, or is for another computer or group now. */
-  function whom(host: string, scope: () => string, to: string[], changed: () => void, key: string) {
-    const name = boards.get(host)?.name ?? "that computer", chosen = new Set(host === EVERY ? [] : chosenIn(key) ?? to), sum = el("summary", "", {}), box = el("div", "whom-l", {}), d = el("details", "whom", {}, sum, box);
-    const say = () => { sum.textContent = `${forWhom(name, scope(), [...chosen]).replace(/^for/, "For")}`; };
-    async function draw() {
-      const g = groupOf(scope()), l = (await agentsOf(host)).filter((a) => a.handle && (!g || a.tags?.includes(g)));
-      for (const h of [...chosen]) if (!l.some((a) => a.handle === h)) l.push({ conversation: "", handle: h });
-      box.replaceChildren(...(l.length ? l.map((a) => { const c = el("input", "", { type: "checkbox", checked: chosen.has(a.handle!) }); c.onchange = () => { if (c.checked) chosen.add(a.handle!); else chosen.delete(a.handle!); draft(key, JSON.stringify([...chosen])); say(); changed(); }; return el("label", "", {}, c, `@${a.handle}`); }) : [el("span", "", {}, "No agent there has a name you could choose, so it's for all of them.")]));
+   *  goes to all because its form was drawn again, or is for another computer or group now, nor to another agent that has
+   *  the name by then. */
+  function whom(host: string, scope: () => string, to: Chosen[], changed: () => void, key: string): Whom {
+    const name = boards.get(host)?.name ?? "that computer", sum = el("summary", "", {}), box = el("div", "whom-l", {}), d = el("details", "whom", {}, sum, box);
+    let chosen: Chosen[] = host === EVERY ? [] : chosenIn(key) ?? to;
+    const names = () => chosen.map((c) => c.name), say = () => { sum.textContent = `${forWhom(name, scope(), names()).replace(/^for/, "For")}`; };
+    const keep = () => { draft(key, JSON.stringify(chosen)); say(); };
+    const its = (a: Agent) => chosen.find((c) => (c.id ? c.id === a.conversation : c.had && c.name === a.handle));
+    /** Those ticked by the names they have now. (An answer that comes once this is replaced, or its form was left, cancelled or
+     *  signed out of, changes nothing: the draft is the next one's by then) */
+    function called(l: Agent[]) {
+      if (!d.isConnected) return;
+      let is = false;
+      chosen = chosen.map((c) => {
+        const a = c.id ? l.find((x) => x.conversation === c.id && x.handle) : undefined;
+        if (!c.id || (a ? a.handle === c.name && !c.gone : c.gone)) return c;
+        is = true;
+        return a ? { id: c.id, name: a.handle! } : { ...c, gone: true };
+      });
+      if (is) { if (draft(key)) draft(key, JSON.stringify(chosen)); say(); changed(); }
     }
-    d.ontoggle = () => { if (d.open && d.closest("[aria-busy]")) d.open = false; else if (d.open) void draw(); };
+    function draw(all: Agent[]) {
+      const g = groupOf(scope()), at = (box.contains(document.activeElement) ? document.activeElement as HTMLElement : null)?.dataset.agent, l = all.filter((a) => a.handle && (!g || a.tags?.includes(g) || its(a)));
+      // (one name in two groups: the group says which is which)
+      const two = (a: Agent) => l.some((x) => x !== a && x.handle === a.handle), of = (a: Agent) => ` (${(a.tags ?? []).map((t) => calledScope(`group:${t}`)).join(", ") || "in no group"})`;
+      const row = (c: Chosen, on: boolean, more = "") => {
+        const b = el("input", "", { type: "checkbox", checked: on, "data-agent": c.id ?? c.name });
+        b.onchange = () => { chosen = b.checked ? [...chosen, c] : chosen.filter((x) => !(x.id === c.id && (c.id || x.name === c.name))); keep(); changed(); };
+        return el("label", "", {}, b, `@${c.name}${more}`);
+      };
+      const rows = [...l.map((a) => { const c = its(a); return row(c ?? { id: a.conversation, name: a.handle! }, !!c, two(a) ? of(a) : ""); }), ...chosen.filter((c) => !l.some((a) => its(a) === c)).map((c) => row(c, true, c.gone ? " (gone)" : c.id || c.had ? "" : " (choose again)"))];
+      box.replaceChildren(...(rows.length ? rows : [el("span", "", {}, "No agent there has a name you could choose, so it's for all of them.")]));
+      if (at) [...box.querySelectorAll<HTMLElement>("input")].find((x) => x.dataset.agent === at)?.focus({ preventScroll: true });
+    }
+    async function fresh(now?: true) {
+      if (host === EVERY || (!chosen.length && !d.open)) return;
+      const l = now ? await agentsOf(host, now) : await agentsOf(host);
+      if (!l || (!l.length && !agents.has(host))) { if (d.open && !box.childNodes.length) draw([]); return; }
+      called(l);
+      if (d.open) draw(l);
+    }
+    d.ontoggle = () => { if (d.open && d.closest("[aria-busy]")) d.open = false; else if (d.open) void fresh(); };
     say();
-    return { el: d, to: () => [...chosen], again: () => { chosen.clear(); draft(key, ""); say(); d.open = false; } };
+    const me: Whom = {
+      host, scope, el: d, names, fresh,
+      sent: () => (chosen.length ? { to: names(), for: chosen.map((c) => c.id ?? null) } : {}),
+      same: (x) => { const k = (l: Chosen[]) => JSON.stringify(l.map((c) => (x.for ? c.id : undefined) ?? c.name).sort()); return k(chosen) === k(hadBy(x)); },
+      doubt: () => { const c = chosen.find((x) => x.gone || (!x.id && !x.had)); return !c ? "" : c.gone ? `The agent you chose as @${c.name} is gone. Look at whom it's for, and choose again.` : `It isn't known which agent you chose as @${c.name}. Look at whom it's for, and choose again.`; },
+      // (for a host that can't check it as it posts: asked just before, for the very names that go to it. What's ticked may say
+      //  newer ones by now)
+      async check(to, ids, scope) {
+        const l = await agentsOf(host, true), g = groupOf(scope);
+        if (!l) return `${name} didn't say which agents it has, so whom it's for couldn't be checked.`;
+        called(l); if (d.open) draw(l);
+        for (const [i, h] of to.entries()) {
+          const a = l.find((x) => x.conversation === ids[i] && x.handle);
+          if (ids[i] && a?.handle !== h) return `The agent you chose as @${h} ${a ? `is called @${a.handle} now${l.some((x) => x.handle === h) ? `, and @${h} is another one` : ""}` : "is gone"}. Look at whom it's for, and choose again.`;
+          // (by its name alone, that host would take another of the group that has it)
+          if (ids[i] && g && !a!.tags?.includes(g)) return `The agent you chose as @${h} isn't in ${calledScope(scope)} now. Look at whom it's for, and choose again.`;
+        }
+        return "";
+      },
+      again: () => { chosen = []; draft(key, ""); say(); d.open = false; },
+    };
+    for (const x of pickers) if (!x.el.isConnected) pickers.delete(x);
+    pickers.add(me);
+    if (chosen.length) void fresh();
+    return me;
+  }
+  const NO_FOR = "there's no field for";
+  /** A call that says whom a post is for: its host refuses it if an agent ticked has another name now. An older host can't
+   *  tell, so its list is compared just before. */
+  async function callFor<T>(host: string, method: string, params: { to?: string[]; for?: (string | null)[]; [other: string]: unknown }, who: Whom): Promise<Answer<T>> {
+    if (!params.for) return boards.call<T>(host, method, params);
+    const no = who.doubt(), scope = who.scope();
+    if (no) return { no };
+    const r = await boards.call<T>(host, method, params);
+    if ("ok" in r || r.unsure) return r;
+    if (r.no !== NO_FOR) { await who.fresh(true); return r; }
+    const not = await who.check(params.to ?? [], params.for, scope), { for: _, ...rest } = params;
+    return not ? { no: not } : boards.call<T>(host, method, rest);
   }
   /** "Wake them now", with how many agents that is, said before it's pressed. */
-  function waker(host: string, what: () => { thread?: string; scope?: string; to?: string[] }, there = true) {
+  function waker(host: string, what: () => { thread?: string; scope?: string; to?: string[]; for?: (string | null)[] }, there = true) {
     const c = el("input", "", { type: "checkbox" }), words = el("span", "", {}, "Wake them now"), l = el("label", "wake", { title: "Without this, each agent gets it as its next turn starts." }, c, words);
     let n = 0;
     async function draw() {
       if (!there) return;
-      const mine = ++n, r = await boards.call<{ agents: number; wakes: number }>(host, "board.reach", what());
+      const mine = ++n, { for: ids, ...rest } = what(), ask = (x: object) => boards.call<{ agents: number; wakes: number }>(host, "board.reach", x);
+      let r = await ask({ ...rest, ...(ids ? { for: ids } : {}) });
+      if ("no" in r && r.no === NO_FOR) r = await ask(rest);
       if (mine !== n) return;
       if (!("ok" in r)) { words.textContent = "Wake them now"; c.disabled = false; return; }
       const { agents: of, wakes } = r.ok;
@@ -287,7 +380,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   const why = (a: Extract<Answer, { no: string }>) => (a.unsure ? `${a.no} It may have it all the same: look at the thread before you send it again. Your words are still here.` : a.no);
   /** what the host adds to an answer */
   const also = (r: { warn?: string }) => (r.warn ? `${r.warn[0].toUpperCase()}${r.warn.slice(1)}` : "");
-  const woke = (r: { wakes?: number; had?: number }) => (r.wakes === undefined ? "" : r.wakes ? `Waking ${plural(r.wakes, "agent")}` : r.had ? "They have it, or were woken with it before" : "No agent was woken");
+  const woke = (r: { wakes?: number; had?: number }) => (r.wakes === undefined ? "" : r.wakes ? `Waking ${plural(r.wakes, "agent")}` : r.had ? "They received it, or were woken with it, before" : "No agent was woken");
   const grow = (t: HTMLTextAreaElement) => { t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight + 2, innerHeight * 0.4)}px`; };
   function area(key: string, label: string, rows = 1) {
     const t = el("textarea", "", { rows, placeholder: label, "aria-label": label, value: draft(key) });
@@ -300,11 +393,11 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
 
   /** A new instruction, for every agent of a computer, a group, or some of them. What's typed and chosen is kept until it's
    *  posted, with the computer it's for: it's never offered to another one by itself. One being posted stays as it is. */
-  type Form = { parts: HTMLElement[]; busy: boolean; hosts: () => void };
+  type Form = { parts: HTMLElement[]; busy: boolean; hosts: () => void; /** shown again: whom it's for is as it is by now */ back: () => void };
   let form: Form | null = null;
   const NEW = ["title", "text", "host", "scope", "to", "until"].map((k) => `new/${k}`);
   function drawNew() {
-    if (form?.busy) { main.replaceChildren(...form.parts); return; }
+    if (form?.busy) { main.replaceChildren(...form.parts); form.back(); return; }
     const can = () => boards.all().filter((b) => b.on && b.has), last = draft("last/host");
     let host = draft("new/host") || (can().find((b) => b.id === last) ?? can()[0])?.id || "", there = false, options = "";
     const hostPick = el("select", "", { "aria-label": "Computer" }), scopePick = el("select", "", { "aria-label": "For" });
@@ -319,7 +412,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       const at = host, all = at === EVERY ? EVERY : "host", scope = at === EVERY ? EVERY : draft("new/scope") || "host", every = el("option", "", { value: all }, at === EVERY ? "every agent on every host" : "every agent there");
       limit.textContent = boards.get(at)?.limit ?? "";
       const tags = (l: Agent[]) => [...new Set(l.flatMap((a) => a.tags ?? []))].sort().map((t) => `group:${t}`);
-      const set = (l: string[]) => { scopePick.replaceChildren(every, ...[...new Set([...l, ...(scope === all ? [] : [scope])])].map((s) => el("option", "", { value: s }, `group ${groupOf(s)}`))); scopePick.value = scope; };
+      const set = (l: string[]) => { scopePick.replaceChildren(every, ...[...new Set([...l, ...(scope === all ? [] : [scope])])].map((s) => el("option", "", { value: s }, calledScope(s)!))); scopePick.value = scope; };
       // (what was chosen is there at once: a post is never for more than it says while the computer is asked)
       set([]); forScope();
       if (!there || at === EVERY) return;
@@ -328,7 +421,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     }
     function forScope() {
       who = whom(host, () => scopePick.value, [], () => { draft("new/host", host); void wake.draw(); }, "new/to");
-      wake = waker(host, () => ({ scope: scopePick.value || "host", ...(who.to().length ? { to: who.to() } : {}) }), there);
+      wake = waker(host, () => ({ scope: scopePick.value || "host", ...who.sent() }), there);
       slot.replaceChildren(who.el); wslot.replaceChildren(wake.el);
     }
     /** The computers there are to choose, as they come and go. */
@@ -351,7 +444,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       say.hidden = true;
       if (!title.value.trim() || !text.value.trim()) { say.textContent = title.value.trim() ? "It needs a text." : "It needs a title."; say.hidden = false; (title.value.trim() ? text : title).focus(); return; }
       me.busy = true; body.inert = true; body.setAttribute("aria-busy", "true");
-      const at = host, r = await boards.call<{ thread: Head; post: Post; wakes?: number; had?: number; warn?: string }>(at, "board.post", { title: title.value, text: text.value, scope: scopePick.value || "host", ...(who.to().length ? { to: who.to() } : {}), ...(until.value ? { until: endOf(until.value) } : {}), ...(wake.on() ? { wake: true } : {}) });
+      const at = host, r = await callFor<{ thread: Head; post: Post; wakes?: number; had?: number; warn?: string }>(at, "board.post", { title: title.value, text: text.value, scope: scopePick.value || "host", ...who.sent(), ...(until.value ? { until: endOf(until.value) } : {}), ...(wake.on() ? { wake: true } : {}) }, who);
       me.busy = false; body.inert = false; body.removeAttribute("aria-busy");
       if (form !== me) return;
       const here = shown?.kind === "new";
@@ -365,7 +458,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const body = el("div", "posts form", {}, title, text,
       el("div", "opts", {}, el("label", "", {}, "Computer ", hostPick), el("label", "", {}, "For ", scopePick), slot, el("label", "", {}, "Until ", until)),
       off, say, el("div", "acts", {}, wslot, el("span", "grow"), button("Cancel", () => go(null)), post), limit);
-    const me: Form = (form = { busy: false, hosts, parts: [el("div", "head", {}, back(), heading("Post an instruction"), el("p", "sub", {}, "Each agent it's for gets it whole as its next turn starts, and follows it as if you had sent it there. It holds until its end date, until you withdraw it, or until you mark its thread done.")), body] });
+    const me: Form = (form = { busy: false, hosts, back: () => { pickers.add(who); void who.fresh(); }, parts: [el("div", "head", {}, back(), heading("Post an instruction"), el("p", "sub", {}, "Each agent it's for gets it whole as its next turn starts, and follows it as if you had sent it there. It holds until its end date, until you withdraw it, or until you mark its thread done.")), body] });
     main.replaceChildren(...me.parts);
     hosts();
     if (!there) void forHost();
@@ -379,43 +472,112 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   }
 
   // ---- a thread
-  let drawing = 0, cards = new Map<string, { key: string; el: HTMLElement }>(), pane: Pane | null = null;
-  type Pane = { host: string; id: string; posts: HTMLElement; head: HTMLElement; all: Post[]; more: boolean; t?: Head; editing: Set<string>; wake: ReturnType<typeof waker> | null; ending?: boolean };
+  type Card = { key: string; el: HTMLElement; x: Post };
+  let drawing = 0, cards = new Map<string, Card>(), pane: Pane | null = null;
+  type Pane = {
+    host: string; id: string; posts: HTMLElement; head: HTMLElement; all: Post[]; more: boolean; t?: Head; editing: Set<string>; wake: ReturnType<typeof waker> | null; ending?: boolean;
+    /** when its host said what is shown; `kept`: that was for an earlier opening, and it hasn't answered this one yet */
+    at: number; kept: boolean;
+    /** how high its posts were when they were last looked at */
+    high: number;
+    /** in a thread for every host: how many have each post of the person's, of the version it has; and how often that was asked */
+    given: Record<string, { n: number; of: number; version: number }>; counts: number;
+  };
+  /** where each thread was left: the first post in sight and how far down it was; at the end: none */
+  const places = new Map<string, { id: string; top: number } | null>();
+  const atEnd = (p: Pane) => p.posts.scrollHeight - p.posts.scrollTop - p.posts.clientHeight < 60;
+  /** The posts in sight, from the top, each with where it is. */
+  function sight(p: Pane, n = 5): { id: string; top: number }[] {
+    const top = p.posts.getBoundingClientRect().top, out: { id: string; top: number }[] = [];
+    for (const [id, c] of cards) { const r = c.el.getBoundingClientRect(); if (r.bottom > top) out.push({ id, top: r.top }); if (out.length >= n) break; }
+    return out;
+  }
+  function mark(p: Pane) {
+    if (pane !== p || !p.posts.clientHeight || !cards.size) return;
+    const k = `${p.host}/${p.id}`, x = atEnd(p) ? undefined : sight(p, 1)[0];
+    places.delete(k); places.set(k, x ? { id: x.id, top: x.top - p.posts.getBoundingClientRect().top } : null);
+    if (places.size > 200) places.delete(places.keys().next().value!);
+  }
+  /** Shown again where it was left, or at its end. */
+  function toPlace(p: Pane) {
+    const x = places.get(`${p.host}/${p.id}`), e = x && cards.get(x.id)?.el;
+    p.posts.scrollTop = p.posts.scrollHeight;
+    if (e) p.posts.scrollTop += e.getBoundingClientRect().top - p.posts.getBoundingClientRect().top - x.top;
+    p.high = p.posts.clientHeight;
+  }
+  /** The box under it grew (its words came in, or a line more is typed): who was at the end is at the end. */
+  function sized(p: Pane) {
+    const h = p.posts.clientHeight, was = p.high;
+    if (!h) return;
+    p.high = h;
+    if (h < was && p.posts.scrollHeight - p.posts.scrollTop - was < 60) p.posts.scrollTop = p.posts.scrollHeight;
+  }
+  /** What's being read stays where it is on the screen as `run` changes the rest: the end, if that's what is shown, else the
+   *  first of the posts in sight that is still there. */
+  function steady(p: Pane, run: () => void) {
+    // (the board isn't shown now: put where it was once it is)
+    if (!p.posts.clientHeight) { run(); return; }
+    const end = atEnd(p), l = end ? [] : sight(p);
+    run();
+    if (end) { p.posts.scrollTop = p.posts.scrollHeight; return; }
+    for (const x of l) { const e = cards.get(x.id)?.el; if (e?.isConnected) { p.posts.scrollTop += e.getBoundingClientRect().top - x.top; return; } }
+  }
+  /** Draw it as its host answered. */
+  function put(p: Pane, a: Page) {
+    const first = !p.all.length, was = p.kept && !first;
+    p.all = a.posts; p.more = a.more; p.t = a.thread; p.at = a.at;
+    // (its answer to this opening: `kept` till the cards are drawn, for a change that was begun over what was kept)
+    const draw = () => { drawHead(p); drawPosts(p); if (was) { p.kept = false; if (p.more) drawPosts(p); } };
+    if (first) draw(); else steady(p, draw);
+    const box = main.querySelector<HTMLElement>(".reply");
+    // (one whose file was changed outside its host takes no posts, and takes them again once that's put right)
+    if (!box) main.append(replyBox(p)); else if (box.hidden !== !!p.t.untrusted) box.replaceWith(replyBox(p));
+    if (first) toPlace(p);
+  }
+  /** `fresh`: it's shown, and read again. */
   async function drawThread(host: string, id: string, fresh = false) {
-    const mine = ++drawing, b = boards.get(host);
+    const mine = ++drawing, title = () => heading(boards.get(host)?.threads.get(id)?.title ?? "…");
     if (!pane || pane.host !== host || pane.id !== id) {
       cards = new Map();
-      const head = el("div", "head", {}, back(), heading(b?.threads.get(id)?.title ?? "…"));
-      pane = { host, id, head, posts: el("div", "posts", { tabIndex: -1 }), all: [], more: false, editing: new Set(), wake: null };
-      main.replaceChildren(head, pane.posts);
+      const p: Pane = (pane = { host, id, head: el("div", "head", {}, back(), title()), posts: el("div", "posts", { tabIndex: -1 }), all: [], more: false, editing: new Set(), wake: null, at: 0, kept: false, high: 0, given: {}, counts: 0 }), was = read.get(host, id);
+      main.replaceChildren(p.head, p.posts);
+      p.posts.onscroll = () => mark(p);
+      new ResizeObserver(() => sized(p)).observe(p.posts);
+      // (what its host said last time is there at once, and what it says now comes in behind that)
+      if (was) { p.kept = true; put(p, was); }
     }
     const p = pane;
     // (as many as are shown now, and what came since: one of theirs, or a rule, may have changed anywhere in them)
-    type Page = { thread: Head; posts: Post[]; more: boolean };
-    const r = await boards.call<Page>(host, "board.thread", { thread: id, max: Math.min(500, Math.max(100, p.all.length + 50)) });
+    const r = await read.read(host, id, { least: Math.min(500, Math.max(100, p.all.length + 50)), from: () => p.all[0]?.n ?? Infinity, take: !fresh });
     if (mine !== drawing || pane !== p) return;
-    while ("ok" in r && r.ok.more && r.ok.posts.length && p.all.length && r.ok.posts[0].n > p.all[0].n) {
-      const o1 = await boards.call<Page>(host, "board.thread", { thread: id, max: 500, before: r.ok.posts[0].id });
-      if (mine !== drawing || pane !== p) return;
-      // (no answer: those are left out, with the button that asks for them again)
-      if (!("ok" in o1) || !o1.ok.posts.length) break;
-      r.ok.posts.unshift(...o1.ok.posts); r.ok.more = o1.ok.more;
-    }
     if (!("ok" in r)) {
-      if (!p.all.length) p.posts.replaceChildren(none(r.no), button("Try again", () => void drawThread(host, id), "btn"));
-      else if (!fresh) o.toast(r.no, 4000);
+      if (r.no === GONE || !p.all.length) {
+        // (nothing of a thread that is gone stays, but words typed for it)
+        const typed = [...p.posts.querySelectorAll<HTMLElement>("[data-post]")].filter((e) => p.editing.has(e.dataset.post!) && draft(`${host}/${id}/${e.dataset.post}/text`));
+        if (p.all.length) p.head.replaceChildren(back(), title());
+        p.all = []; p.more = p.kept = false; p.t = undefined; cards = new Map();
+        p.posts.replaceChildren(none(r.no), button("Try again", () => void drawThread(host, id), "btn"), ...typed);
+        if (r.no === GONE && !draft(`${host}/${id}`)) main.querySelector(".reply")?.remove();
+      }
+      else { if (p.kept) { p.kept = false; steady(p, () => drawPosts(p)); } if (!fresh) o.toast(r.no, 4000); }
       return;
     }
-    const end = p.posts.scrollHeight - p.posts.scrollTop - p.posts.clientHeight < 60, first = !p.all.length;
-    p.all = r.ok.posts; p.more = r.ok.more;
-    p.t = r.ok.thread;
-    drawHead(p); drawPosts(p);
-    if (!main.querySelector(".reply")) main.append(replyBox(p)); else if (fresh) void p.wake?.draw();
-    if (first || end) p.posts.scrollTop = p.posts.scrollHeight;
+    put(p, r.ok);
+    void readers(p);
+    if (fresh) void p.wake?.draw();
+  }
+  /** How many have what the person said in a thread for every host, once its hosts have answered: of the answers only that to
+   *  the last question counts. */
+  async function readers(p: Pane) {
+    if (p.host !== EVERY) return;
+    const nth = ++p.counts, r = await boards.call<{ given?: Pane["given"] }>(EVERY, "board.seen", { thread: p.id });
+    if (pane !== p || !p.t || nth !== p.counts) return;
+    p.given = ("ok" in r && r.ok.given) || {};
+    steady(p, () => drawPosts(p));
   }
   const nameHere = (p: Pane) => p.host === EVERY ? "This browser" : boards.get(p.host)?.name ?? "that computer";
   function drawHead(p: Pane) {
-    const t = p.t!, done = t.state === "done", at = document.activeElement, focus = p.head.contains(at) && (at!.tagName === "BUTTON" ? at!.textContent! : ""), n = boards.get(p.host)?.mine.filter((x) => x.thread === p.id && holdsNow(x)).length ?? 0;
+    const t = headNow(p.t!, p.at), done = t.state === "done", at = document.activeElement, focus = p.head.contains(at) && (at!.tagName === "BUTTON" ? at!.textContent! : ""), n = boards.get(p.host)?.mine.filter((x) => x.thread === p.id && holdsNow(x)).length ?? 0;
     if (done || !n) p.ending = false;
     // (what it ends is said before it does: opening the thread again doesn't bring it back)
     const mark = button(done ? "Open again" : "Mark done", async (b) => {
@@ -433,38 +595,51 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (focus !== false) ([...p.head.querySelectorAll("button")].find((b) => focus && b.textContent === focus) ?? p.head.querySelector("h2"))?.focus({ preventScroll: true });
   }
   function drawPosts(p: Pane) {
-    const t = p.t!, out: HTMLElement[] = [], next = new Map<string, { key: string; el: HTMLElement }>(), at = document.activeElement as HTMLElement | null, card0 = at?.closest<HTMLElement>("[data-post]");
-    if (p.more) out.push(button("Show earlier posts", async (b) => {
+    // (gone: only a change begun in it is here)
+    if (!p.t) { for (const e of p.posts.querySelectorAll<HTMLElement>("[data-post]")) if (!p.editing.has(e.dataset.post!)) e.remove(); return; }
+    const t = headNow(p.t!, p.at), out: HTMLElement[] = [], next = new Map<string, Card>(), at = document.activeElement as HTMLElement | null, card0 = at?.closest<HTMLElement>("[data-post]");
+    // (not while the thread is being read: the others may be on their way)
+    if (p.more && !p.kept) out.push(button("Show earlier posts", async (b) => {
       b.disabled = true;
-      const first = p.all[0].id, r = await boards.call<{ posts: Post[]; more: boolean }>(p.host, "board.thread", { thread: p.id, max: 100, before: first });
+      const first = p.all[0].id, r = await read.ask(p.host, { thread: p.id, max: 100, before: first });
       if (pane !== p) return;
       if (!("ok" in r)) { b.disabled = false; o.toast(r.no, 4000); return; }
       // (they were read again meanwhile, from further back)
       if (p.all[0].id !== first) return;
       p.all = [...r.ok.posts, ...p.all]; p.more = r.ok.more;
       const h = p.posts.scrollHeight - p.posts.scrollTop; drawPosts(p); p.posts.scrollTop = p.posts.scrollHeight - h;
+      read.earlier(p.host, p.id, first, r.ok.posts, r.ok.more);
+      void readers(p);
     }, "btn b-more"));
     const claim = t.claim && t.state === "claimed" ? el("div", "claim", {}, el("span", "", {}, `${nameOf(t.claim.by)} claimed this, ${when(t.claim.at)}`)) : null;
     let said = !claim;
-    for (const x of p.all) {
+    for (const y of p.all) {
+      const x = nowOf(p, y);
       // (a post in the claim's own millisecond: its agent's own came after it, as it posts once it has the thread, but
       //  for the one that began the thread; anyone else's came before)
-      const own = !("person" in x.by) && x.by.conversation === (t.claim?.by as { conversation?: string } | undefined)?.conversation, began = !p.more && x === p.all[0];
+      const own = !("person" in x.by) && x.by.conversation === (t.claim?.by as { conversation?: string } | undefined)?.conversation, began = !p.more && y === p.all[0];
       if (!said && (x.at > t.claim!.at || (x.at === t.claim!.at && own && !began))) { out.push(claim!); said = true; }
       // (one the person is changing stays as it is under their hands; any other is drawn again only when it changed)
       const key = JSON.stringify([x, nameHere(p), Math.floor(Date.now() / 60_000), busy(p, x)]), was = cards.get(x.id);
-      const c = was && (p.editing.has(x.id) || was.key === key) ? was : { key, el: card(p, x) };
+      if (was && p.editing.has(x.id) && begun(p, was, y)) { p.editing.delete(x.id); was.key = ""; }
+      const c = was && (p.editing.has(x.id) || was.key === key) ? was : { key, el: card(p, x), x: y };
       next.set(x.id, c); out.push(c.el);
     }
     if (!said) out.push(claim!);
     if (t.done) out.push(el("div", "claim over", {}, el("span", "", {}, `${isPerson(t.done.by) ? "You" : nameOf(t.done.by)} marked this done, ${when(t.done.at)}`)));
     cards = next;
-    // (only what changed is moved, so that a box being typed in keeps its place)
+    // (what goes is taken out first: then nothing that stays is moved, and a box being typed in keeps its place and the focus)
+    const stay = new Set<Element>(out);
+    for (const e of [...p.posts.children]) if (!stay.has(e)) e.remove();
     out.forEach((e, i) => { if (p.posts.children[i] !== e) p.posts.insertBefore(e, p.posts.children[i] ?? null); });
-    while (p.posts.children.length > out.length) p.posts.lastElementChild!.remove();
     // (a card with the focus was drawn again: the same button of it has it, or the posts)
     if (card0 && at && !at.isConnected && main.isConnected) { const c = cards.get(card0.dataset.post!)?.el; ([...(c?.querySelectorAll("button") ?? [])].find((b) => b.textContent === at.textContent) ?? p.posts).focus({ preventScroll: true }); }
   }
+  /** A post as it is now: whether it holds, and how many have the version of it that is shown. */
+  const nowOf = (p: Pane, x: Post): Post => { const y = asNow(x, p.at), g = p.host === EVERY ? p.given[x.id] : undefined; return g && g.version === x.version ? { ...y, seen: { n: g.n, of: g.of } } : y; };
+  /** A change begun earlier was opened again over the post as it was kept, and the post is another one now: drawn anew from
+   *  its draft, over what it says now. (Not under the person's hands: saving it asks them.) */
+  const begun = (p: Pane, c: Card, x: Post) => p.kept && !c.el.contains(document.activeElement) && !!(draft(`${p.host}/${p.id}/${x.id}/text`) || draft(`${p.host}/${p.id}/${x.id}/own`)) && (c.x.text !== x.text || c.x.version !== x.version || c.x.holds !== x.holds || !!c.x.decided !== !!x.decided);
   const quote = (text: string, cls = "q") => { const q = el("div", cls); o.markdown(q, text); return q; };
   /** The thread again, where it's still the one shown: never over what the person went on to. */
   const again = async (p: Pane) => { if (pane !== p) { changed(p.host, p.id); return; } if (old?.size && show === "Done") void more("done"); drawList(); await drawThread(p.host, p.id, true); };
@@ -513,7 +688,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     if (x.text === "" && x.doubt && !x.thread) { c.append(el("div", "by", {}, el("b", "", {}, "Marked as yours"), time(x.at, when(x.at))), el("p", "seen", {}, `${host} has no such post of yours, so no agent follows it.`)); return c; }
     const kind = x.doubt ? "is this yours?" : x.ended ? (x.ended.how === "done" ? "ended: you marked the thread done" : `withdrawn ${when(x.ended.at)}`) : !x.holds ? "ended: its date has passed" : "instruction";
     const by = el("div", "by", {}, el("span", "", {}, el("b", "", {}, "You"), ` · ${kind} · ${forWhom(host, x.scope!, x.to).replace(/^for /, "")}${x.until && x.holds ? ` · until ${day(x.until)}` : ""}`), el("span", "grow"));
-    if (x.holds && !busy(p, x)) by.append(button("Withdraw", () => act(p, c, "board.withdraw", { ...one(p, x) }, () => "Withdrawn. Agents that had it are told.")), button("Edit", () => edit(p, x, c)));
+    if (x.holds && !busy(p, x)) by.append(button("Withdraw", () => act(p, c, "board.withdraw", { ...one(p, x) }, () => "Withdrawn. Agents that received it are told.")), button("Edit", () => edit(p, x, c)));
     // (one to say yes or no to: its words as they are, whole, never as Markdown, which can leave some out)
     const asks = !!x.doubt || (!!x.unpaired && !!x.holds), reads = x.reads ?? x.text;
     c.append(by, asks ? el("div", "text words", {}, reads) : quote(x.text, "text"));
@@ -526,7 +701,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       return c;
     }
     if (x.unpaired && x.holds) c.append(el("p", "ask", {}, "Posted from a device that's no longer paired with this computer. It still holds."), el("div", "acts", {}, button("It's still right: keep it", () => act(p, c, "board.keep", { ...one(p, x), seen: x.text }), "btn")));
-    const seen = x.seen && (x.seen.of === 0 ? "no agent there yet" : x.seen.n === 0 ? "no agent has had it yet: each gets it as its next turn starts" : x.seen.n === x.seen.of ? (x.seen.of === 1 ? "the agent it's for has it" : `all ${x.seen.of} agents have it`) : `${x.seen.n} of ${x.seen.of} agents have it; the others get it as their next turn starts`);
+    const seen = x.seen && (x.seen.of === 0 ? "no agent there yet" : x.seen.n === 0 ? "no agent has received it yet: each gets it as its next turn starts" : x.seen.n === x.seen.of ? (x.seen.of === 1 ? "the agent it's for has received it" : `all ${x.seen.of} agents have received it`) : `${x.seen.n} of ${x.seen.of} agents have received it; the others get it as their next turn starts`);
     const foot = el("div", "seen", {}, el("span", "", { title: exactly(x.at) }, `Posted ${when(x.at)}${x.changed && x.changed.at !== x.at ? `, changed ${when(x.changed.at)}` : ""}${seen ? ` · ${seen}` : ""}`));
     c.append(foot);
     if (x.holds && x.seen && x.seen.n < x.seen.of) foot.append(el("span", "grow"), button("Wake them now…", async (b) => {
@@ -557,13 +732,12 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const key = `${p.host}/${p.id}/${x.id}/`, clear = () => { for (const k of ["text", "until", "to", "was"]) draft(key + k, ""); };
     // (begun before it was changed elsewhere: what it says now is shown, as saving replaces that)
     const was = draft(key + "was"), ends = draft(key + "until"), since = el("div", "since", { hidden: true });
-    const text = el("textarea", "", { rows: 4, "aria-label": "The instruction", value: draft(key + "text") || x.text }), until = el("input", "", { type: "date", "aria-label": "Holds until (optional)", value: ends === "none" ? "" : ends || dateOf(x.until) }), whose = () => whom(p.host, () => x.scope!, x.to ?? [], () => keep(), key + "to");
+    const text = el("textarea", "", { rows: 4, "aria-label": "The instruction", value: draft(key + "text") || x.text }), until = el("input", "", { type: "date", "aria-label": "Holds until (optional)", value: ends === "none" ? "" : ends || dateOf(x.until) }), whose = () => whom(p.host, () => x.scope!, hadBy(x), () => keep(), key + "to");
     let who = whose(), from = 0;
-    const same = (a: string[] = [], b: string[] = []) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
     // (its box has each line's end as \n: a text that differs in those alone isn't changed)
     const typed = () => text.value !== x.text.replace(/\r\n?/g, "\n");
     // (only what differs is a change: whom it's for or its date put back is as nobody touched it. "none": the date taken out)
-    const keep = () => { draft(key + "text", text.value); draft(key + "until", until.value === dateOf(x.until) ? "" : until.value || "none"); if (same(who.to(), x.to)) draft(key + "to", ""); if (!draft(key + "was")) draft(key + "was", String(x.version)); };
+    const keep = () => { draft(key + "text", text.value); draft(key + "until", until.value === dateOf(x.until) ? "" : until.value || "none"); if (who.same(x)) draft(key + "to", ""); if (!draft(key + "was")) draft(key + "was", String(x.version)); };
     text.oninput = () => { keep(); grow(text); }; until.onchange = until.oninput = keep;
     const stop = () => { clear(); p.editing.delete(x.id); cards.delete(x.id); drawPosts(p); };
     const no = button("Cancel", () => { if (performance.now() >= from) stop(); }), yes = button("Save", () => save(), "btn primary");
@@ -572,12 +746,12 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const save = async () => {
       // (the second click of a double click on Save is no answer to the question that came up there)
       if (performance.now() < from) return;
-      const to = who.to(), d = dateOf(x.until);
-      const what = { ...(typed() ? { text: text.value } : {}), ...(!same(to, x.to) ? { to } : {}), ...(until.value !== d ? { until: until.value ? endOf(until.value) : null } : {}) };
+      const d = dateOf(x.until);
+      const what = { ...(typed() ? { text: text.value } : {}), ...(who.same(x) ? {} : { to: [], ...who.sent() }), ...(until.value !== d ? { until: until.value ? endOf(until.value) : null } : {}) };
       if (!Object.keys(what).length) { stop(); return; }
       let now = undefined as Post | undefined;
       await act(p, c, async () => {
-        const call = (w: object) => boards.call(p.host, "board.edit", { ...one(p, x), ...w }), { text: mine, ...rest } = what;
+        const call = (w: object) => callFor<any>(p.host, "board.edit", { ...one(p, x), ...w }, who), { text: mine, ...rest } = what;
         if (mine === undefined) return call(rest);
         const r = await call({ ...what, seen: x.text });
         if ("ok" in r || r.unsure) return r;
@@ -590,11 +764,11 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
         // (these very words are there: saved by a call whose answer was lost)
         if (now.text === mine) return Object.keys(rest).length ? call(rest) : { ok: {} };
         return { no: "Not saved: it was changed elsewhere since you began this. What you typed is kept." };
-      }, null, (r) => { clear(); return `Changed. Agents that had it get it again, marked as changed.${r.warn ? ` ${also(r)}.` : ""}`; }, () => {
+      }, null, (r) => { clear(); return `Changed. Agents that received it get it again, marked as changed.${r.warn ? ` ${also(r)}.` : ""}`; }, () => {
         // (left, or cancelled, meanwhile: its draft is as that made it)
         if (pane !== p || !c.isConnected || !now || now.text === x.text || now.text === what.text) return false;
         // (what the person typed and chose stays in its boxes; what they left alone is as it is now)
-        const kept = same(who.to(), x.to);
+        const kept = who.same(x);
         if (until.value === dateOf(x.until)) until.value = dateOf(now.until);
         const it = x = now;
         // (the thread too, which may be read again only later: Keep theirs shows it)
@@ -612,7 +786,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
 
   /** A rule an agent suggests: its whole text as it would be kept, what keeping it does, and what the person made of it. */
   function rule(p: Pane, x: Post): HTMLElement {
-    const t = p.t!, host = nameHere(p), all = t.scope === EVERY ? "every agent on every host" : groupOf(t.scope) ? `every agent of group ${groupOf(t.scope)} on ${host}` : `every agent on ${host}`, d = x.decided, keeps = x.keeps ?? x.text, key = `${p.host}/${p.id}/${x.id}/own`;
+    const t = p.t!, host = nameHere(p), all = t.scope === EVERY ? "every agent on every host" : groupOf(t.scope) ? `every agent of ${calledScope(t.scope)} on ${host}` : `every agent on ${host}`, d = x.decided, keeps = x.keeps ?? x.text, key = `${p.host}/${p.id}/${x.id}/own`;
     // (kept in other words: those are the rule, over what the agent suggested)
     //  (also once it's dropped, or its note archived: they are what keeping it again brings back)
     const words = d?.words && d.words !== keeps && ((d.how === "kept" && d.holds) || (!!d.note && d.now === d.note)) ? d.words : null;
@@ -647,13 +821,13 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   const sending = new Set<string>();
   function replyBox(p: Pane): HTMLElement {
     const key = `${p.host}/${p.id}`, text = area(key, "Reply to this thread"), say = el("p", "say", { role: "alert", hidden: true }), scope = p.t!.scope;
-    const who = whom(p.host, () => scope, [], () => void wake.draw(), `${key}/to`), wake = (p.wake = waker(p.host, () => ({ thread: p.id, ...(who.to().length ? { to: who.to() } : {}) })));
+    const who = whom(p.host, () => scope, [], () => void wake.draw(), `${key}/to`), wake = (p.wake = waker(p.host, () => ({ thread: p.id, ...who.sent() })));
     const reply = button("Reply", async () => {
       say.hidden = true;
       if (sending.has(key)) return;
       if (!text.value.trim()) { text.focus(); return; }
       sending.add(key); wait(true);
-      const sent = text.value, r = await boards.call<{ wakes?: number; had?: number; warn?: string }>(p.host, "board.post", { thread: p.id, text: sent, ...(who.to().length ? { to: who.to() } : {}), ...(wake.on() ? { wake: true } : {}) });
+      const sent = text.value, r = await callFor<{ wakes?: number; had?: number; warn?: string }>(p.host, "board.post", { thread: p.id, text: sent, ...who.sent(), ...(wake.on() ? { wake: true } : {}) }, who);
       sending.delete(key); wait(false);
       if (!("ok" in r)) { say.textContent = why(r); say.hidden = false; if (pane !== p) { o.toast(`Your reply wasn't posted. ${why(r)}`, 8000); fresh(); } return; }
       text.value = ""; draft(key, ""); grow(text); wake.off(); who.again();
@@ -674,6 +848,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   }
 
   function changed(host: string | null, thread?: string) {
+    read.changed(host, thread);
     if (show === "Done" && old && host && (thread !== undefined || (!old.has(host) && boards.get(host)?.has))) void more("done");
     drawList();
     if (shown?.kind === "new") form?.hosts();
@@ -681,13 +856,21 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const p = pane;
     if (thread === undefined || thread === shown.id || (thread === "memory" && p?.all.some((x) => x.kind === "proposal"))) { if (thread !== undefined || !p?.all.length || boards.get(host)?.on) void drawThread(host, shown.id, true); }
   }
+  /** Agents of that computer may be called something else now: what's ticked says so. */
+  function renamed(host: string, chats: { id: string; handle?: string }[]) {
+    const had = new Map((agents.get(host)?.list ?? []).map((a) => [a.conversation, a.handle]));
+    if (!chats.some((c) => c.handle && c.handle !== had.get(c.id))) return;
+    agents.delete(host);
+    for (const w of [...pickers]) if (!w.el.isConnected) pickers.delete(w); else if (w.host === host) void w.fresh();
+  }
   return {
+    renamed,
     open(key) {
       const m = /^([^/]+)\/(t[0-9a-f]{10})$/.exec(key);
-      if (m) { if (!(shown?.kind === "thread" && shown.host === m[1] && shown.id === m[2])) go({ kind: "thread", host: m[1], id: m[2] }, false); else drawList(); }
+      if (m) { if (!(shown?.kind === "thread" && shown.host === m[1] && shown.id === m[2])) go({ kind: "thread", host: m[1], id: m[2] }, false); else { drawList(); if (pane?.t) toPlace(pane); } }
       else go(null, false);
     },
     changed,
-    gone() { show = "All"; shown = null; pane = null; cards = new Map(); old = null; missed = []; signed++; form = null; found = null; query = ""; search.value = ""; asking++; drawing++; full = null; agents.clear(); root.classList.remove("open"); main.replaceChildren(); drawList(); },
+    gone() { clearTimeout(nearing); clearTimeout(over); read.clear(); places.clear(); show = "All"; shown = null; pane = null; cards = new Map(); old = null; missed = []; signed++; form = null; found = null; query = ""; search.value = ""; asking++; drawing++; full = null; agents.clear(); pickers.clear(); root.classList.remove("open"); main.replaceChildren(); drawList(); },
   };
 }

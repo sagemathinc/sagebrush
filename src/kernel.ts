@@ -138,6 +138,9 @@ export function installKernel(args: string[], uninstall = false): number {
       let run = launcher();
       if (bundle) {
         copyFileSync(bundle, join(dir, "sagebrush.cjs"));
+        // (and the file beside it that it reads the packs' modules from: src/runtime/algos-modules.ts)
+        const packs = (globalThis as any).__SAGEBRUSH_ALGOS_SIDE__?.file, from = packs && join(dirname(bundle), packs);
+        if (from && existsSync(from)) copyFileSync(from, join(dir, packs));
         run = [process.execPath, join(dir, "sagebrush.cjs")];
       }
       const kernel = {
@@ -498,6 +501,9 @@ export function interactNote(spec: any): string {
   }
   if (more) values.push(`and ${more} more`);
   // (it is this kernel, not Jupyter, that can't draw them yet: front ends draw widgets for kernels speaking their protocol)
+  if (controls.some((c) => c?.kind === "button" && c.manual === true)) {
+    return "[The Sagebrush kernel can't show the Run Interact button in Jupyter yet. The function has not run.]";
+  }
   const said = spec?.name === "widgets_changed"
     ? "The Sagebrush kernel can't show these widgets' controls in Jupyter yet; they keep their values"
     : `The Sagebrush kernel can't show interact controls in Jupyter yet, so ${String(spec?.name ?? "f").slice(0, 40)} ran once with its default values`;
@@ -615,8 +621,9 @@ export function kernelWorker(mode: Mode) {
   const ready = (async () => {
     await initParser();
     const sys = R.importModule("sys");
-    sys.path.push(process.cwd());
-    sys.path.push(libDir());
+    // (the folder first in a Python kernel only, as Python has it; else the library's files first: src/cli.ts)
+    R.loader.folder = process.cwd();
+    sys.path.push(...(mode === "python" ? [process.cwd(), libDir()] : [libDir(), process.cwd()]));
     // (the kernel's package set, which the main thread fetched and checked)
     if (typeof workerData?.sagebrushPkgset === "string") {
       try {
@@ -663,6 +670,8 @@ export function kernelWorker(mode: Mode) {
   const moduleNames = () => [...R.builtinModuleNames(), ...Object.keys((globalThis as any).__PYJS_LIB__ ?? {}).map((k: string) => k.split("/")[0].replace(/\.py$/, "")), ...packageModuleNames()];
   port.on("message", async (m: any) => {
     const { main, host } = await ready;
+    // (Python's order of the import search only for a Python cell, not a check or a completion: src/compile.ts searched)
+    R.loader.plain = mode === "python" && m.check === undefined && m.complete === undefined;
     if (m.check !== undefined) {
       port.postMessage({ id: m.id, more: mode === "r" ? rillIsIncomplete(m.check) : needsMore(ipythonCleanup(m.check), { sage: mode === "sage" }) });
       return;

@@ -264,7 +264,7 @@ try {
     const named = `[...document.querySelectorAll("dialog, #toast:not([hidden])")].some((d) => /lab box/.test(d.innerText + d.textContent))`;
     ok("PL-out-had", await A.seen(`!!document.querySelector(${J(NEXT)}) && ${named}`), "paired in the classic page, signed in: it says so, with the host's name", await A.ev(`document.querySelector("dialog[open]")?.innerText`));
     A.me = null;
-    await B.ev(`(window.wasHere = true, document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(), true)`);
+    await B.ev(`(window.wasHere = true, document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(), document.querySelector("dialog.sbacct-ask .sbacct-foot button:last-child").click(), true)`);
     ok("PL-out", await A.seen(`localStorage.getItem("sb-hosts-v1") === null && !document.querySelector(${J(NEXT)}) && !${named}`, 5000), "signed out in another tab: the name is gone from this one", await A.ev(`[localStorage.getItem("sb-hosts-v1"), document.querySelector("dialog")?.textContent]`));
 
     // (a link of a host this browser knows: asked about by its name. The page that signed out loads itself again, and that is
@@ -293,7 +293,10 @@ try {
     const of = (o, query = "") => `${query}#${new URLSearchParams(Object.entries({ ...all, ...o }).filter(([, v]) => v !== null))}`, by = (relay) => of({ relay, port: null });
     const LINKS = [
       [true, "a port", of({})], [true, "a port and a relay", of({ relay: "wss://relay.example/relay" })],
-      ...["wss://relay.example", "wss://relay.example/", "WSS://Relay.example:8443/a/b.c~d/", "ws://127.0.0.1:9000", "ws://[::1]:9000/relay", own].map((r) => [true, `a relay, ${r}`, by(r)]),
+      ...["wss://relay.example", "wss://relay.example/", "WSS://Relay.example:8443/a/b.c~d/", "ws://127.0.0.1:9000", own].map((r) => [true, `a relay, ${r}`, by(r)]),
+      // (a relay by an IPv6 address: this page can't dial it, so the link's port is its way, or there's none)
+      ...["ws://[::1]:9000/relay", "wss://[2001:db8::1]/relay", "ws://[::ffff:127.0.0.1]:9000"].flatMap((r) => [[false, `no way but a relay, ${r}`, by(r)], [true, `a port, and a relay, ${r}`, of({ relay: r })]]),
+      [false, "a port, and a relay, ws://[2001:db8::1]:9000", of({ relay: "ws://[2001:db8::1]:9000" })],
       [false, "nothing in them", "#pair=&host="], [false, "no more than names", "#pair&host&key&port"], [false, "no code", of({ pair: null })], [false, "an empty code", of({ pair: "" })],
       [false, "a code in small letters", of({ pair: P.toLowerCase() })], [false, "a short code", of({ pair: P.slice(1) })], [false, "no host", of({ host: null })], [false, "a host in capitals", of({ host: I.toUpperCase() })],
       [false, "a long host", of({ host: I + "b" })], [false, "no key", of({ key: null })], [false, "a short key", of({ key: K.slice(1) })], [false, "a key with a +", of({ key: "+" + K.slice(1) })],

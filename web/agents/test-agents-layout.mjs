@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=20 runner=bun chrome
+// ci: web-artifacts-files.1 order=20 runner=bun chrome
 // The agents page's resizable columns (William A1 + A10; the layout plan r3, PR 2): the chat list and the artifact
 // pane are dragged or moved with the keys, clamped so the chat keeps 420 px and the pane 320, re-clamped on a resize
 // and when the pane opens, kept in localStorage only in a valid shape, and left alone by the narrow overlay and full
@@ -10,10 +10,11 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-layout.mjs
 // Each case prints its id first ("ok   L2-side-179: ..."), so a run's FAIL set is the ids of its FAIL lines.
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { notYet } from "../test-deadline.mjs";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -63,13 +64,13 @@ try {
   /** A fresh page at `width`: chats and the stored layout cleared, then `stored` (a raw string) put back if given. */
   // (speed: the scripted preview's pace; 20 by default, so its replies are over at once; a case that needs a turn still
   //  running when it looks gives a slower one)
-  const fresh = async (width, { stored = null, query = "", speed = 20 } = {}) => {
+  const fresh = async (width, { stored = null, query = "", speed = 20, ui = null } = {}) => {
     await size(width);
     // (the old page's layout, but where a case names the new one)
     const url = `${origin}/agents/?speed=${speed}${/[?&](ui|new-page)\b/.test(query) ? query.replace("&new-page", "") : query + "&ui=old"}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    await ev(`(() => { localStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
+    await ev(`(() => { localStorage.clear(); ${ui ? `localStorage.setItem("sb-ui", ${JSON.stringify(ui)});` : ""} ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
@@ -148,7 +149,7 @@ try {
     await fresh(width, { query: `&ui=${ui}` });
     // (each button and field in the list that takes the focus)
     const takes = () => ev(`(() => { const was = document.activeElement, l = [...document.querySelectorAll('nav.side :is(button, input, a[href], [tabindex="0"])')].filter((e) => (e.focus(), document.activeElement === e)).map((e) => e.id || e.className || e.textContent.slice(0, 20)); was?.focus?.(); return l; })()`);
-    const read = async () => (await send("Accessibility.getFullAXTree")).nodes.filter((x) => !x.ignored && x.role?.value === "button" && /New chat|^More for/.test(x.name?.value ?? "")).length;
+    const read = async () => (await send("Accessibility.queryAXTree", { objectId: (await send("Runtime.evaluate", { expression: `document.querySelector("nav.side")` })).result.objectId, role: "button" })).nodes.filter((x) => !x.ignored && x.role?.value === "button" && /New chat|^More for/.test(x.name?.value ?? "")).length;
     await ev(`(document.activeElement?.blur(), true)`);
     const shut = await takes(), shutRead = await read();
     await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), true)`);
@@ -319,6 +320,7 @@ try {
         else {
           document.querySelector('#acctslot .sbacct-btn').click();
           [...document.querySelectorAll('#acctslot [role=menuitem]')].find(b => b.textContent === 'Sign out').click();
+          document.querySelector('dialog.sbacct-ask .sbacct-foot button:last-child').click();
         }
         return pending;
       })()`);
@@ -328,8 +330,9 @@ try {
       await fresh(1600, { query: "&ui=next" });
       await until(`(${row}) !== null`);
       await ev(`(${row}).click()`);
-      await until(`!!${mine(".code-view")}[0]`);
-      const text = await ev(`${mine(".code-view")}[0].textContent`);
+      // (the view is there a moment before the file's text is)
+      await until(`!!${mine(".code-view")}[0]?.textContent`).catch(notYet);
+      const text = await ev(`${mine(".code-view")}[0]?.textContent`);
       ok(`S-sign-${action}-save`, saving && fetchAsked > 0 && text === "edited", `Sign ${action} keeps an edit made just before leaving`, { saving, fetchAsked, text });
     }
 
@@ -337,7 +340,7 @@ try {
     // there again, beside a chat and in Home (the dialog's own cases: web/cloud/sync/test-sign-out-everywhere-page.mjs)
     for (const place of ["chat", "home"]) {
       await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }, { urlPattern: "*/api/sync/v1/e2e/chain*" }, { urlPattern: "*/auth/logout-everywhere*" }] });
-      fetchAnswer = { responseCode: 200, body: JSON.stringify({ name: "Ada Lovelace", email: "ada@example.org", account_id: "a1", sign_out_everywhere: true }) };
+      fetchAnswer = { responseCode: 200, body: JSON.stringify({ name: "Ada Lovelace", email: "ada@example.org", account_id: "a1", sign_out_everywhere: true, delete_account: true }) };
       await fresh(1600, { query: "&ui=next" + (place === "home" ? "&home" : "&new") });
       await until(`!!document.querySelector('#acctslot .sbacct-btn')`, 5000);
       fetchAnswer = null; // (no key chain, and the sign-out refused: 404 for both)
@@ -358,6 +361,9 @@ try {
       await sleep(500);
       const text = await ev(shown), after = await ev(where), more = (await ev(`history.length`)) - steps;
       await send("Fetch.disable");
+      // (the page has the account's deletion, last in the menu; its dialog's own cases: test-agents-delete-account.mjs)
+      const items = await ev(`[...document.querySelectorAll('#acctslot [role=menuitem]')].map((b) => b.textContent)`);
+      ok(`S-delete-${place}`, items.at(-1) === "Delete account…", `Delete account… is last in the account's menu (${place})`, items);
       ok(`S-everywhere-${place}`, text === whole && before.home === (place === "home") && JSON.stringify(after) === JSON.stringify(before) && more === 0, `Sign out everywhere, refused: the open file is still shown (${place})`, { whole, text, before, after, more });
     }
   }

@@ -7,9 +7,11 @@ field's.
 rewritten from public sources: printed Sage answers.
 """
 
+import operator as _operator
 import sys as _sys
 from _parents import polynomial_member as _member
 from fractions import Fraction as _F
+from math import gcd as _gcd
 
 import _parents
 
@@ -56,8 +58,6 @@ def _rounding(B):
 def _scalar(c):
     """What kind of scalar c is: "exact" (an integer or a rational), "I" (the
     imaginary unit), (double, complex, precision) for an inexact number, else None."""
-    if isinstance(c, bool):
-        return None
     if isinstance(c, (int, _F)) or type(c).__name__ in ("Integer", "Rational"):
         return "exact"
     if type(c) is float:
@@ -121,7 +121,7 @@ def _meet_scalar(B, s, P=None):
     if d and not c and sc and not sd:
         # (RDF[t] with an element of CC is over CC)
         return _field(False, True, p)
-    return _field(d, cplx, p)
+    return B if cplx == c else _field(d, cplx, p)
 
 
 _SAGE_CLASSES = ("sage.rings.polynomial.polynomial_real_mpfr_dense.PolynomialRealDense", "PolynomialRing_field_with_category.element_class",
@@ -185,35 +185,29 @@ def _number_field(B):
     return nf is not None and isinstance(B, nf.NumberField_absolute)
 
 
-def _embedded(B):
-    """Whether B is a number field with an embedding (QuadraticField(2), a cyclotomic
-    field): Sage computes with those and RR, CC, ..."""
-    return _number_field(B) and (getattr(B, "_emb", None) is not None or getattr(B, "_cyclotomic_order", None) is not None)
+def _numerical_field(K, B):
+    """The inexact field where the numbers of the number field K meet those of B, None without a place (or no number field).
 
+    EXAMPLES::
 
-def _quadratic_embedding(K, F):
-    """Coefficient map for a QuadraticField with its standard embedding."""
-    if (not _number_field(K) or not K._emb or K._n != 2 or K._f[1]
-            or not is_inexact_field(F)):
+        sage: h = QuadraticField(2, 'h', embedding=-1).gen(); (polygen(h.parent(), 't') + h)(RDF(0))
+        -1.4142135623730951
+        sage: i = QuadraticField(-2, 'i', embedding=CC(0, -1)).gen(); (polygen(RDF, 's') + 1)(i)
+        1.0 - 1.4142135623730951*I
+    """
+    if not _number_field(K):
         return None
-    d = -K._f[0]
-    double, complex_field, prec = _info(F)
-    if d < 0 and not complex_field:
-        F = _field(double, True, prec)
-    root = F(d).sqrt()
-    if prec == 53:
-        # The standard embedding at double precision is the midpoint
-        # of the two enclosing floats, rounded to nearest even.
-        import math
-        r = float(abs(root))
-        if math.isfinite(r):
-            delta = _F(r)**2 - abs(d)
-            if delta:
-                s = math.nextafter(r, 0.0 if delta > 0 else math.inf)
-                if math.isfinite(s):
-                    mid = (_F(r) + _F(s))/2
-                    root = F(0, mid) if d < 0 else F(mid)
-    return lambda c: F(c._c[0]) + F(c._c[1])*root
+    from _sage_nf_numeric import meeting_field
+    return meeting_field(K, B)
+
+
+def _place_beside(K, F):
+    """_numerical_field for _meeting (gcd, resultant, a modulus, ...): a real place that was given in the complex numbers
+    is none beside a real field there, as in Sage; nor has CyclotomicField(2) one."""
+    P = _numerical_field(K, F)
+    if P is None or _info(F)[1] or K._real_embedding():
+        return P
+    return None if K._chosen_root()._is_real() else P
 
 
 def _foreign_class(B):
@@ -238,27 +232,40 @@ def _parent_repr(x, foreign):
     from n = 2^64 say "(using NTL)"."""
     r = repr(x.parent())
     is_poly, B = foreign
-    if is_poly and not _number_field(B) and int(B.order()) == int(B.characteristic()) >= 2 ** 64 and not r.endswith(" (using NTL)"):
+    if is_poly and int(B.characteristic()) >= 2 ** 64 and B.order() == B.characteristic() and not r.endswith(" (using NTL)"):
         r += " (using NTL)"
     return r
 
 
-def _refuse_mixed(a, b):
-    raise NotImplementedError("arithmetic with %s and %s together is not available in sagebrush yet" % (a, b))
+def _algebraic_base(x):
+    """AA or QQbar if x is a polynomial over it, else None."""
+    if type(x).__name__ == "Polynomial_ff" and type(x.base_ring()).__name__ in ("_AlgebraicRealField", "_AlgebraicField"):
+        return x.base_ring()
+    return None
 
 
-def _refuse_foreign(P, other, rev, sym):
-    """Raise as Sage for P (a polynomial over an inexact field) OP other, other from
-    Zmod(n), a finite field or a number field; return if other is not one of those."""
+def _constant_power(p, n):
+    """The power of a constant polynomial in its own ring."""
+    if n < 0 and not p:
+        raise ZeroDivisionError("0 has no inverse")
+    return p._ring([p[0] ** n])
+
+
+def _foreign_pair(P, other, rev, sym):
+    """Operands with a number field, or a refusal for incompatible rings."""
     f = _foreign(other)
     if f is None:
         return
     is_poly, B = f
+    F = _numerical_field(B, P.base_ring())
+    if F is not None and (not is_poly or other.variable_name() == P._ring._name):
+        S = P._ring_over(F)
+        if sym == "/" and is_poly and S is not P._ring:
+            P._refuse_parents(other, rev, sym)
+        a, b = P._in(S), S(other)
+        return (b, a) if rev else (a, b)
     mine, theirs = repr(P._ring), _parent_repr(other, f)
     a, b = (theirs, mine) if rev else (mine, theirs)
-    if _embedded(B) and (not is_poly or other.variable_name() == P._ring._name):
-        # (Sage answers: RR[t] + w*t for QQ(sqrt(2)), RR[t] == ... in the common ring)
-        _refuse_mixed(a, b)
     if sym == "/" and is_poly:
         c = _foreign_class(B)
         if c is None:
@@ -271,8 +278,6 @@ def _refuse_foreign(P, other, rev, sym):
 def _refuse_foreign_value(K, x, f):
     """Raise as Sage for p(x), p over K and x from (a polynomial over) Zmod(n), a finite
     field or a number field, or x over an inexact field and p over K, one of those."""
-    if _embedded(f[1] if f is not None else K):
-        _refuse_mixed(repr(K), repr(x.parent()))
     theirs = _parent_repr(x, f) if f is not None else repr(x.parent())
     raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (K, theirs))
 
@@ -328,27 +333,42 @@ def _meet_rings(A, B):
     return A
 
 
+def _meet_dense(A, B):
+    """The base field where a dense polynomial over A meets a sparse one over B, in either
+    order, as Sage: the dense one's kind of numbers comes first.
+
+    EXAMPLES::
+
+        sage: s = PolynomialRing(RR, 'x', sparse=True).gen(); x = RDF['x'].gen(); (s + x).parent(), (x + s).parent()
+        (Univariate Polynomial Ring in x over Real Double Field, Univariate Polynomial Ring in x over Real Double Field)
+        sage: (RR['x'].gen() + PolynomialRing(CDF, 'x', sparse=True).gen()).base_ring()
+        Complex Field with 53 bits of precision
+    """
+    F = _meet_rings(A, B)
+    d, c, p = _info(F)
+    return _field(False, c, p) if d and not _info(A)[0] else F
+
+
 def _conv(F, x):
     """x in the field F: an element of another field by its value (ComplexField(30)
-    takes an element of CDF by its parts)."""
+    takes an element of CDF by its parts). A real field takes no imaginary part."""
     try:
         return F(x)
     except TypeError:
         z = complex(x)
-        return F(z.real, z.imag) if _info(F)[1] else F(z.real)
+        if _info(F)[1]:
+            return F(z.real, z.imag)
+        if z.imag:
+            raise TypeError("unable to convert %s to an element of %r" % (x, F)) from None
+        return F(z.real)
 
 
 def _admit(n, what):
-    """Refuse, before any coefficient list is built, a dense polynomial of more than the
-    exact polynomials' _MAX_DENSE_COEFFS coefficients (the memory guard's error, at 8 bytes a
-    coefficient, a lower bound), as _sage_poly refuses converting one (examples: the
-    ring's __call__).
+    """Refuse, before any coefficient list is built, a dense polynomial of n coefficients that
+    the memory left cannot hold, as _sage_poly does (examples: the ring's __call__).
     """
     import _sage_poly
-    cap = _sage_poly._MAX_DENSE_COEFFS
-    if n > cap:
-        import _memguard
-        raise _memguard.memory_guard(what, n * 8, cap * 8, "one polynomial", fixed=True)
+    _sage_poly._admit_terms(n, what, _sage_poly._EACH_NEW)
 
 
 def _one(B):
@@ -365,7 +385,7 @@ def _nonzero(c):
 _RINGS = {}
 
 
-def PolynomialRing_inexact(base, name):
+def PolynomialRing_inexact(base, name, sparse=False):
     """The polynomial ring over an inexact field in one variable, cached as Sage's.
 
     EXAMPLES::
@@ -375,10 +395,10 @@ def PolynomialRing_inexact(base, name):
         sage: RDF['t'] is PolynomialRing(RDF, 't')
         True
     """
-    key = (id(base), name)
+    key = (id(base), name, sparse)
     R = _RINGS.get(key)
     if R is None:
-        R = _RINGS[key] = PolynomialRingInexact(base, name)
+        R = _RINGS[key] = PolynomialRingInexact(base, name, sparse)
     return R
 
 
@@ -396,13 +416,27 @@ class PolynomialRingInexact:
         from _sage_poly import _random_polynomial
         return _random_polynomial(self, degree, monic, args, kwds)
 
-    def __init__(self, base, name):
+    def __init__(self, base, name, sparse=False):
         self._base = base
         self._name = name
         self._complex = _info(base)[1]
+        self._sparse = sparse
+
+    def is_sparse(self):
+        """Whether this parent was requested as sparse.
+
+        EXAMPLES::
+
+            sage: PolynomialRing(RR, 'v', sparse=True).is_sparse()
+            True
+            sage: PolynomialRing(CC, 'v', sparse=True).gen()^2
+            1.00000000000000*v^2
+        """
+        return self._sparse
 
     def __repr__(self):
-        return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+        prefix = "Sparse " if self._sparse else ""
+        return "%sUnivariate Polynomial Ring in %s over %r" % (prefix, self._name, self._base)
 
     def __contains__(self, x):
         return _member(self, x)
@@ -415,7 +449,7 @@ class PolynomialRingInexact:
         return other is self
 
     def __hash__(self):
-        return hash((self._name, repr(self._base)))
+        return hash((self._name, repr(self._base), self._sparse))
 
     def zero(self):
         """The polynomial 0.
@@ -451,7 +485,7 @@ class PolynomialRingInexact:
             sage: RR['t'].change_ring(CDF)
             Univariate Polynomial Ring in t over Complex Double Field
         """
-        return _sa().PolynomialRing(R, self._name)
+        return _sa().PolynomialRing(R, self._name, sparse=self._sparse)
 
     def variable_name(self):
         """The name of the variable.
@@ -550,8 +584,6 @@ class PolynomialRingInexact:
         return _sage_poly._bracket_ring(self, names)
 
     def fraction_field(self):
-        if type(self._base).__name__ not in ("_RealField", "RealField_"):
-            raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (self,))
         from _sage_frac import FractionField_
         return FractionField_(self)
 
@@ -568,32 +600,33 @@ class PolynomialRingInexact:
             3.1415926535897932384626433833*t + 1.0000000000000000000000000000
 
         A polynomial is admitted before its coefficients are built, as _sage_poly's
-        conversion (a fixed limit of 2^20 coefficients)::
+        conversion::
 
             sage: R.<t> = RR[]
             sage: try:  # sagebrush only
-            ....:     R(SR.var('t')^1048577)
+            ....:     R(SR.var('t')^(2^40))
             ....: except MemoryError as e:
-            ....:     print(str(e).splitlines()[1])
-            Converting an expression of degree 1048577 to a dense polynomial needs about 8.4 MB, but Sagebrush has a fixed limit of about 8.3 MB for one polynomial.
+            ....:     print(str(e).splitlines()[1].split(",")[0])
+            Converting an expression of degree 1099511627776 to a dense polynomial needs about 35185 GB
             sage: R(SR.var('t')^2 + 1)
             t^2 + 1.00000000000000
 
         Growing operations are admitted before their coefficients are built: a shift and a power
-        past the bound, and (with the bound lowered to 11 for the example) a product and a square::
+        past the memory, and (with the memory taken for almost none, for the example) a product and a square::
 
             sage: def refused(f):  # sagebrush only
             ....:     try:
             ....:         f()
             ....:     except MemoryError as e:
             ....:         return str(e).splitlines()[1].split(" needs")[0]
-            sage: refused(lambda: t.shift(2^20)), refused(lambda: (t + 1)^(2^20))  # sagebrush only
-            ('Shifting a polynomial of degree 1 by 1048576', 'A power of degree 1048576 of a polynomial')
-            sage: import _sage_poly; cap = _sage_poly._MAX_DENSE_COEFFS; _sage_poly._MAX_DENSE_COEFFS = 11  # sagebrush only
+            sage: refused(lambda: t.shift(2^40)), refused(lambda: (t + 1)^(2^40))  # sagebrush only
+            ('Shifting a polynomial of degree 1 by 1099511627776', 'A power of degree 1099511627776 of a polynomial')
+            sage: import _sage_poly, _capacity; asked, room = _sage_poly._TERMS_ASKED, _capacity.room  # sagebrush only
+            sage: _sage_poly._TERMS_ASKED = 11; _capacity.room = lambda: 100  # sagebrush only
             sage: f, g = t^5 + 1, t^6 + 1  # sagebrush only
             sage: refused(lambda: f*g), refused(lambda: g*g), f*f  # sagebrush only
             ('A product of polynomials of degrees 5 and 6', 'A square of a polynomial of degree 6', t^10 + 2.00000000000000*t^5 + 1.00000000000000)
-            sage: _sage_poly._MAX_DENSE_COEFFS = cap  # sagebrush only
+            sage: _sage_poly._TERMS_ASKED, _capacity.room = asked, room  # sagebrush only
         """
         B = self._base
         if type(x).__name__ == "MPolynomial":
@@ -616,6 +649,8 @@ class PolynomialRingInexact:
         p = _symbolic_poly(x, self)
         if p is not None:
             return p
+        if type(x).__name__ == "FractionFieldElement" and x._num.parent() == self and x._den.degree() == 0:
+            return x._num * (B(1) / x._den[0])
         return PolynomialInexact(self, [B(x)])
 
 
@@ -764,9 +799,29 @@ class PolynomialInexact:
         """
         return self._c[0] if self._c else self._ring._base(0)
 
+    def valuation(self, p=None):
+        """The exponent of the lowest term; with a polynomial p of this ring, the largest k with p^k dividing self.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); (x^3 + x^2).valuation(x), (x^3 + x^2).valuation(), (x + 1).valuation(x)
+            (2, 2, 0)
+        """
+        from _sage_polyops import _valuation
+
+        def quotient(g, h):
+            try:
+                q, r = g.quo_rem(h)
+            except ArithmeticError:
+                return None
+            return None if r else q
+        return _valuation(self, p, "division by zero polynomial", quotient)
+
     def map_coefficients(self, f, new_base_ring=None):
         """Apply f to the nonzero coefficients."""
         from _sage_poly import PolynomialRing
+        if new_base_ring is None and callable(getattr(f, "codomain", None)):
+            new_base_ring = f.codomain()
         R = self._ring if new_base_ring is None else PolynomialRing(new_base_ring, self._ring._name)
         B = R.base_ring()
         return R([B(f(c)) if _nonzero(c) else B(0) for c in self._c])
@@ -850,6 +905,8 @@ class PolynomialInexact:
                     x = "(%s)" % x
             out.append(x if i == 0 else "%s*%s" % (x, n) if i == 1 else "%s*%s^%d" % (x, n, i))
         s = " + ".join(out).replace(" + -", " - ")
+        if self._ring._sparse:
+            return s
         # (the coefficient 1 is dropped from 1*t, and from 1*I inside a coefficient)
         one = str(_one(self._ring._base)) + "*"
         if s.startswith(one):
@@ -889,7 +946,7 @@ class PolynomialInexact:
     # ---- arithmetic
     def _ring_over(self, B):
         R = self._ring
-        return R if B is R._base else PolynomialRing_inexact(B, R._name)
+        return R if B is R._base else PolynomialRing_inexact(B, R._name, R._sparse)
 
     def _in(self, R):
         return self if R is self._ring else PolynomialInexact(R, [_conv(R._base, c) for c in self._c])
@@ -904,15 +961,27 @@ class PolynomialInexact:
         if isinstance(other, PolynomialInexact):
             if other._ring._name != R._name:
                 self._refuse_parents(other, rev, sym)
-            S = self._ring_over(_meet_rings(other._ring._base, R._base) if rev else _meet_rings(R._base, other._ring._base))
+            if R._sparse != other._ring._sparse:
+                S = self._ring_over(_meet_dense(*(P._base for P in ((other._ring, R) if R._sparse else (R, other._ring)))))
+            else:
+                S = self._ring_over(_meet_rings(other._ring._base, R._base) if rev else _meet_rings(R._base, other._ring._base))
+            if S._sparse and not other._ring._sparse:
+                S = PolynomialRing_inexact(S._base, S._name)
             a, b = self._in(S), other._in(S)
+            return (b, a) if rev else (a, b)
+        if _algebraic_base(other) is not None:
+            a, b = self._meeting(other, sym)
             return (b, a) if rev else (a, b)
         if hasattr(other, "_c") and hasattr(other, "_ring") and hasattr(other, "variable_name") and type(other).__name__ == "Polynomial":
             if other.variable_name() != R._name:
                 self._refuse_parents(other, rev, sym)
-            o = R(other)
-            return (o, self) if rev else (self, o)
-        _refuse_foreign(self, other, rev, sym)
+            from _sage_poly import _dense_beside
+            S = _dense_beside(R, other)
+            a, o = self._in(S), S(other)
+            return (o, a) if rev else (a, o)
+        pair = _foreign_pair(self, other, rev, sym)
+        if pair is not None:
+            return pair
         s = _scalar(other)
         if s is None:
             return None
@@ -976,7 +1045,7 @@ class PolynomialInexact:
         r = self._symbolic(other, lambda a, b: a / b, False)
         if r is not None and r is not NotImplemented:
             return r
-        if isinstance(other, PolynomialInexact) or type(other).__name__ == "Polynomial":
+        if isinstance(other, PolynomialInexact) or type(other).__name__ == "Polynomial" or _algebraic_base(other) is not None:
             if other.variable_name() != self._ring._name:
                 _refuse_types(self, other)
             a, b = self._operands(other, False, "/")
@@ -988,7 +1057,13 @@ class PolynomialInexact:
                     S = self._ring_over(B)
                     a, b = self._in(S), other._in(S)
             return a.parent().fraction_field()(a, b)
-        _refuse_foreign(self, other, False, "/")
+        pair = _foreign_pair(self, other, False, "/")
+        if pair is not None:
+            a, b = pair
+            if _parents._is_a(other, _parents._NUMBER_FIELD):
+                return a._divide(b[0])
+            from _sage_frac import FractionFieldElement
+            return FractionFieldElement(a, b)
         s = _scalar(other)
         if s is None:
             return NotImplemented
@@ -1012,11 +1087,13 @@ class PolynomialInexact:
             _refuse_types(other, self)
         if type(other).__name__ == "Polynomial" and other.variable_name() != self._ring._name:
             _refuse_types(other, self)
-        _refuse_foreign(self, other, True, "/")
         p = self._operands(other, True, "/")
         if p is None:
             return NotImplemented
         a, b = p
+        if _foreign(other) and _algebraic_base(other) is None:
+            from _sage_frac import FractionFieldElement
+            return FractionFieldElement(a, b)
         return a.parent().fraction_field()(a, b)
 
     def _quo_rem(self, divisor):
@@ -1076,7 +1153,11 @@ class PolynomialInexact:
         """(q, r) of the division by other (rev: of other by self); NotImplemented for what is no such operand."""
         if type(other).__name__ == "Expression":
             return NotImplemented
-        p = self._operands(other, rev, sym)
+        if type(other).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+            p = self._meeting(other, sym)
+            p = p[::-1] if rev else p
+        else:
+            p = self._operands(other, rev, sym)
         if p is None:
             return NotImplemented
         if not p[1]:
@@ -1112,16 +1193,33 @@ class PolynomialInexact:
         """Each coefficient times the inverse of c, as Sage."""
         return self._scale(_inverse(self._ring._base, c))
 
-    def __pow__(self, n):
+    def __pow__(self, n, mod=None):
         """A power by a nonnegative integer (Sage's binary powering; a constant by its
-        coefficient's power).
+        coefficient's power). With a modulus as power_mod, but a constant's power
+        is the constant, in its own ring, whatever the modulus.
 
         EXAMPLES::
 
             sage: R.<t> = RDF[]
             sage: (1.1*t + 1)^3
             1.3310000000000004*t^3 + 3.630000000000001*t^2 + 3.3000000000000003*t + 1.0
+            sage: pow(t + 1, 3, t^2 + 1), pow(t, 2, 0*t + 3), pow(R(2), 3, R(2))
+            (2.0*t - 2.0, 0, 8.0)
+
+        A negative power is one of the inverse modulo mod (Sage 10.10 ignores the modulus there)::
+
+            sage: pow(t, -1, t^2 + 1)  # sagebrush only
+            -t
         """
+        if mod is not None:
+            if _refused_exponent(n):
+                raise TypeError("non-integral exponents not supported")
+            from _sage_frac_more import polynomial_power_mod
+            a, m = self._meeting(mod, "%")
+            n = int(_sa().Integer(n))
+            if m and len(self._c) < 2:
+                return _constant_power(self, n)
+            return polynomial_power_mod(a, n, m)
         if type(n).__name__ == "Expression" or not (isinstance(n, int) or type(n).__name__ == "Integer" or (isinstance(n, _F) and type(n) is not _F and n.denominator == 1)):
             if _refused_exponent(n):
                 raise TypeError("non-integral exponents not supported")
@@ -1138,6 +1236,9 @@ class PolynomialInexact:
         if len(self._c) <= 1:
             return PolynomialInexact(R, [self._c[0] ** n] if self._c else [])
         _admit((len(self._c) - 1) * n + 1, "A power of degree %d of a polynomial" % ((len(self._c) - 1) * n))
+        if self._c[-1] == 1 and not any(self._c[:-1]) and not any(map(_negative_zero, self._c)):
+            # (t^d: no rounding, no zero with a sign, and no product of long lists of zeros)
+            return PolynomialInexact(R, [R._base(0)] * ((len(self._c) - 1) * n) + [R._base(1)])
         r, b = None, self
         while n:
             if n & 1:
@@ -1149,11 +1250,6 @@ class PolynomialInexact:
 
     def __xor__(self, other):
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
-
-    def factor(self):
-        """Split the represented polynomial, rounding the resulting coefficients."""
-        from _sage_order import split_polynomial
-        return split_polynomial(self, not self._ring._complex)
 
     def _order(self, other, op):
         return _parents.polynomial_order(self, other, op)
@@ -1234,12 +1330,19 @@ class PolynomialInexact:
             return self
         if isinstance(x, complex) and hasattr(x, "dtype") and type(self._ring._base).__name__ == "RealField_":
             x = complex(x)  # (NumPy's complex128, which a RealField(p) number doesn't multiply)
+        from _sage_poly import _common_value
+        r = _common_value(self, x)
+        if r is not None:
+            return r
         f = _foreign(x)
         if f is not None:
-            embed = None if f[0] else _quadratic_embedding(f[1], self._ring._base)
-            if embed is None:
+            P = _numerical_field(f[1], self.base_ring())
+            if P is None:
                 _refuse_foreign_value(self._ring._base, x, f)
-            x = embed(x)
+            if not f[0]:
+                from _sage_nf_numeric import evaluate
+                return evaluate(self, x, P)
+            x = PolynomialRing_inexact(P, x.variable_name())(x)
         if type(x).__name__ == "Expression" and not x.is_numeric():
             r = 0
             for i, c in enumerate(self._c):
@@ -1291,12 +1394,15 @@ class PolynomialInexact:
             x + 1.00000000000000
             sage: (t + 1).subs(0), (t + 1).subs({t: 0}), (t + 1).subs(t=0)
             (t + 1.00000000000000, 1.00000000000000, 1.00000000000000)
+            sage: (RDF['t'].gen() + 1).subs(2, t=None)
+            3.0
         """
-        if not in_dict:
-            return self(**kwds)
-        if isinstance(in_dict, dict):
+        if kwds.get(self._ring._name, self) is None:
+            del kwds[self._ring._name]  # (no value)
+        if not in_dict or isinstance(in_dict, dict):
+            # (keywords alone also through _univariate_subs: f.subs(u=1/p) is in the fraction field of p's ring)
             from _sage_poly import _univariate_subs
-            return _univariate_subs(self, (in_dict,), kwds)
+            return _univariate_subs(self, (in_dict,) if in_dict else (), kwds)
         return self(in_dict, **kwds)
 
     substitute = subs
@@ -1337,8 +1443,16 @@ class PolynomialInexact:
             cs = [c / (i + 1) for i, c in enumerate(self._c)]
         return PolynomialInexact(self._ring, [F(0)] + cs if cs else [])
 
+    def _coordinates(self, ring, quadratics=False):
+        from _sage_matrix import _root_coordinates
+        exact = _sa()._real_qq
+        re = [exact(c.real()) for c in self._c]
+        im = [exact(c.imag()) for c in self._c] if self._ring._complex else []
+        return _root_coordinates(re, im, ring, quadratics)
+
     def roots(self, ring=None, multiplicities=True):
-        """Roots in RR, CC or CDF. CDF uses numerical roots.
+        """Roots at the requested precision, using the stored coefficients exactly
+        (CDF over CDF: numerical companion roots, as Sage).
 
         EXAMPLES::
 
@@ -1356,24 +1470,91 @@ class PolynomialInexact:
         sa = _sa()
         base = self.base_ring()
         R = base if ring is None else ring
+        if not self:
+            if not is_inexact_field(R):
+                raise NotImplementedError("root finding for this polynomial not implemented")
+            if _info(base)[0]:
+                return []
+            from _sage_numfun import PariError
+            raise PariError("zero polynomial in roots")
         if base is sa.CDF and R is sa.CDF:
             # CDF uses numerical companion roots. Count equal doubles,
             # including exact zeroes, after rounding, not before solving.
             import numpy as np
             counts = {}
-            for z in np.roots([complex(c) for c in reversed(self._c)]).tolist():
+            # (Sagebrush's np.roots refines the roots; another NumPy's, under CPython, gives the eigenvalues itself)
+            companion = getattr(np, "_companion_roots", np.roots)
+            for z in companion([complex(c) for c in reversed(self._c)]).tolist():
                 z = complex(z)
                 counts[z] = counts.get(z, 0) + 1
             order = sorted(counts, key=lambda z: (bool(z.imag), z.real, z.imag))
             out = [(R(z.real, z.imag), sa.Integer(counts[z])) for z in order]
             return out if multiplicities else [z for z, _ in out]
-        if (base is not sa.RR and base is not sa.CC) or (R is not sa.RR and R is not sa.CC):
-            raise NotImplementedError("roots of inexact polynomials require RR or CC, or CDF over CDF")
-        from _sage_matrix import numeric_roots
-        re = [c.real().exact_rational() for c in self._c]
-        im = [c.imag().exact_rational() for c in self._c] if base is sa.CC else []
-        out = numeric_roots(re, R, im)
+        if R is sa.QQ:
+            if self._ring._complex:
+                raise NotImplementedError(("embedding of {} into {} has no implemented section", R, base))
+            return self.change_ring(R).roots(multiplicities=multiplicities)
+        if not is_inexact_field(R):
+            raise NotImplementedError("roots in %s are not available in sagebrush yet" % R)
+        from _sage_matrix import _collect_roots
+        out = _collect_roots(self._coordinates(R), R)
         return out if multiplicities else [r for r, _ in out]
+
+    def _component(self, part):
+        double, _, p = _info(self.base_ring())
+        P = PolynomialRing_inexact(_field(double, False, p), self.variable_name())
+        return P([getattr(c, part)() for c in self._c])
+
+    def real(self):
+        """The polynomial of real parts of the coefficients.
+
+        EXAMPLES::
+
+            sage: CC['u']([CC(2, 3), CC(0, 2)]).real()  # sagebrush only
+            2.00000000000000
+        """
+        return self._component("real")
+
+    def imag(self):
+        """The polynomial of imaginary parts of the coefficients.
+
+        EXAMPLES::
+
+            sage: CC['u']([CC(2, 3), CC(0, 2)]).imag()  # sagebrush only
+            2.00000000000000*u + 3.00000000000000
+        """
+        return self._component("imag")
+
+    def factor(self):
+        """Monic factors in coefficient order, with leading coefficient as unit.
+
+        EXAMPLES::
+
+            sage: t = polygen(RealField(16), 't')
+            sage: ((t^2 + 2)*(t - 3)^2).factor()
+            (t - 3.000)^2 * (t^2 + 2.000)
+        """
+        from _sage_poly import PolyFactorization
+        if not self:
+            raise ArithmeticError("factorization of 0 is not defined")
+        B = self.base_ring()
+        P = self._ring
+        items = []
+        if P._complex:
+            # (the certified roots over CDF as well, where roots() is numerical)
+            from _sage_matrix import _collect_roots
+            for z, e in _collect_roots(self._coordinates(B), B):
+                items.append((P([B(0) - z, 1]), e))  # (0 - z: a zero without a sign, as Sage's)
+        else:
+            roots = self._coordinates(B, quadratics=True)
+            for x, norm, e in roots:
+                items.append((P([norm, B(0) - 2*x, 1] if norm else [B(0) - x, 1]), e))
+
+        def key(item):
+            f, _ = item
+            return (f.degree(), [(c.real(), c.imag()) for c in reversed(f._c)])
+
+        return PolyFactorization(items, self._c[-1], field=True, sort_key=key)
 
     def change_ring(self, R):
         """The polynomial over R, coefficient by coefficient.
@@ -1384,7 +1565,7 @@ class PolynomialInexact:
             sage: (1.5*t^2 + 1).change_ring(QQ), (1.5*t^2 + 1/3).change_ring(RDF)
             (3/2*t^2 + 1, 1.5*t^2 + 0.3333333333333333)
         """
-        P = _sa().PolynomialRing(R, self._ring._name)
+        P = self._ring.change_ring(R)
         return P([R(c) for c in self._c])
 
     def truncate(self, n):
@@ -1425,8 +1606,653 @@ class PolynomialInexact:
         """
         return PolynomialInexact(self._ring, self._c[::-1])
 
+    # ---- exact in the coefficients as they stand, rounded at the end; see _Gauss
+    def _meeting(self, other, name):
+        """self and other in the ring where they meet."""
+        if isinstance(other, PolynomialInexact):
+            return self._operands(other, False, name)
+        if hasattr(other, "variable_name") and hasattr(other, "list"):
+            # (a polynomial over ZZ, QQ, AA, QQbar: its coefficients in the common field)
+            if other.variable_name() != self._ring._name:
+                self._refuse_parents(other, False, name)
+            if other.base_ring().characteristic():
+                raise TypeError("no conversion of %r to %r" % (other, self._ring))
+            S, B = self._ring, other.base_ring()
+            nf = _sys.modules.get("_sage_nf")
+            if _number_field(B) or nf is not None and nf._is_tower_field(B):
+                F = _place_beside(B, S._base)
+                if F is None:
+                    raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (S, other.parent()))
+                S = self._ring_over(F)
+            elif type(B).__name__ == "_AlgebraicField":
+                S = self._ring_over(_meet_scalar(S._base, "I", None))
+            from _sage_poly import _dense_beside
+            S = _dense_beside(S, other)
+            return self._in(S), S([_conv(S._base, c) for c in other.list()])
+        if type(other).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+            # (+, *, / and == with these are theirs, _sage_qqbar)
+            S = self._ring if type(other).__name__ == "AlgebraicReal" else self._ring_over(_meet_scalar(self._ring._base, "I"))
+            return self._in(S), S([_conv(S._base, other)])
+        f = _foreign(other)
+        if f is not None and _number_field(f[1]) and _place_beside(f[1], self._ring._base) is None:
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self._ring, f[1]))
+        p = None if isinstance(other, (str, type(None))) or type(other).__name__ == "Expression" else self._operands(other, False, name)
+        if p is None:
+            raise TypeError("no conversion of %r to %r" % (other, self._ring))
+        return p
+
+    def gcd(self, other):
+        """The monic greatest common divisor. The coefficients are taken as
+        the rational numbers that they are; only the result is rounded.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); f = (x - 1)^2*(x - 2); f.gcd(f.derivative()), f.is_squarefree()
+            (x - 1.00000000000000, False)
+            sage: (x^2 - 2).gcd(x - sqrt(2.0))  # sqrt(2.0)^2 isn't 2
+            1.00000000000000
+        """
+        f, g = self._meeting(other, "gcd")
+        A, B = _integral(f)[0], _integral(g)[0]
+        return _monic(f._ring, _common(A, B)) if A or B else f
+
+    def lcm(self, other):
+        """The monic least common multiple, computed as gcd is."""
+        f, g = self._meeting(other, "lcm")
+        A, B = _integral(f)[0], _integral(g)[0]
+        if not A or not B:
+            return f._ring.zero()
+        return _monic(f._ring, _times(A, _quotient(_primitive(B), _common(A, B))))
+
+    def xgcd(self, other):
+        """(g, s, t) with g = s*self + t*other the monic greatest common
+        divisor, computed as gcd is.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); ((x - 1)*(x - 3)).xgcd(x^2 - 1)
+            (x - 1.00000000000000, -0.250000000000000, 0.250000000000000)
+        """
+        f, g = self._meeting(other, "xgcd")
+        S, K = f._ring, f._ring._base
+        (A, c), (B, d) = _integral(f), _integral(g)
+        if not A or not B:
+            C, e = (A, c) if A else (B, d)
+            one = S([_rounded(K, C[-1] ** 0, C[-1], 1 / e)]) if C else S.zero()
+            return (_monic(S, C) if C else f, one, S.zero()) if A or not B else (_monic(S, C), S.zero(), one)
+        if len(A) >= len(B):
+            _, G, s, t = _subresultants(A, B, True)
+        else:
+            _, G, t, s = _subresultants(B, A, True)
+        return (_monic(S, G), S([_rounded(K, x, G[-1], 1 / c) for x in s]), S([_rounded(K, x, G[-1], 1 / d) for x in t]))
+
+    def resultant(self, other):
+        """The resultant, computed as gcd is.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); ((x - 1)^2*(x - 2)).resultant(x - 1), (x^2 - 5*x + 6).resultant(CC['x'].gen() - CC.gen())
+            (0.000000000000000, 5.00000000000000 - 5.00000000000000*I)
+        """
+        f, g = self._meeting(other, "resultant")
+        K = f._ring._base
+        (A, c), (B, d) = _integral(f), _integral(g)
+        if not A or not B:
+            return K(0)
+        m, n = len(A) - 1, len(B) - 1
+        r = _subresultants(A, B)[0] if m >= n else _subresultants(B, A)[0]
+        return _rounded(K, -r if m < n and m * n % 2 else r, r ** 0, c ** n * d ** m)
+
+    def discriminant(self):
+        """The discriminant, computed as gcd is.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); (x^2 - 3*x + 1).discriminant(), ((x - 1)^2*(x - 2)).discriminant()
+            (5.00000000000000, 0.000000000000000)
+        """
+        A, c = _integral(self)
+        n = len(A) - 1
+        if n < 1:
+            return self._ring._base(0) if A else self
+        r = _subresultants(A, _derived(A))[0]
+        return _rounded(self._ring._base, -r if n * (n - 1) // 2 % 2 else r, A[-1], c ** (2 * n - 2))
+
+    def is_squarefree(self):
+        """Whether no square of a polynomial of positive degree divides self,
+        decided as in gcd."""
+        A = _integral(self)[0]
+        return len(A) < 2 or len(_common(A, _derived(A))) == 1
+
+    def radical(self):
+        """self without its repeated factors, computed as gcd is.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); (3*(x - 1)^2*(x - 2)).radical()
+            3.00000000000000*x^2 - 9.00000000000000*x + 6.00000000000000
+        """
+        A, c = _integral(self)
+        if not A:
+            raise ZeroDivisionError("the radical of 0 is not defined")
+        A = _primitive(A)
+        w = _quotient(A, _common(A, _derived(A)))
+        return self._scaled(w)
+
+    def _scaled(self, w):
+        """The polynomial w with self's leading coefficient."""
+        A, c = _integral(self)
+        return self._ring([_rounded(self._ring._base, x * A[-1], w[-1], c) for x in w])
+
+    def squarefree_decomposition(self):
+        """The factorization of self into powers of squarefree polynomials,
+        computed as gcd is. The leading coefficient is in the part of exponent
+        1 if there is one, as in Sage.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); f = 2*(x - 1)^2*(x - 3); F = f.squarefree_decomposition(); F, F.value() == f
+            ((2.00000000000000*x - 6.00000000000000) * (x - 1.00000000000000)^2, True)
+        """
+        from _sage_poly import PolyFactorization
+        S, A = self._ring, _integral(self)[0]
+        if not A:
+            raise ValueError("square-free decomposition of 0 is not defined")
+        if len(A) == 1:
+            return PolyFactorization([], self._c[0], field=True)
+        items = [(self._scaled(P) if i == 1 else _monic(S, P), i) for P, i in _squarefree_parts(A)]
+        return PolyFactorization(items, S.one() if items[0][1] == 1 else S([self._c[-1]]), field=True, by_exponent=True)
+
+    def number_of_terms(self):
+        """The number of coefficients that are not 0."""
+        return _sa().Integer(sum(1 for c in self._c if _nonzero(c)))
+
+    def valuation(self, p=None):
+        """The multiplicity of the root 0, or of the polynomial p in self, decided
+        as in gcd; for p = infinity minus the degree.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); f = (x - 1)^2*x; f.valuation(), f.valuation(x - 1), f.valuation(infinity)
+            (1, 2, -3)
+        """
+        sa = _sa()
+        if not self._c:
+            return sa.infinity
+        if p is None:
+            return sa.Integer(next(i for i, c in enumerate(self._c) if _nonzero(c)))
+        if p is sa.infinity:
+            return sa.Integer(-self.degree())
+        if isinstance(p, str):
+            raise AttributeError("%r is no polynomial" % (p,))
+        if not hasattr(p, "degree"):
+            raise TypeError("%r is no polynomial" % (p,))
+        f, g = self._meeting(p, "valuation")
+        A, B = _integral(f)[0], _integral(g)[0]
+        if not B:
+            raise ZeroDivisionError("the valuation at 0 is not defined")
+        if len(B) < 2:
+            raise ArithmeticError("the polynomial must have positive degree")
+        B, n = _primitive(B), 0
+        while True:
+            A = _quotient(A, B)
+            if A is None:
+                return sa.Integer(n)
+            n += 1
+
+    def items(self):
+        """The pairs (exponent, coefficient) of the terms."""
+        return self.dict().items()
+
+    def padded_list(self, n=None):
+        """The first n coefficients, with zeros after the last one (without n all of them).
+
+        EXAMPLES::
+
+            sage: x = RDF['x'].gen(); (x^2 + 3).padded_list(4), (x^2 + 3).padded_list(1)
+            ([3.0, 0.0, 1.0, 0.0], [3.0])
+        """
+        if n is None:
+            return list(self._c)
+        n = int(_sa().Integer(n))
+        if n < 0:
+            raise ValueError("the length must not be negative")
+        return (self._c + [self._ring._base(0)] * (n - len(self._c)))[:n]
+
+    def trailing_coefficient(self):
+        """The coefficient of the lowest term."""
+        for c in self._c:
+            if _nonzero(c):
+                return c
+        raise ValueError("0 has no trailing coefficient")
+
+    def monomial_coefficient(self, m):
+        """The coefficient at the degree of the polynomial m."""
+        if not hasattr(m, "variable_name"):
+            raise TypeError("%r is no polynomial" % (m,))
+        m = self._ring(m)
+        return self[m.degree()] if m else self._ring._base(0)
+
+    def is_one(self):
+        return self == 1
+
+    def is_term(self):
+        """Whether self has exactly one term.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); [(f.is_term(), f.is_monomial(), f.is_gen()) for f in (2*x^3, x^3, x, x + 1)]
+            [(True, False, False), (True, True, False), (True, True, True), (False, False, False)]
+        """
+        return self.number_of_terms() == 1
+
+    def is_monomial(self):
+        return self.is_term() and self._c[-1] == 1
+
+    def is_gen(self):
+        return len(self._c) == 2 and self.is_monomial()
+
+    def is_irreducible(self):
+        """Whether self is irreducible: of degree 1, or real of degree 2
+        with a negative discriminant, whose sign is decided as in gcd.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); [f.is_irreducible() for f in (x - 1/3, x^2 + 1, x^2 - 2*x + 1, x^4 + 1, 5*x^0)]
+            [True, True, False, False, False]
+        """
+        A = _integral(self)[0]
+        return len(A) == 2 or len(A) == 3 and not self._ring._complex and A[1] ** 2 < 4 * A[0] * A[2]
+
+    def multiplication_trunc(self, other, n):
+        """The terms of self*other of degree below n (all of them for n < 0).
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); (x^2 + x + 1).multiplication_trunc(x - 2, 2)
+            -x - 2.00000000000000
+        """
+        f, g = self._meeting(other, "multiplication_trunc")
+        n = int(_sa().Integer(n))
+        return f * g if n < 0 else (f.truncate(n) * g.truncate(n)).truncate(n)
+
+    def pseudo_quo_rem(self, other):
+        """(q, r) with l^k*self = q*other + r, l the leading coefficient of
+        other and k = deg(self) - deg(other) + 1, computed as gcd is.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); (x^2 + 1).pseudo_quo_rem(3*x - 1), x.pseudo_quo_rem(x^2)
+            ((3.00000000000000*x + 1.00000000000000, 10.0000000000000), (0, x))
+        """
+        f, g = self._meeting(other, "pseudo_quo_rem")
+        if not g:
+            raise ZeroDivisionError("pseudo-division by zero")
+        S = f._ring
+        k = len(f._c) - len(g._c) + 1
+        if not f or k == 0:
+            return S.zero(), f
+        (A, c), (B, d) = _integral(f), _integral(g)
+        if k < 0:
+            return S.zero(), S([_rounded(S._base, x, B[-1] ** -k, c / d ** -k) for x in A])
+        Q, R, m = _pseudo_quo_rem(A, B)
+        return tuple(S([_rounded(S._base, x, m ** 0, e) for x in C]) for C, e in ((Q, c * d ** (k - 1)), (R, c * d ** k)))
+
+    def sylvester_matrix(self, other, variable=None):
+        """The Sylvester matrix. (variable is for polynomials in several
+        variables; there is only one here.)
+
+        EXAMPLES::
+
+            sage: x = RDF['x'].gen(); (x^2 + 3).sylvester_matrix(2*x - 1)
+            [ 1.0  0.0  3.0]
+            [ 2.0 -1.0  0.0]
+            [ 0.0  2.0 -1.0]
+        """
+        f, g = self._meeting(other, "sylvester_matrix")
+        if not f or not g:
+            raise ValueError("the Sylvester matrix is not defined for 0")
+        m, n, z = f.degree(), g.degree(), f._ring._base(0)
+        rows = [[z] * i + h._c[::-1] + [z] * (k - 1 - i) for h, k in ((f, n), (g, m)) for i in range(k)]
+        return _sa().matrix(f._ring._base, m + n, m + n, [c for r in rows for c in r])
+
+    def subresultants(self, other):
+        """The subresultants that are not 0, the lowest first, computed as gcd is.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); (x^3 + 2*x + 1).subresultants(x^2 + 1), (x^2 - 1).subresultants(x - 1)
+            ([2.00000000000000, x + 1.00000000000000], [])
+        """
+        # (L. Ducos, Optimizations of the subresultant algorithm, J. Pure Appl. Algebra 145, 2000)
+        f, g = self._meeting(other, "subresultants")
+        if not f or not g:
+            raise ZeroDivisionError("pseudo-division by zero")
+        if len(f._c) < len(g._c):
+            f, g = g, f
+        S, m, n = f._ring, f.degree(), g.degree()
+        (A, c), (B, d) = _integral(f), _integral(g)
+        r = []
+
+        def found(i, C):  # (the i-th has degree n - i in A's coefficients and m - i in B's)
+            r.append(S([_rounded(S._base, x, s ** 0, c ** (n - i) * d ** (m - i)) for x in C]))
+
+        def remainder(A, B):
+            C = _pseudo_quo_rem(A, B)[1]
+            return C if (len(A) - len(B)) % 2 else [-x for x in C]
+
+        if n:
+            s = B[-1] ** (m - n)
+            A, B = B, remainder(A, B)
+            while B:
+                k = len(A) - len(B)
+                found(len(A) - 2, B)
+                C = B
+                if k > 1:
+                    C = [x * B[-1] ** (k - 1) // s ** (k - 1) for x in B]
+                    found(len(B) - 1, C)
+                if len(B) == 1:
+                    break
+                e = s ** k * A[-1]
+                A, B = C, [x // e for x in remainder(A, B)]
+                s = A[-1]
+        return r[::-1]
+
+    def inverse_mod(self, m):
+        """The inverse modulo m, computed as gcd is.
+
+        EXAMPLES::
+
+            sage: x = RR['x'].gen(); x.inverse_mod(x^2 + 2), power_mod(x + 1, 3, x^2 + 2)
+            (-0.500000000000000*x, x - 5.00000000000000)
+            sage: (x - 1).inverse_mod(x^2 - 1)
+            Traceback (most recent call last):
+            ...
+            ValueError: x - 1.00000000000000 is not invertible modulo x^2 - 1.00000000000000
+        """
+        f, g = self._meeting(m, "inverse_mod")
+        if not g:
+            raise ZeroDivisionError("the modulus is 0")
+        if len(g._c) == 1:
+            raise ArithmeticError("the modulus must have positive degree")
+        d, s, _ = f.xgcd(g)
+        if not d or d.degree():
+            raise ValueError("%s is not invertible modulo %s" % (f, g))
+        if len(g._c) == 2:
+            # (a constant: in the ring of self, unless it is not real)
+            try:
+                return s._in(self._ring)
+            except TypeError:
+                pass
+        return s if len(s._c) < len(g._c) else s % g
+
     def _symbolic_(self, R=None):
         return _sa().SR(self)
+
+
+def _power_trunc(self, n, prec):
+    """The power n without the terms from x^prec on, with the field's rounding."""
+    from _sage_ff import PolynomialRing_ff
+    S = self._ring
+    return S(PolynomialRing_ff(S._base, S._name)(self.list()).power_trunc(n, prec).list())
+
+
+PolynomialInexact.power_trunc = _power_trunc
+
+
+# ---- the methods that ask whether numbers are 0
+#
+# The coefficients of a polynomial over an inexact field are rational numbers
+# (over a complex field Gaussian rationals).  gcd, resultant, ... are computed
+# with these numbers exactly, by subresultants over ZZ or ZZ[i] (H. Cohen, A
+# Course in Computational Algebraic Number Theory, 3.3), and only the result is
+# rounded into the field.
+
+class _Gauss:
+    """a + b*i with integers a and b."""
+
+    __slots__ = ("a", "b")
+
+    def __init__(self, a, b=0):
+        self.a, self.b = a, b
+
+    def __bool__(self):
+        return bool(self.a or self.b)
+
+    def __eq__(self, o):
+        return self.a == o.a and self.b == o.b
+
+    __hash__ = None
+
+    def __add__(self, o):
+        return _Gauss(self.a + o.a, self.b + o.b)
+
+    def __sub__(self, o):
+        return _Gauss(self.a - o.a, self.b - o.b)
+
+    def __neg__(self):
+        return _Gauss(-self.a, -self.b)
+
+    def __mul__(self, o):
+        return _Gauss(self.a * o.a - self.b * o.b, self.a * o.b + self.b * o.a)
+
+    def __pow__(self, n):
+        r = _Gauss(1)
+        for bit in bin(n)[2:]:
+            r = r * r
+            if bit == "1":
+                r = r * self
+        return r
+
+    def __floordiv__(self, o):
+        """The nearest quotient: the quotient where the division is exact."""
+        n = o.a * o.a + o.b * o.b
+        return _Gauss((2 * (self.a * o.a + self.b * o.b) + n) // (2 * n), (2 * (self.b * o.a - self.a * o.b) + n) // (2 * n))
+
+
+def _fractions(c):
+    """The real and the imaginary part of a coefficient."""
+    r = []
+    for x in (c,) if isinstance(c, float) or hasattr(c, "exact_rational") else (c.real(), c.imag()):
+        try:
+            r.append(_F(x.exact_rational()) if hasattr(x, "exact_rational") else _F(*float(x).as_integer_ratio()))
+        except (ValueError, OverflowError):
+            raise ValueError("the coefficients must be finite, not %s" % (c,)) from None
+    return r[0], r[1] if len(r) > 1 else _F(0)
+
+
+def _content(A):
+    """A greatest common divisor of integers or Gaussian integers."""
+    if type(A[0]) is int:
+        return _gcd(*A)
+    n = _gcd(*(x for c in A for x in (c.a, c.b)))
+    g = _Gauss(0)
+    for c in A:
+        c = _Gauss(c.a // n, c.b // n)
+        while c:
+            g, c = c, g - (g // c) * c
+    return _Gauss(g.a * n, g.b * n)
+
+
+def _primitive(A):
+    c = _content(A)
+    return [x // c for x in A]
+
+
+def _integral(f):
+    """(A, c): the coefficients of f are those of A, integers or Gaussian
+    integers, times the rational number c."""
+    parts = [_fractions(x) for x in f._c]
+    d = 1
+    for p in parts:
+        for x in p:
+            d = max(d, x.denominator)  # (powers of 2)
+    ints = [(int(x * d), int(y * d)) for x, y in parts]
+    n = _gcd(*(x for p in ints for x in p)) or 1
+    if f._ring._complex:
+        return [_Gauss(x // n, y // n) for x, y in ints], _F(n, d)
+    return [x // n for x, _ in ints], _F(n, d)
+
+
+def _strip(A):
+    while A and not A[-1]:
+        A.pop()
+    return A
+
+
+def _pseudo_quo_rem(A, B):
+    """(Q, R, m) with m*A = Q*B + R, m = lc(B)^(deg A - deg B + 1)."""
+    l, n, k = B[-1], len(B), len(A) - len(B) + 1
+    m, R, Q = l ** k, list(A), [None] * k
+    for i in range(k - 1, -1, -1):
+        c = R.pop()
+        Q[i] = c * l ** i
+        R = [x * l for x in R]
+        for j in range(n - 1):
+            R[i + j] = R[i + j] - c * B[j]
+    return Q, _strip(R), m
+
+
+def _times(A, B):
+    r = [A[0] - A[0]] * (len(A) + len(B) - 1) if A and B else []
+    for i, a in enumerate(A):
+        if a:
+            for j, b in enumerate(B):
+                r[i + j] = r[i + j] + a * b
+    return r
+
+
+def _minus(A, B):
+    n = max(len(A), len(B))
+    z = (A or B)[0] - (A or B)[0] if n else 0
+    return _strip([(A[i] if i < len(A) else z) - (B[i] if i < len(B) else z) for i in range(n)])
+
+
+def _subresultants(A, B, cofactors=False):
+    """(resultant, G, s, t) for A and B, not 0, deg A >= deg B: the last
+    remainder G that isn't 0 is s*A + t*B (None without cofactors)."""
+    one = A[-1] ** 0
+    g = h = one
+    negative = False
+    a, b = ([one], []), ([], [one])
+    while len(B) > 1:
+        k = len(A) - len(B)
+        if len(A) % 2 == 0 == len(B) % 2:
+            negative = not negative
+        Q, R, m = _pseudo_quo_rem(A, B)
+        if not R:
+            return one - one, B, *(b if cofactors else (None, None))
+        e = g * h ** k
+        if cofactors:
+            a, b = b, tuple([x // e for x in _minus([m * x for x in u], _times(Q, v))] for u, v in zip(a, b))
+        A, B = B, [x // e for x in R]
+        g = A[-1]
+        if k:
+            h = g ** k // h ** (k - 1)
+    k = len(A) - 1
+    r = B[0] ** k // h ** (k - 1) if k else one
+    return -r if negative else r, B, *(b if cofactors else (None, None))
+
+
+# a prime that is 1 modulo 4, and a root of -1
+_P, _ROOT = 2**61 - 31, 583529827753931384
+
+
+def _coprime_mod_p(A, B):
+    """True only for coprime A and B: their images modulo a prime are, and
+    one of them has kept its degree."""
+    n = len(A), len(B)
+    A, B = (_strip([c % _P if type(c) is int else (c.a + c.b * _ROOT) % _P for c in C]) for C in (A, B))
+    if len(A) < n[0] and len(B) < n[1]:
+        return False
+    while B:
+        v = pow(B[-1], -1, _P)
+        while len(A) >= len(B):
+            c, k = A[-1] * v % _P, len(A) - len(B)
+            for i, x in enumerate(B):
+                A[k + i] = (A[k + i] - c * x) % _P
+            _strip(A)
+        A, B = B, A
+    return len(A) == 1
+
+
+def _common(A, B):
+    """A primitive greatest common divisor of A and B, not both 0."""
+    if not A or not B:
+        return _primitive(A or B)
+    if len(A) < len(B):
+        A, B = B, A
+    if len(B) == 1 or _coprime_mod_p(A, B):
+        return [B[-1] ** 0]
+    G = _subresultants(_primitive(A), _primitive(B))[1]
+    return _primitive(G) if len(G) > 1 else [G[0] ** 0]
+
+
+def _quotient(A, B):
+    """A/B, or None where B doesn't divide A, for a primitive B."""
+    R, n, Q = list(A), len(B), []
+    while len(R) >= n:
+        c = R[-1] // B[-1]
+        Q.append(c)
+        k = len(R) - n
+        if R[-1] - c * B[-1]:
+            return None
+        for i in range(n):
+            R[k + i] = R[k + i] - c * B[i]
+        R.pop()
+    return None if any(R) else Q[::-1]
+
+
+def cancelled(f, g):
+    """f and g, not 0, without their common factor: the quotients are exact in the
+    coefficients as they stand and rounded once; f and g themselves if they are coprime.
+
+    EXAMPLES::
+
+        sage: from _sage_rpoly import cancelled; x = RR['x'].gen(); g = 7*x - 10^6  # sagebrush only
+        sage: cancelled(g*x^4, g), cancelled(3*x^2 - 3, 2*x + 2)  # sagebrush only
+        ((x^4, 1.00000000000000), (3.00000000000000*x - 3.00000000000000, 2.00000000000000))
+    """
+    if not f or not g:
+        return f, g
+    (A, c), (B, d) = _integral(f), _integral(g)
+    C = _common(A, B)
+    if len(C) < 2:
+        return f, g
+    S = f._ring
+    return tuple(S([_rounded(S._base, x, x ** 0, e) for x in _quotient(P, C)]) for P, e in ((A, c), (B, d)))
+
+
+def _derived(A):
+    return [_Gauss(i * c.a, i * c.b) if type(c) is _Gauss else i * c for i, c in enumerate(A)][1:]
+
+
+def _squarefree_parts(A):
+    """[(P, i)]: A is a constant times the product of the P^i, the P
+    primitive, squarefree and coprime."""
+    A = _primitive(A)
+    c, i, r = _common(A, _derived(A)), 1, []
+    w = _quotient(A, c)
+    while len(w) > 1:
+        y = _common(w, c)
+        if len(y) < len(w):
+            r.append((_quotient(w, y), i))
+        w, c, i = y, _quotient(c, y), i + 1
+    return r
+
+
+def _rounded(K, c, d, scale=1):
+    """scale*c/d, for integers or Gaussian integers c and d, in the field K."""
+    QQ = _sa().QQ
+    if type(c) is int:
+        return K(QQ(scale * _F(c, d)))
+    n = d.a * d.a + d.b * d.b
+    return K(QQ(scale * _F(c.a * d.a + c.b * d.b, n)), QQ(scale * _F(c.b * d.a - c.a * d.b, n)))
+
+
+def _monic(S, A):
+    """The polynomial A in the ring S, divided by its leading coefficient."""
+    return S([_rounded(S._base, c, A[-1]) for c in A])
 
 
 def _chash(c):
@@ -1548,6 +2374,12 @@ def _sub(a, b):
     return PolynomialInexact(a._ring, c)
 
 
+def _negative_zero(c):
+    """Whether c, a real or complex number, has -0.0 as its real or imaginary part."""
+    import math
+    return any(not x and math.copysign(1.0, float(x)) < 0 for x in (c.real(), c.imag()))
+
+
 def _mul(a, b):
     """The product, as Sage's: coefficient k is the sum over i ascending of a_i b_(k-i),
     from its first term."""
@@ -1612,6 +2444,67 @@ def _known(t, table):
     return False
 
 
+_REAL_COMPLEX = _LIFT_NUMBERS + (("_sage_real", ("RealIntervalElement", "_WideComplex")),
+                                 ("_sage_qqbar", ("AlgebraicNumber", "AlgebraicReal")))
+_DOUBLES = (("_sage_rdf", ("RealDoubleElement", "ComplexDoubleElement")),)
+_FINITE = (("_sage_ff", ("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement")),)
+
+
+def equals_number(coeffs, other, op=_operator.eq, univariate=True):
+    """Whether the polynomial over ZZ or QQ with these coefficients (an
+    iterator, the constant term first) equals other, a number of another
+    parent (op _operator.ne: differs from it); None where other isn't one.
+    They compare in the polynomials over other's parent, as in Sage, each
+    coefficient converted first: over RDF and CDF (a Python float or complex
+    too) one that underflows is 0 and drops out, and ZZ[t] meets GF(p) by its
+    residues.  A NaN imaginary part is no difference, and a NaN is 0 as a
+    coefficient over CDF, as in Sage.
+
+    EXAMPLES::
+
+        sage: R.<t> = QQ[]
+        sage: R(1/2) == 0.5, R(1/3) == RR(1/3), CC(1) == R(1), t == 0.0
+        (True, True, True, False)
+        sage: 1 + t/10^400 == RDF(1), 1 + t/10^400 == RR(1)
+        (True, False)
+        sage: S.<x,y> = ZZ[]
+        sage: S(6) == GF(5)(1), 5*x + 1 == GF(5)(1), S(1) == QQbar(1)
+        (True, True, True)
+    """
+    t = type(other)
+    finite = _known(t, _FINITE)
+    if not (finite or t is float or t is complex or _known(t, _REAL_COMPLEX)):
+        return None
+    sa = _sa()
+    c = next(coeffs, 0)
+    ne = op is _operator.ne
+    if finite:
+        P = other.parent()
+        return (bool(P(sa.Integer(c)) == other) and all(P(sa.Integer(a)) == 0 for a in coeffs)) != ne
+    if t is float or t is complex or _known(t, _DOUBLES):
+        double = sa._q_double
+        if any(double(a) != 0 for a in coeffs):
+            return ne
+        c = double(c)
+        if t is float or t.__name__ == "RealDoubleElement":
+            return (c == float(other)) != ne
+        z = complex(other)
+        x, y = z.real, z.imag
+        real = y == 0 or y != y
+        if c == 0 or real and (x == 0 or x != x):
+            return (c == 0 and real and (x == 0 or x != x)) != ne
+        return (real and x == c) != ne
+    if any(a != 0 for a in coeffs):
+        return ne
+    if t.__name__ in ("ComplexNumber", "ComplexNumberMP") and other.imag() != other.imag():
+        if c == 0 and not univariate:
+            # (no term of a multivariate polynomial, against one with a nonzero coefficient)
+            return ne
+        other = other.parent()(other.real())
+    # (a rational, not an integer: it rounds to other's field)
+    return bool(op(sa.QQ(c), other))
+
+
 def lift(p, other):
     """An exact polynomial p (ZZ[t], QQ[t]) as one over the field of an inexact scalar
     other, as Sage's coercion (QQ[t] times RR(1.5) is over RR), else None.
@@ -1630,6 +2523,9 @@ def lift(p, other):
         P = t.parent(other)
         if not _known(type(P), _LIFT_FIELDS):
             return None
+        if _rounding(P) != "RNDN":
+            # (a field that rounds up, down or to zero rounds the coefficients so too)
+            return PolynomialRing_inexact(P, p.variable_name())(p)
         s = _info(P)
     else:
         return None

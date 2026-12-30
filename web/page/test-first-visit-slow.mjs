@@ -12,7 +12,8 @@
 //     the reload it asks for, as a notebook of its own, once.  Also: over several such pages, each one's text (a code
 //     cell, a text cell's editor, the title, beside an output or a picture too large to keep), brought by a page whose
 //     workspace comes late; not again by a tab that starts with a copy of the first one's storage.  A page starts and
-//     takes typing with the site's storage blocked, and over plain http;
+//     takes typing with the site's storage blocked, and over plain http.  What such a page shows again of a save that was
+//     pending stays kept in the browser till the notebook made of it is stored: the tab may be closed first;
 //  5. the wait over before the workspace came (the test ends it early): the notebook opens, and what is typed in it
 //     once the workspace is there is stored, and shown after a reload, in the one notebook.
 // Serve web/dist first (python3 web/serve.py 8765), then
@@ -243,6 +244,38 @@ const back = async () => {
   check(one.length === 1 && none.length === 0 && J(same) === J(one), "4. a page left, and shown again: what waits is taken back, and is the same if nothing more was typed", { one, none, same });
   check(two.length === 1 && two[0][1].includes("second_text") && two[0][0] !== one[0]?.[0], "4. …with more typed there it is another one, so a page that made the first makes it too", { one, two });
 };
+// What is typed with its save pending, the page loaded again as the files can't be opened, where it's back, and nothing more
+// typed: it stays kept in the browser till the notebook made of it is stored, whatever becomes of the tab.
+const pending = async () => {
+  const DRAFTS = `Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:")).length`, HERE = `${NB}.snapshot().cells.some((c) => c.code.includes("typed_here"))`;
+  const HELD = `(() => { const P = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, ...a) { if (/^typed-/.test(v?.id ?? "")) throw new DOMException("the test's refusal", "QuotaExceededError"); return P.call(this, v, ...a); }; })()`;
+  await Promise.all([["the tab closed", 1, true], ["two such pages, and the tab closed", 2, true], ["the page loaded again", 1, false], ["two such pages, and loaded again", 2, false], ["the notebook of its own can't be stored, and the tab closed", 1, true, true], ["the notebook of its own can't be stored, and loaded again", 1, false, true], ["such a page, another tab opened beside it, and loaded again", 1, false, false, true], ["two such pages, another tab opened beside them, and loaded again", 2, false, false, true]].map(async ([what, reloads, close, full, other]) => {
+    const c = await visit();
+    let t = await Tab.open(c);
+    await t.go(); await t.until(editable); await t.settled((h) => h.stored.length === 1 && h.listed.length === 1);
+    await t.ev(`(() => { const s = ${NB}.store; s.save = () => new Promise(() => {}); return 1; })()`);
+    await t.type("\ntyped_here = 1"); await t.until(HERE, 5000);
+    const refuse = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: REFUSED });
+    let back = true;
+    for (let i = 0; i < reloads; i++) { await t.go(); await t.until(`document.querySelector("#cells .cell textarea")?.readOnly === false && /refusal/.test(document.body.innerText)`, 30000); if (!i) back = await t.until(HERE, 8000); else await sleep(1500); }
+    // (another tab, whose files open: the text is the first one's still.  It looks for 3 s whether a page that had it is closed)
+    const u = other && await Tab.open(c);
+    if (u) { await u.go(); await u.until(editable); await sleep(4500); }
+    await t.send("Page.removeScriptToEvaluateOnNewDocument", refuse);
+    if (full) {
+      const no = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: HELD });
+      await t.go(); await t.until(editable); await sleep(2500);
+      await t.send("Page.removeScriptToEvaluateOnNewDocument", no);
+    }
+    if (close) { const u = await Tab.open(c); await t.send("Page.close").catch(() => {}); await sleep(500); t = u; }
+    await t.go(); await t.until(editable);
+    const mine = (h) => h.stored.filter((d) => d.code.includes("typed_here"));
+    await t.settled((h) => mine(h).length === 1, 10000); await sleep(1500);
+    const h = await t.has(), l = mine(h), left = await t.ev(DRAFTS);
+    check(back && l.length === 1 && l[0].name === (close ? "Welcome" : "Welcome (your changes, not saved there)") && left === 0, `4. typed with its save pending, the files not to be opened, ${what}: ${close ? "it's back in its notebook" : "it's a notebook of its own"}, once`, { back, left, stored: h.stored.map((d) => [d.name, d.code.split("typed_here").length - 1]) });
+    await t.send("Page.close").catch(() => {});
+  }));
+};
 const several = async () => {
   const c = await visit(), t = await Tab.open(c), refuse = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: REFUSED });
   // (and the page shown: hidden, its title takes no focus and its cells no mouse)
@@ -267,7 +300,7 @@ const several = async () => {
   for (const [mark, cell] of [["by_output", { id: "o", code: "1", outputs: [{ type: "stream", name: "stdout", text: "x".repeat(5_400_000) }] }], ["by_picture", { id: "p", type: "markdown", code: "a picture", attachments: { "a.png": { "image/png": "A".repeat(5_400_000) } } }]]) {
     await t.ev(`(async () => { const { type, ...rest } = JSON.parse(${J(J(cell)).replace(/x{100,}|A{100,}/, (m) => m[0] + "@")}, (k, v) => (typeof v === "string" && /^[xA]@$/.test(v) ? v[0].repeat(5400000) : v)), db = await new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => ok(r.result); });
       await new Promise((ok, no) => { const x = db.transaction("notebooks", "readwrite"); x.objectStore("notebooks").put({ id: "big-${mark}", name: "${mark}", mode: "python", rev: 1, updated: Date.now(), cells: [{ id: "first", code: "a = 1" }, { ...(type ? { type } : {}), ...rest }] }); x.oncomplete = ok; x.onerror = () => no(x.error); });
-      db.close(); localStorage.setItem("sagebrush-current", "big-${mark}"); })()`);
+      db.close(); localStorage.setItem("sagebrush-current", "big-${mark}"); sessionStorage.removeItem("sagebrush-tab-notebook"); })()`);
     await next();
     check(await t.until(`${NB}.store?.id === "big-${mark}"`, 5000), `4. (${mark}: shown)`);
     await t.type("\n" + mark + " = 1");
@@ -277,7 +310,7 @@ const several = async () => {
   await next();
   const kept = await t.ev(`sessionStorage.getItem("sagebrush-typed")`);
   check(JSON.parse(kept ?? "[]").length === 5, "4. five pages' texts wait", JSON.parse(kept ?? "[]").map((k) => k.doc.name));
-  await t.ev(`localStorage.removeItem("sagebrush-current")`); // (a small notebook, up before the workspace)
+  await t.ev(`localStorage.removeItem("sagebrush-current"); sessionStorage.removeItem("sagebrush-tab-notebook")`); // (a small notebook, up before the workspace)
   await t.send("Page.removeScriptToEvaluateOnNewDocument", refuse);
   await t.send("Page.addScriptToEvaluateOnNewDocument", { source: HOLD + SOON + "; setTimeout(__open, 8000)" });
   await t.go();
@@ -357,8 +390,9 @@ const waits = async () => {
   check(waiting && title[0] && !title[1] && up && !after[0] && !after[1].includes("too early"), "6. a tab that waits for another's first notebook: no title taken before it is there", { waiting, title, up, after });
 };
 try {
-  const cases = { 1: slow, 2: between, 3: async () => { await together(); await together(true); }, 4: failed, "4 (back)": back, "4 (several)": several, "4 (bare)": bare, 5: over, 6: waits };
-  for (const k of Object.keys(cases)) going.add(k);
+  const cases = { 1: slow, 2: between, 3: async () => { await together(); await together(true); }, 4: failed, "4 (back)": back, "4 (several)": several, "4 (pending)": pending, "4 (bare)": bare, 5: over, 6: waits };
+  // (ONLY="4 (pending)": that one)
+  for (const k of Object.keys(cases)) if (process.env.ONLY && process.env.ONLY !== k) delete cases[k]; else going.add(k);
   await Promise.all(Object.entries(cases).map(([k, f]) => f().catch((e) => check(false, `${k}. threw`, String(e?.stack ?? e))).finally(() => going.delete(k))));
   const own = errors.filter((e) => !e.includes("the test's refusal"));
   check(own.length === 0, "no page errors", own);

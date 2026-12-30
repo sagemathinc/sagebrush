@@ -143,6 +143,17 @@ try {
     ok((await own.volumeRows({ owner: sha(B) })).length === 0, "another account's: none of them");
     await own.volumeRefused({ owner, vid });
     ok((await rows()).some((x) => x.vid === vid && x.state === "live"), "a live volume's row isn't dropped as refused");
+    // (as many as an account may have: the last place asked for twice at once)
+    const fill = [];
+    for (let i = (await rows()).length; i < 99; i++) fill.push(String(i).replace(/\d/g, (d) => "abcdefghij"[d]).padStart(26, "z"));
+    for (const v of fill) await own.volumeIntent({ owner, vid: v });
+    const make = () => A1("POST", "volumes", { json: { sealed_meta: "s", config: b64("cfg"), key_commitment: "kc" } }), stored = await objects();
+    const two = await Promise.all([make(), make()]), no = two.find((x) => x.status !== 201), said = await no?.json();
+    ok(two.map((x) => x.status).sort().join() === "201,409" && said.error.code === "limit" && said.error.message === "this account has 100 cloud drives, as many as it can have", "an account's last volume asked for twice at once: one is made, the other refused in words: " + JSON.stringify(said));
+    ok((await rows()).length === 100 && (await objects()) === stored + 2, "…and nothing of the refused one is kept (config and HEAD of the other)");
+    ok((await Bc("POST", "volumes", { json: { sealed_meta: "s", config: b64("cfg"), key_commitment: "kc" } })).status === 201, "another account's: made");
+    for (const v of fill) await own.volumeRefused({ owner, vid: v });
+    ok((await make()).status === 201, "fewer again: made");
   }
 
   // ---- ownership on every call: another account sees nothing of it

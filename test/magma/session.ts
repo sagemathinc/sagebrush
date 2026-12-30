@@ -22,10 +22,10 @@ test("a call through a variable an earlier input assigned is located at its '(' 
   assert.equal(b.get("f"), "var");
   assert.deepEqual(s.touched, ["f"]);
   assert.equal(located(magmaToPython("f(1, 2);", "<stdin>", { recover: "session", session: s })), true);
-  // (a function defined later is the user's own again)
+  // (a function defined later is the user's own again; the number of its arguments is checked at the "(")
   magmaToPython("function f(x) return x; end function;", "<stdin>", { recover: "session", session: s });
   assert.equal(b.get("f"), "fn");
-  assert.equal(located(magmaToPython("f(1, 2);", "<stdin>", { recover: "session", session: s })), false);
+  assert.equal(located(magmaToPython("f(1, 2);", "<stdin>", { recover: "session", session: s })), true);
   // (an input that doesn't translate, a cell's syntax error, runs nothing and leaves the bindings as they were)
   assert.throws(() => magmaToPython("k := ChangeRing; f := 1; k(;", "<cell>", { session: s }), MagmaSyntaxError);
   assert.equal(b.has("k"), false);
@@ -180,4 +180,54 @@ test("Magma previous values persist across separately translated notebook cells"
   const out = (id: number) => msgs.filter((m) => m.id === id && m.stream === "stdout").map((m) => m.text).join("");
   assert.equal(out(2), "8 7\n");
   assert.equal(out(3), "16\n");
+});
+
+test("a session keeps the names of unresolved forwards only, and a later input resolves one", async () => {
+  const { magmaToPython, MagmaSyntaxError, MagmaSession } = require("../../src/magma");
+  const { magmaSessionRan } = require("../../src/magma-session");
+  const s = new MagmaSession();
+  for (let k = 0; k < 20; k++) {
+    magmaToPython(`forward v${k}; delete v${k};`, "<cell>", { session: s });
+    magmaSessionRan(s, {});
+    assert.throws(() => magmaToPython(`forward w${k}; w${k}(;`, "<cell>", { session: s }), MagmaSyntaxError);
+  }
+  assert.equal(s.forwards.size, 0);
+  const { notebookSession } = require("../../src/notebook-session");
+  const msgs: any[] = [];
+  const n = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
+  await n.ready;
+  const cells = ["forward a, b; g := func<k | a(k)>;", "a := 5;", "a := func<k | k + 1>; g(1);", "a := 7; g(1), a; b;"];
+  for (const [k, code] of cells.entries()) await n.handle({ id: k + 1, code, magma: true });
+  const out = (id: number) => msgs.filter((m) => m.id === id && (m.stream === "stdout" || m.stream === "stderr")).map((m) => m.text).join("");
+  assert.equal(out(1), "");
+  assert.match(JSON.stringify(msgs.filter((m) => m.id === 2)), /Forward declared variable must be resolved to a user(?: |\\n)+program/);
+  assert.equal(out(3), "2\n");
+  assert.equal(out(4), "2 7\nUnresolved user program\n");
+});
+
+test("a recursive function saved from an earlier cell goes on calling itself after a later cell defines another", () => {
+  const { spawnSync } = require("node:child_process");
+  const { magmaToPython } = require("../../src/magma");
+  const cells = [
+    `f := function(n) if n eq 0 then return "first"; end if; return $$(n - 1); end function; g := f;`,
+    `function h(n) if n eq 0 then return "own name"; end if; return h(n - 1); end function; k := h;`,
+    `f := function(n) if n eq 0 then return "second"; end if; return $$(n - 1); end function; f(2); g(2); k(2);`,
+  ].map((c) => magmaToPython(c));
+  const r = spawnSync(process.execPath, [CLI, "-c", `for s in ${JSON.stringify(cells)}:\n    exec(s, globals())\n`], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.stdout, "second\nfirst\nown name\n", r.stderr);
+});
+
+test("a procedure and a function saved from an earlier cell keep their references and their names in errors after a later cell", () => {
+  const { spawnSync } = require("node:child_process");
+  const { magmaToPython } = require("../../src/magma");
+  const cells = [
+    `procedure P(n, ~a) if n eq 0 then a := 7; error "stop"; end if; $$(n - 1, ~a); end procedure;`,
+    `function H(x) return x; end function;`,
+    `u := 0; try P(1, ~u); catch e print u; end try;`,
+    `q := function(x) return 1/x; end function;`,
+    `r := function(y) return y; end function; r(3);`,
+    `q(0);`,
+  ].map((c) => magmaToPython(c));
+  const r = spawnSync(process.execPath, [CLI, "-c", `for s in ${JSON.stringify(cells)}:\n    exec(s, globals())\n`], { encoding: "utf8", timeout: WALL(60000) });
+  assert.match(r.stdout, /^7\n3\n\nq\(\n    x: 0\n\)\n/, r.stderr);
 });

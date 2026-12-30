@@ -1,0 +1,193 @@
+// The page of test-agents-host-history-accounts.mjs: the TimeTravel of a host's notebooks as it is (notebook-chrome.ts, this
+// browser's IndexedDB, who is signed in here, the notes of moved files), over a notebook with nothing but its cells.
+import { historiesQuiet, historyOf, movedHistories, notebookChrome } from "./notebook-chrome";
+import { noted } from "./moves";
+import { IdbPatchStore, openHistoryDb } from "../notebook/stores.js";
+import { accountAsked, setSignedInHere, whoMade } from "../workspace/signed-in";
+import { askOwner, forgetHosts, ownerNow } from "../workspace/hostlink/sign-out";
+import { accountHash } from "../sync-protocol/protocol";
+export { accountHash, ownerNow };
+
+const PLACE = "machine:a", LOCK = "sagebrush-workspace", FILE = { mode: "python", cells: [{ id: "file", code: "file" }] };
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Doc = typeof FILE;
+type Open = { chrome: ReturnType<typeof notebookChrome>; path: string; doc: Doc; shown: Doc | null; reverted: Doc | null; item: HTMLElement };
+export const books = new Map<string, Open>();
+
+/** A notebook of the host's opened, as its file is: always the same text, so whatever else is seen in it is a version's. */
+export function open(k: string, path: string) {
+  const art = document.createElement("div"), nbRoot = document.createElement("div");
+  document.body.append(art);
+  const b = { path, doc: FILE, shown: null, reverted: null } as unknown as Open;
+  const comp = { mode: "python", snapshot: () => FILE, flush() {}, resize() {}, on() {}, replace: (d: Doc) => { b.reverted = d; } };
+  const mod = { openHistoryDb, IdbPatchStore, createNotebook: () => ({ load: (d: Doc) => { b.shown = d; }, destroy() {} }) };
+  b.chrome = notebookChrome({ art, nbRoot, path, where: () => "", savedIn: "", comp: () => comp, mod: () => mod, kernel: () => null, flush: async () => {}, whole: async () => { throw new Error("no"); }, history: historyOf(PLACE, path) } as any);
+  b.item = [...document.querySelectorAll<HTMLElement>('[data-nb="timetravel"]')].at(-1)!;
+  art.append(b.chrome.top);
+  books.set(k, b);
+  b.chrome.startHistory();
+}
+/** open(), till its history has loaded. */
+export async function opened(k: string, path: string) {
+  open(k, path);
+  for (let i = 0; i < 300 && /^Loading/.test(loading(k)); i++) await sleep(10);
+}
+/** The file is read, with a cell of that text (none: as it was opened) and the version `v`, by a page that had its version
+ *  `since`; `now`: which one it is by then. (`asked`: the read was begun as that name says, reads() before.) */
+const asks = new Map<string, ReturnType<Open["chrome"]["reading"]>>();
+let fileIs = "";
+export function asksFor(k: string, asked: string, since: string | null) { asks.set(asked, books.get(k)!.chrome.reading(since, async () => fileIs)); }
+export function reads(asked: string, text: string | null, v: string, now = v) {
+  fileIs = now;
+  const d = text === null ? FILE : { mode: "python", cells: [...FILE.cells, { id: "c", code: text }] };
+  asks.get(asked)!(() => d, JSON.stringify(d), v);
+}
+/** A cell of that text is typed, in place of the one typed before (`cell`: in that one, so it's a change of its text). */
+export function type(k: string, text: string, cell = text) {
+  const b = books.get(k)!, base = b.doc;
+  b.doc = { mode: "python", cells: [...FILE.cells, { id: cell, code: text }] };
+  b.chrome.record(b.doc, base);
+}
+/** …just as another tab has said that this notebook's history is another now, and it's being read anew (`who`: that one signs in
+ *  at once, and types `more`). */
+export async function typeAsReadAnew(k: string, text: string, name: string, who?: string, more = "") {
+  const other = new BroadcastChannel("sagebrush-history"), here = new BroadcastChannel("sagebrush-history");
+  await new Promise<void>((done) => { here.onmessage = () => { type(k, text); if (who) { localStorage.setItem("sb-hosts-owner", who); type(k, more); } done(); }; other.postMessage({ from: "another tab", id: name, clear: true }); });
+  other.close(); here.close();
+  if (who) await account(who);
+}
+/** Time goes by, and nothing else is done meanwhile. */
+export function pass(ms: number) { for (const end = Date.now() + ms; Date.now() < end; ); }
+export function close(k: string) { books.get(k)!.chrome.dispose(); books.delete(k); }
+const info = (b: Open) => b.chrome.top.querySelector(".hnb-ttinfo")!.textContent!;
+const button = (b: Open, name: string) => b.chrome.top.querySelector<HTMLButtonElement>(`.hnb-tt [aria-label="${name}"]`)!;
+/** What TimeTravel shows: each version's texts, the oldest first, or what it says. */
+export async function seen(k: string): Promise<string[][] | string> {
+  const b = books.get(k)!;
+  b.item.click();
+  for (let i = 0; i < 400 && /^Loading/.test(info(b)); i++) await sleep(10);
+  const l: string[][] = [];
+  if (/^Version/.test(info(b))) for (;;) {
+    l.unshift(b.shown!.cells.map((c) => c.code).filter((c) => c !== "file"));
+    if (button(b, "Older version").disabled) break;
+    button(b, "Older version").click();
+  }
+  const said = info(b);
+  button(b, "Close TimeTravel").click();
+  return l.length ? l : said;
+}
+const texts = (d: Doc | null) => d && d.cells.map((c) => c.code).filter((c) => c !== "file").join();
+/** TimeTravel left open, and the version `i` (0: the oldest) chosen with the slider. */
+export function choose(k: string, i: number) {
+  const b = books.get(k)!, s = b.chrome.top.querySelector<HTMLInputElement>(".hnb-tt input[type=range]")!;
+  if (b.chrome.top.querySelector<HTMLElement>(".hnb-tt")!.hidden) b.item.click();
+  s.value = String(i);
+  s.dispatchEvent(new Event("input"));
+  return shows(k);
+}
+/** What it shows then: which version of how many, where the slider is, and its text. */
+export const shows = (k: string) => { const b = books.get(k)!; return `${/^Version \d+ of \d+/.exec(info(b))?.[0] ?? info(b)} at ${b.chrome.top.querySelector<HTMLInputElement>(".hnb-tt input[type=range]")!.value}: ${texts(b.shown)}`; };
+/** "Revert to this version": the text the notebook has then (null: it did nothing). */
+export function revert(k: string) {
+  const b = books.get(k)!;
+  b.reverted = null;
+  [...b.chrome.top.querySelectorAll<HTMLButtonElement>(".hnb-tt button")].find((x) => /^Revert/.test(x.textContent!))!.click();
+  return texts(b.reverted);
+}
+/** What it says there of versions that are set aside, or null. */
+export async function aside(k: string) {
+  const b = books.get(k)!, p = [...b.chrome.top.querySelectorAll<HTMLElement>(".hnb-tt > .hnb-ttnote")].at(-1)!;
+  await seen(k);
+  b.item.click();
+  try { return !p.hidden && /not shown/.test(p.textContent!) ? p.textContent : null; } finally { button(b, "Close TimeTravel").click(); }
+}
+export const loading = (k: string) => { const b = books.get(k)!; b.item.click(); const t = info(b); button(b, "Close TimeTravel").click(); return t; };
+/** The same of a notebook opened for that. */
+export async function look(path: string) {
+  open("look", path);
+  await sleep(20);
+  try { return await seen("look"); } finally { close("look"); }
+}
+export function clear(k: string) {
+  const b = books.get(k)!;
+  window.confirm = () => true;
+  [...b.chrome.top.querySelectorAll<HTMLButtonElement>(".hnb-tt button")].find((x) => /^Clear history/.test(x.textContent!))!.click();
+}
+/** The file (or folder) has another name now: the notebooks open here that are told go on as they are (page/files.ts). */
+export function rename(from: string, to: string) {
+  for (const b of books.values()) if (b.path === from || b.path.startsWith(from + "/")) { b.path = to + b.path.slice(from.length); b.chrome.renamed(b.path, null, historyOf(PLACE, b.path)); }
+  const a = { place: PLACE, path: from }, z = { place: PLACE, path: to };
+  noted(a, z, () => ({ histories: movedHistories(a, z) }));
+}
+
+/** `id` signs in here (null: signs out), as the site says it. */
+export async function account(id: string | null) {
+  await sleep(4);
+  if (id) { await setSignedInHere(id); await askOwner(async () => ({ state: "in", id })); }
+  else { await setSignedInHere(null); await forgetHosts(async () => {}, async () => ({ state: "out" })); }
+  await sleep(4);
+  if (ownerNow() !== id) throw new Error(`${ownerNow()} is signed in, not ${id}`);
+}
+/** The workspace's lock is held, as by another tab that is at the files, till free(). */
+let let_go: (() => void) | null = null;
+export const hold = () => new Promise<void>((held) => { void navigator.locks.request(LOCK, () => new Promise<void>((r) => { let_go = r; held(); })); });
+export const free = () => { let_go?.(); let_go = null; };
+/** Once no history is being opened here, and nothing waits for that lock, or is written, any more. */
+export async function settled() {
+  await historiesQuiet();
+  for (let quiet = 0; quiet < 3; ) {
+    await sleep(25);
+    const q = await navigator.locks.query(), busy = [...q.held!, ...q.pending!].some((l) => l.name === LOCK || l.name!.startsWith("sb-moved:"));
+    quiet = busy ? 0 : quiet + 1;
+  }
+}
+/** `n` accounts and nobody one after the other, a minute and more each, in any order, noted as they come: what whoMade says then
+ *  of each one's time. What was made with nobody in is the next one's; what isn't known any more may be nobody's (null), never
+ *  another's, and the last ones' is known. */
+export async function turnsNoted(n: number, seed: number) {
+  const real = Date.now, wrong: string[] = [], spans: { who: string | null; at: number; only?: boolean }[] = [], hash = new Map<string | null, string>([[null, ""]]);
+  const rnd = (k: number) => (seed = (seed * 48271) % 2147483647) % k;
+  for (const w of "abcd") hash.set(w, await accountHash(w));
+  let now = real(), who: string | null = null, unknown = 0;
+  Date.now = () => now;
+  try {
+    for (let i = 0; i < n; i++) {
+      const l = (rnd(4) ? [who === null ? "abcd"[rnd(4)] : null] : [null, ..."abcd"]).filter((w) => i === 0 || w !== who);
+      who = l[rnd(l.length)] as string | null;
+      const asked = accountAsked();
+      const before = now;
+      now += rnd(2000);
+      await setSignedInHere(who, asked);
+      // (a page that knew already, or still, that nobody was in)
+      if (now > before + 2 && i && (!who || !spans.at(-1)!.who)) spans.push({ who: null, at: before + 1, only: true });
+      spans.push({ who, at: (now += 30_000) });
+      now += 30_000 + rnd(9000);
+    }
+    const by = whoMade();
+    spans.forEach(({ who, at, only }, i) => {
+      const of = who ?? spans.slice(i + 1).find((s) => s.who)?.who ?? null;
+      for (const out of who ? [false] : only ? [true] : [false, true]) {
+        const said = by(at, out);
+        if (said === null && i < spans.length - 12) unknown++;
+        else if (said !== hash.get(of)) wrong.push(`${i} of ${n}, ${who} in${out ? ", said so" : ""}: ${[...hash].find(([, h]) => h === said)?.[0] ?? said}'s, not ${of}'s`);
+      }
+    });
+  } finally { Date.now = real; }
+  return { wrong, unknown };
+}
+/** Every row kept, [name, time, wall, what]. */
+export async function rows(): Promise<[string, string, number, string][]> {
+  const db: IDBDatabase = (await openHistoryDb())!;
+  try { return await new Promise((ok) => { const r = db.transaction("history").objectStore("history").getAll(); r.onsuccess = () => ok(r.result.filter((x: any) => x.env).map((x: any) => [x.nb, x.time, x.env.wall, JSON.stringify(x.env.patch).slice(0, 200)])); }); } finally { db.close(); }
+}
+/** What is kept, as it was before each account had its own: all under the notebook's name alone. */
+export async function asBefore() {
+  const db: IDBDatabase = (await openHistoryDb())!;
+  try {
+    await new Promise<void>((ok) => {
+      const tx = db.transaction("history", "readwrite"), st = tx.objectStore("history"), r = st.getAll();
+      r.onsuccess = () => { for (const x of r.result) if (x.nb.startsWith("of:")) { st.delete([x.nb, x.time]); st.put({ ...x, nb: x.nb.replace(/^of:[^:]*:/, "") }); } };
+      tx.oncomplete = () => ok();
+    });
+  } finally { db.close(); }
+}

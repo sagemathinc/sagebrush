@@ -2,11 +2,12 @@
 // Pictures in the message box's Markdown editor (?editor=new), in a chat on a person's own computer: against the
 // assembled host (host/src/main.ts) with stand-ins for its agents, in headless Chromium. One pasted before the chat is
 // made there, and one more of the same name, are shown in the box, saved whole in the host's Attachments folder, named by
-// the path the agent finds them at, shown in the message sent, and read from the host again after a reload; the site is
-// never asked for one.
+// the path the agent finds them at, shown in the message sent, and read from the host again after a reload; two sent into
+// one running answer are both shown, and more than the page holds don't keep it reading; the site is never asked for one.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-md-editor-host.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -174,8 +175,31 @@ const both = await seen(`${pics("#editor .me-im img")}.join() === "64,70"`); awa
     const d = await ev(drafts);
     ok("MH-named", !id.startsWith("host-") && both && same("next1.png", l[0][0]) && same("next2.png", l[1][0]) && d.includes(at("next1.png")) && d.includes(at("next2.png")), "pasted while the chat was being made there: both saved on that computer, both in its box", { id, both, d, files: readdirSync(dir) });
   }
+  // ---- two sent from another device into one running answer, the second right after the first is seen
+  {
+    const id = H.chats.create("codex", "Two pictures").id, shown = pics("#log .inline-steer img"), l = [[81, 41], [83, 43]].map(([w, h], i) => (writeFileSync(at(`steer${i}.png`), Buffer.from(png(w, h))), `![](${at(`steer${i}.png`)})`));
+    await until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`); await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`);
+    H.chats.send(id, { id: "two-0", text: "slower, please" }); await until(`/slower, please/.test(${log})`); await sleep(500);
+    H.chats.send(id, { id: "two-1", text: `first ${l[0]}`, steer: true });
+    const first = await seen(`${shown}.join() === "81"`); await sleep(200);
+    H.chats.send(id, { id: "two-2", text: `then ${l[1]}`, steer: true });
+    ok("MH-two", first && (await seen(`${shown}.join() === "81,83"`, 3000)), "two pictures sent into one running answer, the second right after the first is seen: both are shown", [first, await ev(shown), await ev(`document.querySelector("#log").innerHTML.slice(-900)`)]);
+  }
   ok("MH-site", (await ev(asked)).length === 0, "the site was never asked for one", await ev(asked));
   ok("MH-clean", exceptions.length === 0, "no error in the page", exceptions);
+  // ---- more in one message than the page holds at a time (60): each read, and then no more of them (last: a page that went
+  //  on reading would answer nothing more)
+  {
+    const id = H.chats.create("codex", "Many pictures").id;
+    for (let i = 0; i < 70; i++) writeFileSync(at(`many-${i}.png`), Buffer.from(png(40, 30)));
+    let reads = 0; before["fs.read"] = async (raw) => { if (/many-/.test(JSON.stringify(raw))) reads++; };
+    await until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`); await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`);
+    H.chats.send(id, { id: "many-1", text: Array.from({ length: 70 }, (_, i) => `![](${at(`many-${i}.png`)})`).join("\n") });
+    for (let t = 0; reads < 70 && t < 150; t++) await sleep(100);
+    await sleep(4000); const first = reads; await sleep(3000);
+    const shown = await Promise.race([ev(pics("#log .user .bubble img")), sleep(8000).then(() => null)]);
+    ok("MH-many", first >= 70 && reads === first && shown?.length >= 60, "70 pictures in one message, of which the page holds 60: each is read, and it doesn't go on reading: the page still answers", [first, reads, shown?.length ?? "no answer"]);
+  }
   console.log(fails ? `${fails} of ${checks} FAILED` : `agents-md-editor-host: all ${checks} passed`);
   code = fails ? 1 : 0;
 } finally {

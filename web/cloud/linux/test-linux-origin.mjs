@@ -1,7 +1,10 @@
 // ci: web-sync.11 order=60 runner=bun
 // The Linux origin, with a stand-in bucket and an independently signed pass.
-import { readFileSync } from "node:fs";
-import { createHmac, randomBytes } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import worker from "./src/dev.ts";
 import production from "./src/prod.ts";
 import { ASSETS, FRAME_ASSETS, keyOf } from "./src/assets.ts";
@@ -125,7 +128,7 @@ for (const p of ["/", "/linux/frame/", "/linux/frame.mjs", "/linuxx/", "/api/rel
 }
 
 // ---- the page script's module is fresh: exactly ./src/linux-client.js, as gen-linux-client.mjs writes it
-const { render, OUTPUTS } = await import("./gen-linux-client.mjs");
+const { render, OUTPUTS, withMeters } = await import("./gen-linux-client.mjs");
 for (const [src, out, name] of OUTPUTS) {
   ok(readFileSync(new URL(`./src/${out}`, import.meta.url), "utf8") === render(readFileSync(new URL(`./src/${src}`, import.meta.url), "utf8"), `./${src}`, name), `src/${out} is fresh (node web/cloud/linux/gen-linux-client.mjs)`);
 }
@@ -171,7 +174,7 @@ ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-securi
   }
   r = await request("/linux/frame.js");
   const fjs = await r.text();
-  ok(r.status === 200 && r.headers.get("content-type") === "text/javascript; charset=utf-8" && fjs === readFileSync(new URL("./src/frame-client.js", import.meta.url), "utf8") && r.headers.get("cross-origin-resource-policy") === "same-origin", "/linux/frame.js: ./src/frame-client.js, exactly, same-origin only");
+  ok(r.status === 200 && r.headers.get("content-type") === "text/javascript; charset=utf-8" && fjs === withMeters(readFileSync(new URL("./src/frame-client.js", import.meta.url), "utf8")) && fjs.includes("class CodexMeter") && !fjs.includes("// @meters") && r.headers.get("cross-origin-resource-policy") === "same-origin", "/linux/frame.js: ./src/frame-client.js with the counting of what a turn used, exactly, same-origin only");
   r = await request("/linux/frame.css");
   ok(r.status === 200 && r.headers.get("content-type") === "text/css; charset=utf-8" && (await r.text()).includes("#term"), "the frame's styles");
   // (what the script asks for: only listed assets, the agents' rows matching what the guest checks)
@@ -179,16 +182,49 @@ ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-securi
   const wants = [...fjs.matchAll(/A \+ (?:UK3 \+ )?"([^"]+)"/g)].map((m) => (m[0].includes("UK3") ? UK3 : "") + m[1]);
   ok(UK3 === "unkernel-0.3.0-261211-8c60aa6" && wants.length === 7 && wants.every((p) => Object.hasOwn(ASSETS, p)), "the frame asks only for listed assets (SDK 0.3.0, xterm and web links, Debian f690ed22, the two agents)", wants);
   const claude = ASSETS["agents/claude-2.1.354-linux-arm64.gz"], codex = ASSETS["agents/codex-0.177.4-linux-arm64.tgz"];
-  ok(fjs.includes(`url: A + "agents/claude-2.1.354-linux-arm64.gz", gzip: true, name: "claude", size: ${claude.size}, sha256: "55193c39ec51dd1c4629b69717761f1ce4ff2fa1f119f8d9d99e5a23c27546ef"`), "Claude Code: the listed file, and the binary inside checked against Anthropic's manifest sha256 in the guest");
+  ok(fjs.includes(`url: A + "agents/claude-2.1.354-linux-arm64.gz", gzip: true, name: "claude", size: ${claude.size}, unpacked: 350545480, sha256: "55193c39ec51dd1c4629b69717761f1ce4ff2fa1f119f8d9d99e5a23c27546ef"`), "Claude Code: the listed file, and the binary inside checked against Anthropic's manifest sha256 in the guest");
   ok(fjs.includes(`url: A + "agents/codex-0.177.4-linux-arm64.tgz", gzip: false, name: "codex.tgz", size: ${codex.size}`) && fjs.includes('integrity: "sha512-vjnkpPe0ZsQRgJSin3gjQ7pxkwXwjNKl6JCVna1aATurelz76ezktRGvjhkZY+T8GK/bGsjFiBgVAtOXt1nM1Q=="') && /sha512sum -c --quiet/.test(fjs), "Codex: the listed tarball, checked against npm's sha512 in the guest before it is unpacked");
-  ok(/if \(n !== p\.size\) throw/.test(fjs), "a provided file of another size than listed is never mounted");
+  ok(!/fetch\(p\.url\)|MemoryFs/.test(fjs) && /mkfifo[\s\S]*sha256sum[\s\S]*dd if=[\s\S]*\[ "\$got" = "\$\{PROVIDED\.claude\.sha256\}" \] \|\| \{[^}]*exit 3; \}\n  chmod 755/.test(fjs), "a provided file is never held whole in the page; Claude Code is summed as it is written, and has its name only after the sum was right");
   ok(!/wisp\.pi0\.io|DEFAULT_WISP/.test(fjs) && /const NOWHERE = "wss:\/\/relay\.invalid\/";/.test(fjs) && (fjs.match(/servers:/g) ?? []).length === 1 && /servers: \[NOWHERE\]/.test(fjs), "the guest's network: an address that exists nowhere, which only the frame's own WebSocket turns into Sagebrush's relay; never a public proxy");
+  // (Claude Code's install as it is, in a real shell with a home of its own, with a small file for the binary)
+  {
+    const home = mkdtempSync(join(tmpdir(), "sb-claude-install-")), src = join(home, "src"), sums = (b) => createHash("sha256").update(b).digest("hex");
+    const good = Buffer.from("#!/bin/sh\necho 2.1.354\n#" + "x".repeat(3 << 20) + "\n"), bin = join(home, ".local/share/claude/versions");
+    const text = /const claudeInstall = \(\) => (`set -eu[\s\S]*?\n`);/.exec(fjs)[1];
+    const script = Function("CLAUDE_VERSION", "PROVIDED_AT", "PROVIDED", "RC_LINE", "return " + text)("2.1.354", src, { claude: { sha256: sums(good) } }, () => ":");
+    const run = (script) => { const r = spawnSync("bash", ["-c", script], { env: { PATH: process.env.PATH, HOME: home, TMPDIR: home }, encoding: "utf8", timeout: 20000 }); return [r.status, r.stdout.trim(), r.stderr.trim(), existsSync(bin) ? readdirSync(bin).join() : "", readdirSync(home).filter((n) => n.startsWith("tmp.")).length]; };
+    mkdirSync(join(src, "claude"), { recursive: true });
+    writeFileSync(join(src, "claude/claude"), Buffer.concat([good.subarray(0, 2 << 20), Buffer.from("y"), good.subarray((2 << 20) + 1)]));
+    let got = run(script);
+    ok(got[0] === 3 && /didn't match Anthropic's sha256/.test(got[2]) && got[3] === "" && got[4] === 0, "one byte of Claude Code wrong: refused, and nothing of it is left", got);
+    writeFileSync(join(src, "claude/claude"), good);
+    // (the mounted file fails half way, as when the download stops: dd's own failure, everything after it as it is)
+    const half = script.replace('dd if="$src" bs=1M iflag=nocache status=none |', '{ dd if="$src" bs=1M count=1 iflag=nocache status=none; false; } |');
+    got = run(half);
+    ok(half !== script && got[0] === 5 && got[3] === "" && got[4] === 0, "its download stopped half way: nothing is left that a later start could take for it", got);
+    writeFileSync(join(bin, "2.1.354.part"), "left by a page that was closed");
+    got = run(script);
+    ok(got[0] === 0 && got[1] === "2.1.354" && got[3] === "2.1.354" && got[4] === 0 && sums(readFileSync(join(bin, "2.1.354"))) === sums(good), "the next start installs it whole, over what a closed page had left", got);
+    rmSync(home, { recursive: true, force: true });
+  }
+  ok(/\n  sync\nfi\nln -sfn "\$d\/bin\/codex"/.test(/const codexInstall = \(\) => (`set -eu[\s\S]*?\n`);/.exec(fjs)[1]), "Codex's install is written to the disk before anybody is asked to sign in");
+  // (the SDK's own names, of the very file that is served: a call of one it doesn't have, with "?.", does nothing and says nothing)
+  {
+    const sdk = JSON.parse(readFileSync(new URL("./sdk-surface.json", import.meta.url), "utf8")), code = fjs.replace(/^\s*\/\/.*$/gm, "");
+    const asks = (of) => [...new Set([...code.matchAll(new RegExp(`(?<![\\w.$])(?:${of})\\??\\.([A-Za-z]\\w*)`, "g"))].map((m) => m[1]))].sort(), not = (of, has) => asks(of).filter((k) => !has.includes(k));
+    ok(sdk.sha256 === ASSETS[`${UK3}/web.mjs`].sha256 && UK3 === `unkernel-${sdk.version}`, "sdk-surface.json is the served SDK's (else: gen-sdk-surface.mjs)", [sdk.version, sdk.sha256]);
+    ok(["exec", "spawn", "mount", "addCommand", "sync", "stop"].every((k) => asks("vm").includes(k)) && !not("vm|machine", sdk.kernel).length && !not("uk", sdk.module).length && !not("pty", sdk.pty).length && !not("me\\.p|cx\\.p|mine\\.p", sdk.process).length,
+      "what the frame asks of Linux, its terminals and programs is there in the SDK", [not("vm|machine", sdk.kernel), not("uk", sdk.module), not("pty", sdk.pty), not("me\\.p|cx\\.p|mine\\.p", sdk.process)]);
+    ok(!/\b(vm|machine|pty|p)\??\.\w+\?\.\(/.test(code), "  ...and asked plainly, not with \"?.\"", /\b(vm|machine|pty|p)\??\.\w+\?\.\(.{20}/.exec(code)?.[0]);
+  }
   ok(/gpu: false, gl: false/.test(fjs), "no virtio-gpu or GL renderer: the GPU files are never fetched");
   ok(!/lp-stub|lp-test|lp-mem|lp-cpus|localStorage\.getItem\("lp-/.test(fjs), "no test hooks in the frame (stub agents, memory and CPU switches)");
-  // (ch: the relay's channel, a BroadcastChannel: this origin only)
-  const all = [...fjs.matchAll(/(\w+)\??\.postMessage\(([^;]*?)\);/g)].map((m) => [m[1], m[2]]), posts = all.filter(([o]) => o !== "ch").map((m) => m[1]);
+  // (ch: the relay's channel, a BroadcastChannel: this origin only; and the relay's socket's word to itself, a 0)
+  const all = [...fjs.matchAll(/(\w+)\??\.postMessage\(([^;]*?)\);/g)].map((m) => [m[1], m[2]]).filter(([o, m]) => !(o === "port2" && m === "0")), tabs = all.filter(([o]) => o === "tabs").map((m) => m[1]), posts = all.filter(([o]) => o !== "ch" && o !== "tabs").map((m) => m[1]);
   ok(posts.length === 2 && posts.includes("{ hello: { v: V } }, APP") && posts.includes("m") && !/postMessage\([^)]*["']\*["']/.test(fjs), "two postMessage calls that leave the frame: hello to the parent at exactly APP, and the port's own; never \"*\"", posts);
-  ok(all.length - posts.length === 5 && (fjs.match(/\bch = /g) ?? []).length === 2 && !/\bch = (?!(\(dials = )?new BroadcastChannel\()/.test(fjs) && /const DIAL = `sb-relay-\$\{crypto\.randomUUID\(\)\}`;/.test(fjs), "the others are the relay's channel, a BroadcastChannel of this origin under a name of this page's own", all);
+  // (tabs: this origin's other open tabs, asked before a sign-in or a disk is deleted. What it says: numbers, names of what, why not; nothing of a file)
+  ok(JSON.stringify(tabs) === JSON.stringify(["{ to: m.ask, me, got: true }", "{ to: m.ask, me, why, held }", "{ ask: id, what, disk }"]) && (fjs.match(/\btabs = /g) ?? []).length === 1 && fjs.includes('const tabs = new BroadcastChannel("sagebrush-linux-forget");'), "the word between this origin's tabs: a BroadcastChannel, three messages and no other", tabs);
+  ok(all.length - posts.length - tabs.length === 6 && all.some(([o, m]) => o === "ch" && m === "{ drop: true }") && (fjs.match(/\bch = /g) ?? []).length === 2 && !/\bch = (?!(\(dials = )?new BroadcastChannel\()/.test(fjs) && /const DIAL = `sb-relay-\$\{crypto\.randomUUID\(\)\}`;/.test(fjs), "the others are the relay's channel, a BroadcastChannel of this origin under a name of this page's own", all);
   ok(/e\.source !== window\.parent \|\| e\.origin !== APP/.test(fjs) && /if \(port \|\|/.test(fjs) && /e\.ports\.length !== 1/.test(fjs), "the port: taken once, from the parent window at APP only, exactly one port");
   ok((fjs.match(/addEventListener\("message"/g) ?? []).length === 1, "one window message listener (the handshake)");
   const on = fjs.slice(fjs.indexOf("const ON = {"), fjs.indexOf("function onPort"));

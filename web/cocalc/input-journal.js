@@ -299,11 +299,16 @@ export class InputJournal {
     else this.recorder.waiting.push(rec);
   }
 
+  /** What was typed and isn't in the history yet is forgotten. */
+  drop() {
+    this.env.clearTimeout(this.timer);
+    this.rec = null;
+  }
+
   close() {
     this.closed = true;
     for (const off of this.offs.splice(0)) off();
-    this.env.clearTimeout(this.timer);
-    this.rec = null;
+    this.drop();
   }
 
   listen(root) {

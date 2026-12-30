@@ -5,7 +5,7 @@ import { CASEFOLD } from "./casefold-data";
 import * as SU from "./str-unicode";
 import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
-  checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
+  type Hash, checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
   classSet, classDelete, firstAddedName,
   isinstance, attrName, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
@@ -20,6 +20,7 @@ import {
   unexpectedKeyword,
   notBaseType,
   jsLayoutWith,
+  putAttr,
 } from "./object";
 import * as O from "./ops";
 import { timsort } from "./listsort";
@@ -748,14 +749,38 @@ export class PyProperty {
   // (name: __set_name__'s, as CPython's prop_name; kept by getter, setter
   // and deleter)
   name: any = null;
+  // (whether the docstring came from the getter, as CPython's getter_doc: a copy with another getter reads its own)
+  getterDoc = false;
   constructor(public fget: any, public fset: any, public fdel: any, public doc: any) {}
 }
-const property = builtinType("property", [object], (fget: any = null, fset: any = null, fdel: any = null, doc: any = null) => new PyProperty(fget, fset, fdel, doc));
+// property.__init__: the docstring given, else the getter's as it is now. An instance of a subclass has it as its own
+// attribute (its class has a __doc__, None too, which would hide the field), so one without a __dict__ has none.
+function initProperty(p: PyProperty, fget: any, fset: any, fdel: any, doc: any): PyProperty {
+  p.fget = fget;
+  p.fset = fset;
+  p.fdel = fdel;
+  p.doc = null;
+  p.getterDoc = false;
+  if (doc === null && fget !== null) {
+    doc = getattr(fget, "__doc__", null);
+    p.getterDoc = doc !== null;
+  }
+  if (typeOf(p) === property) p.doc = doc;
+  else
+    try {
+      setattr(p, "__doc__", doc);
+    } catch (e) {
+      // (one given is dropped where the instance can't hold it, the getter's own an error, as CPython has it)
+      if (p.getterDoc || !isinstance(toPyExc(e), T.AttributeError)) throw e;
+    }
+  return p;
+}
+const property: PyType = builtinType("property", [object], (fget: any = null, fset: any = null, fdel: any = null, doc: any = null) => initProperty(new PyProperty(null, null, null, null), fget, fset, fdel, doc));
 property.$kw = (pos, names, values) => {
   const a = O.toArray(pos);
   const s = sig(["fget", "fset", "fdel", "doc"]);
   const b = bindArgs("property", s, a, names, values);
-  return new PyProperty(b[0] ?? null, b[1] ?? null, b[2] ?? null, b[3] ?? null);
+  return initProperty(new PyProperty(null, null, null, null), b[0] ?? null, b[1] ?? null, b[2] ?? null, b[3] ?? null);
 };
 bindClass(PyProperty, property);
 // (a property's missing accessor as CPython's: "property 'key' of 'X' object
@@ -789,10 +814,11 @@ method(property, "__set_name__", (p: PyProperty, _owner: any, name: any) => {
   return null;
 });
 getset(property, "__name__", (p: PyProperty) => propName(p) ?? raise(T.AttributeError, "'property' object has no attribute '__name__'"), (p: PyProperty, v: any) => void (p.name = v));
-// getter/setter/deleter(None) keep the existing function, as CPython does.
+// getter/setter/deleter(None) keep the existing function, as CPython does. The copy is made by calling the property's own
+// class, so a subclass's __get__, __init__ and attributes stay with `@x.setter`.
 const propCopy = (p: PyProperty, fget: any, fset: any, fdel: any) => {
-  const q = new PyProperty(fget, fset, fdel, p.doc);
-  q.name = p.name;
+  const q = callObj(typeOf(p), [fget, fset, fdel, p.getterDoc && fget !== null ? null : p.doc]);
+  if (q instanceof PyProperty) q.name = p.name;
   return q;
 };
 method(property, "getter", (p: PyProperty, f: any) => propCopy(p, f ?? p.fget, p.fset, p.fdel));
@@ -803,7 +829,18 @@ getset(property, "fget", (p) => p.fget);
 getset(property, "__isabstractmethod__", (p: PyProperty) => [p.fget, p.fset, p.fdel].some((f) => f !== null && O.truth(getattr(f, "__isabstractmethod__", false))));
 getset(property, "fset", (p) => p.fset);
 getset(property, "fdel", (p) => p.fdel);
-getset(property, "__doc__", (p) => p.doc ?? (p.fget !== null ? p.fget.__doc__ ?? null : null), (p, v) => void (p.doc = v));
+// (a subclass without a __doc__ of its own comes here too: its instances keep theirs in their __dict__, as CPython's,
+// where the class's None is found without one)
+const holdsDoc = (p: PyProperty): boolean => {
+  if (typeOf(p) === property) return false;
+  if (!hasInstanceDict(p)) raise(T.AttributeError, `'${typeName(p)}' object attribute '__doc__' is read-only`);
+  return true;
+};
+getset(property, "__doc__", (p) => (typeOf(p) === property ? p.doc : hasInstanceDict(p) && hasOwn.call(p, "__doc__") ? p.__doc__ : null) ?? null, (p, v) => (holdsDoc(p) ? putAttr(p, "__doc__", v) : void (p.doc = v)), (p) => {
+  if (!holdsDoc(p)) p.doc = null;
+  else if (!hasOwn.call(p, "__doc__")) raise(T.AttributeError, `'${typeName(p)}' object has no attribute '__doc__'`);
+  else delete p.__doc__;
+});
 
 // asDunder(): the function implicit special-method calls use, which take
 // the instance first (CPython binds the descriptor instead).
@@ -821,9 +858,43 @@ export class PyClassMethod {
     return (this.$d ??= pyfn((self: any, ...a: any[]) => callObj(this.f, [isType(self) ? self : typeOf(self), ...a]), "classmethod"));
   }
 }
-const staticmethod = builtinType("staticmethod", [object], (f: any) => new PyStaticMethod(f));
+// staticmethod(f) and classmethod(f) have an attribute dict, and in it f's __module__, __name__, __qualname__ and __doc__
+// (those f has), as CPython's functools_wraps copies them; f itself is __wrapped__ and __func__. The runtime's own, made
+// with `new`, have none of these.
+function wrapsFunction<W extends PyStaticMethod | PyClassMethod>(w: W, f: any): W {
+  w.f = f;
+  const own = typeOf(w).$ctor === null; // (nobody's __setattr__)
+  const plain = typeof f === "function" && typeOf(f) === fnType; // (as fnType's own getsets read them)
+  for (const name of ["__module__", "__name__", "__qualname__", "__doc__"]) {
+    let v = plain ? f[name] ?? null : getattr(f, name, NO_ATTR);
+    if (v === NO_ATTR) {
+      if (name !== "__doc__") continue;
+      v = null; // (every object has one in CPython)
+    }
+    if (own) (w as any)[name] = v;
+    else setattr(w, name, v);
+  }
+  return w;
+}
+// (f's annotations, read when asked for and then kept, as CPython's)
+function wrappedAnnotations(type: PyType): void {
+  for (const name of ["__annotations__", "__annotate__"])
+    getset(type, name, (w) => {
+      if (!hasOwn.call(w, name)) putAttr(w, name, getattr(w.f, name));
+      return w[name];
+    }, (w, v) => putAttr(w, name, v), (w) => {
+      if (!hasOwn.call(w, name)) raise(T.AttributeError, `'${typeName(w)}' object has no attribute '${name}'`);
+      delete w[name];
+    });
+  getset(type, "__wrapped__", (w) => w.f);
+}
+const staticmethod: PyType = builtinType("staticmethod", [object], (f: any) => wrapsFunction(new PyStaticMethod(f), f));
 bindClass(PyStaticMethod, staticmethod);
-method(staticmethod, "__get__", (s: PyStaticMethod, _o: any, _t: any) => s.f);
+wrappedAnnotations(staticmethod);
+const boundTo = (o: any, t: any): void => {
+  if (o === null && t === null) raise(T.TypeError, "__get__(None, None) is invalid");
+};
+method(staticmethod, "__get__", (s: PyStaticMethod, o: any, t: any = null) => (boundTo(o, t), s.f));
 // (callable since CPython 3.10: a staticmethod used directly, as a __get__)
 const staticCall = method(staticmethod, "__call__", (s: PyStaticMethod, ...a: any[]) => callObj(s.f, a));
 staticCall.$kw = (pos: any[], names: string[], values: any[]) => callKw(pos[0].f, pos.slice(1), names, values);
@@ -831,8 +902,9 @@ getset(staticmethod, "__func__", (s) => s.f);
 // (whether the wrapped function is abstract, as CPython's sm_get___isabstractmethod__: abc counts the wrapper)
 const isAbstractAttr = (f: any): boolean => f !== null && f !== undefined && O.truth(getattr(f, "__isabstractmethod__", false));
 getset(staticmethod, "__isabstractmethod__", (s: PyStaticMethod) => isAbstractAttr(s.f));
-const classmethod = builtinType("classmethod", [object], (f: any) => new PyClassMethod(f));
+const classmethod: PyType = builtinType("classmethod", [object], (f: any) => wrapsFunction(new PyClassMethod(f), f));
 bindClass(PyClassMethod, classmethod);
+wrappedAnnotations(classmethod);
 {
   const h = pyfn((_c: any, ..._a: any[]) => NotImplemented, "__subclasshook__");
   h.$default = true;
@@ -850,7 +922,7 @@ bindClass(PyClassMethod, classmethod);
   };
   object.$dict.set("__init_subclass__", new PyClassMethod(isub));
 }
-method(classmethod, "__get__", (s: PyClassMethod, o: any, t: any) => bindMethod(s.f, t === null || t === undefined ? typeOf(o) : t));
+method(classmethod, "__get__", (s: PyClassMethod, o: any, t: any = null) => (boundTo(o, t), bindCallable(s.f, t === null ? typeOf(o) : t)));
 getset(classmethod, "__func__", (s) => s.f);
 getset(classmethod, "__isabstractmethod__", (s: PyClassMethod) => isAbstractAttr(s.f));
 
@@ -1126,16 +1198,19 @@ for (const [tname, kind] of [["method_descriptor", "method"], ["wrapper_descript
   method(dt, "__repr__", (f: any) => `<${kind} '${f.__name__ ?? f.name}' of '${tpName(f.$owner)}' objects>`);
   method(dt, "__reduce__", (f: any) => tuple([builtinGetattr(), tuple([f.$owner, f.__name__ ?? f.name])]));
 }
-// (CPython's MethodType(func, obj): any callable, called with the object first; a function binds as before)
-const methodType = builtinType("method", [object], (f: any, self: any) => {
+// (a method of any callable, called with the object first; a function binds as before)
+function bindCallable(f: any, self: any): any {
   if (typeof f === "function") return bindMethod(f, self);
-  if (lookupType(typeOf(f), "__call__") === undefined) raise(T.TypeError, "first argument must be callable");
   const m: any = (...a: any[]) => callObj(f, [self, ...a]);
   m.$self = self;
   m.$func = f;
   m.$kw = (pos: any[], names: string[], values: any[]) => callKw(f, [self, ...pos], names, values);
   m.$kwPos = true;
   return m;
+}
+const methodType = builtinType("method", [object], (f: any, self: any) => {
+  if (typeof f !== "function" && lookupType(typeOf(f), "__call__") === undefined) raise(T.TypeError, "first argument must be callable");
+  return bindCallable(f, self);
 });
 method(methodType, "__reduce__", (m: any) => tuple([builtinGetattr(), tuple([m.$self, m.$func.__name__])]));
 getset(methodType, "__self__", (m) => m.$self);
@@ -1524,7 +1599,7 @@ function bestBase(bases: any[]): any {
 // (a base whose instances carry a dict: a class without __slots__ of its own (or with __dict__ in them), or a builtin
 // exception type, whose instances keep their attributes)
 function givesDict(b: any): boolean {
-  return b.$heap === true ? b.$noDict !== true : b.$mro.includes(T.BaseException);
+  return b.$heap === true ? b.$noDict !== true : b.$hasDict === true || b.$mro.includes(T.BaseException);
 }
 // (CPython's solid_base: the nearest class along the best bases that adds an instance layout, a class with slots of
 // its own, else the builtin base; the builtin exceptions share BaseException's)
@@ -3805,7 +3880,7 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
       return got !== undefined && O.eqBool(got, x[1]);
     };
     // (a set's lookup of x, x hashed once, an unhashable one's own TypeError, as set_intersection's PyObject_Hash)
-    const hashOf = (x: any): number | undefined => (typeof x === "object" && x !== null ? O.hashAny(x) : undefined);
+    const hashOf = (x: any): Hash | undefined => (typeof x === "object" && x !== null ? O.hashKey(x) : undefined);
     // CPython's _PyDictView_Intersect: an exact set at least as large walks the view, keeping the view's elements the
     // set has (set.intersection); another view larger than this one is walked against it instead; else the other
     // operand is walked, each element kept that the view contains
@@ -4061,7 +4136,7 @@ function setIntersect1(so: O.PySet, other: any): O.PySet {
     if ((i & 1023) === 0) O.pollInterrupt();
     // (an unhashable item raises as its hash does, without the "as a set element" context: CPython's
     // set_intersection hashes it with PyObject_Hash)
-    let kh: number | undefined;
+    let kh: Hash | undefined;
     try {
       kh = dictKeyHash(so.$d, v);
     } catch (e) {
@@ -4147,7 +4222,7 @@ const setMethods = (cls: PyType, mutable: boolean) => {
       if ((i & 1023) === 0) O.pollInterrupt();
       // issubset hashes iterable items directly. Unlike issuperset, it
       // propagates a hash failure without the set-element context.
-      const kh = typeof v === "string" ? undefined : O.hashAny(v);
+      const kh = typeof v === "string" ? undefined : O.hashKey(v);
       if (dictGet(s.$d, v, kh) !== undefined) {
         dictSet(found.$d, v, true, kh);
         if (found.$d.$m.size === n) return true;
@@ -5200,10 +5275,12 @@ export class ReversedIter {
     this.$size = () => 0;
   }
 }
+const storedReversed = (a: any[]) => new ((a as any).$t ? ReversedIter : ListRevIter)(a, a.length - 1, (index) => (index < a.length ? a[index] : PAST_END), () => a.length);
 iteratorType("reversed", ReversedIter, (sequence: any) => {
   // Retain the live array, with its initial length fixing the starting index.
   // (a list's own reverse iterator (ListRevIter), a tuple's the generic one, as CPython's: a tuple has no __reversed__)
-  if (Array.isArray(sequence)) return fresh(new ((sequence as any).$t ? ReversedIter : ListRevIter)(sequence, sequence.length - 1, (index) => (index < sequence.length ? sequence[index] : PAST_END), () => sequence.length));
+  // (a subclass is asked for its __reversed__, below: its own, or list's)
+  if (Array.isArray(sequence) && ((sequence as any).$cls === undefined || lookupType(typeOf(sequence), "__reversed__") === undefined)) return fresh(storedReversed(sequence));
   // r is the reverse hook; gi below is the item getter. These local names
   // also occur in existing native errors for non-callable hooks.
   const r = lookupType(typeOf(sequence), "__reversed__");
@@ -5224,6 +5301,7 @@ iteratorType("reversed", ReversedIter, (sequence: any) => {
   const getitem = O.specialOf(sequence, gi, "__getitem__");
   return fresh(new ReversedIter(sequence, O.len(sequence) - 1, (index) => getitem(sequence, index), () => O.len(sequence)));
 });
+method(list, "__reversed__", storedReversed);
 // (CPython's reversed_len and listreviter_len: the index taken first; 0
 // once ended, without asking the sequence; else the items left, the
 // sequence's current length asked each time, 0 if it is now shorter)
@@ -5410,7 +5488,7 @@ getset(object, "__class__", (o) => typeOf(o), (o, c) => {
 // (an instance's __dict__ descriptor, as CPython's lookup finds it along the MRO, in the class that gave its instances
 // a dict over its base's (a builtin exception type's own): sys._clear_type_descriptors takes it out of a class, and an
 // instance none of whose classes still has one has none to read, set or delete; its attributes are still its own)
-const ownsDict = (c: any): boolean => (c.$heap === true ? c.$noDict !== true && !givesDict(c.$bestBase ?? object) : c === T.BaseException);
+const ownsDict = (c: any): boolean => (c.$heap === true ? c.$noDict !== true && !givesDict(c.$bestBase ?? object) : c === T.BaseException || c.$hasDict === true);
 const dictCleared = (o: any): boolean => {
   const mro = typeOf(o).$mro;
   return mro.some((c: any) => c.$dictDescrCleared === true) && !mro.some((c: any) => ownsDict(c) && c.$dictDescrCleared !== true);
@@ -5437,6 +5515,7 @@ const delDictOf = (o: any): void => {
 };
 getset(object, "__dict__", (o) => (dictCleared(o) ? noDict(o) : dictOf(o)), (o, v) => (dictCleared(o) ? noDict(o) : setDictOf(o, v)), (o) => (dictCleared(o) ? noDict(o) : delDictOf(o)));
 classDict = { get: dictOf, set: setDictOf, del: delDictOf };
+for (const type of [staticmethod, classmethod]) getset(type, "__dict__", dictOf, setDictOf, delDictOf);
 
 // bytes/bytearray methods that mirror str methods run the str version on a
 // latin-1 view and convert results back to the receiver's type.
@@ -6044,6 +6123,8 @@ method(type, "mro", (c: any) => mroImplementation(c).filter((x: any) => !x.$hidd
 // `fields`: the layout's own implementation property names (not Python attributes).
 export function subclassable(P: PyType, jsClass: any, fields: string[] = [], copyReturnedArg = false, adoptable?: (o: any) => boolean, copyOf?: (o: any) => any) {
   P.$jsBase = jsClass;
+  // (and the layout's methods, which the runtime calls on an instance: array's `get`)
+  fields = [...fields, ...Object.getOwnPropertyNames(jsClass.prototype).filter((k) => k !== "constructor" && !k.startsWith("$"))];
   if (fields.length) P.$impl = new Set(fields);
   // (a subclass's instance is the base type's object, re-prototyped; for a value type (copyReturnedArg: complex),
   // when the base call handed back one of its own arguments, as complex(z) gives z itself, a copy of it, so the
@@ -6114,20 +6195,32 @@ subclassable(T.enumerate, Enumerate, ["it", "i"]);
 // (a reversed subclass's instance only from the generic sequence path, as CPython's reversed_new_impl: a list's own
 // reverse iterator, or what a __reversed__ hook returns, is returned as it is, whatever the class called)
 subclassable(T.reversed, ReversedIter, [], false, (o: any) => o instanceof ReversedIter && o.$fresh && !(o instanceof ListRevIter) && !(o.$fresh = false));
-subclassable(staticmethod, PyStaticMethod, ["f"]);
-subclassable(classmethod, PyClassMethod, ["f"]);
+for (const [type, Layout] of [[staticmethod, PyStaticMethod], [classmethod, PyClassMethod]] as const) {
+  subclassable(type, Layout, ["f"]);
+  (type as any).$hasDict = true;
+  // (the function is given to __init__, which a subclass may define with arguments of its own)
+  const blank = (cls: PyType) => {
+    const w = cls === type ? new Layout(null) : new cls.$ctor!();
+    w.f = null;
+    return w;
+  };
+  allocator(type, (cls: PyType, ..._args: any[]) => blank(cls), (pos) => blank(pos[0]));
+  method(type, "__init__", (w: any, f: any) => (wrapsFunction(w, f), null));
+  method(type, "__repr__", (w: any) => `<${type.$name}(${repr(w.f)})>`);
+}
 // property subclasses commonly override __init__ and call super().__init__.
 property.$jsBase = PyProperty;
-allocator(property, (cls: PyType, ..._args: any[]) => {
-  const o = cls === property ? new PyProperty(null, null, null, null) : new cls.$ctor!();
-  o.fget = o.fset = o.fdel = o.doc = null;
-  return o;
-});
+property.$impl = new Set(["fget", "fset", "fdel", "doc", "name", "getterDoc"]);
+{
+  const blank = (cls: PyType) => {
+    const o = cls === property ? new PyProperty(null, null, null, null) : new cls.$ctor!();
+    o.fget = o.fset = o.fdel = o.doc = null;
+    return o;
+  };
+  allocator(property, (cls: PyType, ..._args: any[]) => blank(cls), (pos) => blank(pos[0]));
+}
 method(property, "__init__", (p: PyProperty, fget: any = null, fset: any = null, fdel: any = null, doc: any = null) => {
-  p.fget = fget;
-  p.fset = fset;
-  p.fdel = fdel;
-  p.doc = doc;
+  initProperty(p, fget, fset, fdel, doc);
   return null;
 }, sig(["self", "fget", "fset", "fdel", "doc"]));
 

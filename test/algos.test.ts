@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// The clustering and minimization kernels (engine/algo-* through src/runtime/algos.ts, the builtin `_algos`):
+// The packs' kernels (engine/algos-<area> through src/runtime/algos.ts, the builtin `_algos`), by the first ones:
 // scipy.cluster.hierarchy, differential_evolution and sagebrush.kmeans.  The values against SciPy (the programs of
 // scipy-tests/, pinned here for jobs without a SciPy), and in process what those can't show: the module is made only
 // at the first call, a call inside a call has its own instance, Stop, an exception in the minimized function, and
@@ -20,7 +20,14 @@ c.R.importModule("sys").path.push(c.libDir());
 // (`polled` is called at every callback of a kernel, whichever test made its instance)
 let polled = () => {};
 const S = require(DIST + "/src/runtime/skltree.js"), algoInstance = S.algoInstance;
-S.algoInstance = (of: any, who: string, host: any) => algoInstance(of, who, (...a: number[]) => (polled(), host(...a)));
+const made: WebAssembly.Instance[] = [];
+S.algoInstance = (of: any, host: any, beside: bigint) => {
+  const inst = algoInstance(of, (...a: number[]) => (polled(), host(...a)), beside);
+  made.push(inst);
+  return inst;
+};
+
+const CLUSTER = S.algoModule("cluster");
 
 const SETUP = [
   "import numpy as np",
@@ -79,7 +86,7 @@ assert held() == (0, 0), held()
 
 test("the decision trees' module has its own instances and bound; a bound that memory doesn't change is said to be fixed", () => {
   run(`hierarchy.linkage(np.zeros((3000, 1)) + np.arange(3000.0)[:, None], "ward")`);
-  const large = S.ALGOS.algos;
+  const large = CLUSTER.held.bytes;
   assert.ok(large > 30e6, `${large}`);
   run(`
 _skltree._test_bound(${large})
@@ -91,7 +98,8 @@ try:
 finally:
     _skltree._test_bound(None)
 `);
-  assert.ok(S.ALGOS.algos === large && S.SKLTREE.algos === 0, `${S.ALGOS.algos} ${S.SKLTREE.algos}`);
+  // (the refusal gave back what the other modules' idle instances held)
+  assert.ok(CLUSTER.held.bytes > 30e6 && CLUSTER.held.bytes <= large && S.SKLTREE.held.bytes === 0, `${CLUSTER.held.bytes} ${S.SKLTREE.held.bytes}`);
 });
 
 test("a function that itself minimizes and clusters: each call has an instance of its own, and is run in it again", () => {
@@ -148,11 +156,178 @@ for again in range(20):
     # (and what they leave is used again)
     assert run(1, []).nfev == 1
 assert held() == (0, 0), held()
+# (the arrays the outer calls hold count too: the three modules alone would fit in here)
+_skltree._test_bound(36 * MB)
+raises(MemoryError, lambda: run(3, []))
+assert run(2, []).nfev == 1
 _skltree._test_bound(64 * MB)
 assert run(4, []).nfev == 1
 print("ok")
 `], { encoding: "utf8" });
   assert.equal(got, "ok\n");
+});
+
+test("a refused call within a call leaves nothing that the outer one, made again, has no room for", () => {
+  // (the outer call's arrays wait outside its module: a new instance for the inner one is admitted beside them)
+  const got = execFileSync(process.execPath, [join(DIST, "src/cli.js"), "-c", `
+${SETUP}
+refused = []
+def f(x):
+    try:
+        hierarchy.single([[1.0], [2.0]])
+    except MemoryError:
+        refused.append(1)
+    return x[0]
+_skltree._test_bound(98 * 65536)
+for again in range(3):
+    r = differential_evolution(f, [(0, 1)] * 64, init=np.zeros((1000, 64)), vectorized=True, updating="deferred", maxiter=0, polish=False, rng=0)
+    assert r.nfev == 1 and len(refused) == again + 1, (r.nfev, refused)
+assert held() == (0, 0), held()
+print("ok")
+`], { encoding: "utf8" });
+  assert.equal(got, "ok\n");
+});
+
+test("the areas have one bound together: what one's instances hold is not there for another's", () => {
+  const program = (code: string) => execFileSync(process.execPath, [join(DIST, "src/cli.js"), "-c", `
+${SETUP}
+_skltree._test_bound(32 * 1024 * 1024)
+def minimize():
+    return differential_evolution(lambda x: x[0], [(0, 1)] * 64, init=np.zeros((5000, 64)), vectorized=True, updating="deferred", maxiter=0, polish=False, rng=0).nfev
+def cluster():
+    return hierarchy.linkage(np.arange(1500.0)[:, None], "ward").shape[0]
+${code}
+`], { encoding: "utf8" });
+  assert.equal(program("print(minimize())"), "1\n");
+  assert.equal(program("print(cluster())"), "1499\n");
+  assert.equal(program("print(minimize())\nraises(MemoryError, cluster)\nprint('refused')"), "1\nrefused\n");
+});
+
+test("after a call its arrays are out of the module, and an instance whose kernel failed is given up", () => {
+  made.length = 0;
+  run(`
+failed = held()[1]
+assert "refused its arguments" in raises(SystemError, lambda: _algos.call("cluster", "linkage", (), (3, 0, 0)))
+assert held()[1] == failed + 1, (failed, held())
+assert hierarchy.linkage(np.arange(200.0)[:, None], "ward").shape == (199, 4)
+assert held()[1] == failed + 1, (failed, held())
+`);
+  assert.ok(made.length > 0);
+  // (engine/algo-host's slots: a call's arrays, its numbers, the results)
+  const x = made.at(-1)!.exports as any;
+  assert.deepEqual(Array.from({ length: 64 }, (_, i) => x.alg_len(i)), Array(64).fill(0));
+});
+
+test("the command line's file of modules: another build's, a damaged or a missing one is said, never run", async () => {
+  const { algosSide } = await import(join(root, "scripts/algos-archive.mjs")), { areaBytes } = require(DIST + "/src/runtime/algos-modules.js");
+  const { file, areas, blob } = await algosSide(readFileSync(join(root, "wasm/sagebrush-algos.wasm"))), g = globalThis as any;
+  const [a, b] = Object.keys(areas);
+  const use = (areas: any, bin?: Buffer) => {
+    g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas };
+    if (bin === undefined) delete g.__SAGEBRUSH_ALGOS_BIN__;
+    else g.__SAGEBRUSH_ALGOS_BIN__ = bin.toString("base64");
+  };
+  try {
+    use(areas, blob);
+    assert.ok(WebAssembly.validate(areaBytes(a)));
+    // (whole, but another area's)
+    use({ ...areas, [a]: [areas[b][0], areas[b][1], areas[a][2]] }, blob);
+    assert.throws(() => areaBytes(a), /isn't this build's/);
+    const bad = Buffer.from(blob);
+    bad[areas[a][0] + 40] ^= 1;
+    use(areas, bad);
+    assert.throws(() => areaBytes(a), /isn't this build's/);
+    // (cut short, or empty)
+    for (const n of [areas[a][0] + areas[a][1] - 1, 0]) {
+      use(areas, blob.subarray(0, n));
+      assert.throws(() => areaBytes(a), /isn't this build's/);
+    }
+    use(areas);
+    assert.throws(() => areaBytes(a), /isn't beside its program/);
+    assert.throws(() => areaBytes("nowhere"), /no area nowhere/);
+  } finally {
+    delete g.__SAGEBRUSH_ALGOS_SIDE__;
+    delete g.__SAGEBRUSH_ALGOS_BIN__;
+  }
+});
+
+test("without the kernels' code (no connection) everything that calls no kernel works", () => {
+  const got = execFileSync(process.execPath, [join(DIST, "src/cli.js"), "-c", `
+import sys
+sys.modules["_algos"] = None
+sys.modules["_packs"] = None
+from scipy.cluster import hierarchy
+from scipy.optimize import differential_evolution
+from scipy.spatial.distance import cdist, pdist
+from scipy.interpolate import CubicSpline, griddata
+from sagebrush import kmeans, ml
+from scipy import optimize, differentiate, interpolate, special as sc
+import numpy as np
+from scipy.interpolate import *
+from scipy import stats
+import _matlab as M
+print(interp1d([0, 1], [0, 2])(0.5), hasattr(__import__("scipy.interpolate").interpolate, "KroghInterpolator"))
+print(round(float(CubicSpline([0, 1, 2, 3], [0, 1, 8, 27])(1.5)), 6))
+print(pdist([[0, 0], [3, 4]]).tolist(), cdist([[0]], [[3]], "sqeuclidean").tolist())
+Z = [[0.0, 1.0, 3.0, 2.0], [2.0, 3.0, 4.0, 3.0]]
+x = [float(i) for i in range(2100)]
+s = CubicSpline(x, x)
+print([round(float(v), 6) for v in (s(1.5), s.integrate(0, 300), s.antiderivative()(300.0))], PPoly([[1.0], [-1.0], [0.0]], [0.0, 1.0]).roots().tolist())
+from difflib import SequenceMatcher
+print(SequenceMatcher(None, [str(i) for i in range(15000)], [str(i) for i in range(1, 15001)]).get_matching_blocks()[0])
+print(hierarchy.is_valid_linkage(Z), hierarchy.is_monotonic(Z), hierarchy.num_obs_linkage(Z), hierarchy.to_mlab_linkage(Z).shape, hierarchy.to_tree(Z).count)
+print([round(float(v), 6) for v in
+      [sc.airy(1.5)[0], sc.struve(1, 2.0), sc.jv(2.5, 3.0), sc.kv(0.5, 2.0), sc.hankel1(0, 1.0).real, sc.jv(0, 1+1j).real, sc.fresnel(1.5)[0],
+       sc.spherical_jn(1, 2.0), sc.jn_zeros(1, 2)[1], sc.xlogy(np.ones(250000), 2.0)[-1], sc.sinc(0.5), sc.softplus(0.0), sc.sph_harm_y(60, 0, 0.0, 0.0).real]])
+for f in (lambda: hierarchy.linkage([[0.0], [3.0]]), lambda: differential_evolution(lambda x: 1.0, [(0, 1)]), lambda: kmeans.fit([[0.0], [1.0]], [[0.0]]),
+          lambda: optimize.dual_annealing(abs, [(0, 1)]), lambda: optimize.basinhopping(abs, [1.0]), lambda: optimize.direct(abs, [(0, 1)]),
+          lambda: optimize.quadratic_assignment(np.eye(2), np.eye(2)), lambda: optimize.fmin_tnc(lambda x: x @ x, [1.0], approx_grad=True),
+          lambda: optimize.minimize(lambda x: x @ x, [1.0], method="TNC"), lambda: optimize.curve_fit(lambda x, a: a * x, [0.0, 1.0], [0.0, 2.0]), lambda: differentiate.derivative(np.exp, 1.0),
+          lambda: ml.dbscan([[0.0]]), lambda: ml.hdbscan([[0.0], [1.0]]), lambda: ml.birch_tree(), lambda: ml.bisecting_kmeans([[0.0], [1.0]], 2, [0.1, 0.9]),
+          lambda: ml.rand_score([0, 1], [0, 1]), lambda: ml.ranking_pairs([0, 1], [[1, 0], [0, 1]]),
+          lambda: ml.gaussian_mixture([[0.0], [1.0]]),
+          lambda: interpolate.KroghInterpolator([0, 1], [1, 2]), lambda: interpolate.BarycentricInterpolator([0, 1]), lambda: interpolate.AAA([0.0, 1.0], [1.0, 2.0]),
+          lambda: interpolate.griddata([[0, 0], [1, 0], [0, 1]], [1, 2, 3], [[0.2, 0.2]]), lambda: interpolate.RBFInterpolator([[0.0], [1.0]], [0.0, 1.0]),
+          lambda: interpolate.pade([1.0, 1.0, 0.5], 1), lambda: RegularGridInterpolator(([0, 1],), [2, 3]), lambda: interpn(([0, 1],), [2, 3], [0.5]),
+          lambda: sc.airy(1j), lambda: sc.itairy(1.0), lambda: sc.ai_zeros(2), lambda: sc.ber(1.0), lambda: sc.k0(1.0), lambda: sc.fresnel(1j),
+          lambda: sc.jvp(1, 2.0), lambda: sc.jv(1, 1+1j), lambda: sc.pbdv(1.5, 2.0), lambda: sc.exprel(1.0), lambda: sc.diric(1, 3),
+          lambda: sc.radian(1, 2, 3), lambda: sc.mathieu_a(1, 2.0), lambda: sc.wrightomega(1.0), lambda: sc.sph_legendre_p(2, 1, 0.5), lambda: sc.sph_harm_y(2, 1, 0.5, 0.5, diff_n=1),
+          lambda: optimize.minimize(lambda x: x @ x, [1.0], method="Powell"), lambda: optimize.newton_krylov(lambda x: x, [1.0]), lambda: optimize.linprog([1, 2]),
+          lambda: optimize.milp([1.0]), lambda: optimize.minimize(lambda x: x[0] ** 2, [1.0], method="SLSQP"), lambda: optimize.isotonic_regression([1.0, 2.0]),
+          lambda: optimize.minimize(lambda x: x[0] ** 2, [1.0], method="trust-constr"), lambda: optimize.nnls([[1.0]], [1.0]),
+          lambda: stats.wasserstein_distance([0, 1, 3], [5, 6, 8]), lambda: M._B["quadprog"].call(1, [1.0, -1.0]),
+          lambda: M._B["coneprog"].call(1, [1.0, M._B["secondordercone"].call(1, [1.0, 0.0, 0.0, -1.0])]), lambda: M._B["lsqlin"].call(1, [1.0, 1.0])):
+    try:
+        f()
+    except ImportError:
+        print("ImportError")
+`], { encoding: "utf8" });
+  assert.equal(got, "1.0 True\n3.375\n[5.0] [[9.0]]\n[1.5, 45000.0, 45000.0] [0.0, 1.0]\nMatch(a=1, b=0, size=14999)\nTrue True 3 (2, 3) 3\n[0.071749, 0.646764, 0.41271, 0.119938, 0.765198, 0.937608, 0.697505, 0.435398, 7.015587, 0.693147, 0.63662, 0.693147, 3.103043]\n" + "ImportError\n".repeat(54));
+});
+
+// (from 100 points on their kernels are asked, but what the loops in Python can do needs none)
+test("without the packs scipy.interpolate does what it did before them; what needs a kernel says that it isn't there", () => {
+  const got = execFileSync(process.execPath, [join(DIST, "src/cli.js"), "-c", `
+import sys
+sys.modules["_algos"] = None
+sys.modules["_packs"] = None
+from scipy.interpolate import *
+import numpy as np
+x = np.arange(150) * .1
+y = np.sin(x + .1)
+closed = np.r_[y[:-1], y[0]]
+t = splrep(x, y)
+print(sproot(t).round(6).tolist(), len(splrep(x, y, s=.5)[0]), make_interp_spline(x, y)(1.05).round(8))
+print(len(splrep(x, closed, per=1)[0]), len(make_lsq_spline(x, y, [0]*4 + [5] + [x[-1]]*4).c), len(splprep([x, y], s=1)[0][0]))
+for f in (lambda: UnivariateSpline(x, y), lambda: make_smoothing_spline(x, y), lambda: splrep(x, closed, s=1, per=1),
+          lambda: make_interp_spline(x, closed, bc_type="periodic"), lambda: CubicSpline(x, y).roots(),
+          lambda: RectBivariateSpline(x, x, np.outer(y, y))):
+    try:
+        f()
+    except ImportError:
+        print("ImportError")
+`], { encoding: "utf8" });
+  assert.equal(got, "[3.041593, 6.183185, 9.324778, 12.466371] 13 0.9127637\n156 5 13\n" + "ImportError\n".repeat(6));
 });
 
 test("a call after smaller ones of other sizes: the idle instance's free pieces are not taken for one", () => {
@@ -183,6 +358,7 @@ assert differential_evolution(bowl, box, rng=1).success
   let armed = true;
   A.copyIn = (dst: any, src: any) => {
     copy(dst, src);
+    if (dst.length < 100) return; // (the call's numbers)
     if (armed) requestCtrlC();
     armed = false;
   };
@@ -312,7 +488,7 @@ for m in set(sizes):
     Z[m] = np.zeros((m - 1, 4))
     Z[m][:, 0] = np.r_[0, m + np.arange(m - 2)]; Z[m][:, 1] = 1 + np.arange(m - 1); Z[m][:, 2] = 1 + np.arange(m - 1); Z[m][:, 3] = 2 + np.arange(m - 1)
 call = lambda n: ${call}
-_skltree._test_bound(int((${S.ALGOS.start + 4 * 65536} + ${need}) / 0.9))
+_skltree._test_bound(int((${CLUSTER.start + 4 * 65536} + ${need}) / 0.9))
 got, retired = [call(m).tolist() for m in sizes], held()[1]
 _skltree._test_bound(None)
 print(got == [call(m).tolist() for m in sizes], retired)
@@ -346,22 +522,23 @@ function capped(pages: number, code: string): string {
   try {
     writeFileSync(join(dir, "cap.cjs"), `
 const { readFileSync } = require("fs");
-{
-  const key = "ALGOS", file = "sagebrush-algos.wasm";
-  const b = readFileSync(${JSON.stringify(join(root, "wasm"))} + "/" + file);
-  const leb = (i) => { let r = 0, s = 0, x; do { x = b[i++]; r += (x & 127) * 2 ** s; s += 7; } while (x & 128); return [r, i]; };
-  const enc = (n) => { const o = []; do { const x = n % 128; n = Math.floor(n / 128); o.push(n ? x | 128 : x); } while (n); return o; };
+const { algosParts, packAlgos } = require(${JSON.stringify(join(root, "scripts/algos-archive.mjs"))});
+const leb = (b, i) => { let r = 0, s = 0, x; do { x = b[i++]; r += (x & 127) * 2 ** s; s += 7; } while (x & 128); return [r, i]; };
+const enc = (n) => { const o = []; do { const x = n % 128; n = Math.floor(n / 128); o.push(n ? x | 128 : x); } while (n); return o; };
+const capped = (b) => {
   for (let i = 8; i < b.length; ) {
-    const id = b[i], [size, at] = leb(i + 1);
+    const id = b[i], [size, at] = leb(b, i + 1);
     if (id === 5) {
       if (b[at] !== 1 || b[at + 1] !== 0) throw new Error("the memory section");
-      const section = [1, 1, ...enc(leb(at + 2)[0]), ...enc(${pages})];
-      globalThis["__SAGEBRUSH_" + key + "__"] = Buffer.concat([b.subarray(0, i), Buffer.from([5, section.length, ...section]), b.subarray(at + size)]).toString("base64");
-      break;
+      const section = [1, 1, ...enc(leb(b, at + 2)[0]), ...enc(${pages})];
+      return Buffer.concat([b.subarray(0, i), Buffer.from([5, section.length, ...section]), b.subarray(at + size)]);
     }
     i = at + size;
   }
-}`);
+};
+const parts = Object.entries(algosParts(readFileSync(${JSON.stringify(join(root, "wasm/sagebrush-algos.wasm"))})));
+globalThis.__SAGEBRUSH_ALGOS__ = packAlgos(Object.fromEntries(parts.map(([area, b]) => [area, capped(b)]))).toString("base64");
+`);
     return execFileSync(process.execPath, ["--require", join(dir, "cap.cjs"), join(DIST, "src/cli.js"), "-c", SETUP + "\n" + code], { encoding: "utf8" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -407,6 +584,11 @@ assert np.isclose(np.abs(np.diff(x[o])).sum(), x.max() - x.min(), rtol=1e-12)
 `);
 });
 
+test("sagebrush.ml: each function, through its kernel", () => {
+  const got = execFileSync(process.execPath, [join(DIST, "src/cli.js"), join(root, "test/ml_core.py")], { encoding: "utf8" });
+  assert.equal(got, readFileSync(join(root, "test/ml_core.expected"), "utf8"));
+});
+
 test("sagebrush.kmeans: Lloyd's and Elkan's give the same, float32 is taken, and its refusals", () => {
   run(`
 X = np.random.default_rng(3).normal(size=(500, 3)) + 4 * np.random.default_rng(4).integers(0, 3, size=(500, 1))
@@ -443,6 +625,14 @@ Z = hierarchy.linkage(X)
 assert hierarchy.fcluster(Z, i(1), "maxclust", depth=i(2)).tolist() == [1, 1, 1] and hierarchy.inconsistent(Z, i(3)).shape == (2, 4)
 a, b = [differential_evolution(bowl, box, rng=t(3), maxiter=t(4), popsize=t(5), tol=t(0), atol=t(0), mutation=(t(0), t(1)), recombination=t(1), polish=False) for t in (int, i)]
 assert a.x.tolist() == b.x.tolist() and a.nfev == b.nfev
+# (numbers, not None or text, and a whole number of members)
+for tol in (None, "0.01"):
+    assert "real number" in raises(TypeError, lambda: differential_evolution(bowl, box, tol=tol))
+raises(TypeError, lambda: differential_evolution(bowl, box, popsize=3.5, callback=lambda intermediate_result: False))
+start = np.random.default_rng(1).random((7, 2))
+a, b = [differential_evolution(bowl, box, rng=1, maxiter=2, popsize=p, init=start, polish=False, callback=lambda intermediate_result: False) for p in (3.5, 15)]
+assert a.x.tolist() == b.x.tolist() and a.population.shape == (7, 2)
+assert differential_evolution(bowl, box, rng=1, maxiter=1, popsize=2.4, polish=False).population.shape == (5, 2)
 for f in (hierarchy.leaves_list, lambda Z: hierarchy.optimal_leaf_ordering(Z, X)):
     assert "must contain doubles" in raises(TypeError, lambda: f(Z.astype(np.float32)))
 assert "Number of workers" in raises(RuntimeError, lambda: differential_evolution(bowl, box, workers=0))
@@ -481,4 +671,24 @@ assert "recombination" in raises(ValueError, lambda: differential_evolution(neve
 raises(MemoryError, lambda: differential_evolution(never, box, popsize=10**9))
 raises(MemoryError, lambda: hierarchy.linkage(np.zeros((60000, 1)), "ward"))
 `);
+});
+
+test("_algos.call: an area and a kernel that aren't there, a wrong array or function are named", () => {
+  run(`
+raises(Exception, lambda: _algos.call("nowhere", "linkage", (), ()))
+assert "has no kernel nothing" in raises(SystemError, lambda: _algos.call("cluster", "nothing", (), ()))
+assert "refused its arguments" in raises(SystemError, lambda: _algos.call("cluster", "linkage", (), (3, 0, 0)))
+assert "C-contiguous" in raises(TypeError, lambda: _algos.call("cluster", "linkage", (np.arange(3),), (3, 0, 0)))
+assert "C-contiguous" in raises(TypeError, lambda: _algos.call("cluster", "linkage", ([1.0],), (3, 0, 0)))
+assert hierarchy.linkage(np.arange(4.0)[:, None]).shape == (3, 4)
+`);
+});
+
+test("the packs' file: what is packed is read back, and anything else is refused", async () => {
+  const { algosParts, packAlgos } = await import(join(root, "scripts/algos-archive.mjs")), wasm = (...b: number[]) => Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...b]);
+  const parts = { b: wasm(), a: wasm(...Array(300).fill(0)) }, packed = packAlgos(parts);
+  assert.deepEqual(Object.entries(algosParts(packed)).map(([k, v]: any) => [k, v.length]), [["a", 308], ["b", 8]]);
+  assert.ok(algosParts(packed).a.equals(parts.a) && WebAssembly.validate(packed));
+  assert.throws(() => packAlgos({ "a/b": wasm() }), /lowercase/);
+  for (const bad of [wasm(0), wasm(1, 0), wasm(0, 9, 1, 97, 0), packed.subarray(0, 100), Buffer.concat([packed, packed.subarray(8)])]) assert.throws(() => algosParts(bad), /not the modules/);
 });

@@ -2,13 +2,13 @@
 // in a new folder, named only by what is sent after the clear; the folder before it, and its files, stay where they are.
 // Its files' tabs stay open for the person, but the agent isn't told of them (their names are from before the clear)
 // until the person opens one again. Pure, over the chat's record: the page and the open models' chunk both use it.
-import type { Thread } from "../../workspace/agent-chat/events";
+import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
 import type { OMThread } from "./label";
 
 type Chat = Pick<OMThread, "id" | "omFolder" | "omFolderAt" | "omOld" | "omBack"> & { entries?: Thread["entries"] };
 
 /** The last "Context cleared" line's id ("" for a chat never cleared). */
-export const lastClear = (t: { entries?: Thread["entries"] }): string => (t.entries ?? []).findLast((e) => e.kind === "user" && e.marker === "context-cleared")?.id ?? "";
+export const lastClear = (t: { entries?: Thread["entries"] }): string => (t.entries ?? []).findLast((e): e is UserEntry => e.kind === "user" && e.marker === "context-cleared")?.id ?? "";
 const lastClearAt = (t: { entries?: Thread["entries"] }) => (t.entries ?? []).findLastIndex((e) => e.kind === "user" && e.marker === "context-cleared");
 
 /** What a chat's working folder is named by, as the model is told the name: the first message sent since the context was
@@ -26,6 +26,15 @@ export const folderFor = (t: { id: string; entries?: Thread["entries"] }) => `/A
 export function folderOf(t: Chat): string | undefined {
   const at = lastClear(t);
   return t.omFolder && (!at || t.omFolderAt === at) ? t.omFolder : undefined;
+}
+/** Every folder of its own the chat has or had. */
+export const foldersOf = (t: Chat): string[] => [...new Set([...(Array.isArray(t.omOld) ? t.omOld : []), ...(t.omFolder ? [t.omFolder] : [])])];
+/** `from`, one of them or a folder it is in, is at `to` now: whether the chat has any there. */
+export function folderMoved(t: Chat, from: string, to: string): boolean {
+  const now = (p: string) => (p === from || p.startsWith(from + "/") ? to + p.slice(from.length) : p), had = foldersOf(t).join("\n");
+  if (Array.isArray(t.omOld)) t.omOld = t.omOld.map(now);
+  if (t.omFolder) t.omFolder = now(t.omFolder);
+  return foldersOf(t).join("\n") !== had;
 }
 /** The folders this chat had before its last clear. */
 export const oldFolders = (t: Chat): string[] => [...(Array.isArray(t.omOld) ? t.omOld : []), ...(t.omFolder && !folderOf(t) ? [t.omFolder] : [])];

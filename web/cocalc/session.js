@@ -383,7 +383,7 @@ export async function openSession(o) {
     versions: (paths) => call("versions", [paths]),
     // (opts.wanted: see call(); the connection gets it too, for a wire that sends a refused request again itself)
     async writeIfUnchanged(path, bytes, baseSha, opts) { const r = conflict(await call("writeIfUnchanged", opts ? [path, bytes, baseSha, opts] : [path, bytes, baseSha], opts)); return { version: r.version, sha256: r.sha256 }; },
-    create: (path, bytes) => call("create", [path, bytes]),
+    create: (path, bytes, opts) => call("create", opts ? [path, bytes, opts] : [path, bytes], opts),
     async list(dir) { const r = await call("list", [dir]); return r.entries ?? r; },
     async rename(from, to, opts) { conflict(await call("rename", [from, to, opts ?? {}])); },
     async trash(path, opts) { const r = conflict(await call("trash", [path, opts ?? {}])); return { trashedAs: r.trashed_as }; },

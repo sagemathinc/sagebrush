@@ -103,6 +103,15 @@ const meg = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_eigs.py": "E =
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 ok(meg.manifest.files["_matlab_eigs.py"] === "matlab-eigs" && meg.manifest.files["_matlab_eigs_extra.py"] === "matlab-more", "_matlab_eigs: matlab-eigs; a name that only starts alike stays in matlab-more");
 ok(meg.manifest.chunks["matlab-eigs"]?.src && !meg.manifest.chunks["matlab-eigs"].pre && !meg.manifest.modes.matlab.includes("matlab-eigs"), "matlab-eigs: sources only, and no mode's start fetches it");
+// (and _matlab_fn's files by the subject their name begins with; the package itself, which the start imports, in the
+// start's group; a name without a subject refused)
+const mfn = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_fn/__init__.py": "I = 1\n", "_matlab_fn/_table.py": "T = 1\n", "_matlab_fn/numeric_a.py": "A = 1\n", "_matlab_fn/numeric_b_c.py": "", "_matlab_fn/text_a.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py"), "py|_matlab_fn": mod("_matlab_fn/__init__.py"), "py|_matlab_fn._table": mod("_matlab_fn/_table.py") }) }, "b");
+const fnf = mfn.manifest.files;
+ok(fnf["_matlab_fn/__init__.py"] === "matlab" && fnf["_matlab_fn/_table.py"] === "matlab" && fnf["_matlab_fn/numeric_a.py"] === "matlab-fn-numeric" && fnf["_matlab_fn/numeric_b_c.py"] === "matlab-fn-numeric" && fnf["_matlab_fn/text_a.py"] === "matlab-fn-text" && !mfn.manifest.modes.matlab.some((x) => x.startsWith("matlab-fn")), "_matlab_fn's files: a group for each subject, fetched by no start: " + JSON.stringify(fnf));
+let refusedName = "";
+try { libChunks({ "core.py": "", "_matlab_fn/realpow.py": "" }, { py: rec({ "py|core": mod("core.py") }) }, "b"); } catch (e) { refusedName = String(e.message); }
+ok(/_matlab_fn\/realpow\.py: the name must be <subject>_<area>\.py/.test(refusedName), "a file of _matlab_fn without a subject is refused: " + refusedName);
 // (and the text functions, _matlab_more and _matlab_text, matlab-text, the same way)
 const mtx = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_more.py": "M = 1\n", "_matlab_text.py": "", "_matlab_str2num.py": "", "_matlab_arrays.py": "", "_matlab_sets.py": "", "_matlab_files.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
@@ -110,9 +119,9 @@ ok(mtx.manifest.files["_matlab_more.py"] === "matlab-text" && mtx.manifest.files
 ok(mtx.manifest.files["_matlab_str2num.py"] === "matlab-text" && mtx.manifest.files["_matlab_sets.py"] === "matlab-arrays" && mtx.manifest.files["_matlab_arrays.py"] === "matlab-arrays", "_matlab_str2num: matlab-text; _matlab_sets: matlab-arrays, with setxor");
 ok(mtx.manifest.chunks["matlab-text"]?.src && !mtx.manifest.chunks["matlab-text"].pre && !mtx.manifest.modes.matlab.includes("matlab-text"), "matlab-text: sources only, and no mode's start fetches it");
 // (and the sparse matrices, _matlab_sparse, matlab-sparse, the same way)
-const msp = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_sparse.py": "S = 1\n", "_matlab_sparse_extra.py": "" },
+const msp = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_sparse.py": "S = 1\n", "_matlab_sparse_large.py": "", "_matlab_sparse_extra.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
-ok(msp.manifest.files["_matlab_sparse.py"] === "matlab-sparse" && msp.manifest.files["_matlab_sparse_extra.py"] === "matlab-more", "_matlab_sparse: matlab-sparse; a name that only starts alike stays in matlab-more");
+ok(msp.manifest.files["_matlab_sparse.py"] === "matlab-sparse" && msp.manifest.files["_matlab_sparse_large.py"] === "matlab-sparse" && msp.manifest.files["_matlab_sparse_extra.py"] === "matlab-more", "_matlab_sparse and _matlab_sparse_large: matlab-sparse; a name that only starts alike stays in matlab-more");
 ok(msp.manifest.chunks["matlab-sparse"]?.src && !msp.manifest.chunks["matlab-sparse"].pre && !msp.manifest.modes.matlab.includes("matlab-sparse"), "matlab-sparse: sources only, and no mode's start fetches it");
 // (and the factorizations and polynomials, _matlab_linalg and _matlab_poly, matlab-numeric, the same way)
 const mnu = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_linalg.py": "L = 1\n", "_matlab_poly.py": "", "_matlab_numeric_more.py": "" },
@@ -124,6 +133,22 @@ const mod_ = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_ode.py": "O =
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 ok(mod_.manifest.files["_matlab_ode.py"] === "matlab-ode" && mod_.manifest.files["_matlab_ode_stiff.py"] === "matlab-more", "_matlab_ode: matlab-ode; _matlab_ode_stiff stays in matlab-more");
 ok(mod_.manifest.chunks["matlab-ode"]?.src && !mod_.manifest.chunks["matlab-ode"].pre && !mod_.manifest.modes.matlab.includes("matlab-ode"), "matlab-ode: sources only, and no mode's start fetches it");
+// (the modules of methods beside the families that call them)
+const mps = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_quadrature.py": "", "_matlab_nnls.py": "", "_matlab_rk.py": "", "_matlab_linspace.py": "", "_matlab_matrices.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+for (const [f, g] of [["_matlab_quadrature", "matlab-quadrature"], ["_matlab_nnls", "matlab-nnls"], ["_matlab_rk", "matlab-ode"], ["_matlab_linspace", "matlab-arrays"], ["_matlab_matrices", "matlab-matrices"]]) {
+  ok(mps.manifest.files[f + ".py"] === g, f + ": " + g + ", not " + mps.manifest.files[f + ".py"]);
+  ok(!mps.manifest.modes.matlab.includes(g), g + ": no mode's start fetches it");
+}
+// (the small modules beside the families that call them: a range, 0:0.1:1, fetches matlab-arrays only, not matlab-more)
+const beside = { _matlab_colon: "matlab-arrays", _matlab_pow2: "matlab-arrays", _matlab_interp: "matlab-numeric", _matlab_null_rational: "matlab-numeric", _matlab_rank: "matlab-numeric", _matlab_rescale: "matlab-data", _matlab_spy: "matlab-plot", _matlab_subplot: "matlab-plot", _matlab_mat2str: "matlab-text" };
+const mbs = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_colon_extra.py": "", ...Object.fromEntries(Object.keys(beside).map((f) => [f + ".py", ""])) },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+for (const [f, g] of Object.entries(beside)) {
+  ok(mbs.manifest.files[f + ".py"] === g, f + ": " + g + ", not " + mbs.manifest.files[f + ".py"]);
+  ok(!mbs.manifest.modes.matlab.includes(g), g + ": no mode's start fetches it");
+}
+ok(mbs.manifest.files["_matlab_colon_extra.py"] === "matlab-more", "a name that only starts alike stays in matlab-more");
 // (MATLAB's matrix functions, _matlab_matfun, are their own group too, matlab-matfun: sources only, fetched by no
 // start; a name that only starts alike stays in matlab-more)
 const mf = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_matfun.py": "M = 1\n", "_matlab_matfun_extra.py": "", "_matlab_plot.py": "" },
@@ -143,9 +168,9 @@ const luRec = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_lu.py": "" }
 ok(luRec.manifest.files["_matlab_lu.py"] === "matlab", "a start that compiled _matlab_lu keeps it in its own group (the recordings first)");
 // (scipy.interpolate with _bsplines and _fitpack: mod-scipy-interpolate; root's and least_squares' solvers, _minpack
 // and _lsq: mod-scipy-minpack; sources only, fetched by no start; scipy's other files stay in mod-scipy)
-const spi = libChunks({ "core.py": "", "scipy/__init__.py": "", "scipy/interpolate.py": "I = 1\n", "scipy/_bsplines.py": "B = 1\n", "scipy/_fitpack.py": "F = 1\n", "scipy/_minpack.py": "M = 1\n", "scipy/_lsq.py": "L = 1\n", "scipy/_lsq_extra.py": "", "scipy/optimize.py": "", "scipy/cluster/__init__.py": "", "scipy/cluster/hierarchy.py": "H = 1\n", "scipy/_differentialevolution.py": "D = 1\n" },
+const spi = libChunks({ "core.py": "", "scipy/__init__.py": "", "scipy/interpolate.py": "I = 1\n", "scipy/_bsplines.py": "B = 1\n", "scipy/_fitpack.py": "F = 1\n", "scipy/_minpack.py": "M = 1\n", "scipy/_lsq.py": "L = 1\n", "scipy/_lsq_extra.py": "", "scipy/optimize.py": "", "scipy/cluster/__init__.py": "", "scipy/cluster/hierarchy.py": "H = 1\n" },
   { py: rec({ "py|core": mod("core.py") }) }, "b");
-for (const [group, files] of [["mod-scipy-interpolate", ["scipy/_bsplines.py", "scipy/_fitpack.py", "scipy/interpolate.py"]], ["mod-scipy-minpack", ["scipy/_lsq.py", "scipy/_minpack.py"]], ["mod-scipy-cluster", ["scipy/cluster/__init__.py", "scipy/cluster/hierarchy.py"]], ["mod-scipy-diffevol", ["scipy/_differentialevolution.py"]]]) {
+for (const [group, files] of [["mod-scipy-interpolate", ["scipy/_bsplines.py", "scipy/_fitpack.py", "scipy/interpolate.py"]], ["mod-scipy-minpack", ["scipy/_lsq.py", "scipy/_minpack.py"]], ["mod-scipy-cluster", ["scipy/cluster/__init__.py", "scipy/cluster/hierarchy.py"]]]) {
   const c = spi.manifest.chunks[group];
   ok(c?.src && !c.pre && Object.values(spi.manifest.modes).every((g) => !g.includes(group)), group + ": sources only, and no mode's start fetches it");
   ok(JSON.stringify(Object.keys(JSON.parse(spi.chunks.get(c.src.file).toString()).files).sort()) === JSON.stringify(files), "its chunk holds exactly " + files.join(", "));
@@ -221,6 +246,17 @@ ok(Object.entries(rl.manifest.modes).every(([m, gs]) => m === "rill" || !gs.some
 ok(rl.manifest.chunks.rill?.pre && ["rill-more", "rill-stats", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => rl.manifest.chunks[g]?.src && !rl.manifest.chunks[g].pre), "rill has its compiled code; the families no start uses, sources only");
 const { itemOfGroup } = await import("./offline-inventory.mts");
 ok(["rill", "rill-more", "rill-stats", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every Rill group");
+// (Magma's rational functions with the parts and families of polynomials, magma-polys, and Sort with the row and column
+// operations, magma-inplace: sources only, fetched by no start; a name that only starts alike stays in magma-more)
+const mgp = libChunks({ "core.py": "", "_magma.py": "", "_magma_ratfun.py": "R = 1\n", "_magma_polyparts.py": "P = 1\n", "_magma_polyfamilies.py": "F = 1\n", "_magma_inplace.py": "I = 1\n", "_magma_inplace_extra.py": "", "_magma_ratfun_extra.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), magma: rec({ "py|core": mod("core.py"), "py|_magma": mod("_magma.py") }) }, "b");
+for (const [group, files] of [["magma-polys", ["_magma_polyfamilies.py", "_magma_polyparts.py", "_magma_ratfun.py"]], ["magma-inplace", ["_magma_inplace.py"]]]) {
+  const c = mgp.manifest.chunks[group];
+  ok(c?.src && !c.pre && Object.values(mgp.manifest.modes).every((g) => !g.includes(group)), group + ": sources only, and no mode's start fetches it");
+  ok(JSON.stringify(Object.keys(JSON.parse(mgp.chunks.get(c.src.file).toString()).files).sort()) === JSON.stringify(files), "its chunk holds exactly " + files.join(", "));
+  ok(itemOfGroup(group) === itemOfGroup("magma-more"), group + " goes with Magma's offline item");
+}
+ok(["_magma_inplace_extra.py", "_magma_ratfun_extra.py"].every((f) => mgp.manifest.files[f] === "magma-more"), "a name that only starts alike stays in magma-more");
 // (Rill's parts: a folder of _rill/parts/ is a group of its own, and the CLI's family of the same name; the names they
 // give R's start stay in the start's; a folder whose group would be another's, and a part the start imports, are refused)
 {
@@ -296,12 +332,22 @@ ok(["sprig", "sprig-more", "sprig-plot"].every((g) => itemOfGroup(g) === "sprig"
 // own group, neither numpy's other lazy files' (mod-numpy) nor, while sci's start doesn't import it, sci's)
 ok(groupOf("numpy/_ufunc_loops.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-ufunc-loops" && groupOf("numpy/_linalg_complex.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy",
   "numpy._ufunc_loops is mod-numpy-ufunc-loops, numpy's other lazy files mod-numpy");
+// (numpy._object_loops, the ufuncs' loops of Python objects, imported by the first call that needs one: its own too)
+ok(groupOf("numpy/_object_loops.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-object-loops", "numpy._object_loops is mod-numpy-object-loops");
 // (numpy._random_more, numpy.random's seldom-used parts, imported by their first use: its own group too)
 ok(groupOf("numpy/_random_more.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py", "numpy/random.py"]) }) === "mod-numpy-random-more", "numpy._random_more is mod-numpy-random-more");
 // (matplotlib._colorbar, which a figure's first colorbar imports: apart from matplotlib's other lazy files)
 ok(groupOf("matplotlib/_colorbar.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-matplotlib-colorbar" && groupOf("matplotlib/_live.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-matplotlib",
   "matplotlib._colorbar is mod-matplotlib-colorbar, matplotlib's other lazy files mod-matplotlib");
 // (numpy._geev_wasm, the compiled kernel of numpy.linalg.eig, imported by its first call: its own group too)
+// (the functions of arrays loaded at first use: a group of their own)
+ok(groupOf("numpy/_nanfunctions.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy._nanfunctions is mod-numpy-arrays");
+ok(groupOf("numpy/_manip.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy._manip is mod-numpy-arrays");
+ok(groupOf("numpy/_more.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy._more is mod-numpy-arrays");
+ok(groupOf("numpy/_more_ufuncs.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy._more_ufuncs is mod-numpy-arrays");
+ok(groupOf("numpy/_pyfunc.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy._pyfunc is mod-numpy-arrays");
+ok(groupOf("numpy/lib/stride_tricks.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy.lib is mod-numpy-arrays");
+ok(groupOf("numpy/_npyio.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-io", "numpy._npyio is mod-numpy-io");
 ok(groupOf("numpy/_geev_wasm.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-geev-wasm", "numpy._geev_wasm is mod-numpy-geev-wasm");
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);

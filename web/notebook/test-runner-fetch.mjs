@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseTzIndex, parsePkgsetIndex } from "./runner-worker.js";
+import { parseAlgosIndex, parseTzIndex, parsePkgsetIndex } from "./runner-worker.js";
 import { checkRunnerDefine } from "../runner-fetch.mts";
 import { tamperedIndex } from "../test-tz-fixture.mjs";
 
@@ -99,18 +99,19 @@ ok(parseTzIndex(realBytes) !== null, "real: the real index itself is accepted");
   ok(none === null, "G7: a bundle with the list, and one without the runner, pass the check");
 }
 
-// G9: dist/runner-fetch.json is exactly what the built worker can ask for (the static half: the six wasm ?h=, the
-// ordinary chunks, the index by name and SHA-256), and each built bundle with the runner carries it
+const algosDir = join(dist, "lib", "algos"), algosFile = readdirSync(algosDir).find((f) => f.startsWith("index-"));
+// G9: dist/runner-fetch.json is exactly what the built worker can ask for (the static half: the five wasm ?h=, the
+// ordinary chunks, the indexes by name and SHA-256), and each built bundle with the runner carries it
 {
   const list = JSON.parse(readFileSync(join(dist, "runner-fetch.json"), "utf8"));
   const sha = (f) => createHash("sha256").update(readFileSync(f)).digest("hex");
-  const engine = sha(join(here, "..", "..", "wasm", "sagebrush-engine.wasm")), raster = sha(join(here, "..", "..", "wasm", "sagebrush-raster.wasm")), nd = sha(join(here, "..", "..", "wasm", "sagebrush-nd.wasm")), mp = sha(join(here, "..", "..", "wasm", "sagebrush-mp.wasm")), skltree = sha(join(here, "..", "..", "wasm", "sagebrush-skltree.wasm")), algos = sha(join(here, "..", "..", "wasm", "sagebrush-algos.wasm"));
+  const engine = sha(join(here, "..", "..", "wasm", "sagebrush-engine.wasm")), raster = sha(join(here, "..", "..", "wasm", "sagebrush-raster.wasm")), nd = sha(join(here, "..", "..", "wasm", "sagebrush-nd.wasm")), mp = sha(join(here, "..", "..", "wasm", "sagebrush-mp.wasm")), skltree = sha(join(here, "..", "..", "wasm", "sagebrush-skltree.wasm"));
   const chunks = readdirSync(join(dist, "lib")).filter((f) => /\.[0-9a-f]{16}\.json$/.test(f)).map((f) => `lib/${f}`);
   // (made here, from the files themselves, not by web/runner-fetch.mts: a list the build dropped a chunk from must
   // differ from this one, C-G9)
-  const want = { files: [`sagebrush-engine.wasm?h=${engine.slice(0, 16)}`, `sagebrush-raster.wasm?h=${raster.slice(0, 16)}`, `sagebrush-nd.wasm?h=${nd.slice(0, 16)}`, `sagebrush-mp.wasm?h=${mp.slice(0, 16)}`, `sagebrush-skltree.wasm?h=${skltree.slice(0, 16)}`, `sagebrush-algos.wasm?h=${algos.slice(0, 16)}`, ...chunks], tzIndex: { file: `lib/tzdata/${indexFile}`, sha256: sha(join(tzDir, indexFile)) } };
+  const want = { files: [`sagebrush-engine.wasm?h=${engine.slice(0, 16)}`, `sagebrush-raster.wasm?h=${raster.slice(0, 16)}`, `sagebrush-nd.wasm?h=${nd.slice(0, 16)}`, `sagebrush-mp.wasm?h=${mp.slice(0, 16)}`, `sagebrush-skltree.wasm?h=${skltree.slice(0, 16)}`, ...chunks], tzIndex: { file: `lib/tzdata/${indexFile}`, sha256: sha(join(tzDir, indexFile)) }, algosIndex: { file: `lib/algos/${algosFile}`, sha256: sha(join(algosDir, algosFile)) } };
   const same = (a, b) => a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
-  ok(same(list.files, want.files) && list.tzIndex?.file === want.tzIndex.file && list.tzIndex?.sha256 === want.tzIndex.sha256, `G9: dist/runner-fetch.json is exactly the built worker's files (${list.files.length} URLs and the index)`);
+  ok(same(list.files, want.files) && list.tzIndex?.file === want.tzIndex.file && list.tzIndex?.sha256 === want.tzIndex.sha256 && JSON.stringify(list.algosIndex) === JSON.stringify(want.algosIndex), `G9: dist/runner-fetch.json is exactly the built worker's files (${list.files.length} URLs and the two indexes)`);
   // (the bundles that contain runner-worker.js: those with its NOT_RUN text; each must carry every URL of the list,
   // and no chunk name outside it)
   const marker = "the sandboxed runner didn't start";
@@ -118,8 +119,28 @@ ok(parseTzIndex(realBytes) !== null, "real: the real index itself is accepted");
   const walk = (d) => { for (const f of readdirSync(d, { withFileTypes: true })) { const p = join(d, f.name); if (f.isDirectory()) walk(p); else if (/\.(js|html)$/.test(f.name)) bundles.push(p); } };
   walk(dist);
   const carriers = bundles.filter((p) => readFileSync(p, "utf8").includes(marker));
-  const bad = carriers.filter((p) => { const t = readFileSync(p, "utf8"); return !want.files.every((u) => t.includes(u)) || !t.includes(want.tzIndex.sha256) || (t.match(/lib\/[\w.-]+\.[0-9a-f]{16}\.json/g) ?? []).some((u) => !want.files.includes(u)); });
+  const bad = carriers.filter((p) => { const t = readFileSync(p, "utf8"); return !want.files.every((u) => t.includes(u)) || !t.includes(want.tzIndex.sha256) || !t.includes(want.algosIndex.sha256) || (t.match(/lib\/[\w.-]+\.[0-9a-f]{16}\.json/g) ?? []).some((u) => !want.files.includes(u)); });
   ok(carriers.length >= 3 && bad.length === 0, `G9: each of the ${carriers.length} built bundles with the runner carries exactly the list${bad.length ? ": not " + bad.map((p) => p.slice(dist.length + 1)).join(", ") : ""}`);
+}
+
+// ALu: the packs' index (web/algos-chunk.mts, parseAlgosIndex): the real one admits exactly the other files beside it, and
+// anything else is refused whole
+{
+  const bytes = new Uint8Array(readFileSync(join(algosDir, algosFile))), index = JSON.parse(new TextDecoder().decode(bytes));
+  const set = parseAlgosIndex(bytes), files = readdirSync(algosDir).filter((f) => f !== algosFile).map((f) => `lib/algos/${f}`);
+  ok(set !== null && set.size === files.length && files.every((f) => set.has(f)) && files.some((f) => f.endsWith(".wasm")) && files.some((f) => f.endsWith(".json")), `ALu: the real index admits exactly its ${files.length} files`);
+  const no = (what, x) => ok(parseAlgosIndex(x instanceof Uint8Array ? x : new TextEncoder().encode(JSON.stringify(x))) === null, `ALu: ${what}: refused`);
+  const sha = Object.values(index.areas)[0];
+  no("no JSON", new Uint8Array([1, 2, 3]));
+  no("one byte past 1 MiB", new Uint8Array(1048577));
+  no("another key", { ...index, more: 1 });
+  no("another format", { ...index, format: "sagebrush-tzdata" });
+  no("code that isn't text", { ...index, code: 1 });
+  no("a list for the areas", { ...index, areas: [sha] });
+  for (const [what, v] of [["short", sha.slice(1)], ["in capitals", sha.toUpperCase()], ["with a path in it", "../" + sha.slice(3)], ["no text", 5]]) no(`a SHA-256 ${what}`, { ...index, areas: { cluster: v } });
+  no("an area's name with a slash", { ...index, areas: { "a/b": sha } });
+  no("a Python file outside _packs/", { ...index, python: { "scipy/x.py": sha } });
+  no("a Python file above _packs/", { ...index, python: { "_packs/../x.py": sha } });
 }
 
 // PKu (QRPM 1b): the package set index's grammar for the broker (parsePkgsetIndex): the site's notebooks' set

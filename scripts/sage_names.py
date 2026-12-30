@@ -32,10 +32,15 @@ sources.  --check fails when:
     OVERRIDES with its NAMES module as the winner (or OVERRIDES lists a name
     that isn't such a duplicate);
   - sage_all imports a public name from a domain module that NAMES doesn't
-    map to that module, or itself (re)defines a name NAMES maps to a domain.
+    map to that module, or itself (re)defines a name NAMES maps to a domain;
+  - a function of sage_all reads a name that sage_all doesn't bind as it is
+    imported (oo, SR, _Expr: write _ex().oo).  A Sage session binds those at
+    its start, so only Magma mode and Python would fail.
 """
 import ast
+import builtins
 import os
+import symtable
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -48,7 +53,7 @@ SHARED = ("_interact", "_pyjs_docsearch")
 
 
 def is_sage_module(m):
-    return m in SHARED or m.startswith(("_sage_", "sage_")) and m not in ("sage_all", "_sage_names")
+    return m in SHARED or m.startswith(("_sage_", "sage_")) and m not in ("sage_all", "_sage_names", "_sage_complex", "_sage_cc53", "_sage_interval", "_sage_log53")
 
 
 def parse(m):
@@ -291,6 +296,28 @@ def render(names, deps, overrides, aliases, all_names, shim_names):
     return "\n".join(lines) + "\n"
 
 
+def unbound_reads():
+    """The names sage_all's functions read as globals that nothing binds: (name, function, its line)."""
+    with open(os.path.join(LIB, "sage_all.py"), encoding="utf-8") as f:
+        source = f.read()
+    bound = {"__file__", "__name__"} | set(dir(builtins))
+    for n in module_body(ast.parse(source)):
+        # (_lazy_import("module", "name" or ["name", ...], globals()))
+        if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call) and getattr(n.value.func, "id", "") == "_lazy_import":
+            names = ast.literal_eval(n.value.args[1])
+            bound |= {names} if isinstance(names, str) else set(names)
+    top = symtable.symtable(source, "sage_all", "exec")
+    bound |= {s.get_name() for s in top.get_symbols() if s.is_assigned() or s.is_imported() or s.is_namespace()}
+    out, todo = [], list(top.get_children())
+    while todo:
+        t = todo.pop()
+        todo += t.get_children()
+        # (a name some function declares global and assigns)
+        bound |= {s.get_name() for s in t.get_symbols() if s.is_declared_global() and s.is_assigned()}
+        out += [(s.get_name(), t.get_name(), t.get_lineno()) for s in t.get_symbols() if s.is_global() and s.is_referenced()]
+    return sorted(x for x in out if x[0] not in bound)
+
+
 def compute():
     """(text, problems) for what --write would write."""
     problems = []
@@ -335,6 +362,8 @@ def compute():
     deps = {m: d for m, d in deps.items() if d}
     for k in sorted(set(names) - set(all_names)):
         problems.append("%s: in NAMES but not in sage_all.__all__" % k)
+    for k, f, line in unbound_reads():
+        problems.append("%s: lib/sage_all.py's %s (line %d) reads it, but sage_all doesn't bind it (_ex().%s for a name of _sage_expr)" % (k, f, line, k))
     sage_all_own = defined("sage_all", imports=False)
     for k in sorted(set(names) & sage_all_own):
         problems.append("%s: sage_all (re)defines it, but NAMES maps it to %s" % (k, names[k]))

@@ -21,7 +21,10 @@
 // waiting for it (a run, a question) is answered as not run, saying so, and
 // only what is asked after that, as the person runs it again, runs there
 // (the correctness review's CORR-CAP-4).  What isn't code (the files, the libraries) is
-// given to it as it was to the runner.
+// given to it as it was to the runner.  With `handOver` too, a frame that
+// never answered, offline say, was given nothing: what waited for it goes to the
+// fallback as it was, a run too (the page's fallback then decides whose code
+// runs there and what is asked first: notebook/page-kernel.ts).
 
 /** What a run waiting for the runner is told when the runner is given up. */
 export const NOT_RUN = "This code wasn't run: the sandboxed runner didn't start, and code doesn't run outside it by itself. Run it again to run it in this page's own interpreter.\n";
@@ -51,7 +54,7 @@ export function swControlled() {
 // (one reference to the define, so the build writes the list once: a `typeof` guard is a second reference, and the
 // bundler writes the whole list at each; unbuilt, as the unit test imports it, the name is undefined and throws)
 let RUNNER_FETCH;
-try { RUNNER_FETCH = __SB_RUNNER_FETCH__; } catch { RUNNER_FETCH = { files: [], tzIndex: null }; }
+try { RUNNER_FETCH = __SB_RUNNER_FETCH__; } catch { RUNNER_FETCH = { files: [], tzIndex: null, algosIndex: null }; }
 
 /** The zone data's index (web/tzdata-chunks.mts), read by a closed grammar: the set of its packs' paths
  * (lib/tzdata/<sha>.tzif, each some zones' files), or null for anything else. Each bound is its own check (G-10 plan r2.3). */
@@ -84,6 +87,29 @@ export function parseTzIndex(bytes) {
     const v = o.zones[name];
     if (typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v)) return null;
     set.add(`lib/tzdata/${v}.tzif`);
+  }
+  return set;
+}
+
+/** The packs' index (web/algos-chunk.mts), read by a closed grammar: the set of the paths of the modules and of the Python
+ * files it lists (lib/algos/<sha256>.wasm and .json), or null for anything else. */
+export function parseAlgosIndex(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength > 1048576) return null;
+  let o;
+  try {
+    o = JSON.parse(new TextDecoder("utf-8").decode(bytes));
+  } catch {
+    return null;
+  }
+  const plain = (x) => x !== null && typeof x === "object" && !Array.isArray(x) && Object.getPrototypeOf(x) === Object.prototype;
+  if (!plain(o) || Object.keys(o).sort().join() !== "areas,code,format,python" || o.format !== "sagebrush-algos" || typeof o.code !== "string") return null;
+  const set = new Set();
+  for (const [list, name, type] of [[o.areas, /^[a-z][a-z0-9]{0,31}$/, "wasm"], [o.python, /^_packs\/[a-z_][a-z0-9_]{0,63}\.py$/, "json"]]) {
+    if (!plain(list) || Object.keys(list).length > 2000) return null;
+    for (const [k, v] of Object.entries(list)) {
+      if (!name.test(k) || typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v)) return null;
+      set.add(`lib/algos/${v}.${type}`);
+    }
   }
   return set;
 }
@@ -136,14 +162,14 @@ export function parsePkgsetIndex(bytes) {
 export class RunnerWorker {
   /**
    * @param {string} src the runner page's URL
-   * @param {{name?: string, fallback?: () => any, files?: Record<string, ArrayBuffer>, notRun?: string}} [o]
+   * @param {{name?: string, fallback?: () => any, handOver?: boolean, files?: Record<string, ArrayBuffer>, notRun?: string}} [o]
    *   the worker's name (TimeTravel replay's parameters); a plain worker to use
    *   if the frame doesn't answer; or, with src null, the engine's files
    *   themselves (sagebrush-worker.js, sagebrush-engine.wasm and the
    *   library's chunks, lib/...), for files mode; and what a run held when
    *   the fallback is given says it wasn't run (NOT_RUN unless given)
    */
-  constructor(src, { name = "", fallback, files, notRun = NOT_RUN } = {}) {
+  constructor(src, { name = "", fallback, handOver = false, files, notRun = NOT_RUN } = {}) {
     this.onmessage = null;
     this.onerror = null;
     this.queue = [];
@@ -163,6 +189,7 @@ export class RunnerWorker {
       console.warn("sagebrush: the runner did not start; Python runs in a plain worker");
       clearTimeout(this.timer);
       clearTimeout(this.watchdog);
+      const given = !!this.port;
       this.port?.close();
       this.port = null;
       this.frame.remove();
@@ -173,7 +200,7 @@ export class RunnerWorker {
       // asked again)
       const held = [];
       for (const m of this.queue) {
-        if (m && typeof m === "object" && m.id !== undefined) held.push(m);
+        if ((given || !handOver) && m && typeof m === "object" && m.id !== undefined) held.push(m);
         else w.postMessage(m);
       }
       this.queue = [];
@@ -204,6 +231,7 @@ export class RunnerWorker {
     // data's, from the build, and the optional package set's the page pins; the files they list join `zones`)
     this.indexes = new Map();
     if (this.base && RUNNER_FETCH.tzIndex) this.indexes.set(new URL(RUNNER_FETCH.tzIndex.file, this.base).href, [RUNNER_FETCH.tzIndex.sha256, parseTzIndex]);
+    if (this.base && RUNNER_FETCH.algosIndex) this.indexes.set(new URL(RUNNER_FETCH.algosIndex.file, this.base).href, [RUNNER_FETCH.algosIndex.sha256, parseAlgosIndex]);
     this.zones = new Set();
     // (library files fetched before the interpreter asks for them, by URL: early)
     this.ahead = new Map();

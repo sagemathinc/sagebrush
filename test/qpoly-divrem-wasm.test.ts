@@ -15,8 +15,8 @@ const DEADLINE_MS = 200;
 // (a Stop at a fraction f of the calibration call is tested only when the
 // call's rest after the flag, ms (1 - f), is at least twice the deadline: a
 // call that ignored the flag would then run visibly past it. A fixed shape
-// gets faster with the hardware, and these shapes are already at the
-// engine's caps, so a fraction too late for this runner is skipped, never
+// gets faster with the hardware, and these shapes keep a call
+// short, so a fraction too late for this runner is skipped, never
 // failed; the native Stop tests pin the poll cadence on any hardware)
 const MIN_REST_MS = 2 * DEADLINE_MS;
 
@@ -49,8 +49,7 @@ const range = (n: number, f: (i: number) => string) => Array.from({ length: n },
 // half of it is tested, not outrun by the call's own end)
 const shapes: [string, string, string][] = [
   // (dense 1100 / non-monic 550: about 20% more work than the calibration's
-  // 1000 / 500, which took 706 and 769 ms on CI runners; 1150 / 575 and up
-  // pass the engine's work cap for one division and are refused)
+  // 1000 / 500, which took 706 and 769 ms on CI runners)
   ["cancel-heavy: dense 1100 / non-monic 550", range(1101, (i) => tok(3 * i + 1, (i % 12) + 1)), range(551, (i) => tok(3 * i + 6, (i % 12) + 1))],
   ["update-heavy: 3400 / non-monic 1700", range(3401, (i) => tok(((i * 7919) % 201) - 100, 1)), range(1701, (i) => (i === 1700 ? "3" : tok(((i * 104729) % 19) - 9, 1)))],
 ];

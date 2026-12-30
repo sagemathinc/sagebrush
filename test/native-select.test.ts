@@ -21,13 +21,14 @@ writeFileSync(INFO, "import sagebrush\ni = sagebrush.engine_info()\nprint(i['bac
 const CALL = join(dir, "call.sage");
 writeFileSync(CALL, "print(factor(2^128 + 1))\n");
 
-/** The CLI on `file` with only these engine variables set (the rest of the environment kept). */
-function run(file: string, vars: Record<string, string>) {
+/** The CLI on `file` with only these engine variables set (the rest of the environment kept), started by `under`. */
+function run(file: string, vars: Record<string, string>, under: string[] = []) {
   const env: Record<string, string | undefined> = { ...process.env };
   for (const k of ["SAGEBRUSH_ENGINE", "SAGEBRUSH_ADDON", "SAGEBRUSH_ADDON_SHA256", "SAGEBRUSH_NATIVE_WHY"]) delete env[k];
   Object.assign(env, vars);
   const args = file.endsWith(".sage") ? ["--sage", file] : [file];
-  const r = spawnSync(process.execPath, [CLI, ...args], { env, encoding: "utf8", timeout: 120000 });
+  const [command, ...rest] = [...under, process.execPath, CLI, ...args];
+  const r = spawnSync(command, rest, { env, encoding: "utf8", timeout: 120000 });
   return { out: r.stdout, err: r.stderr, status: r.status };
 }
 const diagnostics = (err: string) => err.split("\n").filter((l) => l.startsWith("sagebrush: the native engine is not used")).length;
@@ -76,6 +77,23 @@ test("native select: a verified addon selects native, and the engine's answers a
   const wasm = run(CALL, { SAGEBRUSH_ENGINE: "wasm" });
   assert.equal(native.status, 0, native.err);
   assert.equal(native.out, wasm.out);
+});
+
+// #25443: the session's own memory (a fresh one's few hundred MB) counted against the engine's share, and under a
+// limit of 3 GB every native call was refused, (x + 1)*3 too.  The limit here is a real one on the process's data
+// (prlimit --data), which the engine reads as it reads a container's.
+const PRLIMIT = process.platform === "linux" && spawnSync("prlimit", ["--version"]).status === 0;
+test("native select: small calls work in a session limited to 3 GB, and to 4 GB, on both engines", { skip: !PRLIMIT || !process.env.SAGEBRUSH_ADDON || !process.env.SAGEBRUSH_ADDON_SHA256 }, () => {
+  const file = join(dir, "small.sage");
+  writeFileSync(file, "import _capacity, sagebrush\nprint(_capacity.engine_total()[\"bytes\"], sagebrush.engine_info()['backend'])\n" +
+    "R.<x> = ZZ[]\nprint((x + 1)*3)\nprint(factor(2^64 + 1))\nprint((x^4 - 1).factor())\n");
+  const native = { SAGEBRUSH_ENGINE: "native", SAGEBRUSH_ADDON: process.env.SAGEBRUSH_ADDON!, SAGEBRUSH_ADDON_SHA256: process.env.SAGEBRUSH_ADDON_SHA256! };
+  for (const vars of [native, { SAGEBRUSH_ENGINE: "wasm" }]) {
+    for (const limit of [3e9, 4e9]) {
+      const r = run(file, vars, ["prlimit", `--data=${limit}`]);
+      assert.equal(r.out, `${limit} ${vars.SAGEBRUSH_ENGINE}\n3*x + 3\n274177 * 67280421310721\n(x - 1) * (x + 1) * (x^2 + 1)\n`, r.err.slice(-600));
+    }
+  }
 });
 
 // The launcher's reason for not setting an addon (SAGEBRUSH_NATIVE_WHY: packages/sagebrush's per-platform choice):

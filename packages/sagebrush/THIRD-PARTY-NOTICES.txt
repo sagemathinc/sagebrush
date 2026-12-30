@@ -253,6 +253,18 @@ order of the elements, `_axes`, from `npyiter_find_best_axis_ordering` in `numpy
 `lib/numpy/_creation.py` (`linspace` of objects, from `numpy/_core/function_base.py`; `eye`, from
 `numpy/lib/_twodim_base_impl.py`; `arange` of NumPy scalars and objects, from `_calc_length` and `PyArray_ArangeObj` in
 `numpy/_core/src/multiarray/ctors.c`),
+`lib/numpy/_nanfunctions.py` (the functions that skip NaNs, from `numpy/lib/_nanfunctions_impl.py`, and `nan_to_num`, from
+`numpy/lib/_type_check_impl.py`), `lib/numpy/_manip.py` (the splits and `put_along_axis`, from
+`numpy/lib/_shape_base_impl.py`), `lib/numpy/_more.py` (the windows, `i0`, `unwrap`, `trim_zeros`, `histogramdd` and other
+functions NumPy writes in Python, from `numpy/lib` and `numpy/_core/numeric.py`), `lib/numpy/_npyio.py` (`savetxt`, `loadtxt`'s arguments, `NpzFile` and
+the .npy files, from `numpy/lib/_npyio_impl.py` and `numpy/lib/_format_impl.py`), `lib/numpy/_on_demand.py` (`histogram`'s named rules, from
+`numpy/lib/_histograms_impl.py`),
+`lib/numpy/lib/` (`stride_tricks`, `scimath`, `mixins`, `NumpyVersion` and `Arrayterator`, from `_stride_tricks_impl.py`,
+`_scimath_impl.py`, `mixins.py`, `_version.py` and `_arrayterator_impl.py` in `numpy/lib/`), `lib/numpy/_pyfunc.py`
+(`frompyfunc` and `broadcast`, from `numpy/_core/src/umath/umathmodule.c` and `numpy/_core/src/multiarray/iterators.c`),
+`lib/numpy/_einsum.py` (`einsum`'s and `einsum_path`'s parsers, the search for a path and the contraction of two operands by
+matrix products, from `numpy/_core/einsumfunc.py`; that contraction came to NumPy from jcmgray/einsum_bmm, as its comment says,
+and is taken here from NumPy's file only, not from that project; the words of the errors from `numpy/_core/src/multiarray/einsum.cpp`),
 `lib/numpy/random.py` and `lib/numpy/_random_more.py` (the conversions, checks and their order, `choice` and the seeding), `src/runtime/numpy_random.ts`,
 `src/runtime/ziggurat_data.ts` and `kernels/src/random.rs` (MT19937 with
 NumPy's seeding, PCG64 with SeedSequence, and the distributions) follow
@@ -426,7 +438,7 @@ adapts the FFT tutorial, its example plots and scipy.fft docstring examples.
 `lib/scipy/cluster/hierarchy.py` adapts SciPy 1.18.1's `scipy/cluster/hierarchy`
 (argument checks, messages, `ClusterNode` and the MATLAB conversions), and the kernel
 `engine/algo-linkage` its `_hierarchy.pyx`, `_structures.pxi` and
-`_hierarchy_distance_update.pxi`. `lib/scipy/_differentialevolution.py` and the kernel
+`_hierarchy_distance_update.pxi`. `lib/_packs/diffevol.py` and the kernel
 `engine/algo-diffevol` adapt `scipy/optimize/_differentialevolution.py`: the rules, the order
 of the random draws and of the floating-point operations. Each kernel's PROVENANCE.md names
 the functions; the licenses are in its folder.
@@ -544,11 +556,11 @@ The spatial tests include examples from that release's docstrings and
 spatial tutorial. The directed Hausdorff algorithm follows _hausdorff.pyx,
 Copyright (C) Tyler Reddy, Richard Gowers, and Max Linke, 2016.
 
-`lib/_matlab_ode.py` (ode45 and ode23) takes its step size control from
-SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18): the starting
-step (`select_initial_step`, after Hairer, Norsett and Wanner) and the
-step size factors (0.9, at least 0.2, at most 10, no growth after a
-rejected step).
+`lib/_matlab_rk.py` (MATLAB mode's ode45 and ode23) takes both
+Runge-Kutta pairs' coefficients, ode45's interpolant and the step size
+control from SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18,
+BSD-3-Clause): the starting step (`select_initial_step`) and the step size
+factors (0.9, at least 0.2, at most 10, no growth after a rejected step).
 
 `lib/scipy/integrate.py` follows SciPy's `scipy/integrate`: `solve_ivp` and
 its explicit Runge-Kutta solvers (`_ivp/ivp.py`, `rk.py`, `common.py`,
@@ -820,9 +832,7 @@ dqawoe, dqawfe, dqawse, dqawce and their auxiliary rules from SciPy
 1.18.1's C translation, `scipy/integrate/__quadpack.c`. The argument
 handling and messages follow SciPy's `_quadpack_py.py`.
 
-The following license covers the C translation and the AMOS routines
-used for half-integer `jv` in `lib/scipy/special.py` (besj, seri, mlri
-and gamln from SciPy 1.18.1's `xsf/amos/amos.h`).
+The following license covers the C translation.
 
 ```
 Copyright (C) 2024 SciPy developers
@@ -1114,6 +1124,375 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+### The packs' kernels
+
+What each kernel in `engine/algo-*` adapts, by area. Its PROVENANCE.md names the functions; the licenses are in its folder
+and, for the projects named, in their sections here. (Written by `scripts/packs.mjs sync` from the packs' NOTICE.txt.)
+
+airy: nothing.
+
+approx:
+- `engine/algo-approx-taylor-diff`: SciPy 1.18.1's `scipy.differentiate` (`scipy/differentiate/_differentiate.py` and
+  `scipy/_lib/_elementwise_iterative_method.py`; BSD 3-Clause): `src/scipy.rs` follows `derivative`, and
+  `lib/_packs/approx_taylor_diff.py` its `derivative`, `jacobian` and `hessian` with their arguments and messages.
+
+arima: nothing.
+
+audio: nothing.
+
+bayes: nothing.
+
+bessel: nothing.
+
+biology: nothing.
+
+boundary: nothing.
+
+bounded: nothing.
+
+causal: nothing.
+
+certify: nothing.
+
+charts: nothing.
+
+chebyshev:
+- `engine/algo-chebyshev-barycentric`: SciPy's `BarycentricInterpolator` and `KroghInterpolator` (`scipy/interpolate/_polyint.py`): arguments, checks,
+  shapes, the formula for given weights and Newton's form for high derivatives, in `lib/_packs/chebyshev_barycentric.py`: see
+  the section SciPy. The crate itself adapts no code.
+
+chemistry: nothing.
+
+choice: nothing.
+
+classify: nothing.
+
+cluster:
+- `engine/algo-kmeans`: scikit-learn's k-means: see the section scikit-learn.
+- `engine/algo-linkage`: SciPy's `scipy.cluster.hierarchy`, a function of scikit-learn and CPython's `heapq`: see the sections SciPy, scikit-learn and CPython.
+
+cones: nothing.
+
+contour: nothing.
+
+control: nothing.
+
+convex: nothing.
+
+counts: nothing.
+
+cubature:
+- `engine/algo-cubature-cubature`: The nodes and weights of `GenzMalikCubature`, and the map of a half-infinite side of `_InfiniteLimitsTransform`, of SciPy 1.18.1's
+  `scipy/integrate/_rules/_genz_malik.py` and `scipy/integrate/_cubature.py` (BSD 3-Clause), rewritten in Rust; the arguments, their
+  checks and messages and the result of `cubature` in the latter (lib/_packs/cubature_cubature.py).
+
+curves: nothing.
+
+cylinder: nothing.
+
+dates: nothing.
+
+density:
+- `engine/algo-density-dbscan`: The argument checks and messages of scikit-learn's `dbscan`, in `lib/_packs/density_dbscan.py`: see the section scikit-learn.
+- `engine/algo-density-hdbscan`: the single linkage tree, the condensed tree, the selection of clusters and the labels of scikit-learn 1.9.1's
+  `sklearn/cluster/_hdbscan/_linkage.pyx` and `_tree.pyx`, rewritten in Rust; `lib/_packs/density_hdbscan.py` follows
+  `HDBSCAN` of its `hdbscan.py` (BSD 3-Clause, `LICENSE-SCIKIT-LEARN.txt`): see the section scikit-learn.
+
+descent:
+- `engine/algo-descent-curve-fit`: statsmodels 0.15.0's `statsmodels/robust/robust_linear_model.py` (BSD 3-Clause, `LICENSE-STATSMODELS.txt`): the covariance `H1`
+  and the scale about zero of its `RLM`, as `m_estimator` and `mad` in `src/fit.rs`.
+  `lib/_packs/descent_curve_fit.py` adapts `curve_fit` of SciPy 1.18.1's `scipy/optimize/_minpack_py.py` (its arguments, checks
+  and messages): see the section SciPy.
+- `engine/algo-descent-derivative-free`: `_minimize_neldermead`, `_minimize_powell`, `_linesearch_powell`, `_line_for_search`, `bracket`, `Brent.optimize` and
+  `_minimize_scalar_bounded` of SciPy 1.18.1's `scipy/optimize/_optimize.py` (BSD-3-Clause, and the notice of Travis E.
+  Oliphant at that file's head, kept in the two source files), rewritten in Rust: see the section SciPy.
+- `engine/algo-descent-large-unconstrained`: The arguments, messages and return codes in `lib/_packs/descent_large_unconstrained.py` follow SciPy 1.18.1's
+  `scipy/optimize/_trustregion_dogleg.py`, `_trustregion_krylov.py` and `_tnc.py` (BSD 3-Clause, see the section SciPy); the
+  kernel adapts no code.
+
+design: nothing.
+
+distributions: nothing.
+
+dynamics: nothing.
+
+eigen: nothing.
+
+eigs: nothing.
+
+ensemble: nothing.
+
+errors: nothing.
+
+factors: nothing.
+
+finance: nothing.
+
+forecast: nothing.
+
+frames: nothing.
+
+glm: nothing.
+
+hazards: nothing.
+
+hulls: nothing.
+
+hypergeo: nothing.
+
+hypothesis: nothing.
+
+image: nothing.
+
+interior:
+- `engine/algo-interior-interior-filter`: The crate itself adapts nothing. Beside it, `lib/_packs/interior_interior_filter.py` has the arguments, checks, messages and result
+  fields of SciPy 1.18.1's `scipy/optimize/_trustregion_constr/minimize_trustregion_constr.py`, and `lib/scipy/optimize.py` the
+  classes of its `_constraints.py` and `_hessian_update_strategy.py` (BSD 3-Clause, the text under "SciPy" in NOTICE.md).
+
+interpolate:
+- `engine/algo-interpolate-bspline`: `_deBoor_D` and `norm_eq_lsq` of SciPy 1.18.0's `scipy/interpolate/src/__fitpack.cc` (BSD 3-Clause; `LICENSE-SCIPY.txt`), and
+  `dgbtf2.f`, `dgbtrs.f`, `dpbtf2.f`, `dpbtrs.f` and `dtbsv.f` of LAPACK 3.12.0 (modified BSD; `LICENSE-LAPACK.txt`), rewritten in Rust.
+- `engine/algo-interpolate-gridded-nd`: the knots of the quintic spline are those of `_not_a_knot` in SciPy 1.18.1's `scipy/interpolate/_bsplines.py`
+  (BSD 3-Clause); `lib/_packs/interpolate_gridded_nd.py` follows its `scipy/interpolate/_rgi.py` and
+  `_interpnd.pyx` (arguments, checks and messages); the examples in `tests/edge.rs` are those of its docstrings.
+- `engine/algo-interpolate-piecewise-cubic`: `DPCHIM` and `DPCHST` of the SLATEC Common Mathematical Library 4.1 (F. N. Fritsch, Lawrence Livermore National
+  Laboratory; public domain, LICENSE-SLATEC.txt), rewritten in Rust: the slopes of the shape-preserving cubic.
+- `engine/algo-interpolate-scipy-splines`: The fits, the calculus of splines and `splder`/`splantider` follow SciPy 1.18.1's `scipy/interpolate` (BSD 3-Clause):
+  `src/dfitpack.c` (a C translation of P. Dierckx's FITPACK), `_fitpack_impl.py`, `_fitpack2.py`, `_bsplines.py`,
+  `_interpolate.py`; the bounded search is `_minimize_scalar_bounded` of its `scipy/optimize/_optimize.py`.
+
+kernels: nothing.
+
+krylov: nothing.
+
+latent: nothing.
+
+layout: nothing.
+
+leastsq: nothing.
+
+linear: nothing.
+
+linmod: nothing.
+
+linprog:
+- `engine/algo-linprog-dual-simplex`: the choice of the pivot in the ratio test (`HEkkDualRow::chooseFinalLargeAlpha` and the pivot tolerance of `choosePossible`) and
+  the threshold for the edge weights (`kAcceptDseWeightThreshold`) follow HiGHS 1.16.1 (MIT, engine/algo-linprog-dual-simplex/LICENSE-HiGHS.txt).
+  SciPy's `linprog` (its checks of the arguments, messages and results): see the section SciPy.
+
+logits: nothing.
+
+loops: nothing.
+
+manifold: nothing.
+
+mateq: nothing.
+
+matfun: nothing.
+
+mathieu:
+- `engine/algo-mathieu-mathieu`: SciPy's rule for how many coefficients `mathieu_even_coef` and `mathieu_odd_coef` return (in `lib/_packs/mathieu_mathieu.py`): see the section SciPy.
+
+mesh: nothing.
+
+metrics:
+- `engine/algo-metrics-calibration`: `percentile`, `_quantile`, `_get_indexes`, `_lerp` and `linspace` of NumPy 2.5.1's `numpy/lib/_function_base_impl.py`
+  and `numpy/_core/function_base.py` (BSD-3-Clause, LICENSE-NUMPY.txt): `percentile` and the edges in `src/curve.rs`,
+  and `check_curve` of `engine/algo-metrics-calibration-check`.
+  The arguments, checks and messages of SciPy 1.18.1's `isotonic_regression` (`scipy/optimize/_isotonic.py`), in
+  `lib/_packs/metrics_calibration.py`: see the section SciPy.
+- `engine/algo-metrics-rank-metrics`: The test `published` in `tests/values.rs` takes its inputs and printed digits from the examples in the documentation
+  of scikit-learn 1.9.1's `sklearn/metrics/_ranking.py` and `_classification.py` (BSD-3-Clause; the licence is in
+  `LICENSE-SCIKIT-LEARN.txt`). The code follows the conventions of `roc_curve`, `det_curve` and `roc_auc_score` there;
+  no function is taken from them.
+
+mip:
+- `engine/algo-mip-mip-branch-bound`: `milp` and its helpers in `lib/_packs/mip_mip_branch_bound.py` follow SciPy 1.18.1's `scipy/optimize/_milp.py` (BSD 3-Clause)
+  in the checks of the arguments, their messages and the fields of the result. The solver is not adapted from anything.
+
+mixed: nothing.
+
+mixtures:
+- `engine/algo-mixtures-gmm-em`: The precision's Cholesky factor by reversed rows and columns (`from_precisions`) is adapted from
+  `_compute_precision_cholesky_from_precisions` of scikit-learn 1.9.1's `sklearn/mixture/_gaussian_mixture.py`, and
+  `lib/_packs/mixtures_gmm_em.py` (the starts, the checks of given parameters and their messages, the choice among several
+  starts) from that file and `sklearn/mixture/_base.py` (BSD-3-Clause).
+
+modes:
+- `engine/algo-modes-kde-meanshift`: `mean_shift`, `estimate_bandwidth`, `get_bin_seeds` and `MeanShift.fit` of scikit-learn 1.9.1's `sklearn/cluster/_mean_shift.py`,
+  the bandwidth rules and `sample` of its `sklearn/neighbors/_kde.py` (BSD-3-Clause), adapted in Rust; the trees, the sums
+  and the bounds are our own.
+
+multiple: nothing.
+
+multivariate: nothing.
+
+neural: nothing.
+
+nonlinear:
+- `engine/algo-nonlinear-sqp-filter`: The kernel adapts nothing. Its Python side, `lib/_packs/nonlinear_sqp_filter.py`, follows SciPy 1.18.1's
+  `scipy/optimize/_slsqp_py.py` and `_constraints.py` in the arguments, checks, messages and results of `minimize(method='SLSQP')`,
+  as `lib/scipy/optimize.py` does in `NonlinearConstraint`, `LinearConstraint` and `fmin_slsqp` (BSD 3-Clause): see the section SciPy.
+
+normals: nothing.
+
+ode: nothing.
+
+optimize:
+- `engine/algo-diffevol`: SciPy's `differential_evolution` and NumPy's pairwise sum: see the sections SciPy and NumPy.
+- `engine/algo-optimize-dual-annealing`: `dual_annealing` (`_dual_annealing.py`) and `basinhopping` (`_basinhopping.py`) of SciPy 1.18.1's `scipy/optimize`
+  (BSD-3-Clause; the first also Copyright (c) 2018 Sylvain Gubian, Yang Xiang), rewritten in Rust and Python: see the
+  section SciPy.
+- `engine/algo-optimize-qap`: `quadratic_assignment` and its private helpers of SciPy 1.18.1's `scipy/optimize/_qap.py`, and the assignment of its
+  `scipy/optimize/rectangular_lsap/rectangular_lsap.cpp` (PM Larsen), rewritten in Rust; the argument checks and messages of the
+  same `_qap.py` in `lib/_packs/optimize_qap.py` (BSD 3-Clause): see the section SciPy.
+
+orthogonal: nothing.
+
+panel: nothing.
+
+parabolic: nothing.
+
+partition:
+- `engine/algo-partition-birch`: `_CFNode.insert_cf_subcluster`, `_split_node`, `_CFSubcluster` and `Birch._fit` of scikit-learn 1.9.1's
+  `sklearn/cluster/_birch.py` (BSD-3-Clause), rewritten in Rust with an explicit path, and with BETULA's features by default;
+  `lib/_packs/partition_birch.py` has `_hc_cut` of its `sklearn/cluster/_agglomerative.py`.
+- `engine/algo-partition-kmeans-variants`: `MiniBatchKMeans` and `BisectingKMeans` of scikit-learn 1.9.1's `sklearn/cluster/_kmeans.py`,
+  `sklearn/cluster/_k_means_minibatch.pyx` and `sklearn/cluster/_bisect_k_means.py` (BSD-3-Clause), their steps rewritten in
+  Rust; the tests' random numbers follow S. Vigna's splitmix64.c (public domain).
+
+pde: nothing.
+
+penalised: nothing.
+
+physics: nothing.
+
+plant: nothing.
+
+polyfit:
+- `engine/algo-polyfit-lsq-polyfit`: `map_params` (src/numpy.rs) is adapted from `mapparms` in NumPy 2.5.1's numpy/polynomial/polyutils.py, and the default
+  domain and window in `numpy_series_fit` from `getdomain` in the same file and `ABCPolyBase.fit` in
+  numpy/polynomial/_polybase.py (BSD 3-Clause, LICENSE-NUMPY.txt). Everything else was written for this crate.
+
+polygons: nothing.
+
+power: nothing.
+
+quadprog:
+- `engine/algo-quadprog-ipm`: The centrality correctors of the interior point iteration (`run` in `src/ipm.rs`) are adapted from HiGHS 1.16.1's
+  `highs/ipm/hipo/ipm/Solver.cpp` and `Parameters.h` (MIT, Copyright (c) 2026 HiGHS; LICENSE-HIGHS.txt).
+
+quadrature:
+- `engine/algo-quadrature-adaptive-gk`: `dqk21`, `dqk15i`, `dqelg`, `dqpsrt`, `dqagse`, `dqagie` and `dqagpe` of SciPy 1.18.1's `scipy/integrate/__quadpack.c`
+  and the choice among them in `scipy/integrate/_quadpack_py.py` (BSD-3-Clause), rewritten in Rust; the routines are
+  QUADPACK's, by R. Piessens, E. de Doncker-Kapenga, C. W. Ueberhuber and D. K. Kahaner (public domain).
+- `engine/algo-quadrature-fixed-rules`: The weights of Simpson's rule for unequal steps and the cumulative rule of `scipy/integrate/_quadrature.py` of SciPy 1.18.1
+  (BSD-3-Clause), rewritten in Rust; `lib/_packs/quadrature_fixed_rules.py` follows the same file's checks, shapes and messages
+  (`cumulative_simpson`, `romb`, `newton_cotes`, `fixed_quad`).
+
+quality: nothing.
+
+rational:
+- `engine/algo-rational-aaa`: LAPACK 3.2's `zgghrd` and `zhgeqz` (`src/qz.rs`) and LAPACK 3.12.1's `dgesvj` (`src/smallest.rs`), rewritten in Rust
+  (modified BSD; `engine/algo-rational-aaa/LICENSE-LAPACK.txt` has the text of both versions).
+- `engine/algo-rational-pade-fh`: `pade` and the options `FhOptions::scipy` after SciPy 1.18.1's `scipy/interpolate/_pade.py` and `_bary_rational.py`
+  (BSD 3-Clause): see the section SciPy; `_bary_rational.py` has the Chebfun notice (BSD 3-Clause), which is in the crate's LICENSE-CHEBFUN.txt. `algorithm2` in `src/pade.rs` after the listing of
+  Chebfun's `padeapprox` printed in Gonnet, Guettel and Trefethen, SIAM Review 55 (2013): the same licence.
+
+records:
+- `engine/algo-records-quantiles`: the expression in `key` of `src/select.rs` that turns the bits of a double into an integer of the same order, adapted from
+  `f64::total_cmp` in the Rust standard library's `core/num/f64.rs` (MIT or Apache-2.0; MIT text in `LICENSE-RUST.txt`).
+
+register: nothing.
+
+regress: nothing.
+
+repeated: nothing.
+
+resample: nothing.
+
+resistant: nothing.
+
+risks: nothing.
+
+roots:
+- `engine/algo-roots-poly-roots`: `hqr_real`, `hqr_complex`, `balance`, `eig2`, `larfg` and `zlarfg` adapt LAPACK 3.12.1's `dlahqr`, `zlahqr`, `dgebal`, `zgebal`, `dlanv2`,
+  `dlarfg` and `zlarfg`, and `companion_eigenvalues` the scaling of its `dgeev` (modified BSD, `LICENSE-LAPACK.txt`); the companion
+  matrix and the place of the roots at 0 are those of `roots` in NumPy 2.5.1's `numpy/lib/_polynomial_impl.py` (BSD 3-Clause,
+  `LICENSE-NUMPY.txt`).
+
+sampler: nothing.
+
+scattered:
+- `engine/algo-scattered-rbf`: `LocalRbf::run` and `shift_scale` follow SciPy 1.18.1's `scipy/interpolate/_rbfinterp.py` (BSD 3-Clause: see the section SciPy),
+  written anew in Rust; so are the arguments, checks and messages of `RBFInterpolator` in `lib/_packs/scattered_rbf.py`.
+- `engine/algo-scattered-scattered`: the Clough-Tocher element and the iteration for its gradients (`src/cubic.rs`), and the scaling of the points (`rescale`), follow
+  SciPy 1.18.1's `scipy/interpolate/_interpnd.pyx` (BSD 3-Clause), with other arithmetic; the triangulation, the nearest point and the
+  natural neighbours are its own.
+- `engine/algo-scattered-sphere-lebedev`: SciPy 1.18.1's `scipy/integrate/_lebedev.py` (BSD-3-Clause; by Robert Parrish, 2010, BSD-2-Clause, after C. van Wuellen and
+  D. Laikov): the kinds and the order of the orbits, the order of the points in an orbit, and the 16-digit nodes and weights as
+  the starting values from which all digits of the table were computed anew.
+
+season: nothing.
+
+segment: nothing.
+
+sequence: nothing.
+
+shapes: nothing.
+
+signal: nothing.
+
+smooth: nothing.
+
+solvers:
+- `engine/algo-solvers-nonlinear-systems`: The solvers adapt nothing. Their Python side, `lib/_packs/solvers_nonlinear_systems.py`, follows SciPy 1.18.1's
+  `scipy/optimize/_nonlin.py` and `_root.py` (BSD 3-Clause) in its arguments, checks, messages and tests for the end.
+
+sparse: nothing.
+
+spatial: nothing.
+
+special: nothing.
+
+spectra: nothing.
+
+spectrum: nothing.
+
+statespace: nothing.
+
+survey: nothing.
+
+survival: nothing.
+
+tables: nothing.
+
+text:
+- `engine/algo-text-difflib`: `SequenceMatcher` and `get_close_matches` of CPython 3.14.10's `Lib/difflib.py`, rewritten in Rust
+  (the PSF License's clause 3 on derivative works); `engine/algo-text-difflib-check` has the extension rules of
+  `find_longest_match`.
+
+transforms:
+- `engine/algo-transforms-hankel-abel`: `_bs_three_point` of PyAbel 0.9.1's `abel/dasch.py` (MIT): the closed forms of its cell integrals, in `src/abel.rs`.
+- `engine/algo-transforms-oscillatory-weighted`: The weighted integration rules and their adaptive loops (`dqawoe`, `dqawce`, `dqawse`, `dqc25f`, `dqc25c`,
+  `dqc25s`, `dqmomo`, `dqk15w`, `dqcheb`, `dqpsrt`) of QUADPACK (public domain), rewritten in Rust after SciPy 1.18.1's
+  `scipy/integrate/__quadpack.c` (BSD-3-Clause, `LICENSE-SCIPY.txt` beside the source); tests with the integrands of
+  SLATEC's quick checks (public domain).
+
+triangles: nothing.
+
+vision: nothing.
+
+volatility: nothing.
+
+wavelets: nothing.
+
+waves: nothing.
+
+windows: nothing.
+
+zeta: nothing.
 
 ### matplotlib (matplotlib License, PSF-based)
 
@@ -1428,6 +1807,9 @@ DTGSY2 builds, from the reference LAPACK 3.12.0 Fortran sources to TypeScript.
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference
 LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python.
 
+`_negligible` in `lib/_matlab_matfun.py` follows the deflation test of LAPACK's ZLAHQR (M. Ahues and F. Tisseur, "A new
+deflation criterion for the QR algorithm", LAPACK Working Note 122).
+
 `kernels/geev`, `src/runtime/geev.ts` and the balancing and normalization in
 `src/runtime/numpy_linalg.ts` port LAPACK's DGEEV and what it calls (DGEBAL, DGEBAK, DGEHD2, DORG2R, DLARF1F,
 DLARFG, DHSEQR, DLAHQR, DLAQR0 to DLAQR5, DLANV2, DTREXC, DLAEXC, DLASY2, DLARFX, DTREVC3, DLALN2, DLADIV,
@@ -1526,13 +1908,16 @@ x86-64 `dnrm2` (`kernel/x86_64/nrm2.S`, github.com/OpenMathLib/OpenBLAS): its or
     interpreted as representing official policies, either expressed
     or implied, of The University of Texas at Austin.
 
-### OpenBLAS: dsymv (BSD, The OpenBLAS Project)
+### OpenBLAS: dsymv, dot, axpy and gemv (BSD, The OpenBLAS Project)
 
 `symv` in `src/runtime/numpy_linalg.ts` does the operations of OpenBLAS's x86-64 `dsymv`
 (`kernel/x86_64/dsymv_L.c` and `dsymv_U.c`, github.com/OpenMathLib/OpenBLAS) in its order, four columns at a time
-from the lower triangle. Its license:
+from the lower triangle. `dotReal`, `dotComplex`, `gemvTC`, `gemvNC` and `vectorProducts` in `src/runtime/numpy.ts` do
+those of OpenBLAS 0.3.33's x86-64 dot products (`kernel/x86_64/sdot.c`, `ddot.c`, `cdot.c`, `zdot.c`), scaling
+(`caxpy.c`, `zaxpy.c`) and complex matrix times vector (`cgemv_n_4.c`, `cgemv_t_4.c`, `zgemv_n_4.c`, `zgemv_t_4.c`), with
+their Haswell kernels, in their order. The license:
 
-    Copyright (c) 2013, The OpenBLAS Project
+    Copyright (c) 2013, 2014, The OpenBLAS Project
     All rights reserved.
     Redistribution and use in source and binary forms, with or without
     modification, are permitted provided that the following conditions are
@@ -1595,10 +1980,91 @@ label, minimal a-invariants, rank, torsion order, integral x-coordinates and pri
 
 ### Google's Turbo colormap (Apache-2.0)
 
-The Turbo colormap's table (`_matlab_turbo.py`, which MATLAB programs' `turbo`
-interpolates) is the 256-entry table published by Anton Mikhailov,
+The Turbo colormap's table (`_cmap_data.py`, and where MATLAB mode is included
+`_matlab_turbo.py`) is the 256-entry table published by Anton Mikhailov,
 Copyright 2019 Google LLC, under the Apache License 2.0 (LICENSE-APACHE),
 unchanged.
+
+### ColorBrewer (Apache-2.0)
+
+`lib/_cmap_data.py` holds, with matplotlib's other colormaps, the ColorBrewer
+color schemes in the form matplotlib gives them: Blues, BrBG, BuGn, BuPu,
+GnBu, Greens, Greys, OrRd, Oranges, PRGn, PiYG, PuBu, PuBuGn, PuOr, PuRd,
+Purples, RdBu, RdGy, RdPu, RdYlBu, RdYlGn, Reds, Spectral, YlGn, YlGnBu,
+YlOrBr, YlOrRd, Accent, Dark2, Paired, Pastel1, Pastel2, Set1, Set2 and Set3.
+This product includes color specifications and designs developed by Cynthia
+Brewer (https://colorbrewer.org/). The license, as matplotlib ships it:
+
+    Apache-Style Software License for ColorBrewer software and ColorBrewer Color Schemes
+
+    Copyright (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University.
+
+    Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software distributed
+    under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+    CONDITIONS OF ANY KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations under the License.
+
+The Apache License's text is in [LICENSE-APACHE](LICENSE-APACHE).
+
+### Yorick and Gist colormaps (BSD-style)
+
+The colormaps gist_earth, gist_gray, gist_heat, gist_ncar, gist_rainbow,
+gist_stern and gist_yarg of `lib/_cmap_data.py` (and their other spellings,
+gist_grey and gist_yerg) are Gist's, in the form matplotlib gives them. The
+license, as matplotlib ships it:
+
+    BSD-style license for gist/yorick colormaps.
+
+    Copyright:
+
+      Copyright (c) 1996.  The Regents of the University of California.
+                             All rights reserved.
+
+    Permission to use, copy, modify, and distribute this software for any
+    purpose without fee is hereby granted, provided that this entire
+    notice is included in all copies of any software which is or includes
+    a copy or modification of this software and in all copies of the
+    supporting documentation for such software.
+
+    This work was produced at the University of California, Lawrence
+    Livermore National Laboratory under contract no. W-7405-ENG-48 between
+    the U.S. Department of Energy and The Regents of the University of
+    California for the operation of UC LLNL.
+
+                                  DISCLAIMER
+
+    This software was prepared as an account of work sponsored by an
+    agency of the United States Government.  Neither the United States
+    Government nor the University of California nor any of their
+    employees, makes any warranty, express or implied, or assumes any
+    liability or responsibility for the accuracy, completeness, or
+    usefulness of any information, apparatus, product, or process
+    disclosed, or represents that its use would not infringe
+    privately-owned rights.  Reference herein to any specific commercial
+    products, process, or service by trade name, trademark, manufacturer,
+    or otherwise, does not necessarily constitute or imply its
+    endorsement, recommendation, or favoring by the United States
+    Government or the University of California.  The views and opinions of
+    authors expressed herein do not necessarily state or reflect those of
+    the United States Government or the University of California, and
+    shall not be used for advertising or product endorsement purposes.
+
+                                    AUTHOR
+
+    David H. Munro wrote Yorick and Gist.  Berkeley Yacc (byacc) generated
+    the Yorick parser.  The routines in Math are from LAPACK and FFTPACK;
+    MathC contains C translations by David H. Munro.  The algorithms for
+    Yorick's random number generator and several special functions in
+    Yorick/include were taken from Numerical Recipes by Press, et. al.,
+    although the Yorick implementations are unrelated to those in
+    Numerical Recipes.  A small amount of code in Gist was adapted from
+    the X11R4 release, copyright M.I.T. -- the complete copyright notice
+    may be found in the (unused) file Gist/host.c.
 
 ### DejaVu Sans (Bitstream Vera and Arev font licenses)
 
@@ -10787,7 +11253,7 @@ limitations under the License.
 
 == JavaScript packages in the notebook page's bundles (22) ==
 
-(from web/js-dependencies.json 8ce48f805717079d)
+(from web/js-dependencies.json caffc48a6b9e9312)
 
 @cocalc/diff-match-patch 1.1.1: Apache-2.0 (in TimeTravel)
 @isomorphic-git/idb-keyval 3.3.2: Apache-2.0 (in Push to GitHub's worker)
@@ -10796,7 +11262,7 @@ limitations under the License.
 @xterm/addon-fit 0.11.0: MIT (in the console, the terminal on your computer)
 @xterm/xterm 6.0.0: MIT (in the console, the terminal on your computer)
 async-lock 1.4.1: MIT (in Push to GitHub's worker)
-entities 8.1.0: BSD-2-Clause (in the board, the notebook component, the notebook page, the shared collection page)
+entities 8.1.0: BSD-2-Clause (in the LaTeX editor (sagebrush-latex-frame.js), the board, the notebook component, the notebook page, the shared collection page)
 fast-deep-equal 3.1.3: MIT (in TimeTravel)
 fast-json-stable-stringify 2.1.0: MIT (in TimeTravel)
 ignore 5.3.2: MIT (in Push to GitHub's worker)
@@ -10806,7 +11272,7 @@ just-debounce-it 3.2.0: MIT (in Push to GitHub's worker)
 just-once 2.2.0: MIT (in Push to GitHub's worker)
 katex 0.19.0: MIT (in KaTeX's stylesheet and fonts (copied), math, the atlas)
 lru-cache 11.2.4: BlueOak-1.0.0 (in TimeTravel) [vendored by another package; license text from 11.5.3]
-marked 18.0.14: MIT (in the board, the notebook component, the notebook page, the shared collection page)
+marked 18.0.14: MIT (in the LaTeX editor (sagebrush-latex-frame.js), the board, the notebook component, the notebook page, the shared collection page)
 mathjax-full 3.2.2: Apache-2.0 (in the command line's board render (math))
 pako 1.0.11: (MIT AND Zlib) (in MAT v5 compression, Push to GitHub's worker)
 patchflow 0.16.0: MIT (in TimeTravel, the board, the notebook page)

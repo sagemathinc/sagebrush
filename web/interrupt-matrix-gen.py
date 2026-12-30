@@ -19,8 +19,8 @@ CASES = [
     dict(id="E2", transport="engineCall:factor_integer", owner="number theory", mode="sage", s0=30, smin=12, smax=37,
          grow=dict(kind="log", c=0.4), setup="n = next_prime(10**S) * next_prime(3 * 10**S)", target="_r = factor(n)",
          probe="assert len(factor(2**64 + 1)) == 2"),
-    dict(id="E2d", transport="engineCall:dlog", owner="number theory", mode="sage", s0=48, smin=36, smax=66,
-         grow=dict(kind="log", c=0.35), setup="q = next_prime(2**S)\nc = 2\nwhile not is_prime(c * q + 1):\n    c += 2\np = c * q + 1\ng = Mod(2, p)**c\nhs = [Mod(k, p)**c for k in range(3, 11)]", target="_r = [h.log(g) for h in hs]",
+    dict(id="E2d", transport="engineCall:dlog", owner="number theory", mode="sage", s0=128, smin=64, smax=192,
+         grow=dict(kind="log", c=0.09), setup="q = next_prime(2**S)\nc = 4\nwhile not is_prime(c * q + 1):\n    c += 4\np = c * q + 1\ng = Mod(2, p)**c\nh = Mod(3, p)**c", target="_r = h.log(g)",
          probe="assert (Mod(4, 2000000000123)**5).log(Mod(4, 2000000000123)) == 5"),
     dict(id="E3a", transport="engineCall:mat_rank", owner="linear algebra (ff matrices)", mode="sage", s0=600, smin=200, smax=2048, leak_from=4,
          grow=dict(kind="scale", p=3), setup="M = random_matrix(GF(32003), S)", target="_r = [M.rank() for _ in range(5)]",
@@ -36,10 +36,11 @@ CASES = [
          grow=dict(kind="scale", p=2), setup="from sagebrush import mf", target="_r = mf.newforms(389, 4, bound=S)",
          probe="assert len(mf.newforms(11, 2)['newforms']) == 1"),
     # L(E, s) on balls (engine/ap/src/lfun.rs), a large conductor at 120 bits, S evaluations: the n sums poll for
-    # Stop at every term and stepping; Dokchitser's check runs on every evaluation (check="always", a new point)
+    # Stop at every term and stepping; Dokchitser's check runs on every evaluation (check="always", a new point,
+    # from a seeded generator that goes on from trial to trial: the same points in every run)
     dict(id="E12l", transport="engineCall:ec_lfun", owner="elliptic curves", mode="sage", s0=3, smin=1, smax=60,
-         grow=dict(kind="scale", p=1), setup="import _sage_ec as _ec\nfrom random import random\nE = EllipticCurve([1, -1, 0, -79, 289])",
-         target="_r = [_ec.lseries_values(E, complex(0.5, 3 + random()), 0, 120, check='always') for _ in range(S)]",
+         grow=dict(kind="scale", p=1), setup="import _sage_ec as _ec\nfrom random import Random\n_rng = globals().setdefault('_rng', Random(1))\nE = EllipticCurve([1, -1, 0, -79, 289])",
+         target="_r = [_ec.lseries_values(E, complex(0.5, 3 + 0.8 * _rng.random()), 0, 120, check='always') for _ in range(S)]",
          probe="assert EllipticCurve('37a1').lseries().dokchitser().check_functional_equation() < 1e-12"),
     # the series ops (engine/web/src/series_ops.rs): the sigma_k sieve per prime, and a power's
     # products per prime, each polled for Stop (smax: the largest sizes the ops admit, n beta <= 2^26)

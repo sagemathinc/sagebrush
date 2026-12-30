@@ -8,7 +8,8 @@
 /** The page-wide reservation: 256 MiB. */
 export const RESERVE_BYTES = 256 * 2 ** 20;
 
-let held = 0;
+// (one for the page, whichever of its scripts asks: the Agents page's older-files.js has this file's code too)
+const R: { held: number; waiting: { n: number; go: () => void }[] } = ((globalThis as any)[Symbol.for("sagebrush.reserve")] ??= { held: 0, waiting: [] }), waiting = R.waiting;
 
 /** A reservation, its own: called, it is released (idempotently); `n` its size, `live()` whether it is still
  * held.  Whoever reads bytes whole in its name is given it, and checks it (the hardening review: the page's total alone
@@ -19,22 +20,21 @@ function token(n: number): Release {
   const release = (() => {
     if (done) return;
     done = true;
-    held -= n;
+    R.held -= n;
     next();
   }) as Release;
   Object.defineProperty(release, "n", { value: n });
   (release as { live: () => boolean }).live = () => !done;
   return release;
 }
-const waiting: { n: number; go: () => void }[] = [];
 
 function fits(n: number) {
-  return held === 0 || held + n <= RESERVE_BYTES;
+  return R.held === 0 || R.held + n <= RESERVE_BYTES;
 }
 function next() {
   while (waiting.length && fits(waiting[0].n)) {
     const w = waiting.shift()!;
-    held += w.n;
+    R.held += w.n;
     w.go();
   }
 }
@@ -44,7 +44,7 @@ export function reserve(n: number): Promise<Release> {
   n = Math.max(0, Math.ceil(n));
   const release = token(n);
   if (!waiting.length && fits(n)) {
-    held += n;
+    R.held += n;
     return Promise.resolve(release);
   }
   return new Promise((ok) => {
@@ -59,11 +59,11 @@ export function reserve(n: number): Promise<Release> {
 export function tryReserve(n: number): Release | null {
   n = Math.max(0, Math.ceil(n));
   if (waiting.length || !fits(n)) return null;
-  held += n;
+  R.held += n;
   return token(n);
 }
 
 /** What is reserved now, and how many wait (for tests and the Storage panel). */
 export function reserved(): { held: number; waiting: number } {
-  return { held, waiting: waiting.length };
+  return { held: R.held, waiting: waiting.length };
 }

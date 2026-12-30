@@ -209,14 +209,19 @@ test("the scanner reads a plain module and refuses each planted SIMD, atomic, sh
   assert.throws(() => scan(planted([0x12, 0x00])), /opcode 0x12/);
 });
 
-// (sagebrush-algos.wasm, engine/algos: the clustering and minimization kernels, held to the same)
-for (const [module, imports] of [["skltree", ["sagebrush.interrupted"]], ["algos", ["sagebrush.algo_host"]]] as [string, string[]][]) test(`the shipped ${module} module has no SIMD, no atomics, no shared memory, one exported memory and no start function`, () => {
-  const bytes = new Uint8Array(readFileSync(join(root, "wasm", `sagebrush-${module}.wasm`)));
-  const s = scan(bytes);
-  assert.ok(s.functions > 10, `${s.functions} functions`);
-  // its imports: Stop's flag (engine/interrupt's wasm-host), and the callback of src/runtime/algos.ts
-  assert.deepEqual([...s.imports].sort(), imports);
-  // and it instantiates with only those
-  const inst = new WebAssembly.Instance(new WebAssembly.Module(bytes as any), { sagebrush: { interrupted: () => 0, algo_host: () => 1 } });
-  assert.ok(inst.exports.memory instanceof WebAssembly.Memory);
+// (wasm/sagebrush-algos.wasm holds a module for each area of the packs, engine/algos-<area>, scripts/algos-archive.mjs: each is held to the same)
+const own = (name: string) => new Uint8Array(readFileSync(join(root, "wasm", `sagebrush-${name}.wasm`)));
+const shipped = async () => [["skltree", own("skltree"), "sagebrush.interrupted"], ...Object.entries((await import(join(root, "scripts/algos-archive.mjs"))).algosParts(own("algos"))).map(([area, b]) => [area, b, "sagebrush.algo_host"])] as [string, Uint8Array, string][];
+test("the shipped modules have no SIMD, no atomics, no shared memory, one exported memory and no start function", async () => {
+  const modules = await shipped();
+  assert.ok(modules.length > 2);
+  for (const [name, bytes, needs] of modules) {
+    const s = scan(bytes);
+    assert.ok(s.functions > 10, `${name}: ${s.functions} functions`);
+    // its imports: Stop's flag (engine/interrupt's wasm-host), or the callback of src/runtime/algos.ts
+    assert.deepEqual([...s.imports].sort(), [needs], name);
+    // and it instantiates with only those
+    const inst = new WebAssembly.Instance(new WebAssembly.Module(bytes as any), { sagebrush: { interrupted: () => 0, algo_host: () => 1 } });
+    assert.ok(inst.exports.memory instanceof WebAssembly.Memory, name);
+  }
 });

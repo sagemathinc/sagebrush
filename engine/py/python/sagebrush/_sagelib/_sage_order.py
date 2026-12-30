@@ -16,9 +16,10 @@ def unsupported(a, b, op):
     if model._is_a(b, model._INTERVAL):
         if model._is_a(a, model._NUMBER_FIELD):
             from _sage_nf_more import _algebraic, _nf_real
-            if not model._has_embedding(a._K):
+            from _sage_nf_numeric import interval_place
+            if not interval_place(a._K):
                 return incompatible(a, b, op)
-            if _nf_real(a._K):
+            if not model._has_embedding(a._K) or _nf_real(a._K):
                 return op(b._comparison_interval(a), b)
             a = _algebraic(a)
         elif type(a).__name__ != "AlgebraicNumber":
@@ -86,6 +87,10 @@ def expression_order(x, y, symbol, left):
         if (x._s in ("c+", "c-") and not getattr(x, "_sr_infinity", False)
                 and (isinstance(y, (int, model._Fraction)) or model._is_real(y) and model._finite(y))):
             return compare(1 if x._s == "c+" else -1, 0)
+        if x._s in ("c+", "c-") and not getattr(x, "_sr_infinity", False) and model._is_a(y, model._INTERVAL):
+            # (an interval with an infinite end is that infinity, the upper end first)
+            inf = float("inf")
+            return compare(inf if x._s == "c+" else -inf, inf if y._hi == inf else -inf if y._lo == -inf else 0)
         if field or model._is_a(y, model._ALGEBRAIC):
             if field and not model._has_embedding(y._K):
                 return incompatible(x, y, op)
@@ -145,11 +150,20 @@ def embedded_sign(number, expr):
 def field_pair(a, b):
     """Two exact images in a common parent, or None for incompatible fields."""
     from _sage_nf import _cyclo_order, _cyclo_maps
-    from _sage_nf_more import _algebraic, _embedded_image
+    from _sage_nf_more import _algebraic, _changed, _embedded_image
     A, B = a._K, b._K
     if A is B or A == B:
         return a, b
+    if A._embedding_key == ("rational", 0):
+        return B(a), b
+    if B._embedding_key == ("rational", 0):
+        return a, A(b)
     if not model._has_embedding(A) or not model._has_embedding(B):
+        c = _changed(a, B)
+        if c is not None:
+            return c, b
+        if B._into_field is not None and B._into_field[0] is A:
+            return a, A(b)
         return None
     if _cyclo_order(A) and _cyclo_order(B):
         from _sage_nf_more import _cyclo_pushout
@@ -180,6 +194,17 @@ def field_pair(a, b):
     return None
 
 
+def _apart(a, b):
+    """Whether enclosures prove that the elements a and b of two embedded fields are different numbers::
+
+        sage: QuadraticField(1009).gen() == CyclotomicField(1009).gen(), QuadraticField(5).gen() == CyclotomicField(5)(QuadraticField(5).gen())
+        (False, True)
+    """
+    from _sage_nf_more import _algebraic
+    (p, q, d), (u, v, e) = _algebraic(a)._ball(20), _algebraic(b)._ball(20)
+    return max(abs(p - u), abs(q - v)) > d + e
+
+
 def field_order(a, b, op):
     """Order at a common place, preserving quadratic reflected dispatch."""
     from _sage_nf import NumberField_absolute, NumberFieldElement, _cyclotomic_coordinates, _inexact_number, _is_algebraic, _is_expression
@@ -201,8 +226,12 @@ def field_order(a, b, op):
             m, n = _cyclo_order(a._K), _cyclo_order(b._K)
             if m and n and not (_cyclo_maps(a._K, b._K) or _cyclo_maps(b._K, a._K)):
                 # Compare in the intersection without building the compositum.
-                from _sage_nf_more import _cyclo_lowest
-                return op(_cyclo_lowest(m, a._c), _cyclo_lowest(n, b._c))
+                if not (model._has_embedding(a._K) and model._has_embedding(b._K)):
+                    return incompatible(a, b, op)
+                from _sage_nf_more import _cyclo_normalized
+                return op(_cyclo_normalized(a), _cyclo_normalized(b))
+            if not (m and n) and model._has_embedding(a._K) and model._has_embedding(b._K) and _apart(a, b):
+                return op is operator.ne
         pair = field_pair(a, b)
         if pair is None:
             if model._has_embedding(a._K) and model._has_embedding(b._K):
@@ -292,7 +321,9 @@ def polynomial_pair(a, b, op):
     A, B = a.base_ring(), b.base_ring() if poly else Q
     for field, base in ((A, B), (B, A)):
         if isinstance(field, NumberField_absolute) and not model._has_embedding(field):
-            if base != field and base not in (model._ZZ[0], model._parent_QQ()):
+            if base != field and (base not in (model._ZZ[0], model._parent_QQ())
+                                  or field._options != NumberField_absolute._options
+                                  or hasattr(field, "_cyclotomic_order")):
                 incompatible(a, b, op)
                 return None
     try:
@@ -302,7 +333,8 @@ def polynomial_pair(a, b, op):
             return b._pair(a)[::-1]
         if poly and P.variable_name() != Q.variable_name():
             raise TypeError
-        if isinstance(a, PolynomialInexact) and isinstance(b, (Polynomial, PolynomialInexact, int, model._Fraction, float, complex)):
+        if isinstance(a, PolynomialInexact) and (isinstance(b, (Polynomial, PolynomialInexact, int, model._Fraction, float, complex))
+                                                 or type(b).__name__ in ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP", "ComplexDoubleElement")):
             pair = a._operands(b, False)
             if pair is not None:
                 return pair
@@ -429,4 +461,8 @@ def split_polynomial(f, real):
         items.append((R([K(c) for c in cs]), m))
     if sum(h.degree() * m for h, m in items) != f.degree():
         raise ArithmeticError("could not certify a complete set of roots")
-    return PolyFactorization(items, unit, field=True)
+    if model._is_a(unit, model._ALGEBRAIC):
+        return PolyFactorization(items, unit, field=True)
+    # (over real and complex numbers by degree, then the coefficients from the highest down, whatever the exponents)
+    items.sort(key=lambda t: (t[0].degree(), [(exact(c),) if real else (exact(c.real()), exact(c.imag())) for c in reversed(t[0].list())]))
+    return PolyFactorization(items, unit, field=True, by_exponent=True)

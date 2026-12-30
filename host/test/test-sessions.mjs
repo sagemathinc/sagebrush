@@ -243,6 +243,7 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   const good = { key: key(), kind: "cli", name: "laptop", via: "pair", added: t, lastUsed: t };
   const write = (d) => { const p = join(home, `bad-${++n}.json`); writeFileSync(p, JSON.stringify({ v: 1, data: { devices: [d], removed: [] } })); return p; };
   ok(new Sessions({ path: write(good), now }).list().devices.length === 1, "a well-formed stored device: read");
+  { const k = (c) => `B${c.repeat(86)}`, f = new Sessions({ path: write({ ...good, signer: k("a"), before: [k("b")] }), now }).signersEver(); ok(f.includes(k("a")) && f.includes(k("b")), "a file from before the host kept every signing key it had: those its devices have and had are known at once", f); }
   ok(new Sessions({ path: write({ ...good, addedBy: "phone" }), now }).list().devices.length === 1, "with addedBy (a string): read");
   { let r = null; try { r = new Sessions({ path: write({ ...good, name: "x".repeat(80) }), now }).list().devices.length; } catch (x) { r = x.message; } ok(r === 1, "a name of exactly 80 characters: read", r); }
   for (const [what, d] of [

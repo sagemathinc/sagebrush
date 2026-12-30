@@ -87,11 +87,12 @@ test("__pyjs_compile_magma__: state carries across items, and each ends as Magma
 });
 
 test("__pyjs_compile_magma__ is installed where the translator already ships: the worker's session and the CLI", () => {
-  for (const f of ["src/notebook-session.ts", "src/cli.ts"]) {
-    const src = readFileSync(join(ROOT, f), "utf8");
-    assert.match(src, /^import \{ installMagmaCompile \} from "\.\/magma-builtin";$/m, f);
-    assert.match(src, /^installMagmaCompile\(R\);$/m, f);
-  }
+  const src = (f: string) => readFileSync(join(ROOT, f), "utf8");
+  assert.match(src("src/notebook-session.ts"), /^import \{ installMagmaCompile \} from "\.\/magma-builtin";$/m);
+  assert.match(src("src/notebook-session.ts"), /^installMagmaCompile\(R\);$/m);
+  // (the CLI has the builtin from the start and loads the translator at its first call, src/late.ts)
+  assert.match(src("src/cli.ts"), /^const magmaBuiltinPart = late\(\(\) => require\("\.\/magma-builtin"\) /m);
+  assert.match(src("src/cli.ts"), /^R\.builtins\.__pyjs_compile_magma__ = builtin\(/m);
   // (not in the runtime itself, which every bundle carries, translator or not)
   assert.doesNotMatch(readFileSync(join(ROOT, "src/runtime/index.ts"), "utf8"), /magma-builtin|__pyjs_compile_magma__/);
 });

@@ -1,19 +1,10 @@
 False
 True
-ok
-SagebrushMemoryError symbolic
-ok
-ok
-SagebrushMemoryError symbolic
-SagebrushMemoryError symbolic
-ok
-SagebrushMemoryError symbolic
+17 17 1/2*sqrt(2) x^12 1/x
 SagebrushMemoryError shape
-SagebrushMemoryError symbolic
-SagebrushMemoryError shape
-SagebrushMemoryError symbolic
 RuntimeError
 SagebrushMemoryError shape
+RuntimeError
 SagebrushMemoryError shape
 SagebrushMemoryError shape
 SagebrushMemoryError shape
@@ -25,35 +16,43 @@ SagebrushMemoryError shape
 ok
 SagebrushMemoryError shape
 RuntimeError
-ok
-ok
-ok
-ok
-4194304
-18
+4194304 18
+echelon_form SagebrushMemoryError symbolic ok
+inverse SagebrushMemoryError symbolic ok
+det SagebrushMemoryError symbolic ok
+charpoly SagebrushMemoryError symbolic ok
+adjugate SagebrushMemoryError symbolic ok
+rank SagebrushMemoryError symbolic ok
+pivots SagebrushMemoryError symbolic ok
+right_kernel SagebrushMemoryError symbolic ok
+left_kernel SagebrushMemoryError symbolic ok
+solve_right SagebrushMemoryError symbolic ok
 SagebrushMemoryError symbolic
-SagebrushMemoryError symbolic
-ok
-NotImplementedError
-NotImplementedError
-RuntimeError
-1
 SagebrushMemoryError
 KeyboardInterrupt
-ValueError
-SagebrushMemoryError symbolic
-SagebrushMemoryError symbolic
-ok 0
-ok 1
-ok 0
-ok 3
-ok reduced
-ok refused
-0
-ok 0
-ok 1
-ok 1
+not zero: [False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False]
+zero: [True, True, True, True, True, True, True]
+not zero, a function without an enclosure: [False, False, False, False, False, False, False, False, False]
+undecided, noise inside one: [None, None, None, None, None, None, None, None, None]
+magnified noise is not nonzero: [True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+not zero: [False, False, False, False, False, False, False]
+NotImplementedError NotImplementedError
+undecided: [None, None, None, None, None, None, None, None, None, None]
 SagebrushMemoryError shape 0
 SagebrushMemoryError other 17
 TypeError 2
 (4, 3) 50
+SagebrushMemoryError shape SagebrushMemoryError shape SagebrushMemoryError shape
+1 True
+[True, True, True, True] 6 NotImplementedError
+['NotImplementedError', 'NotImplementedError', '1', 'NotImplementedError', '1']
+[None, None, True, False, False, False, True]
+SagebrushMemoryError symbolic (4, 1)
+SagebrushMemoryError symbolic
+True True True True True
+True True True True True
+True -7.84000000000000e6 7.84000000000001e6
+-5.94900000000000e7*x + 5.16500000000000e7 True
+True True True
+True
+t^2 + (-0.33333333333333333333333333333*x - 1)*t + 0.33333333333333333333333333333*x - 1.50000000000000*y t^2 + (-0.100000000000000*x - 2*y - 3.00000000000000 - 0.500000000000000*I)*t + (0.300000000000000 + 0.0500000000000000*I)*x + (6.00000000000000 + 1.00000000000000*I)*y - 1.50000000000000*I

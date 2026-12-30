@@ -31,8 +31,8 @@ function host(over = {}) {
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 /** A granted pairing that records what it's sent; `answer` says what notifyWhy returns. */
-const pairing = (answer = "ok", link = null) => {
-  const p = { state: "granted", link, hello: { agent: { name: "Claude" } }, sent: [], notifyWhy(m, params) { p.sent.push([m, params]); return answer; }, notify(m, params) { return p.notifyWhy(m, params) === "ok"; } };
+const pairing = (answer = "ok") => {
+  const p = { state: "granted", hello: { agent: { name: "Claude" } }, sent: [], notifyWhy(m, params) { p.sent.push([m, params]); return answer; }, notify(m, params) { return p.notifyWhy(m, params) === "ok"; } };
   return p;
 };
 
@@ -70,6 +70,48 @@ const pairing = (answer = "ok", link = null) => {
   check(s.submit("hello", "sent") === false && s.current().entries.length === 0 && h.demos.length === 0, "not connected, in a chat the demo may not answer: not taken (the draft stays)");
   check(s.submit("a note", "note") === true && s.current().entries.at(-1)?.mode === "note" && h.demos.length === 0, "a note still posts, to nobody");
   check(s.current().title === "a note" && h.stored?.threads?.[0]?.title === "a note", "the first message names the chat, and the chat is kept");
+}
+
+// the chat's title (title.ts): what a message gives, and what the page makes of a chat's first messages
+{
+  const { titleFrom, isNamed } = await import("./title.ts");
+  const says = [
+    ["hello world in rust", "hello world in rust"], ["Hi Claude,\n\n**Compute** the [rank](https://x.org/a_b) of `E`", "Compute the rank of E"], ["Hi! What is $x_1 * y_2 * z$?", "What is $x_1 * y_2 * z$?"],
+    ["```python\nprint(1)\n```\nwhy does this fail?", "why does this fail?"], ["```py\nprint(1)\n```", "print(1)"], ['<img src="/A/x.png" alt="image" width="300">\n\nSolve this <b>integral</b>', "Solve this integral"],
+    ["![pic](</A b/x.png>) - [ ] 2*3*4, a<b and __init__ in snake_case_name", "2*3*4, a<b and __init__ in snake_case_name"], ["see https://www.arxiv.org/abs/2401.1?x=1#a", "see arxiv.org/abs/2401.1"], ["# Plan\n- a", "Plan"], ["hi-res images of cats", "hi-res images of cats"],
+    ["1/2 + 1/3", "1/2 + 1/3"], ["2+2", "2+2"], ["Evaluate `a<b>c`", "Evaluate a<b>c"], ["``x`y`` and `*z*`", "x`y and *z*"], ["_Factor_ 91", "Factor 91"], ["![plot](plot.png 'caption')\nPlot x", "Plot x"],
+    ["Explain the function compute_characteristic_polynomial(A)", "Explain the function…"], ["compute_characteristic_polynomial_of_a_matrix_over_a_ring(A)", "compute_characteristic_polynomial_of_a_matrix_o…"],
+    ["Please find every prime below one hundred thousand", "Please find every prime below one hundred…"], ["Image: `/Attachments/c/1f.png`\n\nread the axis labels", "read the axis labels"],
+  ];
+  for (const [text, title] of says) { const r = titleFrom(text); check(r.says && r.title === title, `a title from ${JSON.stringify(text)}`, r); }
+  for (const [text, title] of [["hi", "hi"], ["Hello, Claude!", "Hello, Claude!"], ["test 2", "test 2"], ["hi, can you see this?", "hi, can you see this?"], ['<img src="/A/x.png" alt="i" width="3">\n\ncan you see this?', "can you see this?"], ["![x](/A/x.png)", "Picture"], ["File: `browser:/Attachments/c/data.csv`", "data.csv"], ["???", "???"]]) {
+    const r = titleFrom(text);
+    check(!r.says && r.title === title, `${JSON.stringify(text)}: a title only until more is said`, r);
+  }
+  const t0 = performance.now();
+  for (const s of ["*a", "[", "<a x=1", "_a ", "`", "hi ", "[a](", "~~a", "https://", "test "]) titleFrom(s.repeat(400_000 / s.length) + "x");
+  check(performance.now() - t0 < 1000, "a huge message is titled at once", performance.now() - t0);
+
+  const said = (...texts) => { const { h, host: hs } = host(); const s = new ChatSession(hs); for (const x of texts) { s.submit(x, "note"); const t = Date.now(); while (Date.now() === t); } return { h, s, t: s.current() }; };
+  check(said("hi").t.title === "hi" && said("hi", "hello?", "Factor 91").t.title === "Factor 91" && said("Factor 91", "and 93").t.title === "Factor 91", "a greeting names the chat until a message says more; then its title stays");
+  check(said("Factor 91").h.stored.threads[0].title === "Factor 91", "…and it's kept");
+  check(said("hi", "hello", "test", "ok", "ping", "yes", "Factor 91").t.title === "Factor 91", "…however many greetings came first");
+  // (a chat kept by a page before this one: "hi" though more was said; one the person had named; one they name now)
+  const kept = (title, texts, over = {}) => ({ id: title, title, entries: texts.map((text, i) => ({ kind: "user", id: title + i, text, mode: "sent", time: i })), artifacts: [], applied_seq: 0, ...over });
+  const { h, host: hs } = host();
+  h.kept = { current: "Mine", threads: [kept("Mine", ["hi"]), kept("hi", ["hi", "Factor 91"]), kept("Old name", ["hi", "Factor 91"]), kept("<img src=\"/A/x.png\" alt=\"image\" width=\"300\">".slice(0, 48), ["<img src=\"/A/x.png\" alt=\"image\" width=\"300\">\nread it aloud"]), kept("New chat", []), kept("hello", ["hello", "Factor 91"], { named: true })] };
+  const s = new ChatSession(hs), titles = s.state.threads.map((t) => t.title);
+  check(titles.join("|") === "Mine|Factor 91|Old name|read it aloud|New chat|hello", "chats kept from before: one called by its greeting gets its title; a name the person gave stays, marked or not, one that is a greeting too", titles);
+  // (named by the person in a page before this one, as one of their later messages puts it)
+  { const { h: h2, host: hs2 } = host(); h2.kept = { current: "b", threads: [{ ...kept("Budget", ["Review the budget", "Budget"]), id: "b" }] }; const x = new ChatSession(hs2); x.submit("and next year's", "note"); check(x.current().title === "Budget", "a name the person gave before, the same as a later message of theirs: it stays", x.current().title); }
+  // (the page's own title, in a chat an older page renames: a name again)
+  { const t = said("hi", "Factor 91").t; check(!isNamed(t) && isNamed({ ...t, title: "Mine" }), "the page's own title is known as such, and one an older page gives after it as the person's", t); }
+  {
+    const { betterTitle } = await import("./title.ts"), t = (...x) => kept("x", x);
+    check(betterTitle(t("hi", "Factor 91"), "hi") === "Factor 91" && betterTitle(t("hi", "ok"), "hi") === null && betterTitle(t("hi", "Factor 91"), "Budget") === null && betterTitle(t("Factor 91", "and 93"), "Factor 91") === null && betterTitle(t(), "hi") === null, "a host's chat called by its greeting: a better title once more is said; a name stays");
+  }
+  s.submit("Plot sin(x)", "note");
+  check(s.current().title === "Mine" && isNamed(s.current()), "a message in a chat the person named: the name stays", s.current().title);
 }
 
 // the scripted turn: sent, queued behind it, sent while it runs
@@ -155,12 +197,12 @@ const pairing = (answer = "ok", link = null) => {
 
 // a message that couldn't go
 {
-  for (const [answer, link, want] of [["full", {}, "full"], ["over", {}, "over"], ["full", null, "disconnected"], ["closed", {}, "disconnected"]]) {
+  for (const [answer, want] of [["over", "over"], ["closed", "disconnected"]]) {
     const { h, host: hs } = host();
     const s = new ChatSession(hs);
-    h.pairing = pairing(answer, link);
+    h.pairing = pairing(answer);
     s.submit("m", "sent");
-    check(h.notSent.join() === want && !s.isRunning(s.current()), `notifyWhy ${answer}${link ? " over a runner" : ""}: the host says "${want}", and nothing runs`, h.notSent);
+    check(h.notSent.join() === want && !s.isRunning(s.current()), `notifyWhy ${answer}: the host says "${want}", and nothing runs`, h.notSent);
   }
 }
 
@@ -228,7 +270,7 @@ const pairing = (answer = "ok", link = null) => {
     const { h, host: hs } = host();
     const s = new ChatSession(hs);
     const sent = [];
-    h.pairing = { state: "granted", link: null, hello: { agent: { name: "Claude" } }, notifyWhy(m, p) { sent.push([m, p]); return "ok"; }, notify(m, p) { sent.push([m, p]); return true; } };
+    h.pairing = { state: "granted", hello: { agent: { name: "Claude" } }, notifyWhy(m, p) { sent.push([m, p]); return "ok"; }, notify(m, p) { sent.push([m, p]); return true; } };
     const t = s.current();
     s.submit("ask me", "sent");
     s.onAgent("turn.event", { conversation: t.id, turn_id: "T1", event: { type: "turn_started" } });
@@ -246,7 +288,7 @@ const pairing = (answer = "ok", link = null) => {
 }
 
 // step 1, chat.resume: an agent that keeps each conversation's log (its hello says chat.resume and names its run)
-const resumable = (instance = "aaaaaaaaaaaaaaaa", sent = []) => ({ state: "granted", link: null, hello: { agent: { name: "Claude" }, features: ["chat.resume"], log: { instance } }, sent, notifyWhy(m, p) { sent.push([m, p]); return "ok"; }, notify(m, p) { sent.push([m, p]); return true; } });
+const resumable = (instance = "aaaaaaaaaaaaaaaa", sent = []) => ({ state: "granted", hello: { agent: { name: "Claude" }, features: ["chat.resume"], log: { instance } }, sent, notifyWhy(m, p) { sent.push([m, p]); return "ok"; }, notify(m, p) { sent.push([m, p]); return true; } });
 const ev = (t, seq, turn_id, event) => ["turn.event", { conversation: t.id, turn_id, seq, event }];
 const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id === id);
 /** The timers from here on, run by hand: by(ms) passes that long. */
@@ -1091,7 +1133,7 @@ const clock = () => {
   const messages = (sent) => sent.filter(([m]) => m === "chat.message").map(([, p]) => p.text).join();
   const asks = (sent) => sent.filter(([m]) => m === "chat.resume").length;
   /** A pairing whose notifyWhy says why(method). */
-  const answering = (sent, why) => ({ ...resumable(RUN, sent), link: {}, notifyWhy(m, p) { const a = why(m); if (a === "ok") sent.push([m, p]); return a; } });
+  const answering = (sent, why) => ({ ...resumable(RUN, sent), notifyWhy(m, p) { const a = why(m); if (a === "ok") sent.push([m, p]); return a; } });
   /** A chat with "A" shown of a running turn T1 (numbers up to 4), its connection lost, then connected again. */
   const setup = ({ why, queued = [] } = {}) => {
     const { h, host: hs } = host();
@@ -1348,7 +1390,7 @@ const clock = () => {
     check(messages(sent) === "after it", "a turn the log has ended doesn't hold the queue", sent);
   }
   // an ask the connection refuses: live text shows at once, but the queue waits for the log, asked for from before it
-  const busyAsks = (sent) => { const p = { ...resumable(RUN, sent), link: {}, full: true, notifyWhy(m, x) { if (p.full && m === "chat.resume") return "full"; sent.push([m, x]); return "ok"; } }; return p; };
+  const busyAsks = (sent) => { const p = { ...resumable(RUN, sent), full: true, notifyWhy(m, x) { if (p.full && m === "chat.resume") return "full"; sent.push([m, x]); return "ok"; } }; return p; };
   {
     const c = clock();
     try {
@@ -1418,7 +1460,7 @@ const clock = () => {
       h.kept.threads[90].queue = ["u90"];
       const s = new ChatSession(hs), line = [], asked = [];
       let refused = 0, most = 0, others = 0;
-      h.pairing = { ...resumable(), link: {}, notifyWhy(m, p) { if (line.length + others >= 64) { refused++; return "full"; } line.push([m, p]); most = Math.max(most, line.length); if (m === "chat.resume") asked.push(p.conversation); return "ok"; } };
+      h.pairing = { ...resumable(), notifyWhy(m, p) { if (line.length + others >= 64) { refused++; return "full"; } line.push([m, p]); most = Math.max(most, line.length); if (m === "chat.resume") asked.push(p.conversation); return "ok"; } };
       s.resume();
       check(asked[0] === "c70" && asked[1] === "c90" && asked.length === ASKS && refused === 0, "100 chats: some asked at a time, the one shown first, then one with a message waiting", { asked: asked.slice(0, 3), n: asked.length, refused });
       const answer = () => { const [m, p] = line.shift(); if (m === "chat.resume") s.onAgent("chat.replay", { conversation: p.conversation, instance: RUN, last: 1, done: true, running: [], events: [] }); return m === "chat.message" ? p.text : null; };
@@ -1444,7 +1486,7 @@ const clock = () => {
       const { h, host: hs } = host();
       h.kept = { threads: Array.from({ length: 70 }, (_, i) => ({ id: "c" + i, title: "", entries: [], artifacts: [], applied_seq: 0, agent: true, agent_instance: RUN, agent_seq: 1 })), current: "c0" };
       const s = new ChatSession(hs), asked = [];
-      h.pairing = { ...resumable(), link: {}, notifyWhy(m, p) { asked.push(p.conversation); return "ok"; } };
+      h.pairing = { ...resumable(), notifyWhy(m, p) { asked.push(p.conversation); return "ok"; } };
       s.resume();
       const of = (i) => s.state.threads[i], start = (i) => s.onAgent(...ev(of(i), 5, "T1", { type: "turn_started" })), reply = (i) => s.onAgent("chat.replay", { conversation: "c" + i, instance: RUN, last: 5, done: true, running: ["T1"], events: [entry(of(i), 3, "T0", { type: "turn_started" }), entry(of(i), 4, "T0", { type: "turn_finished", outcome: "completed" }), entry(of(i), 5, "T1", { type: "turn_started" })] });
       c.by(HELD_MS - 1000);
@@ -1466,7 +1508,7 @@ const clock = () => {
   const late = (live, log, last, { part = false, sent = [] } = {}) => {
     const c = clock();
     try {
-      const p = { ...busyAsks(sent), link: null }, { h } = setup(), { s, t } = reload(h, p);
+      const p = busyAsks(sent), { h } = setup(), { s, t } = reload(h, p);
       s.resume();
       for (const [seq, turn, event] of live) s.onAgent(...ev(t, seq, turn, event));
       p.full = false;
@@ -1794,9 +1836,9 @@ const clock = () => {
     check(turnOf(t, "T2")?.parts.map((x) => x.text).join() === "new", "live text of a message whose start was missed is shown, its newest revision's", turnOf(t, "T2"));
   }
   {
-    // (over a runner, a card without its digest is refused and never shown; its turn runs all the same)
+    // (a card that names another agent than its own is refused and never shown; its turn runs all the same)
     const { h, s, t, sent } = setup({ queued: ["Q"], why: (m) => (m === "chat.resume" ? "full" : "ok") });
-    s.onAgent(...ev(t, 5, "T1", { type: "attention", id: "q", kind: "approval", state: "open", title: "Allow?", summary: "x", detail: "{}" }));
+    s.onAgent(...ev(t, 5, "T1", { type: "attention", id: "q", kind: "approval", state: "open", title: "Allow?", summary: "x", detail: "{}", child: "another", conversation: t.id, request_id: "q", action: { tool: "WebFetch", input: {} } }));
     check(s.isRunning(t) && !s.isAway(t) && messages(sent) === "" && !h.notSent.length, "a live event the page doesn't show still says its turn runs", { sent, t });
   }
   for (const seen of [true, false]) {
@@ -1987,6 +2029,24 @@ const clock = () => {
   check(s.submit("again", "sent") === true, "…the next message is taken");
   await tick();
   check(h.demos.length === 1 && h.demos[0].prompt === "again", "…and answered in the page", h.demos.map((d) => d.prompt));
+}
+
+// a message steered into the page's own turn before that turn says it has begun (its agent's code still loading): the turn
+// has it, in its place, as it begins
+{
+  const { h, host: hs } = host(), took = [];
+  hs.inPage = () => true;
+  hs.localAgent = () => "Model in browser";
+  const demo = h.demo;
+  h.demo = (...a) => Object.assign(demo(...a), { steer: (text) => (took.push(text), true) });
+  const s = new ChatSession(hs), t = s.current();
+  s.submit("FIRST", "sent");
+  await tick();
+  const early = t.entries.some((e) => e.kind === "turn");
+  s.submit("SECOND", "steer");
+  h.demos[0].emit({ type: "turn_started" });
+  const turn = t.entries.find((e) => e.kind === "turn"), second = t.entries.find((e) => e.kind === "user" && e.text === "SECOND");
+  check(!early && took.join() === "SECOND" && second.receipt === "delivered" && JSON.stringify(turn.parts) === JSON.stringify([{ kind: "steer", id: second.id }]), "a steer taken before its turn has begun is in that turn as it begins", { early, took, second, parts: turn.parts });
 }
 
 // a chat whose agent runs in this page, while a paired agent's log for it is awaited or comes late: its messages wait
@@ -2422,6 +2482,8 @@ const { HELD_MS, ASKS } = await import("./session.ts");
   check(s.isRunning(t), "another message's refusal changes nothing");
   s.onAgent("chat.rejected", { conversation: t.id, id, reason: { code: "busy" } });
   check(h.pairing.sent.at(-1)[1].text === "n" && s.isRunning(t), "a message refused, no turn of the agent's: the queue goes on", h.pairing.sent);
+  const [m, n] = t.entries.filter((e) => e.kind === "user");
+  check(m.receipt === "rejected" && m.receipt_reason === "busy" && !n.receipt, "…and it's said to be refused, the next one not", [m, n]);
 }
 
 // a message over the connection's limit, an agent on this computer: said as that
@@ -2838,7 +2900,10 @@ for (const atOnce of [true, false]) {
   for (const paired of [false, true]) {
     const x = open(paired), how = paired ? "connected" : "not connected";
     check(x.e("u2").unsent && x.e("u3").unsent && !texts(x.sent) && x.h.stored.threads[0].entries.filter((e) => e.unsent).length === 2, `a message that waited in a page before this one, ${how}: not sent, and kept so`, x.t.entries);
+    // (its title had come from that message: the others', then)
+    x.t.title = x.e("u3").text;
     x.s.removeUnsent(x.t, "u3");
+    check(x.t.title !== "later still" && x.t.title.length > 0, "…a title that came from a message removed goes with it", x.t.title);
     check(!x.e("u3") && x.s.sendUnsent(x.t, "u2") === true && x.e("u2").to.agent === "Claude", `…the person's to remove, or to send to its chat's agent (${how})`, x.t.entries);
     if (!paired) { check(x.s.waitsFor(x.t, x.e("u2"))?.agent === "Claude", "…which it then waits for, by name", x.e("u2")); x.pair(); x.s.resume(); }
     log(x, [over]);

@@ -4,3 +4,5 @@ packages/pypi-*/overlay.patch -whitespace
 app/src-tauri/tests/fleet-fixtures.json eol=lf
 # Preserve literal GLSL strings in the byte-pinned generated Plotly vendor bundle.
 web/vendor/plotly/plotly-sagebrush.min.js -whitespace
+# Two lines of this expected output end in a space, as Sage prints them
+sage-tests/test_fraction_hash.out -whitespace

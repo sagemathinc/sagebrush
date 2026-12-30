@@ -9,22 +9,25 @@
 // a second implementation would be a second set of bits to keep equal, so where WebAssembly is off the call
 // says so.
 //
-// What this module and that of the clustering and minimization kernels (engine/algos, wasm/sagebrush-algos.wasm) have in
-// common is here too: src/runtime/algos.ts runs those, in instances of its own.
+// What this module and those of the packs' kernels (engine/algos-<area>) have in common is here too: src/runtime/algos.ts runs
+// those, in instances of its own.  Neither file is in what a page starts with (src/runtime/algos-load.ts).
 //
 // Memory (§6, LIMITS' L1-L3): two bounds, checked before anything is allocated (`room`):
 // - one instance's memory (its committed bytes, memory.size, and the call's growth) by WebAssembly's address space, 4 GiB;
 // - everything the module holds (the committed bytes of its instances, the retired debt, the call's growth and the
 //   call's own arrays in JavaScript's memory) by a quarter of the machine's memory for the session (engine.ts
 //   moduleAllowance: 256 MiB when nothing says how much there is) and by ARRAY_LIMITS.bytes.
-// One array in a module can't be over 2 GiB (`algoArray`).  B is the lesser bound;
-// the growth charged page-rounded (with a page of the allocator's own rounding per buffer), and the heap's
-// page bound (wasmheap, skt_begin) set to exactly the pages charged, so the module can't grow past what was
-// admitted even if the estimate were short: a refusal there is the same explained MemoryError.  Free space
-// inside the committed memory is never credited.  A retired instance's memory stays charged until it is
-// collected (src/runtime/retired-debt.ts, the engine's mechanism).  A growth within the
-// bounds that the browser or the system refuses is a MemoryError too, and the instance is given up.  The copies in are
-// straight from the arrays' storage into the module's buffers.
+// One array in a module can't be over 2 GiB (`algoArray`).  B is the lesser bound.  A retired instance's memory stays
+// charged until it is collected (src/runtime/retired-debt.ts, the engine's mechanism).  A growth within the bounds that
+// the browser or the system refuses is a MemoryError too.
+//
+// The datasets are in one region of the instance's memory (engine/skltree/src/region.rs), the only thing that grows it,
+// by pages, and never by more than the bounds leave (skt_begin).  It moves its live datasets together where the bounds
+// allow no more pages, so a dataset is refused only where it, the live ones and a table entry of 24 bytes for each don't
+// fit what the bounds allow the instance: whatever was released before, a new instance would have no room for them either.
+// The one difference is the memory of the instances given up that is still charged.  A refused dataset leaves the others
+// as they were.  The copies in are straight from the arrays' storage into the module's buffers.
+// (algos.ts admits its calls by what their kernels say they need: `plan`, `pagesFor`.)
 //
 // Stop: the module's loops poll it (engine/interrupt, every 4096 elements of work), and an interrupt traps;
 // the copies in poll between chunks of 4096 elements.  A trap retires the instance and every dataset in it
@@ -33,8 +36,9 @@
 import { assetBytes } from "./wasm-asset";
 import * as Obj from "./object";
 import * as O from "./ops";
-import { memoryGuard, newBuiltinModule } from "./modules";
-import { INTR, INTR_CTRL_C } from "./interrupt";
+import { memoryGuard } from "./modules";
+import { areaBytes } from "./algos-modules";
+import { readIntr, INTR_CTRL_C } from "./interrupt";
 import { initialMemory, moduleAllowance } from "./engine";
 import { ARRAY_LIMITS, NDArray } from "./numpy";
 import { RetiredDebt } from "./retired-debt";
@@ -55,43 +59,62 @@ interface Kernel {
 }
 
 const PAGE = 65536;
-// (the allocator's own rounding: dlmalloc may take a fresh 64 KiB segment for each buffer, and one more for the
-// table's node; charged on top of the bytes asked for)
+// (for algos.ts, whose heap may take a fresh 64 KiB segment for each buffer: charged on top of the bytes asked for)
 const SLACK_PAGES = 4;
 // The elements a copy in moves between two polls of Stop (engine/skltree's work::STRIDE).
 const STRIDE = 4096;
 // The address space of a wasm32 memory: B's own cap.
 const ADDRESS_SPACE = 2n ** 32n;
 // A memory more than this many times a new dataset's need, with no dataset live in it, is retired for a fresh
-// one (E4: one big fit doesn't pin its high-water mark for the session).
+// one (E4: one big fit doesn't pin its high-water mark for the session), unless the bounds then leave no room for a
+// dataset like the last large one: there the memory stays held.
 const FRESH_RATIO = 4;
 const WHO = "the decision-tree kernel";
 
-/** A module of kernels, compiled at its first use: its bytes' place (wasm-asset.ts), and then the module and the memory
+/** A module of kernels, compiled at its first use: its file's name and its bytes, and then the module and the memory
  * a new instance has before any call. */
 export interface KernelModule {
-  readonly key: string;
   readonly file: string;
-  readonly name: string;
+  readonly bytes: () => Uint8Array;
   mod: WebAssembly.Module | null;
   start: number;
-  // the memory the instances of src/runtime/algos.ts hold, and that of the ones given up: each module has a bound of
-  // its own, for all its instances together
-  algos: number;
+  readonly held: Held;
+}
+/** The memory the instances of src/runtime/algos.ts hold, and that of the instances given up.  One bound is for all of it:
+ * the decision trees' module has its own, the areas of the packs have one together. */
+interface Held {
+  bytes: number;
   readonly debt: RetiredDebt;
 }
-const kernelModule = (key: string, file: string, name: string): KernelModule => ({ key, file, name, mod: null, start: 0, algos: 0, debt: new RetiredDebt() });
+const nothingHeld = (): Held => ({ bytes: 0, debt: new RetiredDebt() });
+const kernelModule = (file: string, bytes: () => Uint8Array, held: Held): KernelModule => ({ file, bytes, mod: null, start: 0, held });
 /** The decision trees (engine/skltree). */
-export const SKLTREE = kernelModule("SKLTREE", "sagebrush-skltree.wasm", "decision-tree kernel");
-/** Clustering and minimization (engine/algos). */
-export const ALGOS = kernelModule("ALGOS", "sagebrush-algos.wasm", "clustering and minimization kernels");
+export const SKLTREE = kernelModule("sagebrush-skltree.wasm", () => assetBytes("SKLTREE", "sagebrush-skltree.wasm", "decision-tree kernel"), nothingHeld());
+
+const PACKS = nothingHeld(), areas = new Map<string, KernelModule>();
+/** `areaBytes`, with a module that can't be had (no connection, a file missing) as an error of the program's. */
+function fetched(area: string): Uint8Array {
+  try {
+    return areaBytes(area);
+  } catch (e) {
+    return Obj.raise(Obj.T.RuntimeError, String((e as Error)?.message ?? e));
+  }
+}
+/** The module of an area of the packs' kernels (engine/algos-<area>). */
+export function algoModule(area: string): KernelModule {
+  let m = areas.get(area);
+  if (m === undefined) areas.set(area, (m = kernelModule(`engine/algos-${area}`, () => fetched(area), PACKS)));
+  return m;
+}
+/** What the areas hold: the memory of their instances, that of those given up which is still charged, and the number of these. */
+export const algosHeld = (): [number, number, number] => [PACKS.bytes, PACKS.debt.bytes(), PACKS.debt.count];
 
 let K: Kernel | null = null;
 // (the live instance's generation: a token names its instance's; a new instance, never an old one, gets a new one)
 let gen = 0;
 // the live instance's datasets: handle -> bytes
 const live = new Map<number, number>();
-const debt = SKLTREE.debt;
+const debt = SKLTREE.held.debt;
 // the JS bytes this module holds (staging, a copy out in flight): none in this part
 const held = 0;
 
@@ -112,9 +135,7 @@ function wasmOff(): boolean {
 }
 
 // (exported for the tests)
-export function skltreeBytes(m: KernelModule = SKLTREE): Uint8Array {
-  return assetBytes(m.key, m.file, m.name);
-}
+export const skltreeBytes = (): Uint8Array => SKLTREE.bytes();
 
 // (the tests' lower bound, _skltree._test_bound: it can only lower B, never raise it)
 let testBound: bigint | null = null;
@@ -163,8 +184,8 @@ function room(m: KernelModule, what: string, committed: number, grow: bigint, be
 
 /** What everything the module holds comes to: its instances, and the debt of those given up (null: not exact). */
 function holds(m: KernelModule): bigint | null {
-  const d = m.debt.bytes();
-  return Number.isFinite(d) ? BigInt(m.algos) + BigInt(m === SKLTREE && K ? K.memory.buffer.byteLength : 0) + BigInt(d) : null;
+  const d = m.held.debt.bytes();
+  return Number.isFinite(d) ? BigInt(m.held.bytes) + BigInt(m === SKLTREE && K ? K.memory.buffer.byteLength : 0) + BigInt(d) : null;
 }
 
 /** What `room` refuses, or null. */
@@ -183,7 +204,7 @@ export const pagesFor = (bytes: bigint): bigint => (bytes + BigInt(PAGE - 1)) / 
 function compiled(m: KernelModule, who: string): WebAssembly.Module {
   if (wasmOff()) Obj.raise(Obj.T.RuntimeError, `${who} WebAssembly, which is turned off here`);
   if (m.mod === null) {
-    const bytes = skltreeBytes(m);
+    const bytes = m.bytes();
     const m0 = initialMemory(bytes);
     if (m0 === null) Obj.raise(Obj.T.SystemError, `${m.file} has no plain memory of its own`);
     m.start = m0;
@@ -192,16 +213,14 @@ function compiled(m: KernelModule, who: string): WebAssembly.Module {
   return m.mod;
 }
 
-/** The memory a new instance of a module has before any call (the module compiled for `who`). */
-export const algoStart = (m: KernelModule, who: string): number => (compiled(m, who), m.start);
-
-/** For src/runtime/algos.ts: a new instance of a module, admitted, with `host` as its callback. */
-export function algoInstance(m: KernelModule, who: string, host: (...args: number[]) => number): WebAssembly.Instance {
-  compiled(m, who);
-  const what = "A new instance of the clustering and minimization kernels";
-  algoRoom(m, what, 0, BigInt(m.start), 0n);
+/** For src/runtime/algos.ts: a new instance of a module, admitted beside `beside` bytes of arrays, with `host` as its
+ * callback. */
+export function algoInstance(m: KernelModule, host: (...args: number[]) => number, beside: bigint): WebAssembly.Instance {
+  compiled(m, "This function needs");
+  const what = "A new instance of a WebAssembly module";
+  algoRoom(m, what, 0, BigInt(m.start + TABLE_PAGES * PAGE), beside);
   const made = instance(what, m, { interrupted: () => 0, algo_host: host });
-  m.algos += m.start;
+  m.held.bytes += m.start;
   return made;
 }
 
@@ -215,7 +234,9 @@ function instance(what: string, m: KernelModule, sagebrush: Record<string, any>)
   }
 }
 
-export const WHO_ALGOS = "the clustering and minimization kernels";
+/** The pages an instance may take to answer what its table has (algos.ts), beside any call. */
+export const TABLE_PAGES = 4;
+export const WHO_ALGOS = "Sagebrush's WebAssembly modules";
 
 /** For src/runtime/algos.ts: refuse (the explained MemoryError) unless its instance of a module that has
  * `committed` bytes may take `grow` more, for a call with `beside` bytes of arrays outside it. */
@@ -239,13 +260,13 @@ export function algoLeft(m: KernelModule, committed: number, beside: bigint): bi
 
 /** An instance of algos.ts has grown from `before` bytes to `after`. */
 export function algoGrown(m: KernelModule, before: number, after: number) {
-  m.algos += after - before;
+  m.held.bytes += after - before;
 }
 
 /** An instance of algos.ts is given up: its memory is charged until it is collected. */
 export function algoRetired(m: KernelModule, memory: WebAssembly.Memory) {
-  m.algos -= memory.buffer.byteLength;
-  m.debt.retire(memory);
+  m.held.bytes -= memory.buffer.byteLength;
+  m.held.debt.retire(memory);
 }
 
 function kernel(): Kernel {
@@ -253,7 +274,7 @@ function kernel(): Kernel {
   compiled(SKLTREE, "Sagebrush's decision trees need");
   const what = "A new decision-tree kernel instance";
   check(what, 0, BigInt(SKLTREE.start));
-  K = instance(what, SKLTREE, { interrupted: () => INTR[0] & INTR_CTRL_C }).exports as unknown as Kernel;
+  K = instance(what, SKLTREE, { interrupted: () => readIntr() & INTR_CTRL_C }).exports as unknown as Kernel;
   gen++;
   live.clear();
   return K;
@@ -271,18 +292,18 @@ function retire() {
 // (the bytes the live instance's memory was last let grow to)
 let granted = 0;
 
-/** Admit a growth of `bytes` in the live instance and bound its heap to exactly what was charged. */
-function admit(k: Kernel, what: string, bytes: bigint) {
-  const pages = pagesFor(bytes);
-  check(what, k.memory.buffer.byteLength, pages * BigInt(PAGE));
-  k.skt_begin(Number(pages));
-  granted = k.memory.buffer.byteLength + Number(pages) * PAGE;
+/** Bound the live instance's growth to the pages the bounds leave. */
+function begin(k: Kernel) {
+  const size = k.memory.buffer.byteLength, left = algoLeft(SKLTREE, size, BigInt(held));
+  const pages = left > 0n ? Number(left / BigInt(PAGE)) : 0;
+  k.skt_begin(pages);
+  granted = size + pages * PAGE;
 }
 
 /** A wasm32 address as JS gets it (an i32 result, so SIGNED: from 2 GiB on it is negative), unsigned. */
 export const at = (p: number): number => p >>> 0;
 
-/** The pages the heap's bound last refused (wasmheap::Refusal's first u32), or 0.  (Exported for the tests.) */
+/** The pages last refused (a u32 where skt_last_refusal says: wasmheap::Refusal's first), or 0.  (Exported for the tests.) */
 export function refusedPages(k: Pick<Kernel, "memory" | "skt_last_refusal">): number {
   try {
     return new Uint32Array(k.memory.buffer, at(k.skt_last_refusal()), 1)[0];
@@ -301,26 +322,23 @@ export function datasetViews(k: Pick<Kernel, "memory" | "skt_dataset_x" | "skt_d
   };
 }
 
-/** A refused growth (the heap's page bound), as the memory guard's MemoryError. */
+/** A refused growth, as the memory guard's MemoryError. */
 function refused(k: Kernel, what: string): never {
-  const need = refusedPages(k);
-  return growthRefused(what, k.memory.buffer.byteLength, need * PAGE, granted);
+  const more = refusedPages(k) * PAGE, size = k.memory.buffer.byteLength;
+  check(what, size, BigInt(more));
+  return growthRefused(what, size, more, granted);
 }
 
-/** Run `f` on the instance; a trap (Stop, a growth refused where it couldn't fail cleanly, or a bug) retires it,
- * after its last read, and is the call's KeyboardInterrupt, MemoryError or SystemError. */
-function guarded<T>(k: Kernel, what: string, f: () => T): T {
+/** Run `f` on the instance; a trap (Stop, or a bug) retires it and is the call's KeyboardInterrupt or SystemError. */
+function guarded<T>(f: () => T): T {
   try {
     return f();
   } catch (e) {
     if (!(e instanceof Error)) throw e;
     // (between a trap and retire() nothing may call an export that touches the dataset table: a trap skips Drop,
-    // so its RefCell may still be borrowed and any such call would trap again; skt_last_refusal reads only the
-    // heap's own state)
-    const need = refusedPages(k), have = k.memory.buffer.byteLength;
+    // so its RefCell may still be borrowed and any such call would trap again)
     retire();
     O.pollInterrupt();
-    if (need > 0) growthRefused(what, have, need * PAGE, granted);
     return Obj.raise(Obj.T.SystemError, `the decision-tree kernel failed: ${e.message}`);
   }
 }
@@ -363,16 +381,18 @@ function dataset(X: any, y: any, mask: any = null): any {
   const what = `A dataset of ${n} samples by ${f} features and ${o} outputs`;
   const bytes = 4n * BigInt(n) * BigInt(f) + 8n * BigInt(n) * BigInt(o) + (m ? BigInt(f) : 0n);
   // (E4: a memory more than FRESH_RATIO times what a fresh instance would hold for this dataset (its M0 and the
-  // charged growth), with nothing live in it, is retired for a fresh instance, if the invariant allows charging
-  // the old memory as debt meanwhile)
+  // growth), with nothing live in it, is retired for a fresh instance, if the bounds allow charging the
+  // old memory as debt meanwhile and also a dataset like the last large one after it)
   const freshSize = BigInt(SKLTREE.start) + pagesFor(bytes) * BigInt(PAGE);
   if (K !== null && live.size === 0 && BigInt(K.memory.buffer.byteLength) > BigInt(FRESH_RATIO) * freshSize) {
-    const d = debt.bytes();
-    if (Number.isFinite(d) && BigInt(K.memory.buffer.byteLength) + BigInt(d) + BigInt(held) + freshSize <= skltreeBound()) retire();
+    // (algoLeft counts the old memory; what a large dataset would take after it is its size again)
+    if (algoLeft(SKLTREE, 0, BigInt(held)) >= freshSize + BigInt(K.memory.buffer.byteLength)) retire();
   }
+  algoArray(what, 4n * BigInt(n) * BigInt(f));
+  algoArray(what, 8n * BigInt(n) * BigInt(o));
   const k = kernel();
-  admit(k, what, bytes);
-  const h = guarded(k, what, () => k.skt_dataset_new(n, f, o, m ? 1 : 0));
+  begin(k);
+  const h = guarded(() => k.skt_dataset_new(n, f, o, m ? 1 : 0));
   if (h < 0) {
     if (h === -2) refused(k, what);
     Obj.raise(Obj.T.SystemError, `the decision-tree kernel refused a dataset (${h})`);
@@ -382,7 +402,7 @@ function dataset(X: any, y: any, mask: any = null): any {
     copyIn(v.x, storage(x));
     copyIn(v.y, storage(yy));
     if (v.mask) copyIn(v.mask, storage(m!));
-    const r = guarded(k, what, () => k.skt_dataset_seal(h));
+    const r = guarded(() => k.skt_dataset_seal(h));
     if (r < 0) {
       const row = k.skt_detail_row(), col = k.skt_detail_col();
       if (r === -3) Obj.raise(Obj.T.ValueError, `Input X contains NaN in row ${row}, column ${col}, a column the missing-value mask says has none.`);
@@ -427,10 +447,11 @@ function state(): any {
   return Obj.tuple([gen, K ? K.memory.buffer.byteLength : 0, live.size, K ? K.skt_live_bytes() : 0, debt.bytes(), debt.count, Number(skltreeBound())]);
 }
 
-newBuiltinModule("_skltree", (m) => {
+/** The module `_skltree`. */
+export function fill(m: any) {
   m.dataset = Obj.builtin(dataset, "dataset", Obj.sig(["X", "y", "missing_mask"]));
   m.release = Obj.builtin(release, "release");
   m.usable = Obj.builtin(usable, "usable");
   m._state = Obj.builtin(state, "_state");
   m._test_bound = Obj.builtin((bytes: any) => ((testBound = bytes === null ? null : BigInt(bytes)), null), "_test_bound");
-});
+}

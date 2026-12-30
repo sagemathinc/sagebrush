@@ -3,16 +3,17 @@
 // costs only what's new. On disk, per conversation (a folder named by its id):
 //   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META, CHAT_META_HELD)
 //   live.jsonl            the events since the last closed chunk, one JSON object per line, appended
-//   waiting.json          only while a turn waits for its agent's program, or to be tried again after that couldn't be
-//                         installed: what its messages came with that no event says (Waits), so they're given as they were sent
+//   waiting.json          only while messages wait, for the turn before them, for their agent's program, or to be tried
+//                         again: what they came with that no event says (Waits), so they're given as they were sent
 //   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close)
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's; one that starts a turn of
 // its own names it, turn_id), "chat.receipt" (what became of a message: delivered into a running turn, queued for the
-// next one, started with the next one, or dropped), "chat.ask" and "chat.dismiss" (questions.ts), "chat.stop" (endings.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
+// next one, started with the next one, or dropped), "chat.given" (what its agent is about to be given, and where its own
+// record ended then: agents/given.ts), "chat.ask" and "chat.dismiss" (questions.ts), "chat.stop" (endings.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
 // agent that ran it). Messages and receipts are synced to disk as they're written (what a restart recovers from). The line format's version is meta's `log`; a log newer than this host reads is refused.
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { readState, writeState, type StateFormat } from "../state-file.ts";
+import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 
 export type LogEvent = { seq: number; t: number; method: string; params: Record<string, unknown> };
@@ -30,6 +31,8 @@ export type ChatMeta = {
   mode?: string;
   /** the folder the person chose for it to work in while it's on such a mode (agents/folder.ts); none: the host's */
   folder?: string;
+  /** the time zone the person's last message came from (web/workspace/person-time.ts) */
+  zone?: string;
   /** it's held back, on an agent that has no modes: the next agent that has them gets one that asks */
   held?: true;
   /** the same choices as they were for the agents it isn't on now: back on one, they're its own again */
@@ -39,10 +42,18 @@ export type ChatMeta = {
   asking?: string;
   /** the key its maker gave it (chat.create key): the same one again is this conversation, never a second */
   key?: string;
+  /** taken in from an agent's file: which agent's, so that a second time isn't one unsaid (agentfile/take.ts) */
+  came?: string;
+  /** where in its log its agent last started afresh (Chats.clear) */
+  cleared?: number;
 };
 
 export const LOG_FORMAT = 1;
 export const CHAT_ID_RE = /^[a-z2-7]{16}$/;
+/** How the id begins that a message of another host's has here (messages/away.ts). That host sends it again until its agent
+ *  has it, so what became of it has to be right whenever this one stops: it counts as had once it's written down that its
+ *  agent is being given it (a receipt, "dispatching"). */
+export const AWAY_ID = "ap-";
 const SESSION_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 // (a model or effort goes on an agent's argv as the value of --model or --effort: it starts with a letter or digit, so
@@ -62,7 +73,9 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.others === undefined || (typeof m.others === "object" && m.others !== null && Object.entries(m.others).every(([a, c]: [string, any]) => (CHAT_AGENTS as readonly string[]).includes(a) && !!c && typeof c === "object"
     && [c.model, c.effort, c.mode].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))
   && (m.folder === undefined || (typeof m.folder === "string" && m.folder.length > 0 && m.folder.length <= 1024))
+  && (m.zone === undefined || (typeof m.zone === "string" && m.zone.length <= 100))
   && (m.held === undefined || m.held === true)
+  && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {
@@ -83,17 +96,19 @@ export function readMeta(path: string): ChatMeta | null {
 }
 export const validOption = (s: string) => OPT_RE.test(s);
 
-/** What no event says of what waits: the turn that waits for its program (`turn`), with its messages' ids (`of`; their
- *  receipts come after its first events) and the model and thinking level it started with; and what was open beside the
- *  chat as each of its messages, and of those behind it, was sent (by the message's id). */
-export type Waits = { turn?: { id: string; of?: string[]; model?: string; effort?: string }; context: Record<string, unknown> };
+/** What no event says of what waits: the turn that waits for its program (`turn`), with the model and thinking level it
+ *  started with; the turn whose agent wasn't signed in, and is by now, but no turn could begin yet (`go`); the turn an update
+ *  cut off, which goes on after it (`on`), and the one that was to before that, should its agent never have had this one
+ *  (`was`); and what was
+ *  open beside the chat as each message was sent (by the message's id). */
+export type Waits = { turn?: { id: string; model?: string; effort?: string }; go?: string; on?: string; was?: string; context: Record<string, unknown> };
 export const WAITING: StateFormat<Waits | null> = {
   name: "waiting messages",
   version: 1,
   initial: () => null,
   check(d: any) {
     const t = d?.turn ?? { id: "" };
-    if (!d?.context || typeof d.context !== "object" || typeof t.id !== "string" || t.of !== undefined && !Array.isArray(t.of) || [t.model, t.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("what waits");
+    if (!d?.context || typeof d.context !== "object" || typeof t.id !== "string" || [d.go, d.on, d.was].some((x) => !["undefined", "string"].includes(typeof x)) || [t.model, t.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("what waits");
     return d;
   },
 };
@@ -142,27 +157,52 @@ export class ConversationLog {
       // (lines a closed chunk already holds are skipped, never taken as the end: a chunk whose live.jsonl couldn't be
       //  emptied leaves its events there, and every whole event after them stands)
       const committed = this.last;
-      const text = readFileSync(lf, "utf8");
-      let kept = 0, skipped = false;
+      const text = readFileSync(lf);
+      // Several renames can be visible without a successful directory sync.
+      // A power cut can spare a later name and lose an earlier one. Keep the
+      // exact ranges present only in live.jsonl, even below the highest number.
+      const gaps: { a: number; b: number; start: number; end: number }[] = [];
+      let kept = 0, k = 0, checked = 0;
       for (let at = 0; at < text.length;) {
-        const nl = text.indexOf("\n", at);
+        const nl = text.indexOf(10, at);
         if (nl < 0) break;
-        const l = text.slice(at, nl);
+        const l = text.toString("utf8", at, nl);
         let e: LogEvent | null = null;
         if (l.trim()) { try { e = JSON.parse(l); } catch { break; } }
         if (e) {
           if (!Number.isSafeInteger(e?.seq) || typeof e.method !== "string") break;
-          if (e.seq <= committed) skipped = true;
-          else if (e.seq !== this.last + 1) break;
-          else { this.live.push(e); this.last = e.seq; }
+          if (e.seq > committed) {
+            if (e.seq !== this.last + 1) break;
+            this.live.push(e); this.last = e.seq;
+          } else if (e.seq > checked) {
+            checked = e.seq;
+            while (this.chunks[k].b < e.seq) k++;
+            if (e.seq < this.chunks[k].a) {
+              const gap = gaps.at(-1);
+              if (gap && gap.b + 1 === e.seq) { gap.b = e.seq; gap.end = nl + 1; }
+              else gaps.push({ a: e.seq, b: e.seq, start: at, end: nl + 1 });
+            }
+          }
         }
         at = kept = nl + 1;
       }
-      if (kept < text.length || skipped) {
-        // (live.jsonl is written again holding exactly the live events: the part cut short is cut, and what a chunk
-        //  holds is left out)
-        writeFileSync(lf + ".part", this.live.map((e) => JSON.stringify(e) + "\n").join(""), { mode: 0o600 });
-        renameSync(lf + ".part", lf);
+      // Restore missing ranges as disjoint chunks for every reader, including
+      // export. The next close syncs their directory before retiring the live copy.
+      for (const { a, b, start, end } of gaps) {
+        const file = join(dir, "chunks", `${pad(a)}-${pad(b)}.jsonl`);
+        writeFileAtomic(file, text.toString("utf8", start, end));
+        this.chunks.push({ a, b, file });
+      }
+      if (gaps.length) this.chunks.sort((x, y) => x.a - y.a);
+      // A rename may be visible before its folder has synced. Leave the duplicate prefix on disk until
+      // the next chunk syncs that folder. Only cut off an incomplete tail, at the original byte offset.
+      if (kept < text.length) {
+        try { truncateSync(lf, kept); }
+        catch (e) {
+          // A read-only live file can still be replaced in a writable folder.
+          if (!["EACCES", "EPERM"].includes(String((e as NodeJS.ErrnoException).code))) throw e;
+          writeFileAtomic(lf, text.toString("utf8", 0, kept));
+        }
       }
       // (the list's order: the last event counts, even one whose meta wasn't written after it)
       const t = this.live.at(-1)?.t;
@@ -218,13 +258,23 @@ export class ConversationLog {
     if (!this.live.length) { this.saveMeta(); return; }
     const a = this.live[0].seq, b = this.live.at(-1)!.seq;
     const file = join(this.dir, "chunks", `${pad(a)}-${pad(b)}.jsonl`);
-    writeFileSync(file + ".part", this.live.map((e) => JSON.stringify(e)).join("\n") + "\n", { mode: 0o600 });
-    renameSync(file + ".part", file);
+    // A failed file sync leaves the log open. After the rename the chunk owns these numbers even if
+    // the folder sync fails. In that case keep the live copy too, until a later close syncs the folder.
+    let failed: Error | null = null;
+    writeFileAtomic(file, this.live.map((e) => JSON.stringify(e)).join("\n") + "\n", (dir) => {
+      try {
+        const fd = openSync(dir, "r");
+        try { fsyncSync(fd); } finally { closeSync(fd); }
+      } catch (e) {
+        // Windows and some file systems don't support syncing a directory.
+        const code = (e as NodeJS.ErrnoException).code;
+        if (code !== "EINVAL" && code !== "ENOTSUP" && !(process.platform === "win32" && (code === "EPERM" || code === "EISDIR"))) failed = e as Error;
+      }
+    });
     this.chunks.push({ a, b, file });
     this.live = [];
     try { this.onChunk?.(file); } catch {}
-    let failed: Error | null = null;
-    try { writeFileSync(join(this.dir, "live.jsonl"), "", { mode: 0o600 }); } catch (e) { failed = e as Error; }
+    if (!failed) try { writeFileSync(join(this.dir, "live.jsonl"), "", { mode: 0o600 }); } catch (e) { failed = e as Error; }
     try { this.saveMeta(); } catch (e) { failed ??= e as Error; }
     if (failed) throw failed;
   }
@@ -245,6 +295,20 @@ export class ConversationLog {
       if (e?.seq !== n) throw new Error(`event ${n} isn't in its log`);
       return e;
     });
+  }
+
+  /** Events after `n` whose line has one of `words`, a chunk's at a time, each with the number of the last event looked at
+   *  (only those lines are parsed: a long log's few events of one kind, cheaply). */
+  *having(n: number, words: readonly string[]): Generator<{ events: LogEvent[]; upto: number }> {
+    const has = (l: string) => words.some((w) => l.includes(w));
+    let upto = n;
+    // (by its number, not its place: chunks are added while this is read)
+    for (let c; (c = this.chunks.find((c) => c.b > upto));) {
+      const text = readFileSync(c.file, "utf8"), events = has(text) ? text.split("\n").filter(has).map((l) => JSON.parse(l) as LogEvent).filter((e) => e.seq > upto) : [];
+      upto = c.b;
+      yield { events, upto };
+    }
+    if (this.last > upto) yield { events: this.live.filter((e) => e.seq > upto && has(JSON.stringify(e))), upto: this.last };
   }
 
   /** Events after `n`, in order, at most `max` of them and about `maxBytes` of JSON (always at least one): the rest

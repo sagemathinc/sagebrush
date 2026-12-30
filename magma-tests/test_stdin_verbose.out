@@ -1,0 +1,129 @@
+false 0
+true 1
+a 1 [ 1, 2 ]
+called 1
+1
+1 [ 2, 3 ]
+one
+1
+1,2
+2,3
+3,in g 1
+1
+last
+in g 2
+4
+3
+1
+2
+level 2
+true true
+false 2
+0 1
+true is 1
+go on
+end
+caught
+called 3
+3
+
+>> vprint Nope: 1;
+   ^
+Runtime error in 'IsVerbose': Unknown verbose flag "Nope"
+
+
+>> vprintf Nope: "z";
+   ^
+Runtime error in 'IsVerbose': Unknown verbose flag "Nope"
+
+
+>> vtime Nope: b := 4;
+   ^
+Runtime error in vtime: Unknown verbose flag "Nope"
+
+>> vprint User1, 1/2: 1;
+   ^
+Runtime error in 'IsVerbose': Bad argument types
+Argument types given: MonStgElt, FldRatElt
+
+
+>> vprint User1, -1: 1;
+   ^
+Runtime error in 'IsVerbose': Argument 2 (-1) should be >= 0
+
+
+>> SetVerbose("Nope", 1);
+             ^
+Runtime error in 'SetVerbose': Unknown verbose flag "Nope"
+
+
+>> SetVerbose("User1", 5);
+             ^
+Runtime error in 'SetVerbose': Argument 2 (5) should be in the range [0 .. 1]
+
+
+>> SetVerbose("User1", -1);
+             ^
+Runtime error in 'SetVerbose': Argument 2 (-1) should be in the range [0 .. 1]
+
+
+>> SetVerbose("User1", 1/2);
+             ^
+Runtime error in 'SetVerbose': Bad argument types
+Argument types given: MonStgElt, FldRatElt
+
+
+>> SetVerbose("User1");
+             ^
+Runtime error in 'SetVerbose': Bad argument types
+Argument types given: MonStgElt
+
+
+>> GetVerbose("Nope");
+             ^
+Runtime error in 'GetVerbose': Unknown verbose flag "Nope"
+
+
+>> GetVerbose(1);
+             ^
+Runtime error in 'GetVerbose': Bad argument types
+Argument types given: RngIntElt
+
+
+>> IsVerbose("Nope");
+            ^
+Runtime error in 'IsVerbose': Unknown verbose flag "Nope"
+
+
+>> IsVerbose("User1", -1);
+            ^
+Runtime error in 'IsVerbose': Argument 2 (-1) should be >= 0
+
+
+>> vprintf User1: 5;
+   ^
+Runtime error in printf: Argument 1 should be a format string
+
+>> vprintf User1: "%o %o\n", 1;
+   ^
+Runtime error in printf: Not enough arguments for % conversions
+
+>> vprintf := 3;
+           ^
+User error: bad syntax
+
+>> vtime;
+        ^
+User error: bad syntax
+
+>> vprint User1;
+               ^
+User error: bad syntax
+
+>> vprint User1:;
+                ^
+User error: bad syntax
+
+>> vprint "User1": 1;
+          ^
+User error: bad syntax

@@ -10,6 +10,8 @@ import {
   RAISE_SYNTAX_ERROR_ON_NEXT_TOKEN, byteToCharOffset,
 } from "./pegen";
 import { invalidEscapeTexts, parseWarning } from "./lexer";
+import { EMPTY_BRACKETS } from "./sage-choices";
+import { SAGE_EMPTY, SAGE_GENS } from "./sage-tokens.gen";
 
 export {
   RAISE_ERROR_KNOWN_LOCATION, RAISE_SYNTAX_ERROR, RAISE_SYNTAX_ERROR_KNOWN_LOCATION, RAISE_SYNTAX_ERROR_KNOWN_RANGE,
@@ -172,7 +174,11 @@ export function _PyPegen_ensure_real(p: P, exp: any): any {
 export const _PyPegen_make_module = (_p: P, a: Seq) => AST._PyAST_Module(a, [], null);
 export const _PyPegen_interactive_exit = (_p: P) => null;
 
-export function _PyPegen_check_barry_as_flufl(_p: P, t: Token): number {
+export function _PyPegen_check_barry_as_flufl(p: P, t: Token): number {
+  if (p.barry) {
+    if (t.str !== "<>") RAISE_SYNTAX_ERROR(p, "with Barry as BDFL, use '<>' instead of '!='");
+    return 0;
+  }
   return t.str === "!=" ? 0 : 1;
 }
 
@@ -241,6 +247,11 @@ export function _PyPegen_get_expr_name(e: any): string | null {
     case "Compare": return "comparison";
     case "IfExp": return "conditional expression";
     case "NamedExpr": return "named expression";
+    // (Sage's nodes, src/sage.ts)
+    case "SageNumber": return "literal";
+    case "SageGen": return "generator";
+    case "SageRange": return "range";
+    case "SageEmpty": return "empty brackets";
     default: return null;
   }
 }
@@ -288,6 +299,17 @@ function getInvalidTarget(e: any, type: number): any {
 export function RAISE_SYNTAX_ERROR_INVALID_TARGET(p: P, type: number, e: any): any {
   const t = getInvalidTarget(e, type);
   if (t !== null) {
+    // (Sage's QQ[] as a target: refused as it is anywhere but at the end of "R.<x> = QQ[]")
+    if (t._type === "SageEmpty") {
+      // (the first ones of the statement)
+      let first = t.brackets;
+      for (let i = p.tokens.length - 1, before = false; i >= 0 && !(before && p.tokens[i].type === SAGE_GENS); i--) {
+        const x = p.tokens[i];
+        before ||= x.lineno === first.lineno && x.col_offset === first.col_offset;
+        if (before && x.type === SAGE_EMPTY) first = x;
+      }
+      RAISE_SYNTAX_ERROR_KNOWN_LOCATION(p, first, EMPTY_BRACKETS);
+    }
     const msg = type === STAR_TARGETS || type === FOR_TARGETS ? "cannot assign to %s" : "cannot delete %s";
     RAISE_SYNTAX_ERROR_KNOWN_LOCATION(p, t, msg, _PyPegen_get_expr_name(t));
   }
@@ -307,6 +329,7 @@ export function _PyPegen_nonparen_genexp_in_call(p: P, args: any, comprehensions
 }
 
 export function _PyPegen_checked_future_import(p: P, module: string, names: any[], level: number, l: number, c: number, el: number, ec: number, _a: any): any {
+  if (module === "__future__" && !level && names.some((a) => a.name === "barry_as_FLUFL")) p.barry = true;
   return AST._PyAST_ImportFrom(module, names, level, l, c, el, ec, null);
 }
 
@@ -327,7 +350,7 @@ const JAMO_T = ["", "G", "GG", "GS", "N", "NJ", "NH", "D", "L", "LG", "LM", "LB"
 /** unicodedata.lookup for \N{...}: the generated table is loaded on first use. */
 export class UnicodeNameTable {
   private static map: Map<string, number> | null = null;
-  private static prefixes: string[] = [];
+  private static ranges: [string, [number, number][]][] = [];
   static lookup(name: string): number | undefined {
     if (UnicodeNameTable.map === null) {
       let t: any;
@@ -343,13 +366,17 @@ export class UnicodeNameTable {
         m.set(line.slice(0, i), parseInt(line.slice(i + 1), 16));
       }
       UnicodeNameTable.map = m;
-      UnicodeNameTable.prefixes = t.ALGORITHMIC_PREFIXES;
+      UnicodeNameTable.ranges = t.ALGORITHMIC_RANGES;
     }
     const n = name.toUpperCase();
     const hit = UnicodeNameTable.map.get(n);
     if (hit !== undefined) return hit;
-    for (const pre of UnicodeNameTable.prefixes) {
-      if (n.startsWith(pre) && /^[0-9A-F]{4,6}$/.test(n.slice(pre.length))) return parseInt(n.slice(pre.length), 16);
+    for (const [pre, ranges] of UnicodeNameTable.ranges) {
+      if (!n.startsWith(pre)) continue;
+      // (the number as the name has it, without a zero before it, and only of a character that has such a name)
+      const hex = n.slice(pre.length);
+      const cp = /^[1-9A-F][0-9A-F]{3,4}$/.test(hex) ? parseInt(hex, 16) : -1;
+      return ranges.some(([a, b]) => a <= cp && cp <= b) ? cp : undefined;
     }
     if (n.startsWith("HANGUL SYLLABLE ")) {
       const rest = n.slice(16);
@@ -376,7 +403,8 @@ interface InvalidEscape {
 }
 
 /** Decode Python escape sequences in a str literal body (`bad`: set to its first invalid escape; in an f-string's
- *  part, `fstring`, a backslash before a brace is not one: the tokenizer has warned of it). */
+ *  part, `fstring`, a backslash before a brace is not one: the tokenizer has warned of it.  A field's brace is not in
+ *  the part, which then ends with the backslash). */
 function decodeUnicodeEscapes(s: string, bad: InvalidEscape, fstring = false): string {
   let out = "";
   // (where the last escape's output ended: a lone high surrogate there and a
@@ -400,6 +428,10 @@ function decodeUnicodeEscapes(s: string, bad: InvalidEscape, fstring = false): s
     }
     i++;
     if (i >= s.length) {
+      if (fstring) {
+        out += "\\";
+        break;
+      }
       throw new DecodeError("\\ at end of string");
     }
     const e = s[i];
@@ -503,8 +535,8 @@ function decodeBytesEscapes(p: P, t: Token, s: string, skip: number): Uint8Array
 }
 
 // (where a literal's text starts; an f-string's part: `origin`, its own line, `textLine`, the line CPython's error
-// shows, the f-string's end's)
-type Place = { lineno: number; col_offset: number; origin?: number; textLine?: number };
+// shows, the f-string's end's; `piece`, the part itself, where a wrong escape is told)
+type Place = { lineno: number; col_offset: number; origin?: number; textLine?: number; piece?: any };
 
 /** CPython's SyntaxWarning for a literal's first invalid escape (warn_invalid_escape_sequence), told to the parser's
  *  warn hook at the escape's line and column, counted as CPython's: from `at`, `skip` bytes past which the literal's
@@ -540,7 +572,11 @@ export function decode_string(p: P, raw: boolean, s: string, t: Place | null, sk
   try {
     out = decodeUnicodeEscapes(s, bad, fstring);
   } catch (e) {
-    if (e instanceof DecodeError) RAISE_SYNTAX_ERROR(p, "(unicode error) 'unicodeescape' codec can't decode bytes: %s", e.message);
+    if (e instanceof DecodeError) {
+      const msg = "(unicode error) 'unicodeescape' codec can't decode bytes: %s";
+      if (t?.piece) RAISE_SYNTAX_ERROR_KNOWN_LOCATION(p, t.piece, msg, e.message);
+      RAISE_SYNTAX_ERROR(p, msg, e.message);
+    }
     throw e;
   }
   warnInvalidEscape(p, s, bad, t, skip);
@@ -594,7 +630,7 @@ function decodeFstringPart(p: P, is_raw: boolean, c: any, token: Token): any {
   if (s === "{{" || s === "}}") s = s[0];
   is_raw = is_raw || !s.includes("\\");
   // (an invalid escape's line counted from the f-string's end, `token`, as CPython's)
-  const at = { lineno: token.lineno, col_offset: c.col_offset, origin: c.lineno, textLine: token.lineno };
+  const at = { lineno: token.lineno, col_offset: c.col_offset, origin: c.lineno, textLine: token.lineno, piece: c };
   return AST._PyAST_Constant(decode_string(p, is_raw, s, at, 0, true), null, c.lineno, c.col_offset, c.end_lineno, c.end_col_offset, null);
 }
 

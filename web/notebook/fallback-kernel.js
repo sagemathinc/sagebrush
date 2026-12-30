@@ -500,6 +500,7 @@ export class FallbackKernel {
    *  every variable kept, and the runs queued behind it skipped; one that hasn't stopped 2 s later (deep in C, or a page
    *  that can't be interrupted) ends with its runtime, restarted (its variables gone, the notebook's outputs stale). */
   interrupt(message = "\nStopped: it did not stop when interrupted, so the runtime was restarted; variables are gone.\n") {
+    this.emit("interrupt"); // (told first, as Sagebrush's own kernel does)
     for (const [runtime, f] of this.frames) {
       if (!f.runs.size) continue;
       const waiting = [...f.runs.keys()];

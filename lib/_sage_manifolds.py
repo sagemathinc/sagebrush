@@ -55,7 +55,7 @@ def _sqrt_split(s):
     b = s.operands()[0]
     try:
         q = b.simplify_rational()
-        n, d = q.numerator(), q.denominator()
+        n, d = q.numerator(normalize=False), q.denominator(normalize=False)
         if bool(d == 1):
             return s
         rd = _sqrt_of(d)
@@ -270,7 +270,7 @@ def _maxima_form(e):
     """e as Maxima writes a simplified rational expression."""
     try:
         r = e.simplify_rational() if "/" in str(e) else e
-        n, d = r.numerator(), r.denominator()
+        n, d = r.numerator(normalize=False), r.denominator(normalize=False)
         kernels, terms = _poly_terms(n.expand())
         if len(terms) < 2:
             return e

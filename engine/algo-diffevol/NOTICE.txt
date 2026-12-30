@@ -1,0 +1,1 @@
+SciPy's `differential_evolution` and NumPy's pairwise sum: see the sections SciPy and NumPy.

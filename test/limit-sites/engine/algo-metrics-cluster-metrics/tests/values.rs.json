@@ -1,0 +1,12 @@
+{
+ "engine/algo-metrics-cluster-metrics/tests/values.rs ::  :: const MEANS: [Mean; 4] = [Mean::Arithmetic, Mean::Geometric, Mean::Min, Mean::Max]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/values.rs :: contents_of_a_table :: assert_eq!(MAX_POINTS, 2_147_483_648); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

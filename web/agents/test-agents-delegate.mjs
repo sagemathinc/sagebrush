@@ -13,6 +13,7 @@
 // editor in this build, its diff only. A proposal's .md: its diff, and the text rendered by the page's own Markdown
 // renderer (a remote picture click-to-load), As proposed and Before.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-delegate.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -620,9 +621,13 @@ try {
   // (a chat clicked from a task, the chat under it left only once its file is saved, which takes its time: one step still)
   await toChat(two);
   await H.call("workspace.create", { path: "/slow.txt", content: { text: "slow\n" } });
-  const row = `document.querySelector('#side-files-body .ft-row[data-place="browser"][data-path="/slow.txt"]')`, field = `document.querySelector('#artifacts .file-body textarea')`;
-  await P.until(`!!${row}`, 10000); await P.ev(`${row}.click()`); await P.until(`!!${field} || !![...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => /Edit/.test(b.textContent))`, 10000);
-  await P.ev(`(${field} || [...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => /Edit/.test(b.textContent)).click(), true)`); await P.until(`!!${field}`, 10000);
+  const row = `document.querySelector('#side-files-body .ft-row[data-place="browser"][data-path="/slow.txt"]')`;
+  await P.until(`!!${row}`, 10000); await P.ev(`${row}.click()`);
+  // The pane labels Edit while the file is still loading. Only the visible button can open the editor.
+  const pane = "#artifacts .pane-host:not([hidden])", field = `document.querySelector('${pane} .file-body textarea')`;
+  const edit = `[...document.querySelectorAll('${pane} .mode-toggle')].find((b) => !b.hidden && b.offsetParent && /Edit/.test(b.textContent))`;
+  await P.until(`!!${field} || !!${edit}`, 10000);
+  await P.ev(`(${field} || ${edit}.click(), true)`); await P.until(`!!${field}`, 10000);
   await P.ev(openA); await P.until(`/[?&]task=/.test(location.search)`);
   await P.ev(`(navigator.locks.request("sagebrush-workspace", { mode: "exclusive" }, () => new Promise((r) => (window.__release = r))), true)`);
   await P.until(`typeof window.__release === "function"`);
@@ -634,7 +639,8 @@ try {
   await P.ev(`(window.__release(), true)`);
   await P.until(`document.querySelector('#threads .thread.on')?.dataset.thread === ${JSON.stringify(one)}`); await sleep(500);
   const left = await placeAt(), backThere = await step(-1, "task");
-  ok(waits.n === n3 && left.n === n3 + 1 && left.url === "one" && backThere.what === "task" && backThere.url === "task", "the next UI: a chat clicked from a task and shown only later is one step, and Back is the task", { n3, waits, left, backThere });
+  const slow = (await H.call("workspace.read", { path: "/slow.txt" })).result?.content?.text;
+  ok(slow === "edited slow\n" && waits.n === n3 && left.n === n3 + 1 && left.url === "one" && backThere.what === "task" && backThere.url === "task", "the next UI: a chat clicked from a task and shown only later is one step, and Back is the task", { n3, waits, left, backThere, slow });
   await P.ev(`document.querySelector('#task-view .task-head .link').click()`); await sleep(500);
   // (…and with another chat, or Home, chosen from the board over a task: that alone is the step after the board)
   for (const [to, sel] of [["one", `#threads .thread[data-thread="${one}"]`], ["home", "#brand"]]) for (const wait of [800, 0]) {
@@ -766,7 +772,7 @@ try {
   H.features = [...H.features, "delegate.run"];
   // (a choice kept by an earlier version under this agent's claimed client and name: never used, and deleted)
   await P.ev(`localStorage.setItem('sb-delegate-wanted-v1:claude-code:Claude Code', '1')`);
-  await P.navigate(`${site}/agents/?pair=123-456&port=${H.port}`);
+  await P.navigate(`${site}/agents/?ui=classic&pair=123-456&port=${H.port}`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
   await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
@@ -1012,7 +1018,7 @@ try {
       const T0 = 1_800_000_000_000, R = await B3.tab({ clock: true });
       await R.navigate(`${site}/agents/?ui=old`);
       await R.ev(`localStorage.setItem('__sbclock', '${T0}')`);
-      await R.navigate(`${site}/agents/?pair=123-456&port=${H3.port}`);
+      await R.navigate(`${site}/agents/?ui=classic&pair=123-456&port=${H3.port}`);
       await toAllow(R);
       await R.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1), box = (t) => [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith(t)).querySelector('input'); box('Tasks').click(); if (${remember}) box('Remember this agent').click(); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
       await connected(R);
@@ -1026,7 +1032,7 @@ try {
         H3.stop();
         await R.until(`document.querySelector('#conn-act')?.checkVisibility() && document.querySelector('#conn-act').textContent === 'Reconnect'`, 20000);
         ok((await news(R)).tab.join() === one.tab.join(), name + ": Reconnect offered, the page still open: kept");
-        await R.navigate(`${site}/agents/`);
+        await R.navigate(`${site}/agents/?ui=classic`);
         const gone = await newsIs(R, (n) => !n.tab.length);
         ok(!gone.tab.length, name + ": nothing can restore the grant now: removed at page start", gone);
         continue;
@@ -1035,7 +1041,7 @@ try {
       await R.send("Page.navigate", { url: `${site}/agents/connect/` });
       await R.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`, 20000);
       H3.stop();
-      await R.navigate(`${site}/agents/`);
+      await R.navigate(`${site}/agents/?ui=classic`);
       if (remember) await sleep(3000); else await R.until(`document.querySelector('#conn-act')?.checkVisibility() && document.querySelector('#conn-act').textContent === 'Reconnect'`, 20000);
       await R.ev(`window.__sbAdvance(${end - 1})`);
       await sleep(300);

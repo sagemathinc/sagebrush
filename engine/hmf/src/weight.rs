@@ -32,7 +32,8 @@
 //! and m = 2r (the order of the factors is that of Weight).
 //! This is a right action defined over F, so the Hecke operators are
 //! matrices over F (their eigenvalues generate fields containing F when
-//! k1 != k2: Dembélé's Examples 3.5 and 3.6 have a_2 = 4w - 12).
+//! k1 != k2: Dembélé's Example 3.5 has a_2 = 4w - 12, and Example 3.6,
+//! Table 2, has a_2 = -14, 4w and -4w + 6).
 //!
 //! Brandt matrices (Definition 3.2). With x_1, ..., x_s the orbit
 //! representatives, f is determined by the f(x_j) in L^{Gamma_j}, Gamma_j

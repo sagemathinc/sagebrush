@@ -17,16 +17,52 @@ so the limits below are the whole of what it can do outside its own Linux.
   - Run verbs (run_notebook, run_file, latex_build) are allowed on this browser's files, during the turn.
   - A picture (PNG, JPEG, GIF, WebP) is read as an image: the page checks its size in pixels before it decodes it, draws
     it again at most 1568 pixels across, and sends that drawing (a PNG or JPEG), never the file's own bytes.
+- **My files as a folder:** where the person has My files on, the guest has it mounted at `/cloud`, and any program in it
+  can use it, not only the agents' tools. The guest is one machine for every chat in the tab, so an operation can't say
+  whose it is. The page answers each one (`agent-frame-host.ts`, `web/agents/page/linux-cloud.ts`,
+  `web/agents/om/linux-cloud.ts`):
+  - only while a turn the page sent on the current port runs, and not from the moment the person presses Stop;
+  - within what every chat at work may do: what is off for one of them isn't there for any, and while Claude and Codex
+    both work it is only read;
+  - only paths below `/cloud`, each argument checked, at most 4 MiB an operation and 512 at once;
+  - a file that was there before is changed only over the version the program had, never renamed or removed; what the
+    agent made in this turn may be, and goes to the Trash. A notebook or a board, and the folders of mounted volumes,
+    are only read. The Trash isn't there;
+  - where one turn is stopped and another goes on, a file open to write just then may be cut in the middle: it replaces
+    nothing, what was written is saved beside it, and the person is told;
+  - each change is credited to the agent that made it.
 - **The pictures of the person's message:** sent with it. Only this browser's attachments (`/Attachments/<folder>/<name>`)
   that the message itself names (as the chat's own Markdown reads it; a file attached under another name if its bytes
   are a picture's), never a web address or a picture named in a conversation carried over, at most 8 and
   8 MiB of base64 together, drawn again as above. The page picks and checks them, and the frame checks them again
   (`web/workspace/message-pictures.ts`).
+- **Its terminal's window:** the frame's terminal is a tab in the page's terminal panel. The frame can ask for its tab to be
+  shown or hidden, and says how it's going in a line of plain text. It never takes a host's shell away from the person using
+  it. A browser lets a frame take the keyboard at any time; the page takes it back when it sees that a tab out of sight has
+  it. The page tells it the colours to draw in, and nothing else; what's typed in it is typed in the frame, and the page
+  never sees it.
+- **Claude Code's sign-in on a touch screen:** a card in the frame, over the terminal, with the link and one field for the code.
+  Behind it `claude auth login` runs in Linux; what it prints is written nowhere, for the code is in it. The link comes out of
+  Linux, so the card opens it only if it is https on claude.ai, claude.com or anthropic.com, or a host under them, and
+  otherwise shows the terminal. A code goes to the login whose link it is for, and to nothing after it. The clipboard is
+  read only in a tap on the field, where the browser gives it to the frame at all (the page gives it no permission), and what
+  isn't such a code is dropped. Neither the page nor any storage gets the code: kept is only that a sign-in was open in
+  this tab, and how often it was opened again (`sessionStorage`, on both origins; the page keeps no number), so that a page
+  the phone dropped meanwhile opens it again.
 - **No other access:** no shell on the person's computer, no keys, no page storage. The app origin and the Linux origin
   share no storage. Each account has a disk of its own there, with its agents' sign-ins on it. The frame
   asks the site who is signed in right before each message goes to an agent, at each opening of its terminal, and every
   5 minutes; from a click on Sign out on, the page has it give nothing new to an agent. With somebody else signed in,
   its Linux ends, and nothing begins in that frame again.
+- **One Linux in a browser:** one tab at a time has the account's disk, by a lock on the Linux origin that is held until that
+  Linux has ended. No tab runs one on a copy. Another tab gets it only when the person says "Use it here" there: the first tab
+  writes its disk, ends its Linux and lets go of the disk, in that order (`web/agents/page/linux-tab.ts`). A tab that doesn't
+  answer, or can't write its disk, keeps it. A page script on the app origin could ask for the same; it could end that
+  Linux by closing the page's frame anyway, and gets nothing of what is on the disk.
+- **Signing out of an agent in this browser** (`forget`): the page names an agent, or all of Linux, and hears only that it's gone, or
+  why not. The frame ends that agent's processes, removes its sign-in's files and looks that they are gone; for all of
+  Linux it deletes every account's disk once no tab holds one. Where a phone's earlier disk (IndexedDB) was passed over for one in
+  the file storage, the sign-in on the earlier one isn't reached: the answer is then "earlier", never that it's done.
 - **The network:** only through the relay. The relay connects only to an allow list of hosts, on port 443, with no IP
   literals or private addresses. The page's policy (`connect-src`) names one relay, the deployment's own
   (`deployments.ts`), and the frame refuses any other address the site gives it.

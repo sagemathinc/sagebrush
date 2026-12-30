@@ -3,7 +3,7 @@ own symbolic engine.
 
 It covers symbols (sympy.abc's letters and symbols(), including real=True
 and positive=True), undefined functions of one variable, exact Rational
-numbers, N and evalf (also .n), sqrt, exp, log, sin, cos, tan, pi, E,
+numbers, N and evalf (also .n), sqrt, exp, log, sin, cos, tan, pi, E, oo, nan,
 sympify of a string, comparisons of numbers, arithmetic with integer and float powers, diff (partial
 derivatives too), subs, expand, solve of a polynomial in one symbol with
 rational roots, Matrix with jacobian and subs, conversion to NumPy arrays,
@@ -60,6 +60,13 @@ def _evalf(self, n=15, subs=None, maxn=100, chop=False, strict=False, quad=None,
         return self
     if isinstance(self, Float) and not _finite(float(self)):
         return self
+    if isinstance(self, Expr) and (_has_inf(self._e._s) or subs and any(map(_is_inf, subs.values()))):
+        # (only the values of symbols in it count, whether a key is the symbol or its name)
+        found = [(m, _evalf_key(str(m._e), m._kinds, subs or {})) for m in self.free_symbols]
+        values = dict((m, subs[k]) for m, k in found if k is not None)
+        subs = values
+        if _has_inf(self._e._s) or any(map(_is_inf, values.values())):
+            return _evalf_infinite(self, n, values)
     n = 15 if n is None else n
     # A Number at one digit is special: evaluate at two digits, then
     # round in decimal. A Pow or Mul at one digit goes straight to 7 bits.
@@ -84,6 +91,24 @@ def _evalf(self, n=15, subs=None, maxn=100, chop=False, strict=False, quad=None,
         result._text = mp.to_str(value, 15, strip_zeros=False)
         return result
     return _EvalFloat(value, prec)
+
+
+def _evalf_infinite(f, n, values):
+    """evalf of f with an infinity in it or among the values of its symbols.
+    The infinities are put in first: where they leave none, the rest is
+    evaluated as ever, the other values at the working precision. A result
+    that is no infinity either is refused (SymPy's evalf has no rule for an
+    infinity: its (x - x**2).evalf(subs={x: oo}) and exp(-x)'s are oo)."""
+    from fractions import Fraction
+    v = f.subs(dict((m, a) for m, a in values.items() if _is_inf(a))) if values else f
+    rest = dict((m, a) for m, a in values.items() if not _is_inf(a))
+    if v is _NAN or isinstance(v, Expr) and _has_inf(v._e._s):
+        # (a float's exact value: a rounding could cost the sign of an infinity)
+        exact = dict((m, Rational(Fraction(float(a))) if isinstance(a, float) and _finite(a) and a else a) for m, a in rest.items())
+        v = v.subs(exact) if exact and v is not _NAN else v
+        if v is _NAN or isinstance(v, Expr) and _has_inf(v._e._s):
+            raise _not_covered("evalf of %s with an infinity" % f)
+    return v if _is_inf(v) else v.evalf(n, subs=rest) if isinstance(v, Expr) else v.evalf(n)
 
 
 def _evalf_space(bits):
@@ -559,6 +584,8 @@ def _latex_float(x):
     """A float as SymPy's LaTeX shows it: 1.0 \\cdot 10^{-7} for an exponent."""
     if x != x:
         return "\\text{NaN}"
+    if _is_inf(x):
+        return "\\infty" if x > 0 else "-\\infty"
     s = _short(x)
     if "e" in s:
         m, e = s.split("e")
@@ -625,8 +652,26 @@ class Float(float):
         self = float.__new__(cls, x)
         if (x is _NAN or x != x or isinstance(x, str) and _isnan(self)) and cls is Float:
             return _NAN
+        if cls is Float and _is_inf(self):
+            return oo if self > 0 else _NOO
         self._text = text
         return self
+
+    def _fact(self, name):
+        if name in ("integer", "rational", "even", "odd"):
+            # (SymPy's Float tells only that 2.5 is no integer, and a 0.0 one)
+            if self == 0:
+                return {"integer": True, "even": True, "odd": False}.get(name)
+            whole = _exact_value(self).denominator == 1
+            return None if whole or name == "rational" else False
+        return _sign_fact(name, (self > 0) - (self < 0))
+
+    def diff(self, *symbols):
+        return diff(self, *symbols)
+
+    @property
+    def free_symbols(self):
+        return set()
 
     def __repr__(self):
         if self._text is not None:
@@ -741,14 +786,8 @@ class NaN(Float):
     def __complex__(self):
         return complex(float("nan"), float("nan"))
 
-    def diff(self, *symbols):
-        return diff(self, *symbols)
-
-    @property
-    def free_symbols(self):
-        return set()
-
-    is_positive = is_real = None
+    def _fact(self, name):
+        return True if name == "number" else None
 
 
 # (SymPy takes a bool on the right of these alone)
@@ -794,7 +833,163 @@ for _n in ("add", "sub", "mul", "truediv", "floordiv", "mod", "divmod", "pow"):
 for _n in ("__lt__", "__le__", "__gt__", "__ge__"):
     setattr(NaN, _n, _nan_order)
 del _n
-_NAN = float.__new__(NaN, "nan")
+_NAN = nan = float.__new__(NaN, "nan")
+
+
+def _is_inf(x):
+    """Whether x is an infinite float."""
+    return isinstance(x, float) and float.__abs__(x) == float("inf")
+
+
+class _Infinite(Float):
+    """SymPy's oo and -oo (after SymPy 1.14.0's sympy/core/numbers.py, BSD
+    3-Clause), one value each, which every infinite Float is here."""
+
+    __slots__ = ()
+
+    def __new__(cls):
+        return oo if cls is Infinity else _NOO
+
+    def __reduce_ex__(self, protocol):
+        return type(self), ()
+
+    def _fact(self, name):
+        if name.startswith("extended_"):
+            return _sign_fact(name, 1 if self is oo else -1)
+        return name in ("infinite", "number")
+
+    def _same(self, *args):
+        return self
+
+    __round__ = __floor__ = __ceil__ = _same
+
+    def __int__(self):
+        raise TypeError("Cannot convert %s to int" % self)
+
+    __trunc__ = __int__
+
+
+class Infinity(_Infinite):
+    """SymPy's oo."""
+
+    __slots__ = ()
+
+
+class NegativeInfinity(_Infinite):
+    """SymPy's -oo."""
+
+    __slots__ = ()
+
+
+oo, _NOO = float.__new__(Infinity, "inf"), float.__new__(NegativeInfinity, "-inf")
+oo._text = _NOO._text = None
+
+
+def _infinity_power(b, x):
+    """b**x of real numbers, one of them an infinity (a complex result and
+    SymPy's zoo refused)."""
+    if _is_inf(b):
+        if x == 0:
+            if isinstance(x, int):
+                return Integer(1)
+            raise _not_covered("pow of %s to a Float 0" % b)
+        if b is _NOO and _is_inf(x):
+            return _NAN
+        if x < 0:
+            return Integer(0)
+        if b is oo:
+            return oo
+        if not isinstance(x, (int, float)) or x != int(x):
+            raise _not_covered("pow of -oo to a power that is not whole (a complex result)")
+        return _NOO if int(x) % 2 else oo
+    size = abs(b)
+    if size == 1:
+        return _NAN
+    if (size < 1) == (x is oo):
+        return Integer(0)
+    if b > 0:
+        return oo
+    if x is _NOO and b:
+        return _NAN
+    raise _not_covered("pow of %s to %s (SymPy's zoo)" % (b, x))
+
+
+def _infinity_op(name):
+    reflected = name.startswith("__r")
+    kind = name.strip("_")[reflected:]
+
+    def op(self, other, mod=None):
+        from fractions import Fraction
+        if mod is not None:
+            if reflected:
+                raise _no_reflected(other, self)
+            return _mod_power(self, other, mod)
+        if isinstance(other, Fraction):
+            other = Rational(other)
+        elif not isinstance(other, (Expr, Float, Integer, _EvalFloat)):
+            other = _number(other)
+            if other is None:
+                return NotImplemented
+            other = _sympify(other)
+        if other is _NAN:
+            return (_NAN, _NAN) if kind == "divmod" else _NAN
+        if kind == "mod":
+            return _NAN
+        symbolic = isinstance(other, Expr) and _frac(other._e) is None
+        if isinstance(other, Expr) and kind not in ("floordiv", "divmod"):
+            return getattr(Expr(_E.SR(float(self))), name)(other)
+        if kind == "pow":
+            return _infinity_power(other, self) if reflected else _infinity_power(self, other)
+        if kind == "add":
+            return _NAN if other is -self else self
+        if kind == "sub":
+            return _NAN if other is self else -self if reflected else self
+        if symbolic:
+            sign = 1 if _positive(other._e, other._kinds) else -1 if _negative(other._e, other._kinds) else None
+            if sign is None or _has_inf(other._e._s):
+                raise _not_covered("floor of " + ("(%s)/%s" % (other, self) if reflected else "%s/(%s)" % (self, other)))
+        else:
+            sign = (other > 0) - (other < 0)
+        if kind == "mul":
+            return _NAN if not sign else self if sign > 0 else -self
+        if _is_inf(other):
+            return (_NAN, _NAN) if kind == "divmod" else _NAN
+        if not reflected:
+            # (SymPy's oo/0 is oo)
+            if kind == "divmod" and not symbolic:
+                return _NAN, _NAN
+            q = self if sign >= 0 else -self
+            return (q, _NAN) if kind == "divmod" else q
+        if kind == "truediv":
+            return Integer(0)
+        # (the floor of -1/oo is -1, as in SymPy's divmod and Integer(-1)//oo; its -1//oo and -pi//oo are 0)
+        below = sign < 0 if self is oo else sign > 0
+        q = Integer(-1 if below else 0)
+        return q if kind == "floordiv" else (q, _NAN if symbolic else self if below else other)
+    op.__name__ = name
+    return op
+
+
+for _n in ("add", "sub", "mul", "truediv", "floordiv", "mod", "divmod", "pow"):
+    for _prefix in ("__", "__r"):
+        setattr(_Infinite, _prefix + _n + "__", _infinity_op(_prefix + _n + "__"))
+del _n, _prefix
+
+
+def _infinity_order(name):
+    compare = getattr(Float, name)
+
+    def order(self, other):
+        if _isnan(other):
+            raise TypeError("Invalid NaN comparison")
+        return compare(self, other)
+    order.__name__ = name
+    return order
+
+
+for _n in ("__lt__", "__le__", "__gt__", "__ge__"):
+    setattr(_Infinite, _n, _infinity_order(_n))
+del _n
 
 
 class _Float53(Float):
@@ -889,6 +1084,9 @@ class _EvalFloat(object):
             m, e = text.split("e")
             text = "%s \\cdot 10^{%d}" % (m, int(e))
         return "$\\displaystyle %s$" % text
+
+    _fact = Float._fact
+    free_symbols = Float.free_symbols
 
     def __float__(self):
         from mpmath import libmp as mp
@@ -1425,6 +1623,20 @@ class Integer(int):
     def expand(self, **hints):
         return expand(self, **hints)
 
+    def diff(self, *symbols):
+        return diff(self, *symbols)
+
+    @property
+    def free_symbols(self):
+        return set()
+
+    def _fact(self, name):
+        if name in ("integer", "rational"):
+            return True
+        if name in ("even", "odd"):
+            return int(self) % 2 == (name == "odd")
+        return _sign_fact(name, (self > 0) - (self < 0))
+
     def __neg__(self):
         return Integer(-int(self))
 
@@ -1448,6 +1660,8 @@ class Integer(int):
             raise _not_covered("division by zero (SymPy's zoo)")
         if isinstance(other, int):
             return _wrap(_E.SR(int(self)) / int(other))
+        if self == 0 and isinstance(other, float) and _finite(other) and other != 0:
+            return self
         return NotImplemented if isinstance(other, Expr) else _sympify(int(self) / other)
 
     def __rtruediv__(self, other):
@@ -1543,7 +1757,26 @@ def _no_modulus(power):
 
 for _c in (Integer, Float, _Float53):
     _c.__pow__, _c.__rpow__ = _with_modulus(_c.__pow__), _no_modulus(_c.__rpow__)
-del _c
+
+
+def _with_infinity(name, power):
+    """The operation name of a finite number, with an infinite float the
+    infinity's own."""
+    mirror = "__" + name[3:] if name.startswith("__r") else "__r" + name[2:]
+
+    def op(self, other, *mod, **named):
+        if _is_inf(other) and not _is_inf(self) and all(m is None for m in mod + tuple(named.values())):
+            return getattr(Float(other), mirror)(self)
+        return power(self, other, *mod, **named)
+    op.__name__ = name
+    return op
+
+
+for _n in ("add", "sub", "mul", "truediv", "floordiv", "mod", "divmod", "pow"):
+    for _n in ("__%s__" % _n, "__r%s__" % _n):
+        for _c in (_Float53, Float, Integer):
+            setattr(_c, _n, _with_infinity(_n, getattr(_c, _n)))
+del _c, _n
 
 
 def _number(x):
@@ -1738,7 +1971,7 @@ def _exact_value(x):
     return exact(v)
 
 
-# The names SymPy 1.14's sympify reads as a constant, function or class (I, E, pi, oo,
+# The names SymPy 1.14's sympify reads as a constant, function or class (I, E, pi,
 # gamma, sqrt, Matrix, ...), not a Symbol: a string naming one is refused, not read as a symbol.
 _RESERVED = frozenset("""
 Abs AccumBounds Add Adjoint AlgebraicField AlgebraicNumber And AppliedPredicate Array AssumptionsContext
@@ -1855,7 +2088,7 @@ def _sympify_str(text, rational):
     # (True, False and None on their own are Python's, as SymPy reads them; in an expression, refused below)
     if src in ("True", "False", "None"):
         return {"True": True, "False": False, "None": None}[src]
-    toks = re.findall(r"\s*(?:(\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?)|([A-Za-z_]\w*)|(\*\*|[-+*/()]))", src)
+    toks = re.findall(r"\s*(?:(\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?)|([A-Za-z_]\w*)|(\*\*|[-+*/(),]))", src)
     if "".join(n + w + o for n, w, o in toks) != re.sub(r"\s+", "", src) or not toks:
         raise SympifyError("Sympify of expression 'could not parse %r' failed" % text)
     pos = [0]
@@ -1892,13 +2125,23 @@ def _sympify_str(text, rational):
         if name:
             if peek()[2] == "(" and name in _FN_ORDER:
                 take()
-                v = add()
+                args = []
+                while peek()[2] != ")":
+                    args.append(add())
+                    if peek()[2] != ",":
+                        break
+                    take()
                 if take()[2] != ")":
                     fail()
-                return _fn_call(name, v)
+                if name == "log" and len(args) not in (1, 2) or name != "log" and len(args) != 1:
+                    raise TypeError("%s takes %s 1 argument (%d given)"
+                                    % (name, "at least" if name == "log" else "exactly", len(args)))
+                return log(*args) if name == "log" else _fn_call(name, args[0])
             if peek()[2] == "(":
                 raise NotImplementedError("sympify of a function call (%s(...)) is not part of Sagebrush's sympy, "
                                           "which covers %s" % (name, _COVERED))
+            if name in ("oo", "nan"):
+                return oo if name == "oo" else _NAN
             if name in _RESERVED or name in ("True", "False", "None"):
                 raise NotImplementedError("sympify of %r (a SymPy constant, function or class) is not part of "
                                           "Sagebrush's sympy, which covers %s" % (name, _COVERED))
@@ -2270,6 +2513,15 @@ class Expr(object):
                 if not (float(other) == 0 and name == "__truediv__") and not (q == 0 and name == "__rtruediv__"):
                     return _float53_from(_with_float53(name, q, Fraction(other)))
         kinds = _kinds_of(self, other)
+        if _has_inf(self._e._s) or _has_inf(o._s):
+            a, b = (o, self._e) if name.startswith("__r") else (self._e, o)
+            if "div" in name:
+                if _kind(b) == "num" and b.is_zero():
+                    raise ZeroDivisionError("symbolic division by zero")
+                b = _power(b, _E.SR(-1), kinds or {})
+            elif "sub" in name:
+                b = _oo_prod([_E.SR(-1), b], kinds)
+            return _wrap((_oo_prod if "mul" in name or "div" in name else _oo_sum)([a, b], kinds), kinds)
         if "truediv" in (name or "") and "P{n" in (o if name == "__truediv__" else self._e)._s:
             # (18/18**(2/3): the engine's quotient would take the 18**(1/3) of it apart)
             a, b = (self._e, o) if name == "__truediv__" else (o, self._e)
@@ -2309,7 +2561,8 @@ class Expr(object):
             return _mod_power(self, o, mod)
         if _isnan(o):
             return _NAN
-        if isinstance(o, int) and "P{" not in self._e._s and "abs1" not in self._e._s and not _exps(self._e._s):
+        if isinstance(o, int) and "P{" not in self._e._s and "abs1" not in self._e._s and not _exps(self._e._s) \
+                and not _has_inf(self._e._s):
             return _wrap(_reduce_i(self._e ** int(o)), self._kinds)
         x = None if isinstance(o, _Float53) else _number(o)
         if isinstance(x, float) and _finite(x) and x != 0 and not self._e.variables() and self._e.is_numeric():
@@ -2358,10 +2611,12 @@ class Expr(object):
         if _isnan(o):
             return _NAN
         b = _engine(o)
+        if b is not None and _has_inf(self._e._s) and _frac(b) == 1 and _kind(self._e) == "add":
+            return Integer(1)
         return NotImplemented if b is None else _wrap(_power(b, self._e, self._kinds), self._kinds)
 
     def __neg__(self):
-        return _wrap(-self._e, self._kinds)
+        return _wrap(_minus(self._e), self._kinds)
 
     def __pos__(self):
         return self
@@ -2586,16 +2841,10 @@ class Expr(object):
     def expand(self, **hints):
         return expand(self, **hints)
 
-    @property
-    def is_positive(self):
-        # (what the assumptions decide, as SymPy's: True, False, or None when they don't)
-        if _positive(self._e, self._kinds):
-            return True if _bounded(self._e) else None
-        return False if _negative(self._e, self._kinds) else None
-
-    @property
-    def is_real(self):
-        return True if _root_sign(self._e, self._kinds) is not None and _bounded(self._e) else None
+    def _fact(self, name):
+        if name == "number" and not isinstance(self, _BooleanAtom):
+            return not self._e._names() and _UNDEFINED not in self._e._s
+        return _expr_fact(self, name)
 
     @property
     def free_symbols(self):
@@ -2615,6 +2864,140 @@ class Expr(object):
 
 pi = Expr(_E.pi)
 E = Expr(_E.e)
+
+
+# ---------------------------------------------------------------------------
+# Assumptions, is_real and the like: True, False, or None where the value
+# depends on the symbols; what SymPy may know and this module doesn't is
+# refused.
+
+_FACTS = ("real positive negative zero nonzero nonnegative nonpositive finite infinite integer rational number even odd "
+          "extended_real extended_positive extended_negative").split()
+
+
+def _sign_fact(name, sign):
+    """The fact of a finite real number with this sign."""
+    name = name.replace("extended_", "")
+    return {"positive": sign > 0, "negative": sign < 0, "zero": sign == 0, "nonzero": sign != 0,
+            "nonnegative": sign >= 0, "nonpositive": sign <= 0, "infinite": False}.get(name, True)
+
+
+def _irrational(e):
+    """Whether e is a rational and a rational multiple of pi, E, a root of a
+    rational or a function of one (what SymPy knows to be irrational)."""
+    terms = [t for t in _add_args(e) if _frac(t) is None]
+    if len(terms) != 1:
+        return False
+    fs = [f for f in (terms[0].operands() if _kind(terms[0]) == "mul" else terms) if _frac(f) is None]
+    f = fs[0]
+    return len(fs) == 1 and (f._s in (_E.pi._s, "ce") or _kind(f) is not None and _kind(f) != "num"
+                             and all(_frac(a) is not None for a in f.operands()))
+
+
+def _plain_part(e, kinds, zero):
+    """Whether e is made of sums, products, powers and functions, with a
+    symbol without assumptions (or an undefined function): of almost any
+    complex value then, but for zero, which exp(x) and 2**x never are."""
+    k = _kind(e)
+    if k == "sym":
+        return str(e) not in kinds
+    if k is not None and k.startswith(_UNDEFINED) and not e._s.startswith("D"):
+        return True
+    if k not in ("add", "mul", "pow") and not (k or "").startswith(_FN):
+        return False
+    args = e.operands()
+    if zero and (k.startswith(_FN) or k == "pow" and _kind(args[1]) != "num") or k == "pow" and args[0].is_zero():
+        return False
+    return any([_plain_part(a, kinds, zero) for a in args])
+
+
+def _samples(e, kinds):
+    """The signs of real e at some values of its symbols, and those values."""
+    from fractions import Fraction
+    values = {"real": (0, 1, -1, 2, -10, Fraction(1, 2), 10),
+              "positive": (1, 2, Fraction(1, 10), 10, Fraction(1, 2), 100, Fraction(7, 3))}
+    signs, seen = set(), {}
+    for i in range(49):
+        v = e
+        try:
+            for j, m in enumerate(sorted(e._names(), key=str)):
+                v = _norm(v, kinds, _E.Expression(_E._sym_s(str(m))),
+                          _sr(values[kinds[str(m)]][(i // 7 ** (j % 2) + j * i) % 7]))
+        except (NotImplementedError, ArithmeticError, ValueError):
+            continue
+        s = _num_sign(v) if _kind(v) == "num" and not v.is_zero() else 0 if v.is_zero() else _constant_sign(v)
+        if s is not None:
+            signs.add(s)
+            seen[v._s] = v
+    return signs, list(seen.values())
+
+
+def _expr_fact(x, name):
+    e, kinds, what = x._e, x._kinds, name
+    refused = lambda: _not_covered("is_%s of %s" % (what, x))
+    if isinstance(x, _BooleanAtom) or _IMAGINARY_UNIT._s in e._s or e._s[0] == "z":
+        raise refused()
+    if _has_inf(e._s):
+        # (None is what SymPy tells of oo*x, x + oo and x**oo; for some, oo*exp(x) and pi**(-oo), it knows more)
+        if name in ("real", "positive"):
+            return False if name == "positive" and _root_sign(e, kinds) == -1 else None
+        if _kind(e) in ("add", "mul") and all(_kind(a) in ("num", "sym") and str(a) not in kinds for a in e.operands()):
+            return None
+        raise refused()
+    whole = name in ("integer", "rational", "even", "odd")
+    if not whole or e._names() or _UNDEFINED in e._s:
+        if _plain_part(e, kinds, "zero" in name) and not e.expand().is_numeric():
+            return None
+        sign, positive = _assumed(e, kinds)
+        # (_assumed knows what SymPy does of these two)
+        known = name in ("real", "positive") and e._names()
+        negative = _negative(e, kinds)
+        if negative and name == "positive":
+            return False
+        sign = -1 if negative else sign
+        if sign is None or not _bounded(e):
+            if known and not any(map(_is_float_zero_power, _subexprs(e))):
+                return None
+            raise refused()
+        if positive or negative:
+            if not whole:
+                return _sign_fact(name, 1 if positive else -1)
+        elif name in ("real", "finite", "infinite", "extended_real"):
+            return name != "infinite"
+        name = name.replace("extended_", "")
+        if sign == 1 and name in ("negative", "nonnegative") or sign == -1 and name in ("positive", "nonpositive"):
+            return name.startswith("non")
+        if (known or e.is_symbol()) and not any(map(_is_float_zero_power, _subexprs(e))):
+            return None
+        # (None where both answers occur; e is continuous, so it is 0 between two signs)
+        signs, seen = _samples(e, kinds)
+        if name == "rational":
+            both = len(seen) > 1  # (and all between them)
+        elif whole:
+            # (every kind of integer lies in an interval of length 3)
+            values = [float(_wrap(v)) for v in seen] or [0]
+            seen = [_frac(v) for v in seen]
+            both = max(values) - min(values) >= 3 or len(set(
+                q is not None and q.denominator == 1 and (name == "integer" or q % 2 == (name == "odd")) for q in seen)) == 2
+        elif name in ("zero", "nonzero"):
+            both = len(signs) > 1 and (0 in signs or len(signs) == 2)
+        else:
+            s = 1 if name in ("positive", "nonpositive") else -1
+            both = s in signs and len(signs) > 1
+        if both:
+            return None
+        raise refused()
+    if _frac(e) is not None:
+        return name == "rational"
+    if _irrational(e):
+        return False
+    raise refused()
+
+
+for _n in _FACTS:
+    for _c in (Integer, Float, _EvalFloat, Expr):
+        setattr(_c, "is_" + _n, property(lambda self, name=_n: self._fact(name)))
+del _n, _c
 
 
 def _root(q):
@@ -2849,7 +3232,7 @@ class Rational(Expr, metaclass=_ABCMeta):
                         a, b = str.split(s, "/")
                         return Fraction(a) / Fraction(b)
                     return Fraction(v)
-                except (ValueError, ZeroDivisionError):
+                except (ValueError, ArithmeticError):
                     pass
             else:
                 n = _number(v)
@@ -2981,6 +3364,15 @@ def _assumed(e, kinds):
             return None, False  # (a complex number)
         v = _num(e)
         return _sign(v), v[0] > 0 if isinstance(v, tuple) else v > 0
+    if _has_inf(e._s) and k not in ("add", "mul"):
+        # (oo**r is 0, 1 or oo)
+        if k == _FN + "exp":
+            return (1, True) if _root_sign(e.operands()[0], kinds) is not None else (None, False)
+        b, x = e.operands() if k == "pow" else (e, e)
+        if k != "pow" or _root_sign(x, kinds) is None:
+            return None, False
+        sign, positive = _assumed(b, kinds)
+        return 1 if positive or sign == 1 and _positive(x, kinds) else None, False
     if not e._names():
         c = _constant_sign(e)
         return c, c == 1
@@ -3013,6 +3405,8 @@ def _assumed(e, kinds):
         (sign, positive), (x, _) = known
         if positive and x is not None:
             return 1, True
+        if x == 1 and _kind(args[0]) == "num" and args[0].is_zero():
+            return 1, False
         if sign is not None and _kind(args[1]) == "num":
             n = _num(args[1])
             if isinstance(n, int) and n > 0:
@@ -3059,7 +3453,7 @@ def _one_fraction(terms):
     """The sum of terms as (numerator, denominator), multiplied out."""
     over = {}
     for t in terms:
-        n, d = t.numerator_denominator()
+        n, d = t.numerator_denominator(normalize=False)
         over[d._s] = (over[d._s][0] + n if d._s in over else n), d
     n, d = _E.SR(0), _E.SR(1)
     for a, b in over.values():
@@ -3140,6 +3534,8 @@ def _rooted(e):
 def _norm(e, kinds, o=None, n=None):
     """Engine expression e in normal form, its symbols with the assumptions
     kinds, and with n for symbol o when given."""
+    if _has_inf(e._s) or n is not None and _has_inf(n._s):
+        return _oo_norm(e, kinds, o, n)
     k = _kind(e)
     if k == "sym":
         return n if o is not None and _same(e, o) else e
@@ -3178,6 +3574,203 @@ def _norm(e, kinds, o=None, n=None):
         return _elementary(k[len(_FN):], new[0], kinds)
     if e._s.startswith("F3:log1{"):
         return _elementary("log", new[0], kinds)
+    return _rebuilt(e, new)
+
+
+# An infinity, a float of the engine, whose own arithmetic has 0*oo as 0 and
+# oo*(x + 1) as oo*x + oo: these make sums, products and powers with one as
+# SymPy's Add.flatten, Mul.flatten and Pow (1.14.0, BSD 3-Clause) do.
+
+
+def _has_inf(s):
+    """Whether the engine's serialized form s has an infinity."""
+    return "f7ff0000000000000;" in s or "ffff0000000000000;" in s
+
+
+def _scaled(c, rest):
+    """The number c times rest, an infinity never multiplied out."""
+    if _is_inf(_num(c)) and _kind(rest) == "add":
+        return _E.Expression("M2{%s}{%s}" % (c._s, rest._s))
+    return rest * c
+
+
+def _minus(e):
+    return _oo_prod([_E.SR(-1), e], {}) if _has_inf(e._s) else -e
+
+
+def _coeff_rest(t):
+    """The number factor of term t and the rest of it."""
+    c = _mul_coeff(t) if _kind(t) == "mul" else None
+    if c is None:
+        return _E.SR(1), t
+    rest = _E.SR(1)
+    for f in t.operands():
+        rest = rest if _kind(f) == "num" else rest * f
+    return c, rest
+
+
+def _plus(a, b):
+    """The sum of two engine numbers, a big exact one never taken for an
+    infinity."""
+    for a, b in ((a, b), (b, a)):
+        if _is_inf(_num(a)) and not _isnan_num(b):
+            return a if not _is_inf(_num(b)) or _same(a, b) else _E.SR(float("nan"))
+    return a + b
+
+
+def _oo_sum(terms, kinds=None):
+    kinds = kinds or {}
+    number, found = _E.SR(0), {}
+    for t in [a for t in terms for a in _add_args(t)]:
+        if _kind(t) == "num":
+            number = _plus(number, t)
+        else:
+            c, rest = _coeff_rest(t)
+            found[rest._s] = (_plus(found[rest._s][0], c) if rest._s in found else c), rest
+    if any(_isnan_num(c) for c in [number] + [c for c, _ in found.values()]):
+        return _E.SR(float("nan"))
+    terms = [_scaled(c, rest) for c, rest in found.values() if not c.is_zero()]
+    if _is_inf(_num(number)):
+        # (a real term, or one of the infinity's sign, is lost in it)
+        side = _num_sign(number)
+        terms = [t for t in terms if _root_sign(t, kinds) != side
+                 and (_root_sign(t, kinds) is None or _has_inf(t._s) or not _bounded(t))]
+    r = number
+    for t in terms:
+        r = r + t
+    return r
+
+
+def _oo_powers(factors, kinds):
+    """The factors with the powers of an infinity to multiples of one exponent
+    as one: oo**x*oo**(2*x) is oo**(3*x), and oo**x/oo**x is 1."""
+    out, found = [], {}
+    for f in factors:
+        if _kind(f) == "pow" and _infinite(f.operands()[0]) and _kind(f.operands()[0]) == "num":
+            b, x = f.operands()
+            c, rest = _coeff_rest(x)
+            if (b._s, rest._s) in found:
+                i, before = found[b._s, rest._s]
+                c = _plus(before, c)
+                out[i] = _E.SR(1) if c.is_zero() else _power(b, rest * c, kinds)
+            else:
+                i = len(out)
+                out.append(f)
+            found[b._s, rest._s] = i, c
+        else:
+            out.append(f)
+    return out
+
+
+def _oo_prod(factors, kinds=None):
+    kinds = kinds or {}
+    factors = [a for f in factors for a in (f.operands() if _kind(f) == "mul" else [f])]
+    factors = _oo_powers(factors, kinds)
+    rest, sums = _E.SR(1), {}
+    for f in factors:
+        rest = rest if _kind(f) == "num" else rest * f
+        b, x = f.operands() if _kind(f) == "pow" else (f, _E.SR(1))
+        if _kind(b) == "add" and any(_kind(t) == "num" and _is_inf(_num(t)) for t in b.operands()) \
+                or _kind(b) == "mul" and _infinite(b):
+            sums[b._s] = sums.get(b._s, 0) + x
+    if any(x.is_zero() for x in sums.values()):
+        return _E.SR(float("nan"))  # ((x + oo)/(x + oo))
+    c, rest = _coeff_rest(_tidy(rest, kinds))
+    if _kind(rest) == "num":
+        c, rest = rest, _E.SR(1)
+    side, zero = None, False
+    for f in [c] + [f for f in factors if _kind(f) == "num"]:
+        if _isnan_num(f):
+            return f
+        if _is_inf(_num(f)):
+            side = (side or 1) * _num_sign(f)
+        elif f.is_zero():
+            zero = True
+        elif side is None:
+            c = f if f is c else c * f
+        else:
+            side *= _num_sign(f)
+    if zero and (side is not None or any(_kind(f) == "add" and any(map(_infinite, f.operands())) for f in factors)):
+        return _E.SR(float("nan"))
+    if side is None:
+        if _kind(rest) == "add":
+            return _oo_sum([_oo_prod([_E.SR(0) if zero else c, t], kinds) for t in rest.operands()], kinds)
+        return _E.SR(0) if zero else rest * c
+    left = []
+    for f in [] if _kind(rest) == "num" else rest.operands() if _kind(rest) == "mul" else [rest]:
+        if _negative(f, kinds):
+            side = -side
+        elif not _positive(f, kinds):
+            left.append(f)
+    if _kind(c) == "num" and _num_sign(c) < 0:
+        side = -side
+    r = _E.SR(1)
+    for f in left:
+        r = r * f
+    c = _E.SR(side * float("inf"))
+    return _scaled(c, r) if left else c
+
+
+def _oo_power(b, x, kinds):
+    """b**x with an infinity in one, or None where _power's rules are SymPy's."""
+    if _isnan_num(b) or _isnan_num(x):
+        return _E.SR(float("nan"))
+    q = _frac(x)
+    if q == 0 or q == 1:
+        return b if q else _E.SR(1)
+    whole = [_kind(f) == "num" and _is_inf(_num(f)) for f in (b, x)]
+    if whole[0] and _kind(x) == "num" and x.is_zero():
+        raise _not_covered("pow of %s to a Float 0" % _show(b))
+    if _frac(b) == 1 and _kind(x) == "add":
+        # (SymPy's 1**(y + oo) is 1, but its x**oo*x**y, the same here as x**(y + oo), is nan for x = 1)
+        raise _not_covered("pow of 1 to %s" % _show(x))
+    if any(whole):
+        if not (b._names() or x._names() or _UNDEFINED in b._s + x._s):
+            if whole[1] and _num_sign(x) < 0 and _kind(b) != "num":
+                # (SymPy keeps pi**(-oo); a power's exponent is multiplied, sqrt(2)**(-oo) is 0)
+                return None if _kind(b) in ("pow", _FN + "exp") else b ** x
+            return _engine(_infinity_power(_wrap(b), _wrap(x)))
+        if whole[0] and _num_sign(b) > 0:
+            if _positive(x, kinds) or _negative(x, kinds):
+                return b if _positive(x, kinds) else _E.SR(0)
+        if whole[1] and _num_sign(x) > 0:
+            if _positive(b - 1, kinds):
+                return x
+            if _negative(b - 1, kinds) and _positive(b + 1, kinds):
+                return _E.SR(0)
+            if _negative(b + 1, kinds):
+                raise _not_covered("pow of %s to oo" % _show(b))
+        return None if _kind(b) in ("pow", _FN + "exp") else b ** x
+    if _infinite(b) and q is not None and q.denominator == 1:
+        return _oo_prod([_power(f, x, kinds) for f in b.operands()], kinds)
+    return None
+
+
+def _oo_norm(e, kinds, o=None, n=None):
+    """_norm of an e or for an n with an infinity; o may be an infinity too."""
+    if o is not None and _same(e, o):
+        return n
+    k = _kind(e)
+    args = () if k in ("num", "sym", None) else e.operands()
+    if not args:
+        return e
+    new = [_oo_norm(a, kinds, o, n) for a in args]
+    if any(map(_isnan_num, new)):
+        return _E.SR(1) if k == "pow" and _frac(new[1]) == 0 else _E.SR(float("nan"))
+    if k == "add":
+        return _oo_sum(new, kinds)
+    if k == "mul":
+        return _oo_prod(new, kinds)
+    if k == "pow":
+        return _power(new[0], new[1], kinds)
+    if (k == "abs" or _is_sgn(e)) and _has_inf(new[0]._s):
+        raise _not_covered("abs or sign of %s" % _show(new[0]))
+    if k == "abs":
+        return _abs(new[0], kinds)
+    if _is_sgn(e):
+        return _sgn(new[0], kinds)
+    if k.startswith(_FN) or e._s.startswith("F3:log1{"):
+        return _elementary(k[len(_FN):] if k.startswith(_FN) else "log", new[0], kinds)
     return _rebuilt(e, new)
 
 
@@ -3324,6 +3917,8 @@ def _tidy(e, kinds):
     """Product e of factors in normal form: the powers of numbers combined,
     as SymPy's Mul (sqrt(2)*x*sqrt(3) is sqrt(6)*x), and a real b's Abs(b)
     to an integer power b's.  Anything else is e itself."""
+    if _has_inf(e._s) and _infinite(e):
+        return _oo_prod([e], kinds)
     if e._s[0] in "MP" and _exps(e._s):
         e = _merge_exps(e, kinds)
     s = e._s
@@ -3386,12 +3981,16 @@ def _power(b, x, kinds):
     or an even one of a real base; and the nonnegative factors of a product,
     never the others, have their own power for a number x that isn't whole
     (sqrt(x*y) needn't be sqrt(x)*sqrt(y))."""
+    if _has_inf(b._s) or _has_inf(x._s):
+        r = _oo_power(b, x, kinds)
+        if r is not None:
+            return r
     kb, kx = _kind(b), _kind(x)
     q = _frac(x) if kx == "num" else None
     if b._s == "ce":
         return _elementary("exp", x, kinds)
     if kb == _FN + "exp" and (q is not None and q.denominator == 1 or _root_sign(b.operands()[0], kinds) is not None):
-        return _elementary("exp", b.operands()[0] * x, kinds)
+        return _elementary("exp", _prod([b.operands()[0], x], kinds), kinds)
     if kx == "num" and x._s[0] not in "nf":
         return b ** x  # (a complex number)
     if kb in ("mul", "pow", _FN + "exp") and kx == "num" and (_num(x) == 0 or _is_zero_power(b)):
@@ -3417,6 +4016,8 @@ def _power(b, x, kinds):
         return _tidy(r, kinds) if r._s[0] == "M" or r._s[0] == "P" and _is_exp(r.operands()[0]) \
             or kinds and r._s.startswith("P{F3:abs1") and kb != "abs" else r
     if kb == "num":
+        if b.is_zero() and _negative(x, kinds):
+            raise _Pole("0**(%s) (SymPy's zoo) is not part of Sagebrush's sympy, which covers %s" % (_show(x), _COVERED))
         if b._s[0] not in "nf" or b.is_zero():
             return _E.SR(0) if kinds and _frac(b) == 0 and _positive(x, kinds) else b ** x
         v = _frac(b)
@@ -3428,13 +4029,11 @@ def _power(b, x, kinds):
             if q.denominator == 2:
                 raise _not_covered("sqrt of %s (a complex result)" % _show(b))
             return _unit_power(q) * _number_power(-v, q)
-        if kx == "num" and _num(b) == -float("inf") and (_num(x) % 1 if q is None else q.denominator != 1):
-            raise _not_covered("pow of -oo to a power that is not whole (a complex result)")
-        if kx == "num" and _num_sign(b) > 0 and (v is not None or 0 < _num(b) < float("inf")):
+        if kx == "num" and _num_sign(b) > 0:
             # (one of them a Float, the power rounded as SymPy's)
             from fractions import Fraction
             y = float(q) if q is not None else _num(x)
-            r = _float_power(Fraction(_num(b)) if v is None else v, y, v is not None) if _finite(y) else None
+            r = _float_power(Fraction(_num(b)) if v is None else v, y, v is not None)
             if r is not None:
                 return _E.SR(float(r) if isinstance(r, float) else int(r))
         return b ** x
@@ -3454,10 +4053,10 @@ def _power(b, x, kinds):
                     z = y * x
                 except NotImplementedError:
                     return b ** x
-                if _kind(z) != "num" or z._s[0] != "f" or 2.2250738585072014e-308 <= abs(_num(z)) < float("inf"):
+                if _kind(z) != "num" or z._s[0] != "f" or 2.2250738585072014e-308 <= abs(_num(z)) < float("inf") or _is_inf(_num(x)):
                     return _power(c, z, kinds)
         elif _positive(c, kinds) and _root_sign(y, kinds) is not None:
-            return _power(c, y * x, kinds)
+            return _power(c, _prod([y, x], kinds), kinds)
     if kx != "num":
         return b ** x
     if (q is not None and q.denominator == 2 and "positive" in kinds.values() and _root_sign(b, kinds) == -1
@@ -3782,6 +4381,8 @@ def _tan_pi(c, same):
 
 def _trig(name, u, kinds):
     from fractions import Fraction
+    if _has_inf(u._s):
+        raise _not_covered("%s of %s (an expression with an infinity)" % (name, _show(u)))
     if _minus_out(u):
         r = _elementary(name, -u, kinds)
         return r if name == "cos" else -r
@@ -3837,7 +4438,7 @@ def _exp(u, kinds):
         # (a power of the argument of a log: exp(2*log(x)) is x**2)
         logs = [f for f in u.operands() if _is_fn(f, "log")]
         rest = [f for f in u.operands() if not _is_fn(f, "log")]
-        if len(logs) == 1 and not any(f._names() for f in rest):
+        if len(logs) == 1 and not any(f._names() for f in rest) and not _infinite(u):
             return _norm(_power(logs[0].operands()[0], _prod(rest), kinds), kinds)
     elif k == "add":
         out, left = [], []
@@ -3944,7 +4545,7 @@ def _times(factors, kinds):
     SymPy's operators do (2*(x + 1)*y is y*(2*x + 2))."""
     r = _E.SR(1)
     for f in factors:
-        r = _tidy(r * f, kinds)
+        r = _oo_prod([r, f], kinds) if _has_inf(r._s) or _has_inf(f._s) else _tidy(r * f, kinds)
     return r
 
 
@@ -4120,6 +4721,8 @@ def _log_expanded(u, kinds):
         r = _elementary("log", x, kinds)
         return _log_expanded(x, kinds) if _is_fn(r, "log") else r
     k, q = _kind(u), _frac(u)
+    if _has_inf(u._s):
+        return _elementary("log", u, kinds)  # (log(oo*x) stays)
     if q is not None:
         if q.denominator != 1:
             return one(_sr(q.numerator)) - one(_sr(q.denominator))
@@ -4179,10 +4782,13 @@ def log(arg, base=None):
     """The natural logarithm, or the one to a base: log(8, 2) is 3."""
     if base is None:
         return _fn_call("log", arg)
-    a, b = [_frac(_engine(x)) if _engine(x) is not None else None for x in (arg, base)]
-    if a is None or b is None or a <= 0 or b <= 0 or b == 1:
-        # (SymPy takes a power of the base out of the argument, by rules of its own for other arguments)
+    from fractions import Fraction
+    arg, base = [Rational(v) if isinstance(v, Fraction) else sympify(v) for v in (arg, base)]
+    a, b = [_frac(x._e) if isinstance(x, Expr) else _exact_value(x) if isinstance(x, int) else None for x in (arg, base)]
+    if b == 1 or isinstance(base, float) and base == 1 or a is not None and a <= 0 or b is not None and b <= 0:
         raise _not_covered("log of %s to the base %s" % (arg, base))
+    if a is None or b is None:
+        return _fn_call("log", arg) / _fn_call("log", base)
     n = _multiplicity(b, a)
     r = _wrap(_log(_sr(a / b ** n), {})) / _wrap(_log(_sr(b), {}))
     return n + r if n else r
@@ -4246,7 +4852,7 @@ def _key(e):
         v = _num(e)
         if isinstance(v, tuple):
             return ("q",) + v
-        return ("i", v) if isinstance(v, int) else ("f", v)
+        return ("i", v) if isinstance(v, int) else ("f", "nan" if v != v else v)
     if k == "sym":
         return ("s", str(e))
     if k is None:
@@ -4286,6 +4892,9 @@ def _sr(v):
 
 
 def _sum(xs):
+    xs = list(xs)
+    if any(_has_inf(x._s) for x in xs):
+        return _oo_sum(xs)
     r = _E.SR(0)
     for x in xs:
         r = r + x
@@ -4302,9 +4911,11 @@ def _rebuilt(e, args):
     return e.operator()(*args)
 
 
-def _prod(xs):
+def _prod(xs, kinds=None):
     # (the numbers last: the engine distributes a number over a sum only when the rest is that sum alone, as
     # SymPy's Mul of these factors; 4*(X + 1) first, then Z, would give (4*X + 4)*Z)
+    if any(_has_inf(x._s) for x in xs):
+        return _oo_prod(xs, kinds)
     r = _E.SR(1)
     for x in [x for x in xs if _kind(x) != "num"] + [x for x in xs if _kind(x) == "num"]:
         r = r * x
@@ -4322,7 +4933,7 @@ def _sub(e, old, new, kinds):
         raise _subs_refused("inside a derivative")
     if k == "num":
         # (SymPy's Number._eval_subs: old the negative of the number gives -new, (4*Y + 1).subs(-1, Z) is 4*Y - Z)
-        return -new if _same(old, -e) else e
+        return _minus(new) if _same(old, -e) else e
     rv = None
     if k == "add":
         rv = _add_subs(e, old, new, kinds)
@@ -4398,7 +5009,7 @@ def _add_subs(e, old, new, kinds):
         if _same(ts, to):
             return _sum([new, cs, -co])
         if _same(ts, -to):
-            return _sum([-new, cs, co])
+            return _sum([_minus(new), cs, co])
     if rat or _same(cs, co):
         args_self = _add_args(ts)
         if len(_add_args(to)) < len(args_self):
@@ -4407,7 +5018,7 @@ def _add_subs(e, old, new, kinds):
                 old_keys = set(_key(a) for a in _add_args(rest))
                 if old_keys < set(self_keys):
                     ret = [a for a, k in zip(args_self, self_keys) if k not in old_keys]
-                    head = [new, cs, -co] if sgn > 0 else [-new, cs, co]
+                    head = [new, cs, -co] if sgn > 0 else [_minus(new), cs, co]
                     return _sum(head + [_sub(s, old, new, kinds) for s in ret])
     return None
 
@@ -4431,7 +5042,7 @@ def _pow_subs(e, old, new, b, x, kinds):
             r //= int(fo)
             n += 1
         if n and r == 1:
-            return new ** n
+            return _power(new, _E.SR(n), {}) if _has_inf(new._s) else new ** n
     if _same(b, ob):
         if _kind(ox) == "num" and _kind(x) == "add":
             # (X**(Y + 1/2) may be sqrt(X)*X**Y, whose factors SymPy's subs takes one by one: the engine keeps one form)
@@ -4537,7 +5148,7 @@ def _mul_subs(e, old, new, kinds):
         cs = _mul_coeff(e)
         if cs is not None:
             if _num_sign(cs) < 0:
-                return _sub(e, -old, -new, kinds)
+                return _sub(e, -old, _minus(new), kinds)
             return None
     rv = None
     # (the denominator's factors given a chance first, as SymPy's fraction(self))
@@ -4560,7 +5171,8 @@ def _mul_subs(e, old, new, kinds):
             numer.append(f)
     e2 = e
     if denom:
-        e2 = _sub(_prod(numer), old, new, kinds) / _sub(_prod(denom), old, new, kinds)
+        a, b = _sub(_prod(numer), old, new, kinds), _sub(_prod(denom), old, new, kinds)
+        e2 = _prod([a, _power(b, _E.SR(-1), {})]) if _has_inf(a._s + b._s) else a / b
         if _kind(e2) != "mul":
             return _sub(e2, old, new, kinds)
         if not _same(e2, e):
@@ -4611,7 +5223,7 @@ def _mul_subs(e, old, new, kinds):
             return rv
         rat.append(r)
     cdid = min(rat)
-    margs = [new ** cdid]
+    margs = [_power(new, _E.SR(cdid), {}) if _has_inf(new._s) else new ** cdid]
     for k, (b, x) in c.items():
         if k in old_c:
             margs.append(_rejoin(b, x - old_c[k][1] * cdid))
@@ -4719,30 +5331,14 @@ def _infinite(e):
     return isinstance(v, float) and abs(v) == float("inf")
 
 
-def _infinite_zero(e, o, new):
-    """Whether a product in e has an infinity and a factor that new, the
-    replacement of o, makes 0: SymPy's nan (the engine's 0), but for one in
-    the base of a power whose exponent becomes an exact 0, which is 1.
-    Refused where a sum has o in one of several infinite terms: oo*X - oo is
-    what the engine makes of oo*(X - 1) too, which is -oo at X = 0, and oo at
-    X = 2."""
-    k = _kind(e)
-    if k in ("num", "sym"):
-        return False
-    ops = e.operands()
-    if k == "add":
-        terms = [f for f in ops if _infinite(f)]
-        if len(terms) > 1 and any(set(o._names()).intersection(f._names()) for f in terms):
-            raise _subs_refused("of %s in a sum with several infinite terms" % _show(o))
-    elif k == "mul" and _infinite(e) and new(_prod([f for f in ops if _kind(f) != "num"])).is_zero():
-        return True
-    elif k == "pow" and not _infinite_zero(ops[1], o, new) and _frac(new(ops[1])) == 0:
-        return False
-    return any([_infinite_zero(f, o, new) for f in ops])
-
-
 def _is_zero_power(e):
     return _kind(e) == "pow" and _kind(e.operands()[1]) == "num" and _num(e.operands()[1]) == 0
+
+
+def _is_float_zero_power(e):
+    """Whether e is b**0.0, which SymPy knows more of than it looks (r**0.0 is
+    real for a real r)."""
+    return _is_zero_power(e) and _frac(e.operands()[1]) is None
 
 
 def _zero_terms(e):
@@ -4882,9 +5478,36 @@ def _subs_one(e, o, n, kinds, ko, kn):
     return r, dict((m, k) for m, k in out.items() if m in left)
 
 
+def _subs_infinity(e, o, n, kinds):
+    """subs(o, n) for an infinity o: a sum with the number -o has that one
+    replaced, by -n, and nothing else, as SymPy's Add."""
+    if _same(e, o):
+        return n
+    k = _kind(e)
+    args = () if k in ("num", "sym", None) else e.operands()
+    if not args:
+        return e
+    minus = -o
+    if k == "add" and _num_sign(o) > 0 and any(_same(a, minus) for a in args):
+        return _oo_norm(e, kinds, minus, _minus(n))
+    new = [_subs_infinity(a, o, n, kinds) for a in args]
+    if all(map(_same, args, new)):
+        return e
+    if any(map(_isnan_num, new)):
+        return _E.SR(float("nan"))
+    return _sum(new) if k == "add" else _prod(new, kinds) if k == "mul" else _power(new[0], new[1], kinds) if k == "pow" \
+        else _rebuilt(e, new)
+
+
 def _subs_norm(e, o, n, kinds):
     """subs(o, n) of engine expression e in _norm's form, the symbols of the
     result with the assumptions kinds."""
+    if _has_inf(e._s) or _has_inf(n._s):
+        if not (o.is_symbol() or _is_inf(_num(o) if _kind(o) == "num" else None)):
+            e, o, n = _subs_plain(e, o, n, kinds), None, None
+        if o is not None and _kind(o) == "num":
+            return _oo_norm(_subs_infinity(e, o, n, kinds), kinds)
+        return _oo_norm(e, kinds, o, n)
     if not kinds and o.is_symbol() and "}{f" not in e._s and n._s[0] != "f" and not _has_fn(e._s):
         # (the engine's own subs, where its result is seen to be in that form)
         r = _subs_plain(e, o, n, kinds or {})
@@ -4980,8 +5603,8 @@ def _subs_pairs(e, args, kinds):
         o, n = _function_arg(old), _function_arg(new)
         if o is None or n is None:
             raise TypeError("subs: cannot substitute %r for %r" % (new, old))
-        if _kind(o) == "num" and isinstance(_num(o), float) and abs(_num(o)) == float("inf"):
-            raise _subs_refused("of %s (an infinity)" % _show(o))
+        if unordered and len(items) > 1 and _is_inf(old):
+            raise _subs_refused("of %s with other keys in a dict (pass a list of pairs)" % old)
         ko, kn = getattr(old, "_kinds", None) or {}, getattr(new, "_kinds", None) or {}
         # (SymPy skips a pair that changes nothing; a plain t for a positive or real t changes the symbol, though
         # the engine's expressions are the same: sympify('t**2 - 4').subs(Symbol('t'), t) is in the positive t,
@@ -5030,12 +5653,6 @@ def _subs_pairs(e, args, kinds):
         r, rk = e, kinds
         odd = False
         for i, (o, n, inf, ko, kn) in enumerate(s):
-            if ("f7ff0000000000000;" in r._s or "ffff0000000000000;" in r._s) and _infinite_zero(
-                    r, o, lambda f: _subs1(f, o, n, rk or {}, ko, kn)[0]):
-                if rk:
-                    # (SymPy's oo*t is oo already for a positive t, but not for a real one)
-                    raise _subs_refused("of a product of 0 and an infinity, with assumptions,")
-                r, rk = _E.SR(float("nan")), None
             r, rk = _subs1(r, o, n, rk or {}, ko, kn)
             r = _reduce_i(r)
             odd = odd or inf
@@ -5125,7 +5742,7 @@ def diff(f, *symbols):
         for _ in range(n):
             if not e.variables():
                 return Integer(0)
-            e = _fn_diff(e, v._e, kinds) if _has_fn(e._s) else _diff1(e, v._e, kinds)
+            e = _fn_diff(e, v._e, kinds) if _has_fn(e._s) or _has_inf(e._s) else _diff1(e, v._e, kinds)
             if _rooted(e) and (kinds or "abs1" in e._s or e._s.count("P{n") > 1 or _has_fn(e._s)):
                 e = _norm(e, kinds)
     return _wrap(e, kinds)
@@ -5191,7 +5808,7 @@ def _expand(e, inner=False):
     1/(x**2 - x), with no factor cancelled)."""
     if _opname(e) == "add":
         return _sum(_expand(t) for t in e.operands())
-    n, d = e.numerator_denominator()
+    n, d = e.numerator_denominator(normalize=False)
     d = d.expand()
     if _opname(d) != "add":
         return e.expand()
@@ -5200,9 +5817,33 @@ def _expand(e, inner=False):
     for t in (n.operands() if _opname(n) == "add" else [n]):
         # (a term of the numerator with a denominator of its own joins it to this one, and that product is expanded
         # too, as SymPy's: (1/x + 1)/(x + 1) is 1/(x**2 + x) + 1/(x + 1))
-        nt = t.numerator_denominator()[1]
+        nt = t.numerator_denominator(normalize=False)[1]
         out.append(_expand(t / d, True) if not inner and not (nt.is_numeric() and _frac(nt) == 1) else t / d)
     return _sum(out)
+
+
+def _marked(e, marks, stem):
+    """e with a new symbol for each infinity that is a factor and each
+    constant's infinite power, which marks has by that symbol; a function's
+    argument as it is."""
+    if not _has_inf(e._s) or _kind(e) not in ("add", "mul", "pow"):
+        return e
+
+    def mark(v):
+        m = "%s%d" % (stem, len(marks))
+        marks[m] = v
+        return _E.Expression(_E._sym_s(m))
+    if not e._names() and _kind(e) == "pow":
+        return mark(e)
+    if _kind(e) != "mul":
+        args = [_marked(a, marks, stem) for a in e.operands()]
+        return _sum(args) if _kind(e) == "add" else args[0] ** args[1]
+    r = _E.SR(1)
+    for f in e.operands():
+        if _infinite(f):
+            f = mark(_E.SR(float("inf"))) * _num_sign(f)
+        r = r * _marked(f, marks, stem)
+    return r
 
 
 def expand(e, **hints):
@@ -5214,6 +5855,20 @@ def expand(e, **hints):
     e = sympify(e)
     if not isinstance(e, Expr) or isinstance(e, Symbol):
         return e
+    if _has_inf(e._e._s):
+        # (each infinite coefficient a positive symbol meanwhile, for oo*(x + 1)*(x - 1) to be oo*x**2 - oo)
+        # (each with a name of its own, that none of the expression's symbols has)
+        marks, stem = {}, "_oo"
+        while any(str(v).startswith(stem) for v in e._e._names()):
+            stem += "_"
+        r, kinds = _marked(e._e, marks, stem), dict(e._kinds or {})
+        kinds.update((m, "positive") for m, v in marks.items() if _kind(v) == "num")
+        r = _fn_expand(r, kinds) if _has_fn(r._s) else _expand(r)
+        for m, v in marks.items():
+            # (without their signs: an infinity already back would take the next one's symbol in as a finite number, and
+            # oo*(x + 1) + oo*(x - 1) is nan)
+            r = _oo_norm(r, e._kinds, _E.Expression(_E._sym_s(m)), v)
+        return _wrap(_oo_norm(r, e._kinds), e._kinds)
     r = _fn_expand(e._e, e._kinds) if _has_fn(e._e._s) else _expand(e._e)
     return _wrap(_norm(r, e._kinds) if _rooted(r) and (e._kinds or not _in_form(r)) else r, e._kinds, False)
 
@@ -5271,6 +5926,8 @@ def solve(*args, **kwds):
     e = _engine(f)
     if e is None:
         raise TypeError("solve: %r is not an expression" % (f,))
+    if _has_inf(e._s):
+        raise _not_covered("solve of an equation with an infinity")
     vs = e.variables()
     if not symbols:
         if len(vs) > 1:
@@ -5719,7 +6376,7 @@ def _fn_ordered_terms(e):
     if len(terms) == 2:
         for a, t in (terms, terms[::-1]):
             if (_kind(t) == "mul" and len(t.operands()) == 2 and _mul_coeff(t) is not None
-                    and _num_sign(_mul_coeff(t)) < 0 and (_kind(a) == "num" and _num_sign(a) > 0
+                    and _num_sign(_mul_coeff(t)) < 0 and not _is_inf(_num(_mul_coeff(t))) and (_kind(a) == "num" and _num_sign(a) > 0 and not _is_inf(_num(a))
                                                           or a._s in (_E.pi._s, "ce", _E.euler_gamma._s))):
                 return [a, t]
     gens, rows = {}, []
@@ -5841,6 +6498,89 @@ def _term_negative(t):
     return False
 
 
+# A symbol's name in LaTeX, as SymPy 1.14 prints it: theta_1 is \theta_{1}, x12 x_{12}, xhat \hat{x}, x__a_b x^{a}_{b}.
+_GREEK = ("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon"
+          " phi chi psi omega").split()
+_GREEK_CAPITALS = "Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega".split()
+_GREEK_LATIN = {"omicron": "o", "Alpha": "A", "Beta": "B", "Epsilon": "E", "Zeta": "Z", "Eta": "H", "Iota": "I",
+                "Kappa": "K", "Mu": "M", "Nu": "N", "Omicron": "O", "Rho": "P", "Tau": "T", "Chi": "X"}
+_LATEX_NAMES = ("aleph beth daleth gimel ell eth hbar hslash mho wp varepsilon varkappa varphi varpi varrho varsigma"
+                " vartheta").split()
+_ACCENTS = "ddddot dddot ddot dot mathring grave acute check breve tilde hat bar vec".split()
+_STYLES = [(k, "\\" + k + "{%s}") for k in _ACCENTS] + [
+    ("prime", "{%s}'"), ("prm", "{%s}'"), ("bold", "\\boldsymbol{%s}"), ("bm", "\\boldsymbol{%s}"),
+    ("cal", "\\mathcal{%s}"), ("scr", "\\mathscr{%s}"), ("frak", "\\mathfrak{%s}"),
+    ("norm", "\\left\\|{%s}\\right\\|"), ("avg", "\\left\\langle{%s}\\right\\rangle"),
+    ("abs", "\\left|{%s}\\right|"), ("mag", "\\left|{%s}\\right|")]
+
+
+def _name_part(s):
+    """One part of a symbol's name: a Greek letter, a name LaTeX has, or either of them or any other with the accents
+    and styles at its end."""
+    if s in _GREEK_LATIN:
+        return "o" if s == "omicron" else "\\mathrm{%s}" % _GREEK_LATIN[s]
+    if s in ("lamda", "Lamda"):
+        return "\\" + s[:3] + "bda"
+    if s in _GREEK_CAPITALS or s in _LATEX_NAMES:
+        return "\\" + s
+    low = s.lower()
+    if low in _GREEK:
+        return "\\" + low
+    for k, form in _STYLES:  # (ddot before dot)
+        if len(s) > len(k) and low.endswith(k):
+            return form % _name_part(s[:-len(k)])
+    return s
+
+
+def _symbol_latex(name):
+    if "{" in name:
+        return name  # (LaTeX already)
+    n, i = len(name), 0
+    while i < min(n, 2) and name[i] == "_":
+        i += 1
+    if i == 0 and name[:1] == "^":
+        i = 1
+    while i < n and name[i] not in "_^":
+        i += 1
+    base, supers, subs = name[:i], [], []
+    while i < n:
+        out = subs
+        if name[i] == "^" or name[i:i + 2] == "__":
+            out = supers
+            i += name[i] == "_"
+        j = i = i + 1
+        while i < n and name[i] not in "_^":
+            i += 1
+        out.append(name[j:i])
+    k = len(base)
+    while k and base[k - 1].isdecimal():
+        k -= 1
+    letters = base[:k]
+    # (any script's digits, after letters or signs such as \u00b2 and \u00bd that are no decimal digits)
+    if letters != base and letters.isalnum() and not any([c.isdecimal() for c in letters]):
+        subs.insert(0, base[k:])
+        base = letters
+    s = _name_part(base)
+    if supers:
+        s += "^{%s}" % " ".join([_name_part(p) for p in supers])
+    if subs:
+        s += "_{%s}" % " ".join([_name_part(p) for p in subs])
+    return s
+
+
+_DIGITS = tuple("0123456789")
+
+
+def _latex_times(factors):
+    """The product of printed factors: a dot between two of them where a digit would meet a digit, 2 \\cdot 2^{x}
+    (0 to 9 before it, any script's decimal digit after it)."""
+    s = last = factors[0]
+    for f in factors[1:]:
+        s += (" \\cdot " if f[:1].isdecimal() and last.rstrip("} ")[-1:] in _DIGITS else " ") + f
+        last = f
+    return s
+
+
 class _Printer(object):
 
     def __init__(self, latex):
@@ -5900,6 +6640,16 @@ class _Printer(object):
             return ("\\left(%s\\right)" if self.latex else "(%s)") % s
         return s
 
+    def base(self, b):
+        """b as the base of a power: in LaTeX a Float in braces, and a symbol with a superscript in parentheses."""
+        s = self.paren(b, PREC_POW, strict=True)
+        if self.latex:
+            if b.is_symbol() and "^" in s:
+                return "\\left(%s\\right)" % s
+            if b.is_numeric() and isinstance(_num(b), float) and not _is_inf(_num(b)):
+                return "{%s}" % s
+        return s
+
     # expressions
 
     def expr(self, e):
@@ -5912,7 +6662,7 @@ class _Printer(object):
         if e.is_numeric():
             return self.number(_num(e))
         if e.is_symbol():
-            return str(e)
+            return _symbol_latex(str(e)) if self.latex else str(e)
         op = _opname(e)
         if op == "abs":
             return ("\\left|{%s}\\right|" if self.latex else "Abs(%s)") % self.expr(e.operands()[0])
@@ -6015,7 +6765,7 @@ class _Printer(object):
             return ("\\sqrt{%s}" if self.latex else "sqrt(%s)") % self.expr(b)
         if self.latex and isinstance(x, tuple) and x[0] == 1:
             return "\\sqrt[%d]{%s}" % (x[1], self.expr(b))
-        bs = self.paren(b, PREC_POW, strict=True)
+        bs = self.base(b)
         if self.latex:
             if isinstance(x, tuple):
                 xs = "\\frac{%d}{%d}" % x
@@ -6055,8 +6805,8 @@ class _Printer(object):
             dens.insert(0, str(cd))
         if self.latex:
             parts = ([self.number(cn)] if not _is_one(cn) else []) + nums
-            n = " ".join(parts) if parts else "1"
-            s = "\\frac{%s}{%s}" % (n, " ".join(dens)) if dens else n
+            n = _latex_times(parts) if parts else "1"
+            s = "\\frac{%s}{%s}" % (n, _latex_times(dens)) if dens else n
             return ("- " + s) if neg else s
         parts = ([self.number(cn)] if not _is_one(cn) else []) + nums
         n = "*".join(parts) if parts else "1"
@@ -6087,7 +6837,7 @@ class _Printer(object):
             return self.pow_str(b, v)
         if self.latex and (_kind(b) or "").startswith(_FN):
             return self.function(b, self.expr(x))
-        bs = self.paren(b, PREC_POW, strict=True)
+        bs = self.base(b)
         xs = self.paren(x, PREC_POW, strict=True)
         return ("%s^{%s}" if self.latex else "%s**%s") % (bs, self.expr(x) if self.latex else xs)
 

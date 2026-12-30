@@ -1,7 +1,7 @@
 // The runtime object handed to compiled modules, plus function creation and
 // tracebacks.
 
-import { INTR, consumeCtrlC, takeFlush } from "./interrupt";
+import { INTR, readIntr, consumeCtrlC, takeFlush } from "./interrupt";
 import { raiseCtrlC } from "./ctrlc";
 import * as Obj from "./object";
 import * as O from "./ops";
@@ -26,8 +26,8 @@ import * as Prog from "./progress";
 import "./raster";
 import "./plot3d";
 import "./mpcore";
-import "./skltree";
-import "./algos";
+import "./distances";
+import "./algos-load";
 import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
@@ -202,7 +202,7 @@ export function kwMerge(names: any[], values: any[], mapping: any, f?: any): voi
       for (const [mk, v] of [...mapping.$m]) {
         const key = Obj.dictKeyOf(mapping, mk);
         // (the hash the dict holds for it, never computed again, as CPython's DICT_MERGE copies a dict's entries)
-        const h = mk !== null && typeof mk === "object" && typeof mk.h === "number" ? mk.h : undefined;
+        const h = mk !== null && typeof mk === "object" && (typeof mk.h === "number" || typeof mk.h === "bigint") ? mk.h : undefined;
         if (Obj.dictGet(seen, key, h) !== undefined) kwTwice(f, key);
         Obj.dictSet(seen, key, null, h);
         names.push(key);
@@ -441,7 +441,7 @@ function setFrames(e: any, tb: any, inner: Frame[], drop: boolean, why: string |
   let frames = (drop ? now.slice(0, -1) : now).concat(inner);
   const max = Error.stackTraceLimit;
   // (frames that can't be known are no less cut)
-  let cut = sites.length >= max || why !== null;
+  let cut = sitesCut(sites) || why !== null;
   if (frames.length > max) {
     frames = frames.slice(frames.length - max);
     cut = true;
@@ -485,7 +485,7 @@ Obj.hooks.genRaised = (e: any) => {
   const here: any = {};
   Error.captureStackTrace(here);
   const sites = sitesOf(here);
-  if (sites.length >= Error.stackTraceLimit) return;
+  if (sitesCut(sites)) return;
   const now = pyFrames(sites);
   const gen = frames[now.length];
   if (gen === undefined || (now.length && frames[now.length - 1].fn !== now[now.length - 1].fn)) return;
@@ -575,6 +575,7 @@ function execNamespace(globals: any, locals: any, g: any, callerLocals: any, bl?
     // and its storage behind them, as LOAD_NAME's globals, CORR-FBF-2)
     return Obj.typeOf(globals) === T.dict ? ns : layered(mappingNamespace(globals), ns);
   }
+  if (g === null || g === undefined) g = callerNamespace(fn);
   if (g === null || g === undefined) g = Obj.dictGet(M.sysModules, "__main__") ?? Ty.newModule("__main__");
   // (explicit locals over the real globals: an exec inside exec's top level
   // reads its locals, then the globals, never the outer locals, CORR-C0F-3)
@@ -709,12 +710,14 @@ export class CodeObject {
   /** compile()'s optimize: 1 drops assert statements, 2 docstrings too (-1 and 0: neither) */
   optimize = -1;
   /** compiled under `from __future__ import annotations` by compile()'s flag, or its caller's code */
-  future = false;
+  /** the __future__ features it is compiled with, their CO_ flags (src/frontend.ts), and co_flags' other compile() flags */
+  future = 0;
   constructor(public src: string, public filename: string, public mode: string, public sage = false, public name = "<module>") {}
 }
 const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T.TypeError, "cannot create 'code' objects"));
 Ty.getset(codeType, "co_filename", (c) => c.filenameObj ?? c.filename);
 Ty.getset(codeType, "co_name", (c) => c.name);
+Ty.getset(codeType, "co_flags", (c) => (c.mode === "frame" ? raise(T.NotImplementedError, "co_flags of a frame's code object is not supported yet") : c.future));
 
 function sourceOf(src: any, fn: string, filename = "<string>"): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
@@ -741,18 +744,18 @@ function withoutMark(text: string, src: any, filename: string): string {
 }
 
 // (what compile() was told of a code object's source; a source string's is only what its caller's code passes on)
-const compiledAs = (src: any, future: boolean) => (src instanceof CodeObject ? { warned: true, optimize: src.optimize, future: src.future } : { warned: false, future });
-export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: any, future = false): any {
+const compiledAs = (src: any, future: number) => (src instanceof CodeObject ? { warned: true, optimize: src.optimize, future: src.future } : { warned: false, future: future || callerFuture() });
+export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: any, future = 0): any {
   const ns = execNamespace(globals, locals, g, callerLocals, bl, { v: closure, src });
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
   // (a code object's source was compiled, and warned of, by compile(): CPython warns there only)
-  M.loader.exec(withoutMark(text, src, filename), ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, ...compiledAs(src, future) });
+  M.loader.exec(withoutMark(text, src, filename), ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, expression: src instanceof CodeObject && src.mode === "eval", ...compiledAs(src, future) });
   return null;
 }
 // (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
 // compiled to exec or single runs as exec would, None its value)
-export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, future = false): any {
+export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, future = 0): any {
   const ns = execNamespace(globals, locals, g, callerLocals, bl, undefined, "eval");
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
@@ -806,7 +809,7 @@ function compileFilename(f: any): [string, any] {
   if (text.includes("\0")) raise(T.ValueError, "embedded null character");
   return [text, obj];
 }
-function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, optimize = -1, future = false): CodeObject {
+function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, optimize = -1, future = 0, how: { topAwait?: boolean; noImpliedDedent?: boolean } = {}): CodeObject {
   const [filename, filenameObj] = compileFilename(rawFilename);
   if (typeof mode !== "string" && !Obj.isinstance(mode, T.str)) raise(T.TypeError, `compile() argument 'mode' must be str, not ${mode === null ? "None" : typeName(mode)}`);
   if (typeof mode !== "string") mode = Obj.unbox(mode);
@@ -815,11 +818,11 @@ function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, opt
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
   const text = withoutMark(sourceOf(src, "compile", filename)[0], src, filename);
-  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future });
+  const own = M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future, ...how });
   const code = new CodeObject(text, filename, mode, sage);
   // (code compiled again, or run: what compile()'s optimize dropped stays dropped)
   code.optimize = src instanceof CodeObject && optimize < 0 ? src.optimize : optimize;
-  code.future = future || (src instanceof CodeObject && src.future);
+  code.future = own | future | (src instanceof CodeObject ? src.future : 0);
   if (filenameObj !== filename) code.filenameObj = filenameObj;
   return code;
 }
@@ -847,10 +850,13 @@ function compileArgs(pos: any[], name: string, names: string[] = [], values: any
 const PyCF_ONLY_AST = 0x400;
 const PyCF_TYPE_COMMENTS = 0x1000;
 const PyCF_OPTIMIZED = 0x8000;
+const PyCF_DONT_IMPLY_DEDENT = 0x200;
+const PyCF_ALLOW_TOP_LEVEL_AWAIT = 0x2000;
 const CO_FUTURE_ANNOTATIONS = 0x1000000;
+const CO_FUTURE_MASK = 0x1fe0000;
 const COMPILE_FLAGS = 0x1fef610;
-// (inherited: whether the calling code has `from __future__ import annotations`)
-function compileWith(args: any[], inherited: boolean): any {
+// (inherited: the calling code's __future__ features, where the compiler knew them; else the caller is found on the stack)
+function compileWith(args: any[], inherited: number): any {
   const [src, , mode] = args;
   // (each argument converted in its order, as argument clinic's; then the flags', optimize's and mode's checks)
   const filename = compileFilename(args[1])[1];
@@ -862,21 +868,22 @@ function compileWith(args: any[], inherited: boolean): any {
   const version = args[6] === undefined ? -1 : cIntArg(args[6]);
   if ((flags & ~COMPILE_FLAGS) !== 0) raise(T.ValueError, "compile(): unrecognised flags");
   if (optimize < -1 || optimize > 2) raise(T.ValueError, "compile(): invalid optimize value");
+  const future = (flags & CO_FUTURE_MASK) | (alone ? 0 : inherited || callerFuture());
   if ((flags & PyCF_ONLY_AST) === 0) {
     if (Obj.unbox(mode) === "func_type") raise(T.ValueError, "compile() mode 'func_type' requires flag PyCF_ONLY_AST");
-    return compileSource(src, filename, mode, false, optimize, (flags & CO_FUTURE_ANNOTATIONS) !== 0 || (inherited && !alone));
+    return compileSource(src, filename, mode, false, optimize, future, { topAwait: (flags & PyCF_ALLOW_TOP_LEVEL_AWAIT) !== 0, noImpliedDedent: (flags & PyCF_DONT_IMPLY_DEDENT) !== 0 });
   }
   // (ast.parse is this compile: lib/ast.py)
-  return Obj.callKw(Obj.getattr(M.importModule("ast"), "parse"), [src, filename, mode], ["type_comments", "feature_version", "optimize"], [(flags & PyCF_TYPE_COMMENTS) !== 0, version, (flags & PyCF_OPTIMIZED) !== 0 ? Math.max(optimize, 0) : -1]);
+  return Obj.callObj(Obj.getattr(M.importModule("ast"), "_compile_tree"), [src, filename, mode, (flags & PyCF_TYPE_COMMENTS) !== 0, version, optimize, (flags & PyCF_OPTIMIZED) !== 0, future, (flags & PyCF_DONT_IMPLY_DEDENT) !== 0]);
 }
-function compileFunction(inherited: boolean): any {
+function compileFunction(inherited: number): any {
   const f: any = Obj.builtin((...args: any[]) => compileWith(compileArgs(args, "compile"), inherited), "compile");
   f.$kw = (pos: any[], names: string[], values: any[]): any => compileWith(compileArgs(pos, "compile", names, values), inherited);
   return f;
 }
-const compileBuiltin = compileFunction(false);
+const compileBuiltin = compileFunction(0);
 // (a call of compile in code with `from __future__ import annotations`: src/frontend.ts)
-const compileInheriting = compileFunction(true);
+const compileInheriting = compileFunction(CO_FUTURE_ANNOTATIONS);
 const inheriting = new Map<any, any>([[compileBuiltin, compileInheriting]]);
 B.intrinsics.future_compile = (f: any) => inheriting.get(f) ?? f;
 B.builtins.compile = compileBuiltin;
@@ -1263,17 +1270,17 @@ B.builtins.input = Obj.builtin((...args: any[]) => {
   return line;
 }, "input");
 // (inherited: as compile()'s)
-const execFunction = (inherited: boolean) => Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+const execFunction = (inherited: number) => Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
   if (more.length) raise(T.TypeError, `exec() takes at most 3 positional arguments (${3 + more.length} given)`);
   return execIn(src, gl ?? null, lo, null, null, undefined, undefined, inherited);
 }, "exec");
-const evalFunction = (inherited: boolean) => Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+const evalFunction = (inherited: number) => Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
   if (more.length) raise(T.TypeError, `eval() takes at most 3 arguments (${3 + more.length} given)`);
   return evalIn(src, gl ?? null, lo, null, null, undefined, inherited);
 }, "eval");
-B.builtins.exec = execFunction(false);
-B.builtins.eval = evalFunction(false);
-inheriting.set(B.builtins.exec, execFunction(true)).set(B.builtins.eval, evalFunction(true));
+B.builtins.exec = execFunction(0);
+B.builtins.eval = evalFunction(0);
+inheriting.set(B.builtins.exec, execFunction(CO_FUTURE_ANNOTATIONS)).set(B.builtins.eval, evalFunction(CO_FUTURE_ANNOTATIONS));
 // (globals and locals by name too, as CPython 3.13's; exec's closure, which only a code object with free variables
 // takes: None here, a source string having none)
 // (CPython's argument parsing, in its order: the count of all the arguments, unknown ones too ("keyword" ones when none
@@ -1296,7 +1303,7 @@ function introArgs(name: string, pos: any[], names: string[], values: any[]): an
   }
   return args;
 }
-for (const name of ["eval", "exec"]) for (const inherited of [false, true]) {
+for (const name of ["eval", "exec"]) for (const inherited of [0, CO_FUTURE_ANNOTATIONS]) {
   const f = inherited ? inheriting.get(B.builtins[name]) : B.builtins[name];
   f.$kw = (pos: any[], names: string[], values: any[]) => {
     const args = introArgs(name, pos, names, values);
@@ -1306,7 +1313,7 @@ for (const name of ["eval", "exec"]) for (const inherited of [false, true]) {
 }
 // (eval or exec called with * or ** arguments, the compiler's (src/emit.ts introspectionCall): the mappings' keywords
 // merged as a call's, then the builtin's parsing, run with the caller's globals, locals and builtins)
-export function introCall(name: string, pos: any[], names: string[], values: any[], maps: any[], g: any, callerLocals: any, bl: any, future = false): any {
+export function introCall(name: string, pos: any[], names: string[], values: any[], maps: any[], g: any, callerLocals: any, bl: any, future = 0): any {
   for (const m of maps) kwMerge(names, values, m, B.builtins[name]);
   const args = introArgs(name, pos, names, values);
   if (name === "exec") return execIn(args[0], args[1], args[2], g, callerLocals, bl, args[3], future);
@@ -1472,6 +1479,10 @@ export interface ScriptInfo {
   filename: string;
   lines: string[]; // Python source lines
   lineMap: number[]; // JS line (1-based) -> Python line
+  // (its compiled code, kept where the engine gives its stacks as text, which doesn't tell where a frame's function
+  // starts: enclosingFunction; and what that found)
+  code?: string;
+  functions?: { lines: number[]; spans: [number, number][] };
   // (the namespace this script's one run executes in, its compiled code's $g:
   // weakly, for sys._getframe's f_globals.  While a frame of the script runs,
   // its code and its functions' $globals hold it strongly; once none is left
@@ -1481,14 +1492,18 @@ export interface ScriptInfo {
   module?: boolean;
   /** Its functions know that they are from it ($src): it is not searched for one that does not. */
   stamped?: boolean;
+  /** a library module's path in lib/ */
+  readonly library?: string | null;
   /** what compile() was given: what optimize leaves out of the code (an assert) is no part of its functions */
   optimize?: number;
-  future?: boolean;
+  /** its code's __future__ features (src/frontend.ts), which the code it compiles inherits: callerFuture */
+  future?: number;
 }
 // (a script registered while a fake-globals run is running, exec/eval code with its globals: one of the run's,
 // fakeScript)
 export const scripts = new (class extends Map<string, ScriptInfo> {
   set(name: string, info: ScriptInfo): this {
+    if (info.future) anyFuture = true;
     if (Ty.annotateState.fake !== null && info.globals !== undefined) fakeScript(name, info.globals.deref());
     return super.set(name, info);
   }
@@ -1545,10 +1560,76 @@ function raisedFrames(e: any): { frames: Frame[]; cut: boolean; why: string | nu
   const r = e.$reraised;
   if (r !== undefined && r.tb === e.$tb) return r;
   const sites = sitesOf(e.$tb);
-  return { frames: pyFrames(sites), cut: sites.length >= Error.stackTraceLimit, why: null };
+  return { frames: pyFrames(sites), cut: sitesCut(sites), why: null };
 }
 function framesOf(e: any): Frame[] {
   return raisedFrames(e).frames;
+}
+
+/** The call sites of a stack that the engine gives as text, not as V8's objects: Bun's "at name (file:line:col)" lines,
+ *  Firefox's "name@file:line:col".  (Safari's "name@" has no file and no line for evaluated code: nothing to read.) */
+export function textSites(stack: string): any[] {
+  const sites: any[] & { lines?: number } = [];
+  sites.lines = 0;
+  for (const l of stack.split("\n")) {
+    const m = /^\s*at (?:(\S+) \()?(.+?):(\d+):(\d+)\)?\s*$/.exec(l) ?? /^(?:async\*)?([^@]*)@(.+?):(\d+):(\d+)$/.exec(l);
+    if (!m) continue;
+    sites.lines++;
+    const name = /[/<]/.test(m[1] ?? "") ? "" : m[1] ?? ""; // (Firefox names a nameless function by its place: "f/g<")
+    sites.push({ getFileName: () => m[2], getLineNumber: () => Number(m[3]), getColumnNumber: () => Number(m[4]), getFunctionName: () => name });
+  }
+  return sites;
+}
+
+// Whether this engine gives a stack as text; and how many JavaScript frames it keeps: Firefox the innermost 128, whatever
+// Error.stackTraceLimit says (Firefox 162).
+let textStacks: boolean | undefined, firefoxStacks = false;
+export function stacksAreText(): boolean {
+  if (textStacks === undefined) {
+    const prev = (Error as any).prepareStackTrace;
+    (Error as any).prepareStackTrace = (_: any, cs: any[]) => cs;
+    let s: any;
+    try {
+      s = new Error().stack;
+    } finally {
+      (Error as any).prepareStackTrace = prev;
+    }
+    textStacks = !Array.isArray(s);
+    firefoxStacks = textStacks && /^[^@\n]*@.+:\d+:\d+$/m.test(String(s));
+  }
+  return textStacks;
+}
+const FIREFOX_FRAMES = 128;
+const framesKept = (): number => (stacksAreText() && firefoxStacks ? Math.min(FIREFOX_FRAMES, Error.stackTraceLimit) : Error.stackTraceLimit);
+// (whether a stack's outer frames may be missing)
+const sitesCut = (sites: any[] & { lines?: number }): boolean => (sites.lines ?? sites.length) >= framesKept();
+
+/** Where the innermost function around a place of compiled code starts, as an offset into the code: which function a
+ *  frame is, two of one name told apart, where the engine names a frame's function but not its place. -1 for none.
+ *  (Line and column from 1. The compiled code has strings, comments and braces, no regular expressions: src/emit.ts.) */
+export function enclosingFunction(info: { code?: string; functions?: ScriptInfo["functions"] }, line: number, column: number): number {
+  if (info.code === undefined) return -1;
+  if (info.functions === undefined) {
+    const lines = [0], spans: [number, number][] = [], open: ([number, number] | null)[] = [];
+    let next: [number, number] | null = null;
+    for (const m of info.code.matchAll(/"(?:[^"\\]|\\[^])*"|'(?:[^'\\]|\\[^])*'|`(?:[^`\\]|\\[^])*`|\/\/.*|\/\*[^]*?\*\/|(?<![\w$.])function(?![\w$])|[{}\n]/g)) {
+      const t = m[0], at = m.index!;
+      if (t === "\n") lines.push(at + 1);
+      else if (t === "function") spans.push((next = [at, info.code.length]));
+      else if (t === "{") {
+        open.push(next);
+        next = null;
+      } else if (t === "}") {
+        const f = open.pop();
+        if (f) f[1] = at + 1;
+      } else for (let i = t.indexOf("\n"); i >= 0; i = t.indexOf("\n", i + 1)) lines.push(at + i + 1);
+    }
+    info.functions = { lines, spans };
+  }
+  const { lines, spans } = info.functions, p = (lines[line - 1] ?? NaN) + column - 1;
+  // (in the order they start: the last one around the place is the innermost)
+  for (let i = spans.length - 1; i >= 0; i--) if (spans[i][0] <= p && p < spans[i][1]) return spans[i][0];
+  return -1;
 }
 
 // a captured stack's call sites, innermost first
@@ -1561,17 +1642,7 @@ function sitesOf(holder: any): any[] {
   } finally {
     (Error as any).prepareStackTrace = prev;
   }
-  // JavaScriptCore (Bun) formats the stack when it is captured: parse
-  // "at name (file:line:col)" lines instead of V8 call sites.
-  if (!Array.isArray(sites)) {
-    const text = String(sites ?? holder.stack ?? "");
-    sites = [];
-    for (const l of text.split("\n")) {
-      const m = /at (?:(\S+) \()?(.+?):(\d+):\d+\)?\s*$/.exec(l);
-      if (m) sites.push({ getFileName: () => m[2], getLineNumber: () => Number(m[3]), getFunctionName: () => m[1] ?? "" });
-    }
-  }
-  return sites;
+  return Array.isArray(sites) ? sites : textSites(String(sites ?? holder.stack ?? ""));
 }
 
 // the Python frames among call sites, outermost first
@@ -1593,7 +1664,7 @@ function pyFrames(sites: any[]): Frame[] {
     let name = kind !== undefined ? kind : raw.endsWith("$$") ? raw.slice(0, -2) : raw;
     if (kind === "module" || raw === "") name = "<module>";
     const at = cs.getEnclosingLineNumber?.();
-    const fn = at === undefined ? `${info.filename}:${name}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
+    const fn = at === undefined ? `${info.filename}:${name}:${info.code === undefined ? "" : enclosingFunction(info, cs.getLineNumber(), cs.getColumnNumber?.() ?? 1)}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
     // (its line's text only when a traceback shows it: a library module's source is read then, src/compile.ts sourceOnUse)
     frames.push({ file: info.filename, line: pyLine, name, get text() { return Ty.stripChars(info.lines[pyLine - 1] ?? "", null, true, true); }, fn, kind, info, first: at === undefined ? undefined : info.lineMap[at], marked });
   }
@@ -1735,6 +1806,92 @@ function capture(fn: string): Capture {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   return withSites((s) => (isCallSites(s) ? readFrames(s) : null), true) ?? raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
 }
+// The code that calls compile, exec or eval here, CPython's current frame: the innermost Python frame, whatever calls
+// them for it (map, a sort's key, functools.partial, C code in CPython). Null on an engine whose frames can't be
+// verified (Safari, Bun: a frame that returned a call is gone).
+function callerFrame(comps?: Frame[]): Frame | null {
+  if (!engineVerified()) return null;
+  const saved = frameState.captureLimit;
+  try {
+    // (the caller is nearly always near: a deep stack is read whole only when it isn't)
+    for (const limit of [40, Infinity]) {
+      frameState.captureLimit = limit;
+      const found = withSites((sites) => {
+        if (!isCallSites(sites)) return undefined;
+        if (comps !== undefined) comps.length = 0;
+        for (const cs of sites) {
+          const [f] = pyFrames([cs]);
+          if (f === undefined || (f.kind === undefined && String(cs.getFunctionName() ?? "") === "") || inC(f)) continue;
+          if (f.kind !== "listcomp" && f.kind !== "setcomp" && f.kind !== "dictcomp") return f;
+          comps?.push(f); // (part of the frame it is written in)
+        }
+        return sites.length < limit ? undefined : null;
+      }, false);
+      if (found !== null) return found ?? null;
+    }
+    return null;
+  } finally {
+    frameState.captureLimit = saved;
+  }
+}
+// Whether a frame is of the library's Python for what is C code in CPython, which has no frame there: all of
+// itertools, operator, bisect, _csv, io and _datetime, and some functions of four modules more.
+const C_FILES = new Map<string, Set<string> | null>([
+  ["itertools.py", null], ["operator.py", null], ["_operator.py", null], ["bisect.py", null],
+  ["_csv.py", null], ["io.py", null], ["_io.py", null], ["_io_text.py", null], ["_datetime.py", null],
+  ["functools.py", new Set(["partial", "_partial_new", "reduce", "_warn_python_reduce_kwargs", "cmp_to_key", "_lru_cache_wrapper", "_make_key"])],
+  ["heapq.py", new Set(["heappush", "heappop", "heapify", "heapreplace", "heappushpop", "_siftdown", "_siftup"])],
+  ["collections/__init__.py", new Set(["deque", "defaultdict", "OrderedDict", "_count_elements"])],
+  ["numpy/__init__.py", new Set(["fromiter", "_fromiter_call"])],
+]);
+function inC(f: Frame): boolean {
+  const part = C_FILES.get(f.info.library ?? "");
+  if (!part) return part === null;
+  // (the def or class at the top level that the line is in)
+  for (let i = f.line - 1; i >= 0; i--) {
+    const m = /^(?:def|class)\s+(\w+)/.exec(f.info.lines[i] ?? "");
+    if (m !== null) return part.has(m[1]);
+  }
+  return false;
+}
+// The namespace of the code that calls exec or eval by another name, or by map: a module's own; in a function or a
+// comprehension, as CPython's snapshot of its locals, a new one over its globals. The locals themselves can't be found on
+// the stack, so their names are refused, never read from the globals; so are a class body's, where exec, which would
+// write to its namespace, is refused.
+function callerNamespace(fn: string): any {
+  const comps: Frame[] = [];
+  const f = callerFrame(comps), ns = f?.info.globals?.deref();
+  if (!f || ns === undefined) return undefined;
+  const at = f.first ?? f.line;
+  const module = f.kind === "module";
+  if (module && !comps.length) return ns;
+  const inClass = !module && f.kind === undefined && new RegExp(`(?:^|[;:])\\s*class\\s+${f.name.replace(/\W/g, "")}\\b`).test(f.info.lines[at - 1] ?? "");
+  if (inClass && fn !== "eval") raise(T.NotImplementedError, `${fn} called by another name in a class body is not supported yet: pass globals() and locals()`);
+  const hidden = new Set<string>(inClass ? ["__module__", "__qualname__", "__firstlineno__", "__doc__", "__annotate__", "__conditional_annotations__"] : []);
+  for (const [line, klass] of [...(module ? [] : [[at, inClass]]), ...comps.map((c) => [c.first ?? c.line, false])] as [number, boolean][]) {
+    const names = M.loader.localNames(f.info, line, klass);
+    if (names === null) raise(T.NotImplementedError, `${fn} called by another name can't tell the caller's local variables here yet: pass globals() and locals()`);
+    for (const k of names!) hidden.add(k);
+  }
+  const own = layered(Obj.namespaceOf(new Obj.PyDict()), Obj.realGlobals(ns));
+  if (!hidden.size) return own;
+  const check = (k: any) => {
+    if (hidden.has(k)) raise(T.NotImplementedError, `${fn} called by another name can't read the caller's local variable '${k}' yet: pass globals() and locals()`);
+    if (k === Obj.NS_LOCALS) raise(T.NotImplementedError, `locals() in code that ${fn} runs, called by another name, can't show the caller's local variables yet: pass globals() and locals()`);
+  };
+  return new Proxy(own, {
+    get: (t, k) => (check(k), Reflect.get(t, k)),
+    has: (t, k) => (check(k), Reflect.has(t, k)),
+    set: (t, k, v) => (hidden.delete(k as string), Reflect.set(t, k, v)),
+  });
+}
+// The caller's __future__ features (their CO_ flags), which what is compiled here inherits, CPython's
+// PyEval_MergeCompilerFlags. Looked for only once code with such an import, or compiled with such a flag, has run;
+// where frames can't be verified, only a call written by name inherits (src/frontend.ts inheriting).
+let anyFuture = false;
+const callerFuture = (): number => (anyFuture ? callerFrame()?.info.future ?? 0 : 0);
+/** A lambda of code compiled with __future__ features: its co_flags (src/emit.ts lambda). */
+export const withCoFlags = (f: any, flags: number): any => ((f.$coFlags |= flags), f);
 // Is a global name's miss here in code annotationlib's fake-globals run gives the fake globals (CPython runs the
 // function's code with them, and every function and exec/eval code made where they are the globals; a function it
 // calls has its own)? Each run calls its function inside a marker (Ty.fakeRunCall): the Python frame just inside one
@@ -1950,7 +2107,7 @@ function caughtFrames(e: any): Frame[] {
     catcher = near[near.length - 1];
   }
   if (catcher === undefined) unknown("it was not caught in Python code");
-  if (cut) unknown(`its traceback is deeper than the ${Error.stackTraceLimit} JavaScript frames kept`);
+  if (cut) unknown(`its traceback is deeper than the ${framesKept()} JavaScript frames kept`);
   const at: number[] = [];
   const fr = catcher!;
   frames.forEach((f, i) => f.fn === fr.fn && at.push(i));
@@ -1968,6 +2125,8 @@ function formatOne(e: any, caught = false, limit: number | null = null): string[
   if (limit !== null) frames = limit >= 0 ? frames.slice(0, limit) : frames.slice(Math.max(0, frames.length + limit));
   if (frames.length) {
     out.push("Traceback (most recent call last):\n");
+    // (never a traceback that seems to start in the middle of the program)
+    if (limit === null && firefoxStacks && raisedFrames(e).cut) out.push(`  [the outermost calls are missing: Firefox keeps only the last ${framesKept()} JavaScript calls]\n`);
     out.push(...entryLines(frames));
   }
   out.push(...exceptionOnly(e));
@@ -2084,20 +2243,126 @@ export function formatExceptionItems(e: any, caught = false, limit: number | nul
   return parts.flat();
 }
 
-// Sage mode: `/` on two ints is an exact rational (sage_all.Rational).
+// Sage mode: an int literal of Sage source beside NumPy's numbers (side: 1 the left operand, 2 the right one, 3 both;
+// frontend.ts) is Sage's Integer, an int64 of its own that no smaller type takes in (np.uint8 250 + 10 is 260, not 4),
+// and a NumPy integer on its right comes into ZZ (ops.ts's SAGE_NP).
+type Binary = (a: any, b: any) => any;
+const besideNumPy = (f: Binary, a: any, b: any, side: number, inplace = false): any => {
+  const p = O.SAGE_NP.read === null ? null : O.SAGE_NP.read(a, b, side, inplace);
+  return p === null ? f(a, b) : f(p[0], p[1]);
+};
+const besideNumPyT = (f: Binary, fT: (a: any, b: any, w: number) => any, a: any, b: any, w: number, side: number): any => {
+  const p = O.SAGE_NP.read === null ? null : O.SAGE_NP.read(a, b, side, false);
+  return p === null ? fT(a, b, w) : f(p[0], p[1]);
+};
+// (a function of its own for each operator, small numbers first: a loop over them costs what the plain operator's does)
+const objects = (a: any, b: any) => typeof a === "object" || typeof b === "object";
+const other = (f: Binary, a: any, b: any, side: number, inplace = false) => (objects(a, b) ? besideNumPy(f, a, b, side, inplace) : f(a, b));
+const fits = Number.isSafeInteger;
+// (an Integer by a number below 0 is the other shift, as in Sage: 3 >> -2 is 12)
+const shift = (f: Binary, back: Binary): Binary => (a, b) => (O.isPyInt(a) && O.isPyInt(b) && b < 0 ? back(a, O.neg(b)) : f(a, b));
+const shl = shift(O.lshift, O.rshift), shr = shift(O.rshift, O.lshift), ishl = shift(O.ilshift, O.rshift), ishr = shift(O.irshift, O.lshift);
+const SAGE_OPS = {
+  sadd(a: any, b: any, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a + b;
+      if (fits(r)) return r;
+    }
+    return other(O.add, a, b, side);
+  },
+  ssub(a: any, b: any, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a - b;
+      if (fits(r)) return r;
+    }
+    return other(O.sub, a, b, side);
+  },
+  smul(a: any, b: any, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a * b + 0;
+      if (fits(r)) return r;
+    }
+    return other(O.mul, a, b, side);
+  },
+  saddT(a: any, b: any, w: number, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a + b;
+      if (fits(r)) return r;
+    }
+    return objects(a, b) ? besideNumPyT(O.add, O.addT, a, b, w, side) : O.add(a, b);
+  },
+  ssubT(a: any, b: any, w: number, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a - b;
+      if (fits(r)) return r;
+    }
+    return objects(a, b) ? besideNumPyT(O.sub, O.subT, a, b, w, side) : O.sub(a, b);
+  },
+  smulT(a: any, b: any, w: number, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a * b + 0;
+      if (fits(r)) return r;
+    }
+    return objects(a, b) ? besideNumPyT(O.mul, O.mulT, a, b, w, side) : O.mul(a, b);
+  },
+  siadd(a: any, b: any, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a + b;
+      if (fits(r)) return r;
+    }
+    return other(O.iadd, a, b, side, true);
+  },
+  sisub(a: any, b: any, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a - b;
+      if (fits(r)) return r;
+    }
+    return other(O.isub, a, b, side, true);
+  },
+  simul(a: any, b: any, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a * b + 0;
+      if (fits(r)) return r;
+    }
+    return other(O.imul, a, b, side, true);
+  },
+  sfloordiv: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.floordiv(a, b) : other(O.floordiv, a, b, side)),
+  sifloordiv: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.floordiv(a, b) : other(O.ifloordiv, a, b, side, true)),
+  smod: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.mod(a, b) : other(O.mod, a, b, side)),
+  simod: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.mod(a, b) : other(O.imod, a, b, side, true)),
+  slshift: (a: any, b: any, side: number): any => (!objects(a, b) ? (side & 1 ? shl : O.lshift)(a, b) : other(shl, a, b, side)),
+  silshift: (a: any, b: any, side: number): any => (!objects(a, b) ? (side & 1 ? shl : O.lshift)(a, b) : other(ishl, a, b, side, true)),
+  srshift: (a: any, b: any, side: number): any => (!objects(a, b) ? (side & 1 ? shr : O.rshift)(a, b) : other(shr, a, b, side)),
+  sirshift: (a: any, b: any, side: number): any => (!objects(a, b) ? (side & 1 ? shr : O.rshift)(a, b) : other(ishr, a, b, side, true)),
+  sand: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.and(a, b) : other(O.and, a, b, side)),
+  siand: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.and(a, b) : other(O.iand, a, b, side, true)),
+  sor: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.or(a, b) : other(O.or, a, b, side)),
+  sior: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.or(a, b) : other(O.ior, a, b, side, true)),
+  sxor: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.xor(a, b) : other(O.xor, a, b, side)),
+  sixor: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.xor(a, b) : other(O.ixor, a, b, side, true)),
+};
+
+// Sage mode: `/` on two ints is an exact rational (sage_all.Rational); on two bools, no Integers, Python's float.
 let sageIntDiv: any;
-function sagediv(a: any, b: any): any {
-  if (O.isPyInt(a) && O.isPyInt(b)) {
+function intdiv(a: any, b: any): any {
+  if (O.isPyInt(a) && O.isPyInt(b) && !(typeof a === "boolean" && typeof b === "boolean")) {
     sageIntDiv ??= Obj.getattr(M.importModule("sage_all"), "_intdiv");
     return Obj.callObj(sageIntDiv, [a, b]);
   }
   return O.truediv(a, b);
 }
-const isagediv = (a: any, b: any) => (O.isPyInt(a) && O.isPyInt(b) ? sagediv(a, b) : O.itruediv(a, b));
+const sagediv = (a: any, b: any, side = 0) => (side && objects(a, b) ? besideNumPy(intdiv, a, b, side) : intdiv(a, b));
+const iintdiv = (a: any, b: any) => (O.isPyInt(a) && O.isPyInt(b) ? intdiv(a, b) : O.itruediv(a, b));
+const isagediv = (a: any, b: any, side = 0) => (side && objects(a, b) ? besideNumPy(iintdiv, a, b, side, true) : iintdiv(a, b));
 // ...and an int to a negative int power is a Rational too: 2^-1 == 1/2.
 const negIntPow = (a: any, b: any) => O.isPyInt(a) && O.isPyInt(b) && b < 0;
-const sagepow = (a: any, b: any) => (negIntPow(a, b) ? sagediv(1, O.pow(a, O.neg(b))) : O.pow(a, b));
-const isagepow = (a: any, b: any) => (negIntPow(a, b) ? sagepow(a, b) : O.ipow(a, b));
+const intpow = (a: any, b: any) => (negIntPow(a, b) ? intdiv(1, O.pow(a, O.neg(b))) : O.pow(a, b));
+const sagepow = (a: any, b: any, side = 0) => (side && objects(a, b) ? besideNumPy(intpow, a, b, side) : intpow(a, b));
+const iintpow = (a: any, b: any) => (negIntPow(a, b) ? intpow(a, b) : O.ipow(a, b));
+const isagepow = (a: any, b: any, side = 0) => (side && objects(a, b) ? besideNumPy(iintpow, a, b, side, true) : iintpow(a, b));
+// ...and ~ of an int is its inverse, 1/n, as Sage's Integer.__invert__ (a bool
+// keeps Python's bitwise ~, as in Sage)
+const sageinvert = (a: any) => (O.isPyInt(a) && typeof a !== "boolean" ? intdiv(1, a) : O.invert(a));
 
 // ------------------------------------------------------------------ the runtime object
 
@@ -2158,6 +2423,7 @@ export const R: any = {
   /** Set by an embedding whose program's stdin is a pipe or a file (the CLI's): input() reads its lines. */
   stdinInput: false,
   INTR,
+  POLL: readIntr,
   interrupted,
   // live progress (design-estimates-progress r4 §6): R.progress.snapshot()
   // is every call in progress, as progress/1 records; .buffer the shared slots
@@ -2170,6 +2436,8 @@ export const R: any = {
   isagediv,
   sagepow,
   isagepow,
+  sageinvert,
+  ...SAGE_OPS,
   T,
   FloatBox: Obj.FloatBox,
   PyDict: Obj.PyDict,
@@ -2191,6 +2459,7 @@ export const R: any = {
   siteCall: Obj.siteCall,
   frameEnter,
   frameLeave,
+  withCoFlags,
   callObj: Obj.callObj,
   callKw: Obj.callKw,
   tooManyArgs: Obj.tooManyArgs,
@@ -2219,6 +2488,8 @@ export const R: any = {
   originalBuiltins,
   builtinsOf: M.builtinsOf,
   builtinName: M.builtinName,
+  sageForm: Obj.sageForm,
+  sageOwner: Obj.sageOwner,
   nameLoad: M.nameLoad,
   fileOnceOpen: FO.fileOnceOpen,
   fileOnceBegin: FO.fileOnceBegin,
@@ -2283,6 +2554,11 @@ export const R: any = {
   formatException,
   scripts,
 };
+
+/** The library's Sage layer's runtime object in a process that isn't in Sage mode (object.ts sageLayer). */
+export const plainRuntime: any = { ...R };
+Object.assign(plainRuntime, { siteGet: Obj.siteGetPlain, siteCall: Obj.siteCallPlain, getitem: O.getitemPlain, iter: O.iterPlain, mul: O.mulPlain, invert: O.invertPlain });
+R.plainRuntime = plainRuntime;
 
 // A small traceback module over the runtime's own traceback formatting.
 M.newBuiltinModule("traceback", (m) => {

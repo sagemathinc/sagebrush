@@ -7,7 +7,7 @@
 // attachments (attachment:name), as in Jupyter.
 import { decodeHTMLAttribute } from "entities/decode";
 import type { PixelBudget } from "./image-size";
-import { del, lheading, newLexer, sealed, underlinedRule } from "./markdown-lexer";
+import { del, emStrong, lheading, newLexer, sealed, underlinedRule } from "./markdown-lexer";
 import { masked } from "./markdown-scan";
 import { Marked, Tokenizer, type Token, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, markdownLink, remotePicture, safeHtml, safeImage } from "./safe-html";
@@ -26,6 +26,9 @@ export interface Options {
   texParens?: boolean;
   // true for a person's message: its lines are kept as written, where Markdown runs a paragraph's together
   lines?: boolean;
+  // a chat's: a link's address the page has a use of its own for (a message's, workspace/message-link.ts), as the HTML to
+  // show; null: any other, whose rule is below. `text`: the link's words alone, escaped (no markup of theirs)
+  link?: (href: string, text: string) => string | null;
   // a cell's attachments: name -> {mime: base64, or a list of its lines}
   attachments?: Record<string, Record<string, string | string[]>> | null;
   // false for what code produced: no images from other sites (an image's
@@ -35,6 +38,9 @@ export interface Options {
   pixels?: PixelBudget;
   // a cell attachment that refers to a workspace image file: its blob: URL and size once loaded (safe-html.ts)
   fileImage?: (path: string) => { url: string; w: number; h: number } | null;
+  // where a word that Markdown is to leave as it's written, *s and _s in it too (a file's address), ends in `text`, a
+  // word begun and what follows it (its first 5000 characters): 0 where there's none
+  verbatim?: (text: string) => number;
   // the folder of the document those attachments belong to (its owner's, image-store.ts imageFolder): only it is read
   fileFolder?: string | null;
   // a Jupytext MyST notebook's directives and roles (web/myst, loaded only for one): an extension given render()
@@ -135,7 +141,19 @@ export function render(src: string, opts: Options = {}): string {
         const text = trimAscii(marks.open(underlinedRule(this).exec(src)![1]!));
         return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
       },
-      del,
+      // (text ends where Markdown may begin: where that's within such a word, it goes on to the word's end)
+      inlineText(src: string) {
+        const t = Tokenizer.prototype.inlineText.call(this, src);
+        if (!t || !opts.verbatim) return t;
+        let from = t.raw.length;
+        while (from && !/\s/.test(t.raw[from - 1]!)) from--;
+        // (every such word has a ":" before anything Markdown may begin at)
+        if (!t.raw.includes(":", from)) return t;
+        const end = from + opts.verbatim(/^\S{0,5000}/.exec(src.slice(from))![0]);
+        if (end <= t.raw.length) return t;
+        const raw = src.slice(0, end);
+        return { ...t, raw, text: raw };
+      },
       blockquote(src: string) {
         quotes++;
         try {
@@ -175,7 +193,9 @@ export function render(src: string, opts: Options = {}): string {
         const text = this.parser.parseInline(t.tokens);
         // (Marked leaves character references in a link's address as written: read once, as a browser reads an
         // attribute value, before the check (`#a&amp;b` is `#a&b`, and a reference spelling a scheme is caught))
-        const href = markdownLink(decodeHTMLAttribute(written(t.href)));
+        const at = decodeHTMLAttribute(written(t.href)), own = opts.link?.(at, text.replace(/<[^>]*>/g, "").replace(/</g, "&lt;"));
+        if (own) return own;
+        const href = markdownLink(at);
         if (href === null) return text;
         const ext = /^https?:/i.test(href);
         return `<a href="${esc(href)}"${t.title ? ` title="${esc(written(t.title))}"` : ""}${ext ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}</a>`;
@@ -207,6 +227,8 @@ export function render(src: string, opts: Options = {}): string {
       },
     },
   });
+  // (as they are: a method given to `use` is called through one of Marked's, which takes room on the stack at each level)
+  Object.assign(md.defaults.tokenizer!, { del, emStrong });
   // (a list item's text is a paragraph's; all other text is left to the renderer above)
   md.use({ renderer: { text(t: Tokens.Text | Tokens.Escape) { return math && "tokens" in t && t.tokens ? math.paragraph(this.parser.parseInline(t.tokens), false) : false; } } });
   if (opts.myst) {

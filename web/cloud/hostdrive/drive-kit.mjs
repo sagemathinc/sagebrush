@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { loadCore } from "../../../host/src/drive/core-module.ts";
 import { Pace, VolumeStore } from "../../../host/src/drive/s3.ts";
 import { save } from "../../../host/src/drive/save.ts";
+import { partsOf } from "../../../web/workspace/cloud-core.ts";
 import { spawnTracked, until } from "../../../host/test/kit.mjs";
 
 export const ROOT = new URL("../../..", import.meta.url).pathname;
@@ -33,9 +34,10 @@ export async function startStore(dir, env = {}, args = []) {
   return { url, volume, mint, stop: () => p.kill() };
 }
 
-/** The site's token route for these grants: {grant: volume}. `down` answers 503, `odd` a page with that status; `slow`: ms before it answers. */
+/** The site's token route for these grants: {grant: volume}. `down` answers 503, `odd` a page with that status; `slow`: ms before it answers;
+ *  `given`: run once access is made, before it's answered. */
 export function startSite(store) {
-  const grants = new Map(), site = { down: false, slow: 0, asked: 0, minted: 0, ttl: 3600, grants, give(v) { const g = "hd_" + randomBytes(32).toString("base64url"); grants.set(g, v); return g; } };
+  const grants = new Map(), site = { down: false, slow: 0, asked: 0, minted: 0, ttl: 3600, grants, give(v) { const g = "hd_" + randomBytes(32).toString("base64url"); grants.set(g, v); return g; }, giveRead(v) { const g = "hr_" + randomBytes(32).toString("base64url"); grants.set(g, v); return g; } };
   const s = Bun.serve({
     port: 0, hostname: "127.0.0.1",
     async fetch(req) {
@@ -47,7 +49,9 @@ export function startSite(store) {
       site.minted++;
       site.asked++;
       if (site.slow) await Bun.sleep(site.slow);
-      return Response.json(await store.mint(v, { ttl: site.ttl }));
+      const access = await store.mint(v, { ttl: site.ttl, mode: (req.headers.get("authorization") ?? "").startsWith("Bearer hr_") ? "ro" : "rw" });
+      await site.given?.();
+      return Response.json(access);
     },
   });
   site.url = `http://127.0.0.1:${s.port}`;
@@ -70,7 +74,7 @@ export async function workshop(root) {
     return new VolumeStore({ volume: v.volume, creds: async () => c, pace: new Pace(0), sent: (x) => { n.sent += x; }, got: (x) => { n.got += x; } });
   }
   let states = 0;
-  const repos = new Map();
+  const repos = new Map(), readers = new Map();
   /** One save in this process, its own list unless given one. */
   async function saveIn(v, folder, o = {}) {
     const n = counted(), state = o.state ?? join(root, `state${++states}`);
@@ -79,12 +83,15 @@ export async function workshop(root) {
   }
   /** What the volume holds now, as a browser reads it: {path: text}, with modes and times. */
   async function copyOf(v, password = PASS) {
-    const s = await volumeStore(v, "ro"), head = JSON.parse(new TextDecoder().decode((await s.get("HEAD")).body));
+    // (its access asked for once: a test looks many times, and the store gives a volume only so many a minute)
+    let s = readers.get(v.volume), top = await s?.get("HEAD").catch(() => null);
+    if (!top) { s = await volumeStore(v, "ro"); readers.set(v.volume, s); top = await s.get("HEAD"); }
+    const head = JSON.parse(new TextDecoder().decode(top.body));
     // (opened once for each volume: making the key out of the password is most of the work)
     const config = (await s.get("repo/config")).body, [k] = await s.names("repo/keys/"), as = `${v.volume} ${k} ${password}`;
     const repo = repos.get(as) ?? (await core.open(config, (await s.get(`repo/keys/${k}`)).body, password));
     repos.set(as, repo);
-    const fetch = async (key) => (await s.get(`repo/${key}`)).body;
+    const fetch = partsOf(async (key) => (await s.get(`repo/${key}`)).body);
     await repo.loadIndex(head.index, fetch);
     const snap = await repo.snapshot(head.snapshot, fetch), files = {}, nodes = {}, dirs = [""];
     while (dirs.length) { const d = dirs.pop(); for (const n of await repo.list(snap, d, fetch)) { const p = d ? `${d}/${n.name}` : n.name; if (n.type === "dir") dirs.push(p); else { nodes[p] = n; files[p] = Buffer.from(await repo.read(snap, p, fetch)); } } }

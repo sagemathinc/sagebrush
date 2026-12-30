@@ -3,10 +3,8 @@
 # quotient and integer power of such numbers, with numbers of other
 # precisions (complex or real), rationals and Gaussian rationals, must give
 # exactly the number, the field and the digits that ComplexNumberMP's own
-# operation gives, which is Sage's ComplexNumber's (each step rounded,
-# sage-tests/test_sym_complexfield.sage against Sage itself).  A quotient is
-# b times the inverse of a in a's own field, as Sage's symbolic ring
-# computes it.  Zeros,
+# operation gives, each part rounded once (design/sage-deviations.md; against
+# Sage itself: sage-tests/test_sym_complexfield.sage).  Zeros,
 # infinities and NaN parts are Sage's symbolic rules, not ComplexNumber's:
 # they are left out here (test_sym_complexfield.sage has the zeros).
 import random
@@ -121,7 +119,7 @@ for _ in range(1500):
     check("* " + label, lambda: SR(a) * sr(b), lambda: A * B)
     check("- " + label, lambda: sr(b) - SR(a), lambda: B - A)
     if a:
-        check("/ " + label, lambda: sr(b) / SR(a), lambda: B * ~A)
+        check("/ " + label, lambda: sr(b) / SR(a), lambda: B / A)
     n = random.choice([2, 3, 5, 8, 13, -1, -2, -7, 31])
     check("^%d %r" % (n, a), lambda: SR(a) ^ n, lambda: A ** n)
 print("checked", checked, "refused", refused, "bad", bad)

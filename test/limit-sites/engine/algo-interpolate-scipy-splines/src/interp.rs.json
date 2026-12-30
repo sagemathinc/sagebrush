@@ -1,0 +1,12 @@
+{
+ "engine/algo-interpolate-scipy-splines/src/interp.rs :: make_lsq_spline :: if let Some(j) = unsupported(x, |i| w.is_none_or(|w| w[i] != 0.0), &knots).first() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/interp.rs :: unsupported :: pub(crate) fn unsupported(x: &[f64], used: impl Fn(usize) -> bool, knots: &Knots) -> Vec<usize> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

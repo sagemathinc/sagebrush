@@ -275,6 +275,179 @@ def _label_order(labels):
     return [x for x in labels if x is None] + [x for x in reversed(labels) if x is not None]
 
 
+class _Edges(list):
+    """What edges() gives: a list that follows its graph. After a change of
+    the graph it is found again, as soon as anything is asked of it, and "in"
+    asks the graph, for which the edge between 0 and 1 is (0, 1) and (1, 0).
+    Changing the list itself (which has no meaning for the graph) makes it a
+    plain list that follows nothing any more."""
+
+    def __init__(self, graph, find, options):
+        list.__init__(self)
+        self._graph, self._find, self._options = graph, find, options
+        self._seen = self._rows = None
+        try:
+            self._now()
+        except TypeError:
+            if not options["sort"]:
+                raise
+            # (labels that can't be compared: an error for what needs the order, not for len(E) or "in")
+
+    def _now(self):
+        graph = self._graph
+        # (what a graph is changed by counts up, or gives it other rows)
+        if graph is not None and (self._seen != graph._changes or self._rows is not graph._adj):
+            seen, rows = graph._changes, graph._adj
+            list.__setitem__(self, slice(None), self._find(graph, **self._options))
+            self._seen, self._rows = seen, rows
+        return self
+
+    def _each(self, step):
+        # (over the edges there are when the first one is asked for; a loop may change the graph, and doesn't meet the
+        # edges between other vertices that it adds)
+        graph = self._graph
+        edges = list.__getitem__(self._now(), slice(None, None, step))
+        if graph is None or self._options["sort"]:
+            yield from edges  # (a sorted list keeps its order and what is in it, as in Sage)
+            return
+        seen, rows = graph._changes, graph._adj
+        left = iter(edges)
+        for edge in left:
+            if seen != graph._changes or rows is not graph._adj:
+                break
+            yield edge
+        else:
+            return
+        yield from self._still(edges, len(edges) - len(list(left)) - 1, step)
+
+    def _still(self, edges, at, step):
+        """What a loop over the edges, that has met the first at of them, meets after a change of the graph: each pair
+        of ends that is still to come with the labels that the graph has there when its turn comes, one edge for each;
+        of the parallel edges in whose midst it is those that are still there."""
+        graph, options = self._graph, self._options
+        if graph is None:
+            yield from edges[at:]  # (a list by itself since then)
+            return
+        labelled, count = options["labels"], len(edges)
+        if len({edge[:2] for edge in edges}) == count:
+            # (no parallel edges, unless the loop makes some)
+            for edge in edges[at:]:
+                u, v = edge[:2]
+                row = graph._adj.get(u)
+                labels = row.get(v) if row is not None else None
+                if labels is None:
+                    continue
+                if len(labels) == 1:
+                    yield edge if not labelled or labels[0] is edge[2] else (u, v, labels[0])
+                else:
+                    yield from [(u, v, x) if labelled else edge for x in _label_order(labels)[::step]]
+            return
+        many = {}
+        for edge in edges:
+            many[edge[:2]] = many.get(edge[:2], 0) + 1
+        vertices, start = options["vertices"], 0
+        while start < count:
+            u, v = ends = edges[start][:2]
+            end = start + many[ends]
+            if graph._directed and options["ignore_direction"]:
+                # (an edge that leaves and enters the vertices asked for is listed twice)
+                end = start + many[ends] // (2 if vertices is None else (u in vertices) + (v in vertices))
+            if end > at:
+                labels = _label_order(graph._adj.get(u, {}).get(v, ()))[::step]
+                if start < at:
+                    have, labels = labels, []
+                    for edge in edges[at:end]:
+                        k = next((k for k, x in enumerate(have) if not labelled or x is edge[2] or x == edge[2]), None)
+                        if k is not None:
+                            labels.append(have.pop(k))
+                for label in labels:
+                    yield (u, v, label) if labelled else ends
+            start = end
+
+    def __iter__(self):
+        return self._each(1)
+
+    def __reversed__(self):
+        return self._each(-1)
+
+    def __len__(self):
+        graph = self._graph
+        if graph is None or self._seen == graph._changes and self._rows is graph._adj:
+            return list.__len__(self)
+        # (how many there are needs no order)
+        return len(self._find(graph, **dict(self._options, sort=False, key=None)))
+
+    def __contains__(self, edge):
+        graph, options = self._graph, self._options
+        if graph is None:
+            return list.__contains__(self, edge)
+        try:
+            # (anything with the two vertices in it, and the label: a set, an iterator)
+            edge = tuple(edge)
+            if len(edge) != (3 if options["labels"] else 2):
+                return False
+            u, v = edge[0], edge[1]
+            labels = graph._adj[u][v] if u in graph._adj and v in graph._adj[u] else None
+            back = None
+            if graph._directed and options["ignore_direction"] and v in graph._adj and u in graph._adj[v]:
+                back = graph._adj[v][u]
+        except TypeError:
+            return False  # (nothing with a length, or an end that cannot be a vertex)
+        at = options["vertices"]
+        if at is not None:
+            both = not graph._directed or options["ignore_direction"]
+            if not any(w is x or w == x for w in ((u, v) if both else (u,)) for x in at):
+                return False
+        if not options["labels"]:
+            return labels is not None or back is not None
+        label = edge[2]
+        # (None stands for any label, as in has_edge)
+        return any(found is not None and (label is None or label in found) for found in (labels, back))
+
+    def __reduce_ex__(self, protocol):
+        return list, (list(self),)
+
+
+def _edges_method(name, changes):
+    plain = getattr(list, name)
+
+    def method(self, *args, **kwds):
+        self._now()
+        for other in args:
+            if type(other) is _Edges:
+                other._now()
+        if changes:
+            self._graph = None
+        return plain(self, *args, **kwds)
+    method.__name__ = name
+    return method
+
+
+for _name in ("__getitem__", "__repr__", "__str__", "__eq__", "__ne__", "__lt__", "__le__", "__gt__",
+              "__ge__", "__add__", "__mul__", "__rmul__", "index", "count", "copy"):
+    setattr(_Edges, _name, _edges_method(_name, False))
+for _name in ("__setitem__", "__delitem__", "__iadd__", "__imul__", "append", "extend", "insert", "pop", "remove",
+              "clear", "reverse", "sort"):
+    setattr(_Edges, _name, _edges_method(_name, True))
+del _name
+_Edges.__radd__ = lambda self, other: other + list(self) if isinstance(other, list) else NotImplemented
+_Edges.__hash__ = None
+
+
+def _followed(find):
+    """edges(), that finds a graph's edges, giving _Edges."""
+    from functools import wraps
+
+    @wraps(find)
+    def edges(self, vertices=None, labels=True, sort=False, key=None, ignore_direction=False, sort_vertices=True):
+        if vertices is not None:
+            # (kept: what an iterator gives only once, a list that is changed later)
+            vertices = [vertices] if self._has(vertices) else list(vertices)
+        return _Edges(self, find, dict(vertices=vertices, labels=labels, sort=sort, key=key,
+                                       ignore_direction=ignore_direction, sort_vertices=sort_vertices))
+    return edges
+
+
 def _negative(x):
     """Whether a matrix entry is negative (complex numbers are ordered by
     their real parts first, as in Sage)."""
@@ -296,8 +469,8 @@ class _Order:
     answers: it decides relabel()'s numbers and which of two opposite edges
     gives an undirected edge its label.
 
-    Every vertex has a place 0, 1, ...: an integer that is smaller than the
-    room there is has its own number, if that is free; any other vertex has the
+    Every vertex has a place 0, 1, ...: an integer (also one of QQ) that is
+    smaller than the room there is has its own number, if that is free; any other vertex has the
     first free place, and a name. The room is doubled when it is full. The
     vertices with a name come first, as they were added, then the others by
     number. After a relabeling every vertex has a name.
@@ -324,7 +497,8 @@ class _Order:
             return
         if len(self.vertex) >= self.room:
             self.room *= 2
-        if isinstance(v, self.whole) and 0 <= v < self.room and v not in self.vertex:
+        if (isinstance(v, self.whole) or isinstance(v, _sa().Rational) and v.denominator() == 1) \
+                and 0 <= v < self.room and v not in self.vertex:
             k = int(v)
         else:
             while self.free in self.vertex:
@@ -1801,8 +1975,9 @@ class GenericGraph:
             raise TypeError("%r object is not callable" % type(rule).__name__)
         loops = []
         for i, u in enumerate(vertices):
-            for v in vertices if self._directed else vertices[i:]:
-                if u == v and self._loops is False and not self._directed:
+            for j, v in enumerate(vertices if self._directed else vertices[i:]):
+                # (a vertex and itself, but not one that is given twice)
+                if j == 0 and self._loops is False and not self._directed:
                     continue
                 if rule(u, v):
                     if u == v:
@@ -2171,6 +2346,9 @@ class GenericGraph:
     def _check_mutable(self):
         if self._immutable:
             raise TypeError("this graph is immutable and so cannot be changed")
+        self._changes += 1
+
+    _changes = 0  # (for the lists of edges, _Edges: it grows with every change)
 
     def is_immutable(self):
         """Whether the graph can no longer be changed (and so can be hashed).
@@ -2364,6 +2542,7 @@ class GenericGraph:
             # (_add_edge, unrolled for a new edge between two vertices there)
             if plain and u in adj and v in adj and v not in adj[u] and u != v and u is not None and v is not None:
                 adj[u][v] = back[v][u] = [label]
+                self._changes += 1  # (for every edge: the edges may come from G.edges())
             else:
                 self._add_edge(u, v, label)
 
@@ -2418,6 +2597,7 @@ class GenericGraph:
             self._delete_edge_pair(u, v)
         else:
             del labels[at]
+            self._changes += 1
 
     def _delete_edge_pair(self, u, v):
         """Delete all edges from u to v (of a graph: between them).
@@ -2439,6 +2619,7 @@ class GenericGraph:
         row = rows.get(u)
         if row is None or v not in row:
             return
+        self._changes += 1
         if type(row) is not _Row and len(row) > 2:
             rows[u] = row = _Row(row)
         if type(row) is not _Row:
@@ -2883,7 +3064,13 @@ class GenericGraph:
             sage: next(graphs.CycleGraph(4).edge_iterator())
             (0, 1, None)
         """
-        return iter(self.edges(self._among(vertices), labels, False, None, ignore_direction, sort_vertices))
+        found = self.edges(self._among(vertices), labels, False, None, ignore_direction, sort_vertices)
+
+        def edges():
+            yield from found  # (which are looked at when the first one is asked for)
+        return edges()
+
+    edges = _followed(edges)  # (from here on: _Edges, that follow the graph)
 
     def _among(self, vertices):
         """Those of the vertices given that the graph has (None: None)."""
@@ -2965,7 +3152,7 @@ class GenericGraph:
             sage: DiGraph({0: [1, 2], 2: [0]}).edges_incident(2)
             [(2, 0, None)]
         """
-        return self.edges(self._among(vertices), labels, sort)
+        return list(self.edges(self._among(vertices), labels, sort))
 
     def neighbors(self, v, closed=False):
         """The neighbours of v (of a digraph the in-neighbours, then the
@@ -3413,31 +3600,56 @@ class GenericGraph:
             frontier = found
         return dist, prev
 
-    def connected_components(self, sort=True):
-        """The connected components (lists of vertices, the biggest first).
+    def connected_components(self, sort=False, key=None):
+        """The connected components (lists of vertices, the biggest first),
+        each in the order of a search from its first vertex, or sorted (by a
+        key, if there is one).
 
         EXAMPLES::
 
             sage: Graph({0: [1], 2: [3], 4: []}).connected_components()
             [[0, 1], [2, 3], [4]]
+            sage: G = Graph([(0, 2), (1, 2)]); G.connected_components(), G.connected_components(sort=True)
+            ([[0, 2, 1]], [[0, 1, 2]])
         """
+        if key is not None and not sort:
+            raise ValueError("a key needs sort=True")
+        places, near = self._spots(), self._near
+
+        def neighbors(v):
+            row = self._adj[v]
+            if not self._directed:
+                return near(row, places)
+            return near(row, places) + near(self._in[v], places)
+        out = self._components(neighbors)
+        if key is not None:
+            return [sorted(c, key=key) for c in out]
+        return [_sorted(c) for c in out] if sort else out
+
+    def _components(self, neighbors=None):
+        """connected_components(), or if neighbors isn't given, with the
+        vertices of each in no particular order."""
+        if neighbors is None:
+            if self._directed:
+                def neighbors(v):
+                    return [*self._adj[v], *self._in[v]]
+            else:
+                neighbors = self._adj.__getitem__
         seen = set()
         out = []
-        for v in _sorted(self._adj):
+        for v in self:
             if v in seen:
                 continue
             comp = []
             st = [v]
-            seen.add(v)
             while st:
                 x = st.pop()
+                if x in seen:
+                    continue
+                seen.add(x)
                 comp.append(x)
-                nb = list(self._adj[x]) + (list(self._in[x]) if self._directed else [])
-                for y in nb:
-                    if y not in seen:
-                        seen.add(y)
-                        st.append(y)
-            out.append(_sorted(comp))
+                st.extend([y for y in neighbors(x) if y not in seen])
+            out.append(comp)
         out.sort(key=lambda c: -len(c))
         return out
 
@@ -3449,7 +3661,7 @@ class GenericGraph:
             sage: graphs.CycleGraph(4).is_connected(), Graph({0: [], 1: []}).is_connected()
             (True, False)
         """
-        return len(self.connected_components()) <= 1
+        return len(self._components()) <= 1
 
     def _new_immutable(self, data_structure, sparse, immutable, other=False):
         """Whether a new graph made from this one is immutable, by the
@@ -4017,6 +4229,10 @@ def _tree_order(row, places):
     left to right (the first one is the root), ordered by _place_key."""
     if len(row) < 2:
         return list(row)
+    if len(row) == 2 and type(row) is dict:
+        u, v = row
+        p, q = (u, v) if places is None else (places[u], places[v])
+        return [u, v] if p & 15 <= q & 15 else [v, u]
     turns = [[] for _ in range(16)]
     if type(row) is _Row:
         # (a neighbour that was lost had the place it was lost with)
@@ -4395,8 +4611,7 @@ class Graph(GenericGraph):
     def is_hamiltonian(self, solver=None, constraint_generation=None, verbose=0,
                        verbose_constraints=False, *, integrality_tolerance=0.001):
         """Whether a spanning cycle exists."""
-        if solver is not None:
-            raise NotImplementedError("Hamiltonian cycle solver selection")
+        _search.solver(solver, "Hamiltonian cycle")
         _search.guard(2048 * len(self))
         if len(self) == 2:  # (there and back needs two edges)
             u, v = self
@@ -4406,10 +4621,9 @@ class Graph(GenericGraph):
     def vertex_connectivity(self, value_only=True, sets=False, k=None, solver=None,
                             verbose=0, *, integrality_tolerance=0.001):
         """Minimum vertex cut size, or test connectivity at least k."""
-        if k is not None and k <= 0:
+        if k is not None and k < 1:
             raise ValueError("parameter k must be strictly positive")
-        if solver is not None:
-            raise NotImplementedError("vertex connectivity solver selection")
+        _search.solver(solver, "vertex connectivity")
         value, cut, sides = _search.vertex_cut(self, k)
         if k is not None:
             return k == 1 if not self else value >= k
@@ -4425,7 +4639,6 @@ class Graph(GenericGraph):
             raise ValueError("'algorithm' must be equal to 'bliss', 'sage', or None")
         if algorithm == "bliss":
             raise NotImplementedError("bliss automorphism backend is unavailable")
-        self._single_edges()
         size, parts, generators = _search.automorphisms(self, partition, edge_labels, return_group)
         result = []
         if return_group:
@@ -4478,16 +4691,16 @@ class Graph(GenericGraph):
     def is_eulerian(self, path=False):
         """Ignore singleton components. An open trail has two odd ends."""
         _search.guard(2048 * len(self))
-        if sum(len(c) > 1 for c in self.connected_components()) > 1:
+        if sum(len(c) > 1 for c in self._components()) > 1:
             return False
-        odd = tuple(v for v in self if self.degree(v) % 2)
+        odd = tuple(v for v, d in self.degree(labels=True).items() if d % 2)
         if path:
             return odd if len(odd) == 2 else False
         return not odd
 
     def is_forest(self, certificate=False, output="vertex"):
         _search.guard(2048 * len(self))
-        acyclic = self.size() == len(self) - len(self.connected_components())
+        acyclic = self.size() == len(self) - len(self._components())
         if not certificate:
             return acyclic
         if acyclic:
@@ -4496,6 +4709,10 @@ class Graph(GenericGraph):
             raise ValueError("output must be either vertex or edge")
         _, cycle = self.girth(certificate=True)
         if output == "edge":
+            if len(cycle) == 2:  # (two parallel edges, there and back)
+                u, v = cycle
+                a, b = _label_order(self._adj[u][v])[:2]
+                return False, [(u, v, a), (v, u, b)]
             cycle = [(u, v, self._adj[u][v][0]) for u, v in zip(cycle, cycle[1:] + cycle[:1])]
         return False, cycle
 
@@ -4537,16 +4754,21 @@ class Graph(GenericGraph):
         return True
 
     def is_triangle_free(self, algorithm="dense_graph", certificate=False):
-        _search.single(self)
-        _search.simple(self)
         if algorithm not in ("dense_graph", "bitset", "matrix"):
+            _search.single(self)
+            _search.simple(self)
             raise ValueError("Algorithm '%s' not yet implemented. Please contribute." % algorithm)
+        if algorithm == "dense_graph":
+            _search.single(self)
+            _search.simple(self)
         if algorithm == "matrix":
             certificate = False
         for u, row in self._adj.items():
             for v in row:
+                if v == u:
+                    continue
                 for w in self._adj[v]:
-                    if w in row:
+                    if w in row and w != u and w != v:
                         return (False, [u, v, w]) if certificate else False
         return (True, []) if certificate else True
 
@@ -4575,34 +4797,36 @@ class Graph(GenericGraph):
                              *, integrality_tolerance=0.001):
         if algorithm not in ("Edmonds", "LP_matching", "LP"):
             raise ValueError('algorithm must be set to "Edmonds", "LP_matching" or "LP"')
-        if solver is not None:
-            raise NotImplementedError("matching solver selection")
+        _search.solver(solver, "matching")
         return len(self) % 2 == 0 and 2 * len(_search.matching(self)) == len(self)
 
     def clique_number(self, algorithm="Cliquer", cliques=None, solver=None, verbose=0,
                       *, integrality_tolerance=0.001):
         # Neither of these backends uses the optional clique list.
-        if algorithm not in ("Cliquer", "MILP") or solver is not None:
-            raise NotImplementedError("clique number algorithm or solver")
+        if algorithm not in ("Cliquer", "MILP"):
+            raise NotImplementedError("clique number algorithm")
+        _search.solver(solver, "clique number")
         _search.single(self)
         return _sa().Integer(len(_search.independent(self, clique=True)))
 
     def vertex_cover(self, algorithm="Cliquer", value_only=False, reduction_rules=True,
                      solver=None, verbose=0, *, integrality_tolerance=0.001):
         """A smallest vertex cover, by complementing an independent set."""
-        if solver is not None:
-            raise NotImplementedError("vertex cover solver selection")
+        _search.solver(solver, "vertex cover")
         independent = set(self.independent_set(algorithm=algorithm))
         return self.order() - len(independent) if value_only else _sorted(set(self) - independent)
 
-    def _distance_search(self, by_weight, algorithm, weight_function, check_weight, operation):
-        """Prepare one source search, sharing edge conversions across sources."""
+    def _distance_search(self, by_weight, algorithm, weight_function, check_weight, operation, exact=False):
+        """Prepare one source search, sharing edge conversions across sources.
+        exact: keep integer and rational weights, if all are, instead of doubles."""
         _search.guard(2048 * len(self))
         weighted = by_weight or weight_function is not None
         if algorithm == "BFS" and weighted:
             if operation == "lengths":
                 raise ValueError("the 'BFS' algorithm does not work on weighted graphs")
             raise ValueError("algorithm 'BFS' does not work with weights")
+        if algorithm == "Floyd-Warshall-Cython" and weighted and operation != "lengths":
+            raise ValueError("algorithm 'Floyd-Warshall-Cython' does not work with weights")
         # A disconnected Wiener sum still validates the weights, but
         # does not need to select an all-pairs algorithm.
         disconnected = operation == "wiener" and len(self._bfs_lengths(next(iter(self)))) < len(self)
@@ -4614,17 +4838,28 @@ class Graph(GenericGraph):
         if algorithm == "DHV" and operation != "eccentricity":
             raise ValueError('unknown algorithm "DHV"')
         floyd = algorithm == "Floyd-Warshall-Python"
-        if algorithm == "iFUB" or (floyd and operation == "lengths"):
+        table = algorithm == "Floyd-Warshall-Cython"  # (hops only: the same numbers as a search in breadth)
+        if algorithm == "iFUB" or ((floyd or table) and operation == "lengths"):
             raise ValueError('unknown algorithm "%s"' % algorithm)
+        if table:
+            return self._bfs_lengths
         if not floyd and algorithm not in (None, "BFS", "Dijkstra_Boost", "DHV"):
             raise NotImplementedError("distance algorithm %r" % algorithm)
         if not weighted and not floyd:
-            return self._bfs_lengths
+            if algorithm != "Dijkstra_Boost" or operation != "lengths":
+                return self._bfs_lengths
+
+            def hops(u):
+                if u not in self._adj:
+                    raise ValueError("the starting vertex %s is not in the graph" % (u,))
+                return self._bfs_lengths(u)
+            return hops
 
         _search.guard(4096 * len(self) + 1024 * sum(map(len, self._adj.values())))
         adj = {v: {} for v in self}
         first = None
-        negative = False
+        negative = set()  # (a vertex of every edge of negative weight)
+        rational = {v: {} for v in self} if exact else None
 
         for edge in self.edges(sort=False):
             x, y, label = edge
@@ -4645,17 +4880,26 @@ class Graph(GenericGraph):
             if first is None:
                 first = w
                 unit_default = weight_function is None and label is None
-            negative = negative or d < 0
+            if d < 0:
+                negative.add(x)
+            if d != d or d == float("inf"):
+                continue  # (an edge of weight NaN, or of infinite weight, is as if it weren't there)
+            if rational is not None:
+                if not isinstance(w, (int, type(_sa().Integer(0)), _sa().Rational)):
+                    rational = None
+                elif y not in rational[x] or w < rational[x][y]:
+                    rational[x][y] = rational[y][x] = w
             w = w if floyd else d
+            # (of parallel edges the lightest)
             if y not in adj[x] or w < adj[x][y]:
                 adj[x][y] = adj[y][x] = w
-        if negative and algorithm == "Dijkstra_Boost":
+        if negative and algorithm == "Dijkstra_Boost" and operation != "lengths":
             raise RuntimeError("Dijkstra requires nonnegative weights")
         if disconnected:
             return None
-        if negative:
-            if operation == "lengths":
-                raise NotImplementedError("single-source distances with negative undirected edge weights")
+        if negative and operation != "lengths":
+            if operation == "wiener" and len(self._bfs_lengths(next(iter(self)), adj)) < len(self):
+                return None
             if algorithm == "DHV":
                 raise ValueError("negative edge weights are unsupported by DHV")
             raise ValueError("the graph contains a negative cycle")
@@ -4681,8 +4925,13 @@ class Graph(GenericGraph):
 
         def distances(u):
             if u not in adj:
-                raise ValueError("the starting vertex %s is not in the graph" % u)
-            dist = self._dijkstra(u, adj)
+                raise ValueError("the starting vertex %s is not in the graph" % (u,))
+            # (there and back along an edge of negative weight there is no shortest walk)
+            if negative and not negative.isdisjoint(self._bfs_lengths(u, adj)):
+                if algorithm == "Dijkstra_Boost":
+                    raise RuntimeError("Dijkstra requires nonnegative weights")
+                raise ValueError("the graph contains a negative cycle")
+            dist = self._dijkstra(u, adj if rational is None else rational)
             # DHV and the Wiener sum use double distances directly. The
             # single-source interface converts back to the first weight's type.
             if first is None or algorithm == "DHV" or operation == "wiener":
@@ -4691,7 +4940,7 @@ class Graph(GenericGraph):
                 return {v: bool(d) for v, d in dist.items()}
             if isinstance(first, int):
                 # In the CLI Sage integers share the built-in int type.
-                if unit_default or (type(first) is int and type(_sa().Integer(0)) is not int):
+                if unit_default or (type(first) is int and _sa()._ints_apart()):
                     return {v: int(d) for v, d in dist.items()}
                 if any(int(d) != d for d in dist.values()):
                     raise TypeError("cannot convert non-integral float to integer")
@@ -4734,14 +4983,16 @@ class Graph(GenericGraph):
                     heapq.heappush(heap, (candidate, k, y))
         return dist
 
-    def _bfs_lengths(self, u):
-        if u not in self._adj:
+    def _bfs_lengths(self, u, adj=None):
+        """The numbers of edges from u to the vertices it reaches, along the edges of adj ({vertex: neighbours}) or all."""
+        adj = self._adj if adj is None else adj
+        if u not in adj:
             label = "(%s)" % u if isinstance(u, int) else repr(u)
             raise LookupError("vertex %s is not a vertex of the graph" % label)
         dist = {u: 0}
         queue = [u]
         for x in queue:
-            for y in self._adj[x]:
+            for y in adj[x]:
                 if y not in dist:
                     dist[y] = dist[x] + 1
                     queue.append(y)
@@ -4756,14 +5007,17 @@ class Graph(GenericGraph):
     def eccentricity(self, v=None, by_weight=False, algorithm=None, weight_function=None,
                      check_weight=True, dist_dict=None, with_labels=False):
         """Farthest distance from each requested vertex, one search at a time."""
+        return self._eccentricity(v, by_weight, algorithm, weight_function, check_weight, dist_dict, with_labels)
+
+    def _eccentricity(self, v, by_weight, algorithm, weight_function, check_weight, dist_dict, with_labels, exact=False):
         _search.guard(2048 * len(self))
         vs = list(self) if v is None else (v if isinstance(v, list) else [v])
         _search.guard(2048 * len(self) + 256 * len(vs))
         full = set(vs).issuperset(self)
-        if algorithm in ("DHV", "Floyd-Warshall-Python") and not full:
+        if algorithm in ("DHV", "Floyd-Warshall-Python", "Floyd-Warshall-Cython") and not full:
             raise ValueError("algorithm '%s' works only if all eccentricities are needed" % algorithm)
         if algorithm is not None or dist_dict is None:
-            search = self._distance_search(by_weight, algorithm, weight_function, check_weight, "eccentricity")
+            search = self._distance_search(by_weight, algorithm, weight_function, check_weight, "eccentricity", exact)
         else:
             search = dist_dict.__getitem__
         # The all-vertices algorithms return a list even for one vertex.
@@ -4793,18 +5047,21 @@ class Graph(GenericGraph):
         return [values[u] for u in vs]
 
     def _extreme_distance(self, which, vertices, by_weight, algorithm, weight_function, check_weight):
+        if algorithm in ("BFS", "Floyd-Warshall-Cython") and (by_weight or weight_function is not None):
+            raise ValueError("algorithm %r does not work with weights" % algorithm)
         if not self:
             if vertices:
                 return []
             name = "diameter" if which is max else "radius"
             raise ValueError("%s is not defined for the empty graph" % name)
-        if not vertices and algorithm == "Floyd-Warshall-Python" and len(self) == 1:
+        if not vertices and algorithm in ("Floyd-Warshall-Python", "Floyd-Warshall-Cython") and len(self) == 1:
             raise TypeError("'int' object is not iterable")
         if not vertices and algorithm is None and (by_weight or weight_function is not None):
             algorithm = "DHV"
-        ecc = self.eccentricity(by_weight=by_weight, algorithm=algorithm,
-                                weight_function=weight_function, check_weight=check_weight,
-                                with_labels=True)
+        # (which vertices are the farthest is decided with rational weights as they are: their sums as doubles tell
+        # equal distances apart)
+        ecc = self._eccentricity(None, by_weight, algorithm, weight_function, check_weight, None, True,
+                                 exact=vertices and algorithm == "DHV")
         value = which(ecc.values())
         if vertices:
             return [u for u in ecc if ecc[u] == value]
@@ -4897,11 +5154,15 @@ class Graph(GenericGraph):
         dropped = not self._loops and not inplace and edges is None and edge_property is None
         g = Graph(name="Subgraph of (%s)" % self._name, weighted=self._weighted, loops=self._loops or inplace,
                   multiedges=self._multiedges)
-        if vertices in self:
+        g._from_vertices = True  # (a vertex None is that vertex, not a new one)
+        if vertices is not None and vertices in self:
             vertices = [vertices]
         for v in self if vertices is None else vertices:
-            if v in self and (vertex_property is None or vertex_property(v)):
-                g.add_vertices([v])
+            if v in self or self._immutable:
+                if vertex_property is None or vertex_property(v):
+                    if v not in self:
+                        raise LookupError("the graph has no vertex %r" % (v,))
+                    g.add_vertices([v])
         # Which of the edges between each pair the selectors pick.
         picked = {}
         for e in () if edges is None else edges:
@@ -4927,8 +5188,13 @@ class Graph(GenericGraph):
             for label, keep in zip(labels, mine):
                 if (keep or inplace) and (edge_property is None or edge_property((u, v, label))) and keep:
                     g.add_edges([(u, v, label)])
-        if isinstance(self._pos, dict):
-            g._pos = {v: self._pos[v] for v in g if v in self._pos}
+        g._from_vertices = False
+        if not inplace:
+            # (only if the graph has them for every vertex)
+            pos = [self.get_pos(dim) if isinstance(p, dict) else None for dim, p in ((2, self._pos), (3, self._pos3))]
+        else:
+            pos = [p if isinstance(p, dict) else None for p in (self._pos, self._pos3)]
+        g._pos, g._pos3 = (None if p is None else {v: p[v] for v in g if v in p} for p in pos)
         if not inplace:
             return _as_parts(g, self)
         g._loops = self._loops
@@ -4997,12 +5263,17 @@ class Graph(GenericGraph):
         return all(d == k for d in degrees)
 
     def girth(self, certificate=False):
-        """Shortest cycle length, or infinity for a forest."""
-        self._single_edges()
+        """Shortest cycle length, or infinity for a forest. A loop is a cycle,
+        and so are two parallel edges."""
         best, cycle = len(self) + 1, None
         for v in self:
             if v in self._adj[v]:
                 return (1, [v]) if certificate else _sa().Integer(1)
+        if self._multiedges:
+            for u in self:
+                for v, labels in self._adj[u].items():
+                    if len(labels) > 1:
+                        return (2, _sorted([u, v])) if certificate else _sa().Integer(2)
         for root in self:
             parent = {root: None}
             depth = {root: 0}
@@ -5041,47 +5312,74 @@ class Graph(GenericGraph):
 
     def is_vertex_transitive(self, *, edge_labels=False):
         """Test membership in the orbit of a fixed vertex."""
-        self._single_edges()
         return bool(len(self)) and self.is_regular() and all(
             _search.embedding(self, self, True, root=v, edge_labels=edge_labels) is not None
             for v in self)
 
-    def coloring(self, algorithm="DLX", hex_colors=False):
+    def coloring(self, algorithm="DLX", hex_colors=False, solver=None, verbose=0, *, integrality_tolerance=0.001):
         """A minimum partition into independent sets."""
+        _search.solver(solver, "coloring")
         if algorithm not in ("DLX", "MILP"):
             raise ValueError("The 'algorithm' keyword must be set to either 'DLX' or 'MILP'.")
         groups = _search.vertex_classes(self)
         return _classes(groups, hex_colors) if groups else None
 
-    def chromatic_number(self, algorithm="DLX"):
+    def chromatic_number(self, algorithm="DLX", solver=None, verbose=0, *, integrality_tolerance=0.001):
+        _search.solver(solver, "chromatic number")
         if algorithm not in ("DLX", "MILP", "CP", "parallel"):
             raise ValueError("unknown chromatic number algorithm")
         return _sa().Integer(_search.chromatic(self))
 
-    def independent_set(self, algorithm="Cliquer", value_only=False):
+    def independent_set(self, algorithm="Cliquer", value_only=False, reduction_rules=True,
+                        solver=None, verbose=0, *, integrality_tolerance=0.001):
         """A maximum independent set or its cardinality."""
+        _search.solver(solver, "independent set")
         if algorithm not in ("Cliquer", "MILP"):
             raise ValueError("unknown independent set algorithm")
         result = _search.independent(self)
         return _sa().Integer(len(result)) if value_only else _sorted(result)
 
-    def matching(self, value_only=False, algorithm="Edmonds", by_weight=False):
+    def _no_weights(self, by_weight, weight_function, check_weight, what):
+        """Refuse weights where the weighted problem isn't written; a weight function without a value, as Sage does."""
+        if weight_function is not None and check_weight:
+            for edge in self.edges(sort=False):
+                try:
+                    float(weight_function(edge))
+                except MemoryError:
+                    raise
+                except Exception:
+                    raise ValueError("the weight function cannot find the weight of %r" % (edge,)) from None
+        if by_weight or weight_function is not None:
+            raise NotImplementedError("weighted %s" % what)
+
+    def matching(self, value_only=False, algorithm="Edmonds", by_weight=False, weight_function=None, check_weight=True,
+                 solver=None, verbose=0, *, integrality_tolerance=0.001):
         """Maximum cardinality matching."""
-        self._single_edges()
-        if by_weight:
-            raise NotImplementedError("weighted matching")
+        _search.solver(solver, "matching")
+        self._no_weights(by_weight, weight_function, check_weight, "matching")
         if algorithm not in ("Edmonds", "LP"):
             raise ValueError("unknown matching algorithm")
         result = _search.matching(self)
         return _sa().Integer(len(result)) if value_only else result
 
-    def minor(self, H, *, induced=False):
-        """A model of H by pairwise disjoint connected branch sets."""
+    def minor(self, H, solver=None, verbose=0, induced=False, *, integrality_tolerance=0.001):
+        """A model of H by pairwise disjoint connected branch sets. Of a directed H: this graph joins its vertices in
+        both directions, so an induced minor needs both edges between two vertices, or none."""
+        _search.solver(solver, "minor")
         self._single_edges()
+        _search.simple(H)
+        _search.single(H)
+        if H.is_directed():
+            pairs = {frozenset(e): e for e in H.edges(labels=False, sort=False)}
+            if induced and H.size() != 2 * len(pairs):
+                raise ValueError("This graph has no minor isomorphic to H !")
+            H = Graph([list(H), list(pairs.values())])
         return _search.minor(self, H, induced)
 
-    def hamiltonian_cycle(self, algorithm="tsp"):
+    def hamiltonian_cycle(self, algorithm="tsp", solver=None, constraint_generation=None, verbose=0,
+                          verbose_constraints=False, *, integrality_tolerance=0.001):
         """A spanning cycle as a graph with the original edge labels."""
+        _search.solver(solver, "Hamiltonian cycle")
         if algorithm != "tsp":
             raise NotImplementedError("the Hamiltonian cycle algorithm %r is not available in sagebrush yet" % (algorithm,))
         self._single_edges()
@@ -5126,11 +5424,13 @@ class Graph(GenericGraph):
             raise ValueError("sort keyword is False, yet a key function is given")
         return sorted(out, key=key) if sort else out
 
-    def edge_connectivity(self, value_only=True, algorithm=None, by_weight=False, *, vertices=False):
-        """Minimum number of edges disconnecting the graph."""
-        self._single_edges()
-        if by_weight:
-            raise NotImplementedError("weighted edge connectivity")
+    def edge_connectivity(self, value_only=True, algorithm=None, by_weight=False, weight_function=None, check_weight=True,
+                          vertices=False, solver=None, verbose=0, *, integrality_tolerance=0.001):
+        """Minimum number of edges disconnecting the graph, parallel ones
+        counted each. vertices=True gives [the number, the edges, the sets of
+        vertices of the components without them]."""
+        _search.solver(solver, "edge connectivity")
+        self._no_weights(by_weight, weight_function, check_weight, "edge connectivity")
         if algorithm is not None:
             raise NotImplementedError("explicit edge connectivity algorithm")
         edges, side = _search.mincut(self)
@@ -5138,24 +5438,28 @@ class Graph(GenericGraph):
         if vertices:
             if not side:
                 return [value, [], [{}, {}]]
+            if not edges:
+                return [value, [], [set(_sorted(c)) for c in self._components()]]
             rest = set(self) - side
-            if len(self) == 2 or not edges:
+            if len(self) == 2:
                 side, rest = rest, side
             return [value, edges, [rest, side]]
         return value if value_only else [value, edges]
 
     def min_spanning_tree(self, weight_function=None, algorithm="Prim_Boost", starting_vertex=None, *, by_weight=False):
         """Prim's algorithm from the first vertex (starting_vertex has no part in it, as in Sage). Return an empty list
-        if disconnected."""
+        if disconnected. Of parallel edges it takes the lightest; an edge of infinite weight, or of weight NaN, is as if it
+        weren't there."""
         if algorithm != "Prim_Boost":
             raise NotImplementedError("the spanning tree algorithm %r is not available in sagebrush yet" % (algorithm,))
-        self._single_edges()
         import heapq
         if not len(self):
             return []
         _search.guard(1024 * (len(self) + int(self.size())))
         weights = {}
-        if weight_function is not None or by_weight or self._weighted:
+        weighted = weight_function is not None or by_weight or self._weighted
+        if weighted:
+            negative = set()
             # Check every edge, even in components Prim won't reach. Call
             # the user's function in graph orientation, not traversal order.
             for edge in self.edges(sort=False):
@@ -5166,14 +5470,20 @@ class Graph(GenericGraph):
                         weight = weight_function(edge)
                     if isinstance(weight, (str, bytes)):
                         raise ValueError
-                    float(weight)
+                    double = float(weight)
                 except MemoryError:
                     raise
                 except Exception:
                     raise ValueError("the weight function cannot find the weight of %r" % (edge,)) from None
+                if u == v or double != double or double == float("inf"):
+                    continue
                 if weight < 0:
-                    raise RuntimeError("negative edge weight")
-                weights[u, v] = weights[v, u] = weight
+                    negative.add(u)
+                if (u, v) not in weights or not weights[u, v][0] < weight:
+                    weights[u, v] = weights[v, u] = weight, label
+            # (one in the first vertex's component, also behind an edge of infinite weight)
+            if not negative.isdisjoint(self._bfs_lengths(next(iter(self)))):
+                raise RuntimeError("negative edge weight")
         order = {v: i for i, v in enumerate(self)}
         v = next(iter(order))
         used = set()
@@ -5182,9 +5492,14 @@ class Graph(GenericGraph):
         serial = 0
         while True:
             used.add(v)
-            for w, (label,) in self._adj[v].items():
+            for w, labels in self._adj[v].items():
                 if w not in used:
-                    weight = weights.get((v, w), 1)
+                    if not weighted:
+                        weight, label = 1, None if None in labels else labels[0]
+                    elif (v, w) in weights:
+                        weight, label = weights[v, w]
+                    else:
+                        continue
                     serial += 1
                     heapq.heappush(heap, (weight, serial, w, v, label))
             while heap:
@@ -5215,10 +5530,11 @@ class Graph(GenericGraph):
         seen = set(forbidden or ())
         todo = []
         for v in starts:
-            if v not in self:
+            # (depth first with neighbors= goes by that function alone)
+            if v not in self and (neighbors is None or not dfs):
                 # Sage's vertex iterator reports an unused integer slot
                 # as None. An occupied slot under another label is absent.
-                if (not isinstance(start, list) and (not dfs or not edges) and not self._immutable
+                if (neighbors is None and not isinstance(start, list) and (not dfs or not edges) and not self._immutable
                         and isinstance(v, int) and 0 <= v < self._ordered().room and v not in self._ordered().vertex):
                     if not edges:
                         yield (None, 0) if report else None

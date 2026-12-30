@@ -18,6 +18,8 @@ const LINES = 10000, LIMIT = 10000, DEEPEST = 8000; // (1.6 s at most where this
 const line = {
   words: ["aa"], dollars: ["$$a"], dollar: ["$a"], bracket: ["\\[a"], paren: ["\\(a"], equation: ["\\begin{equation}a"],
   "dollars once": ["$$a", "aa"], "bracket once": ["\\[a", "aa"], "equation once": ["\\begin{equation}a", "aa"], "no-break space": ["a\u00a0"],
+  // ("*" and "_" that begin emphasis and that nothing ends, or only the last)
+  patterns: ["see *.py"], "arguments": ["f(*args, **kw)"], "low lines": ["_a"], "strong and not": ["**a *b*"], "strong in what isn't": ["*a **b**"],
 };
 const lines = ([first, rest = first], before) => `${before}${first}\n` + `${before}${rest}\n`.repeat(LINES - 1);
 const shape = {
@@ -39,11 +41,24 @@ if (process.argv[2] === "one") {
 // (how deep text can be nested before the stack ends, by Marked's lexer or this one: the most of three tries, once warm)
 if (process.argv[2] === "deep") {
   const lex = process.argv[4] === "marked" ? (s) => new Lexer({ gfm: true }).lex(s) : (s) => newLexer({ gfm: true }).lex(s);
-  const fits = (n) => { for (let k = 0; k < 3; k++) try { lex(process.argv[3].repeat(n) + "a"); return true; } catch (e) { if (!(e instanceof RangeError)) throw e; } return false; };
+  const fits = (n) => { for (let k = 0; k < 3; k++) try { lex(process.argv[3].repeat(n) + "a" + (process.argv[5] ?? "").repeat(n)); return true; } catch (e) { if (!(e instanceof RangeError)) throw e; } return false; };
   for (let k = 0; k < 30; k++) fits(300);
   let lo = 1, hi = DEEPEST;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (fits(m)) lo = m; else hi = m; }
   console.log(lo);
+  process.exit(0);
+}
+// (emphasis in emphasis, most of the text in the innermost; and one long run: how long this lexer and Marked's take)
+const NEST = "**".repeat(400), full = `${NEST}x ${"*a* ".repeat(4000)}x${NEST}`;
+if (process.argv[2] === "full") { newLexer({ gfm: true }).lex(full); process.exit(0); }
+if (process.argv[2] === "page") {
+  const { render } = await import("./markdown"), c = process.argv[3];
+  process.exit((render(c.repeat(4000) + "x" + c.repeat(4000)).match(/<strong>/g) ?? []).length === 2000 ? 0 : 1);
+}
+if (process.argv[2] === "run") {
+  const s = `hello ${process.argv[3].repeat(12000)} end`, took = { ours: Infinity, theirs: Infinity };
+  for (let k = 0; k < 5; k++) for (const [who, l] of [["theirs", new Lexer({ gfm: true })], ["ours", newLexer({ gfm: true })]]) { const t = performance.now(); l.lex(s); took[who] = Math.min(took[who], performance.now() - t); }
+  console.log(JSON.stringify(took));
   process.exit(0);
 }
 
@@ -92,6 +107,18 @@ for (let n = 0; n < 6000 && !differ; n++) {
 }
 ok(!differ && headings > 300, `6000 random texts, ${headings} with underlined headings: Marked's own tokens${differ ? `; not for ${JSON.stringify(differ)}` : ""}`);
 
+// (emphasis, begun and ended, within words and beside signs, and in strong text of the other sign)
+differ = null;
+const marks = ["*", "**", "***", "_", "__", "___", "a", "b ", " ", ".", "(", ")", "\"", "é", "😀", "\\", "`", "[a](b*)", "<b>", "~", "\n", "\u00a0"], fewMarks = ["*", "**", "_", "__", "a", " ", "."];
+let emphasized = 0;
+for (let n = 0; n < 40000 && !differ; n++) {
+  const from = n % 2 ? marks : fewMarks, s = Array.from({ length: 2 + pick(n % 3 ? 14 : 36) }, () => from[pick(from.length)]).join(""), of = (l) => JSON.stringify(l.inlineTokens(s));
+  const want = of(new Lexer({ gfm: true }));
+  if (/"type":"(?:em|strong)"/.test(want)) emphasized++;
+  if (of(newLexer({ gfm: true })) !== want) differ = s;
+}
+ok(!differ && emphasized > 8000, `40000 random texts of * and _, ${emphasized} with emphasis: Marked's own tokens${differ ? `; not for ${JSON.stringify(differ)}` : ""}`);
+
 // ---- long texts
 const dir = mkdtempSync(join(tmpdir(), "sb-md-"));
 try {
@@ -117,12 +144,20 @@ try {
   //  the stack once it's compiled, which happens at another moment in each run, so the depth differed by a tenth from run
   //  to run, on either side. Without them it's the same number each time. Bun's stack made smaller, so that it ends)
   const plain = { Bun: [[], { BUN_JSC_useDFGJIT: "0", BUN_JSC_maxPerThreadStackUsage: "1000000" }], Node: [["--no-opt", "--no-maglev", "--no-sparkplug"], {}] };
-  const deep = (name, engine, nest, which) => new Promise((done) => execFile(engine, [...plain[name][0], join(dir, "long.mjs"), "deep", nest, which], { encoding: "utf8", env: { ...process.env, ...plain[name][1] } }, (e, out) => done(e ? 0 : Number(out))));
-  for (const [name, engine] of [["Bun", process.execPath], ["Node", "node"]]) await Promise.all(["> ", "- ", "> - "].map(async (nest) => {
-    const [theirs, ours] = await Promise.all([deep(name, engine, nest, "marked"), deep(name, engine, nest, "ours")]);
+  const deep = (name, engine, nest, which, end = "") => new Promise((done) => execFile(engine, [...plain[name][0], join(dir, "long.mjs"), "deep", nest, which, end], { encoding: "utf8", env: { ...process.env, ...plain[name][1] } }, (e, out) => done(e ? 0 : Number(out))));
+  for (const [name, engine] of [["Bun", process.execPath], ["Node", "node"]]) await Promise.all([["> "], ["- "], ["> - "], ["**", "**"], ["__", "__"]].map(async ([nest, end]) => {
+    const [theirs, ours] = await Promise.all([deep(name, engine, nest, "marked", end), deep(name, engine, nest, "ours", end)]);
     // (DEEPEST: the search's own end, not the stack's)
     ok(theirs > 300 && theirs < DEEPEST - 1 && ours >= theirs * 0.92, `${name}: ${JSON.stringify(nest)} nested ${ours} deep, ${theirs} with Marked's lexer`);
   }));
+  // (what is known of a text isn't kept while most of it is read as nested in it)
+  const small = await new Promise((done) => execFile("node", ["--max-old-space-size=64", join(dir, "long.mjs"), "full"], { encoding: "utf8" }, (e) => done(!e)));
+  ok(small, "emphasis in emphasis, 400 deep, with thousands of short ones in the innermost: read with little memory");
+  for (const c of ["*", "_"]) {
+    ok(await new Promise((done) => execFile("node", [join(dir, "long.mjs"), "page", c], { encoding: "utf8" }, (e) => done(!e))), `emphasis nested 2000 deep with ${c}, on a page: shown`);
+    const took = await new Promise((done) => execFile("node", [join(dir, "long.mjs"), "run", c], { encoding: "utf8" }, (e, out) => done(e ? { ours: Infinity, theirs: 0 } : JSON.parse(out))));
+    ok(took.ours <= took.theirs * 1.4, `one long run of ${c}: no slower than Marked's lexer (${Math.round(took.ours)} ms, ${Math.round(took.theirs)} ms)`);
+  }
   ok(!bad.length, `${LINES} lines (100000 in short runs) of each kind, in Bun and in Node: each within ${LIMIT / 1000} s (the slowest ${slowest} ms)${bad.length ? "\n  " + bad.join("\n  ") : ""}`);
 } finally {
   rmSync(dir, { recursive: true, force: true });

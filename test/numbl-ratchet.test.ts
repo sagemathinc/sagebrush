@@ -39,7 +39,11 @@ test("the Numbl ratchet's hook is discovered, and runs in web-runner-sync's long
   assert.match(sync, /actions\/setup-python@/);
   assert.match(sync, /node scripts\/build-cli\.mjs/);
   // (its target in a step of its own, run only where the changes job says long)
-  assert.match(sync, /^      - name: the Numbl corpus\n {8}if: needs\.changes\.outputs\.long == 'true'\n {8}run: node scripts\/web-tests\.mjs run web-runner-sync\.2$/m);
+  assert.match(sync, /^      - name: the Numbl corpus\n {8}if: needs\.changes\.outputs\.long == 'true' && matrix\.part == 2\n {8}run: node scripts\/web-tests\.mjs run web-runner-sync\.2$/m);
+  // (…in a part of its own, side by side with the documents' sync, which every run has: one after the other they ran past
+  //  the job's limit on every night)
+  assert.match(sync, /^ {8}part: \$\{\{ fromJSON\(needs\.changes\.outputs\.long == 'true' && '\[1, 2\]' \|\| '\[1\]'\) \}\}$/m);
+  assert.match(sync, /^      - name: the documents' sync\n {8}if: matrix\.part == 1\n/m);
   // (the target runs in that job only, and no workflow runs the ratchet or the hook another way)
   for (const f of workflows) {
     const text = readFileSync(join(root, ".github", "workflows", f), "utf8");

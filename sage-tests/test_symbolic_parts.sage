@@ -1,0 +1,47 @@
+# Real and imaginary parts and conjugates of expressions with variables; the expected output is Sage 10.10's.
+var('x y z a b k n t')
+
+def T(name, f, *assumed):
+    forget()
+    try:
+        for r in assumed:
+            assume(*r) if isinstance(r, tuple) else assume(r)
+        r = repr(f())
+    except Exception as e:
+        r = type(e).__name__
+    print(name, '->', r)
+    forget()
+
+T('real(x)', lambda: real(x))
+T('imag(x)', lambda: imag(x))
+T('real(x+I*y)', lambda: real(x+I*y))
+T('imag(x+I*y)', lambda: imag(x+I*y))
+T('real(2*x+3)', lambda: real(2*x+3))
+T('real((2+I)*x)', lambda: real((2+I)*x))
+T('real(x*y)', lambda: real(x*y))
+T('real(x^2)', lambda: real(x^2))
+T('imag(x^2)', lambda: imag(x^2))
+T('real(1/x)', lambda: real(1/x))
+T('real(exp(x))', lambda: real(exp(x)))
+T('imag(sin(x))', lambda: imag(sin(x)))
+T('real(cosh(x))', lambda: real(cosh(x)))
+T('real(abs(x))', lambda: real(abs(x)))
+T('imag(abs(x))', lambda: imag(abs(x)))
+T('real(conjugate(x))', lambda: real(conjugate(x)))
+T('imag(conjugate(x))', lambda: imag(conjugate(x)))
+T('conjugate(x+I)', lambda: conjugate(x+I))
+T('conjugate(x*y)', lambda: conjugate(x*y))
+T('real(real(x))', lambda: real(real(x)))
+T('real(x)+I*imag(x)', lambda: real(x)+I*imag(x))
+T('real(x).subs(x=1+I)', lambda: real(x).subs(x=1+I))
+T('real(x^2).subs(x=1+2*I)', lambda: real(x^2).subs(x=1+2*I))
+T('real(x).diff(x)', lambda: real(x).diff(x))
+T("assume(x,'real') ;; (real(x), imag(x), real(x^2), imag(x+I), real(exp(I*x)), real(I*x), real(sin(x)))", lambda: (real(x), imag(x), real(x^2), imag(x+I), real(exp(I*x)), real(I*x), real(sin(x))), (x,'real'))
+T("assume(x,'real') ;; real(x*y)", lambda: real(x*y), (x,'real'))
+T("assume(x,'real') ;; real(1/(x+I))", lambda: real(1/(x+I)), (x,'real'))
+T("assume(x,'real') ;; real((x+I)^2)", lambda: real((x+I)^2), (x,'real'))
+T("assume(x,'real') ;; conjugate(x+I)", lambda: conjugate(x+I), (x,'real'))
+T('assume(x>0) ;; (real(sqrt(x)), real(log(x)))', lambda: (real(sqrt(x)), real(log(x))), x>0)
+T('(latex(real(x)), latex(imag(x)), latex(conjugate(x)), latex(real(x)^2))', lambda: (latex(real(x)), latex(imag(x)), latex(conjugate(x)), latex(real(x)^2)))
+T('real(gamma(x))', lambda: real(gamma(x)))
+T('bool(real(x)==x)', lambda: bool(real(x)==x))

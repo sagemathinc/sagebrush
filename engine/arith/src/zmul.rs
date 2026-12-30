@@ -25,8 +25,9 @@
 //!
 //! **No limit of size.**  The ops poly_mul and qpoly_mul admit with
 //! [`NO_CAPS`] and reserve the closed-form peak with the memory ledger before
-//! the product: the memory decides, and a refusal is the ledger's.  The other
-//! ops built on this product keep [`CAPS`].
+//! the product: the memory decides, and a refusal is the ledger's.  So do the
+//! ops beside them (pscale, peval, pdivrem, qpoly_clear), as their own word
+//! ledger grows; [`CAPS`] are for a call that asks for nothing.
 //!
 //! The work and the peak are the closed forms of [`admit`], per backend
 //! (design: the poly_mul caps note, r2.1 and its r2.2 delta); the tests
@@ -77,8 +78,7 @@ pub struct Caps {
 pub const CAPS: Caps = Caps { request: REQUEST_MAX, n: N_MAX, o: O_MAX, peak: PEAK_MAX, work: WORK_MAX };
 
 /// No caps: a product of any size, its bytes ([`Admitted`]'s peak) for the
-/// caller to reserve before [`product`].  poly_mul's and qpoly_mul's; the
-/// other ops keep [`CAPS`].
+/// caller to reserve before [`product`], as the ops do.
 pub const NO_CAPS: Caps = Caps { request: u64::MAX, n: u64::MAX, o: u64::MAX, peak: u64::MAX, work: u64::MAX };
 
 /// A token's hex digits: no product coefficient's bits exceed O_MAX.

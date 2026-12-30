@@ -13,7 +13,7 @@
 .tex-page .tex-banner-x:hover { background: rgba(0, 0, 0, .08); color: #222; }
 .tex-page .tex-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 12px; min-height: 40px; box-sizing: border-box; background: var(--bg, #f7f6f1); color: var(--fg, #1f2421); border-bottom: 1px solid var(--line, #d4d4cb); }
 .tex-page .tex-head button[aria-pressed="true"] { border-color: var(--accent, #4a6b49); color: var(--accent, #4a6b49); }
-.tex-page .tex-tools { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.tex-page .tex-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12px; }
 .tex-page .tex-tl { color: var(--muted, #5d645f); margin: 0 2px 0 8px; }
 .tex-page .tex-zoomv { min-width: 3.2em; text-align: center; }
 .tex-page .tex-head button { font: inherit; font-size: 13px; padding: 3px 10px; border: 1px solid var(--line, #d4d4cb); background: var(--cell, #fff); color: var(--fg, #1f2421); border-radius: 6px; cursor: pointer; }
@@ -63,6 +63,7 @@ body.wsfiles .tex-page { left: 272px; }
 @media (max-width: 640px) { body.wsfiles .tex-page { left: 0; } }
 @media (max-width: 700px) {
   .tex-page button.tex-toggle { display: inline-block; }
+  .tex-page .tex-tl { display: none; }
   .tex-page .tex-left, .tex-page .tex-right { flex-basis: 100%; }
   .tex-page:where(:not([data-view])):not(.show-preview) .tex-right { display: none; }
   .tex-page:where(:not([data-view])).show-preview .tex-left { display: none; }
@@ -70,6 +71,7 @@ body.wsfiles .tex-page { left: 272px; }
   .tex-page[data-view="both"] .tex-left, .tex-page[data-view="both"] .tex-main > .sb-edge { display: none !important; }
   .tex-page[data-view="both"] .tex-right { flex: 1 1 100% !important; }
 }
+@media screen and (max-width: 700px) { .tex-page:not(.tex-embed) .page { padding: 28px 20px 40px 20px; } }
 .tex-page .page { max-width: 46em; margin: 18px auto; padding: 48px 64px 72px 64px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18);
   font-family: "Latin Modern Roman", "Computer Modern Serif", "CMU Serif", Georgia, "Times New Roman", serif; font-size: 16.5px; line-height: 1.38; color: #111; position: relative; }
 .tex-page .page .p { margin: 0; text-indent: 1.5em; text-align: justify; hyphens: auto; }

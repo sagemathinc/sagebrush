@@ -1,0 +1,256 @@
+Integer Ring: x == X | False | <class 'bool'>
+Integer Ring: X == x | False | <class 'bool'>
+Integer Ring: x != X | True | <class 'bool'>
+Integer Ring: x*y + 2 == X*Y + 2 | False | <class 'bool'>
+Integer Ring: x == Y | False | <class 'bool'>
+Integer Ring: 2*x == X | False | <class 'bool'>
+Integer Ring: x in [X] | False | <class 'bool'>
+Integer Ring: x == X, lex | False | <class 'bool'>
+Integer Ring: x == the constant x | True | <class 'bool'>
+Integer Ring: R(3) == S(3) | True | <class 'bool'>
+Integer Ring: x/y == X/Y | False | <class 'bool'>
+Integer Ring: x/y != X/Y | True | <class 'bool'>
+Integer Ring: X + x | x + x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Integer Ring: x*X | x*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Integer Ring: x - X | -x + x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Integer Ring: S(x) | x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Integer Ring: S(x*y + 1), degree | 0 | Integer Ring
+Integer Ring: S(x*y + 1) - X*Y | -x*y + x*y + 1 | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Integer Ring: x.change_ring(SR) == X | True | <class 'bool'>
+Integer Ring: (x*y + 1).change_ring(SR), degree | 2 | Integer Ring
+Rational Field: x == X | False | <class 'bool'>
+Rational Field: X == x | False | <class 'bool'>
+Rational Field: x != X | True | <class 'bool'>
+Rational Field: x*y + 2 == X*Y + 2 | False | <class 'bool'>
+Rational Field: x == Y | False | <class 'bool'>
+Rational Field: 2*x == X | False | <class 'bool'>
+Rational Field: x in [X] | False | <class 'bool'>
+Rational Field: x == X, lex | False | <class 'bool'>
+Rational Field: x == the constant x | True | <class 'bool'>
+Rational Field: R(3) == S(3) | True | <class 'bool'>
+Rational Field: x/y == X/Y | False | <class 'bool'>
+Rational Field: x/y != X/Y | True | <class 'bool'>
+Rational Field: X + x | x + x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Rational Field: x*X | x*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Rational Field: x - X | -x + x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Rational Field: S(x) | x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Rational Field: S(x*y + 1), degree | 0 | Integer Ring
+Rational Field: S(x*y + 1) - X*Y | -x*y + x*y + 1 | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Rational Field: x.change_ring(SR) == X | True | <class 'bool'>
+Rational Field: (x*y + 1).change_ring(SR), degree | 2 | Integer Ring
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: x == X | False | <class 'bool'>
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: X == x | False | <class 'bool'>
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: x != X | True | <class 'bool'>
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: x*y + 2 == X*Y + 2 | False | <class 'bool'>
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: x == Y | False | <class 'bool'>
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: 2*x == X | False | <class 'bool'>
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: x in [X] | False | <class 'bool'>
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: x == X, lex | False | <class 'bool'>
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: x == the constant x | True | <class 'bool'>
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: R(3) == S(3) | True | <class 'bool'>
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: x/y == X/Y | False | <class 'bool'>
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: x/y != X/Y | True | <class 'bool'>
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: X + x | x + x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: x*X | x*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: x - X | -x + x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: S(x) | x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: S(x*y + 1), degree | 0 | Integer Ring
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: S(x*y + 1) - X*Y | -x*y + x*y + 1 | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: x.change_ring(SR) == X | True | <class 'bool'>
+Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095?: (x*y + 1).change_ring(SR), degree | 2 | Integer Ring
+Cyclotomic Field of order 5 and degree 4: x == X | False | <class 'bool'>
+Cyclotomic Field of order 5 and degree 4: X == x | False | <class 'bool'>
+Cyclotomic Field of order 5 and degree 4: x != X | True | <class 'bool'>
+Cyclotomic Field of order 5 and degree 4: x*y + 2 == X*Y + 2 | False | <class 'bool'>
+Cyclotomic Field of order 5 and degree 4: x == Y | False | <class 'bool'>
+Cyclotomic Field of order 5 and degree 4: 2*x == X | False | <class 'bool'>
+Cyclotomic Field of order 5 and degree 4: x in [X] | False | <class 'bool'>
+Cyclotomic Field of order 5 and degree 4: x == X, lex | False | <class 'bool'>
+Cyclotomic Field of order 5 and degree 4: x == the constant x | True | <class 'bool'>
+Cyclotomic Field of order 5 and degree 4: R(3) == S(3) | True | <class 'bool'>
+Cyclotomic Field of order 5 and degree 4: x/y == X/Y | False | <class 'bool'>
+Cyclotomic Field of order 5 and degree 4: x/y != X/Y | True | <class 'bool'>
+Cyclotomic Field of order 5 and degree 4: X + x | x + x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Cyclotomic Field of order 5 and degree 4: x*X | x*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Cyclotomic Field of order 5 and degree 4: x - X | -x + x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Cyclotomic Field of order 5 and degree 4: S(x) | x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Cyclotomic Field of order 5 and degree 4: S(x*y + 1), degree | 0 | Integer Ring
+Cyclotomic Field of order 5 and degree 4: S(x*y + 1) - X*Y | -x*y + x*y + 1 | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Cyclotomic Field of order 5 and degree 4: x.change_ring(SR) == X | True | <class 'bool'>
+Cyclotomic Field of order 5 and degree 4: (x*y + 1).change_ring(SR), degree | 2 | Integer Ring
+Real Field with 53 bits of precision: x == X | True | <class 'bool'>
+Real Field with 53 bits of precision: X == x | True | <class 'bool'>
+Real Field with 53 bits of precision: x != X | False | <class 'bool'>
+Real Field with 53 bits of precision: x*y + 2 == X*Y + 2 | True | <class 'bool'>
+Real Field with 53 bits of precision: x == Y | False | <class 'bool'>
+Real Field with 53 bits of precision: 2*x == X | False | <class 'bool'>
+Real Field with 53 bits of precision: x in [X] | True | <class 'bool'>
+Real Field with 53 bits of precision: x == X, lex | True | <class 'bool'>
+Real Field with 53 bits of precision: x == the constant x | False | <class 'bool'>
+Real Field with 53 bits of precision: R(3) == S(3) | True | <class 'bool'>
+Real Field with 53 bits of precision: x/y == X/Y | False | <class 'bool'>
+Real Field with 53 bits of precision: x/y != X/Y | True | <class 'bool'>
+Real Field with 53 bits of precision: X + x | x + 1.00000000000000*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Field with 53 bits of precision: x*X | 1.00000000000000*x*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Field with 53 bits of precision: x - X | -x + 1.00000000000000*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Field with 53 bits of precision: S(x) | 1.00000000000000*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Field with 53 bits of precision: S(x*y + 1), degree | 0 | Integer Ring
+Real Field with 53 bits of precision: S(x*y + 1) - X*Y | -x*y + 1.00000000000000*x*y + 1.00000000000000 | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Field with 53 bits of precision: x.change_ring(SR) == X | True | <class 'bool'>
+Real Field with 53 bits of precision: (x*y + 1).change_ring(SR), degree | 2 | Integer Ring
+Real Field with 100 bits of precision: x == X | True | <class 'bool'>
+Real Field with 100 bits of precision: X == x | True | <class 'bool'>
+Real Field with 100 bits of precision: x != X | False | <class 'bool'>
+Real Field with 100 bits of precision: x*y + 2 == X*Y + 2 | True | <class 'bool'>
+Real Field with 100 bits of precision: x == Y | False | <class 'bool'>
+Real Field with 100 bits of precision: 2*x == X | False | <class 'bool'>
+Real Field with 100 bits of precision: x in [X] | True | <class 'bool'>
+Real Field with 100 bits of precision: x == X, lex | True | <class 'bool'>
+Real Field with 100 bits of precision: x == the constant x | False | <class 'bool'>
+Real Field with 100 bits of precision: R(3) == S(3) | True | <class 'bool'>
+Real Field with 100 bits of precision: x/y == X/Y | False | <class 'bool'>
+Real Field with 100 bits of precision: x/y != X/Y | True | <class 'bool'>
+Real Field with 100 bits of precision: X + x | x + 1.0000000000000000000000000000*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Field with 100 bits of precision: x*X | 1.0000000000000000000000000000*x*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Field with 100 bits of precision: x - X | -x + 1.0000000000000000000000000000*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Field with 100 bits of precision: S(x) | 1.0000000000000000000000000000*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Field with 100 bits of precision: S(x*y + 1), degree | 0 | Integer Ring
+Real Field with 100 bits of precision: S(x*y + 1) - X*Y | -x*y + 1.0000000000000000000000000000*x*y + 1.0000000000000000000000000000 | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Field with 100 bits of precision: x.change_ring(SR) == X | True | <class 'bool'>
+Real Field with 100 bits of precision: (x*y + 1).change_ring(SR), degree | 2 | Integer Ring
+Complex Field with 53 bits of precision: x == X | True | <class 'bool'>
+Complex Field with 53 bits of precision: X == x | True | <class 'bool'>
+Complex Field with 53 bits of precision: x != X | False | <class 'bool'>
+Complex Field with 53 bits of precision: x*y + 2 == X*Y + 2 | True | <class 'bool'>
+Complex Field with 53 bits of precision: x == Y | False | <class 'bool'>
+Complex Field with 53 bits of precision: 2*x == X | False | <class 'bool'>
+Complex Field with 53 bits of precision: x in [X] | True | <class 'bool'>
+Complex Field with 53 bits of precision: x == X, lex | True | <class 'bool'>
+Complex Field with 53 bits of precision: x == the constant x | False | <class 'bool'>
+Complex Field with 53 bits of precision: R(3) == S(3) | True | <class 'bool'>
+Complex Field with 53 bits of precision: x/y == X/Y | False | <class 'bool'>
+Complex Field with 53 bits of precision: x/y != X/Y | True | <class 'bool'>
+Complex Field with 53 bits of precision: X + x | x + 1.00000000000000*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Complex Field with 53 bits of precision: x*X | 1.00000000000000*x*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Complex Field with 53 bits of precision: x - X | -x + 1.00000000000000*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Complex Field with 53 bits of precision: S(x) | 1.00000000000000*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Complex Field with 53 bits of precision: S(x*y + 1), degree | 0 | Integer Ring
+Complex Field with 53 bits of precision: S(x*y + 1) - X*Y | -x*y + 1.00000000000000*x*y + 1.00000000000000 | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Complex Field with 53 bits of precision: x.change_ring(SR) == X | True | <class 'bool'>
+Complex Field with 53 bits of precision: (x*y + 1).change_ring(SR), degree | 2 | Integer Ring
+Real Double Field: x == X | True | <class 'bool'>
+Real Double Field: X == x | True | <class 'bool'>
+Real Double Field: x != X | False | <class 'bool'>
+Real Double Field: x*y + 2 == X*Y + 2 | True | <class 'bool'>
+Real Double Field: x == Y | False | <class 'bool'>
+Real Double Field: 2*x == X | False | <class 'bool'>
+Real Double Field: x in [X] | True | <class 'bool'>
+Real Double Field: x == X, lex | True | <class 'bool'>
+Real Double Field: x == the constant x | False | <class 'bool'>
+Real Double Field: R(3) == S(3) | True | <class 'bool'>
+Real Double Field: x/y == X/Y | False | <class 'bool'>
+Real Double Field: x/y != X/Y | True | <class 'bool'>
+Real Double Field: X + x | x + 1.0*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Double Field: x*X | 1.0*x*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Double Field: x - X | -x + 1.0*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Double Field: S(x) | 1.0*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Double Field: S(x*y + 1), degree | 0 | Integer Ring
+Real Double Field: S(x*y + 1) - X*Y | -x*y + 1.0*x*y + 1.0 | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Real Double Field: x.change_ring(SR) == X | True | <class 'bool'>
+Real Double Field: (x*y + 1).change_ring(SR), degree | 2 | Integer Ring
+Complex Double Field: x == X | True | <class 'bool'>
+Complex Double Field: X == x | True | <class 'bool'>
+Complex Double Field: x != X | False | <class 'bool'>
+Complex Double Field: x*y + 2 == X*Y + 2 | True | <class 'bool'>
+Complex Double Field: x == Y | False | <class 'bool'>
+Complex Double Field: 2*x == X | False | <class 'bool'>
+Complex Double Field: x in [X] | True | <class 'bool'>
+Complex Double Field: x == X, lex | True | <class 'bool'>
+Complex Double Field: x == the constant x | False | <class 'bool'>
+Complex Double Field: R(3) == S(3) | True | <class 'bool'>
+Complex Double Field: x/y == X/Y | False | <class 'bool'>
+Complex Double Field: x/y != X/Y | True | <class 'bool'>
+Complex Double Field: X + x | x + 1.0*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Complex Double Field: x*X | 1.0*x*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Complex Double Field: x - X | -x + 1.0*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Complex Double Field: S(x) | 1.0*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Complex Double Field: S(x*y + 1), degree | 0 | Integer Ring
+Complex Double Field: S(x*y + 1) - X*Y | -x*y + 1.0*x*y + 1.0 | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Complex Double Field: x.change_ring(SR) == X | True | <class 'bool'>
+Complex Double Field: (x*y + 1).change_ring(SR), degree | 2 | Integer Ring
+Algebraic Real Field: x == X | True | <class 'bool'>
+Algebraic Real Field: X == x | True | <class 'bool'>
+Algebraic Real Field: x != X | False | <class 'bool'>
+Algebraic Real Field: x*y + 2 == X*Y + 2 | True | <class 'bool'>
+Algebraic Real Field: x == Y | False | <class 'bool'>
+Algebraic Real Field: 2*x == X | False | <class 'bool'>
+Algebraic Real Field: x in [X] | True | <class 'bool'>
+Algebraic Real Field: x == X, lex | True | <class 'bool'>
+Algebraic Real Field: x == the constant x | False | <class 'bool'>
+Algebraic Real Field: R(3) == S(3) | True | <class 'bool'>
+Algebraic Real Field: x/y == X/Y | False | <class 'bool'>
+Algebraic Real Field: x/y != X/Y | True | <class 'bool'>
+Algebraic Real Field: X + x | x + x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Algebraic Real Field: x*X | x*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Algebraic Real Field: x - X | -x + x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Algebraic Real Field: S(x) | x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Algebraic Real Field: S(x*y + 1), degree | 0 | Integer Ring
+Algebraic Real Field: S(x*y + 1) - X*Y | -x*y + x*y + 1 | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Algebraic Real Field: x.change_ring(SR) == X | True | <class 'bool'>
+Algebraic Real Field: (x*y + 1).change_ring(SR), degree | 2 | Integer Ring
+Algebraic Field: x == X | True | <class 'bool'>
+Algebraic Field: X == x | True | <class 'bool'>
+Algebraic Field: x != X | False | <class 'bool'>
+Algebraic Field: x*y + 2 == X*Y + 2 | True | <class 'bool'>
+Algebraic Field: x == Y | False | <class 'bool'>
+Algebraic Field: 2*x == X | False | <class 'bool'>
+Algebraic Field: x in [X] | True | <class 'bool'>
+Algebraic Field: x == X, lex | True | <class 'bool'>
+Algebraic Field: x == the constant x | False | <class 'bool'>
+Algebraic Field: R(3) == S(3) | True | <class 'bool'>
+Algebraic Field: x/y == X/Y | False | <class 'bool'>
+Algebraic Field: x/y != X/Y | True | <class 'bool'>
+Algebraic Field: X + x | x + x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Algebraic Field: x*X | x*x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Algebraic Field: x - X | -x + x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Algebraic Field: S(x) | x | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Algebraic Field: S(x*y + 1), degree | 0 | Integer Ring
+Algebraic Field: S(x*y + 1) - X*Y | -x*y + x*y + 1 | Multivariate Polynomial Ring in x, y over Symbolic Ring
+Algebraic Field: x.change_ring(SR) == X | True | <class 'bool'>
+Algebraic Field: (x*y + 1).change_ring(SR), degree | 2 | Integer Ring
+Finite Field of size 7: x == X | False | <class 'bool'>
+Finite Field of size 7: X == x | False | <class 'bool'>
+Finite Field of size 7: x != X | True | <class 'bool'>
+Finite Field of size 7: x*y + 2 == X*Y + 2 | False | <class 'bool'>
+Finite Field of size 7: x == Y | False | <class 'bool'>
+Finite Field of size 7: 2*x == X | False | <class 'bool'>
+Finite Field of size 7: x in [X] | False | <class 'bool'>
+Finite Field of size 7: x == X, lex | False | <class 'bool'>
+Finite Field of size 7: x == the constant x | False | <class 'bool'>
+Finite Field of size 7: R(3) == S(3) | False | <class 'bool'>
+Finite Field of size 7: x/y == X/Y | False | <class 'bool'>
+Finite Field of size 7: x/y != X/Y | True | <class 'bool'>
+Finite Field of size 7: X + x | TypeError
+Finite Field of size 7: x*X | TypeError
+Finite Field of size 7: x - X | TypeError
+Finite Field of size 7: S(x) | TypeError
+Finite Field of size 7: S(x*y + 1), degree | TypeError
+Finite Field of size 7: S(x*y + 1) - X*Y | TypeError
+Finite Field in g of size 2^2: x == X | False | <class 'bool'>
+Finite Field in g of size 2^2: X == x | False | <class 'bool'>
+Finite Field in g of size 2^2: x != X | True | <class 'bool'>
+Finite Field in g of size 2^2: x*y + 2 == X*Y + 2 | False | <class 'bool'>
+Finite Field in g of size 2^2: x == Y | False | <class 'bool'>
+Finite Field in g of size 2^2: 2*x == X | False | <class 'bool'>
+Finite Field in g of size 2^2: x in [X] | False | <class 'bool'>
+Finite Field in g of size 2^2: x == X, lex | False | <class 'bool'>
+Finite Field in g of size 2^2: x == the constant x | False | <class 'bool'>
+Finite Field in g of size 2^2: R(3) == S(3) | False | <class 'bool'>
+Finite Field in g of size 2^2: x/y == X/Y | False | <class 'bool'>
+Finite Field in g of size 2^2: x/y != X/Y | True | <class 'bool'>
+Finite Field in g of size 2^2: X + x | TypeError
+Finite Field in g of size 2^2: x*X | TypeError
+Finite Field in g of size 2^2: x - X | TypeError
+Finite Field in g of size 2^2: S(x) | TypeError
+Finite Field in g of size 2^2: S(x*y + 1), degree | TypeError
+Finite Field in g of size 2^2: S(x*y + 1) - X*Y | TypeError

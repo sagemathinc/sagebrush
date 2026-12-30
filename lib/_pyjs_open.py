@@ -721,10 +721,72 @@ class BufferedRandom(BufferedWriter):
         return out[0] if len(out) == 1 else b"".join(out)
 
 
+# (CPython 3.14's buffer size for a file, io.DEFAULT_BUFFER_SIZE: what a buffered read fills at a time)
+_BUFFER = 131072
+# (more bytes than a file has: _Mixin's _got of one that isn't looked at again)
+_ALL = 1 << 62
+
+
+# (the attributes of a TextFile or a BinaryFile that are its own)
+_OURS = frozenset("""name mode encoding errors closed _telling _newline _readnl _data _raw _idx _wrapped _wpos _told _lone
+_parts _len _pos _lim _ratio _anew _edge _wide _seen _got _size _standard _start _buf""".split())
+
+
 class _Mixin:
     _standard = None  # (the standard stream's descriptor it closes, open()'s _standard)
+    # (the file is read whole at the open, where CPython reads it a buffer at a time, when its bytes are asked for. So
+    # that what is written to it meanwhile is seen as there: _seen is what _fs.look said of the file before it was read
+    # (None: it isn't looked at again), and _got how many of its bytes CPython would have by now. A read past them looks
+    # at the file; if it has changed the object becomes CPython's own reader of it, with the bytes it would have, _live.
+    # A method bound before that, `readline = f.readline`, is still one of these: each passes its call on then; the ones called
+    # for each line or few bytes know it by _lim or _got, -1 then: __class__ takes longer to look up)
+    _seen = None
+    _got = _ALL
+    _size = _BUFFER
+
+    def _bare(self):
+        # (what the program itself has set on the object, which stays: the rest is this class's)
+        kept = {k: v for k, v in self.__dict__.items() if k not in _OURS}
+        self.__dict__.clear()
+        return kept
+
+    def _watch(self, seen, size=_BUFFER):
+        if seen is not None:
+            self._seen = seen
+            self._got = 0
+            self._size = size
+        return self
+
+    def _changed(self, had):
+        # (the file opened to read on from _got if it no longer holds had, else None. One replaced or removed since stays
+        # what it was at the open)
+        seen = self._seen
+        if seen is None:
+            return None
+        now = _fs.look(seen[0])
+        if now is not None and now[1] == seen[1] and now[4] == seen[4]:
+            try:
+                if now[2] == len(had):
+                    if now[3] is not None and now[3] == seen[3] or _fs.read(seen[0]) == had:
+                        self._seen = now
+                        return None
+                raw = FileIO(seen[0], self.name, "rb", True)
+            except OSError:
+                return None
+            if raw._key is not None and "%d:%d" % raw._key == seen[1]:
+                raw.seek(self._got)
+                return raw
+            raw.close()
+        self._unwatch()
+        return None
+
+    def _unwatch(self):
+        self._seen = None
+        self._got = _ALL
 
     def close(self):
+        if not isinstance(self, _Mixin):
+            return self.close()
         super().close()
         if self._standard is not None:
             fd, self._standard = self._standard, None
@@ -732,17 +794,25 @@ class _Mixin:
 
     # (what a file opened only to read shares: TextFile and BinaryFile)
     def readable(self):
+        if not isinstance(self, _Mixin):
+            return self.readable()
         self._closed_check(_PLAIN)
         return True
 
     def writable(self):
+        if not isinstance(self, _Mixin):
+            return self.writable()
         return False
 
     def seekable(self):
+        if not isinstance(self, _Mixin):
+            return self.seekable()
         self._closed_check(_PLAIN)
         return True
 
     def isatty(self):
+        if not isinstance(self, _Mixin):
+            return self.isatty()
         self._closed_check(_PLAIN)
         return False
 
@@ -751,23 +821,33 @@ class _Mixin:
             raise ValueError(msg or _DOT)
 
     def __iter__(self):
+        if not isinstance(self, _Mixin):
+            return iter(self)
         self._closed_check()
         return self
 
     def __enter__(self):
+        if not isinstance(self, _Mixin):
+            return self.__enter__()
         self._closed_check()
         return self
 
     def __exit__(self, *exc):
+        if not isinstance(self, _Mixin):
+            return self.__exit__(*exc)
         self.close()
 
     def readlines(self, hint=None):
+        if not isinstance(self, _Mixin):
+            return self.readlines(hint)
         # (the hint first, then closed, as CPython's IOBase.readlines)
         hint = io._index_hint(hint, "argument should be integer or None, not '%s'")
         self._closed_check()
         return io._readlines(self, hint, False, isinstance(self, io.TextIOBase))
 
     def writelines(self, lines):
+        if not isinstance(self, _Mixin):
+            return self.writelines(lines)
         self._closed_check()
         for line in lines:
             self.write(line)
@@ -794,7 +874,17 @@ class TextFile(_Mixin, io.StringIO):
         self.errors = errors or "strict"
         # (off between a next() and the end, as CPython's)
         self._telling = True
-        self._data, self._raw, self._newline = data, raw, newline
+        self._newline = newline
+        self._set(data, raw)
+        if newline == "" or newline == "\r" or newline == "\r\n":
+            # (a line ends at newline, or for "" at any of "\r\n", "\r" and "\n")
+            self._readnl = newline
+        self.name = name
+        self.mode = mode
+
+    def _set(self, data, raw):
+        newline = self._newline
+        self._data, self._raw = data, raw
         self._idx = self._wrapped = None
         # (a "\r" alone read as "\n": CPython's decoder holds each until it sees what follows, and tell() says so)
         self._lone = False
@@ -804,16 +894,128 @@ class TextFile(_Mixin, io.StringIO):
                 self._lone = True
                 raw = raw.replace("\r", "\n")
         io.StringIO.__init__(self, raw)
-        if newline == "" or newline == "\r" or newline == "\r\n":
-            # (a line ends at newline, or for "" at any of "\r\n", "\r" and "\n")
-            self._readnl = newline
-        self.name = name
-        self.mode = mode
+
+    # (the characters of _got's bytes)
+    _lim = _ALL
+    _ratio = 0.0
+    # (at the end by seek(0, 2), which leaves the decoder as at the start: a byte-order mark appended is one)
+    _anew = False
+    _edge = None
+
+    def _watch(self, seen, size=_BUFFER):
+        super()._watch(seen, size)
+        if seen is not None:
+            self._lim = 0
+            self._wide = self.encoding.lower() in ("utf-8", "utf8")
+            if self._wide or len(self._raw) == len(self._data):
+                self._edge = 0, 0
+        return self
+
+    def _unwatch(self):
+        super()._unwatch()
+        self._lim = _ALL
+
+    def _take(self, end, line=False):
+        # (before a read of the characters up to end, past those there are: the chunks CPython would read, 8192 bytes or
+        # what the characters still wanted take at the last chunk's ratio. True: the file has changed, and the object is
+        # another now)
+        raw = self._changed(self._data)
+        if raw is not None:
+            self._live(raw)
+            return True
+        if self._seen is None:
+            return False
+        got, lim, total = self._got, self._lim, len(self._data)
+        if end > self._len and not line:
+            got, lim = max(got, total), max(lim, self._len)
+        while lim < end and got < total:
+            g = min(total, got + (8192 if line else max(8192, int(max(self._ratio, 1.0) * (end - lim)))))
+            c = self._chars(g)
+            self._ratio = (g - got) / (c - lim) if c > lim else 0.0
+            got, lim = g, max(c, lim)
+        if got >= total and lim < end:
+            # (a read that finds the end: nothing waits any more)
+            lim = max(lim, self._len)
+        self._got, self._lim = got, lim
+        return False
+
+    def _chars(self, g):
+        # (how many characters the file's first g bytes give)
+        n, data = self._len, self._data
+        # (a "\r" at the end waits for what follows, unless newline is a line end's own)
+        held = not self._newline and g > 0 and data[g - 1:g] == b"\r"
+        if g >= len(data):
+            return n - held
+        if n == len(data) and not self._lone:
+            return g - held
+        if self._edge is not None:
+            # (UTF-8, or a byte for each character: _edge is a place in the bytes and in the characters, before g; the
+            # characters from there)
+            b, c = self._edge
+            e = g
+            if self._wide:
+                while e > b and data[e] & 0xC0 == 0x80:
+                    e -= 1
+            if held and e == g > b:
+                e -= 1
+            if e <= b:
+                return c
+            t = data[b:e]
+            c -= t.count(b"\r\n") if self._newline is None else 0
+            c += len(t.decode("utf-8", self.errors if self.errors in ("ignore", "surrogateescape", "backslashreplace") else "replace")) if self._wide else e - b
+            self._edge = e, c
+            return c
+        if not self._index():
+            w = io.TextIOWrapper(io.BytesIO(data[:g]), self.encoding, "ignore", self._newline)
+            return min(n, len(w.read()))
+        q, i, b = self._point(2, g)
+        part = data[b:g].decode(self._idx[1], "ignore")
+        if not self._newline:
+            q -= (part.count("\r\n") if self._newline is None else 0) + (part[-1:] == "\r")
+        return q + len(part)
+
+    def _live(self, raw):
+        # (CPython's layers over the file, where this one is: the bytes read and not given yet decoded, the next from raw)
+        telling, self._telling = self._telling, True
+        c = self.tell()
+        start, size, mode, ratio = c & (1 << 64) - 1, self._size, self.mode, self._ratio
+        anew = self._anew
+        rest = self._data[start:self._got]
+        # (the end was found, so a last "\r" doesn't wait for what follows)
+        ended = self._lim >= self._len and rest[-1:] == b"\r" and self._got >= len(self._data)
+        args = self.encoding, self.errors, self._newline
+        b = io.BufferedReader(raw, size)
+        b._read_buf = rest
+        kept = self._bare()
+        self.__class__ = io.TextIOWrapper
+        io.TextIOWrapper.__init__(self, b, *args)
+        self.mode, self._newline = mode, args[2]
+        # (the decoder as it was before rest, then all of rest decoded and the characters given skipped, tell()'s numbers)
+        p, flags, feed, eof, skip = self._unpack_cookie(c)
+        d = self._get_decoder()
+        if (p or flags) and not anew:
+            d.setstate((b"", flags))
+        if rest:
+            self._CHUNK_SIZE = len(rest)
+            self._read_chunk()
+            del self._CHUNK_SIZE
+            if ended:
+                self._decoded_chars += d.decode(b"", True)
+            self._decoded_chars_used = skip
+        self._b2cratio = ratio
+        # (CPython's are read past its buffer)
+        b._reset_read_buf()
+        self._telling = telling
+        self.__dict__.update(kept, _lim=-1, _pos=0)
 
     def __repr__(self):
+        if self.__class__ is not TextFile:
+            return repr(self)
         return "<_io.TextIOWrapper name=%r mode=%r encoding=%r>" % (self.name, self.mode, self.encoding)
 
     def __next__(self):
+        if self._lim < 0:
+            return next(self)
         self._telling = False
         line = self.readline()
         if not line:
@@ -822,17 +1024,60 @@ class TextFile(_Mixin, io.StringIO):
         return line
 
     def read(self, size=-1):
+        if type(size) is int and 0 < size <= self._lim - self._pos and not self.closed and len(self._parts) == 1:
+            # (of what there is, StringIO's read, in line)
+            s = self._parts[0][self._pos:self._pos + size]
+            self._pos += len(s)
+            return s
+        if self.__class__ is not TextFile:
+            return self.read(size)
         size = -1 if size is None else _index(size)
         self._closed_check()
+        end = max(self._len, self._pos) + 1 if size < 0 else self._pos + size
+        if end > self._lim and size:
+            if self._take(end):
+                return self.read(size)
+            if size < 0 and self._seen is not None:
+                self._got, self._lim = max(self._got, len(self._data)), max(self._lim, self._len)
         return super().read(size)
 
     def readline(self, size=-1):
-        size = _index(size)
+        if self._lim < 0:
+            return self.readline(size)
+        if size != -1 or type(size) is not int:
+            size = _index(size)
         if self.closed:
             raise ValueError(_DOT)
-        return super().readline(size)
+        p = self._pos
+        if size == -1 and self._readnl != "" and len(self._parts) == 1:
+            # (StringIO's readline, in line)
+            nl = self._readnl or "\n"
+            i = self._parts[0].find(nl, p)
+            end = max(p, self._len) if i < 0 else i + len(nl)
+            if end > self._lim or i < 0:
+                if self._take(end if i >= 0 else self._len + 1, True):
+                    return self.readline()
+            self._pos = end
+            return self._parts[0][p:end]
+        if size == 0 and p >= self._lim and self._take(p + 1, True):
+            # (a chunk is read all the same)
+            return self.readline(0)
+        line = super().readline(size)
+        if size and self._seen is not None:
+            end = self._pos
+            nl = self._readnl
+            if end >= self._len and not line.endswith(nl or ("\n", "\r")) and not 0 <= size <= len(line):
+                end = max(end, self._len) + 1
+            if end > self._lim:
+                self._pos = p
+                if self._take(end, True):
+                    return self.readline(size)
+                self._pos = p + len(line)
+        return line
 
     def write(self, s):
+        if self.__class__ is not TextFile:
+            return self.write(s)
         # (the argument first, as CPython's TextIOWrapper)
         if not isinstance(s, str):
             raise TypeError("write() argument must be str, not %s" % ("None" if s is None else type(s).__name__))
@@ -840,6 +1085,8 @@ class TextFile(_Mixin, io.StringIO):
         raise io.UnsupportedOperation("not writable")
 
     def readlines(self, hint=None):
+        if self.__class__ is not TextFile:
+            return self.readlines(hint)
         hint = io._index_hint(hint, "argument should be integer or None, not '%s'")  # (once)
         self._telling = False
         lines = super().readlines(hint)
@@ -847,10 +1094,14 @@ class TextFile(_Mixin, io.StringIO):
         return lines
 
     def truncate(self, size=None):
+        if self.__class__ is not TextFile:
+            return self.truncate(size)
         self.flush()
         raise io.UnsupportedOperation("truncate")
 
     def flush(self):
+        if self.__class__ is not TextFile:
+            return self.flush()
         self._closed_check()
         self._telling = True
 
@@ -905,6 +1156,8 @@ class TextFile(_Mixin, io.StringIO):
         return self._wrapped
 
     def tell(self):
+        if self.__class__ is not TextFile:
+            return self.tell()
         self._closed_check()
         if not self._telling:
             raise OSError("telling position disabled by next() call")
@@ -940,18 +1193,28 @@ class TextFile(_Mixin, io.StringIO):
         return b + len(part[:j].encode(self._idx[1]))
 
     def seek(self, cookie, whence=0):
+        if self.__class__ is not TextFile:
+            return self.seek(cookie, whence)
         self._closed_check()
         # (a text file seeks only to a position tell() gave, or by 0 from the current position or the end, as CPython's
         # TextIOWrapper)
         if whence == 1:
             if cookie != 0:
                 raise io.UnsupportedOperation("can't do nonzero cur-relative seeks")
-            return self.tell()
+            c, anew = self.tell(), self._anew
+            self._from(c)
+            self._anew = anew
+            return c
         if whence == 2:
             if cookie != 0:
                 raise io.UnsupportedOperation("can't do nonzero end-relative seeks")
+            raw = self._changed(self._data)
+            if raw is not None:
+                self._live(raw)
+                return self.seek(0, 2)
             super().seek(0, 2)
-            self._telling = True
+            self._from(len(self._data))
+            self._anew = self._telling = True
             return len(self._data)
         if whence != 0 or not _intarg(cookie):
             return super().seek(cookie, whence)
@@ -959,8 +1222,16 @@ class TextFile(_Mixin, io.StringIO):
         if c < 0:
             raise ValueError("negative seek position %r" % (cookie,))
         super().seek(self._pos_of(c))
+        self._from(c)
         self._telling = True
         return cookie
+
+    def _from(self, c):
+        # (what was read is let go: the next read is of the file, from there)
+        if self._seen is not None:
+            self._got, self._lim, self._anew = c & (1 << 64) - 1, self._pos, False
+            if self._edge is not None:
+                self._edge = self._got, self._lim
 
     def _pos_of(self, c):
         data, n = self._data, self._len
@@ -998,66 +1269,208 @@ class BinaryFile(_Mixin, io.BytesIO):
         self.name = name
         self.mode = mode
 
+    # (the buffer CPython would have holds the bytes from _start to _got)
+    _start = 0
+
+    def _unwatch(self):
+        super()._unwatch()
+        self._start = 0
+
+    def _take(self, n, line=False):
+        # (before a read of n bytes, or with line of those up to the place n, past what the buffer has: the reads CPython
+        # would make. True: the file has changed, and the object is another now)
+        raw = self._changed(self._buf)
+        if raw is not None:
+            start, got, size = self._start, self._got, self._size
+            buf, p = bytes(self._buf[start:got]), self._pos
+            kept = self._bare()
+            self.__class__ = io.BufferedReader
+            io.BufferedReader.__init__(self, raw, size)
+            self._read_buf, self._read_pos = buf, p - start
+            self.__dict__.update(kept, _got=-1)
+            return True
+        if self._seen is None or not n:
+            return False
+        got, size = self._got, self._size
+        total = max(got, len(self._buf))
+        if line:
+            while got < n:
+                self._start = got
+                if got == total:
+                    break
+                got = min(total, got + size)
+        elif n < 0:
+            self._start = got = total
+        else:
+            # (whole buffers' lengths straight from the file, then the buffer)
+            n -= got - self._pos
+            direct = n - n % size
+            self._start = min(total, got + direct)
+            got = min(total, self._start + size) if n > direct else self._start
+        self._got = got
+        return False
+
     def __repr__(self):
+        if self.__class__ is not BinaryFile:
+            return repr(self)
         return "<_io.BufferedReader name=%r>" % (self.name,)
 
     def read(self, size=-1):
+        if self._got < 0:
+            return self.read(size)
         self._closed_check("read of closed file")
+        if type(size) is int and 0 < size <= self._got - self._pos:
+            b = bytes(self._buf[self._pos:self._pos + size])
+            self._pos += len(b)
+            return b
         if size is not None and _index(size) < -1:
             raise ValueError("read length must be non-negative or -1")
+        size = -1 if size is None else _index(size)
+        if size and (size < 0 or self._pos + size > self._got) and self._take(size):
+            return self.read(size)
         return super().read(size)
 
     def read1(self, size=-1):
+        if self.__class__ is not BinaryFile:
+            return self.read1(size)
         self._closed_check("read of closed file")
-        # (read1() is read1 of a buffer's size, as CPython's)
-        return super().read(_BUFFER if _index(size) < 0 else size)
+        # (read1() is read1 of a buffer's size, as CPython's; what the buffer has, or one read past it)
+        size = self._size if _index(size) < 0 else _index(size)
+        if self._seen is not None and size:
+            if self._pos >= self._got:
+                if self._take(0):
+                    return self.read1(size)
+                b = super().read(size)
+                self._start = self._got = self._pos
+                return b
+            size = min(size, self._got - self._pos)
+        return super().read(size)
+
+    def peek(self, size=0):
+        if self.__class__ is not BinaryFile:
+            return self.peek(size)
+        _index(size)
+        self._closed_check("peek of closed file")
+        p = self._pos
+        if p >= self._got and self._take(p + 1, True):
+            return self.peek()
+        return bytes(self._buf[p:p + _BUFFER if self._seen is None else self._got])
+
+    def readinto1(self, b):
+        if self.__class__ is not BinaryFile:
+            return self.readinto1(b)
+        return self._into(b, "readinto1", True)
 
     def readinto(self, b):
+        if self.__class__ is not BinaryFile:
+            return self.readinto(b)
+        return self._into(b, "readinto", False)
+
+    def _into(self, b, name, once):
+        # (C's _buffered_readinto_generic: what the buffer has, then more than a buffer's length straight from the file,
+        # else from the buffer filled again; readinto1 one read at most)
         self._closed_check("readinto of closed file")
-        if isinstance(b, (bytes, str)) or not hasattr(b, "__setitem__"):
-            raise TypeError("readinto() argument must be read-write bytes-like object, not %s" % type(b).__name__)
-        return super().readinto(b)
+        try:
+            m = memoryview(b)
+        except TypeError:
+            m = None
+        if m is None or m.readonly or not m.c_contiguous:
+            raise TypeError("%s() argument must be read-write bytes-like object, not %s" % (name, type(b).__name__))
+        m = m.cast("B")
+        n, p = len(m), self._pos
+        if p + n > self._got:
+            if self._take(0):
+                return getattr(self, name)(b)
+            if self._seen is not None:
+                q, end, total = max(p, self._got), p + n, len(self._buf)
+                while q < end:
+                    if end - q > self._size:
+                        q = self._start = self._got = max(q, min(total, end))
+                        break
+                    if once and q > p:
+                        self._start = self._got = q
+                        break
+                    self._start, self._got = q, max(q, min(total, q + self._size))
+                    if self._got == q:
+                        break
+                    q = min(end, self._got)
+                n = q - p
+        data = self._buf[p:p + n]
+        m[:len(data)] = data
+        self._pos = p + len(data)
+        return len(data)
 
     def readline(self, size=-1):
+        if self._got < 0:
+            return self.readline(size)
         self._closed_check("readline of closed file")
-        return super().readline(size)
+        p = self._pos
+        if type(size) is int and size == -1:
+            i = self._buf.find(b"\n", p) + 1
+            if 0 < i <= self._got:
+                self._pos = i
+                return bytes(self._buf[p:i])
+        size = io._index_hint(size, "argument should be integer or None, not '%s'")
+        line = super().readline(size)
+        if self._seen is not None and size != 0:
+            whole = line[-1:] == b"\n" or size is not None and 0 <= size <= len(line)
+            end = self._pos if whole else max(p, len(self._buf)) + 1
+            if end > self._got:
+                self._pos = p
+                if self._take(end, True):
+                    return self.readline(size)
+                self._pos = p + len(line)
+        return line
 
     def __next__(self):
+        if self._got < 0:
+            return next(self)
         line = self.readline()
         if not line:
             raise StopIteration
         return line
 
     def write(self, b):
+        if self.__class__ is not BinaryFile:
+            return self.write(b)
         raise io.UnsupportedOperation("write")
 
     def truncate(self, size=None):
+        if self.__class__ is not BinaryFile:
+            return self.truncate(size)
         self._closed_check("truncate of closed file")
         raise io.UnsupportedOperation("truncate")
 
     def flush(self):
+        if self.__class__ is not BinaryFile:
+            return self.flush()
         self._closed_check()
 
     def seek(self, pos, whence=0):
+        if self.__class__ is not BinaryFile:
+            return self.seek(pos, whence)
         whence = _index(whence)
         if whence not in (0, 1, 2):
             raise ValueError("whence value %d unsupported" % whence)
         self._closed_check("seek of closed file")
         pos = _index(pos)
+        if whence == 2 and self._seen is not None and self._take(0):
+            return self.seek(pos, 2)
         # (before the file's start: OSError, the position as it was, as lseek's)
         if whence:
             pos += self._pos if whence == 1 else len(self._buf)
         if pos < 0:
             raise OSError(22, "Invalid argument")
+        if self._seen is not None and (whence == 2 or self._pos >= self._got or not self._start <= pos <= self._got):
+            # (outside the buffer, or it is used up: it is let go)
+            self._start = self._got = pos
         return super().seek(pos)
 
     def tell(self):
+        if self.__class__ is not BinaryFile:
+            return self.tell()
         self._closed_check(_PLAIN)
         return super().tell()
-
-
-# (CPython 3.14's buffer size for a file, io.DEFAULT_BUFFER_SIZE: what a buffered read fills at a time)
-_BUFFER = 131072
 
 
 def _intarg(x):
@@ -1445,6 +1858,7 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
             return _over(raw, raw._tty, mode, buffering, encoding, errors, newline)
     if "+" in mode or "r" not in mode:
         return _update(file, name, mode, buffering, encoding, errors, newline, closefd, own)
+    seen = _fs.look(file) if isinstance(file, str) else None
     data = _fs.read(file)
     if buffering == 0 and not binary:
         if closefd and not isinstance(file, str):
@@ -1454,8 +1868,9 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
         # (an empty file: read when it is read, so that what is appended to it meanwhile is seen, as CPython's)
         raw = FileIO(file, name, mode, closefd)
         return _over(raw, raw._tty, mode, buffering, encoding, errors, newline)
+    size = buffering if buffering > 1 else 1 if buffering == 0 else _BUFFER
     if binary:
-        return _standard(BinaryFile(name, "rb", data), file, closefd)
+        return _standard(BinaryFile(name, "rb", data)._watch(seen, size), file, closefd)
     if newline is not None and newline not in ("", "\n", "\r", "\r\n"):
         raise ValueError("illegal newline value: %s" % newline)
     try:
@@ -1464,8 +1879,8 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
         text = ""
     if data and not text:
         # (bytes the encoding cannot decode raise at the read that reaches them, as CPython's, not at the open)
-        return _text(_standard(BinaryFile(name, "rb", data), file, closefd), mode, encoding, errors, newline)
-    return _standard(TextFile(name, mode, data, text, encoding, errors, newline), file, closefd)
+        return _text(_standard(BinaryFile(name, "rb", data)._watch(seen, size), file, closefd), mode, encoding, errors, newline)
+    return _standard(TextFile(name, mode, data, text, encoding, errors, newline)._watch(seen, size), file, closefd)
 
 
 def _standard(f, file, closefd):

@@ -7,7 +7,7 @@
 // role, the session-token form); Range, ListObjectsV2 paging, DeleteObjects, the usage record.
 //   bun web/cloud/store/test/test-store-unit.mjs
 import { createHmac } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handle } from "../handler.ts";
@@ -89,6 +89,15 @@ try {
     }
     const lower = await s3(upgraded, rw, "PUT", V + "/head", { body: "lower" });
     ok(lower.status === 200 && await (await s3(upgraded, rw, "GET", V + "/HEAD")).text() === "abc", "case-distinct keys remain independent");
+  }
+  if (process.getuid?.() !== 0) {
+    // (a folder of names that can't be read: an error, never a list without them)
+    const dir = join(T, "shut"), b = new DiskBackend(dir), at = join(dir, "buckets", "sb", "vols", "v", "repo");
+    await b.put("sb", "vols/v/repo/x", new Uint8Array(1), { size: 1 });
+    chmodSync(at, 0o000);
+    const shut = await b.list("sb", { prefix: "vols/v/", max: 10 }).then((l) => l.objects.length, () => "error"); chmodSync(at, 0o700);
+    const open = await b.list("sb", { prefix: "vols/v/", max: 10 }), none = await b.list("sb", { prefix: "vols/none/", max: 10 });
+    ok(shut === "error" && open.objects.length === 1 && none.objects.length === 0, "a list of what can't be read is an error; of what isn't there, empty", [shut, open.objects.length]);
   }
   r = await s3(env, rw, "GET", `${V}/nothing`);
   ok(r.status === 404 && (await code(r)) === "NoSuchKey", "a signed GET of a missing key: 404 NoSuchKey");

@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-special-tails"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "The tails and quantiles of the normal, chi-square, gamma, beta, t and F laws"
+
+[lib]
+name = "tails"
+
+[dev-dependencies]
+tails_check = { path = "../algo-special-tails-check", package = "sagebrush-algos-special-tails-check" }
+
+[lints]
+workspace = true

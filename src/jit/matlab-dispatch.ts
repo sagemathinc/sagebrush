@@ -4,7 +4,7 @@ import * as Obj from "../runtime/object";
 import { truth } from "../runtime/ops";
 import { newBuiltinModule } from "../runtime/modules";
 import { type MatlabDispatcher, matlabHost } from "./state";
-import { theCompiler } from "./dispatch";
+import { compilerAhead, theCompiler } from "./dispatch";
 
 const byFunction = new WeakMap<object, MatlabDispatcher>();
 const all = new Set<WeakRef<MatlabDispatcher>>();
@@ -18,9 +18,11 @@ const kept: MatlabDispatcher[] | null = typeof process !== "undefined" && proces
 
 newBuiltinModule("_mjit", (m) => {
   // (fn: lib/_matlab.py's Function; py: the generated Python, called as py(nargout, *args))
-  m.mark = Obj.builtin((fn: any, py: any, name: string, tree: string, table: string, builtin: any, admit: any) => {
+  m.mark = Obj.builtin((fn: any, py: any, name: string, tree: string, table: string, builtin: any, admit: any, range: any) => {
+    compilerAhead();
     if (table) names = JSON.parse(table);
     matlabHost.admit = (bytes) => Obj.callObj(admit, [bytes]);
+    matlabHost.range = (a, d, b) => Obj.callObj(range, [a, d, b]);
     const d: MatlabDispatcher = {
       id: ++count, name, tree, names, globals: py.$globals,
       builtin: (n) => { try { return Obj.callObj(builtin, [n]); } catch { return false; } },

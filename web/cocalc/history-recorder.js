@@ -89,10 +89,9 @@ function keptOf(session) {
   if (sessions.has(session)) return sessions.get(session);
   const kept = { running: new Map(), left: new Map() };
   sessions.set(session, kept);
-  // (TimeTravel cleared on purpose: what is still held of it here is never saved after all)
+  // (TimeTravel cleared on purpose: what is still held of it here is never saved after all. The recorders: clearedNow)
   onHistoryCleared((id) => {
     for (const [queue, o] of kept.left) if (id === (o.id ?? historyId(session, o.path))) kept.left.delete(queue);
-    for (const r of [kept.held, ...kept.running.keys()]) if (r && id === historyId(session, r.path)) r.finalPatches = [];
   });
   return kept;
 }
@@ -158,11 +157,23 @@ async function leaveLocal(kept, session, store, files, local) {
     versions.forEach((v, j) => at(some[j], v.missing ? "missing" : null));
   }
 }
+// What is typed while a notebook's history is cleared is no version before that has ended (web/notebook/history.js holding):
+// waited for, within the seal's limit. One that hasn't ended with something typed by then: not saved.
+const clears = globalThis[Symbol.for("sagebrush.historyClears")] ??= new Set(), clearsRunning = () => [...clears].filter((c) => !c.over);
+async function clearsEnded(env, strict) {
+  if (!clears.size) return;
+  let timer;
+  const limit = new Promise((resolve) => { timer = env.setTimeout(() => resolve(true), strict ? env.historySealMs ?? 10_000 : env.historyDiscardMs ?? 3000); });
+  try { while (clearsRunning().length) if (await Promise.race([Promise.all(clearsRunning().map((c) => c.done)), limit]) === true) break; }
+  finally { env.clearTimeout(timer); }
+  if (strict && [...clears].some((c) => c.again || c.edits.length)) throw historyUnsaved();
+}
 /** Sign-out's seal of the open notebook's history (`store`'s, or null) and, beside it and within the same limits, its
  *  wait for the notebooks left earlier in this session. What an earlier retirement left is tried once more, as the open
  *  history is on each sign-out. `strict` rejects HISTORY_UNSAVED if any version still isn't in the project; else it only
  *  waits. `local()` and the project's `files`: what else this browser has is looked for first (leaveLocal). */
 export async function sealHistories(session, store, { strict = false, files = null, local = null } = {}) {
+  await clearsEnded(store?.env ?? globalThis, strict);
   const kept = keptOf(session);
   const open = () => (store?.historyReady ? store.sealHistory({ strict }) : null);
   if (!local && !unsavedIn(kept).length && !kept.running.size) return open();
@@ -214,12 +225,12 @@ const HOLD_RETRY_MS = 5000, HOLD_RETRY_MAX_MS = 60_000; // (twice as long after 
  *  be let go of, at most a second later; `say(saved)` once it is known whether anything is to be saved, and once it is. */
 export function holdHistories(session, store, say = () => {}) {
   const kept = keptOf(session), env = store?.env ?? globalThis;
-  kept.held = store?.recorder;
-  kept.held?.hold();
+  store?.recorder?.hold();
   // (another account's, found by an earlier sign-out here, are not this tab's to save, so never to be waited for; a later
   //  sign-out here reads what is left of them again)
   dropForeign(kept);
-  const unsaved = () => !!store?.recorder?.fresh().length || unsavedIn(kept).length > 0;
+  // (nor what is typed while a history is cleared before that has ended)
+  const unsaved = () => clears.size > 0 || !!store?.recorder?.fresh().length || unsavedIn(kept).length > 0;
   if (!unsaved()) { say(true); return Promise.resolve(); }
   say(false);
   const save = async () => {
@@ -236,7 +247,7 @@ export function holdHistories(session, store, say = () => {}) {
   const saving = save();
   return new Promise((resolve) => {
     env.setTimeout(resolve, 1000);
-    globalThis.navigator?.locks?.request(HELD(session), { mode: "shared" }, () => { resolve(); return saving; }).catch(() => {});
+    globalThis.navigator?.locks?.request(HELD(session), { mode: "shared" }, () => { void Promise.all(clearsRunning().map((c) => c.done)).then(resolve); return saving; }).catch(() => {});
   });
 }
 /** Resolves once no other tab holds versions (holdHistories), at once if none does; rejects HISTORY_UNSAVED after `ms`. */
@@ -266,6 +277,9 @@ export class HistoryRecorder {
     this.hide = () => this.seal();
     this.page.addEventListener?.("pagehide", this.hide);
     this.off = history.on(() => this.changed());
+    this.cleared = new Set(); // (the versions a Clear has forgotten: their ids)
+    this.given = new Set(); // (…those a save has been given: fresh)
+    this.offCleared = onHistoryCleared((id, at) => { if (id === historyId(session, path)) this.clearedNow(at); });
     if (history.patches().length) this.changed();
   }
 
@@ -300,12 +314,13 @@ export class HistoryRecorder {
     this.input?.close();
     this.reset();
     this.off?.();
+    this.offCleared();
     this.afterSave?.();
     this.page.removeEventListener?.("pagehide", this.hide);
   }
   flush() { return this.run("flush"); }
   seal() { this.input?.flush(); return this.run("seal"); }
-  hasUnsealed() { return !!this.input?.rec || this.open.length > 0 || this.fresh().length > 0; }
+  hasUnsealed() { return !!this.input?.rec || !!this.history.waiting?.() || this.open.length > 0 || this.fresh().length > 0; }
   // Discard supplies its existing deadline. A switch has its own save allowance.
   // (a save queued behind another (the store's queuedDoc, web/notebook/notebook.js queueSave) is still outstanding: the
   //  moment between the first landing and the queued one starting is no settling, #16381)
@@ -376,6 +391,25 @@ export class HistoryRecorder {
     //  under way goes on in its folder)
     this.reseed = true;
   }
+  // The history was cleared on purpose, here or in another tab: none of its versions so far is saved from now on, not by a
+  // save under way either that hasn't sent them yet (publish). By their ids: whether this tab's history is empty by now
+  // isn't known, and one that opens again has none for a moment, though it wasn't cleared.
+  // `at`: the version it starts again from. What was made from that on, and from nothing older, is after the Clear (its
+  // word can come late, once a version refused for it has been made again): that is saved.
+  clearedNow(at) {
+    const before = new Set(), of = (e) => at === undefined || e.time < at || (e.parents ?? []).some((p) => p < at || before.has(p) || this.cleared.has(p));
+    const made = new Map([...this.history.patches(), ...(this.finalPatches ?? [])].map((e) => [e.time, e]));
+    for (const t of [...made.keys()].sort()) if (of(made.get(t))) before.add(t);
+    for (const t of this.given) if (at === undefined || t < at) before.add(t);
+    for (const t of before) this.cleared.add(t);
+    this.input?.drop(); // (typed before it too)
+    if (this.finalPatches) this.finalPatches = this.finalPatches.filter((e) => !before.has(e.time));
+  }
+  // (what waited for a Clear, or was made again after one, is a version now: this one's too, once its list is taken)
+  async waited() {
+    await this.history.settled?.(this.env.historySealMs ?? 10_000);
+    for (const e of this.finalPatches ? this.history.recovered?.values() ?? [] : []) if (!this.finalPatches.some((x) => x.time === e.time)) this.finalPatches.push(e);
+  }
   takeFlushed() {
     const made = this.history.patches();
     if (made.length > this.finalPatches.length) this.finalPatches = [...made];
@@ -404,10 +438,12 @@ export class HistoryRecorder {
         // Leave the notebook's own write first in line, including a coalesced save.
         if (!this.available()) return this.schedule();
         this.trying = true; // (false once it has ended; not set: never tried)
-        try { await this.record(reason); }
+        // (some of it cleared meanwhile: the rest, and what came since, at once)
+        const record = async () => { for (;;) try { await this.waited(); return await this.record(reason); } catch (e) { if (e?.code !== "CLEARED") throw e; } };
+        try { await record(); }
         catch (e) {
           if (!["EEXIST", "CONFLICT"].includes(e?.code) || !await this.resumeChain()) throw e;
-          await this.record(reason);
+          await record();
         }
         if (this.wrote && !this.checkedOrphans && this.available()) {
           await this.checkOrphans();
@@ -439,13 +475,14 @@ export class HistoryRecorder {
   fresh() {
     const found = new Map();
     for (const e of this.finalPatches ?? this.history.patches()) {
-      if (this.queue.ids.has(e.time) || found.has(e.time)) continue;
+      if (this.queue.ids.has(e.time) || this.cleared.has(e.time) || found.has(e.time)) continue;
       // Imported patches may omit wall. Give the project copy a numeric
       // range even when an undated journal starts or ends a segment.
       const copy = { ...e };
       copy.wall ??= this.now();
       if (!e.meta?.journal) Object.assign(copy, { author: accountOf(this.session), at: copy.wall });
       found.set(e.time, copy);
+      this.given.add(e.time);
     }
     return [...found.values()];
   }
@@ -815,11 +852,17 @@ export class HistoryRecorder {
       this.createdDir = true;
     }
     await this.preflight(name, bytes, base == null);
+    // (a history cleared while this was on its way, or before the connection sends it again: `wanted`. What the project has
+    //  already isn't new)
+    let dropped = false;
+    const wanted = () => !(dropped = batch.some((e) => this.cleared.has(e.time) && !this.queue.ids.has(e.time)));
+    if (!wanted()) { this.uncertain = null; throw { code: "CLEARED" }; }
     const path = `${this.dir}/${name}`;
     try {
-      if (base == null) await this.files.create(path, bytes);
-      else await this.files.writeIfUnchanged(path, bytes, base);
+      if (base == null) await this.files.create(path, bytes, { wanted });
+      else await this.files.writeIfUnchanged(path, bytes, base, { wanted });
     } catch (e) {
+      if (dropped) throw { code: "CLEARED" }; // (refused before, and not sent again: nothing of it is there)
       // The late sealer may have finished clearing the very same prefix.
       if (!sealed && this.clearOpen && e?.code === "CONFLICT") {
         const current = await this.currentOpen(this.writer, scanBudget());

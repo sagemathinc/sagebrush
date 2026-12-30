@@ -9,12 +9,17 @@
   "owner": "class group/number fields",
   "reason": "the discrete logarithm's cap on the distinguished points kept (dlog::TABLE_MAX) and the test and internal arguments that carry it: at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
  },
- "engine/classgroup/src/nf/dlog.rs :: a_full_table_drops_half_its_points :: assert_eq!(solve(&h, &g, &p, &q, 5, 40, usize::MAX, &mut all), Ok(x)); #0": {
+ "engine/classgroup/src/nf/dlog.rs :: a_full_table_drops_half_its_points :: assert_eq!(solve(&h, &g, &p, &q, 5, 40, usize::MAX, false, &mut all), Ok(x)); #0": {
   "class": "none",
   "owner": "class group/number fields",
   "reason": "the discrete logarithm's cap on the distinguished points kept (dlog::TABLE_MAX) and the test and internal arguments that carry it: at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
  },
- "engine/classgroup/src/nf/dlog.rs :: dlog_with :: solve(h, g, p, q, seed, TABLE_BITS, TABLE_MAX, stats) #0": {
+ "engine/classgroup/src/nf/dlog.rs :: dlog_rho_with :: solve(h, g, p, q, seed, TABLE_BITS, TABLE_MAX, false, stats).map_err(|e| e.to_string()) #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the discrete logarithm's cap on the distinguished points kept (dlog::TABLE_MAX) and the test and internal arguments that carry it: at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
+ },
+ "engine/classgroup/src/nf/dlog.rs :: dlog_with_typed :: solve(h, g, p, q, seed, TABLE_BITS, TABLE_MAX, true, stats) #0": {
   "class": "none",
   "owner": "class group/number fields",
   "reason": "the discrete logarithm's cap on the distinguished points kept (dlog::TABLE_MAX) and the test and internal arguments that carry it: at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
@@ -39,7 +44,12 @@
   "owner": "class group/number fields",
   "reason": "the discrete logarithm's cap on the distinguished points kept (dlog::TABLE_MAX) and the test and internal arguments that carry it: at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
  },
- "engine/classgroup/src/nf/dlog.rs :: solve :: fn solve(h: &BigUint, g: &BigUint, p: &BigUint, q: &BigUint, seed: u64, table_bits: u64, table_max: usize, stats: &mut Stats) -> Result<BigUint, String> { #0": {
+ "engine/classgroup/src/nf/dlog.rs :: solve :: None => rho(&m, &gm, &hm, q, seed, table_bits, table_max, stats), #1": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the discrete logarithm's cap on the distinguished points kept (dlog::TABLE_MAX) and the test and internal arguments that carry it: at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"
+ },
+ "engine/classgroup/src/nf/dlog.rs :: solve :: table_max: usize, #0": {
   "class": "none",
   "owner": "class group/number fields",
   "reason": "the discrete logarithm's cap on the distinguished points kept (dlog::TABLE_MAX) and the test and internal arguments that carry it: at the cap d grows by one and half the points are dropped, which only delays seeing a repeat; nothing is refused"

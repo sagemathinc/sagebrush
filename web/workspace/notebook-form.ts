@@ -26,6 +26,21 @@ export function cellForm(c: any): Record<string, unknown> {
 export function hasRawAttachments(doc: any): boolean {
   return doc.cells.some((c: any) => c?.type === "raw" && c.attachments && Object.keys(c.attachments).length > 0);
 }
+// (what an editor shows of a record isn't always the record, with nothing changed: a document with no cells is shown with
+// one blank cell it doesn't have (web/notebook/notebook.js load; numbered, in a reactive one); a code or Markdown cell's text is held in a textarea,
+// which has "\n" for every "\r\n" and "\r" (a raw cell's is kept as its file has it); and a count is shown as the number
+// it is.  None is a change, #21857)
+const shownCount = (n: unknown) => { const m = /\[(\d+)\]/.exec(`[${n}]`); return m ? String(Number(m[1])) : null; };
+const asShown = (rec: any) => ({ ...rec, cells: rec.cells.map((c: any) => (!c || typeof c !== "object" || c.type === "raw" ? c
+  : { ...c, ...(typeof c.code === "string" ? { code: c.code.replace(/\r\n?/g, "\n") } : {}), ...((c.type ?? "code") === "code" ? { n: shownCount(c.n) } : {}) })) });
+const BLANK = canonical(cellForm({}));
+/** Whether an editor's document `shown` is the stored record `rec`, nothing changed. */
+export function showsRecord(rec: any, shown: any): boolean {
+  if (docValue(rec) === docValue(shown)) return true;
+  if (!Array.isArray(rec?.cells) || !Array.isArray(shown?.cells)) return false;
+  const blank = !rec.cells.length && shown.cells.length === 1 && canonical(cellForm({ ...shown.cells[0], id: undefined, n: null })) === BLANK;
+  return docValue(asShown(rec)) === docValue(blank ? { ...shown, cells: [] } : shown);
+}
 /** What a store keeps beside a notebook's content, for itself (its record's envelope; `historyAutosaveId`: a save's
  * outside sync's journal, stores.js), and its name (its path's). */
 export const ENVELOPE = ["id", "rev", "updated", "baseRev", "name", "j", "hash", "unjournaled", "at", "from", "proof", "historyAutosaveId"];

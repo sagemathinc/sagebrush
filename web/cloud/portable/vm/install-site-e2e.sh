@@ -49,6 +49,10 @@ for p in 80 443 8787 8788; do
   sudo kill "$(sudo ss -Hltnp "sport = :$p" | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1)"; sleep 1
 done
 refuses "a relay account that's no address" "doesn't accept --relay-for.*The site wasn't changed; installed on this machine:.* caddy" --download "$OLD" "${A[@]}" --relay-for nobody
+b=$(changed "$OLD" "$W/stale" 'echo changed >> share/site/index.html')
+e=$(changed "$OLD" "$W/unlisted" 'rm MANIFEST.json'); refuses "a release without the list of its files" "has no .*MANIFEST.json" --download "$e" "${A[@]}" --local-ca; rm -r "$W/unlisted"
+e=$(changed "$OLD" "$W/unlisted" 'echo "{\"files\":{\"MANIFEST.json\":{}}}" > MANIFEST.json'); refuses "a release whose list is empty" "own check found a problem" --download "$e" "${A[@]}" --local-ca; rm -r "$W/unlisted"
+refuses "a release whose files aren't those it lists" "own check found a problem" --download "$b" "${A[@]}" --local-ca; grep -q "^FAIL.*share/site/index.html\|^FAIL.*file" "$W/out"; ok $? "…and says what its check found"; rm -r "$W/stale"
 refuses "an admin email that's no address" "doesn't accept these names or this email" --download "$OLD" --site sage.test --files files.test --admin-email nobody
 no=$(changed "$OLD" "$W/nosignup" 'mv bin/sagebrush-server bin/real; printf "#!/bin/bash\n[ \$1 != signup ] || exit 2\nexec \"\${0%%/*}/real\" \"\$@\"\n" > bin/sagebrush-server; chmod 755 bin/sagebrush-server')
 refuses "--signup with a release that can't" "signup isn't in this release yet" --download "$no" "${A[@]}" --signup
@@ -59,19 +63,37 @@ refuses "another certificate's key" "isn't the key of" --download "$OLD" "${A[@]
 refuses "a certificate for one of the names" "isn't for files.test" --download "$OLD" "${A[@]}" --cert "$W/one.crt" --key "$W/one.key"
 
 # a first install that stops half way (init can't make its database: a file is in the way), with a closed umask
+# (the admin's address with a space after it, and a relay account that starts like an option: both are addresses the server takes)
+A2=(--site sage.test --files files.test --admin-email "admin@example.org ")
 sudo useradd --system --home /var/lib/sagebrush --shell /usr/sbin/nologin sagebrush
 sudo install -d -o sagebrush -g sagebrush -m 0700 /var/lib/sagebrush $D; sudo -u sagebrush touch $D/data
 ! run --download "$OLD" "${A[@]}" --local-ca && sudo test -e $D/config.json && [ ! -e $UNIT ]; ok $? "a first install that stops half way"
 sudo rm $D/data
+# (then one whose disk-state folder can't be made: a file is in the way again)
+sudo rm -r $D/state; sudo -u sagebrush touch $D/state; ! run --download "$OLD" "${A2[@]}" --local-ca && ! sudo -u sagebrush test -d $D/state; ok $? "…and again, at another place"
+sudo rm $D/state
 ! run --download "$OLD" && grep -q "run the same command again" "$W/out"; ok $? "…with only --download: refused, says what to run"
 ! run --download "$OLD" --site other.test --files files.test --admin-email admin@example.org && grep -q "is for --site sage.test --files files.test" "$W/out"; ok $? "…for another name: refused, says which"
-sudo sh -c 'umask 077; exec bash "$@"' - "$(own "$OLD")" --download "$OLD" "${A[@]}" --local-ca > "$W/out" 2>&1; ok $? "the same command again, under umask 077: a first install"
+sudo sh -c 'umask 077; exec bash "$@"' - "$(own "$OLD")" --download "$OLD" "${A2[@]}" --local-ca > "$W/out" 2>&1; ok $? "the same command again, under umask 077: a first install"
 grep -qi "one-time password" "$W/out" && grep -q "Copy the backup key" "$W/out"; ok $? "…prints the admin's one-time password, and to copy the backup key"
 answers sage.test / 200 && [ "$(readlink -f $S/current)" = "$S/releases/$(name "$OLD")" ]; ok $? "…the site answers over HTTPS"
 [ "$(sudo stat -c '%U %a' /var/lib/sagebrush)" = "sagebrush 700" ] && systemctl is-enabled -q sagebrush && systemctl is-enabled -q caddy; ok $? "…its data only its own user's, and both services start with the machine"
 [ "$(stat -c '%U %a' $S $S/releases $S/releases/* | sort -u)" = "root 755" ] && [ ! -e $S/first-install ] && ! compgen -G '/opt/.sagebrush*' > /dev/null; ok $? "…the release root's, for all to read, and nothing left over"
 sudo grep -q admin@example.org $D/config.json && answers sage.test /relay/v1/host 426; ok $? "…the relay on, for the admin's account only"
 ! run --download "$OLD" "${A[@]}" && grep -q "a site here already" "$W/out"; ok $? "the first install's options again: refused, says what to leave out"
+B=$(sudo sha256sum $D/config.json)
+sudo touch $S/first-install; run --download "$OLD" "${A2[@]}" --local-ca && grep -q "set up already" "$W/out" && [ ! -e $S/first-install ]; ok $? "a first install cut short after the server started, with a space after the address: gone on with"
+sudo systemctl kill -s KILL sagebrush; sudo systemctl stop sagebrush; sudo sed -i 's/"state":"clean"/"state":"armed"/' $D/state/disk-state.json; sudo touch $S/first-install
+sudo grep -q '"state":"armed"' $D/state/disk-state.json && run --download "$OLD" "${A[@]}" --local-ca && grep -q "set up already" "$W/out" && answers sage.test / 200; ok $? "…and one cut short as its server was killed while it wrote"
+run --download "$OLD" --relay-for "--x@example.org" && sudo grep -q -- '--x@example.org' $D/config.json && run --download "$OLD" --relay-for admin@example.org; ok $? "--relay-for an address that starts with two hyphens"
+# (Caddy's own formatting, then a comment and spaces: still this script's line, once)
+sudo cp -a /etc/caddy/Caddyfile "$W/Caddyfile"; echo "import /etc/caddy/sagebrush.caddy" | sudo tee /etc/caddy/Caddyfile > /dev/null; sudo caddy fmt --overwrite /etc/caddy/Caddyfile > /dev/null
+run --download "$OLD" && answers sage.test / 200; ok $? "a Caddyfile with nothing but this script's line, as caddy fmt writes it"
+printf '\timport  /etc/caddy/sagebrush.caddy  # the notebooks \n' | sudo tee /etc/caddy/Caddyfile > /dev/null
+run --download "$OLD" --local-ca && answers sage.test / 200 && [ "$(sudo grep -c sagebrush.caddy /etc/caddy/Caddyfile)" = 1 ]; ok $? "…and with a comment and spaces: known as its own"
+{ printf '\xef\xbb\xbf{\n\tgrace_period 5s\n}\n'; cat <(sudo cat "$W/Caddyfile"); } | sudo tee /etc/caddy/Caddyfile > /dev/null
+run --download "$OLD" && answers sage.test / 200; ok $? "a Caddyfile that begins with a byte order mark and Caddy's own options"
+sudo cp -a "$W/Caddyfile" /etc/caddy/Caddyfile; sudo systemctl reload caddy
 B=$(sudo sha256sum $D/config.json)
 run --download "$OLD" && answers sage.test / 200 && [ "$B" = "$(sudo sha256sum $D/config.json)" ] && ! grep -q -- --previous $UNIT; ok $? "the same download again: the site as it was"
 
@@ -156,7 +178,8 @@ sudo cp "$W/own.crt" /usr/local/share/ca-certificates/own.crt && sudo update-ca-
 answers sage.test /relay/v1/host 426 && run --download "$NEW" --no-relay && answers sage.test /relay/v1/host 404; ok $? "--no-relay: the relay was on, and is off"
 echo "a host" > "$W/h/sagebrush-host-linux-x64"; echo "its installer" > "$W/h/install.sh"
 hosted() { [ "$(curl -sk --resolve sage.test:443:127.0.0.1 https://sage.test/agent-host/install.sh)" = "its installer" ]; }
-run --download "$NEW" --agent-host "$W/h" && hosted && run --download "$NEW" && hosted && answers sage.test / 200; ok $? "--agent-host: the site serves the host release, on the next run too"
+mkdir "$W/v[2]"; cp "$W/h"/* "$W/v[2]/"
+run --download "$NEW" --agent-host "$W/v[2]" && hosted && run --download "$NEW" --agent-host "$W/h" && hosted && run --download "$NEW" && hosted && answers sage.test / 200; ok $? "--agent-host, also from a folder with brackets in its name: the site serves the host release, on the next run too"
 
 # removing the site, by RUNBOOK.md's own commands: the K-th block of code under the heading that starts with H
 block() { awk -v h="$1" -v k="$2" '/^```/ { if (inb) { inb = 0; if (c == k) exit } else if (on) { inb = 1; c++ }; next } inb { if (c == k) print; next } /^##+ / { on = index($0, h) == 1 }' "$BOOK"; }
@@ -169,13 +192,21 @@ admin() { sudo -u sagebrush $S/current/bin/sagebrush-server admin --data $D "$@"
 kept() { sudo sha256sum $D/config.json $D.backup-key && admin list | grep -oE '[a-z]+@example\.org' | sort; }
 sudo mv /etc/caddy/Caddyfile /etc/caddy/Caddyfile.e2e; sudo ln -s Caddyfile.e2e /etc/caddy/Caddyfile
 admin create member@example.org > /dev/null; kept > "$W/kept"
-[ "$(grep -c @example.org "$W/kept")" = 2 ] && [ "$(grep -c site "$W/kept")" = 2 ] && ! routes; ok $? "before it is removed: two accounts, the backup key, and Caddy serves its names"
-block "### The program" 1 > "$W/remove"; [ -s "$W/remove" ] && bash -e "$W/remove" > "$W/out" 2>&1 && gone && [ -L /etc/caddy/Caddyfile ] && [ "$(head -2 "$W/kept")" = "$(sudo sha256sum $D/config.json $D.backup-key)" ]; ok $? "the program removed: the site is off, the data and Caddy's other site stay, a Caddyfile that's a link still one"
+[ "$(grep -c @example.org "$W/kept")" = 2 ] && [ "$(grep -c site "$W/kept")" = 2 ] && ! routes && grep -q 'sage\.test' "$W/active" && grep -q 'files\.test' "$W/active"; ok $? "before it is removed: two accounts, the backup key, and Caddy serves both of its names"
+# (/etc/caddy closed to others, and this script's line with a comment and a space after it)
+sudo chgrp caddy /etc/caddy; sudo chmod 0750 /etc/caddy; sudo sed -i --follow-symlinks 's|^import /etc/caddy/sagebrush.caddy$|& # notebooks |' /etc/caddy/Caddyfile
+printf 'import /etc/caddy/%s*\n' other-sagebrush.caddy sagebrush.caddy.old | sudo tee -a /etc/caddy/Caddyfile > /dev/null; block "### The program" 1 | grep '^! sudo grep' > "$W/look"; [ "$(bash "$W/look" | grep -c .)" = 1 ]; ok $? "the look at the Caddyfile shows this script's line, and no other site's of a like name"
+sudo sed -i --follow-symlinks '/other-sagebrush/d; /caddy\.old/d' /etc/caddy/Caddyfile
+{ block "### The program" 1; block "### The program" 2; } > "$W/remove"; block "### The program" 2 | grep -q "rm -r /opt/sagebrush" && sudo grep -q "notebooks $" /etc/caddy/Caddyfile && bash -e "$W/remove" > "$W/out" 2>&1 && sudo chmod 0755 /etc/caddy && gone && [ -L /etc/caddy/Caddyfile ] && [ "$(head -2 "$W/kept")" = "$(sudo sha256sum $D/config.json $D.backup-key)" ]; ok $? "the program removed: the site is off, the data and Caddy's other site stay, a Caddyfile that's a link still one"
+sudo chmod 0755 /etc/caddy
 sudo mv -T /etc/caddy/Caddyfile.e2e /etc/caddy/Caddyfile
 ! run --download "$NEW" && grep -q "section 15" "$W/out" && [ ! -e $S ]; ok $? "…the script alone: refused, says where the way back is"
 block "## 2. Unpack" 1 | sed "s/sagebrush-server-nN-linux-x64/$(name "$NEW")/g" > "$W/unpack"; block "## 5. Run it as a service" 1 | sudo tee $UNIT > /dev/null; block "## 5. Run it as a service" 2 | sed 's/ status / --no-pager status /' > "$W/start"
 (cd "$(dirname "$NEW")" && bash -e "$W/unpack" && bash -e "$W/start") > "$W/out" 2>&1 && run --download "$NEW" --local-ca && answers sage.test / 200 && kept | cmp -s - "$W/kept"; ok $? "…sections 2 and 5, then the script: the site is back, with its accounts and its backup key"
-block "### The program" 1 | bash -e > "$W/out" 2>&1; block "### The data" 1 > "$W/data"; [ -s "$W/data" ] && bash -e "$W/data" > "$W/out" 2>&1 && gone && untouched; ok $? "the program and the data removed: nothing of it is left"
+bash -e "$W/remove" > "$W/out" 2>&1
+sudo mv /var/lib/sagebrush /var/lib/elsewhere; sudo ln -s /var/lib/elsewhere /var/lib/sagebrush; block "### The data" 1 | bash -e 2>&1 | grep -q -- '-> /var/lib/elsewhere'; ok $? "data that is elsewhere, behind a link: the first command shows it"
+sudo rm /var/lib/sagebrush; sudo mv /var/lib/elsewhere /var/lib/sagebrush; [ -z "$(block "### The data" 1 | bash -e 2>&1)" ]; ok $? "…and nothing when it isn't"
+block "### The data" 2 > "$W/data"; [ -s "$W/data" ] && bash -e "$W/data" > "$W/out" 2>&1 && gone && untouched; ok $? "the program and the data removed: nothing of it is left"
 run --download "$NEW" "${A[@]}" --local-ca && grep -qi "one-time password" "$W/out" && answers sage.test / 200 && sites; ok $? "…and a new site installs on the same machine"
 # (the only site of this Caddy, nothing else in its Caddyfile, whose blocks were written by hand and taken out first)
 : | sudo tee /etc/caddy/Caddyfile > /dev/null

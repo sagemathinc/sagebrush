@@ -12,7 +12,8 @@
 //   - each keyed family (LAZY_FAMILIES and LIB_FAMILIES, design/rill.md and design/sprig-mvp.md §6.3) is its own
 //     blob: a Python start decodes none, every other mode's first start exactly the families named here (a later one,
 //     its compiled modules kept, none), and the eager blob is empty, so that a
-//     new library file costs no start anything; a family's files are exactly its own, in no other blob.
+//     new library file costs no start anything; a family's files are exactly its own, in no other blob;
+//   - what each first start unpacks is at most so many kB.
 //   node web/test-cli-lazy-lib.mjs [bundle]      (default build/cli/pyjs.cjs)
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -35,12 +36,12 @@ writeFileSync(preload, `
 const zlib = require("zlib");
 const fs = require("fs");
 const orig = zlib.gunzipSync;
-const seen = { blobs: [], coeffpoly: 0, coeffpolyNames: null, lazy: 0, lazyNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, data: 0, dataNames: null, sprig: 0, sprigNames: null };
+const seen = { blobs: [], bytes: 0, coeffpoly: 0, coeffpolyNames: null, lazy: 0, lazyNames: null, rill: 0, rillNames: null, datasets: 0, datasetsNames: null, dplyr: 0, dplyrNames: null, data: 0, dataNames: null, sprig: 0, sprigNames: null };
 zlib.gunzipSync = function (...a) {
   const out = orig.apply(this, a);
   try {
     const t = Buffer.from(out).toString("utf8");
-    if (t.startsWith("{")) { const names = Object.keys(JSON.parse(t)); if (names.every((n) => n.endsWith(".py"))) seen.blobs.push(names); }
+    if (t.startsWith("{")) { const names = Object.keys(JSON.parse(t)); if (names.every((n) => n.endsWith(".py"))) { seen.blobs.push(names); if (names.length) seen.bytes += a[0].length; } }
     if (t.startsWith("{") && t.includes('"pathlib/__init__.py":') && !t.includes('"sage_all.py":')) { seen.lazy++; seen.lazyNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_magma_coeffpoly.py":')) { seen.coeffpoly++; seen.coeffpolyNames = Object.keys(JSON.parse(t)); }
     else if (t.startsWith("{") && t.includes('"_rill/__init__.py":')) { seen.rill++; seen.rillNames = Object.keys(JSON.parse(t)); }
@@ -69,18 +70,25 @@ check(!readFileSync(bundle).some((b) => b > 127), "the bundle is ASCII");
 try {
   writeFileSync(join(dir, "prog.py"), "print('file')\n");
   writeFileSync(join(dir, "modx.py"), "print('module')\n");
+  // (kB: at most this much of the library, gzipped, unpacked and read at every such start until its
+  // compiled modules are kept: each release's first one, and every one without a cache.  Bytes and not milliseconds:
+  // the same on every machine.  About a quarter above the 775, 999 and 801 of Dec 26 2026, when the Sage start's had grown by 29 % in
+  // a week.  Over it: move what the start doesn't read to the mode's "-more" family, scripts/lazy-lib.mjs, or raise the
+  // number here and say in the pull request what these starts now pay for)
   const starts = [
-    ["-c", ["-c", "print('c')"], "c", ""],
-    ["a .py file", ["prog.py"], "file", ""],
-    ["-m", ["-m", "modx"], "module", ""],
-    ["the REPL", [], null, "", "1 + 1\n"],
-    ["--sage", ["--sage", "-c", "print(2^3)"], "8", "base sage"],
-    ["--magma", ["--magma", "-c", "print 2^3;"], "8", "base magma sage"],
-    ["--matlab", ["--matlab", "-c", "disp(2^3)"], "8", "base matlab numpy special"],
+    ["-c", ["-c", "print('c')"], "c", "", 0],
+    ["a .py file", ["prog.py"], "file", "", 0],
+    ["-m", ["-m", "modx"], "module", "", 0],
+    ["the REPL", [], null, "", 0, "1 + 1\n"],
+    ["--sage", ["--sage", "-c", "print(2^3)"], "8", "base sage", 960],
+    ["--magma", ["--magma", "-c", "print 2^3;"], "8", "base magma sage", 1240],
+    ["--matlab", ["--matlab", "-c", "disp(2^3)"], "8", "base matlab numpy special", 1000],
   ];
-  for (const [what, args, want, families, input] of starts) {
+  const inBudget = (what, r, most) => check(r.seen.bytes <= most * 1024, `${what}: unpacks ${r.seen.bytes} bytes of the library, gzipped (at most ${most} kB, ${most * 1024})`);
+  for (const [what, args, want, families, most, input] of starts) {
     const r = run(args, input);
     check(familiesOf(r.seen) === families, `${what}: decodes ${families || "no family"} (${familiesOf(r.seen)}): a family more here makes every such start slower, scripts/lazy-lib.mjs`);
+    inBudget(what, r, most);
     check(want === null || r.stdout.trim().split("\n").pop() === want, `${what}: runs (${JSON.stringify(r.stdout.trim().slice(-40))})`);
     check(r.seen.coeffpoly === 0, `${what}: magma-more decoded 0 times at startup (${r.seen.coeffpoly})`);
     check(r.seen.lazy === 0, `${what}: the lazy library decoded 0 times at startup (${r.seen.lazy})`);
@@ -88,14 +96,16 @@ try {
     check(r.seen.datasets === 0, `${what}: Rill's dataset family decoded 0 times (${r.seen.datasets})`);
     check(r.seen.sprig === 0, `${what}: Sprig's family decoded 0 times (${r.seen.sprig})`);
   }
-  // (a later start, its modules compiled and kept: no source is read, so no blob is unpacked at all; a traceback
-  // through the library still shows its lines, which unpacks them then)
-  const cache = join(dir, "cache");
-  for (const [what, args, want] of starts.slice(4)) {
-    run(args, undefined, cache);
-    const r = run(args, undefined, cache);
-    check(r.stdout.trim() === want && r.seen.blobs.slice(1).length === 0, `${what} again: no blob unpacked (${JSON.stringify(r.stdout.trim())}, ${familiesOf(r.seen)})`);
+  // (the first start with a cache, an empty one of its own: no more than without. A later one, its modules compiled and
+  // kept: no source is read, so no blob is unpacked at all; a traceback through the library still shows its lines,
+  // which unpacks them then)
+  for (const [i, [what, args, want, families, most, input]] of starts.entries()) {
+    const own = join(dir, `cache-${i}`), first = run(args, input, own), again = run(args, input, own);
+    check(familiesOf(first.seen) === families, `${what}, an empty cache: decodes ${families || "no family"} (${familiesOf(first.seen)})`);
+    inBudget(`${what}, an empty cache`, first, most);
+    check(again.stdout === first.stdout && (want === null || again.stdout.trim().split("\n").pop() === want) && again.seen.blobs.slice(1).length === 0, `${what} again: no blob unpacked (${JSON.stringify(again.stdout.trim().slice(-40))}, ${familiesOf(again.seen)})`);
   }
+  const cache = join(dir, "cache");
   const trace = "import traceback, json\ntry: json.loads('{')\nexcept ValueError: print(traceback.format_exc())";
   const [first, again] = [run(["-c", trace], undefined, cache), run(["-c", trace], undefined, cache)];
   check(first.stdout === again.stdout && /return _default_decoder|raise JSONDecodeError/.test(again.stdout), `a traceback through a kept module shows its lines, as the first (${JSON.stringify(again.stdout.trim().slice(-160))})`);
@@ -141,7 +151,7 @@ try {
   check(familiesOf(sprig.seen) === "base sprig", `--sprig: decodes base sprig (${familiesOf(sprig.seen)})`);
   const sprigNames = sprig.seen.sprigNames ?? [];
   check(sprigNames.length > 0 && sprigNames.every((n) => familyOf(n) === "sprig"), `Sprig's blob holds only its family's files (${sprigNames.length}: ${sprigNames.join(", ")})`);
-  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["magma-more", "magma-universe", "rill-more", "rill-dplyr", "rill-data", "rill-adapt", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
+  check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["packs", "magma-more", "magma-everyday", "magma-groups", "magma-curves", "magma-universe", "rill-more", "rill-dplyr", "rill-data", "rill-adapt", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
   const one = run(["-c", "import pathlib; print(pathlib.Path('x').suffix == '')"]);
   check(one.stdout.trim() === "True" && one.seen.lazy === 1, `import pathlib: works, the lazy library decoded exactly once (${one.seen.lazy})`);
   const all = run(["-c", "import pathlib, glob, fnmatch, stat, ntpath, errno, genericpath, os; list(os.scandir('.')); list(os.walk('.')); import pathlib._os; print('all')"]);

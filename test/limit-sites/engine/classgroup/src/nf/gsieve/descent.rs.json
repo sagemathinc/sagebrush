@@ -1,0 +1,352 @@
+{
+ "engine/classgroup/src/nf/gsieve/descent.rs :: build_log_table :: find_smooth_ratio(U256::ONE, g, p, n, ell, fb, kern_rat, budget, true, seed) #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: build_log_table :: let budget = if p.bits() > 104 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ideal :: if cof_m > max_cof_m || (near_fb && cands.len() >= 4) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ideal :: if cof_n > max_cof_n || (near_fb && cands.len() >= 4) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ideal :: let extra_m = match factor_if_smooth_to(cof_m, max_child) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ideal :: let max_child = if q > self.fb.b_rat.saturating_mul(4) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ideal :: let max_cof_m = mc #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ideal :: let max_cof_n = mc.saturating_mul(mc).min(1u128 << 64); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ideal :: let max_p = extra_m #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ideal :: let mc = max_child as u128; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ideal :: match factor_if_smooth_to(cof_n, max_child) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ideal :: max_p, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ideal :: || (u >= 3 && cands[0].max_p <= q / 2 && cands[0].n_children <= 2)) #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_log_mod_ell :: descend_ratio_special_q(t, g, p, n, setup, table, fb, max_tries.min(50_000), false, held)? #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_log_mod_ell :: direct_budget, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_log_mod_ell :: if direct_budget > 0 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_log_mod_ell :: let direct_budget = if p.bits() > 136 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_log_mod_ell :: max_tries.min(12_000) #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_log_mod_ell :: max_tries.min(1_000) #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_log_mod_ell :: max_tries: u64, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_log_mod_ell :: smooth_log_mod_ell(t, g, p, n, table, fb, max_tries) #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_rat :: if cof_m > max_cof_m || (near_fb && cands.len() >= 4) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_rat :: if cof_n > max_cof_n || (near_fb && cands.len() >= 4) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_rat :: let extra_m = match factor_if_smooth_to(cof_m, max_child) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_rat :: let max_child = if q > self.fb.b_rat.saturating_mul(4) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_rat :: let max_cof_m = mc #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_rat :: let max_cof_n = mc.saturating_mul(mc).min(1u128 << 64); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_rat :: let max_p = extra_m #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_rat :: let mc = max_child as u128; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_rat :: match factor_if_smooth_to(cof_n, max_child) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_rat :: max_p, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_rat :: || (u >= 3 && cands[0].max_p <= q / 2 && cands[0].n_children <= 2)) #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ratio_special_q :: if cr > max_cof { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ratio_special_q :: if ct > max_cof { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ratio_special_q :: let found = walk_mod_p(target, g, p, n, max_tries, seed, |k, u| { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ratio_special_q :: let max_cof: u128 = if p.bits() >= 176 { 1u128 << 76 } else { 1u128 << 64 }; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: descend_ratio_special_q :: max_tries: u64, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: factor_alg_known :: if p2 <= ap.magic.max_quot128 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: factor_alg_known :: if p2 <= ap.magic.max_quot64 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: factor_alg_known :: if prod > ap.magic.max_quot128 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: factor_alg_known :: if prod > ap.magic.max_quot64 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: factor_alg_known :: if x <= u64::MAX as u128 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: factor_alg_known :: max_p: u64, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: factor_if_smooth_to :: fn factor_if_smooth_to(cof: u128, max_p: u64) -> Option<Vec<(u64, u32)>> { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: factor_if_smooth_to :: if !split_smooth_bounded(cof, mp, budget, &mut primes) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: factor_if_smooth_to :: let budget = if cof <= u64::MAX as u128 { 6_000 } else { 2_500 }; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: factor_if_smooth_to :: let mp = max_p as u128; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: find_smooth_ratio :: max_tries: u64, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: find_smooth_ratio :: walk_mod_p(target, g, p, n, max_tries, seed, |k, u| { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: pick_top_v :: return u128::MAX; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: push_cand :: cands.sort_unstable_by_key(|c| (c.max_p, c.n_children)); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: push_cand :: cands.truncate(MAX_CANDS); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: push_cand :: const MAX_CANDS: usize = 6; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: push_cand :: if cands.len() > MAX_CANDS { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: run_ring :: for i in 0..max_tries { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: run_ring :: max_tries, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: run_ring :: max_tries, #1": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: run_ring :: max_tries, #2": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: run_ring :: max_tries, #3": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: run_ring :: max_tries: u64, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: smooth_log_mod_ell :: max_tries, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: smooth_log_mod_ell :: max_tries: u64, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: split_smooth_bounded :: fn split_smooth_bounded(n: u128, max_p: u128, budget: u64, out: &mut Vec<u64>) -> bool { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: split_smooth_bounded :: if n <= max_p { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: split_smooth_bounded :: let d = match pollard_rho_bounded_u128(n, budget) { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: split_smooth_bounded :: split_smooth_bounded(d, max_p, budget, out) && split_smooth_bounded(n / d, max_p, budget, out) #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: to_i128 :: if m == (i128::MAX as u128) + 1 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: to_i128 :: if m > (i128::MAX as u128) + 1 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: to_i128 :: } else if m <= i128::MAX as u128 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/gsieve/descent.rs :: walk_mod_p :: max_tries: u64, #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the index calculus range (gsieve::MIN_BITS to MAX_BITS, routing only: outside it dlog uses rho), sieve/SGE/descent parameters (c1max, c2max, ROW_MAX, SGE_MAX_WEIGHT, max_tries) and word arithmetic (u64::MAX, u128::MAX, table_bytes): matched text that refuses nothing"
+ }
+}

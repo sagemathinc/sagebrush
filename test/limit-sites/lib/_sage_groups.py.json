@@ -4,11 +4,6 @@
   "owner": "Sage groups",
   "reason": "An infinite group has no list or length: Sage's error too, no size is limited."
  },
- "lib/_sage_groups.py :: AbelianGroup.is_isomorphic :: raise NotImplementedError(\"isomorphism of an AbelianGroup with a matrix group\") #0": {
-  "class": "coverage",
-  "owner": "Sage groups",
-  "reason": "The comparison with a matrix group is refused as not available."
- },
  "lib/_sage_groups.py :: AbelianGroup.list :: raise NotImplementedError(\"group must be finite\") #0": {
   "class": "coverage",
   "owner": "Sage groups",
@@ -18,18 +13,6 @@
   "class": "coverage",
   "owner": "Sage groups",
   "reason": "Quotients of an AbelianGroup are refused as not available."
- },
- "lib/_sage_groups.py :: GL.gens :: raise NotImplementedError(\"GL.gens outside GL(2,2)\") #0": {
-  "class": "coverage",
-  "owner": "Sage groups"
- },
- "lib/_sage_groups.py :: MatrixGroup.conjugacy_classes_representatives :: raise NotImplementedError(\"MatrixGroup.conjugacy_classes_representatives for these generators\") #0": {
-  "class": "coverage",
-  "owner": "Sage groups"
- },
- "lib/_sage_groups.py :: Sp.gens :: raise NotImplementedError(\"Sp.gens outside Sp(2,2)\") #0": {
-  "class": "coverage",
-  "owner": "Sage groups"
  },
  "lib/_sage_groups.py :: _AbelianSubgroup.subgroups :: raise NotImplementedError(\"subgroups of a finite subgroup of an infinite group\") #0": {
   "class": "coverage",
@@ -41,9 +24,25 @@
   "owner": "Sage groups",
   "reason": "The torsion subgroup of a proper subgroup is refused as not available."
  },
- "lib/_sage_groups.py :: _MatrixParent.__eq__ :: raise NotImplementedError(\"comparison with classical matrix group generators\") #0": {
+ "lib/_sage_groups.py :: _ClassicalGroup._chain :: if size <= _classical_chains.limit: #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "How much is kept for later calls: a larger table is used and dropped, nothing is refused."
+ },
+ "lib/_sage_groups.py :: _MatrixGroupElement._compare :: raise NotImplementedError(\"ordering matrices of this size over this finite field\") #0": {
   "class": "coverage",
-  "owner": "Sage groups"
+  "owner": "Sage groups",
+  "reason": "Sage 10.10 has another order, or none, for residues above 2^31, extensions above 2^16 elements and rows above 64 bits in characteristic 2."
+ },
+ "lib/_sage_groups.py :: _MatrixParent.__contains__ :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "Without a known embedding of the fields, GL, SL and Sp decide by the determinant or the form; other groups pass the refusal on."
+ },
+ "lib/_sage_groups.py :: _MatrixParent.is_simple :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "Where the permutation group doesn't decide, the normal closures of the conjugacy classes do: nothing is refused."
  },
  "lib/_sage_groups.py :: _Recent :: \"\"\"The values used most recently, by key: at least the last `limit` #0": {
   "class": "none",
@@ -98,6 +97,11 @@
  "lib/_sage_groups.py :: _field :: raise NotImplementedError(\"matrix groups require a finite field\") #0": {
   "class": "coverage",
   "owner": "Sage groups"
+ },
+ "lib/_sage_groups.py :: _member_entries :: raise NotImplementedError(\"matrix membership needs compatible finite field embeddings\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
  },
  "lib/_sage_groups.py :: _watched :: limit = total // 4 * 3 #0": {
   "class": "2",

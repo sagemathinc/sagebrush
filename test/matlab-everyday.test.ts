@@ -91,7 +91,7 @@ test("findgroups and splitapply", () => values([
 
 test("pagemtimes and pagetranspose", () => values([
   ["Z = pagemtimes(ones(3, 3, 2), cat(4, eye(3), 2*eye(3), 3*eye(3))); :: [size(Z) Z(2, 3, 1, 3)]", "double [3 3 2 3 3]"],
-  ["pagemtimes([1 2i], 'ctranspose', [3 4], 'none')", "double [3+0i 4+0i;0-6i 0-8i]"],
+  ["pagemtimes([1 2i], 'ctranspose', [3 4], 'none')", "double [3 4;0-6i 0-8i]"],
   ["Z = pagetranspose(cat(3, [1 2; 3 4], [5 6; 7 8])); :: Z(:, :, 2)", "double [5 7;6 8]"],
 ]));
 
@@ -138,10 +138,10 @@ test("rms, rmse and iqr: each column's own scale, single and subnormal values, w
 test("topkrows: directions as strings, comparison methods, dates, strings, and int64 exactly", () => values([
   ["topkrows([3 2; 3 1; 1 4], 1, [\"descend\" \"ascend\"])", "double [3 1]"],
   ["topkrows([1+2i; 2; 3i], 1, 'ComparisonMethod', 'real')", "double 2"],
-  ["topkrows([1+2i; 2; 3i], 3)", "double [0+3i;1+2i;2+0i]"],
+  ["topkrows([1+2i; 2; 3i], 3)", "double [0+3i;1+2i;2]"],
   ["topkrows([1; -5; NaN; 5; -5], 5, 'ComparisonMethod', 'abs')", "double [-5;-5;5;1;NaN]"],
   ["topkrows([1; NaN; 3], 3, 'ascend', 'ComparisonMethod', 'real')", "double [1;3;NaN]"],
-  ["topkrows([1i; complex(NaN, 1); 3], 3)", "double [3+0i;0+1i;NaN+1i]"],
+  ["topkrows([1i; complex(NaN, 1); 3], 3)", "double [3;0+1i;NaN+1i]"],
   ["seconds(topkrows(seconds([1; 3; 2]), 2))", "double [3;2]"],
   ["topkrows([\"a\" \"b\"; \"c\" \"d\"; string(missing) \"e\"], 2)", "string 'c|a|d|b'"],
   ["[B, i] = topkrows(int64([5; -7; 7]), 3, 'ComparisonMethod', 'abs'); :: i", "double [2;3;1]"],

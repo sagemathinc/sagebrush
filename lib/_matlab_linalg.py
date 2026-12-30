@@ -519,31 +519,22 @@ def chol_(nargout, x, *args):
     return [_unmat(L if lower else np.conj(L.T)), float(flag)]
 
 
-def _null_rational(x, M):
-    """null(A, 'rational'): the page's rational basis from R = rref(A), one column per free (non-pivot) column j
-    of R, with 1 in position j, 0 in the other free positions and -R(k, j) in the k-th pivot position; A*Z is
-    then exactly zero for a small-integer A (null(ones(3),'r') is [-1 -1;1 0;0 1])"""
-    cls = _m._float_class(x)
-    m, n = M.shape
-    R, p = _m._B["rref"].call(2, [x]) if M.size else (None, None)
-    piv = [int(v) - 1 for v in _m._arr(p).reshape(-1)] if M.size else []
-    R = _mat(R) if M.size else np.zeros((m, n))
-    free = [j for j in range(n) if j not in piv]
-    Z = np.zeros((n, len(free)), dtype=R.dtype)
-    for c, j in enumerate(free):
-        Z[j, c] = 1
-        for k, pj in enumerate(piv):
-            Z[pj, c] = -R[k, j]
-    return _finish(np.ascontiguousarray(Z.T), cls)
-
-
 @_bs("null")
 def null_(x, tol=None):
     M = _m._svd_finite(_mat(x), "null")
     if tol is not None and _istext(tol):
         if _text(tol) not in ("r", "rational"):
             raise _err("null: the option must be 'rational' (or 'r') or a numeric tolerance, not '%s'." % _text(tol))
-        return _null_rational(x, M)
+        # (lib/_matlab_null_rational.py; eps is that of A's class)
+        from _matlab_null_rational import null_rational
+        cls = _m._float_class(x)
+        if cls == "single":
+            M = M.astype(np.complex64 if M.dtype.kind == "c" else np.float32)
+        try:
+            Z = null_rational(M)
+        except ValueError as e:
+            raise _err(str(e))
+        return _finish(np.ascontiguousarray(Z.T).astype(np.complex128 if Z.dtype.kind == "c" else np.float64), cls)
     tol = _m._basis_tol(tol, "null")
     U, s, Vh = np.linalg.svd(M)
     cls = _m._float_class(x)

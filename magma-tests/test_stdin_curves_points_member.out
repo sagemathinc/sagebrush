@@ -1,0 +1,99 @@
+1 true
+2 true
+3 true
+4 false
+5 true
+6 true
+7 Runtime error in 'in': No valid universe containing all elements
+
+8 Runtime error in 'in': No valid universe containing all elements
+
+9 Runtime error in 'in': No valid universe containing all elements
+
+10 Runtime error in 'in': No valid universe containing all elements
+
+11 false
+12 true
+13 false
+14 true
+15 false
+16 Runtime error in 'in': No valid universe containing all elements
+
+17 Runtime error in 'in': No valid universe containing all elements
+
+18 Runtime error in 'in': No valid universe containing all elements
+
+19 Runtime error in 'in': No valid universe containing all elements
+
+20 false
+21 Runtime error in 'in': No valid universe containing all elements
+
+22 false
+23 false
+24 false
+25 Runtime error in 'in': No valid universe containing all elements
+
+26 false
+27 Runtime error in 'in': No valid universe containing all elements
+
+28 false
+29 Runtime error in 'in': No valid universe containing all elements
+
+30 true
+31 true
+32 true
+33 true
+34 true
+35 true
+36 true
+37 Runtime error in 'in': No valid universe containing all elements
+
+38 true
+39 Runtime error in 'in': No valid universe containing all elements
+
+40 Runtime error in 'in': No valid universe containing all elements
+
+41 true
+42 false
+43 true
+44 Runtime error in 'in': No valid universe containing all elements
+
+45 false
+46 false
+47 Runtime error in 'in': No valid universe containing all elements
+
+48 Runtime error in 'in': No valid universe containing all elements
+
+false
+true
+false
+
+>> Z notin {E | P};
+     ^
+Runtime error in 'notin': No valid universe containing all elements
+
+
+>> [3, 4] notin [P];
+          ^
+Runtime error in 'notin': No valid universe containing all elements
+
+
+>> Index({@ P @}, [3, 4]);
+        ^
+Runtime error in 'Index': Illegal coercion
+
+>> Index({@ P @}, Z);
+        ^
+Runtime error in 'Index': Illegal coercion
+
+>> Index([P], Z);
+        ^
+Runtime error in 'Index': Cannot coerce element into the universe
+
+2
+false
+
+>> [3, 4] in S;
+          ^
+Runtime error in 'in': No valid universe containing all elements
+

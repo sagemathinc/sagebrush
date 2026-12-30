@@ -89,8 +89,8 @@ for (const f of chunks) await bucket.put(f, readFileSync(join(dir, f)));
 for (const f of chunks) {
   const r = await get("/" + f);
   ok(r.status === 200 && Buffer.from(await r.arrayBuffer()).equals(readFileSync(join(dir, f))), `/${f}: the chunk, byte for byte`);
-  // (a zone file is bytes; every other chunk is JSON)
-  const [type, kind] = f.endsWith(".tzif") ? ["application/octet-stream", "bytes"] : ["application/json", "JSON"];
+  // (a zone file is bytes, a kernels' module WebAssembly; every other chunk is JSON)
+  const [type, kind] = f.endsWith(".tzif") ? ["application/octet-stream", "bytes"] : f.endsWith(".wasm") ? ["application/wasm", "WebAssembly"] : ["application/json", "JSON"];
   ok(r.headers.get("content-type") === type && /immutable/.test(r.headers.get("cache-control")) && r.headers.get("access-control-allow-origin") === "*" && r.headers.get("x-content-type-options") === "nosniff", `/${f}: ${kind}, immutable, CORS *, nosniff`);
 }
 // (bytes that are not the ones its name says: not served; nor a name of
@@ -109,6 +109,18 @@ await bucket.put("lib/tzdata/" + "0".repeat(64) + ".tzif", readFileSync(join(dir
 ok((await get("/lib/tzdata/" + "0".repeat(64) + ".tzif")).status === 404, "a zone file whose bytes don't have its name's hash: 404");
 ok((await get("/" + zone)).headers.get("content-type") === "application/octet-stream", "a zone file is served as bytes");
 ok((await get("/" + one, { method: "POST" })).status === 405, "a chunk: only GET and HEAD");
+// (the packs' files, web/algos-chunk.mts: the index, the areas' modules and the Python files, by their whole SHA-256; served
+// above, byte for byte, to a page opened before a deploy)
+const packs = chunks.filter((f) => f.startsWith("lib/algos/")), area = packs.find((f) => f.endsWith(".wasm"));
+ok(packs.filter((f) => /^lib\/algos\/index-[0-9a-f]{64}\.json$/.test(f)).length === 1 && area && packs.some((f) => /^lib\/algos\/[0-9a-f]{64}\.json$/.test(f)), `(the engine has the packs' files: ${packs.length})`);
+await bucket.put("lib/algos/" + "0".repeat(64) + ".wasm", readFileSync(join(dir, area)));
+ok((await get("/lib/algos/" + "0".repeat(64) + ".wasm")).status === 404 && (await get("/lib/algos/x.wasm")).status === 418, "a module whose bytes don't have its name's hash: 404; a name of another shape is not the route's");
+// (a pack adds nothing to a board's script: none of their files is in the engine compiled into it, and all that a downloaded
+// board carries is)
+for (const f of ["board.js", "board-nosync.js"]) {
+  const script = readFileSync(join(here, "dist", "board", f), "utf8");
+  ok(chunks.filter((c) => /\.src\./.test(c)).every((c) => script.includes(c)) && !/lib\/algos\/(?:index-)?[0-9a-f]{64}/.test(script), `board/${f} names the library's chunks and none of the packs' files`);
+}
 // An engine's zone data from the shared lib/tzdata/ (each file uploaded
 // once, not with every engine): served only with the bytes its manifest
 // names; an engine published before that has its own copy, used when the

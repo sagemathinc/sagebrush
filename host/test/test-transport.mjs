@@ -1,7 +1,7 @@
 // The transport (host/src/transport.ts) on loopback, with a test client over the Noise channel: loopback is never
 // trusted because it's local (pairing without the code refused), hello first and only, device.add refused without
 // the person's confirmation, device.remove ending a live session at once and its next call refused, the idle limits,
-// and what an unpaired connection may send.
+// what an unpaired connection may send, and a client that doesn't read what it's sent for a while.
 //   bun host/test/test-transport.mjs
 // ci: checks.1 order=60 runner=bun
 import { join } from "node:path";
@@ -21,6 +21,9 @@ let clock = Date.now();
 const lines = [];
 const verbs = new VerbTable();
 verbs.register({ name: "chat.echo", params: (r) => r, handler: (p, ctx) => ({ said: p?.text, kind: ctx.peer.kind, id: ctx.peer.id }) });
+verbs.register({ name: "chat.much", params: (r) => r, handler: (p) => ({ i: p.i, text: "x".repeat(p.size) }) });
+let gate = null, waiting = 0;
+verbs.register({ name: "chat.waits", params: (r) => r, handler: async () => { waiting++; await gate; return {}; } });
 const hooks = [];
 verbs.register({ name: "chat.hooks", params: (r) => r, handler: (_, ctx) => { const off = ["a", "b", "c"].map((x) => ctx.conn.onClose(() => hooks.push(x))); off[1](); off[1](); return {}; } });
 const T = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "test host" }, loopback: { port: await freePort(), origins: ["https://sagebrush.example"] }, log: (l) => lines.push(l), sessions: { now: () => clock } });
@@ -69,7 +72,7 @@ let A;
   ok(ver.error?.code === ERR.PROTOCOL_UNSUPPORTED && ver.error.data?.protocol?.max === 1, "no version in common: PROTOCOL_UNSUPPORTED with the host's range", ver);
   const hk = await connectClient({ ...at, device: newDevice() });
   const hostKind = await hk.client.call("hello", { protocol: 1, client: { kind: "host" }, code: T.pairing().code });
-  ok(hostKind.error?.code === ERR.BAD_PARAMS, "a client saying it's a peer host: refused (host to host isn't in this slice)", hostKind);
+  ok(hostKind.error?.code === ERR.NOT_ALLOWED, "a client saying it's another host: refused, as none works with this one", hostKind);
   const evil = await fetch(`http://127.0.0.1:${T.loopbackPort}/sagebrush`, { headers: { origin: "https://evil.example" } });
   ok(evil.status === 403, "a browser page from an origin not on the list: refused before the handshake");
   const g = await connectClient({ ...at, device: newDevice() });
@@ -313,6 +316,67 @@ console.log("stopped " + T.link.state);
   ok(p.reply?.result?.paired === "new", "(paired)");
   ok((await within(p.client.closed)).code === 4408, "a paired connection idle past its limit: closed (4408)");
   T2.stop();
+}
+
+// ---- another host of the person's that stops being one, nobody having said so to this transport (hostsChanged)
+{
+  let linked = true, came = 0; const waits = [], verbs = new VerbTable(), device = newDevice();
+  verbs.register({ name: "peer.wait", peers: ["host"], params: () => ({}), handler: () => new Promise((r) => { waits.push(r); }) });
+  const T3 = startTransport({ stateDir: join(home, "state3"), verbs, host: { name: "h3" }, loopback: { port: await freePort(), origins: [] }, log: () => {}, hosts: { linked: (k) => linked && k === keyOf(device), came: () => { came++; } } });
+  const at3 = { url: `ws://127.0.0.1:${T3.loopbackPort}/sagebrush`, hostId: T3.keys.id, hostKey: T3.keys.noise.raw, device };
+  const { client } = await connectClient(at3);
+  const h = await client.hello({ kind: "host" });
+  const one = client.call("peer.wait", {}); await until(() => waits.length === 1); waits[0]({ n: 1 });
+  ok(h.result?.host.id === T3.keys.id && (await one).result?.n === 1 && came === 1, "a linked host: let in, and answered", h);
+  const by = (via) => { let kind = null; const conn = { key: keyOf(device), via, id: "x", paired: false, pair: (k) => { kind = k; } }; return verbs.call("hello", { protocol: 1, client: { kind: "host" } }, { peer: { kind: "browser", id: conn.key }, protocol: 0, signal: new AbortController().signal, conn }).then((r) => [kind, r.error?.data?.reason]); };
+  ok((await by("relay")).join() === "host," && (await by("direct")).join() === ",unknown", "…over the relay; over a direct connection it isn't", [await by("relay"), await by("direct")]);
+  let answer = null; void client.call("peer.wait", {}).then((r) => { answer = r; });
+  await until(() => waits.length === 2);
+  linked = false; waits[1]({ n: 2 }); T3.notify("global.new", {});
+  await sleep(300);
+  ok(answer === null && !client.notes.length && client.closeInfo === null, "not one any more while a call of its is under way: no answer, and it's told nothing", [answer, client.notes]);
+  const next = await client.call("ping", {});
+  ok(!next.result && (await within(client.closed)).code === 4403, "…and its next call ends the connection", next);
+  T3.stop();
+}
+// ---- a client on this computer that reads nothing for a while
+{
+  const C = await pair("cli");
+  const slow = async (n, size, ms, more = {}) => {
+    const p = Bun.spawn([process.execPath, join(import.meta.dir, "slow-reader.mjs"), JSON.stringify({ at: { ...at, hostKey: Buffer.from(at.hostKey).toString("base64") }, code: T.pairing().code, n, size, ms, ...more })], { stdout: "pipe", stderr: "inherit" });
+    const other = (await C.client.call("chat.echo", { text: "beside it" })).result?.said; // (the others go on)
+    return { ...JSON.parse(await new Response(p.stdout).text() || "{}"), other };
+  };
+  const a = await slow(40, 1e6, 1500);
+  ok(a.whole === 40 && a.closed === null && a.other === "beside it", "40 MB for a client that stands still a while: all of it comes once it reads on, and the connection stays", a);
+  const b = await slow(90, 1e6, 3000);
+  ok(b.whole < 90 && b.closed === 4413 && b.other === "beside it", "90 MB: more than waits for one: its connection is closed, and it's told so", b);
+  // (one that removes itself, and reads what it asked for only later: what was said before the end still comes, then the end)
+  const r = await slow(1, 12e6, 1200, { leaves: true });
+  ok(r.whole === 1 && r.removed === true && r.closed === 4403, "12 MB asked for, then its own device removed, and nothing read for a while: the answer comes, then the removal's, then 4403", r);
+  // (…and one that never reads on)
+  {
+    const open = T.connections(), dead = slow(1, 12e6, 9000, { leaves: true });
+    const came = await until(() => T.connections() > open, 5000), t0 = Date.now(), gone = await until(() => T.connections() <= open, 8000), took = Date.now() - t0;
+    ok(came && gone && took > 1000, "a removed device that reads nothing: its connection is ended after some seconds, not when it likes", { came: !!came, gone: !!gone, took });
+    await dead;
+  }
+  // (one that goes while it stands still, with a call the host is still at: what waited for it goes too)
+  const MB = async () => { for (let i = 0; i < 3; i++) { await sleep(50); Bun.gc(true); } return Math.round(process.memoryUsage().external / 1e6); };
+  let free; gate = new Promise((r) => (free = r));
+  const before = await MB(), p = Bun.spawn([process.execPath, join(import.meta.dir, "slow-reader.mjs"), JSON.stringify({ at: { ...at, hostKey: Buffer.from(at.hostKey).toString("base64") }, code: T.pairing().code, n: 45, size: 1e6, ms: 30_000, waits: true })], { stderr: "inherit" });
+  let held = 0; for (let k = 0; k < 60 && held < before + 25; k++) held = await MB();
+  p.kill(); await p.exited;
+  let after = held; for (let k = 0; k < 20 && after > before + 10; k++) after = await MB();
+  ok(waiting === 1 && held >= before + 25 && after <= before + 10, "a client that goes while 45 MB wait for it, and a call of its own isn't answered yet: the host keeps none of them", { before, held, after, waiting });
+  free(); C.client.close();
+}
+// ---- what a relay says as it closes: one short line in the log
+{
+  const lines = [], S = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r, s) => (s.upgrade(r) ? undefined : new Response("no")), websocket: { open(ws) { ws.close(4429, "no\nmore\u2028hosts\x1b[2K"); }, message() {} } });
+  const T4 = startTransport({ stateDir: join(home, "state4b"), verbs: new VerbTable(), host: { name: "h4" }, relay: { url: `ws://127.0.0.1:${S.port}` }, log: (l) => lines.push(l) });
+  ok(await until(() => lines.some((l) => /refused this host: no more hosts \[2K$/.test(l))) && !lines.some((l) => /[\n\u2028\x1b]/.test(l)), "why a relay closed: one line", lines);
+  T4.stop(); S.stop(true);
 }
 T.stop();
 done();

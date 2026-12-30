@@ -20,9 +20,10 @@
 // so it survives reloads, and merged across tabs with it (thread-merge.ts). The open item is this tab's.
 // In CoCalc's reader's spirit (cocalc-ai src/packages/frontend/chat/reader-view.tsx, © 2026 Sagemath, Inc., MS-RSL,
 // William Stein's own code); plain DOM, in the page's look.
+import { undelivered } from "./view";
 import { errorLine, type Thread, type UserEntry } from "./events";
 import {
-  entryKey, findItem, isRead, isStarred, itemDuration, itemMeta, itemPriority, itemState, itemTokens, markAllRead, markRead, markUnread, needsYou, origin,
+  entryKey, findItem, isMarkedUnread, isRead, isStarred, itemDuration, itemMeta, itemPriority, itemState, itemTokens, markAllRead, markRead, markUnread, needsYou, origin,
   originLabel, readerItems, replyLine, setStarred, startLine, viewOf, type Entry, type ReaderItem, type ReaderState,
 } from "./reader-model";
 
@@ -31,6 +32,8 @@ export interface ReaderDeps {
   slot: HTMLElement;
   /** the chat shown in the main area, or null (a task's view: no reader there) */
   thread(): Thread | null;
+  /** whether the chat is in view, not something else in its place (the person's files, in Home) */
+  shown?(): boolean;
   /** keep the chats (the change to `thread.reader`) */
   save(): void;
   /** draw the chat's log again (the page's renderThread, which asks paint() what to show) */
@@ -66,9 +69,9 @@ const tok = (n: number) => (n < 1000 ? `${n}` : n < 10_000 ? `${(n / 1000).toFix
 export function replyOrState(it: ReaderItem): string {
   const reply = replyLine(it), state = itemState(it), error = it.turns.at(-1)?.error;
   if (reply) return reply;
-  return state === "running" ? "Working…" : state === "away" ? "Not connected: connect to see how it went" : state === "waiting" ? "Waiting for its turn" : state === "unsent" ? "Not sent: open it to send it" : error ? errorLine(error.code, error.message) : state === "interrupted" ? "Interrupted" : "";
+  return state === "running" ? "Working…" : state === "away" ? "Not connected: connect to see how it went" : state === "waiting" ? "Waiting for its turn" : state === "unsent" ? "Not sent: open it to send it" : state === "rejected" ? undelivered(it.start!) : error ? errorLine(error.code, error.message, true) : state === "interrupted" ? "Interrupted" : "";
 }
-const STATE_WORDS: Record<string, string> = { running: "running", away: "not connected", error: "error", interrupted: "interrupted", waiting: "waiting", unsent: "not sent" };
+const STATE_WORDS: Record<string, string> = { running: "running", away: "not connected", error: "error", interrupted: "interrupted", waiting: "waiting", unsent: "not sent", rejected: "not delivered" };
 
 const CSS = `
   .rd-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
@@ -76,7 +79,7 @@ const CSS = `
   .top .rd-toggle button { border: 0; border-radius: 0; background: var(--card); font: inherit; font-size: 12.5px; padding: 3px 10px; cursor: pointer; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
   .top .rd-toggle button + button { border-left: 1px solid var(--line); }
   .top .rd-toggle button[aria-pressed="true"] { background: var(--side); color: var(--ink); font-weight: 600; }
-  .rd-toggle .rd-n { font-size: 11px; background: var(--accent); color: #fff; border-radius: 8px; padding: 0 5px; font-weight: 600; }
+  .rd-toggle .rd-n { font-size: 11px; background: var(--accent); color: light-dark(#fff, #10140f); border-radius: 8px; padding: 0 5px; font-weight: 600; }
   .rd-toggle .rd-n[hidden] { display: none; }
   body.reader-list #log { display: none !important; }
   #reader-list[hidden], #reader-bar[hidden] { display: none !important; }
@@ -90,8 +93,8 @@ const CSS = `
   #reader-list .rl-head label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
   #reader-list .rl-body { position: relative; max-width: 860px; margin: 0 auto; }
   #reader-list .rl-row { position: absolute; left: 0; right: 0; height: ${ROW}px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 6px; border-bottom: 1px solid var(--line); cursor: pointer; border-left: 3px solid transparent; }
-  #reader-list .rl-row:hover { background: #f3f1ea; }
-  #reader-list .rl-row.sel { background: #ece9e0; }
+  #reader-list .rl-row:hover { background: light-dark(#f3f1ea, #262926); }
+  #reader-list .rl-row.sel { background: light-dark(#ece9e0, #2a2d2b); }
   #reader-list:focus-visible .rl-row.sel { outline: 2px solid var(--accent2); outline-offset: -2px; }
   #reader-list .rl-row.needs { border-left-color: var(--accent); }
   #reader-list .rl-row.low .rl-start, #reader-list .rl-row.low .rl-who { color: var(--muted); }
@@ -109,16 +112,16 @@ const CSS = `
   #reader-list .rl-reply { overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; color: var(--muted); }
   #reader-list .rl-row.unread .rl-reply { color: var(--ink); }
   #reader-list .rl-chip { flex: none; font-size: 11px; border-radius: 8px; padding: 0 6px; border: 1px solid var(--line); color: var(--muted); }
-  #reader-list .rl-chip.needs { border-color: #e5b567; color: #8a4b08; background: #fff8ea; font-weight: 600; }
-  #reader-list .rl-chip.error { border-color: #e2b9b0; color: var(--bad); }
-  #reader-list .rl-chip.running { border-color: #b9d7b5; color: var(--ok); }
-  #reader-list .rl-chip.high, #reader-bar .rl-chip.high { border-color: #e2a08c; color: #a3361c; background: #fff2ec; font-weight: 650; }
+  #reader-list .rl-chip.needs { border-color: light-dark(#e5b567, #714f0d); color: light-dark(#8a4b08, #da9f70); background: light-dark(#fff8ea, #222522); font-weight: 600; }
+  #reader-list .rl-chip.error { border-color: light-dark(#e2b9b0, #654a44); color: var(--bad); }
+  #reader-list .rl-chip.running { border-color: light-dark(#b9d7b5, #3c5039); color: var(--ok); }
+  #reader-list .rl-chip.high, #reader-bar .rl-chip.high { border-color: light-dark(#e2a08c, #825345); color: light-dark(#a3361c, #f08d74); background: light-dark(#fff2ec, #2e231e); font-weight: 650; }
   #reader-list .rl-chip.low, #reader-bar .rl-chip.low { color: var(--muted); }
   #reader-list .rl-meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; color: var(--muted); }
   #reader-list .rl-row.unread .rl-time { color: var(--ink); font-weight: 600; }
-  #reader-list .rl-star { flex: none; border: 0; background: none; font-size: 15px; color: #c9c5b8; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
-  #reader-list .rl-star.on { color: #d19a00; }
-  #reader-list .rl-star:hover { background: rgba(0,0,0,.06); }
+  #reader-list .rl-star { flex: none; border: 0; background: none; font-size: 15px; color: light-dark(#c9c5b8, #7d817e); cursor: pointer; padding: 2px 4px; border-radius: 6px; }
+  #reader-list .rl-star.on { color: light-dark(#d19a00, #a47800); }
+  #reader-list .rl-star:hover { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); }
   #reader-list .rl-none { max-width: 860px; margin: 40px auto; text-align: center; color: var(--muted); font-size: 14px; }
   #reader-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px max(16px, calc((100% - 860px) / 2)); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
   body.reader-item #log:focus { outline: none; }
@@ -127,13 +130,13 @@ const CSS = `
   #reader-bar button:disabled { color: var(--muted); cursor: default; opacity: .6; }
   #reader-bar .rb-back { font-weight: 600; }
   #reader-bar .grow { flex: 1; }
-  #reader-bar .rb-star.on { color: #d19a00; }
+  #reader-bar .rb-star.on { color: light-dark(#d19a00, #a47800); }
   #reader-bar .rb-unreadn:not([hidden]) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   #reader-bar [hidden] { display: none; }
   #reader-bar .rl-chip { font-size: 11px; border-radius: 8px; padding: 0 6px; border: 1px solid var(--line); }
-  #reader-bar .rl-chip.needs { border-color: #e5b567; color: #8a4b08; background: #fff8ea; font-weight: 600; }
-  #reader-bar .rl-chip.error { border-color: #e2b9b0; color: var(--bad); }
-  #reader-bar .rl-chip.running { border-color: #b9d7b5; color: var(--ok); }
+  #reader-bar .rl-chip.needs { border-color: light-dark(#e5b567, #714f0d); color: light-dark(#8a4b08, #da9f70); background: light-dark(#fff8ea, #222522); font-weight: 600; }
+  #reader-bar .rl-chip.error { border-color: light-dark(#e2b9b0, #654a44); color: var(--bad); }
+  #reader-bar .rl-chip.running { border-color: light-dark(#b9d7b5, #3c5039); color: var(--ok); }
 `;
 
 export function mountReader(d: ReaderDeps) {
@@ -210,8 +213,8 @@ export function mountReader(d: ReaderDeps) {
     let open = openId ? find(items, openId) : null;
     if (openId && !open) opened.delete(t.id);
     if (open && open.id !== openId) opened.set(t.id, open.id);
-    // (open, and this tab in front: read, and kept read as it grows)
-    if (open && !document.hidden && (st.o?.[open.id] !== open.stamp || st.u?.includes(open.id))) { st = markRead(items, open, st); setState(t, st); }
+    // (open, in view, and this tab in front: read, and kept read as it grows)
+    if (open && !document.hidden && d.shown?.() !== false && (st.o?.[open.id] !== open.stamp || isMarkedUnread(open, st))) { st = markRead(items, open, st); setState(t, st); }
     const vis = highOnly ? items.filter((it) => it === open || isHigh(it)) : items;
     cur = { t, items, vis, open };
     const unread = items.filter((it) => !isRead(it, st)), high = unread.filter(isHigh).length;
@@ -244,7 +247,7 @@ export function mountReader(d: ReaderDeps) {
     if (needsYou(it)) return `<span class="rl-chip needs">needs you</span>`;
     const s = itemState(it);
     const w = STATE_WORDS[s], p = itemPriority(it);
-    return (p === "high" ? `<span class="rl-chip high">high</span>` : "") + (w ? `<span class="rl-chip ${s === "running" ? "running" : s === "error" ? "error" : ""}">${w}</span>` : "") + (p === "low" && inBar ? `<span class="rl-chip low">low</span>` : "");
+    return (p === "high" ? `<span class="rl-chip high">high</span>` : "") + (w ? `<span class="rl-chip ${s === "running" ? "running" : s === "error" || s === "rejected" ? "error" : ""}">${w}</span>` : "") + (p === "low" && inBar ? `<span class="rl-chip low">low</span>` : "");
   }
 
   function drawBar(it: ReaderItem, st: ReaderState) {
@@ -258,7 +261,7 @@ export function mountReader(d: ReaderDeps) {
     star.textContent = on ? "★ Starred" : "☆ Star";
     star.setAttribute("aria-pressed", String(on));
     const un = bar.querySelector<HTMLButtonElement>(".rb-unreadn")!;
-    const others = cur!.items.filter((x) => x !== it && !isRead(x, st)), oh = others.filter(isHigh).length;
+    const others = vis.filter((x) => x !== it && !isRead(x, st)), oh = others.filter(isHigh).length;
     un.hidden = !others.length;
     un.textContent = unreadWords(others.length, oh);
   }
@@ -268,10 +271,11 @@ export function mountReader(d: ReaderDeps) {
     const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < ROW;
     if (first) { listOf = t.id; rowsSig = ""; listScroll = selected.has(t.id) ? "sel" : "end"; }
     (list.querySelector(".rl-count") as HTMLElement).textContent = `${vis.length} turn${vis.length === 1 ? "" : "s"}`;
-    const ub = list.querySelector<HTMLButtonElement>(".rl-unread")!;
-    ub.textContent = unreadWords(unread.length, high);
+    // (those in the list: with High only, no others)
+    const ub = list.querySelector<HTMLButtonElement>(".rl-unread")!, here = highOnly ? high : unread.length;
+    ub.textContent = unreadWords(here, high);
     ub.title = high ? "Go to the first unread high-priority turn (u)" : "Go to the first unread turn (u)";
-    ub.disabled = !unread.length;
+    ub.disabled = !here;
     (list.querySelector(".rl-allread") as HTMLButtonElement).disabled = !unread.length;
     (list.querySelector(".rl-hi") as HTMLInputElement).checked = highOnly;
     (list.querySelector(".rl-dflt") as HTMLInputElement).checked = turnsDefault();
@@ -282,16 +286,18 @@ export function mountReader(d: ReaderDeps) {
     else if (listScroll === "sel") { const k = vis.findIndex((it) => it.id === selected.get(t.id)); listScroll = null; if (k >= 0) scrollRow(k); else list.scrollTop = list.scrollHeight; }
     rows(t, vis, st);
   }
+  /** Where the rows begin in what the list scrolls. */
+  const rowsTop = () => body.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientTop + list.scrollTop;
   function scrollRow(k: number) {
     const head = (list.querySelector(".rl-head") as HTMLElement).offsetHeight;
-    const top = body.offsetTop + k * ROW, bot = top + ROW;
+    const top = rowsTop() + k * ROW, bot = top + ROW;
     if (top - head < list.scrollTop) list.scrollTop = top - head - 4;
     else if (bot > list.scrollTop + list.clientHeight) list.scrollTop = bot - list.clientHeight + 4;
   }
   /** The rows in view (and a few around them): only those are in the page. Every word in them is the chat's text,
    *  escaped; the classes are from fixed sets. */
   function rows(t: Thread, vis: ReaderItem[], st: ReaderState) {
-    const top = Math.max(0, list.scrollTop - body.offsetTop);
+    const top = Math.max(0, list.scrollTop - rowsTop());
     const a = Math.max(0, Math.floor(top / ROW) - OVERSCAN), b = Math.min(vis.length, Math.ceil((top + (list.clientHeight || 800)) / ROW) + OVERSCAN);
     const sel = selected.get(t.id);
     const now = Date.now();
@@ -303,8 +309,9 @@ export function mountReader(d: ReaderDeps) {
       const ms = itemDuration(it, now), n = itemTokens(it);
       const stats = [it.turns.length ? dur(ms) : "", n ? `${tok(n)} tokens` : ""].filter(Boolean).join(" · ");
       const startT = startLine(it) || (o === "agent" ? "On its own" : "");
-      // (the agent's subject: the row's title, what started it under it; without one, what started it, and the reply)
-      const title = subject || startT, second = subject ? startT : reply;
+      // (the agent's subject: the row's title, what started it under it, or the error it ended with, having said nothing;
+      //  without one, what started it, and the reply)
+      const title = subject || startT, second = subject && (itemState(it) !== "error" || replyLine(it)) ? startT : reply;
       html.push(`<div class="rl-row${read ? "" : " unread"}${it.id === sel ? " sel" : ""}${needs ? " needs" : ""} ${pri}" role="option" aria-selected="${it.id === sel}" data-k="${k}" data-id="${esc(it.id)}" style="top:${k * ROW}px">` +
         `<span class="rl-dot"${read ? "" : ` aria-label="unread"`}></span>` +
         `<div class="rl-main"><div class="rl-l1"><span class="rl-who k-${o}">${esc(originLabel(it))}</span><span class="rl-start${subject ? " subj" : ""}">${esc(title)}</span></div>` +

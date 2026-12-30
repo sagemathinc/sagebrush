@@ -1,0 +1,17 @@
+{
+ "engine/algo-chebyshev-barycentric-check/tests/refuses.rs :: matrix :: bad[4] = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric-check/tests/refuses.rs :: shapes :: assert_eq!(check_weights(&exact(&x), &[usize::MAX, 3], &z(&[-1.0, 1.0]), &[0, 0], &[0.0; 2]), Err(Fault::Shape)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-chebyshev-barycentric-check/tests/refuses.rs :: shapes :: for bad in [run(&[1, 1], Some(2), 0, 1), run(&[1, 1], None, usize::MAX, 1), run(&[usize::MAX, 3], None, 0, 1), run(&[1, 1], None, 0, usize::MAX), run(&[2, 0], None, 0, 1)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

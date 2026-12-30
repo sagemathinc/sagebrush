@@ -9,6 +9,11 @@ export const shellFile = (p) => (p === "./" ? "index.html" : p.split("?")[0]);
 /** the SHELL entries whose file the site doesn't have (has(file) -> bool) */
 export const missingShell = (shell, has) => shell.filter((p) => !has(shellFile(p)));
 
+/** The bundles that builds before this one wrote and none writes now: taken out of a folder that is built into again, which
+ * else has files web/build.ts knows nothing of (it stops at them) and the site would still serve. */
+export const OLD_BUNDLES = ["sagebrush-algos.wasm"];
+export const removeOldBundles = (dir, remove) => OLD_BUNDLES.forEach((f) => remove(`${dir}/${f}`));
+
 /** sw.js's SHELL, read from its one `const SHELL = [...];` line */
 export function swShell(sw) {
   const m = /^const SHELL = (\[.*\]);$/m.exec(sw);

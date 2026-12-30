@@ -227,7 +227,8 @@ def _letters(k, strings):
                 raise TypeError("k must be an integer or an alphabet, not an element of %s" % parent)
         if count < 0:
             raise ValueError("an alphabet cannot have a negative number of letters")
-        if not isinstance(k, int) or (not isinstance(k, bool) and isinstance(k, type(_sa().ZZ(1)))):
+        if not isinstance(k, int) or (not _sa()._ints_apart() if type(k) is int else
+                                      not isinstance(k, bool) and isinstance(k, type(_sa().ZZ(1)))):
             return range(count)
         if not strings:
             raise TypeError("with vertices='integers' k must be an Integer or an alphabet, not the Python %s %r" % (type(k).__name__, k))

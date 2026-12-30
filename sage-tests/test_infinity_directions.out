@@ -42,10 +42,10 @@ arctanh(1)+arctanh(1) | +Infinity
 arctanh(1)*arctanh(-1) | -Infinity
 x*arctanh(1) | ERR RuntimeError indeterminate expression: infinity * f(x) encountered.
 arctanh(1)+x | +Infinity
-arctanh(CC(oo)) | NaN + NaN*I
-arctanh(CC(-oo)) | NaN + NaN*I
-arccosh(CC(-oo)) | NaN + NaN*I
-arccosh(CC(oo)) | NaN + NaN*I
+arctanh(CC(oo)) | -1.57079632679490*I
+arctanh(CC(-oo)) | 1.57079632679490*I
+arccosh(CC(-oo)) | +infinity + 3.14159265358979*I
+arccosh(CC(oo)) | +infinity
 arctanh(SR(ComplexField(100)(1))) | NaN + NaN*I
 arctanh(SR(ComplexField(100)(-1))) | NaN + NaN*I
 arccosh(SR(RealField(100)(1))) | 0.00000000000000000000000000000
@@ -188,10 +188,10 @@ arctanh(SR(RR(oo))) | NaN + NaN*I
 arctanh(SR(RR(-oo))) | NaN + NaN*I
 arccosh(SR(RR(oo))) | NaN + NaN*I
 arccosh(SR(RR(-oo))) | NaN + NaN*I
-arctanh(CC(oo,1)) | NaN + NaN*I
+arctanh(CC(oo,1)) | 1.57079632679490*I
 arctanh(CC(0,oo)) | 1.57079632679490*I
-arccosh(CC(0,oo)) | NaN + NaN*I
-arccosh(CC(1,oo)) | NaN + NaN*I
+arccosh(CC(0,oo)) | +infinity + 1.57079632679490*I
+arccosh(CC(1,oo)) | +infinity + 1.57079632679490*I
 arctanh(RDF(1)) | +infinity
 arctanh(SR(RDF(1))) | NaN + NaN*I
 arctanh(SR(CDF(1))) | NaN + NaN*I

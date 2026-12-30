@@ -168,7 +168,8 @@ else {
   const meta = JSON.parse(readFileSync(metaFile, "utf8"));
   // (the group's two bundles and each lazy chunk: every LaTeX editor bundle the metafile names)
   const bundles = Object.keys(meta).filter((k) => k.startsWith("the LaTeX editor ("));
-  const inputs = [...new Set(bundles.flatMap((k) => meta[k]))].sort();
+  // (a package's file changes only with pnpm-lock.yaml, which is matched)
+  const inputs = [...new Set(bundles.flatMap((k) => meta[k]))].filter((f) => !f.startsWith("node_modules/")).sort();
   check(bundles.length === 2 + Object.keys(LATEX_LAZY).length, "the metafile names both main bundles and all lazy chunks", bundles);
   const boxes = bundles.filter((k) => meta[k].includes("web/latex/engine/boxes.mjs"));
   check(boxes.length === 1 && boxes[0] === "the LaTeX editor (sagebrush-latex-boxes.js)", "only the boxes chunk bundles boxes.mjs", boxes);

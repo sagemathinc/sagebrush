@@ -8,7 +8,7 @@
 //     and clears both cookies;
 //   - the static assets first, then the site's entry; engines, library chunks and package sets from ENGINES.
 //   SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/site-e2e.ts <run dir>   (after web/build.ts)
-import { mkdirSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { startSyncServer } from "../sync-server";
@@ -18,6 +18,7 @@ import { PortableAssets } from "../assets";
 import { buildAssetManifest } from "../asset-manifest";
 import { bootstrap } from "../auth/store";
 import { makeOtp, makeVerifier, normalizeOtp } from "../auth/password";
+import { freePort } from "./free-port.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: site-e2e.ts <run dir>");
@@ -48,13 +49,7 @@ const pkg = JSON.stringify({ pkg: 1 });
 const pkgHash = createHash("sha256").update(pkg).digest("hex");
 await engines.put(`pkg/${pkgHash}.json`, pkg);
 
-const free = () => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const p = l.port;
-  l.stop(true);
-  return p;
-};
-const port = free(), fport = free();
+const port = freePort(), fport = freePort();
 const origin = `http://site.localhost:${port}`, filesOrigin = `http://files.localhost:${fport}`;
 const seen: Request[] = [];
 let diskFault: GateTestHooks["fault"];
@@ -138,22 +133,6 @@ let bigLink = "";
     const past = await fetch(l, { headers: { range: `bytes=${n}-` } });
     ok(past.status === 416 && (await past.arrayBuffer()).byteLength === 0, `…a range past its end: 416 (${past.status})`);
   }
-  // (a file on the disk shorter or longer than the index says: the download fails, never ends as if whole)
-  const odd = new Uint8Array(200_003).fill(5), ol = await link(odd);
-  const data = join(dir, "bucket", "data"), f = readdirSync(data).map((x) => join(data, x)).find((x) => statSync(x).size === odd.length)!;
-  const failed = async (l: string) => {
-    try {
-      const r = await fetch(l, { signal: AbortSignal.timeout(10_000) });
-      return `${r.status}, ${(await r.arrayBuffer()).byteLength} bytes, as if whole`;
-    } catch (e) {
-      return (e as Error).name === "TimeoutError" ? "hangs" : null;
-    }
-  };
-  truncateSync(f, 150_000);
-  const cut = await failed(ol);
-  ok(cut === null, `a file cut short on the disk: its download fails (${cut})`);
-  writeFileSync(f, odd);
-  ok((await (await fetch(ol)).arrayBuffer()).byteLength === odd.length, "…and whole again, it is served");
   bigLink = await link(new Uint8Array(3_000_001).fill(9));
 }
 

@@ -4,7 +4,8 @@ its own, loaded at the first colorbar, not with pyplot."""
 import math
 
 from _graphics import Primitive as _Primitive, _fmt as _svg_num
-from matplotlib.colors import BoundaryNorm, LogNorm, Normalize, _Mappable
+from matplotlib.colors import BoundaryNorm, LogNorm, Normalize, TwoSlopeNorm, _Mappable
+from matplotlib._live import ScaleNorm
 from matplotlib.pyplot import (Axes, Image, PT, Rects, _Cell, _LineCollection, _cmap_object, _default_cmap, _png_url, _rgb,
                                _short, colormap, to_color)
 
@@ -120,6 +121,9 @@ class Colorbar:
                 # (it has no norm: it keeps its limits, and its colorbars', itself)
                 m._set_clim(tuple(m.get_clim()), colorbar=True)
                 return tuple(float(v) for v in m.get_clim())
+            if isinstance(norm, TwoSlopeNorm) and None not in m.get_clim():
+                # (limits on one side of its center moved to have it between them, as its call does)
+                norm.autoscale_None(None)
             lo, hi = m.get_clim()
             if None in (lo, hi) and norm is not None and getattr(m, "_A", None) is not None and hasattr(m, "autoscale_None"):
                 m.autoscale_None()
@@ -141,6 +145,8 @@ class Colorbar:
 
     def _draw_all(self, scale, first):
         m, cax, a = self.mappable, self.ax, self._long()
+        if isinstance(getattr(m, "norm", None), ScaleNorm) and not _is_contours(m):
+            raise NotImplementedError("a colorbar on a %s scale is not supported by Sagebrush's matplotlib" % m.norm._name)
         across = a == "x"  # (the values along x, low at the left, as matplotlib's)
         # (an axis turned round stays so, as matplotlib's)
         turned = not first and getattr(cax, a + "axis_inverted")()
@@ -206,6 +212,11 @@ class Colorbar:
                 set_scale("linear")
             if steps and self.spacing != "proportional" and len(self._bounds) > 1:
                 cax._opts[a + "warp"] = self._bounds if lo <= hi else []
+            elif self._bounds is None and isinstance(norm, TwoSlopeNorm) and lo < norm.vcenter < hi:
+                # (each side of the center half of the bar, as matplotlib's scale of the norm)
+                cax._opts[a + "warp"] = [lo, float(norm.vcenter), hi]
+        elif self._bounds is None and isinstance(norm, TwoSlopeNorm) and a + "warp" in cax._opts:
+            cax._opts[a + "warp"] = [lo, float(norm.vcenter), hi]  # (the limits changed, the center where it was)
         if ends[0] > ends[1]:
             getattr(cax, "set_%slim" % a)(*ends)
         # (the bar's own drawing in place of its last, before what was drawn in its axes since)
@@ -435,7 +446,7 @@ Colorbar.__module__ = "matplotlib.pyplot"  # (where it is read, plt.Colorbar)
 def colorbar(fig, mappable, cax, ax, **kw):
     from matplotlib._axes_geometry import _extendfrac, checked_location
     if mappable is None:
-        mappable = getattr(fig, "_gci", None)
+        mappable = fig._gci()
         if mappable is None:
             raise RuntimeError(_NO_MAPPABLE)
     if not _is_contours(mappable) and not hasattr(mappable, "get_clim"):

@@ -19,7 +19,7 @@ import { inParts } from "./test-parts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 83);
+const mine = await inParts(import.meta.url, 4, 94);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -50,11 +50,11 @@ try {
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
   const waiting = new Map();
-  let exceptions = [];
+  let exceptions = [], left = [], stay = false; // (stay: "Leave site?" answered with Cancel)
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
-    else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
+    else if (m.method === "Page.javascriptDialogOpening") { const asks = m.params.type === "beforeunload"; if (asks) left.push(Date.now()); cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: !(asks && stay) } })); }
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
@@ -163,6 +163,24 @@ try {
   const afresh = async (ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) if (await ev(`!window.__same && document.readyState === "complete"`).catch(() => false)) return true; return false; };
   const stays = async () => { try { await until(`/older copy of the page/.test(document.body.innerText)`, 15000); } catch { return false; } await sleep(1500); return ev(`!!window.__same`); };
   const far = (p) => ev(`sessionStorage.getItem(${JSON.stringify("far:" + p)}) ?? ""`);
+
+  const own = `${shown}?.querySelector('textarea.code-edit')`;
+  const mineText = (p) => ev(`${REG}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.bytes))`);
+  const theirs = (p, t) => ev(`(async () => { const l = ${REG}, r = await l.read(${JSON.stringify(p)}); const h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", r.bytes)), (x) => x.toString(16).padStart(2, "0")).join(""); await l.writeIfUnchanged(${JSON.stringify(p)}, new TextEncoder().encode(${JSON.stringify(t)}), h); return true; })()`);
+  const mine0 = async (p, t) => {
+    await ev(`${REG}.create(${JSON.stringify(p)}, new TextEncoder().encode(${JSON.stringify(t)})).then(() => true)`);
+    await press(p.slice(1), "browser");
+    await edit();
+    await until(`!!${own}`, 5000);
+  };
+
+  // (a newer build is ready: its Reload shown, then pressed)
+  const stale = async () => {
+    await ev(`(() => { const f = window.fetch; window.fetch = (u, o) => /build\\.json/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify({ build: "0123456789abcdef" }))) : f(u, o); })()`);
+    await ev(`window.__sbCheckPageBuild()`); await until(`!document.getElementById('page-reload').hidden`, 5000);
+  };
+  const reload = () => ev(`window.__same = true; document.getElementById('page-reload').click(), true`);
+  const notReloaded = () => until(`/Not reloaded/.test(document.querySelector('#toast')?.textContent ?? "") && !document.getElementById('page-reload').disabled`, 15000).then(() => true, () => false);
 
   const cases = {
     async backTexSaving() {
@@ -300,7 +318,7 @@ try {
       await T(`const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"), w = l.trash; l.trash = async (p) => { await new Promise((r) => setTimeout(r, 1500)); return w(p); }`);
       await ev(`(${row("code.py")}.focus(), true)`); await key("x", "KeyX", 88, 2); await ev(`(${place("browser")}.focus(), true)`); await key("v", "KeyV", 86, 2); await sleep(700);
       const still = await file("/code.py") !== null; await ev(`(${area}?.focus(), true)`); await send("Input.insertText", { text: "# late\n" }); await sleep(100); const took = await ev(`/late/.test(${area}?.value ?? "")`);
-      await until(`window.__t.text("/code.py") === null`, 8000); await until(`!!${shown}?.querySelector('.code-view')`, 8000).catch(() => {});
+      await until(`window.__t.text("/code.py") === null`, 8000); await until(`/# a/.test(${shown}?.querySelector('.code-view')?.textContent ?? "")`, 8000).catch(() => {});
       ok("FE-type-while-moving", still && !took && /# a/.test(await ev(`${shown}?.textContent ?? ""`)), "while a file is copied to another place, it takes no typing (which would go to the one left behind)", { still, took });
     },
     async texHome() {
@@ -531,6 +549,24 @@ try {
       const tab = (all) => all.find((x) => x.title === "paper.tex"); await latex(); const a = await tabs(); await type(texSrc, "% mine\n"); await sleep(200); const b = await tabs(); await press("code.py"); await until(`!!${shown}?.querySelector('.code-view')`, 15000); const c = await tabs();
       ok("FE-tex-pin", tab(a)?.preview && tab(b) && !tab(b).preview && c.length === 2, "a LaTeX document edited in its frame: its preview tab is kept", { a, b, c });
     },
+    async pinMarkdown() {
+      // (a file there, and one of this browser's: opened to edit it's still the preview; typed in, it's kept)
+      await register({ ...FILES, "/a.md": "A\n" });
+      await ev(`${REG}.create("/b.md", new TextEncoder().encode("B\\n")).then(() => true)`);
+      const saw = [];
+      for (const [name, loc] of [["a.md"], ["b.md", "browser"]]) {
+        const tab = (all) => all.find((x) => x.title === name);
+        await press(name, loc); await until(`!!${shown}?.querySelector('.place-head') && !${shown}.querySelector('.code-view')`, 10000);
+        await edit(); await until(`document.activeElement === ${shown}.querySelector('.me-c')`, 8000); const a = tab(await tabs());
+        await send("Input.insertText", { text: "typed " }); await sleep(200); const b = tab(await tabs()), at = await ev(`document.activeElement === ${shown}.querySelector('.me-c')`);
+        await send("Input.insertText", { text: "on " }); await press("code.py"); await until(`!!${shown}?.querySelector('.code-view')`, 15000);
+        saw.push({ name, before: a?.preview, after: b?.preview, at, then: !!tab(await tabs()) });
+      }
+      const wrote = () => Promise.all([file("/a.md"), mineText("/b.md")]);
+      let texts = await wrote();
+      for (let i = 0; i < 50 && !texts.every((t) => /typed on /.test(t)); i++) { await sleep(100); texts = await wrote(); }
+      ok("FE-md-pin", saw.every((s) => s.before === true && s.after === false && s.at && s.then) && texts.every((t) => /typed on /.test(t)), "a Markdown file typed in, a machine's and this browser's: its preview tab is kept, the caret where it was", { saw, texts });
+    },
     async pinNotebook() {
       const tab = (all) => all.find((x) => x.title === "notes.ipynb"); await notebook(); const a = await tabs(); await addText(); await sleep(400); const b = await tabs();
       ok("FE-nb-pin", a.length === 1 && tab(a)?.preview && tab(b) && !tab(b).preview, "a text cell added from the notebook's menu: its preview tab is kept", { a, b });
@@ -585,6 +621,78 @@ try {
       await until(`!!${shown}?.querySelector('.host-img')`, 4000).catch(() => {});
       ok("FE-picture-back", await ev(`!!${shown}?.querySelector('.host-img') && !/offline/.test(${shown}.textContent)`), "a picture that couldn't be read for a moment: shown again");
     },
+    // (a text file of this browser, written 0.7 s after the last key)
+    async mineReload() {
+      await mine0("/words.txt", "original\n");
+      await ev(`window.__same = true`); await type(own, "!"); await sleep(300);
+      const saving = await ev(`${shown}.innerText + document.querySelector('#artifacts').innerText`);
+      left = []; await stale(); await type(own, "?");
+      await ev(`(document.getElementById('page-reload').click(), true)`);
+      const a = await afresh(); await until(`!!${REG}`, 20000);
+      ok("FE-mine-reload", a && (await mineText("/words.txt")) === "original\n!?" && !left.length, "the newer page's Reload just after a key: the file has it, and nothing is asked", { a, text: await mineText("/words.txt"), asked: left.length, saving: /Saving/.test(saving) });
+    },
+    // (changed elsewhere in the same lines: what was typed is in a file beside it, so Reload may go on)
+    async mineKept() {
+      await mine0("/words.txt", "original\n"); await type(own, "!");
+      await until(`/Saved/.test(document.querySelector('#artifacts').innerText)`, 8000);
+      await ev(`window.__same = true`); await type(own, "mine"); await theirs("/words.txt", "theirs\n");
+      await until(`/Saved in words \\(copy\\)/.test(document.querySelector('#artifacts').innerText)`, 8000).catch(() => {});
+      left = []; await stale();
+      await ev(`(document.getElementById('page-reload').click(), true)`);
+      const a = await afresh(); await until(`!!${REG}`, 20000);
+      const r = { a, asked: left.length, theirs: await mineText("/words.txt"), mine: await mineText("/words (copy).txt").catch(() => null) };
+      ok("FE-mine-kept", a && !r.asked && r.theirs === "theirs\n" && r.mine === "original\n!mine", "text the file couldn't take, changed elsewhere in the same lines: kept in a file beside it, and Reload loses neither", r);
+    },
+    async mineRefused() {
+      await mine0("/words.txt", "original\n"); await type(own, "!");
+      await until(`/Saved/.test(document.querySelector('#artifacts').innerText)`, 8000);
+      // (the browser's storage takes nothing more)
+      await ev(`(() => { window.__same = true; for (const k of ["put", "add"]) IDBObjectStore.prototype[k] = () => { throw new DOMException("no room", "QuotaExceededError"); }; return true; })()`);
+      await type(own, "mine");
+      await until(`/Not saved/.test(document.querySelector('#artifacts').innerText)`, 8000).catch(() => {});
+      left = []; stay = true; await stale();
+      await ev(`(document.getElementById('page-reload').click(), true)`); await sleep(1500); stay = false;
+      const r = { asked: left.length, same: await ev(`!!window.__same`), typed: await ev(`${own}?.value ?? ""`), again: await ev(`!document.getElementById('page-reload').disabled`), said: await ev(`/Not reloaded: a change in an open file/.test(document.querySelector('#toast')?.textContent ?? "")`) };
+      ok("FE-mine-refused", !r.asked && r.same && /mine/.test(r.typed) && r.again && r.said, "text that couldn't be saved: Reload keeps the page and the text, and says so", r);
+    },
+    async reloadOpened() {
+      await ev(`${REG}.create("/here.tex", new TextEncoder().encode(${JSON.stringify(FILES["/paper.tex"])})).then(() => true)`);
+      await T(`const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"), w = l.writeIfUnchanged; l.writeIfUnchanged = async (...a) => { await new Promise((go) => (t.go = go)); return w(...a); }`);
+      await press("code.py"); await editText("# mine\n"); await stale(); left = []; await reload(); await until(`!!window.__t.go`, 5000);
+      await press("here.tex", "browser"); await until(`/Hello/.test(${texSrc}?.value ?? "") && !${texSrc}.readOnly`, 40000); await type(texSrc, "% late\n"); await type(texSrc, "% later\n"); await T(`t.go()`);
+      const a = await afresh(30000); await until(`!!${REG}`, 20000); const t = await mineText("/here.tex");
+      ok("FE-reload-opened", a && /% late\n% later/.test(t) && !left.length, "Reload while a file is still being saved, another opened and typed in meanwhile: that is saved too", { a, t: t.slice(-60), asked: left.length });
+    },
+    async reloadStays() {
+      await latex(); await type(texSrc, "% first\n"); await until(`/% first/.test(window.__t.text("/paper.tex"))`, 10000);
+      await press("code.py"); await editText("# mine\n"); await T(`t.theirs("/code.py", "print('theirs')\\n")`); await until(`/changed elsewhere/.test(${barText})`, 10000);
+      await stale(); left = []; await reload(); const a = await notReloaded();
+      await press("paper.tex"); await until(`!!${texSrc}`, 10000); await sleep(200); const ro = await ev(`${texSrc}.readOnly`); await type(texSrc, "% later\n");
+      for (let i = 0; i < 60 && !/% later/.test(await file("/paper.tex")); i++) await sleep(100);
+      ok("FE-reload-stays", a && !ro && /% later/.test(await file("/paper.tex")) && !left.length, "Reload with a file that can't be saved: the page stays, and another, a LaTeX document, is written in and saved as before", { a, ro, asked: left.length });
+      await press("code.py"); await until(`/changed elsewhere/.test(${barText})`, 10000); const h = await held(); await sleep(700); await button("/Keep mine/"); await until(`/# mine/.test(window.__t.text("/code.py"))`, 8000); await sleep(500);
+      ok("FE-reload-settled", h && !(await held()), "...that file's own question answered and saved: leaving the page asks nothing more", { h, after: await held() });
+      await reload(); ok("FE-reload-then", await afresh(), "...and Reload loads the page again");
+    },
+    async reloadTexRefused() {
+      await latex(); await T(`const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"); l.writeIfUnchanged = async () => { throw new Error("refused"); }`);
+      await ev(`(() => { const w = ${shown}.querySelector("iframe.tex-frame").contentWindow; window.__asked = 0; w.confirm = () => (window.__asked++, false); return true; })()`);
+      await type(texSrc, "% last\n"); await stale(); left = []; await reload(); const a = await notReloaded(); await sleep(1000);
+      const s = await ev(`({ same: !!window.__same, text: ${texSrc}?.value.slice(-30), ro: ${texSrc}?.readOnly, asked: window.__asked })`);
+      ok("FE-reload-tex-refused", a && s.same && /% last/.test(s.text) && s.ro === false && s.asked === 1 && !left.length, "a LaTeX document that can't be saved, its question answered with Cancel: asked once, the page stays with the edit", { a, ...s, browser: left.length });
+    },
+    async mineBrowserReload() {
+      await mine0("/words.txt", "original\n"); const none = await held();
+      await ev(`window.__same = true`); await type(own, "!"); await sleep(100);
+      left = []; stay = true; void send("Page.reload"); await sleep(1500); stay = false;
+      const r = { none, asked: left.length, same: await ev(`!!window.__same`), after: null };
+      // (kept for after the page, web/agents/page/kept-files.ts: put back as the file is opened again, and saved)
+      await until(`!!${REG}`, 20000); if (!(await until(`!!${own}`, 3000).then(() => true, () => false))) await press("words.txt", "browser");
+      for (let i = 0; i < 100 && (r.text = await mineText("/words.txt")) !== "original\n!"; i++) await sleep(100);
+      r.after = await held();
+      ok("FE-mine-asks", !r.none && !r.asked && !r.same && r.text === "original\n!", "the browser's own reload just after a key: nothing is asked, and the text is in the file", r);
+      ok("FE-mine-asked-saved", r.text === "original\n!" && !r.after, "...saved: nothing to ask", r);
+    },
     async listeners() {
       const count = async () => { const w = await send("Runtime.evaluate", { expression: "window" }); const r = await send("DOMDebugger.getEventListeners", { objectId: w.result.objectId }); return r.listeners.filter((l) => l.type === "resize").length; };
       const n = []; for (let i = 0; i < 4; i++) { await notebook(); await press("pic.png"); await until(`!!${shown}?.querySelector('.host-img')`, 10000); await sleep(400); await send("HeapProfiler.collectGarbage"); n.push(await count()); }
@@ -593,8 +701,8 @@ try {
     async home() {
       await ev(`${REG}.create("/mine.png", Uint8Array.from(atob(${JSON.stringify(PNG)}), (c) => c.charCodeAt(0))).then(() => true)`);
       await press("mine.png", "browser"); await until(`!!${shown}?.querySelector('.host-img')`, 10000);
-      const ids = await ev(`[...document.querySelectorAll('#artifacts .pane-head > button')].map((b) => b.id)`);
-      ok("FE-picture-to-home", JSON.stringify(ids) === '["to-home","close"]', "This browser's picture: ⇱ (to Home) and ✕", ids);
+      const ids = await ev(`[...document.querySelectorAll('#artifacts .pane-head > button')].filter((b) => b.checkVisibility()).map((b) => b.id)`);
+      ok("FE-picture-to-home", JSON.stringify(ids) === '["mark-file","to-home","close"]', "This browser's picture: its bookmark, ⇱ (to Home) and ✕", ids);
       await ev(`(document.querySelector('#to-home').click(), true)`); await until(`document.body.classList.contains('file-main') && !!${shown}?.querySelector('.host-img')`, 8000).catch(() => {});
       ok("FE-picture-in-home", await ev(`document.body.classList.contains('file-main') && !!${shown}?.querySelector('.host-img')`), "…⇱: shown in Home");
     },

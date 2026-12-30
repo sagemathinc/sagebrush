@@ -20,6 +20,7 @@ download signed and install when the person asks, rolling back by themselves if 
 |---|---|
 | `src/cli.ts` | the executable's commands: `run`, `install`, `uninstall`, `pair`, `upgrade`, `rollback`, `adopt`, `version`, `tools-server` |
 | `src/release/upgrade.ts` | the signed manifest, the install layout (`versions/`, `bin/current`, `bin/previous`), a pending upgrade's health and rollback, draining, verified downloads, the updater |
+| `src/release/starter.ts` | `bin/start`, what the service runs: a few lines of sh that count a new version's starts and go back to the one before when it doesn't come up |
 | `src/release/admin.ts` | upgrading the running host: the local admin endpoint (a Unix socket only this user can reach, and a token; also `pair`, and an install over a running host) and `host.status` / `host.check` / `host.upgrade` |
 | `src/release/ask.ts` | asking the running host from the command line: which socket is trusted, and each answer checked before it's printed |
 | `src/release/own.ts` | the host's own files in its folder, told from others; the folders a host can't have |
@@ -31,6 +32,7 @@ download signed and install when the person asks, rolling back by themselves if 
 | `install.sh` | the one-line installer: the manifest's signature, the executable's sha256, then `install` |
 | `docker/` | the container: its Dockerfile, the entrypoint that restarts the host for an upgrade, and `sagebrush-host` for `docker exec` |
 | `release/manifest.ts`, `release/install-sh.ts` | a release's unsigned manifest, and its install.sh with the production keys filled in |
+| `release/commit.mjs` | the check of the commit a dev release is built from: on master's first-parent line, its ci run green |
 | `release/sign.sh`, `release/publish.mjs` | the signer (OpenSSL only: manifests, and key statements by the recovery key), and the publisher; `.github/workflows/host-release.yml` runs them in separate jobs |
 
 ## P4, this host's files
@@ -49,6 +51,7 @@ one rule: the host's own folder (its keys, devices, admin token, conversations) 
 | `src/verbs/fs.ts` | `fs.home`, `fs.list`, `fs.stat`, `fs.read`, `fs.write`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.trashList`, `fs.restore`, `fs.watch`, `fs.unwatch`, `fs.search`; `fs.changed` to the watching connection |
 | `src/term/terms.ts`, `src/verbs/term.ts` | the person's terminals on this host, for their paired browsers only: `term.open`, `term.attach`, `term.input`, `term.ack`, `term.resize`, `term.close`, `term.end`, `term.list`; `term.data` and `term.exit` to the pages attached ([docs/terminal.md](docs/terminal.md)) |
 | `src/tools/file-tools.ts` | the agents' `ls`, `read`, `write`, `edit`, `search`, `copy`, `move`, `trash`, by address (`<place>:~/…`, `<place>:/…`) |
+| `src/tools/check-tools.ts` | the agents' `latex_build`, `notebook_check` and `open`: a .tex built and seen, a notebook's cells run, a file shown beside the chat ([docs/tools.md](docs/tools.md)) |
 
 ## P8a, open models
 
@@ -84,16 +87,17 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/chats/questions.ts` | the agents' open questions to the person ([docs/tools.md](docs/tools.md)) |
 | `src/chats/endings.ts` | who ended a turn that was cut off, and the line its agent is told once ([docs/agents.md](docs/agents.md)) |
 | `src/system-text.ts` | what every agent on the host is told as it starts |
-| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.interrupt`, `chat.retry`, `chat.set`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
+| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.interrupt`, `chat.retry`, `chat.set`, `chat.clear`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
 | `src/memory/store.ts`, `src/checks/checks.ts` | memory: notes as files, the person's word vs an agent's, what a turn is given; checks: the one allowlisted, cached way to check a PR, a run or a file ([docs/memory.md](docs/memory.md)) |
+| `src/agentfile/` | an agent as one file: `agent export` makes one, `agent import` takes one in, and `agent from-cocalc`, which makes one from a CoCalc chat ([docs/agent-file.md](docs/agent-file.md)) |
 | `src/board/store.ts`, `person.ts` | the message board: threads the agents post to, one agent's claim at a time, and the person's posts, which are instructions ([docs/board.md](docs/board.md)) |
 | `src/watches/watches.ts`, `budget.ts`, `src/verbs/sensor.ts`, `src/tools/watch-tools.ts` | watches: what can wake an agent (a PR, a repo, a reminder, a file), read through the checks module; wakes as the host's messages; the person's pause, the wake budget, one overview ([docs/sensors.md](docs/sensors.md)) |
 | `src/sensors/sensors.ts`, `schedule.ts`, `src/tools/sensor-tools.ts` | sensors: scripts and prompts on a schedule, proposed by an agent, approved by the person by their exact sha, only the host's approved copy run ([docs/sensors.md](docs/sensors.md)) |
 | `src/clones/clones.ts`, `src/verbs/clone.ts`, `src/tools/clone-tools.ts` | cloning an agent: the person's own clones, and what an agent may only ask for (exactly what the person saw is approved, or less; a tag the asking agent hasn't, and a clone that may do more than that agent, only when named) |
 | `src/tools/` | the agents' tools over MCP: the table, the loopback endpoint (a conversation's own token), the MCP server the agents start, how each program is told, `ask_person` ([docs/tools.md](docs/tools.md)) |
 | `src/agents/accounts.ts` | which subscription a turn runs on: the pool (`src/pool.ts`), sticky per conversation, a limited one left for another; adding, signing out and removing sign-ins |
-| `src/verbs/accounts.ts` | `accounts.list`, `accounts.add`, `accounts.signout`, `accounts.remove`, and the `accounts.changed` notification: never a credential, a folder or a program's output |
 | `src/drive/`, `src/verbs/drive.ts` | the host's folder saved to the person's cloud, encrypted, off until they turn it on ([docs/drive.md](docs/drive.md)) |
+| `src/verbs/accounts.ts` | `accounts.list`, `accounts.add`, `accounts.signout`, `accounts.remove`, `host.facts` (all a host's own window shows, at once, as last heard), and the `accounts.changed` notification: never a credential, a folder or a program's output |
 | `src/main.ts` | `sagebrush host` assembled: transport, verbs, conversations, tools; the pairing link (in the fragment) in its own terminal |
 | `test/stubs/` | stand-in programs (no model) for the suites |
 
@@ -116,7 +120,8 @@ encrypted:
 | `src/link/port.ts` | the loopback port: chosen at the first start, then kept |
 | `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query), its relay the base URL the host dials |
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
-| `src/verbs/device.ts` | `hello`, `ping`, `device.add`, `device.remove`, `device.list` |
+| `src/link/vouch.ts` | what a browser signs for a host: whose its channel key is, and a voucher for another browser |
+| `src/verbs/device.ts` | `hello`, `device.identify`, `ping`, `device.add`, `device.remove`, `device.refuse`, `device.list` |
 | `src/beat.ts` | the host's time, by which a client says until when a call may be begun; one held up in a frozen connection is refused |
 | `src/transport.ts` | the glue: JSON-RPC on each connection, hello first, every call checked against the device list |
 | `src/defaults.ts` | every default limit and time of the above, in one table, each with why |
@@ -133,12 +138,27 @@ local (on a shared computer every agent and every user is local).
   fingerprint, the person compares it with the one the new device shows, and only a second call with that
   fingerprint adds it. A new device is announced to the connected ones (`device.added`) and in the host's log.
 - **Removing** (`device.remove`, or `sagebrush-host browsers remove` on the host itself) ends that key's connections at
-  once, with the notebooks only it uses, and the key is refused from then on (that device makes a new key to come back).
-  The others are told (`device.removed`); agents' work goes on.
+  once, with the notebooks only it uses (those it began before a sign-out too), and the key is refused from then on, with
+  a good code too. The others are told (`device.removed`); agents' work goes on. A browser has a key for each host: it
+  deletes that host's as the person forgets the host, and makes a new one when the host says it was removed, so a new
+  pairing link always pairs it again.
+- **A browser of an account** also says at `hello` who it is there (`identity`: a signing key, which signs its channel
+  key), or after it (`device.identify`). It comes back with a new channel key by itself, which takes the old one's place,
+  after a sign-out too (`device.leave`), but not once it was removed or let go as unused, nor when it
+  signed out over 90 days ago.
+- **Vouching:** a browser the host knows can sign a voucher for another one, for this host alone. The new browser shows
+  it at `hello`, within 14 days, and is let in, also when the first isn't connected. The host checks it by itself: the
+  site has no part in it, and nothing the site says or signs lets a browser in. Both are of one account of one site. Only
+  browsers and the app can vouch or be vouched for.
+- **Browsers removed from the account** are said by the remaining ones (`device.refuse`) and refused from then on, also
+  with a voucher; `device.remove` does the same for that browser, unless the host itself is being forgotten (`forget`).
+  A new link from the host lets one in again.
+- **Older hosts and pages:** a host from before this reads past `identity` and has no `device.refuse` (unknown method);
+  one that takes it says `identities: 1` in `hello`'s answer or refusal. An older page never says it and works as before.
 - A device unused for 90 days is let go (it pairs again); each device's last use is in `device.list`. A connection
   that sends nothing for 30 minutes is closed.
 - **Sign out** in the site's account menu forgets the browser's paired hosts (`web/workspace/hostlink/sign-out.ts`):
-  its host records, its device key, its open host connections and any pairing under way, in every tab. The host lists
+  its host records, its device keys, its open host connections and any pairing under way, in every tab. The host lists
   the old key until it's removed there or let go, but nothing can use it. Only that menu's Sign out forgets hosts: a
   browser that wasn't signed out there stays paired, so on a shared computer choose it when you're done.
 

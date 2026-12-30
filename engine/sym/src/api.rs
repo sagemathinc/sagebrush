@@ -68,7 +68,7 @@ fn dec_mp(c: u8, h: &str) -> Num {
     if c == b'm' {
         Num::mp(crate::mpnum::Mp::from_wire(h).unwrap_or_else(|| bad()))
     } else {
-        Num::mpc(crate::mpnum::Mpc::from_wire(h).unwrap_or_else(|| bad()))
+        Num::mpc(crate::mpc::Mpc::from_wire(h).unwrap_or_else(|| bad()))
     }
 }
 

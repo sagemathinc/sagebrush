@@ -252,7 +252,7 @@ RNDZ 53 -1/3 sqrt | (0, 1300077228592327/2251799813685248, Complex Field with 53
 53 NaN sme | (1, 0, -4611686018427387903)
 RR(-8).log(2) | 3.00000000000000 + 4.53236014182719*I
 R100(-inf).log(2) | +infinity + 4.5323601418271938096276829457*I
-R3(-8).log(2) | 2.5 + 4.0*I
+R3(-8).log(2) | 3.0 + 5.0*I
 RR inf ispos | (True, True, False)
 RR(-1).sqrt()==CC(0,1) | True
 RR(-1).sqrt()+CC(1,0) | 1.00000000000000 + 1.00000000000000*I
@@ -299,9 +299,9 @@ CC(2)!=pi | relation 2.00000000000000, pi
 CC(0,1)==t | relation 1.00000000000000*I, t
 CC(0,1)!=t | relation 1.00000000000000*I, t
 C100(0,1)==I | True
-CC(2).log(-1) | ERR TypeError unable to coerce to a ComplexNumber: <class 'sage.rings.complex_mpfr.ComplexNumb
-CC(2).log(I) | ERR TypeError unable to convert 'I' to a real number
-CC(2).log(CC(1,1)) | ERR TypeError unable to convert '1.00000000000000+1.00000000000000*I' to a real number
+CC(2).log(-1) | -0.220635600152652*I
+CC(2).log(I) | -0.441271200305303*I
+CC(2).log(CC(1,1)) | 0.325967972163460 - 0.738702122272951*I
 CC(2).log(e) | ERR TypeError unable to convert 'e' to a real number
 CC(2).log(sqrt(2)) | ERR TypeError unable to convert 'sqrt(2)' to a real number
 CC(2).log(SR(2)) | 1.00000000000000

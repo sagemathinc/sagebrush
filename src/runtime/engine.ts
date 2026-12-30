@@ -16,7 +16,7 @@ import { admitHeap } from "./heap";
 import { bitLength } from "./ops";
 import { JS_ENGINE, JS_HOST } from "./js-engine";
 import { raiseCtrlC } from "./ctrlc";
-import { INTR, INTR_CTRL_C, NATIVE_CONTROL_BYTE, consumeCtrlC, ctrlCPending, rearmCtrlC, requestCtrlC, takeCtrlC, takeFlush } from "./interrupt";
+import { INTR, INTR_CTRL_C, NATIVE_CONTROL_BYTE, readIntr, consumeCtrlC, ctrlCPending, rearmCtrlC, requestCtrlC, takeCtrlC, takeFlush } from "./interrupt";
 import { loadNativeAddon } from "./native-load";
 import { stdout, stderr } from "./builtins";
 import * as P from "./progress";
@@ -62,6 +62,8 @@ class EngineUnavailable extends Error {}
 function engineBytes(): Uint8Array {
   const g = globalThis as any;
   if (typeof g.__SAGEBRUSH_ENGINE__ === "string") {
+    // (Node, Bun and Deno: the CLI's 13.5 MB in 5 ms, where atob and the loop below took 60 of each Sage start)
+    if (g.process?.versions?.node && typeof g.Buffer === "function") return g.Buffer.from(g.__SAGEBRUSH_ENGINE__, "base64");
     const bin = atob(g.__SAGEBRUSH_ENGINE__);
     const b = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
@@ -141,7 +143,7 @@ function interrupted(): number {
     if (frames.length === 0) frames = frameView(E!);
     P.syncFrames(frames);
   }
-  return INTR[0] & INTR_CTRL_C;
+  return readIntr() & INTR_CTRL_C;
 }
 
 /** The instance's clock slot (sb_clock_slot), or 0: none. */
@@ -915,9 +917,25 @@ function callEnded(trapped: boolean) {
   P.endFrames(trapped);
 }
 
+/** The addon's error for a call the computer didn't give its memory (engine/node/src/spare.rs). */
+const NO_MEMORY = /^no_memory: /;
+
+/** The characters from which a native text request goes as bytes. */
+const NATIVE_BYTES_MIN = 1 << 20;
+
+/** A text request for the addon.  A large one is its UTF-8 bytes, in memory JavaScript makes: when the computer can't
+ *  give it, that is a RangeError (engineError's MemoryError), where the addon's own copy of a string can't be refused
+ *  and ends the process. */
+function nativeText(request: string): string | Uint8Array {
+  return request.length < NATIVE_BYTES_MIN ? request : new TextEncoder().encode(request);
+}
+
 export function engineCall(request: string): string {
   const addon = native();
-  if (addon) return nativeCall(addon, () => addon.engineCall(request));
+  if (addon) {
+    const req = nativeText(request);
+    return nativeCall(addon, () => addon.engineCall(req));
+  }
   const e = engine();
   pushShare(e);
   // an ASCII request (every engine request so far) is written straight
@@ -958,9 +976,12 @@ export function engineCall(request: string): string {
 export function symCall(request: string): string {
   const n = native();
   if (n) {
+    // (outside the try: a request that can't be made is no call, and has no error of the engine's to read)
+    const req = nativeText(request);
     try {
-      return nativeCall(n, () => n.symCall(request));
-    } catch (err) {
+      return nativeCall(n, () => n.symCall(req));
+    } catch (err: any) {
+      if (NO_MEMORY.test(String(err?.message ?? ""))) throw err;
       // (as the wasm path: an aborted call's error, when it left one)
       let msg = "";
       try {
@@ -1157,7 +1178,7 @@ function gatherCallSplit(call: (req: Uint8Array) => Uint8Array, pieces: Uint8Arr
       since += part.length;
       if (since >= chunk) {
         since = 0;
-        if (INTR[0] & INTR_CTRL_C) throw new Error("interrupted while copying the request");
+        if (readIntr() & INTR_CTRL_C) throw new Error("interrupted while copying the request");
       }
     }
   }
@@ -1165,7 +1186,7 @@ function gatherCallSplit(call: (req: Uint8Array) => Uint8Array, pieces: Uint8Arr
   const out: Uint8Array[] = [];
   for (let i = 0; i < r.length; i += chunk) {
     out.push(r.subarray(i, Math.min(r.length, i + chunk)));
-    if (INTR[0] & INTR_CTRL_C) throw new Error("interrupted while copying the reply");
+    if (readIntr() & INTR_CTRL_C) throw new Error("interrupted while copying the reply");
   }
   return out;
 }
@@ -1207,7 +1228,7 @@ function binCallPiecesOn(e: Engine, pieces: Uint8Array[], total: number, chunk: 
         since += part.length;
         if (since >= chunk) {
           since = 0;
-          if (INTR[0] & INTR_CTRL_C) throw new Error("interrupted while copying the request");
+          if (readIntr() & INTR_CTRL_C) throw new Error("interrupted while copying the request");
         }
       }
     }
@@ -1236,7 +1257,7 @@ function binCallPiecesOn(e: Engine, pieces: Uint8Array[], total: number, chunk: 
   const out: Uint8Array[] = [];
   for (let i = 0; i < len; i += chunk) {
     out.push(new Uint8Array(e.memory.buffer, r + i, Math.min(chunk, len - i)).slice());
-    if (INTR[0] & INTR_CTRL_C) throw new Error("interrupted while copying the reply");
+    if (readIntr() & INTR_CTRL_C) throw new Error("interrupted while copying the reply");
   }
   return out;
 }
@@ -1395,6 +1416,7 @@ function engineError(err: any): any {
     const exc = Obj.toPyExc(err);
     if (Obj.isinstance(exc, Obj.T.MemoryError)) throw Obj.raiseExc(exc);
   }
+  if (NO_MEMORY.test(String(err?.message ?? ""))) return Obj.raise(Obj.T.MemoryError, String(err.message).replace(NO_MEMORY, ""));
   return Obj.raise(Obj.T.RuntimeError, `Sagebrush engine: ${err?.message ?? err}`);
 }
 
@@ -1627,6 +1649,17 @@ newBuiltinModule("_sbengine", (m) => {
   m.js_host = Obj.builtin(() => JS_HOST, "js_host");
   // Sage mode gives Python ints Sage's Integer methods ((12).factor()), and
   // builtin types refuse new attributes from Python code (as in CPython).
+  // (lib/sage.py, lib/_sage_integers.py: object.ts sageLayer)
+  m.python_layer = Obj.builtin((after: any = undefined) => {
+    if (after !== undefined) {
+      Obj.sageLayer.python = true;
+      Obj.sageLayer.after = after;
+    }
+    return Obj.sageLayer.python;
+  }, "python_layer");
+  m.set_plain = Obj.builtin((name: any, f: any, plain: any) => (Obj.setPlain(String(name), f, plain), null), "set_plain");
+  m.set_sage = Obj.builtin((f: any, sage: any) => ((f.$sage = sage), null), "set_sage");
+  m.set_integer = Obj.builtin((cls: any) => ((Obj.sageLayer.integer = cls), null), "set_integer");
   m.extend_type = Obj.builtin((cls: any, name: any, value: any) => {
     cls.$dict.set(String(name), value);
     return null;

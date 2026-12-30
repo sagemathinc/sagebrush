@@ -255,8 +255,55 @@ def in_turn(f, times, n):
   } finally { auto.on = false; }
 });
 
-test("a clock that moves in steps, as a browser's, does not end the compiling of a loop that gains", () => {
+test("a function that is slower compiled goes back to Python after three checks in a row, and calls of another kind do not decide", () => {
+  // (a clock that only these programs move: each call takes the times given for it, whatever machine this is)
+  const usual = [100, 1, 5];
+  // [so many calls, milliseconds compiled, milliseconds in Python], then whether it is still compiled, the checks and at most so many compiled calls
+  const rows: [string, number[][], boolean, number | null, number][] = [
+    // (at 5 times as fast, as is assumed at first, the first check comes after 150 calls)
+    ["loses", [[3000, 1, 0.64]], false, 3, 160],
+    ["gains", [[3000, 1, 5]], true, null, 3000],
+    ["loses later", [[160, 1, 5], [3000, 1, 0.64]], false, 4, 500],
+    ["one other", [usual, [1, 0.5, 0.25], [900, 1, 5]], true, null, 1001],
+    ["two others", [usual, [2, 0.5, 0.25], [900, 1, 5]], true, null, 1002],
+    ["three others", [usual, [3, 0.5, 0.25], [900, 1, 5]], false, 3, 103],
+    ["a very short one after two", [usual, [2, 0.5, 0.32], [1, 0.002, 0.01], [897, 1, 5]], true, null, 1000],
+    ["small ones among large", [usual, [3, 0.1, 0.064], [897, 1, 5]], true, null, 1000],
+    // (what gains little goes back no sooner)
+    ["two others, little gained", [[380, 1, 1.2], [2, 0.5, 0.25], [600, 1, 1.2]], true, null, 982],
+    ["a small one, little gained", [[380, 1, 1.2], [1, 0.1, 0.02], [600, 1, 1.2]], true, null, 981],
+    // (the long call is not run in Python as well)
+    ["a long one after a loss", [usual, [1, 0.5, 0.32], [1, 100, 500]], true, 1, 102],
+  ];
   const r = spawnSync(process.execPath, ["-e", `
+let clock = 0, compiled = 0, now;
+performance.now = () => clock += 1e-5;
+const D = process.argv[1], C = require(D + "/compile"), { auto, plain } = require(D + "/jit/state"), { tuning } = require(D + "/jit/auto"), E = require(D + "/jit/emit-js");
+const { invoke } = E;
+let alone = true;
+E.invoke = (...xs) => { if (alone) compiled++; clock += now[1]; return invoke(...xs); };
+C.initParser().then(() => {
+  C.R.importModule("sys").path.push(C.libDir());
+  auto.on = true;
+  tuning.hot = 0;
+  for (const [name, calls] of JSON.parse(process.argv[2])) {
+    const m = C.execModule("def f(n):\\n    s = 0.5\\n    for i in range(n): s = s * 0.5 + i\\n    return s\\n", "<f>", "f"), h = m.f.$hot, { f } = h;
+    h.f = (...xs) => { alone = false; if (plain.on) clock += now[2]; const r = f(...xs); alone = true; return r; };
+    compiled = 0;
+    for (now of calls) for (let i = 0; i < now[0] && h.on; i++) m.f(50);
+    console.log(JSON.stringify([name, h.on, h.checks, compiled]));
+  }
+});`, join(__dirname, "..", "src"), JSON.stringify(rows)], { encoding: "utf8" });
+  const got = r.stdout.trim().split("\n").map(l => JSON.parse(l || "null"));
+  assert.equal(got.length, rows.length, r.stdout + r.stderr);
+  rows.forEach(([name, , on, checks, most], i) => {
+    assert.ok(got[i][0] === name && got[i][1] === on && (checks === null || got[i][2] === checks) && got[i][3] <= most, r.stdout);
+  });
+});
+
+test("a clock that moves in steps, as a browser's, does not end the compiling of a loop that gains", () => {
+  for (const step of ["0.02", "0.1"]) {
+    const r = spawnSync(process.execPath, ["-e", `
 const real = performance.now.bind(performance), step = Number(process.argv[1]);
 let reads = 0;
 performance.now = () => { reads++; return Math.floor(real() / step) * step; };
@@ -268,17 +315,22 @@ C.initParser().then(() => {
   m.run(100000);
   const h = m.longer.$hot;
   // (then the clock is asked a few times a call, not until it moves)
-  reads = 0;
-  const { checks } = h;
-  let calls = 0;
-  while (calls < 1000 && h.checks === checks) { m.run(1); calls++; }
-  console.log(h.on, h.checks, h.d.jit, reads / calls);
-});`, "0.02", join(__dirname, "..", "src")], { encoding: "utf8" });
-  const [on, checks, compiled, reads] = r.stdout.trim().split(" ");
-  assert.equal(on, "true", r.stdout + r.stderr);
-  // (not nearly every call, as when a time of 0 allowed a check)
-  assert.ok(Number(checks) > 0 && Number(checks) < 1000 && Number(compiled) > 80_000, r.stdout);
-  assert.ok(Number(reads) < 100, `the clock is read ${reads} times a call`);
+  // (called from here: the Python loop is compiled by now, with the calls in it. A call with a check waits for the clock)
+  let calls = 0, sum = 0;
+  for (let i = 0; i < 1000; i++) {
+    const { checks } = h;
+    reads = 0;
+    m.longer(400);
+    if (h.checks === checks) { calls++; sum += reads; }
+  }
+  console.log(h.on, h.checks, h.d.jit, sum / calls);
+});`, step, join(__dirname, "..", "src")], { encoding: "utf8" });
+    const [on, checks, compiled, reads] = r.stdout.trim().split(" ");
+    assert.equal(on, "true", r.stdout + r.stderr);
+    // (not nearly every call, as when a time of 0 allowed a check)
+    assert.ok(Number(checks) > 0 && Number(checks) < 1000 && Number(compiled) > 80_000, r.stdout);
+    assert.ok(Number(reads) < 100, `the clock is read ${reads} times a call`);
+  }
 });
 
 test("on a busy machine, calls that were interrupted are not taken for long ones, nor long ones for interrupted", () => {
@@ -322,6 +374,96 @@ def in_turn(times):
         mixed(0.5)
 `], { encoding: "utf8" });
   assert.match(r.stdout, /^false \d+, false \d+, true \d+\n$/, r.stdout + r.stderr);
+});
+
+test("a check whose compiled call was held up still times both ways in a row", () => {
+  // (a clock that jumps 1 ms at its second look of every call made from here: that is the compiled call's end. Counted,
+  // not timed: whether so short a loop gains is another question)
+  const r = spawnSync(process.execPath, ["-e", `
+const real = performance.now.bind(performance);
+let looks = 0, late = 0, both = 0;
+performance.now = () => { if (++looks === 2) late++; return real() + late; };
+const C = require(process.argv[1] + "/compile"), { auto } = require(process.argv[1] + "/jit/state"), { Hot } = require(process.argv[1] + "/jit/auto");
+const { bothTimes } = Hot.prototype;
+Hot.prototype.bothTimes = function (args) { both++; return bothTimes.call(this, args); };
+C.initParser().then(() => {
+  C.R.importModule("sys").path.push(C.libDir());
+  auto.on = true;
+  const m = C.execModule("def short(n):\\n    s = 0.5\\n    for i in range(n): s = s * 0.5 + i\\n    return s\\n", "<late>", "late");
+  const h = m.short.$hot;
+  for (let i = 0; i < 200_000 && h.on && h.checks < 12; i++) { looks = 0; m.short(5); }
+  console.log(h.checks > 0, both > 0);
+});`, join(__dirname, "..", "src")], { encoding: "utf8" });
+  assert.equal(r.stdout, "true true\n", r.stdout + r.stderr);
+});
+
+test("a long call that has an effect is not run again to time it, and the arrays of one are not copied to find out", async () => {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  auto.on = true;
+  const { slice } = Float64Array.prototype;
+  try {
+    const m = C.execModule(`
+import numpy as np
+def draws(n):
+    s = 0.0
+    for i in range(n):
+        if n > 100: s += np.random.random()
+    return s
+def seed(): np.random.seed(5)
+def drawn(n):
+    now = np.random.random()
+    np.random.seed(5)
+    np.random.random(n)
+    return now == np.random.random()
+`, "<auto effects>", "auto_effects");
+    m.seed();
+    for (let k = 0; k < 200; k++) {
+      for (let i = 0; i < 200; i++) m.draws(3);
+      m.draws(4000);
+    }
+    assert.ok(m.draws.$hot.checks > 0 && m.draws.$hot.d.jit > 0);
+    assert.equal(m.drawn(200 * 4000), true);
+    let copies = 0;
+    Float64Array.prototype.slice = function (...args: any[]) { if (this.length === 1_000_000) copies++; return slice.apply(this, args as any); };
+    // The copies that no check made, in 200 long calls. A function is timed with short calls on a number first: only one
+    // that was timed asks whether a long call can be repeated. (On a busy machine one can be given up, or not ask: then a new one is taken)
+    const extra = (name: string, given: boolean, enough: number) => {
+      for (let k = 0; k < 20; k++) {
+        const m = C.execModule(`
+import numpy as np
+def scaled(n, a):
+    x = 0.5
+    for i in range(n): x = x * 0.5 + i
+    return x * a
+def looks_up(n, _):
+    x = 0.5
+    for i in range(n): x = x * 0.5 + i
+    return x * table
+table = 0.5
+big = np.ones(1000000)[:1000]
+def larger():
+    global table
+    table = big
+`, "<auto copies>", "auto_copies_" + name + k);
+        const f = m[name], h = f.$hot;
+        for (let i = 0; i < 100_000 && h.on && !(h.timedMs > 0); i++) f(10, 0.5);
+        if (!h.on || !(h.timedMs > 0)) continue;
+        m.larger();
+        const { checks } = h;
+        copies = 0;
+        for (let i = 0; i < 200; i++) f(20_000, given ? m.big : 0.5);
+        const found = copies - (h.checks - checks);
+        if (h.on && found >= enough) return found;
+      }
+      return "never timed, or never asked";
+    };
+    // (an array that was given: never asked)
+    assert.equal(extra("scaled", true, 0), 0);
+    // (one that the function finds itself: asked, and then after 2, 4, 8, … long calls)
+    const found = extra("looks_up", false, 1);
+    assert.ok(Number(found) <= 9, `${found} copies that no check made in 200 calls`);
+  } finally { auto.on = false; Float64Array.prototype.slice = slice; }
 });
 
 test("calls that a check makes to time them are not counted", async () => {

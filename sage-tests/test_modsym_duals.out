@@ -1,0 +1,189 @@
+(22, 2, 0, 'old') -> (True, [[[-1/2, 5/2, 5/2, 0], [-1/4, -5/4, -3/4, -1/2], [-1/4, -1/4, -3/4, 1/2], [1/4, 5/4, -5/4, -3/2]], [[-1, 0, 0, 0], [0, -1, 0, 0], [0, 0, -1, 0], [0, 0, 0, -1]]])
+(22, 2, 0, 'old series') -> q - 1/2*q^2 - q^3 - q^4 + O(q^5)
+(22, 2, 0, 'Eisenstein') -> [[4, 0, 0], [0, 4, 0], [0, 0, 4]]
+(22, 2, 1, 'old') -> (True, [[[1/3, 25/6], [-2/3, -7/3]], [[-1, 0], [0, -1]]])
+(22, 2, 1, 'old series') -> q + 1/3*q^2 - q^3 - 8/3*q^4 + O(q^5)
+(22, 2, 1, 'Eisenstein') -> [[4, 0, 0], [0, 4, 0], [0, 0, 4]]
+(33, 2, 1, 'old') -> (False, [[[-2, 0], [0, -2]], [[8, -75/2], [2, -9]]])
+(33, 2, 1, 'old series') -> q - 2*q^2 + 8*q^3 + 2*q^4 + O(q^5)
+(33, 2, 1, 'Eisenstein') -> [[3, 0, -2], [2, 1, -2], [0, 0, 1]]
+(14, 4, 1, 'old') -> (False, [[[-4/7, 38], [-10/49, -3/7]], [[-2, 0], [0, -2]]])
+(14, 4, 1, 'old series') -> q - 4/7*q^2 - 2*q^3 - 52/7*q^4 + O(q^5)
+(14, 4, 1, 'new') -> ([[[4, -42], [2/7, -4]], [[-7, 105], [-5/7, 13]]], 2/7*q^2 - 5/7*q^3 + 1/7*q^5 + O(q^6))
+(14, 4, 1, 'Eisenstein') -> [[28, 0, 0, 0], [0, 28, 0, 0], [0, 0, 28, 0], [0, 0, 0, 28]]
+(14, 4, -1, 'old') -> (False, [[[-11/5, 7/5], [-38/5, 6/5]], [[-2, 0], [0, -2]]])
+(14, 4, -1, 'old series') -> q - 11/5*q^2 - 2*q^3 - 29/5*q^4 + O(q^5)
+(14, 4, -1, 'new') -> ([[[2, 0], [-8, -2]], [[-2, 0], [20, 8]]], -8*q^2 + 20*q^3 - 4*q^5 + O(q^6))
+(12, 4, 0, 'old') -> (False, [[[-22, 352, 0, -88], [-5/4, 22, 1, -6], [5/2, -40, 0, 10], [0, 8, 4, -4]], [[-3, 0, 0, 0], [0, -3, 0, 0], [0, 0, -3, 0], [0, 0, 0, -3]]])
+(12, 4, 0, 'old series') -> q - 22*q^2 - 3*q^3 + 44*q^4 + O(q^5)
+(12, 4, 0, 'Eisenstein') -> [[27, 0, 0, 0, 18, 0], [0, 1, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0], [0, 18, 0, 27, 0, 0], [0, 0, 0, 0, 1, 0], [0, 0, 18, 0, 0, 27]]
+(28, 2, 1, 'old') -> (True, [[[-1, 0], [-1, 0]], [[-2, 0], [0, -2]]])
+(28, 2, 1, 'old series') -> q - q^2 - 2*q^3 + q^4 + O(q^5)
+(28, 2, 1, 'Eisenstein') -> [[4, 0, 0, 0, 0], [0, 4, 0, 0, 0], [0, 0, 4, 0, 0], [0, 0, 0, 4, 0], [0, 0, 0, 0, 4]]
+(26, 2, 'factor', 1) -> [[1]]
+(26, 2, 'factor', 1) -> [[-1]]
+(26, 2, 'factor', 3) -> [[2, 0, -1], [1, 1, -1], [0, 0, 1]]
+(33, 2, 'factor', 1) -> [[1]]
+(33, 2, 'factor', 2) -> [[-2, 0], [0, -2]]
+(33, 2, 'factor', 3) -> [[3, 0, 0], [0, 3, 0], [0, 0, 3]]
+(11, 4, 'factor', 2) -> [[-4, 33], [-2/3, 6]]
+(11, 4, 'factor', 2) -> [[9, 0], [0, 9]]
+(11, 2, 0, 'boundary') -> ([[1, -1], [0, 0], [0, 0]], 2, 1)
+(11, 2, 0, 'kernel') -> (2, True)
+(11, 2, 0, 'images') -> [((1,0), (1, -1), (1,0)), ((1,8), (0, 0), -(1,8) + (1,9)), ((1,9), (0, 0), (1,9))]
+(11, 2, 1, 'boundary') -> ([[1, -1], [0, 0]], 2, 1)
+(11, 2, 1, 'kernel') -> (1, True)
+(11, 2, 1, 'images') -> [((1,0), (1, -1), (1,0)), ((1,8), (0, 0), (1,8))]
+(11, 2, -1, 'boundary') -> ([[]], 0, 0)
+(11, 2, -1, 'kernel') -> (1, True)
+(11, 2, -1, 'images') -> [((1,8), (), -(1,8))]
+(12, 2, 0, 'boundary') -> ([[1, -1, 0, 0, 0, 0], [0, 0, 1, -1, 0, 0], [0, 0, 0, 1, -1, 0], [0, 1, 0, 0, -1, 0], [0, 1, 0, 0, 0, -1]], 6, 5)
+(12, 2, 0, 'kernel') -> (0, True)
+(12, 2, 0, 'images') -> [((1,0), (1, -1, 0, 0, 0, 0), (1,0)), ((3,2), (0, 0, 1, -1, 0, 0), (3,2)), ((4,3), (0, 0, 0, 1, -1, 0), (4,3)), ((4,5), (0, 1, 0, 0, -1, 0), (4,5))]
+(25, 2, -1, 'boundary') -> ([[-1, 0], [0, -1]], 2, 2)
+(25, 2, -1, 'kernel') -> (0, True)
+(25, 2, -1, 'images') -> [((5,1), (-1, 0), -(5,1)), ((5,3), (0, -1), -(5,3))]
+(9, 2, 1, 'boundary') -> ([[1, -1, 0], [0, 1, -1]], 3, 2)
+(9, 2, 1, 'kernel') -> (0, True)
+(9, 2, 1, 'images') -> [((1,0), (1, -1, 0), (1,0)), ((3,1), (0, 1, -1), (3,1))]
+(4, 4, 0, 'boundary') -> ([[-1, 0, 0], [0, -1, 0], [0, 0, -1]], 3, 3)
+(4, 4, 0, 'kernel') -> (0, True)
+(4, 4, 0, 'images') -> [([X^2,(0,1)], (-1, 0, 0), [X^2,(0,1)]), ([X^2,(1,3)], (0, -1, 0), [X^2,(1,3)]), ([X^2,(2,1)], (0, 0, -1), [X^2,(2,1)])]
+(12, 4, 1, 'boundary') -> ([[-1, 0, 0, 0, 0, 0], [0, -1, 0, 0, 0, 0], [0, -1, 0, 0, 0, 0], [0, 0, -1, 0, 0, 0], [0, 0, 0, -1, 0, 0], [0, 0, 0, -1, 0, 0], [0, 0, 0, 0, -1, 0], [0, 0, 0, 0, -1, 0], [0, 0, 0, 0, 0, -1]], 6, 6)
+(12, 4, 1, 'kernel') -> (3, True)
+(12, 4, 1, 'images') -> [([X^2,(0,1)], (-1, 0, 0, 0, 0, 0), [X^2,(0,1)]), ([X^2,(1,4)], (0, -1, 0, 0, 0, 0), [X^2,(1,4)]), ([X^2,(1,6)], (0, -1, 0, 0, 0, 0), [X^2,(1,6)]), ([X^2,(2,3)], (0, 0, -1, 0, 0, 0), [X^2,(2,3)])]
+(1, 12, 0, 'boundary') -> ([[0], [0], [-1]], 1, 1)
+(1, 12, 0, 'kernel') -> (2, True)
+(1, 12, 0, 'images') -> [([X^8*Y^2,(0,0)], (0), [X^8*Y^2,(0,0)]), ([X^9*Y,(0,0)], (0), -[X^9*Y,(0,0)]), ([X^10,(0,0)], (-1), [X^10,(0,0)])]
+Hecke module morphism boundary map defined by the matrix
+[ 1 -1]
+[ 0  0]
+[ 0  0]
+Domain: Modular Symbols space of dimension 3 for Gamma_0(11) of weight ...
+Codomain: Space of Boundary Modular Symbols for Congruence Subgroup Gamma0(11) ...
+Hecke module morphism defined by the matrix
+[0 0]
+[0 0]
+Domain: Modular Symbols subspace of dimension 2 of Modular Symbols space ...
+Codomain: Space of Boundary Modular Symbols for Congruence Subgroup Gamma0(11) ...
+Hecke module morphism boundary map defined by the matrix
+[ 0]
+[ 0]
+[-1]
+Domain: Modular Symbols space of dimension 3 for Gamma_0(1) of weight ...
+Codomain: Space of Boundary Modular Symbols for Modular Group SL(2,Z) of ...
+basis vector -> (True, True, [1, 0, 0], False)
+zero -> (True, False, True, True, False, False)
+arithmetic -> (-2*(1,0), 0, -2*(1,0), (1,0), -1/2*(1,0), 0)
+hash -> TypeError
+11 2 0 (3, 2) (2, 2) (0, 0) (0, 0) True
+(1,0) (1, -1) True False False True False True False (1,0) -(1,0) (1,0) True False False
+not in the domain
+not in the domain
+not in the domain
+(1,8) (0, 0) False True True True False True False (1,8) -(1,8) (1,8) True False False
+(0, 0)
+not in the domain
+-(1,8) + (1,9)
+(1,9) (0, 0) False True True True False True False (1,9) -(1,9) (1,9) True False False
+(0, 0)
+not in the domain
+(1,9)
+22 2 0 (7, 4) (4, 4) (0, 0, 0, 0) (0, 0, 0, 0) True
+(1,0) (1, -1, 0, 0) True False False True False True False (1,0) -(1,0) (1,0) True False False
+not in the domain
+not in the domain
+not in the domain
+(2,7) (0, 1, -1, 0) True False False True False True False (2,7) -(2,7) (2,7) True False False
+not in the domain
+not in the domain
+not in the domain
+(2,17) (0, 1, -1, 0) True False False True False True False (2,17) -(2,17) (2,17) True False False
+not in the domain
+not in the domain
+not in the domain
+(2,19) (0, 1, -1, 0) True False False True False True False (2,19) -(2,19) (2,19) True False False
+not in the domain
+not in the domain
+not in the domain
+(2,21) (0, 1, -1, 0) True False False True False True False (2,21) -(2,21) (2,21) True False False
+not in the domain
+not in the domain
+not in the domain
+(11,1) (0, 1, 0, -1) True False False True False True False (11,1) -(11,1) (11,1) True False False
+not in the domain
+not in the domain
+not in the domain
+(11,2) (0, 0, 1, -1) True False False True False True False (11,2) -(11,2) (11,2) True False False
+not in the domain
+not in the domain
+not in the domain
+1 12 0 (3, 1) (2, 1) (0) (0) True
+[X^8*Y^2,(0,0)] (0) False True True True False True False [X^8*Y^2,(0,0)] -[X^8*Y^2,(0,0)] [X^8*Y^2,(0,0)] True False False
+(0)
+not in the domain
+[X^8*Y^2,(0,0)]
+[X^9*Y,(0,0)] (0) False True True True False True False [X^9*Y,(0,0)] -[X^9*Y,(0,0)] [X^9*Y,(0,0)] True False False
+(0)
+not in the domain
+-[X^9*Y,(0,0)]
+[X^10,(0,0)] (-1) True False False True False True False [X^10,(0,0)] -[X^10,(0,0)] [X^10,(0,0)] True False False
+not in the domain
+not in the domain
+not in the domain
+12 4 1 (9, 6) (3, 6) (0, 0, 0, 0, 0, 0) (0, 0, 0, 0, 0, 0) True
+[X^2,(0,1)] (-1, 0, 0, 0, 0, 0) True False False True False True False [X^2,(0,1)] -[X^2,(0,1)] [X^2,(0,1)] True False False
+not in the domain
+not in the domain
+not in the domain
+[X^2,(1,4)] (0, -1, 0, 0, 0, 0) True False False True False True False [X^2,(1,4)] -[X^2,(1,4)] [X^2,(1,4)] True False False
+not in the domain
+not in the domain
+not in the domain
+[X^2,(1,6)] (0, -1, 0, 0, 0, 0) True False False True False True False [X^2,(1,6)] -[X^2,(1,6)] [X^2,(1,6)] True False False
+not in the domain
+not in the domain
+not in the domain
+[X^2,(2,3)] (0, 0, -1, 0, 0, 0) True False False True False True False [X^2,(2,3)] -[X^2,(2,3)] [X^2,(2,3)] True False False
+not in the domain
+not in the domain
+not in the domain
+[X^2,(3,2)] (0, 0, 0, -1, 0, 0) True False False True False True False [X^2,(3,2)] -[X^2,(3,2)] [X^2,(3,2)] True False False
+not in the domain
+not in the domain
+not in the domain
+[X^2,(3,4)] (0, 0, 0, -1, 0, 0) True False False True False True False [X^2,(3,4)] -[X^2,(3,4)] [X^2,(3,4)] True False False
+not in the domain
+not in the domain
+not in the domain
+[X^2,(4,1)] (0, 0, 0, 0, -1, 0) True False False True False True False [X^2,(4,1)] -[X^2,(4,1)] [X^2,(4,1)] True False False
+not in the domain
+not in the domain
+not in the domain
+[X^2,(4,3)] (0, 0, 0, 0, -1, 0) True False False True False True False [X^2,(4,3)] -[X^2,(4,3)] [X^2,(4,3)] True False False
+not in the domain
+not in the domain
+not in the domain
+[X^2,(6,1)] (0, 0, 0, 0, 0, -1) True False False True False True False [X^2,(6,1)] -[X^2,(6,1)] [X^2,(6,1)] True False False
+not in the domain
+not in the domain
+not in the domain
+4 4 -1 (0, 0) (0, 0) () () True
+11 2 11 -1 [[-2], [-1], [2], [2]] [q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)]
+11 2 11 1 [[-2], [-1], [2], [2]] [q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)]
+23 2 23 -1 [[1, 1, -1, -2], [-3, -2, 2, 3], [-2, -1, 1, 1], [-1, 1, -1, -4]] [q + q^2 - 3*q^3 - 2*q^4 + 2*q^5 + O(q^6), -q^2 + 2*q^3 + q^4 - 2*q^5 + O(q^6)]
+23 2 23 1 [[-2/3, -11/6, -2/3, -1/3], [1/3, 11/3, 4/3, -1/3], [-1/3, 11/6, 2/3, -2/3], [-8/3, -11/6, -2/3, -7/3]] [q - 2/3*q^2 + 1/3*q^3 - 1/3*q^4 - 4/3*q^5 + O(q^6), -2/3*q^2 + 4/3*q^3 + 2/3*q^4 - 4/3*q^5 + O(q^6)]
+37 2 37 -1 [[-2], [-3], [2], [6]] [q - 2*q^2 - 3*q^3 + 2*q^4 - 2*q^5 + O(q^6)]
+37 2 37 -1 [[0], [1], [-2], [0]] [q + q^3 - 2*q^4 + O(q^6)]
+37 2 37 1 [[-2], [-3], [2], [6]] [q - 2*q^2 - 3*q^3 + 2*q^4 - 2*q^5 + O(q^6)]
+37 2 37 1 [[0], [1], [-2], [0]] [q + q^3 - 2*q^4 + O(q^6)]
+14 2 14 -1 [[-1], [-2], [1], [2]] [q - q^2 - 2*q^3 + q^4 + O(q^6)]
+14 2 14 1 [[-1], [-2], [1], [2]] [q - q^2 - 2*q^3 + q^4 + O(q^6)]
+22 2 11 -1 [[-2], [-1], [2], [2]] [q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)]
+22 2 11 1 [[-2], [-1], [2], [2]] [q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)]
+5 4 5 -1 [[-4], [2], [8], [-8]] [q - 4*q^2 + 2*q^3 + 8*q^4 - 5*q^5 + O(q^6)]
+5 4 5 1 [[-4], [2], [8], [-8]] [q - 4*q^2 + 2*q^3 + 8*q^4 - 5*q^5 + O(q^6)]
+11 4 11 -1 [[4, 2, -3, -2], [-13, -8, 12, 11], [2, 4, -6, -10], [-28, -10, 15, 2]] [q + 4*q^2 - 13*q^3 + 2*q^4 + 25*q^5 + O(q^6), -3*q^2 + 12*q^3 - 6*q^4 - 24*q^5 + O(q^6)]
+11 4 11 1 [[23/5, -249/10, 2/5, -13/5], [-77/5, 498/5, -8/5, 67/5], [16/5, -249/5, 4/5, -56/5], [-31, 249/2, -2, 5]] [q + 23/5*q^2 - 77/5*q^3 + 16/5*q^4 + 149/5*q^5 + O(q^6), 2/5*q^2 - 8/5*q^3 + 4/5*q^4 + 16/5*q^5 + O(q^6)]
+1 12 1 -1 [[-24], [252], [-1472], [-6048]] [q - 24*q^2 + 252*q^3 - 1472*q^4 + 4830*q^5 + O(q^6)]
+1 12 1 1 [[-24], [252], [-1472], [-6048]] [q - 24*q^2 + 252*q^3 - 1472*q^4 + 4830*q^5 + O(q^6)]

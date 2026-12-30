@@ -33,8 +33,10 @@
     "web/mdedit/from-html.ts",
     "web/workspace/e2e/index.ts",
     "web/workspace/e2e/volume-wrap.ts",
+    "web/workspace/e2e/account-record.ts",
+    "web/workspace/account-list.ts",
     "web/workspace/agent-ui.ts",
-    "web/workspace/agent-relay.ts",
+    "web/workspace/agent-gate.ts",
     "web/workspace/agent-canon.ts",
     "web/workspace/agent-tags.ts",
     "web/workspace/agent-cards.ts",
@@ -60,6 +62,8 @@
     "web/workspace/tt-history.ts",
     "web/workspace/tt-board.ts",
     "web/workspace/tt-records.ts",
-    "web/workspace/tt-lines.ts"
+    "web/workspace/tt-lines.ts",
+    "web/workspace/tt-reader.ts",
+    "web/workspace/tt-ask.ts"
   ]
 }

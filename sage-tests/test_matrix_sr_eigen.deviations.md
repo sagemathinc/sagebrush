@@ -36,8 +36,5 @@ Symbolic entries follow Sagebrush's `solve`, whose order also depends on the var
 
 The two are the same set for every `x`.
 
-**Missing.** `charpoly()` of a matrix over SR raises `NotImplementedError` (polynomial rings over SR
-are not available yet). Sage gives `x^2 - 4*x + 3` for `[[2, 1], [1, 2]]`.
-
 Evidence: a local evidence folder (`pr781-r2-evidence`) (order2, collide, and Sage's and Sagebrush's
 outputs).

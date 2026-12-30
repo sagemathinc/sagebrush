@@ -52,3 +52,8 @@ for src in (np.int32, np.float32, np.float64):
         show(f"sum {src.__name__}->{dt.__name__} where", lambda: np.sum(a, axis=0, dtype=dt, where=np.array([[True, False], [True, True]])))
         show(f"sum {src.__name__}->{dt.__name__} initial", lambda: np.sum(a, axis=1, dtype=dt, initial=10))
         show(f"ndarray.sum {src.__name__}->{dt.__name__}", lambda: a.sum(axis=0, dtype=dt))
+
+# a complex64 mean is divided in complex128: 5/3 is 1.6666666, not 5 times a rounded 1/3
+for v in ([1, 2, 2], [1, 2, 4j], [5, 5, 1 + 1j, 1, 1, 1, 0]):
+    w = np.array(v, np.complex64)
+    print(np.mean(w).dtype, complex(np.mean(w)), w.reshape(1, -1).mean(axis=1).tolist(), np.mean(w, where=[True] * len(v)))

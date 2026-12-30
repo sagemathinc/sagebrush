@@ -1,0 +1,91 @@
+True 2 True
+Finite Field in z2 of size 2^2 Finite Field in z4 of size 2^4
+(False, True, True, True, False, False)
+(True, False)
+(2, 2, 16)
+([1, z4^2 + z4, 0, 1], True, True, True, False, False, False, False, True)
+Finite Field in z2 of size 2^2 Finite Field in z6 of size 2^6
+(False, True, True, True, False, False)
+(True, False)
+(2, 2, 64)
+([1, z6^3 + z6^2 + z6, 0, 1], True, True, True, False, False, False, False, True)
+Finite Field in z3 of size 2^3 Finite Field in z6 of size 2^6
+(False, True, True, True, False, False)
+(True, False)
+(2, 2, 64)
+([1, z6^5 + z6^4 + z6^2 + 1, 0, 1], True, True, True, False, False, False, False, True)
+Finite Field in z2 of size 3^2 Finite Field in z4 of size 3^4
+(False, True, True, True, False, False)
+(True, False)
+(3, 3, 81)
+([1, 2*z4^3 + 2*z4^2 + 1, 0, 1], True, True, True, False, False, False, False, True)
+Finite Field in z2 of size 5^2 Finite Field in z4 of size 5^4
+(False, True, True, True, False, False)
+(True, False)
+(5, 5, 625)
+([1, z4^3 + z4^2 + z4 + 3, 0, 1], True, True, True, False, False, False, False, True)
+Finite Field in b2 of size 2^2 Finite Field in z4 of size 2^4
+(False, True, True, True, False, False)
+(True, False)
+(2, 2, 16)
+([1, z4^2 + z4, 0, 1], True, True, True, False, False, False, False, True)
+Finite Field in z2 of size 2^2 Finite Field in z3 of size 2^3
+(False, False, False, True, False, False)
+(False, False)
+(2, 2, 64)
+TypeError
+Finite Field in a of size 2^2 Finite Field in z4 of size 2^4
+(False, True, False, True, False, False)
+(True, False)
+TypeError
+TypeError
+Finite Field in z2 of size 2^2 Finite Field in b of size 2^4
+(False, True, False, True, False, False)
+(True, False)
+TypeError
+TypeError
+Finite Field in a of size 2^2 Finite Field in b of size 2^4
+(False, True, False, True, False, False)
+(True, False)
+TypeError
+TypeError
+Finite Field in a of size 2^2 Finite Field in b of size 2^2
+(False, True, False, True, False, True)
+(True, True)
+TypeError
+TypeError
+Finite Field of size 2 Finite Field in z2 of size 2^2
+(False, True, True, True, False, False)
+(True, False)
+(2, 2, 4)
+([1, 1, 0, 1], True, True, True, False, False, False, False, True)
+Finite Field of size 3 Finite Field in z2 of size 3^2
+(False, True, True, True, False, False)
+(True, False)
+(3, 3, 9)
+([1, 1, 0, 1], True, True, True, False, False, False, False, True)
+Finite Field of size 3 Ring of integers modulo 3
+(True, True, False, True, False, True)
+(True, True)
+(3, 3, 3)
+([1, 1, 0, 1], True, False, True, False, False, False, False, True)
+Finite Field of size 5 Ring of integers modulo 5
+(True, True, False, True, False, True)
+(True, True)
+(5, 5, 5)
+([1, 1, 0, 1], True, False, True, False, False, False, False, True)
+Ring of integers modulo 3 Finite Field of size 3
+(False, True, True, True, True, True)
+(True, True)
+(3, 3, 3)
+([1, 1, 0, 1], True, True, True, False, False, False, False, True)
+Ring of integers modulo 3 Finite Field in z2 of size 3^2
+(False, True, True, True, False, False)
+(True, False)
+(3, 3, 9)
+([1, 1, 0, 1], True, True, True, False, False, False, False, True)
+Finite Field in z2 of size 2^2 Finite Field in z2 of size 3^2
+(False, False, False, False, False, False)
+(False, False)
+TypeError
+TypeError

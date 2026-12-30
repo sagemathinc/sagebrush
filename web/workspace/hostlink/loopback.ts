@@ -5,6 +5,8 @@
 //   question's X closes it (1006, no reason). When nothing listens on the port, it closes at once, the question still open;
 // - it connects before it asks and sends nothing until Allow: a host drops that silent connection (Bun's server after
 //   about 12 s), so an Allow later than that closes the socket too, and the next one opens at once (hosts.ts dial);
+// - the question has the keyboard while it's open, so Escape there never reaches the page: like the X, it closes the
+//   socket (1006) and the permission stays "prompt". The page gets the focus back at that moment (unanswered);
 // - denied (Block, or the X three times): the socket closes at once, 1006, the same as when nothing listens;
 // - a page served from this device (localhost) is never asked, whatever the permission says.
 // WebKit (Playwright's 27.2) lets no https: page open a ws: socket to this device: it closes it with no event at all.
@@ -14,7 +16,9 @@ import type { Pairing } from "./pair-url";
 
 type Loc = { hostname: string; protocol?: string };
 const here = (): Loc | undefined => (typeof location === "undefined" ? undefined : location);
-const LOOPBACK = /(^|\.)localhost$|^127(\.\d+){3}$|^\[::1\]$/;
+/** This device, as a URL's parser gives its name: every spelling Chrome asks about (localhost and the names under it, with
+ *  a trailing dot too; 127.x.x.x, and the same in IPv6). The one list for all that depends on it (onThisDevice). */
+const LOOPBACK = /(^|\.)localhost\.?$|^127(\.\d+){3}$|^\[::(1|ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4})\]$/;
 /** Whether the browser may ask about this device at all: not for a page served from it. */
 const mayAsk = (loc: Loc | undefined) => !!loc && !LOOPBACK.test(loc.hostname);
 
@@ -27,6 +31,21 @@ export async function loopbackState(loc: Loc | undefined = here(), permissions: 
   if (loc && !mayAsk(loc)) return "granted";
   try { return (await permissions!.query({ name: "loopback-network" as PermissionName })).state; } catch { return undefined; }
 }
+
+/** Begun as a socket to this device is made; asked, once it failed with the permission still "prompt", whether the
+ *  person closed the browser's question without an answer: the page lost the focus to it while the socket waited (or before: the
+ *  question an earlier way in brought up is still open), and has it again. A page without the focus as the socket is made is
+ *  otherwise one the person has left. `asked`: shared by the ways in of one pairing, `left` once the focus went to one's question. `signal`: ends the listening. Not so when nothing listens: the socket closes before the question is there, or with it still open. */
+export function unanswered({ asked = { left: false }, signal }: { asked?: { left: boolean }; signal?: AbortSignal } = {}, win: Pick<Window, "addEventListener"> | undefined = globalThis.window, doc: Pick<Document, "hasFocus"> | undefined = globalThis.document): () => Promise<boolean> {
+  let left = asked.left && !!doc && !doc.hasFocus();
+  win?.addEventListener("blur", () => { left = asked.left = true; }, { once: true, signal });
+  return async () => {
+    // (the focus comes back just after the socket's close event)
+    for (let i = 0; left && i < 6 && !doc!.hasFocus(); i++) await new Promise((r) => setTimeout(r, 50));
+    return left && doc!.hasFocus();
+  };
+}
+export const UNANSWERED = "Your browser's question about this device was closed without an answer, so the pairing was stopped. To pair, try again and choose Allow.";
 
 /** What to tell the person before pairing over `p`, or "" when the browser won't ask. The relay is tried first. */
 export function askNote(p: Pairing, loc: Loc | undefined = here()): string {

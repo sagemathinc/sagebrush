@@ -8,8 +8,12 @@ from _check import check
 # loses accuracy: SciPy's betaln and binom for large arguments, and
 # Sagebrush's complex exp1 near |z| = 5, by up to 7e-13 against mpmath,
 # and SciPy's y1 above x = 100: 1.8e-13 at 2995, where Sagebrush's is
-# within 2e-16)
-RTOL = {"exp1": 2e-12, "betaln": 1e-12, "binom": 1e-12, "y1": 1e-12}
+# within 2e-16, and SciPy's spherical functions: 5e-13 at j_500'(100), 2e-13
+# at y_2(3.96), where Sagebrush's are within 3e-16; and SciPy's struve next to
+# a zero, by 1.7e-13 at (0, -4.334), and at large orders, where Sagebrush's is
+# within 2.6e-16)
+RTOL = {"exp1": 2e-12, "betaln": 1e-12, "binom": 1e-12, "y1": 1e-12, "struve": 1e-12,
+        "spherical_jn": 1e-12, "spherical_yn": 2e-13}
 
 
 def kind(x):
@@ -40,6 +44,9 @@ def show(label, v):
     # difference 7.3e-14 in 4000 samples on [-100, 0]. Relative error
     # alone is ill-conditioned at zeros. Keep positive Ai relative.
     oscillatory = label.startswith(("airy oscillatory", "airye oscillatory"))
+    # SciPy's own error in the exponential: 1.8e-13 on [12, 103], of values right to the last digit here.
+    if label.startswith("airy tail"):
+        rtol = 3e-13
     # Quadrature weights only. SciPy uses banded eigenvalues followed
     # by one Newton correction. At the endpoints the weight is sensitive
     # to that correction. Against orders 1..20, the first shifted Jacobi
@@ -47,8 +54,14 @@ def show(label, v):
     if label.endswith("[1]"):
         if name == "roots_sh_jacobi":
             rtol = 6e-13
-        elif name in ("roots_legendre", "roots_sh_legendre", "roots_jacobi"):
+        elif name == "roots_jacobi":
             rtol = 3e-13
+        elif name in ("roots_legendre", "roots_sh_legendre"):
+            # (Sagebrush's are right to the last place or the one before; SciPy's first weight of 64 is off by 1.06e-12)
+            rtol = 2e-12
+    # (the first shifted node of 64 is (x + 1) / 2 of an x near -1: SciPy's x is off by one unit there)
+    if label.startswith("roots_sh_legendre") and label.endswith("[0]"):
+        rtol = 2e-13
     # For K_500(750), 500 upward steps differ from AMOS's large-order
     # expansion by 1.76e-13 relative, at a value of about 8e-258.
     if label == "kv scaled intermediate":

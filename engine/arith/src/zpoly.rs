@@ -321,8 +321,8 @@ pub fn mul(a: &[BigInt], b: &[BigInt]) -> ZPoly {
 pub(crate) const COMPOSE_WORK: &str = "the composition exceeds the polynomial work budget (use smaller inputs)";
 
 pub(crate) fn compose_charge(meter: &mut Meter, work: u64) -> Result<(), String> {
-    let work = usize::try_from(work).map_err(|_| COMPOSE_WORK.to_string())?;
-    meter.add(work).map_err(|_| COMPOSE_WORK.to_string())
+    // (in u64 on every target: usize ends at 2^32 in WebAssembly)
+    meter.add_u64(work).map_err(|_| COMPOSE_WORK.to_string())
 }
 
 fn compose_mul(a: &[BigInt], b: &[BigInt], meter: &mut Meter) -> Result<ZPoly, String> {

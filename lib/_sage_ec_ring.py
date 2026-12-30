@@ -9,7 +9,8 @@ import operator as _operator
 from fractions import Fraction
 from math import gcd as _gcd
 
-from _sage_ec_ff import _FieldCurve, _coerces, _ff, _is_modp_ring, _is_ring, common_ring, point_set
+from _sage_ec_ff import (_FieldCurve, _coerces, _ff, _is_modp_ring, _is_other_point, _is_point, _is_ring, _one_argument,
+                         common_ring, point_set, projective_coordinates)
 
 
 def _sa():
@@ -171,9 +172,11 @@ class EllipticCurve_generic_with_category(_FieldCurve):
             t = args[0]
             if isinstance(t, EllipticCurvePoint) and t._E == self:
                 return t
+            if _is_point(t):
+                args = projective_coordinates(t)
+            else:
+                t = _one_argument(t)
             if isinstance(t, (list, tuple)):
-                args = tuple(t)
-            elif hasattr(t, "curve"):
                 args = tuple(t)
             elif _is_ring(t):
                 if t == R:
@@ -192,15 +195,14 @@ class EllipticCurve_generic_with_category(_FieldCurve):
         return EllipticCurvePoint(self, (x, y) if z == 1 else None if not (x or z) else c)
 
     def point(self, P, check=True):
-        return self(*P) if isinstance(P, (list, tuple)) else self(P)
+        return self(P)
 
     def __contains__(self, t):
         if isinstance(t, EllipticCurvePoint):
             return t._E == self
-        from _sage_matrix import Vector
-        if hasattr(t, "curve") or isinstance(t, Vector):
+        if _is_other_point(t):
             # (a point of another curve, equal coordinates or not, is not
-            # one of this curve; a vector is no point: as in Sage)
+            # one of this curve, as in Sage)
             return False
         if _is_ring(t):
             # (E(S) is a group, not a point; Sage raises an error)
@@ -363,6 +365,16 @@ class EllipticCurvePoint:
 
     def parent(self):
         return point_set(self._E)
+
+    def change_ring(self, R):
+        """The point on the curve over R.
+
+        EXAMPLES::
+
+            sage: P = EllipticCurve(ZZ, [0, 1])(2, 3); P.change_ring(GF(5)), P.change_ring(QQ)
+            ((2 : 3 : 1), (2 : 3 : 1))
+        """
+        return self._E.change_ring(R)(self)
 
     def _coords(self):
         R = self._E._R

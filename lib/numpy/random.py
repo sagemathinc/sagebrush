@@ -303,6 +303,9 @@ def _integers(g, low, high, size, dtype, lemire, endpoint):
         dt = _np.dtype(dtype)
         if dt.kind not in "biu":
             raise TypeError("Unsupported dtype %r for %s" % (dt, "integers" if lemire else "randint"))
+        if lemire and not dt.isnative:
+            raise ValueError("Providing a dtype with a non-native byteorder is not supported. If you require "
+                             "platform-independent byteorder, call byteswap when required.")
         name = dt.name
     endpoint = endpoint if type(endpoint) is bool else bool(endpoint)
     if size is not None and not (type(size) is int and size > 0) and _no_draws(size):

@@ -9,6 +9,11 @@ export type Bytes = Uint8Array;
  *  and packs at "data/<first two hex digits>/<id>".
  *  The range is INCLUSIVE (`end` is the last byte). A missing object must reject with an error whose `status` is 404. */
 export type Fetch = (key: string, range?: { start: number; end: number }) => Promise<Bytes>;
+/** A Fetch over whole objects, the part asked for cut from each: the core takes no other length. */
+export const partsOf = (whole: (key: string) => Promise<Bytes>): Fetch => async (key, range) => {
+  const b = await whole(key);
+  return range ? b.slice(range.start, range.end + 1) : b;
+};
 
 export interface Node {
   name: string;

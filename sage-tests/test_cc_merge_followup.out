@@ -1,6 +1,6 @@
-1 pow C7 9.6 - 4.7*I Complex Field with 7 bits of precision
+1 pow C7 10. - 4.9*I Complex Field with 7 bits of precision
 1 pow C30 9.8610293 - 4.8952413*I Complex Field with 30 bits of precision
-1 pow R7 -0.29 - 1.6*I Complex Field with 7 bits of precision
+1 pow R7 -0.32 - 1.6*I Complex Field with 7 bits of precision
 1 pow C100 9.86102926648780 - 4.89524129531297*I Complex Field with 53 bits of precision
 2 log SR base 1.0 + 4.6*I Complex Field with 7 bits of precision
 2 log SR base fn 1.0 + 4.6*I Complex Field with 7 bits of precision
@@ -25,5 +25,5 @@
 2 log SR(RR(2)) base fn 1.0 + 4.6*I Complex Field with 7 bits of precision
 2 log SR(RR(2.5)) base 100 0.75647079736603002943210536096 + 3.4285980904380302535524285694*I Complex Field with 100 bits of precision
 2 log SR(CC(2, 0)) base 1.0000000 + 4.5323601*I Complex Field with 30 bits of precision
-2 log SR(-2) base ERR TypeError
+2 log SR(-2) base 1.0 Complex Field with 7 bits of precision
 2 log SR(1/2) base 53 fn (0.693147180559945 + 3.14159265358979*I)/log(1/2) Symbolic Ring

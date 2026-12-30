@@ -17,7 +17,7 @@ matrix [-2  0]
 basis [q - 2*q^2 - q^3 + 2*q^4 + q^5 + 2*q^6 - 2*q^7 - 2*q^9 + O(q^10)]
 short [[], [q + O(q^2)], [q + q^3 + O(q^4), q^2 + 2*q^3 + O(q^4)]]
 precision ValueError prec (=0) must be >= 1
-empty TypeError other must be a free module
+empty []
 empty signs [[], []]
 character Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 4 and level 13, weight 2, character [zeta6], sign 0, over Cyclotomic Field of order 6 and degree 2
 factor (x + zeta6 + 1)^2

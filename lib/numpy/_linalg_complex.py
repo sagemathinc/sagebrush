@@ -538,6 +538,7 @@ def lstsq_stacked(a, b, r, cs):
     return x, resid if full else _np.zeros(0, dtype=s.dtype), rank, s
 
 
+@_np._quiet
 def lstsq(a, b, rcond):
     """numpy.linalg.lstsq, as LAPACK's dgelsd and zgelsd. A complex a is solved as the real problem
     [[Re a, -Im a], [Im a, Re a]] [Re x; Im x] = [Re b; Im b], whose singular values are a's, each twice, kept or

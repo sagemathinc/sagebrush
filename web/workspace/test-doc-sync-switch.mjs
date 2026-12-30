@@ -222,15 +222,15 @@ const using = (re) => files.filter((p) => re.test(src(p))).map((p) => relative(w
 check(J(using(/DOC_SYNC_ORIGINS/)) === J(["workspace/doc-sync-switch.ts", "workspace/index.ts"]), "in core's sources, DOC_SYNC_ORIGINS named only where it is defined and re-exported: " + J(using(/DOC_SYNC_ORIGINS/)));
 const sw = src(join(here, "doc-sync-switch.ts"));
 check(!/window\.|globalThis\.|localStorage|sessionStorage|URLSearchParams|location\.|document\./.test(sw), "the switch's module reads no window, global, storage, URL or location of its own");
-const page = src(join(web, "index.html")), board = src(join(web, "board", "page.ts"));
+const page = src(join(web, "index.html")), board = src(join(web, "board", "page.ts")), agents = src(join(here, "page-sync.ts"));
 const GATE = "docSyncAllowed({ origin: location.origin, fetch: globalThis.fetch.bind(globalThis), clientRunning: () => owner.clientRunning() });";
 // (the notebook page's gate, with how long its client is given: 20 s at the load, none when asked again after it)
 const PAGE_GATE = "const allowed = (wait) => docSyncAllowed({ origin: location.origin, fetch: globalThis.fetch.bind(globalThis), clientRunning: () => owner.clientRunning(wait) });";
 // (and enableDocSync reached only once the gate said yes: at the load, else when asked again (untilAllowed resolves only
 // on a yes of the same gate))
 const PAGE_THEN = /if \(!\(await allowed\(20_000\)\)\) await untilAllowed\(\{ onChange: \(f\) => owner\.onChange\(f\), running: \(\) => owner\.clientRunning\(0\), allowed: \(\) => allowed\(0\) \}\);\s*return \(await enableDocSync\(\{/;
-check(J(using(/docSyncAllowed\(/)) === J(["board/page.ts", "index.html", "workspace/doc-sync-switch.ts"]), "the gate called only by the notebook page and the board page: " + J(using(/docSyncAllowed\(/)));
-for (const [name, s, gate] of [["the notebook page", page, PAGE_GATE], ["the board page", board, GATE]]) {
+check(J(using(/docSyncAllowed\(/)) === J(["board/page.ts", "index.html", "workspace/doc-sync-switch.ts", "workspace/page-sync.ts"]), "the gate called only by the notebook page, the board page and the Agents page (page-sync.ts): " + J(using(/docSyncAllowed\(/)));
+for (const [name, s, gate] of [["the notebook page", page, PAGE_GATE], ["the board page", board, GATE], ["the Agents page", agents, GATE]]) {
   check([...s.matchAll(/docSyncAllowed\(/g)].length === 1 && s.includes(gate), `${name} calls the gate once, with no origins argument (the frozen default)`);
   check(!/docSyncOrigin\(/.test(s), `${name} has no origin check of its own: the gate alone decides, given location.origin`);
 }
@@ -242,7 +242,7 @@ check(page.split("await recreating(").length === 3 && page.split("replaying = ")
 check(page.split("  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload || !!docSwitch);").length === 2, "the page's showWriter keeps the switch's reload read-only, and an open while the switch holds the notebook (astra's DEVSW-2-R3)");
 check(["    own: ownNotebook,", "    readOnlyNow: shownReadOnly,", "    reopen: reopenJournaled,", "    needReload: docSyncReload,", "    begun: () => w.journalBegun(),", "    setDocs: (docs) => owner.setDocs(docs),"].every((l) => page.split(l).length === 2), "the notebook page's switch uses its own read-only rule, reopen and reload (tested in test-journal.mjs), and the workspace's journalBegun");
 check(J(using(/activateJournal\(\)/).filter((p) => p !== "workspace/api.ts")) === J(["index.html"]) && new RegExp(PAGE_THEN.source + "[\\s\\S]*activate: \\(\\) => w\\.activateJournal\\(\\)").test(page), "only the page's switch activates the journal, after the gate");
-check(J(using(/followDocSync(<[^>]*>)?\(/)) === J(["board/page.ts", "workspace/doc-sync-switch.ts"]) && /if \(!allowed\) return;\s*await followDocSync\(\{/.test(board) && /if \(!NO_SYNC\) void docSyncHere\(ws\)/.test(board), "the board page carries notebooks (followDocSync) only after the gate");
+check(J(using(/followDocSync(<[^>]*>)?\(/)) === J(["board/page.ts", "workspace/doc-sync-switch.ts", "workspace/page-sync.ts"]) && /if \(!allowed\) return;\s*await followDocSync\(\{/.test(board) && /if \(!allowed\) return;\s*const \{ DocSync, pageDocKeys \} = await notebookSync\(late\);\s*await followDocSync\(\{/.test(agents) && agents.split("notebookSync(").length === 3 && /if \(!NO_SYNC\) void docSyncHere\(ws\)/.test(board), "the board page and the Agents page carry notebooks (followDocSync) only after the gate, and the Agents page fetches what carries them only then");
 
 // ---- enableDocSync (the correctness review's DEVSW-2, the hardening review): every failure, injected; what it returns, DOC_SYNC, the owner, the
 // notebook's read-only, the order of the lasting step

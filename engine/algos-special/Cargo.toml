@@ -1,0 +1,20 @@
+# written by scripts/packs.mjs sync
+[package]
+name = "sagebrush-algos-special"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Sagebrush's kernels for elliptic integrals, error functions, Lambert W, SciPy's further functions: a wasm32 module of its own, loaded at the first call"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# (wasm32 only: elsewhere the crate is empty)
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+algohost = { path = "../algo-host" }
+lambertw = { path = "../algo-special-lambertw", package = "sagebrush-algos-special-lambertw" }
+sf_faddeeva = { path = "../algo-special-faddeeva", package = "sagebrush-algos-special-faddeeva" }
+tails = { path = "../algo-special-tails", package = "sagebrush-algos-special-tails" }
+
+[lints]
+workspace = true

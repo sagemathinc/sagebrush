@@ -33,5 +33,64 @@
   "class": "2+3",
   "owner": "HMF engine",
   "row": "inv-37"
+ },
+ "engine/hmf/src/definite.rs :: act :: if self.inverse[yi as usize] != u32::MAX { #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "u32::MAX marks an entry of a table that has none (a residue in P, or a unit); it refuses nothing"
+ },
+ "engine/hmf/src/definite.rs :: act :: } else if self.inverse[xi as usize] != u32::MAX { #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "u32::MAX marks an entry of a table that has none (a residue in P, or a unit); it refuses nothing"
+ },
+ "engine/hmf/src/definite.rs :: new :: let mut inverse = vec![u32::MAX; card as usize]; #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "u32::MAX marks an entry of a table that has none (a residue in P, or a unit); it refuses nothing"
+ },
+ "engine/hmf/src/definite.rs :: new :: let mut rank = vec![u32::MAX; card as usize]; #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "u32::MAX marks an entry of a table that has none (a residue in P, or a unit); it refuses nothing"
+ },
+ "engine/hmf/src/definite.rs :: new_charpoly :: if sp.dimension() > MAX_DIMENSION { #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "followup": "FU-B5-5"
+   },
+   "3": {
+    "followup": "FU-B5-5"
+   }
+  },
+  "owner": "HMF engine",
+  "reason": "the engine's fixed bounds for Hilbert modular forms (dimension, points of the divisors' spaces, norm of a prime), as before the rewriting; the refusal names the bound"
+ },
+ "engine/hmf/src/definite.rs :: new_charpoly :: if total_p1.saturating_mul(classes.len() as u128) > MAX_TOTAL_POINTS { #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "followup": "FU-B5-5"
+   },
+   "3": {
+    "followup": "FU-B5-5"
+   }
+  },
+  "owner": "HMF engine",
+  "reason": "the engine's fixed bounds for Hilbert modular forms (dimension, points of the divisors' spaces, norm of a prime), as before the rewriting; the refusal names the bound"
+ },
+ "engine/hmf/src/definite.rs :: new_charpoly :: return Err(format!(\"dimension {} is above {} (unsupported)\", sp.dimension(), MAX_DIMENSION)); #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "followup": "FU-B5-5"
+   },
+   "3": {
+    "followup": "FU-B5-5"
+   }
+  },
+  "owner": "HMF engine",
+  "reason": "the engine's fixed bounds for Hilbert modular forms (dimension, points of the divisors' spaces, norm of a prime), as before the rewriting; the refusal names the bound"
  }
 }

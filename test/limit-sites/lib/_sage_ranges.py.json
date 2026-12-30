@@ -29,6 +29,11 @@
   "owner": "Sage ranges",
   "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
  },
+ "lib/_sage_ranges.py :: _place_below :: except NotImplementedError: # (a field that rounds up and a symbolic tolerance) #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
+ },
  "lib/_sage_ranges.py :: _place_fraction :: except (ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage ranges",

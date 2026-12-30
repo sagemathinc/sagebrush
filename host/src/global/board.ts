@@ -43,9 +43,10 @@ export function bridgeBoard(o: { global: Global; board: () => Board; me: () => S
   const author = (b: Exclude<GBy, "person">): Author => "unknown" in b ? { conversation: `key-${b.unknown.slice(1, 13)}/`, place: "a browser that isn't known", claims: true }
     : b.host === o.me().host && b.conversation ? { conversation: b.conversation, ...(b.handle ? { handle: b.handle } : {}) } : { conversation: `${b.host}/${b.conversation ?? ""}`, ...(b.handle ? { handle: b.handle } : {}), place: b.name };
   const by = (b: GBy) => (b === "person" ? { person: true as const } : author(b));
+  // (one whose start isn't here: this host's own board may have it, from before it went from the records)
   function adopt(t: GThread) {
     const posts: Omit<Post, "n">[] = t.posts.map((p) => ({ id: p.id, at: p.at, by: by(p.by), kind: p.by === "person" ? "note" : p.kind, text: p.by === "person" ? "" : p.text, ...(p.decided && p.by !== "person" ? { decided: { ...p.decided, device: SIGNED } } : {}) }));
-    try { o.board().adopt({ id: t.id, title: t.title, scope: SCOPE, created: t.created, updated: t.updated, posts, ...(t.claim ? { claim: { by: author(t.claim.by), at: t.claim.at } } : {}), ...(t.done ? { done: { by: by(t.done.by), at: t.done.at } } : {}) }); } catch (e) { log(`[global] ${t.id}: ${(e as Error).message}`); }
+    try { o.board().adopt({ id: t.id, title: t.title, ...(t.noStart ? { noStart: true } : {}), scope: SCOPE, created: t.created, updated: t.updated, posts, ...(t.decides ? { decides: new Map([...t.decides].map(([id, d]) => [id, { ...d, device: SIGNED }])) } : {}), ...(t.claim ? { claim: { by: author(t.claim.by), at: t.claim.at } } : {}), ...(t.done ? { done: { by: by(t.done.by), at: t.done.at } } : {}) }); } catch (e) { log(`[global] ${t.id}: ${(e as Error).message}`); }
   }
   // (kept until a record comes or the claim lapses: with that, another agent's may be the one that holds)
   const claimed = new Map<string, { rev: number; from: number; until: number; l: { by: Author; at: number; until: number }[] }>();
@@ -57,16 +58,27 @@ export function bridgeBoard(o: { global: Global; board: () => Board; me: () => S
     claimed.set(id, { rev: global.rev(), from: t, until: Math.min(...l.map((x) => x.until)), l });
     return l;
   }
-  const one = (id: string) => { for (const t of boardOf(global.of(id), now(), id).values()) adopt(t); };
-  const all = () => { for (const t of boardOf(global.all(), now()).values()) adopt(t); };
+  // (of one that went, this host's own board has more than what stays of its records)
+  const over = (id: string) => global.over(id) || !global.of(id).length;
+  const one = (id: string) => { if (!over(id)) for (const t of boardOf(global.of(id), now(), id).values()) adopt(t); };
+  const all = () => { for (const t of boardOf(global.all(), now()).values()) if (!over(t.id)) adopt(t); };
   return {
-    all, one, claims,
+    all, one, claims, /** a thread that went (global/store.ts, clear): a reply would come without what it answers */ over,
     /** once the board is open: what there is, and what comes */
     start() {
       all();
+      // (as its file here may lack something: a disk that was full. Asked of each post, by its record: also one of a thread
+      //  whose start isn't here has to be there)
+      global.onLeave((id, goes, over1) => {
+        const posts = goes.filter((k) => k.rec.kind === "post").map((k) => k.rec.data.post as string);
+        if (!posts.length) return;
+        one(id);
+        if (!o.board().leave(id, posts, over1)) throw new Error("this host's own board doesn't have all of it");
+      });
       global.onChange((came) => { if (came.some((k) => k.rec.kind === "browser")) return all(); for (const id of new Set(came.filter((k) => k.rec.kind !== "note").map((k) => k.rec.of))) one(id); });
     },
     write(thread: string, records: GlobalWrite[], who: Author): boolean {
+      if (over(thread) && !records.some((r) => r.kind === "post" && r.data.title !== undefined)) return false;
       const me = o.me(), said: Said = { host: me.host, name: me.name, conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) };
       // (all of them or none: one refused by the limits leaves the thread as it was)
       if (!global.makeAll(thread, records, said)) return false;

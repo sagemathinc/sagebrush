@@ -1,0 +1,13 @@
+M=Graph([(0,1,5),(0,1,2),(1,2,7),(1,2,9)],multiedges=True,weighted=True) ;; M.min_spanning_tree() -> [(1, 0, 2), (2, 1, 7)]
+M=Graph([(0,1,5),(0,1,2),(1,2,7),(1,2,9)],multiedges=True) ;; M.min_spanning_tree(), M.min_spanning_tree(by_weight=True) -> ([(1, 0, 5), (2, 1, 7)], [(1, 0, 2), (2, 1, 7)])
+G=Graph([(3,1,4),(3,1,1),(3,1,9),(1,2,3),(1,2,2)],multiedges=True,weighted=True) ;; G.min_spanning_tree() -> [(2, 1, 2), (3, 1, 1)]
+D=DiGraph([(0,1),(1,2)]); E=D.edges(vertices=[1],labels=False) ;; (0,1) in E, list(E), (1,2) in E -> (False, [(1, 2)], True)
+G=graphs.PathGraph(3); E=G.edges() ;; E==[(0,1,None),(1,2,None)], [(0,1,None),(1,2,None)]==E -> (True, True)
+G=graphs.PathGraph(3); E=G.edges() ;; E.index((1,2,None)), E.count((1,2,None)) -> (1, 1)
+G=graphs.PathGraph(3); E=G.edges(); E.append(3); G.add_edge(0,2) ;; E, G.edges() -> ([(0, 1, None), (1, 2, None), 3], [(0, 1, None), (0, 2, None), (1, 2, None)])
+G=graphs.PathGraph(3); E=G.edges(labels=False); E.sort(reverse=True); G.add_edge(0,2) ;; E, list(E), len(E) -> ([(1, 2), (0, 1)], [(1, 2), (0, 1)], 2)
+G=Graph([(0,1)]) ;; ([1],2) in G.edges(labels=False) -> False
+G=graphs.PathGraph(3); G.relabel({1:None}) ;; G.diameter() -> 2
+G=graphs.CycleGraph(5); G.relabel({1:None}) ;; G.is_hamiltonian(), G.chromatic_number(), len(G.min_spanning_tree()) -> (True, 3, 4)
+G=Graph([(0,1),(1,2),(0,0),(2,2)],loops=True) ;; G.edge_connectivity(), G.edge_connectivity(value_only=False) -> (1, [1, [(0, 1)]])
+Graph([(0,1),(1,2),(2,0)],multiedges=True).chromatic_number() -> 3

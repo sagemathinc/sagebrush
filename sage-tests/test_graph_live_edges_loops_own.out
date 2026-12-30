@@ -1,0 +1,3 @@
+G=Graph([(0,1,'a'),(0,1,'b'),(0,1,'c')],multiedges=True);I=G.edge_iterator();n=next(I);G.delete_edge(0,1,'b') ;; n, list(I) -> ((0, 1, 'c'), [(0, 1, 'a')])
+G=Graph([(0,1,'a'),(0,1,'b'),(1,2,'c')],multiedges=True);I=G.edge_iterator();n=next(I);G.delete_edge(0,1,'a');G.delete_edge(0,1,'b') ;; n, list(I) -> ((0, 1, 'b'), [(1, 2, 'c')])
+G=Graph([(0,1),(2,3),(4,5)]);I=G.edge_iterator();n=next(I);G.relabel({4:6}) ;; list(I) -> [(2, 3, None)]

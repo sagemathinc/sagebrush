@@ -130,7 +130,7 @@ test("permutation groups keep their lines inside sequences and tuples", () => {
   ].join("\n"));
   const z = "Permutation group Z acting on a set of cardinality 4";
   assert.equal(out, `[\n    ${z}\n    Order = 1\n]\n<${z}\nOrder = 1>\n[\n    <${z}\n    Order = 1>\n]\n` +
-    "[\n    [1 2]\n    [3 4]\n]\n<[1 2]\n[3 4]>\n[ <1, 2>, <3, 4> ]\n<[ 1, 2 ], 3>\n");
+    "[\n    [1 2]\n    [3 4]\n]\n\n<\n    [1 2]\n    [3 4]\n>\n[ <1, 2>, <3, 4> ]\n<[ 1, 2 ], 3>\n");
 });
 
 test("SymmetricGroup on an integer interval and refusals for other point sets", () => {
@@ -241,4 +241,25 @@ test("a refused permutation group comparison cannot report equal products as une
   assert.match(out, /^true 72000 72000 /);
   assert.equal(out.match(/This computation is larger than Sagebrush allows|Not enough memory for this computation/g)?.length, 4, out);
   assert.match(out, /true false$/);
+});
+
+test("the engine's refusal for its memory is an error in words, never an answer about two values", () => {
+  // (a large heap allows a group more than the engine's own memory holds: the engine is the one that refuses)
+  const py = [
+    "import _magma as m, _magma_groups as g, _sagebrush_lib._engine as E",
+    "said = [\"a permutation group's stabilizer chain: 1152191976 more bytes do not fit in this engine instance: 3765815 in use and 396099 reserved, against 1073741824 (a quarter of its 4294967296 bytes of address space)\"]",
+    "def full(*a, **k): raise ValueError(said[0])",
+    "E.call = m._eq = full",
+    "for f in [lambda: g._call(['order'], 3, [(2, 1, 3)]), lambda: m._cmpeq(1, 2)]:",
+    "    try:",
+    "        print(f())",
+    "    except m.MagmaError as e:",
+    "        print(e._memory_refusal, e.need_bytes, e.limit_bytes, str(e).splitlines()[1])",
+    "said[0] = 'another error'",
+    "print(m._cmpeq(1, 2))",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "True 1156353890 1073741824 A permutation group of degree 3 with 1 generator (its stabilizer chain and working space) needs about 1.2 GB, but Sagebrush allows about 1.0 GB for the engine's computations here.\n"
+    + "True 1156353890 1073741824 A permutation group's stabilizer chain needs about 1.2 GB, but Sagebrush allows about 1.0 GB for the engine's computations here.\nFalse\n");
 });

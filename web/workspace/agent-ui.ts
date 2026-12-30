@@ -6,8 +6,9 @@
 //                                       it), and offers to reconnect a remembered agent.
 
 import { pairLink } from "./pair-link";
-import { AgentPairing, AgentError, takeReloadRecord, reloadDecision, markReloadLeft, RETURN_MS, type AgentLink, type Created, type GrantStore, type Kept, type ReloadRecord, type ReloadScope } from "./agent-pair";
+import { AgentPairing, AgentError, takeReloadRecord, reloadDecision, markReloadLeft, RETURN_MS, type Created, type GrantStore, type Kept, type ReloadRecord, type ReloadScope } from "./agent-pair";
 import { TRASH, nameOf } from "./paths";
+import type { Author } from "./author";
 import type { NotebookEdit } from "./notebook-edit";
 import type { RunVerbs } from "./agent-pair";
 import type { BranchHost, gitBranch, gitBranchParams, gitBranchProblem, watchBranches } from "./git-branch";
@@ -15,7 +16,7 @@ import type { GitHost, gitServe } from "./git-verbs";
 
 /** What the page needs of its workspace. */
 export type PairingWorkspace = GrantStore & {
-  forAgent(actor: string, host?: { owner?: () => string | null }): any;
+  forAgent(actor: string, host?: { owner?: () => string | null; live?: () => boolean; notebookAuthor?: () => Author | null; missed?: () => (path: string) => void }): any;
   /** git_branch's host (Workspace.branchHost), and the branches' reconcile: absent, no git_branch on this page. */
   branchHost?(actor: string): BranchHost;
   reconcileBranches?(closed: string): Promise<unknown>;
@@ -85,35 +86,35 @@ export const onlyCurrent = (current: () => AgentPairing | null, f: (c: Created, 
 // (the box's children never wider than it: a grid item's min-width is its content's by default, so the "Allow it" select,
 //  as wide as its longest option, pushed the whole dialog out of the box; found in testing, Nov 21)
 const CSS = `
-.sbag-dlg { position: fixed; inset: 0; background: rgba(20,25,18,.35); display: grid; place-items: center; z-index: 1000; font: 14px/1.45 system-ui, sans-serif; color: #1d241a; }
-.sbag-box { background: #fff; border-radius: 10px; padding: 18px 20px; width: min(440px, 92vw); box-shadow: 0 10px 40px rgba(0,0,0,.25); display: grid; gap: 10px; }
+.sbag-dlg { position: fixed; inset: 0; background: rgba(20,25,18,.35); display: grid; place-items: center; z-index: 1000; font: 14px/1.45 system-ui, sans-serif; color: light-dark(#1d241a, #d6ded3); }
+.sbag-box { background: light-dark(#fff, #1e211f); border-radius: 10px; padding: 18px 20px; width: min(440px, 92vw); box-shadow: 0 10px 40px rgba(0,0,0,.25); display: grid; gap: 10px; }
 .sbag-box.grant { box-sizing: border-box; max-height: 96vh; max-height: 96dvh; grid-template-rows: auto minmax(0, 1fr) auto; }
 .sbag-box .grant-body { display: grid; grid-auto-rows: max-content; gap: 10px; overflow: auto; }
 .sbag-box h2 { margin: 0; font-size: 16px; }
 .sbag-box>*,.grant-body>*,.sbag-box select{min-width:0}
 .sbag-box label { display: flex; gap: 8px; align-items: center; }
-.sbag-box input[type=text] { font: inherit; padding: 5px 8px; border: 1px solid #cfd5c8; border-radius: 6px; flex: 1; }
-.sbag-box .folders { max-height: 160px; overflow: auto; border: 1px solid #e6e9e1; border-radius: 6px; padding: 6px 8px; display: grid; gap: 2px; }
+.sbag-box input[type=text] { font: inherit; padding: 5px 8px; border: 1px solid light-dark(#cfd5c8, #43473e); border-radius: 6px; flex: 1; }
+.sbag-box .folders { max-height: 160px; overflow: auto; border: 1px solid light-dark(#e6e9e1, #373a37); border-radius: 6px; padding: 6px 8px; display: grid; gap: 2px; }
 .sbag-box .row { display: flex; gap: 8px; justify-content: flex-end; }
-.sbag-box button { font: inherit; border: 1px solid #cfd5c8; background: #fff; border-radius: 6px; padding: 5px 12px; cursor: pointer; }
-.sbag-box button.primary { background: #3f6b35; color: #fff; border-color: #3f6b35; }
-.sbag-box .err { color: #9b2c1f; white-space: pre-wrap; }
-.sbag-box .note { color: #5c6657; font-size: 12px; }
+.sbag-box button { font: inherit; border: 1px solid light-dark(#cfd5c8, #43473e); background: light-dark(#fff, #1e211f); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+.sbag-box button.primary { background: #3f6b35; color: #fff; border-color: light-dark(#3f6b35, #90bb87); }
+.sbag-box .err { color: light-dark(#9b2c1f, #f6907f); white-space: pre-wrap; }
+.sbag-box .note { color: light-dark(#5c6657, #a4ad9f); font-size: 12px; }
 /* (a compact chip, light and quiet, with the agent's controls in its menu: W4, William Nov 20 2026, "the big black box
    about approval is so ugly and annoying") */
-.sbag-bar { position: fixed; left: 12px; bottom: calc(12px + var(--sb-alpha-banner, 0px)); z-index: 999; background: #f4f3ee; color: #24231f; border: 1px solid #e0ddd2; border-radius: 16px; padding: 2px 4px; font: 12px system-ui, sans-serif; display: flex; gap: 6px; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.sbag-bar { position: fixed; left: 12px; bottom: calc(12px + var(--sb-alpha-banner, 0px)); z-index: 999; background: light-dark(#f4f3ee, #252825); color: light-dark(#24231f, #d7dcd8); border: 1px solid light-dark(#e0ddd2, #3a3e3b); border-radius: 16px; padding: 2px 4px; font: 12px system-ui, sans-serif; display: flex; gap: 6px; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
 .sbag-bar button.chip { background: transparent; color: inherit; border: 0; border-radius: 12px; padding: 2px 8px; display: flex; gap: 6px; align-items: center; min-width: 0; max-width: 420px; }
 .sbag-bar button.chip > span:not(.dot) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.sbag-bar button.chip:hover, .sbag-bar button.chip[aria-expanded=true] { background: #e9e7de; }
+.sbag-bar button.chip:hover, .sbag-bar button.chip[aria-expanded=true] { background: light-dark(#e9e7de, #2b2f2c); }
 .sbag-bar .dot { width: 7px; height: 7px; border-radius: 50%; background: #4f8a3c; flex: none; }
-.sbag-bar .menu { display: none; position: fixed; z-index: 10000; max-height: calc(100vh - 16px); overflow: auto; min-width: 260px; max-width: min(420px, calc(100vw - 16px)); background: #fff; color: #24231f; border: 1px solid #e0ddd2; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.15); padding: 8px; gap: 6px; }
+.sbag-bar .menu { display: none; position: fixed; z-index: 10000; max-height: calc(100vh - 16px); overflow: auto; min-width: 260px; max-width: min(420px, calc(100vw - 16px)); background: light-dark(#fff, #1e211f); color: light-dark(#24231f, #d7dcd8); border: 1px solid light-dark(#e0ddd2, #3a3e3b); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.15); padding: 8px; gap: 6px; }
 .sbag-bar.open .menu { display: grid; }
 .sbag-bar .menu .items { display: grid; gap: 6px; }
 .sbag-bar .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.sbag-bar .menu .full { color: #6b6a63; line-height: 1.4; }
-.sbag-bar .menu button { text-align: left; border: 1px solid #e0ddd2; background: #fff; color: #24231f; border-radius: 6px; padding: 5px 10px; }
-.sbag-bar .menu button:hover, .sbag-bar .menu button:focus-visible { background: #f4f3ee; }
-.sbag-bar .menu button.danger { color: #9b2c1f; border-color: #e8c4bd; }
+.sbag-bar .menu .full { color: light-dark(#6b6a63, #a2a6a2); line-height: 1.4; }
+.sbag-bar .menu button { text-align: left; border: 1px solid light-dark(#e0ddd2, #3a3e3b); background: light-dark(#fff, #1e211f); color: light-dark(#24231f, #d7dcd8); border-radius: 6px; padding: 5px 10px; }
+.sbag-bar .menu button:hover, .sbag-bar .menu button:focus-visible { background: light-dark(#f4f3ee, #252825); }
+.sbag-bar .menu button.danger { color: light-dark(#9b2c1f, #f6907f); border-color: light-dark(#e8c4bd, #5a433e); }
 /* (docked: in the page's own row for it, [data-sbag-slot], never over what the person types in or reads; decided Nov 19 2026) */
 .sbag-bar.docked { position: relative; left: auto; bottom: auto; margin: 6px 12px; width: fit-content; max-width: calc(100% - 24px); flex-wrap: wrap; box-shadow: none; }
 /* (in a header's row, [data-sbag-inline]: one line, its words cut short, so the header keeps its height) */
@@ -129,10 +130,10 @@ const CSS = `
 [data-sbag-footer] .ico{display:block;flex:none;width:16px;height:16px;background:#4f8a3c;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M12 3l7 3v5c0 4.5-3 8.4-7 10-4-1.6-7-5.5-7-10V6z'/%3E%3Cpath d='M9 12l2 2 4-4'/%3E%3C/svg%3E") center/contain no-repeat}
 [data-sbag-footer] .chip>.dot,[data-sbag-footer] .chip>.arr{display:none}
 [data-sbag-footer] .chip>.words{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-.sbag-bar button { font: inherit; border: 0; border-radius: 12px; padding: 3px 10px; background: #fff; color: #24231f; cursor: pointer; }
+.sbag-bar button { font: inherit; border: 0; border-radius: 12px; padding: 3px 10px; background: light-dark(#fff, #1e211f); color: light-dark(#24231f, #d7dcd8); cursor: pointer; }
 .sbag-bar button.open { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbag-bar .made-slot { display: contents; }
-.sbag-bar .made { display: flex; gap: 8px; align-items: center; padding-left: 10px; border-left: 1px solid #e0ddd2; white-space: nowrap; min-width: 0; max-width: 480px; }
+.sbag-bar .made { display: flex; gap: 8px; align-items: center; padding-left: 10px; border-left: 1px solid light-dark(#e0ddd2, #3a3e3b); white-space: nowrap; min-width: 0; max-width: 480px; }
 .sbag-bar .made b { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sbag-bar .made button { flex: none; }
 .sbag-bar button.cta { background: #8fd17a; color: #10200c; font-weight: 600; padding: 4px 16px; }
@@ -188,8 +189,9 @@ async function again(deadline: number, mine: () => boolean): Promise<boolean> {
 
 /** The page's pairing: a dialog to connect, a bar while connected.  Returns the button's handler. `reload` (A14) turns on
  * the reload record: its scope, and a callback for the restore's states; `quietLoss` leaves an involuntary loss to the
- * page's own bar (no dialog). */
-export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => string | null; button?: HTMLElement | null; onPairing?: (p: AgentPairing) => void; egressTurn?: boolean; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string) => Promise<unknown>; branches?: { gitBranch: typeof gitBranch; gitBranchParams: typeof gitBranchParams; gitBranchProblem: typeof gitBranchProblem; watchBranches: typeof watchBranches; gitServe?: typeof gitServe }; reload?: { scope: ReloadScope; storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null; onState?: (s: RestoreState) => void; onRemembered?: (g: Kept["grant"]) => void }; quietLoss?: boolean; program?: string; runVerbs?: RunVerbs; hostLink?: (text: string, close: () => void) => boolean; extra?: (close: () => void) => HTMLElement; open?: (c: Created) => void; onCreated?: (c: Created, p: AgentPairing) => void; grantExtra?: (p: AgentPairing) => { nodes: Node[]; grant(): { delegate?: true } } | null } = {}) {
+ * page's own bar (no dialog). `author`, on a page that keeps notebooks' TimeTravel for agents (agent-history.ts): who the
+ * connected agent's changes to a notebook are by, there; `missed`: asked as a change begins, for whom to tell if its result isn't kept there. */
+export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => string | null; button?: HTMLElement | null; onPairing?: (p: AgentPairing) => void; egressTurn?: boolean; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string, by?: { actor: string; name: string }) => Promise<unknown>; author?: (actor: string, name: string) => Author | null; missed?: () => (path: string) => void; branches?: { gitBranch: typeof gitBranch; gitBranchParams: typeof gitBranchParams; gitBranchProblem: typeof gitBranchProblem; watchBranches: typeof watchBranches; gitServe?: typeof gitServe }; reload?: { scope: ReloadScope; storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null; onState?: (s: RestoreState) => void; onRemembered?: (g: Kept["grant"]) => void }; quietLoss?: boolean; program?: string; runVerbs?: RunVerbs; hostLink?: (text: string, close: () => void) => boolean; open?: (c: Created) => void; onCreated?: (c: Created, p: AgentPairing) => void; grantExtra?: (p: AgentPairing) => { nodes: Node[]; grant(): { delegate?: true } } | null } = {}) {
   style();
   // `program`: the page's own program (the Agents page: sagebrush-agent) named in the dialog instead of sagebrush-mcp
   const named = (s: string) => o.program ? s.replace(/(the agent's |your agent's )?sagebrush-mcp/g, o.program) : s;
@@ -215,11 +217,11 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
   }
   // (an agent's runs of code (chat plan PR 4a): the page's run-holder.ts, only where the page offers them)
   const runVerbs = o.runVerbs;
-  const make = (port: number, how: { code: string } | { session: string; pairingId: string; agent: { name: string; client: string } } | { link: AgentLink; computer: string }, WebSocketImpl?: typeof WebSocket) => {
+  const make = (port: number, how: { code: string } | { session: string; pairingId: string; agent: { name: string; client: string } }, WebSocketImpl?: typeof WebSocket) => {
     // (every way to connect comes through here: none begins in a document that is over, such as an attempt that was
     //  waiting when it was cached and goes on when it is shown again, before its reload)
     if (over) throw new AgentError("closed", PAGE_LEFT);
-    return new AgentPairing(port, how, { ...(WebSocketImpl ? { WebSocketImpl } : {}), verbsFor: (actor, host) => ws.forAgent(actor, host), ...(ws.branchHost && o.branches ? { gitBranch: { params: o.branches.gitBranchParams, problem: o.branches.gitBranchProblem, run: (a) => o.branches!.gitBranch(ws.branchHost!(a.actor), a) } } : {}), ...(ws.branchHost && o.branches?.gitServe ? { gitVerbs: o.branches.gitServe(ws as unknown as { branchHost(actor: string): GitHost }) } : {}), store: ws, trashEntry, page, ...(runVerbs ? { runVerbs } : {}), ...(o.notebookEdit ? { notebookEdit: o.notebookEdit } : {}), ...(o.egressTurn ? { egressTurn: true } : {}), ...(o.onCreated ? { onCreated: onlyCurrent(() => pairing, o.onCreated) } : {}), ...(o.reload ? { reload: { storage, scope: o.reload.scope, leaving: () => leaving } } : {}) });
+    return new AgentPairing(port, how, { ...(WebSocketImpl ? { WebSocketImpl } : {}), verbsFor: (actor, host) => ws.forAgent(actor, { owner: host.owner, live: host.live, ...(o.author ? { notebookAuthor: () => o.author!(actor, host.name), missed: o.missed } : {}) }), ...(ws.branchHost && o.branches ? { gitBranch: { params: o.branches.gitBranchParams, problem: o.branches.gitBranchProblem, run: (a) => o.branches!.gitBranch(ws.branchHost!(a.actor), a) } } : {}), ...(ws.branchHost && o.branches?.gitServe ? { gitVerbs: o.branches.gitServe(ws as unknown as { branchHost(actor: string): GitHost }) } : {}), store: ws, trashEntry, page, ...(runVerbs ? { runVerbs } : {}), ...(o.notebookEdit ? { notebookEdit: o.notebookEdit } : {}), ...(o.egressTurn ? { egressTurn: true } : {}), ...(o.onCreated ? { onCreated: onlyCurrent(() => pairing, o.onCreated) } : {}), ...(o.reload ? { reload: { storage, scope: o.reload.scope, leaving: () => leaving } } : {}) });
   };
   // (the branches' records made right with their folders: now, and whenever the workspace changes; chat plan PR 3)
   // (`branches`: git_branch and its reconcile, on the pages that offer it (they import git-branch.ts), never in a
@@ -231,7 +233,7 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
   const retried = new WeakSet<AgentPairing>();
   // (the pairings let go because another tab asked: never tried again or restored here, SEC move-connection r1 A)
   const released = new WeakSet<AgentPairing>();
-  // (the retries' fence: a release, and every newer connection the person starts (Connect, a runner's, "Use
+  // (the retries' fence: a release, and every newer connection the person starts (Connect, "Use
   //  remembered access"), moves it on; a retry already queued from an older loss checks it after each wait and stops
   //  once it moved, so it never takes back a connection let go meanwhile, nor replaces a newer one: #1706)
   let retryGen = 0;
@@ -242,7 +244,8 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     const box = h("div", { className: "sbag-box" }, h("h2", { textContent: title }));
     const dlg = h("div", { className: "sbag-dlg" }, box);
     dlg.setAttribute("role", "dialog");
-    const close = () => { if (!dlg.isConnected) return; dlg.remove(); onClose?.(); };
+    const from = document.activeElement as HTMLElement | null;
+    const close = () => { if (!dlg.isConnected) return; const had = dlg.contains(document.activeElement); dlg.remove(); if (had) from?.focus?.({ preventScroll: true }); onClose?.(); };
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
     body(box, close);
     document.body.append(dlg);
@@ -284,11 +287,11 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     const where = g.folders.includes("/") ? "everywhere" : "in " + g.folders.join(", ");
     const changes = `${p.changes} change${p.changes === 1 ? "" : "s"}`;
     // (the whole of it, as the menu's description and the chip's title; the chip says it short: W4)
-    const full = `${p.hello!.agent.name} on ${p.link ? p.computer : "your computer"}: ${g.write ? "can read and write" : "can only read"} ${where}${g.run ? " · may run code" : ""} · ${changes}`;
+    const full = `${p.hello!.agent.name} on your computer: ${g.write ? "can read and write" : "can only read"} ${where}${g.run ? " · may run code" : ""} · ${changes}`;
     const short = `${p.hello!.agent.name} · ${g.write ? "can edit" : "read only"}${g.folders.includes("/") ? "" : " · some folders"}${g.run ? " · can run code" : ""} · ${changes}`;
     const made = o.open && p.created ? p.created : null;
     // (the controls the chip holds: the same, it is updated in place (its words, and Open), never redrawn)
-    const key = JSON.stringify([p.hello!.agent.name, !!p.link, p.computer ?? "", g.run]);
+    const key = JSON.stringify([p.hello!.agent.name, g.run]);
     if (bar && key === barKey && barText && barMade && p === shownP) { barText(short, full); barMade(made); return; }
     // (drawn again: an open menu stays open, and the focus goes back to the same kind of control: the chip, the same
     //  place in the menu (or its first, where that control is gone), or Open)
@@ -296,8 +299,7 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     const act = bar && bar.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
     const had = !act ? null : act.classList.contains("chip") ? { kind: "chip" } : act.getAttribute("role") === "menuitem" ? { kind: "item", i: [...act.parentElement!.children].indexOf(act) } : { kind: "open" };
     bar?.remove();
-    // (over a runner, Revoke is a Disconnect that also stops the agent there: the runner ends its process group)
-    const revoke = p.link ? h("button", { textContent: "Disconnect", title: `Disconnect and stop the agent on ${p.computer}` }) : h("button", { textContent: "Revoke" });
+    const revoke = h("button", { textContent: "Revoke" });
     revoke.className = "danger";
     // (only the pairing this chip was drawn for, while the chip still shows it and it is still the page's and granted: a
     //  chip left from another, even one pressed after a newer pairing is granted, acts on nothing)
@@ -425,14 +427,13 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
       //  its code; board's C4 line under it)
       const run = h("input", { type: "checkbox" });
       run.checked = true;
-      // (over a runner nothing is kept in B: no reload record, no remembered grant)
-      const how = h("select", {}, h("option", { value: "3600000", textContent: "for 1 hour" }), h("option", { value: "page", textContent: o.reload && !p.link ? "while this page is open (a reload, or coming back within 10 minutes, keeps it)" : "until I close this page" }), h("option", { value: "86400000", textContent: "for 1 day" }));
+      const how = h("select", {}, h("option", { value: "3600000", textContent: "for 1 hour" }), h("option", { value: "page", textContent: o.reload ? "while this page is open (a reload, or coming back within 10 minutes, keeps it)" : "until I close this page" }), h("option", { value: "86400000", textContent: "for 1 day" }));
       const remember = h("input", { type: "checkbox" });
       const syncRemember = () => { remember.disabled = how.value === "page"; if (remember.disabled) remember.checked = false; };
       how.onchange = syncRemember;
       syncRemember();
       // (what the page asks for besides: the Agents page's Delegate tasks, delegate-ui.ts grantField, which offers it
-      //  only for an agent on this computer; AgentPairing.allow refuses delegate over a relay again)
+      //  only for an agent that offers delegate.1)
       const x = o.grantExtra?.(p);
       const err = h("div", { className: "err" });
       const allow = h("button", { className: "primary", textContent: "Allow" });
@@ -447,7 +448,7 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
           showBar();
         } catch (e) { err.textContent = String((e as Error).message ?? e); }
       };
-      body.append(h("div", { textContent: "Folders it may use:" }), folders, h("label", {}, write, "may change files (else read only)"), h("label", {}, run, "May run code"), h("div", { className: "note", textContent: "Runs notebooks and .py and .sage files in Sagebrush's sandbox, using only the files it may read and write." }), ...(x?.nodes || []), h("label", {}, "Allow\u00a0it ", how), ...(p.link ? [] : [h("label", {}, remember, "Remember this agent (reconnect without a new code)")]), err);
+      body.append(h("div", { textContent: "Folders it may use:" }), folders, h("label", {}, write, "may change files (else read only)"), h("label", {}, run, "May run code"), h("div", { className: "note", textContent: "Runs notebooks and .py and .sage files in Sagebrush's sandbox, using only the files it may read and write." }), ...(x?.nodes || []), h("label", {}, "Allow\u00a0it ", how), h("label", {}, remember, "Remember this agent (reconnect without a new code)"), err);
       box.append(body, h("div", { className: "row" }, cancel, allow));
       // (focus on its first control when it opens, as the code dialog does: a keyboard path lands in it; board's B-A14-2)
       setTimeout(() => all.focus());
@@ -495,12 +496,6 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
   /** The Connect dialog. `back` (A14 §3): where focus returns if it closes without connecting (the page's bar button). */
   function connect(code = "", port = "", back?: HTMLElement) {
     if (pairing?.cleanup) { showBar(); return; }
-    if (isSafari() && o.extra) {
-      // (Safari can't reach a program on this computer; the page's other way to connect (Chat here) it can use)
-      if (pairing && pairing.state !== "closed") { showBar(); return; }
-      dialog("Connect an agent", (box, close) => { const okb = h("button", { textContent: "Cancel" }); okb.onclick = close; box.append(o.extra!(close), h("div", { className: "note" }, SAFARI, " ", learnMore()), h("div", { className: "row" }, okb)); }, () => { if (back?.isConnected && !pairingLive()) back.focus(); });
-      return;
-    }
     if (isSafari()) {
       dialog("Connect an agent", (box, close) => { const okb = h("button", { className: "primary", textContent: "OK" }); okb.onclick = close; box.append(h("div", { textContent: SAFARI }, " ", learnMore()), h("div", { className: "row" }, okb)); }, () => { if (back?.isConnected && !pairingLive()) back.focus(); });
       return;
@@ -590,17 +585,17 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
         });
       }
       box.append(earlier, h("div", { className: "note", textContent: o.program ? `Start ${o.program} in a terminal on this computer: it prints a link. Open it, or paste it here.` : "Ask your agent (Claude Code, Codex, …, with sagebrush-mcp) to connect to Sagebrush: it gives a link. Open it, or paste it here." }),
-        h("label", {}, "Link ", c), err, h("div", { className: "row" }, cancel, go), ...(o.extra ? [o.extra(close)] : []));
+        h("label", {}, "Link ", c), err, h("div", { className: "row" }, cancel, go));
       setTimeout(() => c.focus());
     }, () => { if (back?.isConnected && !pairingLive()) back.focus(); });
   }
   const pairingLive = () => !!pairing && (pairing.state !== "closed" || !!pairing.cleanup);
-  /** Whether this page's connection is one another tab may take over: granted, local (not over a runner) and
+  /** Whether this page's connection is one another tab may take over: granted and
    * remembered in this browser. */
-  const releasable = () => !!pairing && pairing.state === "granted" && !pairing.link && pairing.remembers;
+  const releasable = () => !!pairing && pairing.state === "granted" && pairing.remembers;
   /** Another tab asked for the agent (#1550, SEC move-connection r1 option A): a releasable connection lets go, its
    * socket closed and nothing else (never Revoke: the remembered grant and the chats stay), marked first so its loss is
-   * never tried again or restored here. Anything else (no connection, one over a runner, an unremembered one) is left
+   * never tried again or restored here. Anything else (no connection, an unremembered one) is left
    * as it is. Whether it let go. */
   function release(): boolean {
     const p = pairing;
@@ -612,8 +607,8 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
   }
   /** The page went into the back/forward cache, and will load afresh if it is shown again (the page's part: only one
    * that does so may call this, on its pagehide; the Agents page). The agent serves one page at a time, so a cached
-   * page must not keep its socket: closed, whatever the pairing's state (connecting, the Allow dialog open, granted;
-   * over a runner, its leg), as the browser closes it when it discards a page: no Revoke, no loss said, nothing tried
+   * page must not keep its socket: closed, whatever the pairing's state (connecting, the Allow dialog open, granted),
+   * as the browser closes it when it discards a page: no Revoke, no loss said, nothing tried
    * again. What a return may use is the reload record, marked as any departure marks it; nothing in memory is. */
   function cached() {
     if (over) return;
@@ -821,11 +816,13 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
 
   if (o.button) o.button.addEventListener("click", () => connect());
   const link = pairLink();
+  // (the agent this page may have again by itself, as it loads: tried, and had or not)
+  let tried: Promise<void> = Promise.resolve();
   // (a fresh ?pair= link supersedes this page's record of an earlier pairing: taken (dropped) now, before anything of
   //  the new one, so a cancelled Allow and a reload never bring the old agent back; another page's record stays)
   if (link) { if (o.reload) void takeReloadRecord(storage, o.reload.scope); connect(link.code, link.port); }
   // (in a microtask: the caller has this function's result before any restore state is said to it)
-  else queueMicrotask(() => void restoreOnLoad());
+  else tried = new Promise((over) => queueMicrotask(() => void restoreOnLoad().finally(over)));
   // (another way to reach an agent: a socket the page makes itself (the /linux/ prototype's, over vsock to the agent in
   //  the tab's own Linux), paired with the code the agent printed, then the grant dialog as after Connect)
   async function connectVia(code: string, port: number, WebSocketImpl: typeof WebSocket): Promise<AgentPairing | null> {
@@ -838,8 +835,7 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     await grantDialog(p);
     return p;
   }
-  return { connect, connectVia, reconnectKept, remembered, release, releasable, cached, useRemembered: () => { retryGen++; return reconnect(); }, get canReconnect() { return !!(kept ?? pairing?.lostRecord); }, get pairing() { return pairing; },
-    // (another way to connect, the page's own (the Agents page's Chat here): a pairing over its link, watched as any,
-    //  and the grant dialog for it)
-    adopt: (link: AgentLink, computer: string) => { if (pairing?.cleanup) throw new AgentError("busy", "Revoked; local cleanup pending."); retryGen++; const p = make(0, { link, computer }); watch(p); return p; }, grant: (p: AgentPairing) => { if (pairing?.cleanup) showBar(); else grantDialog(p); }, live: () => !pairing?.cleanup && pairingLive() };
+  return { tried, connect, connectVia, reconnectKept, remembered, release, releasable, cached, useRemembered: () => { retryGen++; return reconnect(); }, get canReconnect() { return !!(kept ?? pairing?.lostRecord); }, get pairing() { return pairing; },
+// (the grant dialog for a pairing)
+    grant: (p: AgentPairing) => { if (pairing?.cleanup) showBar(); else grantDialog(p); }, live: () => !pairing?.cleanup && pairingLive() };
 }

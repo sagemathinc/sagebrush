@@ -1,0 +1,38 @@
+SageMath version 10.10, Release Date: 2026-09-28
+B(RIF(1,2))                                          [1.0000000000000000 .. 2.0000000000000000]
+B(RIF(2,1))                                          [1.0000000000000000 .. 2.0000000000000000]
+B(RIF((1,2)))                                        [1.0000000000000000 .. 2.0000000000000000]
+B(RIF((2,1)))                                        [1.0000000000000000 .. 2.0000000000000000]
+B(RIF([2,1]))                                        [1.0000000000000000 .. 2.0000000000000000]
+B(RIF(1/3))                                          [0.33333333333333331 .. 0.33333333333333338]
+B(RIF(1/3,1/3))                                      [0.33333333333333331 .. 0.33333333333333338]
+B(RIF(2/3,1/3))                                      [0.33333333333333331 .. 0.66666666666666675]
+B(RIF(0.0,-0.0))                                     [0.0000000000000000 .. -0.0000000000000000]
+B(RIF(-0.0,0.0))                                     [0.0000000000000000 .. -0.0000000000000000]
+B(RIF(-0.0))                                         [0.0000000000000000 .. -0.0000000000000000]
+B(RIF(inf))                                          [+infinity .. +infinity]
+B(RIF(-inf,inf))                                     [-infinity .. +infinity]
+B(RIF(inf,-inf))                                     [-infinity .. +infinity]
+B(RIF(5,-inf))                                       [-infinity .. 5.0000000000000000]
+B(RIF(inf,3))                                        [3.0000000000000000 .. +infinity]
+B(RIF(nan))                                          [.. NaN ..]
+B(RIF(nan,1))                                        [.. NaN ..]
+B(RIF(1,nan))                                        [.. NaN ..]
+B(RIF((1,nan)))                                      [.. NaN ..]
+RIF((1,2,3))                                         TypeError: list defining an interval must have length 2
+RIF((1,))                                            TypeError: list defining an interval must have length 2
+RIF(())                                              TypeError: list defining an interval must have length 2
+RIF(1,2,3)                                           TypeError: __call__() takes at most 2 positional arguments (3 given)
+B(RIF(1,None))                                       [1.0000000000000000 .. 1.0000000000000000]
+B(RIF())                                             [0.0000000000000000 .. -0.0000000000000000]
+B(RIF(RIF(1,2),RIF(3,4)))                            [1.0000000000000000 .. 4.0000000000000000]
+B(RIF(RIF(3,4),RIF(1,2)))                            [1.0000000000000000 .. 4.0000000000000000]
+B(RIF(2^100+1))                                      [1.2676506002282294e30 .. 1.2676506002282297e30]
+B(RealIntervalField(10)(RIF(1/3)))                   [0.33300 .. 0.33350]
+B(RIF('[2 .. 1]'))                                   [2.0000000000000000 .. 1.0000000000000000]
+B(RIF('[1 .. 2]'))                                   [1.0000000000000000 .. 2.0000000000000000]
+B(RIF(1,I))                                          ValueError: unable to convert complex algebraic number I to real interval
+B(RIF(10^400))                                       [9.9999999999999996e399 .. 1.0000000000000001e400]
+B(RIF(oo))                                           [+infinity .. +infinity]
+B(RIF(-oo,3))                                        [-infinity .. 3.0000000000000000]
+RIF(2,1).endpoints()                                 (1.00000000000000, 2.00000000000000)

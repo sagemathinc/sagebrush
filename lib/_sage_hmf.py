@@ -1097,23 +1097,30 @@ class HilbertCuspFormsWeight:
             sage: H = HilbertModularForms(6, weight=(4, 4))  # sagebrush only
             sage: sum(f.dimension() * m for f, m in H.decomposition()) == H.dimension()  # sagebrush only
             True
+
+        Rewritten from public sources: Shemanske-Walling, "Twists of Hilbert
+        modular forms", section 3 (Proposition 3.2 with Theorems 3.5 and
+        3.6): S_k(N) is the direct sum over M | N of d(N/M) copies of
+        S_k(M)^new.
         """
-        out = []
-        divs = [[]]
+        # the divisors M of N, each with d(N/M) = prod (e - f + 1)
+        divs = [(SqrtFiveIdeal([[1, 0]]), 1)]
         for P, e in self._level.factor():
-            divs = [d + [(P, k)] for d in divs for k in range(e + 1)]
-        for d in divs:
-            M = SqrtFiveIdeal([[1, 0]])
-            mult = 1
-            for (P, k), (_, e) in zip(d, self._level.factor()):
-                for _ in range(k):
-                    M = M * P
-                mult *= e - k + 1
+            nxt = []
+            for M, mult in divs:
+                Q = M
+                for f in range(e + 1):
+                    nxt.append((Q, mult * (e - f + 1)))
+                    if f < e:
+                        Q = Q * P
+            divs = nxt
+        out = []
+        for M, mult in divs:
             H = HilbertModularForms(M, weight=self._k)
             if H.new_dimension() == 0:
                 continue
             for f in H.new_decomposition():
-                out.append((f, mult))
+                out.append((f, int(mult)))
         return out
 
 
@@ -2398,22 +2405,24 @@ class QuadraticHilbertCuspFormsWeight:
             sage: H = HilbertModularForms(F, 3, weight=4)  # sagebrush only
             sage: sum(f.dimension() * m for f, m in H.decomposition()) == H.dimension()  # sagebrush only
             True
+
+        Rewritten from public sources: Shemanske-Walling, "Twists of Hilbert
+        modular forms", section 3 (Proposition 3.2 with Theorems 3.5 and
+        3.6): S_k(N) is the direct sum over M | N of d(N/M) copies of
+        S_k(M)^new.
         """
+        factors = [(self._F.prime(P), int(e)) for P, e in self._ideal["factors"]]
+        # the divisors M of N as exponent vectors, each with d(N/M)
+        divs = [([], 1)]
+        for P, e in factors:
+            divs = [(v + [(P, f)], mult * (e - f + 1)) for v, mult in divs for f in range(e + 1)]
         out = []
-        facs = [(self._F.prime(P), int(e)) for P, e in self._ideal["factors"]]
-        divs = [[]]
-        for P, e in facs:
-            divs = [d + [(P, k)] for d in divs for k in range(e + 1)]
-        for d in divs:
-            mult = 1
-            for (P, k), (_, e) in zip(d, facs):
-                mult *= e - k + 1
-            M = [(P, k) for P, k in d if k > 0] or 1
-            H = QuadraticHilbertCuspFormsWeight(self._F.K, M, self._k)
+        for v, mult in divs:
+            H = QuadraticHilbertCuspFormsWeight(self._F.K, v if v else 1, self._k)
             if H.new_dimension() == 0:
                 continue
             for f in H.new_decomposition():
-                out.append((f, mult))
+                out.append((f, int(mult)))
         return out
 
 

@@ -94,10 +94,10 @@ export async function hostPage(name, { ms = 100, chromeArgs = [], /** the page i
     await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
     const go = async (url) => { await send("Page.navigate", { url }); await sleep(300); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`); await sleep(300); };
     const CONN = `document.querySelector("#threads .thost .conn")?.classList`, LOG = `(document.querySelector("#log")?.innerText ?? "")`;
-    const dlg = `document.querySelector("dialog.host-page-dlg[open]")`, reached = `[...(${dlg}?.querySelectorAll("dd") ?? [])][1]`;
+    const dlg = `document.querySelector("dialog.host-page-dlg[open]")`, reached = `[...(${dlg}?.querySelectorAll("dt") ?? [])].find((x) => x.textContent === "Reached")?.nextElementSibling`;
     const said = (h, id) => (h.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message").map((e) => e.params.text);
     const K = {
-      ok, ev, seen, until, send, go, home, origin, relay, relayUrl, far, logs, exceptions, sleep, chrome, said,
+      ok, ev, seen, until, send, go, home, origin, relay, relayUrl, far, logs, exceptions, sleep, chrome, said, cdpPort,
       press: (sel) => ev(`(${sel}.click(), true)`),
       /** what the host's own window says under Details of how it's reached, once it's like `re` (or after `ms`) */
       async way(re = /ms there and back$/, ms = 10000) {

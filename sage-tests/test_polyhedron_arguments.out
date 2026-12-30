@@ -148,7 +148,7 @@ y.28 [Rational Field, Rational Field]
 y.29 [Integer Ring, Integer Ring]
 y.30 Integer Ring
 y.31 Rational Field
-y.32 [3/2, [[0, 0, 1], [1, 0, -1]]]
+y.32 [3/2, [[1, 0, -1], [0, 0, 1]]]
 A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 4 vertices and 3 rays (1, 4, 17, 25, 13, 1) 13 0 False True False
 A 4-dimensional polyhedron in QQ^4 defined as the convex hull of 1 vertex, 3 rays, 1 line (1, 0, 1, 3, 3, 1) 3 0 False True False
 A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 1 vertex, 1 ray, 1 line (1, 0, 1, 1) 1 0 False True False
@@ -403,19 +403,19 @@ B.dim_2 2
 B.dim_3 TypeError
 B.dim_4 2
 B.dim_5 TypeError
-B.eval0 [(1, Rational Field), (1, Rational Field), (1, Rational Field)]
+B.eval0 [(1, Rational Field), (2, Rational Field), (2, Rational Field)]
 B.cont0.h (True, True)
 B.cont0.hq (True, True)
 B.cont0.hz (True, True)
-B.eval1 [(1, Integer Ring), (1, Rational Field), (1, Integer Ring)]
+B.eval1 [(1, Integer Ring), (2, Rational Field), (2, Integer Ring)]
 B.cont1.h (True, True)
 B.cont1.hq (True, True)
 B.cont1.hz (True, True)
-B.eval2 [(1.00000000000000, Real Field with 53 bits of precision), (1.00000000000000, Real Field with 53 bits of precision), (1.00000000000000, Real Field with 53 bits of precision)]
+B.eval2 [(1.00000000000000, Real Field with 53 bits of precision), (2.00000000000000, Real Field with 53 bits of precision), (2.00000000000000, Real Field with 53 bits of precision)]
 B.cont2.h (True, True)
 B.cont2.hq (True, True)
 B.cont2.hz (True, True)
-B.eval3 [(1.0, Real Double Field), (1.0, Real Double Field), (1.0, Real Double Field)]
+B.eval3 [(1.0, Real Double Field), (2.0, Real Double Field), (2.0, Real Double Field)]
 B.cont3.h (True, True)
 B.cont3.hq (True, True)
 B.cont3.hz (True, True)
@@ -423,26 +423,26 @@ B.eval4 TypeError
 B.cont4.h (True, True)
 B.cont4.hq TypeError
 B.cont4.hz (True, True)
-B.eval5 [(1/2, Rational Field), (0, Rational Field), (1/2, Rational Field)]
+B.eval5 [(1/2, Rational Field), (5/2, Rational Field), (5/2, Rational Field)]
 B.cont5.h (True, True)
-B.cont5.hq (True, False)
+B.cont5.hq (True, True)
 B.cont5.hz (True, True)
-B.eval6 [(1, Integer Ring), (2, Rational Field), (1, Integer Ring)]
+B.eval6 [(1, Integer Ring), (-1, Rational Field), (-1, Integer Ring)]
 B.cont6.h (True, True)
-B.cont6.hq (True, True)
-B.cont6.hz (True, True)
-B.eval7 [(0, Integer Ring), (-1, Rational Field), (0, Integer Ring)]
+B.cont6.hq (False, False)
+B.cont6.hz (False, False)
+B.eval7 [(0, Integer Ring), (3, Rational Field), (3, Integer Ring)]
 B.cont7.h (True, False)
-B.cont7.hq (False, False)
-B.cont7.hz (True, False)
-B.eval8 [(1, Rational Field), (1, Rational Field), (1, Rational Field)]
+B.cont7.hq (True, True)
+B.cont7.hz (True, True)
+B.eval8 [(1, Rational Field), (2, Rational Field), (2, Rational Field)]
 B.cont8.h (True, True)
 B.cont8.hq (True, True)
 B.cont8.hz (True, True)
-B.eval9 [(1, Rational Field), (2, Rational Field), (1, Rational Field)]
+B.eval9 [(1, Rational Field), (-1, Rational Field), (-1, Rational Field)]
 B.cont9.h (True, True)
-B.cont9.hq (True, True)
-B.cont9.hz (True, True)
+B.cont9.hq (False, False)
+B.cont9.hz (False, False)
 B.eval10 TypeError
 B.cont10.h TypeError
 B.cont10.hq TypeError
@@ -460,19 +460,19 @@ B.cont13.h TypeError
 B.cont13.hq TypeError
 B.cont13.hz TypeError
 B.res0.h (0, True, False)
-B.res0.hz (0, True, False)
+B.res0.hz (3, True, True)
 B.res0.eq (4, False, False)
 B.res1.h (1, True, True)
-B.res1.hz (1, True, True)
+B.res1.hz (2, True, True)
 B.res1.eq (0, True, False)
 B.res2.h (4, True, True)
 B.res2.hz (4, True, True)
 B.res2.eq (3, False, False)
 B.res3.h (14, True, True)
-B.res3.hz (14, True, True)
+B.res3.hz (4, True, True)
 B.res3.eq (13, False, False)
 B.res4.h (1, True, True)
-B.res4.hz (1, True, True)
+B.res4.hz (2, True, True)
 B.res4.eq (0, True, False)
 B.res5.h TypeError
 B.res5.hz TypeError

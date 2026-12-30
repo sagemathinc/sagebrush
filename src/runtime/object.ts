@@ -923,19 +923,22 @@ export const reservedName = (name: string): boolean => name.charCodeAt(0) === 36
  * (a Python-chosen key like "constructor" is not in it), design/security.md rule 6. */
 export const table = <V extends object>(entries: V): V => Object.assign(Object.create(null), entries);
 function reservedAttr(o: any, name: string): never {
-  const why = reservedName(name) ? "names starting with '$' belong to the runtime" : "it is the runtime's own field of this type";
-  raise(T.AttributeError, `'${typeName(o)}' object attribute '${name}' is reserved: ${why}`);
+  raise(T.AttributeError, `'${typeName(o)}' object attribute '${name}' is reserved: names starting with '$' belong to the runtime`);
 }
-// An array's length and elements are its list's, not attributes.
-const arraySlot = (o: any, name: string): boolean => Array.isArray(o) && (name === "length" || /^\d+$/.test(name));
-// A JS-backed layout's own implementation field (bytes' `a`), which is the runtime's, not an attribute.
+// Property names that are the object's own business: an array's length and elements are its list's, and the runtime calls
+// its methods (push, slice, filter, ...); a JS-backed layout has fields (bytes' `a`, complex's `im`). A Python attribute
+// of such a name, on an instance of a class made from list, tuple, bytes, ..., is the property `$a_length`, `$a_filter`,
+// `$a_im` (a `$` key, which no Python name reaches). Python never adds to Array.prototype, so a name is one or not for
+// good. The attribute sites' fast paths read and write the property `name`: they never hold one of these.
+const arrayName = (name: string): boolean => name in Array.prototype || /^\d+$/.test(name);
 const implField = (o: any, name: string): boolean => o.$cls !== undefined && o.$cls.$impl !== undefined && o.$cls.$impl.has(name);
-const ownAttr = (o: any, name: string): boolean => hasOwn.call(o, name) && !arraySlot(o, name) && !implField(o, name);
+const takenName = (o: any, name: string): boolean => (Array.isArray(o) && arrayName(name)) || implField(o, name);
+const propOf = (o: any, name: string): string => (takenName(o, name) ? `$a_${name}` : name);
+const ownAttr = (o: any, name: string): boolean => hasOwn.call(o, propOf(o, name));
 export function putAttr(o: any, name: string, v: any): void {
   // (every Python-named write comes here: setattr, the store cache, an
   // instance's __dict__ and its assignment, import *)
-  if (implField(o, name)) reservedAttr(o, name);
-  if (arraySlot(o, name)) raise(T.AttributeError, `'${typeName(o)}' object attribute '${name}' is not supported`);
+  name = propOf(o, name);
   // Namespace proxies must take their set trap: defining on the proxy would
   // put the name on its empty JavaScript target instead of in the Python
   // mapping.  (import * writes through both the exact-dict and layered forms.)
@@ -947,10 +950,11 @@ export function putAttr(o: any, name: string, v: any): void {
 // Instances with an attribute dict: objects created from a Python class or a
 // module, never runtime-internal objects.
 // (a class whose __slots__ give its instances none: $noDict, types.ts)
+// (a built-in type whose own instances have one: $hasDict, staticmethod and classmethod)
 // (nor a bare object(): object's instances have no __dict__, as CPython's, so setting an attribute on one is an
 // AttributeError)
 export function hasInstanceDict(o: any): boolean {
-  return o !== null && typeof o === "object" && o.$cls !== undefined && o.$cls.$ctor !== null && o.$cls.$noDict !== true && o.$cls !== T.object;
+  return o !== null && typeof o === "object" && o.$cls !== undefined && (o.$cls.$ctor !== null || o.$cls.$hasDict === true) && o.$cls.$noDict !== true && o.$cls !== T.object;
 }
 
 // d, found on t for the instance o.  (None is JS null, which a
@@ -1098,7 +1102,7 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
     }
     return hook ? descrGetOrGetattr(d, o, t, key) : descrGet(d, o, t);
   }
-  if (ownDict) return isType(o) ? o.$dict.get(name) : o[name];
+  if (ownDict) return isType(o) ? o.$dict.get(name) : o[propOf(o, name)];
   if (typeof o === "function" && o.$attrs !== undefined && o.$attrs.has(name)) return o.$attrs.get(name);
   if (d !== undefined) return hook ? descrGetOrGetattr(d, o, t, key) : descrGet(d, o, t);
   const gf = hook ? lookupType(t, "__getattr__") : undefined;
@@ -1121,7 +1125,7 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
     if (lazy !== undefined) {
       // (the session itself back: not one of its names, modules.ts lazyName)
       const v = callObj(getattr(lazy, "_miss"), [name]);
-      if (v !== lazy) return v;
+      if (v !== lazy) return dictMeta(globalsDict(o)).loads++, v;
     }
     if (dflt !== undefined) return dflt;
     raiseMissing(`module '${o.__name__}' has no attribute '${name}'`, ownMissing(o), name, o, key);
@@ -1355,7 +1359,6 @@ export { callDescrHook, callDescrGet };
 export function genericSetattr(o: any, name: string, v: any, t: PyType, key: any = name) {
   if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) reservedAttr(o, name);
-  if (o !== null && implField(o, name)) reservedAttr(o, name);
   let d = lookupType(t, name);
   if (plainDictName(o, name, d)) d = undefined;
   if (d !== undefined && d !== null && typeof d === "object") {
@@ -1480,7 +1483,7 @@ export function genericDelattr(o: any, name: string, t: PyType, key: any = name)
     if (t.$mro.includes(T.BaseException as any)) raise(T.TypeError, "cannot delete __dict__");
     if (isinstance(o, T.module)) raise(T.AttributeError, "readonly attribute");
     detachInstanceDict(o);
-    for (const k of attrNames(o)) delete o[k];
+    for (const k of attrNames(o)) delete o[propOf(o, k)];
     return;
   }
   let d = lookupType(t, name);
@@ -1498,11 +1501,12 @@ export function genericDelattr(o: any, name: string, t: PyType, key: any = name)
   const lazy = hasInstanceDict(o) ? o[NS_LAZY] : undefined;
   const unloaded = lazy !== undefined && callObj(getattr(lazy, "_delete"), [name]) === true;
   if (hasInstanceDict(o) && ownAttr(o, name)) {
-    delete o[name];
+    delete o[propOf(o, name)];
     forgetKeyObject(o, name);
     return;
   }
   if (unloaded) return;
+  if (typeof o === "function" && o.$attrs?.delete(name)) return;
   // (an object without a __dict__ (a bare object(), None, a slotted instance) says so, as CPython's generic delete)
   // (a builtin function has none either; a Python function has one)
   const noDict = !hasInstanceDict(o) && (typeof o !== "function" || t.$name === "builtin_function_or_method");
@@ -1561,6 +1565,7 @@ function getattrMiss(o: any, name: string, S: any): any {
       const d = lookupType(cls, name);
       if (d === undefined || !isDataDescriptor(d)) {
         if (ownAttr(o, name)) {
+          if (takenName(o, name)) return o[propOf(o, name)]; // (never cached: the fast path reads the property `name`)
           // The fast path answers with any property of that name, so a name
           // that is also on the JavaScript prototype chain of the class's
           // instances (a list or dict subclass's `constructor`, `push`) is
@@ -1576,7 +1581,7 @@ function getattrMiss(o: any, name: string, S: any): any {
           }
           return o[name];
         }
-        if (d !== undefined && !(typeof d === "function" && d.$pyfn === true) && (d === null || typeof d !== "object" || lookupType(typeOf(d), "__get__") === undefined)) {
+        if (d !== undefined && !implField(o, name) && !(typeof d === "function" && d.$pyfn === true) && (d === null || typeof d !== "object" || lookupType(typeOf(d), "__get__") === undefined)) {
           S.c = cls;
           S.v = cls.$ver;
           S.k = 1;
@@ -1631,8 +1636,10 @@ function setattrMiss(o: any, name: string, v: any, S: any): void {
     if (!cls.$customSet && cls.$ctor !== null && (cls as any).$noDict !== true && !reservedName(name) && !(cls.$impl !== undefined && cls.$impl.has(name))) {
       const d = lookupType(cls, name);
       if (d === undefined || !isDataDescriptor(d)) {
-        S.c = cls;
-        S.v = cls.$ver;
+        if (!takenName(o, name)) {
+          S.c = cls;
+          S.v = cls.$ver;
+        }
         putAttr(o, name, v);
         return;
       }
@@ -1679,10 +1686,10 @@ function callMethodMiss(o: any, name: string, args: any[], S: any): any {
   }
   if (o !== null && typeof o === "object" && o.$cls !== undefined) {
     const cls: PyType = o.$cls;
-    if (!cls.$customGet && !(cls.$ctor !== null && hasOwn.call(o, name))) {
+    if (!cls.$customGet && !(cls.$ctor !== null && hasOwn.call(o, propOf(o, name)))) {
       const d = lookupType(cls, name);
       if (typeof d === "function" && d.$pyfn === true && d.$static !== true) {
-        fillCallSite(S, cls, d);
+        if (!implField(o, name)) fillCallSite(S, cls, d);
         return d(o, ...args);
       }
     } else if (!cls.$customGet && cls.$ctor !== null && cls.$jsBase === null && (cls as any).$noDict !== true && args.length < BIG_CALL) {
@@ -1717,6 +1724,58 @@ function callMethodMiss(o: any, name: string, args: any[], S: any): any {
   return callObj(getattr(o, name), args);
 }
 
+// ------------------------------------------------------------------ the Sage layer's own calls
+// In a program in Python mode that imports sage, a method that gives Python code Sage's Integer (lib/_sage_integers.py)
+// has the method it was made from in $plain, and the library's own code calls that one: it counts in ints, as in Sage
+// mode.  So the library's modules get a runtime object of their own there (src/runtime/index.ts plainRuntime), whose
+// sites and operators ask for $plain; a person's code has the usual ones.
+/** The names of the methods that have a $plain (setPlain): a site of any other name is the usual one's */
+const plainNames = new Set<string>();
+/** The class whose instances the library reads as ints (mulPlain), and what runs after each module of the library */
+export const sageLayer: { integer: any; after: any; python: boolean } = { integer: null, after: null, python: false };
+/** A name's value read in code written in Sage: a function that tells Python's ints from Sage's has its form for that code
+ *  in $sage (lib/_sage_integers.py; src/frontend.ts SAGE_FORMS) */
+export const sageForm = (v: any): any => (typeof v === "function" && v.$sage !== undefined ? v.$sage : v);
+/** The object to read such a name from, there: a module (sage.all) whose function has a form gives way to one that holds the form */
+export function sageOwner(o: any, name: string): any {
+  if (!sageLayer.python || o === null || typeof o !== "object" || !isinstance(o, T.module)) return o;
+  const f = getattr(o, name), form = sageForm(f); // (sage.all's __getattr__ finds it: lib/_sage_shim.py)
+  if (form === f) return o;
+  const holder = (form.$sageHolder ??= new T.module.$ctor!());
+  holder[name] = form;
+  return holder;
+}
+export function setPlain(name: string, f: any, plain: any): void {
+  f.$plain = plain;
+  plainNames.add(name);
+}
+export const plainName = (name: string): boolean => plainNames.has(name);
+// f, a function as getattr gives it: the plain one, bound to the same object
+function plainOf(f: any): any {
+  if (typeof f !== "function") return f;
+  if (f.$plain !== undefined) return f.$plain;
+  const g = f.$self === undefined ? undefined : f.$func?.$plain;
+  return g === undefined ? f : bindMethod(g, f.$self);
+}
+function callMethodMissPlain(o: any, name: string, args: any[], S: any): any {
+  if (!plainNames.has(name)) return callMethodMiss(o, name, args, S);
+  if (o !== null && typeof o === "object" && o.$cls !== undefined) {
+    const cls: PyType = o.$cls;
+    if (!cls.$customGet && !(cls.$ctor !== null && hasOwn.call(o, propOf(o, name)))) {
+      const d = lookupType(cls, name);
+      if (typeof d === "function" && d.$pyfn === true && d.$static !== true) {
+        const f = d.$plain ?? d;
+        if (!implField(o, name)) fillCallSite(S, cls, f);
+        return f(o, ...args);
+      }
+    }
+  }
+  return callObj(plainOf(getattr(o, name)), args);
+}
+const getattrMissPlain = (o: any, name: string, S: any): any => (plainNames.has(name) ? plainOf(getattr(o, name)) : getattrMiss(o, name, S));
+export const siteGetPlain = (name: string, library?: 1): ((o: any) => any) => siteGet(name, library, getattrMissPlain);
+export const siteCallPlain = (name: string, n: number, library?: 1): ((o: any, ...args: any[]) => any) => siteCall(name, n, library, callMethodMissPlain);
+
 function fillCallSite(S: any, cls: PyType, fn: any) {
   for (let i = 0; i < CALL_WAYS; i++) {
     if (S["c" + i] === cls) {
@@ -1731,6 +1790,9 @@ function fillCallSite(S: any, cls: PyType, fn: any) {
   S["v" + i] = cls.$ver;
   S["f" + i] = fn;
 }
+
+// (for the sites' generated code: also no attribute of an array kept under its `$a_` key, for the names that have one)
+const noArrayAttr = (name: string): string => (arrayName(name) ? ` && o[${JSON.stringify("$a_" + name)}] === undefined` : "");
 
 const jsName = (name: string) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : "attr");
 
@@ -1750,34 +1812,51 @@ export function setHardened(on: boolean): void {
 }
 export const isHardened = (): boolean => hardened;
 
-export function siteGet(name: string): (o: any) => any {
+// Each site is a closure of its own over its cache S. A person's code compiles the function that makes it for each site;
+// the library's modules (`library`, src/compile.ts) compile one for a kind, name and argument count: `--sage` makes
+// 17,934 sites at its start, of 2,478 kinds, most of them never called, and compiling each took 155 ms of it.
+const siteMakers = new Map<string, Function>();
+
+export function siteGet(name: string, library?: 1, miss = getattrMiss): (o: any) => any {
   // (mc, mv, mk: a __slots__ member's cache, which getattrMiss reads first; present from the start, so that its
   // test is one load of a field the object always has)
   const S = { c: null, v: -1, k: 0, val: undefined, tc: undefined as any, tv: -1, tval: undefined, mc: null as any, mv: -1, mk: "" };
-  const p = JSON.stringify(name);
-  const own = hardened ? `if (hasOwn.call(o, ${p})) { const t = o[${p}]; if (t !== undefined) return t; }` : `{ const t = o[${p}]; if (t !== undefined) return t; }`;
-  return new Function("S", "miss", "hasOwn", `"use strict"; return function get_${jsName(name)}(o) {
+  const key = `get${hardened ? "+" : "-"}${name}`;
+  let make = library === 1 ? siteMakers.get(key) : undefined;
+  if (make === undefined) {
+    const p = JSON.stringify(name);
+    const own = hardened ? `if (hasOwn.call(o, ${p})) { const t = o[${p}]; if (t !== undefined) return t; }` : `{ const t = o[${p}]; if (t !== undefined) return t; }`;
+    make = new Function("S", "miss", "hasOwn", `"use strict"; return function get_${jsName(name)}(o) {
   if (o != null && o.$cls === S.c && S.c.$ver === S.v) {
     if (S.k === 0) { ${own} }
-    else if (o[${p}] === undefined || (S.c.$jsBase !== null && !hasOwn.call(o, ${p}))) return S.val;
+    else if (o[${p}] === undefined || (S.c.$jsBase !== null && !hasOwn.call(o, ${p})${noArrayAttr(name)})) return S.val;
   } else if (o === S.tc && o.$ver === S.tv) return S.tval;
   return miss(o, ${p}, S);
-};`)(S, getattrMiss, hasOwn);
+};`);
+    if (library === 1) siteMakers.set(key, make);
+  }
+  return make(S, miss, hasOwn);
 }
 
-export function siteSet(name: string): (o: any, v: any) => void {
+export function siteSet(name: string, library?: 1): (o: any, v: any) => void {
   // (mc, mv, mk: a __slots__ member's cache, which setattrMiss reads first, present from the start as siteGet's)
   const S = { c: null, v: -1, mc: null as any, mv: -1, mk: "" };
-  const p = JSON.stringify(name);
-  // A store to `__proto__` or `length` always takes the slow path (see putAttr).
-  const fast = name === "__proto__" || name === "length" ? "" : `if (o != null && o.$cls === S.c && S.c.$ver === S.v) { o[${p}] = v; return; }`;
-  return new Function("S", "miss", `"use strict"; return function set_${jsName(name)}(o, v) {
+  const key = `set${hardened ? "+" : "-"}${name}`;
+  let make = library === 1 ? siteMakers.get(key) : undefined;
+  if (make === undefined) {
+    const p = JSON.stringify(name);
+    // A store to `__proto__` or `length` always takes the slow path (see putAttr).
+    const fast = name === "__proto__" || name === "length" ? "" : `if (o != null && o.$cls === S.c && S.c.$ver === S.v) { o[${p}] = v; return; }`;
+    make = new Function("S", "miss", `"use strict"; return function set_${jsName(name)}(o, v) {
   ${fast}
   miss(o, ${p}, v, S);
-};`)(S, setattrMiss);
+};`);
+    if (library === 1) siteMakers.set(key, make);
+  }
+  return make(S, setattrMiss);
 }
 
-export function siteCall(name: string, n: number): (o: any, ...args: any[]) => any {
+export function siteCall(name: string, n: number, library?: 1, miss = callMethodMiss): (o: any, ...args: any[]) => any {
   // (oc, ov: the class, and its version, of objects whose own dict holds the function called, a module's)
   const S: any = { next: 0, bk: 0, bfn: null, tc: undefined, tv: -1, tf: null, oc: null, ov: -1 };
   for (let i = 0; i < CALL_WAYS; i++) {
@@ -1785,16 +1864,19 @@ export function siteCall(name: string, n: number): (o: any, ...args: any[]) => a
     S["v" + i] = -1;
     S["f" + i] = null;
   }
-  const ps = Array.from({ length: n }, (_, i) => "a" + i).join(", ");
-  const c = n ? ", " : "";
-  const p = JSON.stringify(name);
-  const ways = Array.from({ length: CALL_WAYS }, (_, i) => `    if (k === S.c${i} && k.$ver === S.v${i}) return S.f${i}(o${c}${ps});`).join("\n");
-  return new Function("S", "miss", "kind", "hasOwn", `"use strict"; return function call_${jsName(name)}(o${c}${ps}) {
+  const key = `call${n}:${hardened ? "+" : "-"}${name}`;
+  let make = library === 1 ? siteMakers.get(key) : undefined;
+  if (make === undefined) {
+    const ps = Array.from({ length: n }, (_, i) => "a" + i).join(", ");
+    const c = n ? ", " : "";
+    const p = JSON.stringify(name);
+    const ways = Array.from({ length: CALL_WAYS }, (_, i) => `    if (k === S.c${i} && k.$ver === S.v${i}) return S.f${i}(o${c}${ps});`).join("\n");
+    make = new Function("S", "miss", "kind", "hasOwn", `"use strict"; return function call_${jsName(name)}(o${c}${ps}) {
   if (o != null) {
     const k = o.$cls;
     if (k !== undefined) {
       const f = o[${p}];
-      if (f === undefined || (k.$jsBase !== null && !hasOwn.call(o, ${p}))) {
+      if (f === undefined || (k.$jsBase !== null && !hasOwn.call(o, ${p})${noArrayAttr(name)})) {
 ${ways}
       } else if (k === S.oc && k.$ver === S.ov && typeof f === "function"${hardened ? ` && hasOwn.call(o, ${p})` : ""}) return f(${ps});
     }
@@ -1802,7 +1884,10 @@ ${ways}
   if (o === S.tc && o.$ver === S.tv) return S.tf(${ps});
   if (S.bk !== 0 && kind(o) === S.bk) return S.bfn(o${c}${ps});
   return miss(o, ${p}, [${ps}], S);
-};`)(S, callMethodMiss, builtinKind, hasOwn);
+};`);
+    if (library === 1) siteMakers.set(key, make);
+  }
+  return make(S, miss, builtinKind, hasOwn);
 }
 
 // ------------------------------------------------------------------ exceptions
@@ -1961,7 +2046,8 @@ export function toPyExc(e: any): any {
     Object.defineProperty(r, "$tb", { value: e, writable: true, enumerable: false });
     return markRaised(r);
   }
-  if (e instanceof RangeError && /call stack/.test(e.message)) {
+  // (V8 says that the stack is full in two ways: the second is of a regular expression it compiles there)
+  if (e instanceof RangeError && /call stack/.test(e.message) || e instanceof SyntaxError && /^Invalid regular expression: [^]*: Stack overflow$/.test(e.message)) {
     const r = T.RecursionError("maximum recursion depth exceeded");
     Object.defineProperty(r, "$tb", { value: e, writable: true, enumerable: false });
     return markRaised(r);
@@ -2050,10 +2136,10 @@ export class PyDict {
   declare $cls: any; // on the prototype: dict, or a Python subclass
   $m = new Map<any, any>();
   $orig: Map<any, any> | null = null; // normalized -> original key, when they differ
-  $buckets: Map<number, any[]> | null = null; // hash -> entries {k, h}
+  $buckets: Map<number, any[]> | null = null; // bucketOf(hash) -> entries {k, h}, h the exact hash
   // hash -> numeric primitive keys, built on demand so that an object key
   // equal to a number (e.g. mpmath's mpf(1) == 1) finds its entry.
-  $nidx: Map<number, any[]> | null = null;
+  $nidx: Map<Hash, any[]> | null = null;
   $hasNum = false;
   // (the keys deleted since the dict was made, cleared or copied compactly:
   // CPython's deleted entries, which dict.copy counts, ops.ts's dictCopy)
@@ -2080,10 +2166,12 @@ export interface DictMeta {
   // (the reversed() of its values that took no keys yet, if any: told just
   // before a key is deleted, so that it takes them as they were)
   rev: WeakRef<{ keep(): void }> | null;
+  // (the lazy names, NS_LAZY, that a first use put there: a loop over the dict isn't disturbed by those)
+  loads: number;
 }
 
 export function dictMeta(d: PyDict): DictMeta {
-  return (d.$it ??= { clears: 0, ver: 0, shared: false, rev: null });
+  return (d.$it ??= { clears: 0, ver: 0, shared: false, rev: null, loads: 0 });
 }
 
 // A store into a dict that has had an iterator: one over a key already
@@ -2103,7 +2191,7 @@ function put(d: PyDict, x: DictMeta, mk: any, v: any): void {
 // A dict key's (a set element's) hash: an exact TypeError from it becomes
 // CPython 3.14's "cannot use 'list' as a dict key (unhashable type:
 // 'list')" (dict_unhashable_type; a set's dict is marked $elem)
-function keyHash(d: PyDict | null, k: any): number {
+function keyHash(d: PyDict | null, k: any): Hash {
   try {
     return hooks.hash(k);
   } catch (e: any) {
@@ -2114,7 +2202,7 @@ function keyHash(d: PyDict | null, k: any): number {
 }
 // (h: k's hash, made once by the caller, as CPython hashes a key once per
 // operation, CORR-D77-2)
-function numAlias(d: PyDict, k: any, h: number): any {
+function numAlias(d: PyDict, k: any, h: Hash): any {
   // (a str subclass key with its own __eq__ or __hash__ is the str key of
   // its value when it hashes as that str and the two compare equal, as
   // CPython's lookup compares them: K('ab') finds 'ab')
@@ -2141,9 +2229,12 @@ function numAlias(d: PyDict, k: any, h: number): any {
 
 // The live `__dict__` of an instance: a PyDict whose `$m` is this Map-like
 // view of the object's own (non-`$`) properties.
-const isAttrKey = (o: any, k: string) => k[0] !== "$" && !arraySlot(o, k) && !implField(o, k);
+const isAttrKey = (k: string) => k[0] !== "$";
 /** The names in an instance's attribute dict (its `__dict__`, `vars()`, `dir()`). */
-export const attrNames = (o: any): string[] => Object.keys(o).filter((k) => isAttrKey(o, k));
+export const attrNames = (o: any): string[] =>
+  Array.isArray(o) || o.$cls?.$impl !== undefined
+    ? Object.keys(o).flatMap((k) => (k.startsWith("$a_") ? [k.slice(3)] : isAttrKey(k) && !takenName(o, k) ? [k] : []))
+    : Object.keys(o).filter(isAttrKey);
 export class AttrMap {
   // (what it held when the instance got another dict: its iterators go on in that, as CPython's on the old dict)
   frozen: Map<string, any> | null = null;
@@ -2152,10 +2243,10 @@ export class AttrMap {
     return attrNames(this.o);
   }
   get(k: any): any {
-    return typeof k === "string" && isAttrKey(this.o, k) && hasOwn.call(this.o, k) ? this.o[k] : undefined;
+    return typeof k === "string" && isAttrKey(k) && hasOwn.call(this.o, propOf(this.o, k)) ? this.o[propOf(this.o, k)] : undefined;
   }
   has(k: any): boolean {
-    return typeof k === "string" && isAttrKey(this.o, k) && hasOwn.call(this.o, k);
+    return typeof k === "string" && isAttrKey(k) && hasOwn.call(this.o, propOf(this.o, k));
   }
   set(k: any, v: any): this {
     if (typeof k !== "string") raise(T.TypeError, `instance __dict__ keys must be str here, not '${typeName(k)}'`);
@@ -2165,11 +2256,11 @@ export class AttrMap {
   }
   delete(k: any): boolean {
     if (!this.has(k)) return false;
-    delete this.o[k];
+    delete this.o[propOf(this.o, k)];
     return true;
   }
   clear(): void {
-    for (const k of this.names()) delete this.o[k];
+    for (const k of this.names()) delete this.o[propOf(this.o, k)];
   }
   get size(): number {
     return this.names().length;
@@ -2201,7 +2292,7 @@ export class AttrMap {
     return this.walk(this.names());
   }
   at(k: string): any {
-    return this.frozen !== null ? this.frozen.get(k) : this.o[k];
+    return this.frozen !== null ? this.frozen.get(k) : this.o[propOf(this.o, k)];
   }
   keys(): IterableIterator<string> {
     return this.started();
@@ -2222,7 +2313,7 @@ export class AttrMap {
     return this.entries();
   }
   forEach(f: (v: any, k: string) => void): void {
-    for (const k of this.names()) f(this.o[k], k);
+    for (const k of this.names()) f(this.o[propOf(this.o, k)], k);
   }
 }
 const instanceDicts = new WeakMap<object, PyDict>();
@@ -2270,12 +2361,12 @@ export function adoptInstanceDict(o: any, d: PyDict): string | null {
   // (by the keys it holds now: bucket or original-key records left by keys since deleted don't count)
   for (const k of d.$m.keys()) {
     if (typeof k !== "string" || d.$orig?.get(k) !== undefined) return "it has a key that is not a plain str";
-    // (a key naming the runtime's own field of o's layout, or a "$" name: refused as setattr refuses it)
-    if (!isAttrKey(o, k) || reservedName(k)) reservedAttr(o, k);
+    // (a "$" name: refused as setattr refuses it)
+    if (reservedName(k)) reservedAttr(o, k);
   }
   const items = [...d.$m];
   detachInstanceDict(o);
-  for (const k of attrNames(o)) delete o[k];
+  for (const k of attrNames(o)) delete o[propOf(o, k)];
   for (const [k, v] of items) putAttr(o, k, v);
   (d as any).$m = new AttrMap(o);
   d.$buckets = null;
@@ -2290,8 +2381,13 @@ export function newDict(): PyDict {
   return new PyDict();
 }
 
+// A key's hash, exact: a bigint past the safe integers (ops.ts's hashKey). The buckets are kept by a safe integer
+// made of it, a cheap Map key (its high and low bits: hashes that follow each other don't share a bucket), and an entry
+// matches only a key of the same exact hash, as CPython compares the full hashes before __eq__.
+export type Hash = number | bigint;
+export const bucketOf = (h: Hash): number => (typeof h === "number" ? h : Number(BigInt.asIntN(53, h ^ (h >> 53n))));
 // Hooks filled in by ops.ts (hash and equality need the full operator set).
-export const hooks: { hash: (x: any) => number; special: (o: any, name: string) => any; eq: (a: any, b: any) => boolean; repr: (x: any) => string; primProxy: (base: PyType) => PyType; typeCall: any; importModule: (name: string) => any; callerModule: () => string; excResumed: (e: any) => void; excThrown: (e: any) => void; genRaised: (e: any) => void; isinstance: (x: any, spec: any) => boolean; issubclass: (c: any, spec: any) => boolean; toList: (x: any) => any[]; sortList: (a: any[]) => void; realIsinstance: (x: any, spec: any) => boolean; realIssubclass: (c: any, spec: any) => boolean } = {
+export const hooks: { hash: (x: any) => Hash; special: (o: any, name: string) => any; eq: (a: any, b: any) => boolean; repr: (x: any) => string; primProxy: (base: PyType) => PyType; typeCall: any; importModule: (name: string) => any; callerModule: () => string; excResumed: (e: any) => void; excThrown: (e: any) => void; genRaised: (e: any) => void; isinstance: (x: any, spec: any) => boolean; issubclass: (c: any, spec: any) => boolean; toList: (x: any) => any[]; sortList: (a: any[]) => void; realIsinstance: (x: any, spec: any) => boolean; realIssubclass: (c: any, spec: any) => boolean } = {
   typeCall: null,
   // (isinstance() and issubclass()'s whole protocol, builtins.ts; never
   // through the replaceable builtins)
@@ -2350,15 +2446,16 @@ function primitiveKey(k: any, owner = k): any {
   return undefined;
 }
 
-function bucketEntry(d: PyDict, k: any, create: boolean, h: number = keyHash(d, k)): any {
-  let list = d.$buckets?.get(h);
+function bucketEntry(d: PyDict, k: any, create: boolean, h: Hash = keyHash(d, k)): any {
+  const b = bucketOf(h);
+  let list = d.$buckets?.get(b);
   if (list !== undefined) {
-    for (const e of list) if (e.k === k || hooks.eq(e.k, k)) return e;
+    for (const e of list) if (e.k === k || (e.h === h && hooks.eq(e.k, k))) return e;
   }
   if (!create) return undefined;
   const e = { k, h };
   d.$buckets ??= new Map();
-  if (list === undefined) d.$buckets.set(h, (list = []));
+  if (list === undefined) d.$buckets.set(b, (list = []));
   list.push(e);
   return e;
 }
@@ -2374,7 +2471,7 @@ function strOnly(d: PyDict, k: any): void {
 // hashed by Python code), else undefined: an operation made of two (get
 // then set, get then delete) hashes it once, as CPython's (CORR-D77-2);
 // a class namespace's dict refuses it first, unhashed
-export function dictKeyHash(d: PyDict, k: any): number | undefined {
+export function dictKeyHash(d: PyDict, k: any): Hash | undefined {
   if (typeof k === "string") return undefined;
   strOnly(d, k);
   return primitiveKey(k) !== undefined ? undefined : keyHash(d, k);
@@ -2387,7 +2484,7 @@ export function strBucket(d: PyDict, s: string, k: any = s): any {
   return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(s));
 }
 
-export function dictGet(d: PyDict, k: any, kh?: number): any {
+export function dictGet(d: PyDict, k: any, kh?: Hash): any {
   if (typeof k === "string") {
     const v = d.$m.get(k);
     if (v !== undefined || d.$buckets === null) return v;
@@ -2418,7 +2515,7 @@ function setAttrKey(d: PyDict, name: string, key: StrLayout, v: any): void {
   if (fresh) (d.$orig ??= new Map()).set(name, key);
 }
 
-export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
+export function dictSet(d: PyDict, k: any, v: any, kh?: Hash): void {
   if (typeof k === "string") {
     if (d.$buckets !== null && !d.$m.has(k)) {
       const e = strBucket(d, k);
@@ -2497,7 +2594,7 @@ function beforeDelete(x: DictMeta): void {
   }
 }
 
-export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
+export function dictDelete(d: PyDict, k: any, kh?: Hash): boolean {
   if (typeof k !== "string") strOnly(d, k);
   const x = d.$it;
   if (x !== null) beforeDelete(x);
@@ -2514,7 +2611,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
       const e = strBucket(d, p, k);
       if (e === undefined) return false;
       // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted: restarted, as below)
-      const list = d.$buckets?.get(e.h);
+      const list = d.$buckets?.get(bucketOf(e.h));
       if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
       list.splice(list.indexOf(e), 1);
       return d.$m.delete(e);
@@ -2535,7 +2632,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
   }
   // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted during the lookup: the lookup
   // restarted, as CPython's does when the table changes)
-  const list = d.$buckets?.get(e.h);
+  const list = d.$buckets?.get(bucketOf(e.h));
   if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
   list.splice(list.indexOf(e), 1);
   d.$dead++;
@@ -2547,7 +2644,7 @@ export function dictDeleteEntry(d: PyDict, mk: any): void {
   const x = d.$it;
   if (x !== null) beforeDelete(x);
   if (mk !== null && typeof mk === "object" && d.$buckets !== null) {
-    const list = d.$buckets.get(mk.h);
+    const list = d.$buckets.get(bucketOf(mk.h));
     if (list !== undefined) {
       const i = list.indexOf(mk);
       if (i >= 0) list.splice(i, 1);
@@ -2683,9 +2780,7 @@ export class ObjMap extends AttrMap {
   protected names(): string[] {
     // (a module with an attribute made at its first read, sys's: listing its names doesn't read it)
     if (this.o[LAZY_ATTR] === true) return attrNames(this.o);
-    const own = Object.keys(this.o).filter((k) => k[0] !== "$" && this.o[k] !== undefined);
-    // (an instance of a module subclass: no slot of its layout is a name)
-    return this.o.$cls === undefined || this.o.$cls === T.module ? own : own.filter((k) => isAttrKey(this.o, k));
+    return Object.keys(this.o).filter((k) => k[0] !== "$" && this.o[k] !== undefined);
   }
   // (the runtime's own slots, `$...`, are no names: design/security.md rule 6)
   get(k: any): any {

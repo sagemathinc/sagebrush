@@ -1,0 +1,47 @@
+{
+ "engine/algo-optimize-qap-check/src/lib.rs :: best_of_all :: Some((_, s)) => less(&t, s) == if maximize { Ordering::Greater } else { Ordering::Less }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap-check/src/lib.rs :: best_of_all :: pub fn best_of_all(n: usize, a: &[f64], b: &[f64], seeds: Pairs, maximize: bool) -> Vec<usize> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap-check/src/lib.rs :: check_exchanges :: if change == if maximize { Ordering::Greater } else { Ordering::Less } { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap-check/src/lib.rs :: check_exchanges :: pub fn check_exchanges(n: usize, a: &[f64], b: &[f64], seeds: Pairs, maximize: bool, p: &[usize]) -> Result<(), String> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap-check/src/lib.rs :: check_optimum :: let q = best_of_all(n, a, b, seeds, maximize); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap-check/src/lib.rs :: check_optimum :: pub fn check_optimum(n: usize, a: &[f64], b: &[f64], seeds: Pairs, maximize: bool, p: &[usize], fun: f64) -> Result<(), String> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap-check/src/lib.rs :: faq_again :: let sign = if maximize { -1.0 } else { 1.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap-check/src/lib.rs :: faq_again :: pub fn faq_again(n: usize, a: &[f64], b: &[f64], seeds: Pairs, maximize: bool, start: &[f64], max_iter: usize, tol: f64) -> Steps { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap-check/src/lib.rs :: faq_again :: while out.nit < max_iter && !out.converged { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

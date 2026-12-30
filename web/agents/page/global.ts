@@ -7,8 +7,10 @@ import type { FrameCall, ToolResult, ToolSchema } from "../../workspace/agent-fr
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { CHAT_MEMORY_OFF, COPY_ASK, COPY_TOLD, COPY_WHOSE, copyHidden, copyOf, copySettled, copyWaits, dropCopy, HOSTS_FORGOTTEN, ownerNow, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { dropSignKey } from "../../workspace/hostlink/sign-key";
+import { SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import type { GlobalPart } from "../global/index";
 import { type HostLink, linkOf, onOurs, ourHosts } from "./host-live";
+import { askKeeps, heardGiven } from "./keeps";
 import { toast } from "./dom";
 import { askWhose } from "./global-whose";
 import { GLOBAL_INSTRUCTION, GLOBAL_NAMES, GLOBAL_TOOLS } from "./global-tools";
@@ -26,28 +28,57 @@ const watched = new Map<HostLink, () => void>();
 // ---- one more host for the windows: every host
 export const GLOBAL = "global";
 const record = { id: GLOBAL, name: "Every host" } as HostRecord;
-const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), dropped: false, skipped: false, way: null, port: null, direct: null, left: new Set() };
+const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, lost: 0, stopped: false, refused: false, removed: false, letGo: new Set(), quiet: false, missed: false, answers: new Set(), way: null, port: null, direct: null, left: new Set(), dropped: false, skipped: false };
 const BOARD = new Set(["post", "claim", "done", "decide"]);
+/** Told with the copy as it's opened, as a project or whose word is the person's changes in it, and with null as it goes. */
+export const onProjects = new Set<(p: GlobalPart | null) => void>();
+const tellProjects = () => { for (const f of [...onProjects]) { try { f(here()); } catch (e) { console.warn("global:", e); } } };
+/** Told as a bookmark or a line of history changes in it (of the copy itself: onProjects). */
+export const onMarks = new Set<() => void>();
+const MARKS = new Set(["mark", "seen"]);
+/** Told as the order of a project's or a host's agents changes in it (of the copy itself: onProjects). */
+export const onOrders = new Set<() => void>();
+/** The copy, where it may be used now: everything of this page that shows or gives something of it takes it from here, and
+ *  the copy's own readers ask once more (global/gate.ts). */
+const here = (): GlobalPart | null => (part?.open() ? part : null);
+/** …it may not, though there is one: another account is in, say, and this tab hasn't been told yet. */
+const shut = () => copyHidden() || (!!part && !part.open());
 /** Something of the copy changed: the board's threads one by one, anything else all of it. */
 function news(ids: string[]) {
-  const l = ids.map((id) => part?.copy.get(id)?.rec);
+  const p = here(), l = ids.map((id) => p?.copy.get(id)?.rec);
+  if (l.some((r) => r && MARKS.has(r.kind))) { tell(onMarks); if (l.every((r) => r && MARKS.has(r.kind))) return; }
+  if (l.some((r) => r?.kind === "order")) { tell(onOrders); if (l.every((r) => r?.kind === "order")) return; }
+  if (!l.length || l.some((r) => !r || r.kind === "project" || r.kind === "browser")) tellProjects();
   if (!l.length || l.some((r) => !r || !BOARD.has(r.kind))) return changed();
   for (const thread of new Set(l.map((r) => r!.of))) for (const f of [...link.notify]) { try { f("board.changed", { thread }); } catch (e) { console.warn("global:", e); } }
 }
 const changed = () => { link.gen++; for (const f of [...link.state]) { try { f(); } catch (e) { console.warn("global:", e); } } };
 /** The person's hosts, and this one first. (Nobody signed in: this one is out of sight, and the list isn't waited for.) */
 export const withGlobal = {
-  hosts: (): HostRecord[] | null => (!uiNext() ? ourHosts() : [...(copyHidden() ? [] : [record]), ...(ourHosts() ?? [])]),
+  hosts: (): HostRecord[] | null => (!uiNext() ? ourHosts() : [...(shut() ? [] : [record]), ...(ourHosts() ?? [])]),
   link: (r: HostRecord): HostLink => (r.id === GLOBAL ? link : linkOf(r)),
-  open: async (r: HostRecord, open: (r: HostRecord) => Promise<boolean>) => (r.id === GLOBAL ? !!(await globalPart(true)) : open(r)),
+  open: async (r: HostRecord, open: (r: HostRecord) => Promise<boolean>) => {
+    if (r.id !== GLOBAL) return open(r);
+    return !!(await pressedPart());
+  },
 };
+/** The copy, for something the person presses: once it's settled whose it is. What is called on it right after this was
+ *  asked for by that press. (`at`: when, of something that waited first.) */
+export async function pressedPart(at = askedAt()): Promise<GlobalPart | null> {
+  await settle();
+  const p = await globalPart(true);
+  p?.since(at);
+  return p;
+}
+/** When what runs now was asked for: the click's own time, or now. (A save that waits here was asked for before the wait.) */
+export const askedAt = () => globalThis.event?.timeStamp || performance.now();
 /** whether nobody was signed in here since it was last known whose the copy is: asked again before it's opened */
 let anew = false;
 /** Whether a host's note is one the page has itself (so it's shown once, as every host's). */
-export const heldHere = (n: { id: string; scope: string }) => n.scope === GLOBAL && !!part?.notes.get(n.id);
+export const heldHere = (n: { id: string; scope: string }) => n.scope === GLOBAL && !!here()?.notes.get(n.id);
 
 /** …and a host's thread. */
-export const threadHere = (t: { id: string; scope?: string }) => t.scope === GLOBAL && !!part?.board.get(t.id);
+export const threadHere = (t: { id: string; scope?: string }) => t.scope === GLOBAL && !!here()?.board.get(t.id);
 
 /** Once it's known whose what this browser and this tab keep is, the site asked for it if need be: the last person here may
  *  have been somebody else, and nothing of theirs is read or shown till then (hostlink/sign-out.ts). False when it's `over`
@@ -87,6 +118,7 @@ export const onBack = new Set<() => void>();
  *  so what they left open is asked again. */
 export function globalPart(pressed = false): Promise<GlobalPart | null> {
   if (copyHidden()) { anew = true; return Promise.resolve(null); }
+  if (part?.over()) anewNow();
   if (part) return Promise.resolve(part);
   if (waits === "later" && !pressed && copyWaits()) return Promise.resolve(null);
   if (!uiNext()) return Promise.resolve(null);
@@ -96,21 +128,33 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
     if (!(await known(over))) return null;
     const m = (await import(new URL("./global.js", import.meta.url).href)) as typeof import("../global/index");
     if (over()) return null;
-    const p = await theirs(m.openGlobal, over);
+    const p = await theirs(() => m.openGlobal(anewNow), over);
     if (!p || over()) { p?.stop(); return null; }
-    part = p; failed = ""; link.down = undefined;
+    if (p.over()) { p.stop(); throw new Error("another account came in as it was opened"); }
+    part = p; failed = ""; again = 1500; link.down = undefined;
     link.client = { call: p.call } as unknown as HostLink["client"];
     p.copy.onChange(news);
-    changed(); meet();
+    changed(); tellProjects(); meet();
+    // (a change asked for before that was settled came just after)
+    void settle();
     return p;
-  })().catch((e) => { if (over()) return null; failed = String((e as Error)?.message ?? e); link.down = failed; opening = null; console.warn("global:", e); changed(); return null; }));
+  })().catch((e) => {
+    if (over()) return null;
+    // (somebody else came in as it was read, say: it's opened again, for whoever is in by then)
+    setTimeout(() => { if (failed && !part) void globalPart(); }, again); again = Math.min(2 * again, 60_000);
+    failed = String((e as Error)?.message ?? e); link.down = failed; opening = null; console.warn("global:", e); changed(); return null;
+  }));
 }
 /** The copy, once what was written in it while nobody was signed in is the person's or gone; null: they haven't said. */
 async function theirs(open: () => Promise<GlobalPart>, over: () => boolean): Promise<GlobalPart | null> {
   for (;;) {
     const p = await open();
     if (over() || !copyWaits()) return p;
-    if (!p.writtenHere()) { copySettled(); return p; }
+    // (another tab may have written something since it was read, or be about to: it's read anew after that)
+    let written = true;
+    if (!p.writtenHere()) { try { written = await p.written(() => { if (!over()) copySettled(); }); } catch (e) { p.stop(); throw e; } if (over()) return p; }
+    if (!written) return p;
+    if (!p.writtenHere()) { p.stop(); continue; }
     // (or it's known whose: theirs again once the site says that they're signed in, and shut till then)
     const other = copyOf() !== null, why = other ? SHUT : WAITS, back = other && (await knowOwner()) === "in" && copyOf() === ownerNow();
     if (over()) { p.stop(); return null; }
@@ -120,13 +164,31 @@ async function theirs(open: () => Promise<GlobalPart>, over: () => boolean): Pro
     const said = await askWhose(p.here(), other);
     if (over()) { p.stop(); return null; }
     waits = "";
-    if (said === true) { try { await p.keepAsMine(); } catch (e) { p.stop(); throw e; } copySettled(); return p; }
+    if (said === true) { try { await p.keepAsMine(); if (!other) await p.dropVisits(); } catch (e) { p.stop(); throw e; } copySettled(); return p; }
     p.stop();
     if (said === false) {
       if (await dropCopy()) { await dropSignKey(); copySettled(); } else { toast("They couldn't be deleted: close this site's other tabs, then try again.", 6000); await new Promise((r) => setTimeout(r, 1000)); }
     }
     if (said === null) { waits = "later"; opening = null; link.down = why; changed(); return null; }
   }
+}
+const toAsk = () => { forget(WAITS); void globalPart(); };
+let settling: { of: GlobalPart; run: Promise<void> } | null = null;
+/** Somebody has signed in with the copy open here: over once it's known that nothing in it was written before (it stays open),
+ *  or it's shut till they say whose that is. What is being saved, here or in another tab, is saved first; then the storage
+ *  says, for this page may not have heard of it. Till then no agent and no host is given any of it (partNow, globalNow, carryWith). */
+function settle(): Promise<void> {
+  const p = part;
+  if (!p || !copyWaits()) return Promise.resolve();
+  const run = async () => {
+    while (part === p && copyWaits()) {
+      const is = await p.written(() => { if (part === p) copySettled(); }).catch(() => true);
+      if (part === p && is) return toAsk();
+    }
+    if (part === p) { changed(); void p.carry.flush(); }
+  };
+  if (settling?.of !== p) settling = { of: p, run: run() };
+  return settling.run.finally(() => { if (settling?.of === p) settling = null; });
 }
 /** The hosts there are, each given what it lacks as it connects. */
 function meet() {
@@ -137,12 +199,50 @@ function meet() {
     if (watched.has(l)) continue;
     let gen = -1;
     const id = l.record.id;
-    const state = () => { const c = l.client; if (!c) part?.carry.left(id); else if (l.gen !== gen) { gen = l.gen; void part?.carry.met({ id, call: (m, p) => c.call(m, p, 30_000) }); } };
+    const state = () => { const c = l.client; if (!c) part?.carry.left(id); else if (l.gen !== gen) { gen = l.gen; carryWith(l); } };
     const notify = (method: string) => { if (method === "global.new") part?.carry.news(id); };
     l.state.add(state); l.notify.add(notify);
     watched.set(l, () => { l.state.delete(state); l.notify.delete(notify); part?.carry.left(id); });
     state();
   }
+}
+/** Records go both ways with a host that's connected; then, once all it was told of hosts is here, that it works with the
+ *  others (global/together.ts). While it isn't settled whose the copy is nothing of it is given: settle has it go on. */
+function carryWith(l: HostLink) {
+  const c = l.client, p = part, id = l.record.id;
+  const give = (m: string) => m === "global.give" && copyWaits();
+  if (c) void askKeeps(l);
+  const call = async (m: string, x: unknown, still?: () => boolean) => {
+    if (give(m)) return { error: { code: 0, message: WAITS } };
+    const r = await c!.call(m, x, 30_000, () => !give(m) && (still?.() ?? true));
+    if (m === "global.give") heardGiven(id, (x as { records?: unknown }).records, r);
+    return r;
+  };
+  if (c && p) void p.carry.met({ id, call }).then((all) => (part !== p || l.client !== c ? undefined : all ? p.together.met(l.record, paired.delete(id)) : void setTimeout(() => { if (part === p && l.client === c) carryWith(l); }, 60_000))).catch((e) => console.warn("global:", e));
+}
+/** The person has just paired this browser with a host: a no of before is over. */
+const paired = new Set<string>();
+export function justPaired(h: HostRecord): void {
+  if (!uiNext()) return;
+  paired.add(h.id);
+  const l = linkOf(h);
+  if (watched.has(l)) carryWith(l);
+}
+/** The person says whether a host works with their others. False: it couldn't be said (the copy here can't be opened, or not soon). */
+export async function sayTogether(h: HostRecord, on: boolean): Promise<boolean> {
+  try { await (await soon()).together.say(h, on); return true; } catch { return false; }
+}
+const within = <T>(p: Promise<T>) => Promise.race([p, new Promise<null>((r) => setTimeout(r, 5000, null))]);
+const soon = async () => part ?? (await within(globalPart()))!;
+/** The person forgets a host: it no longer works with their others, whoever said that it does. Told at once to every host
+ *  that's connected, that one too: it may be the only one this browser knows. False: others may still work with it. */
+export async function sayApart(h: HostRecord): Promise<boolean> {
+  try {
+    const p = await soon(), { rec } = await p.together.say(h, false);
+    const told = await within(Promise.all(p.carry.peers().map((x) => x.call("global.give", { records: [rec], ages: [0] }).then((a) => a.result?.took?.length > 0 || a.result?.had > 0, () => false))));
+    // (…or it goes to the others as they connect)
+    return !!told?.includes(true) || (ourHosts() ?? []).length > 1 || !p.together.others(h);
+  } catch { return false; }
 }
 /** Signed out, here or in another tab: nothing of it stays on the page (its database goes with the hosts'). */
 function forget(why = "signed out") {
@@ -152,10 +252,13 @@ function forget(why = "signed out") {
   for (const off of watched.values()) off();
   watched.clear();
   was?.stop();
-  changed();
+  changed(); tellProjects();
 }
+/** What is open is another account's, or was while another was in: let go of, and opened for whoever is in now. */
+let again = 1500;
+function anewNow(): void { if (!part?.over()) return; forget(); setTimeout(() => void globalPart(), 0); }
 /** Whether this page has something of the copy, or asks about it. */
-export const hasGlobal = (): boolean => waits === "asked" || (!!part && !part.copy.all().next().done);
+export const hasGlobal = (): boolean => waits === "asked" || !!part?.copy.some();
 /** Nobody is signed in here any more (page/signed-out.ts, which has every list of the hosts drawn anew next): the copy is
  *  let go of, and whose it is asked anew before it's opened again, also in a page that stays. */
 export function shutGlobal(): void {
@@ -171,15 +274,18 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forget(); setTimeout(() => void globalPart(), 1500); });
   window.addEventListener(HOSTS_CHANGED, meet);
   // (somebody has signed in, here or in another tab, with something written here before: shut until they say whose it is)
-  const ask = () => { if (!copyWaits() || (!part && copyOf() === null)) return; if (part && !part.writtenHere()) return copySettled(); forget(WAITS); void globalPart(); };
+  const ask = () => { if (!copyWaits() || (!part && copyOf() === null)) return; if (part) void settle(); else toAsk(); };
   window.addEventListener(COPY_ASK, ask);
   window.addEventListener("storage", (e) => { if (e.key !== COPY_WHOSE) return; if (e.newValue !== null) ask(); else if (waits === "later") { waits = ""; void globalPart(); } });
+  // (who is signed in has changed, in this tab or another: whether what is open still may be)
+  window.addEventListener(SIGNED_IN_EVENT, anewNow);
+  window.addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY || e.key === null) anewNow(); });
   onOurs.add(meet);
   setTimeout(() => void globalPart(), 1000);
 }
 
-/** This browser's copy, if it's open. */
-export const globalNow = () => (copyHidden() ? null : part);
+/** This browser's copy, if it's open, and it's settled whose it is. */
+export const globalNow = () => (shut() || copyWaits() ? null : part);
 
 // ---- the agents in this page
 /** Whether a chat's agent has the memory and the board (it does, unless the person turned it off for that chat). */
@@ -197,6 +303,7 @@ export const globalInstruction = () => (uiNext() && !copyHidden() ? ` ${GLOBAL_I
 export const isGlobalTool = (name: string) => GLOBAL_NAMES.has(name);
 /** The copy, or null at once when that waits for the person's word. */
 async function partNow(): Promise<GlobalPart | null> {
+  await settle();
   if (waits) return null;
   let asked = () => {};
   const wait = new Promise<null>((r) => { asked = () => r(null); });
@@ -208,11 +315,12 @@ export async function globalCall(c: Pick<FrameCall, "chat" | "name" | "args">): 
   const say = (text: string, isError = false): ToolResult => ({ content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) });
   if (!chatMemory(c.chat)) return say("The person turned memory and the board off for this chat.", true);
   if (copyHidden()) return say("Nobody is signed in here now: the person's memory and the board are shut.", true);
-  const p = await partNow();
+  const at = askedAt(), p = await partNow(), unsaid = () => say("The person hasn't said yet whether what was written in this browser before they signed in is theirs. Until then their memory and the board aren't open here.", true);
   if (waits && copyOf() !== null) return say("This browser keeps notes for the person who was signed in before. Until they sign in again, or delete them, memory and the board aren't open here.", true);
-  if (waits) return say("The person hasn't said yet whether what was written in this browser before they signed in is theirs. Until then their memory and the board aren't open here.", true);
+  if (waits) return unsaid();
   if (!p) return say(`The person's memory can't be opened in this browser now${failed ? ` (${failed})` : ""}.`, true);
-  try { const r = await p.tools.call(c.chat, c.name, c.args); return globalNow() === p ? say(r.text, r.isError) : say("The person signed out.", true); } catch (e) { return say(String((e as Error)?.message ?? e), true); }
+  const now = (text: string, isError?: boolean) => (globalNow() === p ? say(text, isError) : copyWaits() && !copyHidden() ? unsaid() : say("The person signed out.", true));
+  try { p.since(at); const r = await p.tools.call(c.chat, c.name, c.args); await settle(); return now(r.text, r.isError); } catch (e) { return now(String((e as Error)?.message ?? e), true); }
 }
 /** What goes to the agent after a message of the person's: "" when there's nothing new, it's off, or it takes too long. */
 export function globalContext(chat: string, message: string): Promise<string> {
@@ -223,14 +331,19 @@ export function globalContext(chat: string, message: string): Promise<string> {
   if (failed && !part) { void globalPart(); return Promise.resolve(""); }
   let late = false;
   return Promise.race([
-    globalPart().then((p) => (p && !late ? p.tools.forMessage(chat, message) : "")).then((t) => (copyHidden() ? "" : t)).catch(() => ""),
+    partNow().then((p) => { if (!p || late || globalNow() !== p) return ""; const t = p.tools.forMessage(chat, message); gave.set(chat, p); return t; }).catch(() => ""),
     new Promise<string>((r) => setTimeout(() => { late = true; r(""); }, 3000)),
   ]);
 }
+/** …and whether that may still go to the agent, asked as it's sent: which can be long after, as Linux starts. */
+export const globalStill = (chat: string): boolean => !copyWaits() && (gave.get(chat)?.open() ?? false);
+const gave = new Map<string, GlobalPart>();
 /** The message reached the agent, or didn't. The first time in this browser that one brings the person's decisions, they're
  *  told, and where to turn it off. */
 export function globalGiven(chat: string, ok: boolean): void {
-  if (!part?.tools.started(chat, ok)) return;
+  const p = gave.get(chat);
+  gave.delete(chat);
+  if (!p?.tools.started(chat, ok)) return;
   try { if (localStorage.getItem(COPY_TOLD)) return; localStorage.setItem(COPY_TOLD, "1"); } catch { return; }
   toast("This chat's agent was given your decisions and pinned notes. To turn that off for a chat: +, then What it may use.", 12_000);
 }

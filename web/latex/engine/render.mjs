@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; KATEX_KNOWN.clear(); }
-import { Machine, SPACE_TOK, CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy, revMode } from "./demo-machine.mjs";
+import { Machine, BoundError, SPACE_TOK, CAT, isCs, catOf, codeOf, mkChar, meaning, depthOf, tocDepthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, setDocNames, addClassNames, impliedBy, revMode } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -20,11 +20,11 @@ setExtKnown((name) => {
   if (k === undefined) { k = /^(?:left|right|middle)$/.test(name) || ["", "{a}", "{a}{b}", "("].some((args) => { try { renderToString("\\" + name + args, { throwOnError: true, strict: "ignore" }); return true; } catch { return false; } }); KATEX_KNOWN.set(name, k); }
   return k;
 });
-import { boxPackage, needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
+import { boxPackage, mayLoadAms, needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
 import { pageOf } from "./page.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS, JOURNAL_NAMES } from "./symbols.mjs";
 import { symbolCommands } from "./mathsymbols.mjs";
-import { isTikzError, TIKZ_LIMITS, utf8Len } from "./tikz-shared.mjs";
+import { TIKZ_LIMITS, utf8Len } from "./tikz-shared.mjs";
 import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
 
 // ------------------------------------------------------------------ helpers
@@ -84,7 +84,7 @@ export function installAlgorithms(m) { algorithms = m; }
 // TikZ's drawing is engine/figures.mjs (tikz.mjs), installed by the host (installFigures) as beamer's is: until then a
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
-export function installFigures(m) { m.install(Renderer.prototype, { texMath, KATEX_ERROR, tree: () => renderToHTMLTree, dimPt, isCs, codeOf, mathSrc, mathMacros }); figures = true; }
+export function installFigures(m) { m.install(Renderer.prototype, { esc, texMath, KATEX_ERROR, tree: () => renderToHTMLTree, dimPt, isCs, codeOf, mathSrc, mathMacros }); figures = true; }
 let exam;
 export function installExam(m) { exam = m.install({ alph, roman, cssDim, fitsBoxes }); }
 const boxCmds = {};
@@ -109,7 +109,7 @@ export function installGeometry(m) { geometry = m.install(); }
 // enumitem's and the enumerate package's lists and calc's expressions (engine/lists.mjs) are a chunk too (installLists):
 // until then a list has LaTeX's own labels and the render says it needs them (needLists)
 let lists = false;
-export function installLists(m) { m.install(Renderer.prototype, Machine.prototype, CMDS, { labelFill, CAT, mkChar, isCs, meaning, TAG_MARK, SEC_LEVEL, CAPS, ARABIC_PART }); lists = true; }
+export function installLists(m) { m.install(Renderer.prototype, Machine.prototype, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, meaning, TAG_MARK, SEC_LEVEL, CAPS, ARABIC_PART }); lists = true; }
 // (LaTeX's own programming commands, engine/internals.mjs: the machine's, asked for by one that is run)
 export { installInternals } from "./demo-machine.mjs";
 // the journal abbreviations' text (\apj: "ApJ") is engine/journals.mjs, installed by the host (installJournals) as the
@@ -127,7 +127,7 @@ const AUTO = { part: "Part", chapter: "chapter", section: "section", subsection:
 // natbib's citations (engine/natbib.mjs) are a chunk too, installed by the host (installNatbib): until then a document
 // that loads natbib is cited as LaTeX's own \cite would and the render says it needs it (needNatbib)
 let natbib = false;
-export function installNatbib(m) { m.install(Renderer.prototype, { esc, htmlPlain, TAG_MARK, revMode }); natbib = true; }
+export function installNatbib(m) { m.install(Renderer.prototype, { esc, htmlPlain, TAG_MARK, revMode }); Machine.prototype.natSetting = m.setting; natbib = true; }
 // the tables' code (engine/tables.mjs) is a chunk too, installed by the host (installTables) as the figures are: until
 // then a table is a placeholder and the render says it needs it (needTables)
 let tables = false;
@@ -141,7 +141,7 @@ export function installRefNames(m) { m.install(Renderer.prototype, { esc, unesc 
 // that has one: until then an item is nothing and the render says it needs it (needSageShow)
 const none = () => "";
 let show = { stateOf: () => ({}), savedStates: () => [], mathPart: none, inlineHtml: none, blockHtml: none, mathFailHtml: none, whyRejected: none, staleTitle: none }, sageShow = false;
-export function installSageShow(m) { show = m; sageShow = true; }
+export function installSageShow(m) { show = m; sageShow = true; Machine.prototype.sageArg = m.sageArg({ CAT, isCs, catOf, codeOf, BoundError }); }
 const PT = { pt: 1, bp: 1.00375, pc: 12, mm: 7227 / 2540, cm: 7227 / 254, in: 72.27, px: 0.75, sp: 1 / 65536, em: 10, ex: 4.3, dd: 1238 / 1157, cc: 14856 / 1157 };
 function cssDim(s, whole = false) {
   const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px|sp|\\textwidth|\\linewidth|\\columnwidth|\\hsize|\\textheight)?/.exec(String(s));
@@ -222,7 +222,7 @@ export function buildTree(events, items = []) {
       case "ref":
         top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), ...(e.ns ? { ns: e.ns } : {}), star: !!e.star, ...(e.all ? { all: true } : {}), ...(e.cap ? { cap: true } : {}), ...(e.as !== undefined ? { as: e.as, al: e.al } : {}), ...(e.end !== undefined ? { end: e.end } : {}) }); break;
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
-      case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
+      case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt, left: e.left }); break;
       case "algEnv": if (at.env === e.env && !before) { at.user = false; at.algorithm = true; } break;
       case "algCmd": top().kids.push({ t: "x", v: e.v, algCmd: e.cmd, own: e.own }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt, more: e.more }); break;
@@ -234,7 +234,7 @@ export function buildTree(events, items = []) {
       case "amsthm": case "glob": top().kids.push({ t: e.k }); break;
       case "nm": { const n = { t: "nm", name: e.name, lang: e.lang, kids: [] }; if (e.cap) at.hold = { ...at.hold, [e.name]: n.kids }; else at.kids.push(n); if (e.lang === undefined) st.push(n); continue; }
       case "geom": top().kids.push({ t: "geom", opt: e.opt }); break;
-      case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {}, opt: e.opt }); break;
+      case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {}, opt: e.opt, left: e.left }); break;
       case "lists": top().kids.push({ t: "lists" }); break;
       // (a Magma name the document defines itself: ours is off for it, said once by check and the editor)
       case "own": top().kids.push({ t: "own", name: e.name, kind: e.kind }); break;
@@ -721,49 +721,8 @@ class Renderer {
     return s;
   }
   tikzRef(n) { if (n.cmd === "nocite") this.cited(null, n.key); else if (n.t === "L") this.label(n.key); else this.cited(n); }
-  // (the references of a picture that isn't drawn, in the order written, a node's text before its options: a style's where an
-  //  option names it, its argument in its place; an unused style's not, nor a loop variable's. Its work is bounded for the
-  //  whole document, styles naming styles many times over: past that, all those written in the picture)
-  tikzCount(src) {
-    const defs = new Map(); this.tikzFuel ??= 4e6;
-    const mark = (i) => { const r = this.tikzNodes[i - 1]; if (!/[\\#]/.test(r.key)) this.tikzRef(r); };
-    // (the end of an option, or of a group: a bracket inside braces is text, $[0,1)$)
-    const end = (s, i, comma) => {
-      for (let d = 0, b = 0; i < s.length && --this.tikzFuel > 0; i++) {
-        const c = s[i];
-        if (c === "\\") i++; else if (c === "{") d++; else if (c === "}") { if (--d < 0) return i; }
-        else if (!d && c === "[") b++; else if (!d && c === "]") { if (--b < 0) return i; } else if (comma && c === "," && !d && !b) return i;
-      }
-      return i;
-    };
-    const opts = (s, n) => {
-      if (n > 40) return;
-      for (let i = 0, j; i < s.length && this.tikzFuel > 0; i = j + 1) {
-        j = end(s, i, true);
-        const [, k, v] = /^\s*([^={[]*)=?([^]*)$/.exec(s.slice(i, j)), name = k.trim().replace(/^\/tikz\//, ""), m = /^(.*?)\/\.([a-z]*) ?style/.exec(name), was = defs.get(m ? m[1] : name);
-        if (m) defs.set(m[1], (m[2] ? (was ?? "") + "," : "") + v.trim().replace(/^\{([^]*)\}$/, "$1"));
-        else if (was === undefined) text(v, n + 1);
-        else { let q = 0; opts(was.replace(/#\d/g, () => (q++ ? "" : v)), n + 1); if (!q) text(v, n + 1); }
-      }
-    };
-    const text = (s, n) => {
-      let wait = [];
-      const flush = () => { for (const o of wait) opts(o, n + 1); wait = []; };
-      if (n <= 40) for (const re = /\ue001(\d+):|\\tikzset *\{|\\[^]|[[{;]/g; this.tikzFuel > 0;) {
-        const m = re.exec(s), i = re.lastIndex; if (!m) break;
-        if (m[1]) mark(m[1]);
-        else if (m[0] === ";") flush();
-        else if (m[0][0] !== "\\" || m[0].length > 2) {
-          const t = s.slice(i, re.lastIndex = end(s, i));
-          if (m[0] === "[") wait.push(t); else if (m[0] === "{") { text(t, n + 1); flush(); } else { flush(); opts(t, n + 1); }
-        }
-      }
-      flush();
-    };
-    opts(this.tikzStyles || "", 0); text(src, 0);
-    for (const [k, v] of defs) if (/^every /.test(k) && (/ (picture|path)$/.test(k) || k.split(" ").slice(1).every((w) => src.includes(w)))) opts(v, 0);
-    if (this.tikzFuel <= 0) for (const m of src.matchAll(/\ue001(\d+):/g)) mark(m[1]);
-  }
+  // (the references of a picture that isn't drawn: until the figures' code is here, all those written in it, then in the styles)
+  tikzCount(src) { for (const m of (src + (this.tikzStyles || "")).matchAll(/\ue001(\d+):/g)) this.tikzRef(this.tikzNodes[m[1] - 1]); }
   inline(nodes, ctx) { const f = new Flow(true); this.group(nodes, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), f); return f.inlineHtml(); }
 
   // ---- math source from nodes (expanded tokens back to TeX for KaTeX)
@@ -801,8 +760,13 @@ class Renderer {
             const cs = (this.mCs ??= new Map()), c = this.mCur;
             if (!cs.has(nm)) cs.set(nm, c ? (c.file ? { at: c.at, file: c.file.file, fline: c.file.line } : { at: c.at }) : null);
             if (nm.startsWith("\u0001")) { s += nm.slice(1); break; }
-            if (nm === "nonumber" || nm === "notag") { if (row) row.nonum = true; break; }
-            if (nm === "tag" && row) row.tag = true;
+            // (without amsmath \nonumber leaves equation its number; with it, equation's step is undone at once: row.own)
+            const no = nm === "notag" || nm === "nonumber";
+            if (row && (nm === "tag" || (no && !(row.own && nm === "nonumber" && !this.amsEq)))) { if (row.own && !row.nonum && !row.tag) this.ctr.equation--; row[no ? "nonum" : "tag"] = true; }
+            // (a \tag{..}'s text is read once the row has been: rowStr)
+            if (row && nm === "tag" && !row.text) { const [st, j0] = this.star(nodes, i), [a, j] = this.arg(nodes, j0); if (nodes[j]?.t === "g") { row.text = a; s += "\\tag " + (st ? "*" : "") + "{\ue020}"; i = j; break; } }
+            if (no) break;
+            if (/^(arabic|[aA]lph|[rR]oman)$/.test(nm)) { const [a, j] = this.arg(nodes, i), v = this.mathCtr(nm, this.str(a)); if (v !== null) { s += v; i = j; break; } }
             if (nm === "par") break;
             if (nm === "nocite") { const [a, j] = this.arg(nodes, i); this.cited(null, this.str(a)); i = j; break; }
             if (/^(?:advance|multiply|divide)$/.test(nm)) { while (this.isSp(nodes[i + 1])) i++; if (this.csName(nodes[i + 1])) i++; break; }   // (a length changed in a formula: no part of it)
@@ -870,7 +834,7 @@ class Renderer {
         case "v": s += "\\texttt{" + n.text.replace(/[\\{}$&#^_%~]/g, (c) => "\\" + (c === "\\" ? "backslash " : c === "~" ? "textasciitilde " : c === "^" ? "textasciicircum " : c)) + "}"; break;
         case "K": this.counterTarget(n); break;
         // (\numberthis's \addtocounter{equation}{1}\tag{\theequation}, stepped before the tag is filled in)
-        case "L": this.label(n.key); break;
+        case "L": if (row?.live) this.setTarget(this.eqText(), row.live, "equation"); this.label(n.key); break;
         // (a reference's text as text; a \tag's own TeX, which mathRef marks, kept as written (\tag{$H_0$}: H with its subscript))
         case "nm": docNames.mark(this, n); break;
         case "R": { this.cited(n); if (n.as) i = this.aliases(nodes, i, { st: {} }); n.names = this.nm; s += "\\text{" + this.refTex(n) + "}"; break; }
@@ -970,7 +934,7 @@ class Renderer {
     try { this.walk1(nodes, ctx, flow); } finally { this.groupTarget(t0); }
   }
   // (a walk that is a TeX group, braces or a command's argument: the \tikzset in it ends with it, as with an environment)
-  group(nodes, ctx, flow) { const ts = this.tikzStyles, tb = this.tikzBytes; this.walk(nodes, ctx, flow); this.tikzStyles = ts; this.tikzBytes = tb; }
+  group(nodes, ctx, flow) { const ts = this.tikzStyles, tb = this.tikzBytes, fk = this.floatKind; this.walk(nodes, ctx, flow); this.tikzStyles = ts; this.tikzBytes = tb; this.floatKind = fk; }
   // (a name as it prints with the node n, HTML, `en` in English; with what follows it, unless it is empty)
   name(n, k, en, after = "") { const x = n.nms?.[k + "name"], h = x ? this.inline(x, { st: {} }) : en; return h && h + after; }
   autoText(L, num, r) {
@@ -1076,7 +1040,7 @@ class Renderer {
         //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
         //  (one beside the .tex, or not yet looked for by the host: "quietpackage" too: the document's own, or maybe)
         case "lists": this.needLists = true; break;
-        case "pkg": if (n.names.includes("amsthm")) this.amsthm = true;
+        case "pkg": this.amsEq ||= mayLoadAms("pkg", n.names); this.leqno = n.left; if (n.names.includes("amsthm")) this.amsthm = true;
           if (n.names.includes("enumitem") || n.names.includes("enumerate")) this.needLists = true;
           if (/(^|,)\s*shortlabels\s*(,|$)/.test(n.opt ?? "")) this.loads.add("opt:shortlabels");
           for (const name of n.names) { this.loads.add("pkg:" + name); for (const p of impliedBy("pkg", name)) this.loads.add("pkg:" + p); }
@@ -1095,7 +1059,7 @@ class Renderer {
         // (a class other than the standard ones (a conference's, KOMA's): it may define commands near LaTeX's, packages.mjs)
         case "cls": if (!STANDARD_CLASSES.has(n.cls)) this.prePush({ kind: "quietpackage", name: n.cls + ".cls", own: true, ...this.where() });
           if (FM_CLASS.test(n.cls)) { if (frontmatter) this.fm = this.fmKind(n.cls); else this.needFrontmatter = true; }
-          this.loads.add("cls:" + n.cls); for (const p of impliedBy("cls", n.cls, typeof n.opt === "string" ? n.opt : "")) this.loads.add("pkg:" + p); this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.komaPrefix(this.clsOpt); this.book = hasChapters(n.cls); this.koma = KOMA.test(n.cls); if (this.book) this.subs.chapter = [...(n.cls === "amsbook" ? [] : ["equation"]), "figure", "table", "footnote", "lstlisting", "listing"]; this.secnumdepth = depthOf(n.cls);
+          if (mayLoadAms("cls", n.cls, n.opt)) this.amsEq = true; this.leqno = n.left; this.loads.add("cls:" + n.cls); for (const p of impliedBy("cls", n.cls, typeof n.opt === "string" ? n.opt : "")) this.loads.add("pkg:" + p); this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.komaPrefix(this.clsOpt); this.book = hasChapters(n.cls); this.koma = KOMA.test(n.cls); if (this.book) this.subs.chapter = [...(n.cls === "amsbook" ? [] : ["equation"]), "figure", "table", "footnote", "lstlisting", "listing"]; this.secnumdepth = depthOf(n.cls);
           // (classes that load amsthm themselves, as pdflatex's theorem heads show ("Claim 1."): the AMS classes, acmart,
           //  elsarticle, and beamer unless [noamsthm]; revtex4-2 and llncs don't ("Claim 1"))
           if (/^(ams(art|book|proc)|acmart|elsarticle)$/.test(n.cls) || (n.cls === "beamer" && !/(^|,)\s*noamsthm\s*(,|$)/.test(this.clsOpt))) this.amsthm = true;
@@ -1195,13 +1159,15 @@ class Renderer {
   displayMath(m, flow, tags) {
     const row = {}, before = this.target, had = this.labelKeys.length;
     if (tags) this.carried = null;
-    let src = this.mathStr(m, row); const id = tags && row.tag ? this.nid("eq") : "";
-    if (id) { src = this.tagSrc(src); this.tagLabels(src, had, id, before); }
+    let src = this.rowStr(m, row); const id = tags && row.tag ? this.nid("eq") : "";
+    if (id) { this.tagLabels(src, had, id, before); }
     flow.par();
     flow.block('<div class="dmath"' + (id && ' id="' + id + '"') + ">" + this.math(src, true) + "</div>");
     flow.noindent = true; flow.afterDisplay = true;
   }
   eqNumber() { this.stepCtr("equation"); return this.eqText(); }
+  // (what it would be)
+  eqNext() { const n = this.ctr.equation; this.ctr.equation = step(n || 0); const t = this.eqText(); this.ctr.equation = n; return t; }
   eqText() { return this.ctrText("equation"); }
   // (an equation's, a float's or a footnote's number now, not stepped: the document's own format's (evalFmt), or
   //  LaTeX's; it may hold TeX, numHtml)
@@ -1524,15 +1490,7 @@ class Renderer {
         const src = this.tikzStr(n.kids);
         // (its references count as they are drawn; those of a picture that isn't, as written)
         if (!figures) { this.tikzCount(src); this.needFigures = true; flow.block('<div class="placeholder">[tikzpicture]</div>'); return; }
-        try { flow.html(this.drawTikz(src, { styles: this.tikzStyles || "", loads: this.loads, label: (t, f) => this.tikzLabel(t, f, this.macros, this.macroSig, this.stats, (x) => this.tikzRefs(x)) }, this), c2.st); }
-        catch (e) {
-          if (!isTikzError(e)) throw e;
-          if (e.katex && !mathfix) this.needMath = true;
-          const why = e.why.replace(/\{\ue001[^{}]*\}?/g, "{...}");
-          this.problem("not-rendered", "tikzpicture (" + why + ")");
-          flow.block('<div class="placeholder">[tikzpicture: ' + esc(why) + "]</div>");
-          this.tikzCount(src);
-        }
+        this.tikzEnv(src, c2, flow);
         return;
       }
       // (the document's own environment under one of these names: its own, as any)
@@ -1606,13 +1564,25 @@ class Renderer {
     } else { for (const key of own) this.labels.delete(key); this.labelKeys.length = had; this.carried = own[own.length - 1] ?? k; }
     this.target = before;
   }
-  // (a tagged row's source with the numbers in its tag filled in: the equation's, the one before this row's, and any other
-  //  counter's, \theparentequation's)
-  tagSrc(src, num) {
-    return src.replace(/\\(arabic|alph|Alph|roman|Roman)\s*(?:\{\s*([A-Za-z@]+)\s*\}|equation(?![A-Za-z]))/g, (m, f, c = "equation") => {
-      const n = c === "equation" ? (this.ctr.equation ?? 0) - (num ? 1 : 0) : this.ctrVal(c);
-      return n === undefined ? m : n <= 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", n);
-    });
+  // (a row of a display, or a display: its \tag's text read last, a \theequation in it with the number n where one is given)
+  rowStr(nodes, row, n) {
+    const s = this.mathStr(nodes, row), at = this.ctr.equation; if (!row.text) return s;
+    if (n !== undefined) this.ctr.equation = n;
+    const t = this.mathStr(row.text, {}); if (n !== undefined) this.ctr.equation = at;
+    return s.replace("\ue020", () => t);
+  }
+  // (amsmath steps the counter at a row's end, so \setcounter{equation}{7} in it changes its number and its labels')
+  rowEnd(num, had, id) {
+    const now = this.eqNumber();
+    if (now !== num) { this.setTarget(now, id, "equation"); for (const k of this.labelKeys.slice(had)) this.labels.set(k, Object.assign({}, this.labels.get(k), this.target)); }
+    return now;
+  }
+  // (a counter's number in a formula, \theequation in a \tag too, as it is there; \theenumi, told by its space: the item's
+  //  label, where that is plain text; null: not known)
+  mathCtr(f, a) {
+    const c = a.trim(), n = this.ctrVal(c), L = c !== a && this.enumOf(c), t = L?.ref && this.theOf(L);
+    if (t) return /</.test(t) ? null : "\\text{" + htmlPlain(t).replace(/[\\{}$&#^_%~]/g, (x) => (x === "\\" ? "\\textbackslash " : x === "~" ? "\\textasciitilde " : x === "^" ? "\\textasciicircum " : "\\" + x)) + "}";
+    return n === undefined ? null : n <= 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", n);
   }
   // (a tag's text as the reference shows it: typeset as the tag is (text mode, KaTeX); plain: its words)
   tagRef(L, plain) {
@@ -1625,18 +1595,21 @@ class Renderer {
     const env = n.env, base = env.replace(/\*$/, ""), numbered = !env.endsWith("*") && env !== "displaymath" && env !== "math";
     if (env === "math") { flow.html(this.math(this.mathStr(n.kids), false), ctx.st); return; }
     if (base === "equation" || base === "displaymath" || base === "multline") {
-      const row = {};
       const id = this.nid("eq");
       let num = null;
       const before = this.target, had = this.labelKeys.length;
-      if (numbered) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
-      let src = this.mathStr(n.kids, row);
+      // (when the counter is stepped: equation's before the formula, its number read after it; multline's after it, or, with
+      //  the numbers on the left, before it, unless it has a \tag or \notag)
+      const first = this.ctr.equation, multi = base === "multline", left = multi && this.leqno, row = { own: numbered && !multi };
+      const has = (l) => l.some((x) => /^(tag|notag|nonumber)$/.test(this.csName(x) ?? "") || (x.kids && has(x.kids)));
+      if (numbered) { num = multi && (!left || has(n.kids)) ? this.eqNext() : this.eqNumber(); this.setTarget(num, id, "equation"); }
+      let src = this.rowStr(n.kids, row, multi && this.leqno ? first : undefined);
+      if (row.nonum || row.tag) num = null; else if (num !== null && !left) num = multi ? this.rowEnd(num, had, id) : this.eqText();
       this.rowLabels(base, row, num, had, before, before, id);
       // (a \tag{..}'s text is its labels', as amsmath's \eqref prints it; read from the source made, after it, so the
       //  display's own citations keep their order; and the label target after the display is the one before it)
-      if (row.tag) { src = this.tagSrc(src, num); this.tagLabels(src, had, id, before, base === "multline"); }
-      if (base === "multline") src = "\\begin{gathered}" + src + "\\end{gathered}";
-      if (row.nonum || row.tag) { if (num !== null) this.ctr.equation--; num = null; }
+      if (row.tag) this.tagLabels(src, had, id, before, multi);
+      if (multi) src = "\\begin{gathered}" + src + "\\end{gathered}";
       flow.par();
       flow.block('<div class="dmath" id="' + id + '">' + this.math(src + (num ? "\\tag{" + num + "}" : ""), true) + "</div>");
       flow.noindent = true; flow.afterDisplay = true;
@@ -1646,23 +1619,28 @@ class Renderer {
     const rows = [[]];
     for (const k of n.kids) { if (this.csName(k) === "\\") rows.push([]); else rows[rows.length - 1].push(k); }
     const id = this.nid("eq");
-    const parts = [], start = this.target;
+    // (eqnarray steps its counter first and after each row, a row without a number's step undone, and back at its end;
+    //  eqnarray* only first)
+    const parts = [], start = this.target, er = base === "eqnarray"; if (er) this.stepCtr("equation");
     for (const r of rows) {
-      const row = {};
       let num = null;
       // (a row with nothing in it, after a \\ before \end{align}, is numbered too)
-      const empty = rows.length < 2 && r.every((x) => this.isSp(x));
+      const empty = rows.length < 2 && r.every((x) => this.isSp(x)), row = { live: er && !empty && id };
       const before = this.target, had = this.labelKeys.length;
-      const c0 = { ...this.ctr };
-      if (numbered && !empty) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
-      this.rowHad = had; let src = this.mathStr(r, row); this.rowHad = undefined;
+      if ((numbered || er) && !empty) { num = er ? this.eqText() : this.eqNext(); this.setTarget(num, id, "equation"); }
+      this.rowHad = had; let src = this.rowStr(r, row); this.rowHad = undefined;
+      if (num !== null) {
+        const no = row.nonum || row.tag || !numbered;
+        num = no ? null : er ? this.eqText() : this.rowEnd(num, had, id);
+        if (er && numbered) { if (no) this.ctr.equation--; this.stepCtr("equation"); }
+      }
       if (!empty) this.rowLabels(base, row, num, had, before, start, id);
-      if (row.tag) { src = this.tagSrc(src, num); this.tagLabels(src, had, id, before, true); }
-      if (base === "eqnarray") src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
-      // (a row without a number resets nothing; an eqnarray's has stepped its counter all the same)
-      if (row.nonum || row.tag) { if (num !== null) { this.ctr.equation--; if (base !== "eqnarray") for (const c in c0) this.ctr[c] ||= c0[c]; } num = null; }
+      if (row.tag) this.tagLabels(src, had, id, before, true);
+      if (er) src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
       parts.push(src + (num ? "\\tag{" + num + "}" : ""));
     }
+    // (no link target of eqnarray*'s: \autoref to a \label after it is what it was before)
+    if (er) { this.ctr.equation--; if (!numbered) this.target = start; }
     const envName = base === "gather" ? "gather*" : base === "alignat" ? "align*" : base === "flalign" ? "align*" : "align*";
     let body = parts.join("\\\\");
     if (base === "alignat") body = body.replace(/^\s*\{[^}]*\}/, "");
@@ -2125,6 +2103,7 @@ class Renderer {
     this.sageShown = new Set(); this.mathFails = []; this.mathStale = false; Z?.on();
     const nodes = this.nodes = buildTree(events, this.sageItems);
     if (events.some((e) => e.k === "internals")) this.needInternals = true;
+    if (events.some((e) => e.k === "natset")) this.needNatset = this.needNatbib = true;
     if (events.some((e) => e.k === "cls" && e.cls === "exam")) {
       if (exam) this.exam = exam(this, nodes);
       else this.needExam = true;
@@ -2305,10 +2284,10 @@ const CMDS = {
   ...Object.fromEntries(["captionof", "ContinuedFloat", "addcontentsline"].map((k) => [k, function (nodes, i) { this.needLists = true; return i; }])),
   // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, \tikzset's, beamer's colours and
   //  templates) is restored at its end)
-  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, target: this.target, ts: this.tikzStyles, tb: this.tikzBytes }); return i; },
+  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, target: this.target, ts: this.tikzStyles, tb: this.tikzBytes, fk: this.floatKind }); return i; },
   endgroup: function (nodes, i, ctx) {
     const g = this.semi?.pop();
-    if (g) { this.groupTarget(g.target); this.tikzStyles = g.ts; this.tikzBytes = g.tb; }
+    if (g) { this.groupTarget(g.target); this.tikzStyles = g.ts; this.tikzBytes = g.tb; this.floatKind = g.fk; }
     if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; ctx.lens = g.lens; }
     return i;
   },
@@ -2654,7 +2633,7 @@ export function render(events, intern, opts) {
     needJournals: !journals && !!R.needJournals,
     needLists: !lists && !!R.needLists, needInternals: !!R.needInternals,
     needMath: !mathfix && !!R.needMath,
-    needNatbib: !!R.needNatbib,
+    needNatbib: !!R.needNatbib, needNatset: !!R.needNatset,
     needRefNames: !!R.needRefNames,
     autoKinds: R.autoKinds,
     needSageShow: !sageShow && R.sageItems.length > 0,

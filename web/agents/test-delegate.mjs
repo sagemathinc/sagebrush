@@ -577,14 +577,6 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
   P7.revoke();
   ok(D7.missing() === null, "revoked: nothing said");
   H7.stop();
-  // (over a relay: the pairing's link, as Chat here's leg sets it)
-  const fakeLink = { state: "granted", link: {}, hello: { agent: { name: "Claude", client: "claude-code" }, features: ["delegate.1"] }, grant: { delegate: undefined }, onChange: () => () => {}, onNotification: () => () => {} };
-  const D8 = new DelegateTasks({ changed: () => {} });
-  D8.attach(fakeLink);
-  ok(D8.state() === "unoffered" && D8.missing() === "relay", "granted over a relay, even an agent that offers delegate.1: unoffered, and why: the relay", D8.missing());
-
-  ok(grantField(fakeLink) === null, "relay: no Delegate field even with delegate.1");
-
   // (the Allow dialog's box, its elements stood in for: always unticked, and the choices an earlier version kept by the
   //  agent's claimed client and name deleted)
   const mem = new Map([["sb-delegate-wanted-v1:claude-code:Claude Code", "1"], ["unrelated", "kept"]]);

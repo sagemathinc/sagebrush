@@ -1,0 +1,33 @@
+[123456789/100000000, 123456789/100000000, -123456789/100000000, 111246778/90109891, 3]
+[147066601/54102779, 3333328432/9999985297, 1929/15625, 62831853/20000000, 3858/3125, 987654241/999999919]
+[1/10, 184143031246109/1491558566517510, 13717420/111111103, 57984910309/46967777773]
+[0, 17/10, 0, -3/10, 37/10, 1/5]
+[1/5, 1/5, -3/10, 1/5, -1/2, 6/5]
+[False, True, True, True, True, False, False, False]
+[True, True, False, True, True, True, False, False, True]
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+[-1, 1/2, 1, Infinity] 1/2 1/3
+[-1/2, Infinity, 0, 1/2, 3, 'TypeError', 'TypeError']
+\frac{1}{2} \frac{-1}{2} \infty 3
+Set P^1(QQ) of all cusps 1/2 Infinity True True True False
+[128, 64, 12, 28, 0, 112]
+[18, 9, 6, 3, 6, 0]
+[(False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (True, -1), (False, 0), (False, 0), (True, -1), (False, 0), (False, 0), (True, -1), (False, 0), (False, 0), (False, 0), (True, 1), (True, 1), (False, 0), (False, 0), (True, 1), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (True, -1), (False, 0), (False, 0), (True, -1), (False, 0), (False, 0), (True, -1), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (False, 0), (True, -1), (False, 0), (False, 0), (True, -1), (True, -1)]
+[(True, 1), (True, -1), (True, 1)] (True, 1) (True, 1)
+[Infinity, 0, 1/2, 0, 1/4, 0, 1/2, 1/3, 1/6, Infinity, Infinity, 0, 1/2, 1/3, 1/4, 0, 1/6, 1/3, 1/6, Infinity, Infinity, 0, 1/2, 1/3, 1/4, 0, 1/6, 1/3, 1/6, Infinity, Infinity, 0, 1/2, 1/3, 1/4, 0, 1/6, 1/3, 1/6, Infinity]
+[Infinity, 0, 0, 0, 0, 2/5, 0, 0, 0, 0, Infinity, 0, 0, 0, 0, 0, 0, 0, 0, 0, Infinity, 0, 0, 0, 0, 2/5, 0, 0, 0, 0, Infinity, 0, 0, 0, 0, 1/5, 0, 0, 0, 0]
+[Infinity, 0, 1/2, 0, 1/4, 0, 1/2, 2/3, 5/6, 5/12, Infinity, 0, 1/2, 2/3, 1/4, 0, 5/6, 1/9, 1/18, Infinity, Infinity, 0, 1/2, 1/3, 1/4, 0, 1/6, 1/9, 1/18, Infinity, Infinity, 0, 1/2, 2/3, 1/4, 0, 5/6, 1/9, 1/18, Infinity]
+True
+[False, True, False, False, False, False, True, False, True, False, False, False, False, False, False, True] True
+[True, True, True, True, True, True]
+[4/3, -2, 11/2, Infinity] 1/3
+[1, 1/5, 1/7, 1/11, 1/2, 1/10, 1/14, 1/22, 1/3, 1/15, 1/21, 1/33, 1/6, 1/30, 1/42, 1/66, 5, 5/17, 5/7, 5/11, 5/2, 5/22, 5/14, 5/22, 5/3, 5/27, 5/21, 5/33, 5/6, 5/42, 5/42, 5/66] [0, 12/5, 12/7]
+[Infinity, Infinity, Infinity] Infinity ZeroDivisionError
+[1/10, 184143031246109/1491558566517510, 168724277/1366666656, 12345678901234567890]
+[True, True, True, True] 1
+['TypeError', 'TypeError', 'ValueError']
+[(3, 1, (x - 1)^3), (-1, 12, (x - 3) * (x + 2)^2), (11, 28, (x - 7) * (x - 2)^2)]
+[(2, 1, (x - 1)^2), (-1, -1, x^2 + x - 1), (-1, -1, x^2 + x - 1)]
+[(2, 1, (x - 1)^2), (1, -6, (x - 3) * (x + 2)), (9, 14, (x - 7) * (x - 2))]
+zeta6 + 1 21*zeta6 - 21 Cyclotomic Field of order 6 and degree 2 0 1
+['NotImplementedError', 'NotImplementedError', 'NotImplementedError']

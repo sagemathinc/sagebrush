@@ -1,0 +1,269 @@
+rank Real Field with 53 bits of precision | (3, 3, 0, 0)
+rank Complex Field with 53 bits of precision | (3, 3, 0, 0)
+rank Real Field with 80 bits of precision | (4, 3, 0, 0)
+rank Complex Field with 80 bits of precision | (3, 3, 0, 0)
+rank Real Field with 20 bits of precision | (4, 3, 0, 0)
+rank Complex Field with 200 bits of precision | (3, 3, 0, 0)
+rank complex | (1, 2, (1,))
+solve [t] = (1) | ValueError
+solve over fractions [t] = (1) | (True, Fraction Field of Univariate Polynomial Ring in t over Rational Field)
+solve [t] = (t^2) | (True, Univariate Polynomial Ring in t over Rational Field)
+solve over fractions [t] = (t^2) | (True, Fraction Field of Univariate Polynomial Ring in t over Rational Field)
+solve [t, 0, 0, 1] = (t, 1) | (True, Univariate Polynomial Ring in t over Rational Field)
+solve over fractions [t, 0, 0, 1] = (t, 1) | (True, Fraction Field of Univariate Polynomial Ring in t over Rational Field)
+solve [t, t] = (1) | ValueError
+solve over fractions [t, t] = (1) | (True, Fraction Field of Univariate Polynomial Ring in t over Rational Field)
+solve [t, t^2 + 1] = (1) | (True, Univariate Polynomial Ring in t over Rational Field)
+solve over fractions [t, t^2 + 1] = (1) | (True, Fraction Field of Univariate Polynomial Ring in t over Rational Field)
+solve [t^2, t^3 + t] = (t) | (True, Univariate Polynomial Ring in t over Rational Field)
+solve over fractions [t^2, t^3 + t] = (t) | (True, Fraction Field of Univariate Polynomial Ring in t over Rational Field)
+solve [t^2, t^3 + t] = (1) | ValueError
+solve over fractions [t^2, t^3 + t] = (1) | (True, Fraction Field of Univariate Polynomial Ring in t over Rational Field)
+solve [t, 1, t^2, t] = (1, t) | (True, Univariate Polynomial Ring in t over Rational Field)
+solve over fractions [t, 1, t^2, t] = (1, t) | (True, Fraction Field of Univariate Polynomial Ring in t over Rational Field)
+solve [t, 1, t^2, t] = (1, 2) | ValueError
+solve over fractions [t, 1, t^2, t] = (1, 2) | ValueError
+solve [w, 1] = (3) | (True, Univariate Polynomial Ring in w over Finite Field of size 5)
+solve over fractions [w, 1] = (3) | (True, Fraction Field of Univariate Polynomial Ring in w over Finite Field of size 5)
+solve [w, w^2] = (3) | ValueError
+solve over fractions [w, w^2] = (3) | (True, Fraction Field of Univariate Polynomial Ring in w over Finite Field of size 5)
+solve [z] = (1) | ValueError
+solve over fractions [z] = (1) | (True, Fraction Field of Univariate Polynomial Ring in z over Integer Ring)
+solve [z] = (2*z) | (True, Univariate Polynomial Ring in z over Integer Ring)
+solve over fractions [z] = (2*z) | (True, Fraction Field of Univariate Polynomial Ring in z over Integer Ring)
+maxspin mod 4 [1, 3] | TypeError
+maxspin mod 4 [1, 2] | TypeError
+maxspin mod 4 [2, 0] | TypeError
+maxspin mod 6 [1, 0] | TypeError
+maxspin mod 6 [1, 1] | TypeError
+maxspin mod 9 [1, 1, 4] | TypeError
+maxspin mod 8 [1, 1] | TypeError
+maxspin mod 5 [1, 4] | [(1, 4)]
+maxspin over Z/4 | TypeError
+eigenspaces all [0, -1, 1, 0] | ([(1, True, Algebraic Field, Algebraic Field), (1, True, Algebraic Field, Algebraic Field)], [[True, False], [False, True]])
+eigenspaces galois [0, -1, 1, 0] | ([(1, True, Number Field in a0 with defining polynomial x^2 + 1, Number Field in a0 with defining polynomial x^2 + 1)], [[True]])
+eigenspaces all [0, 2, 1, 0] | ([(1, True, Algebraic Field, Algebraic Field), (1, True, Algebraic Field, Algebraic Field)], [[True, False], [False, True]])
+eigenspaces galois [0, 2, 1, 0] | ([(1, True, Number Field in a0 with defining polynomial x^2 - 2, Number Field in a0 with defining polynomial x^2 - 2)], [[True]])
+eigenspaces all [2, 0, 0, 2] | ([(2, True, Rational Field, Rational Field)], [[True]])
+eigenspaces galois [2, 0, 0, 2] | ([(2, True, Rational Field, Rational Field)], [[True]])
+eigenspaces all [0, 2, 0, 1, 0, 0, 0, 0, 3] | ([(1, True, Rational Field, Rational Field), (1, True, Algebraic Field, Algebraic Field), (1, True, Algebraic Field, Algebraic Field)], [[True, False, False], [False, True, False], [False, False, True]])
+eigenspaces galois [0, 2, 0, 1, 0, 0, 0, 0, 3] | ([(1, True, Rational Field, Rational Field), (1, True, Number Field in a1 with defining polynomial x^2 - 2, Number Field in a1 with defining polynomial x^2 - 2)], [[True, False], [False, True]])
+blocks with QQ(0) | (Rational Field, True)
+blocks with 0 | (Integer Ring, False)
+blocks with QQ(1) | (Rational Field, True)
+blocks with 1/2 | (Rational Field, True)
+polynomial blocks 1 | (Univariate Polynomial Ring in t over Rational Field, [t], ([], []), (1, 1))
+polynomial blocks 2 | (Univariate Polynomial Ring in t over Rational Field, [t, 0, 0, t], ([1], [1]), (2, 2))
+polynomial blocks 3 | (Univariate Polynomial Ring in t over Rational Field, [t, 1/2], ([], [1]), (1, 2))
+polynomial blocks 4 | (Univariate Polynomial Ring in t over Rational Field, [t, 2, 1, t], ([1], [1]), (2, 2))
+polynomial blocks 5 | (Univariate Polynomial Ring in t over Rational Field, [t, 1, 0, 0, 0, t, 0, 0, t, 0, t, 1, 0, t, 0, t], ([2], [2]), (4, 4))
+polynomial blocks 6 | (Symbolic Ring, [t, x], ([], [1]), (1, 2))
+polynomial blocks 7 | TypeError
+polynomial blocks 8 | (Univariate Polynomial Ring in t over Real Field with 53 bits of precision, [t, 1.00000000000000], ([], [1]), (1, 2))
+polynomial blocks 9 | TypeError
+polynomial blocks 10 | (Univariate Polynomial Ring in w over Finite Field of size 5, [w, 3], ([], [1]), (1, 2))
+polynomial blocks 11 | (Multivariate Polynomial Ring in a, b over Rational Field, [a, 2], ([], [1]), (1, 2))
+polynomial blocks 12 | (Fraction Field of Univariate Polynomial Ring in t over Rational Field, [1/t, t], ([], [1]), (1, 2))
+polynomial blocks 13 | (Univariate Polynomial Ring in z over Rational Field, [z, 1/2], ([], [1]), (1, 2))
+block_diagonal | Univariate Polynomial Ring in t over Rational Field
+Real with 20 with Real with 20 | ['Real with 20']
+Real with 20 with Real with 53 | ['Real with 20']
+Real with 20 with Real Double | ['Real with 20']
+Real with 20 with Real with 80 | ['Real with 20']
+Real with 20 with Complex with 53 | ['Complex with 20']
+Real with 20 with Complex Double | ['Complex with 20']
+Real with 20 with Complex with 80 | ['Complex with 20']
+Real with 20 with float | ['Real with 20']
+Real with 20 with complex | ['Complex with 20']
+Real with 53 with Real with 20 | ['Real with 20']
+Real with 53 with Real with 53 | ['Real with 53']
+Real with 53 with Real Double | ['Real with 53']
+Real with 53 with Real with 80 | ['Real with 53']
+Real with 53 with Complex with 53 | ['Complex with 53']
+Real with 53 with Complex Double | ['Complex with 53']
+Real with 53 with Complex with 80 | ['Complex with 53']
+Real with 53 with float | ['Real with 53']
+Real with 53 with complex | ['Complex with 53']
+Real Double with Real with 20 | ['Real with 20']
+Real Double with Real with 53 | ['Real Double']
+Real Double with Real Double | ['Real Double']
+Real Double with Real with 80 | ['Real Double']
+Real Double with Complex with 53 | ['Complex with 53']
+Real Double with Complex Double | ['Complex Double']
+Real Double with Complex with 80 | ['Complex with 53']
+Real Double with float | ['Real Double']
+Real Double with complex | ['Complex Double']
+Real with 80 with Real with 20 | ['Real with 20']
+Real with 80 with Real with 53 | ['Real with 53']
+Real with 80 with Real Double | ['Real with 53']
+Real with 80 with Real with 80 | ['Real with 80']
+Real with 80 with Complex with 53 | ['Complex with 53']
+Real with 80 with Complex Double | ['Complex with 53']
+Real with 80 with Complex with 80 | ['Complex with 80']
+Real with 80 with float | ['Real with 53']
+Real with 80 with complex | ['Complex with 53']
+Complex with 53 with Real with 20 | ['Complex with 20']
+Complex with 53 with Real with 53 | ['Complex with 53']
+Complex with 53 with Real Double | ['Complex with 53']
+Complex with 53 with Real with 80 | ['Complex with 53']
+Complex with 53 with Complex with 53 | ['Complex with 53']
+Complex with 53 with Complex Double | ['Complex with 53']
+Complex with 53 with Complex with 80 | ['Complex with 53']
+Complex with 53 with float | ['Complex with 53']
+Complex with 53 with complex | ['Complex with 53']
+Complex Double with Real with 20 | ['Complex with 20']
+Complex Double with Real with 53 | ['Complex Double']
+Complex Double with Real Double | ['Complex Double']
+Complex Double with Real with 80 | ['Complex Double']
+Complex Double with Complex with 53 | ['Complex Double']
+Complex Double with Complex Double | ['Complex Double']
+Complex Double with Complex with 80 | ['Complex Double']
+Complex Double with float | ['Complex Double']
+Complex Double with complex | ['Complex Double']
+Complex with 80 with Real with 20 | ['Complex with 20']
+Complex with 80 with Real with 53 | ['Complex with 53']
+Complex with 80 with Real Double | ['Complex with 53']
+Complex with 80 with Real with 80 | ['Complex with 80']
+Complex with 80 with Complex with 53 | ['Complex with 53']
+Complex with 80 with Complex Double | ['Complex with 53']
+Complex with 80 with Complex with 80 | ['Complex with 80']
+Complex with 80 with float | ['Complex with 53']
+Complex with 80 with complex | ['Complex with 53']
+over | [('Real with 53', True), ('Real Double', True), ('Real with 20', True), ('Real with 20', True), ('Real with 80', True), ('Real Double', True)]
+zero of a lower precision | TypeError
+zero | [1.0000000000000000000000 2.0000000000000000000000]
+bits | (0.000000000000000, 1.0000000000000000000000)
+series (0) | (True, False, True, False, True)
+series (0, 0) | (True, False, True, False, True)
+series (s, 0) | (False, True, False, False, False)
+series () | (True, False, True, False, True)
+CDF [1] | [(True, True, False, False), (False, False, True, True), (False, False, True, True)]
+CDF [1, 0, 0, 1] | [(True, True, False, False), (False, False, True, True), (False, False, True, True)]
+CDF [1] | [(True, True, False, False), (False, False, True, True), (False, False, True, True)]
+CDF [1, 2] | [(False, False, True, True), (False, False, True, True), (False, False, True, True)]
+CDF [1/2] | [(False, False, True, True), (True, True, False, False), (False, False, True, True)]
+orders | (True, True, True)
+orders of shapes | TypeError
+orders of degrees | TypeError
+dict Finite Field of size 5 | ([1, 0], [0, 0, 0, 0], [0, 0, 2, 0])
+dict Real Double Field | ([1.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 7.0, 0.0])
+dict Rational Field | ([1, 0], [0, 0, 0, 0], [0, 0, 7, 0])
+dict Ring of integers modulo 6 | ([1, 0], [0, 0, 0, 0], [0, 0, 1, 0])
+empty Integer Ring | ((0, 2), (0, 2), (2, 0), Integer Ring)
+not square Integer Ring | ArithmeticError
+one Integer Ring | TypeError
+one row of two Integer Ring | ValueError
+two rows of two Integer Ring | [1, 2]
+empty Rational Field | ((0, 2), (0, 2), (2, 0), Rational Field)
+not square Rational Field | ArithmeticError
+one Rational Field | TypeError
+one row of two Rational Field | ValueError
+two rows of two Rational Field | [1, 2]
+empty Symbolic Ring | ((0, 2), (0, 2), (2, 0), Symbolic Ring)
+not square Symbolic Ring | ArithmeticError
+one Symbolic Ring | TypeError
+one row of two Symbolic Ring | ValueError
+two rows of two Symbolic Ring | [1, 2]
+empty Finite Field of size 5 | ((0, 2), (0, 2), (2, 0), Finite Field of size 5)
+not square Finite Field of size 5 | ArithmeticError
+one Finite Field of size 5 | TypeError
+one row of two Finite Field of size 5 | ValueError
+two rows of two Finite Field of size 5 | [1, 2]
+empty, called | (0, 1)
+basis Integer Ring | KeyError
+immutable Integer Ring | (True, True, False)
+basis Rational Field | KeyError
+immutable Rational Field | (True, True, False)
+ranges | ([1 2], [2] [4], [1] [3])
+infinite | ValueError
+NaN | ValueError
+infinite 4 | ValueError
+infinite complex | ValueError
+lines | [(([1, 2], [1]), ([1, 2], [1])), (([1, 2], [1]), ([1, 2], [1])), (([1, 2], [1]), ([1, 2], [1])), (([1, 2], [1]), ([1, 2], [1]))]
+-- directed rounding
+RNDN | ((53, ''), 0.000000000000000, [(53, ''), (53, ''), (53, ''), (53, '')])
+RNDN | ((53, ''), 0.000000000000000, [(53, ''), (53, ''), (53, ''), (53, '')])
+RNDN | ((53, ''), 0.000000000000000, [(53, ''), (53, ''), (53, ''), (53, '')])
+RNDN | ((60, ''), 1.0000000000000000, [(60, ''), (60, ''), (60, ''), (60, '')])
+RNDN | ((60, ''), 1.0000000000000000, [(60, ''), (60, ''), (60, ''), (60, '')])
+RNDN | ((60, ''), 1.0000000000000000, [(60, ''), (60, ''), (60, ''), (60, '')])
+RNDN | ((60, ''), 1.0000000000000000, [(60, ''), (60, ''), (60, ''), (60, '')])
+RNDN | ((80, ''), 1.0000000000000000000000, [(80, ''), (80, ''), (80, ''), (80, '')])
+RNDN | ((80, ''), 1.0000000000000000000000, [(80, ''), (80, ''), (80, ''), (80, '')])
+RNDN | ((80, ''), 1.0000000000000000000000, [(80, ''), (80, ''), (80, ''), (80, '')])
+RNDN | ((80, ''), 1.0000000000000000000000, [(80, ''), (80, ''), (80, ''), (80, '')])
+RNDN | ((80, ''), 1.0000000000000000000000, [(80, ''), (80, ''), (80, ''), (80, '')])
+RNDN | ((80, ''), 1.0000000000000000000000, [(80, ''), (80, ''), (80, ''), (80, '')])
+RNDN | ((80, ''), 1.0000000000000000000000, [(80, ''), (80, ''), (80, ''), (80, '')])
+RNDN | ((80, ''), 1.0000000000000000000000, [(80, ''), (80, ''), (80, ''), (80, '')])
+RNDU | ((53, ''), 0.000000000000000, [(53, ''), (53, ''), (53, ''), (53, '')])
+RNDU | ((53, ''), 0.000000000000000, [(53, ''), (53, ''), (53, ''), (53, '')])
+RNDU | ((53, ''), 0.000000000000000, [(53, ''), (53, ''), (53, ''), (53, '')])
+RNDU | ((60, ''), 1.0000000000000000, [(60, ''), (60, ''), (60, ''), (60, '')])
+RNDU | ((60, 'RNDU'), 1.0000000000000000, [(60, 'RNDU'), (60, 'RNDU'), (60, 'RNDU'), (60, 'RNDU')])
+RNDU | ((60, 'RNDU'), 1.0000000000000000, [(60, 'RNDU'), (60, 'RNDU'), (60, 'RNDU'), (60, 'RNDU')])
+RNDU | ((60, 'RNDZ'), 1.0000000000000000, [(60, 'RNDZ'), (60, 'RNDZ'), (60, 'RNDZ'), (60, 'RNDZ')])
+RNDU | ((80, 'RNDU'), 1.0000000000000000000000, [(80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU')])
+RNDU | ((80, 'RNDU'), 1.0000000000000000000000, [(80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU')])
+RNDU | ((80, 'RNDU'), 1.0000000000000000000000, [(80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU')])
+RNDU | ((80, 'RNDU'), 1.0000000000000000000000, [(80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU')])
+RNDU | ((80, 'RNDU'), 1.0000000000000000000000, [(80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU')])
+RNDU | ((80, 'RNDU'), 1.0000000000000000000000, [(80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU')])
+RNDU | ((80, 'RNDU'), 1.0000000000000000000000, [(80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU')])
+RNDU | ((80, 'RNDU'), 1.0000000000000000000000, [(80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU'), (80, 'RNDU')])
+RNDD | ((53, ''), 0.000000000000000, [(53, ''), (53, ''), (53, ''), (53, '')])
+RNDD | ((53, ''), 0.000000000000000, [(53, ''), (53, ''), (53, ''), (53, '')])
+RNDD | ((53, ''), 0.000000000000000, [(53, ''), (53, ''), (53, ''), (53, '')])
+RNDD | ((60, ''), 1.0000000000000000, [(60, ''), (60, ''), (60, ''), (60, '')])
+RNDD | ((60, 'RNDU'), 1.0000000000000000, [(60, 'RNDU'), (60, 'RNDU'), (60, 'RNDU'), (60, 'RNDU')])
+RNDD | ((60, 'RNDD'), 1.0000000000000000, [(60, 'RNDD'), (60, 'RNDD'), (60, 'RNDD'), (60, 'RNDD')])
+RNDD | ((60, 'RNDZ'), 1.0000000000000000, [(60, 'RNDZ'), (60, 'RNDZ'), (60, 'RNDZ'), (60, 'RNDZ')])
+RNDD | ((80, 'RNDD'), 1.0000000000000000000000, [(80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD')])
+RNDD | ((80, 'RNDD'), 1.0000000000000000000000, [(80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD')])
+RNDD | ((80, 'RNDD'), 1.0000000000000000000000, [(80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD')])
+RNDD | ((80, 'RNDD'), 1.0000000000000000000000, [(80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD')])
+RNDD | ((80, 'RNDD'), 1.0000000000000000000000, [(80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD')])
+RNDD | ((80, 'RNDD'), 1.0000000000000000000000, [(80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD')])
+RNDD | ((80, 'RNDD'), 1.0000000000000000000000, [(80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD')])
+RNDD | ((80, 'RNDD'), 1.0000000000000000000000, [(80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD'), (80, 'RNDD')])
+RNDZ | ((53, ''), 0.000000000000000, [(53, ''), (53, ''), (53, ''), (53, '')])
+RNDZ | ((53, ''), 0.000000000000000, [(53, ''), (53, ''), (53, ''), (53, '')])
+RNDZ | ((53, ''), 0.000000000000000, [(53, ''), (53, ''), (53, ''), (53, '')])
+RNDZ | ((60, ''), 1.0000000000000000, [(60, ''), (60, ''), (60, ''), (60, '')])
+RNDZ | ((60, 'RNDZ'), 1.0000000000000000, [(60, 'RNDZ'), (60, 'RNDZ'), (60, 'RNDZ'), (60, 'RNDZ')])
+RNDZ | ((60, 'RNDZ'), 1.0000000000000000, [(60, 'RNDZ'), (60, 'RNDZ'), (60, 'RNDZ'), (60, 'RNDZ')])
+RNDZ | ((60, 'RNDZ'), 1.0000000000000000, [(60, 'RNDZ'), (60, 'RNDZ'), (60, 'RNDZ'), (60, 'RNDZ')])
+RNDZ | ((80, 'RNDZ'), 1.0000000000000000000000, [(80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ')])
+RNDZ | ((80, 'RNDZ'), 1.0000000000000000000000, [(80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ')])
+RNDZ | ((80, 'RNDZ'), 1.0000000000000000000000, [(80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ')])
+RNDZ | ((80, 'RNDZ'), 1.0000000000000000000000, [(80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ')])
+RNDZ | ((80, 'RNDZ'), 1.0000000000000000000000, [(80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ')])
+RNDZ | ((80, 'RNDZ'), 1.0000000000000000000000, [(80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ')])
+RNDZ | ((80, 'RNDZ'), 1.0000000000000000000000, [(80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ')])
+RNDZ | ((80, 'RNDZ'), 1.0000000000000000000000, [(80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ'), (80, 'RNDZ')])
+-- a pivot lost by rounding
+20 | (2, (0, 2), 1, True)
+53 | (2, (0, 2), 1, True)
+80 | (2, (0, 2), 1, True)
+-- basis keys, entries by position, matrices without rows
+(1, 0) | [0, 0, 1, 0]
+(1, 0) | [0, 0, 1, 0]
+(1.00000000000000, False) | [0, 0, 1, 0]
+(1/2, 0) | KeyError
+(2, 0) | KeyError
+(-1, 0) | KeyError
+(0,) | KeyError
+Integer Ring | [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0]]
+Integer Ring | [(0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3)]
+Rational Field | [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0]]
+Rational Field | [(0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3)]
+Finite Field of size 5 | [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0]]
+Finite Field of size 5 | [(0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3)]
+Ring of integers modulo 4 | [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0]]
+Ring of integers modulo 4 | [(0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3)]
+Finite Field in z of size 2^2 | [[0, 0, 0, 0], [0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 0, 0]]
+Finite Field in z of size 2^2 | [(0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3)]
+Real Double Field | [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 3.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+Real Double Field | [(0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3)]
+Algebraic Field | [[0, 0, 0, 0], [0, 0, 3, 0], [0, 0, 1, 0], [0, 0, 0, 0]]
+Algebraic Field | [(0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3), (0, 3)]

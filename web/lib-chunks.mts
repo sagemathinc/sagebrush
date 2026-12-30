@@ -24,7 +24,7 @@
 // top-level module or package, its name in lowercase letters, digits and
 // "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse are mod-scipy-special,
 // mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial, mod-scipy-signal and mod-scipy-sparse, apart from scipy's other submodules (scipy.interpolate with
-// _bsplines and _fitpack is mod-scipy-interpolate, scipy._minpack and _lsq mod-scipy-minpack, scipy.cluster mod-scipy-cluster, scipy._differentialevolution mod-scipy-diffevol, and scipy.sparse.csgraph is mod-scipy-csgraph); numpy._ufunc_loops is mod-numpy-ufunc-loops; numpy._random_more is mod-numpy-random-more; numpy._geev_wasm is mod-numpy-geev-wasm;
+// _bsplines and _fitpack is mod-scipy-interpolate, scipy._minpack and _lsq mod-scipy-minpack, scipy.cluster mod-scipy-cluster, and scipy.sparse.csgraph is mod-scipy-csgraph); numpy._ufunc_loops is mod-numpy-ufunc-loops; numpy._object_loops is mod-numpy-object-loops; numpy._random_more is mod-numpy-random-more; numpy._geev_wasm is mod-numpy-geev-wasm;
 // matplotlib._colorbar is mod-matplotlib-colorbar;
 // fredapi, yfinance and _sbdata_live together are mod-live-data; each of Rill's parts, _rill/parts/<part>/, is
 // rill-<part>, and what they share, _rill/adapt.py, rill-adapt).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
@@ -54,12 +54,16 @@ export type LibManifest = {
   packages: { registry: unknown; dirs: Record<string, string> };
   /** group -> its offline item (web/offline-inventory.mts), set by web/build.ts */
   items?: Record<string, string>;
-  /** the groups of Rill's parts that are online only (web/build.ts, ONLINE_ONLY), if there are any */
+  /** the groups that are online only (web/build.ts, ONLINE_ONLY): never kept for offline use */
   onlineOnly?: string[];
+  /** the groups the browser keeps once used, outside the offline download (web/build.ts, KEPT_ONCE) */
+  keptOnce?: string[];
   /** compiler code, only on a decorated call */
   jit?: ChunkRef;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */
   tzdata?: ChunkRef & { version: string };
+  /** the packs' index (web/algos-chunk.mts) */
+  algos?: ChunkRef;
 };
 export type Packages = { registry: { packages: Record<string, { dir: string; files?: Record<string, string> }> }; files: Record<string, string> };
 
@@ -101,6 +105,17 @@ const RILL_GROUPS = new Set(["more", "dplyr", "data", "stats", "ggplot2", "adapt
 export function partGroup(folder: string): string {
   if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)*$/.test(folder) || RILL_GROUPS.has(folder)) throw new Error(`library chunks: lib/_rill/parts/${folder}/ can't be a part's folder: its group's name, rill-${folder}, is taken or has other characters than a-z, 0-9 and "_"`);
   return "rill-" + folder.replace(/_/g, "-");
+}
+
+/** the group of a file of lib/_matlab_fn/, matlab-fn-<subject>, by the first word of its name.  The subjects are these
+ * few, so that a new file adds nothing to the manifest every page loads but its own name. */
+const MATLAB_SUBJECTS = ["arrays", "data", "files", "geometry", "graphics", "graphs", "interp", "language", "linalg", "numeric", "sparse", "system", "tables", "text", "time"];
+function matlabFnGroup(path: string): string {
+  const file = path.slice("_matlab_fn/".length);
+  if (file.startsWith("_")) return "matlab-more";
+  const subject = /^([a-z]+)_[a-z0-9_]+\.py$/.exec(file)?.[1];
+  if (subject === undefined || !MATLAB_SUBJECTS.includes(subject)) throw new Error(`library chunks: lib/_matlab_fn/${file}: the name must be <subject>_<area>.py, the subject one of ${MATLAB_SUBJECTS.join(", ")}`);
+  return "matlab-fn-" + subject;
 }
 
 export function groupOf(path: string, sets: Record<string, Set<string>>): string {
@@ -146,29 +161,42 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (/^_matlab_(lu|colamd)$/.test(top)) return "matlab-lu";
   // (MATLAB's data analysis and signal functions, imported only by those built-ins' first call: their own group;
   // one lazy group per MATLAB family, design/matlab.md)
-  if (top === "_matlab_data") return "matlab-data";
-  // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
+  if (/^_matlab_(data|rescale)$/.test(top)) return "matlab-data";
+  // (MATLAB's function functions, the same way: matlab-funfun; the methods some of them import have their own)
   if (top === "_matlab_funfun") return "matlab-funfun";
+  if (top === "_matlab_quadrature") return "matlab-quadrature"; // (integral, quadgk, quad, integral2 and integral3 only)
+  if (top === "_matlab_nnls") return "matlab-nnls"; // (lsqnonneg only)
   // (and the figures and plots, the same way: matlab-plot)
-  if (top === "_matlab_plot") return "matlab-plot";
+  if (/^_matlab_(plot|spy|subplot)$/.test(top)) return "matlab-plot";
   // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
-  if (/^_matlab_(more|text|str2num)$/.test(top)) return "matlab-text";
+  if (/^_matlab_(more|text|str2num|mat2str)$/.test(top)) return "matlab-text";
   // (and the sparse matrices, the same way: matlab-sparse)
-  if (top === "_matlab_sparse") return "matlab-sparse";
+  if (/^_matlab_sparse(_large)?$/.test(top)) return "matlab-sparse";
   // (and the matrix factorizations with the polynomial, interpolation and counting functions: matlab-numeric)
-  if (/^_matlab_(linalg|poly)$/.test(top)) return "matlab-numeric";
+  if (/^_matlab_(linalg|poly|interp|null_rational|rank)$/.test(top)) return "matlab-numeric";
   // (and eigs, the same way: matlab-eigs)
   if (top === "_matlab_eigs") return "matlab-eigs";
   // (and the nonstiff ODE solvers, the same way: matlab-ode)
-  if (top === "_matlab_ode") return "matlab-ode";
+  if (/^_matlab_(ode|rk)$/.test(top)) return "matlab-ode";
   // (MATLAB's matrix functions, sqrtm, logm, funm and expm's triangular case, imported only by those built-ins:
   // their own group, so that matlab-more's other users don't fetch them; one lazy group per MATLAB family,
   // design/matlab.md)
   if (top === "_matlab_matfun") return "matlab-matfun";
-  // (the set functions, with the array functions: setxor is one of these; and the random numbers)
-  if (/^_matlab_(sets|random)$/.test(top)) return "matlab-arrays";
+  // (the set functions, with the array functions: setxor is one of these; and the random numbers; and the colon's
+  // elements and the scaling by powers of two, which rank, null and rescale import)
+  if (/^_matlab_(sets|random|linspace|colon|pow2)$/.test(top)) return "matlab-arrays";
+  // (magic, invhilb, del2, corrcoef, sprand, normest and the few-point spline, used by several families: their own group)
+  if (top === "_matlab_matrices") return "matlab-matrices";
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
+  if (top === "_matlab_fn") return matlabFnGroup(path);
   if (/^_matlab/.test(top)) return "matlab-more";
+  if (top === "_magma_assoc") return "magma-everyday";
+  if (top === "_magma_curves") return "magma-curves";
+  if (top === "_magma_groups_more") return "magma-groups";
+  // (rational functions with the parts and families of polynomials; and Sort with the row and column operations: a
+  // group each, so that magma-more's other users don't fetch them)
+  if (/^_magma_(ratfun|polyparts|polyfamilies)$/.test(top)) return "magma-polys";
+  if (top === "_magma_inplace") return "magma-inplace";
   if (/^_magma/.test(top)) return "magma-more";
   // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse (with sparse.linalg): each a group of its own,
   // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial, mod-scipy-signal and mod-scipy-sparse, so that
@@ -182,15 +210,20 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // those calls only: a group each, so that neither mod-scipy's nor mod-scipy-optimize's other users fetch them)
   if (/^scipy\/(interpolate|_bsplines|_fitpack)\.py$/.test(path)) return "mod-scipy-interpolate";
   if (/^scipy\/(_minpack|_lsq)\.py$/.test(path)) return "mod-scipy-minpack";
-  // (scipy.cluster, and what scipy.optimize's differential_evolution imports at its call: likewise a group each)
+  // (scipy.cluster: likewise)
   if (path.startsWith("scipy/cluster/")) return "mod-scipy-cluster";
-  if (path === "scipy/_differentialevolution.py") return "mod-scipy-diffevol";
   // (numpy._ufunc_loops, the ufunc loop selection, imported by a ufunc call's first dtype=, signature= or casting='no'
   // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that
   // neither's users fetch the other)
   if (path === "numpy/_ufunc_loops.py") return "mod-numpy-ufunc-loops";
+  // (numpy._object_loops, the ufuncs' loops of Python objects, imported by the first call that needs one: likewise)
+  if (path === "numpy/_object_loops.py") return "mod-numpy-object-loops";
   // (numpy._random_more, numpy.random's seldom-used parts, imported by their first use: a group of its own too)
   if (path === "numpy/_random_more.py") return "mod-numpy-random-more";
+  // (numpy's seldom-used functions of arrays: those that skip NaNs, the partitions and splits, the windows, masks and bits, numpy.lib)
+  if (/^numpy\/_(nanfunctions|manip|more|more_ufuncs|pyfunc)\.py$|^numpy\/lib\//.test(path)) return "mod-numpy-arrays";
+  // (loadtxt, savetxt, fromfile and tofile: a group of its own)
+  if (path === "numpy/_npyio.py") return "mod-numpy-io";
   // (matplotlib._colorbar, imported by a figure's first colorbar: a group of its own, mod-matplotlib-colorbar, so that a
   // plot without one doesn't fetch it with matplotlib's other lazy files (mod-matplotlib))
   if (path === "matplotlib/_colorbar.py") return "mod-matplotlib-colorbar";
@@ -201,8 +234,9 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
 // Sage-layer modules whose group is their own though they import another at module level: Graph imports sage_plot,
 // and in its group plot()'s users, more than Graph's, would fetch Graph's 66 kB too (16 kB compressed), to save
 // Graph's users one fetch; _sage_nf imports its ideals inside functions, so a number field alone doesn't fetch them;
-// _sage_additive_groups takes helpers from _sage_groups, whose users (GL, AbelianGroup) seldom need it
-const SAGE_OWN_GROUP = new Set(["_sage_additive_groups", "_sage_graph", "_sage_graph_generators", "_sage_graph_more", "_sage_graph_orientation", "_sage_graph_plot", "_sage_nf_ideal"]);
+// _sage_additive_groups takes helpers from _sage_groups, whose users (GL, AbelianGroup) seldom need it; sage_plot takes
+// the matrix and field pictures' helpers inside functions, so a plain plot() doesn't fetch them
+const SAGE_OWN_GROUP = new Set(["_sage_additive_groups", "_sage_graph", "_sage_graph_generators", "_sage_graph_more", "_sage_graph_orientation", "_sage_graph_plot", "_sage_nf_ideal", "sage_plot_fields"]);
 // The group of Sage-layer module `top` no start uses: its DEPS parent's, while that isn't a start's, else its own
 function sageDomainGroup(top: string, sets: Record<string, Set<string>>): string {
   return "mod-sage-" + sageDomainRoot(top, sets).replace(/^_?sage_/, "").replace(/_/g, "-");

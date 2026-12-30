@@ -1,26 +1,28 @@
 //! Datasets: X, y and the missing-value mask, handed over once and kept by
 //! handle (the decision-tree design note r3 §3).
 //!
-//! The host makes a dataset in three steps: [`Table::create`] allocates its
-//! three buffers (fallibly: a refused allocation is [`Error::Memory`], never a
-//! trap) and returns a handle; the host copies the arrays straight into them
-//! (no staging copy); [`Table::seal`] then checks what was copied before any
-//! tree may use it.  A dataset no tree may use yet is "open".
+//! The host makes a dataset in three steps: [`Table::create`] makes room for
+//! its three buffers in the region ([`crate::region`]; a refused one is
+//! [`Error::Memory`], never a trap, and touches no other dataset) and returns
+//! a handle; the host copies the arrays straight into them (no staging copy);
+//! [`Table::seal`] then checks what was copied before any tree may use it.  A
+//! dataset no tree may use yet is "open": its buffers hold whatever the memory
+//! held.  A later `create` may move a dataset's buffers.
 //!
 //! Handles are never reused within an instance: a handle the host kept after
 //! [`Table::release`] names nothing, and every use of it is
 //! [`Error::Handle`].  (Across instances, the host's generations tell a stale
 //! dataset apart: src/runtime/skltree.ts.)
 
+use crate::region::{Block, Region};
 use crate::work::chunks;
-use std::collections::BTreeMap;
 
 /// A call's failure, as the export returns it (negative).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     /// A dimension is 0, or a size overflows usize.
     Shape = -1,
-    /// The heap refused an allocation (its page bound: engine/wasmheap).
+    /// The region may not grow by the pages it lacks ([`Table::refused`]).
     Memory = -2,
     /// X holds a NaN in a column the mask says has none (detail: row, column).
     NanInX = -3,
@@ -40,82 +42,83 @@ pub enum Error {
 /// outputs (y, row-major float64), and the missing-value mask (one byte a
 /// feature, 1 where the column may hold NaN), or none when no column may.
 #[derive(Debug)]
-pub struct Dataset {
+pub struct Dataset<'a> {
     pub n: usize,
     pub f: usize,
     pub outputs: usize,
-    pub x: Vec<f32>,
-    pub y: Vec<f64>,
-    pub mask: Option<Vec<u8>>,
-    pub sealed: bool,
-}
-
-impl Dataset {
-    /// The bytes its buffers hold.
-    pub fn bytes(&self) -> usize {
-        self.x.capacity() * 4 + self.y.capacity() * 8 + self.mask.as_ref().map_or(0, |m| m.capacity())
-    }
+    pub x: &'a mut [f32],
+    pub y: &'a mut [f64],
+    pub mask: Option<&'a mut [u8]>,
 }
 
 /// The instance's datasets, by handle.
-#[derive(Debug, Default)]
 pub struct Table {
-    sets: BTreeMap<u32, Dataset>,
+    sets: Region,
     next: u32,
     /// A failure's detail: (row, column or output).
     pub detail: (u64, u64),
+    /// The pages the last refused dataset lacked.
+    pub refused: usize,
 }
 
-/// A buffer of `len` zeros, allocated fallibly and filled in polled chunks
-/// (a fill is a data-sized loop like any other: work::tick).
-fn zeros<T: Copy + Default>(len: usize) -> Result<Vec<T>, Error> {
-    let mut v: Vec<T> = Vec::new();
-    v.try_reserve_exact(len).map_err(|_| Error::Memory)?;
-    chunks(len, |lo, hi| {
-        v.extend(std::iter::repeat_n(T::default(), hi - lo));
-        Ok(())
-    })?;
-    Ok(v)
+impl Default for Table {
+    fn default() -> Table {
+        Table::new()
+    }
 }
 
 impl Table {
+    pub const fn new() -> Table {
+        Table { sets: Region::new(), next: 0, detail: (0, 0), refused: 0 }
+    }
+
+    /// From now on the memory may grow by at most `pages`.
+    pub fn begin(&mut self, pages: usize) {
+        self.sets.begin(pages);
+    }
+
     /// Make an open dataset of n samples, f features and `outputs` outputs
     /// (with a mask when `masked`): its handle (at least 1).
     pub fn create(&mut self, n: usize, f: usize, outputs: usize, masked: bool) -> Result<u32, Error> {
         if n == 0 || f == 0 || outputs == 0 {
             return Err(Error::Shape);
         }
-        let nx = n.checked_mul(f).ok_or(Error::Shape)?;
-        let ny = n.checked_mul(outputs).ok_or(Error::Shape)?;
-        // (and their byte counts: a buffer's bytes must fit usize too)
-        nx.checked_mul(4).ok_or(Error::Shape)?;
-        ny.checked_mul(8).ok_or(Error::Shape)?;
+        let [n, f, outputs] = [n, f, outputs].map(u32::try_from);
+        let (Ok(n), Ok(f), Ok(outputs)) = (n, f, outputs) else { return Err(Error::Shape) };
         // (a handle is returned as a positive i32)
         let handle = self.next.checked_add(1).filter(|&h| h <= i32::MAX as u32).ok_or(Error::Handle)?;
-        let x = zeros::<f32>(nx)?;
-        let y = zeros::<f64>(ny)?;
-        let mask = if masked { Some(zeros::<u8>(f)?) } else { None };
+        // (one buffer of more than isize::MAX bytes can't exist)
+        let whole = |a: u32, b: u32, size: u64| (a as u64 * b as u64).checked_mul(size).is_some_and(|x| x <= isize::MAX as u64);
+        if !whole(n, f, 4) || !whole(n, outputs, 8) {
+            return Err(Error::Shape);
+        }
+        // (no block: together the buffers are more than the address space)
+        let placed = Block::new(handle, n, f, outputs, masked).ok_or(65536).and_then(|b| self.sets.add(b));
+        placed.map_err(|pages| {
+            self.refused = pages;
+            Error::Memory
+        })?;
         self.next = handle;
-        self.sets.insert(handle, Dataset { n, f, outputs, x, y, mask, sealed: false });
         Ok(handle)
     }
 
-    /// An open dataset, for the host's copy into its buffers.
-    pub fn open(&mut self, h: u32) -> Result<&mut Dataset, Error> {
-        let d = self.sets.get_mut(&h).ok_or(Error::Handle)?;
-        if d.sealed {
+    fn at(&mut self, h: u32, sealed: bool) -> Result<Dataset<'_>, Error> {
+        let b = self.sets.get(h).ok_or(Error::Handle)?;
+        if b.sealed() != sealed {
             return Err(Error::State);
         }
-        Ok(d)
+        let v = self.sets.buffers(h).ok_or(Error::Handle)?;
+        Ok(Dataset { n: b.n as usize, f: b.f as usize, outputs: b.outputs as usize, x: v.x, y: v.y, mask: v.mask })
+    }
+
+    /// An open dataset, for the host's copy into its buffers.
+    pub fn open(&mut self, h: u32) -> Result<Dataset<'_>, Error> {
+        self.at(h, false)
     }
 
     /// A sealed dataset, for the trees.
-    pub fn get(&self, h: u32) -> Result<&Dataset, Error> {
-        let d = self.sets.get(&h).ok_or(Error::Handle)?;
-        if !d.sealed {
-            return Err(Error::State);
-        }
-        Ok(d)
+    pub fn get(&mut self, h: u32) -> Result<Dataset<'_>, Error> {
+        self.at(h, true)
     }
 
     /// Check an open dataset and seal it, as scikit-learn's fit checks its
@@ -128,7 +131,7 @@ impl Table {
         let r = self.check(h, &mut detail);
         self.detail = detail;
         r?;
-        self.sets.get_mut(&h).ok_or(Error::Handle)?.sealed = true;
+        self.sets.seal(h);
         Ok(())
     }
 
@@ -171,14 +174,14 @@ impl Table {
         })
     }
 
-    /// Release a dataset: its memory back to the heap.  Whether it existed.
+    /// Release a dataset: its memory is free for others.  Whether it existed.
     pub fn release(&mut self, h: u32) -> bool {
-        self.sets.remove(&h).is_some()
+        self.sets.release(h)
     }
 
-    /// The bytes every live dataset holds (for the host's tests).
+    /// The bytes every live dataset's buffers take (for the host's tests).
     pub fn live_bytes(&self) -> usize {
-        self.sets.values().map(Dataset::bytes).sum()
+        self.sets.live_words() * 8
     }
 }
 
@@ -192,7 +195,7 @@ mod tests {
         d.x.copy_from_slice(x);
         d.y.copy_from_slice(y);
         if let Some(m) = mask {
-            d.mask.as_mut().unwrap().copy_from_slice(m);
+            d.mask.unwrap().copy_from_slice(m);
         }
         h
     }
@@ -207,6 +210,7 @@ mod tests {
         assert_eq!(t.create(usize::MAX / 2, 3, 1, false), Err(Error::Shape));
         // (the byte counts overflow, not the element counts)
         assert_eq!(t.create(usize::MAX / 4 + 1, 1, 1, false), Err(Error::Shape));
+        assert_eq!(t.create(u32::MAX as usize, u32::MAX as usize, 1, false), Err(Error::Shape));
         assert_eq!(t.create(1, 1, usize::MAX / 8 + 1, false), Err(Error::Shape));
         assert_eq!(t.live_bytes(), 0);
     }
@@ -218,7 +222,7 @@ mod tests {
         let h = filled(&mut t, &[1.0, 2.0, 3.0, 4.0], &[0.0, 1.0], 2, 2, None);
         assert_eq!(t.get(h).unwrap_err(), Error::State);
         t.seal(h).unwrap();
-        assert_eq!(t.get(h).unwrap().x, vec![1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(t.get(h).unwrap().x, [1.0, 2.0, 3.0, 4.0]);
         assert_eq!(t.open(h).unwrap_err(), Error::State);
         assert_eq!(t.seal(h), Err(Error::State));
         assert_eq!(t.live_bytes(), 4 * 4 + 2 * 8);
@@ -254,16 +258,15 @@ mod tests {
     }
 
     #[test]
-    fn a_large_dataset_is_filled_and_checked_with_polls() {
+    fn a_large_dataset_is_checked_with_polls() {
         let _g = crate::work::tests_serial();
         sagebrush_interrupt::hooks::reset();
         let mut t = Table::default();
         let (n, f) = (10_000, 7);
         let h = t.create(n, f, 1, false).unwrap();
-        let after_fill = sagebrush_interrupt::hooks::total();
-        // the zero fills: at least one poll per 4096 elements
-        assert!(after_fill >= ((n * f + n) / 4096) as u64, "{after_fill}");
+        t.open(h).unwrap().x.fill(1.0);
+        let before = sagebrush_interrupt::hooks::total();
         t.seal(h).unwrap();
-        assert!(sagebrush_interrupt::hooks::total() - after_fill >= ((n * f + n) / 4096) as u64);
+        assert!(sagebrush_interrupt::hooks::total() - before >= ((n * f + n) / 4096) as u64);
     }
 }

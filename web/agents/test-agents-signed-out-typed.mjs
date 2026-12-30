@@ -42,7 +42,7 @@ const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); re
 const SHOWN = `JSON.stringify([location.search.slice(0, 60), document.readyState, document.querySelector("#threads")?.innerText.slice(0, 200), document.querySelector("#log")?.innerText.slice(-200), document.querySelector("dialog[open]")?.innerText.slice(0, 200), document.querySelector("#threads .thost .conn")?.outerHTML, JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length])`;
 // (all of the page's text and labels: what a person, or a screen reader, could find in it)
 const ALL = `(document.body.innerText + [...document.querySelectorAll("[title], [aria-label], textarea, input")].map((e) => e.title + e.getAttribute("aria-label") + (e.value ?? "")).join(" "))`;
-const NOTICE = `document.getElementById("signed-out")`, HID = `(!!${NOTICE} && !/lab box|first words/.test(${ALL}))`;
+const NOTICE = `document.getElementById("signed-out")`, HID = `(${NOTICE}?.dataset.why === "out" && !/lab box|first words/.test(${ALL}))`; // (not the one that says that the site is asked still)
 const asks = []; // (each question the page asked: answered yes)
 const tab = async () => {
   const P = await B.tab();
@@ -175,8 +175,11 @@ try {
     who = null; await T.look();
     await seen(T, `!!${NOTICE}`, 6000);
     await P.go();
-    const ada = `/\\bada/i.test(${ALL} + JSON.stringify({ ...localStorage, ...sessionStorage }))`;
-    ok(await seen(P, `!!${NOTICE}`, 8000) && (await sleep(500), await P.ev(TYPED)) === "[]" && !(await P.ev(ada)), "its sign-in ends, and the first tab comes back: nothing of what the one before wrote is shown, or kept", await P.ev(`JSON.stringify(sessionStorage)`));
+    // (a whole word: a random id in the storage may begin with those letters)
+    const ada = `/\\bada\\b/i.test(${ALL} + JSON.stringify({ ...localStorage, ...sessionStorage }))`;
+    const asked = await seen(P, `!!${NOTICE}`, 8000); await sleep(500);
+    const listed = await P.ev(TYPED), left = await P.ev(ada);
+    ok(asked && listed === "[]" && !left, "its sign-in ends, and the first tab comes back: nothing of what the one before wrote is shown, or kept", { asked, listed, left, tab: await P.ev(`JSON.stringify(sessionStorage)`) });
     asks.length = 0;
     await P.ev(`(document.querySelector("#signed-out .so-remove").click(), true)`);
     await seen(P, `!${NOTICE}`, 8000);

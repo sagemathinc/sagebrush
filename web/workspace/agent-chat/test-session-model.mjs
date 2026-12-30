@@ -38,7 +38,7 @@ async function sequence(seed, trace) {
   Math.random = mulberry32(seed ^ 0x5bd1e995);
   timers = new Map();
   // (which faults this sequence has: with none of them, not even text inside a turn may be missing)
-  const cardsShown = chance(0.7); // (over a runner, a card without its digest is refused, never shown)
+  const cardsShown = chance(0.7); // (a card that names another agent than its own is refused, never shown)
   const has = { refuse: chance(0.5), mute: chance(0.25), restart: chance(0.4), trim: chance(0.3), over: chance(0.3), tabs: chance(0.4), page: chance(0.5), reject: chance(0.3), store: chance(0.5), two: chance(0.5) };
   if (has.store) has.tabs = true;
   const say = (...x) => { if (trace) console.log(String(now).padStart(6), ...x); };
@@ -100,7 +100,7 @@ async function sequence(seed, trace) {
     else {
       const id = "q" + t.id, open = t.card === undefined;
       t.card = open ? "open" : "approved";
-      event(t.id, { type: "attention", id, kind: "approval", state: t.card, title: "Allow WebFetch?", summary: "https://example.com", detail: "{}" });
+      event(t.id, { type: "attention", id, kind: "approval", state: t.card, title: "Allow WebFetch?", summary: "https://example.com", detail: "{}", ...(cardsShown ? {} : { child: "another", conversation: t.id, request_id: id, action: { tool: "WebFetch", input: {} } }) });
     }
     return n;
   };
@@ -168,7 +168,7 @@ async function sequence(seed, trace) {
     const at = side;
     const c = (conn = { tab, up: [], down: [], live: [], at: now, first: undefined, lossy: false, room: !(has.refuse && !settling && chance(0.5)), busy: new Set(), known: undefined, heard: [] });
     const p = {
-      state: "granted", link: cardsShown ? null : {}, hello: { agent: { name: side.name }, features: ["chat.resume", "chat.steer"], log: { instance: A.instance } },
+      state: "granted", hello: { agent: { name: side.name }, features: ["chat.resume", "chat.steer"], log: { instance: A.instance } },
       notifyWhy: (m, params) => on(at, () => {
         if (conn !== c) return "closed";
         // (a wait begun since for what another tab wrote has its own time)

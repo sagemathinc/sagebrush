@@ -1,0 +1,42 @@
+{
+ "engine/sym/src/mpc.rs ::  :: use crate::mpnum::{arith, refuse_range, round_int, round_q, Mp, Sp, MAX_EXP}; #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a use of the range's bound or of an integer's largest value (an import, a unit test, \"cut nothing\"); refuses nothing"
+ },
+ "engine/sym/src/mpc.rs :: enclosures :: let (x, y, g, exact) = binary_power(&a, &b, 0, &n, u64::MAX); #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a use of the range's bound or of an integer's largest value (an import, a unit test, \"cut nothing\"); refuses nothing"
+ },
+ "engine/sym/src/mpc.rs :: ends_of_the_range :: assert_eq!(two(2047).pow_int(2).im.top(), MAX_EXP - 1); #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a use of the range's bound or of an integer's largest value (an import, a unit test, \"cut nothing\"); refuses nothing"
+ },
+ "engine/sym/src/mpc.rs :: part_from_wire :: if bits != prec as u64 || top.abs() > MAX_EXP { #0": {
+  "class": "coverage",
+  "owner": "symbolic engine",
+  "reason": "RealField(p) and ComplexField(p) numbers in symbolic expressions: a value past 2^+-4096 is not represented yet, refused as not available, never a wrong value; not a resource cap"
+ },
+ "engine/sym/src/mpc.rs :: power :: if lg.0 != 0.0 && log2_int(n) + lg.1 > ((MAX_EXP + 4) as f64).log2() { #0": {
+  "class": "coverage",
+  "owner": "symbolic engine",
+  "reason": "RealField(p) and ComplexField(p) numbers in symbolic expressions: a value past 2^+-4096 is not represented yet, refused as not available, never a wrong value; not a resource cap"
+ },
+ "engine/sym/src/mpc.rs :: power :: let Some(k) = k.to_i64().filter(|k| k.abs() <= 2 * MAX_EXP) else { refuse_range() }; #0": {
+  "class": "coverage",
+  "owner": "symbolic engine",
+  "reason": "RealField(p) and ComplexField(p) numbers in symbolic expressions: a value past 2^+-4096 is not represented yet, refused as not available, never a wrong value; not a resource cap"
+ },
+ "engine/sym/src/mpc.rs :: power :: let m = if short { u64::MAX } else { w + bn }; #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a use of the range's bound or of an integer's largest value (an import, a unit test, \"cut nothing\"); refuses nothing"
+ },
+ "engine/sym/src/mpc.rs :: round_ball :: if hi.bits() as i64 + f < -MAX_EXP - 1 { #0": {
+  "class": "coverage",
+  "owner": "symbolic engine",
+  "reason": "RealField(p) and ComplexField(p) numbers in symbolic expressions: a value past 2^+-4096 is not represented yet, refused as not available, never a wrong value; not a resource cap"
+ }
+}

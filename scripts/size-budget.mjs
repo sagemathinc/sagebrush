@@ -42,16 +42,18 @@ function pathFreeSize(file, rootDir) {
   return bytes.length - n * needle.length;
 }
 
-export function measure(rootDir = root) {
+/** `packNames`: size-measure.mjs's, given and not imported, as that script imports this one while it runs. */
+export function measure(packNames, rootDir = root) {
   const out = {};
   const dist = join(rootDir, "web", "dist");
   const latest = JSON.parse(readFileSync(join(dist, "engine", "latest.json"), "utf8"));
   const engine = join(dist, "engine", latest.id);
   const manifest = JSON.parse(readFileSync(join(engine, "manifest.json"), "utf8"));
+  const packs = packNames(engine, Object.keys(manifest.files));
   for (const [name, f] of Object.entries(manifest.files)) {
     // (lib/<group>.<kind>.<16 hex>.json -> lib/<group>.<kind>, summed; the zone data's files by count and bytes)
     const m = /^lib\/(.+)\.(src|pre)\.[0-9a-f]{16}\.json$/.exec(name);
-    const key = m ? `engine/lib/${m[1]}.${m[2]}` : name.startsWith("lib/tzdata/") ? "engine/lib/tzdata" : `engine/${name}`;
+    const key = m ? `engine/lib/${m[1]}.${m[2]}` : name.startsWith("lib/tzdata/") ? "engine/lib/tzdata" : packs[name] ?? `engine/${name}`;
     const file = join(engine, name);
     out[key] = (out[key] ?? 0) + (existsSync(file) ? pathFreeSize(file, rootDir) : f.size);
   }
@@ -100,14 +102,14 @@ export function optionalLeaks(rootDir = root) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const mode = process.argv[2];
+  const mode = process.argv[2], { packNames } = await import("./size-measure.mjs");
   if (mode === "--update") {
     const problems = buildProblems(root);
     if (problems.length) {
       console.error("not recorded, since this isn't the CI build:\n  " + problems.join("\n  "));
       process.exit(1);
     }
-    const now = measure();
+    const now = measure(packNames);
     writeFileSync(FILE, JSON.stringify({ note: "exact bytes of the core's artifacts: scripts/size-budget.mjs; any increase must be made here, in review", toolchain: { bun: bunVersion() }, sizes: now }, null, 1) + "\n");
     console.log(`size-budget.json: ${Object.keys(now).length} artifacts recorded (bun ${bunVersion()})`);
   } else if (mode === "--check") {
@@ -117,7 +119,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.error("the core's size budget can't be checked against this build:\n  " + problems.join("\n  "));
       process.exit(1);
     }
-    const now = measure();
+    const now = measure(packNames);
     const budget = recorded.sizes;
     const grew = [], shrank = [];
     for (const [k, v] of Object.entries(now)) {

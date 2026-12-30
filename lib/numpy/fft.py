@@ -131,6 +131,10 @@ def _check_out(out, a, axis, m):
 
 
 def _out(r, out, dtype, like):
+    # (the cast's errors are _cast_flags', reported once the result is stored)
+    if _np._fp_watch:
+        with _np.errstate(all="ignore"):
+            return _out(r, out, dtype, like)
     if out is not None:
         out[...] = r
         return out
@@ -162,10 +166,17 @@ def _cast_flags(r, dtype):
     # The IEEE flags of casting the float64 or complex128 result r to a single-precision dtype: overflow where a finite
     # part becomes infinite; underflow (looked for only when np.errstate reports it) where a part is tiny, below the
     # smallest normal float32 once rounded to float32's precision (x86's tininess, after rounding), and inexact.
-    flags = 0
     if dtype not in (_F32, _C64):
-        return flags
-    under = _np.geterr()["under"] != "ignore"
+        return 0
+    if _np._fp_watch:
+        under = _np.geterr()["under"] != "ignore"
+        with _np.errstate(all="ignore"):
+            return _flags_of_cast(r, under)
+    return _flags_of_cast(r, _np.geterr()["under"] != "ignore")
+
+
+def _flags_of_cast(r, under):
+    flags = 0
     for part in ((r.real, r.imag) if r.dtype.kind == "c" else (r,)):
         p32 = part.astype(_np.float32)
         if bool(_np.any(_np.isfinite(part) & ~_np.isfinite(p32))):

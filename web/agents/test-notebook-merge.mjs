@@ -257,7 +257,7 @@ const seed = +(process.argv[2] ?? 24724), rounds = +(process.argv[3] ?? 1500);
     ["NM-no-output", "the side that has an output is preferred", "  if (!here && !elsewhere)", "  if (was && mine && there && words(was) === words(mine) && words(mine) === words(there) && !mine.outputs?.length !== !there.outputs?.length) return mine.outputs?.length ? mine : there;\n  if (!here && !elsewhere)"],
     ["NM-moved", "the order is always this page's", "const [first, other] = movedThere && !movedHere ? [T, M] : [M, T];", "const [first, other] = [M, T];"],
     ["NM-both-ran", "run on both sides: this page's", "own || runs ? mine : ASK;", "mine;"],
-    ["NM-own-write", "this page's own late save is taken for another's", "own = false, ended?: ReadonlySet<string>, runs = false): string | null {", "_own = false, ended?: ReadonlySet<string>, runs = false): string | null {\n  const own = false;"],
+    ["NM-own-write", "this page's own late save is taken for another's", "own = false, ended?: ReadonlySet<string>, runs = false, texts?: Texts): string | null {", "_own = false, ended?: ReadonlySet<string>, runs = false): string | null {\n  const own = false;"],
     ["NM-numbered", "a count that is only the cell's place is taken for a run", " && count(c) !== x.place.get(id)", ""],
     ["NM-two-reruns", "a run is told only by its output and its count", " || (c.ms != null && (c.ms !== was?.ms || c.code !== was?.code))", ""],
     ["NM-two-reruns-same", "…or by another time", "|| c.code !== was?.code)", ")"],

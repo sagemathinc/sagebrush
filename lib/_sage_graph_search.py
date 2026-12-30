@@ -6,6 +6,9 @@ runtime's Stop polls.
 """
 
 
+_END = object()  # no more vertices; a vertex can be None (after a relabel)
+
+
 def guard(need):
     from _capacity import heap_figure
     limit = heap_figure() // 4
@@ -17,6 +20,13 @@ def guard(need):
 def simple(g):
     if g._loops:
         raise ValueError("This method is not known to work on graphs with loops.")
+
+
+def solver(name, what):
+    """solver= names Sage's own linear programming solver, GLPK, or none: the
+    answers here don't come from one, and are the same."""
+    if name not in (None, "GLPK"):
+        raise NotImplementedError("%s solver selection" % what)
 
 
 def single(g):
@@ -118,7 +128,7 @@ def edge_classes(g):
     guard(1024 * (len(g) + sum(map(len, g._adj.values()))))
     vs = list(g)
     n = len(vs)
-    edges = g.edges(labels=False)
+    edges = list(g.edges(labels=False))
     m = len(edges)
     if not m:
         return []
@@ -533,7 +543,22 @@ def independent(g, clique=False):
     return [vs[i] for i in best]
 
 
-def embedding(g, h, induced, root=None, edge_labels=False, pins=None, colour=None):
+def _alike(a, b, edge_labels):
+    """Whether as many edges join two vertices as two others, with
+    edge_labels=True with the same labels, in any order."""
+    if len(a) != len(b):
+        return False
+    if not edge_labels or a == b:
+        return True
+    left = list(b)
+    for x in a:
+        if x not in left:
+            return False
+        left.remove(x)
+    return True
+
+
+def embedding(g, h, induced, root=_END, edge_labels=False, pins=None, colour=None):
     """Inject h into g, optionally prescribing images and colour classes."""
     if len(h) > len(g):
         return None
@@ -554,11 +579,11 @@ def embedding(g, h, induced, root=None, edge_labels=False, pins=None, colour=Non
     vs = list(g)
     if pins:
         root = pins[order[0]]
-    stack = [iter(vs if root is None else [root])]
+    stack = [iter(vs if root is _END else [root])]
     while stack:
         u = order[len(image)]
-        v = next(stack[-1], None)
-        if v is None:
+        v = next(stack[-1], _END)
+        if v is _END:
             stack.pop()
             if stack:
                 used.remove(image.pop(order[len(image) - 1]))
@@ -570,7 +595,7 @@ def embedding(g, h, induced, root=None, edge_labels=False, pins=None, colour=Non
         image[u] = v
         for x, y in image.items():
             if x in h._adj[u]:
-                if y not in g._adj[v] or (edge_labels and h._adj[u][x] != g._adj[v][y]):
+                if y not in g._adj[v] or not _alike(h._adj[u][x], g._adj[v][y], edge_labels):
                     break
             elif induced and y in g._adj[v]:
                 break
@@ -582,8 +607,8 @@ def embedding(g, h, induced, root=None, edge_labels=False, pins=None, colour=Non
             if pins and w in pins:
                 stack.append(iter([pins[w]]))
                 continue
-            parent = next((image[x] for x in h._adj[w] if x in image), None)
-            stack.append(iter(vs if parent is None else g._adj[parent]))
+            parent = next((image[x] for x in h._adj[w] if x in image), _END)
+            stack.append(iter(vs if parent is _END else g._adj[parent]))
             continue
         del image[u]
     return None
@@ -599,8 +624,8 @@ def _cycle_possible(adj, start):
     bipartite = True
     while stack:
         u, edges = stack[-1]
-        v = next(edges, None)
-        if v is None:
+        v = next(edges, _END)
+        if v is _END:
             stack.pop()
             if stack:
                 parent = stack[-1][0]
@@ -634,8 +659,8 @@ def hamiltonian(g):
     used = {start}
     stack = [iter(sorted(adj[start], key=degree.get))]
     while stack:
-        v = next(stack[-1], None)
-        if v is None:
+        v = next(stack[-1], _END)
+        if v is _END:
             stack.pop()
             u = path.pop()
             if u == start:
@@ -670,7 +695,7 @@ def hamiltonian(g):
 
 def _cycles(g):
     """The number of independent cycles: edges - vertices + components."""
-    return int(g.size()) - len(g) + len(g.connected_components())
+    return int(g.size()) - len(g) + len(g._components())
 
 
 def minor(g, h, induced):
@@ -776,8 +801,8 @@ def planar(g):
         stack = [(root, iter(g._adj[root]), [])]
         while stack:
             v, it, branches = stack[-1]
-            w = next(it, None)
-            if w is not None:
+            w = next(it, _END)
+            if w is not _END:
                 if w not in depth:
                     depth[w] = depth[v] + 1
                     stack.append((w, iter(g._adj[w]), []))
@@ -838,10 +863,10 @@ def matching(g):
                 w = mate[v]
                 v = parent[w]
 
-        end = None
+        end = _END
         for v in queue:
             for w in reversed(g.neighbors(v)):
-                if base[v] == base[w] or mate.get(v) == w:
+                if base[v] == base[w] or mate.get(v, _END) == w:
                     continue
                 if w in outer:
                     path = set(ancestors(v))
@@ -862,20 +887,21 @@ def matching(g):
                         break
                     outer.add(mate[w])
                     queue.append(mate[w])
-            if end is not None:
+            if end is not _END:
                 break
-        while end is not None:
+        while end is not _END:
             v = parent[end]
-            prev = mate.get(v)
+            prev = mate.get(v, _END)
             mate[v] = end
             mate[end] = v
             end = prev
     # One edge for each pair, of parallel ones the first.
-    return list({(u, v): (u, v, label) for u, v, label in reversed(list(g.edges())) if mate.get(u) == v}.values())[::-1]
+    return list({(u, v): (u, v, label) for u, v, label in reversed(list(g.edges())) if mate.get(u, _END) == v}.values())[::-1]
 
 
 def mincut(g):
-    """Global unit-capacity cut by rooted s-t flows.
+    """Global cut by rooted s-t flows; an edge's capacity is the number of
+    parallel edges.
 
     Every cut separates the root from some t. Stop each flow once it
     reaches the current upper bound. Store only nonzero flow arcs.
@@ -884,19 +910,22 @@ def mincut(g):
     vs = list(g)
     if not vs or not any(g._adj.values()):
         return [], set()
-    s = min(vs, key=lambda v: len(g._adj[v]))
-    best = len(g._adj[s])
+
+    def ends(v):
+        return sum(len(labels) for w, labels in g._adj[v].items() if w != v)
+    s = min(vs, key=ends)
+    best = ends(s)
     cut = {s}
     for t in vs:
         if t == s or best == 0:
             continue
-        flow = set()
+        flow = {}
         for value in range(best):
             prev = {s: None}
             queue = [s]
             for u in queue:
-                for v in g._adj[u]:
-                    if v not in prev and (u, v) not in flow:
+                for v, labels in g._adj[u].items():
+                    if v not in prev and flow.get((u, v), 0) < len(labels):
                         prev[v] = u
                         queue.append(v)
                 if t in prev:
@@ -908,12 +937,13 @@ def mincut(g):
             v = t
             while v != s:
                 u = prev[v]
-                if (v, u) in flow:
-                    flow.remove((v, u))
-                else:
-                    flow.add((u, v))
+                # (what flows from u to v is minus what flows from v to u)
+                for arc, change in ((u, v), 1), ((v, u), -1):
+                    size = flow.pop(arc, 0) + change
+                    if size:
+                        flow[arc] = size
                 v = u
-    return [(u, v) for u in vs if u in cut for v in g.neighbors(u) if v not in cut], cut
+    return [(u, v) for u in vs if u in cut for v in g.neighbors(u) if v not in cut for _ in g._adj[u][v]], cut
 
 
 def chromatic(g):
@@ -1209,9 +1239,10 @@ def vertex_cut(g, k):
     vs = list(g)
     if not vs:
         return 0, [], [[], []]
-    components = g.connected_components()
+    components = g._components()
     if len(components) > 1:
-        return 0, [], [components[-1], [v for c in components[:-1] for v in c]]
+        last = set(components[-1])
+        return 0, [], [[v for v in vs if v in last], [v for v in vs if v not in last]]
     index = {v: i for i, v in enumerate(vs)}
     adj = [[index[w] for w in g._adj[v] if w != v] for v in vs]
     root = min(range(len(vs)), key=lambda i: len(adj[i]))
@@ -1323,7 +1354,8 @@ def automorphisms(g, partition, edge_labels, return_group):
                 continue
             # A transposition of twins also fixes every earlier vertex.
             a, b = g._adj[u], g._adj[v]
-            if not edge_labels and u not in a and v not in b and all(w == v or w in b for w in a):
+            if not edge_labels and u not in a and v not in b and all(
+                    w == v or (w in b and len(a[w]) == len(b[w])) for w in a):
                 # Consecutive swaps generate the whole twin class.
                 if not twin:
                     record({u: v, v: u})

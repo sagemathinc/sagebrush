@@ -132,8 +132,16 @@ try {
   ok("HQ-two", A !== B && /^[a-z2-7]{16}$/.test(A) && /^[a-z2-7]{16}$/.test(B), "(two chats on the host, the second shown)", { A, B });
 
   // ---- asked in the first while the second is shown
+  // (the mouse going over the list, about to press a chat: it doesn't move down under it; it shows who waits once the mouse is gone)
+  const place = `document.querySelector('#threads .thread[data-thread="${B}"]').getBoundingClientRect()`, [lx, ly] = await ev(`(() => { const r = ${place}; return [r.x + 40, r.y + r.height / 2]; })()`), y0 = await ev(`${place}.top`);
+  const over = async (n) => { for (let i = 0; i < n; i++) { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: lx + (i % 2), y: ly }); await sleep(150); } };
+  await over(2);
   const asked = await H.tools.call(A, "ask_person", { questions: [{ title: "Branch", question: "Which branch should this go to?\n\nThe release is on **Friday**.", options: [{ label: "main", description: "goes out on Friday" }, "next"] }, { question: "What should the new page be called?" }] });
   ok("HQ-asked", /q1/.test(asked.text) && /q2/.test(asked.text), "(asked: two questions)", asked);
+  for (let i = 0; i < 50 && !(await ev(`!!document.querySelector('#threads .thread[data-thread="${A}"] .twait')`)); i++) await over(1);
+  await over(4);
+  ok("HQ-still", (await ev(`${place}.top`)) === y0 && await ev(`!!document.querySelector('#threads .thread[data-thread="${A}"] .twait') && !document.querySelector("#threads .asks-row")`), "the mouse over the list: no row moves under it, nor to the top as its agent works; the chat that waits is marked", { y0, y: await ev(`${place}.top`) });
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 300 });
   ok("HQ-inbox", await seen(`document.querySelectorAll("#threads .asks-row").length === 1 && document.querySelector("#threads .asks-n").textContent === "2"`, 8000), "the list says who waits, and for how many answers", await ev(side));
   const r0 = await ev(`${row()}?.innerText ?? ""`);
   ok("HQ-inbox-row", /Branch: Which branch should this go to\?/.test(r0) && /alpha chat/.test(r0) && /lab box/.test(r0) && /just now/.test(r0) && /1 more/.test(r0), "…each with its question, chat, computer and how long ago", r0);
@@ -257,8 +265,10 @@ try {
   const marked = `(() => { const t = document.querySelector("#log .turn.ask-here"), l = document.querySelector("#log").getBoundingClientRect(); if (!t) return false; const r = t.getBoundingClientRect(); return t === [...document.querySelectorAll("#log .turn")].at(-1) && r.bottom <= l.bottom + 2 && r.bottom > l.top; })()`;
   const looks = () => ev(`JSON.stringify([[...document.querySelectorAll("#log .turn")].map((t) => [t.className, Math.round(t.getBoundingClientRect().bottom)]), Math.round(document.querySelector("#log").getBoundingClientRect().bottom)])`);
   ok("HQ-where", await seen(marked, 3000), "\"Show where it asked\" brings the log to that turn", await looks());
-  // (a turn that runs is drawn anew every second or so: the first time, unless that was after the two seconds a mark lasts)
-  ok("HQ-where-stays", await until(`!!window.__anew`, 8000) && await ev(`window.__anew.ms >= 2000 || window.__anew.marked`), "\u2026and it stays marked as that turn is drawn anew", await ev(`window.__anew`));
+  // (a turn that runs is drawn anew as more of it comes, and only then: the reply's first piece may have been drawn before
+  //  the click, so one more comes now. The first time counts, unless that was after the two seconds a mark lasts)
+  writeFileSync(`${process.env.STUB_HOLD}.more`, "and a little more ");
+  ok("HQ-where-stays", await seen(`!!window.__anew`, 8000) && await ev(`window.__anew.ms >= 2000 || window.__anew.marked`), "\u2026and it stays marked as that turn is drawn anew", await ev(`window.__anew`));
   // (what an earlier mark had left of its two seconds doesn't shorten the next one)
   const left = await ev(`(() => { const t = document.querySelector("#log .turn.ask-here") ?? [...document.querySelectorAll("#log .turn")].at(-1); t.style.animationDelay = "-1500ms"; document.querySelector("#ask-drawer .ask-where").click(); return document.querySelector("#log .turn.ask-here")?.getAnimations().map((a) => a.effect.getTiming().delay); })()`);
   ok("HQ-where-again", left?.length === 1 && left[0] === 0, "…and asked again, it's marked for the full two seconds", left);
@@ -280,7 +290,7 @@ try {
   await until(`${drawer} && !!document.activeElement?.closest(${JSON.stringify(ask("q6"))})`, 3000);
   await enter();
   ok("HQ-steered", await seen(`[...document.querySelectorAll("#log .turn .inline-steer .tag.answers, #log .user .tag.answers")].some((e) => /Answers: Now or later\\?/.test(e.textContent))`, 8000) && given().filter((t) => /q6/.test(t)).length <= 1, "an answer while the turn runs goes to the agent, marked with its question", await ev(log));
-  rmSync(process.env.STUB_HOLD);
+  for (const f of ["", ".more"]) rmSync(process.env.STUB_HOLD + f);
   await until(`!/Working|Thinking…/.test(${log})`, 15000);
 
   // ---- what's written is never lost, and the caret stays where the person put it

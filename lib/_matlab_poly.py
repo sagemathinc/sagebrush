@@ -7,6 +7,7 @@ this file (in the chunk matlab-numeric, web/lib-chunks.mts).
 
 import array as _array
 import math as _math
+import sys as _sys
 
 import numpy as np
 
@@ -14,8 +15,8 @@ import _matlab as _m
 from _matlab import _bi, _box, _bs, _dims, _err, _farr, _finish, _isnumlike, _istext, _mat, _numel, _scalar, _text, _unmat, Cell, Char, class_, Str, StrArr
 
 
-# (the most element steps conv, polyval or interp1 may do in single arithmetic: conv's
-# products, polyval's coefficients times points, interp1's queries times columns)
+# (the most element steps conv or polyval may do in single arithmetic: conv's
+# products, polyval's coefficients times points)
 _SINGLE_STEPS_WORK = 20_000_000
 
 
@@ -170,10 +171,12 @@ def mode_(nargout, x, *args):
 
 @_bi("polyval")
 def polyval_(nargout, p, x, S=None, mu=None):
-    """polyval(p, x), and polyval(p, x, [], mu) at (x - mu(1))/mu(2) as its page says; the error
-    estimate delta is not computed"""
+    """polyval(p, x), and polyval(p, x, [], mu) at (x - mu(1))/mu(2) as its page says; [y, delta] = polyval(p, x, S, mu)
+    with polyfit's S: delta is the standard error of a new observation at x"""
     if nargout >= 2:
-        raise _err("[y, delta] = polyval(...): the error estimate delta is not supported in Sagebrush.")
+        if type(S) is not _m.Struct or len(S.a) != 1 or not {"R", "df", "normr"} <= set(S.fields):
+            raise _err("[y, delta] = polyval(p, x, S): S must be the structure that polyfit returns.")
+        return [polyval_(1, p, x, None, mu), _delta(p, x, S.a[0], mu)]
     if sum(1 for k in _dims(p) if k != 1) > 1:
         raise _err("polyval: p must be a vector of coefficients.")
     for v in (p, x):
@@ -224,9 +227,50 @@ def polyval_(nargout, p, x, S=None, mu=None):
     return _finish(y, cls)
 
 
+def _delta(p, x, S, mu):
+    """polyval's delta, by lib/_packs/polyfit_lsq_polyfit.py"""
+    c, X, R = _farr(p).reshape(-1), _farr(x), _mat(S["R"])
+    m = (0.0, 1.0) if mu is None else _farr(mu).reshape(-1)
+    if len(m) != 2:
+        raise _err("polyval: centerScale must be a two-element vector.")
+    if R.shape != (c.size, c.size):
+        raise _err("polyval: S.R must be a square matrix with as many rows as p has coefficients.")
+    df, normr = _scalar(S["df"]), _scalar(S["normr"])
+    cls = "single" if "single" in (class_(p), class_(x), class_(S["R"]), class_(S["normr"])) else "double"
+    from _packs.polyfit_lsq_polyfit import matlab_delta
+    d = matlab_delta(c, _m._contig(X).reshape(-1), R, df, normr, m, class_(S["R"]) == "single")
+    if d is None:
+        raise _err("polyval: S.R is too ill-conditioned for an error estimate with any correct digit. Center and scale x "
+                   "with [p, S, mu] = polyfit(x, y, n), or reduce the degree.")
+    if df == 0:
+        _m.warning_("Zero degrees of freedom implies infinite error bounds.", "MATLAB:polyval:ZeroDOF")
+    return _finish(d.reshape(X.shape), cls)
+
+
+def _collinearity(R):
+    """how nearly dependent the columns of a matrix with the triangular factor R are: the greatest norm(R(:,j)) *
+    norm(row j of inv(R)), a lower bound for the condition number with columns of norm 1"""
+    with np.errstate(all="ignore"):
+        s = np.sqrt((np.abs(R) ** 2).sum(axis=0))
+        try:
+            c = float(np.sqrt((np.linalg.inv(R / s) ** 2).sum(axis=1)).max())
+        except np.linalg.LinAlgError:
+            return _math.inf
+    return c if c == c else _math.inf
+
+
+def _polyfit_kernel(x, y, n, normalize):
+    """lib/_packs/polyfit_lsq_polyfit.py's fit, or None (without a connection its kernel isn't there)"""
+    try:
+        from _packs.polyfit_lsq_polyfit import matlab_fit
+        return matlab_fit(x, y, n, normalize)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
+
+
 @_bi("polyfit")
 def polyfit_(nargout, x, y, n, *opts):
-    """p (highest power first); [p,S]: S.R, S.df, S.normr; [p,S,mu]: fitted on (x - mu(1))/mu(2),
+    """p (highest power first); [p,S]: S.R, S.df, S.normr, S.rsquared; [p,S,mu]: fitted on (x - mu(1))/mu(2),
     with Normalize=true (the default with three outputs), mu = [0 1] with Normalize=false"""
     _m._need_float(x, "polyfit")
     _m._need_float(y, "polyfit")
@@ -242,10 +286,15 @@ def polyfit_(nargout, x, y, n, *opts):
         if not (_istext(opts[k]) and _text(opts[k]).lower() == "normalize"):
             raise _err("polyfit: the option %s is not supported in Sagebrush." % (_text(opts[k]) if _istext(opts[k]) else "given"))
         normalize = _m._flag_arg(opts[k + 1], "Normalize")
-    mu = None
+    if xv.size != yv.size:
+        raise _err("polyfit: x and y must have the same number of elements.")
+    not_unique = ("polyfit with degree n of at least the number of %spoints is not supported in Sagebrush: "
+                  "the polynomial is not unique.")
+    x0, mu = xv, None
     if nargout >= 3 and not normalize:
         mu = (0.0, 1.0)
-    if normalize:
+    cplx = "c" in (xv.dtype.kind, yv.dtype.kind)
+    if normalize and xv.dtype.kind != "c":
         m = float(np.mean(xv))
         with np.errstate(over="ignore", under="ignore"):
             t = float(np.sum((xv - m) ** 2))
@@ -259,10 +308,36 @@ def polyfit_(nargout, x, y, n, *opts):
     if n + 1 > xv.size:
         # (MATLAB warns that the polynomial is not unique and returns one of them; which one is not
         # documented, so it is refused)
-        raise _err("polyfit with degree n of at least the number of points is not supported in Sagebrush: the polynomial is not unique.")
-    V = np.array([[xi ** (n - k) for k in range(n + 1)] for xi in xv]).reshape((xv.size, n + 1))
-    Q, R = np.linalg.qr(V)
-    p = np.linalg.solve(R, Q.T @ yv)
+        raise _err(not_unique % "")
+    if np.all(np.isfinite(x0)) and np.unique(x0).size <= n:
+        raise _err(not_unique % "different ")
+    fit = None
+    if cplx:
+        fit = _polyfit_kernel(x0, yv, n, normalize)
+        if fit is None:
+            raise _err("polyfit: this fit to complex values could not be computed in Sagebrush.")
+        p, R, normr, rsquared, m, ill = fit
+        mu = m if normalize else mu
+    else:
+        V = xv.reshape((-1, 1)) ** np.arange(n, -1, -1)
+        Q, R = np.linalg.qr(V)
+        c = _collinearity(R)
+        finite = bool(np.all(np.isfinite(xv)) and np.all(np.isfinite(yv)))
+        ill = finite and c >= 1.0 / (max(xv.size, n + 1) * _m._EPS)
+        # (QR in doubles loses about as many digits as c has: such a fit is solved again without that loss, and R keeps the
+        # signs of the first)
+        if finite and c > 1e7:
+            fit = _polyfit_kernel(x0, yv, n, normalize)
+        if fit is not None:
+            p, R1, normr, rsquared, m, ill = fit
+            R = np.where(np.diag(R) < 0, -1.0, 1.0).reshape((-1, 1)) * R1
+            mu = m if normalize else mu
+        else:
+            p = np.linalg.solve(R, Q.T @ yv)
+    if ill:
+        _m.warning_("Polynomial is badly conditioned. Add points with distinct X values" +
+                    (" or reduce the degree of the polynomial." if normalize else ", reduce the degree of the polynomial, or "
+                     "try centering and scaling as described in HELP POLYFIT."), "MATLAB:polyfit:RepeatedPointsOrRescale")
     # (single x or y gives single p and S.normr; S.R, the factor of the Vandermonde matrix of x,
     # and mu are single when x is: MathWorks' polyfit page takes single data; Sagebrush computes
     # in double and rounds once, as its eig does)
@@ -271,13 +346,20 @@ def polyfit_(nargout, x, y, n, *opts):
     P = _finish(_m._contig(p.reshape((-1, 1))), "single" if single else "double")
     if nargout <= 1:
         return P
-    r = yv - V @ p
-    with np.errstate(over="ignore", under="ignore"):
-        t = float(np.sum(r * r))
-    normr = _math.sqrt(t) if 1e-290 < t < _math.inf or t != t else float(_m._col_norms(r.reshape((-1, 1)))[0])
+    def norm(r):
+        with np.errstate(over="ignore", under="ignore"):
+            t = float(np.sum(r * r))
+        return _math.sqrt(t) if 1e-290 < t < _math.inf or t != t else float(_m._col_norms(r.reshape((-1, 1)))[0])
+
+    if fit is None:
+        normr = norm(yv - V @ p)
+        # (the coefficient of determination: NaN for y that doesn't vary)
+        total = norm(yv - np.mean(yv))
+        rsquared = 1.0 - (normr / total) ** 2 if total else _math.nan
     S = _m._struct1({"R": _finish(_farr(_unmat(np.array(R))), "single") if xsingle else _unmat(np.array(R)),
                   "df": float(max(0, xv.size - (n + 1))),
-                  "normr": _finish(np.array([[normr]]), "single") if single else normr})
+                  "normr": _finish(np.array([[normr]]), "single") if single else normr,
+                  "rsquared": _finish(np.array([[rsquared]]), "single") if single else rsquared})
     out = [P, S]
     if mu is not None:
         M = np.array([mu[0], mu[1]]).reshape((1, 2))
@@ -305,11 +387,15 @@ def roots_(p):
     if n < 1:
         r = np.zeros(0)
     else:
-        C = np.zeros((n, n), dtype=c.dtype)
-        C[0, :] = -c[1:] / c[0]
-        for k in range(1, n):
-            C[k, k - 1] = 1
-        r = np.linalg._eigvals(C)
+        def eigenvalues():
+            C = np.zeros((n, n), dtype=c.dtype)
+            C[0, :] = -c[1:] / c[0]
+            for k in range(1, n):
+                C[k, k - 1] = 1
+            return np.linalg._eigvals(C)
+        r = np._poly_roots(c, eigenvalues)
+        if not np.any(r.imag):
+            r = r.real
         # (the trailing zeros are removed, so the constant term is not 0 and 0 is not a root:
         # an eigenvalue of exactly 0 is one the eigensolver lost)
         if np.any(np.asarray(r) == 0):
@@ -461,52 +547,12 @@ def deconv_(nargout, y, h, *args):
 
 @_bs("magic")
 def magic_(n):
-    """magic squares by the classical constructions: de la Loubere's
-    (siamese) method for odd n, from the middle of the top row stepping up
-    and to the right, wrapping, and down one where a cell is taken; for n a
-    multiple of 4, 1..n^2 in rows with each cell on the diagonals of its 4-by-4
-    block replaced by n^2 + 1 - itself; for other even n, Strachey's method
-    (W. W. Rouse Ball, "Mathematical Recreations and Essays"): an odd square
-    A of order p = n/2 in quadrants [A, A + 2p^2; A + 3p^2, A + p^2], then
-    the leftmost k = (n-2)/4 columns exchanged between the top and bottom
-    halves (in the middle row, the k columns from the second), and the
-    rightmost k - 1 columns too"""
-    n = _m._int_arg(n)
-    if n < 1:
-        return np.zeros((0, 0))
-    if n == 2:
-        # (no magic square of order 2 exists; MATLAB returns [1 3; 4 2], observed R2026b)
-        return _unmat(np.array([[1.0, 3.0], [4.0, 2.0]]))
-    M = np.zeros((n, n))
-    if n % 2 == 1:
-        i, j = 0, n // 2
-        for v in range(1, n * n + 1):
-            M[i, j] = v
-            ni, nj = (i - 1) % n, (j + 1) % n
-            if M[ni, nj]:
-                ni, nj = (i + 1) % n, j
-            i, j = ni, nj
-        return _unmat(M)
-    if n % 4 == 0:
-        for i in range(n):
-            for j in range(n):
-                v = i * n + j + 1
-                on_diagonal = (i % 4 == j % 4) or (i % 4 + j % 4 == 3)
-                M[i, j] = n * n + 1 - v if on_diagonal else v
-        return _unmat(M)
-    p = n // 2
-    A = _mat(magic_(float(p)))
-    M[:p, :p] = A
-    M[p:, p:] = A + p * p
-    M[:p, p:] = A + 2 * p * p
-    M[p:, :p] = A + 3 * p * p
-    k = (n - 2) // 4
-    for i in range(p):
-        cols = list(range(1, k + 1)) if i == p // 2 else list(range(k))
-        cols += list(range(n - k + 1, n))
-        for j in cols:
-            M[i, j], M[i + p, j] = M[i + p, j], M[i, j]
-    return _unmat(M)
+    """magic(n) by the published constructions in lib/_matlab_matrices.py"""
+    import _matlab_matrices
+    try:
+        return _unmat(_matlab_matrices.magic(_farr(n)))
+    except _matlab_matrices.MatrixFunctionError as e:
+        raise _err(str(e))
 
 
 @_bi("histc")
@@ -544,6 +590,25 @@ def _spacing(x):
     return _farr(x).reshape(-1).tolist()[0] if _isnumlike(x) and _m._arr(x).dtype.kind == "c" else _scalar(x)
 
 
+def _along_dim(f, x, y, d, dim, keep):
+    """trapz or cumtrapz (`keep`: the size stays) of an array of more than two dimensions: f of the matrix whose columns are
+    its lines along dim"""
+    if dim is None:
+        dim = _m._default_dim(d)
+    elif dim < 1:
+        raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
+    a, x = _m._arr(y), 1.0 if x is None else x
+    if dim > a.ndim:
+        q = _m._arr(f(x, _m._contig(a).reshape((1, -1)), 3.0)).reshape(a.shape)
+    else:
+        k = a.ndim - dim
+        moved = _m._contig(np.moveaxis(a, k, -1))
+        n, lines = moved.shape[-1], moved.shape[:-1]
+        q = _m._arr(f(x, moved.reshape((_math.prod(lines), n)), 1.0)).reshape(lines + (n if keep else 1,))
+        q = _m._contig(np.moveaxis(q, -1, k))
+    return _finish(q, "single") if q.dtype.name in ("float32", "complex64") else _box(q)
+
+
 @_bs("trapz")
 def trapz_n(*args):
     """trapz(Y), trapz(X, Y), trapz(Y, dim), trapz(X, Y, dim): the trapezoidal rule along dim
@@ -557,7 +622,7 @@ def trapz_n(*args):
     x, y = (None, args[0]) if len(args) == 1 else (args[0], args[1])
     d = _dims(y)
     if len(d) > 2:
-        raise _err("trapz: Sagebrush integrates arrays of at most 2 dimensions.")
+        return _along_dim(trapz_n, x, y, d, dim, False)
     if dim is None:
         dim = _m._default_dim(d)
     elif dim < 1:
@@ -632,8 +697,10 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
     matrix with one output subscript in each row, or a cell array of index vectors, one for each dimension; data a
     scalar or one value for each row; fun's results, one scalar (or one-element cell) for each group, give the
     output its class; without fun the groups are summed"""
-    if issparse is not None and _numel(issparse) == 1 and _m.cond(issparse):
-        return _m._sp.from_full(accumarray_n(nargout, subs, vals, sz, func, fill))
+    return _accumarray(subs, vals, sz, func, fill, issparse is not None and _numel(issparse) == 1 and _m.cond(issparse))
+
+
+def _accumarray(subs, vals, sz, func, fill, sparse):
     nv = _numel(vals)
     if not _isnumlike(vals):
         raise _err("accumarray: the data must be numeric, logical or char, not %s." % class_(vals))
@@ -673,13 +740,28 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
         dims = need if nd > 1 else [need[0], 1 if _numel(subs) or _dims(subs) != (0, 0) else 0]
     while len(dims) > 2 and dims[-1] == 1:
         dims.pop()
-    total = _m._prod(dims)
+    # (a sparse result with fill value 0 is computed as the column of the places that have data)
+    places = None
+    few = sparse and len(dims) == 2 and not (fill is not None and _numel(fill) == 1 and _isnumlike(fill) and _farr(fill).reshape(-1)[0] != 0)
+    if few:
+        _m._sp._size_limit(*dims)
     # each row's position in the output, in column order
     at = np.zeros(n, dtype=np.int64)
     step = 1
     for k in range(nd):
         at += (S[:, k] - 1) * step
         step *= dims[k] if k < len(dims) else 1
+    height, width = dims[:2]
+    if few:
+        places, at = np.unique(at, return_inverse=True)
+        at, dims = np.asarray(at, dtype=np.int64).reshape(-1), [places.size, 1]
+    total = _m._prod(dims)
+
+    def made(r):
+        if places is None or class_(r) not in ("double", "single", "logical"):
+            return _m._sp.from_full(r) if sparse else r  # (which refuses the classes no sparse matrix has)
+        return _m._sp._in_order(height, width, places, _m._arr(r).reshape(-1))
+
     V = _farr(vals).reshape(-1)
     known = _builtin_of(func)
     if known == "sum" or not known and (func is None or _numel(func) == 0):
@@ -699,7 +781,15 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
             hit = np.zeros(total, dtype=bool)
             hit[at] = True
             out = np.where(hit, out, fillv)
-        return _finish(_m._canon(out.reshape(_m._stored(dims))), cls)
+        return made(_finish(_m._canon(out.reshape(_m._stored(dims))), cls))
+    # (from 500 values on by the kernels once they are loaded; before that from as many as take as long as a page's fetch)
+    if (known in ("max", "min") and n >= (500 if "_packs.frames_groupby" in _sys.modules else 5_000) and total < 2 ** 31 - 1
+            and (class_(vals) in ("double", "single") or class_(vals) in _m._INTS)):
+        got = _group_extremes(at, total, V if nv != 1 else np.full(n, V[0]), known)
+        if got is not None:
+            cls = class_(vals)
+            fillv = _accum_fill(fill, cls)
+            return made(_finish(_m._canon(np.where(got[1], got[0], fillv).reshape(_m._stored(dims))), cls))
     # the groups: the rows sorted by position, each group's in the order given; the groups in the order they first appear
     by = np.argsort(at, kind="stable")
     ps = at[by]
@@ -734,7 +824,7 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
             items = [np.zeros((0, 0)) for _ in range(total)]
         for p, r in results.items():
             items[p] = r.a[0]
-        return Cell(items, tuple(dims))
+        return made(Cell(items, tuple(dims)))
     if cls is None:
         # (no groups at all: max and min keep the data's class; another function's is not known, the fill value's then)
         cls = class_(vals) if known in ("max", "min") and class_(vals) != "char" else \
@@ -744,7 +834,23 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
     for p, v in vs.items():
         out[p] = v
     shaped = _m._canon(out.reshape(_m._stored(dims)))
-    return Char(shaped) if cls == "char" else _finish(shaped, cls)
+    return made(Char(shaped) if cls == "char" else _finish(shaped, cls))
+
+
+def _group_extremes(at, total, v, which):
+    """the largest or smallest number at each position (NaN if all are NaN), and whether the position has any value; None
+    where the kernels don't take them or aren't there (a page without a connection, a downloaded board).  at: -1 for a
+    value that is left out"""
+    if v.dtype.kind == "c":
+        return None
+    try:
+        from _packs import frames_groupby as _kernels
+        x, _ = _kernels.aggregate(at, total, np.array(v, dtype=np.float64), which)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
+    hit = np.zeros(total + 1, dtype=bool)
+    hit[at] = True
+    return x, hit[:-1]
 
 
 def _builtin_of(f):
@@ -873,9 +979,6 @@ def interp1_n(*args):
         if class_(a) not in ("double", "single"):
             raise _err("interp1 of %s input is not supported; x, v and xq are double or single, as its page says." % class_(a))
     single = _m._float_class(*args[:3]) == "single"
-    # (which of x, v and xq are single: a step of the linear formula is single when an operand is)
-    x_single, v_single, q_single = (False, class_(args[0]) == "single", class_(args[1]) == "single") \
-        if len(args) == 2 else tuple(class_(a) == "single" for a in args[:3])
     if single and method in ("pchip", "spline", "makima", "cubic"):
         raise _err("interp1's '%s' method with single values is not supported in Sagebrush: its slopes would "
                    "have to be computed in single arithmetic at each step." % method)
@@ -908,20 +1011,22 @@ def interp1_n(*args):
     if Q.dtype.kind == "c":
         raise _err("interp1 at complex query points is not supported in Sagebrush.")
     qs = Q.reshape(-1).astype(np.float64)
-    if single and qs.size * V.shape[1] > _SINGLE_STEPS_WORK:
-        raise _err("interp1 at %d query points for %d column%s of values is not supported in Sagebrush: "
-                   "too much work." % (qs.size, V.shape[1], "s" * (V.shape[1] != 1)))
     nofill = method in ("pchip", "spline", "makima")
     if method == "cubic":
         # (cubic convolution, since R2020b, for evenly spaced points; for others the page's fallback, spline)
         if len(X) < 3:
             raise _err("interp1: the 'cubic' method needs at least three sample points.")
-        h = (X[-1] - X[0]) / (len(X) - 1)
+        h = X[-1] / (len(X) - 1) - X[0] / (len(X) - 1) if _math.isinf(X[-1] - X[0]) else (X[-1] - X[0]) / (len(X) - 1)
         tol = 64 * 2.220446049250313e-16 * h + 4 * 2.220446049250313e-16 * max(abs(X[0]), abs(X[-1]))
         if any(abs(X[t + 1] - X[t] - h) > tol for t in range(len(X) - 1)):
             method = "spline"
     cubic = nofill or method in ("cubic", "spline")
+    got = None
     if cubic:
+        # (many samples or queries: a kernel; None: the loops below, one sample and one query at a time)
+        from _matlab_numeric import _CUBIC_KERNEL_FROM, _cubic_kernel, _cubic_values
+        got = _cubic_kernel(method, np.array(X), V, np.where(qs != qs, X[0], qs), qs.size * V.shape[1] >= _CUBIC_KERNEL_FROM)
+    if cubic and got is None:
         # (the slopes are set up one sample at a time, a complex column as two real ones; a
         # spline's tridiagonal system is solved in its band, but densely when an entry is not
         # finite: n^2 entries and about n^3 steps for n samples, admitted by dense() below)
@@ -944,45 +1049,45 @@ def interp1_n(*args):
     nanq = qs != qs
     outside = (qs < lo) | (qs > hi) | nanq
     if extrap is not None and extrap != "extrap":
-        fill, fv = outside, _scalar(extrap)
+        fill, fv = outside & ~nanq, _scalar(extrap)
     else:
         fill, fv = (outside if extrap != "extrap" and not nofill else np.zeros(qs.size, dtype=bool)), _math.nan
-    # (a NaN query that is not filled gives NaN; the rest are interpolated)
+    # (a NaN query gives NaN for every method, with 'extrap' and with an extrapolation value too: one run in MATLAB
+    # R2026b (26.2) Update 2, 2026-12-27, made with permission for this question only)
     nan_left = nanq & ~fill
     live = ~(fill | nan_left)
     k = np.clip(np.searchsorted(Xa, qs, side="right") - 1, 0, len(X) - 2)
     xk, xk1 = Xa[k], Xa[k + 1]
-    def lin(y0, y1):
-        if single:
-            # (the piece's slope times the query's distance from the piece's start, plus the
-            # start value; each step single when an operand is. Of the usual forms, this one
-            # alone matched Octave's results on queries chosen so that the forms all differ)
-            R = lambda z, on: _m._single_values(z) if on else z
-            sl = R(R(y1 - y0, v_single) / R(xk1 - xk, x_single), v_single or x_single)
-            dq = R(qs - xk, q_single or x_single)
-            return np.where(qs == xk, y0, np.where(qs == xk1, y1, R(R(sl * dq, True) + y0, True)))
-        t = (qs - xk) / (xk1 - xk)
-        # (at a sample point, the sample, whatever its neighbour: y0 + (y1 - y0) may round, or be NaN)
-        return np.where(qs == xk, y0, np.where(qs == xk1, y1, y0 + t * (y1 - y0)))
 
+    if method == "linear":
+        # (computed in double, rounded once at the end for single; a complex v's parts apart, x and xq being real)
+        import _matlab_interp
+        ext, away = extrap == "extrap", fv if extrap is not None and extrap != "extrap" else _math.nan
+        if V.dtype.kind == "c":
+            out.real = _matlab_interp.linear_values(Xa, V.real, qs, ext, away)
+            out.imag = _matlab_interp.linear_values(Xa, V.imag, qs, ext, 0.0 if extrap is not None and not ext else _math.nan)
+            out.imag[nanq | (outside & (not ext))] = 0.0
+        else:
+            out = _matlab_interp.linear_values(Xa, V, qs, ext, away)
     # (every query is computed, and the filled ones replaced afterwards)
     with np.errstate(all="ignore"):
-        for j in range(V.shape[1]):
+        for j in range(V.shape[1] if method != "linear" else 0):
             col = V[:, j]
-            if cubic:
+            if got is not None:
+                vals = got[:, j]
+            elif cubic:
                 def piecewise(y):
-                    d = _m._pchip_slopes(X, y) if method == "pchip" else _m._spline_slopes(X, y, dense) if method == "spline" else \
-                        _makima_slopes(X, y) if method == "makima" else _keys_slopes(X, y)
-                    vals = np.zeros(qs.size)
-                    for i in np.flatnonzero(live):
-                        vals[i] = _hermite(X, y, d, float(qs[i]), int(k[i]))
+                    def usual():
+                        d = _m._pchip_slopes(X, y) if method == "pchip" else _m._spline_slopes(X, y, dense) if method == "spline" else \
+                            _makima_slopes(X, y) if method == "makima" else _keys_slopes(X, y)
+                        return np.array([_hermite(X, y, d, float(qs[i]), int(k[i])) for i in on.tolist()], dtype=np.float64)
+                    vals, on = np.zeros(qs.size), np.flatnonzero(live)
+                    if on.size:
+                        vals[on] = _cubic_values(method, X, y, qs[on], usual)
                     if method in ("cubic", "makima"):
                         # (at a sample point the sample, beside a NaN too)
                         ya = np.array(y)
                         vals = np.where(qs == xk, ya[k], np.where(qs == xk1, ya[k + 1], vals))
-                    if not np.all(np.isfinite(vals)) and np.all(np.isfinite(y)) and max(abs(t) for t in y) > 2.0 ** 900:
-                        # (a slope or a sum overflowed on the way: those again from the values over 2^8)
-                        vals = np.where(np.isfinite(vals), vals, _m._scale2(piecewise([t / 256 for t in y]), 8))
                     return vals
                 if V.dtype.kind == "c":
                     # (the real and imaginary parts apart: a NaN in one leaves the other)
@@ -997,16 +1102,8 @@ def interp1_n(*args):
                     vals = np.where((qs - xk) < (xk1 - qs), yk, yk1)
                 elif method == "previous":
                     vals = np.where(qs >= xk1, yk1, yk)
-                elif method == "next":
-                    vals = np.where(qs <= xk, yk, yk1)
-                elif V.dtype.kind == "c":
-                    # (a complex v is interpolated in its real and imaginary parts separately, x
-                    # and xq being real: an Inf or NaN in one part leaves the other part as it is)
-                    vals = np.empty(qs.size, dtype=np.complex128)
-                    vals.real = lin(yk.real, yk1.real)
-                    vals.imag = lin(yk.imag, yk1.imag)
                 else:
-                    vals = lin(yk, yk1)
+                    vals = np.where(qs <= xk, yk, yk1)
             out[:, j] = np.where(fill, fv, np.where(nan_left, _math.nan, vals))
     if vec:
         r = _box(out.reshape(-1).reshape(Q.shape))

@@ -1030,6 +1030,21 @@ def poly_share():
     return share
 
 
+def room():
+    """The bytes the Python side may still take, read now: the least left
+    under any limit seen, less the reserve, but at least a quarter of it
+    (the memory ledger's own rule, engine/ledger room_for).  Where nothing
+    can be read, a quarter of heap_figure().  In a JavaScript engine at least
+    that quarter, as every other guard there: its use counts what it has not
+    collected yet, and WebAssembly's memory holds no Python object."""
+    rec = capacity()
+    n = _record([b for b in rec["basis"] if b["source"] != "wasm engine"], rec["unknown_parts"])["bytes"]
+    if n is None:
+        return heap_figure() // 4
+    free = max(n - reserve_bytes(n), n // 4)
+    return max(free, heap_figure() // 4) if hasattr(_sys, "_sagebrush_heap_limit") else free
+
+
 def share_of(n):
     """The poly share for n bytes observed free (None: None):
     max(floor(max(0, n - reserve_bytes(n)) / 2), floor(n / 4)), between

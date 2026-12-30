@@ -92,7 +92,7 @@ function report(allow: string, env: Record<string, string> = {}) {
 
 // ---- W: the build's wiring (the flags and the entry deno compile is given)
 
-test("W1 no grant: the flags are exactly --no-prompt; the entry is the bundle with the env adapter after its #! line; nothing granted", async () => {
+test("W1 no grant: the flags are exactly --no-prompt; the entry is the bundle with the env adapter and the packs' file after its #! line; nothing granted", async () => {
   const { sandboxEntry } = await SB();
   const b = build("");
   assert.deepEqual(b.argv.slice(0, -1), ["compile", "--no-check", "--no-config", "--no-prompt", "-o", join(OUT, "pyjs-sandbox")]);
@@ -102,8 +102,12 @@ test("W1 no grant: the flags are exactly --no-prompt; the entry is the bundle wi
   assert.ok(bundle.startsWith("#!"));
   assert.equal(b.entry.slice(0, nl), bundle.slice(0, nl), "the #! line first");
   assert.equal(b.entry.slice(b.entry.length - (bundle.length - nl)), bundle.slice(nl), "then the whole bundle, byte for byte");
-  const prologue = b.entry.slice(nl, b.entry.length - (bundle.length - nl));
-  assert.equal(prologue, sandboxEntry({ bundleText: bundle, allow: "" }).prologue, "between them, the adapter alone");
+  const between = b.entry.slice(nl, b.entry.length - (bundle.length - nl));
+  const { prologue } = sandboxEntry({ bundleText: bundle, allow: "" });
+  assert.equal(between.slice(0, prologue.length), prologue, "between them, the adapter first");
+  // (scripts/build-cli.mjs algosInline: the packs' modules, which the bundle reads from a file beside it)
+  const packs = readFileSync(join(OUT, "sagebrush-algos.bin")).toString("base64");
+  assert.ok(between.slice(prologue.length) === `globalThis.__SAGEBRUSH_ALGOS_BIN__ = ${JSON.stringify(packs)};\n`, "then the packs' file, and nothing else");
   assert.equal(b.entry.split("makeEnvAdapter(process.env, Deno.errors.NotCapable,").length, 2, "installed once");
   assert.match(prologue, /makeEnvAdapter\(process\.env, Deno\.errors\.NotCapable, \[\]\)/, "granted: none");
 });

@@ -151,6 +151,8 @@ class AdditiveAbelianGroup:
         elif isinstance(x, (str, range, dict, set, frozenset)):
             raise TypeError("unable to convert %r to an element of this group" % (x,))
         try:
+            if hasattr(x, "parent") and not hasattr(x, "dot_product"):
+                raise TypeError("a scalar")  # (it may iterate over its coefficients)
             x = list(x)
         except TypeError:
             if x == 0:

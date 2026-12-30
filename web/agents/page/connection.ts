@@ -1,15 +1,17 @@
 // The Agents page (web/agents/page.ts): the connection to the agent, and the pairing.
 import type { Thread } from "../../workspace/agent-chat/events";
 import { parseReloadRecord, RELOAD_KEY, type Kept } from "../../workspace/agent-pair";
-import { mountAgentPairing, PAGE_LEFT, RELEASED, type RestoreState } from "../../workspace/agent-ui";
+import { mountAgentPairing, PAGE_LEFT, RELEASED, RESTORE_MS, type RestoreState } from "../../workspace/agent-ui";
 import { runVerbsFor } from "../../workspace/run-holder";
 import * as gitBranches from "../../workspace/git-branch";
 import type { Workspace } from "../../workspace/api";
 import { WS_DB } from "../../workspace/db";
+import { pairedAuthor } from "../../workspace/author";
 import { agentsTabLive, agentsTabRemembered, releaseAgentsTab } from "../../workspace/mode-switch";
 import { dropClaimedChoices } from "../delegate";
 import { grantField } from "../delegate-ui";
-import { agentMade, agentRuns, editNotebook, madeAt } from "./agent-pane";
+import { agentMade, agentRuns, editNotebook, madeAt, whoseTurn } from "./agent-pane";
+import { personName } from "./account";
 import { $, setText } from "./dom";
 import { renderHeader } from "./header";
 import { pairPasted } from "./hosts";
@@ -20,8 +22,10 @@ import { cards, current, live, session } from "./session";
 import { hooks } from "./hooks";
 import { agentChosen } from "./linux-frame";
 import { followLinuxMay, linuxAsked, linuxOver } from "./linux-may";
+import { linuxInvitation, linuxWords } from "./by-invitation";
 import { DEMO, uiNext } from "./ui-flag";
-import { LINUX_PROTO, linuxFor, linuxOf, linuxOpen, connectedHere, delegateTasks, editor, hostAgents, pageAgent, pairing, setConnectedHere, setPairing } from "./state";
+import { taking, useLinuxHere } from "./linux-tab";
+import { LINUX_PROTO, linuxMoves, linuxFor, linuxOf, linuxOpen, connectedHere, delegateTasks, editor, hostAgents, pageAgent, pairing, setConnectedHere, setPairing } from "./state";
 
 // ---------------------------------------------------------------------------
 // The connection (A14): a reload reconnects; a lost connection is never silent; a chat Claude was in never falls back
@@ -105,17 +109,20 @@ export function renderConn() {
   const action = connBar?.action ?? "connect";
   const act = $("#conn-act"), hact = $("#send-hint-act");
   // (a chat whose agent in this browser can't be used now: said by Send, with a way to ask the site again)
-  const gone = goneHere(current()), wait = !!gone && linuxAsked(), none = noAgent(current());
-  setText($("#send-hint-text"), !gone ? (none ? "Nobody answers here yet." : "Not connected: Connect Claude to send") : wait ? `Checking whether ${gone} can be used here…` : linuxOver() ? "Another account is signed in here now. Reload the page." : `${gone} can't be used here now, so nothing is sent.`);
-  hact.hidden = wait;
+  const gone = goneHere(current()), wait = !!gone && linuxAsked(), none = noAgent(current()), other = !!gone && linuxMoves(), moving = other && taking();
+  const words = gone && !other && !wait && !linuxOver() ? linuxInvitation() : "";
+  hint.classList.toggle("long", !!words);
+  const said = !gone ? (none ? "Nobody answers here yet." : "Not connected: Connect Claude to send") : other ? (moving ? "Bringing Linux to this tab…" : "Linux is open in another tab of this browser.") : wait ? `Checking whether ${gone} can be used here…` : linuxOver() ? "Another account is signed in here now. Reload the page." : `${gone} can't be used here now, so nothing is sent.`, at = $("#send-hint-text");
+  if (at.textContent !== `${said}${words && ` ${words}`}`) at.replaceChildren(said, ...(words ? [" ", linuxWords("span")] : []));
+  hact.hidden = wait && !other;
   const acts = b !== null && (b.action !== null || b.kind !== "restoring");
   ($(".acts", bar) as HTMLElement).hidden = !acts;
   act.hidden = !b?.action;
   for (const btn of [act, hact]) {
     const mine = reconnecting && busyBtn === btn;
-    setText(btn, gone && btn === hact ? (linuxOver() ? "Reload" : "Try again") : none && btn === hact ? "Choose an agent" : mine ? (action === "here" ? "Connecting…" : "Reconnecting…") : action === "connect" ? "Connect" : action === "here" ? "Use Claude here" : "Reconnect");
+    setText(btn, gone && btn === hact ? (other ? "Use it here" : linuxOver() ? "Reload" : "Try again") : none && btn === hact ? "Choose an agent" : mine ? (action === "here" ? "Connecting…" : "Reconnecting…") : action === "connect" ? "Connect" : action === "here" ? "Use Claude here" : "Reconnect");
     mine ? btn.setAttribute("aria-busy", "true") : btn.removeAttribute("aria-busy");
-    reconnecting || rememberBusy ? btn.setAttribute("aria-disabled", "true") : btn.removeAttribute("aria-disabled");
+    reconnecting || rememberBusy || (moving && btn === hact) ? btn.setAttribute("aria-disabled", "true") : btn.removeAttribute("aria-disabled");
   }
   const rem = !!b && !!rememberedGrant && b.kind !== "restoring" && b.kind !== "lost";
   ($(".remembered", bar) as HTMLElement).hidden = !rem;
@@ -200,6 +207,7 @@ export function wireConnBar() {
 $("#conn-act").onclick = () => void doAct($("#conn-act"));
 $("#send-hint-act").onclick = () => {
   if (!goneHere(current())) return void doAct($("#send-hint-act"));
+  if (linuxMoves()) { editor.focus(); return void useLinuxHere(); }
   if (linuxOver()) return location.reload();
   editor.focus();
   void followLinuxMay(true, true);
@@ -277,7 +285,10 @@ export function mountPairing(ws: Workspace) {
     otherTab: () => (otherTabLive ? OTHER_TAB : null),
     runVerbs: runVerbsFor(agentRuns(ws)),
     button: $("#connect"),
-    notebookEdit: editNotebook,
+    notebookEdit: (e, may, hold, turnId, by) => editNotebook(e, may, hold, turnId, by && pairedAuthor(by.actor, by.name, personName())),
+    // (its changes to a notebook, in TimeTravel: by the name the person allowed)
+    author: (actor, name) => pairedAuthor(actor, name, personName()),
+    missed: whoseTurn,
     // (the chat's web cards offer "for this turn" here, where they're drawn: egress.turn)
     egressTurn: true,
     onCreated: (c, p) => { if (c.kind === "notebook" && c.ref) void agentMade(c, p, madeAt(c, p)); },
@@ -355,6 +366,16 @@ export function mountPairing(ws: Workspace) {
 //  goes once that tab no longer does; asked at load, each time this tab is shown again, and every few seconds while
 //  the bar says so, #1550)
 let otherTabTimer = 0;
+/** Which agent this page has is known: whether another tab has it, and whether the one this browser remembers is back
+ *  (RESTORE_MS at most: one that takes a connection and never answers isn't waited for). Till then none is named. */
+export async function agentKnown() {
+  await Promise.all([checkOtherTab(), Promise.race([agentUi?.tried, new Promise((r) => setTimeout(r, RESTORE_MS))])]).catch(() => {});
+}
+/** Whether the agent this browser remembers has been tried to its end, back or not: what's sent as the page starts waits for
+ *  it, half a minute at most. */
+export async function agentTried() {
+  return Promise.race([Promise.resolve(agentUi?.tried).then(() => true, () => true), new Promise<boolean>((r) => setTimeout(r, 30_000, false))]);
+}
 export async function checkOtherTab() {
   const mine = !!pairing && pairing.state !== "closed";
   const was = otherTabLive;

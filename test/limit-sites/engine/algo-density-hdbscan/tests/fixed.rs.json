@@ -1,0 +1,27 @@
+{
+ "engine/algo-density-hdbscan/tests/fixed.rs :: default_parameters :: assert_eq!((p.allow_single_cluster, p.max_cluster_size, p.scale_core, p.convention, p.search), (false, None, false, Convention::Merged, Search::Auto)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed.rs :: every_field_with_every_option :: assert_eq!(run(case, search), Err(Error::Unsupported)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed.rs :: messages :: (Error::TooLarge, \"the input is too large\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed.rs :: messages :: (Error::Unsupported, \"the tree search needs points and the convention Merged\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-hdbscan/tests/fixed.rs :: the_options_matter :: for name in [\"defaults\", \"leaves\", \"maximum size\", \"epsilon\", \"Prims\"] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

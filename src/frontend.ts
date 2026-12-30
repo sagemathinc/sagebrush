@@ -2,7 +2,8 @@
 // which is CPython 3.14's own grammar generated in TypeScript.  Syntax
 // errors therefore match CPython exactly (message, line, offset, end).
 
-import { preparse } from "./sagepre";
+import { rawParse } from "./sage-tree";
+import { rawIntegers, sageIntegers } from "./sage-invert";
 import * as A from "./ast";
 import { parse as pyparse, PegenError, type ParseWarning } from "../pyparse/src/index";
 import { PySingleton } from "../pyparse/src/helpers";
@@ -35,11 +36,12 @@ const CMP: Record<string, string> = {
 
 /** CPython's own AST of `source` (pyparse's tree, as ast.parse gives it, no Sage syntax), or its PySyntaxError.
  *  `warn` is told the parser's SyntaxWarnings; intMaxStrDigits: sys.get_int_max_str_digits(), the limit on a
- *  decimal int literal's digits; featureVersion: ast.parse's feature_version, the 3.x whose newer syntax is refused. */
+ *  decimal int literal's digits; featureVersion: ast.parse's feature_version, the 3.x whose newer syntax is refused;
+ *  barry and noImpliedDedent: compile()'s flags (../pyparse). */
 export function rawTree(source: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", warn?: (w: ParseWarning) => void,
-                        intMaxStrDigits = 0, featureVersion?: number): any {
+                        intMaxStrDigits = 0, featureVersion?: number, barry = false, noImpliedDedent = false): any {
   try {
-    return pyparse(source, mode, { warn, intMaxStrDigits, featureVersion });
+    return pyparse(source, mode, { warn, intMaxStrDigits, featureVersion, barry, noImpliedDedent });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;
@@ -58,15 +60,24 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval" 
 /** opts.sage: Sage syntax (`^` is `**`, `^^` is xor, int/int is a Rational). */
 /** opts.transform: changes pyparse's tree (CPython's AST) before it is lowered (the reactive notebook's renaming of a cell's `_` names). */
 /** opts.warn: told the parser's SyntaxWarnings (an invalid escape sequence in a literal), as they are found. */
-/** opts.future: `from __future__ import annotations` holds from the start (compile()'s flag, or its caller's code). */
+/** The __future__ features an import still turns on, by their CO_ flags (Include/cpython/code.h): the others are how
+ *  Python 3.14 compiles anyway. */
+const FUTURE: Record<string, number> = { barry_as_FLUFL: 0x400000, annotations: 0x1000000 };
+export const CO_FUTURE_BARRY_AS_BDFL = FUTURE.barry_as_FLUFL, CO_FUTURE_ANNOTATIONS = FUTURE.annotations;
+
+const FEATURES = new Set(["nested_scopes", "generators", "division", "absolute_import", "with_statement", "print_function", "unicode_literals", "generator_stop", ...Object.keys(FUTURE)]);
+
+/** opts.future: the __future__ features that hold from the start (compile()'s flags, or its caller's code's). */
+/** opts.topAwait: compile()'s PyCF_ALLOW_TOP_LEVEL_AWAIT, refused as not supported where the code needs it. */
 /** opts.optimize: compile()'s: at 1 an assert statement never runs and __debug__ is False, at 2 the docstrings go too. */
-export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: boolean; optimize?: number } = {}): A.Module {
-  if (opts.sage) source = preparse(source);
+export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; file?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: number; optimize?: number; topAwait?: boolean } = {}): A.Module {
   // (a file's byte order mark is no part of its first line)
-  const lines = (source.charCodeAt(0) === 0xfeff ? source.slice(1) : source).split("\n");
+  const lines = (source.charCodeAt(0) === 0xfeff ? source.slice(1) : source).split(/\r\n|\r|\n/); // (as the tokenizer counts them)
   let tree: any;
   try {
-    tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn, interactive: opts.interactive });
+    // (Sage's own syntax is part of the grammar, so that an error's place is the one typed. The runtime reads a plain int of Sage
+    // code as Sage's Integer, so whole numbers stay constants.)
+    tree = rawParse(source, mode, { sage: opts.sage, file: opts.file, warn: opts.warn, interactive: opts.interactive, barry: ((opts.future ?? 0) & CO_FUTURE_BARRY_AS_BDFL) !== 0 });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;
@@ -76,13 +87,30 @@ export function parse(source: string, filename: string, mode: "exec" | "eval" | 
   }
   opts.transform?.(tree);
   const c = new Convert(filename, lines, !!opts.sage, opts.optimize);
-  c.futureAnnotations = !!opts.future;
-  if (mode === "eval") return { body: [{ k: "Expr", line: tree.body.lineno, value: c.expr(tree.body) }], lines };
-  return { body: c.stmts(tree.body), lines };
+  c.future = opts.future ?? 0;
+  c.topAwait = !!opts.topAwait;
+  if (opts.sage) ({ inverts: c.inverts, sides: c.sides } = sageIntegers(tree, rawIntegers(source, tree)));
+  // (where a future import may stand: first, but for the docstring and other such imports)
+  if (mode !== "eval") {
+    for (const [i, s] of tree.body.entries()) {
+      if (s._type === "ImportFrom" && s.module === "__future__" && !s.level) c.futureImports.add(s);
+      else if (i > 0 || !c.docstring(tree)) break;
+    }
+  }
+  if (mode === "eval") return { body: [{ k: "Expr", line: tree.body.lineno, value: c.expr(tree.body) }], lines, future: c.future };
+  // (single mode has no docstring: a string first is an expression to display)
+  const doc = !opts.interactive && c.docstring(tree) ? tree.body[0].value.value : undefined;
+  const body = opts.interactive ? c.stmts(tree.body) : c.body(tree);
+  return { body, lines, future: c.future, ...(doc === undefined || (opts.optimize ?? -1) >= 2 ? {} : { doc }) };
 }
 
 // Sage's preparser: src/sagepre.ts
 export { preparse as preparseSage } from "./sagepre";
+
+// The functions that answer Python's ints otherwise than Sage's Integers.  A Sage cell's whole numbers are plain ints at
+// run time, so there these names give the functions' forms for Sage's (src/runtime/object.ts sageForm): by the language
+// the code is written in, whichever cell calls it.
+const SAGE_FORMS = new Set(["pow", "sqrt", "parent", "factorial", "sage_eval"]);
 
 // what a value pattern or mapping key may be (the grammar has made sure of
 // the rest: a signed number, a complex literal)
@@ -209,9 +237,9 @@ function literalRepr(v: Exclude<Lit, { t: "overflow" }>): string {
 class Convert {
   constructor(private filename: string, private lines: string[], private sage = false, private optimize = -1) {}
 
-  binop(t: string): string {
-    if (this.sage && t === "Div") return "sage/";
-    if (this.sage && t === "Pow") return "sage**";
+  binop(t: string, python = false): string {
+    if (this.sage && !python && t === "Div") return "sage/";
+    if (this.sage && !python && t === "Pow") return "sage**";
     return BIN[t];
   }
 
@@ -222,10 +250,27 @@ class Convert {
 
   // `from __future__ import annotations`: an annotation is then the str of
   // its source, as CPython's ast_unparse writes it, never evaluated
-  futureAnnotations = false;
+  future = 0;
+  inverts = new Set<any>(); // (Sage mode: the ~ nodes that invert an Integer)
+  sides = new Map<any, 1 | 2 | 3>(); // (...and the operators with one beside them, on which side)
+  futureImports = new Set<any>();
+  private refuse(n: any, message: string): never {
+    throw new PySyntaxError(message, this.filename, n.lineno, this.lines[n.lineno - 1] ?? "", n.col_offset + 1, n.end_lineno, n.end_col_offset + 1);
+  }
+  get futureAnnotations(): boolean {
+    return (this.future & CO_FUTURE_ANNOTATIONS) !== 0;
+  }
   annot(n: any): A.Expr {
-    if (!this.futureAnnotations) return this.expr(n);
     this.checkStringized(n, strScope("annot", null));
+    if (!this.futureAnnotations) {
+      const top = this.topAwait;
+      this.topAwait = false;
+      try {
+        return this.expr(n);
+      } finally {
+        this.topAwait = top;
+      }
+    }
     let v: string;
     try {
       v = unparse(n);
@@ -302,14 +347,23 @@ class Convert {
   // Whether the innermost function is an `async def` (await, async for and
   // async with are only allowed there), and a counter for desugaring temps.
   private inAsync = false;
+  // (whether an await where the code is would be the module's own, which compile()'s PyCF_ALLOW_TOP_LEVEL_AWAIT allows)
+  topAwait = false;
+  private noAwait(n: any, what: string): never {
+    const l = n.lineno;
+    if (this.topAwait) throw new PySyntaxError("compile()'s PyCF_ALLOW_TOP_LEVEL_AWAIT is not supported yet for code that awaits at its top level", this.filename, l, "", 1, undefined, undefined, "NotImplementedError");
+    throw new PySyntaxError(`${what} outside async function`, this.filename, l, this.lines[l - 1] ?? "", (n.col_offset ?? 0) + 1);
+  }
   private tmp = 0;
   asyncFn<R>(isAsync: boolean, f: () => R): R {
-    const saved = this.inAsync;
+    const saved = this.inAsync, top = this.topAwait;
     this.inAsync = isAsync;
+    this.topAwait = false;
     try {
       return f();
     } finally {
       this.inAsync = saved;
+      this.topAwait = top;
     }
   }
   name(id: string, line: number): A.Expr {
@@ -335,7 +389,7 @@ class Convert {
   //   if $done: orelse
   asyncFor(s: any): A.Stmt {
     const line = s.lineno;
-    if (!this.inAsync) throw new PySyntaxError("'async for' outside async function", this.filename, line, this.lines[line - 1] ?? "", (s.col_offset ?? 0) + 1);
+    if (!this.inAsync) this.noAwait(s, "'async for'");
     const n = this.tmp++;
     const ai = `$ai${n}`, done = `$done${n}`, v = `$v${n}`;
     const T = (b: boolean): A.Expr => ({ k: "Const", line, value: { t: "bool", v: b } });
@@ -370,7 +424,7 @@ class Convert {
   //     if $ok: await $x(None, None, None)
   asyncWith(s: any, items: any[]): A.Stmt[] {
     const line = s.lineno;
-    if (!this.inAsync) throw new PySyntaxError("'async with' outside async function", this.filename, line, this.lines[line - 1] ?? "", (s.col_offset ?? 0) + 1);
+    if (!this.inAsync) this.noAwait(s, "'async with'");
     const [item, ...rest] = items;
     const n = this.tmp++;
     const m = `$m${n}`, x = `$x${n}`, ok = `$ok${n}`, e = `$e${n}`;
@@ -414,12 +468,14 @@ class Convert {
     return `_${this.klass}${name}`;
   }
   withClass<R>(name: string | null, f: () => R): R {
-    const saved = this.klass;
+    const saved = this.klass, top = this.topAwait;
+    if (name !== null) this.topAwait = false;
     this.klass = name === null ? null : name.replace(/^_+/, "") || null;
     try {
       return f();
     } finally {
       this.klass = saved;
+      this.topAwait = top;
     }
   }
 
@@ -432,7 +488,7 @@ class Convert {
     return out;
   }
 
-  // (a function's or class's statements: at optimize 2 the docstring is a pass, so that no later string literal
+  // (a module's, function's or class's statements: at optimize 2 the docstring is a pass, so that no later string literal
   // becomes it, as CPython's ast_preprocess.c has it)
   body(s: any): A.Stmt[] {
     if (this.optimize < 2 || !this.docstring(s)) return this.stmts(s.body);
@@ -440,18 +496,18 @@ class Convert {
   }
   docstring(s: any): boolean {
     const first = s.body[0];
-    return first._type === "Expr" && first.value._type === "Constant" && typeof first.value.value === "string";
+    return first?._type === "Expr" && first.value._type === "Constant" && typeof first.value.value === "string";
   }
 
   stmt(s: any): A.Stmt | null {
     const line = s.lineno;
     switch (s._type) {
       case "Expr":
-        return { k: "Expr", line, value: this.expr(s.value) };
+        return s.silent ? { k: "Expr", line, value: this.expr(s.value), silent: true } : { k: "Expr", line, value: this.expr(s.value) };
       case "Assign":
         return { k: "Assign", line, targets: s.targets.map((t: any) => this.expr(t)), value: this.expr(s.value) };
       case "AugAssign":
-        return { k: "AugAssign", line, target: this.expr(s.target), op: this.binop(s.op._type), value: this.expr(s.value) };
+        return this.beside(s, { k: "AugAssign", line, target: this.expr(s.target), op: this.binop(s.op._type), value: this.expr(s.value) });
       case "AnnAssign":
         return { k: "AnnAssign", line, target: this.expr(s.target), value: s.value ? this.expr(s.value) : null, simple: !!s.simple, annotation: this.annot(s.annotation), stringized: this.futureAnnotations };
       case "Return":
@@ -481,13 +537,17 @@ class Convert {
       case "Import":
         return { k: "Import", line, names: s.names.map((a: any) => ({ name: a.name, asname: a.asname ? this.m(a.asname) : this.m(a.name) !== a.name ? this.m(a.name) : null })) };
       case "ImportFrom":
-        // (a future import changes the compiler: annotations is honoured,
-        // as strings; the others are Python 3's behaviour already)
-        if (s.module === "__future__") {
-          if (s.names.some((a: any) => a.name === "annotations")) this.futureAnnotations = true;
+        // (a future import changes the compiler: annotations is honoured, as strings, and barry_as_FLUFL, by the
+        // parser; the others are Python 3's behaviour already)
+        if (s.module === "__future__" && !s.level) {
+          if (!this.futureImports.has(s)) this.refuse(s, "from __future__ imports must occur at the beginning of the file");
+          for (const a of s.names) {
+            if (!FEATURES.has(a.name)) this.refuse(a, a.name === "braces" ? "not a chance" : `future feature ${a.name} is not defined`);
+            this.future |= Object.hasOwn(FUTURE, a.name) ? FUTURE[a.name] : 0;
+          }
           return null;
         }
-        return { k: "ImportFrom", line, module: s.module ?? "", level: s.level ?? 0, names: s.names.map((a: any) => ({ name: a.name, asname: a.asname ? this.m(a.asname) : this.m(a.name) !== a.name ? this.m(a.name) : null })) };
+        return { k: "ImportFrom", line, module: s.module ?? "", level: s.level ?? 0, names: s.names.map((a: any) => ({ name: a.name, asname: a.asname ? this.m(a.asname) : this.m(a.name) !== a.name ? this.m(a.name) : null, ...(this.sage && a.asname && a.asname !== a.name && SAGE_FORMS.has(a.name) ? { sage: true as const } : {}) })) };
       case "Global":
         return { k: "Global", line, names: s.names.map((n: string) => this.m(n)) };
       case "Nonlocal":
@@ -793,7 +853,18 @@ class Convert {
   // each interpolation's value, expression text, conversion and format spec
   // (evaluated, as an f-string's), all in source order (R.$i.tstring,
   // runtime/templatelib.ts)
+  // (Sage leaves the fields as typed: 1/2 is Python's there, but n/2 is Sage's for one of Sage's Integers n)
+  private field = false;
   tstring(e: any): A.Expr {
+    const outer = this.field;
+    this.field = true;
+    try {
+      return this.fields(e);
+    } finally {
+      this.field = outer;
+    }
+  }
+  fields(e: any): A.Expr {
     const line = e.lineno;
     const str = (v: string): A.Expr => ({ k: "Const", line, value: { t: "str", v } });
     const args: A.Expr[] = [];
@@ -815,6 +886,7 @@ class Convert {
 
   comp(e: any, kind: "list" | "set" | "gen" | "dict"): A.Expr {
     const generators = e.generators.map((g: any) => {
+      if (g.is_async && this.topAwait && !this.inAsync && kind !== "gen") this.noAwait(e, "'async for'");
       if (g.is_async) this.unsupported(e, "async comprehensions");
       return { target: this.expr(g.target), iter: this.expr(g.iter), ifs: g.ifs.map((x: any) => this.expr(x)) };
     });
@@ -823,28 +895,35 @@ class Convert {
   }
 
   // (code compiled by a call of compile, exec or eval inherits its caller's `from __future__ import annotations`, as
-  // CPython's PyEval_MergeCompilerFlags: only the compiler knows which code calls)
+  // CPython's PyEval_MergeCompilerFlags. A call by another name, or by a builtin such as map, finds its caller on the
+  // stack, src/runtime/index.ts callerFuture; so does every call with barry_as_FLUFL's flag to pass on too)
   inheriting(c: Extract<A.Expr, { k: "Call" }>): A.Expr {
-    if (!this.futureAnnotations) return c;
+    if (!this.futureAnnotations || (this.future & CO_FUTURE_BARRY_AS_BDFL) !== 0) return c;
     // (builtins.compile and the like: the builtins found by an attribute's name, any other function left as it is)
     if (c.func.k === "Attribute" && ["compile", "exec", "eval"].includes(c.func.attr)) return { ...c, func: this.intrinsic("future_compile", [c.func], c.line) };
     if (c.func.k !== "Name") return c;
     if (c.func.id === "compile") return { ...c, func: this.intrinsic("future_compile", [c.func], c.line) };
-    return c.func.id === "exec" || c.func.id === "eval" ? { ...c, future: true } : c;
+    return c.func.id === "exec" || c.func.id === "eval" ? { ...c, future: CO_FUTURE_ANNOTATIONS } : c;
   }
 
+  /** The operator, with the side marked where one of Sage's Integers stands: beside a NumPy number it is no Python int. */
+  beside(n: any, e: Extract<A.Expr, { k: "BinOp" }> | Extract<A.Stmt, { k: "AugAssign" }>): any {
+    const side = this.sides.get(n);
+    if (side !== undefined) e.sage = side;
+    return e;
+  }
   expr(e: any): A.Expr {
     const line = e.lineno;
     switch (e._type) {
       case "Name":
         if (this.optimize > 0 && e.id === "__debug__" && e.ctx._type === "Load") return { k: "Const", line, value: { t: "bool", v: false } };
-        return { k: "Name", line, id: this.m(e.id), ...(e.alt === undefined ? {} : { alt: e.alt }) };
+        return { k: "Name", line, id: this.m(e.id), ...(e.alt === undefined ? {} : { alt: e.alt }), ...(this.sage && SAGE_FORMS.has(e.id) && e.ctx._type === "Load" ? { sage: true as const } : {}) };
       case "Constant":
         return { k: "Const", line, value: this.constant(e.value) };
       case "JoinedStr":
         return { k: "FString", line, parts: this.fparts(e.values) };
       case "BinOp":
-        return { k: "BinOp", line, op: this.binop(e.op._type), left: this.expr(e.left), right: this.expr(e.right) };
+        return this.beside(e, { k: "BinOp", line, op: this.binop(e.op._type, this.field && pythonNumber(e.left) && pythonNumber(e.right)), left: this.expr(e.left), right: this.expr(e.right) });
       case "UnaryOp": {
         const operand = this.expr(e.operand);
         // Fold -literal so that e.g. -9223372036854775808 stays an exact constant.
@@ -853,6 +932,8 @@ class Convert {
           if (v.t === "int") return { k: "Const", line, value: { t: "int", v: -v.v } };
           if (v.t === "float") return { k: "Const", line, value: { t: "float", v: -v.v } };
         }
+        // (Sage mode: ~ of an Integer is its inverse, 1/n, as Sage's)
+        if (this.inverts.has(e)) return { k: "UnaryOp", line, op: "sage~", operand };
         return { k: "UnaryOp", line, op: UNARY[e.op._type], operand };
       }
       case "BoolOp":
@@ -864,7 +945,7 @@ class Convert {
       case "Call":
         return this.inheriting({ k: "Call", line, func: this.expr(e.func), args: e.args.map((a: any) => this.expr(a)), keywords: e.keywords.map((k: any) => this.keyword(k)) });
       case "Attribute":
-        return { k: "Attribute", line, value: this.expr(e.value), attr: this.m(e.attr) };
+        return { k: "Attribute", line, value: this.expr(e.value), attr: this.m(e.attr), ...(this.sage && SAGE_FORMS.has(e.attr) && e.ctx._type === "Load" ? { sage: true as const } : {}) };
       case "Subscript":
         return { k: "Subscript", line, value: this.expr(e.value), index: this.expr(e.slice) };
       case "Slice":
@@ -888,7 +969,7 @@ class Convert {
       case "Lambda":
         return { k: "Lambda", line, args: this.params(e.args), body: this.asyncFn(false, () => this.expr(e.body)) };
       case "Await":
-        if (!this.inAsync) throw new PySyntaxError("'await' outside async function", this.filename, line, this.lines[line - 1] ?? "", (e.col_offset ?? 0) + 1);
+        if (!this.inAsync) this.noAwait(e, "'await'");
         return this.await(this.expr(e.value), line);
       case "Starred":
         return { k: "Starred", line, value: this.expr(e.value) };
@@ -906,6 +987,15 @@ class Convert {
         this.unsupported(e, e._type);
     }
   }
+}
+
+/** A number written out, or arithmetic with such numbers only: Python's number in a t-string's field. */
+function pythonNumber(e: any): boolean {
+  // (a long sum is deep on its left only)
+  for (; e._type === "BinOp"; e = e.left) if (!pythonNumber(e.right)) return false;
+  if (e._type === "UnaryOp") return e.op._type === "Not" || pythonNumber(e.operand);
+  if (e._type === "IfExp") return pythonNumber(e.body) && pythonNumber(e.orelse);
+  return e._type === "Compare" || e._type === "Constant" && typeof e.value !== "string";
 }
 
 // (frontend.ts checkStringized: a scope of a stringized annotation)

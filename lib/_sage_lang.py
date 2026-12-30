@@ -7,6 +7,7 @@
 """
 
 import math as _m
+import operator as _operator
 import sys as _sys
 from fractions import Fraction as _Fraction
 
@@ -258,6 +259,23 @@ _MP_NAMES = {"atan": "arctan", "asin": "arcsin", "acos": "arccos", "asinh": "arc
              "acosh": "arccosh", "atanh": "arctanh"}
 
 
+def _rounded_order(name):
+    """float's comparison, the integer on the right first rounded into RR, as Sage meets it there."""
+    compare = getattr(float, name)
+
+    def f(self, o):
+        if isinstance(o, float):
+            return compare(self, o)
+        if isinstance(o, int) and not -9007199254740992 <= o <= 9007199254740992:
+            try:
+                o = float(o)
+            except OverflowError:
+                pass  # (past every double: float's own order is right)
+        return compare(self, o)
+    f.__name__ = name
+    return f
+
+
 class RealNumber(float):
     """A 53-bit real, printed as Sage prints elements of RR.
 
@@ -324,14 +342,8 @@ class RealNumber(float):
         Traceback (most recent call last):
         ...
         NotImplementedError: the sine and cosine of a number of magnitude 2^3321929 (above 2^65536) are not available in sagebrush yet
-        sage: (-RR(2)^2200)^RR(0.5)  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: -1.84497489401773e662^0.500000000000000: a negative real to a non-integer power is complex, and CC holds doubles; this one, past the double range, is not available in sagebrush yet
-        sage: CC(1, 1) * RR(2)^1100  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: CC arithmetic with 1.35829852904939e331, an element of RR past the double range, is not available in sagebrush yet (CC holds doubles)
+        sage: (-RR(2)^2200)^RR(0.5), CC(1, 1) * RR(2)^1100
+        (1.35829852904939e331*I, 1.35829852904939e331 + 1.35829852904939e331*I)
 
     In a symbolic expression an element of RR or CC is a double too: where
     the doubles' steps leave them, the value is Sage's (done again in the
@@ -511,15 +523,10 @@ class RealNumber(float):
                 if lo < r < inf or -inf < r < -lo:
                     return new(RealNumber, r)
                 return _rr_edge(name, self, a, r)
-            if type(r) is complex and r == r and not (-inf < r.real < inf and -inf < r.imag < inf) \
-                    and -inf < float(self) < inf and -inf < float(a[0]) < inf:
-                # (a negative base to a real power: CC holds doubles, so a
-                # complex value past them is refused, not an infinity)
-                raise NotImplementedError("%s ** %s: a complex number past the double range is not available in sagebrush yet" % (self, a[0]))
             if type(r) is complex:
                 # (a negative base to a real power: an element of CC)
-                import _sage_matrix
-                return _sage_matrix.ComplexNumber(r)
+                import _sage_cc
+                return _sage_cc.element((float(self), 0.0))._operate("power", a[0], name == "__rpow__")
             return r
         g.__name__ = name
         return g
@@ -549,6 +556,14 @@ class RealNumber(float):
     def __divmod__(self, o): return _rr_divlike(self, o, "divmod", False)
     def __rdivmod__(self, o): return _rr_divlike(self, o, "divmod", True)
 
+    # RR(2^53) == 2^53 + 1: Sagebrush's own runtime (richCompare in src/runtime/ops.ts) rounds an integer past 2^53 where
+    # this is set; under CPython the methods do
+    _rounds_integers = True
+    if _sys.implementation.name == "cpython":
+        for _name in ("__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"):
+            locals()[_name] = _rounded_order(_name)
+        del _name
+
     def __hash__(self):
         return float.__hash__(self)
 
@@ -567,7 +582,7 @@ class RealNumber(float):
             plain = getattr(self, "_lit", None) is None and getattr(self, "_lit_ambiguous", None) is None
             return self if plain else float.__new__(RealNumber, float(self))
         import _sage_real
-        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if digits is not None else prec, 53)
+        p = _sage_real._approx_prec(_sage_real._asked_prec(prec, digits), 53)
         mp = getattr(self, "_mp", None)
         return _sage_real.RealField(p)(mp if mp is not None else float(self))
 
@@ -681,7 +696,7 @@ class RealNumber(float):
         return _rr_fn(self, _m.exp, "exp")
 
     def log(self, base=None):
-        """The natural logarithm (or to a base).
+        """The natural logarithm (or to a base), rounded once.
 
         EXAMPLES::
 
@@ -693,26 +708,15 @@ class RealNumber(float):
             sage: RR(-2).log(), RR(-8).log(2)
             (0.693147180559945 + 3.14159265358979*I, 3.00000000000000 + 4.53236014182719*I)
         """
-        if float.__float__(self) < 0:
-            if isinstance(base, _RealBig) or type(base).__name__ == "RealNumberMP":
-                # (a base past the doubles or of RealField(p): in the 53-bit
-                # field, never its float's infinity or 0)
-                from _sage_real import _negative_real_log
-                return _negative_real_log(_rr_mp()(self), base)
-            import _sage_matrix
-            return _sage_matrix.ComplexNumber(float.__float__(self), 0.0).log(base)
-        if base is None and float.__float__(self) == 0:
-            # (log(+-0) is -infinity, as MPFR's)
-            return RealNumber(-_INF)
-        if float.__float__(self) < 0:
-            # (a negative number's is complex, as Sage's: RR(-1).log() is 3.14159265358979*I, log(-infinity)
-            # +infinity + 3.14159265358979*I; to a base, CC's: RR(-1).log(SR(2)) is 4.53236014182719*I, while
-            # RR(-1).log(e) is refused, as in Sage)
-            if base is not None:
-                from _sage_matrix import ComplexNumber
-                return ComplexNumber(complex(float.__float__(self))).log(base)
-            return self._as_mp().log(base)
-        return RealNumber(_m.log(self) if base is None else _m.log(self, base))
+        if type(self) is not _RealBig:
+            from _sage_log53 import clog, log, log_base
+            v = log(self) if base is None else log_base(self, int(base)) if type(base).__name__ in ("int", "Integer") else None
+            if v is not None:
+                return RealNumber(v)
+            if base is None:
+                from _sage_cc import element
+                return element(clog(self, 0.0))
+        return _rr_from_mp(_rr_operand(self).log(base))
 
     def floor(self):
         """The floor, an integer.
@@ -736,7 +740,7 @@ class RealNumber(float):
 
     def __round__(self, ndigits=None):
         # Python's rounding (half to even), as Sage's round(x)
-        if ndigits is not None:
+        if ndigits is not None and _operator.index(ndigits):
             return RealNumber(round(float(self), ndigits))
         return round(float(self))
 
@@ -895,7 +899,7 @@ class RealNumber(float):
             sage: RR(8).log2(), RR(1000).log10()
             (3.00000000000000, 3.00000000000000)
         """
-        return RealNumber(_m.log2(float(self)))
+        return self.log(2)
 
     def log10(self):
         """The logarithm to base 10.
@@ -905,7 +909,7 @@ class RealNumber(float):
             sage: RR(100).log10()
             2.00000000000000
         """
-        return RealNumber(_m.log10(float(self)))
+        return self.log(10)
 
     def gamma(self):
         """The gamma function.
@@ -924,25 +928,16 @@ class RealNumber(float):
 
     def log_gamma(self):
         """The logarithm of the gamma function; of a negative number, its
-        principal branch in CC, as Sage's (not log(gamma(x))).
+        principal branch in CC (not log(gamma(x))).
 
         EXAMPLES::
 
             sage: RR(10).log_gamma(), RR(1e308).log_gamma()
             (12.8018274800815, 7.08196208642166e310)
-            sage: RR(-2.1).log_gamma()
+            sage: RR(-2.1).log_gamma()  # sagebrush only
             1.53171380819509 - 9.42477796076938*I
         """
-        x = float.__float__(self)
-        if x < 0:
-            # (the principal branch, in CC, as Sage's: _sage_real._log_gamma_neg)
-            import _sage_real
-            return _sage_real.RealField_(53, "RNDN")(x).log_gamma()
-        if not x > 0:
-            raise NotImplementedError("log_gamma of a real number <= 0 (complex in Sage) is not available for RR elements in sagebrush yet; use log_gamma(x)")
-        # (rounded once from the MP value: the C library's loses every digit
-        # next to the zeros 1 and 2)
-        return _rr_from_mp(_rr_mp()(x).log_gamma())
+        return _rr_from_mp(_rr_operand(self).log_gamma())
 
 
     def sign(self):
@@ -1129,7 +1124,10 @@ def _literal_identity(x, o, unit):
     if isinstance(o, bool) or amb is not None:
         return x
     if isinstance(sage_all.Integer, type):
-        return None if isinstance(o, sage_all.Integer) else x
+        if isinstance(o, sage_all.Integer):
+            return None
+        if _ints_apart():
+            return x
     if hasattr(x, "_ambiguous_copy"):
         return x._ambiguous_copy()
     r = _RealLiteral(float(x)) if not isinstance(x, _RealBig) else _rr_from_mp(x._mp)
@@ -1204,6 +1202,7 @@ class _RealBig(RealNumber):
     becomes a plain RealNumber.
     (Its examples are in RealNumber's docstring.)
     """
+    _rounds_integers = False  # (its own comparisons)
 
     def __new__(cls, x=0.0):
         # (type(B)(1): an element of RR made from x, never an _RealBig
@@ -1283,14 +1282,15 @@ class _RealBig(RealNumber):
         return self._mp.ceil()
 
     def __round__(self, ndigits=None):
-        if ndigits is not None:
+        if ndigits is not None and _operator.index(ndigits):
             raise NotImplementedError("round(x, ndigits) of an RR element past the doubles is not available in sagebrush yet")
         return self._mp.round()
 
     def _cmp(op):
         def g(self, o):
-            # (a RealField(p)'s number: in the coarser of the two fields)
-            m = o if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") else _rr_operand(o)
+            # (a RealField(p)'s number: in the coarser of the two fields; an integer or a rational: RealNumberMP
+            # rounds it, with no limit on its size)
+            m = o if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") or isinstance(o, (int, _Fraction)) else _rr_operand(o)
             if m is None:
                 if isinstance(o, complex) and op in ("__eq__", "__ne__"):
                     if type(o) is complex:
@@ -1323,7 +1323,9 @@ class _RealBig(RealNumber):
             m = _rr_operand(o)
             if m is None:
                 if isinstance(o, complex):
-                    raise NotImplementedError("%s with an RR element past the doubles and a complex number is not available in sagebrush yet (CC holds doubles)" % op)
+                    import _sage_cc
+                    name = {"+": "add", "-": "sub", "*": "mul", "/": "div"}[op]
+                    return _sage_cc.convert(o)._operate(name, self, not rev)
                 return NotImplemented
             return _rr_from_mp(_rr_arith(m, self._mp, op) if rev else _rr_arith(self._mp, m, op))
         return g
@@ -1359,7 +1361,8 @@ class _RealBig(RealNumber):
         m = _rr_operand(o)
         if m is None:
             if isinstance(o, complex):
-                raise NotImplementedError("** with an RR element past the doubles and a complex number is not available in sagebrush yet (CC holds doubles)")
+                import _sage_cc
+                return _sage_cc.convert(o)._operate("power", self, True)
             return NotImplemented
         return _rr_real_pow(self._mp, m)
 
@@ -1367,7 +1370,8 @@ class _RealBig(RealNumber):
         m = _rr_operand(o)
         if m is None:
             if isinstance(o, complex):
-                raise NotImplementedError("** with an RR element past the doubles and a complex number is not available in sagebrush yet (CC holds doubles)")
+                import _sage_cc
+                return _sage_cc.convert(o)._operate("power", self)
             return NotImplemented
         return _rr_real_pow(m, self._mp)
 
@@ -1404,22 +1408,9 @@ class _RealBig(RealNumber):
     sqrt = _mpf("sqrt")
     exp = _mpf("exp")
 
-    def log(self, base=None):
-        if base is not None and self._mp < 0:
-            from _sage_real import _negative_real_log
-            return _negative_real_log(self._mp, base)
-        if self._mp < 0:
-            # log|x| + pi I (over log(base)): log|x| is a double for every
-            # element of RR
-            import _sage_matrix
-            re = float(_rr_from_mp((-self._mp).log()))
-            return _sage_matrix.ComplexNumber(re, _m.pi)
-        return _rr_from_mp(self._mp.log() if base is None else self._mp.log(_rr_operand(base) or base))
-
     log2 = _mpf("log2")
     log10 = _mpf("log10")
     gamma = _mpf("gamma")
-    log_gamma = _mpf("log_gamma")
     sin = _mpf("sin")
     cos = _mpf("cos")
     tan = _mpf("tan")
@@ -1681,10 +1672,10 @@ def _rr_slow(name, x, a):
 
 def _rr_real_pow(mx, my):
     """mx ** my (53-bit MP values) in RR; a negative base to a non-integer
-    power is complex, and CC holds doubles: refused when the base is past
-    them."""
+    power is in CC."""
     if mx._m < 0 and not my._special and not my.is_integer():
-        raise NotImplementedError("%s^%s: a negative real to a non-integer power is complex, and CC holds doubles; this one, past the double range, is not available in sagebrush yet" % (_rr_from_mp(mx), _rr_from_mp(my)))
+        import _sage_cc
+        return _sage_cc.convert(mx)._operate("power", my)
     return _rr_from_mp(mx ** my)
 
 
@@ -1948,6 +1939,49 @@ class _RealField(_ParentMethods):
 _NO_VAR = object()  # (SymbolicFunction.gradient: no variable read)
 
 
+def _arguments(calls):
+    """The arguments of an expression made of these callable expressions, as in Sage: those of the one that has all, else
+    the ones they begin with alike and then the others by name; None without a callable expression.
+
+    EXAMPLES::
+
+        sage: var('a t y z'); f(x) = a*x; g(y) = y; h(t, x) = t*x; k(x, z) = z
+        (a, t, y, z)
+        sage: f + g, g*h, k - h, h/f
+        ((x, y) |--> a*x + y, (t, x, y) |--> t*x*y, (t, x, z) |--> -t*x + z, (t, x) |--> t/a)
+    """
+    own = None
+    for f in calls:
+        if type(f).__name__ == "Matrix":
+            f = _matrix_calls(f)[0]
+        if isinstance(f, SymbolicFunction):
+            a, b = own or f._args, f._args
+            if set(a) < set(b):
+                a = b
+            elif not set(b) <= set(a):
+                k = 0
+                while a[k:k + 1] == b[k:k + 1]:
+                    k += 1
+                a = a[:k] + tuple(sorted(set(a[k:] + b[k:]), key=str))
+            own = a
+    return own
+
+
+def _expression(v):
+    from _sage_expr import _expr
+    return _expr(v)
+
+
+def _matrix_calls(M):
+    from _sage_matrix import Matrix, _call_of, _uncalled
+    return (_call_of(M), _uncalled(M)) if isinstance(M, Matrix) else (None, M)
+
+
+def _plain(v):
+    """v, a callable expression, vector or matrix by its expressions."""
+    return v._expr if isinstance(v, SymbolicFunction) else _matrix_calls(v)[1] if type(v).__name__ == "Matrix" else v
+
+
 class SymbolicFunction:
     """f(x) = x^2: a callable expression, printed x |--> x^2.  Calling it
     substitutes; its methods (diff, taylor, ...) give callable results.
@@ -1963,17 +1997,26 @@ class SymbolicFunction:
         t
         sage: r(t) = (cos(t), sin(t)); r, r.diff(t)
         (t |--> (cos(t), sin(t)), t |--> (-sin(t), cos(t)))
+
+    So do functions of it and relations, and calling these substitutes the same arguments::
+
+        sage: a = var('a'); f(x) = a*x; g(x, y) = a*x*y; sin(f), sin(f)(3), sin(g)(2, 3), (f == 1)(3)
+        (x |--> sin(a*x), sin(3*a), sin(6*a), 3*a == 1)
+        sage: vector([1, f]), 2^f, abs(f), bool(f == g), ~f
+        (x |--> (1, a*x), x |--> 2^(a*x), x |--> abs(a*x), False, x |--> 1/(a*x))
+        sage: r(x) = (x, a); matrix([[1, 2], [3, 4]])*r, vector([1, 2])*r, vector([1, 2])*f, (f*matrix([[1, 2]]))(3)
+        (x |--> (2*a + x, 4*a + 3*x), x |--> 2*a + x, x |--> (a*x, 2*a*x), [3*a 6*a])
     """
 
+    _vec = False  # (a callable vector, _CallableVector: r(t) = (cos(t), sin(t)))
+
+    def __new__(cls, expr=0, args=()):
+        if cls is SymbolicFunction and isinstance(expr, (list, tuple)):
+            from _sage_matrix import _CallableVector as cls
+        return (list if issubclass(cls, list) else object).__new__(cls)
+
     def __init__(self, expr, args):
-        from _sage_expr import _expr
-        if isinstance(expr, (list, tuple)):
-            from _sage_matrix import Vector
-            self._expr = Vector(_expr(e) for e in expr)
-            self._vec = True
-        else:
-            self._expr, self._vec = _expr(expr), False
-        self._args = tuple(args)
+        self._expr, self._args = _expression(expr), tuple(args)
 
     def _argstr(self):
         return str(self._args[0]) if len(self._args) == 1 else "(" + ", ".join(map(str, self._args)) + ")"
@@ -1986,7 +2029,7 @@ class SymbolicFunction:
     def _latex_(self):
         a = self._args[0]._latex_() if len(self._args) == 1 else \
             "\\left(%s\\right)" % ", ".join(v._latex_() for v in self._args)
-        e = self._expr._latex_() if not self._vec else "\\left(%s\\right)" % ", ".join(x._latex_() for x in self._expr)
+        e = "\\left(%s\\right)" % ", ".join(x._latex_() for x in self._expr) if self._vec else self._expr._latex_()
         return "%s \\ {\\mapsto}\\ %s" % (a, e)
 
     def __call__(self, *vals, **kw):
@@ -2006,9 +2049,6 @@ class SymbolicFunction:
         # the last argument are not used, and a keyword substitutes the
         # variable of its name, over a value given for that argument)
         sub = {a: v for a, v in zip(self._args, vals) if str(a) not in kw}
-        if self._vec:
-            from _sage_matrix import Vector
-            return Vector(e.subs(sub, **kw) for e in self._expr)
         return self._expr.subs(sub, **kw)
 
     def variables(self):
@@ -2024,15 +2064,7 @@ class SymbolicFunction:
             sage: g.variables(), g.arguments()
             ((x,), (x, y))
         """
-        if not self._vec:
-            e = self._expr
-            return tuple(e.variables()) if hasattr(e, "variables") else ()
-        exprs = self._expr
-        seen = {}
-        for e in exprs:
-            for v in (e.variables() if hasattr(e, "variables") else ()):
-                seen[str(v)] = v
-        return tuple(seen[k] for k in sorted(seen))
+        return tuple(self._expr.variables())
 
     def arguments(self):
         """The arguments.
@@ -2044,6 +2076,18 @@ class SymbolicFunction:
             (x, y)
         """
         return self._args
+
+    args = arguments
+
+    def number_of_arguments(self):
+        """The number of arguments.
+
+        EXAMPLES::
+
+            sage: f(x, y) = x; f.number_of_arguments()
+            2
+        """
+        return len(self._args)
 
     def expression(self):
         """The expression, as an ordinary symbolic expression.
@@ -2066,29 +2110,28 @@ class SymbolicFunction:
             sage: x.function().parent()
             Callable function ring with no named arguments
         """
+        return self._ring_of_calls()
+
+    def _ring_of_calls(self):
         if not self._args:
-            ring = "Callable function ring with no named arguments"
-        else:
-            ring = "Callable function ring with argument%s %s" % ("" if len(self._args) == 1 else "s", self._argstr())
-        if self._vec:
-            return _Text("Vector space of dimension %d over %s" % (len(self._expr), ring))
-        return _Text(ring)
+            return _Text("Callable function ring with no named arguments")
+        return _Text("Callable function ring with argument%s %s" % ("" if len(self._args) == 1 else "s", self._argstr()))
 
     def _fast_callable(self, names=None):
         return self._expr._fast_callable(names if names is not None else [str(a) for a in self._args])
 
-    def _wrap(self, r):
-        from _sage_expr import Expression
-        from _sage_matrix import Vector
-        if isinstance(r, Expression) and not r.is_relational():
-            return SymbolicFunction(r, self._args)
-        if isinstance(r, Vector) and all(isinstance(e, Expression) for e in r):
-            return SymbolicFunction(r, self._args)
+    def _wrap(self, r, args=None):
+        """r, computed from expressions, with the arguments."""
+        from _parents import _is_expression
+        from _sage_matrix import Matrix, Vector
+        args = args or self._args
+        if isinstance(r, Matrix) and getattr(r.base_ring(), "_symbolic_ring", False):
+            M = Matrix(r.base_ring(), [[SymbolicFunction(e, args) for e in row] for row in r._rows], r.ncols())
+            M._subdiv = r._subdiv
+            return M
+        if _is_expression(r) or isinstance(r, Vector) and all(_is_expression(e) for e in r):
+            return SymbolicFunction(r, args)
         return r
-
-    def _each(self, f):
-        from _sage_matrix import Vector
-        return self._wrap(Vector(f(e) for e in self._expr) if self._vec else f(self._expr))
 
     def diff(self, *args):
         """The derivative, as a callable expression; without a variable, the
@@ -2116,12 +2159,6 @@ class SymbolicFunction:
             n, args = int(args[0]), ()
             if n == 0:
                 return self  # (differentiated zero times: the function itself, as in Sage)
-        if self._vec:
-            if args:
-                return self._each(lambda e: e.diff(*args))
-            from _sage_matrix import Matrix, _shape
-            _shape(len(self._expr), len(self._args))  # (the Jacobian's shape before its cells)
-            return Matrix(_sa.SR, [[SymbolicFunction(e.diff(v), self._args) for v in self._args] for e in self._expr])
         if args:
             return self._wrap(self._expr.diff(*args))
         if len(self._args) == 1:
@@ -2156,9 +2193,6 @@ class SymbolicFunction:
             variables = vars
         elif vars is not None:
             raise TypeError("gradient() got values for both 'vars' and 'variables'")
-        if self._vec:
-            # (a callable vector has no gradient in Sage)
-            raise AttributeError("'FreeModule_ambient_field_with_category.element_class' object has no attribute 'gradient'")
         # (only None means all the arguments: an empty list or iterator asks for no
         # derivatives, a plain vector of rank 0 over ZZ, as Expression.gradient gives;
         # else each variable differentiated as it is read, the vector's bounded read)
@@ -2218,8 +2252,8 @@ class SymbolicFunction:
     integrate = integral
 
     def _binop(self, other, op, rev=False):
-        o = other._expr if isinstance(other, SymbolicFunction) else other
-        return self._wrap(op(o, self._expr) if rev else op(self._expr, o))
+        o = _plain(other)
+        return self._wrap(op(o, self._expr) if rev else op(self._expr, o), _arguments((self, other)))
 
     def __add__(self, o): return self._binop(o, lambda a, b: a + b)
     def __radd__(self, o): return self._binop(o, lambda a, b: a + b, True)
@@ -2230,59 +2264,51 @@ class SymbolicFunction:
     def __truediv__(self, o): return self._binop(o, lambda a, b: a / b)
     def __rtruediv__(self, o): return self._binop(o, lambda a, b: a / b, True)
     def __pow__(self, o): return self._binop(o, lambda a, b: a ** b)
+    def __rpow__(self, o): return NotImplemented if isinstance(o, str) else self._binop(o, lambda a, b: _expression(a) ** b, True)
     def __neg__(self): return self._wrap(-self._expr)
+    def __pos__(self): return self
+    def __invert__(self): return 1 / self
+    def __abs__(self): return self._wrap(abs(self._expr))
+    def __bool__(self): return bool(self._expr)
 
-    def _rel(self, o, op):
-        o = o._expr if isinstance(o, SymbolicFunction) else o
-        return op(self._expr, o)
+    def _sage_rel_from_left_(self, other, op):
+        # (1 == f with its sides as typed: Expression's)
+        r = self._expr._sage_rel_from_left_(other, op)
+        return r if r is NotImplemented else self._wrap(r)
 
     def __eq__(self, o):
-        return self._rel(o, lambda a, b: a == b)
+        return self._binop(o, lambda a, b: a == b)
 
     def __ne__(self, o):
-        return self._rel(o, lambda a, b: a != b)
+        return self._binop(o, lambda a, b: a != b)
 
     def __lt__(self, o):
-        return self._rel(o, lambda a, b: a < b)
+        return self._binop(o, lambda a, b: a < b)
 
     def __le__(self, o):
-        return self._rel(o, lambda a, b: a <= b)
+        return self._binop(o, lambda a, b: a <= b)
 
     def __gt__(self, o):
-        return self._rel(o, lambda a, b: a > b)
+        return self._binop(o, lambda a, b: a > b)
 
     def __ge__(self, o):
-        return self._rel(o, lambda a, b: a >= b)
+        return self._binop(o, lambda a, b: a >= b)
 
     def __hash__(self):
-        return hash((repr(self),))
+        return hash(self._expr)  # (f == its expression)
 
-    def __iter__(self):
-        if self._vec:
-            return iter([SymbolicFunction(e, self._args) for e in self._expr])
-        raise TypeError("a callable symbolic expression is not iterable")
-
-    def __len__(self):
-        if self._vec:
-            return len(self._expr)
-        raise TypeError("a callable symbolic expression has no length")
-
-    def __getitem__(self, i):
-        if self._vec:
-            return SymbolicFunction(self._expr[i], self._args)
-        raise TypeError("a callable symbolic expression is not subscriptable")
+    # (the number that a constant function is, f(x) = 2)
+    def __float__(self): return float(self._expr)
+    def __int__(self): return int(self._expr)
+    def __complex__(self): return complex(self._expr)
+    def __round__(self, *n): return round(self._expr, *n)
+    def __trunc__(self): return self._expr.__trunc__()
+    def __floor__(self): return self._expr.__floor__()
+    def __ceil__(self): return self._expr.__ceil__()
 
     def __getattr__(self, name):
         if name.startswith("__"):
             raise AttributeError(name)
-        if self._vec:
-            m = getattr(self._expr, name)
-            if not callable(m):
-                return m
-
-            def fv(*args, **kw):
-                return self._wrap(m(*args, **kw))
-            return fv
         m = getattr(self._expr, name)
         if not callable(m):
             return m
@@ -2315,8 +2341,8 @@ class _Text:
 
 def _evaluate(e, subs):
     """e with the variables named in subs replaced (Sage evaluates)."""
-    from _sage_expr import Expression
-    if not isinstance(e, Expression):
+    from _parents import _is_expression
+    if not _is_expression(e):
         return e
     return e.subs(**subs)
 
@@ -2337,9 +2363,10 @@ def symbolic_expression(e):
     from _sage_expr import _expr
     if isinstance(e, (list, tuple)):
         from _sage_matrix import Vector
-        return Vector(_expr(x) for x in e)
+        args = _arguments(e)
+        return Vector(_expr(x) for x in e) if args is None else SymbolicFunction(e, args)
     if isinstance(e, SymbolicFunction):
-        return e._expr
+        return e
     return _expr(e)
 
 
@@ -2372,7 +2399,7 @@ def _int_n(n, prec=None, digits=None):
     if prec is None and digits is None:
         return RealNumber(n)
     import _sage_real
-    p = _sage_real.digits_to_prec(digits) if digits is not None else prec
+    p = _sage_real._asked_prec(prec, digits)
     return _sage_real.RealField(p)(int(n))
 
 
@@ -2388,10 +2415,38 @@ def _install_int_methods(sa):
         import _sbengine
     except ImportError:
         return _integer_class(sa, methods)
+    if _sbengine.python_layer():  # (a Python program: its own ints stay Python's)
+        return _integer_class(sa, methods)
+    _extend_int()
+
+
+_extended = False  # (whether ints have them)
+
+
+def _ints_apart():
+    """Whether a plain int is Python's and Sage's Integer another type: under CPython, and in a Python program that imports
+    sage until a Sage cell has run, where a whole number typed in is an int."""
+    import sage_all
+    return isinstance(sage_all.Integer, type) and not _extended
+
+
+def _extend_int():
+    """Gives Python's ints Sage's Integer methods, for Sage mode: (12).factor()."""
+    global _extended
+    import _sage_integer
+    import _sbengine
+    _extended = True
     _sbengine.extend_type(int, "numerator", property(lambda n: _CallableInt(n)))
     _sbengine.extend_type(int, "denominator", property(lambda n: _CallableInt(1)))
-    for name, f in methods.items():
+    for name, f in _sage_integer.METHODS.items():
         _sbengine.extend_type(int, name, f)
+
+
+try:
+    import _sbengine as _engine
+    _IN_CPYTHON = False
+except ImportError:  # (CPython)
+    _IN_CPYTHON = True
 
 
 def _integer_class(sa, methods):
@@ -2401,6 +2456,12 @@ def _integer_class(sa, methods):
 
     def wrap(r):
         return Integer(r) if type(r) is int else r
+
+    from _parents import _is_expression, _numpy_kind
+
+    def right(b):
+        # (a NumPy integer on the right of one of Sage's comes into ZZ, as in Sage: ZZ(1)/np.int64(3) is 1/3)
+        return b.__index__() if not isinstance(b, int) and _numpy_kind(type(b)) == "int" else b
 
     class Integer(int):
         __slots__ = ()
@@ -2416,6 +2477,7 @@ def _integer_class(sa, methods):
         denominator = property(lambda n: _CallableInt(1))
 
         def __truediv__(self, other):
+            other = right(other)
             if isinstance(other, int):
                 return sa._QQ(int(self), int(other))
             return NotImplemented
@@ -2425,16 +2487,42 @@ def _integer_class(sa, methods):
                 return sa._QQ(int(other), int(self))
             return NotImplemented
 
+        def __invert__(self):
+            # (Sage's ~n is the inverse 1/n, not Python's bitwise complement)
+            return sa._intdiv(1, int(self))
+
         def __pow__(self, other, mod=None):
+            other = right(other)
             if mod is None and isinstance(other, int) and other < 0:
                 return sa._QQ(1, int(self) ** -int(other))
-            r = int.__pow__(self, other, mod)
+            if mod is not None and not (isinstance(other, int) and isinstance(mod, int)):
+                # (a whole number of QQ or SR as exponent or modulus)
+                whole = all(isinstance(n, (int, sa.Rational)) or _is_expression(n) for n in (other, mod))
+                return sa._power_of_index(self, other, mod) if whole else NotImplemented
+            if mod is not None:
+                # (a power itself modulo 0, and modulo -m what it is modulo m, as in Sage)
+                if mod == 0:
+                    return self ** other
+                try:
+                    return wrap(int.__pow__(self, other, abs(int(mod))))
+                except ValueError:
+                    raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (self, abs(int(mod)))) from None
+            r = int.__pow__(self, other)
             return wrap(r) if r is not NotImplemented else r
 
     for op in ("add", "sub", "mul", "floordiv", "mod", "lshift", "rshift", "and", "or", "xor"):
-        for name in ("__%s__" % op, "__r%s__" % op):
-            def f(a, b, _g=getattr(int, name)):
+        # (int << Integer is an int, in Sage too)
+        for name in ("__%s__" % op, "__r%s__" % op)[:1 if "shift" in op else 2]:
+            def f(a, b, _g=getattr(int, name), _left=not name.startswith("__r") or name == "__rshift__",
+                  _back={"__lshift__": int.__rshift__, "__rshift__": int.__lshift__}.get(name)):  # (3 << np.int64(-1) is 3 >> 1)
+                if _back is not None and isinstance(b, int) and -2 ** 63 <= b < 0:
+                    return wrap(_back(a, -int(b)))  # (8 << -2 is 8 >> 2; a raw int's is Python's ValueError)
                 r = _g(a, b)
+                if r is NotImplemented and _left:
+                    b = right(b)
+                    if _back is not None and type(b) is int and b < 0:
+                        return wrap(_back(a, -b))
+                    r = _g(a, b)
                 return wrap(r) if r is not NotImplemented else r
             f.__name__ = name
             setattr(Integer, name, f)
@@ -2442,15 +2530,15 @@ def _integer_class(sa, methods):
     # asked with the integer first, as Sage answers by the operand order
     # at unequal precisions
     import operator
-    for name in ("__lt__", "__le__", "__gt__", "__ge__"):
+    _OPS = {"__lt__": "<", "__le__": "<=", "__gt__": ">", "__ge__": ">="}
+    for name in _OPS:
         def c(a, b, _g=getattr(int, name), _n=name, _op=getattr(operator, name)):
             v = sa._scalar_cmp_left(a, b)
             if v is not None:
                 return _op(v, 0)
             r = _g(a, b)
             if r is NotImplemented and type(b).__name__ == "Expression":
-                from _sage_expr import _expr
-                return getattr(_expr(int(a)), _n)(b)
+                return b._rel(_OPS[_n], int(a), True)  # (0 < x, with b's own rules: -1 < I^2 is False)
             return r
         c.__name__ = name
         setattr(Integer, name, c)
@@ -2475,7 +2563,7 @@ def _integer_class(sa, methods):
             continue
         setattr(Integer, name, method(f))
     Integer.str = int_str
-    Integer.__module__ = "sagebrush.sage"
+    Integer.__module__ = "sagebrush.sage" if _IN_CPYTHON else "sage.rings.integer"  # (where pickle finds it)
     Integer.__qualname__ = Integer.__name__ = "Integer"
     return Integer
 

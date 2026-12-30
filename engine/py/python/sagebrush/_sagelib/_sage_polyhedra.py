@@ -1,12 +1,13 @@
 """Polyhedra, as in Sage: Polyhedron(vertices=, rays=, lines=) or
 Polyhedron(ieqs=, eqns=) over ZZ, QQ (exact, by the double description
-method, with the representations listed in the order Sage's default PPL
-backend gives them) and RDF; H- and V-representation objects, faces (in
-Sage's face iterator order), f-vectors, volumes, lattice points, polar,
+method of _sage_polyconv: the side that was given is listed as Sage lists it, the
+computed side sorted) and RDF; H- and V-representation objects, faces,
+f-vectors, volumes, lattice points, polar,
 Minkowski sums, intersections, products, prisms, pyramids, plots and the
 polytopes catalog."""
 
 import itertools
+import math
 from fractions import Fraction as _F
 
 
@@ -32,13 +33,22 @@ def _q(x):
         return x
     if hasattr(x, "numerator") and hasattr(x, "denominator"):
         n, d = x.numerator, x.denominator
-        n = n() if callable(n) else n
-        d = d() if callable(d) else d
-        return _F(int(n), int(d))
+        n = _whole(n() if callable(n) else n)
+        d = _whole(d() if callable(d) else d)
+        if n is not None and d:
+            return _F(n, d)
+    n = _whole(x)
+    return float(x) if n is None else _F(n)
+
+
+def _whole(x):
+    """The int that x equals, or None: int() alone cuts 0.70000000000000001, a number with more digits than a double, and
+    sqrt(2)."""
     try:
-        return _F(int(x))
+        n = int(x)
+        return n if bool(x == n) else None
     except Exception:
-        return float(x)
+        return None
 
 
 def _out(f, ring):
@@ -77,286 +87,15 @@ def _norm(r):
     return tuple(x // g for x in r) if g else tuple(r)
 
 
-def _lnorm(r):
-    r = _norm(r)
-    k = next((i for i, x in enumerate(r) if x != 0), None)
-    if k is not None and r[k] < 0:
-        r = tuple(-x for x in r)
-    return r
-
-
-def _rank(rows):
-    M = [[_F(x) if not isinstance(x, float) else x for x in r] for r in rows]
-    rk = 0
-    ncol = len(M[0]) if M else 0
-    for c in range(ncol):
-        p = next((i for i in range(rk, len(M)) if not _iszero(M[i][c])), None)
-        if p is None:
-            continue
-        M[rk], M[p] = M[p], M[rk]
-        for i in range(len(M)):
-            if i != rk and M[i][c] != 0:
-                f = M[i][c] / M[rk][c]
-                M[i] = [x - f * y for x, y in zip(M[i], M[rk])]
-        rk += 1
-    return rk
-
-
-def _iszero(x):
-    return abs(x) < 1e-9 if isinstance(x, float) else x == 0
-
-
-# ------------------------------------------- the double description method
-
-def _convert(src, N, kinds):
-    """Convert a system (generators to constraints or back), processing the
-    source rows in order (Chernikova's algorithm, organised as PPL does).
-    kinds[t] == 'line' marks bidirectional rows (lines, equalities).
-    Returns (dest rows, number of leading bidirectional dest rows)."""
-    dest = [tuple(int(i == j) for j in range(N)) for i in range(N)]
-    nlines = N
-    sat = [set() for _ in dest]
-    for t, g in enumerate(src):
-        sp = [_dot(r, g) for r in dest]
-        sp = [0 if _iszero(x) else x for x in sp]
-        k = next((i for i in range(nlines - 1, -1, -1) if sp[i] != 0), None)
-        isline = kinds[t] == "line"
-        if k is not None:
-            if sp[k] < 0:
-                dest[k] = tuple(-x for x in dest[k])
-                sp[k] = -sp[k]
-            for j in range(len(dest)):
-                if j != k and sp[j] != 0:
-                    dest[j] = _norm(tuple(sp[k] * a - sp[j] * b for a, b in zip(dest[j], dest[k])))
-                    sp[j] = 0
-            for j in range(len(dest)):
-                if j != k:
-                    sat[j].add(t)
-            last = nlines - 1
-            dest[k], dest[last] = dest[last], dest[k]
-            sat[k], sat[last] = sat[last], sat[k]
-            nlines -= 1
-            if isline:
-                del dest[nlines]
-                del sat[nlines]
-            continue
-        for j in range(len(dest)):
-            if sp[j] == 0:
-                sat[j].add(t)
-        ineq = list(range(nlines, len(dest)))
-        a = ineq[:]
-        lo, mid, hi = 0, 0, len(a) - 1
-        while mid <= hi:
-            v = sp[a[mid]]
-            if v == 0:
-                a[lo], a[mid] = a[mid], a[lo]
-                lo += 1
-                mid += 1
-            elif v > 0:
-                mid += 1
-            else:
-                a[mid], a[hi] = a[hi], a[mid]
-                hi -= 1
-        keep, negs = a[:mid], a[mid:]
-        posl = [i for i in keep if sp[i] > 0]
-
-        def combos(ps, ns):
-            new = []
-            for p in ps:
-                for q in ns:
-                    common = sat[p] & sat[q]
-                    if all(not (common <= sat[l]) for l in ineq if l not in (p, q)):
-                        new.append((_norm(tuple(sp[p] * x - sp[q] * y for x, y in zip(dest[q], dest[p]))), common | {t}))
-            return new
-        if isline:
-            zero = [i for i in keep if sp[i] == 0]
-            new = combos(posl, negs)
-            rows = [(dest[i], sat[i]) for i in range(nlines)] + [(dest[i], sat[i]) for i in zero] + new
-        else:
-            if not negs:
-                continue
-            new = combos(posl, negs)
-            rows = [(dest[i], sat[i], sp[i]) for i in keep + negs] + [(r, s, 0) for r, s in new]
-            i, n = 0, len(rows)
-            while i < n:
-                if rows[i][2] < 0:
-                    rows[i], rows[n - 1] = rows[n - 1], rows[i]
-                    n -= 1
-                else:
-                    i += 1
-            rows = [(dest[i], sat[i]) for i in range(nlines)] + [(r, s) for r, s, _ in rows[:n]]
-        dest = [r for r, s in rows]
-        sat = [set(s) for r, s in rows]
-    return dest, nlines
-
-
-def _echelon(rows, last=False):
-    """Reduce the spatial columns, using rightmost pivots for lines in the
-    V-description. The last coordinate is the homogenizing coordinate."""
-    M = [[x if isinstance(x, float) else _F(x) for x in r] for r in rows]
-    piv, out = [], []
-    for r in M:
-        for c, pr in zip(piv, out):
-            if not _iszero(r[c]):
-                f = r[c] / pr[c]
-                r = [x - f * y for x, y in zip(r, pr)]
-        cols = range(len(r) - 2, -1, -1) if last else range(len(r) - 1)
-        c = next((j for j in cols if not _iszero(r[j])), None)
-        if c is None:
-            continue
-        out.append(r)
-        piv.append(c)
-    for i in range(len(out)):
-        for j in range(len(out)):
-            if i != j and not _iszero(out[j][piv[i]]):
-                f = out[j][piv[i]] / out[i][piv[i]]
-                out[j] = [x - f * y for x, y in zip(out[j], out[i])]
-    res = [_lnorm(r) for r in out]
-    if last:
-        return [r for _, r in sorted(zip(piv, res), reverse=True)]
-    if res:
-        res = [res[-1]] + res[:-1]
-    return res
-
-
-def _reduce(r, L, last=True):
-    """Reduce a row modulo the rows L (eliminating their last or first
-    nonzero column)."""
-    r = [x if isinstance(x, float) else _F(x) for x in r]
-    for l in L:
-        cols = [j for j, x in enumerate(l[:-1]) if not _iszero(x)]
-        c = cols[-1] if last else cols[0]
-        if not _iszero(r[c]):
-            f = r[c] / l[c]
-            r = [x - f * y for x, y in zip(r, l)]
-    return r
-
-
-def _gen_row(r):
-    """A primitive generator row with nonnegative last coordinate."""
-    r = _norm(r)
-    if r[-1] < 0 or (r[-1] == 0 and False):
-        r = tuple(-x for x in r)
-    return r
-
-
-def _v_to_h(points, rays, lines, dim):
-    """(equations, inequalities, lines, generators) from a V-description, in
-    Sage's order."""
-    rows = [(_lnorm(tuple(l) + (0,)), "line") for l in lines if any(not _iszero(x) for x in l)]
-    rows += [(_norm(tuple(r) + (0,)), "ray") for r in rays if any(not _iszero(x) for x in r)]
-    for p in points:
-        rows.append((_norm(tuple(p) + (1,)) if not any(isinstance(x, float) for x in p) else tuple(p) + (1.0,), "ray"))
-    seen, srt = set(), []
-    for rk in sorted(rows, key=lambda rk: (0 if rk[1] == "line" else 1, rk[0])):
-        if rk[0] not in seen:
-            seen.add(rk[0])
-            srt.append(rk)
-    src = [r for r, k in srt]
-    kinds = [k for r, k in srt]
-    dest, nl = _convert(src, dim + 1, kinds)
-    eqs = _echelon(dest[:nl])
-    # (an inequality that no vertex attains is the face at infinity, not a
-    # facet: modulo the equations it says 1 >= 0)
-    far_points = [r for r in src if not _iszero(r[-1])]
-    ineqs = [r for r in dest[nl:] if any(not _iszero(x) for x in r[:-1])
-             and any(_iszero(_dot(r, g)) for g in far_points)]
-    # Lineality is generated by the explicit lines and the rays that saturate
-    # every inequality. For a recession direction r, this means -r is also
-    # a recession direction.
-    line_rows = [r for r, k in srt if k == "line"]
-    line_rows.extend(r for r, k in srt if k == "ray" and _iszero(r[-1])
-                     and all(_iszero(_dot(c, r)) for c in ineqs))
-    L = _echelon(line_rows, last=True)
-    # Reduce points and rays modulo lineality, then remove redundant ones
-    # (swapped with the last).
-    gens = []
-    for r, k in srt:
-        if k == "line":
-            continue
-        g = _reduce(r, L, last=True)
-        if all(_iszero(x) for x in g):
-            continue
-        g = _norm(g) if not any(isinstance(x, float) for x in g) else tuple(g)
-        if not _iszero(g[-1]) and g[-1] < 0:
-            g = tuple(-x for x in g)
-        gens.append(g)
-    need = dim + 1 - len(L) - 1
-    # a ray also saturates the homogenizing constraint (last coordinate >= 0)
-    far = tuple([0] * dim + [1])
-    cons = ineqs + eqs + [far]
-    seen_generators = set()
-    i, n = 0, len(gens)
-    while i < n:
-        g = gens[i]
-        # An extreme generator's active constraints identify its direction
-        # modulo lineality, even if its floating-point coordinates differ.
-        satd = tuple(j for j, c in enumerate(cons) if _iszero(_dot(c, g)))
-        red = satd in seen_generators or _rank([cons[j] for j in satd]) < need
-        if red:
-            gens[i], gens[n - 1] = gens[n - 1], gens[i]
-            n -= 1
-        else:
-            seen_generators.add(satd)
-            i += 1
-    return eqs, ineqs, L, gens[:n]
-
-
-def _h_to_v(ieqs, eqns, dim):
-    """(equations, inequalities, lines, generators) from an H-description,
-    in Sage's order; generators is None for the empty polyhedron."""
-    rows = [(_lnorm(tuple(e[1:]) + (e[0],)), "line") for e in eqns if any(not _iszero(x) for x in e[1:]) or not _iszero(e[0])]
-    rows += [(_norm(tuple(h[1:]) + (h[0],)), "ray") for h in ieqs]
-    rows.append((tuple([0] * dim + [1]), "ray"))
-    seen, srt = set(), []
-    for rk in sorted(rows, key=lambda rk: (0 if rk[1] == "line" else 1, rk[0])):
-        if rk[0] not in seen:
-            seen.add(rk[0])
-            srt.append(rk)
-    src = [r for r, k in srt]
-    kinds = [k for r, k in srt]
-    dest, nl = _convert(src, dim + 1, kinds)
-    Lg = [_lnorm(r) for r in dest[:nl]]
-    gens = []
-    for r in dest[nl:]:
-        if all(_iszero(x) for x in r):
-            continue
-        gens.append(r if _iszero(r[-1]) or r[-1] > 0 else tuple(-x for x in r))
-    if not any(not _iszero(g[-1]) for g in gens):
-        return None
-    L = _echelon(Lg)
-    E = _echelon([r for r, k in srt if k == "line"])
-    grank = _rank(gens + Lg)
-    if grank < dim + 1 - len(E):
-        # implicit equalities: compute the H-representation from the generators
-        pts = [tuple(_F(x) / g[-1] for x in g[:-1]) if not isinstance(g[-1], float) else tuple(x / g[-1] for x in g[:-1]) for g in gens if not _iszero(g[-1])]
-        rys = [g[:-1] for g in gens if _iszero(g[-1])]
-        E2, I2, _, _ = _v_to_h(pts, rys, [l[:-1] for l in Lg], dim)
-        return E2, I2, L, gens
-    ies = [r for r, k in srt if k != "line"]
-    allg = gens + Lg
-    facets = set()
-    i, n = 0, len(ies)
-    while i < n:
-        r = ies[i]
-        # Inequalities that differ by an equation can define the same facet.
-        # Its incident generators identify it within the affine hull.
-        satd = tuple(j for j, g in enumerate(allg) if _iszero(_dot(r, g)))
-        red = satd in facets or _rank([allg[j] for j in satd]) < dim - len(E)
-        if red:
-            ies[i], ies[n - 1] = ies[n - 1], ies[i]
-            n -= 1
-        else:
-            facets.add(satd)
-            i += 1
-    reduction_eqs = _echelon(E, last=True)
-    out = []
-    for r in ies[:n]:
-        rr = _reduce(r, reduction_eqs, last=True)
-        rr = _norm(rr) if not any(isinstance(x, float) for x in rr) else tuple(rr)
-        if any(not _iszero(x) for x in rr[:-1]):
-            out.append(rr)
-    return E, out, L, gens
+def _sign(h, v, one, scale=None):
+    """-1, 0 or 1: the sign of h's A x + b at a point v (one = 1), of A x at a ray or line (one = 0). With a float
+    among the numbers up to the rounding, and over RDF up to the tolerance with which the polyhedron was made."""
+    row, gen = h._row, tuple(v) + (one,)
+    if any(isinstance(x, float) for x in row + gen):
+        from _sage_polyconv import sign
+        return sign(tuple(map(float, row)), tuple(map(float, gen)), h._P._scale() if scale is None else scale)
+    x = _dot(row, gen)
+    return (x > 0) - (x < 0)
 
 
 # ----------------------------------------------------- representation objects
@@ -366,6 +105,7 @@ class _HRep:
 
     def __init__(self, P, row, eq, index):
         self._P, self._row, self._eq, self._index = P, tuple(row), eq, index
+        self._miss = None
 
     def _a(self):
         return self._row[:-1]
@@ -406,8 +146,8 @@ class _HRep:
 
         EXAMPLES::
 
-            sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); P.Hrepresentation(2).b()
-            1
+            sage: P = Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]); P.Hrepresentation(2).b()
+            0
         """
         return _out(self._b(), self._P._ring)
 
@@ -416,8 +156,8 @@ class _HRep:
 
         EXAMPLES::
 
-            sage: Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]).Hrepresentation(2).vector()
-            (1, -1, -1)
+            sage: Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]).Hrepresentation(2).vector()
+            (0, 0, 1)
         """
         return _sa().vector(self._P._ringobj(), [_out(x, self._P._ring) for x in (self._b(),) + tuple(self._a())])
 
@@ -476,8 +216,8 @@ class _HRep:
 
         EXAMPLES::
 
-            sage: Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]).Hrepresentation(2).eval(vector([1, 1]))
-            -1
+            sage: Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]).Hrepresentation(2).eval(vector([1, 1]))
+            1
         """
         ring, c = self._P._ring, tuple(v)
         b = 0 if isinstance(v, _VRep) and v._kind != "vertex" else 1
@@ -502,46 +242,73 @@ class _HRep:
 
     def _value(self, v):
         """A x + b at a point, A x at a ray or a line: a plain number."""
+        c, one = self._numbers(v)
+        return _dot(self._row, c + (one,))
+
+    def _sign_at(self, v):
+        """The sign of that number."""
+        return _sign(self, *self._numbers(v))
+
+    def _rounded(self, v):
+        """Over RDF, whether a point is on this facet but for rounding: A x + b is within 2^-40 (some thousand rounding
+        errors) of the size of the numbers it is made of, beside what the polyhedron's own vertices on it miss it by."""
+        if self._P._ring != "RDF":
+            return False
+        c, one = self._numbers(v)
+        a = [abs(float(x)) for x in self._a()]
+        size = sum(x * max(t, abs(float(y))) for x, t, y in zip(a, self._P._extent(), c))
+        if not one or not math.isfinite(size):
+            return False
+        if self._miss is None:
+            self._miss = max([abs(self._value(w)) for w in self._P.vertices() if self.is_incident(w)], default=0.0)
+        return abs(self._value(v)) <= 2.0 ** -40 * size + self._miss
+
+    def _numbers(self, v):
+        """The coordinates of a point, ray or line, and the entry that says which: 1 or 0."""
         if isinstance(v, _VRep):
-            c, b = v._v, self._b() if v._kind == "vertex" else 0
+            c, one = v._v, int(v._kind == "vertex")
         else:
             c = tuple(v)
             if self._over_residues(c):
                 raise TypeError("the coordinates must be real, not in a finite field or a residue ring")
-            c, b = tuple(_q(x) for x in c), self._b()
+            c, one = tuple(_q(x) for x in c), 1
         self._check_length(c)
-        return _dot(self._a(), c) + b
+        return c, one
 
     def contains(self, v):
         """Whether a point satisfies the inequality (or equation).
 
         EXAMPLES::
 
-            sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); h = P.Hrepresentation(2); h.contains(vector([1, 1])), h.contains(vector([0, 0]))
-            (False, True)
+            sage: P = Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]); h = P.Hrepresentation(2); h.contains(vector([1, 1])), h.contains(vector([0, 0]))
+            (True, True)
         """
         v = v if isinstance(v, _VRep) else tuple(v)
         if self._over_residues(v):
             # (every residue is >= 0, as its lift is)
             x = self.eval(v)
             return bool(x == 0) if self._eq else True
-        x = self._value(v)
-        return bool(x == 0 if self._eq else x >= 0)
+        x = self._sign_at(v)
+        # (a flat body has no width across itself, so there the tolerance of _sign_at is 0)
+        return x == 0 or x > 0 and not self._eq or self._rounded(v)
 
     def interior_contains(self, v):
         """Whether a point satisfies the inequality strictly.
 
         EXAMPLES::
 
-            sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); h = P.Hrepresentation(2); h.interior_contains(vector([0, 0])), h.interior_contains(vector([1, 0]))
-            (True, False)
+            sage: P = Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]); h = P.Hrepresentation(2); h.interior_contains(vector([0, 0])), h.interior_contains(vector([1, 0]))
+            (False, False)
         """
         v = v if isinstance(v, _VRep) else tuple(v)
         if self._over_residues(v):
             x = self.eval(v)
             return False if self._eq else bool(x != 0)
-        x = self._value(v)
-        return False if self._eq else bool(x > 0)
+        if self._eq:
+            return False
+        x = self._sign_at(v)
+        # (_sign_at counts what is within some 1e-8 of the body's width as on the facet: here only rounding does)
+        return x > 0 or x == 0 and not isinstance(v, _VRep) and self._P._ring == "RDF" and self._value(v) > 0 and not self._rounded(v)
 
     def is_incident(self, other):
         """Whether the H-representation object and a V-representation object
@@ -556,15 +323,17 @@ class _HRep:
         if isinstance(other, _HRep):
             P = self._P
             return any(self.is_incident(v) and other.is_incident(v) for v in P.Vrepresentation())
-        return _iszero(_dot(self._row, other._homog()))
+        if other._P is self._P:
+            return self._eq or self._number in self._P._incidence()[other._index]
+        return self._sign_at(other) == 0
 
     def incident(self):
         """The incident V-representation objects.
 
         EXAMPLES::
 
-            sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); list(P.Hrepresentation(2).incident())
-            [A vertex at (0, 1), A vertex at (1, 0)]
+            sage: P = Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]); list(P.Hrepresentation(2).incident())  # sagebrush only (Sage: another order)
+            [A vertex at (0, 0), A vertex at (1, 0)]
         """
         return [v for v in self._P.Vrepresentation() if self.is_incident(v)]
 
@@ -689,21 +458,19 @@ class _VRep:
 
             sage: P2 = Polyhedron(vertices=[[1/2, 0, 0], [0, 1/2, 0]], rays=[[1, 1, 0]], lines=[[0, 0, 1]])
             sage: L, V, R = P2.Vrepresentation(0), P2.Vrepresentation(1), P2.Vrepresentation(3)
-            sage: L.is_incident(V), R.is_incident(L)
-            (True, False)
+            sage: L.is_incident(V), R.is_incident(L)  # sagebrush only (Sage: False for R and L, by row numbers)
+            (True, True)
         """
         if isinstance(other, _HRep):
             return other.is_incident(self)
-        # as in Sage: the H-representation object with the other's index
-        H = self._P.Hrepresentation()
-        return other._index < len(H) and H[other._index].is_incident(self)
+        return any(h.is_incident(self) and h.is_incident(other) for h in self._P.inequalities())
 
     def incident(self):
         """The incident H-representation objects.
 
         EXAMPLES::
 
-            sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); list(P.vertices()[0].incident())
+            sage: P = Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]); list(P.vertices()[0].incident())  # sagebrush only (Sage: another order)
             [An inequality (1, 0) x + 0 >= 0, An inequality (0, 1) x + 0 >= 0]
         """
         return [h for h in self._P.Hrepresentation() if h.is_incident(self)]
@@ -713,8 +480,8 @@ class _VRep:
 
         EXAMPLES::
 
-            sage: P = polytopes.hypercube(3); list(P.vertices()[0].neighbors())
-            [A vertex at (1, 1, -1), A vertex at (1, -1, 1), A vertex at (-1, -1, -1)]
+            sage: P = polytopes.hypercube(3); list(P.vertices()[0].neighbors())  # sagebrush only (Sage: another order)
+            [A vertex at (-1, -1, 1), A vertex at (-1, 1, -1), A vertex at (1, -1, -1)]
         """
         P = self._P
         return [w for w in P.Vrepresentation() if w is not self and P._adjacent(self, w)]
@@ -783,8 +550,8 @@ class Polyhedron_:
 
         sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); P
         A 2-dimensional polyhedron in ZZ^2 defined as the convex hull of 3 vertices
-        sage: P.Vrepresentation(), P.Hrepresentation()
-        ((A vertex at (0, 0), A vertex at (0, 1), A vertex at (1, 0)), (An inequality (1, 0) x + 0 >= 0, An inequality (0, 1) x + 0 >= 0, An inequality (-1, -1) x + 1 >= 0))
+        sage: P.Vrepresentation(), P.Hrepresentation()  # sagebrush only (Sage: another order)
+        ((A vertex at (0, 0), A vertex at (0, 1), A vertex at (1, 0)), (An inequality (-1, -1) x + 1 >= 0, An inequality (0, 1) x + 0 >= 0, An inequality (1, 0) x + 0 >= 0))
 
     Equality compares the sets, lines included::
 
@@ -794,7 +561,7 @@ class Polyhedron_:
         True
     """
 
-    def __init__(self, ring, dim, eqs, ieqs, lines, gens):
+    def __init__(self, ring, dim, eqs, ieqs, lines, gens, on=None):
         self._ring = ring
         self._n = dim
         self._empty = gens is None
@@ -803,12 +570,15 @@ class Polyhedron_:
         self._H = [_HRep(self, r, True, 0) for r in eqs] + [_HRep(self, r, False, 0) for r in ieqs]
         for k, h in enumerate(self._H):
             h._index = k
+            h._number = k - len(eqs)    # (among the inequalities)
+        # (what lies on what: as the conversion found it)
+        self._inc = on and [frozenset(range(len(ieqs)))] * len(lines) + [frozenset(x) for x in on]
         V = []
         if gens is not None:
             for l in lines:
                 V.append(_VRep(self, l[:-1], "line", 0))
             for g in gens:
-                if _iszero(g[-1]):
+                if not g[-1]:
                     V.append(_VRep(self, g[:-1], "ray", 0))
                 else:
                     d = g[-1]
@@ -897,13 +667,21 @@ class Polyhedron_:
             return False
         if self._empty or other._empty:
             return self._empty == other._empty and self._n == other._n
-        return self._n == other._n and self._gens_in(other) and other._gens_in(self)
+        if self._n != other._n:
+            return False
+        if "RDF" not in (self._ring, other._ring):
+            if len(self._V) != len(other._V):
+                return False
+            if all(v._kind == "vertex" for P in (self, other) for v in P._V):
+                return {v._v for v in self._V} == {v._v for v in other._V}
+        return self._gens_in(other) and other._gens_in(self)
 
     def __ne__(self, other):
         return not self == other
 
     def __hash__(self):
-        return hash((self._n, len(self._V)))
+        # (equal ones have one hash, and one over RDF can equal one over QQ with another number of vertices)
+        return hash(("Polyhedron", self._n))
 
     def _same_space(self, other, op=None):
         # (polyhedra in spaces of different dimensions don't meet, as in Sage)
@@ -916,14 +694,44 @@ class Polyhedron_:
     def _gens_in(self, other):
         """Whether every vertex of self lies in other, and every ray and line
         of self is a direction of other's recession cone (or lineality)."""
+        scale = other._widths() if "RDF" in (self._ring, other._ring) else None
         for v in self._V:
             for h in other._H:
-                x = _dot(h._a(), v._v) + (h._b() if v._kind == "vertex" else 0)
-                if _iszero(x):
-                    continue
-                if h._eq or v._kind == "line" or x < 0:
+                x = _sign(h, v._v, int(v._kind == "vertex"), scale)
+                if x and (x < 0 or h._eq or v._kind == "line"):
                     return False
         return True
+
+    def _widths(self):
+        """Half the width in each coordinate, modulo lines: the units of the tolerance over RDF."""
+        if getattr(self, "_half", None) is None:
+            from _sage_polyconv import scale_of
+            floats = lambda kinds: [tuple(map(float, v._homog())) for v in self._V if v._kind in kinds]
+            self._half = scale_of(floats(("line",)), floats(("vertex", "ray")), self._n)
+        return self._half
+
+    def _scale(self):
+        # (an exact polyhedron has no tolerance: only the rounding of a float beside it)
+        return self._widths() if self._ring == "RDF" else (0.0,) * self._n
+
+    def _extent(self):
+        """The size of each coordinate, the largest |x| of a vertex. One that is zero, or only the rounding error of a
+        zero, has the size of the smallest other one, but not more than the body is wide (1 for a single vertex): how
+        far a flat body lies from the origin says nothing about the direction across it."""
+        if getattr(self, "_extent_cache", None) is None:
+            C = [[float(v._v[i]) for v in self.vertices()] or [0.0] for i in range(self._n)]
+            S = [max(abs(x) for x in c) for c in C]
+            noise = 2.0 ** -48 * max(S, default=0.0)
+            least = min((x for x in S if x > noise), default=1.0)
+            least = min(least, max((max(c) - min(c) for c in C), default=0.0) or 1.0)
+            self._extent_cache = [x if x > noise else least for x in S]
+        return self._extent_cache
+
+    def _integral_slack(self, i):
+        """How far a coordinate over RDF may be from a whole number."""
+        if self._ring != "RDF":
+            return 0
+        return min(2.0 ** -20, 2.0 ** -40 * max(1.0, self._extent()[i]))
 
     # -- representations
     def Hrepresentation(self, i=None):
@@ -932,10 +740,10 @@ class Polyhedron_:
         EXAMPLES::
 
             sage: P = Polyhedron(vertices=[[1, 0], [0, 1]], rays=[[1, 1]])
-            sage: for h in P.Hrepresentation(): print(h)
-            An inequality (1, 1) x - 1 >= 0
-            An inequality (1, -1) x + 1 >= 0
+            sage: for h in P.Hrepresentation(): print(h)  # sagebrush only (Sage: another order)
             An inequality (-1, 1) x + 1 >= 0
+            An inequality (1, -1) x + 1 >= 0
+            An inequality (1, 1) x - 1 >= 0
         """
         return self._H[i] if i is not None else tuple(self._H)
 
@@ -955,8 +763,10 @@ class Polyhedron_:
 
         EXAMPLES::
 
-            sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); list(P.Hrep_generator())
-            [An inequality (1, 0) x + 0 >= 0, An inequality (0, 1) x + 0 >= 0, An inequality (-1, -1) x + 1 >= 0]
+            sage: P = Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]); list(P.Hrep_generator())
+            [An inequality (-1, -1) x + 1 >= 0,
+             An inequality (1, 0) x + 0 >= 0,
+             An inequality (0, 1) x + 0 >= 0]
         """
         return iter(self._H)
 
@@ -1005,8 +815,8 @@ class Polyhedron_:
 
         EXAMPLES::
 
-            sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); P.inequalities()
-            (An inequality (1, 0) x + 0 >= 0, An inequality (0, 1) x + 0 >= 0, An inequality (-1, -1) x + 1 >= 0)
+            sage: P = Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]); P.inequalities()
+            (An inequality (-1, -1) x + 1 >= 0, An inequality (1, 0) x + 0 >= 0, An inequality (0, 1) x + 0 >= 0)
         """
         return tuple(h for h in self._H if not h._eq)
 
@@ -1025,8 +835,8 @@ class Polyhedron_:
 
         EXAMPLES::
 
-            sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); P.inequalities_list()
-            [[0, 1, 0], [0, 0, 1], [1, -1, -1]]
+            sage: P = Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]); P.inequalities_list()
+            [[1, -1, -1], [0, 1, 0], [0, 0, 1]]
         """
         return [list(h.vector()) for h in self.inequalities()]
 
@@ -1227,8 +1037,14 @@ class Polyhedron_:
 
             sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); P.is_lattice_polytope(), (P/2).is_lattice_polytope()
             (True, False)
+            sage: polytopes.regular_polygon(4, exact=False).is_lattice_polytope()
+            True
         """
-        return self.is_compact() and all(_F(x).denominator == 1 for v in self.vertices() for x in v._v) if self._ring != "RDF" else False
+        if not self.is_compact():
+            return False
+        if self._ring == "RDF":
+            return all(abs(x - round(x)) <= self._integral_slack(i) for v in self.vertices() for i, x in enumerate(v._v))
+        return all(_F(x).denominator == 1 for v in self.vertices() for x in v._v)
 
     # -- containment
     def contains(self, point):
@@ -1238,6 +1054,13 @@ class Polyhedron_:
 
             sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); P.contains([1/3, 1/3]), P.contains([1, 1])
             (True, False)
+
+        Over RDF the boundary counts to rounding, so that a polyhedron has
+        its own vertices::
+
+            sage: Q = polytopes.regular_polygon(3, exact=False).polar()
+            sage: [Q.contains(v) for v in Q.vertices()], Q.contains([1, 1.7])
+            ([True, True, True], False)
         """
         if self._empty:
             return False
@@ -1347,7 +1170,9 @@ class Polyhedron_:
             return ()
         import math
         vs = [v._v for v in self.vertices()]
-        rngs = [range(math.ceil(min(v[i] for v in vs)), math.floor(max(v[i] for v in vs)) + 1) for i in range(self._n)]
+        # (which whole numbers to try; over RDF contains() decides, which allows for some 1e-8 of the width)
+        t = [min(0.5, 2.0 ** -20 * max(1.0, x)) for x in self._extent()] if self._ring == "RDF" else [0] * self._n
+        rngs = [range(math.ceil(min(v[i] for v in vs) - t[i]), math.floor(max(v[i] for v in vs) + t[i]) + 1) for i in range(self._n)]
         pts = [p for p in itertools.product(*rngs) if self.contains(p)]
         return tuple(_sa().vector(_sa().ZZ, list(p)) for p in sorted(pts))
 
@@ -1379,20 +1204,23 @@ class Polyhedron_:
             return _sa().Integer(0)
         if not self.is_compact():
             return _sa().oo
-        tot = 0
-        verts = [v._v for v in self.vertices()]
+        tot = _F(0)
+        verts = [[_F(x) for x in v._v] for v in self.vertices()]
         for S in self._triangulation():
             pts = [verts[i] for i in S]
             M = [[x - y for x, y in zip(p, pts[0])] for p in pts[1:]]
             tot += abs(_det(M))
         import math
-        r = tot / math.factorial(self._n) if isinstance(tot, float) else _F(tot) / math.factorial(self._n)
-        return _out(r, self._ring if self._ring == "RDF" else "QQ")
+        return _out(tot / math.factorial(self._n), self._ring if self._ring == "RDF" else "QQ")
 
     def _incidence(self):
         """For each vertex (and ray/line), the set of incident inequalities."""
-        if getattr(self, "_inc", None) is None:
-            self._inc = [frozenset(j for j, h in enumerate(self.inequalities()) if h.is_incident(v)) for v in self._V]
+        if self._inc is None:
+            # (written down, not converted: exact)
+            from _sage_polyconv import incidence
+            H = self.inequalities()
+            found = iter(incidence([h._row for h in H], [v._homog() for v in self._V if v._kind != "line"], self._n))
+            self._inc = [frozenset(range(len(H))) if v._kind == "line" else frozenset(next(found)) for v in self._V]
         return self._inc
 
     def _triangulation(self):
@@ -1402,29 +1230,23 @@ class Polyhedron_:
         inc = self._incidence()
         nH = len(self.inequalities())
 
-        def faces_below(face, d):
-            # facets of a face (set of vertex indices) of dimension d
+        on = [frozenset(i for i in verts if j in inc[i]) for j in range(nH)]
+
+        def faces_below(face):
+            # facets of a face (set of vertex indices): the largest of its meets with the facets of the polytope
+            # (from the incidences alone, so that the simplices and the faces are of the same body)
             out = []
-            for j in range(nH):
-                sub = frozenset(i for i in face if j in inc[i])
-                if sub and sub != face and _affine_rank([self._V[i]._v for i in sub]) == d - 1:
-                    if sub not in out:
-                        out.append(sub)
+            for sub in sorted({face & f for f in on} - {face}, key=len, reverse=True):
+                if sub and not any(sub < f for f in out):
+                    out.append(sub)
             return out
 
-        def tri(face, d):
-            face = frozenset(face)
-            if d == 0:
-                return [(min(face),)]
+        def tri(face):
             v = min(face)
-            res = []
-            for G in faces_below(face, d):
-                if v in G:
-                    continue
-                for S in tri(G, d - 1):
-                    res.append((v,) + S)
-            return res
-        return [tuple(vpos[i] for i in S) for S in tri(frozenset(verts), self.dim())]
+            if len(face) == 1:
+                return [(v,)]
+            return [(v,) + S for G in faces_below(face) if v not in G for S in tri(G)]
+        return [tuple(vpos[i] for i in S) for S in tri(frozenset(verts))]
 
     def f_vector(self):
         """The f-vector (numbers of faces of each dimension, from -1).
@@ -1447,55 +1269,29 @@ class Polyhedron_:
         return _sa().vector(_sa().ZZ, cnt)
 
     def _faces(self):
-        """All proper nonempty faces as (V-index set, dimension), in Sage's
-        face iterator order (by codimension, depth first)."""
-        if getattr(self, "_face_cache", None) is not None:
-            return self._face_cache
-        inc = self._incidence()
-        nH = len(self.inequalities())
-        nV = len(self._V)
-        lines = frozenset(i for i, v in enumerate(self._V) if v._kind == "line")
-        verts = frozenset(i for i, v in enumerate(self._V) if v._kind == "vertex")
-        coatoms = [frozenset(i for i in range(nV) if j in inc[i]) | lines for j in range(nH)]
-        d = int(self.dim())
-        out = []
-
-        def it(faces, dim, visited):
-            visited = list(visited)
-            for idx in range(len(faces) - 1, -1, -1):
-                F = faces[idx]
-                out.append((F, dim))
-                if dim > 0 and not (F <= lines):
-                    cands = []
-                    for G in faces[:idx]:
-                        I = F & G
-                        if I & verts:
-                            cands.append(I)
-                    maxi = []
-                    for I in cands:
-                        if any(I < J for J in cands):
-                            continue
-                        if I in maxi:
-                            continue
-                        if any(I <= V for V in visited):
-                            continue
-                        maxi.append(I)
-                    if maxi:
-                        it(maxi, dim - 1, [F & V for V in visited])
-                visited.append(F)
-        if d >= 1 and coatoms:
-            it(coatoms, d - 1, [])
-        self._face_cache = out
-        return out
+        """All proper nonempty faces as (V-index set, dimension)."""
+        if getattr(self, "_face_cache", None) is None:
+            from _sage_polyfaces import proper_faces
+            where = lambda kind: [i for i, v in enumerate(self._V) if v._kind == kind]
+            try:
+                self._face_cache = proper_faces(len(self.inequalities()), self._incidence(), where("line"), int(self.dim()), where("ray"))
+            except ValueError:
+                raise ValueError("the faces of this polyhedron can't be told from its rounded coordinates: type more digits, or use base_ring=QQ") from None
+        return self._face_cache
 
     def faces(self, face_dimension):
-        """The faces of the given dimension (in Sage's order).
+        """The faces of the given dimension (their order is that of _sage_polyfaces).
 
         EXAMPLES::
 
             sage: P = polytopes.hypercube(3)
-            sage: [f.ambient_V_indices() for f in P.faces(2)]
-            [(0, 3, 4, 5), (0, 1, 5, 6), (4, 5, 6, 7), (2, 3, 4, 7), (1, 2, 6, 7), (0, 1, 2, 3)]
+            sage: [f.ambient_V_indices() for f in P.faces(2)]  # sagebrush only (Sage: another order)
+            [(0, 1, 2, 3),
+             (0, 1, 4, 5),
+             (0, 2, 4, 6),
+             (1, 3, 5, 7),
+             (2, 3, 6, 7),
+             (4, 5, 6, 7)]
         """
         k = int(face_dimension)
         d = int(self.dim())
@@ -1508,12 +1304,12 @@ class Polyhedron_:
         return tuple(PolyhedronFace(self, F, dd) for F, dd in self._faces() if dd == k)
 
     def facets(self):
-        """The facets (in Sage's order).
+        """The facets.
 
         EXAMPLES::
 
-            sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); [f.ambient_V_indices() for f in P.facets()]
-            [(1, 2), (0, 2), (0, 1)]
+            sage: P = Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]); [f.ambient_V_indices() for f in P.facets()]  # sagebrush only (Sage: another order)
+            [(0, 2), (0, 1), (1, 2)]
         """
         return self.faces(int(self.dim()) - 1)
 
@@ -1568,21 +1364,42 @@ class Polyhedron_:
 
     # -- constructions
     def polar(self, in_affine_span=False):
-        """The polar: {w : <w, v> + 1 >= 0 for all v in P} for a full
-        dimensional polytope containing the origin in its interior.
+        """The polar: every w with <w, v - c> <= 1 for all v of the polytope, c its
+        center. A lattice polytope is taken about the origin, with <w, v> >= -1.
 
         EXAMPLES::
 
-            sage: P1 = Polyhedron(vertices = [[-5,2], [4,4], [3,0], [1,0], [2,-4], [-3,-1], [-5,-3]])
-            sage: P1.polar()
-            A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 4 vertices
+            sage: polytopes.cube().polar().n_vertices()
+            6
+            sage: Polyhedron([(0, 0), (4, 0), (0, 4)], base_ring=QQ).polar().vertices()  # sagebrush only (Sage: another order)
+            (A vertex at (-3/4, 0), A vertex at (0, -3/4), A vertex at (3/4, 3/4))
         """
-        if not self.is_compact() or self.dim() < self._n:
-            raise ValueError("not a compact full-dimensional polyhedron")
-        if not self.interior_contains([0] * self._n):
-            raise ValueError("The polytope must have the IP property.")
-        verts = [[x / h._b() if isinstance(x, float) else _F(x) / h._b() for x in h._a()] for h in self.inequalities()]
-        return Polyhedron(vertices=verts, base_ring=_sa().QQ if self._ring != "RDF" else _sa().RDF)
+        lattice = self._ring == "ZZ"
+        if lattice:
+            if in_affine_span:
+                raise TypeError("__call__() got an unexpected keyword argument 'in_affine_span'")
+            if not self.is_compact() or not self.interior_contains([0] * self._n):
+                raise ValueError("the polytope must have the IP property")
+        elif not self.is_compact():
+            raise ValueError("not a polytope")
+        elif not self.is_full_dimensional() and not in_affine_span:
+            raise ValueError("not full-dimensional; try with 'in_affine_span=True'")
+        if self.is_empty():
+            raise ZeroDivisionError("rational division by zero")
+        if self.dim() == 0:
+            return self
+        vertices = [v._v for v in self.vertices()]
+        if lattice:
+            rows = [[1] + list(v) for v in vertices]
+        else:
+            center = self.center()
+            rows = [[1] + [_q(c) - x for c, x in zip(center, v)] for v in vertices]
+        eqs = [[0] + list(h._a()) for h in self.equations()]
+        ring = "RDF" if self._ring == "RDF" else "QQ"
+        dual = _make_H(rows, eqs, self._n, ring)
+        if lattice and dual.is_lattice_polytope():
+            dual._ring = "ZZ"
+        return _set_class(dual, None)
 
     def minkowski_sum(self, other):
         """The Minkowski sum.
@@ -1688,7 +1505,10 @@ class Polyhedron_:
         ie = [h.vector() for h in self.inequalities()] + [h.vector() for h in other.inequalities()]
         eq = [h.vector() for h in self.equations()] + [h.vector() for h in other.equations()]
         ring = "RDF" if "RDF" in (self._ring, other._ring) else "QQ"
-        P = _make_H([[_q(x) for x in r] for r in ie], [[_q(x) for x in r] for r in eq], self._n, ring)
+        # (over RDF, a gap or an overlap far smaller than both bodies is from rounding: they touch)
+        bodies = None if ring != "RDF" or self._empty or other._empty else [
+            [tuple(float(x) for x in v._v) + (1.0,) for v in B.vertices()] + [tuple(float(x) for x in v._v) + (0.0,) for v in B.rays()] for B in (self, other)]
+        P = _make_H([[_q(x) for x in r] for r in ie], [[_q(x) for x in r] for r in eq], self._n, ring, bodies)
         if self._ring == other._ring == "ZZ" and all(_F(x).denominator == 1 for v in P._V for x in v._v):
             P._ring = "ZZ"
         return P
@@ -1807,13 +1627,13 @@ class Polyhedron_:
 
         EXAMPLES::
 
-            sage: print(Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]).cdd_Hrepresentation())
+            sage: print(Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]).cdd_Hrepresentation())
             H-representation
             begin
              3 3 rational
+             1 -1 -1
              0 1 0
              0 0 1
-             1 -1 -1
             end
         """
         kind = "real" if self._ring == "RDF" else "rational"
@@ -1941,8 +1761,8 @@ class PolyhedronFace:
 
         sage: P = polytopes.hypercube(3); F = P.faces(2)[0]; F
         A 2-dimensional face of a Polyhedron in ZZ^3 defined as the convex hull of 4 vertices
-        sage: F.ambient_V_indices(), F.ambient_H_indices()
-        ((0, 3, 4, 5), (5,))
+        sage: F.ambient_V_indices(), F.ambient_H_indices()  # sagebrush only (Sage: another order)
+        ((0, 1, 2, 3), (5,))
     """
 
     def __init__(self, P, Vset, dim):
@@ -1977,8 +1797,8 @@ class PolyhedronFace:
 
         EXAMPLES::
 
-            sage: [f.ambient_V_indices() for f in Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]).faces(1)]
-            [(1, 2), (0, 2), (0, 1)]
+            sage: [f.ambient_V_indices() for f in Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]).faces(1)]  # sagebrush only (Sage: another order)
+            [(0, 2), (0, 1), (1, 2)]
         """
         return tuple(sorted(self._F))
 
@@ -1987,8 +1807,8 @@ class PolyhedronFace:
 
         EXAMPLES::
 
-            sage: P = polytopes.hypercube(3); [f.ambient_H_indices() for f in P.faces(1)][:4]
-            [(4, 5), (3, 5), (2, 5), (0, 5)]
+            sage: P = polytopes.hypercube(3); [f.ambient_H_indices() for f in P.faces(1)][:4]  # sagebrush only (Sage: another order)
+            [(4, 5), (3, 5), (2, 5), (1, 5)]
         """
         P = self._P
         if self._dim == -1:
@@ -2003,8 +1823,8 @@ class PolyhedronFace:
 
         EXAMPLES::
 
-            sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); P.faces(1)[0].ambient_Vrepresentation()
-            (A vertex at (0, 1), A vertex at (1, 0))
+            sage: P = Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]); P.faces(1)[0].ambient_Vrepresentation()  # sagebrush only (Sage: another order)
+            (A vertex at (0, 0), A vertex at (1, 0))
         """
         return tuple(self._P._V[i] for i in self.ambient_V_indices())
 
@@ -2013,8 +1833,8 @@ class PolyhedronFace:
 
         EXAMPLES::
 
-            sage: Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]).faces(1)[0].ambient_Hrepresentation()
-            (An inequality (-1, -1) x + 1 >= 0,)
+            sage: Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]).faces(1)[0].ambient_Hrepresentation()
+            (An inequality (0, 1) x + 0 >= 0,)
         """
         return tuple(self._P._H[i] for i in self.ambient_H_indices())
 
@@ -2023,8 +1843,8 @@ class PolyhedronFace:
 
         EXAMPLES::
 
-            sage: P = Polyhedron(vertices=[[0, 0], [1, 0], [0, 1]]); P.faces(1)[0].vertices()
-            (A vertex at (0, 1), A vertex at (1, 0))
+            sage: P = Polyhedron(ieqs=[[0, 1, 0], [0, 0, 1], [1, -1, -1]]); P.faces(1)[0].vertices()  # sagebrush only (Sage: another order)
+            (A vertex at (0, 0), A vertex at (1, 0))
         """
         return tuple(v for v in self.ambient_Vrepresentation() if v._kind == "vertex")
 
@@ -2033,8 +1853,8 @@ class PolyhedronFace:
 
         EXAMPLES::
 
-            sage: P = Polyhedron(vertices=[[1, 0], [0, 1]], rays=[[1, 1]]); [f.rays() for f in P.faces(1)]
-            [(A ray in the direction (1, 1),), (A ray in the direction (1, 1),), ()]
+            sage: P = Polyhedron(vertices=[[1, 0], [0, 1]], rays=[[1, 1]]); [f.rays() for f in P.faces(1)]  # sagebrush only (Sage: another order)
+            [(), (A ray in the direction (1, 1),), (A ray in the direction (1, 1),)]
         """
         return tuple(v for v in self.ambient_Vrepresentation() if v._kind == "ray")
 
@@ -2086,18 +1906,13 @@ class PolyhedronFace:
         return hash(self._F)
 
 
-def _affine_rank(pts):
-    if not pts:
-        return -1
-    return _rank([[x - y for x, y in zip(p, pts[0])] for p in pts[1:]]) if len(pts) > 1 else 0
-
-
 def _det(M):
+    """The determinant, exact (a float counts as the fraction it is)."""
     n = len(M)
-    A = [[x if isinstance(x, float) else _F(x) for x in r] for r in M]
+    A = [[_F(x) for x in r] for r in M]
     d = 1
     for c in range(n):
-        p = next((i for i in range(c, n) if not _iszero(A[i][c])), None)
+        p = next((i for i in range(c, n) if A[i][c]), None)
         if p is None:
             return 0
         if p != c:
@@ -2108,13 +1923,6 @@ def _det(M):
             f = A[i][c] / A[c][c]
             A[i] = [x - f * y for x, y in zip(A[i], A[c])]
     return d
-
-
-def _lnorm_any(v):
-    if any(isinstance(x, float) for x in v):
-        m = max(abs(x) for x in v)
-        return tuple(round(x / m, 9) for x in v)
-    return _lnorm(v) if False else _norm(v)
 
 
 def _join(a, b):
@@ -2143,8 +1951,9 @@ def _make_V(vertices, rays, lines, n, ring):
             pts = [[0] * n]
         else:
             return Polyhedron_(ring, n, [], [], [], None)
-    eqs, ieqs, L, gens = _v_to_h(pts, rs, ls, n)
-    return _cdd_order(Polyhedron_(ring, n, eqs, ieqs, L, gens))
+    from _sage_polyconv import v_to_h
+    eqs, ieqs, L, gens, on = v_to_h(pts, rs, ls, n)
+    return _cdd_order(Polyhedron_(ring, n, eqs, ieqs, L, gens, on))
 
 
 def _cdd_order(P):
@@ -2156,18 +1965,19 @@ def _cdd_order(P):
     return P
 
 
-def _make_H(ieqs, eqns, n, ring):
+def _make_H(ieqs, eqns, n, ring, bodies=None):
     if ring != "RDF":
         ieqs = [[_exact(x) for x in r] for r in ieqs]
         eqns = [[_exact(x) for x in r] for r in eqns]
     if ring == "RDF":
         ieqs = [[float(x) for x in r] for r in ieqs]
         eqns = [[float(x) for x in r] for r in eqns]
-    r = _h_to_v(ieqs, eqns, n)
+    from _sage_polyconv import h_to_v
+    r = h_to_v(ieqs, eqns, n, bodies)
     if r is None:
         return Polyhedron_(ring, n, [], [], [], None)
-    eqs, ies, L, gens = r
-    return _cdd_order(Polyhedron_(ring, n, eqs, ies, L, gens))
+    eqs, ies, L, gens, on = r
+    return _cdd_order(Polyhedron_(ring, n, eqs, ies, L, gens, on))
 
 
 _CLASSES = {}
@@ -2196,10 +2006,10 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
 
         sage: P1 = Polyhedron(vertices = [[-5,2], [4,4], [3,0], [1,0], [2,-4], [-3,-1], [-5,-3]]); P1
         A 2-dimensional polyhedron in ZZ^2 defined as the convex hull of 4 vertices
-        sage: for q in P1.Hrepresentation(): print(q)
+        sage: for q in P1.Hrepresentation(): print(q)  # sagebrush only (Sage: another order)
         An inequality (-4, 1) x + 12 >= 0
-        An inequality (1, 7) x + 26 >= 0
         An inequality (1, 0) x + 5 >= 0
+        An inequality (1, 7) x + 26 >= 0
         An inequality (2, -9) x + 28 >= 0
         sage: Polyhedron(ieqs=[(0, 1, 0), (0, 0, 1), (1, -1, -1)])
         A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 3 vertices
@@ -2225,7 +2035,7 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
     got_H = ieqs is not None or eqns is not None
     if got_V and got_H:
         raise ValueError("cannot specify both H- and V-representation.")
-    rname = None
+    rname, number = None, _coerce_number
     if base_ring is not None:
         rname = {"Integer Ring": "ZZ", "Rational Field": "QQ", "Real Double Field": "RDF"}.get(repr(base_ring))
         if rname is None:
@@ -2235,17 +2045,22 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
                 raise ValueError("the only allowed inexact ring is 'RDF' with backend 'cdd'")
             else:
                 raise NotImplementedError("polyhedra over %r are not available in sagebrush yet" % (base_ring,))
+        if rname == "RDF":
+            # (a coordinate typed with more digits than a double is rounded to one)
+            def number(x):
+                y = _coerce_number(x)
+                return float(x) if isinstance(y, _RF) else y
     if got_V or not got_H:
         vs = [list(v) for v in (vertices or [])]
         rs = [list(r) for r in (rays or [])]
         ls = [list(l) for l in (lines or [])]
         allv = [x for v in vs + rs + ls for x in v]
         n = _row_length(vs + rs + ls, ambient_dim, 0)
-        conv = [_finite(_coerce_number(x)) for x in allv]
+        conv = [_finite(number(x)) for x in allv]
         if any(isinstance(x, _RF) for x in conv):
             raise ValueError("the only allowed inexact ring is 'RDF' with backend 'cdd'")
         ring = rname or _ring_name([float(x) if isinstance(x, float) else x for x in conv] or [0])
-        cv = lambda v: [_coerce_number(x) for x in v]
+        cv = lambda v: [number(x) for x in v]
         if ring == "ZZ" and rname is None and any(_F(x).denominator != 1 for x in conv if not isinstance(x, float)):
             ring = "QQ"
         if ring == "ZZ" and rname is None and any(isinstance(x, _F) and type(x) is not _F for x in allv):
@@ -2266,8 +2081,8 @@ def Polyhedron(vertices=None, rays=None, lines=None, ieqs=None, eqns=None, ambie
                     raise ValueError("PPL::%s(e):\ne == 0, but the origin cannot be a %s." % (kind, kind))
         P = _make_V([cv(v) for v in vs], [cv(r) for r in rs], [cv(l) for l in ls], n, ring)
         return _set_class(_integral_vertices(P), backend)
-    ie = [[_finite(_coerce_number(x)) for x in r] for r in (ieqs or [])]
-    eq = [[_finite(_coerce_number(x)) for x in r] for r in (eqns or [])]
+    ie = [[_finite(number(x)) for x in r] for r in (ieqs or [])]
+    eq = [[_finite(number(x)) for x in r] for r in (eqns or [])]
     n = _row_length(ie + eq, ambient_dim, 1)
     allv = [x for r in ie + eq for x in r]
     if any(isinstance(x, _RF) for x in allv):
@@ -2391,11 +2206,14 @@ class _Polytopes:
             (1, 16, 32, 24, 8, 1)
         """
         n = int(dim)
-        ieqs = [[1] + [-int(i == j) for j in range(n)] for i in range(n)] + [[1] + [int(i == j) for j in range(n)] for i in range(n)]
-        verts = _cube_vertices(n)
+        # (both lists as _sage_polyconv gives them, without computing one from the other)
+        unit = [[int(i == j) for j in range(n)] for i in range(n)]
+        rows = [[-x for x in r] for r in unit] + unit[::-1]
         P = Polyhedron_("ZZ", n, [], [], [], [])
-        P._H = [_HRep(P, tuple(r[1:]) + (r[0],), False, k) for k, r in enumerate(_cube_ieqs(n))]
-        P._V = [_VRep(P, [_F(x) for x in v], "vertex", k) for k, v in enumerate(verts)]
+        P._H = [_HRep(P, tuple(r) + (1,), False, k) for k, r in enumerate(rows)]
+        for h in P._H:
+            h._number = h._index
+        P._V = [_VRep(P, [_F(x) for x in v], "vertex", k) for k, v in enumerate(itertools.product([-1, 1], repeat=n))]
         return _with_backend(P, backend)
 
     def cube(self, backend=None):
@@ -2454,18 +2272,81 @@ class _Polytopes:
         P._ring = "QQ"
         return _with_backend(P, backend)
 
-    def regular_polygon(self, n, exact=True, base_ring=None, backend=None):
-        """The regular n-gon (inexact).
+    def regular_polygon(self, n, exact=None, base_ring=None, backend=None):
+        """The regular polygon with n vertices on the unit circle, one of them (0, 1).
+        The square is exact, over QQ. The others have irrational coordinates: they
+        are over RDF, and exact=True or base_ring=AA is refused.
 
         EXAMPLES::
 
-            sage: polytopes.regular_polygon(5, exact=False)  # sagebrush only
-            A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 5 vertices
+            sage: P = polytopes.regular_polygon(4, base_ring=ZZ); P.n_vertices(), P.volume()
+            (4, 2)
+            sage: polytopes.regular_polygon(5, base_ring=RDF).n_vertices()
+            5
+            sage: polytopes.regular_polygon(4).vertices()
+            (A vertex at (0, -1), A vertex at (1, 0), A vertex at (-1, 0), A vertex at (0, 1))
         """
-        import math
-        n = int(n)
-        vs = [[math.sin(2 * math.pi * k / n), math.cos(2 * math.pi * k / n)] for k in range(n)]
-        return Polyhedron(vertices=vs, base_ring=_sa().RDF)
+        sa = _sa()
+        n = int(sa.ZZ(n))
+        if n < 3:
+            raise ValueError("n (=%d) must be an integer greater than 2" % n)
+        from _capacity import heap_figure
+        limit = heap_figure() // 4
+        if n * 1024 > limit:
+            from _memguard import memory_guard
+            raise memory_guard("Regular polygon", n * 1024, limit, "one polyhedron")
+        if base_ring is sa.AA or (base_ring is None and (exact or (exact is None and n == 4))):
+            if n != 4:
+                raise NotImplementedError("the regular polygon with %d vertices has irrational coordinates, and polyhedra over the algebraic reals aren't available; exact=False or base_ring=RDF gives it in floating point" % n)
+            P = Polyhedron(vertices=[[0, 1], [1, 0], [0, -1], [-1, 0]], base_ring=sa.QQ, backend=backend)
+            # (the order of the square over the algebraic reals)
+            V = {tuple(v._v): v for v in P._V}
+            H = {tuple(x / h._b() for x in h._a()): h for h in P._H}
+            P._V = [V[v] for v in ((0, -1), (1, 0), (-1, 0), (0, 1))]
+            P._H = [H[a] for a in ((-1, 1), (-1, -1), (1, 1), (1, -1))]
+            for items in (P._V, P._H):
+                for k, x in enumerate(items):
+                    x._index = k
+            return P
+        if base_ring is None:
+            base_ring = sa.RDF
+        if base_ring is sa.ZZ or base_ring is sa.QQ:
+            if n != 4:
+                raise ValueError("the regular polygon has irrational coordinates")
+            return Polyhedron(vertices=[[0, 1], [1, 0], [0, -1], [-1, 0]],
+                              base_ring=base_ring, backend=backend)
+        if base_ring is not sa.RDF:
+            raise ValueError("no default backend for computations with %s" % base_ring)
+        _backend_ring("RDF", backend)
+        vertices = [self._unit_double(j, n) for j in range(n)]
+        # Clockwise vertices. Round each supporting half-space out to
+        # include both endpoints under the same dot product as contains().
+        facets = []
+        for i, v in enumerate(vertices):
+            w = vertices[(i + 1) % n]
+            normal = _norm((w[1] - v[1], v[0] - w[0]))
+            if not any(normal):
+                raise ArithmeticError("the floating-point hull lost a polygon vertex")
+            bound = -min(_dot(normal, v), _dot(normal, w))
+            facets.append(normal + (bound,))
+        gens = [tuple(v) + (1.0,) for v in vertices]
+        on = [(i, (i - 1) % n) for i in range(n)]
+        return _set_class(Polyhedron_("RDF", 2, [], facets, [], gens, on), backend)
+
+    @staticmethod
+    def _unit_double(j, n):
+        if 4 * j % n == 0:
+            return [(0., 1.), (1., 0.), (0., -1.), (-1., 0.)][4 * j // n]
+        bits = 80
+        while True:
+            R = _sa().RealField(bits)
+            theta = R.pi() * (2 * j) / n
+            # |theta| < 7. Three roundings and a 1-Lipschitz function.
+            error = _F(64, 1 << bits)
+            values = [_F(t.exact_rational()) for t in (theta.sin(), theta.cos())]
+            if all(float(t - error) == float(t + error) for t in values):
+                return [float(t) for t in values]
+            bits *= 2
 
     def permutahedron(self, n, project=False, backend=None):
         """The permutahedron: the convex hull of the permutations of (1, ..., n).
@@ -2497,24 +2378,6 @@ class _Polytopes:
                 if sum(1 for x in signs if x > 0) % 2 == parity:
                     vs.append([signs[k] * base[perm[k]] for k in range(3)])
         return Polyhedron(vertices=vs, base_ring=_sa().RDF)
-
-
-def _cube_vertices(n):
-    """The vertices of [-1, 1]^n in Sage's order."""
-    table = {1: [[1], [-1]], 2: [[1, -1], [1, 1], [-1, 1], [-1, -1]],
-             3: [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1], [-1, -1, 1], [-1, -1, -1], [-1, 1, -1], [-1, 1, 1]],
-             4: [[1, -1, 1, 1], [1, 1, -1, -1], [1, 1, 1, -1], [1, 1, 1, 1], [1, 1, -1, 1], [1, -1, -1, 1], [1, -1, -1, -1], [1, -1, 1, -1],
-                 [-1, -1, 1, -1], [-1, -1, 1, 1], [-1, 1, -1, -1], [-1, 1, 1, -1], [-1, 1, 1, 1], [-1, 1, -1, 1], [-1, -1, -1, 1], [-1, -1, -1, -1]]}
-    if n in table:
-        return table[n]
-    return [list(p) for p in itertools.product([1, -1], repeat=n)]
-
-
-def _cube_ieqs(n):
-    """The inequalities of [-1, 1]^n in Sage's order."""
-    first = [[1] + [-int(i == j) for j in range(n)] for i in range(n)]
-    second = [[1, 1] + [0] * (n - 1)] + [[1] + [int(j == i) for j in range(n)] for i in range(n - 1, 0, -1)]
-    return first + second
 
 
 polytopes = _Polytopes()

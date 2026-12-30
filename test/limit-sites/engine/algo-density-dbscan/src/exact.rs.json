@@ -1,0 +1,22 @@
+{
+ "engine/algo-density-dbscan/src/exact.rs :: ties_and_neighbours_of_ties :: assert!(!gaps_within(&[f64::MAX], &[-tiny], f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/src/exact.rs :: ties_and_neighbours_of_ties :: assert!(!squares_within(&[f64::MAX, f64::MAX], &[-f64::MAX, -f64::MAX], f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/src/exact.rs :: ties_and_neighbours_of_ties :: assert!(!squares_within(&[f64::MAX, tiny], &[0.0, 0.0], f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/src/exact.rs :: ties_and_neighbours_of_ties :: assert!(squares_within(&[f64::MAX], &[0.0], f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

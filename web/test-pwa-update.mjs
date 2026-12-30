@@ -430,6 +430,14 @@ try {
   ok(out.includes("[1, 2]") && seen.r2.some((s) => /\/lib\/mod-heapq\.src\.[0-9a-f]+\.json 200$/.test(s)), "after the deploy, the old page imports heapq: its chunk from R2's lib/: " + JSON.stringify(out));
   out = await runCode("from sage_all import factor\nprint(factor(2**64 + 1))");
   ok(out.includes("274177 * 67280421310721") && seen.r2.some((s) => /\/lib\/sage\.src\..* 200$/.test(s)), "...and Sage's library, first used now: " + JSON.stringify(out));
+  // (what a page fetches at the first call of a kernel: the packs' index, which has the decision trees' code too, a Python file and an area's module)
+  const packs = (type) => seen.r2.some((s) => new RegExp(`/lib/algos/${type} 200$`).test(s));
+  out = await runCode("from scipy.cluster.hierarchy import linkage\nprint(linkage([[0.0], [3.0]]).tolist())");
+  ok(out.includes("[[0.0, 1.0, 3.0, 2.0]]") && packs("index-[0-9a-f]{64}\\.json") && packs("[0-9a-f]{64}\\.wasm"), "...and a kernel first called now, its index and its module: " + JSON.stringify(out));
+  out = await runCode("from scipy.optimize import differential_evolution\nprint(differential_evolution(lambda x: 1.0, [(0, 1)], rng=0).fun)");
+  ok(out.includes("1.0") && !/Error/.test(out) && packs("[0-9a-f]{64}\\.json"), "...one with a Python file of its own: " + JSON.stringify(out));
+  out = await runCode("import numpy as np\nfrom sagebrush import skltree\nd = skltree.dataset(np.eye(2, dtype=np.float32), np.ones((2, 1)))\nprint('usable', d.usable)");
+  ok(out.includes("usable") && !/Error/.test(out), "...and the decision trees: " + JSON.stringify(out));
   out = await runCode("import _matlab_sparse");
   ok(/ImportError: Could not fetch the Python library's matlab-sparse modules/.test(out) && !/offline/.test(out) && !/internal error/.test(out) && seen.r2.some((s) => /\/lib\/matlab-sparse\.src\..* 404$/.test(s)), "a chunk found nowhere (not in R2 either) is an ImportError that says which part: " + JSON.stringify(out.slice(-200)));
   ws.close();

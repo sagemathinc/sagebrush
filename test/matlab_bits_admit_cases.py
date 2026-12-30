@@ -7,6 +7,7 @@ import types
 import numpy as np
 
 import _matlab as M
+import _matlab_everyday as E
 import _matlab_numeric as N
 import _matlab_sparse as sp
 
@@ -30,11 +31,11 @@ class Reached(Exception):
 
 
 def attempt(f):
-    saved = M._bit_patterns
+    saved = E._bit_patterns
 
     def sentinel(*a, **k):
         raise Reached()
-    M._bit_patterns = sentinel
+    E._bit_patterns = sentinel
     try:
         f()
         return "made"
@@ -45,7 +46,7 @@ def attempt(f):
     except MemoryError as e:
         return M._identifier(e)
     finally:
-        M._bit_patterns = saved
+        E._bit_patterns = saved
 
 
 MB = 1 << 20

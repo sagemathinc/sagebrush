@@ -763,9 +763,9 @@ try {
     await drive({ op: "hellogate", n: (await drive({ op: "hellon" })).ok + 1 });
     ok(await open(""), "unusable session (superseded): a reload");
     ok(await (async () => { const t = Date.now(); while (Date.now() - t < 10000) { if ((await drive({ op: "hellowaiting" })).ok) return true; await sleep(25); } return false; })(), "unusable session (superseded): the stale session's hello waits at the server");
-    // (the page's own other way to connect, adopted meanwhile (the Agents page's Chat here): a link whose agent hasn't
+    // (the page's own other way to connect, adopted meanwhile (connectVia, its own socket): one whose agent hasn't
     //  answered yet; Connect itself waits while a reconnect is under way)
-    ok(await ev(`(() => { const link = { socket: () => ({ readyState: 0, send() {}, close() {} }), ready: () => undefined, send: () => "ok", owe: () => true, answer() {}, disconnect: async () => {} }; window.__mine = T.ui.adopt(link, "this browser"); return T.ui.pairing === window.__mine; })()`), "unusable session (superseded): a newer connection adopted meanwhile");
+    ok(await ev(`(() => { const WS = class { readyState = 0; send() {} close() {} }; void T.ui.connectVia("abcd", 1, WS); window.__mine = T.ui.pairing; return T.ui.pairing === window.__mine; })()`), "unusable session (superseded): a newer connection adopted meanwhile");
     await drive({ op: "hellos" });
     await drive({ op: "hellogo" });
     await sleep(2500);
@@ -786,7 +786,7 @@ try {
     await drive({ op: "hellos" });
     await ev("(T.ui.useRemembered(), 1)");
     ok(await until(`T.ui.pairing?.cleanup === "revoking"`, 10000), "unusable session (superseded at its cleanup): refused, its cleanup's delete held");
-    ok(await ev(`(() => { const p = T.ui.pairing; const link = { socket: () => ({ readyState: 0, send() {}, close() {} }), ready: () => undefined, send: () => "ok", owe: () => true, answer() {}, disconnect: async () => {} }; window.__mine = null; const off = p.onChange(() => { if (!p.cleanup && !window.__mine) { off(); window.__mine = T.ui.adopt(link, "this browser"); } }); window.__letGo(); return true; })()`), "unusable session (superseded at its cleanup): a connection adopted at the cleanup's completion");
+    ok(await ev(`(() => { const p = T.ui.pairing; const WS = class { readyState = 0; send() {} close() {} }; window.__mine = null; const off = p.onChange(() => { if (!p.cleanup && !window.__mine) { off(); void T.ui.connectVia("abcd", 1, WS); window.__mine = T.ui.pairing; } }); window.__letGo(); return true; })()`), "unusable session (superseded at its cleanup): a connection adopted at the cleanup's completion");
     await sleep(2500);
     const hz = await drive({ op: "hellos" });
     const mineZ = await ev(`!!window.__mine && T.ui.pairing === window.__mine`);

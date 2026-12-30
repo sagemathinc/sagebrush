@@ -8,7 +8,7 @@ import { imageSizeOf, PixelBudget } from "../../image-size";
 import { safeImage } from "../../safe-html";
 import { IMAGE_NAME, imageType } from "../../workspace/image-store";
 import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
-import type { FileLocation } from "../../workspace/locations";
+import { type FileLocation, isGone } from "../../workspace/locations";
 import { hostAgents, workspace } from "./state";
 
 export type Shown = { url: string; w: number; h: number };
@@ -92,9 +92,9 @@ function inLine(place: string, read: () => Promise<unknown> | null) {
   line.next.push(read);
   go();
 }
-/** `get`: one that's at hand; one that isn't is read from `loc`, and `ready` told once it's there. One that changes there is
+/** Of the file at `path`, wherever that is by now. `get`: one that's at hand; one that isn't is read from `loc`, and `ready` told once it's there. One that changes there is
  *  read again, the one before shown until then; `again`: all of them are. `end`: all let go. */
-export function picturesOf(loc: FileLocation | undefined, path: string, ready: () => void) {
+export function picturesOf(loc: FileLocation | undefined, path: () => string, ready: () => void) {
   const id = `file ${++docs}\n`, asked = new Set<string>(), stop = new AbortController();
   // (each as it was last read (version null: it wasn't there), how often it was asked for, and the folders followed)
   const read = new Map<string, { version: string | null; sha: string }>(), turn = new Map<string, number>(), offs = new Map<string, () => void>();
@@ -115,7 +115,7 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
     }, (err) => {
       if (!on()) return;
       if (err?.code !== "too_large") asked.delete(p); else if (held.has(id + p)) { drop(id + p); drawn(); }
-      if (err?.code === "missing" || err?.code === "not_found") gone(p);
+      if (isGone(err)) gone(p);
     })));
   };
   // (told that something changed there: which of them did is asked, LOOK_MS after it at the soonest)
@@ -132,7 +132,7 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
     }, LOOK_MS);
   };
   const where = (src: string): string | null => {
-    const p = besideFile(path, src);
+    const p = besideFile(path(), src);
     return p && IMAGE_NAME.test(p) ? p : null;
   };
   return {
@@ -155,7 +155,7 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
       if (!type) return toast(ATTACH_COPY.notImage), null;
       if (!loc) return toast(ATTACH_COPY.failed(ATTACH_COPY.why.other)), null;
       // (nothing in its name that means something in the text or in an address)
-      const name = safeName(f.name).replace(/[&<>"\\#?%:]/g, "_").replace(IMAGE_NAME, "") || "image", dir = path.slice(0, path.lastIndexOf("/") + 1), e = epoch;
+      const name = safeName(f.name).replace(/[&<>"\\#?%:]/g, "_").replace(IMAGE_NAME, "") || "image", dir = path().slice(0, path().lastIndexOf("/") + 1), e = epoch;
       for (let n = 1; n <= 200; n++) {
         const own = `${name}${n > 1 ? `-${n}` : ""}.${type.ext}`;
         let made: { version: string };
@@ -170,7 +170,7 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
       return toast(ATTACH_COPY.failed(ATTACH_COPY.why.exists)), null;
     },
     /** One saved when its text was no longer being written in: said, as it's in no text. */
-    late(md: string) { toast(`Saved beside ${path.slice(path.lastIndexOf("/") + 1)}, but not put in its text: ${md}`, 8000); },
+    late(md: string) { toast(`Saved beside ${path().slice(path().lastIndexOf("/") + 1)}, but not put in its text: ${md}`, 8000); },
     end() { over = true; stop.abort(); clearTimeout(wait); for (const off of offs.values()) off(); for (const k of [...held.keys()]) if (k.startsWith(id)) drop(k); },
   };
 }
@@ -184,16 +184,22 @@ export const shown = (src: string): Shown | null => {
   if (!it) now.missing.add(src);
   return it;
 };
-const redrawn = new Map<string, number>();
+/** Each entry: when it was last drawn again for a picture read, and those asked for so far. */
+const redrawn = new Map<string, { at: number; asked: Set<string> }>();
 export function drawing<T>(chat: string, entry: string, draw: () => T, again: () => void): T {
   const was = now, me = (now = { chat, missing: new Set<string>() });
   try { return draw(); } finally {
     now = was;
     const ask = [...me.missing].filter((s) => { const at = place(chat, s); return !at || !held.has(at.key); });
-    // (one drawn again a moment ago isn't read for again: with more pictures than are held it would never end)
-    const id = `${chat}\n${entry}`, just = Date.now() - (redrawn.get(id) ?? 0) < 5000;
-    // (each as it comes: one that can't be read keeps none of the others waiting)
-    if (!just) for (const s of ask) void load(chat, s).then((ok) => { if (ok) { redrawn.set(id, Date.now()); again(); } });
+    const id = `${chat}\n${entry}`, its = redrawn.get(id) ?? { at: 0, asked: new Set<string>() }, just = Date.now() - its.at < 5000;
+    if (ask.length) redrawn.set(id, its);
+    // (one asked for already isn't read again a moment after the entry was drawn again: with more pictures than are held it
+    //  would never end. One that's new to it, a second picture sent right after the first, always is; and each is shown as
+    //  it comes: one that can't be read keeps none of the others waiting)
+    for (const s of ask) if (!just || !its.asked.has(s)) {
+      its.asked.add(s);
+      void load(chat, s).then((ok) => { if (ok) { its.at = Date.now(); again(); } else its.asked.delete(s); });
+    }
   }
 }
 // (another person, or the hosts let go: nothing of a host's stays)

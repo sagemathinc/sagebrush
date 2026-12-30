@@ -17,6 +17,10 @@ from _matlab import _bs, _bi, _err, _istext, _text
 
 # (the options the optimset page documents, in its order)
 _OPTIONS = ["Display", "FunValCheck", "MaxFunEvals", "MaxIter", "OutputFcn", "PlotFcns", "TolFun", "TolX"]
+# (and the older names, from the optimoptions page's table, of those of the Optimization Toolbox solvers' options that
+# fsolve, fminunc, lsqcurvefit and linprog read from such a structure, lib/_matlab_optim._options; in a structure only
+# when they are set)
+_TOOLBOX_OPTIONS = ["Algorithm", "GradObj", "Jacobian", "TolCon"]
 
 # (each solver's defaults, as the optimset page gives them; a default that
 # depends on the problem, such as fminsearch's 200 times the number of
@@ -34,10 +38,11 @@ def _option_name(name, fname="optimset"):
     """an option's full name from enough leading characters, case ignored,
     as the optimset page allows"""
     low = name.lower()
-    exact = [o for o in _OPTIONS if o.lower() == low]
+    known = _OPTIONS + _TOOLBOX_OPTIONS
+    exact = [o for o in known if o.lower() == low]
     if exact:
         return exact[0]
-    hits = [o for o in _OPTIONS if o.lower().startswith(low)]
+    hits = [o for o in known if o.lower().startswith(low)]
     if len(hits) == 1 and low:
         return hits[0]
     if not hits:
@@ -54,12 +59,16 @@ def _check_value(name, v):
     not have, is refused"""
     if v is None or _is_empty(v):
         return v
-    if name in ("Display", "FunValCheck"):
+    if name == "Algorithm":
+        if not _istext(v):
+            raise _err("optimset: Algorithm must be text.")
+        return v
+    if name in ("Display", "FunValCheck", "GradObj", "Jacobian"):
         words = ("notify", "final", "off", "none", "iter") if name == "Display" else ("on", "off")
         if not _istext(v) or _text(v).lower() not in words:
             raise _err("optimset: %s must be %s." % (name, ", ".join("'%s'" % w for w in words[:-1]) + " or '%s'" % words[-1]))
         return _m.Char(_text(v).lower())
-    if name in ("MaxFunEvals", "MaxIter", "TolFun", "TolX"):
+    if name in ("MaxFunEvals", "MaxIter", "TolFun", "TolX", "TolCon"):
         ok = not _istext(v) and _m._isnumlike(v) and type(v) is not _m.Sparse and _m._numel(v) == 1 \
             and not np.iscomplexobj(_m._arr(v))
         x = float(_m._scalar(v)) if ok else _math.nan
@@ -104,7 +113,8 @@ def optimset_(nargout, *args):
     old structure if one is given; optimset(oldopts, newopts) takes
     newopts' nonempty values over oldopts'.  With neither arguments nor an
     output it lists the options and their values (in Sagebrush's own
-    format)"""
+    format).  The Optimization Toolbox names Algorithm, GradObj, Jacobian and
+    TolCon are taken too, for fsolve, fminunc, lsqcurvefit and linprog"""
     args = list(args)
     if not args:
         if nargout == 0:
@@ -902,33 +912,33 @@ def _real_matrix(v, what):
     return np.array(a, dtype=float)
 
 
+def _nonneg(C, d, tolx, maxiter):
+    """lib/_matlab_nnls.py's answer; for a problem too large for its exact arithmetic the compiled kernel's
+    (lib/_packs/bounded_nnls_bvls.py), the minimum to rounding whatever tolx is, unless rounding hides whether it is one"""
+    import _matlab_nnls
+    m, n = C.shape
+    if maxiter is None and (tolx is None or 0 < tolx < _math.inf) and d.size == m and m * n * (n + 3) // 2 > _matlab_nnls.EXACT_WORK:
+        try:
+            from _packs import bounded_nnls_bvls as _bounded
+            r = _bounded.lsqnonneg(C, d)
+        except (ImportError, MemoryError, RuntimeError, ValueError):
+            r = None  # (no kernel here, no room for it, or numbers too far apart for it)
+        if r is not None:
+            return r
+    return _matlab_nnls.nonneg(C, d, tolx, maxiter)
+
+
 @_bi("lsqnonneg")
 def lsqnonneg_(nargout, *args):
     """lsqnonneg as its documentation page describes it: lsqnonneg(C, d),
     lsqnonneg(C, d, options) and lsqnonneg(problem), with outputs
-    [x, resnorm, residual, exitflag, output, lambda]: the x >= 0 that
-    minimizes norm(C*x - d), with resnorm = norm(d - C*x)^2, the residual
-    d - C*x and the dual vector lambda = C'*(d - C*x).  The method is the
-    one the page cites, Lawson and Hanson's NNLS active-set algorithm
-    (Solving Least Squares Problems, Prentice-Hall 1974, chapter 23): move
-    the variable of largest positive lambda into the passive set, solve
-    the least-squares problem on that set (here by mldivide's QR), and
-    while the solution has a nonpositive entry, step back toward the
-    previous x as far as keeps it nonnegative and free the variables that
-    reach 0.  It stops when no free variable has lambda above TolX
-    (default 10*eps*norm(C,1)*length(C), as the page gives it).  The
-    options are Display ('notify', 'final', 'off' or 'none') and TolX.
-
-    TolX is the threshold for entering (lambda above it); a passive
-    solution's entries are tested for positivity exactly, and the variable
-    that limits the step back reaches 0 exactly, as in Lawson and Hanson's
-    steps 6 to 11, so that a solution of any scale is kept (TolX, which
-    scales with C, is a dual tolerance, not a size for x).
-
-    Sagebrush's own choices, where the page fixes nothing: the limit behind exitflag 0 is MaxIter if set and
-    otherwise Lawson and Hanson's 3 times the number of variables;
-    iterations counts the least-squares solves; a sparse C is used as a
-    full matrix; and the message for exitflag 0 is Sagebrush's own"""
+    [x, resnorm, residual, exitflag, output, lambda].  The method, its
+    sources and its own rules are lib/_matlab_nnls.py's; a large problem goes
+    to a compiled kernel (_nonneg).  The options are
+    Display ('notify', 'final', 'off' or 'none') and TolX; MaxIter, which the
+    page does not list, limits the iterations if set (exitflag 0).  A sparse
+    C is used as a full matrix"""
+    import _matlab_nnls
     C, d, options = _problem(args, "lsqnonneg", ["C", "d"], 2)
     if nargout > 6:
         raise _err("Too many output arguments.")
@@ -939,629 +949,111 @@ def lsqnonneg_(nargout, *args):
     A = _real_matrix(C, "C")
     if type(d) is not _m.Sparse and _m._isnumlike(d) and _m._numel(d) and min(_m._arr(d).shape) != 1:
         raise _err("lsqnonneg: d must be a vector.")
-    b = _real_matrix(d, "d").T.reshape((-1, 1))
-    m, n = A.shape
-    if b.shape[0] != m:
-        raise _err("lsqnonneg: the length of d must equal the number of rows of C.")
-    if not (np.all(np.isfinite(A)) and np.all(np.isfinite(b))):
-        raise _err("lsqnonneg: C and d must be finite.")
-    tol = _opt(options, "TolX")
-    tol = 10 * _EPS * (float(np.max(np.sum(np.abs(A), axis=0))) if A.size else 0.0) * max(m, n) if tol is None \
-        else float(_m._scalar(tol))
-    mi = _opt(options, "MaxIter")
-    maxit = 3.0 * n if mi is None else float(_m._scalar(mi))
-    x = np.zeros((n, 1))
-    passive = np.zeros(n, dtype=bool)
-    it = 0
-    flag = 1
 
-    def dual(x):
-        return (A.T @ (b - A @ x)).reshape(-1)
-
-    def solve(P):
-        z = np.zeros((n, 1))
-        if np.any(P):
-            z[P] = _m._qr_solve(A[:, P], b)
-        return z
-
-    w = dual(x)
-    while np.any(~passive) and np.max(np.where(passive, -np.inf, w)) > tol:
-        if it >= maxit:
-            flag = 0
-            break
-        t = int(np.argmax(np.where(passive, -np.inf, w)))
-        passive[t] = True
-        z = solve(passive)
-        it += 1
-        # (Lawson and Hanson's steps 6 to 11: the passive solution's entries
-        # are tested for positivity exactly, whatever the scale of C; the
-        # step back stops where the first of them reaches 0, which leaves
-        # with every other passive variable at 0 or below)
-        while np.any(z[passive] <= 0):
-            if it >= maxit:
-                flag = 0
-                break
-            neg = passive & (z.reshape(-1) <= 0)
-            xs, zs = x.reshape(-1)[neg], z.reshape(-1)[neg]
-            gap = xs - zs
-            ratios = np.where(gap > 0, xs / np.where(gap > 0, gap, 1.0), 0.0)
-            k = int(np.argmin(ratios))
-            x = x + float(ratios[k]) * (z - x)
-            x[np.flatnonzero(neg)[k]] = 0.0
-            passive &= ~(x.reshape(-1) <= 0)
-            x[~passive] = 0.0
-            z = solve(passive)
-            it += 1
-        if flag == 0:
-            break
-        x = z
-        w = dual(x)
-    residual = b - A @ x
-    lam = dual(x).reshape((-1, 1))
-    if flag == 1:
-        msg = "Optimization terminated."
-    else:
-        msg = "lsqnonneg stopped: it reached the iteration limit of %d before finishing." % maxit
-    if disp == "final" or (disp == "notify" and flag != 1):
+    def limit(name):
+        v = _opt(options, name)
+        return None if v is None else float(_m._scalar(v))
+    try:
+        r = _nonneg(A, _real_matrix(d, "d").reshape(-1), limit("TolX"), limit("MaxIter"))
+    except _matlab_nnls.Refusal as e:
+        raise _err("lsqnonneg: %s." % e)
+    msg = "lsqnonneg: %s." % r.reason
+    if disp == "final" or (disp == "notify" and r.exitflag != 1):
         _m._write(msg + "\n")
-    out = [_m._unmat(x), float(np.sum(residual ** 2)), _m._unmat(residual), float(flag),
-           _m._struct1({"iterations": float(it), "algorithm": _m.Char("active-set"), "message": _m.Char(msg)}),
-           _m._unmat(lam)]
-    return out[0] if nargout <= 1 else out[:max(nargout, 1)]
+
+    def column(v):
+        return _m._unmat(v.reshape((-1, 1)))
+    out = [column(r.x), float(r.resnorm), column(r.residual), float(r.exitflag),
+           _m._struct1({"iterations": float(r.iterations), "algorithm": _m.Char(r.algorithm), "message": _m.Char(msg)}),
+           column(r.lambda_)]
+    return out[0] if nargout <= 1 else out[:nargout]
 
 
-# ------------------------------------------------------------------ quad
+# ------------------------------------------------------------------ quad, integral, quadgk
 
-# quad's evaluation limit: GNU Octave's for its adaptive Simpson quadrature,
-# quadv, observed with Octave 11.1 (it stops at exactly 10001 evaluations,
-# whatever the integrand, warning "maximum iteration count reached")
-_QUAD_MAX_EVALS = 10001
+def _quadrature(solver, f, *args, **kw):
+    """f(...) of lib/_matlab_quadrature.py, its refusal as the solver's error"""
+    try:
+        return f(*args, **kw)
+    except ValueError as e:
+        raise _err("%s: %s" % (solver, e))
 
-# (quad's check of a wide subinterval: the two further points, as fractions of its width, and the rounding allowed)
-_QUAD_CHECK = (0.1382, 0.6459)
-_QUAD_ROUND = 1e-13
+
+def _points(x):
+    """points as the integrand gets them: a row"""
+    return _m._box(np.array(x).reshape((-1, 1)))
+
+
+def _numeric(v):
+    return _m._isnumlike(v) and type(v) is not _m.Char
+
+
+def _limit_arg(v, solver):
+    """a limit of integration: a double or single scalar"""
+    if not _numeric(v) or _m._numel(v) != 1 or _m.class_(v) not in ("double", "single"):
+        raise _err("%s: the limits must be double or single scalars." % solver)
+    return _m._arr(v).reshape(-1)[0]
+
+
+def _double_points(*vs):
+    """limits or an array of waypoints as doubles, and whether one of them was single: the integrand gets double points
+    for single limits too (our rule: the pages don't say), so its values near an end or in a far tail keep their digits"""
+    single = any(_m.class_(_number_value(v) if np.ndim(v) == 0 else _m._box(v)) == "single" for v in vs)
+    return [v.astype(np.complex128 if np.iscomplexobj(v) else np.float64) for v in map(np.asarray, vs)], single
+
+
+def _in_single(q):
+    """a result (a number or an array) rounded to single"""
+    with np.errstate(over="ignore", under="ignore"):
+        return np.asarray(q).astype(np.complex64 if np.iscomplexobj(q) else np.float32)[()]
+
+
+def _number_value(q):
+    """a result of one element"""
+    return _m._box(np.array([[q]]))
 
 
 @_bi("quad")
 def quad_(nargout, fun, *args):
     """quad as its documentation page describes it: quad(fun, a, b),
     quad(fun, a, b, tol), quad(fun, a, b, tol, trace) and
-    [q, fcnEvals] = quad(...), recursive adaptive Simpson quadrature of a
-    vectorized fun over finite a and b, with tol an absolute error
-    tolerance on each subinterval (default 1e-6).  On a subinterval of
-    width w, f at its ends and midpoint is known and f at the two quarter
-    points is computed.  Simpson's rule for the points 0, 2 and 4 of the
-    five gives S = w/6 (f0 + 4 f2 + f4), and on each half, added,
-    T = w/12 (f0 + 4 f1 + 2 f2 + 4 f3 + f4).  For a smooth f the leading term
-    of the rule's error is a multiple of w^4 per unit length, so T's is 1/16
-    of S's, and the Romberg step R = T + (T - S)/15 cancels it.  The
-    subinterval is accepted, with the value R, when |R - T| is at most tol,
-    or when it holds no machine number between its ends and its midpoint
-    (with a warning that tol may not be met); otherwise its halves are
-    integrated in turn, to any depth.  Five equally spaced points can
-    miss an integrand altogether (sin(pi*x).^2 on [0, 4] is 0 at all of
-    them), so a subinterval of at least 1/16 of the whole, or inside one
-    that failed this check, is accepted only
-    if f at two more points, unequally spaced, is near the quartic through the five
-    (Sagebrush's own check, two evaluations; the value stays R).  (Its two tests are those of Gander
-    and Gautschi, "Adaptive quadrature -- revisited", BIT 40, 2000, the
-    reference the page gives, with the page's absolute tolerance.)
-
-    At most 10001 evaluations, the limit of GNU Octave's adaptive Simpson
-    quadrature (quadv: observed, it stops at exactly 10001 whatever the
-    integrand): a subinterval whose step or halves would go beyond it is
-    accepted with the value it has, with a warning that the tolerance may
-    not be met; the count never goes beyond it.
-
-    Sagebrush's own choices, where the page fixes nothing: a subinterval
-    with an Inf or NaN value is not subdivided further, and the warning
-    says the integrand is not finite; the
-    trace's number format; and single precision: a single a, b or value
-    gives a single result, computed in double"""
+    [q, fcnEvals] = quad(...), with tol an absolute error tolerance (1e-6).
+    The method, its sources and its own rules (the first cuts, the limit of
+    evaluations) are lib/_matlab_quadrature.py's simpson.  The trace's rows,
+    [fcnEvals, left end, length, value], come level by level"""
+    import _matlab_quadrature as quadrature
     if len(args) < 2:
         raise _err("Not enough input arguments.")
     if len(args) > 4:
         raise _err("Too many input arguments.")
     f = _m._fn_arg(fun)
-    single = False
-    ends = []
-    for v in args[:2]:
-        if type(v) is _m.Char or not _m._isnumlike(v) or _m._numel(v) != 1 or _m.class_(v) not in ("double", "single"):
-            raise _err("quad: the limits a and b must be double or single scalars.")
-        single = single or _m.class_(v) == "single"
-        e = _m._arr(v).reshape(-1)[0]
-        if np.iscomplexobj(e) and e.imag != 0:
-            raise _err("quad: the limits a and b must be real.")
-        e = float(e.real)
-        if not _math.isfinite(e):
-            raise _err("quad: the limits a and b must be finite.")
-        ends.append(e)
-    tol = 1e-6
+    (a, b), single = _double_points(*(_limit_arg(v, "quad") for v in args[:2]))
+    tol = None
     if len(args) > 2 and not _is_empty(args[2]):
-        t = args[2]
-        if type(t) is _m.Char or not _m._isnumlike(t) or _m._numel(t) != 1 or np.iscomplexobj(_m._arr(t)) \
-                or not _m._scalar(t) >= 0:
+        tol = args[2]
+        if not _numeric(tol) or _m._numel(tol) != 1 or np.iscomplexobj(_m._arr(tol)):
             raise _err("quad: tol must be a nonnegative scalar.")
-        tol = float(_m._scalar(t))
-    trace = len(args) > 3 and not _is_empty(args[3]) and bool(_m._logical_val(args[3]))
-    count = [0]
-    cplx = [False]
+        tol = float(_m._scalar(tol))
 
-    def values(xs):
-        r = _m._call(f, [_m._box(np.array(xs, dtype=float).reshape((-1, 1)))])
-        if not _m._isnumlike(r) or type(r) is _m.Char or _m._numel(r) != len(xs):
+    def values(x):
+        r = _m._call(f, [_points(x)])
+        if not _numeric(r) or _m._numel(r) != x.size:
             raise _err("quad: the integrand must return a vector of the same length as its input "
                        "(use array operators such as .* and ./).")
-        nonlocal single
-        single = single or _m.class_(r) == "single"
-        y = np.array(_m._arr(r)).reshape(-1)
-        count[0] += len(xs)
-        if np.iscomplexobj(y) and np.any(y.imag != 0):
-            cplx[0] = True
-            return [complex(v) for v in y]
-        return [float(v.real) if np.iscomplexobj(y) else float(v) for v in y]
+        return np.array(_m._arr(r)).reshape(-1)
 
-    def simpson(w, fs):
-        # (one interval's value and |R - T| for real samples; the plain S for three of them. An exact power of two
-        # keeps the sums from overflowing, or from losing digits below the normal range, before the width multiplies
-        # them)
-        big = max(abs(v) for v in fs)
-        c = 2.0 ** -8 if big > 2.0 ** 1015 else 2.0 ** 60 if 0 < big < 2.0 ** -960 else 1.0
-        if c != 1:
-            fs = [c * v for v in fs]
-        s = w * ((fs[0] + fs[-1] + 4 * fs[len(fs) // 2]) / 6)
-        if len(fs) == 3:
-            return s / c, 0.0
-        t = w * ((fs[0] + fs[4] + 4 * (fs[1] + fs[3]) + 2 * fs[2]) / 12)
-        r = t + (t - s) / 15
-        return r / c, abs(r - t) / c
-
-    def estimate(w, fs):
-        # (the value and |R - T|, the parts of complex samples each by itself)
-        if not any(isinstance(v, complex) for v in fs):
-            return simpson(w, fs)
-        r, d = simpson(w, [complex(v).real for v in fs])
-        ri, di = simpson(w, [complex(v).imag for v in fs])
-        return complex(r, ri), _math.hypot(d, di)
-
-    def isfinite(v):
-        return _math.isfinite(v.real) and _math.isfinite(v.imag)
-
-    def seen(lo, w, fs, share):
-        # (whether the five samples show the integrand: at two more points it differs from the quartic through them by
-        # little over the interval's width: by 15 tol, which is what |R - T| <= tol allows |T - S|, times share, or by rounding.
-        # An infinite or NaN value there is not that)
-        if lo + 0.1382 * w == lo or not w:
-            return True
-        big = max(max(abs(v.real), abs(v.imag)) for v in fs)
-        c = 2.0 ** -8 if big > 2.0 ** 1000 else 2.0 ** 60 if 0 < big < 2.0 ** -960 else 1.0
-        got = values([lo + s * w for s in _QUAD_CHECK])
-        for s, g in zip(_QUAD_CHECK, got):
-            p = 0.0
-            for i in range(5):
-                u = 1.0
-                for j in range(5):
-                    if j != i:
-                        u *= (4 * s - j) / (i - j)
-                p += u * (c * fs[i])
-            if not abs(w) * abs(c * g - p) <= c * max(15 * tol * share, _QUAD_ROUND * abs(w) * big):
-                return False
-        return True
-
-    a, b = ends
-    fa, fm, fb = values([a, (a + b) / 2, b])
-    warned = set()
-
-    def warn(key, msg):
-        if key not in warned:
-            warned.add(key)
-            _m.warning_(msg)
-
-    # (the recursion as an explicit stack of intervals, each "new", or
-    # waiting for its left or its right half; the halves' values are added
-    # as the recursion would add them)
-    stack = [{"lo": a, "hi": b, "f": (fa, fm, fb), "state": "new", "look": False}]
-    result = None
-    parts = []
-    while stack:
-        fr = stack[-1]
-        lo, hi = fr["lo"], fr["hi"]
-        f0, f2, f4 = fr["f"]
-        m = (lo + hi) / 2
-        w = hi - lo
-        if count[0] + 2 > _QUAD_MAX_EVALS:
-            # (no evaluations left for this interval's step: its Simpson
-            # value from the three it has)
-            value, _ = estimate(w, (f0, f2, f4))
-            finite = all(isfinite(v) for v in (f0, f2, f4))
-            met = tiny = False
-            full = True
-        else:
-            f1, f3 = values([lo + w / 4, hi - w / 4])
-            value, change = estimate(w, (f0, f1, f2, f3, f4))
-            finite = all(isfinite(v) for v in (f0, f1, f2, f3, f4))
-            # (the correction as it was added, so 0 once it is below the
-            # last digit of T: with tol = 0 that is where the halving ends)
-            met = change <= tol
-            tiny = m <= min(lo, hi) or max(lo, hi) <= m
-            # (no evaluations left for its halves' steps: this value)
-            full = count[0] + 2 > _QUAD_MAX_EVALS
-            if met and finite and not (tiny or full) and (fr["look"] or abs(w) >= abs(b - a) / 16):
-                # (inside one that failed: its share of the whole interval, but at least 1/16, as such errors can add up)
-                share = min(1.0, max(abs(w / (b - a)), 0.0625)) if fr["look"] else 1.0
-                met = seen(lo, w, (f0, f1, f2, f3, f4), share)
-                # (samples that missed the integrand once can miss it in the halves too)
-                fr["look"] = not met
-        if not (met or tiny or not finite or full):
-            fr["state"] = "left"
-            fr["quarters"] = (f1, f3)
-            stack.append({"lo": lo, "hi": m, "f": (f0, f1, f2), "state": "new", "look": fr["look"]})
-            continue
-        if not finite:
-            warn("finite", "quad: the integrand is Inf or NaN in the interval, so the result is not finite.")
-        elif tiny and not met:
-            warn("tiny", "quad: a subinterval holds no more machine numbers; the tolerance may not be met.")
-        elif not met:
-            warn("count", "quad: the limit of %d function evaluations was reached; the tolerance may not be met." % _QUAD_MAX_EVALS)
-        if trace:
-            _m._write("%10d %21.14g %21.14g %21.14g\n" % (count[0], lo, w, value.real))
-        parts.append(value)
-        q = value
-        stack.pop()
-        # (deliver q to the waiting parents)
-        while stack:
-            parent = stack[-1]
-            if parent["state"] == "left":
-                parent["left"] = q
-                parent["state"] = "right"
-                pm = (parent["lo"] + parent["hi"]) / 2
-                pf = parent["f"]
-                stack.append({"lo": pm, "hi": parent["hi"], "f": (pf[1], parent["quarters"][1], pf[2]), "state": "new",
-                              "look": parent["look"]})
-                break
-            q = parent["left"] + q
-            stack.pop()
-        else:
-            result = q
-    q = result
-    if not isfinite(q) and all(map(isfinite, parts)):
-        # (only a partial sum overflowed: that part's values added again, scaled)
-        def total(v, vs):
-            return v if _math.isfinite(v) else _math.fsum(2.0 ** -16 * u for u in vs) * 2.0 ** 16
-
-        re = total(q.real, [v.real for v in parts])
-        q = complex(re, total(q.imag, [v.imag for v in parts])) if isinstance(q, complex) else re
-    out = _m._canon(np.array([[q]], dtype=np.complex64 if cplx[0] else np.float32)) if single else q
-    return out if nargout <= 1 else [out, float(count[0])][:nargout]
-
-
-# ------------------------------------------------------------------ integral, quadgk
-
-# (the Gauss-Kronrod (7, 15) pair on [-1, 1] that Shampine's paper uses,
-# computed for Sagebrush from its definition: the 7 Gauss-Legendre nodes,
-# the 8 Kronrod nodes as the zeros of the Stieltjes polynomial of degree 8
-# for the weight P7, and the weights from exactness for polynomials of
-# degree 22, all in 60-digit arithmetic, then rounded)
-_GK_NODES = np.array([-0.9914553711208126, -0.9491079123427585, -0.8648644233597691, -0.7415311855993945,
-                      -0.5860872354676911, -0.4058451513773972, -0.20778495500789848, 0.0, 0.20778495500789848,
-                      0.4058451513773972, 0.5860872354676911, 0.7415311855993945, 0.8648644233597691,
-                      0.9491079123427585, 0.9914553711208126])
-_GK_KRONROD = np.array([0.022935322010529224, 0.06309209262997856, 0.10479001032225019, 0.14065325971552592,
-                        0.1690047266392679, 0.19035057806478542, 0.20443294007529889, 0.20948214108472782,
-                        0.20443294007529889, 0.19035057806478542, 0.1690047266392679, 0.14065325971552592,
-                        0.10479001032225019, 0.06309209262997856, 0.022935322010529224])
-_GK_GAUSS = np.zeros(15)
-_GK_GAUSS[1::2] = [0.1294849661688697, 0.27970539148927664, 0.3818300505051189, 0.4179591836734694,
-                   0.3818300505051189, 0.27970539148927664, 0.1294849661688697]
-
-
-def _integrate_panels(F, breaks, xmap, atol, rtol, max_panels, solver, name_in_warning, warn=None, extras=(), scale=1.0):
-    """(Q, E): the integral of F over [breaks[0], breaks[-1]] and an error estimate.
-
-    On a panel [a, b] with midpoint c and half-width h, with the 15 Kronrod nodes x_j,
-    the Kronrod weights w_j and the 7-point Gauss weights g_j (0 at the other nodes),
-        q = h * sum_j w_j F(c + h x_j),    e = |q - h * sum_j g_j F(c + h x_j)|.
-    Q and E are the sums of q and e over all panels. The integral is accepted when
-    E <= tol = max(atol, rtol |Q|) in every component. Until then a panel with
-    e <= tol (b - a) / (total length) is closed, keeping its q and e, and the others
-    are halved; one call of F evaluates all open panels. E is returned for the worst
-    component. extras are further points at which the starting panels are cut. F and
-    atol are scale times the caller's; the messages give the caller's bound.
-    Method: L. F. Shampine, Vectorized adaptive quadrature in MATLAB, J. Comput.
-    Appl. Math. 211 (2008).
-    """
-    if warn is None:
-        warn = _m.warning_
-    pieces = -(-10 // (len(breaks) - 1))
-    # (every break is a panel's end exactly)
-    grid = [a + (b - a) * (i / pieces) for a, b in zip(breaks[:-1], breaks[1:]) for i in range(pieces)]
-    grid = np.array(sorted(grid + [breaks[-1]] + [t for t in set(extras).difference(grid) if breaks[0] < t < breaks[-1]]), dtype=float)
-    lo, hi = grid[:-1], grid[1:]
-    length = grid[-1] - grid[0]
-    q_closed = e_closed = 0.0
-    Q = E = None
-    while True:
-        half = (hi - lo) / 2
-        mid = (lo + hi) / 2
-        y = np.asarray(F((mid[:, None] + half[:, None] * _GK_NODES).reshape(-1)))
-        if not np.isfinite(y).all():
-            if Q is None:
-                raise _err("%s: the integrand is Inf or NaN at the first points tried; "
-                           "no approximation of the integral is possible." % solver)
-            warn("%s: the integrand is Inf or NaN at some points; the last approximation is "
-                 "returned. Approximate bound on error is %.1e." % (solver, E / scale))
-            return Q, E
-        # Axes: panel, node, then those of the value. cumsum adds in node order;
-        # + 0.0 stands for the start from 0 (it only turns -0.0 into 0.0).
-        y = y.reshape((len(lo), 15) + y.shape[1:])
-        ones = (1,) * (y.ndim - 2)
-        h = half.reshape((-1,) + ones)
-        q = h * (np.cumsum(y * _GK_KRONROD.reshape((15,) + ones), axis=1)[:, -1] + 0.0)
-        e = abs(q - h * (np.cumsum(y * _GK_GAUSS.reshape((15,) + ones), axis=1)[:, -1] + 0.0))
-        Q = q_closed + np.sum(q, axis=0)
-        e_total = e_closed + np.sum(e, axis=0)
-        E = float(np.max(e_total)) if np.size(e_total) else 0.0
-        tol = np.maximum(atol, rtol * abs(Q))
-        if np.all(e_total <= tol):
-            return Q, E
-        done = (e <= tol * (2 * h / length)).reshape(len(lo), -1).all(axis=1)
-        if done.all():
-            return Q, E
-        if done.any():
-            q_closed = q_closed + np.sum(q[done], axis=0)
-            e_closed = e_closed + np.sum(e[done], axis=0)
-        lo, mid, hi = lo[~done], mid[~done], hi[~done]
-        if 2 * len(lo) > max_panels:
-            text = ("Reached the limit on the maximum number of intervals in use. "
-                    "Approximate bound on error is %.1e." % (E / scale))
-            warn("%s: %s The tolerances were not met." % (solver, text) if name_in_warning else text)
-            return Q, E
-        lo, hi = np.repeat(lo, 2), np.repeat(hi, 2)
-        hi[0::2] = mid
-        lo[1::2] = mid
-        with np.errstate(divide="ignore", invalid="ignore"):
-            u, v = xmap(lo), xmap(hi)
-            short = abs(v - u) <= 100 * _EPS * np.maximum(abs(u), abs(v))
-        if (short & np.isfinite(u) & np.isfinite(v)).any():
-            warn("%s: a subinterval became too short for the precision of the arithmetic. "
-                 "Approximate bound on error is %.1e. The tolerances may not be met." % (solver, E / scale))
-            return Q, E
-
-
-def _short_gaps(pts):
-    """(points, short): the points without those within 100*eps, relatively, of the one before (the width at which
-    section 6 stops), whose intervals have next to no doubles to sample; short is those intervals"""
-    out, short = [pts[0]], []
-    for i, w in enumerate(pts[1:]):
-        if _math.isfinite(w - out[-1]) and abs(w - out[-1]) <= 100 * _EPS * max(abs(w), abs(out[-1])):
-            if w != out[-1]:
-                short.append((out[-1], w))
-            if i == len(pts) - 2 and len(out) > 1:
-                out[-1] = w  # (the limit stays, not the waypoint beside it)
-            elif i == len(pts) - 2:
-                out.append(w)
-                short.pop()
-        else:
-            out.append(w)
-    return out, short
-
-
-def _graded(pts):
-    """further breaks beside a waypoint with a short interval on one side and one over 10 times as long on the other,
-    at 1, 8, 64, ... times the short one's length into the long one, whose own samples may all miss what the
-    waypoints mark: exp(-(x-100).^2) left of Waypoints=[97 100 103] on the whole line.  A single waypoint w on the
-    whole line: at 1, 8, ... from it, up to |w|"""
-    out = []
-    for p, w, q in zip(pts, pts[1:], pts[2:]):
-        left, right = w - p, q - w
-        both = _math.isinf(left) and _math.isinf(right)
-        for size, far, way in ((left, right, 1.0), (right, left, -1.0)):
-            if not (both or far > 10 * size):
-                continue
-            d = 1.0 if both else size
-            last = abs(w) if both else max(abs(w), 8 * d) if _math.isinf(far) else far / 2
-            for _ in range(20):
-                if not d < last:
-                    break
-                out.append(w + way * d)
-                d *= 8
-    return out
-
-
-def _pieces(pts):
-    """finite increasing points as runs whose gaps are all at least 1e-6 of the run's length: one change of variable
-    over a run places its breaks accurately, while a shorter gap is a run of its own"""
-    todo, out = [pts], []
-    while todo:
-        p = todo.pop()
-        k = min(range(len(p) - 1), key=lambda i: p[i + 1] - p[i])
-        if len(p) == 2 or p[k + 1] / 2 - p[k] / 2 >= 1e-6 * (p[-1] / 2 - p[0] / 2):
-            out.append(p)
-        else:
-            todo += [q for q in (p[:k + 1], p[k:k + 2], p[k + 1:]) if len(q) > 1]
-    return sorted(out)
-
-
-def _narrow(pts, a, b):
-    """whether two of the points, or ends, are closer than 1e-6 of the size of the interval, or on a line without an
-    end of its points' distance from its map's origin, or 1"""
-    if len(pts) < 2:
-        return False
-    if _math.isfinite(a) and _math.isfinite(b):
-        size = b / 2 - a / 2
-    else:
-        at = a if _math.isfinite(a) else b if _math.isfinite(b) else 0.0
-        size = max([0.5] + [abs(w / 2 - at / 2) for w in pts])
-    return min(q / 2 - p / 2 for p, q in zip(pts, pts[1:])) < 1e-6 * size
-
-
-def _cubic_start(g):
-    """the s in [0, 1] with s^2 (3 - s)/2 = g, 0 <= g <= 1, to full relative accuracy for small g"""
-    s = _math.sqrt(2 * g / 3)
-    for _ in range(100):
-        ns = s - (s * s * (3 - s) / 2 - g) / (1.5 * s * (2 - s)) if s else s
-        if abs(ns - s) <= 2 * _EPS * s:
-            return ns
-        s = ns
-    return s
-
-
-def _runs(pts, extras):
-    """(_pieces of the points, the extras). Where a run is so long that one change of variable over it could not place an
-    extra beside its end (exp(-x.^2) on [-1e100 1e100] with waypoints -1 and 1), the runs are of the extras too"""
-    runs = _pieces(pts)
-    if any(p[0] < w < p[-1] and min(w / 2 - p[0] / 2, p[-1] / 2 - w / 2) < 1e-24 * (p[-1] / 2 - p[0] / 2) for w in extras for p in runs):
-        return _pieces(sorted(set(pts + extras))), ()
-    return runs, extras
-
-
-def _pieces_path(runs, extras, sign, sc=1.0, below=False, above=False):
-    """what _gk_path returns, of its finite map on each run apart, run k on [2k, 2k + 2]: x is reckoned from the
-    nearer end of its run, so that a run of any length keeps its digits, and is never rounded to an end, where the
-    integrand may be another's. below and above: a first and a last run with no end, by the map of a half line"""
-    ends = [(p[0], p[-1]) for p in runs]
-    breaks = [0.0]
-    if below:
-        ends = [(runs[0][0], runs[0][0])] + ends
-        breaks.append(2.0)
-    for run in runs:
-        k = breaks[-1]
-        h = run[-1] / 2 - run[0] / 2
-        for w in run[1:-1]:
-            breaks.append(k + _cubic_start((w - run[0]) / h) if w - run[0] <= h else k + 2 - _cubic_start((run[-1] - w) / h))
-        breaks.append(k + 2)
-    if above:
-        ends.append((runs[-1][-1], runs[-1][-1]))
-        breaks.append(breaks[-1] + 2)
-    marks = []
-    for w in extras:
-        k = next((i for i, (p, q) in enumerate(ends) if p < w < q), None)
-        if k is not None:
-            p, q = ends[k]
-            h = q / 2 - p / 2
-            marks.append(2 * k + _cubic_start((w - p) / h) if w - p <= h else 2 * k + 2 - _cubic_start((q - w) / h))
-        elif below and w < ends[0][0]:
-            marks.append(2 / (1 + _math.sqrt(ends[0][0] - w)))
-        elif above and w > ends[-1][0]:
-            r = _math.sqrt(w - ends[-1][0])
-            marks.append(2 * len(ends) - 2 + 2 * r / (1 + r))
-    lo, hi = (np.array([e[i] for e in ends]) for i in (0, 1))
-    h = hi / 2 - lo / 2
-    last = len(ends) - 1
-
-    def split(t):
-        t = np.asarray(t, dtype=float)
-        k = np.clip(np.floor(t / 2), 0, last).astype(int)
-        return k, t - 2 * k
-
-    def X(t):
-        k, s = split(t)
-        u = 2 - s
-        with np.errstate(all="ignore"):
-            x = np.where(s < 1, lo[k] + h[k] * (s * s * (3 - s) / 2), hi[k] - h[k] * (u * u * (3 - u) / 2))
-            x = np.where((s > 0) & (s < 2), np.clip(x, np.nextafter(lo[k], hi[k]), np.nextafter(hi[k], lo[k])), x)
-            if below:
-                x = np.where(k == 0, lo[0] - (u / s) ** 2, x)
-            if above:
-                x = np.where(k == last, lo[last] + (s / u) ** 2, x)
-        return x
-
-    def D(t):
-        k, s = split(t)
-        u = 2 - s
-        with np.errstate(all="ignore"):
-            d = h[k] * sc * (1.5 * s * u)
-            if below:
-                d = np.where(k == 0, 4 * u / s ** 3, d)
-            if above:
-                d = np.where(k == last, 4 * s / u ** 3, d)
-        return d
-    return breaks, X, D, sign, marks, sc
-
-
-def _gk_path(a, b, ways):
-    """the integration path from a to b through the waypoints, as
-    (breaks in t, x(t), sc dx/dt(t), sign, extras, sc), extras further
-    breaks (_graded) and sc 1, or for limits near the largest double a
-    power of 2 that keeps sums in range: the changes of variable of
-    Shampine's section 4.2 for a real interval (finite: Davis and
-    Rabinowitz's x = h/2 t (3 - t^2) + c on [-1, 1], with the center
-    c = a/2 + b/2 and half-width h = b/2 - a/2 taken by halves first, so
-    that ends near the largest double do not overflow; [a, Inf):
-    x = a + (t/(1-t))^2 on [0, 1); (-Inf, b] the same reflected), and for
-    (-Inf, Inf) Sagebrush's own x = t/(1-t^2) on [-1, 1].  Waypoints become
-    breaks by inverting the map (Newton's method from alpha/3 for the
-    finite one, as section 5 says).  A complex path, Sagebrush's own way,
-    is piecewise linear through the waypoints in a parameter s, one unit
-    per segment, with the finite map applied to s"""
-    pts = [a] + list(ways) + [b]
-    if any(isinstance(p, complex) for p in pts):
-        if not all(_math.isfinite(abs(p)) for p in pts):
-            raise _err("Contour integration requires all limits and waypoints to be finite.")
-        P = np.array(pts, dtype=complex)
-        nseg = len(pts) - 1
-
-        def lin(s):
-            k = np.clip(np.floor(s).astype(int), 0, nseg - 1)
-            return P[k] + (P[k + 1] - P[k]) * (s - k), P[k + 1] - P[k]
-        X = lambda t: lin(0.25 * nseg * t * (3 - t * t) + 0.5 * nseg)[0]
-        D = lambda t: lin(0.25 * nseg * t * (3 - t * t) + 0.5 * nseg)[1] * (0.75 * nseg * (1 - t * t))
-        breaks = [-1.0] + [_cubic_inverse(4 * (j - 0.5 * nseg) / nseg) for j in range(1, nseg)] + [1.0]
-        return breaks, X, D, 1.0, (), 1.0
-    a, b = float(a), float(b)
-    sign = 1.0
-    if a > b:
-        a, b, sign = b, a, -1.0
-        ways = list(reversed(ways))
-    ways = sorted(float(w) for w in ways)
-    if any(not (a < w < b) for w in ways):
-        raise _err("Waypoints must lie strictly between the limits of integration.")
-    extras = _graded([a] + ways + [b]) if ways else []
-    sc = 1.0
-    pts = [w for w in [a] + ways + [b] if _math.isfinite(w)]
-    if ways and len(pts) > 1 and not (_math.isfinite(a) and _math.isfinite(b)) and _narrow(pts, a, b):
-        # (waypoints closer than the map of a line without an end can tell apart)
-        return _pieces_path(*_runs(pts, extras), sign, 1.0, not _math.isfinite(a), not _math.isfinite(b))
-    if _math.isfinite(a) and _math.isfinite(b):
-        sc = 2.0 ** -10 if b / 2 - a / 2 > 1e300 else 1.0
-        runs, more = _runs([a] + ways + [b], extras)
-        if len(runs) > 1:
-            return _pieces_path(runs, more, sign, sc)
-        # (the center and half-width by halves first, so that limits near
-        # the largest double do not overflow)
-        c, h = a / 2 + b / 2, b / 2 - a / 2
-        X = lambda t: h * (0.5 * t * (3 - t * t)) + c
-        D = lambda t: h * sc * (1.5 * (1 - t * t))
-        inv = lambda w: _cubic_inverse(2 * ((w - c) / h))
-        breaks = [-1.0] + [inv(w) for w in ways] + [1.0]
-    elif _math.isfinite(a):
-        X = lambda t: a + (t / (1 - t)) ** 2
-        D = lambda t: 2 * t / (1 - t) ** 3
-        inv = lambda w: _math.sqrt(w - a) / (1 + _math.sqrt(w - a))
-        breaks = [0.0] + [inv(w) for w in ways] + [1.0]
-    elif _math.isfinite(b):
-        X = lambda t: b - (t / (1 - t)) ** 2
-        D = lambda t: 2 * t / (1 - t) ** 3
-        inv = lambda w: _math.sqrt(b - w) / (1 + _math.sqrt(b - w))
-        breaks = [0.0] + sorted(inv(w) for w in ways) + [1.0]
-    else:
-        X = lambda t: t / (1 - t * t)
-        D = lambda t: (1 + t * t) / (1 - t * t) ** 2
-        inv = lambda w: 2 * w / (1 + _math.sqrt(1 + 4 * w * w))
-        breaks = [-1.0] + [inv(w) for w in ways] + [1.0]
-    return breaks, X, D, sign, [inv(w) for w in extras], sc
-
-
-def _cubic_inverse(alpha):
-    """the t in (-1, 1) with t^3 - 3t + alpha = 0, |alpha| < 2: Newton's
-    method from alpha/3, which converges monotonically (Shampine, section 5)"""
-    t = alpha / 3.0
-    for _ in range(100):
-        nt = t - (t ** 3 - 3 * t + alpha) / (3 * t * t - 3)
-        if nt == t:
-            break
-        t = nt
-    return t
+    def show(count, left, length, q):
+        _m._write("%8d %16.10g %16.8e %16.10g\n" % (count, complex(left).real, complex(length).real, complex(q).real))
+    trace = show if len(args) > 3 and not _is_empty(args[3]) and _m._logical_val(args[3]) else None
+    r = _quadrature("quad", quadrature.simpson, values, a[()], b[()], tol, trace)
+    q = _number_value(_in_single(r.q) if single else r.q)
+    if r.status == "evaluations":
+        _m.warning_("quad: stopped after %d function evaluations; the result may miss the tolerance." % r.fcnt)
+    elif r.status == "minstep":
+        _m.warning_("quad: some subintervals are as short as the numbers there allow; the result may miss the tolerance.")
+    elif r.status == "nonfinite":
+        _m.warning_("quad: the integrand is Inf or NaN inside the interval.")
+    return q if nargout <= 1 else [q, float(r.fcnt)][:nargout]
 
 
 def _flag_opt(o, name, default, solver):
@@ -1581,28 +1073,8 @@ class _EmptyValue(Exception):
     an array of that size with no elements, with no quadrature to do"""
 
 
-def _scalar_limit(v, solver):
-    if type(v) is _m.Char or not _m._isnumlike(v) or _m._numel(v) != 1 or _m.class_(v) not in ("double", "single"):
-        raise _err("%s: the limits must be double or single scalars." % solver)
-    e = _m._arr(v).reshape(-1)[0]
-    if np.iscomplexobj(e) and e.imag != 0:
-        return complex(e)
-    e = float(e.real)
-    if e != e:
-        raise _err("%s: the limits must not be NaN." % solver)
-    return e
-
-
-def _integrate(nargout, solver, fun, a, b, opts):
-    f = _m._fn_arg(fun)
-    single = _m.class_(a) == "single" or _m.class_(b) == "single"
-    A0, B0 = _scalar_limit(a, solver), _scalar_limit(b, solver)
-    names = {"abstol": "AbsTol", "reltol": "RelTol", "waypoints": "Waypoints"}
-    if solver == "integral":
-        names.update({"absolutetolerance": "AbsTol", "relativetolerance": "RelTol", "arrayvalued": "ArrayValued",
-                      "vectorized": "Vectorized"})
-    else:
-        names["maxintervalcount"] = "MaxIntervalCount"
+def _name_values(solver, opts, names):
+    """name-value arguments as a dict by the option's name (names: each spelling in lower case -> the option)"""
     if len(opts) % 2:
         raise _err("%s: name-value arguments must come in pairs." % solver)
     o = {}
@@ -1611,136 +1083,111 @@ def _integrate(nargout, solver, fun, a, b, opts):
             raise _err("%s: unknown option%s." % (solver, " '%s'" % _text(opts[k]) if _istext(opts[k]) else ""),
                        "MATLAB:TooManyInputs" if solver == "integral" else "")
         o[names[_text(opts[k]).lower()]] = opts[k + 1]
+    return o
 
-    def num(name, default):
-        if name not in o:
-            return default
-        v = o[name]
-        if type(v) is _m.Char or not _m._isnumlike(v) or _m._numel(v) != 1 or np.iscomplexobj(_m._arr(v)) \
-                or not _m._scalar(v) >= 0:
-            raise _err("%s: %s must be a nonnegative real scalar." % (solver, name))
-        return float(_m._scalar(v))
-    sgl = single and solver == "quadgk"
-    atol = num("AbsTol", 1e-5 if sgl else 1e-10)
-    rtol = num("RelTol", 1e-4 if sgl else 1e-6)
-    if rtol > 0:
-        rtol = max(rtol, 100 * (1.1920928955078125e-07 if single else _EPS))
-    maxint = num("MaxIntervalCount", 650.0)
+
+def _number_opt(o, name, default, solver):
+    if name not in o:
+        return default
+    v = o[name]
+    if not _numeric(v) or _m._numel(v) != 1 or np.iscomplexobj(_m._arr(v)) or not _m._scalar(v) >= 0:
+        raise _err("%s: %s must be a nonnegative real scalar." % (solver, name))
+    return float(_m._scalar(v))
+
+
+_TOLERANCES = {"abstol": "AbsTol", "reltol": "RelTol", "absolutetolerance": "AbsTol", "relativetolerance": "RelTol"}
+
+
+def _quality(solver, r, maxcount, warn):
+    """warn, if the quadrature result r is not one that met the tolerances"""
+    if r.status == "converged":
+        return
+    bound = "The error bound is %.1e." % float(np.max(np.abs(r.errbnd)))
+    if r.status == "intervals":
+        warn("%s: more than the limit of %g subintervals would be needed. %s Check that the "
+             "integral exists; splitting the interval at hard points can help." % (solver, maxcount, bound))
+    elif r.status == "minstep":
+        warn("%s: the subintervals are as short as the numbers there allow, and the tolerances are not met. %s" % (solver, bound))
+    else:
+        warn("%s: the integrand is Inf or NaN inside the interval." % solver)
+
+
+def _finish_integral(nargout, Q, E, single, array=False):
+    """the integral Q and its error bound E as MATLAB values, in single where `single` says so"""
+    v = _in_single(Q) if single else Q
+    q = _m._box(np.array(v)) if array else _number_value(v)
+    if nargout <= 1:
+        return q
+    e = E
+    if v.dtype in (np.float32, np.complex64):
+        # (the sum is made in double: a single result is off by its own rounding too, our rule)
+        z = complex(v)
+        if np.isfinite(v):
+            e = e + _math.hypot(*(_math.ldexp(1.0, max(_math.frexp(t)[1], -125) - 25) for t in (z.real, z.imag) if t))
+        elif np.isfinite(Q):
+            e = _math.inf
+        e = np.float32(e)
+    return [q, _number_value(e)][:nargout]
+
+
+def _integrate(nargout, solver, fun, a, b, opts):
+    import _matlab_quadrature as quadrature
+    f = _m._fn_arg(fun)
+    a, b = _limit_arg(a, solver), _limit_arg(b, solver)
+    names = dict(_TOLERANCES, waypoints="Waypoints")
+    names.update({"arrayvalued": "ArrayValued", "vectorized": "Vectorized"} if solver == "integral" else
+                 {"maxintervalcount": "MaxIntervalCount"})
+    o = _name_values(solver, opts, names)
+    maxcount = _number_opt(o, "MaxIntervalCount", 650, solver)
     arrayvalued = _flag_opt(o, "ArrayValued", False, solver)
     vectorized = _flag_opt(o, "Vectorized", True, solver)
-    ways = []
+    ways = np.zeros(0)
     if "Waypoints" in o:
         w = o["Waypoints"]
-        dims = _m._dims(w) if _m._isnumlike(w) else ()
-        if type(w) is _m.Char or not _m._isnumlike(w) or (_m._numel(w) > 0 and (len(dims) != 2 or min(dims) != 1)):
+        dims = _m._dims(w) if _numeric(w) else ()
+        if not _numeric(w) or (_m._numel(w) > 0 and (len(dims) != 2 or min(dims) != 1)):
             raise _err("%s: Waypoints must be a vector of numbers." % solver)
-        wa = _m._arr(w).reshape(-1)
-        ways = [complex(v) if np.iscomplexobj(wa) and v.imag != 0 else float(v.real) for v in wa]
-        if any(isinstance(v, float) and not _math.isfinite(v) for v in ways):
+        ways = np.array(_m._arr(w)).reshape(-1)
+        if not np.all(np.isfinite(ways)):
             raise _err("%s: Waypoints must be finite." % solver)
-    if A0 == B0 and not any(isinstance(v, complex) for v in ways):
-        q, e = 0.0, 0.0
-        shape = None
-        if arrayvalued:
-            r = _m._call(f, [A0 if not isinstance(A0, complex) else complex(A0)])
-            shape = _m._arr(r).shape
-            q = np.zeros(shape)
-        return _finish_integral(nargout, q, e, single, shape)
-    short = []
-    if ways and not any(isinstance(v, complex) for v in [A0, B0] + ways):
-        lo, hi = min(A0, B0), max(A0, B0)
-        if all(lo < v < hi for v in ways):
-            pts, short = _short_gaps([lo] + sorted(ways) + [hi])
-            ways = pts[1:-1]
-    breaks, X, D, sign, extras, sc = _gk_path(A0, B0, ways)
-    shape = [None]
+    (a, b, ways), single = _double_points(a, b, ways)
+    # (quadgk's page has defaults by class, and a least RelTol of 100 eps of the result's; None: by the class of the
+    # integrand's values. integral's page has these two only)
+    by_class = solver == "quadgk"
+    atol = _number_opt(o, "AbsTol", 1e-10 if not by_class else 1e-5 if single else None, solver)
+    rtol = _number_opt(o, "RelTol", 1e-6 if not by_class else 1e-4 if single else None, solver)
+    if by_class and single and rtol > 0:
+        rtol = max(rtol, 100 * 2.0 ** -23)
 
-    def F(t):
-        x = X(t)
-        if arrayvalued or not vectorized:
-            vals = []
-            for xv in x:
-                r = _m._call(f, [complex(xv) if np.iscomplexobj(x) else float(xv)])
-                if not _m._isnumlike(r) or type(r) is _m.Char:
-                    raise _err("%s: the integrand must return numbers." % solver)
-                ra = np.array(_m._arr(r))
-                if shape[0] is None:
-                    shape[0] = ra.shape
-                    if arrayvalued and ra.size == 0:
-                        raise _EmptyValue()
-                    if not arrayvalued and _m._numel(r) != 1:
-                        raise _err("%s: with Vectorized false, the integrand must return a scalar; set ArrayValued for "
-                                   "array values." % solver)
-                elif ra.shape != shape[0]:
-                    raise _err("%s: the integrand's output must have the same size at every point." % solver)
-                vals.append(ra.reshape(-1))
-            y = np.array(vals)
-            if not arrayvalued:
-                y = y.reshape(-1)
-        else:
-            xin = _m._box(np.array(x).reshape((-1, 1)))
-            r = _m._call(f, [xin])
-            if not _m._isnumlike(r) or type(r) is _m.Char or _m._numel(r) != len(x):
-                raise _err("%s: the integrand must return an array the size of its input; use array operators "
-                           "(.*, ./, .^) or set ArrayValued." % solver, "MATLAB:integral:FxNotSameSizeAsX" if solver == "integral" else "")
-            y = np.array(_m._arr(r)).reshape(-1)
-        nonlocal single
-        if (arrayvalued or not vectorized) is False and _m.class_(r) == "single":
-            single = True
-        d = D(t)
-        return y * (d if y.ndim == 1 else d[:, None])
+    def one(x):
+        r = _m._call(f, [_number_value(x)])
+        if not _numeric(r):
+            raise _err("%s: the integrand must return numbers." % solver)
+        r = np.array(_m._arr(r))
+        if arrayvalued and r.size == 0:
+            raise _EmptyValue(r.shape)
+        if not arrayvalued and r.size != 1:
+            raise _err("%s: with Vectorized false, the integrand must return a scalar; set ArrayValued for "
+                       "array values." % solver)
+        return r
+
+    def many(x):
+        r = _m._call(f, [_points(x)])
+        if not _numeric(r) or _m._numel(r) != x.size:
+            raise _err("%s: the integrand must return an array the size of its input; use array operators "
+                       "(.*, ./, .^) or set ArrayValued." % solver,
+                       "MATLAB:integral:FxNotSameSizeAsX" if solver == "integral" else "")
+        return np.array(_m._arr(r)).reshape(-1)
+
+    def each(x):
+        return np.array([one(v).reshape(-1)[0] for v in x])
     try:
-        Q, E = _integrate_panels(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol * sc, rtol, maxint, solver, solver == "integral",
-                        extras=extras, scale=sc)
-    except _EmptyValue:
-        return _finish_integral(nargout, np.zeros(shape[0]), 0.0, single, shape[0])
-    Q = Q * sign / sc
-    E = E / sc
-    if short:
-        # (an interval too short for the method, left out as a break: the same rule on the doubles inside it, with a
-        # warning when its part of the integral matters; refused if there are none and it could)
-        tol = max(atol, rtol * float(np.max(np.abs(Q))))
-        for p, q in short:
-            lo, hi = _math.nextafter(p, q), _math.nextafter(q, p)
-            if lo <= hi:
-                ys = np.array([np.asarray(_m._arr(_m._call(f, [min(hi, max(lo, p + (q - p) * (1 + float(t)) / 2))]))).reshape(-1)
-                               for t in _GK_NODES])
-                part, less = (np.sum(ys * w[:, None], axis=0) * ((q - p) / 2) for w in (_GK_KRONROD, _GK_GAUSS))
-                if np.all(np.isfinite(part)):
-                    big = float(np.max(np.abs(part)))
-                    err = max(float(np.max(np.abs(part - less))), big * (q - hi) / (q - p))
-                    if big > tol:
-                        _m.warning_("%s: the points %.17g and %.17g are close together for the precision of the arithmetic. "
-                                    "Approximate bound on error is %.1e. The tolerances may not be met." % (solver, p, q, E + err))
-                    Q = Q + (part * sign if np.ndim(Q) else part[0] * sign)
-                    E = E + err
-                    continue
-            at = [np.abs(np.asarray(_m._arr(_m._call(f, [v])))).reshape(-1) for v in (p, q)]
-            big = max([float(v) for y in at for v in y if _math.isfinite(v)], default=_math.inf)
-            if big * (q - p) > tol:
-                raise _err("%s: the points %.17g and %.17g are too close together for the integral between them to be "
-                           "computed." % (solver, p, q))
-    if ways and not E and not np.any(Q) and not any(isinstance(v, complex) for v in [A0, B0] + ways) \
-            and _narrow([v for v in [min(A0, B0)] + sorted(ways) + [max(A0, B0)] if _math.isfinite(v)], min(A0, B0), max(A0, B0)):
-        _m.warning_("%s: the integrand was 0 at every point tried, and the waypoints are close together; a narrow feature "
-                    "may have been missed." % solver)
-    return _finish_integral(nargout, Q, E, single, shape[0] if arrayvalued else None)
-
-
-def _finish_integral(nargout, Q, E, single, shape):
-    Q = np.asarray(Q)
-    if shape is not None:
-        Q = Q.reshape(shape)
-        out = _m._canon(Q.astype(np.complex64 if Q.dtype.kind == "c" else np.float32)) if single else _m._box(np.array(Q))
-    else:
-        q = complex(Q) if Q.dtype.kind == "c" else float(Q)
-        if isinstance(q, complex) and q.imag == 0:
-            q = q.real
-        out = _m._canon(np.array([[q]], dtype=np.complex64 if isinstance(q, complex) else np.float32)) if single else q
-        if single and _math.isfinite(abs(q)):
-            # (the error bound is of the value returned, rounded to single, and covers the sums' own rounding in double)
-            E = float(E) + abs(complex(_m._arr(out).reshape(-1)[0]) - q) + 8 * _EPS * abs(q)
-    return out if nargout <= 1 else [out, float(E)][:nargout]
+        r = _quadrature(solver, quadrature.gauss_kronrod, one if arrayvalued else many if vectorized else each, a[()], b[()],
+                        atol, rtol, ways, maxcount, arrayvalued)
+    except _EmptyValue as e:
+        return np.zeros(e.args[0]) if nargout <= 1 else [np.zeros(e.args[0]), 0.0]
+    _quality(solver, r, maxcount, _m.warning_)
+    return _finish_integral(nargout, r.q, r.errbnd, single, arrayvalued)
 
 
 @_bi("integral")
@@ -1749,13 +1196,8 @@ def integral_(nargout, fun=None, a=None, b=None, *opts):
     xmax) and the name-value options AbsoluteTolerance (AbsTol, default
     1e-10), RelativeTolerance (RelTol, 1e-6), ArrayValued, Vectorized and
     Waypoints; infinite limits, and complex limits or waypoints for a
-    straight-line contour.  The method is the one the page cites,
-    Shampine's vectorized adaptive Gauss-Kronrod quadrature (_integrate_panels,
-    _gk_path), with up to 650 subintervals.  Sagebrush's own choices: the
-    map for (-Inf, Inf) and the parametrization of a complex path
-    (_gk_path), the infinity norm for an array-valued integrand's error, a
-    result for xmin > xmax as minus the integral from xmax to xmin, and the
-    wording of the warnings"""
+    path of straight lines.  The method, its sources and its own rules are
+    lib/_matlab_quadrature.py's gauss_kronrod"""
     if b is None:
         raise _err("Not enough input arguments.")
     if nargout > 1:
@@ -1767,11 +1209,8 @@ def integral_(nargout, fun=None, a=None, b=None, *opts):
 def quadgk_(nargout, fun=None, a=None, b=None, *opts):
     """quadgk as its documentation page describes it: [q, errbnd] =
     quadgk(fun, a, b, Name, Value) with AbsTol (1e-10, or 1e-5 for
-    single), RelTol (1e-6, or 1e-4), Waypoints and MaxIntervalCount (650);
-    RelTol at least 100*eps of the class unless it is 0.  The same method
-    as integral (Shampine 2008, the page's reference), whose own choices
-    apply here too; the warning on reaching MaxIntervalCount begins as the
-    page's published one"""
+    single), RelTol (1e-6, or 1e-4), Waypoints and MaxIntervalCount (650).
+    The same method as integral"""
     if b is None:
         raise _err("Not enough input arguments.")
     if nargout > 2:
@@ -1779,55 +1218,50 @@ def quadgk_(nargout, fun=None, a=None, b=None, *opts):
     return _integrate(nargout, "quadgk", fun, a, b, list(opts))
 
 
-# ------------------------------------------------------------------ integral2, integral3
+# ------------------------------------------------------------------ integral2, integral3, quad2d
+
+def _kernels():
+    """the kernels of these integrals (lib/_packs/quadrature_quadgk.py), or None where their code can't be had (a page
+    without a connection): then the iterated method below does what it can"""
+    if _KERNELS[0] is None:
+        try:
+            import _algos
+            from _packs import quadrature_quadgk
+            _algos.room("quadrature", "quadgk_nested", (), (2, 2, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1))
+        except (ImportError, MemoryError, RuntimeError):
+            return None  # (asked again by the next call)
+        _KERNELS[0] = quadrature_quadgk
+    return _KERNELS[0]
+
+
+_KERNELS = [None]
+
 
 def _quad1(g, a, b, atol, rtol, solver, warn):
-    """the integral of g (a function of a numpy array of points) from a to b
-    by integral's method (_gk_path, _integrate_panels)"""
+    """the integral of g (a function of a numpy array of points) from a to b by integral's method"""
+    import _matlab_quadrature as quadrature
     if a == b:
         return 0.0
-    breaks, X, D, sign, _, sc = _gk_path(a, b, [])
-
-    def F(t):
-        return np.asarray(g(X(t)), dtype=float).reshape(-1) * D(t)
-    Q, _ = _integrate_panels(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol * sc, rtol, 650.0, solver, True, warn, scale=sc)
-    return float(Q) * sign / sc
+    r = _quadrature(solver, quadrature.gauss_kronrod, g, a, b, atol, rtol)
+    _quality(solver, r, 650, warn)
+    return float(r.q)
 
 
 def _multi(nargout, solver, fun, lims, opts):
-    """integral2 and integral3 by the iterated method their pages describe:
-    integral over x of the integral over y (of the integral over z), each
+    """integral2 and integral3 by the methods their pages describe, on the
+    kernels of _kernels(); without them the iterated one here: integral over x of the integral over y (of the integral over z), each
     by integral's method, the inner limits functions of the outer
     variables or numbers"""
     f = _m._fn_arg(fun)
     names = {"abstol": "AbsTol", "absolutetolerance": "AbsTol", "reltol": "RelTol", "relativetolerance": "RelTol",
              "method": "Method", "vectorized": "Vectorized", "waypoints": "Waypoints"}
-    if len(opts) % 2:
-        raise _err("%s: name-value arguments must come in pairs." % solver)
-    o = {}
-    for k in range(0, len(opts), 2):
-        if not _istext(opts[k]) or _text(opts[k]).lower() not in names:
-            raise _err("%s: unknown option%s." % (solver, " '%s'" % _text(opts[k]) if _istext(opts[k]) else ""))
-        o[names[_text(opts[k]).lower()]] = opts[k + 1]
-
-    def num(name, default):
-        if name not in o:
-            return default
-        v = o[name]
-        if type(v) is _m.Char or not _m._isnumlike(v) or _m._numel(v) != 1 or np.iscomplexobj(_m._arr(v)) \
-                or not _m._scalar(v) >= 0:
-            raise _err("%s: %s must be a nonnegative real scalar." % (solver, name))
-        return float(_m._scalar(v))
-    atol, rtol = num("AbsTol", 1e-10), num("RelTol", 1e-6)
-    if rtol > 0:
-        rtol = max(rtol, 100 * _EPS)
+    o = _name_values(solver, opts, names)
+    atol, rtol = _number_opt(o, "AbsTol", 1e-10, solver), _number_opt(o, "RelTol", 1e-6, solver)
     if "Method" in o and not _istext(o["Method"]):
         raise _err("%s: Method must be \"auto\", \"tiled\" or \"iterated\"." % solver)
     method = _text(o["Method"]).lower() if "Method" in o else "auto"
     if method not in ("auto", "tiled", "iterated"):
         raise _err("%s: Method must be \"auto\", \"tiled\" or \"iterated\"." % solver)
-    if method == "tiled":
-        raise _err("%s: the \"tiled\" method is not supported in Sagebrush; use \"iterated\" (which \"auto\" uses)." % solver)
     if "Waypoints" in o:
         raise _err("%s: Waypoints are not supported in Sagebrush." % solver)
     vectorized = _flag_opt(o, "Vectorized", True, solver)
@@ -1849,6 +1283,18 @@ def _multi(nargout, solver, fun, lims, opts):
     for v in lim[:2]:
         if callable(getattr(v, "call", None)):
             raise _err("%s: xmin and xmax must be real scalars." % solver)
+    if method == "tiled" and not all(_math.isfinite(v) for v in lim if isinstance(v, float)):
+        raise _err("%s: the \"tiled\" method needs finite limits; use \"iterated\"." % solver)
+    side = _kernels()
+    if side is None and method == "tiled":
+        raise _err("%s: the code of the \"tiled\" method could not be loaded; use \"iterated\"." % solver)
+    if side is not None:
+        got = side.nested(solver, f, lim, 1 if method == "tiled" else 2, atol, rtol, vectorized)
+        if got is not None:
+            return _finish_integral(1, got[0], got[1], single)
+        if method == "tiled":
+            raise _err("%s: the integrand is Inf or NaN at the first points tried; no approximation of the integral is "
+                       "possible." % solver)
     failed = []
 
     def warn(msg):
@@ -1932,12 +1378,12 @@ def integral2_(nargout, fun=None, xmin=None, xmax=None, ymin=None, ymax=None, *o
     (AbsTol, 1e-10), RelativeTolerance (RelTol, 1e-6), Method and
     Vectorized.  The method is the page's "iterated" one: integral over x
     of integral over y, each by integral's (Shampine 2008).  Sagebrush's
-    own choices: "auto" is "iterated" (the "tiled" method, Shampine's 2-D
-    program, which its page cites, is not available here, and is refused),
-    the inner integrals use the same RelTol and an AbsTol divided by the
-    outer range's length when that is finite and more than 1 (so that their
-    errors, integrated, stay within AbsTol), and their warnings are
-    reported once; Waypoints are refused"""
+    own choices: "auto" is "iterated", which is right more often than the
+    "tiled" one of quad2d where the integrand has a kink or a jump inside;
+    the outer integral has half of the tolerances and the inner ones the
+    rest, by their weight in the outer one, and their errors are part of
+    the estimate that is tested; Waypoints are refused.  "tiled" needs
+    finite limits and far fewer evaluations of a smooth integrand"""
     if ymax is None:
         raise _err("Not enough input arguments.")
     if nargout > 1:
@@ -1956,6 +1402,21 @@ def integral3_(nargout, fun=None, xmin=None, xmax=None, ymin=None, ymax=None, zm
     if nargout > 1:
         raise _err("Too many output arguments.")
     return _multi(nargout, "integral3", fun, [xmin, xmax, ymin, ymax, zmin, zmax], list(opts))
+
+
+@_bi("quad2d")
+def quad2d_(nargout, fun=None, a=None, b=None, c=None, d=None, *opts):
+    """quad2d as its documentation page describes it: [q, errbnd] = quad2d(fun, a, b, c, d, Name, Value), the integral of
+    fun(x, y) over a <= x <= b, c(x) <= y <= d(x) (c and d finite numbers or functions of x), with AbsTol (1e-5), RelTol
+    (100*eps), MaxFunEvals (2000 calls of fun, each with two 14-by-14 matrices) and Singular (true).  The method is that
+    of the page's reference, L. F. Shampine, Matlab program for quadrature in 2D, Appl. Math. Comput. 202 (2008).
+    FailurePlot is refused, and an integrand that is Inf or NaN at the first points is an error"""
+    if d is None:
+        raise _err("Not enough input arguments.")
+    if nargout > 2:
+        raise _err("Too many output arguments.")
+    from _packs import quadrature_quadgk as _side
+    return _side.quad2d(nargout, fun, a, b, c, d, opts)
 
 
 # (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)

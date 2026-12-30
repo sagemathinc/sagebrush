@@ -1,0 +1,549 @@
+== shapes
+[] None None | 0 x 0 
+[] None 0 | ZeroDivisionError: division by zero
+[] None -1 | ValueError: array sizes must be positive
+[] None 1 | 1 x 1 .
+[] None 2 | 1 x 2 ..
+[] None 3 | 1 x 3 ...
+[] 0 None | ZeroDivisionError: division by zero
+[] 0 0 | ValueError: array sizes must be positive
+[] 0 -1 | ValueError: array sizes must be positive
+[] 0 1 | ValueError: array sizes must be positive
+[] 0 2 | ValueError: array sizes must be positive
+[] 0 3 | ValueError: array sizes must be positive
+[] -1 None | ValueError: array sizes must be positive
+[] -1 0 | ValueError: array sizes must be positive
+[] -1 -1 | ValueError: array sizes must be positive
+[] -1 1 | ValueError: array sizes must be positive
+[] -1 2 | ValueError: array sizes must be positive
+[] -1 3 | ValueError: array sizes must be positive
+[] 1 None | 1 x 1 .
+[] 1 0 | ValueError: array sizes must be positive
+[] 1 -1 | ValueError: array sizes must be positive
+[] 1 1 | 1 x 1 .
+[] 1 2 | 1 x 2 ..
+[] 1 3 | 1 x 3 ...
+[] 2 None | 2 x 1 ..
+[] 2 0 | ValueError: array sizes must be positive
+[] 2 -1 | ValueError: array sizes must be positive
+[] 2 1 | 2 x 1 ..
+[] 2 2 | 2 x 2 ....
+[] 2 3 | 2 x 3 ......
+[] 3 None | 3 x 1 ...
+[] 3 0 | ValueError: array sizes must be positive
+[] 3 -1 | ValueError: array sizes must be positive
+[] 3 1 | 3 x 1 ...
+[] 3 2 | 3 x 2 ......
+[] 3 3 | 3 x 3 .........
+[[]] None None | 1 x 0 
+[[]] None 0 | ZeroDivisionError: division by zero
+[[]] None -1 | ValueError: array sizes must be positive
+[[]] None 1 | 1 x 1 .
+[[]] None 2 | 1 x 2 ..
+[[]] None 3 | 1 x 3 ...
+[[]] 0 None | ZeroDivisionError: division by zero
+[[]] 0 0 | ValueError: array sizes must be positive
+[[]] 0 -1 | ValueError: array sizes must be positive
+[[]] 0 1 | ValueError: array sizes must be positive
+[[]] 0 2 | ValueError: array sizes must be positive
+[[]] 0 3 | ValueError: array sizes must be positive
+[[]] -1 None | ValueError: array sizes must be positive
+[[]] -1 0 | ValueError: array sizes must be positive
+[[]] -1 -1 | ValueError: array sizes must be positive
+[[]] -1 1 | ValueError: array sizes must be positive
+[[]] -1 2 | ValueError: array sizes must be positive
+[[]] -1 3 | ValueError: array sizes must be positive
+[[]] 1 None | 1 x 1 .
+[[]] 1 0 | ValueError: array sizes must be positive
+[[]] 1 -1 | ValueError: array sizes must be positive
+[[]] 1 1 | 1 x 1 .
+[[]] 1 2 | 1 x 2 ..
+[[]] 1 3 | 1 x 3 ...
+[[]] 2 None | 2 x 1 ..
+[[]] 2 0 | ValueError: array sizes must be positive
+[[]] 2 -1 | ValueError: array sizes must be positive
+[[]] 2 1 | 2 x 1 ..
+[[]] 2 2 | 2 x 2 ....
+[[]] 2 3 | 2 x 3 ......
+[[]] 3 None | 3 x 1 ...
+[[]] 3 0 | ValueError: array sizes must be positive
+[[]] 3 -1 | ValueError: array sizes must be positive
+[[]] 3 1 | 3 x 1 ...
+[[]] 3 2 | 3 x 2 ......
+[[]] 3 3 | 3 x 3 .........
+[[], []] None None | 2 x 0 
+[[], []] None 0 | ZeroDivisionError: division by zero
+[[], []] None -1 | ValueError: array sizes must be positive
+[[], []] None 1 | 1 x 1 .
+[[], []] None 2 | 1 x 2 ..
+[[], []] None 3 | 1 x 3 ...
+[[], []] 0 None | ZeroDivisionError: division by zero
+[[], []] 0 0 | ValueError: array sizes must be positive
+[[], []] 0 -1 | ValueError: array sizes must be positive
+[[], []] 0 1 | ValueError: array sizes must be positive
+[[], []] 0 2 | ValueError: array sizes must be positive
+[[], []] 0 3 | ValueError: array sizes must be positive
+[[], []] -1 None | ValueError: array sizes must be positive
+[[], []] -1 0 | ValueError: array sizes must be positive
+[[], []] -1 -1 | ValueError: array sizes must be positive
+[[], []] -1 1 | ValueError: array sizes must be positive
+[[], []] -1 2 | ValueError: array sizes must be positive
+[[], []] -1 3 | ValueError: array sizes must be positive
+[[], []] 1 None | 1 x 1 .
+[[], []] 1 0 | ValueError: array sizes must be positive
+[[], []] 1 -1 | ValueError: array sizes must be positive
+[[], []] 1 1 | 1 x 1 .
+[[], []] 1 2 | 1 x 2 ..
+[[], []] 1 3 | 1 x 3 ...
+[[], []] 2 None | 2 x 1 ..
+[[], []] 2 0 | ValueError: array sizes must be positive
+[[], []] 2 -1 | ValueError: array sizes must be positive
+[[], []] 2 1 | 2 x 1 ..
+[[], []] 2 2 | 2 x 2 ....
+[[], []] 2 3 | 2 x 3 ......
+[[], []] 3 None | 3 x 1 ...
+[[], []] 3 0 | ValueError: array sizes must be positive
+[[], []] 3 -1 | ValueError: array sizes must be positive
+[[], []] 3 1 | 3 x 1 ...
+[[], []] 3 2 | 3 x 2 ......
+[[], []] 3 3 | 3 x 3 .........
+[p] None None | 1 x 1 p
+[p] None 0 | ZeroDivisionError: division by zero
+[p] None -1 | ValueError: array sizes must be positive
+[p] None 1 | 1 x 1 p
+[p] None 2 | 1 x 2 p.
+[p] None 3 | 1 x 3 p..
+[p] 0 None | ZeroDivisionError: division by zero
+[p] 0 0 | ValueError: array sizes must be positive
+[p] 0 -1 | ValueError: array sizes must be positive
+[p] 0 1 | ValueError: array sizes must be positive
+[p] 0 2 | ValueError: array sizes must be positive
+[p] 0 3 | ValueError: array sizes must be positive
+[p] -1 None | ValueError: array sizes must be positive
+[p] -1 0 | ValueError: array sizes must be positive
+[p] -1 -1 | ValueError: array sizes must be positive
+[p] -1 1 | ValueError: array sizes must be positive
+[p] -1 2 | ValueError: array sizes must be positive
+[p] -1 3 | ValueError: array sizes must be positive
+[p] 1 None | 1 x 1 p
+[p] 1 0 | ValueError: array sizes must be positive
+[p] 1 -1 | ValueError: array sizes must be positive
+[p] 1 1 | 1 x 1 p
+[p] 1 2 | 1 x 2 p.
+[p] 1 3 | 1 x 3 p..
+[p] 2 None | 2 x 1 p.
+[p] 2 0 | ValueError: array sizes must be positive
+[p] 2 -1 | ValueError: array sizes must be positive
+[p] 2 1 | 2 x 1 p.
+[p] 2 2 | 2 x 2 p...
+[p] 2 3 | 2 x 3 p.....
+[p] 3 None | 3 x 1 p..
+[p] 3 0 | ValueError: array sizes must be positive
+[p] 3 -1 | ValueError: array sizes must be positive
+[p] 3 1 | 3 x 1 p..
+[p] 3 2 | 3 x 2 p.....
+[p] 3 3 | 3 x 3 p........
+[p, q] None None | 1 x 2 pq
+[p, q] None 0 | ZeroDivisionError: division by zero
+[p, q] None -1 | ValueError: array sizes must be positive
+[p, q] None 1 | 2 x 1 pq
+[p, q] None 2 | 1 x 2 pq
+[p, q] None 3 | 1 x 3 pq.
+[p, q] 0 None | ZeroDivisionError: division by zero
+[p, q] 0 0 | ValueError: array sizes must be positive
+[p, q] 0 -1 | ValueError: array sizes must be positive
+[p, q] 0 1 | ValueError: array sizes must be positive
+[p, q] 0 2 | ValueError: array sizes must be positive
+[p, q] 0 3 | ValueError: array sizes must be positive
+[p, q] -1 None | ValueError: array sizes must be positive
+[p, q] -1 0 | ValueError: array sizes must be positive
+[p, q] -1 -1 | ValueError: array sizes must be positive
+[p, q] -1 1 | ValueError: array sizes must be positive
+[p, q] -1 2 | ValueError: array sizes must be positive
+[p, q] -1 3 | ValueError: array sizes must be positive
+[p, q] 1 None | 1 x 2 pq
+[p, q] 1 0 | ValueError: array sizes must be positive
+[p, q] 1 -1 | ValueError: array sizes must be positive
+[p, q] 1 1 | 1 x 1 p
+[p, q] 1 2 | 1 x 2 pq
+[p, q] 1 3 | 1 x 3 pq.
+[p, q] 2 None | 2 x 1 pq
+[p, q] 2 0 | ValueError: array sizes must be positive
+[p, q] 2 -1 | ValueError: array sizes must be positive
+[p, q] 2 1 | 2 x 1 pq
+[p, q] 2 2 | 2 x 2 pq..
+[p, q] 2 3 | 2 x 3 pq....
+[p, q] 3 None | 3 x 1 pq.
+[p, q] 3 0 | ValueError: array sizes must be positive
+[p, q] 3 -1 | ValueError: array sizes must be positive
+[p, q] 3 1 | 3 x 1 pq.
+[p, q] 3 2 | 3 x 2 pq....
+[p, q] 3 3 | 3 x 3 pq.......
+[p, q, r] None None | 1 x 3 pqr
+[p, q, r] None 0 | ZeroDivisionError: division by zero
+[p, q, r] None -1 | ValueError: array sizes must be positive
+[p, q, r] None 1 | 3 x 1 pqr
+[p, q, r] None 2 | 2 x 2 pqr.
+[p, q, r] None 3 | 1 x 3 pqr
+[p, q, r] 0 None | ZeroDivisionError: division by zero
+[p, q, r] 0 0 | ValueError: array sizes must be positive
+[p, q, r] 0 -1 | ValueError: array sizes must be positive
+[p, q, r] 0 1 | ValueError: array sizes must be positive
+[p, q, r] 0 2 | ValueError: array sizes must be positive
+[p, q, r] 0 3 | ValueError: array sizes must be positive
+[p, q, r] -1 None | ValueError: array sizes must be positive
+[p, q, r] -1 0 | ValueError: array sizes must be positive
+[p, q, r] -1 -1 | ValueError: array sizes must be positive
+[p, q, r] -1 1 | ValueError: array sizes must be positive
+[p, q, r] -1 2 | ValueError: array sizes must be positive
+[p, q, r] -1 3 | ValueError: array sizes must be positive
+[p, q, r] 1 None | 1 x 3 pqr
+[p, q, r] 1 0 | ValueError: array sizes must be positive
+[p, q, r] 1 -1 | ValueError: array sizes must be positive
+[p, q, r] 1 1 | 1 x 1 p
+[p, q, r] 1 2 | 1 x 2 pq
+[p, q, r] 1 3 | 1 x 3 pqr
+[p, q, r] 2 None | 2 x 2 pqr.
+[p, q, r] 2 0 | ValueError: array sizes must be positive
+[p, q, r] 2 -1 | ValueError: array sizes must be positive
+[p, q, r] 2 1 | 2 x 1 pq
+[p, q, r] 2 2 | 2 x 2 pqr.
+[p, q, r] 2 3 | 2 x 3 pqr...
+[p, q, r] 3 None | 3 x 1 pqr
+[p, q, r] 3 0 | ValueError: array sizes must be positive
+[p, q, r] 3 -1 | ValueError: array sizes must be positive
+[p, q, r] 3 1 | 3 x 1 pqr
+[p, q, r] 3 2 | 3 x 2 pqr...
+[p, q, r] 3 3 | 3 x 3 pqr......
+[[p], [q]] None None | 2 x 1 pq
+[[p], [q]] None 0 | ZeroDivisionError: division by zero
+[[p], [q]] None -1 | ValueError: array sizes must be positive
+[[p], [q]] None 1 | 2 x 1 pq
+[[p], [q]] None 2 | 1 x 2 pq
+[[p], [q]] None 3 | 1 x 3 pq.
+[[p], [q]] 0 None | ZeroDivisionError: division by zero
+[[p], [q]] 0 0 | ValueError: array sizes must be positive
+[[p], [q]] 0 -1 | ValueError: array sizes must be positive
+[[p], [q]] 0 1 | ValueError: array sizes must be positive
+[[p], [q]] 0 2 | ValueError: array sizes must be positive
+[[p], [q]] 0 3 | ValueError: array sizes must be positive
+[[p], [q]] -1 None | ValueError: array sizes must be positive
+[[p], [q]] -1 0 | ValueError: array sizes must be positive
+[[p], [q]] -1 -1 | ValueError: array sizes must be positive
+[[p], [q]] -1 1 | ValueError: array sizes must be positive
+[[p], [q]] -1 2 | ValueError: array sizes must be positive
+[[p], [q]] -1 3 | ValueError: array sizes must be positive
+[[p], [q]] 1 None | 1 x 2 pq
+[[p], [q]] 1 0 | ValueError: array sizes must be positive
+[[p], [q]] 1 -1 | ValueError: array sizes must be positive
+[[p], [q]] 1 1 | 1 x 1 p
+[[p], [q]] 1 2 | 1 x 2 pq
+[[p], [q]] 1 3 | 1 x 3 pq.
+[[p], [q]] 2 None | 2 x 1 pq
+[[p], [q]] 2 0 | ValueError: array sizes must be positive
+[[p], [q]] 2 -1 | ValueError: array sizes must be positive
+[[p], [q]] 2 1 | 2 x 1 pq
+[[p], [q]] 2 2 | 2 x 2 pq..
+[[p], [q]] 2 3 | 2 x 3 pq....
+[[p], [q]] 3 None | 3 x 1 pq.
+[[p], [q]] 3 0 | ValueError: array sizes must be positive
+[[p], [q]] 3 -1 | ValueError: array sizes must be positive
+[[p], [q]] 3 1 | 3 x 1 pq.
+[[p], [q]] 3 2 | 3 x 2 pq....
+[[p], [q]] 3 3 | 3 x 3 pq.......
+[[p, q], [r]] None None | TypeError: array must be a list of equal-size lists of Graphics objects, not [[Graphics object consisting of 1 graphics primitive, Graphics object consisting of 1 graphics primitive], [Graphics object consisting of 1 graphics primitive]]
+[[p, q], [r]] None 0 | ZeroDivisionError: division by zero
+[[p, q], [r]] None -1 | ValueError: array sizes must be positive
+[[p, q], [r]] None 1 | 3 x 1 pqr
+[[p, q], [r]] None 2 | 2 x 2 pqr.
+[[p, q], [r]] None 3 | 1 x 3 pqr
+[[p, q], [r]] 0 None | ZeroDivisionError: division by zero
+[[p, q], [r]] 0 0 | ValueError: array sizes must be positive
+[[p, q], [r]] 0 -1 | ValueError: array sizes must be positive
+[[p, q], [r]] 0 1 | ValueError: array sizes must be positive
+[[p, q], [r]] 0 2 | ValueError: array sizes must be positive
+[[p, q], [r]] 0 3 | ValueError: array sizes must be positive
+[[p, q], [r]] -1 None | ValueError: array sizes must be positive
+[[p, q], [r]] -1 0 | ValueError: array sizes must be positive
+[[p, q], [r]] -1 -1 | ValueError: array sizes must be positive
+[[p, q], [r]] -1 1 | ValueError: array sizes must be positive
+[[p, q], [r]] -1 2 | ValueError: array sizes must be positive
+[[p, q], [r]] -1 3 | ValueError: array sizes must be positive
+[[p, q], [r]] 1 None | 1 x 3 pqr
+[[p, q], [r]] 1 0 | ValueError: array sizes must be positive
+[[p, q], [r]] 1 -1 | ValueError: array sizes must be positive
+[[p, q], [r]] 1 1 | 1 x 1 p
+[[p, q], [r]] 1 2 | 1 x 2 pq
+[[p, q], [r]] 1 3 | 1 x 3 pqr
+[[p, q], [r]] 2 None | 2 x 2 pqr.
+[[p, q], [r]] 2 0 | ValueError: array sizes must be positive
+[[p, q], [r]] 2 -1 | ValueError: array sizes must be positive
+[[p, q], [r]] 2 1 | 2 x 1 pq
+[[p, q], [r]] 2 2 | 2 x 2 pqr.
+[[p, q], [r]] 2 3 | 2 x 3 pqr...
+[[p, q], [r]] 3 None | 3 x 1 pqr
+[[p, q], [r]] 3 0 | ValueError: array sizes must be positive
+[[p, q], [r]] 3 -1 | ValueError: array sizes must be positive
+[[p, q], [r]] 3 1 | 3 x 1 pqr
+[[p, q], [r]] 3 2 | 3 x 2 pqr...
+[[p, q], [r]] 3 3 | 3 x 3 pqr......
+[[p], q] None None | TypeError: array must be a list of equal-size lists of Graphics objects, not [[Graphics object consisting of 1 graphics primitive], Graphics object consisting of 1 graphics primitive]
+[[p], q] None 0 | ZeroDivisionError: division by zero
+[[p], q] None -1 | ValueError: array sizes must be positive
+[[p], q] None 1 | TypeError: every element of array must be a Graphics object
+[[p], q] None 2 | TypeError: every element of array must be a Graphics object
+[[p], q] None 3 | TypeError: every element of array must be a Graphics object
+[[p], q] 0 None | ZeroDivisionError: division by zero
+[[p], q] 0 0 | ValueError: array sizes must be positive
+[[p], q] 0 -1 | ValueError: array sizes must be positive
+[[p], q] 0 1 | ValueError: array sizes must be positive
+[[p], q] 0 2 | ValueError: array sizes must be positive
+[[p], q] 0 3 | ValueError: array sizes must be positive
+[[p], q] -1 None | ValueError: array sizes must be positive
+[[p], q] -1 0 | ValueError: array sizes must be positive
+[[p], q] -1 -1 | ValueError: array sizes must be positive
+[[p], q] -1 1 | ValueError: array sizes must be positive
+[[p], q] -1 2 | ValueError: array sizes must be positive
+[[p], q] -1 3 | ValueError: array sizes must be positive
+[[p], q] 1 None | TypeError: every element of array must be a Graphics object
+[[p], q] 1 0 | ValueError: array sizes must be positive
+[[p], q] 1 -1 | ValueError: array sizes must be positive
+[[p], q] 1 1 | 1 x 1 p
+[[p], q] 1 2 | TypeError: every element of array must be a Graphics object
+[[p], q] 1 3 | TypeError: every element of array must be a Graphics object
+[[p], q] 2 None | TypeError: every element of array must be a Graphics object
+[[p], q] 2 0 | ValueError: array sizes must be positive
+[[p], q] 2 -1 | ValueError: array sizes must be positive
+[[p], q] 2 1 | TypeError: every element of array must be a Graphics object
+[[p], q] 2 2 | TypeError: every element of array must be a Graphics object
+[[p], q] 2 3 | TypeError: every element of array must be a Graphics object
+[[p], q] 3 None | TypeError: every element of array must be a Graphics object
+[[p], q] 3 0 | ValueError: array sizes must be positive
+[[p], q] 3 -1 | ValueError: array sizes must be positive
+[[p], q] 3 1 | TypeError: every element of array must be a Graphics object
+[[p], q] 3 2 | TypeError: every element of array must be a Graphics object
+[[p], q] 3 3 | TypeError: every element of array must be a Graphics object
+[p, [q]] None None | TypeError: every element of array must be a Graphics object
+[p, [q]] None 0 | ZeroDivisionError: division by zero
+[p, [q]] None -1 | ValueError: array sizes must be positive
+[p, [q]] None 1 | TypeError: every element of array must be a Graphics object
+[p, [q]] None 2 | TypeError: every element of array must be a Graphics object
+[p, [q]] None 3 | TypeError: every element of array must be a Graphics object
+[p, [q]] 0 None | ZeroDivisionError: division by zero
+[p, [q]] 0 0 | ValueError: array sizes must be positive
+[p, [q]] 0 -1 | ValueError: array sizes must be positive
+[p, [q]] 0 1 | ValueError: array sizes must be positive
+[p, [q]] 0 2 | ValueError: array sizes must be positive
+[p, [q]] 0 3 | ValueError: array sizes must be positive
+[p, [q]] -1 None | ValueError: array sizes must be positive
+[p, [q]] -1 0 | ValueError: array sizes must be positive
+[p, [q]] -1 -1 | ValueError: array sizes must be positive
+[p, [q]] -1 1 | ValueError: array sizes must be positive
+[p, [q]] -1 2 | ValueError: array sizes must be positive
+[p, [q]] -1 3 | ValueError: array sizes must be positive
+[p, [q]] 1 None | TypeError: every element of array must be a Graphics object
+[p, [q]] 1 0 | ValueError: array sizes must be positive
+[p, [q]] 1 -1 | ValueError: array sizes must be positive
+[p, [q]] 1 1 | 1 x 1 p
+[p, [q]] 1 2 | TypeError: every element of array must be a Graphics object
+[p, [q]] 1 3 | TypeError: every element of array must be a Graphics object
+[p, [q]] 2 None | TypeError: every element of array must be a Graphics object
+[p, [q]] 2 0 | ValueError: array sizes must be positive
+[p, [q]] 2 -1 | ValueError: array sizes must be positive
+[p, [q]] 2 1 | TypeError: every element of array must be a Graphics object
+[p, [q]] 2 2 | TypeError: every element of array must be a Graphics object
+[p, [q]] 2 3 | TypeError: every element of array must be a Graphics object
+[p, [q]] 3 None | TypeError: every element of array must be a Graphics object
+[p, [q]] 3 0 | ValueError: array sizes must be positive
+[p, [q]] 3 -1 | ValueError: array sizes must be positive
+[p, [q]] 3 1 | TypeError: every element of array must be a Graphics object
+[p, [q]] 3 2 | TypeError: every element of array must be a Graphics object
+[p, [q]] 3 3 | TypeError: every element of array must be a Graphics object
+(p, q) None None | 1 x 2 pq
+(p, q) None 0 | ZeroDivisionError: division by zero
+(p, q) None -1 | ValueError: array sizes must be positive
+(p, q) None 1 | 2 x 1 pq
+(p, q) None 2 | 1 x 2 pq
+(p, q) None 3 | 1 x 3 pq.
+(p, q) 0 None | ZeroDivisionError: division by zero
+(p, q) 0 0 | ValueError: array sizes must be positive
+(p, q) 0 -1 | ValueError: array sizes must be positive
+(p, q) 0 1 | ValueError: array sizes must be positive
+(p, q) 0 2 | ValueError: array sizes must be positive
+(p, q) 0 3 | ValueError: array sizes must be positive
+(p, q) -1 None | ValueError: array sizes must be positive
+(p, q) -1 0 | ValueError: array sizes must be positive
+(p, q) -1 -1 | ValueError: array sizes must be positive
+(p, q) -1 1 | ValueError: array sizes must be positive
+(p, q) -1 2 | ValueError: array sizes must be positive
+(p, q) -1 3 | ValueError: array sizes must be positive
+(p, q) 1 None | 1 x 2 pq
+(p, q) 1 0 | ValueError: array sizes must be positive
+(p, q) 1 -1 | ValueError: array sizes must be positive
+(p, q) 1 1 | 1 x 1 p
+(p, q) 1 2 | 1 x 2 pq
+(p, q) 1 3 | 1 x 3 pq.
+(p, q) 2 None | 2 x 1 pq
+(p, q) 2 0 | ValueError: array sizes must be positive
+(p, q) 2 -1 | ValueError: array sizes must be positive
+(p, q) 2 1 | 2 x 1 pq
+(p, q) 2 2 | 2 x 2 pq..
+(p, q) 2 3 | 2 x 3 pq....
+(p, q) 3 None | 3 x 1 pq.
+(p, q) 3 0 | ValueError: array sizes must be positive
+(p, q) 3 -1 | ValueError: array sizes must be positive
+(p, q) 3 1 | 3 x 1 pq.
+(p, q) 3 2 | 3 x 2 pq....
+(p, q) 3 3 | 3 x 3 pq.......
+((p, q),) None None | 1 x 2 pq
+((p, q),) None 0 | ZeroDivisionError: division by zero
+((p, q),) None -1 | ValueError: array sizes must be positive
+((p, q),) None 1 | 2 x 1 pq
+((p, q),) None 2 | 1 x 2 pq
+((p, q),) None 3 | 1 x 3 pq.
+((p, q),) 0 None | ZeroDivisionError: division by zero
+((p, q),) 0 0 | ValueError: array sizes must be positive
+((p, q),) 0 -1 | ValueError: array sizes must be positive
+((p, q),) 0 1 | ValueError: array sizes must be positive
+((p, q),) 0 2 | ValueError: array sizes must be positive
+((p, q),) 0 3 | ValueError: array sizes must be positive
+((p, q),) -1 None | ValueError: array sizes must be positive
+((p, q),) -1 0 | ValueError: array sizes must be positive
+((p, q),) -1 -1 | ValueError: array sizes must be positive
+((p, q),) -1 1 | ValueError: array sizes must be positive
+((p, q),) -1 2 | ValueError: array sizes must be positive
+((p, q),) -1 3 | ValueError: array sizes must be positive
+((p, q),) 1 None | 1 x 2 pq
+((p, q),) 1 0 | ValueError: array sizes must be positive
+((p, q),) 1 -1 | ValueError: array sizes must be positive
+((p, q),) 1 1 | 1 x 1 p
+((p, q),) 1 2 | 1 x 2 pq
+((p, q),) 1 3 | 1 x 3 pq.
+((p, q),) 2 None | 2 x 1 pq
+((p, q),) 2 0 | ValueError: array sizes must be positive
+((p, q),) 2 -1 | ValueError: array sizes must be positive
+((p, q),) 2 1 | 2 x 1 pq
+((p, q),) 2 2 | 2 x 2 pq..
+((p, q),) 2 3 | 2 x 3 pq....
+((p, q),) 3 None | 3 x 1 pq.
+((p, q),) 3 0 | ValueError: array sizes must be positive
+((p, q),) 3 -1 | ValueError: array sizes must be positive
+((p, q),) 3 1 | 3 x 1 pq.
+((p, q),) 3 2 | 3 x 2 pq....
+((p, q),) 3 3 | 3 x 3 pq.......
+[(p, q), [r, p]] None None | 2 x 2 pqrp
+[(p, q), [r, p]] None 0 | ZeroDivisionError: division by zero
+[(p, q), [r, p]] None -1 | ValueError: array sizes must be positive
+[(p, q), [r, p]] None 1 | 4 x 1 pqrp
+[(p, q), [r, p]] None 2 | 2 x 2 pqrp
+[(p, q), [r, p]] None 3 | 2 x 3 pqrp..
+[(p, q), [r, p]] 0 None | ZeroDivisionError: division by zero
+[(p, q), [r, p]] 0 0 | ValueError: array sizes must be positive
+[(p, q), [r, p]] 0 -1 | ValueError: array sizes must be positive
+[(p, q), [r, p]] 0 1 | ValueError: array sizes must be positive
+[(p, q), [r, p]] 0 2 | ValueError: array sizes must be positive
+[(p, q), [r, p]] 0 3 | ValueError: array sizes must be positive
+[(p, q), [r, p]] -1 None | ValueError: array sizes must be positive
+[(p, q), [r, p]] -1 0 | ValueError: array sizes must be positive
+[(p, q), [r, p]] -1 -1 | ValueError: array sizes must be positive
+[(p, q), [r, p]] -1 1 | ValueError: array sizes must be positive
+[(p, q), [r, p]] -1 2 | ValueError: array sizes must be positive
+[(p, q), [r, p]] -1 3 | ValueError: array sizes must be positive
+[(p, q), [r, p]] 1 None | 1 x 4 pqrp
+[(p, q), [r, p]] 1 0 | ValueError: array sizes must be positive
+[(p, q), [r, p]] 1 -1 | ValueError: array sizes must be positive
+[(p, q), [r, p]] 1 1 | 1 x 1 p
+[(p, q), [r, p]] 1 2 | 1 x 2 pq
+[(p, q), [r, p]] 1 3 | 1 x 3 pqr
+[(p, q), [r, p]] 2 None | 2 x 2 pqrp
+[(p, q), [r, p]] 2 0 | ValueError: array sizes must be positive
+[(p, q), [r, p]] 2 -1 | ValueError: array sizes must be positive
+[(p, q), [r, p]] 2 1 | 2 x 1 pq
+[(p, q), [r, p]] 2 2 | 2 x 2 pqrp
+[(p, q), [r, p]] 2 3 | 2 x 3 pqrp..
+[(p, q), [r, p]] 3 None | 3 x 2 pqrp..
+[(p, q), [r, p]] 3 0 | ValueError: array sizes must be positive
+[(p, q), [r, p]] 3 -1 | ValueError: array sizes must be positive
+[(p, q), [r, p]] 3 1 | 3 x 1 pqr
+[(p, q), [r, p]] 3 2 | 3 x 2 pqrp..
+[(p, q), [r, p]] 3 3 | 3 x 3 pqrp.....
+TypeError: 2 x 1 pq 2 x 1 pq
+== list operations
+a[:2] = [p, p] | None | Graphics Array of size 1 x 3 3 ppr drawn
+a[:2] = [p] | None | Graphics Array of size 1 x 3 2 pr drawn
+a[:0] = [p] | None | Graphics Array of size 1 x 3 4 ppqr ValueError: num must be an integer with 1 <= num <= 3, not 4
+a[:] = [] | None | Graphics Array of size 1 x 3 0  drawn
+a[::2] = [q, q] | None | Graphics Array of size 1 x 3 3 qqq drawn
+a[::2] = [q] | ValueError: attempt to assign sequence of size 1 to extended slice of size 2 | Graphics Array of size 1 x 3 3 pqr drawn
+a[:2] = (p, p) | None | Graphics Array of size 1 x 3 3 ppr drawn
+a[1:] = [r] | None | Graphics Array of size 1 x 3 2 pr drawn
+a[:2] = 5 | TypeError: must assign iterable to extended slice | Graphics Array of size 1 x 3 3 pqr drawn
+a[-1] = p | None | Graphics Array of size 1 x 3 3 pqp drawn
+a[ZZ(0)] = r | None | Graphics Array of size 1 x 3 3 rqr drawn
+a[9] = p | IndexError: list assignment index out of range | Graphics Array of size 1 x 3 3 pqr drawn
+del a[0] | AttributeError: 'GraphicsArray' object has no attribute '__delitem__' | Graphics Array of size 1 x 3 3 pqr drawn
+a[9] | IndexError: list index out of range | Graphics Array of size 1 x 3 3 pqr drawn
+a[-1] | True | Graphics Array of size 1 x 3 3 pqr drawn
+a[::-1] | rqp | Graphics Array of size 1 x 3 3 pqr drawn
+a[1:] | qr | Graphics Array of size 1 x 3 3 pqr drawn
+list(a) | pqr | Graphics Array of size 1 x 3 3 pqr drawn
+p in a | True | Graphics Array of size 1 x 3 3 pqr drawn
+reversed | rqp | Graphics Array of size 1 x 3 3 pqr drawn
+a + a | TypeError: unsupported operand type(s) for +: 'GraphicsArray' and 'GraphicsArray' | Graphics Array of size 1 x 3 3 pqr drawn
+append | NotImplementedError: Appending to a graphics array is not yet implemented | Graphics Array of size 1 x 3 3 pqr drawn
+extend | AttributeError: 'GraphicsArray' object has no attribute 'extend' | Graphics Array of size 1 x 3 3 pqr drawn
+pop | AttributeError: 'GraphicsArray' object has no attribute 'pop' | Graphics Array of size 1 x 3 3 pqr drawn
+insert | AttributeError: 'GraphicsArray' object has no attribute 'insert' | Graphics Array of size 1 x 3 3 pqr drawn
+remove | AttributeError: 'GraphicsArray' object has no attribute 'remove' | Graphics Array of size 1 x 3 3 pqr drawn
+clear | AttributeError: 'GraphicsArray' object has no attribute 'clear' | Graphics Array of size 1 x 3 3 pqr drawn
+plot | True | Graphics Array of size 1 x 3 3 pqr drawn
+bool | True | Graphics Array of size 1 x 3 3 pqr drawn
+== multi_graphics
+[] | Multigraphics with 0 element (0, '', [])
+[p] | Multigraphics with 1 element (1, 'p', [(0.125, 0.11, 0.775, 0.77)])
+[p, (q, P)] | Multigraphics with 2 elements (2, 'pq', [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)])
+(p, (q, P)) | Multigraphics with 2 elements (2, 'pq', [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)])
+[(q, P)] | Multigraphics with 1 element (1, 'q', [(0.2, 0.55, 0.3, 0.3)])
+[[q, list(P)]] | Multigraphics with 1 element (1, 'q', [(0.2, 0.55, 0.3, 0.3)])
+[(q, None)] | Multigraphics with 1 element (1, 'q', [(0.125, 0.11, 0.775, 0.77)])
+[(q, rational)] | Multigraphics with 1 element (1, 'q', [(0.1, 0.2, 0.3, 0.4)])
+[(q, sqrt)] | Multigraphics with 1 element (1, 'q', [(0.3536, 0.2, 0.3, 0.4)])
+outside | Multigraphics with 1 element (1, 'q', [(-1.0, 0.0, 1.0, 1.0)])
+generator | Multigraphics with 2 elements (2, 'pq', [(0.125, 0.11, 0.775, 0.77), (0.125, 0.11, 0.775, 0.77)])
+array | Multigraphics with 2 elements (2, 'pq', [(0.125, 0.11, 0.775, 0.77), (0.125, 0.11, 0.775, 0.77)])
+[(q, 3)] | TypeError: pos must be a 4-tuple, not (1, 2, 3) 
+[(q, 5)] | TypeError: pos must be a 4-tuple, not (1, 2, 3, 4, 5) 
+[(q, 'abcd')] | TypeError: pos must be a 4-tuple, not abcd 
+[None] | TypeError: a pair (Graphics, position) is expected, not None 
+[1] | TypeError: a pair (Graphics, position) is expected, not 1 
+[(1, P)] | TypeError: a Graphics object is expected, not 1 
+[(q, P, 1)] | TypeError: a pair (Graphics, position) is expected, not (Graphics object consisting of 1 graphics primitive, (0.200000000000000, 0.550000000000000, 0.300000000000000, 0.300000000000000), 1) 
+[(P, q)] | TypeError: a Graphics object is expected, not (0.200000000000000, 0.550000000000000, 0.300000000000000, 0.300000000000000) 
+Multigraphics with 3 elements True
+a[0] | True | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+a[:] | pq | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+a[2] | IndexError: list index out of range | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+a[0] = r | None | Multigraphics with 2 elements rq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+a[:] = [r] | None | Multigraphics with 1 element r [(0.125, 0.11, 0.775, 0.77)]
+a[9] = r | IndexError: list assignment index out of range | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+del a[0] | AttributeError: 'MultiGraphics' object has no attribute '__delitem__' | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+append | None | Multigraphics with 3 elements pqr [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3), (0.125, 0.11, 0.775, 0.77)]
+append with a place | None | Multigraphics with 3 elements pqr [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3), (0.0, 0.0, 0.5, 0.5)]
+append pos= | None | Multigraphics with 3 elements pqr [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3), (0.0, 0.0, 0.5, 0.5)]
+append 1 | TypeError: a Graphics object is expected, not 1 | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+append a bad place | TypeError: pos must be a 4-tuple, not (1, 2) | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+append a pair | TypeError: a Graphics object is expected, not (Graphics object consisting of 1 graphics primitive, (0.200000000000000, 0.550000000000000, 0.300000000000000, 0.300000000000000)) | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+inset | (Multigraphics with 3 elements, [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3), (0.7, 0.7, 0.2, 0.2)]) | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+inset pos= | [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3), (0.1, 0.2, 0.3, 0.4)] | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+plot | True | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+position(-1) | (0.2, 0.55, 0.3, 0.3) | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+position(5) | IndexError: list index out of range | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+in | True | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
++ | TypeError: unsupported operand type(s) for +: 'MultiGraphics' and 'MultiGraphics' | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+nrows | AttributeError: 'MultiGraphics' object has no attribute 'nrows' | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+pop | AttributeError: 'MultiGraphics' object has no attribute 'pop' | Multigraphics with 2 elements pq [(0.125, 0.11, 0.775, 0.77), (0.2, 0.55, 0.3, 0.3)]
+Graphics Array of size 1 x 2 2 Multigraphics with 3 elements pqr MultiGraphics [0.7, 0.7, 0.2, 0.2]
+MultiGraphics Multigraphics with 2 elements pq [(0.05, 0.05, 0.9, 0.9), (0.7, 0.7, 0.2, 0.2)] [(0.05, 0.05, 0.9, 0.9), (0.1, 0.6, 0.2, 0.3)]
+png True
+svg True
+pdf True

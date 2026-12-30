@@ -41,4 +41,15 @@ for (const out of [false, true]) {
   await S.setSignedInHere("acct-1", at(1000));
   ok(!m.has(S.DOUBT_KEY) && now() === "shown, certain", `${how}: what is kept of it can't be read: gone with the next answer`, now());
 }
+// (a page's first answer, come as another tab has written the next account's number and not yet its name: that number isn't this one's)
+for (const other of [true, false]) {
+  m.clear();
+  await S.setSignedInHere("acct-1", at(1000));
+  const page = await import(`../signed-in.ts?page=${other}`), owner = S.signedInHere();
+  if (!other) m.clear();
+  const seen = page.accountsSeen();
+  if (other) m.set("sagebrush-signed-in-count", `${at(1000)} ${"b".repeat(owner.length)} ${seen.n}`);
+  await page.setSignedInHere("acct-1", at(1000));
+  ok(page.othersSince(seen, owner) === other, other ? "another account's number, before its name is there: not taken for the page's own" : "control: the page's own account, the first here: its number is the page's", page.accountsSeen());
+}
 done();

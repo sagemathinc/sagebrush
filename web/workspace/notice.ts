@@ -71,6 +71,9 @@ export function showHistoryNotice(text: string, stopped?: string): HTMLElement |
 }
 
 const LOSS_ID = "sagebrush-loss-notice";
+/** This browser's files were a copy of an account's My files: which of them were read back from Cloud is kept outside the
+ *  storage that was lost (my-files-read.ts), as was, in builds of before, what they agreed on with it (record-store.ts). */
+const inCloud = () => { try { return Object.keys(localStorage).some((k) => /^sagebrush-(myfiles-read|cloud-folder):/.test(k) && k.includes("my-files") && localStorage.getItem(k)); } catch { return false; } };
 
 /** The notice that this browser's copy of the workspace was lost or is missing changes (design/workspace-
  * durability.md A.2, A.3): what the record outside IndexedDB says it had, and the person's choices.  The
@@ -100,9 +103,10 @@ export function showLossNotice(w: { durability: any; witnessDown?: { local?: str
   const msg = doc.createElement("span");
   const wit = d.witness;
   const when = wit ? new Date(wit.sampled).toLocaleString() : "";
+  const cloud = loss && inCloud() ? "What was in Cloud is safe there, and comes back here then. " : "";
   msg.textContent =
-    d.state === "confirmed" ? `This browser's copy of your workspace was lost (${d.why}).${wit ? ` It had ${wit.entries} entries when last recorded, ${when}.` : ""} Nothing can be changed until you choose.`
-    : d.state === "suspected" ? `Some recent changes to your workspace are missing from this browser (${d.why}).${wit ? ` Last recorded ${when}.` : ""} Nothing can be changed until you choose.`
+    d.state === "confirmed" ? `This browser's copy of your workspace was lost (${d.why}).${wit ? ` It had ${wit.entries} entries when last recorded, ${when}.` : ""} ${cloud}Nothing can be changed until you choose.`
+    : d.state === "suspected" ? `Some recent changes to your workspace are missing from this browser (${d.why}).${wit ? ` Last recorded ${when}.` : ""} ${cloud}Nothing can be changed until you choose.`
     : d.state === "resetting" || d.state === "purging" ? `This browser's workspace is being reset: ${w.resetRemoved ?? 0} records removed so far. Nothing can be changed until it is done.`
     : d.state === "locked" ? `${d.why.charAt(0).toUpperCase()}${d.why.slice(1)}. What you make on this page meanwhile isn't kept there.`
     : `A lost workspace can't be detected in this browser: ${clause(info)}.`;

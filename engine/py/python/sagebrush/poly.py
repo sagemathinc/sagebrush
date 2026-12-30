@@ -143,7 +143,7 @@ def zdivrem(a, b):
     trailing zeros dropped): from the top degree down, a coefficient at least
     |lc(b)| in size gives the floor of its quotient by lc(b), a smaller one
     none and stays in r (so r may keep a degree >= deg b).  The engine's
-    zpoly_divrem, refused past its caps.
+    zpoly_divrem, of any size the memory allows.
 
     >>> from sagebrush.poly import zdivrem
     >>> zdivrem([0, 1], [1, 2])
@@ -182,7 +182,7 @@ def _qtokens(coeffs, who):
 def qdivrem(a, b):
     """(q, r) with a = q b + r and deg r < deg b in Q[x] (int and Fraction
     coefficients, constant term first; results in lowest terms, trailing
-    zeros dropped): the engine's qpoly_divrem, refused past its caps.
+    zeros dropped): the engine's qpoly_divrem, of any size the memory allows.
 
     >>> from fractions import Fraction
     >>> from sagebrush.poly import qdivrem
@@ -203,7 +203,7 @@ def _qlist(r):
 def qscale(a, s, ints=False, raw=False):
     """s * a for a polynomial a over Q and a rational s (int and Fraction
     coefficients, constant term first; results in lowest terms, trailing
-    zeros dropped): the engine's qpoly_scale, refused past its caps.  With
+    zeros dropped): the engine's qpoly_scale, of any size the memory allows.  With
     ints=True, None unless every result coefficient is an integer (read from
     the reply's tokens, before any is decoded); with raw=True the reply's
     tokens themselves (a caller that decodes them once into its own type).
@@ -224,7 +224,7 @@ def qscale(a, s, ints=False, raw=False):
 def qderivative(a, k=1, raw=False):
     """The k-th derivative of a polynomial a over Q (int and Fraction
     coefficients, constant term first; lowest terms, trailing zeros
-    dropped): the engine's qpoly_derivative, refused past its caps (raw=True:
+    dropped): the engine's qpoly_derivative, of any size the memory allows (raw=True:
     the reply's tokens).
 
     >>> from fractions import Fraction
@@ -243,7 +243,7 @@ def qderivative(a, k=1, raw=False):
 def qintegral(a, c=0, raw=False):
     """The integral of a polynomial a over Q with constant term c (int and
     Fraction coefficients, constant term first; lowest terms, trailing zeros
-    dropped): the engine's qpoly_integral, refused past its caps (raw=True:
+    dropped): the engine's qpoly_integral, of any size the memory allows (raw=True:
     the reply's tokens).
 
     >>> from fractions import Fraction
@@ -260,7 +260,7 @@ def qintegral(a, c=0, raw=False):
 def qadd(a, b, raw=False):
     """a + b for polynomials a and b over Q (int and Fraction coefficients,
     constant term first; results in lowest terms, trailing zeros dropped):
-    the engine's qpoly_add, refused past its caps (raw=True: the reply's
+    the engine's qpoly_add, of any size the memory allows (raw=True: the reply's
     tokens).
 
     >>> from fractions import Fraction
@@ -274,7 +274,7 @@ def qadd(a, b, raw=False):
 
 def qsub(a, b, raw=False):
     """a - b for polynomials a and b over Q (as qadd): the engine's
-    qpoly_sub, refused past its caps.
+    qpoly_sub, of any size the memory allows.
 
     >>> from fractions import Fraction
     >>> from sagebrush.poly import qsub
@@ -288,7 +288,7 @@ def qsub(a, b, raw=False):
 def zfdiv(a, b, raw=False):
     """floor(a_i / b) for each coefficient of an integer polynomial a
     (exact ints, constant term first; trailing zeros dropped) and a nonzero
-    integer b: the engine's zpoly_fdiv, refused past its caps (raw=True: the
+    integer b: the engine's zpoly_fdiv, of any size the memory allows (raw=True: the
     reply's tokens).
 
     >>> from sagebrush.poly import zfdiv
@@ -302,8 +302,8 @@ def zfdiv(a, b, raw=False):
 def qeval(a, v, raw=False):
     """a(v) for a polynomial a over Q and a rational v (int and Fraction
     coefficients, constant term first), in lowest terms: the engine's
-    qpoly_eval (the common denominator, then Horner on integers), refused
-    past its caps (raw=True: the reply's token).
+    qpoly_eval (the common denominator, then Horner on integers), of any
+    size the memory allows (raw=True: the reply's token).
 
     >>> from fractions import Fraction
     >>> from sagebrush.poly import qeval

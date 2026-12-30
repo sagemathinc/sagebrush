@@ -31,10 +31,12 @@ function controlOf(c: any): Record<string, unknown> | null {
   //  typed into it, its function gets the default from Python, read())
   if (c.password) { o.password = true; o.value = ""; }
   else if (typeof v === "boolean" || num(v)) o.value = v;
-  else if (typeof v === "string") o.value = v.slice(0, L);
+  // (cut: not its start any more)
+  else if (typeof v === "string") { o.value = v.slice(0, L); if (v.length > L) o.cut = true; }
   else if (Array.isArray(v) && v.length === 2 && v.every(num)) o.value = [v[0], v[1]];
   for (const k of ["labels", "options"]) if (Array.isArray(c[k])) o[k] = c[k].slice(0, INTERACT_LIMITS.options).map((x: unknown) => String(x).slice(0, L));
   if (typeof c.text === "string") o.text = c.text.slice(0, L);
+  if (c.kind === "button" && c.manual === true) o.manual = true;
   return o;
 }
 export function interactsOf(list: unknown) {
@@ -74,11 +76,12 @@ function controlHtml(c: any): string {
   const label = '<span class="si-l">' + esc(String(c.label ?? c.name ?? "").slice(0, 200)) + "</span>";
   // (a labels slider keeps its labels, so a value put back later shows its label, not its index)
   const labels = Array.isArray(c.labels) ? ' data-labels="' + esc(JSON.stringify(c.labels.slice(0, 1000).map(String))) + '"' : "";
-  const v = c.value, attrs = ' data-name="' + esc(String(c.name ?? "")) + '" data-kind="' + esc(String(c.kind)) + '"' + labels;
+  const v = c.value, start = c.cut || v == null ? "" : ' data-start="' + esc(JSON.stringify(v)) + '"';
+  const attrs = ' data-name="' + esc(String(c.name ?? "")) + '" data-kind="' + esc(String(c.kind)) + '"' + labels + start;
   const rng = (x: unknown, b = "") => '<input type="range" disabled' + b + ' min="' + attrNum(c.min) + '" max="' + attrNum(c.max) + '" step="' + (c.step === "any" ? "any" : attrNum(c.step)) + '" value="' + attrNum(x) + '">';
   let w: string;
   // (a Password: masked, and drawn empty whatever the results file says)
-  if (c.password) return '<label class="si-c" data-secret="1"' + attrs + ">" + label + ' <input type="password" autocomplete="off" disabled value=""></label>';
+  if (c.password) return '<label class="si-c" data-secret="1"' + attrs.replace(start, "") + ">" + label + ' <input type="password" autocomplete="off" disabled value=""></label>';
   if (c.kind === "slider") {
     const shown = Array.isArray(c.labels) && typeof v === "number" && c.labels[v] !== undefined ? c.labels[v] : v;
     w = rng(v) + '<span class="si-v">' + esc(String(shown ?? "")) + "</span>";
@@ -89,7 +92,7 @@ function controlHtml(c: any): string {
     const opts = Array.isArray(c.options) ? c.options : [];
     w = "<select disabled>" + opts.map((o: unknown, i: number) => '<option value="' + i + '"' + (i === v ? " selected" : "") + ">" + esc(String(o)) + "</option>").join("") + "</select>";
   } else if (c.kind === "checkbox") w = '<input type="checkbox" disabled' + (v === true ? " checked" : "") + ">";
-  else if (c.kind === "button") w = '<button disabled data-clicks="0">' + esc(String(c.text ?? c.label ?? "")) + "</button>";
+  else if (c.kind === "button") w = '<button disabled data-clicks="0"' + (c.manual ? " data-manual" : "") + ">" + esc(String(c.text ?? c.label ?? "")) + "</button>";
   else if (c.kind === "color" && typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v)) w = '<input type="color" disabled value="' + esc(v) + '">';
   else w = '<input type="text" disabled value="' + esc(String(v ?? "")) + '">';
   return '<label class="si-c"' + attrs + ">" + label + " " + w + "</label>";
@@ -149,7 +152,7 @@ export interface InteractKernel { generation: number; on?(e: string, f: () => vo
 export interface InteractSession { kernel: InteractKernel | null; serial: (fn: () => Promise<void>) => Promise<unknown> }
 export type RunIds = Set<number> & { gen?: number; over?: number };
 const NOT_LIVE = "Run the code (Shift+Enter) to use these controls";
-type State = { values: Record<string, unknown>; unkept: Record<string, string>; outs: string | null; parts: string[]; busy: boolean; dirty: boolean; fresh: boolean };
+type State = { values: Record<string, unknown>; unkept: Record<string, string>; outs: string | null; parts: string[]; busy: boolean; dirty: boolean; clicks: Record<string, unknown>[]; fresh: boolean };
 /** The most of a live interact's output kept, in UTF-16 units: whole pieces, the oldest dropped first. */
 export const OUTS_MAX = 8 * INTERACT_LIMITS.svg;
 /** `parts` with `h` after them, within OUTS_MAX: whole pieces only, each a <pre> of escaped text or a picture, so a
@@ -181,23 +184,22 @@ function bundleHtml(b: any): string {
 }
 const copies = (iid: number) => Array.from(document.querySelectorAll<HTMLElement>('.sageinteract[data-live="1"][data-iid="' + iid + '"]'));
 function showOuts(iid: number) { const st = states.get(iid); if (st && st.outs !== null) for (const w of copies(iid)) { const o = w.querySelector(".si-outs"); if (o) o.innerHTML = st.outs; } }
-// (a control's value as Python's convert() takes it, as the notebook sends it: a slider's number (a labels slider's
-//  index), a range's [lo, hi], a selector's index, a checkbox's bool, a button's clicks, text as typed; a Password not
-//  typed into yet is left out, and Python gives its function the default)
-function read(w: HTMLElement): Record<string, unknown> {
-  const v: Record<string, unknown> = {};
-  for (const c of Array.from(w.querySelectorAll<HTMLElement>(".si-c[data-name]"))) {
-    const name = c.dataset.name ?? "", kind = c.dataset.kind;
-    const inp = c.querySelector<HTMLInputElement>("input"), sel = c.querySelector<HTMLSelectElement>("select"), btn = c.querySelector<HTMLButtonElement>("button");
-    if (c.dataset.secret) { if (inp && c.dataset.typed) v[name] = inp.value; }
-    else if (kind === "slider" && inp) v[name] = +inp.value;
-    else if (kind === "range") { const [a, b] = Array.from(c.querySelectorAll<HTMLInputElement>("input")).map((x) => +x.value); v[name] = [Math.min(a, b), Math.max(a, b)]; }
-    else if (kind === "selector" && sel) v[name] = +sel.value;
-    else if (kind === "checkbox" && inp) v[name] = inp.checked;
-    else if (kind === "button" && btn) v[name] = +(btn.dataset.clicks ?? 0);
-    else if (inp) v[name] = inp.value;
+// (the controls' starts, as Python gave them, never read back from the page: a range input holds only its steps' values, a
+//  line of text no line break. A start the page doesn't have whole (a Password's, one too long, none) is left out, and Python
+//  gives its function the exact one)
+const starts = (w: HTMLElement) => Object.fromEntries(Array.from(w.querySelectorAll<HTMLElement>(".si-c[data-start]")).map((c) => [c.dataset.name ?? "", JSON.parse(c.dataset.start!)]));
+// (the value of the control moved, as Python's convert() takes it, as the notebook sends it: a slider's number (a labels
+//  slider's index), a range's [lo, hi], the handle not moved kept as it `was`, a selector's index, a
+//  checkbox's bool, a button's clicks, text as typed)
+function read(c: HTMLElement, el: EventTarget | null, was: unknown): unknown {
+  const kind = c.dataset.kind, inputs = Array.from(c.querySelectorAll<HTMLInputElement>("input")), inp = inputs[0];
+  if (kind === "range") {
+    const x = +(el as HTMLInputElement).value, [lo, hi] = (Array.isArray(was) ? was : inputs.map((i) => +i.value)).slice().sort((a, b) => a - b);
+    return [x, el === inp ? hi : lo].sort((a, b) => a - b);
   }
-  return v;
+  if (kind === "button") return +(c.querySelector("button")!.dataset.clicks ?? 0);
+  if (kind === "selector") return +c.querySelector("select")!.value;
+  return kind === "checkbox" ? inp.checked : kind === "slider" ? +inp.value : inp.value;
 }
 // (a slider's value as shown: a labels slider's label for its index; otherwise the number)
 const labelOf = (c: HTMLElement, x: any) => { try { return JSON.parse(c.dataset.labels!)[x] ?? x; } catch { return x; } };
@@ -213,23 +215,26 @@ export function apply(w: HTMLElement, values: Record<string, unknown>) {
     else if (kind === "checkbox" && inputs[0]) inputs[0].checked = x === true;
     else if (sel) sel.value = String(x);
     else if (btn) btn.dataset.clicks = String(x);
-    else if (inputs[0]) { inputs[0].value = String(x); if (c.dataset.secret) c.dataset.typed = "1"; }
+    else if (inputs[0]) inputs[0].value = String(x);
     const show = c.querySelector(".si-v");
     if (show && kind === "slider") show.textContent = String(labelOf(c, x));
     if (show && kind === "range" && Array.isArray(x)) show.textContent = x[0] + " to " + x[1];
   }
 }
+// (st.dirty: the latest values wait. A click of Run Interact is a request of its own, with the values at the click: st.clicks)
 function send(s: InteractSession, k: InteractKernel, iid: number, st: State) {
-  if (st.busy) { st.dirty = true; return; }
+  if (st.busy) return;
   st.busy = true;
   void s.serial(() => new Promise<void>((res) => {
     if (!ours(k, iid, st)) { st.busy = false; return res(); }
+    const values = st.clicks.shift() ?? st.values;
     st.dirty = false; st.fresh = true; cur = { iid, st }; sent++;
-    const done = () => { if (cur?.st === st) cur = null; st.busy = false; res(); if (st.dirty && ours(k, iid, st)) send(s, k, iid, st); };
-    k.interact(iid, st.values, {
+    const done = () => { if (cur?.st === st) cur = null; st.busy = false; res(); if ((st.dirty || st.clicks.length) && ours(k, iid, st)) send(s, k, iid, st); };
+    k.interact(iid, values, {
       start() {}, out() {}, display() {}, interact() {}, clear() {}, input(_p: string, reply: (v: null) => void) { reply(null); },
-      done, skipped: done,
-      stopped(m: string) { if (ours(k, iid, st)) { st.parts = [pre(String(m ?? "").trim().slice(0, 400))]; st.outs = st.parts[0]; showOuts(iid); } done(); },
+      // (a Stop drops the clicks waiting too)
+      done(_ms?: number, info?: { interrupted?: boolean }) { if (info?.interrupted) st.clicks = []; done(); }, skipped: done,
+      stopped(m: string) { st.clicks = []; if (ours(k, iid, st)) { st.parts = [pre(String(m ?? "").trim().slice(0, 400))]; st.outs = st.parts[0]; showOuts(iid); } done(); },
     }, { unkept: st.unkept });
   }));
 }
@@ -261,19 +266,32 @@ export function live(root: ParentNode, s: InteractSession | null, ids: RunIds): 
     // (a Run's ids live only once draw() has drawn for them: a copy made live before (Present's, while the Run's results
     //  are still to be drawn: the hardening review's #961 r2) stays dead, so nothing done there is lost when draw() starts afresh)
     if (!s || !k || ids.over || ids.gen !== k.generation || ids !== drawnFor || !ids.has(iid) || w.classList.contains("sagestale")) { if (w.dataset.live) dead(w); else if (!w.title) w.title = NOT_LIVE; continue; }
-    if (!states.has(iid)) states.set(iid, { values: read(w), unkept: unkept(w), outs: null, parts: [], busy: false, dirty: false, fresh: false });
+    if (!states.has(iid)) states.set(iid, { values: starts(w), unkept: unkept(w), outs: null, parts: [], busy: false, dirty: false, clicks: [], fresh: false });
     const st = states.get(iid)!;
     if (!wired.has(w)) {
       wired.add(w); w.dataset.live = "1"; w.removeAttribute("title");
       for (const el of Array.from(w.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>("input,select,button"))) el.disabled = false;
-      const changed = () => { if (!ours(k, iid, st)) return apply(w, st.values), dead(w); st.values = read(w); for (const c of copies(iid)) if (c !== w) apply(c, st.values); apply(w, st.values); send(s, k, iid, st); };
-      // (typed into, a Password's own value is sent from now on, an empty one too)
-      const typed = (e: Event) => { const c = (e.target as HTMLElement).closest<HTMLElement>(".si-c[data-secret]"); if (c) c.dataset.typed = "1"; };
+      const manual = w.querySelector("button[data-manual]");
+      const changed = (e: Event) => {
+        if (!ours(k, iid, st)) return apply(w, st.values), dead(w);
+        const c = (e.target as HTMLElement).closest<HTMLElement>(".si-c[data-name]");
+        if (!c) return;
+        const name = c.dataset.name ?? "";
+        const v: Record<string, unknown> = { ...st.values, [name]: read(c, e.target, st.values[name]) };
+        // (sent in the controls' order, a Password typed into late too)
+        st.values = Object.fromEntries(Array.from(w.querySelectorAll<HTMLElement>(".si-c[data-name]"), (x) => x.dataset.name ?? "").filter((n) => n in v).map((n) => [n, v[n]]));
+        for (const o of copies(iid)) if (o !== w) apply(o, st.values);
+        apply(w, st.values);
+        if (!manual) st.dirty = true;
+        else if (c.contains(manual)) st.clicks.push(st.values);
+        else return;
+        send(s, k, iid, st);
+      };
       // (text runs on change (Enter, or leaving it), as the notebook's (agents-ui's A1); the others as they move)
       const text = (e: Event) => /^(text|password)$/.test((e.target as HTMLInputElement).type);
-      w.addEventListener("input", (e) => { typed(e); if (!text(e)) changed(); });
-      w.addEventListener("change", (e) => { typed(e); if (text(e)) changed(); });
-      w.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest?.("button[data-clicks]") as HTMLButtonElement | null; if (b) { b.dataset.clicks = String(+(b.dataset.clicks ?? 0) + 1); changed(); } });
+      w.addEventListener("input", (e) => { if (!text(e)) changed(e); });
+      w.addEventListener("change", (e) => { if (text(e)) changed(e); });
+      w.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest?.("button[data-clicks]") as HTMLButtonElement | null; if (b) { b.dataset.clicks = String(+(b.dataset.clicks ?? 0) + 1); changed(ev); } });
     }
     apply(w, st.values);
     if (st.outs !== null) { const o = w.querySelector(".si-outs"); if (o) o.innerHTML = st.outs; }

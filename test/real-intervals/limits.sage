@@ -1,0 +1,23 @@
+def show(s):
+    try: r = eval(preparse(s), globals())
+    except Exception as e: r = "%s: %s" % (type(e).__name__, e)
+    print("%-52s %s" % (s, r))
+inf=RR(infinity); nan=RR(NaN)
+def B(x): return x.str(style='brackets')
+def E(r):
+    if r.is_NaN() or r.is_infinity(): return str(r)
+    s,m,e = r.sign_mantissa_exponent(); return (s,m,e)
+print("exponent limits", RR(1).nextabove() > 1)
+big = RR(2)^(2^62-2); print("big", E(big)); 
+print("big*4 is inf:", (big*4).is_infinity())
+x = RIF(-big,big); print("abs diam [-big,big]", E(x.absolute_diameter()))
+top = big*(2-2^-52); print("top", E(top))
+x = RIF(-top,top); print("abs diam [-top,top]", E(x.absolute_diameter()), " diam", E(x.diameter()))
+x = RIF(1,top); print("[1,top]: abs", E(x.absolute_diameter()), " rel", E(x.relative_diameter()))
+x = RIF(top/2,top); print("[top/2,top]: abs", E(x.absolute_diameter()), " rel", E(x.relative_diameter()))
+s = RR(2)^(-2^62+2); print("small", E(s), " s/2", E(s/2), " s/4", E(s/4), " s/8", E(s/8))
+x = RIF(s,s.nextabove()); print("[s,next]: abs", E(x.absolute_diameter()), " rel", E(x.relative_diameter()))
+x = RIF(1,1+s); print("[1,1+s]: is point", x.lower()==x.upper(), E(x.absolute_diameter()))
+x = RIF(-s,1); print("[-s,1]: abs", E(x.absolute_diameter()), " rel", E(x.relative_diameter()))
+x = RIF(s,1); print("[s,1]: abs", E(x.absolute_diameter()), " rel", E(x.relative_diameter()))
+print("s in", s in RIF(0,1), s in RIF(0), 0 in RIF(s,1), bool(RIF(0,s)), RIF(s) != 0, RIF(top) in RIF(1,inf))

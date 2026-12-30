@@ -34,8 +34,6 @@ bandwidth
 bar
 barh
 beep
-besselj
-bessely
 beta
 betaln
 bin2dec
@@ -67,7 +65,6 @@ clf
 clim
 clock
 close
-colon
 colorbar
 colormap
 colororder
@@ -295,12 +292,10 @@ loglog
 logm
 logspace
 lower
-lsqnonneg
 lt
 lu
 magic
 mat2cell
-mat2str
 material
 mesh
 meshgrid

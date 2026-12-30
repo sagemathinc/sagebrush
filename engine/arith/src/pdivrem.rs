@@ -26,8 +26,8 @@ use crate::zseries::INTERNAL_PREFIX;
 use std::cell::Cell;
 use std::cmp::Ordering;
 
-pub use crate::ledger::{DivFault, Words};
-pub(crate) use crate::ledger::{cmp_mag, fixed_vec, fixed_words, skip_polled, token_end_polled, track, walk_charge, Arena, Buf, Coef};
+pub use crate::ledger::{DivFault, Lent, Words};
+pub(crate) use crate::ledger::{ask, unlent, cmp_mag, fixed_vec, fixed_words, skip_polled, token_end_polled, track, walk_charge, Arena, Buf, Coef, REFUSED};
 #[cfg(test)]
 pub(crate) use crate::ledger::{EXACT, MAX_BITS};
 
@@ -43,7 +43,8 @@ const _: () = assert!(std::mem::size_of::<Coef<'static>>() as u64 <= 8 * META_WO
 
 const HOW: &str = "a smaller division per call";
 
-/// qpoly_divrem's work cap (word operations): 2^29.  zmul's 2^28 was sized
+/// The work cap (word operations) of [`DIVREM_Q_CAPS`], for a call within
+/// fixed caps (the op itself has none): 2^29.  zmul's 2^28 was sized
 /// for products; at it, a dense Q[x] division the real-scale algorithm
 /// finishes in 0.4 s natively (degree 1000 by a non-monic degree 500, 3.59e8
 /// units) was refused.  Calibrated in time: the worst measured rate (4.01
@@ -52,7 +53,7 @@ const HOW: &str = "a smaller division per call";
 /// zpoly_divrem keeps zmul's cap; the peak cap is zmul's for both.
 pub const DIVREM_Q_WORK_MAX: u64 = 1 << 29;
 
-/// qpoly_divrem's caps: zmul's, but the work cap [`DIVREM_Q_WORK_MAX`].
+/// Fixed caps for a division in Q[x]: zmul's, but the work cap [`DIVREM_Q_WORK_MAX`].
 pub const DIVREM_Q_CAPS: qpoly::Caps = qpoly::Caps { int: crate::zmul::Caps { work: DIVREM_Q_WORK_MAX, ..crate::zmul::CAPS }, reply: qpoly::REPLY_MAX };
 
 /// The normalized length of a polynomial's tokens: the count up to its last
@@ -150,12 +151,12 @@ impl Divisor {
 
 /// Parse the divisor's first m + 1 tokens into its fixed storage (at most
 /// its scan's limb sum).  Charges each parse.
-fn load_divisor(b: &Factor, plan: &Plan, m: &mut Meter) -> Result<Divisor, DivFault> {
+fn load_divisor(b: &Factor, plan: &Plan, led: &Words, m: &mut Meter) -> Result<Divisor, DivFault> {
     let _p = sagebrush_interrupt::enter("divrem load");
     sagebrush_interrupt::check_coarse();
     let w = plan.m as usize + 1;
-    let mut limbs = fixed_words(b.n_sum as usize)?;
-    let mut rows = fixed_vec(w)?;
+    let mut limbs = fixed_words(led, b.n_sum as usize)?;
+    let mut rows = fixed_vec(led, w)?;
     let mut at = 0usize;
     for tok in b.text.split(',').take(w) {
         let (neg, num, _) = parts(tok);
@@ -187,7 +188,7 @@ impl Divided<'_> {
 /// refusal).  Every buffer it makes is ledger-owned and freed on return,
 /// but for the two arenas.
 pub fn divide_z<'l>(a: &Factor, b: &Factor, plan: &Plan, led: &'l Words, m: &mut Meter) -> Result<Divided<'l>, DivFault> {
-    let d = load_divisor(b, plan, m)?;
+    let d = load_divisor(b, plan, led, m)?;
     let _p = sagebrush_interrupt::enter("divrem divide");
     sagebrush_interrupt::check_coarse();
     let (w, k) = (plan.m as usize + 1, plan.k as usize);
@@ -197,7 +198,7 @@ pub fn divide_z<'l>(a: &Factor, b: &Factor, plan: &Plan, led: &'l Words, m: &mut
     let skip = (a.tokens - plan.n - 1) as usize;
     let mut toks = skip_polled(a.text.rsplit(','), skip);
     // the window: slot(l) = ring[(h + l) % w] holds degree (top - m + l)
-    let mut ring: Vec<Coef<'l>> = fixed_vec(w)?;
+    let mut ring: Vec<Coef<'l>> = fixed_vec(led, w)?;
     for _ in 0..w {
         ring.push(Coef::new(led, 0, m)?);
     }
@@ -432,16 +433,35 @@ pub fn reply_z_on(a: &Factor, b: &Factor, plan: &Plan, led: &Words, m: &mut Mete
 /// The whole zpoly_divrem call on scanned operands (integer tokens):
 /// `{"ok":{"q":...,"r":...}}` or the refusal, with no partial reply.
 pub fn reply_z(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps) -> Result<String, String> {
+    reply_z_lent(a, b, r, caps, None)
+}
+
+/// A lent call's fault as its text ([`fault_text`]; the refusal itself is the
+/// lender's).
+fn lent_text(led: &Words, f: DivFault, plan: &Plan, is_lent: bool) -> String {
+    match led.end(f) {
+        DivFault::Memory if is_lent => REFUSED.to_string(),
+        f => fault_text(f, plan),
+    }
+}
+
+/// [`reply_z`], its memory past [`crate::ledger::UNASKED`] asked of `lender`:
+/// the fixed rows first, the rest as the word ledger grows.
+pub fn reply_z_lent(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps, lender: Lent) -> Result<String, String> {
+    let is_lent = lender.is_some();
     let plan = match admit_z(a, b, r, caps)? {
         Ok(p) => p,
         Err(short) => {
-            let led = Words::new(caps.int.peak / 8);
-            return short_reply(&short, &led).map_err(|_| format!("the memory (bytes) is more than {} ({})", caps.int.peak, HOW));
+            let led = Words::lent(caps.int.peak / 8, 0, &lender);
+            return short_reply(&short, &led).map_err(|f| {
+                led.end(f);
+                format!("the memory (bytes) is more than {} ({})", caps.int.peak, HOW)
+            });
         }
     };
-    let led = Words::new(plan.limit);
+    let led = Words::lent(plan.limit, plan.fixed - r.div_ceil(8), &lender);
     let mut m = Meter::new(plan.work);
-    reply_z_on(a, b, &plan, &led, &mut m).map_err(|f| fault_text(f, &plan))
+    led.open().and_then(|()| reply_z_on(a, b, &plan, &led, &mut m)).map_err(|f| lent_text(&led, f, &plan, is_lent))
 }
 
 // ---- qpoly_divrem: exact division in Q[x] (r3.3's Q section) ----
@@ -600,6 +620,12 @@ pub fn fixed_rows_q(b: &Factor, m: u64, r: u64, pa: &qpoly::PlanA, nb_words: u64
         .checked_add(OVERHEAD_WORDS)
 }
 
+/// [`fixed_rows_q`] for a dividend of lower degree, its own remainder: no
+/// divisor is cleared and there is no window.
+fn lower_rows_q(r: u64, pa: &qpoly::PlanA) -> Option<u64> {
+    r.div_ceil(8).checked_add(pa.lam_a.checked_add(1)?)?.checked_add(pa.lam_b.checked_add(1)?)?.checked_add(OVERHEAD_WORDS)
+}
+
 /// Phase A for Q, the `divrem clear` phase: the two lcms (qpoly_mul's, on
 /// the call's meter), polled at its start.
 pub fn clear_q(a: &Factor, b: &Factor, pa: &qpoly::PlanA, m: &mut Meter) -> Result<qpoly::Lcms, Fault> {
@@ -613,6 +639,14 @@ pub fn clear_q(a: &Factor, b: &Factor, pa: &qpoly::PlanA, m: &mut Meter) -> Resu
 /// The whole qpoly_divrem call on scanned operands (`num` and `num/den`
 /// tokens): `{"ok":{"q":...,"r":...}}` in lowest terms, or the refusal.
 pub fn reply_q(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps) -> Result<String, String> {
+    reply_q_lent(a, b, r, caps, None)
+}
+
+/// [`reply_q`], its memory past [`crate::ledger::UNASKED`] asked of `lender`:
+/// phase A at its closed form, then the fixed rows, then the rest as the word
+/// ledger grows.
+pub fn reply_q_lent(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps, lender: Lent) -> Result<String, String> {
+    let is_lent = lender.is_some();
     if r > caps.int.request {
         return Err(format!("the request's bytes = {} is more than {} ({})", r, caps.int.request, HOW));
     }
@@ -629,17 +663,20 @@ pub fn reply_q(a: &Factor, b: &Factor, r: u64, caps: &qpoly::Caps) -> Result<Str
     let lcm_refusal = |f: Fault| match f {
         Fault::Overrun => format!("the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)", pa.limit),
         Fault::Invariant => format!("{}: the lcm (Invariant)", INTERNAL_PREFIX),
+        Fault::Memory => unlent(&lender, pa.peak - r),
     };
+    ask(&lender, pa.peak - r, 0)?;
     let l = clear_q(a, b, &pa, &mut m).map_err(lcm_refusal)?;
     let (n, mm) = (na - 1, nb - 1);
-    let fixed = fixed_rows_q(b, mm, r, &pa, l.nb as u64).ok_or_else(|| "the division's size overflows".to_string())?;
+    let fixed = if n < mm { lower_rows_q(r, &pa) } else { fixed_rows_q(b, mm, r, &pa, l.nb as u64) }.ok_or_else(|| "the division's size overflows".to_string())?;
     let cap = caps.int.peak / 8;
     if fixed > cap {
         return Err(format!("the memory (bytes) = {} is more than {} ({})", fixed.saturating_mul(8), caps.int.peak, HOW));
     }
     let plan = Plan { n, m: mm, k: if n >= mm { n - mm + 1 } else { 0 }, fixed, limit: cap - fixed, work: pa.limit };
-    let led = Words::new(plan.limit);
-    reply_q_on(a, b, &plan, &pa, l, &led, &mut m).map_err(|f| fault_text(f, &plan))
+    let led = Words::lent(plan.limit, plan.fixed - r.div_ceil(8), &lender);
+    led.lay(l.la.capacity() + l.lb.capacity());
+    led.open().and_then(|()| reply_q_on(a, b, &plan, &pa, l, &led, &mut m)).map_err(|f| lent_text(&led, f, &plan, is_lent))
 }
 
 /// Q's division, the reply's exact reservation and its writing, on the
@@ -737,8 +774,8 @@ pub fn divide_q<'l>(a: &Factor, b: &Factor, plan: &Plan, pa: &qpoly::PlanA, l: q
     let (d, beta_n, beta_d) = {
         let _p = sagebrush_interrupt::enter("divrem load");
         sagebrush_interrupt::check_coarse();
-        let mut limbs = fixed_words(b.n_sum as usize + w * nb)?;
-        let mut rows: Vec<(usize, usize, bool)> = fixed_vec(w)?;
+        let mut limbs = fixed_words(led, b.n_sum as usize + w * nb)?;
+        let mut rows: Vec<(usize, usize, bool)> = fixed_vec(led, w)?;
         let mut at = 0usize;
         let mut c = Coef::tagged(led, 0, "q1 scratch", m)?;
         let mut q1 = QScratch::new(led, "q1 scratch", m)?;
@@ -831,7 +868,7 @@ pub fn divide_q<'l>(a: &Factor, b: &Factor, plan: &Plan, pa: &qpoly::PlanA, l: q
     // the window, slot(l) = ring[(h + l) % w], from the dividend's top
     let skip = (a.tokens - plan.n - 1) as usize;
     let mut toks = skip_polled(a.text.rsplit(','), skip);
-    let mut ring: Vec<Coef<'l>> = fixed_vec(w)?;
+    let mut ring: Vec<Coef<'l>> = fixed_vec(led, w)?;
     for _ in 0..w {
         ring.push(Coef::new(led, 0, m)?);
     }

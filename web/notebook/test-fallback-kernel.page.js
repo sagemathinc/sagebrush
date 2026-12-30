@@ -574,6 +574,24 @@ window.run = async () => {
     r.remove = [before, outOf(nb, 0), outOf(nb, 1), restarts];
   }
 
+  // 17b. Stop while an edited cell's names are removed, the removal's normal end still on its way: no cell runs, all
+  // wait; the next Run all removes them again, then runs the cells
+  {
+    const rk = routeFallback(innerKernel(), maker());
+    const analyzer = { analyze: async (c) => ({ defs: c.startsWith("set ") ? [c.split(" ")[1]] : [], refs: [], deleted: [] }) };
+    const nb = notebook(rk, "cpython", ["set w 1", "set u 5"], { reactive: true, analyzer });
+    await nb.runAll();
+    const { got } = pages.at(-1), push = got.push, from = got.length;
+    let stops = 0;
+    got.push = function (m) { const n = push.call(this, m); if (m.op === "forget" && !stops++) rk.interrupt(); return n; };
+    nb.setInput(nb.cells()[0], "set v 2");
+    const ops = (at) => got.slice(at).filter((m) => m.op !== "interrupt" && (m.op !== "forget" || m.names.length)).map((m) => (m.op === "forget" ? "forget " + m.names : m.code));
+    await nb.runAll();
+    const first = ops(from), waits = [stateOf(nb, 0), stateOf(nb, 1)], at = got.length;
+    await nb.runAll();
+    r.stopRemoving = { first, waits, next: ops(at), left: [stateOf(nb, 0), stateOf(nb, 1)], runtime: rk.reactive.host.runtime() };
+  }
+
   // 18. runCells queues directly, without a single Run's upstream plan.
   {
     const rk = routeFallback(innerKernel(), maker());

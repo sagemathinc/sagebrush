@@ -180,7 +180,8 @@ try {
   const begun = await until(`document.querySelector(".cell .out")?.textContent.includes("begun")`, 60000);
   const left = await openFile("/phone/other/c.ipynb", "c");
   const stillKeep = await ev(`window.__phone.files.get("/phone/other/late.txt")`);
-  await until(`window.__phone.files.has("/phone/nb/late.txt") || window.__phone.files.get("/phone/other/late.txt") !== "keep"`, 15000);
+  // (its content and not only the file: open() makes it empty first)
+  await until(`window.__phone.files.get("/phone/nb/late.txt") === "from A" || window.__phone.files.get("/phone/other/late.txt") !== "keep"`, 15000);
   const late = await ev(`["/phone/nb/late.txt", "/phone/other/late.txt"].map((p) => window.__phone.files.get(p) ?? null)`);
   check(begun && left && stillKeep === "keep" && late.join() === "from A,keep", "a file written by a cell still running after another notebook is opened goes to its own notebook's folder: " + JSON.stringify({ begun, left, late }));
 

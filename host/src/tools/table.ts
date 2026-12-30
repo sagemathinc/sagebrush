@@ -8,7 +8,9 @@
 //   - Results are text, at most MAX_RESULT characters, the cut's note included, so one tool can't flood the agent's
 //     context.
 
-export type ToolResult = { text: string; isError?: boolean };
+/** a picture for the agent to see: a PNG, in base64 */
+export type ToolImage = { data: string; mimeType: "image/png" };
+export type ToolResult = { text: string; isError?: boolean; images?: ToolImage[] };
 export type ToolSpec = {
   name: string;
   description: string;
@@ -16,7 +18,8 @@ export type ToolSpec = {
   handler: (chat: string, args: Record<string, unknown>) => ToolResult | string | Promise<ToolResult | string>;
   /** what the tool reaches beyond its conversation, for agents that get it only by the person's choice (an open model,
    *  agents/openmodel/tools.ts): "gh" (GitHub, as this host's sign-in), "chats" (the host's other conversations),
-   *  "messages" (writes to other agents), "memory" (brings in others' notes and the person's briefs), "run" (runs a
+   *  "messages" (writes to other agents), "memory" (brings in others' notes and the person's briefs), "marks" (their bookmarks and
+   *  history), "run" (runs a
    *  program). [] says it reaches nothing beyond its conversation (ask_person and the like). Absent: never
    *  offered to an open model (a forgotten tag fails closed). Claude Code and Codex get every tool, whatever it says. */
   uses?: readonly string[];
@@ -87,7 +90,7 @@ export class ToolTable {
     try {
       const r = await t.handler(chat, a as Record<string, unknown>);
       const out = typeof r === "string" ? { text: r } : r;
-      return { text: capped(shown(out?.text ?? "")), ...(out?.isError ? { isError: true } : {}) };
+      return { text: capped(shown(out?.text ?? "")), ...(out?.isError ? { isError: true } : {}), ...(out?.images?.length ? { images: out.images } : {}) };
     } catch (e) {
       let stack: unknown; try { stack = (e as any)?.stack; } catch {}
       try { this.log(`the tool ${t.name} failed in ${chat}: ${shown(stack ?? e)}`); } catch {}

@@ -1,14 +1,20 @@
 {
- "version": "0.10.10",
+ "version": "0.10.12",
+ "oldest": "0.10.12",
  "files": {
-  "linux-x64": { "name": "sagebrush-x86_64-unknown-linux-gnu.xz", "sha256": "ca87f0ea98c628eeafa5ed11251eb909902089c5005c134abaa9ca28b6230fd6", "size": 37487172,
-   "exe": { "sha256": "6086dca413d87ac26d465b4598e2c825b9a0cf55e838b3f1032b591aa76d094a", "size": 145129584 } },
-  "linux-arm64": { "name": "sagebrush-aarch64-unknown-linux-gnu.xz", "sha256": "ed67267ac0147958ff780ca99e393f50a2172bb4c3c611598643215dfb887828", "size": 36290512,
-   "exe": { "sha256": "c72d72db4ce2b15a9926fafc2db09e359123bb7240861f7845afdd687d0fac24", "size": 146030704 } },
-  "darwin-arm64": { "name": "sagebrush-aarch64-apple-darwin.xz", "sha256": "85022beb529e0af8664cd69034d68427de06517a0415449072a73a299d834afb", "size": 33133208,
-   "exe": { "sha256": "15b27f036cac350d489341a3f6f61e9bc21ef6e2b5e1fe901bd4edd093480bb6", "size": 108647522 } },
-  "darwin-x64": { "name": "sagebrush-x86_64-apple-darwin.xz", "sha256": "a318320612457de1bd45ef82af5b5413008115b6caa413a2cb3a3572f38c8ff0", "size": 35374548,
-   "exe": { "sha256": "79f960ea7d46c07f254d0ebb60a3c1fb68710eb165f0cf97f59924740a3bdb68", "size": 120683900 } }
+  "linux-x64": { "name": "sagebrush-x86_64-unknown-linux-gnu.xz", "sha256": "802b80865d1dcc97507ec5c51ff17b54353d80e86a75ef2a51c5363937891b6d", "size": 44261812,
+   "exe": { "sha256": "646068c7aac9681e04530d7180d96424a6119fc13fa297dd343d2183e0eed11c", "size": 158626264 } },
+  "linux-arm64": { "name": "sagebrush-aarch64-unknown-linux-gnu.xz", "sha256": "049ed288848f979776533f80c66f63cec43dd7e237a64f545df45263ec78eb19", "size": 43030268,
+   "exe": { "sha256": "5d3ae0ed1ddd3cec517bdd2bcdc64767099475377d6dfb4efd001657537aab4c", "size": 159527384 } },
+  "darwin-arm64": { "name": "sagebrush-aarch64-apple-darwin.xz", "sha256": "d6de662e1005e0e8982f8fe9337df86ed01351d878af3af289b6e4069ebdb350", "size": 40015232,
+   "exe": { "sha256": "c3eaf2570ed3b6016c86871ab897573d301bd070086cd9f2ea397798e61d6baf", "size": 122253410 } },
+  "darwin-x64": { "name": "sagebrush-x86_64-apple-darwin.xz", "sha256": "81beacf2a01a950e9957d03277824edde6fd54dce770c1ef62b1323c8e8f7a87", "size": 42124052,
+   "exe": { "sha256": "998e50c2294b72c22ffed1892777c8c986620f27803e59e737d323f708d6c870", "size": 134180583 } }
  },
- "earlier": []
+ "earlier": [
+  { "version": "0.10.10", "platform": "linux-x64", "sha256": "6086dca413d87ac26d465b4598e2c825b9a0cf55e838b3f1032b591aa76d094a", "size": 145129584 },
+  { "version": "0.10.10", "platform": "linux-arm64", "sha256": "c72d72db4ce2b15a9926fafc2db09e359123bb7240861f7845afdd687d0fac24", "size": 146030704 },
+  { "version": "0.10.10", "platform": "darwin-arm64", "sha256": "15b27f036cac350d489341a3f6f61e9bc21ef6e2b5e1fe901bd4edd093480bb6", "size": 108647522 },
+  { "version": "0.10.10", "platform": "darwin-x64", "sha256": "79f960ea7d46c07f254d0ebb60a3c1fb68710eb165f0cf97f59924740a3bdb68", "size": 120683900 }
+ ]
 }

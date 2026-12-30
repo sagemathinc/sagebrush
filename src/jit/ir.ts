@@ -113,6 +113,8 @@ export interface Inst extends Value {
   overflow?: Block;
   /** The op writes memory or the RNG state (for rollback and commit points). */
   effect?: "store" | "rng" | "io";
+  /** Which operand is a literal of Sage source (ast.ts): a NumPy integer on its right comes into ZZ. */
+  sage?: number;
   /** The source line it came from, for a refusal's report. */
   line?: number;
 }

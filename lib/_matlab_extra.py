@@ -363,35 +363,13 @@ def _subs_path(S, fname):
 @_bi("subsref")
 def subsref_(nargout, A, S):
     """B = subsref(A, S): A indexed as S says, A{1}.f(2) for a structure array of three levels"""
-    path = _subs_path(S, "subsref")
-    n = len(path)
-    for k, (kind, arg) in enumerate(path):
-        last = k == n - 1
-        if kind == "p":
-            A = _m.paren(A, arg, nargout if last else 1)
-            if last:
-                return [cp(x) for x in A] if type(A) is list else cp(A)
-        elif not last:
-            # (x.name(args): a method uncalled, which the arguments call)
-            A = _m.brace_b(A, arg) if kind == "b" else _m.mfield(A, arg) if path[k + 1][0] == "p" else _m.field_b(A, arg)
-        elif kind == "f" and _m._is_method(A, arg):
-            # (a method, called once, with the whole array)
-            r = _m.field_n(A, arg, nargout)
-            return [cp(x) for x in r] if type(r) is list else cp(r)
-        elif nargout > 1:
-            vals = _m.brace_cs(A, arg) if kind == "b" else _m.field_cs(A, arg)
-            return [cp(x) for x in vals[:nargout]] + [NOVAL] * (nargout - len(vals))
-        else:
-            return cp(_m.brace(A, arg) if kind == "b" else _m.field(A, arg))
+    return _m._cd().ref(nargout, A, _subs_path(S, "subsref"))
 
 
 @_bs("subsasgn")
 def subsasgn_(A, S, B):
     """C = subsasgn(A, S, B): A after B is assigned to the part that S says"""
-    path = _subs_path(S, "subsasgn")
-    if path[-1][0] == "p" and _m._isempty_double(B):
-        raise _err("subsasgn: [] assigned to elements in parentheses is not supported in Sagebrush; delete them with A(index) = [].")
-    return _m.assign(cp(A), path, cp(B))
+    return _m._cd().asgn(A, _subs_path(S, "subsasgn"), B)
 
 
 # ------------------------------------------------------------------ sinpi, cospi, reallog, realsqrt

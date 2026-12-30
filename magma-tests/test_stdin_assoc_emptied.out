@@ -1,0 +1,61 @@
+9 1
+9 1
+Associative Array with index universe Cartesian Product<Integer Ring, Integer 
+Ring>
+Cartesian Product<Integer Ring, Integer Ring>
+
+>> A["x"] := 1;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+
+>> A[<1,2,3>] := 1;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+false
+Cartesian Product<Rational Field, Integer Ring>
+3
+[ ModTupFldElt ]
+
+>> A["x"] := 1;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+
+>> A["x"] := 2;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+
+>> A[1] := 2;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+3 1
+
+>> A["x"] := 2;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+4
+
+>> A["x"] := 2;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+4
+
+>> A := AssociativeArray(); A[E] := 1; A[1] := 1;
+                                        ^
+Runtime error in :=: No over-structure for index and index universe
+
+>> Remove(~A,E); A["x"] := 1;
+                  ^
+Runtime error in :=: No over-structure for index and index universe
+
+>> A[1] := 1;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+4
+false
+2 1 false
+5 1
+
+>> A := AssociativeArray(); A[1] := 2; A[E] := 3;
+                                        ^
+Runtime error in :=: No over-structure for index and index universe
+5 1 0

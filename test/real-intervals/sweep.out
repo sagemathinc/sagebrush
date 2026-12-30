@@ -1,0 +1,25 @@
+p 2 pairs 231 absolute differs 0 relative differs 60 relative below exact 0 diameter not by the rule 0
+    (-12, -3, 'exact', 6/5, 'sage', 2, 'rounded up', 3/2)
+    (-12, -2, 'exact', 10/7, 'sage', 2, 'rounded up', 3/2)
+    (-12, 1/2, 'exact', 50/23, 'sage', 4, 'rounded up', 3)
+    (-12, 3/4, 'exact', 34/15, 'sage', 4, 'rounded up', 3)
+p 3 pairs 861 absolute differs 0 relative differs 282 relative below exact 0 diameter not by the rule 0
+    (-28, -24, 'exact', 2/13, 'sage', 3/16, 'rounded up', 5/32)
+    (-28, -10, 'exact', 18/19, 'sage', 5/4, 'rounded up', 1)
+    (-28, -7, 'exact', 6/5, 'sage', 3/2, 'rounded up', 5/4)
+    (-28, -7/2, 'exact', 14/9, 'sage', 2, 'rounded up', 7/4)
+p 4 pairs 3321 absolute differs 0 relative differs 1316 relative below exact 0 diameter not by the rule 0
+    (-60, -56, 'exact', 2/29, 'sage', 5/64, 'rounded up', 9/128)
+    (-60, -40, 'exact', 2/5, 'sage', 7/16, 'rounded up', 13/32)
+    (-60, -32, 'exact', 14/23, 'sage', 11/16, 'rounded up', 5/8)
+    (-60, -26, 'exact', 34/43, 'sage', 15/16, 'rounded up', 13/16)
+p 5 pairs 13041 absolute differs 0 relative differs 5732 relative below exact 0 diameter not by the rule 0
+    (-124, -120, 'exact', 2/61, 'sage', 9/256, 'rounded up', 17/512)
+    (-124, -88, 'exact', 18/53, 'sage', 23/64, 'rounded up', 11/32)
+    (-124, -80, 'exact', 22/51, 'sage', 29/64, 'rounded up', 7/16)
+    (-124, -72, 'exact', 26/49, 'sage', 9/16, 'rounded up', 17/32)
+p 6 pairs 51681 absolute differs 0 relative differs 24128 relative below exact 0 diameter not by the rule 0
+    (-252, -248, 'exact', 2/125, 'sage', 17/1024, 'rounded up', 33/2048)
+    (-252, -240, 'exact', 2/41, 'sage', 51/1024, 'rounded up', 25/512)
+    (-252, -208, 'exact', 22/115, 'sage', 25/128, 'rounded up', 49/256)
+    (-252, -200, 'exact', 26/113, 'sage', 15/64, 'rounded up', 59/256)

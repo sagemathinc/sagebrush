@@ -56,6 +56,19 @@ def main():
             assert len(str(e)) < 300 and "4000001 characters" in str(e), (c, str(e)[:300])
         else:
             raise AssertionError(c + " must be refused")
+    # str(repr) makes each entry anew, and a later one may have the id of an earlier one (in CPython every entry was the
+    # first one's text); Sage 10.10's answers
+    assert S.matrix(S.ZZ, [[1, 2, 3, 4, 5, 6]]).str(repr) == "[1 2 3 4 5 6]"
+    assert S.matrix(S.QQ, [[S.QQ(1)/2, 2, 3], [4, S.QQ(5)/7, 6]]).str(repr) == "[1/2   2   3]\n[  4 5/7   6]"
+    big = S.matrix(S.ZZ, 2, 3, [10**30 + i for i in range(6)])
+    assert big.str(rep_mapping=repr) == "\n".join("[%s]" % " ".join(str(10**30 + 3*r + c) for c in range(3)) for r in range(2))
+    # (id(-1) == id(-2) in pyjs)
+    assert str(S.matrix(S.ZZ, [[-1, -2]])) == S.matrix(S.ZZ, [[-1, -2]]).str(repr) == "[-1 -2]"
+    assert str(S.matrix(S.QQ, [[-1, -2], [S.QQ(1)/2, 3]])) == "[ -1  -2]\n[1/2   3]"
+    span = list(range(-300, 301)) + [s*2**k + d for s in (1, -1) for k in range(20, 80, 3) for d in (-2, -1, 0, 1, 2)]
+    for R in (S.ZZ, S.QQ):
+        for m in (S.matrix(R, [span]), S.matrix(R, len(span), 1, span)):
+            assert m.str().replace("[", " ").replace("]", " ").split() == [str(v) for v in span], R
     print("matrix checks against Sage: %d cases ok" % len(DATA["cases"]))
 
 

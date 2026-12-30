@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=22 runner=bun chrome
+// ci: web-artifacts-files.1 order=22 runner=bun chrome
 // The Agents page's Files tree (web/workspace/files-tree.ts) when files change under it: what the person asks for is done
 // to the files they saw, or not at all, and said. A rename, its Undo and a delete's Undo mean that file, not another at
 // its name since; a move to another place leaves an original changed meanwhile; an action means what's shown selected; the
@@ -84,7 +84,12 @@ try {
   const focusRow = (sel) => ev(`(${sel}.focus(), true)`);
   const menuItems = () => ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => ({ t: b.firstElementChild.textContent, ext: b.querySelector('.ft-ext')?.textContent ?? "", off: b.disabled }))`);
   const pick = (label) => ev(`(() => { const b = [...document.querySelectorAll('.ft-menu button')].find((x) => x.firstElementChild.textContent === ${JSON.stringify(label)}); b.click(); return true; })()`);
-  const rightClick = (sel) => ev(`(() => { const r = ${sel}, b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`);
+  /** the right button, pressed with the mouse */
+  const rightClick = async (sel) => {
+    const at = await ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: "nearest" }); const b = e.getBoundingClientRect(); return { x: b.left + Math.min(60, b.width / 2), y: b.top + Math.min(8, b.height / 2) }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...at, button: "right", buttons: type === "mousePressed" ? 2 : 0, clickCount: 1 });
+    await until(`!!document.querySelector(".ft-menu")`, 3000);
+  };
   const toastText = () => ev(`document.querySelector('#toast:not([hidden])')?.textContent ?? ""`);
   const undo = () => ev(`(document.querySelector('#toast:not([hidden]) .toast-act').click(), true)`);
   /** A name typed into the tree's field (a new file's, a rename's) over what it has selected (its name without its
@@ -135,16 +140,25 @@ try {
     const carry = (a, b) => { for (const m of [...files.keys()]) if (m === a || m.startsWith(a + "/")) { files.set(b + m.slice(a.length), files.get(m)); files.delete(m); } for (const d of [...dirs]) if (d === a || d.startsWith(a + "/")) { dirs.add(b + d.slice(a.length)); dirs.delete(d); } };
     const loc = {
       id: ${JSON.stringify(id)}, label: "Test machine", kind: "machine", caps: { restore: true, trashRead: true }, place: { name: "testbox" }, trashDir: "/Trash",
+      // (\`saved\`: gone, and each file is what its saved copy says)
+      copied: () => (S.saved ? { time: 1 } : null),
       writable: () => S.rw, status: () => (S.on ? "online" : "offline"), onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
-      async list(d) { if (S.listHook) return S.listHook(d, () => kids(d).map(ent)); return kids(d).map(ent); },
-      async read(p) { if (S.held?.path === p) { S.held.asked = true; await S.held.till; } if (S.slowRead) await new Promise((r) => setTimeout(r, S.slowRead)); const f = files.get(p); if (!f) fail("missing", "no such file"); const r = { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; S.hook?.(p); return r; },
+      async list(d) { const now = () => (S.cut && d !== "/" ? kids(d).slice(0, S.cut) : kids(d)).map(ent); if (S.listHook) return S.listHook(d, now); return now(); },
+      // (\`cut\`: at most so many are in a folder's list, which says it's cut short; \`part\`: the folders that can't be had whole)
+      async listing(d) { const entries = await loc.list(d); return { entries, ...(S.cut && d !== "/" && kids(d).length > S.cut ? { truncated: true } : {}) }; },
+      async listWhole(d, x) { S.wholes = (S.wholes ?? 0) + 1; if (S.part === d) fail("too_large", "it holds more than the host lists"); if (S.saved && x?.live) fail("offline", "Test machine isn't connected"); const now = () => kids(d).map(ent); return { entries: await (!S.cut && S.listHook ? S.listHook(d, now) : now()), left: S.links?.[d] ?? 0 }; },
+      async read(p, x) { if (S.saved) { if (x?.live) fail("offline", "Test machine isn't connected"); const b = enc.encode(S.saved); return { bytes: b, version: "saved", sha256: await sha(b), copied: true }; } if (S.held?.path === p) { S.held.asked = true; await S.held.till; } if (S.slowRead) await new Promise((r) => setTimeout(r, S.slowRead)); const f = files.get(p); if (!f) fail("missing", "no such file"); const r = { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; S.hook?.(p); return r; },
       async versions(ps) { if (S.slowAsk) await new Promise((r) => setTimeout(r, S.slowAsk)); return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
+      async still(p, id) { if (S.stillHook) await S.stillHook(p); return files.get(p)?.id === id; },
       async writeIfUnchanged() { return { missing: true }; },
       async create(p, b) { calls.push(["create", p]); S.creating?.(p); if (files.has(p) || dirs.has(p)) fail("exists", p + " exists"); put(p, b); S.tell(); return ent(p); },
       async rename(a, b, x) { calls.push(["rename", a, b]); if (S.slowBefore) await new Promise((r) => setTimeout(r, S.slowBefore)); same(a, x); carry(a, b); S.tell(); if (S.slowAfter) await new Promise((r) => setTimeout(r, S.slowAfter)); if (S.hold) await new Promise((r) => (S.answer = r)); return ent(b); },
       async trash(p, x) { calls.push(["trash", p]); same(p, x); if (S.trashFails === p) fail("other", "the disk said no"); const to = "/Trash/" + p.slice(p.lastIndexOf("/") + 1); carry(p, to); S.tell(); return ent(to); },
       async restore(p, x) { calls.push(["restore", p]); same(p, x); const to = "/" + p.slice(p.lastIndexOf("/") + 1); carry(p, to); S.tell(); return ent(to); },
       async unlink() {},
+      // (what a file's Download reads; \`reads\`: which file, and what was in it)
+      async readInParts(p, part) { const f = files.get(p); if (!f) fail("missing", "no such file"); (S.reads ??= []).push(p + " " + dec.decode(f.b)); part(f.b, f.b.length); },
+      async walk() { fail("other", "no folders here"); },
       ["mk" + "dir"]: async (p) => { calls.push(["folder", p]); dirs.add(p); S.tell(); return ent(p); },
     };
     (window.__m ??= {})[${JSON.stringify(id)}] = S; S.loc = loc;
@@ -209,7 +223,7 @@ try {
   const far = (id, files, how, f) => part(id, async () => {
     await ev(`(() => { for (const p of ${JSON.stringify(files)}) ${m}.put(p, p); ${m}.tell(); Object.assign(${m}, ${JSON.stringify(how)}); return true; })()`);
     try { await rowSoon(files[0].replace(/^(\/[^/]*)\/.*/, "$1"), M); await f(); }
-    finally { await ev(`(() => { Object.assign(${m}, { slowAsk: 0, slowBefore: 0, slowAfter: 0, hold: false, noIds: false, quiet: false, listHook: null }); ${m}.answer?.(); ${m}.answer = null; for (const s of [${m}.files, ${m}.dirs]) for (const p of [...s.keys()]) if (p.startsWith("/q")) s.delete(p); ${m}.tell(); return true; })()`); await until(`!document.querySelector('#side-files-body .ft-row[data-path^="/q"]')`, 5000); }
+    finally { await ev(`(() => { Object.assign(${m}, { slowAsk: 0, slowBefore: 0, slowAfter: 0, hold: false, noIds: false, quiet: false, listHook: null, stillHook: null }); ${m}.answer?.(); ${m}.answer = null; for (const s of [${m}.files, ${m}.dirs]) for (const p of [...s.keys()]) if (p.startsWith("/q")) s.delete(p); ${m}.tell(); return true; })()`); await until(`!document.querySelector('#side-files-body .ft-row[data-path^="/q"]')`, 5000); }
   });
   /** The machine's next listing of its top waits until `letGo` is called. */
   const holdTop = () => ev(`(() => { let first = true; ${m}.holding = false; ${m}.listHook = async (d, now) => { if (d === "/" && first) { first = false; ${m}.holding = true; await new Promise((r) => (${m}.letGo = r)); } return now(); }; return true; })()`);
@@ -273,7 +287,7 @@ try {
     await mouse(row("/qa.txt", M)); await until(`document.activeElement === ${row("/qa.txt", M)}`, 5000);
     const at = await ev(`(() => { const b = (window.__held = ${row("/qb.txt", M)}).getBoundingClientRect(); return { x: b.left + Math.min(60, b.width / 2), y: b.top + 8 }; })()`);
     await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
-    await ev(`(${m}.put("/qb.txt", "longer now, and another file"), ${m}.tell(), true)`); await sleep(500);
+    await ev(`(${m}.files.get("/qb.txt").b = new TextEncoder().encode("longer now"), ${m}.files.get("/qb.txt").v += 1000, ${m}.tell(), true)`); await sleep(500);
     const same = await ev(`window.__held.isConnected`);
     await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
     const on = await both("/qb.txt"), drawn = await soon(`!window.__held.isConnected`, 3000);
@@ -509,13 +523,206 @@ try {
     ok("SF-move-folder", (await settled(["x", "y"], "/calm/x.txt", "/calm/deep/y.txt")) && (await soon(`!${m}.files.has('/calm/x.txt') && ${m}.files.has('/Trash/calm/deep/y.txt')`)), "a folder left alone: moved, the original in its place's Trash", await toastText());
   });
 
+  // ---- a folder's list says when it isn't whole; a copy or a move takes every file, or says it can't and changes nothing
+  {
+    const inHere = (dir) => ev(`${REG}.list(${JSON.stringify(dir)}).then((es) => es.length, () => 0)`);
+    const gone = (dir) => ev(`(async () => { const l = ${REG}; if (!("missing" in (await l.versions([${JSON.stringify(dir)}]))[0])) await l.trash(${JSON.stringify(dir)}); return true; })()`);
+    const over = `/^(Moved|Copied|Not moved|Not copied|Cancelled)/`;
+    /** `n` files in a folder of the machine, whose lists are cut at `cut`; copied or moved to This browser. */
+    const goes = async (dir, n, cut, keys, ms, more = "") => {
+      await ev(`(() => { ${m}.quiet = true; for (let i = 0; i < ${n}; i++) ${m}.put(${JSON.stringify(dir)} + "/f" + String(i).padStart(5, "0") + ".txt", "file " + i); ${more} ${m}.cut = ${cut}; ${m}.calls.length = 0; ${m}.quiet = false; ${m}.tell(); document.querySelector("#toast").hidden = true; return true; })()`);
+      await until(`!!${row(dir, M)}`, 15000);
+      await focused(row(dir, M)); await press(...keys); await ev(`(document.querySelector("#toast").hidden = true, true)`); await focused(placeRow()); await press(...PASTE);
+      await said(over, ms);
+      return toastText();
+    };
+    const left = (dir) => ev(`[...${m}.files.keys()].filter((p) => p.startsWith(${JSON.stringify(dir + "/")})).length`);
+    const asked = () => ev(`${m}.calls.filter(([w]) => w === "trash").length`);
+    const clear = (dir) => ev(`(() => { Object.assign(${m}, { cut: 0, part: null, hook: null, links: null, saved: null }); for (const s of [${m}.files, ${m}.dirs]) for (const p of [...s.keys()]) if (p.startsWith(${JSON.stringify(dir)}) || p.startsWith(${JSON.stringify("/Trash" + dir)})) s.delete(p); ${m}.tell(); return true; })()`);
+    const each = (id, dir, f) => part(id, async () => { try { await f(dir); } finally { await clear(dir); await gone(dir); } });
+    // (a moved folder is compared, by the machine that gives it, with what the page copied; and Cancel counts until then)
+    for (const action of ["add", "edit", "cancel"]) await each("SF-last-" + action, "/last-" + action, async (dir) => {
+      const more = `{
+        const s = ${m}, dir = "${dir}", action = "${action}", trash = s.loc.trash;
+        s.put(dir + "/a/f", "original"); s.dirs.add(dir + "/z"); s.last = "";
+        s.loc.trash = async (p,x) => {
+          if (p === dir && x?.folder) {
+            const rows = [...s.files].filter(([k]) => k.startsWith(dir + "/")).map(([k,f]) => [k.slice(dir.length+1), f.b.length, String(f.v)]);
+            rows.push(["a",-1,""], ["z",-1,""]);
+            rows.sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
+            const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(rows)));
+            if (x.folder.sum !== [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2,"0")).join("")) throw new Error("changed during move");
+          }
+          return trash(p,x);
+        };
+        s.oldTrash = trash;
+        // (its file is read for the copy, then once more after the first of the last lists: the next list of the empty folder
+        //  is the last one before the Trash)
+        let reads = 0, done = false;
+        s.hook = (p) => { if (p === dir + "/a/f") reads++; };
+        s.listHook = async (d, now) => {
+          if (d === dir + "/z" && reads === 2 && !done) {
+            done = true;
+            if (action === "cancel") {
+              await new Promise(r => setTimeout(r, 950));
+              const b = document.querySelector(".ft-transfer-cancel:not(:disabled)");
+              if (b) { b.click(); s.last = action; }
+            } else { s.put(dir + (action === "edit" ? "/a/f" : "/a/new"), "latest"); s.last = action; }
+          }
+          return now();
+        };
+      }`;
+      try {
+        const t = await goes(dir, 1, 0, CUT, 6000, more);
+        const stayed = await mText(dir + (action === "add" ? "/a/new" : "/a/f"));
+        ok("SF-last-" + action, await ev(`${m}.last`) === action && !(await asked()) &&
+          (action === "cancel" ? /^Cancelled/.test(t) && stayed === "original" : /Not moved: .*changed during move/.test(t) && stayed === "latest"),
+          `the last list of a move, and ${action} meanwhile: the original stays as it is now`, [t, stayed]);
+      } finally { await ev(`(${m}.listHook = null, ${m}.loc.trash = ${m}.oldTrash, true)`); }
+    });
+    // (a stopped move takes back only what it wrote: another tab's edit stays, and a link that can't be followed)
+    for (const action of ["edit", "link"]) await each("SF-back-" + action, "/back-" + action, async (dir) => {
+      await ev(`(async () => {
+        const s = ${m}, d = "${dir}", l = s.loc;
+        await ${REG}.mkdir(d); await ${REG}.mkdir(d + "/z");
+        s.calls.length = 0; s.oldVersions = l.versions;
+        l.versions = async ps => ps.map(p => s.files.has(p) ? {path:p, version:String(s.files.get(p).v)} : {path:p, missing:true});
+        s.creating = p => {
+          if (p !== d + "/z/last") return;
+          s.listHook = (where, now) => {
+            if (where === d) {
+              s.listHook = null;
+              if ("${action}" === "edit") s.put(d + "/first","later edit");
+              else s.links = { [d]:1 };
+            }
+            return now();
+          };
+          throw new Error("no more room");
+        };
+        return true;
+      })()`);
+      try {
+        await make(dir + "/first", "mine"); await make(dir + "/z/last", "last");
+        await rowSoon(dir); await focused(row(dir)); await press(...CUT); await focused(placeRow(M)); await press(...PASTE);
+        const told = await said("/Not moved: .*no more room/");
+        const stayed = await ev(`${m}.dirs.has("${dir}") && !${m}.calls.some(([what,p]) => what === "trash" && p === "${dir}")`);
+        ok("SF-back-" + action, told && stayed && (await mText(dir + "/first")) === (action === "edit" ? "later edit" : null),
+          "taking back a partial move keeps a later " + action, [await toastText(), await ev(`${m}.calls`)]);
+      } finally { await ev(`(${m}.loc.versions = ${m}.oldVersions, ${m}.creating = ${m}.listHook = null, true)`); }
+    });
+    // (this browser's folder to the machine: compared here with what was counted, its folders too; a folder there that
+    //  isn't the move's stays, and only what the move wrote in it goes)
+    const out = async (dir, more) => {
+      await ev(`(async () => { const s = ${m}, d = "${dir}", l = s.loc; await ${REG}.mkdir(d); await ${REG}.mkdir(d + "/z"); s.oldVersions = l.versions; l.versions = async ps => ps.map(p => s.files.has(p) ? {path:p, version:String(s.files.get(p).v)} : {path:p, missing:true}); s.oldMkdir = l.mkdir; s.oldCreate = l.create; ${more} return true; })()`);
+      await make(dir + "/one", "mine"); await make(dir + "/z/two", "too");
+      await rowSoon(dir); await focused(row(dir)); await press(...CUT); await focused(placeRow(M)); await press(...PASTE);
+      await said(over);
+      return toastText();
+    };
+    const outOver = () => ev(`(${m}.loc.versions = ${m}.oldVersions, ${m}.loc.mkdir = ${m}.oldMkdir, ${m}.loc.create = ${m}.oldCreate, ${m}.creating = null, true)`);
+    for (const action of ["add", "delete"]) await each("SF-empty-" + action, "/empty-" + action, async (dir) => {
+      try {
+        const t = await out(dir, `${action === "delete" ? `await ${REG}.mkdir(d + "/later");` : ""} l.create = async (p, b) => { if (p === d + "/z/two") await ${REG}.${action === "add" ? "mkdir" : "trash"}(d + "/later"); return s.oldCreate(p, b); };`);
+        const there = await settled(["mine", "too", action === "add" ? "folder" : null], dir + "/one", dir + "/z/two", dir + "/later");
+        ok("SF-empty-" + action, /^Not moved: later was (added to it|moved or deleted) meanwhile/.test(t) && there && !(await ev(`${m}.dirs.has("${dir}")`)), `an empty folder ${action === "add" ? "added to" : "deleted from"} a folder on its way: the original stays as it is now`, t);
+      } finally { await outOver(); }
+    });
+    await each("SF-mkdir-theirs", "/theirs", async (dir) => {
+      try {
+        const t = await out(dir, `l.mkdir = async p => { if (p !== d) return s.oldMkdir(p); s.dirs.add(d); return { ...(await s.oldMkdir(p)), existed: true }; }; s.creating = p => { if (p === d + "/z/two") throw new Error("no more room"); };`);
+        const now = await ev(`({ dir: ${m}.dirs.has("${dir}"), one: ${m}.text("${dir}/one"), z: ${m}.dirs.has("${dir}/z") })`);
+        ok("SF-mkdir-theirs", /^Not moved: no more room/.test(t) && now.dir && now.one === null && !now.z && (await settled(["mine", "too"], dir + "/one", dir + "/z/two")), "a folder somebody else made there at that moment: it stays as the move stops, and what the move wrote goes", [t, now]);
+      } finally { await outOver(); }
+    });
+    // (the copy looked at once more before the original goes)
+    await each("SF-copy-gone", "/copy-gone", async (dir) => {
+      const t = await goes(dir, 2, 0, CUT, 6000, `{ let n = 0; ${m}.hook = (p) => { if (p === "${dir}/f00000.txt" && ++n === 2) ${m}.did = ${REG}.trash(p); }; ${m}.listHook = async (d, now) => { await ${m}.did; return now(); }; }`);
+      await ev(`(${m}.listHook = ${m}.did = null, true)`);
+      ok("SF-copy-gone", /^Not moved: f00000\.txt isn't in the copy/.test(t) && (await left(dir)) === 2 && !(await asked()), "a file deleted from the copy before the move is done: the original stays, whole", t);
+    });
+    await each("SF-link-added", "/link-added", async (dir) => {
+      const t = await goes(dir, 2, 0, CUT, 6000, `${m}.hook = (p) => { if (p === "${dir}/f00000.txt") ${m}.links = { "${dir}": 1 }; };`);
+      ok("SF-link-added", /^Not moved: a link in link-added was added, changed or deleted meanwhile/.test(t) && (await left(dir)) === 2 && !(await asked()), "a link added to a folder on its way: the original stays, whole", t);
+    });
+    await each("SF-cancel-late", "/cancel-late", async (dir) => {
+      try {
+        const t = await goes(dir, 2, 0, CUT, 6000, `{ const s = ${m}, trash = s.loc.trash; s.oldTrash = trash; s.loc.trash = async (p, x) => { await new Promise((r) => setTimeout(r, 950)); const b = document.querySelector(".ft-transfer-cancel:not(:disabled)"); s.last = b ? "pressed" : ""; b?.click(); return trash(p, x); }; }`);
+        ok("SF-cancel-late", await ev(`${m}.last`) === "pressed" && /^Cancelled too late: cancel-late was moved to /.test(t) && (await left(dir)) === 0 && (await inHere(dir)) === 2, "Cancel once the original is on its way to the Trash: it's moved, and that's said", [t, await left(dir)]);
+      } finally { await ev(`(${m}.loc.trash = ${m}.oldTrash, true)`); }
+    });
+    // (begun with the place connected: read from it to the end)
+    for (const [w, keys, no] of [["copy", COPY, /^Not copied: .*isn't connected/], ["move", CUT, /^Not moved: .*isn't connected/]]) await each(`SF-${w}-live`, `/live-${w}`, async (dir) => {
+      const t = await goes(dir, 30, 0, keys, 6000, `${m}.hook = (p) => { if (p.endsWith("/f00003.txt")) ${m}.saved = "an older one"; };`);
+      const old = await ev(`(async () => { const l = ${REG}, es = await l.list("${dir}").catch(() => []); for (const e of es) if (new TextDecoder().decode((await l.read(e.path)).bytes) === "an older one") return e.path; return null; })()`);
+      ok(`SF-${w}-live`, no.test(t) && old === null && !(await asked()) && (await left(dir)) === 30, `a ${w} whose place disconnects stops, said, and takes nothing from its saved copy`, [t, old]);
+    });
+    await each("SF-copy-saved", "/saved-copied", async (dir) => {
+      const t = await goes(dir, 5, 0, COPY, 6000, `${m}.saved = "an older one";`);
+      ok("SF-copy-saved", /^Copied/.test(t) && (await inHere(dir)) === 5, "a copy begun from the saved copy, the place away: whole", t);
+    });
+    // (a folder is copied by the lists it was counted by)
+    await each("SF-copy-counted", "/counted", async (dir) => {
+      const t = await goes(dir, 3, 0, COPY, 6000, `${m}.put("${dir}/z/in", "in"); ${m}.hook = (p) => { if (p.startsWith("${dir}/f")) { ${m}.part = "${dir}/z"; ${m}.put("${dir}/z/later", "later"); } };`);
+      ok("SF-copy-counted", /^Copied/.test(t) && (await inHere(dir)) === 4 && (await inHere(dir + "/z")) === 1, "a folder in it that can't be listed again once the copy writes: copied as it was counted", [t, await inHere(dir), await inHere(dir + "/z")]);
+    });
+    await each("SF-move-unsaid-back", "/unsaid-back", async (dir) => {
+      try {
+        const t = await goes(dir, 2, 0, CUT, 9000, `{ const s = ${m}, l = s.loc; s.oldTrash = l.trash; l.trash = async (p, x) => { const at = (await s.oldTrash(p, x)).path; setTimeout(() => void l.restore(at), 1500); throw Object.assign(new Error("the host's connection closed"), { code: "offline" }); }; }`);
+        ok("SF-move-unsaid-back", /^Not moved: .*is still in Test machine/.test(t) && !/Trash/.test(t) && (await left(dir)) === 2, "no answer to the last step of a move, and the original is in its place: it says so", t);
+      } finally { await ev(`(${m}.loc.trash = ${m}.oldTrash, true)`); }
+    });
+    await each("SF-move-unsaid", "/unsaid", async (dir) => {
+      try {
+        const t = await goes(dir, 2, 0, CUT, 12_000, `{ const s = ${m}, trash = s.loc.trash; s.oldTrash = trash; s.loc.trash = async (p, x) => { await trash(p, x); throw Object.assign(new Error("the host didn't answer in time"), { code: "offline" }); }; }`);
+        ok("SF-move-unsaid", /^Not moved: .*may be in the Trash/.test(t) && !/still in/.test(t) && (await inHere(dir)) === 2, "no answer to the last step of a move: it says where the original may be", t);
+      } finally { await ev(`(${m}.loc.trash = ${m}.oldTrash, true)`); }
+    });
+    await each("SF-list-cut", "/cut-list", async (dir) => {
+      await ev(`(() => { for (let i = 0; i < 12; i++) ${m}.put(${JSON.stringify(dir)} + "/f" + i, "x"); ${m}.cut = 10; ${m}.tell(); return true; })()`);
+      await until(`!!${row(dir, M)}`, 15000); await mouse(row(dir, M));
+      const note = `[...document.querySelectorAll('#side-files-body .ft-row')].some((r) => /more not shown/.test(r.textContent))`;
+      const cut = await soon(note, 5000);
+      await ev(`(${m}.cut = 0, ${m}.tell(), true)`);
+      const whole = await soon(`!${note}`, 5000);
+      ok("SF-list-cut", cut && whole, "a folder's list that isn't whole says so, and one that is doesn't", { cut, whole });
+      await mouse(row(dir, M));
+    });
+    await each("SF-copy-520", "/many-copied", async (dir) => {
+      const t = await goes(dir, 520, 500, COPY, 240_000);
+      ok("SF-copy-520", (await inHere(dir)) === 520 && (await left(dir)) === 520 && !(await asked()) && /^Copied/.test(t), "a folder of 520 files, whose list is cut at 500, copied to another place: every file is there", [t, await inHere(dir), await left(dir)]);
+    });
+    await each("SF-move-520", "/many-moved", async (dir) => {
+      const t = await goes(dir, 520, 500, CUT, 240_000);
+      ok("SF-move-520", (await inHere(dir)) === 520 && (await asked()) === 1 && (await left(dir)) === 0 && /^Moved/.test(t), "…and moved: every file is there before the original goes to the Trash", [t, await inHere(dir), await left(dir)]);
+    });
+    // (the folder in it that can't be had whole comes last: nothing is written before that's known)
+    for (const [w, keys, no] of [["copy", COPY, /^Not copied: .*holds more/], ["move", CUT, /^Not moved: .*holds more/]]) await each(`SF-${w}-part`, `/part-${w}`, async (dir) => {
+      const t = await goes(dir, 8, 5, keys, 20_000, `${m}.put(${JSON.stringify(dir + "/deep/x.txt")}, "x"); ${m}.part = ${JSON.stringify(dir + "/deep")};`);
+      const here = await ev(`${REG}.versions([${JSON.stringify(dir)}]).then((v) => !("missing" in v[0]))`);
+      ok(`SF-${w}-part`, no.test(t) && !here && !(await asked()) && (await left(dir)) === 9, `a folder that can't be listed whole isn't ${w === "copy" ? "copied" : "moved"}: said, and nothing is changed in either place`, [t, here, await left(dir)]);
+    });
+    for (const [w, keys, did] of [["copy", COPY, "Copied"], ["move", CUT, "Moved"]]) await each(`SF-${w}-links`, `/links-${w}`, async (dir) => {
+      const t = await goes(dir, 3, 0, keys, 20_000, `${m}.put(${JSON.stringify(dir + "/deep/x.txt")}, "x"); ${m}.links = { ${JSON.stringify(dir)}: 1, ${JSON.stringify(dir + "/deep")}: 1 };`);
+      ok(`SF-${w}-links`, t.startsWith(`${did} ${dir.slice(1)} to This browser; without 2 links that can't be followed`) && (await inHere(dir)) === 4, `a folder with links that can't be followed, ${w === "copy" ? "copied" : "moved"}: how many aren't in the ${w} is said`, [t, await inHere(dir)]);
+    });
+    await each("SF-move-late", "/late", async (dir) => {
+      // (added, and one written, while the files are read a second time: after the list that check began with)
+      const t = await goes(dir, 6, 0, CUT, 20_000, `{ let reads = 0; ${m}.hook = () => { if (++reads === 12) { ${m}.hook = null; ${m}.put(${JSON.stringify(dir + "/late.txt")}, "late"); } }; }`);
+      ok("SF-move-late", /^Not moved: .*late\.txt was added/.test(t) && !(await asked()) && (await left(dir)) === 7 && (await mText(dir + "/late.txt")) === "late", "a file added just before the original would go: the folder stays, whole, said", [t, await left(dir)]);
+    });
+    await each("SF-move-written", "/written", async (dir) => {
+      const t = await goes(dir, 6, 0, CUT, 20_000, `{ let reads = 0; ${m}.hook = () => { if (++reads === 12) { ${m}.hook = null; ${m}.put(${JSON.stringify(dir + "/f00000.txt")}, "written since"); } }; }`);
+      ok("SF-move-written", /^Not moved: .*f00000\.txt was changed/.test(t) && !(await asked()) && (await mText(dir + "/f00000.txt")) === "written since", "…and a file written then: the same", [t, await left(dir)]);
+    });
+  }
+
   await part("SF-copy-same", async () => {
     await make("/cc.txt", "first");
     await rowSoon("/cc.txt");
     await focused(row("/cc.txt")); await press(...COPY);
     await ev(`${REG}.trash('/cc.txt').then(() => ${REG}.create('/cc.txt', new TextEncoder().encode('second'))).then(() => true)`);
     await focused(placeRow()); await press(...PASTE);
-    const told = await said("/Not copied/");
+    const told = await said("/^cc\\.txt: it isn't there any more\\. Nothing was done/");
     ok("SF-copy-same", told && !(await there("/cc (copy).txt")), "a file replaced between Copy and Paste: not copied, said", await toastText());
   });
   await part("SF-copy-folder", async () => {
@@ -546,7 +753,7 @@ try {
     await press(...CUT); await focused(placeRow()); await press(...PASTE);
     const told = await said("/Not moved.*1 of 2 were moved/");
     await ev(`(${m}.trashFails = null, document.querySelector('#toast').hidden = true, true)`);
-    ok("SF-move-rest", told && (await pasteAfter("/^Moved 1 file/")) && !(await ev(`${m}.files.has('/w1.txt') || ${m}.files.has('/w2.txt')`)), "one of two moved: said, and Paste again takes the one that's left", await toastText());
+    ok("SF-move-rest", told && (await pasteAfter("/^Moved w2\\.txt to This browser/")) && !(await ev(`${m}.files.has('/w1.txt') || ${m}.files.has('/w2.txt')`)), "one of two moved: said, and Paste again takes the one that's left", await toastText());
   });
 
   // ---- every file opens: one no editor takes, shown beside the chat as it is
@@ -565,33 +772,15 @@ try {
     ok("SF-copy-kind", (await soon(`${REG}.versions(['/Plan (copy).board.json']).then((v) => !('missing' in v[0]))`)) && !(await names()).some((p) => /Plan\.board \(/.test(p)), "a whiteboard's copy: Plan (copy).board.json, a whiteboard", (await names()).filter((p) => /Plan/.test(p)));
   });
 
-  // ---- a whiteboard on another place is only looked at: none is made there, and one moved there says so
+  // ---- a whiteboard is drawn on at any place: made there, and moved there with nothing to say about it
   await part("SF-board-there", async () => {
     const items = async (at) => { await ev(`(${placeRow(at)}.querySelector('.ft-plus').click(), true)`); const v = await ev(`({ items: [...document.querySelectorAll('.ft-menu button')].map((b) => b.firstElementChild.textContent), title: ${placeRow(at)}.querySelector('.ft-plus').title })`); await ev(`(document.querySelector('.ft-menu')?.remove(), true)`); return v; };
     const there = await items(M), here = await items("browser");
-    ok("SF-board-there-menu", !there.items.includes("New whiteboard") && !/whiteboard/.test(there.title) && there.items.includes("New notebook") && here.items.includes("New whiteboard") && /whiteboard/.test(here.title), "New whiteboard only where it can be drawn on", { there, here });
+    ok("SF-board-there-menu", [there, here].every((x) => x.items.includes("New whiteboard") && /whiteboard/.test(x.title)), "New whiteboard on a host as in this browser", { there, here });
     await ev(`${REG}.create('/Sketch.board.json', new TextEncoder().encode(JSON.stringify({ format: 'sagebrush-board', version: 1, title: 'Sketch', nodes: [], edges: [] }))).then(() => true)`);
     await rowSoon("/Sketch.board.json");
     await focused(row("/Sketch.board.json")); await press(...CUT); await focused(placeRow(M)); await press(...PASTE);
-    ok("SF-board-there-moved", await soon(`/^Moved 1 file.*The whiteboard can only be looked at there, not drawn on/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`), "a whiteboard moved there: said that it can only be looked at", await toastText());
-    await make("/plain.txt", "p"); await rowSoon("/plain.txt");
-    await focused(row("/plain.txt")); await press(...CUT); await focused(placeRow(M)); await press(...PASTE);
-    ok("SF-board-there-plain", await soon(`/^Moved 1 file(?!.*whiteboard)/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`), "…any other file: not a word more", await toastText());
-    // (in a folder, copied or moved: what's in it counts, not what it's called)
-    const files = async (dir, all) => { await ev(`${REG}.mkdir(${JSON.stringify(dir)}).then(() => true)`); for (const [n, t] of all) await make(`${dir}/${n}`, t); await rowSoon(dir); };
-    const over = async (dir, how) => { await focused(row(dir)); await press(...how); await focused(placeRow(M)); await press(...PASTE); };
-    const board = JSON.stringify({ format: "sagebrush-board", version: 1, title: "Map", nodes: [], edges: [] }), SAID = (verb, more) => soon(`/^${verb} [12] files?${more}/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`);
-    await files("/Notes", [["Map.board.json", board], ["notes.txt", "n"]]);
-    await over("/Notes", COPY);
-    ok("SF-board-there-folder", await SAID("Copied", ".*The whiteboard can only be looked at there, not drawn on"), "a folder with a whiteboard in it copied there: said as well", await toastText());
-    await files("/Moved", [["Map.board.json", board], ["notes.txt", "n"]]);
-    await over("/Moved", CUT);
-    ok("SF-board-there-folder-moved", await SAID("Moved", ".*The whiteboard can only be looked at there, not drawn on"), "…and moved", await toastText());
-    for (const [name, how, verb] of [["/Folder.board.json", COPY, "Copied"], ["/Other.board.json", CUT, "Moved"]]) {
-      await files(name, [["notes.txt", "n"]]);
-      await over(name, how);
-      ok(`SF-board-there-name-${verb}`, await SAID(verb, "(?!.*[Ww]hiteboard)"), `a folder only called as one, ${verb.toLowerCase()}: not a word of it`, await toastText());
-    }
+    ok("SF-board-there-moved", await soon(`/^Moved Sketch\\.board\\.json to (?!.*whiteboard)/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`), "a whiteboard moved there: said as any file is", await toastText());
   });
 
   // ---- New with a name that's taken: said, and asked again; the next name is made
@@ -682,6 +871,38 @@ try {
     const alike = () => ev(`${REG}.list('/').then((es) => Promise.all(es.filter((e) => /sum/.test(e.path)).map((e) => ${REG}.read(e.path).then((r) => new TextDecoder().decode(r.bytes))))).then((xs) => xs.sort())`);
     ok("SF-upload-alike", (await said("/Uploaded 2 files/")) && (await settled(["after"], "/after.txt")) && JSON.stringify(await alike()) === '["one","two"]', "a name that looks the same as one there: beside it, and the files after it uploaded too", await toastText());
   });
+  await part("SF-drag-undo", async () => {
+    // (dragged into a folder: one press puts it back; not where something else has its name since)
+    await make("/drag.txt", "mine"); await ev(`${REG}["mk" + "dir"]('/into').then(() => true)`);
+    await rowSoon("/drag.txt"); await rowSoon("/into");
+    const drag = () => ev(`(() => { const a = ${row("/drag.txt")}, b = ${row("/into")}, dt = new DataTransfer(); a.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt })); for (const t of ['dragenter', 'dragover', 'drop']) b.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt })); a.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt })); return true; })()`);
+    await drag(); await said("/Moved drag\\.txt to into/");
+    const there = await settled([null, "mine"], "/drag.txt", "/into/drag.txt");
+    await undo();
+    ok("SF-drag-undo", there && (await said("/Moved drag\\.txt back/")) && (await settled(["mine", null], "/drag.txt", "/into/drag.txt")) && !!(await rowSoon("/drag.txt").then(() => true, notYet)), "a file dragged into a folder: Undo puts it back", [await toastText(), await state("/drag.txt", "/into/drag.txt")]);
+    await drag(); await said("/Moved drag\\.txt to into/");
+    await make("/drag.txt", "another"); await undo();
+    ok("SF-drag-undo-taken", (await said("/Not undone: drag\\.txt is there again/")) && (await settled(["another", "mine"], "/drag.txt", "/into/drag.txt")), "…another file at its name since: said, both left", [await toastText(), await state("/drag.txt", "/into/drag.txt")]);
+  });
+  await part("SF-move-mixed", async () => {
+    // (a file and a folder cut together: both said, and one Undo for both)
+    await make("/mixed.txt", "mixed"); await ev(`(async () => { for (const d of ['/mixed', '/mixed-to']) await ${REG}["mk" + "dir"](d); return true; })()`); await make("/mixed/in.txt", "in");
+    for (const p of ["/mixed.txt", "/mixed", "/mixed-to"]) await rowSoon(p);
+    await click(row("/mixed")); await ctrlClick(row("/mixed.txt"));
+    await press(...CUT); await focused(row("/mixed-to")); await press(...PASTE);
+    const told = await said("/Moved 1 file and 1 folder to mixed-to/"), paths = ["/mixed.txt", "/mixed/in.txt", "/mixed-to/mixed.txt", "/mixed-to/mixed/in.txt"], words = await toastText();
+    const there = await settled([null, null, "mixed", "in"], ...paths).catch(notYet), has = await ev(`!!${UNDO}`);
+    if (has) await undo();
+    ok("SF-move-mixed", told && there && has && (await settled(["mixed", "in", null, null], ...paths).catch(notYet)), "a file and a folder moved together: both said, and Undo puts both back", [words, there, has, await toastText()]);
+  });
+  await far("SF-undo-shown", ["/qmove.txt", "/qinto/x.txt"], {}, async () => {
+    // (Undo before the machine has listed the folder without the file: what came back is shown at once)
+    await ev(`(() => { const S = ${m}; let held = false; S.waits = true; S.listHook = async (d, now) => { if (d === "/" && !held && S.calls.some(([w, a]) => w === "rename" && a === "/qmove.txt")) { held = true; while (S.waits) await new Promise((r) => setTimeout(r, 30)); } return now(); }; return true; })()`);
+    await focused(row("/qmove.txt", M)); await press(...CUT); await focused(row("/qinto", M)); await press(...PASTE);
+    await said("/Moved qmove\\.txt to qinto/"); await until(`!${row("/qmove.txt", M)}`, 5000);
+    await undo(); await said("/Moved qmove\\.txt back/"); await ev(`(${m}.waits = false, true)`);
+    ok("SF-undo-shown", await soon(`!!${row("/qmove.txt", M)}`, 3000), "a move undone: the file is shown where it was, at once", await ev(`[...document.querySelectorAll('#side-files-body .ft-row')].map((r) => r.dataset.path).filter((p) => /q/.test(p))`));
+  });
   await part("SF-drag-lost", async () => {
     // (a drag whose dragend never came, then files from the desktop dropped)
     await make("/lost.txt", "lost"); await ev(`${REG}["mk" + "dir"]('/target').then(() => true)`);
@@ -761,6 +982,261 @@ try {
     const gone = await soon(`!${row("/ro", M)}.querySelector('.ft-plus') && !${placeRow(M)}.querySelector('.ft-plus')`, 4000);
     await ev(`(${m}.rw = true, ${m}.tell(), true)`);
     ok("SF-read-only", gone && (await soon(`!!${row("/ro", M)}.querySelector('.ft-plus')`, 4000)), "a place that turns read only: no + on it or its folders, and back when it can be changed");
+  });
+
+  // ---- Delete is about what's selected: all of it, or nothing
+  {
+    const f = (d, i) => `${d}/f${String(i).padStart(4, "0")}.txt`, many = (d, n) => Array.from({ length: n }, (_, i) => f(d, i));
+    const taken = () => ev(`${m}.calls.filter(([w]) => w === "trash").map(([, p]) => p).sort()`);
+    const scroller = `(() => { let e = document.querySelector('#side-files-body .ft-row'); while (e && !(/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight)) e = e.parentElement; return e; })()`;
+    /** Files `a` to `b` of the open folder `d` selected: a click, and a click with Shift. */
+    const range = async (d, a, b) => {
+      await mouse(row(d, M)); await rowSoon(f(d, a), M); await mouse(row(f(d, a), M));
+      for (let t = 0; t < 40 && !(await ev(`!!${row(f(d, b), M)}`)); t++) { await ev(`(${scroller}.scrollTop = ${b - 5} * document.querySelector('#side-files-body .ft-row[data-path^="${d}/f"]').offsetHeight, true)`); await sleep(150); }
+      await mouse(row(f(d, b), M), 8); await soon(`${row(f(d, b), M)}?.classList.contains("sel")`);
+      await ev(`(${m}.calls.length = 0, true)`);
+    };
+    await far("SF-end-gone", many("/qend", 40), {}, async () => {
+      await range("/qend", 10, 20);
+      await ev(`(${m}.files.delete("${f("/qend", 20)}"), ${m}.tell(), true)`); await soon(`!${row(f("/qend", 20), M)}`); await sleep(200);
+      await press(...DEL); await sleep(400);
+      const none = await taken(), t = await toastText(), still = (await marked()).split(",").length;
+      ok("SF-part-gone", !none.length && still === 10 && /^1 of the 11 selected isn't there any more\. Nothing was done: the other 10 are still selected/.test(t), "one of the files selected isn't there any more: a press says so, and takes nothing", { none, still, t });
+      await press(...DEL); await soon(`${m}.calls.length >= 10`, 3000); await sleep(200);
+      const l = await taken();
+      ok("SF-part-left", l.join() === many("/qend", 20).slice(10).join(), "…and the next press takes the others, still shown selected", l);
+    });
+    for (const [what, start] of [["cut", () => press(...CUT)], ["copy", () => press(...COPY)], ["menu", async () => { await rightClick(row(f("/qtake-menu", 12), M)); await pick("Delete"); }]]) await far(`SF-part-gone-${what}`, many(`/qtake-${what}`, 40), {}, async () => {
+      await range(`/qtake-${what}`, 10, 20);
+      await ev(`(${m}.files.delete(${JSON.stringify(f(`/qtake-${what}`, 15))}), ${m}.tell(), true)`); await soon(`!${row(f(`/qtake-${what}`, 15), M)}`); await sleep(200);
+      await start(); await sleep(300);
+      const t = await toastText(), l = await taken(), cut = await ev(`document.querySelectorAll('#side-files-body .ft-row.cut').length`);
+      ok(`SF-part-gone-${what}`, !l.length && !cut && /^1 of the 11 selected isn't there any more/.test(t), "…the same for Cut, Copy and the menu", { t, l, cut });
+    });
+    await far("SF-menu-open", many("/qmenu", 20), {}, async () => {
+      await range("/qmenu", 3, 6);
+      await rightClick(row(f("/qmenu", 4), M));
+      await ev(`(${m}.files.delete("${f("/qmenu", 5)}"), ${m}.tell(), true)`); await soon(`!${row(f("/qmenu", 5), M)}`); await sleep(200);
+      await pick("Delete"); await sleep(400);
+      const l = await taken(), t = await toastText();
+      ok("SF-menu-open", !l.length && /^1 of the 4 selected isn't there any more/.test(t), "…and for one gone while the menu is open", { l, t });
+    });
+    await far("SF-menu-replaced", many("/qswap", 20), {}, async () => {
+      await range("/qswap", 3, 6);
+      await rightClick(row(f("/qswap", 4), M));
+      await ev(`(${m}.put("${f("/qswap", 5)}", "another"), ${m}.tell(), true)`); await sleep(500);
+      await pick("Cut"); await sleep(300);
+      const t = await toastText(), cut = await ev(`document.querySelectorAll('#side-files-body .ft-row.cut').length`);
+      ok("SF-menu-replaced", !cut && /^1 of the 4 selected isn't there any more/.test(t), "…and for another file at one's path since the menu opened", { t, cut });
+    });
+    // (what's selected is the files, as they were then: another at one's path isn't it; one that's only written to is)
+    for (const [id, noIds, change, takes] of [
+      ["SF-replaced", false, (p) => `${m}.put("${p}", "another")`, false],
+      ["SF-written", false, (p) => `(${m}.files.get("${p}").b = new TextEncoder().encode("more"), ${m}.files.get("${p}").v += 1000)`, true],
+      ["SF-replaced-kind", true, (p) => `(${m}.files.delete("${p}"), ${m}.dirs.add("${p}"))`, false],
+      ["SF-written-no-ids", true, (p) => `${m}.put("${p}", "more")`, true],
+    ]) await far(id, many(`/q${id}`, 12), { noIds }, async () => {
+      const d = `/q${id}`;
+      await range(d, 3, 6);
+      await ev(`(${change(f(d, 5))}, ${m}.tell(), true)`); await sleep(700);
+      const still = (await marked()).split(",").length;
+      await press(...DEL); await sleep(600);
+      const l = await taken(), t = await toastText();
+      ok(id, takes ? still === 4 && l.length === 4 : still === 3 && !l.length && /^1 of the 4 selected isn't there any more/.test(t), takes ? `a selected file that's written to stays selected${noIds ? ", where the place gives files no ids too" : ""}` : `${noIds ? "a folder" : "another file"} at the path of one selected: said, and Delete takes nothing`, { still, l, t });
+    });
+    for (const [id, keys] of [["SF-replaced-cut", CUT], ["SF-replaced-copy", COPY]]) await far(id, many(`/q${id}`, 6), {}, async () => {
+      const d = `/q${id}`;
+      await range(d, 2, 3);
+      await ev(`(${m}.put("${f(d, 3)}", "another"), ${m}.tell(), true)`); await sleep(700);
+      await press(...keys); await sleep(300);
+      const t = await toastText();
+      ok(id, /^1 of the 2 selected isn't there any more/.test(t), "…the same for " + (keys === CUT ? "Cut" : "Copy"), t);
+    });
+    // (replaced, and the list not told yet: asked of its place before any of them is touched)
+    for (const [id, start] of [["SF-unseen", () => press(...DEL)], ["SF-unseen-menu", async (d) => { await rightClick(row(f(d, 4), M)); await pick("Delete"); }]]) await far(id, many(`/q${id}`, 12), {}, async () => {
+      const d = `/q${id}`;
+      await range(d, 3, 6);
+      await ev(`(${m}.put("${f(d, 6)}", "another"), true)`);
+      await start(d); await sleep(700);
+      const l = await taken(), t = await toastText(), still = (await marked()).split(",").length, cut = await ev(`document.querySelectorAll('#side-files-body .ft-row.cut').length`);
+      ok(id, !l.length && !cut && still === 3 && /^1 of the 4 selected isn't there any more/.test(t), "one replaced before the list says so: said, and none of them is touched", { l, t, still, cut });
+      if (id !== "SF-unseen") return;
+      await press(...DEL); await soon(`${m}.calls.filter(([w]) => w === "trash").length >= 3`, 3000); await sleep(200);
+      ok("SF-unseen-then", (await taken()).join() === [3, 4, 5].map((i) => f(d, i)).join(), "…and the next press takes the others", [await taken(), await toastText()]);
+    });
+    const done = () => ev(`${m}.calls.filter(([w]) => w !== "folder").map((c) => c.join(" "))`);
+    /** another file put at a path; `told`: and the list says so */
+    const another = async (p, told) => { await ev(`(${m}.put(${JSON.stringify(p)}, "another"), ${told ? `${m}.tell()` : "0"}, true)`); if (told) await sleep(600); };
+    /** the place's answers about `p` wait till its `go()` is called */
+    const slowly = (p) => ev(`(${m}.go = null, ${m}.stillHook = (x) => x === ${JSON.stringify(p)} ? new Promise((r) => (${m}.go = r)) : null, true)`);
+    // (Cut and Copy take what's shown, at once; the paste asks about all of it before any of it goes)
+    for (const [id, keys, word] of [["SF-paste-cut", CUT, "rename"], ["SF-paste-copy", COPY, "create"]]) await far(id, [...many(`/q${id}`, 8), "/qto/x.txt"], {}, async () => {
+      const d = `/q${id}`;
+      await range(d, 3, 6); await another(f(d, 6)); await press(...keys); await sleep(200);
+      await mouse(row("/qto", M)); await press(...PASTE); await sleep(700);
+      const l = await done(), t = await toastText();
+      ok(id, !l.length && /^f0006\.txt: it isn't there any more\. Nothing was done/.test(t), "one of the files another one by the time of the paste: said, and none of them goes", { l, t });
+      await focused(row("/qto", M)); await press(...PASTE); await soon(`${m}.files.has("/qto/f0005.txt")`, 4000); await sleep(300);
+      const to = await ev(`[...${m}.files.keys()].filter((p) => p.startsWith("/qto/f")).sort().join()`);
+      ok(`${id}-then`, to === [3, 4, 5].map((i) => f("/qto", i)).join(), "…and the next paste is of the others", { to, l: await done(), word });
+    });
+    await far("SF-copy-after-cut", ["/qa.txt", "/qb.txt", "/qto/x.txt"], {}, async () => {
+      await ev(`(${m}.calls.length = 0, true)`);
+      await mouse(row("/qa.txt", M)); await press(...CUT); await mouse(row("/qb.txt", M)); await another("/qb.txt"); await press(...COPY); await sleep(500);
+      await mouse(row("/qto", M)); await press(...PASTE); await sleep(700);
+      const l = await done(), here = await mText("/qa.txt");
+      ok("SF-copy-after-cut", !l.length && here !== null, "a Cut, then a Copy of a file that's another by now: Paste does nothing, and what was cut before stays", { l, here, t: await toastText() });
+    });
+    for (const copy of [false, true]) await far(`SF-drag-${copy ? "copy" : "move"}`, [...many(`/qdrag${+copy}`, 8), "/qto/x.txt"], {}, async () => {
+      const d = `/qdrag${+copy}`;
+      await range(d, 3, 4);
+      await ev(`(() => { const dt = (window.__dt = new DataTransfer()); ${row(f(d, 3), M)}.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: dt })); return true; })()`);
+      await another(f(d, 4));
+      await ev(`(() => { const b = ${row("/qto", M)}; for (const t of ["dragenter", "dragover", "drop"]) b.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: window.__dt, ctrlKey: ${copy} })); ${row(f(d, 3), M)}.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer: window.__dt })); return true; })()`); await sleep(800);
+      const l = await done(), t = await toastText();
+      ok(`SF-drag-${copy ? "copy" : "move"}`, !l.length && /^f0004\.txt: it isn't there any more\. Nothing was done/.test(t), `two files dragged${copy ? " with Ctrl" : ""}, one of them another by the drop: said, and neither goes`, { l, t });
+    });
+    // (an answer that comes late changes nothing that was selected since)
+    await far("SF-late-delete", many("/qlate", 8), {}, async () => {
+      await range("/qlate", 1, 1); await slowly(f("/qlate", 1));
+      await press(...DEL); await soon(`!!${m}.go`);
+      await mouse(row(f("/qlate", 4), M)); await mouse(row(f("/qlate", 5), M), 8);
+      await ev(`(${m}.go(), ${m}.stillHook = null, true)`); await soon(`${m}.calls.length === 1`, 3000); await sleep(400);
+      const on = await marked(); await press(...DEL); await soon(`${m}.calls.length >= 3`, 3000); await sleep(200);
+      const l = await taken();
+      ok("SF-late-delete", on === [4, 5].map((i) => f("/qlate", i)).join() && l.join() === [1, 4, 5].map((i) => f("/qlate", i)).join(), "a Delete whose place answers late, two others selected meanwhile: they stay selected, and the next Delete takes both", { on, l });
+    });
+    /** the place's first answer about `p` waits till its `go()`, its later ones don't */
+    const firstSlowly = (p) => ev(`(${m}.go = null, ${m}.stillHook = (x) => x === ${JSON.stringify(p)} && !${m}.go ? new Promise((r) => (${m}.go = r)) : null, true)`);
+    await far("SF-delete-overlap", many("/qover", 6), {}, async () => {
+      await range("/qover", 1, 1); await firstSlowly(f("/qover", 1));
+      await press(...DEL); await soon(`!!${m}.go`);
+      await mouse(row(f("/qover", 4), M), 2); await another(f("/qover", 1));
+      await press(...DEL); await sleep(500); const l1 = await taken();
+      await ev(`(${m}.go(), true)`); await sleep(500);
+      const l = await taken();
+      ok("SF-delete-overlap", !l1.length && !l.length, "a Delete of two while the Delete of one of them is still asked about, that one another file by now: neither goes", { l1, l, t: await toastText() });
+    });
+    for (const [id, early] of [["SF-late-anew", false], ["SF-late-anew-gone", true]]) await far(id, many(`/q${id}`, 8), {}, async () => {
+      const d = `/q${id}`;
+      await range(d, 1, 1); await firstSlowly(f(d, 1));
+      await press(...DEL); await soon(`!!${m}.go`);
+      await another(f(d, 1), true); await mouse(row(f(d, 4), M)); await mouse(row(f(d, 1), M), 2);
+      const on = await marked();
+      if (early) await another(f(d, 1), true);
+      await ev(`(${m}.go(), true)`); await sleep(500);
+      if (!early) await another(f(d, 1), true);
+      await press(...DEL); await sleep(600);
+      const l = await taken(), t = await toastText();
+      ok(id, on === [1, 4].map((i) => f(d, i)).join() && !l.length && /^1 of the 2 selected isn't there any more/.test(t), `the new file at a path a Delete still asks about is selected with another, and is then replaced too (${early ? "before" : "after"} the answer): the next Delete says so, and takes neither`, { on, l, t });
+    });
+    await far("SF-late-copy", many("/qcopy", 8), {}, async () => {
+      await range("/qcopy", 1, 1); await slowly(f("/qcopy", 1));
+      await press(...COPY); await sleep(200); await another(f("/qcopy", 1), true);
+      await mouse(row(f("/qcopy", 4), M)); await mouse(row(f("/qcopy", 1), M), 2);
+      await ev(`(${m}.go?.(), ${m}.stillHook = null, true)`); await sleep(500);
+      const on = await marked(); await press(...DEL); await soon(`${m}.calls.length >= 2`, 3000); await sleep(200);
+      const l = await taken();
+      ok("SF-late-copy", on === [1, 4].map((i) => f("/qcopy", i)).join() && l.join() === on, "a Copy, and then others selected, the new file at its path among them: Delete takes those", { on, l });
+    });
+    await far("SF-chosen-anew", many("/qanew", 6), {}, async () => {
+      await range("/qanew", 2, 2); await another(f("/qanew", 2), true);
+      await mouse(row(f("/qanew", 2), M)); await sleep(400);
+      const on = await marked(); await press(...DEL); await soon(`${m}.calls.length === 1`, 3000); await sleep(200);
+      const l = await taken();
+      ok("SF-chosen-anew", on === f("/qanew", 2) && l.join() === f("/qanew", 2), "another file at the path of the one selected, and then clicked: it's what is selected, and Delete takes it", { on, l, t: await toastText() });
+    });
+    await far("SF-download-now", many("/qdown", 6), {}, async () => {
+      await range("/qdown", 2, 3); await slowly(f("/qdown", 2));
+      await ev(`(${m}.reads = [], true)`);
+      await rightClick(row(f("/qdown", 2), M)); await pick("Download"); await soon(`${m}.reads.length >= 2`, 4000);
+      const l = await ev(`${m}.reads.join()`); await ev(`(${m}.go?.(), true)`);
+      ok("SF-download-now", l === [2, 3].map((i) => `${f("/qdown", i)} ${f("/qdown", i)}`).join(), "Download reads what's selected at once, asking nothing first", l);
+    });
+    await far("SF-right-click", many("/qright", 8), {}, async () => {
+      await range("/qright", 3, 5);
+      await ev(`(${m}.files.delete("${f("/qright", 4)}"), ${m}.tell(), true)`); await soon(`!${row(f("/qright", 4), M)}`); await sleep(200);
+      await rightClick(row(f("/qright", 3), M)); await pick("Delete"); await sleep(500);
+      const l = await taken(), t = await toastText();
+      ok("SF-right-click", !l.length && /^1 of the 3 selected isn't there any more/.test(t), "one of three gone, and Delete from the menu of another of them than the one with the keyboard: said, and nothing taken", { l, t });
+    });
+    await far("SF-menu-escape", many("/qesc", 6), {}, async () => {
+      await range("/qesc", 2, 2); await rightClick(row(f("/qesc", 2), M)); await another(f("/qesc", 2), true);
+      await press("Escape", { vk: 27 }); await sleep(200);
+      const on = await marked(); await press(...DEL); await sleep(500);
+      const l = await taken();
+      ok("SF-menu-escape", on === "" && !l.length, "another file at its path while the menu is open, then Escape: it isn't selected, and Delete takes nothing", { on, l, t: await toastText() });
+    });
+    await far("SF-unasked", [...many("/qunasked", 6), "/qto/x.txt"], {}, async () => {
+      await range("/qunasked", 2, 3);
+      await ev(`(${m}.stillHook = () => { throw new Error("no answer"); }, true)`);
+      await press(...DEL); await sleep(500); const t = await toastText(); await press(...CUT); await sleep(200);
+      await focused(row("/qto", M)); await press(...PASTE); await sleep(500); const t2 = await toastText(), l = await done();
+      ok("SF-unasked", !l.length && [t, t2].every((x) => /no answer.*Nothing was done/.test(x)), "its place can't say whether they're there: nothing is done, and it's said", { l, t, t2 });
+    });
+    await far("SF-press-once", many("/qheld", 20), {}, async () => {
+      await range("/qheld", 3, 6);
+      await ev(`(${m}.files.delete("${f("/qheld", 5)}"), ${m}.tell(), true)`); await soon(`!${row(f("/qheld", 5), M)}`); await sleep(200);
+      for (let i = 0; i < 4; i++) { await send("Input.dispatchKeyEvent", { type: "keyDown", key: "x", code: "KeyX", windowsVirtualKeyCode: 88, modifiers: 2, autoRepeat: i > 0 }); await sleep(80); }
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "x", code: "KeyX", windowsVirtualKeyCode: 88, modifiers: 2 });
+      const t = await toastText(), cut = await ev(`document.querySelectorAll('#side-files-body .ft-row.cut').length`);
+      ok("SF-press-once", !cut && /^1 of the 4 selected isn't there any more/.test(t), "Cut held down is one press: said, and nothing cut", { t, cut });
+    });
+    await far("SF-focus-keeps", many("/qfocus", 20), {}, async () => {
+      await range("/qfocus", 3, 6);
+      await focused(row(f("/qfocus", 9), M)); await sleep(200);
+      const still = (await marked()).split(",").length;
+      await press(...DEL); await sleep(400);
+      ok("SF-focus-keeps", still === 4 && !(await taken()).length, "the focus put on another row with several selected: they stay selected, and Delete takes nothing", { still, l: await taken() });
+    });
+    await far("SF-one-gone", many("/qone", 6), {}, async () => {
+      await mouse(row("/qone", M)); await rowSoon(f("/qone", 2), M); await mouse(row(f("/qone", 2), M)); await ev(`(${m}.calls.length = 0, true)`);
+      await ev(`(${m}.files.delete("${f("/qone", 2)}"), ${m}.tell(), true)`); await soon(`!${row(f("/qone", 2), M)}`); await sleep(200);
+      await press(...DEL); await sleep(300); const t = await toastText(); await press(...DEL); await sleep(300);
+      const l = await taken();
+      ok("SF-one-gone", !l.length && /What was selected isn't there any more/.test(t), "the one file selected isn't there any more: Delete takes no other in its place", { l, t });
+      await mouse(row(f("/qone", 4), M)); await press(...DEL); await soon(`${m}.calls.length === 1`, 3000); await press(...DEL); await soon(`${m}.calls.length === 2`, 3000);
+      ok("SF-one-next", (await taken()).join() === [f("/qone", 4), f("/qone", 5)].join(), "Delete, and Delete again: the next one", await taken());
+    });
+    for (const [id, its, want] of [["SF-folder-shut", true, "/qshut"], ["SF-folder-shut-other", false, ""]]) await far(id, many("/qshut", 6), {}, async () => {
+      await mouse(row("/qshut", M)); await rowSoon(f("/qshut", 1), M);
+      await mouse(row(f("/qshut", 1), M)); await mouse(row(f("/qshut", 2), M), 2);
+      if (its) await mouse(row("/qshut", M), 2); else await focused(row("/qshut", M));
+      await ev(`(${m}.calls.length = 0, true)`);
+      await press("ArrowLeft", { vk: 37 }); await soon(`!${row(f("/qshut", 1), M)}`);
+      const shown = await marked(); await press(...DEL); await sleep(500);
+      const l = (await taken()).join(), t = await toastText();
+      ok(id, shown === want && l === want && !/there any more/.test(t), its ? "a folder selected with files in it, then shut: Delete takes the folder, which is what's shown selected" : "…the folder itself not selected: Delete takes nothing", { shown, l, t });
+    });
+    await far("SF-away-part", many("/qaway", 1200), {}, async () => {
+      await range("/qaway", 10, 1100);
+      await ev(`(${m}.on = false, ${m}.tell(), true)`); await sleep(700);
+      const t = await toastText();
+      await ev(`(${m}.on = true, ${m}.tell(), true)`); await soon(`${scroller}.scrollHeight > 1200 * 15`); await sleep(500);
+      await press(...DEL); await sleep(1500);
+      const l = await taken();
+      ok("SF-away-part", !l.length || l.join() === many("/qaway", 1101).slice(10).join(), "its machine offline and back with many selected: Delete takes all of them, or none", { n: l.length, last: l.at(-1), t });
+      ok("SF-away-said", l.length > 0 || /Nothing is selected any more: .* is offline/.test(t), "…and that nothing is selected any more is said", t);
+    });
+  }
+
+  // ---- a key held down: one press, however often it repeats
+  await part("SF-held", async () => {
+    const hold = async (k, { code = k, vk, modifiers = 0 }) => { for (let i = 0; i < 5; i++) { await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers, autoRepeat: i > 0 }); await sleep(120); } await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
+    const NAMES = ["a", "b", "c", "d", "e"].map((c) => `/held-${c}.txt`);
+    for (const p of NAMES) await make(p, "x");
+    await until(`!!${row("/held-e.txt")}`);
+    await focused(row("/held-a.txt"));
+    await hold(...DEL);
+    await said("/held-a\\.txt moved to/"); await sleep(600);
+    const left = await state(...NAMES);
+    ok("SF-held-delete", left === JSON.stringify([null, "x", "x", "x", "x"]), "Delete held down: one file in the Trash, the rows after it stay", left);
+    await focused(row("/held-b.txt"));
+    await press(...COPY); await sleep(200);
+    await hold(...PASTE);
+    await said("/Copied held-b/"); await sleep(800);
+    const copies = (await names()).filter((p) => /held-b/.test(p));
+    ok("SF-held-paste", copies.length === 2, "…and Paste: one copy", copies);
   });
 
   // ---- a Trash of more than 300: all of it reached

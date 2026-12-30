@@ -14,7 +14,7 @@ _objects = _Objects()
 
 def _common_parent(u, v, symbolic):
     from sage_all import ZZ, QQ, SR
-    from _sage_ffmat import _num_kind, _num_pushout, _complexified, _mod_ring, _mod_pushout
+    from _sage_ffmat import _num_kind, _num_pushout, _complexified, _mod_ring, _mod_pushout, _nf_ring
     from _sage_poly import PolynomialRing_
 
     if _mod_ring(u) and _mod_ring(v):
@@ -31,6 +31,11 @@ def _common_parent(u, v, symbolic):
     if type(u) is type(v) and u == v:
         # Matrix and vector parents need not be interned.
         return u
+    if _nf_ring(u) or _nf_ring(v):
+        K, B = (u, v) if _nf_ring(u) else (v, u)
+        if B is float or B is complex or _num_kind(B):
+            from _sage_nf_numeric import meeting_field
+            return meeting_field(K, B)
     for ring, scalar in ((v, u), (u, v)):
         if isinstance(ring, PolynomialRing_) and ring.base_ring() is ZZ and scalar is QQ:
             return ring.change_ring(QQ)
@@ -61,6 +66,10 @@ def _universe(items):
             symbolic = True
         # (equal spaces need not be one object: no element changes, as in Sage)
         if u is v or type(u) is type(v) and u == v:
+            continue
+        # (I, whose parent is a field of its own, is in SR beside anything else)
+        u, v = (SR if type(c) is type(SR(0)) else p for c, p in ((pairs[i - 1], u), (items[i], v)))
+        if u is v:
             continue
         common = _common_parent(u, v, symbolic)
         if common is None:

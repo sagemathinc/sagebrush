@@ -19,8 +19,9 @@ import { runCommand } from "../auth/control";
 import { relaySelf } from "../../hostrelay/tokens.ts";
 import { loadKeys } from "../../../../host/src/link/keys.ts";
 import { relayLink } from "../../../../host/src/link/relaylink.ts";
-import { acceptText, b64u, idOf, registerText, signer } from "../../../../host/src/relay/wire.ts";
+import { acceptText, b64u, idOf, joinText, registerText, signer } from "../../../../host/src/relay/wire.ts";
 import { slowLine } from "../../../../host/test/slow-line.mjs";
+import { freePort } from "./free-port.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: relay.ts <run dir>");
@@ -41,13 +42,7 @@ setTimeout(() => { console.log("FAIL the suite finished within 120 s"); process.
 writeFileSync(join(dir, "assets/index.html"), "<h1>home</h1>");
 writeFileSync(join(dir, "assets/404.html"), "<p>404</p>");
 const assets = new PortableAssets(join(dir, "assets"), await buildAssetManifest(join(dir, "assets")));
-const free = () => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const p = l.port;
-  l.stop(true);
-  return p;
-};
-const port = free();
+const port = freePort();
 const origin = `http://site.localhost:${port}`, wsOrigin = `ws://site.localhost:${port}`, host = `site.localhost:${port}`;
 type Server = Awaited<ReturnType<typeof startSyncServer>>;
 // (a server fills the Workers' one env and freezes it, once a process; here several start in turn, each filling it anew)
@@ -86,7 +81,7 @@ function sock(path: string, headers: Record<string, string> = {}) {
 type Sock = ReturnType<typeof sock>;
 const newHost = () => signer(crypto.getRandomValues(new Uint8Array(32)));
 type Key = ReturnType<typeof newHost>;
-async function register(k: Key, token: string) {
+async function register(k: Key, token?: string) {
   const c = sock(`/relay/v1/host?host=${idOf(k.pub)}`);
   const ch = await c.json();
   c.ws.send(JSON.stringify({ t: "register", pub: b64u(k.pub), sig: k.sign(registerText(ch?.origin, ch?.nonce)), token }));
@@ -355,6 +350,27 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
   s.d1.db.query("DELETE FROM relay_tokens WHERE id LIKE 'rtcli%'").run();
 }
 
+// ---- the portable token commands share a table with keys, but not their quota or their list
+{
+  const owner = person("keys@example.org"), cookie = owner.signIn(), key = newHost();
+  const enroll = () => {
+    const until = Date.now() + 60_000;
+    return post("/api/relay/v1/keys", { account: owner.id, label: "agent", pub: b64u(key.pub), until, sig: key.sign(joinText(wsOrigin, until)) }, cookie);
+  };
+  const admin = (op: string, id?: string) => runCommand(s.d1.db, s.revoke, { op, email: owner.email, id }, "builtin", s.relay);
+  const enrolled = await enroll();
+  let made = 0;
+  for (let i = 0; i < 50; i++) if ((await admin("relay-token")).ok) made++;
+  const listed = await admin("relay-tokens");
+  ok(enrolled.ok && made === 50 && !(await admin("relay-token")).ok && listed.ok && listed.relay_tokens?.length === 50 && listed.relay_tokens.every(t => t.id.startsWith("rt")),
+    "admin relay-token: all 50 tokens beside a key, and only those tokens listed", { enrolled: enrolled.status, made });
+  const first = await register(key);
+  const revoked = await admin("relay-revoke", "rk" + idOf(key.pub));
+  const again = await enroll(), second = await register(key);
+  ok(first.ok && !revoked.ok && again.ok && second.ok, "admin relay-revoke accepts only tokens and leaves a key usable on re-enrollment");
+  first.c.ws.close(); second.c.ws.close();
+}
+
 // ---- a client's own token revoked, from the command line and on the site: the pipe it opened ends
 {
   const cmd = (c: Parameters<typeof runCommand>[2]) => runCommand(s.d1.db, s.revoke, c, "builtin", s.relay) as Promise<{ ok: boolean; relay_token?: string; relay_tokens?: { id: string; label: string }[] }>;
@@ -479,6 +495,14 @@ ok(!warned.some((w) => /X-Forwarded-For/.test(w)), "(no warning so far)");
 for (let i = 0; i < 2; i++) await at("/", { headers: { "x-forwarded-for": "203.0.113.9" } });
 ok(warned.filter((w) => /X-Forwarded-For/.test(w) && !w.includes("203.0.113.9")).length === 1, "X-Forwarded-For from a peer that isn't trusted_proxy: one warning, without the address", warned);
 
+// ---- two whole hosts, each with a token of its own, that work together through this relay with no client there
+{
+  const [a, b] = [await newToken(annC), await newToken(annC)];
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../../../../host/test/hostrelay-e2e-host.mjs")], { env: { ...process.env, RELAY: `${origin}/relay`, HOST_TOKEN: a.token, CLIENT_TOKEN: b.token }, stdout: "pipe", stderr: "inherit" });
+  const text = await new Response(p.stdout).text(), o = JSON.parse(text.trim().split("\n").at(-1) || "{}") as { paired?: string; together?: boolean; crossed?: boolean; lines?: string[] };
+  ok(o.paired === "new" && o.together === true && o.crossed === true, "two hosts of one account: connected with each other through this relay, and a note crosses each way", o.lines?.slice(-12));
+}
+
 // ---- a restart, with a real host's link connected
 {
   const lines: string[] = [];
@@ -573,8 +597,12 @@ ok(warned.filter((w) => /X-Forwarded-For/.test(w) && !w.includes("203.0.113.9"))
   }
 
   // ---- relay off, with a host and pipes connected
+  // (with pipes of its own: those above may have ended as idle while pipeIdleMs was short)
+  const last = await client(keys.id, { cookie: annC }), p2 = await pipe(K, H.c, { cookie: annC });
+  last.ws.send(new Uint8Array([9])); await last.next();
   await s.relay!.off();
-  ok((await again.closed()) === 4403 && (await p.c.closed()) === 4403 && (await p.a.closed()) === 4403 && (await H.c.closed()) === 4403 && (await until(() => !link.up)), "relay off ends every open pipe and every registration");
+  const codes = [await last.closed(), await p2.c.closed(), await p2.a.closed(), await H.c.closed()];
+  ok(codes.every((x) => x === 4403) && (await until(() => !link.up)), "relay off ends every open pipe and every registration", codes);
   ok((await unrouted()) === "404,404" && !("relay" in (await me(annC)).body), "…its routes are 404, and the page isn't told of it any more", await unrouted());
   link.stop();
   stop(s);
@@ -584,7 +612,8 @@ ok(warned.filter((w) => /X-Forwarded-For/.test(w) && !w.includes("203.0.113.9"))
 s = await start({ accounts: [bob.email], limits: { HOST_RELAY_PREAUTH: [6, 60], HOST_RELAY_REG: [2, 60] } });
 {
   ok((await me(bobC)).body.relay === "self" && !("relay" in (await me(annC)).body), "accounts named: only theirs are told of the relay");
-  ok((await post("/api/relay/v1/tokens", { label: "x" }, annC)).status === 403, "…another account makes no token");
+  const not = await post("/api/relay/v1/tokens", { label: "x" }, annC);
+  ok(not.status === 403 && !("invitation" in (await not.json())), "…another account makes no token, and no invitation is spoken of");
   ok(!(await register(newHost(), annT.token)).ok, "…and the token it has registers nothing");
   const k = newHost(), h = await register(k, bobT.token);
   ok(h.ok && (await pipe(k, h.c, { cookie: bobC })).open, "…a named one's host and browser work");

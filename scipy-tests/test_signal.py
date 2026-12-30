@@ -428,3 +428,7 @@ with warnings.catch_warnings(record=True) as ws:
     peak_prominences([1, 0, 1], [1])
 c = ws[0].category
 print("warning-class", c.__module__, c.__qualname__, c.__name__, c.__doc__, c.__mro__[1].__name__)
+
+# (a complex64 signal's mean, to its last bit)
+for v in ([1, 2, 2], [1, 2, 4j], [1, 2, 2, 5, 1j, 1, 1]):
+    print("resample_poly mean", scipy.signal.resample_poly(np.array(v, np.complex64), 2, 1, window=[1], padtype="mean").tolist())

@@ -5,7 +5,9 @@ and numerical linear algebra for matrices over RDF, CDF, RR and CC
 
 import cmath
 import math
+import operator as _operator
 import sys as _sys
+from fractions import Fraction as _Fraction
 
 
 def _sa():
@@ -237,6 +239,10 @@ class RealDoubleElement(float):
 
     __slots__ = ()
 
+    def __round__(self, ndigits=None):
+        # (round(x, 0) is an integer too, as in Sage)
+        return float.__round__(self, ndigits) if ndigits is not None and _operator.index(ndigits) else round(float(self))
+
     def prec(self):
         """Return the precision in bits.
 
@@ -430,8 +436,9 @@ class RealDoubleElement(float):
                 # real power through float(), CORR-726-2)
                 import _sage_real
                 return _sage_real._real_complex_pow(self, 53, e)
-            if type(e).__name__ in ("ComplexDoubleElement", "Expression"):
-                # (a symbolic exponent: the symbolic power, as Sage's RDF(1.5)^x is 1.5^x)
+            if type(e).__name__ in ("ComplexDoubleElement", "Expression", "AlgebraicNumber", "NumberFieldElement"):
+                # (a symbolic exponent: the symbolic power, as Sage's RDF(1.5)^x is 1.5^x; one in QQbar or a number
+                # field: a power in CDF, or in RDF for a real field, by the exponent's __rpow__)
                 return NotImplemented
             try:
                 y = float(e)
@@ -515,7 +522,16 @@ class RealDoubleElement(float):
             return ComplexDoubleElement._of(_cdiv(z, cmath.log(b)))
         if x == 0:
             return RealDoubleElement(float("-inf"))
-        return RealDoubleElement(math.log(x) if base is None else math.log(x) / math.log(float(base)))
+        if base is None:
+            return RealDoubleElement(math.log(x))
+        b = float(base)
+        if not b > 0 or x != x:
+            return RealDoubleElement(math.nan)  # (GSL's log is NaN there)
+        if b == 1:
+            return RealDoubleElement(math.nan if x == 1 else math.inf if x > 1 else -math.inf)
+        if math.isinf(x) and math.isinf(b):
+            return RealDoubleElement(math.nan)
+        return RealDoubleElement(math.log(x) / math.log(b))
 
     def sin(self):
         """The sine.
@@ -742,7 +758,7 @@ class RealDoubleElement(float):
         if prec is None and digits is None:
             return _sa().RR(float(self))
         import _sage_real
-        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if digits is not None else prec, 53)
+        p = _sage_real._approx_prec(_sage_real._asked_prec(prec, digits), 53)
         return _sage_real.N(float(self), p)
 
     numerical_approx = N = n
@@ -923,16 +939,6 @@ class ComplexDoubleField_(_ParentMethods):
         return RDF
 
 
-def _logabs(x, y):
-    """log |x + iy| as GSL computes it."""
-    xa, ya = abs(x), abs(y)
-    if xa >= ya:
-        mx, u = xa, (ya / xa if xa else 0.0)
-    else:
-        mx, u = ya, xa / ya
-    return math.log(mx) + 0.5 * math.log1p(u * u)
-
-
 def _cs(b):
     """GSL's s = 1/|b| in IEEE arithmetic: +infinity for b = 0 (Python's 1.0/0.0 raises)."""
     h = math.hypot(b.real, b.imag)
@@ -961,8 +967,8 @@ class ComplexDoubleElement:
 
     EXAMPLES::
 
-        sage: z = CDF(1, 2); z^2, z.abs(), z.arg(), z.conjugate()
-        (-2.9999999999999987 + 4.0*I, 2.23606797749979, 1.1071487177940904, 1.0 - 2.0*I)
+        sage: z = CDF(1, 2); z*z, z.abs(), z.arg(), z.conjugate()
+        (-3.0 + 4.0*I, 2.23606797749979, 1.1071487177940904, 1.0 - 2.0*I)
     """
 
     __slots__ = ("_z",)
@@ -1039,6 +1045,9 @@ class ComplexDoubleElement:
             # (a coarser field's number: the operation is in that field, its own
             # reflected one, as Sage's coercion: CDF(1) + ComplexField(20)(1))
             return None
+        if type(o).__name__ == "RealIntervalElement":
+            # (no coercion between CDF and an interval field, as Sage: complex() takes the midpoint)
+            return None
         try:
             return complex(o)
         except (TypeError, ValueError):
@@ -1096,37 +1105,19 @@ class ComplexDoubleElement:
         if type(e).__name__ == "Expression":
             # (a symbolic exponent: the symbolic power, as Sage's CDF(1, 2)^x)
             return NotImplemented
-        z = self._z
-        if z == 0 and isinstance(e, int) and not isinstance(e, bool) and e < 0:
-            # (Sage's integer powers of 0: 0^-1 is NaN, its inverse; 0^-2 and below are infinite (Codex's
-            # final round on #9255), an even power +infinity and an odd one an infinity of the real part's
-            # sign: CDF(-0.0)^-3 is -infinity, CDF(0, -0.0)^-3 +infinity (#14213). The parity is the
-            # exponent's double's: from 2^53 every double is even, so CDF(-0.0)^-(2^53+1) is +infinity, and
-            # an Integer past a double's range is +infinity too (Codex review of #15878). Before the
-            # exponent's conversion, which such an Integer would overflow. Sage's Python int there raises
-            # OverflowError; Sagebrush's Integer is Python's int, so both give the Integer's +infinity:
-            # sage-tests/test_aa_zero_pow_b1876.deviations.md.)
-            if e == -1:
-                nan = float("nan")
-                return ComplexDoubleElement(nan, nan)
-            odd = e % 2 and e > -2 ** 53
-            return ComplexDoubleElement(math.copysign(math.inf, z.real) if odd else math.inf, 0.0)
-        w = self._c(e)
-        if w is None:
-            # (no number: the other operand's power, M.__rpow__)
-            return NotImplemented
-        if z == 0:
-            # (as Sage: 0^0 is 1.0, also through an algebraic base, QQbar(0)^RDF(0); any power of 0
-            # other than a negative integer one, above, is 0.0 (Codex review of #9255))
-            if w == 0:
-                return ComplexDoubleElement(1.0, 0.0)
-            return ComplexDoubleElement(0.0, 0.0)
-        # as Sage (GSL's gsl_complex_pow, with its log |z|)
-        lr = _logabs(z.real, z.imag)
-        th = math.atan2(z.imag, z.real)
-        rho = math.exp(lr * w.real - w.imag * th)
-        beta = th * w.real + w.imag * lr
-        return ComplexDoubleElement(rho * math.cos(beta), rho * math.sin(beta))
+        import _sage_cc53
+        z = self._z.real, self._z.imag
+        if isinstance(e, _Fraction):
+            v = _sage_cc53.cdf_power_ratio(z, int(e.numerator), int(e.denominator))
+        elif isinstance(e, int):
+            v = _sage_cc53.cdf_power_int(z, int(e)) if self._z or not e else _sage_cc53.cdf_zero_power(*z, int(e))
+        else:
+            w = self._c(e)
+            if w is None:
+                # (no number: the other operand's power, M.__rpow__)
+                return NotImplemented
+            v = _sage_cc53.cdf_power(z, (w.real, w.imag))
+        return ComplexDoubleElement(*v)
 
     def __rpow__(self, b):
         return CDF(b) ** self
@@ -1142,7 +1133,7 @@ class ComplexDoubleElement:
             return _parents.complex_order(self, o, _parents._op.eq)
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
-        if getattr(o, "_is_ffmatrix", False):
+        if getattr(o, "_is_ffmatrix", False) or type(o).__name__ == "Matrix":
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
             return NotImplemented
@@ -1165,7 +1156,13 @@ class ComplexDoubleElement:
             return m.equals_inexact(o, self)  # (by the exact values: CDF(1/3) == AA(1/3) is False, as RR's)
         if type(o).__name__ in ("ComplexNumberMP", "RealNumberMP") and o.prec() < 53:
             return o == self._z  # (in the coarser field)
-        v = self._c(o)
+        try:
+            v = self._c(o)
+        except OverflowError:
+            # (a rational or an integer past the doubles is an infinity in CDF)
+            v = complex(float("inf") if o > 0 else float("-inf"))
+        if v is None and type(o).__name__ in ("Polynomial", "MPolynomial", "PolynomialInexact"):
+            return NotImplemented  # (a constant polynomial: it compares, CDF(1) == R(1))
         return v is not None and v == self._z
 
     def __ne__(self, o):
@@ -1385,7 +1382,7 @@ class ComplexDoubleElement:
         if prec is None and digits is None:
             return _sa().CC(self._z.real, self._z.imag)
         import _sage_real
-        p = _sage_real.digits_to_prec(digits) if digits is not None else int(prec)
+        p = int(_sage_real._asked_prec(prec, digits))
         return _sage_real.ComplexField(p)(self._z.real, self._z.imag)
 
 
@@ -1445,6 +1442,8 @@ def _det(M):
     n = M.nrows()
     if n == 0:
         return M._base.one()
+    if not np.isfinite(_array(M)).all():
+        raise ValueError("array must not contain infs or NaNs")
     if n <= 3:
         # small matrices: by the cofactor formula, as Sage
         a = M._rows
@@ -1500,10 +1499,9 @@ def _no_generalized(args, kwds):
     # A v = lambda B v (Sage: LAPACK's generalized problem) is refused rather
     # than B ignored: eigenmatrix_right(B) gave the eigenvalues of A alone;
     # the refusal in _sage_matrix_more, loaded on first use
-    other = args[0] if args else kwds.get("other")
-    if other is not None:
-        import _sage_matrix_more
-        _sage_matrix_more.refuse_generalized_numeric()
+    if (args and args[0] is not None) or any(kwds.get(k) is not None for k in ("other", "B", "b")):
+        from _sage_matrix_more import refuse_generalized_numeric
+        refuse_generalized_numeric()
 
 
 def _eigenvalues(M, *args, **kwds):
@@ -1723,74 +1721,101 @@ def _is_positive_definite(M):
         return False
 
 
-def _reflector_dot(x, v):
-    # (a plain dot product: LAPACK builds differ in their summation order,
-    # so the last bits of a QR are not reproducible across machines anyway)
-    return math.fsum(a * b for a, b in zip(x, v))
+def _shifted(z, e):
+    """z*2^e, exact unless it leaves the doubles; OverflowError when it is too large."""
+    if type(z) is complex:
+        return complex(math.ldexp(z.real, e), math.ldexp(z.imag, e))
+    return math.ldexp(z, e)
 
 
-def _real_qr(M):
-    """Unblocked Householder QR (Golub and Van Loan, Matrix Computations).
-    Use the LAPACK convention H = I - tau v v^T with v[0] = 1 and
-    identity reflectors for columns already zero below the diagonal."""
-    from _sage_ffmat import FFMatrix
-    m, n = M.dimensions()
-    R = [[float(x) for x in row] for row in M._rows]
-    Q = [[float(i == j) for j in range(m)] for i in range(m)]
-    reflectors = []
+def _exponent(x):
+    """e with 2^(e-1) <= max |entry| < 2^e, for real and imaginary parts; 0 for zeros."""
+    return math.frexp(max(max(abs(z.real), abs(z.imag)) for z in x))[1]
 
-    def apply(B, width, k, v, tau):
-        for j in range(k + 1, width):
-            d = _reflector_dot([B[i][j] for i in range(k, m)], v)
-            scale = -tau * d
-            for i in range(k, m):
-                B[i][j] += v[i-k] * scale
 
+def _householder_qr(a, n):
+    """(Q, R), lists of rows, with Q R = a for the m x n rows a of finite
+    floats or complex numbers: Householder reflections I - tau v v^* (Golub
+    and Van Loan 5.1, 5.2), the diagonal of R with the sign opposite to the
+    entry it replaces, no reflection where the column is already 0 below, the
+    conventions of LAPACK and so of Sage's printed answers.  Each column, and
+    the part of it that a reflection comes from, is scaled by a power of 2, so
+    that no square leaves the doubles."""
+    m = len(a)
+    scales = [_exponent([r[j] for r in a]) for j in range(n)]
+    a = [[_shifted(z, -e) for z, e in zip(r, scales)] for r in a]
+    reflections = []
     for k in range(min(m, n)):
-        a = R[k][k]
-        tail = [R[i][k] for i in range(k + 1, m)]
-        # A power of two keeps the reflector unchanged. Scale before
-        # taking the norm so even the smallest subnormal retains its
-        # direction, and neither a - beta nor its reciprocal overflows.
-        peak = max(map(abs, tail), default=0.0)
-        if not peak:
-            for i in range(k + 1, m):
-                Q[i][k] = -0.0 * R[i][k]
+        x = [a[i][k] for i in range(k, m)]
+        if not x[0].imag and not any(x[1:]):
+            reflections.append((k, 0.0, None))
             continue
-        exponent = math.frexp(max(abs(a), peak))[1]
-        a = math.ldexp(a, -exponent)
-        tail = [math.ldexp(t, -exponent) for t in tail]
-        norm = math.hypot(*tail)
-        hi, lo = max(abs(a), norm), min(abs(a), norm)
-        ratio = lo / hi
-        beta = -math.copysign(hi * math.sqrt(1.0 + ratio * ratio), a)
-        tau = (beta - a) / beta
-        inv = 1.0 / (a - beta)
-        v = [1.0] + [t * inv for t in tail]
-        R[k][k] = math.ldexp(beta, exponent)
-        for i in range(k + 1, m):
-            R[i][k] = 0.0
-        reflectors.append((k, v, tau))
-        apply(R, n, k, v, tau)
-    for k, v, tau in reversed(reflectors):
-        apply(Q, m, k, v, tau)
-        Q[k][k] = 1.0 - tau
-        for i in range(k + 1, m):
-            Q[i][k] = -tau * v[i-k]
-    return FFMatrix(RDF, Q, m), FFMatrix(RDF, R, n)
+        s = _exponent(x)
+        x = [_shifted(z, -s) for z in x]
+        beta = -math.copysign(math.sqrt(math.fsum([z.real * z.real + z.imag * z.imag for z in x])), x[0].real)
+        tau, d = (beta - x[0]) / beta, x[0] - beta
+        v = [(i + k, z / d) for i, z in enumerate(x) if i and z]
+        reflections.append((k, tau, v))
+        for i, _ in v:
+            a[i][k] = 0.0
+        a[k][k] = _shifted(beta, s)
+        _reflect(a, k, k + 1, tau.conjugate(), v)
+    q = [[float(i == j) for j in range(m)] for i in range(m)]
+    for k, tau, v in reversed(reflections):
+        if v is not None:
+            _reflect(q, k, k, tau, v)
+        elif type(a[0][0]) is float:
+            for i in range(k + 1, m):
+                q[i][k] = -0.0  # (-tau v_i, as LAPACK writes the column)
+    try:
+        return q, [[_shifted(z, e) for z, e in zip(r, scales)] for r in a]
+    except OverflowError:
+        raise OverflowError("QR factors exceed the double precision range") from None
+
+
+def _reflect(a, k, j, tau, v):
+    """The rows a from column j on become (I - tau v v^*) a, v = 1 in row k
+    and as listed below it."""
+    w = a[k][j:]
+    for i, z in v:
+        z = z.conjugate()
+        w = [p + z * q for p, q in zip(w, a[i][j:])]
+    w = [tau * p for p in w]
+    a[k][j:] = [p - q for p, q in zip(a[k][j:], w)]
+    for i, z in v:
+        a[i][j:] = [p - z * q for p, q in zip(a[i][j:], w)]
 
 
 def _QR(M):
-    if M._base is RDF:
-        from _sage_ffmat import _admit_size
-        from _sage_matrix import _allocation_allowance, _SLOT_BYTES
-        m, n = M.dimensions()
-        _admit_size(RDF, m, m + n)
-        if m * (m + n) * min(m, n) <= _allocation_allowance() // _SLOT_BYTES:
-            return _real_qr(M)
-    np = _np()
-    q, r = np.linalg.qr(_array(M), mode="complete")
-    return _from_array(M._base, q), _from_array(M._base, r)
+    """(Q, R) with M = Q R, Q orthogonal (unitary) and R upper triangular, both
+    immutable.
+
+    EXAMPLES::
+
+        sage: Q, R = matrix(RDF, [[3, 1], [4, 2]]).QR(); R  # abs tol 1e-14
+        [-5.0 -2.2]
+        [ 0.0  0.4]
+        sage: matrix(RDF, [[1.e308], [1.e308]]).QR()[1][0, 0]
+        -1.4142135623730951e+308
+        sage: Q, R = matrix(CDF, [[I, 1], [1, 2]]).QR(); (Q*R - matrix(CDF, [[I, 1], [1, 2]])).norm() < 1e-14
+        True
+    """
+    from _sage_ffmat import FFMatrix, _admit_size, identity_matrix
+    m, n = M.dimensions()
+    R = M._base
+    _admit_size(R, m, m)
+    _admit_size(R, m, n)
+    if not m or not n:
+        return identity_matrix(R, m), M.__copy__()
+    number = complex if _is_complex_base(R) else float
+    a = [[number(x) for x in row] for row in M._rows]
+    if any(not cmath.isfinite(x) for row in a for x in row):
+        raise ValueError("array must not contain infs or NaNs")
+    q, r = _householder_qr(a, n)
+    Q, T = FFMatrix(R, q, m), FFMatrix(R, r, n)
+    Q.set_immutable()
+    T.set_immutable()
+    return Q, T
 
 
 def _largest_singular_value(rows):
@@ -1822,14 +1847,36 @@ def _largest_singular_value(rows):
     return top * max(math.hypot(*[abs(x) for x in r]) for r in rows)
 
 
+def _frobenius(np, a):
+    """The square root of the sum of the squared absolute values, also where a square leaves the doubles."""
+    with np.errstate(all="ignore"):
+        r = float(np.linalg.norm(a, "fro"))
+    if a.size and not 1e-150 < r < math.inf:
+        top = float(np.abs(a).max())
+        if 0 < top < math.inf:
+            k = max(-1000, min(1000, -math.frexp(top)[1]))
+            r = float(np.linalg.norm(a * 2.0 ** k, "fro"))  # (exact: a power of 2)
+            return r * 2.0 ** -k
+    return r
+
+
 def _norm(M, p=2):
+    """The norm of a matrix over RDF or CDF.
+
+    EXAMPLES::
+
+        sage: matrix(CDF, [[1e200]]).norm(), matrix(CDF, [[1e-200, 0]]).norm()
+        (1e+200, 1e-200)
+        sage: matrix(RDF, [[3e200, 4e200]]).norm('frob')  # sagebrush only (Sage: +infinity)
+        5e+200
+    """
     try:
         np = _np()
     except ImportError:  # (CPython without NumPy)
         return _norm_plain(M, p)
     a = _array(M)
     if p == "frob" or p == "fro":
-        return RealDoubleElement(float(np.linalg.norm(a, "fro")))
+        return RealDoubleElement(_frobenius(np, a))
     from _sage_ffmat import _inf_sign
     sign = _inf_sign(p)
     if p == 2 and not np.isfinite(a).all():
@@ -1841,7 +1888,7 @@ def _norm(M, p=2):
         return RealDoubleElement(float("nan"))
     if p == 2 and np.iscomplexobj(a):
         if min(a.shape) == 1:
-            return RealDoubleElement(float(np.linalg.norm(a, "fro")))  # (one row or column: its length)
+            return RealDoubleElement(_frobenius(np, a))  # (one row or column: its length)
         try:
             return RealDoubleElement(float(np.linalg.norm(a, 2)))
         except NotImplementedError:  # (sagebrush's numpy has no complex singular values)

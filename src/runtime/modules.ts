@@ -1,8 +1,8 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
-import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
+import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, dictMeta, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
-import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
+import { bumpVersion, raiseNameError, unexpectedKeyword, sageLayer } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
 import * as UD from "./unicodedata";
@@ -18,6 +18,7 @@ import * as CR from "./crmath";
 import * as PG from "./pygamma";
 import { floatRepr, intDigits } from "./format";
 import { admitHeap, heapLimit } from "./heap";
+import { pause } from "./heap";
 import { documentBuiltin } from "./builtin-docs";
 
 export const sysModules = new PyDict();
@@ -28,21 +29,35 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // grading allowance is armed, check a module sys.modules already holds
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
-  load: (name: string) => any | null;
+  // (from: the globals of the code whose import this is; null for an import by name at a program's request, __import__
+  // or importlib; undefined for the runtime's own)
+  load: (name: string, from?: any) => any | null;
+  /** Plain Python: an import by one of the library's files searches the program's folder too, as Python's does. In the
+   * other languages it does not (src/compile.ts searched), as their programs never named the library's Python files.
+   * False until a Python program or cell runs: what comes before (a warm-up, a completion) is the library's own. */
+  plain: boolean;
+  /** The program's or session's folder, as given to sys.path; null if there is none. */
+  folder: string | null;
   // Notebook import dependencies, including negative searches and sys.modules hits.
   search?: (base: string, isPackage: boolean) => void;
   cached?: (module: any, name?: string) => void;
   // A module file found on sys.path, about to run (raises to refuse it: web/worker.ts, the notebook's import rule).
   admit?: (name: string, file: string, source: string) => void;
-  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: boolean }) => any;
+  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: number; topAwait?: boolean; noImpliedDedent?: boolean; expression?: boolean }) => any;
+  /** The names a class body that begins on a line of a script binds, or those local to (or free in) the functions,
+   * lambdas and comprehensions that begin there; null if the script can't be read. */
+  localNames: (script: { lines: string[]; sage?: boolean; future?: number }, line: number, inClass: boolean) => Set<string> | null;
   graded: (name: string, m: any) => void;
-  astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => any;
+  astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number, barry?: boolean, noImpliedDedent?: boolean) => any;
   resource: (path: string) => string | null;
   resourceNames: (dir: string) => string[] | null;
   nsPath: (m: any) => any;
 } = {
   load: () => null,
+  plain: false,
+  folder: null,
   exec: () => null,
+  localNames: () => new Set(),
   graded: () => {},
   astTree: () => null,
   resource: () => null,
@@ -189,7 +204,10 @@ export function memoryGuard(what: string, needBytes: number | bigint, limitBytes
   throw raiseExc(e);
 }
 
-export function importModule(name: string): any {
+// (Python code written for Sage: said once no folder on sys.path has a sage of the person's own.  In Sage mode
+// lib/_sage_shim.py finds the module)
+const NO_SAGE = " in Python mode. Sage's names and syntax are in Sage mode: run the file with `sagebrush --sage FILE.py`, or name it FILE.sage; a command with `sagebrush --sage -c '...'`";
+export function importModule(name: string, from?: any): any {
   // (a module's name is never one of the runtime's own, checked before the
   // lookup so a pre-seeded sys.modules entry cannot smuggle one in: rule 6)
   // (no `$` anywhere, no empty part; no allocation, as this runs on every import)
@@ -216,7 +234,7 @@ export function importModule(name: string): any {
       e.name = name;
       throw e;
     }
-    importModule(name.slice(0, dot));
+    importModule(name.slice(0, dot), from);
     // The parent's __init__ may have imported this module already.
     const now = dictGet(sysModules, name);
     if (now !== undefined) return now === null ? halted(name) : now;
@@ -268,9 +286,14 @@ export function importModule(name: string): any {
       if (typeof value === "function" && !isType(value)) documentBuiltin(value, name, k);
     }
   } else {
-    m = loader.load(name);
+    m = loader.load(name, from);
+    if (m === null && name === "sage" && !sageLayer.python) {
+      // (no sage of the person's own on sys.path: Sagebrush's, whose finder answers from now on)
+      importModule("_sage_python");
+      return importModule(name, from);
+    }
     if (m === null) {
-      const e = T.ModuleNotFoundError(`No module named '${name}'`);
+      const e = T.ModuleNotFoundError(`No module named '${name}'${name === "sage" ? NO_SAGE : ""}`);
       e.name = name;
       throw e;
     }
@@ -327,7 +350,7 @@ function handleFromlist(m: any, fromlist: any, recursive: boolean): void {
 // are recomputed after it advances even if its parent's path is unchanged; compile.ts's nsRefresh)
 export const importEpoch = { n: 0 };
 newBuiltinModule("_pyjs_import", (m) => {
-  m.find_and_load = builtin((name: any) => importModule(name), "find_and_load");
+  m.find_and_load = builtin((name: any) => importModule(name, null), "find_and_load");
   m.invalidate_caches = builtin(() => {
     importEpoch.n++;
     return null;
@@ -344,9 +367,9 @@ newBuiltinModule("_pyjs_import", (m) => {
 // lib/ast.py's parser: CPython's AST of a str source, each node a tuple (its class name, a dict of its fields and
 // positions), or the SyntaxError compile() gives
 newBuiltinModule("_pyjs_ast", (m) => {
-  m.tree = builtin((src: any, filename: any, mode: any, version: any) => {
-    if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int)");
-    return loader.astTree(src, filename, mode, version < 0 ? undefined : version);
+  m.tree = builtin((src: any, filename: any, mode: any, version: any, barry: any = false, noImpliedDedent: any = false) => {
+    if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int, barry_as_FLUFL=False, dont_imply_dedent=False)");
+    return loader.astTree(src, filename, mode, version < 0 ? undefined : version, barry === true, noImpliedDedent === true);
   }, "tree");
   // (the str that compile() reads a bytes source as: its BOM, coding declaration or UTF-8, and their SyntaxErrors)
   m.source = builtin((src: any, filename: any) => {
@@ -367,7 +390,7 @@ export function defaultImport(name: any, globals: any = null, _locals: any = nul
     const pkg = globals instanceof PyDict ? dictGet(globals, "__package__") ?? dictGet(globals, "__name__") : null;
     full = resolveRelative(name, lv, pkg);
   }
-  const m = importModule(full);
+  const m = importModule(full, globals instanceof PyDict ? { __file__: dictGet(globals, "__file__") } : null);
   if (fromlist !== null && O.truth(fromlist)) {
     if (hasAttr(m, "__path__")) handleFromlist(m, fromlist, false);
     return m;
@@ -415,7 +438,7 @@ export function builtinName(b: any, k: string, G?: any): any {
   if (v === undefined) {
     const lazy = G === undefined ? undefined : G[NS_LAZY];
     if (lazy !== undefined) {
-      const w = lazyName(lazy, k);
+      const w = lazyName(G, k);
       if (w !== undefined) return w;
     }
     // (annotationlib's fake-globals run of a function not compiled as an __annotate__ (a hand-written one), whose
@@ -455,9 +478,9 @@ export function nameLoad(G: any, b: any, k: string): any {
 // error, a domain that fails to import, is the load's own
 // (the session itself back: not one of its names; any exception, a KeyError included, is the domain's own and
 // propagates)
-export function lazyName(lazy: any, k: string): any {
-  const v = callObj(getattr(lazy, "_miss"), [k]);
-  return v === lazy ? undefined : v;
+export function lazyName(g: any, k: string): any {
+  const v = callObj(getattr(g[NS_LAZY], "_miss"), [k]);
+  return v === g[NS_LAZY] ? undefined : (dictMeta(globalsDict(g)).loads++, v);
 }
 // (the importing code's builtins' __import__, those it started with:
 // CPython's IMPORT_NAME, the frame's builtins)
@@ -471,13 +494,13 @@ const gdict = (g: any) => (g === undefined || g === null ? null : globalsDict(g)
 export function importTop(name: string, g?: any, b?: any): any {
   const c = customImport(b);
   if (c !== null) return callObj(c, [name, gdict(g), null, null, 0]);
-  importModule(name);
+  importModule(name, g);
   return dictGet(sysModules, name.split(".")[0]);
 }
 // `import a.b.c as x`
 export function importAs(name: string, g?: any, b?: any): any {
   const c = customImport(b);
-  if (c === null) return importModule(name);
+  if (c === null) return importModule(name, g);
   let m = callObj(c, [name, gdict(g), null, null, 0]);
   for (const part of name.split(".").slice(1)) m = getattr(m, part);
   return m;
@@ -487,7 +510,7 @@ export function importFromStmt(module: string, names: string[], level: number, g
   const c = customImport(b);
   if (c !== null) return callObj(c, [module, gdict(g), null, tuple(names), level]);
   // (the globals' __package__, never exec's locals')
-  return importModule(level ? resolveRelative(module, level, realGlobals(g).__package__) : module);
+  return importModule(level ? resolveRelative(module, level, realGlobals(g).__package__) : module, g);
 }
 
 export function resolveRelative(name: string, level: number, pkg: any): string {
@@ -529,7 +552,7 @@ export function importFrom(m: any, name: string): any {
   }
   // (a session's module, Sage mode's __main__: a Sage name not loaded yet, `from __main__ import X`)
   if (m[NS_LAZY] !== undefined) {
-    const lv = lazyName(m[NS_LAZY], name);
+    const lv = lazyName(m, name);
     if (lv !== undefined) return lv;
   }
   // an attribute from the module's __getattr__ (PEP 562, or a module
@@ -632,19 +655,37 @@ newBuiltinModule("sys", (m) => {
   // leaves the heap three quarters full, the second is skipped, and later calls collect nothing while the heap, read
   // as it is, is still that full: that figure counts garbage too, more than is live, so a guard taking what is free
   // from it refuses in words, at worst something that a collection would have made fit.
+  //
+  // _sagebrush_heap_live() makes one collection there too, for a loop that drops what it makes. The program's share of
+  // the time is what V8 looks at, so this one first pauses for twice the last collection's time, also right after one
+  // of V8's own, whose times aren't known here.
+  //
+  // _sagebrush_heap_rest() is for the steps of such a loop between those readings and before the first: once four
+  // collections' time has passed, it pauses likewise where the last reading found the heap that full, or where it was
+  // that full at each step since, as V8's own collections didn't empty it. Up to eight of those were seen between two
+  // readings, 30 ms apart; one that follows a pause makes V8 count from 0 again.
+  let live = false, rested = 0, took = 0;
+  let low = Infinity, steps = 0;
+  const host = (globalThis as any).process;
+  const nodeV8 = host?.versions?.v8 && !host.versions.bun && !host.versions.deno ? (host.getBuiltinModule?.("node:v8") ?? null) : null;
   let nearLimit = false;
   m._sagebrush_heap_used = builtin(() => {
     try {
       const v8 = (globalThis as any).process?.getBuiltinModule?.("node:v8");
       if (!v8) return null;
       const band = 0.75 * heapLimit();
-      if (nearLimit) {
+      if (nearLimit || (live && nodeV8 !== null)) {
         const now = v8.getHeapStatistics().used_heap_size;
-        if (typeof now === "number" && now >= band) return Math.floor(now);
+        if (typeof now === "number" && now >= band) {
+          if (!live) return Math.floor(now);
+          rested = pause(2 * (took || 25));
+        }
         nearLimit = false;
       }
       // (Node only, and only where the collections ran: gc.ts)
+      const start = performance.now();
       if (!fullGc()) return null;
+      took = performance.now() - start;
       let n = v8.getHeapStatistics().used_heap_size;
       if (!(typeof n === "number" && n >= band)) {
         if (!fullGc()) return null;
@@ -657,6 +698,27 @@ newBuiltinModule("sys", (m) => {
       return null;
     }
   }, "_sagebrush_heap_used");
+  m._sagebrush_heap_live = builtin(() => {
+    live = true;
+    try {
+      return m._sagebrush_heap_used();
+    } finally {
+      live = false;
+    }
+  }, "_sagebrush_heap_live");
+  m._sagebrush_heap_rest = builtin(() => {
+    // (0.4 microseconds a call in Node; where it isn't Node there is nothing to do, and Bun takes up to 73 ms)
+    if (nodeV8 === null) return null;
+    low = Math.min(low, nodeV8.getHeapStatistics().used_heap_size);
+    steps++;
+    if (performance.now() - rested < 4 * (took || 25)) return null;
+    // (at one or two steps the heap may be full of what a collection would free)
+    if (nearLimit || (steps > 2 && low >= 0.75 * heapLimit())) rested = pause(2 * (took || 25));
+    else rested = performance.now();
+    low = Infinity;
+    steps = 0;
+    return null;
+  }, "_sagebrush_heap_rest");
   // the external memory now (ArrayBuffer backing stores: bytes, typed arrays), in bytes, read
   // without a collection of its own: right after _sagebrush_heap_used() (its full collections),
   // the two are the live total (the interrupt matrix's leak measure, web/test-interrupt-matrix.mjs).
@@ -1447,6 +1509,7 @@ newBuiltinModule("math", (m) => {
   // rounded half to even, an overflow is OverflowError
   fn(m, "ldexp", (x: any, i: any) => {
     const v = F(x);
+    if (i instanceof PrimBox && O.isPyInt(i.$v) && lookupType(typeOf(i), "_pyjs_numpy_scalar") !== true) i = i.$v; // (an instance of a subclass of int, not one of NumPy's)
     if (!O.isPyInt(i) && typeof i !== "boolean") raise(T.TypeError, "Expected an int as second argument to ldexp.");
     if (v === 0 || !Number.isFinite(v)) return O.mkfloat(v);
     const big = BigInt(typeof i === "boolean" ? +i : i);
@@ -2149,6 +2212,7 @@ function standsForC(f: any, helpers = false, table = cFunctions): void {
 // takes part.  So are its lru_cache wrappers, as CPython's _functools._lru_cache_wrapper is a C type: one of each of
 // _lru_cache_wrapper's three (no cache, unbounded, bounded) is made and marked, by its def line)
 export function libraryModuleRan(m: any, path: string | null): void {
+  if (sageLayer.after !== null && path !== null) callObj(sageLayer.after, [m]);
   if (path !== "functools.py") return;
   const own = (f: any): boolean => typeof f === "function" && f.$globals !== undefined && ownNamespace(f.$globals) === ownNamespace(m);
   const cls = m.partial;
@@ -2562,7 +2626,8 @@ export class PyWeakRef {
   }
 }
 const weakable = (o: any) => (o !== null && typeof o === "object" && (hasInstanceDictLocal(o) || o instanceof O.PySet)) || (typeof o === "function");
-const hasInstanceDictLocal = (o: any) => o.$cls !== undefined && o.$cls.$ctor !== null && !Array.isArray(o);
+// (an instance of a class made from list has weak references, one made from tuple has none, as CPython's)
+const hasInstanceDictLocal = (o: any): boolean => o.$cls !== undefined && o.$cls.$ctor !== null && !o.$cls.$mro.includes(T.tuple);
 const registry = new FinalizationRegistry((r: PyWeakRef) => {
   if (r.cb !== null && r.cb !== undefined) {
     try {
@@ -2605,7 +2670,7 @@ newBuiltinModule("_weakref", (m) => {
     if (r.h === undefined) {
       const o = r.w.deref();
       if (o === undefined) raise(T.TypeError, "weak object has gone away");
-      r.h = O.hashAny(o);
+      r.h = O.hashExact(o);
     }
     return r.h;
   });
@@ -2914,6 +2979,48 @@ newBuiltinModule("_fs", (m) => {
       return null;
     }
   });
+  // (a file read whole at its open, as a reader looks at it again, lib/_pyjs_open.py's _renew: its path from the root,
+  // so that a later chdir changes nothing, its (device, inode), its size, and what tells that it has been written since:
+  // null while it was written so lately that another write may leave it the same time. Null in the browser, whose open()
+  // to read asks for no stat, test/open-stream.test.ts: there a reader has what the file held at its open)
+  // And when it was made, a file that replaced the replaced one often having the first's inode again (undefined births:
+  // not asked yet; false where a stat gives the time of the last change for it, as libuv does without statx)
+  let lately: { path: string; st: any } | null = null, births: boolean | undefined;
+  const born = (st: any): number => {
+    if (births === undefined) {
+      try {
+        const own = fs.statSync(process.execPath);
+        births = own.birthtimeMs !== own.ctimeMs;
+      } catch {
+        births = false;
+      }
+    }
+    return births ? st.birthtimeMs : 0;
+  };
+  fn(m, "look", (path: any) => {
+    if (typeof fs.seekFd === "function") return null;
+    try {
+      if (typeof path !== "string") path = unbox(path);
+      // (open_stream, just before at an open, has asked the same)
+      const st = lately !== null && lately.path === path ? lately.st : fs.statSync(at(path));
+      lately = null;
+      if (!st.isFile()) return null;
+      const { size, mtimeMs: ms } = st, ago = Date.now() - ms;
+      const recent = size <= 1 << 20 && ago > -20 && ago < 20;
+      return tuple([path.startsWith("/") ? path : cwd() + "/" + path, `${st.dev}:${st.ino}`, size, recent ? null : `${size}:${ms}`, born(st)]);
+    } catch {
+      return null;
+    }
+  });
+  // (the bytes of a buffer, asked for as CPython's y* argument is: contiguous, of a class's own __buffer__(0))
+  fn(m, "buffer_bytes", (x: any) => {
+    const [b, release] = O.bytesHooks.take(x) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(x)}'`);
+    try {
+      return new PyBytes(b.slice());
+    } finally {
+      release();
+    }
+  });
   // (s's size in UTF-8; -1 when a lone surrogate leaves it none)
   fn(m, "utf8_size", (s: string) => {
     let n = s.length;
@@ -3131,6 +3238,7 @@ newBuiltinModule("_fs", (m) => {
     } catch {
       return null;
     }
+    lately = typeof path === "string" ? { path, st } : null;
     const chr = !!st.isCharacterDevice?.();
     if (typeof path === "number") {
       if (!(chr || st.isFIFO?.() || st.isSocket?.())) return null;
@@ -3426,6 +3534,7 @@ newBuiltinModule("os", (m) => {
   wrap("chdir", (p: any) => (chdir(pathStr(p)), null));
   wrap("listdir", (p: any = ".") => {
     const dir = at(pathStr(p === null ? "." : p));
+    fs.listed?.(dir);
     let names: string[] = fs.readdirSync(dir);
     // (a name that isn't UTF-8, which node gives as U+FFFD: its odd bytes as surrogates, os.fsdecode's, so that it names the file)
     if (!shimFs && names.some((n) => n.includes("\ufffd"))) {
@@ -3603,17 +3712,21 @@ newBuiltinModule("os", (m) => {
   }));
   fn(m, "write", (fd: any, data: any) => fdCall(() => {
     const f = cInt(fd);
-    const b = O.bufferOf(data);
-    if (b === undefined || b === null) raise(T.TypeError, `a bytes-like object is required, not '${typeName(data)}'`);
-    fdOpen(f);
-    if (shimFs) {
-      const n = fs.writeSync(f, b);
-      return typeof n === "number" ? n : b!.length;
+    // (its bytes as they lie: a strided memoryview is refused, a class's own __buffer__ asked)
+    const [b, release] = O.bytesHooks.take(data) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(data)}'`);
+    try {
+      fdOpen(f);
+      if (shimFs) {
+        const n = fs.writeSync(f, b);
+        return typeof n === "number" ? n : b.length;
+      }
+      const c = cliPos.get(f);
+      const n = fs.writeSync(f, b, 0, b.length, c && !c.append ? c.pos : null);
+      if (c) c.pos = c.append ? fs.fstatSync(f).size : c.pos + n;
+      return n;
+    } finally {
+      release();
     }
-    const c = cliPos.get(f);
-    const n = fs.writeSync(f, b, 0, b!.length, c && !c.append ? c.pos : null);
-    if (c) c.pos = c.append ? fs.fstatSync(f).size : c.pos + n;
-    return n;
   }));
   fn(m, "lseek", (fd: any, pos: any, how: any) => fdCall(() => {
     const f = cInt(fd), off = Number(cWide(pos, "long")), wh = cInt(how);

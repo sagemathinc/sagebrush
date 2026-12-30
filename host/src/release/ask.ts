@@ -12,6 +12,8 @@
 //     user's own files say, that there is one, its process and its version (bin/current).
 //   - An answer: its numbers are numbers in range, its versions versions, its link an http(s) link of the shape
 //     link/pair-link.ts makes, and its texts are cut to a length with no control characters in them.
+import type { TakenIn } from "../agentfile/files.ts";
+import type { Made } from "../agentfile/make.ts";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, type Stats } from "node:fs";
 import { homedir, uptime } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
@@ -83,9 +85,12 @@ export type HostStatus = {
   waiting?: { why: string; port?: number };
   /** notebooks on it that hold variables a restart would lose */
   notebooks?: number;
+  /** what's sent while a restart waits is kept for after it, and the turns that "now" stops go on then */
+  keeps?: true;
   ready?: string; draining?: { to: string; when: "idle" | "now"; waiting: number; paused?: boolean }; note?: { text: string };
 };
-export type PairAnswer = { link: string; expires: number; relay: boolean; port?: number };
+/** `off`: the relay the link names, by its address, doesn't bring anyone here now, and why (link/relaylink.ts RelayOff) */
+export type PairAnswer = { link: string; expires: number; relay: boolean; port?: number; off?: { at: string; why: string; token: boolean; down: boolean } };
 /** Text from an answer, or a file, on one line for a terminal: no control characters, and not endless. */
 export const plain = (s: unknown, max = 600) => String(s ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, max);
 const bad = (what: string): never => { throw new Error(`the host's answer has no usable ${what}`); };
@@ -101,6 +106,7 @@ export function checkStatus(x: unknown): HostStatus {
     started: int(a.started, "start time"), turns: int(a.turns, "number of turns"),
     ...(a.port === undefined ? {} : { port: portOf(a.port) }),
     ...(w ? { waiting: { why: plain(w.why), ...(w.port === undefined ? {} : { port: portOf(w.port) }) } } : {}),
+    ...(a.keeps === true ? { keeps: true as const } : {}),
     ...(a.ready === undefined ? {} : { ready: version(a.ready) }),
     ...(d ? { draining: { to: version(d.to), when: d.when === "now" ? ("now" as const) : ("idle" as const), waiting: int(d.waiting, "number of turns"), paused: d.paused !== false } } : {}),
     ...(a.notebooks === undefined ? {} : { notebooks: int(a.notebooks, "number of notebooks") }),
@@ -112,7 +118,8 @@ export function checkPair(x: unknown): PairAnswer {
   if (!m) bad("link");
   const port = a.port === undefined ? undefined : portOf(a.port);
   if ((m![1] === undefined ? undefined : Number(m![1])) !== port) bad("port");
-  return { link, expires: int(a.expires, "expiry"), relay: a.relay === true, ...(port ? { port } : {}) };
+  const off = a.off === undefined ? null : map(a.off);
+  return { link, expires: int(a.expires, "expiry"), relay: a.relay === true, ...(port ? { port } : {}), ...(off ? { off: { at: plain(off.at, 200), why: plain(off.why, 200), token: off.token === true, down: off.down === true } } : {}) };
 }
 export type Done = { ok: true; to?: string; waiting?: number; notebooks?: number } | { ok: false; error: string };
 export function checkDone(x: unknown): Done {
@@ -120,16 +127,25 @@ export function checkDone(x: unknown): Done {
   if (a.ok !== true) return { ok: false, error: plain(a.error) || "no reason given" };
   return { ok: true, ...(a.to === undefined ? {} : { to: version(a.to) }), ...(a.waiting === undefined ? {} : { waiting: int(a.waiting, "number of turns") }), ...(a.notebooks === undefined ? {} : { notebooks: int(a.notebooks, "number of notebooks") }) };
 }
-export type PairedBrowser = { code: string; name: string; kind: string; added: number; lastUsed: number };
+export type PairedBrowser = { code: string; name: string; kind: string; added: number; lastUsed: number; /** signed out, since then */ out?: number; /** let go, as it wasn't used */ idle?: true };
 export const CODE_RE = /^[A-Z2-7]{4}(?:-[A-Z2-7]{4}){3}$/;
 export function checkBrowsers(x: unknown): PairedBrowser[] {
   const l = map(x).browsers;
   return (Array.isArray(l) ? l : bad("browsers")).map((v) => {
     const b = map(v);
-    return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20), added: int(b.added, "time"), lastUsed: int(b.lastUsed, "time") };
+    return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20), added: int(b.added, "time"), lastUsed: int(b.lastUsed, "time"), ...(b.out === undefined ? {} : { out: int(b.out, "time") }), ...(b.idle === true ? { idle: true as const } : {}) };
   });
 }
-const CHECKS = { browsers: checkBrowsers, remove: checkDone, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
+/** Of an agent's file (agentfile/): what was made, or what it became. This user's own host said it, over its own socket. */
+export type FileAnswer = { ok: true; made?: Made; taken?: TakenIn } | { ok: false; error: string };
+export function checkFile(x: unknown): FileAnswer {
+  const a = map(x), n = (o: Record<string, unknown>, ks: string[]) => { for (const k of ks) if (!Number.isSafeInteger(o[k]) || (o[k] as number) < 0) bad(k); };
+  if (a.ok !== true) return { ok: false, error: plain(a.error, 1000) || "no reason given" };
+  if (a.taken !== undefined) { const t = map(a.taken); n(t, ["messages", "files", "dropped"]); return { ok: true, taken: { conversation: plain(t.conversation, 16), title: plain(t.title, 200), ...(t.handle === undefined ? {} : { handle: plain(t.handle, 40) }), ...(t.unnamed === undefined ? {} : { unnamed: plain(t.unnamed, 300) }), messages: t.messages as number, files: t.files as number, dropped: t.dropped as number } }; }
+  const m = map(a.made); n(m, ["size", "messages", "files", "keys"]);
+  return { ok: true, made: { title: plain(m.title, 200), size: m.size as number, messages: m.messages as number, files: m.files as number, keys: m.keys as number, context: Number.isSafeInteger(m.context) ? (m.context as number) : null, left_out: (Array.isArray(m.left_out) ? m.left_out : []).slice(0, 50).map((s: unknown) => plain(s, 300)) } };
+}
+const CHECKS = { agentfile: checkFile, browsers: checkBrowsers, remove: checkDone, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };
 
 /** The host running on `dir`, asked; null: none answers there, or not as one would. */

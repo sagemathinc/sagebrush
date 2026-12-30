@@ -9,8 +9,8 @@ import { canon, permissionDigest } from "./agent-canon";
 import { egressOf, egressText, turnInputOf } from "./agent-egress";
 
 type Gate = { acquire(bytes: number, live: () => boolean): Promise<(() => void) | null>; sweep(): void };
-/** What the cards need of the pairing: its child, whether it's over a runner, and its notify. */
-export type CardPairing = { readonly state: string; readonly link: unknown; readonly hello: { child?: string; features?: string[] } | null; notify(method: string, params: unknown): boolean };
+/** What the cards need of the pairing: its child and its notify. */
+export type CardPairing = { readonly state: string; readonly hello: { child?: string; features?: string[] } | null; notify(method: string, params: unknown): boolean };
 type Card = { pairing: CardPairing; turn: string; instance: string; child?: string; conversation: string; request_id: string; tool?: string; input?: unknown; turnInput?: unknown; claimed: boolean };
 
 /** A card's identities and tool, each at most this many bytes as canonical text (permissionText's bound). A kept card
@@ -93,14 +93,14 @@ export class PermissionCards {
   has(id: string) { return this.cards.has(id); }
 
   /** A card as it arrives in a turn of `turnConversation`: kept; false if it mustn't be shown (it names another
-   * conversation, request or child than its own, or over a runner it lacks the fields its digest needs): then it is
+   * conversation, request or child than its own): then it is
    * answered Deny at once. */
   admit(turnConversation: string, e: any, turn = ""): boolean {
     const p = this.o.current();
     if (!p || !e || typeof e.id !== "string") return false;
     const has = typeof e.child === "string" && typeof e.conversation === "string" && typeof e.request_id === "string" && !!e.action && typeof e.action === "object" && typeof e.action.tool === "string" && "input" in e.action;
     const consistent = has && e.conversation === turnConversation && e.request_id === e.id && e.child === p.hello?.child;
-    if ((p.link && !consistent) || (has && !consistent)) {
+    if (has && !consistent) {
       p.notify("chat.permission", { request_id: e.id, behavior: "deny" });
       return false;
     }
@@ -172,8 +172,8 @@ export class PermissionCards {
     c.claimed = true;
     if (!p || c.pairing !== p || p.state !== "granted") return true;
     if (!approve) { p.notify("chat.permission", { request_id: id, behavior: "deny" }); return true; }
-    // (an agent that binds no digest (no child on its card) is one that asks none: loopback only)
-    if (c.child === undefined) { p.notify("chat.permission", { request_id: id, behavior: p.link ? "deny" : "allow" }); return true; }
+    // (an agent that binds no digest (no child on its card) is one that asks none)
+    if (c.child === undefined) { p.notify("chat.permission", { request_id: id, behavior: "allow" }); return true; }
     void this.allow(p, c, approve === "turn");
     return true;
   }

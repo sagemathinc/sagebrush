@@ -4844,90 +4844,58 @@ export class GeneratedParser extends BaseParser {
     }
 
     // factor: '+' factor | '-' factor | '~' factor | power
-    factor_rule(): any {
+    factor_rule(): any { return this.factor_chain(true); }
+    factor_chain(signs: boolean): any {
+        // (signs: a factor is wanted, which may begin with signs and is memoized; a power otherwise)
         const p = this;
-        const memo = p.memoized(1138);
-        if (memo !== undefined) return memo;
-        let _mark = p.mark;
-        const _start_mark = p.mark;
-        p.fill_if_needed();
-        const _start_lineno = p.tokens[_mark].lineno, _start_col_offset = p.tokens[_mark].col_offset;
-        let _res: any = null;
-        done: {
-            { // '+' factor
-                let _literal: any, a: any;
-                if ((_literal = p.expect(14)) && (a = p.factor_rule())) {
-                    const _tok = p.get_last_nonnwhitespace_token();
-                    const EXTRA = [_start_lineno, _start_col_offset, _tok.end_lineno, _tok.end_col_offset, null] as const;
-                    _res = _PyAST_UnaryOp(UAdd, a, ...EXTRA);
-                    break done;
-                }
-                p.mark = _mark;
+        let waiting: { mark: number; op: any; base: any; end: number; factor: boolean }[] | null = null; // (outermost first)
+        let _res: any, _mark: number;
+        while (true) {
+            if (signs) {
+                const memo = p.memoized(1138);
+                if (memo !== undefined) { _res = memo; break; }
             }
-            { // '-' factor
-                let _literal: any, a: any;
-                if ((_literal = p.expect(15)) && (a = p.factor_rule())) {
-                    const _tok = p.get_last_nonnwhitespace_token();
-                    const EXTRA = [_start_lineno, _start_col_offset, _tok.end_lineno, _tok.end_col_offset, null] as const;
-                    _res = _PyAST_UnaryOp(USub, a, ...EXTRA);
-                    break done;
+            _mark = p.mark;
+            p.fill_if_needed();
+            if (signs) {
+                const t = p.tokens[_mark].type;
+                const op = t === 14 ? UAdd : t === 15 ? USub : t === 31 ? Invert : null;
+                if (op !== null) {
+                    p.mark += 1;
+                    (waiting ??= []).push({ mark: _mark, op, base: null, end: 0, factor: true });
+                    continue;
                 }
-                p.mark = _mark;
             }
-            { // '~' factor
-                let _literal: any, a: any;
-                if ((_literal = p.expect(31)) && (a = p.factor_rule())) {
-                    const _tok = p.get_last_nonnwhitespace_token();
-                    const EXTRA = [_start_lineno, _start_col_offset, _tok.end_lineno, _tok.end_col_offset, null] as const;
-                    _res = _PyAST_UnaryOp(Invert, a, ...EXTRA);
-                    break done;
-                }
-                p.mark = _mark;
+            const base = p.await_primary_rule();
+            const end = p.mark;
+            if (base && p.expect(35)) {
+                (waiting ??= []).push({ mark: _mark, op: null, base, end, factor: signs });
+                signs = true;
+                continue;
             }
-            { // power
-                let power_var: any;
-                if ((power_var = p.power_rule())) {
-                    _res = power_var;
-                    break done;
-                }
-                p.mark = _mark;
-            }
-            _res = null;
+            _res = base || null;
+            if (_res === null) p.mark = _mark;
+            if (signs) p.insert_memo(_mark, 1138, _res);
+            break;
         }
-        p.insert_memo(_mark, 1138, _res);
+        if (waiting === null) return _res;
+        for (let i = waiting.length - 1; i >= 0; i--) {
+            const w = waiting[i];
+            if (_res) {
+                const _start = p.tokens[w.mark], _tok = p.get_last_nonnwhitespace_token();
+                const EXTRA = [_start.lineno, _start.col_offset, _tok.end_lineno, _tok.end_col_offset, null] as const;
+                _res = w.op !== null ? _PyAST_UnaryOp(w.op, _res, ...EXTRA) : _PyAST_BinOp(w.base, Pow, _res, ...EXTRA);
+            } else { // (no factor after the operator: a sign stands for nothing, a base for itself)
+                _res = w.base;
+                p.mark = w.op !== null ? w.mark : w.end;
+            }
+            if (w.factor) p.insert_memo(w.mark, 1138, _res);
+        }
         return _res;
     }
 
     // power: await_primary '**' factor | await_primary
-    power_rule(): any {
-        const p = this;
-        let _mark = p.mark;
-        p.fill_if_needed();
-        const _start_lineno = p.tokens[_mark].lineno, _start_col_offset = p.tokens[_mark].col_offset;
-        let _res: any = null;
-        done: {
-            { // await_primary '**' factor
-                let a: any, _literal: any, b: any;
-                if ((a = p.await_primary_rule()) && (_literal = p.expect(35)) && (b = p.factor_rule())) {
-                    const _tok = p.get_last_nonnwhitespace_token();
-                    const EXTRA = [_start_lineno, _start_col_offset, _tok.end_lineno, _tok.end_col_offset, null] as const;
-                    _res = _PyAST_BinOp(a, Pow, b, ...EXTRA);
-                    break done;
-                }
-                p.mark = _mark;
-            }
-            { // await_primary
-                let await_primary_var: any;
-                if ((await_primary_var = p.await_primary_rule())) {
-                    _res = await_primary_var;
-                    break done;
-                }
-                p.mark = _mark;
-            }
-            _res = null;
-        }
-        return _res;
-    }
+    power_rule(): any { return this.factor_chain(false); }
 
     // await_primary: 'await' primary | primary
     await_primary_rule(): any {

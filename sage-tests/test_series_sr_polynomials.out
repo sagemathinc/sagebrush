@@ -1,0 +1,864 @@
+Rational y][x S p+s -> x*y + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational y][x S s+p -> x*y + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational y][x S s*p -> (x*y + 1)*x | Power Series Ring in x over Symbolic Ring
+Rational y][x S s==p -> False | <class 'bool'>
+Rational y][x S s==g -> False | <class 'bool'>
+Rational y][x S s-g -> -x + x | Power Series Ring in x over Symbolic Ring
+Rational y][x S s/p -> (1/(x*y + 1))*x | Power Series Ring in x over Symbolic Ring
+Rational y][x S p/s -> (x*y + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational y][x S S(p) -> x*y + 1 | Power Series Ring in x over Symbolic Ring
+Rational y][x S s+p/h -> (x*y + 1)/y + x | Power Series Ring in x over Symbolic Ring
+Rational y][x S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Rational y][x S h*s -> y*x | Power Series Ring in x over Symbolic Ring
+Rational y][x S1 p+s -> x*y + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational y][x S1 s+p -> x*y + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational y][x S1 s*p -> x*y + 1 + ((x*y + 1)*a)*x + ((x*y + 1)*a^2)*x^2 + ((x*y + 1)*a^3)*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational y][x S1 s==p -> False | <class 'bool'>
+Rational y][x S1 s==g -> False | <class 'bool'>
+Rational y][x S1 s-g -> -x + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational y][x S1 s/p -> 1/(x*y + 1) + (a/(x*y + 1))*x + (a^2/(x*y + 1))*x^2 + (a^3/(x*y + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational y][x S1 p/s -> x*y + 1 + (-(x*y + 1)*a)*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational y][x S1 S(p) -> x*y + 1 | Power Series Ring in x over Symbolic Ring
+Rational y][x S1 s+p/h -> (x*y + 1)/y + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational y][x S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational y][x S1 h*s -> y + a*y*x + a^2*y*x^2 + a^3*y*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational y][x L p+s -> x^-1 + (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational y][x L s+p -> x^-1 + (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational y][x L s*p -> (x*y + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational y][x L s==p -> False | <class 'bool'>
+Rational y][x L s==g -> False | <class 'bool'>
+Rational y][x L s-g -> x^-1 - x | Laurent Series Ring in x over Symbolic Ring
+Rational y][x L s/p -> (1/(x*y + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational y][x L p/s -> (x*y + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Rational y][x L S(p) -> (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational y][x L s+p/h -> x^-1 + ((x*y + 1)/y) | Laurent Series Ring in x over Symbolic Ring
+Rational y][x L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Rational y][x L h*s -> y*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x][y S p+s -> x*y + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational x][y S s+p -> x*y + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational x][y S s*p -> (x*y + 1)*x | Power Series Ring in x over Symbolic Ring
+Rational x][y S s==p -> False | <class 'bool'>
+Rational x][y S s==g -> False | <class 'bool'>
+Rational x][y S s-g -> -y + x | Power Series Ring in x over Symbolic Ring
+Rational x][y S s/p -> (1/(x*y + 1))*x | Power Series Ring in x over Symbolic Ring
+Rational x][y S p/s -> (x*y + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x][y S S(p) -> x*y + 1 | Power Series Ring in x over Symbolic Ring
+Rational x][y S s+p/h -> TypeError
+Rational x][y S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Rational x][y S h*s -> x*x | Power Series Ring in x over Symbolic Ring
+Rational x][y S1 p+s -> x*y + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][y S1 s+p -> x*y + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][y S1 s*p -> x*y + 1 + ((x*y + 1)*a)*x + ((x*y + 1)*a^2)*x^2 + ((x*y + 1)*a^3)*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][y S1 s==p -> False | <class 'bool'>
+Rational x][y S1 s==g -> False | <class 'bool'>
+Rational x][y S1 s-g -> -y + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][y S1 s/p -> 1/(x*y + 1) + (a/(x*y + 1))*x + (a^2/(x*y + 1))*x^2 + (a^3/(x*y + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][y S1 p/s -> x*y + 1 + (-(x*y + 1)*a)*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][y S1 S(p) -> x*y + 1 | Power Series Ring in x over Symbolic Ring
+Rational x][y S1 s+p/h -> TypeError
+Rational x][y S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][y S1 h*s -> x + a*x*x + a^2*x*x^2 + a^3*x*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][y L p+s -> x^-1 + (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational x][y L s+p -> x^-1 + (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational x][y L s*p -> (x*y + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x][y L s==p -> False | <class 'bool'>
+Rational x][y L s==g -> False | <class 'bool'>
+Rational x][y L s-g -> x^-1 - y | Laurent Series Ring in x over Symbolic Ring
+Rational x][y L s/p -> (1/(x*y + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x][y L p/s -> (x*y + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Rational x][y L S(p) -> (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational x][y L s+p/h -> TypeError
+Rational x][y L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Rational x][y L h*s -> x*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational z][y S p+s -> y*z + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational z][y S s+p -> y*z + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational z][y S s*p -> (y*z + 1)*x | Power Series Ring in x over Symbolic Ring
+Rational z][y S s==p -> False | <class 'bool'>
+Rational z][y S s==g -> False | <class 'bool'>
+Rational z][y S s-g -> -y + x | Power Series Ring in x over Symbolic Ring
+Rational z][y S s/p -> (1/(y*z + 1))*x | Power Series Ring in x over Symbolic Ring
+Rational z][y S p/s -> (y*z + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational z][y S S(p) -> y*z + 1 | Power Series Ring in x over Symbolic Ring
+Rational z][y S s+p/h -> TypeError
+Rational z][y S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Rational z][y S h*s -> z*x | Power Series Ring in x over Symbolic Ring
+Rational z][y S1 p+s -> y*z + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational z][y S1 s+p -> y*z + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational z][y S1 s*p -> y*z + 1 + ((y*z + 1)*a)*x + ((y*z + 1)*a^2)*x^2 + ((y*z + 1)*a^3)*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational z][y S1 s==p -> False | <class 'bool'>
+Rational z][y S1 s==g -> False | <class 'bool'>
+Rational z][y S1 s-g -> -y + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational z][y S1 s/p -> 1/(y*z + 1) + (a/(y*z + 1))*x + (a^2/(y*z + 1))*x^2 + (a^3/(y*z + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational z][y S1 p/s -> y*z + 1 + (-(y*z + 1)*a)*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational z][y S1 S(p) -> y*z + 1 | Power Series Ring in x over Symbolic Ring
+Rational z][y S1 s+p/h -> TypeError
+Rational z][y S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational z][y S1 h*s -> z + a*z*x + a^2*z*x^2 + a^3*z*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational z][y L p+s -> x^-1 + (y*z + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational z][y L s+p -> x^-1 + (y*z + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational z][y L s*p -> (y*z + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational z][y L s==p -> False | <class 'bool'>
+Rational z][y L s==g -> False | <class 'bool'>
+Rational z][y L s-g -> x^-1 - y | Laurent Series Ring in x over Symbolic Ring
+Rational z][y L s/p -> (1/(y*z + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational z][y L p/s -> (y*z + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Rational z][y L S(p) -> (y*z + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational z][y L s+p/h -> TypeError
+Rational z][y L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Rational z][y L h*s -> z*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational (y)[x S p+s -> x*y + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S s+p -> x*y + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S s*p -> (x*y + 1)*x | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S s==p -> False | <class 'bool'>
+Rational (y)[x S s==g -> False | <class 'bool'>
+Rational (y)[x S s-g -> -x + x | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S s/p -> (1/(x*y + 1))*x | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S p/s -> (x*y + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational (y)[x S S(p) -> x*y + 1 | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S s+p/h -> x + 1/y + x | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S h*s -> y*x | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S1 p+s -> x*y + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S1 s+p -> x*y + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S1 s*p -> x*y + 1 + ((x*y + 1)*a)*x + ((x*y + 1)*a^2)*x^2 + ((x*y + 1)*a^3)*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S1 s==p -> False | <class 'bool'>
+Rational (y)[x S1 s==g -> False | <class 'bool'>
+Rational (y)[x S1 s-g -> -x + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S1 s/p -> 1/(x*y + 1) + (a/(x*y + 1))*x + (a^2/(x*y + 1))*x^2 + (a^3/(x*y + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S1 p/s -> x*y + 1 + (-(x*y + 1)*a)*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S1 S(p) -> x*y + 1 | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S1 s+p/h -> x + 1/y + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational (y)[x S1 h*s -> y + a*y*x + a^2*y*x^2 + a^3*y*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational (y)[x L p+s -> x^-1 + (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational (y)[x L s+p -> x^-1 + (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational (y)[x L s*p -> (x*y + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational (y)[x L s==p -> False | <class 'bool'>
+Rational (y)[x L s==g -> False | <class 'bool'>
+Rational (y)[x L s-g -> x^-1 - x | Laurent Series Ring in x over Symbolic Ring
+Rational (y)[x L s/p -> (1/(x*y + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational (y)[x L p/s -> (x*y + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Rational (y)[x L S(p) -> (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational (y)[x L s+p/h -> x^-1 + (x + 1/y) | Laurent Series Ring in x over Symbolic Ring
+Rational (y)[x L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Rational (y)[x L h*s -> y*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x,y S p+s -> 2*x + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational x,y S s+p -> 2*x + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational x,y S s*p -> (2*x + 1)*x | Power Series Ring in x over Symbolic Ring
+Rational x,y S s==p -> False | <class 'bool'>
+Rational x,y S s==g -> False | <class 'bool'>
+Rational x,y S s-g -> -x + x | Power Series Ring in x over Symbolic Ring
+Rational x,y S s/p -> (1/(2*x + 1))*x | Power Series Ring in x over Symbolic Ring
+Rational x,y S p/s -> (2*x + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x,y S S(p) -> 2*x + 1 | Power Series Ring in x over Symbolic Ring
+Rational x,y S s+p/h -> x + 1/2 + x | Power Series Ring in x over Symbolic Ring
+Rational x,y S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Rational x,y S h*s -> 2*x | Power Series Ring in x over Symbolic Ring
+Rational x,y S1 p+s -> 2*x + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x,y S1 s+p -> 2*x + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x,y S1 s*p -> 2*x + 1 + (a*(2*x + 1))*x + (a^2*(2*x + 1))*x^2 + (a^3*(2*x + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x,y S1 s==p -> False | <class 'bool'>
+Rational x,y S1 s==g -> False | <class 'bool'>
+Rational x,y S1 s-g -> -x + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x,y S1 s/p -> 1/(2*x + 1) + (a/(2*x + 1))*x + (a^2/(2*x + 1))*x^2 + (a^3/(2*x + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x,y S1 p/s -> 2*x + 1 + (-a*(2*x + 1))*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x,y S1 S(p) -> 2*x + 1 | Power Series Ring in x over Symbolic Ring
+Rational x,y S1 s+p/h -> x + 3/2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x,y S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x,y S1 h*s -> 2 + 2*a*x + 2*a^2*x^2 + 2*a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x,y L p+s -> x^-1 + (2*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational x,y L s+p -> x^-1 + (2*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational x,y L s*p -> (2*x + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x,y L s==p -> False | <class 'bool'>
+Rational x,y L s==g -> False | <class 'bool'>
+Rational x,y L s-g -> x^-1 - x | Laurent Series Ring in x over Symbolic Ring
+Rational x,y L s/p -> (1/(2*x + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x,y L p/s -> (2*x + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Rational x,y L S(p) -> (2*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational x,y L s+p/h -> x^-1 + (x + 1/2) | Laurent Series Ring in x over Symbolic Ring
+Rational x,y L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Rational x,y L h*s -> 2*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational a][x S p+s -> a*x + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational a][x S s+p -> a*x + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational a][x S s*p -> (a*x + 1)*x | Power Series Ring in x over Symbolic Ring
+Rational a][x S s==p -> False | <class 'bool'>
+Rational a][x S s==g -> False | <class 'bool'>
+Rational a][x S s-g -> -x + x | Power Series Ring in x over Symbolic Ring
+Rational a][x S s/p -> (1/(a*x + 1))*x | Power Series Ring in x over Symbolic Ring
+Rational a][x S p/s -> (a*x + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational a][x S S(p) -> a*x + 1 | Power Series Ring in x over Symbolic Ring
+Rational a][x S s+p/h -> (a*x + 1)/a + x | Power Series Ring in x over Symbolic Ring
+Rational a][x S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Rational a][x S h*s -> a*x | Power Series Ring in x over Symbolic Ring
+Rational a][x S1 p+s -> a*x + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational a][x S1 s+p -> a*x + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational a][x S1 s*p -> a*x + 1 + ((a*x + 1)*a)*x + ((a*x + 1)*a^2)*x^2 + ((a*x + 1)*a^3)*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational a][x S1 s==p -> False | <class 'bool'>
+Rational a][x S1 s==g -> False | <class 'bool'>
+Rational a][x S1 s-g -> -x + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational a][x S1 s/p -> 1/(a*x + 1) + (a/(a*x + 1))*x + (a^2/(a*x + 1))*x^2 + (a^3/(a*x + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational a][x S1 p/s -> a*x + 1 + (-(a*x + 1)*a)*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational a][x S1 S(p) -> a*x + 1 | Power Series Ring in x over Symbolic Ring
+Rational a][x S1 s+p/h -> (a*x + 1)/a + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational a][x S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational a][x S1 h*s -> a + a^2*x + a^3*x^2 + a^4*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational a][x L p+s -> x^-1 + (a*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational a][x L s+p -> x^-1 + (a*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational a][x L s*p -> (a*x + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational a][x L s==p -> False | <class 'bool'>
+Rational a][x L s==g -> False | <class 'bool'>
+Rational a][x L s-g -> x^-1 - x | Laurent Series Ring in x over Symbolic Ring
+Rational a][x L s/p -> (1/(a*x + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational a][x L p/s -> (a*x + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Rational a][x L S(p) -> (a*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational a][x L s+p/h -> x^-1 + ((a*x + 1)/a) | Laurent Series Ring in x over Symbolic Ring
+Rational a][x L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Rational a][x L h*s -> a*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x S p+s -> 2*x + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational x S s+p -> 2*x + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational x S s*p -> (2*x + 1)*x | Power Series Ring in x over Symbolic Ring
+Rational x S s==p -> False | <class 'bool'>
+Rational x S s==g -> False | <class 'bool'>
+Rational x S s-g -> -x + x | Power Series Ring in x over Symbolic Ring
+Rational x S s/p -> (1/(2*x + 1))*x | Power Series Ring in x over Symbolic Ring
+Rational x S p/s -> (2*x + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x S S(p) -> 2*x + 1 | Power Series Ring in x over Symbolic Ring
+Rational x S s+p/h -> x + 1/2 + x | Power Series Ring in x over Symbolic Ring
+Rational x S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Rational x S h*s -> 2*x | Power Series Ring in x over Symbolic Ring
+Rational x S1 p+s -> 2*x + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x S1 s+p -> 2*x + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x S1 s*p -> 2*x + 1 + (a*(2*x + 1))*x + (a^2*(2*x + 1))*x^2 + (a^3*(2*x + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x S1 s==p -> False | <class 'bool'>
+Rational x S1 s==g -> False | <class 'bool'>
+Rational x S1 s-g -> -x + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x S1 s/p -> 1/(2*x + 1) + (a/(2*x + 1))*x + (a^2/(2*x + 1))*x^2 + (a^3/(2*x + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x S1 p/s -> 2*x + 1 + (-a*(2*x + 1))*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x S1 S(p) -> 2*x + 1 | Power Series Ring in x over Symbolic Ring
+Rational x S1 s+p/h -> x + 3/2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x S1 h*s -> 2 + 2*a*x + 2*a^2*x^2 + 2*a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x L p+s -> x^-1 + (2*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational x L s+p -> x^-1 + (2*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational x L s*p -> (2*x + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x L s==p -> False | <class 'bool'>
+Rational x L s==g -> False | <class 'bool'>
+Rational x L s-g -> x^-1 - x | Laurent Series Ring in x over Symbolic Ring
+Rational x L s/p -> (1/(2*x + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x L p/s -> (2*x + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Rational x L S(p) -> (2*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational x L s+p/h -> x^-1 + (x + 1/2) | Laurent Series Ring in x over Symbolic Ring
+Rational x L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Rational x L h*s -> 2*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x][x S p+s -> x^2 + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational x][x S s+p -> x^2 + 1 + x | Power Series Ring in x over Symbolic Ring
+Rational x][x S s*p -> (x^2 + 1)*x | Power Series Ring in x over Symbolic Ring
+Rational x][x S s==p -> False | <class 'bool'>
+Rational x][x S s==g -> False | <class 'bool'>
+Rational x][x S s-g -> -x + x | Power Series Ring in x over Symbolic Ring
+Rational x][x S s/p -> (1/(x^2 + 1))*x | Power Series Ring in x over Symbolic Ring
+Rational x][x S p/s -> (x^2 + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x][x S S(p) -> x^2 + 1 | Power Series Ring in x over Symbolic Ring
+Rational x][x S s+p/h -> ValueError
+Rational x][x S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Rational x][x S h*s -> x*x | Power Series Ring in x over Symbolic Ring
+Rational x][x S1 p+s -> x^2 + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][x S1 s+p -> x^2 + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][x S1 s*p -> x^2 + 1 + ((x^2 + 1)*a)*x + ((x^2 + 1)*a^2)*x^2 + ((x^2 + 1)*a^3)*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][x S1 s==p -> False | <class 'bool'>
+Rational x][x S1 s==g -> False | <class 'bool'>
+Rational x][x S1 s-g -> -x + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][x S1 s/p -> 1/(x^2 + 1) + (a/(x^2 + 1))*x + (a^2/(x^2 + 1))*x^2 + (a^3/(x^2 + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][x S1 p/s -> x^2 + 1 + (-(x^2 + 1)*a)*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][x S1 S(p) -> x^2 + 1 | Power Series Ring in x over Symbolic Ring
+Rational x][x S1 s+p/h -> ValueError
+Rational x][x S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][x S1 h*s -> x + a*x*x + a^2*x*x^2 + a^3*x*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Rational x][x L p+s -> x^-1 + (x^2 + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational x][x L s+p -> x^-1 + (x^2 + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational x][x L s*p -> (x^2 + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x][x L s==p -> False | <class 'bool'>
+Rational x][x L s==g -> False | <class 'bool'>
+Rational x][x L s-g -> x^-1 - x | Laurent Series Ring in x over Symbolic Ring
+Rational x][x L s/p -> (1/(x^2 + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Rational x][x L p/s -> (x^2 + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Rational x][x L S(p) -> (x^2 + 1) | Laurent Series Ring in x over Symbolic Ring
+Rational x][x L s+p/h -> ValueError
+Rational x][x L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Rational x][x L h*s -> x*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  y][x S p+s -> x*y + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  y][x S s+p -> x*y + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  y][x S s*p -> (x*y + 1)*x | Power Series Ring in x over Symbolic Ring
+Integer  y][x S s==p -> False | <class 'bool'>
+Integer  y][x S s==g -> False | <class 'bool'>
+Integer  y][x S s-g -> -x + x | Power Series Ring in x over Symbolic Ring
+Integer  y][x S s/p -> (1/(x*y + 1))*x | Power Series Ring in x over Symbolic Ring
+Integer  y][x S p/s -> (x*y + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  y][x S S(p) -> x*y + 1 | Power Series Ring in x over Symbolic Ring
+Integer  y][x S s+p/h -> (x*y + 1)/y + x | Power Series Ring in x over Symbolic Ring
+Integer  y][x S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Integer  y][x S h*s -> y*x | Power Series Ring in x over Symbolic Ring
+Integer  y][x S1 p+s -> x*y + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  y][x S1 s+p -> x*y + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  y][x S1 s*p -> x*y + 1 + ((x*y + 1)*a)*x + ((x*y + 1)*a^2)*x^2 + ((x*y + 1)*a^3)*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  y][x S1 s==p -> False | <class 'bool'>
+Integer  y][x S1 s==g -> False | <class 'bool'>
+Integer  y][x S1 s-g -> -x + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  y][x S1 s/p -> 1/(x*y + 1) + (a/(x*y + 1))*x + (a^2/(x*y + 1))*x^2 + (a^3/(x*y + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  y][x S1 p/s -> x*y + 1 + (-(x*y + 1)*a)*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  y][x S1 S(p) -> x*y + 1 | Power Series Ring in x over Symbolic Ring
+Integer  y][x S1 s+p/h -> (x*y + 1)/y + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  y][x S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  y][x S1 h*s -> y + a*y*x + a^2*y*x^2 + a^3*y*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  y][x L p+s -> x^-1 + (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  y][x L s+p -> x^-1 + (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  y][x L s*p -> (x*y + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  y][x L s==p -> False | <class 'bool'>
+Integer  y][x L s==g -> False | <class 'bool'>
+Integer  y][x L s-g -> x^-1 - x | Laurent Series Ring in x over Symbolic Ring
+Integer  y][x L s/p -> (1/(x*y + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  y][x L p/s -> (x*y + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Integer  y][x L S(p) -> (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  y][x L s+p/h -> x^-1 + ((x*y + 1)/y) | Laurent Series Ring in x over Symbolic Ring
+Integer  y][x L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Integer  y][x L h*s -> y*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x][y S p+s -> x*y + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  x][y S s+p -> x*y + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  x][y S s*p -> (x*y + 1)*x | Power Series Ring in x over Symbolic Ring
+Integer  x][y S s==p -> False | <class 'bool'>
+Integer  x][y S s==g -> False | <class 'bool'>
+Integer  x][y S s-g -> -y + x | Power Series Ring in x over Symbolic Ring
+Integer  x][y S s/p -> (1/(x*y + 1))*x | Power Series Ring in x over Symbolic Ring
+Integer  x][y S p/s -> (x*y + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x][y S S(p) -> x*y + 1 | Power Series Ring in x over Symbolic Ring
+Integer  x][y S s+p/h -> TypeError
+Integer  x][y S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Integer  x][y S h*s -> x*x | Power Series Ring in x over Symbolic Ring
+Integer  x][y S1 p+s -> x*y + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][y S1 s+p -> x*y + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][y S1 s*p -> x*y + 1 + ((x*y + 1)*a)*x + ((x*y + 1)*a^2)*x^2 + ((x*y + 1)*a^3)*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][y S1 s==p -> False | <class 'bool'>
+Integer  x][y S1 s==g -> False | <class 'bool'>
+Integer  x][y S1 s-g -> -y + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][y S1 s/p -> 1/(x*y + 1) + (a/(x*y + 1))*x + (a^2/(x*y + 1))*x^2 + (a^3/(x*y + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][y S1 p/s -> x*y + 1 + (-(x*y + 1)*a)*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][y S1 S(p) -> x*y + 1 | Power Series Ring in x over Symbolic Ring
+Integer  x][y S1 s+p/h -> TypeError
+Integer  x][y S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][y S1 h*s -> x + a*x*x + a^2*x*x^2 + a^3*x*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][y L p+s -> x^-1 + (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  x][y L s+p -> x^-1 + (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  x][y L s*p -> (x*y + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x][y L s==p -> False | <class 'bool'>
+Integer  x][y L s==g -> False | <class 'bool'>
+Integer  x][y L s-g -> x^-1 - y | Laurent Series Ring in x over Symbolic Ring
+Integer  x][y L s/p -> (1/(x*y + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x][y L p/s -> (x*y + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Integer  x][y L S(p) -> (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  x][y L s+p/h -> TypeError
+Integer  x][y L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Integer  x][y L h*s -> x*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  z][y S p+s -> y*z + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  z][y S s+p -> y*z + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  z][y S s*p -> (y*z + 1)*x | Power Series Ring in x over Symbolic Ring
+Integer  z][y S s==p -> False | <class 'bool'>
+Integer  z][y S s==g -> False | <class 'bool'>
+Integer  z][y S s-g -> -y + x | Power Series Ring in x over Symbolic Ring
+Integer  z][y S s/p -> (1/(y*z + 1))*x | Power Series Ring in x over Symbolic Ring
+Integer  z][y S p/s -> (y*z + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  z][y S S(p) -> y*z + 1 | Power Series Ring in x over Symbolic Ring
+Integer  z][y S s+p/h -> TypeError
+Integer  z][y S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Integer  z][y S h*s -> z*x | Power Series Ring in x over Symbolic Ring
+Integer  z][y S1 p+s -> y*z + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  z][y S1 s+p -> y*z + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  z][y S1 s*p -> y*z + 1 + ((y*z + 1)*a)*x + ((y*z + 1)*a^2)*x^2 + ((y*z + 1)*a^3)*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  z][y S1 s==p -> False | <class 'bool'>
+Integer  z][y S1 s==g -> False | <class 'bool'>
+Integer  z][y S1 s-g -> -y + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  z][y S1 s/p -> 1/(y*z + 1) + (a/(y*z + 1))*x + (a^2/(y*z + 1))*x^2 + (a^3/(y*z + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  z][y S1 p/s -> y*z + 1 + (-(y*z + 1)*a)*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  z][y S1 S(p) -> y*z + 1 | Power Series Ring in x over Symbolic Ring
+Integer  z][y S1 s+p/h -> TypeError
+Integer  z][y S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  z][y S1 h*s -> z + a*z*x + a^2*z*x^2 + a^3*z*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  z][y L p+s -> x^-1 + (y*z + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  z][y L s+p -> x^-1 + (y*z + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  z][y L s*p -> (y*z + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  z][y L s==p -> False | <class 'bool'>
+Integer  z][y L s==g -> False | <class 'bool'>
+Integer  z][y L s-g -> x^-1 - y | Laurent Series Ring in x over Symbolic Ring
+Integer  z][y L s/p -> (1/(y*z + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  z][y L p/s -> (y*z + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Integer  z][y L S(p) -> (y*z + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  z][y L s+p/h -> TypeError
+Integer  z][y L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Integer  z][y L h*s -> z*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  (y)[x S p+s -> x*y + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S s+p -> x*y + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S s*p -> (x*y + 1)*x | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S s==p -> False | <class 'bool'>
+Integer  (y)[x S s==g -> False | <class 'bool'>
+Integer  (y)[x S s-g -> -x + x | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S s/p -> (1/(x*y + 1))*x | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S p/s -> (x*y + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  (y)[x S S(p) -> x*y + 1 | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S s+p/h -> x + 1/y + x | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S h*s -> y*x | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S1 p+s -> x*y + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S1 s+p -> x*y + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S1 s*p -> x*y + 1 + ((x*y + 1)*a)*x + ((x*y + 1)*a^2)*x^2 + ((x*y + 1)*a^3)*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S1 s==p -> False | <class 'bool'>
+Integer  (y)[x S1 s==g -> False | <class 'bool'>
+Integer  (y)[x S1 s-g -> -x + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S1 s/p -> 1/(x*y + 1) + (a/(x*y + 1))*x + (a^2/(x*y + 1))*x^2 + (a^3/(x*y + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S1 p/s -> x*y + 1 + (-(x*y + 1)*a)*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S1 S(p) -> x*y + 1 | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S1 s+p/h -> x + 1/y + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x S1 h*s -> y + a*y*x + a^2*y*x^2 + a^3*y*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  (y)[x L p+s -> x^-1 + (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  (y)[x L s+p -> x^-1 + (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  (y)[x L s*p -> (x*y + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  (y)[x L s==p -> False | <class 'bool'>
+Integer  (y)[x L s==g -> False | <class 'bool'>
+Integer  (y)[x L s-g -> x^-1 - x | Laurent Series Ring in x over Symbolic Ring
+Integer  (y)[x L s/p -> (1/(x*y + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  (y)[x L p/s -> (x*y + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Integer  (y)[x L S(p) -> (x*y + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  (y)[x L s+p/h -> x^-1 + (x + 1/y) | Laurent Series Ring in x over Symbolic Ring
+Integer  (y)[x L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Integer  (y)[x L h*s -> y*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x,y S p+s -> 2*x + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  x,y S s+p -> 2*x + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  x,y S s*p -> (2*x + 1)*x | Power Series Ring in x over Symbolic Ring
+Integer  x,y S s==p -> False | <class 'bool'>
+Integer  x,y S s==g -> False | <class 'bool'>
+Integer  x,y S s-g -> -x + x | Power Series Ring in x over Symbolic Ring
+Integer  x,y S s/p -> (1/(2*x + 1))*x | Power Series Ring in x over Symbolic Ring
+Integer  x,y S p/s -> (2*x + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x,y S S(p) -> 2*x + 1 | Power Series Ring in x over Symbolic Ring
+Integer  x,y S s+p/h -> x + 1/2 + x | Power Series Ring in x over Symbolic Ring
+Integer  x,y S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Integer  x,y S h*s -> 2*x | Power Series Ring in x over Symbolic Ring
+Integer  x,y S1 p+s -> 2*x + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x,y S1 s+p -> 2*x + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x,y S1 s*p -> 2*x + 1 + (a*(2*x + 1))*x + (a^2*(2*x + 1))*x^2 + (a^3*(2*x + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x,y S1 s==p -> False | <class 'bool'>
+Integer  x,y S1 s==g -> False | <class 'bool'>
+Integer  x,y S1 s-g -> -x + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x,y S1 s/p -> 1/(2*x + 1) + (a/(2*x + 1))*x + (a^2/(2*x + 1))*x^2 + (a^3/(2*x + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x,y S1 p/s -> 2*x + 1 + (-a*(2*x + 1))*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x,y S1 S(p) -> 2*x + 1 | Power Series Ring in x over Symbolic Ring
+Integer  x,y S1 s+p/h -> x + 3/2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x,y S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x,y S1 h*s -> 2 + 2*a*x + 2*a^2*x^2 + 2*a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x,y L p+s -> x^-1 + (2*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  x,y L s+p -> x^-1 + (2*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  x,y L s*p -> (2*x + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x,y L s==p -> False | <class 'bool'>
+Integer  x,y L s==g -> False | <class 'bool'>
+Integer  x,y L s-g -> x^-1 - x | Laurent Series Ring in x over Symbolic Ring
+Integer  x,y L s/p -> (1/(2*x + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x,y L p/s -> (2*x + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Integer  x,y L S(p) -> (2*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  x,y L s+p/h -> x^-1 + (x + 1/2) | Laurent Series Ring in x over Symbolic Ring
+Integer  x,y L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Integer  x,y L h*s -> 2*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  a][x S p+s -> a*x + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  a][x S s+p -> a*x + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  a][x S s*p -> (a*x + 1)*x | Power Series Ring in x over Symbolic Ring
+Integer  a][x S s==p -> False | <class 'bool'>
+Integer  a][x S s==g -> False | <class 'bool'>
+Integer  a][x S s-g -> -x + x | Power Series Ring in x over Symbolic Ring
+Integer  a][x S s/p -> (1/(a*x + 1))*x | Power Series Ring in x over Symbolic Ring
+Integer  a][x S p/s -> (a*x + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  a][x S S(p) -> a*x + 1 | Power Series Ring in x over Symbolic Ring
+Integer  a][x S s+p/h -> (a*x + 1)/a + x | Power Series Ring in x over Symbolic Ring
+Integer  a][x S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Integer  a][x S h*s -> a*x | Power Series Ring in x over Symbolic Ring
+Integer  a][x S1 p+s -> a*x + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  a][x S1 s+p -> a*x + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  a][x S1 s*p -> a*x + 1 + ((a*x + 1)*a)*x + ((a*x + 1)*a^2)*x^2 + ((a*x + 1)*a^3)*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  a][x S1 s==p -> False | <class 'bool'>
+Integer  a][x S1 s==g -> False | <class 'bool'>
+Integer  a][x S1 s-g -> -x + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  a][x S1 s/p -> 1/(a*x + 1) + (a/(a*x + 1))*x + (a^2/(a*x + 1))*x^2 + (a^3/(a*x + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  a][x S1 p/s -> a*x + 1 + (-(a*x + 1)*a)*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  a][x S1 S(p) -> a*x + 1 | Power Series Ring in x over Symbolic Ring
+Integer  a][x S1 s+p/h -> (a*x + 1)/a + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  a][x S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  a][x S1 h*s -> a + a^2*x + a^3*x^2 + a^4*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  a][x L p+s -> x^-1 + (a*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  a][x L s+p -> x^-1 + (a*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  a][x L s*p -> (a*x + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  a][x L s==p -> False | <class 'bool'>
+Integer  a][x L s==g -> False | <class 'bool'>
+Integer  a][x L s-g -> x^-1 - x | Laurent Series Ring in x over Symbolic Ring
+Integer  a][x L s/p -> (1/(a*x + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  a][x L p/s -> (a*x + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Integer  a][x L S(p) -> (a*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  a][x L s+p/h -> x^-1 + ((a*x + 1)/a) | Laurent Series Ring in x over Symbolic Ring
+Integer  a][x L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Integer  a][x L h*s -> a*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x S p+s -> 2*x + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  x S s+p -> 2*x + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  x S s*p -> (2*x + 1)*x | Power Series Ring in x over Symbolic Ring
+Integer  x S s==p -> False | <class 'bool'>
+Integer  x S s==g -> False | <class 'bool'>
+Integer  x S s-g -> -x + x | Power Series Ring in x over Symbolic Ring
+Integer  x S s/p -> (1/(2*x + 1))*x | Power Series Ring in x over Symbolic Ring
+Integer  x S p/s -> (2*x + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x S S(p) -> 2*x + 1 | Power Series Ring in x over Symbolic Ring
+Integer  x S s+p/h -> x + 1/2 + x | Power Series Ring in x over Symbolic Ring
+Integer  x S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Integer  x S h*s -> 2*x | Power Series Ring in x over Symbolic Ring
+Integer  x S1 p+s -> 2*x + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x S1 s+p -> 2*x + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x S1 s*p -> 2*x + 1 + (a*(2*x + 1))*x + (a^2*(2*x + 1))*x^2 + (a^3*(2*x + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x S1 s==p -> False | <class 'bool'>
+Integer  x S1 s==g -> False | <class 'bool'>
+Integer  x S1 s-g -> -x + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x S1 s/p -> 1/(2*x + 1) + (a/(2*x + 1))*x + (a^2/(2*x + 1))*x^2 + (a^3/(2*x + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x S1 p/s -> 2*x + 1 + (-a*(2*x + 1))*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x S1 S(p) -> 2*x + 1 | Power Series Ring in x over Symbolic Ring
+Integer  x S1 s+p/h -> x + 3/2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x S1 h*s -> 2 + 2*a*x + 2*a^2*x^2 + 2*a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x L p+s -> x^-1 + (2*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  x L s+p -> x^-1 + (2*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  x L s*p -> (2*x + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x L s==p -> False | <class 'bool'>
+Integer  x L s==g -> False | <class 'bool'>
+Integer  x L s-g -> x^-1 - x | Laurent Series Ring in x over Symbolic Ring
+Integer  x L s/p -> (1/(2*x + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x L p/s -> (2*x + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Integer  x L S(p) -> (2*x + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  x L s+p/h -> x^-1 + (x + 1/2) | Laurent Series Ring in x over Symbolic Ring
+Integer  x L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Integer  x L h*s -> 2*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x][x S p+s -> x^2 + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  x][x S s+p -> x^2 + 1 + x | Power Series Ring in x over Symbolic Ring
+Integer  x][x S s*p -> (x^2 + 1)*x | Power Series Ring in x over Symbolic Ring
+Integer  x][x S s==p -> False | <class 'bool'>
+Integer  x][x S s==g -> False | <class 'bool'>
+Integer  x][x S s-g -> -x + x | Power Series Ring in x over Symbolic Ring
+Integer  x][x S s/p -> (1/(x^2 + 1))*x | Power Series Ring in x over Symbolic Ring
+Integer  x][x S p/s -> (x^2 + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x][x S S(p) -> x^2 + 1 | Power Series Ring in x over Symbolic Ring
+Integer  x][x S s+p/h -> ValueError
+Integer  x][x S const -> 3 + x | Power Series Ring in x over Symbolic Ring
+Integer  x][x S h*s -> x*x | Power Series Ring in x over Symbolic Ring
+Integer  x][x S1 p+s -> x^2 + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][x S1 s+p -> x^2 + 2 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][x S1 s*p -> x^2 + 1 + ((x^2 + 1)*a)*x + ((x^2 + 1)*a^2)*x^2 + ((x^2 + 1)*a^3)*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][x S1 s==p -> False | <class 'bool'>
+Integer  x][x S1 s==g -> False | <class 'bool'>
+Integer  x][x S1 s-g -> -x + 1 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][x S1 s/p -> 1/(x^2 + 1) + (a/(x^2 + 1))*x + (a^2/(x^2 + 1))*x^2 + (a^3/(x^2 + 1))*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][x S1 p/s -> x^2 + 1 + (-(x^2 + 1)*a)*x + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][x S1 S(p) -> x^2 + 1 | Power Series Ring in x over Symbolic Ring
+Integer  x][x S1 s+p/h -> ValueError
+Integer  x][x S1 const -> 4 + a*x + a^2*x^2 + a^3*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][x S1 h*s -> x + a*x*x + a^2*x*x^2 + a^3*x*x^3 + O(x^4) | Power Series Ring in x over Symbolic Ring
+Integer  x][x L p+s -> x^-1 + (x^2 + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  x][x L s+p -> x^-1 + (x^2 + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  x][x L s*p -> (x^2 + 1)*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x][x L s==p -> False | <class 'bool'>
+Integer  x][x L s==g -> False | <class 'bool'>
+Integer  x][x L s-g -> x^-1 - x | Laurent Series Ring in x over Symbolic Ring
+Integer  x][x L s/p -> (1/(x^2 + 1))*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Integer  x][x L p/s -> (x^2 + 1)*x | Laurent Series Ring in x over Symbolic Ring
+Integer  x][x L S(p) -> (x^2 + 1) | Laurent Series Ring in x over Symbolic Ring
+Integer  x][x L s+p/h -> ValueError
+Integer  x][x L const -> x^-1 + 3 | Laurent Series Ring in x over Symbolic Ring
+Integer  x][x L h*s -> x*x^-1 | Laurent Series Ring in x over Symbolic Ring
+Finite F y][x S p+s -> TypeError
+Finite F y][x S s+p -> TypeError
+Finite F y][x S s*p -> TypeError
+Finite F y][x S s==p -> False | <class 'bool'>
+Finite F y][x S s==g -> False | <class 'bool'>
+Finite F y][x S s-g -> TypeError
+Finite F y][x S s/p -> TypeError
+Finite F y][x S p/s -> TypeError
+Finite F y][x S S(p) -> TypeError
+Finite F y][x S s+p/h -> TypeError
+Finite F y][x S const -> TypeError
+Finite F y][x S h*s -> TypeError
+Finite F y][x S1 p+s -> TypeError
+Finite F y][x S1 s+p -> TypeError
+Finite F y][x S1 s*p -> TypeError
+Finite F y][x S1 s==p -> False | <class 'bool'>
+Finite F y][x S1 s==g -> False | <class 'bool'>
+Finite F y][x S1 s-g -> TypeError
+Finite F y][x S1 s/p -> TypeError
+Finite F y][x S1 p/s -> TypeError
+Finite F y][x S1 S(p) -> TypeError
+Finite F y][x S1 s+p/h -> TypeError
+Finite F y][x S1 const -> TypeError
+Finite F y][x S1 h*s -> TypeError
+Finite F y][x L p+s -> TypeError
+Finite F y][x L s+p -> TypeError
+Finite F y][x L s*p -> TypeError
+Finite F y][x L s==p -> False | <class 'bool'>
+Finite F y][x L s==g -> False | <class 'bool'>
+Finite F y][x L s-g -> TypeError
+Finite F y][x L s/p -> TypeError
+Finite F y][x L p/s -> TypeError
+Finite F y][x L S(p) -> TypeError
+Finite F y][x L s+p/h -> TypeError
+Finite F y][x L const -> TypeError
+Finite F y][x L h*s -> TypeError
+Finite F x][y S p+s -> TypeError
+Finite F x][y S s+p -> TypeError
+Finite F x][y S s*p -> TypeError
+Finite F x][y S s==p -> False | <class 'bool'>
+Finite F x][y S s==g -> False | <class 'bool'>
+Finite F x][y S s-g -> TypeError
+Finite F x][y S s/p -> TypeError
+Finite F x][y S p/s -> TypeError
+Finite F x][y S S(p) -> TypeError
+Finite F x][y S s+p/h -> TypeError
+Finite F x][y S const -> TypeError
+Finite F x][y S h*s -> TypeError
+Finite F x][y S1 p+s -> TypeError
+Finite F x][y S1 s+p -> TypeError
+Finite F x][y S1 s*p -> TypeError
+Finite F x][y S1 s==p -> False | <class 'bool'>
+Finite F x][y S1 s==g -> False | <class 'bool'>
+Finite F x][y S1 s-g -> TypeError
+Finite F x][y S1 s/p -> TypeError
+Finite F x][y S1 p/s -> TypeError
+Finite F x][y S1 S(p) -> TypeError
+Finite F x][y S1 s+p/h -> TypeError
+Finite F x][y S1 const -> TypeError
+Finite F x][y S1 h*s -> TypeError
+Finite F x][y L p+s -> TypeError
+Finite F x][y L s+p -> TypeError
+Finite F x][y L s*p -> TypeError
+Finite F x][y L s==p -> False | <class 'bool'>
+Finite F x][y L s==g -> False | <class 'bool'>
+Finite F x][y L s-g -> TypeError
+Finite F x][y L s/p -> TypeError
+Finite F x][y L p/s -> TypeError
+Finite F x][y L S(p) -> TypeError
+Finite F x][y L s+p/h -> TypeError
+Finite F x][y L const -> TypeError
+Finite F x][y L h*s -> TypeError
+Finite F z][y S p+s -> TypeError
+Finite F z][y S s+p -> TypeError
+Finite F z][y S s*p -> TypeError
+Finite F z][y S s==p -> False | <class 'bool'>
+Finite F z][y S s==g -> False | <class 'bool'>
+Finite F z][y S s-g -> TypeError
+Finite F z][y S s/p -> TypeError
+Finite F z][y S p/s -> TypeError
+Finite F z][y S S(p) -> TypeError
+Finite F z][y S s+p/h -> TypeError
+Finite F z][y S const -> TypeError
+Finite F z][y S h*s -> TypeError
+Finite F z][y S1 p+s -> TypeError
+Finite F z][y S1 s+p -> TypeError
+Finite F z][y S1 s*p -> TypeError
+Finite F z][y S1 s==p -> False | <class 'bool'>
+Finite F z][y S1 s==g -> False | <class 'bool'>
+Finite F z][y S1 s-g -> TypeError
+Finite F z][y S1 s/p -> TypeError
+Finite F z][y S1 p/s -> TypeError
+Finite F z][y S1 S(p) -> TypeError
+Finite F z][y S1 s+p/h -> TypeError
+Finite F z][y S1 const -> TypeError
+Finite F z][y S1 h*s -> TypeError
+Finite F z][y L p+s -> TypeError
+Finite F z][y L s+p -> TypeError
+Finite F z][y L s*p -> TypeError
+Finite F z][y L s==p -> False | <class 'bool'>
+Finite F z][y L s==g -> False | <class 'bool'>
+Finite F z][y L s-g -> TypeError
+Finite F z][y L s/p -> TypeError
+Finite F z][y L p/s -> TypeError
+Finite F z][y L S(p) -> TypeError
+Finite F z][y L s+p/h -> TypeError
+Finite F z][y L const -> TypeError
+Finite F z][y L h*s -> TypeError
+Finite F (y)[x S p+s -> TypeError
+Finite F (y)[x S s+p -> TypeError
+Finite F (y)[x S s*p -> TypeError
+Finite F (y)[x S s==p -> False | <class 'bool'>
+Finite F (y)[x S s==g -> False | <class 'bool'>
+Finite F (y)[x S s-g -> TypeError
+Finite F (y)[x S s/p -> TypeError
+Finite F (y)[x S p/s -> TypeError
+Finite F (y)[x S S(p) -> TypeError
+Finite F (y)[x S s+p/h -> TypeError
+Finite F (y)[x S const -> TypeError
+Finite F (y)[x S h*s -> TypeError
+Finite F (y)[x S1 p+s -> TypeError
+Finite F (y)[x S1 s+p -> TypeError
+Finite F (y)[x S1 s*p -> TypeError
+Finite F (y)[x S1 s==p -> False | <class 'bool'>
+Finite F (y)[x S1 s==g -> False | <class 'bool'>
+Finite F (y)[x S1 s-g -> TypeError
+Finite F (y)[x S1 s/p -> TypeError
+Finite F (y)[x S1 p/s -> TypeError
+Finite F (y)[x S1 S(p) -> TypeError
+Finite F (y)[x S1 s+p/h -> TypeError
+Finite F (y)[x S1 const -> TypeError
+Finite F (y)[x S1 h*s -> TypeError
+Finite F (y)[x L p+s -> TypeError
+Finite F (y)[x L s+p -> TypeError
+Finite F (y)[x L s*p -> TypeError
+Finite F (y)[x L s==p -> False | <class 'bool'>
+Finite F (y)[x L s==g -> False | <class 'bool'>
+Finite F (y)[x L s-g -> TypeError
+Finite F (y)[x L s/p -> TypeError
+Finite F (y)[x L p/s -> TypeError
+Finite F (y)[x L S(p) -> TypeError
+Finite F (y)[x L s+p/h -> TypeError
+Finite F (y)[x L const -> TypeError
+Finite F (y)[x L h*s -> TypeError
+Finite F x,y S p+s -> TypeError
+Finite F x,y S s+p -> TypeError
+Finite F x,y S s*p -> TypeError
+Finite F x,y S s==p -> False | <class 'bool'>
+Finite F x,y S s==g -> False | <class 'bool'>
+Finite F x,y S s-g -> TypeError
+Finite F x,y S s/p -> TypeError
+Finite F x,y S p/s -> TypeError
+Finite F x,y S S(p) -> TypeError
+Finite F x,y S s+p/h -> TypeError
+Finite F x,y S const -> TypeError
+Finite F x,y S h*s -> TypeError
+Finite F x,y S1 p+s -> TypeError
+Finite F x,y S1 s+p -> TypeError
+Finite F x,y S1 s*p -> TypeError
+Finite F x,y S1 s==p -> False | <class 'bool'>
+Finite F x,y S1 s==g -> False | <class 'bool'>
+Finite F x,y S1 s-g -> TypeError
+Finite F x,y S1 s/p -> TypeError
+Finite F x,y S1 p/s -> TypeError
+Finite F x,y S1 S(p) -> TypeError
+Finite F x,y S1 s+p/h -> TypeError
+Finite F x,y S1 const -> TypeError
+Finite F x,y S1 h*s -> TypeError
+Finite F x,y L p+s -> TypeError
+Finite F x,y L s+p -> TypeError
+Finite F x,y L s*p -> TypeError
+Finite F x,y L s==p -> False | <class 'bool'>
+Finite F x,y L s==g -> False | <class 'bool'>
+Finite F x,y L s-g -> TypeError
+Finite F x,y L s/p -> TypeError
+Finite F x,y L p/s -> TypeError
+Finite F x,y L S(p) -> TypeError
+Finite F x,y L s+p/h -> TypeError
+Finite F x,y L const -> TypeError
+Finite F x,y L h*s -> TypeError
+Finite F a][x S p+s -> TypeError
+Finite F a][x S s+p -> TypeError
+Finite F a][x S s*p -> TypeError
+Finite F a][x S s==p -> False | <class 'bool'>
+Finite F a][x S s==g -> False | <class 'bool'>
+Finite F a][x S s-g -> TypeError
+Finite F a][x S s/p -> TypeError
+Finite F a][x S p/s -> TypeError
+Finite F a][x S S(p) -> TypeError
+Finite F a][x S s+p/h -> TypeError
+Finite F a][x S const -> TypeError
+Finite F a][x S h*s -> TypeError
+Finite F a][x S1 p+s -> TypeError
+Finite F a][x S1 s+p -> TypeError
+Finite F a][x S1 s*p -> TypeError
+Finite F a][x S1 s==p -> False | <class 'bool'>
+Finite F a][x S1 s==g -> False | <class 'bool'>
+Finite F a][x S1 s-g -> TypeError
+Finite F a][x S1 s/p -> TypeError
+Finite F a][x S1 p/s -> TypeError
+Finite F a][x S1 S(p) -> TypeError
+Finite F a][x S1 s+p/h -> TypeError
+Finite F a][x S1 const -> TypeError
+Finite F a][x S1 h*s -> TypeError
+Finite F a][x L p+s -> TypeError
+Finite F a][x L s+p -> TypeError
+Finite F a][x L s*p -> TypeError
+Finite F a][x L s==p -> False | <class 'bool'>
+Finite F a][x L s==g -> False | <class 'bool'>
+Finite F a][x L s-g -> TypeError
+Finite F a][x L s/p -> TypeError
+Finite F a][x L p/s -> TypeError
+Finite F a][x L S(p) -> TypeError
+Finite F a][x L s+p/h -> TypeError
+Finite F a][x L const -> TypeError
+Finite F a][x L h*s -> TypeError
+Finite F x S p+s -> TypeError
+Finite F x S s+p -> TypeError
+Finite F x S s*p -> TypeError
+Finite F x S s==p -> False | <class 'bool'>
+Finite F x S s==g -> False | <class 'bool'>
+Finite F x S s-g -> TypeError
+Finite F x S s/p -> TypeError
+Finite F x S p/s -> TypeError
+Finite F x S S(p) -> TypeError
+Finite F x S s+p/h -> TypeError
+Finite F x S const -> TypeError
+Finite F x S h*s -> TypeError
+Finite F x S1 p+s -> TypeError
+Finite F x S1 s+p -> TypeError
+Finite F x S1 s*p -> TypeError
+Finite F x S1 s==p -> False | <class 'bool'>
+Finite F x S1 s==g -> False | <class 'bool'>
+Finite F x S1 s-g -> TypeError
+Finite F x S1 s/p -> TypeError
+Finite F x S1 p/s -> TypeError
+Finite F x S1 S(p) -> TypeError
+Finite F x S1 s+p/h -> TypeError
+Finite F x S1 const -> TypeError
+Finite F x S1 h*s -> TypeError
+Finite F x L p+s -> TypeError
+Finite F x L s+p -> TypeError
+Finite F x L s*p -> TypeError
+Finite F x L s==p -> False | <class 'bool'>
+Finite F x L s==g -> False | <class 'bool'>
+Finite F x L s-g -> TypeError
+Finite F x L s/p -> TypeError
+Finite F x L p/s -> TypeError
+Finite F x L S(p) -> TypeError
+Finite F x L s+p/h -> TypeError
+Finite F x L const -> TypeError
+Finite F x L h*s -> TypeError
+Finite F x][x S p+s -> TypeError
+Finite F x][x S s+p -> TypeError
+Finite F x][x S s*p -> TypeError
+Finite F x][x S s==p -> False | <class 'bool'>
+Finite F x][x S s==g -> False | <class 'bool'>
+Finite F x][x S s-g -> TypeError
+Finite F x][x S s/p -> TypeError
+Finite F x][x S p/s -> TypeError
+Finite F x][x S S(p) -> TypeError
+Finite F x][x S s+p/h -> ValueError
+Finite F x][x S const -> TypeError
+Finite F x][x S h*s -> TypeError
+Finite F x][x S1 p+s -> TypeError
+Finite F x][x S1 s+p -> TypeError
+Finite F x][x S1 s*p -> TypeError
+Finite F x][x S1 s==p -> False | <class 'bool'>
+Finite F x][x S1 s==g -> False | <class 'bool'>
+Finite F x][x S1 s-g -> TypeError
+Finite F x][x S1 s/p -> TypeError
+Finite F x][x S1 p/s -> TypeError
+Finite F x][x S1 S(p) -> TypeError
+Finite F x][x S1 s+p/h -> ValueError
+Finite F x][x S1 const -> TypeError
+Finite F x][x S1 h*s -> TypeError
+Finite F x][x L p+s -> TypeError
+Finite F x][x L s+p -> TypeError
+Finite F x][x L s*p -> TypeError
+Finite F x][x L s==p -> False | <class 'bool'>
+Finite F x][x L s==g -> False | <class 'bool'>
+Finite F x][x L s-g -> TypeError
+Finite F x][x L s/p -> TypeError
+Finite F x][x L p/s -> TypeError
+Finite F x][x L S(p) -> TypeError
+Finite F x][x L s+p/h -> ValueError
+Finite F x][x L const -> TypeError
+Finite F x][x L h*s -> TypeError
