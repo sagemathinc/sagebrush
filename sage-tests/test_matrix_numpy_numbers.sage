@@ -85,3 +85,6 @@ print([float(e) for e in vector(RR, [0.3, 0.6]) % np.float32(0.3)], [float(e) fo
 print(ask(operator.mod, vector(RealField(100), [1]), np.array(0.0)))
 for A in (vector(NumberField(polygen(QQ)^3 - 2, "d"), [3, 5]), matrix(QuadraticField(2, "a"), [[1/2, 3]])):
     print(A // np.bool_(True), np.bool_(True) // A, A // np.array(2), A // np.array([2, 3]))
+
+print("integers past int64 as strings")
+print([[v.numpy(dtype=d).tolist(), v.numpy(dtype=d).dtype.str] for v in (matrix([[2^70, 1]]), vector([2^70, 1])) for d in (str, "U5")])
