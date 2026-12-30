@@ -170,15 +170,19 @@ try {
   ok(await quiet(1), "…nor afterwards: it was there to see", last);
   H.chats.dismiss(L, q);
 
+  const speaks = async () => { for (const T of tabs) if (await T.ev(`window.__shown.some((x) => x.open)`)) return T; };
+  const turn = async (meta) => { say(M, "slow work"); for (let i = 0; i < 200 && !H.chats.isRunning(M); i++) await sleep(10); await sleep(300); if (meta) await H.tools.call(M, "turn_meta", meta); await idle(M); };
   // ---- the tab that speaks loses the computer, another still has it
   {
     const ON = `!!document.querySelector("#threads .thost .conn.on")`;
+    /** connected again: at once in a tab that can be seen, which isn't one the person is in (__front) */
+    const back = async (T) => { await T.ev(`cut(false)`); await T.send("Page.bringToFront"); await T.ev(`(dispatchEvent(new Event("online")), true)`); await T.until(ON, 30_000); };
     let was = (await shown()).loud;
     await P.ev(`cut(true)`); await P.until(`!${ON}`);
     await Q.front(true);
     [q] = await ask(L, "Seen in the other tab?");
     await sleep(2200); await Q.front(false);
-    await P.ev(`(cut(false), dispatchEvent(new Event("online")))`); await P.until(ON, 20_000);
+    await back(P);
     ok(await quiet(was), "the tab that speaks isn't connected, and a question is seen in one that is: none, nor once it's connected again", last);
     H.chats.dismiss(L, q);
     [q] = await ask(L, "Closed meanwhile?");
@@ -186,18 +190,39 @@ try {
     await P.ev(`cut(true)`); await P.until(`!${ON}`);
     H.chats.dismiss(L, q);
     ok(await upTo((s) => !s.now.length), "its connection lost again, and the question closed: it goes, as the other tab says so", last);
-    await P.ev(`(cut(false), dispatchEvent(new Event("online")))`); await P.until(ON, 20_000);
+    await back(P);
+    // (whichever speaks is cut off now: the other goes on in its place, with what only it heard, and can open)
+    for (const what of ["a question in a chat made since", "a turn marked high"]) {
+      was = (await shown()).loud;
+      [q] = await ask(L, "Who speaks?"); await upTo((s) => s.now.length === 1 && s.loud === was + 1);
+      const one = await speaks(), two = tabs.find((x) => x !== one); H.chats.dismiss(L, q); await upTo((s) => !s.now.length);
+      await one.ev(`cut(true)`); await one.until(`!${ON}`);
+      let id = M, came;
+      if (what.startsWith("a turn")) {
+        await turn({ subject: "Only one tab heard", priority: "high" });
+        came = await upTo((s) => s.now.length === 1 && s.loud === was + 2 && s.now[0].title === "tests needs you");
+      } else {
+        id = H.chats.create("claude", "newer").id; H.chats.set(id, { title: "newer" });
+        [q] = await ask(id, "Can you open this?");
+        came = await upTo((s) => s.now.length === 1 && s.loud === was + 2 && s.now[0].title === "newer asks");
+      }
+      const by = await speaks(), saw = last;
+      await by?.ev(`(window.focus = () => { window.__front = true; }, window.__shown.find((x) => x.open).n.onclick(), true)`);
+      ok(came && by === two && await by.seen(`new URLSearchParams(location.search).get("chat") === "${id}"${id === M ? "" : ` && !!document.querySelector('#ask-drawer .ask[data-q="${q}"]')?.getClientRects().length`}`), `the tab that spoke has lost the computer: ${what} is told of once, by the tab that has it, and a press opens it there`, { came, other: by === two, saw });
+      await two.front(false); if (id !== M) H.chats.dismiss(id, q);
+      await back(one);
+      await upTo((s) => !s.now.length);
+    }
   }
 
   // ---- several are one, with a number
-  const two = await ask(L, ["First?", "Second?"]), [third] = await ask(M, "Third?");
+  const before3 = (await shown()).loud, two = await ask(L, ["First?", "Second?"]), [third] = await ask(M, "Third?");
   ok(await upTo((s) => s.now.length === 1 && s.now[0].title === "3 things wait for you" && s.now[0].body === "docs, tests"), "several at once: one, with their number and whose they are", last);
-  ok((await shown()).loud === 3, "…told of once", await shown());
+  ok((await shown()).loud === before3 + 1, "…told of once", await shown());
   H.chats.dismiss(L, two[0]); H.chats.dismiss(M, third);
   ok(await upTo((s) => s.now.length === 1 && s.now[0].title === "docs asks" && s.now[0].body === "Second?" && !s.now[0].loud), "two of them closed: it says what is left, without a sound", last);
 
   // ---- a press
-  const speaks = async () => { for (const T of tabs) if (await T.ev(`window.__shown.some((x) => x.open)`)) return T; };
   const S = await speaks();
   await S.ev(`(window.focus = () => { window.__front = true; window.__forward = true; }, window.__shown.find((x) => x.open).n.onclick(), true)`);
   ok(await S.seen(`window.__forward && new URLSearchParams(location.search).get("chat") === "${L}" && !!document.querySelector('#ask-drawer .ask[data-q="${two[1]}"]')?.getClientRects().length && !!document.activeElement.closest('.ask[data-q="${two[1]}"]')`), "a press: the tab comes forward at that question, the caret in its answer", await S.ev(`[location.search, document.querySelector("#ask-drawer")?.innerText]`));
@@ -215,7 +240,6 @@ try {
   ok(await upTo((s) => !s.now.length), "…and it goes once it is decided", last);
   await idle(M);
   loud = (await shown()).loud;
-  const turn = async (meta) => { say(M, "slow work"); for (let i = 0; i < 200 && !H.chats.isRunning(M); i++) await sleep(10); await sleep(300); if (meta) await H.tools.call(M, "turn_meta", meta); await idle(M); };
   await turn(null); await turn({ subject: "For the record", priority: "low" });
   ok(await quiet(loud), "turns that end, one of them marked low: nothing", last);
   await turn({ subject: "The results are in", priority: "high" });

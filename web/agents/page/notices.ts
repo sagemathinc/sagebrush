@@ -189,10 +189,25 @@ function apply() {
   }
   if (!channel) { channel = new BroadcastChannel(LOCK); channel.onmessage = (e) => hear(e.data); ownSaid = ""; seenSaid = ""; }
   if (!wants) {
-    const w = (wants = new AbortController());
-    void navigator.locks.request(LOCK, { signal: w.signal }, () => (w.signal.aborted ? undefined : new Promise<void>((r) => { letGo = r; void begin(w); }))).catch(() => {});
+    wants = new AbortController();
+    queue(wants);
   }
   noticed();
+}
+/** This tab's turn to speak is waited for. */
+function queue(w: AbortController) {
+  void navigator.locks.request(LOCK, { signal: w.signal }, () => (w.signal.aborted ? undefined : new Promise<void>((r) => { letGo = r; void begin(w); }))).catch(() => {});
+}
+/** Whether another tab is connected to all the computers that this one is, and to more: that one speaks instead, as it heard
+ *  what their agents said and can open what is pressed. (Never both ways, so no two tabs hand it to and fro.) */
+function givesWay(): boolean {
+  const mine = (S?.hosts() ?? []).filter((h) => h.sure).map((h) => h.id), known = new Set((S?.hosts() ?? []).map((h) => h.id));
+  if (!wants || ![...others.values()].some((o) => { const its = new Set(o.hosts.map((h) => h.id).filter((id) => known.has(id))); return its.size > mine.length && mine.every((id) => its.has(id)); })) return false;
+  // (what is on the screen stays on record: the next to speak shows it on)
+  up = []; carried.clear(); shut();
+  letGo?.(); letGo = null;
+  queue(wants);
+  return true;
 }
 function stop() {
   wants?.abort(); wants = null;
@@ -213,7 +228,7 @@ async function begin(w: AbortController) {
 let up: Waits[] = [], note: Notification | null = null, telling = false;
 const carried = new Set<string>();
 function look() {
-  if (!letGo || !S) return;
+  if (!letGo || !S || givesWay()) return;
   const now = new Map(all().map((x) => [x.key, x])), hosts = hostsNow(), had = up.map((x) => x.key).join();
   // (one of a computer that isn't connected may wait still: it stays till that has said)
   const away = new Set(hosts.filter((h) => !h.sure).flatMap((h) => h.its.map((x) => x.chat)));
