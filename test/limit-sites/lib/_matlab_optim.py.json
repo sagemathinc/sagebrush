@@ -494,10 +494,10 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches numpy's minimum and maximum, which hold the iterate within the user's lb and ub, as lsqcurvefit's bounds require; not a limit on a computation"
  },
- "lib/_matlab_optim.py :: lsqlin_ :: tolerances, and x0 isn't needed. exitflag 1: optimal; 0: the MaxIterations given; -2: a lower bound above an #0": {
+ "lib/_matlab_optim.py :: lsqlin_ :: rounding, whatever the tolerances, and x0 isn't needed. exitflag 1: optimal; 0: the MaxIterations given; -2: no #0": {
   "class": "none",
   "owner": "the packs' kernels",
-  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
  },
  "lib/_matlab_optim.py :: optimoptions_ :: MaxFunEvals, GradObj, Jacobian) are accepted for the current ones\"\"\" #0": {
   "class": "none",

@@ -323,6 +323,8 @@ def fit(dist, data, *args, **kwds):
 
     values = solver(objective, [params[i] for i in free], args=(data,), disp=0)
     result = restore(values)
+    if method == "mm" and not np.isfinite(objective(values, data)):
+        raise FitError("Optimization failed: either a data moment or fitted distribution moment is non-finite.")
     if not dist._argcheck(*result[:-2]) or result[-1] <= 0:
         raise FitError("Optimization converged to parameters that are outside the range allowed by the distribution.")
     return tuple(result)

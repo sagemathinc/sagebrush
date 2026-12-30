@@ -4,18 +4,18 @@
 //   bun host/test/test-turn-ended.mjs
 // ci: checks.1 order=62 runner=bun
 import "../../web/own-home.mjs";
-import { webcrypto } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash, webcrypto } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { textOf } from "../src/global/records.ts";
 import { idOf } from "../src/global/store.ts";
 import { startHost } from "../src/main.ts";
 import { Fates } from "../src/chats/fates.ts";
 import { ERR } from "../src/protocol.ts";
-import { ENDS_HEAD, openEnds, stateOf, stateWords } from "../src/messages/ends.ts";
+import { ENDS_HEAD, ENDS_STATE, openEnds, stateOf, stateWords } from "../src/messages/ends.ts";
 import { tokenHash, TOKENS } from "../src/relay/admission.ts";
 import { b64u } from "../src/relay/wire.ts";
-import { writeState } from "../src/state-file.ts";
+import { readState, writeState } from "../src/state-file.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { BUDGET_STATE } from "../src/watches/budget.ts";
 import { newDevice, pairedClient } from "./client.mjs";
@@ -26,7 +26,7 @@ const home = tempHome(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), 
 for (const x of ["claude", "codex"]) chmodSync(join(STUBS, x), 0o755);
 Object.assign(process.env, { STUB_LOG: join(home, "stub.log"), STUB_DOWN: join(home, "down"), STUB_OUT: join(home, "out"), CODEX_HOME: join(home, "codex"), CLAUDE_CONFIG_DIR: join(home, "claude") });
 
-const start = (dir, name = "Studio", more = {}) => startHost({ dir: join(home, dir), name, work: join(home, `${dir}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: (l) => appendFileSync(join(home, `${dir}.log`), `${l}\n`), peers: { awayMs: 1500, retryMs: 300 }, watches: { every: { batch: 60, tick: 100 } }, ends: { tick: 150, off: 1500 }, goesOn: { waits: [] }, ...more });
+const start = (dir, name = "Studio", more = {}) => startHost({ dir: join(home, dir), name, work: join(home, `${dir}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: (l) => appendFileSync(join(home, `${dir}.log`), `${l}\n`), peers: { awayMs: 1500, retryMs: 300 }, watches: { every: { batch: 60, tick: 100 } }, ends: { tick: 150, more: 300, off: 1500 }, goesOn: { waits: [] }, ...more });
 let n = 0;
 const agent = (H, handle, tags = ["work"], kind = "claude") => { const { id } = H.chats.create(kind, `the ${handle} chat`), r = H.messages.setAgent(id, { handle, tags }); if (!r.ok) throw new Error(r.why); return id; };
 const tool = async (H, chat, name, args = {}) => (await H.tools.call(chat, name, args)).text;
@@ -270,7 +270,7 @@ await part("two that wait for each other", async () => {
   const at = Date.now(), A = "aa".repeat(8), B = "bb".repeat(8), X = "x".repeat(26), turn = (id, kind, more = {}) => ({ is: "ended", end: { turn: id, at, kind, steps: 0 }, ...more });
   const desk = (dir, hosts = []) => {
     const D = { fate: new Map(), lines: [], deaf: false, calls: [], says: () => ({ result: {} }), held: new Set() };
-    D.open = () => (D.E = openEnds({ dir: join(home, dir), chats: { fateOf: (_, id) => D.fate.get(id) ?? null, stateOf: () => ({ is: "idle", at }), wroteLast: () => "hi" }, wake: (c, l, k) => { if (D.deaf) return false; if (!D.lines.some((x) => x[2] === k)) D.lines.push([c, l, k]); return true; }, handleOf: (c) => ({ [A]: "docs", [B]: "tests" })[c], tagsOf: () => ["t"], held: (id) => (D.held.has(id) ? "paused" : undefined), others: { list: () => hosts, call: async (h, m, p) => { D.calls.push([h, m, p]); return D.says(m); } }, place: () => "big", times: { tick: 3_600_000, off: 0 } }));
+    D.open = () => (D.E = openEnds({ dir: join(home, dir), chats: { fateOf: (_, id) => D.fate.get(id) ?? null, stateOf: () => ({ is: "idle", at }), wroteLast: () => "hi", endsOf: () => [], ids: () => [] }, wake: (c, l, k) => { if (D.deaf) return false; if (!D.lines.some((x) => x[2] === k)) D.lines.push([c, l, k]); return true; }, handleOf: (c) => ({ [A]: "docs", [B]: "tests" })[c], tagsOf: () => ["t"], held: (id) => (D.held.has(id) ? "paused" : undefined), others: { list: () => hosts, call: async (h, m, p) => { D.calls.push([h, m, p]); return D.says(m); } }, place: () => "big", times: { tick: 3_600_000, off: 0 } }));
     D.open(); D.ask = (id, w = {}, more = { to: B }) => D.E.sent({ id, chat: A, name: "tests", text: `about ${id}`, ...more }, w);
     D.said = () => D.lines.map((x) => x[1]); D.left = () => file2(dir);
     return D;
@@ -384,6 +384,170 @@ await part("two that wait for each other", async () => {
     D.E.stop();
   }
   {
+    // ---- a project's coordinator, on a clock of its own
+    const P = `pj-${"a".repeat(16)}`, Q = `pj-${"b".repeat(16)}`, L = "cc".repeat(8), N = "dd".repeat(8), ME = "m".repeat(26), T0 = 1_800_000_000_000;
+    const lead = (dir, by = { [P]: { host: ME, chat: L, name: "lead" } }) => {
+      const D = { t: T0, ends: {}, lines: [], deaf: false, calls: [], says: () => ({ result: {} }), by, tags: { [A]: [P], [B]: [P], [L]: [P], [N]: ["t"] }, stuck: false, paused: false, holds: false };
+      D.open = () => { D.E = openEnds({ dir: join(home, dir), now: () => D.t, paused: () => D.paused, given: (k) => !D.holds && D.lines.some((x) => x[2] === k), host: ME, coordinator: (p) => D.by[p], called: () => 'project "Heron"', told: (c, k) => D.lines.some((x) => x[0] === c && x[2] === k), chats: { fateOf: (_, id) => D.fate?.[id] ?? null, stateOf: () => ({ is: "ended", at: D.t, kind: "filter", ...(D.stuck ? { stuck: true } : {}) }), wroteLast: () => "", endsOf: (c) => D.ends[c] ?? [], ids: () => Object.keys(D.tags) },
+        wake: (c, l, k) => { if (D.deaf) return false; if (!D.lines.some((x) => x[2] === k)) D.lines.push([c, l, k]); return true; }, handleOf: (c) => ({ [A]: "docs", [B]: "tests", [L]: "lead" })[c], tagsOf: (c) => D.tags[c] ?? [], held: () => undefined, others: { list: () => [...(D.gone ? [] : [{ id: X, connected: !D.off }]), { id: "w".repeat(26), connected: true }], call: async (h, m, p) => { D.calls.push([h, m, p]); return D.says(m); } }, place: () => "big", times: { tick: 3_600_000, more: 30_000 } }); D.E.start(); };
+      D.end = (c, turn, kind, more = {}) => { (D.ends[c] ??= []).push({ turn, at: D.t, kind, steps: 0, ...more }); D.E.ended(c); };
+      // (start looks at once, as the clock's tick does)
+      D.wait = (ms = 30_000) => { D.t += ms; D.E.start(); }; D.new = () => { const l = D.lines.slice(D.n ?? 0); D.n = D.lines.length; return l; };
+      return D;
+    };
+    let D = lead("l1"); D.ends[A] = [{ turn: "old", at: T0 - 5, kind: "limit", steps: 0 }]; D.open(); D.wait(); ok(!D.new().length, "what ended before this host knew of coordinators isn't told");
+    D.t++; D.end(A, "a1", "filter", { says: "No.", steps: 2 }); D.t += 20_000; D.end(B, "b1", "filter"); D.end(N, "n1", "filter"); D.E.start(); const early = D.new(); D.wait(10_000); let l = D.new();
+    ok(!early.length && l.length === 2 && l.every((x) => x[0] === L) && /^\[turn ended\] In project "Heron": @docs's turn was cut short: flagged by the provider\. The provider said: "No\."\. At 2027-[^,]*, after 2 steps\. This host doesn't try it again/.test(l[0][1]) && /@tests's turn was cut short: flagged by the provider\. At [^,]*UTC\.$/.test(l[1][1]), "its agents' turns that ended badly, together after a little, and what's sensible once; not another project's", l);
+    D.wait(); D.E.stop(); D.open(); D.wait(); ok(!D.new().length, "…each once, also after a restart", D.lines);
+    D.end(A, "a2", "stopped"); D.end(A, "a3", null); D.wait(); ok(!D.new().length, "nothing of what the person stopped, or what ended well");
+    D.end(A, "a3b", "filter", { notice: true }); D.wait(); ok(!D.new().length, "nor a turn that had nothing but such a line itself");
+    D.end(A, "a4", "limit"); D.wait(); D.end(A, "a5", "limit"); D.wait(); D.end(A, "a6", "stopped"); D.end(A, "a7", "limit"); D.wait(); const one = D.new(); D.end(A, "a8", null); D.end(A, "a9", "limit"); D.wait(); l = D.new();
+    ok(one.length === 1 && l.length === 1, "a limit that every turn meets is told once, and again only after a turn there ended well", [one, l]);
+    D.end(B, "b2", "network", { again: D.t + 30_000, soon: true }); D.wait(60_000); const soon = D.new(); D.ends[B].pop(); D.end(B, "b3", "network"); D.wait(); l = D.new();
+    ok(!soon.length && l.length === 1 && l[0][2].includes("b3"), "one that goes on by itself in a moment isn't news: how that ends is", [soon, l]);
+    D.end(B, "b4", "limit", { again: D.t + 3_600_000 }); D.wait(); const later = D.new(); D.end(B, "b5", "limit"); D.wait(); l = D.new();
+    ok(later.length === 1 && /It goes on by itself at /.test(later[0][1]) && l.length === 1 && !/by itself at/.test(l[0][1]), "one that goes on much later is, and that in the end it doesn't", [later, l]);
+    D.end(B, "b6", "signin", { waits: true }); D.stuck = true; D.end(A, "a10", "filter"); D.wait(0); D.t += 30_000; D.E.start(); l = D.new().map((x) => x[1]).join("\n"); D.stuck = false;
+    ok(/@tests couldn't begin: .*waits there, and is given to it once the person has seen to that\.$/m.test(l), "one that waits for the person's sign-in says so", l);
+    D.end(L, "l1", "filter"); D.wait(); D.by = { [P]: D.by[P], [Q]: { host: ME, chat: A, name: "docs" } }; D.tags[L] = [P, Q]; D.tags[A] = [P, Q]; D.end(L, "l2", "unknown"); D.end(A, "a11", "unknown"); D.wait(); ok(!D.new().length, "a coordinator's own turns are told to no coordinator, not to another project's either: two can't go on telling each other", D.lines.slice(-2)); D.by = { [P]: D.by[P] };
+    D.tags[B] = [P, Q]; D.by[Q] = { ...D.by[P] }; D.end(B, "b7", "filter"); D.wait(); ok(D.new().length === 1, "one that coordinates two projects of an agent's hears once"); delete D.by[Q];
+    // (…also where the agent leaves one of the two as that waits, or two coordinators become one)
+    for (const [i, out_] of [[0, Q], [1, P]]) { D.by[Q] = { ...D.by[P] }; D.paused = true; D.end(B, `c${i}`, "unknown"); D.wait(); D.tags[B] = [P, Q].filter((p) => p !== out_); D.paused = false; D.wait(0); D.wait(0); l = D.new(); ok(l.length === 1 && l[0][0] === L, "…also where that one leaves either as it waits", l); D.tags[B] = [P, Q]; delete D.by[Q]; }
+    D.tags[N] = [Q]; D.by[Q] = { host: ME, chat: N, name: "next" }; D.end(B, "c2", "unknown"); D.wait(); l = D.new(); ok(l.length === 2 && new Set(l.map((x) => x[0])).size === 2, "two coordinators hear of it both", l);
+    D.paused = true; D.end(B, "c3", "unknown"); D.wait(); D.by[Q] = { ...D.by[P] }; D.paused = false; D.wait(0); D.wait(0); l = D.new(); ok(l.length === 1, "…and once, where they're one by then", l); delete D.by[Q]; D.tags[N] = ["t"];
+    // (it wrote to it itself)
+    D.fate = { m1: { is: "ended", end: { turn: "b8", at: D.t, kind: "unknown", steps: 0 } } }; D.E.sent({ id: "m1", chat: L, to: B, name: "tests", text: "do it" }, {}); D.end(B, "b8", "unknown"); D.wait(); l = D.new();
+    ok(l.length === 1 && /with your message of/.test(l[0][1]), "one it wrote to itself: told as its sender, and not a second time", l);
+    D.deaf = true; D.end(B, "b9", "filter"); D.wait(); D.deaf = false; const none = D.new(); D.wait(0); l = D.new(); ok(!none.length && l.length === 1, "a line that can't be kept now is tried again", [none, l]);
+    D.tags[L] = []; D.end(B, "b10", "unknown"); D.wait(); D.tags[L] = [P]; D.wait(); ok(!D.new().length, "taken out of the project, it coordinates nothing: nobody is told, nor later");
+    D.E.stop();
+    // ---- what lasts, and nobody to tell of it at first
+    D = lead("l8", {}); D.open(); D.t++; const again = (c, turn, kind = "credit", more) => { D.end(c, turn, kind, more); D.wait(); return D.new().length; }, lost = [again(A, "a1")]; D.by[P] = { host: ME, chat: L, name: "lead" }; lost.push(again(A, "a2"), again(A, "a3"));
+    ok(lost.join() === "0,1,0", "out of credit before the project has a coordinator: told at the next such turn after it has one, once", lost);
+    D.tags[B] = ["t"]; const joins = [again(B, "b1")]; D.tags[B] = [P]; joins.push(again(B, "b2"), again(B, "b3")); D.E.stop(); D.open(); joins.push(again(B, "b4")); D.tags[B] = [P, Q]; D.tags[N] = [Q]; D.by[Q] = { host: ME, chat: N, name: "next" }; joins.push(again(B, "b5"), again(B, "b6"));
+    ok(joins.join() === "0,1,0,0,1,0" && D.lines.at(-1)[0] === N, "…so for an agent that comes into the project later, also after a restart; and for each project that it's in", [joins, D.lines.slice(-2)]); delete D.by[Q]; D.tags[N] = ["t"]; D.tags[B] = [P];
+    D.paused = true; const drops = [again(A, "a4", "limit")], had_ = D.by[P]; delete D.by[P]; D.wait(0); D.paused = false; D.by[P] = had_; D.wait(0); drops.push(D.new().length, again(A, "a5", "limit"), again(A, "a6", "limit"));
+    ok(drops.join() === "0,0,1,0", "…and where the project had nobody any more by the time it was to be told", drops);
+    const well = [again(A, "a7", null), again(A, "a8", "limit"), again(A, "a9", null, { notice: true }), again(A, "a10", "limit"), again(A, "a11", "limit", { notice: true }), again(A, "a12", "limit")];
+    ok(well.join() === "0,1,0,1,0,0", "a limit after a turn that ended well is news, also where that turn had only a line of this host's", well);
+    D.paused = true; again(A, "a13", "network", { again: D.t + 60_000 }); D.wait(120_000); D.paused = false; D.wait(0); l = D.new(); ok(l.length === 1 && /It was to go on by itself at /.test(l[0][1]), "one told only after the time it was to go on says so", l);
+    D.E.stop();
+    // ---- on another host
+    D = lead("l2", { [P]: { host: X, chat: "z".repeat(16), name: "far" } }); D.open(); D.t++; D.end(A, "a1", "filter", { says: "No." }); D.wait(); await until(() => D.calls.length && !JSON.parse(readFileSync(join(home, "l2", "ends.json"), "utf8")).data.out.length);
+    const news = D.calls.flatMap((c) => c[2].news); ok(!D.lines.length && news.length === 1 && news[0].project === P && news[0].name === "docs" && news[0].turn === "a1" && news[0].origin === ME, "the coordinator is on another host: that one is told", news); D.E.stop();
+    const FAR = { host: X, chat: "z".repeat(16), name: "far" }, HERE = { host: ME, chat: L, name: "lead" }, out = (dir) => { const d = JSON.parse(readFileSync(join(home, dir, "ends.json"), "utf8")).data; return [...d.out, ...d.news]; };
+    D = lead("l3"); D.open(); const x = { project: P, origin: X, chat: "y".repeat(16), name: "docs", turn: "a1", at: T0, kind: "filter", says: "No.", steps: 0 }, { name: _, ...bare } = x;
+    D.E.receive(X, [], [x]); D.E.receive(X, [], [x, { ...bare, turn: "a2" }, { ...x, turn: "a3", project: Q }, { ...x, turn: "a4", kind: "stopped" }]); D.wait(0); l = D.new().map((y) => y[1]);
+    ok(l.length === 2 && /In project "Heron": @docs@big's turn was cut short/.test(l[0]) && /an agent without a name on big's turn/.test(l[1]) && !out("l3").length, "…and says it, each once, in its own words, only of a project that has a coordinator", l);
+    D.E.sent({ id: "m1", chat: L, host: X, name: "docs", text: "do it" }, {}); D.E.receive(X, [{ turn: "a5", at: T0, kind: "filter", ids: ["m1"] }], [{ ...x, turn: "a5" }]); l = D.new(); ok(l.length === 1 && /with your message of/.test(l[0][1]), "…not where it wrote to that one itself", l);
+    D.deaf = true; D.E.receive(X, [], [{ ...x, turn: "a6" }]); D.deaf = false; const none6 = D.new(); D.wait(0); ok(!none6.length && D.new().length === 1, "…and one that can't be told now is this host's to say later"); D.E.stop();
+    // ---- an older kind of file with such news in it: what waits is told once, and nothing that was told before
+    {
+      const D = lead("l10"), dir = join(home, "l10"), first = join(dir, "ends.json"), who = { project: P, kind: "filter", at: T0, came: T0 };
+      D.by[Q] = { host: X, chat: "z".repeat(16), name: "far" }; D.tags[A] = [P, Q]; D.ends = { [A]: [{ turn: "a0", at: T0 - 9, kind: "filter", steps: 0 }, { turn: "a1", at: T0, kind: "filter", steps: 3 }], [B]: [{ turn: "b1", at: T0, kind: "limit", steps: 0 }] };
+      const was = JSON.stringify({ v: 1, data: { since: T0 - 99, asked: [], due: [], owed: {}, had: [createHash("sha256").update(`${X}\0x9\0${P}`).digest("hex").slice(0, 24)], noted: { [A]: { turn: "a1", bad: "filter" }, [B]: { turn: "b1", bad: "limit" } },
+        box: [{ ...who, key: `a1:${P}`, who: "@docs", says: "No." }, { ...who, key: "f".repeat(24), who: "@far@big", kind: "limit" }, { ...who, key: `gone:${P}`, who: "@gone" }], out: [{ host: X, at: T0, news: { project: Q, name: "docs", turn: "a1", at: T0, kind: "filter" } }] } });
+      mkdirSync(dir, { recursive: true }); writeFileSync(first, was); D.open(); D.wait(); await until(() => D.calls.length); const l = D.new().map((y) => y[1]), sent = D.calls.flatMap((c) => c[2].news);
+      ok(l.length === 2 && /@docs's turn was cut short: flagged by the provider\. The provider said: "No\."\. .*after 3 steps/.test(l[0]) && /@far@big's turn was cut short: usage limit/.test(l[1]) && sent.length === 1 && sent[0].project === Q && sent[0].turn === "a1", "an older file's news for coordinators, here and on another host, is told", [l, sent]);
+      D.end(B, "b2", "limit"); D.E.receive(X, [], [{ project: P, origin: X, chat: "", turn: "x9", at: T0, kind: "filter" }]); D.wait(); const none = D.new(); D.E.stop(); D.open(); D.wait(); none.push(...D.new()); D.end(A, "a2", "filter"); D.wait(); const next = D.new();
+      ok(!none.length && next.length === 1 && next[0][2].includes("a2") && readFileSync(first, "utf8") === was, "…once, and not what was told before; that file is left as it was", [none, next]); D.E.stop();
+    }
+    // ---- who coordinates changes while it waits
+    D = lead("l4"); D.open(); D.t++; D.paused = true; for (const c of [A, B]) D.end(c, `${c}1`, "filter"); D.wait(); const held = [D.new().length, out("l4").length]; D.by[P] = { host: ME, chat: N, name: "next" }; D.tags[N] = [P]; D.tags[B] = ["t"]; D.E.stop(); D.open(); D.paused = false; D.wait(0); l = D.new();
+    ok(held.join() === "0,2" && l.length === 1 && l[0][0] === N && /@docs's turn/.test(l[0][1]) && !out("l4").filter((y) => y.to !== N).length, "the person's pause, and another coordinator by its end: that one hears, and of nobody who left the project", [held, l]); D.wait(0);
+    // (…a line that waits there as the role goes on to another)
+    D.holds = true; D.end(A, "a2", "unknown"); D.wait(); const [first] = D.new(), fit = D.E.fits(N, first[2]); D.by[P] = HERE; const unfit = D.E.fits(N, first[2]); D.lines = D.lines.filter((y) => y !== first); D.n = D.lines.length; D.wait(0); const [second] = D.new(); D.holds = false; D.wait(0); D.by[P] = { host: ME, chat: N, name: "next" }; D.wait(0);
+    ok(fit && !unfit && second?.[0] === L && second[2] === first[2] && !D.new().length && !out("l4").length && D.E.fits(L, `end:t1:${L}`), "…or while its line waited: it's let go there, and given to the one who coordinates now, once", [fit, unfit, first, second]); D.E.stop();
+    // (…and on another host)
+    D = lead("l5", { [P]: FAR }); D.open(); D.t++; D.paused = true; D.says = () => ({ closed: {} }); D.end(A, "a1", "filter"); D.wait(); await sleep(20); const asked = D.calls.length; D.paused = false; D.by[P] = HERE; D.wait(0); const none1 = D.new(); D.says = () => ({ result: {} }); await sleep(20); D.wait(0); await until(() => !out("l5").length);
+    ok(asked === 1 && !none1.length && !D.new().length && D.calls.length > 1, "one that the other host may have had already stays that one's to say, whoever coordinates by then; and a pause here holds nothing up for there", [asked, none1, D.lines]);
+    D.by[P] = FAR; D.says = () => ({ closed: {} }); D.end(A, "a2", "unknown"); D.end(B, "b2", "unknown"); D.wait(); await sleep(20); D.tags[A] = ["t"]; D.says = () => ({ result: {} }); D.calls.length = 0; D.wait(0); await until(() => !out("l5").length);
+    ok(D.calls.flatMap((c) => c[2].news).map((y) => y.turn).join() === "b2", "one whose agent left the project while that host was away isn't told there", D.calls);
+    D.calls.length = 0; D.E.receive(X, [], [{ ...x, turn: "a7", origin: ME, chat: B, name: "tests" }]); D.E.receive("w".repeat(26), [], [{ ...x, turn: "a8" }]); D.by[P] = HERE; const none7 = D.new(); await sleep(20); ok(!none7.length && D.calls.flatMap((c) => c[2].news).length === 0, "what came here is this host's to give", D.calls); D.wait(0); l = D.new(); ok(l.length === 2 && /: @tests's turn/.test(l[0][1]) && /: @docs@big's turn/.test(l[1][1]), "…to the coordinator there is by then, by the name each has here", l); D.E.stop();
+    // (…a host that isn't connected has had nothing, whatever else was to go there)
+    D = lead("l9", { [P]: FAR }); D.open(); D.t++; D.off = true; D.says = () => ({ closed: { code: 4404, reason: "not connected" } }); D.end(A, "a1", "filter"); D.wait(); D.E.took({ id: "d1", host: X, orig: "o1", from: "far", chat: B }); D.fate = { d1: { is: "ended", end: { turn: "b1", at: D.t, kind: "filter", steps: 0 } } }; D.E.ended(B); await sleep(20); D.by[P] = HERE; D.wait(0); D.wait(0); const here_ = D.new(); await sleep(20);
+    ok(here_.length === 1 && here_[0][2].includes("a1") && out("l9").length === 1 && out("l9")[0].end, "the coordinator's host is off, and the role moves here: the one here hears; what that host's own agent is to hear stays for it", [here_, out("l9")]);
+    D.off = false; D.says = () => ({ result: {} }); D.calls.length = 0; D.wait(0); await until(() => !out("l9").length); ok(D.calls.length === 1 && D.calls[0][2].ends.length === 1 && !D.calls[0][2].news.length && !D.new().length, "…and once it's back it has that, and no second word of the other", D.calls); D.E.stop();
+    // (…more than one sending takes: only what was sent stays that host's to say)
+    D = lead("l12", { [P]: FAR }); D.open(); D.t++; D.off = true; let late12; D.says = () => new Promise((r) => { late12 = r; }); D.E.took({ id: "d1", host: X, orig: "o1", from: "far", chat: B }); D.fate = { d1: { is: "ended", end: { turn: "b1", at: D.t, kind: "filter", steps: 0 } } }; D.E.ended(B);
+    for (let i = 1; i <= 21; i++) D.end(A, `a${i}`, "filter"); D.wait(); await sleep(20); const off12 = D.calls.length; D.off = false; D.wait(0); await until(() => D.calls.length); const sent12 = D.calls[0][2]; D.off = true; late12({ closed: {} }); await sleep(20); D.by[P] = HERE; D.E.stop(); D.open(); D.wait(0); const here12 = D.new(); D.gone = true; D.wait(0); await until(() => !out("l12").length); D.wait(0);
+    ok(!off12 && sent12.ends.length === 1 && sent12.news.map((y) => y.turn).join() === Array.from({ length: 19 }, (_, i) => `a${i + 1}`).join() && here12.map((y) => y[2].split(":").pop()).join() === "a20,a21" && !D.new().length, "more ends than go at once, the host gone after the first sending, and the role moves here: what wasn't sent is told here, once, also after a restart", [sent12, here12, D.new()]); D.E.stop();
+    // (…and one that had another host's word of its own message isn't told of that turn again)
+    for (const [i, as] of ["", "-unsure", "-100", "-unsure-100"].entries()) { D = lead(`l13-${i}`); D.open(); D.t++; D.lines.push([L, "", `end:${X}:a1${as}:${L}`]); D.new(); D.E.receive(X, [], [{ ...x, turn: "a1" }]); D.wait(0); ok(!D.new().length, `who was told of a turn as one that wrote isn't told as the coordinator too (${as || "whole"})`, D.lines); D.E.stop(); }
+    // (…handed on and back: by how often it was, a repeat is told from what comes back)
+    D = lead("l6", { [P]: FAR }); D.open(); D.t++; let answer; D.says = () => new Promise((r) => { answer = r; }); D.end(A, "a1", "filter"); D.wait(); await until(() => D.calls.length); const sent = D.calls[0][2].news[0]; D.by[P] = HERE; D.E.receive(X, [], [sent]); const same = D.new(); D.E.receive(X, [], [{ ...sent, n: 2 }]); l = D.new(); answer({ result: {} }); await sleep(20); D.wait(0);
+    ok(sent.n === 1 && !same.length && l.length === 1 && !D.new().length && !out("l6").length, "one that comes back while its own sending there has no answer yet is given here, once; what this host sent itself isn't that", [sent, same, l]); D.E.stop();
+    D = lead("l7", { [P]: { ...FAR, host: "w".repeat(26) } }); D.open(); D.says = () => ({ result: {} }); D.E.receive(X, [], [{ ...x, turn: "a1", n: 1 }]); D.wait(0); await until(() => D.calls.length && !out("l7").length); const on2 = D.calls[0][2].news[0].n; D.by[P] = HERE; D.E.receive(X, [], [{ ...x, turn: "a1", n: 1 }]); D.wait(0); const rep = D.new(); D.E.receive("w".repeat(26), [], [{ ...x, turn: "a1", n: 3 }]); l = D.new();
+    ok(on2 === 2 && !rep.length && l.length === 1, "a repeat of one that was passed on since isn't given here too; that one, handed back, is", [on2, rep, l]); D.E.stop();
+    // (a host that doesn't know of news for coordinators reads its file, and what it writes back has all of it)
+    D = lead("l11"); const at11 = join(home, "l11", "ends.json"); D.open(); D.t++; D.paused = true; D.end(A, "a1", "filter"); D.wait(); D.E.stop();
+    const d = JSON.parse(readFileSync(at11, "utf8")), older = d.data.out.every((x) => x.end) && d.v === 1; writeFileSync(at11, JSON.stringify({ ...d, data: { ...d.data, asked: [{ id: "m1", chat: A, to: B, name: "tests", at: T0, about: "x" }] } }));
+    D.paused = false; D.open(); D.wait(); l = D.new(); ok(older && l.length === 1 && l[0][2].includes("a1"), "a file that a host from before coordinators were told can read and go on with: what waits is still told", [d, l]); D.E.stop();
+  }
+  {
+    // ---- an agent brought here from a file: how its turns ended before that is no news here
+    let H = start("im"); const c = agent(H, "mover"); person(H, c, "do:step,credit one"); await until(() => ends(H, c).length === 1); await idle(H, c); const was = H.chats.endsOf(c).length;
+    const to = "ab".repeat(8), from = join(home, "im-file"), src = join(home, "im", "chats", c, "chunks"); mkdirSync(join(from, "chunks"), { recursive: true });
+    for (const f of readdirSync(src)) writeFileSync(join(from, "chunks", f), readFileSync(join(src, f), "utf8").replaceAll(c, to));
+    await sleep(5); const meta = H.chats.get(c).meta, now = Date.now(); H.chats.adopt(from, { ...meta, id: to, came: "a-file", created: now, updated: now, session: crypto.randomUUID(), started: false }, 0);
+    H.stop(); H = start("im"); const old = H.chats.endsOf(to).length, whole = ends(H, to).length; person(H, to, "do:step,credit two"); await until(() => ends(H, to).length === whole + 1); await idle(H, to); const since = H.chats.endsOf(to).length;
+    ok(was === 1 && whole === 1 && old === 0 && since === 1 && H.chats.endsOf(c).length === 1, "an agent brought here from a file: only its turns here ended here, also after a restart", [was, whole, old, since]); H.stop();
+  }
+  {
+    // ---- two hosts, in any order: the role goes from one to another, news and its answers come late or get lost, the two
+    //      aren't connected, wakes are paused, hosts start again. ENDS_ORDERS: how many runs; ENDS_SEED: from which on
+    const runs = Number(process.env.ENDS_ORDERS ?? 40), from = Number(process.env.ENDS_SEED ?? 1), bad = [], turnOfLoop = () => new Promise((r) => setImmediate(r));
+    for (let seed = from; seed < from + runs && bad.length < 3; seed++) {
+      let x = seed * 2654435761 >>> 0; const rnd = (n) => { x = (Math.imul(x ^ (x >>> 15), 2246822507) + 0x9e3779b9) >>> 0; return ((x ^ (x >>> 13)) >>> 0) % n; };
+      const PS = ["a", "b"].map((c) => `pj-${c.repeat(16)}`), ids = ["m", "x"].map((c) => c.repeat(26)), net = [], had = [], did = [], left = new Set(), all = [];
+      let t = 1_800_000_000_000, turns = 0, cut = false;
+      const chats = ids.map((_, h) => ["l", "r"].map((c) => `${c}${h}`.repeat(8))), workers = ids.map((_, h) => ["v", "w"].map((c) => `${c}${h}`.repeat(8))), role = new Map(PS.map((p, i) => [p, { host: ids[i], chat: chats[i][0], name: "lead" }])), led = new Set(PS.map((p, i) => `${p} ${chats[i][0]}`));
+      const hosts = ids.map((id, h) => {
+        const W = { held: [], taken: new Set(), paused: false, ends: Object.fromEntries(workers[h].map((c) => [c, []])), tags: Object.fromEntries([...chats[h], ...workers[h]].map((c) => [c, [...PS]])) };
+        W.open = () => { W.E = openEnds({ dir: join(home, `rnd-${seed}-${h}`), now: () => t, host: id, coordinator: (p) => role.get(p), called: (p) => p, given: (k) => W.taken.has(k), told: (c, k) => W.taken.has(k) || W.held.some((y) => y[0] === c && y[1] === k), paused: () => W.paused,
+          chats: { fateOf: () => null, stateOf: () => null, wroteLast: () => "", endsOf: (c) => W.ends[c] ?? [], ids: () => workers[h] }, wake: (c, _, k) => { if (!W.taken.has(k) && !W.held.some((y) => y[0] === c && y[1] === k)) W.held.push([c, k]); return true; }, handleOf: () => "name", tagsOf: (c) => W.tags[c] ?? [], held: () => undefined,
+          others: { list: () => [{ id: ids[1 - h], connected: !cut }], call: (_, __, p) => cut ? Promise.resolve({ closed: { code: 4404, reason: "not connected" } }) : new Promise((done) => net.push({ to: 1 - h, p: JSON.parse(JSON.stringify(p)), done })) }, place: () => "big", times: { tick: 3_600_000, more: 10 } }); W.E.start(); };
+        W.give = () => { if (W.paused) return; for (const [c, k] of W.held.splice(0)) if (W.E.fits(c, k)) { W.taken.add(k); had.push([k.split(":").slice(3).join(":"), c, k.split(":")[2]]); } };
+        W.open(); return W;
+      });
+      const reach = (m) => { if (m.r) return; hosts[m.to].E.receive(ids[1 - m.to], m.p.ends, m.p.news); m.r = { result: {} }; };
+      const ops = [
+        () => { const h = rnd(2), c = workers[h][rnd(2)], turn = `t${++turns}`; t++; hosts[h].ends[c].push({ turn, at: t, kind: "unknown", steps: 0 }); all.push([`${ids[h]}:${turn}`, c]); hosts[h].E.ended(c); return `end ${turn} ${c.slice(0, 2)}`; },
+        () => { const p = PS[rnd(2)], h = rnd(2), chat = chats[h][rnd(2)]; role.set(p, { host: ids[h], chat, name: "lead" }); led.add(`${p} ${chat}`); return `role ${p[3]} ${chat.slice(0, 2)}`; },
+        () => { const h = rnd(2); t += 20; hosts[h].E.start(); return `tick ${h}`; }, () => { const h = rnd(2); t += 20; hosts[h].E.start(); return `tick ${h}`; },
+        () => { const m = net[rnd(net.length || 1)]; if (m) reach(m); return "arrives"; },
+        () => { const m = net.splice(rnd(net.length || 1), 1)[0]; if (m) { reach(m); m.done(m.r); } return "answered"; },
+        () => { const m = net.splice(rnd(net.length || 1), 1)[0]; if (m) { if (rnd(2)) reach(m); m.done({ closed: {} }); } return "lost"; },
+        () => { const h = rnd(2); hosts[h].give(); return `agents ${h}`; },
+        () => { const h = rnd(2); hosts[h].paused = !hosts[h].paused; return `pause ${h} ${hosts[h].paused}`; },
+        () => { cut = !cut; return cut ? "not connected" : "connected"; },
+        () => { const h = rnd(2); if (rnd(3)) return ""; hosts[h].E.stop(); hosts[h].open(); return `restart ${h}`; },
+        () => { if (rnd(3)) return ""; const h = rnd(2), c = workers[h][rnd(2)], p = PS[rnd(2)], in_ = hosts[h].tags[c].includes(p); hosts[h].tags[c] = in_ ? hosts[h].tags[c].filter((y) => y !== p) : [...hosts[h].tags[c], p]; left.add(`${c} ${p}`); return `${in_ ? "leaves" : "joins"} ${c.slice(0, 2)} ${p[3]}`; },
+      ];
+      for (let i = 0; i < 60; i++) { did.push(ops[rnd(ops.length)]()); await turnOfLoop(); }
+      cut = false; for (const W of hosts) W.paused = false;
+      for (let i = 0; i < 12; i++) { t += 20; for (const W of hosts) { W.E.start(); await turnOfLoop(); while (net.length) { const m = net.shift(); reach(m); m.done(m.r); await turnOfLoop(); } W.give(); } }
+      const twice = had.filter(([e, c], i) => had.findIndex((y) => y[0] === e && y[1] === c) !== i), again = had.filter(([e, , p], i) => had.findIndex((y) => y[0] === e && y[2] === p) !== i);
+      // (of a project that its agent was in all the time: one who coordinated it has it, by that project or the other)
+      const lost = all.flatMap(([e, c]) => PS.filter((p) => !left.has(`${c} ${p}`) && !had.some((y) => y[0] === e && (y[2] === p || led.has(`${p} ${y[1]}`)))).map((p) => [e, p])), rest = hosts.map((W) => W.held.length);
+      const open = hosts.map((_, h) => JSON.parse(readFileSync(join(home, `rnd-${seed}-${h}`, "ends.json"), "utf8")).data.out.length);
+      if (twice.length || again.length || lost.length || rest.some(Boolean) || open.some(Boolean)) bad.push({ seed, twice, again, lost, rest, open, did: did.filter(Boolean).join("; ") });
+      for (const [h, W] of hosts.entries()) { W.E.stop(); rmSync(join(home, `rnd-${seed}-${h}`), { recursive: true, force: true }); }
+    }
+    ok(!bad.length, `two hosts in ${runs} random orders: nobody is told of an end twice, and none is lost`, bad);
+  }
+  {
+    // (…which of its turns are over: not one whose work a later one went on with, nor one its agent never had)
+    const F = new Fates(1), ev = (method, params) => F.apply({ t: 2, method, params }), run = (turn, kind) => { ev("turn.event", { turn_id: turn, event: { type: "turn_started" } }); ev("turn.event", { turn_id: turn, event: { type: "turn_finished", outcome: kind ? "failed" : "completed", ...(kind ? { kind } : {}) } }); }, is = (on) => F.ended(on).map((e) => e.turn + (e.soon ? " soon" : "")).join();
+    run("t1", "network"); const soon = is({ turn: "t1", soon: true }); F.moved("t1", "t2"); run("t2", "host"); const moved = is(); F.back("t2"); const back = is(); F.moved("t1", "t3"); run("t3", null);
+    ok(soon === "t1 soon" && moved === "t2" && back === "t1" && is() === "t3", "a chat's turns that are over: not one that a later one goes on with, nor one that its agent never had", [soon, moved, back, is()]);
+    // (…and which had nothing but this host's lines about others' turns)
+    const G = new Fates(1), g = (method, params) => G.apply({ t: 2, method, params }), says = (id, text, more = {}) => g("chat.message", { id, author: "host", text, ...more }), turn = (t, ids, mid = () => {}) => { g("turn.event", { turn_id: t, messages: ids, event: { type: "turn_started" } }); mid(); g("turn.event", { turn_id: t, event: { type: "turn_finished", outcome: "failed", kind: "limit" } }); };
+    says("n1", `${ENDS_HEAD}\n[turn ended] x`); says("n2", `[From this host: a watch]\n${ENDS_HEAD}\n[turn ended] x`); g("chat.message", { id: "p1", author: "person", text: ENDS_HEAD }); says("g1", "Go on.", { again: "u1" }); says("g2", "Go on.", { again: "u2" });
+    turn("u1", ["n1"]); turn("u2", ["n2"]); turn("u3", ["p1"]); turn("u4", ["n1", "p1"]); turn("u5", ["n1"], () => g("chat.receipt", { id: "p1", state: "read", turn_id: "u5" })); const alone = G.ended().filter((e) => e.notice).map((e) => e.turn).join(); G.moved("u1", "u6"); turn("u6", ["g1"]); G.moved("u2", "u7"); turn("u7", ["g2"]);
+    ok(alone === "u1" && G.ended().filter((e) => e.notice).map((e) => e.turn).join() === "u6", "which had nothing but such lines, also where one goes on by itself; not one that also had the person's words, at first or as it ran", G.ended());
+  }
+  {
     // (which turn a message went into while one ran, and which goes on with which: chats/fates.ts)
     const F = new Fates(1), ev = (method, params, t = 2) => F.apply({ t, method, params }), msg = (id) => ev("chat.message", { id, author: "agent" }), begin = (turn, ids) => ev("turn.event", { turn_id: turn, messages: ids, event: { type: "turn_started" } }), end = (turn, kind) => ev("turn.event", { turn_id: turn, event: { type: "turn_finished", outcome: kind ? "failed" : "completed", ...(kind ? { kind } : {}) } });
     msg("a"); begin("t1", ["a"]); msg("b"); ev("chat.receipt", { id: "b", state: "delivered", turn_id: "t1" }); const into = F.fate("b").is; msg("c"); ev("chat.receipt", { id: "c", state: "delivered", turn_id: "t1" }); ev("chat.receipt", { id: "c", state: "read", turn_id: "t1" }); const read = F.fate("c").is; const news = end("t1", "limit");
@@ -470,6 +634,24 @@ await part("on two hosts", async () => {
   ok(lines(A, near).length === 1, "…and nobody who doesn't", lines(A, near));
   open("o"); B = go("b", "Big server"); l = await next(1, 20_000);
   ok(l.length === 1 && /@coder@big-server('s turn was cut short: its host stopped| finished its turn without an answer)/.test(l[0]), "…it's back: what became of it is said", l);
+  // ---- a project over both, and its coordinator
+  {
+    await until(() => on(A) && on(B), 15_000);
+    const P = `pj-${"a".repeat(16)}`, lead = agent(A, "lead", [P]), docs = agent(A, "docs", [P]), tests = agent(B, "tests", [P]), other = agent(B, "other", ["elsewhere"]);
+    const rec = { v: 2, kind: "project", of: P, after: [], n: 1, by: { key }, data: { name: "Heron", coordinator: { host: id(A), chat: lead, name: "lead" } } }, signed = { ...rec, sig: Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, Buffer.from(textOf(rec)))).toString("base64url") };
+    for (const H of [A, B]) { const { client } = await pairedClient({ url: `${url}/v1/connect?host=${id(H)}`, hostId: id(H), hostKey: H.transport.keys.noise.raw, token: TOKEN, device: dev }, { kind: "browser", code: H.pairingLink().code }); await client.call("global.hello", { key }); await client.call("global.give", { records: [signed] }); await client.call("device.leave", {}); await client.closed; }
+    person(A, docs, "do:step,filter it"); person(B, tests, "do:step,credit it"); person(B, other, "do:step,filter it"); let l = await settled(A, lead, 2, 15_000);
+    ok(l.length === 2 && l.some((x) => /^\[turn ended\] In project "Heron": @docs's turn was cut short: flagged by the provider/.test(x)) && l.some((x) => /In project "Heron": @tests@big-server's turn was cut short: out of credit/.test(x)), "a project's coordinator hears of its agents' turns that ended badly, on both hosts, whoever began them", l);
+    person(A, docs, "do:gate-never it"); await works(A, docs); A.chats.interrupt(docs); await idle(A, docs); await send(A, lead, "tests@big-server", "do:step,odd this"); l = (await settled(A, lead, 3, 15_000)).slice(2); await sleep(1500);
+    ok(l.length === 1 && /@tests@big-server's turn was cut short.*with your message of/.test(l[0]) && lines(A, lead).length === 3, "…nothing of what the person stopped, and once of one that it wrote to itself", lines(A, lead).slice(2));
+    const chat = await idle(A, lead); person(A, lead, "do:step,filter me"); await until(() => ends(A, lead).at(-1)?.kind === "filter", 10_000); await sleep(1500); ok(chat && lines(A, lead).length === 3, "…nor of its own", lines(A, lead).slice(3));
+    // (one that had only the word of another's end, and ends badly itself)
+    await idle(A, lead); const k0 = lines(A, lead).length; person(A, docs, "do:step well"); await idle(A, docs); await send(A, docs, "tests@big-server", "do:gate-u,step,overloaded this"); await works(B, tests); await idle(A, docs); writeFileSync(join(home, "down.limit"), ""); const e0 = ends(A, docs).length; open("u"); await until(() => ends(A, docs).length > e0, 15_000); rmSync(join(home, "down.limit")); l = (await settled(A, lead, k0 + 1)).slice(k0); await sleep(1500);
+    ok(ends(A, docs).length > e0 && lines(A, lead).slice(k0).every((x) => /@tests@big-server's turn/.test(x)) && l.length === 1, "a turn that had nothing but such a line, and ended badly itself, is no second one", lines(A, lead).slice(k0));
+    // (a line that waited goes to who coordinates then)
+    await idle(A, lead); const was = lines(A, lead).length; A.watches.setPaused(true); A.watches.wakeSaved(lead, "[turn ended] of a project that's another's", `end:led:pj-${"b".repeat(16)}:x:t0`, undefined, undefined, true); A.watches.wakeSaved(lead, "[turn ended] its own", `end:t0:${lead}`, undefined, undefined, true);
+    A.watches.setPaused(false); const got = (await settled(A, lead, was + 1)).slice(was); ok(got.join() === "[turn ended] its own" && !A.watches.held().some((x) => x.conversation === lead), "a line that waited is let go where its agent doesn't coordinate that project as it goes", got);
+  }
   // ---- an older one
   await until(() => on(A) && on(B), 15_000); older = true; const s = [await send(A, boss, to, "do:step old", { expect_reply: true }), await send(A, boss, to, "do:step old, too")];
   ok(/^Delivered .* big-server has an older version of this host, which can't say when a turn ends: expect_reply does nothing there\.$/.test(s[0]) && /^Delivered to @worker@big-server\.?( |:|$)/.test(s[1]) && !/older version/.test(s[1]), "an older host there can't say it: its sender is told so at once, if it asked", s);
