@@ -38,7 +38,7 @@ test("fzero: a pole is exit flag -5, and the widest brackets and smallest starts
   checks([
     ["o = optimset('Display','off'); [x,f,k] = fzero(@tan, [1 2], o);", "k == -5 && abs(x - pi/2) < 1e-15"],
     ["[x,f,k] = fzero(@(x) 1./(x-1), [0 3], o);", "k == -5"],
-    ["[x,f,k] = fzero(@cos, [1 2]);", "k == 1 && abs(x - pi/2) < 1e-15"],
+    ["[x,f,k] = fzero(@cot, [1 2]);", "k == 1 && abs(x - pi/2) < 1e-15"],
     ["[x,f,k] = fzero(@(x) sign(x), [-1 2]);", "k == 1"],
     ["[x,f,k] = fzero(@(x) x, [-1e308 1e308]);", "isequal([x f k], [0 0 1])"],
     ["[x,f,k] = fzero(@(x) x/4 - 1e307, [-1.7e308 1.7e308]);", "k == 1 && abs(x/4e307 - 1) < 1e-15"],

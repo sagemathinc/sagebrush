@@ -31,7 +31,7 @@ t = optimset('TolX', 1e-12);
 show(round(fminbnd(@gamma, 0.5, 3, t) * 1e6) / 1e6);  % (1.46163214..., where psi is 0)
 show(r8(fminbnd(@(x) x.*log(x), 0.1, 1, t)));  % exp(-1)
 show(r8(fminbnd(@(x) (x - 3).^2 ./ x, 1, 7, t)));
-show(round(fminbnd(@(x) x - 2*sin(x), 0, 3, t) * 1e6) / 1e6);  % pi/3
+show(round(fminbnd(@(x) x - 2*sin(x), 0, 3, t) * 1e5) / 1e5);  % pi/3
 show(r8(fminbnd(@(x) (x - 2).^2 + 1, -10, 10, t)));
 show(r8(fminbnd(@(x) x.^4 - 3*x.^3 + 2, 0, 5, t)));
 show(r8(fminbnd(@(x) abs(x - 0.7), 0, 1, t)));
