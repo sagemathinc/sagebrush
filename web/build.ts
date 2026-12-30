@@ -24,6 +24,8 @@ function withAlphaBanner(html: string): string {
   if (!html.includes("</head>")) throw new Error("build: a page without </head> for the early-alpha notice");
   return html.replace("</head>", ALPHA_BANNER_TAG + "</head>");
 }
+// (the programs this build runs, its CLI among them, are on WebAssembly, the page's engine: a build machine needs no native one)
+process.env.SAGEBRUSH_ENGINE = "wasm";
 const here = import.meta.dir;
 // Where the site is written: web/dist, or SAGEBRUSH_OUT_DIR=<dir> for a second build beside it (a test build's:
 // SAGEBRUSH_TEST_HOOKS=1 SAGEBRUSH_OUT_DIR=web/dist-hooks, served with web/serve.py's SB_DIST), so web/dist stays the
@@ -684,7 +686,7 @@ copyFileSync(join(here, "..", "wasm", "sagebrush-cloud-core.wasm"), join(DIST, "
 // llms.txt), run by the CLI bundle (build it first with npm run build:cli)
 for (const [mod, file, args] of [["_pyjs_docsearch", "docs-index.json", ["--index"]], ["_python_docsearch", "docs-index-python.json", ["--index"]], ["_matlab_docsearch", "docs-index-matlab.json", ["--index"]],
   ["_magma_docsearch", "docs-index-magma.json", ["--index"]], ["_capability_map", "capabilities.md", []]] as [string, string, string[]][]) {
-  const r = Bun.spawnSync(["node", join(here, "..", "build", "cli", "pyjs.cjs"), "-m", mod, ...args]);
+  const r = Bun.spawnSync(["node", join(here, "..", "build", "cli", "pyjs.cjs"), "-m", mod, ...args], { env: { ...process.env } });
   if (r.exitCode !== 0) {
     console.error(`${file}: ` + r.stderr.toString());
     process.exit(1);
@@ -704,7 +706,7 @@ const UPSTREAM_FILES: string[] = [];
   const t0 = performance.now(), sizes: Record<string, number> = {};
   for (const m of UPSTREAM_LISTS) {
     const list = join(here, "..", "catalog", m, "upstream.txt");
-    const r = Bun.spawnSync(["node", join(here, "..", "build", "cli", "pyjs.cjs"), ...(m === "sage" ? ["--sage"] : []), join(here, "..", "scripts", "upstream-probe.py"), m, list]);
+    const r = Bun.spawnSync(["node", join(here, "..", "build", "cli", "pyjs.cjs"), ...(m === "sage" ? ["--sage"] : []), join(here, "..", "scripts", "upstream-probe.py"), m, list], { env: { ...process.env } });
     if (r.exitCode !== 0) {
       console.error(`upstream-probe ${m}: ` + r.stderr.toString());
       process.exit(1);
@@ -870,7 +872,7 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   // (the corpus's boards, examples/board/<slug>/, under their own file names: web/examples/boards.ts)
   for (const [f, path] of boardFiles()) copyFileSync(path, join(DIST, "board", "examples", f));
   // (and the generated ones: scripts/board-examples.mjs)
-  const gen = Bun.spawnSync(["node", join(here, "..", "scripts", "board-examples.mjs"), join(DIST, "board", "examples")]);
+  const gen = Bun.spawnSync(["node", join(here, "..", "scripts", "board-examples.mjs"), join(DIST, "board", "examples")], { env: { ...process.env } });
   if (gen.exitCode !== 0) { console.error(gen.stderr.toString()); process.exit(1); }
 }
 // The frame other sites show a board in (/frame/board/, design/frame.md):

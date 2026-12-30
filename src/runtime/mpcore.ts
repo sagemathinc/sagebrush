@@ -4,9 +4,10 @@
 // hooks (backend.py's SAGEBRUSH_HOOKS), each with the reference's raw-tuple
 // arguments, results and exceptions, and the Context the overlay's ctx_mp
 // takes as its base.
-// The WebAssembly module (wasm/sagebrush-mp.wasm) is compiled the first time
-// a hook is called, from wherever the host keeps it (src/runtime/wasm-asset.ts,
-// key MP).
+// On a computer it is the native engine's (engine/node/src/mp.rs, chosen with it:
+// engine.ts), in a page the WebAssembly module (wasm/sagebrush-mp.wasm), compiled
+// the first time a hook is called, from wherever the host keeps it
+// (src/runtime/wasm-asset.ts, key MP).
 
 import { assetBytes } from "./wasm-asset";
 import * as Obj from "./object";
@@ -14,6 +15,7 @@ import { importModule, memoryGuard, newBuiltinModule } from "./modules";
 import * as O from "./ops";
 import { readIntr, INTR_CTRL_C } from "./interrupt";
 import { admitHeap } from "./heap";
+import { nativeMp } from "./engine";
 
 interface Core {
   memory: WebAssembly.Memory;
@@ -62,10 +64,10 @@ export function mpBytes(): Uint8Array {
 
 // (no fallback: a core that can't load is the import's error, design §4.3)
 function core(): Core {
+  // (the native core, engine/node's `mp` namespace: the same entry points, its memory an ArrayBuffer of the
+  // environment's, replaced (the old one detached) when it grows; else the WebAssembly module)
+  const N = nativeMp();
   if (C === null) {
-    // (a native core given by the host, engine/node's `mp` namespace: the same entry points, its memory an
-    // ArrayBuffer of the environment's, replaced (the old one detached) when it grows; else the WebAssembly module)
-    const N = (globalThis as any).__SAGEBRUSH_MP_NATIVE__;
     // (sagebrush.interrupted: Stop, polled by the core's long loops through engine/interrupt, as the engine's)
     const imports = { sagebrush: { interrupted: () => readIntr() & INTR_CTRL_C } };
     const c = N ? ({ ...N, memory: { get buffer() { return N.mp_buffer(); } } } as Core) : (new WebAssembly.Instance(new WebAssembly.Module(mpBytes() as any), imports).exports as unknown as Core);
@@ -409,7 +411,8 @@ function trapped(c: Core, e: any): never {
     O.pollInterrupt();
     return Obj.raise(Obj.T.KeyboardInterrupt);
   }
-  if (!(e instanceof WebAssembly.RuntimeError)) throw e;
+  if (/^no_memory:/.test(e?.message ?? "")) Obj.raise(Obj.T.MemoryError, "the computer couldn't give the memory needed");
+  if (typeof WebAssembly !== "object" || !(e instanceof WebAssembly.RuntimeError)) throw e;
   O.pollInterrupt();
   let need = 0;
   try {

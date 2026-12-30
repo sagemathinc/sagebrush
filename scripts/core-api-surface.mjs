@@ -203,7 +203,7 @@ function generate() {
         "PKG_MODS = " + JSON.stringify(JSON.stringify(Object.keys(reg.modules).sort())) + "\n" +
         "KEEP = " + JSON.stringify(JSON.stringify(keep.sort())) + "\n" + INTROSPECT,
     );
-    const text = execFileSync("node", [cli, py], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { ...process.env, SAGEBRUSH_NO_COMPILE_CACHE: "1" } });
+    const text = execFileSync("node", [cli, py], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { SAGEBRUSH_ENGINE: "wasm", ...process.env, SAGEBRUSH_NO_COMPILE_CACHE: "1" } });
     return JSON.parse(text);
   } finally {
     rmSync(tmp, { recursive: true, force: true });

@@ -44,6 +44,11 @@ concurrency:
   # (on master a run ends before the next starts, and only the newest waits: landings come faster than a run takes)
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # (a checkout has no native engine unless one is built, and doesn't put WebAssembly in its place by itself: these
+  # suites run on WebAssembly because this says so; scripts/native-ci.sh runs them on the native engine)
+  SAGEBRUSH_ENGINE: wasm
+
 jobs:
   packages:
     # Tracks build fresh engines; published pins move only at the pull to master.

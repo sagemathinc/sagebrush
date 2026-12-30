@@ -10,14 +10,14 @@
 
 import { sha256Hex } from "./sha256";
 import * as Obj from "./object";
-import { newBuiltinModule, heapLimit } from "./modules";
+import { newBuiltinModule, heapLimit, isConfined } from "./modules";
 import { mathHooks } from "./modules";
 import { admitHeap } from "./heap";
 import { bitLength } from "./ops";
 import { JS_ENGINE, JS_HOST } from "./js-engine";
 import { raiseCtrlC } from "./ctrlc";
 import { INTR, INTR_CTRL_C, NATIVE_CONTROL_BYTE, readIntr, consumeCtrlC, ctrlCPending, rearmCtrlC, requestCtrlC, takeCtrlC, takeFlush } from "./interrupt";
-import { loadNativeAddon } from "./native-load";
+import { loadCarriedAddon, loadNativeAddon } from "./native-load";
 import { stdout, stderr } from "./builtins";
 import * as P from "./progress";
 
@@ -171,16 +171,20 @@ function engine(): Engine {
 // - SAGEBRUSH_ENGINE=wasm never loads the addon; SAGEBRUSH_ENGINE=native
 //   requires a verified addon, and its absence or failure is an error in
 //   words on every engine call (never a silent switch to wasm);
-// - otherwise a verified addon (SAGEBRUSH_ADDON, SAGEBRUSH_ADDON_SHA256:
-//   native-load.ts) means native;
-// - otherwise wasm, with one diagnostic when an addon was given but unusable.
+// - otherwise, on a computer, a verified addon (SAGEBRUSH_ADDON,
+//   SAGEBRUSH_ADDON_SHA256: native-load.ts; a program that carries its own
+//   takes only that one), or every engine call is an error
+//   that says what is missing: never wasm in its place;
+// - except in a confined run (notebook run --confine) whose runner forbids
+//   native code: wasm, and one line that says so.
 // The browser has no process: always wasm.  engineInfo() is the choice and
 // its reason (sagebrush.engine_info(), caps.engine).
 // ---------------------------------------------------------------------------
 
 /** The backend in force and why. */
 export interface EngineInfo {
-  backend: "native" | "wasm";
+  /** ("none": no engine can run here, and why) */
+  backend: "native" | "wasm" | "none";
   why: string;
 }
 // (undefined: not chosen yet; null: wasm)
@@ -215,7 +219,7 @@ export function engineInfo(): EngineInfo {
 }
 
 /** The native addon in force, or null for wasm; throws the refusal when
- * SAGEBRUSH_ENGINE=native can't be honoured. */
+ * there must be one and it can't be used. */
 function native(): any {
   if (nativeRefusal) throw nativeRefusal;
   if (NATIVE === undefined) chooseBackend();
@@ -236,11 +240,12 @@ function chooseBackend(): void {
   const env: Record<string, string | undefined> = p && typeof p === "object" && p.env ? p.env : {};
   const want = hosted ? hosted.want : env.SAGEBRUSH_ENGINE || "";
   const refuse = (why: string) => {
-    info = { backend: "wasm", why };
-    nativeRefusal = new Error(`SAGEBRUSH_ENGINE=native, but ${why}`);
+    info = { backend: "none", why };
+    nativeRefusal = new Error(want === "native" ? `SAGEBRUSH_ENGINE=native, but ${why}`
+      : `Sagebrush can't compute here: ${why}. (With SAGEBRUSH_ENGINE=wasm set it runs on WebAssembly, which is slower.)`);
   };
   if (want !== "" && want !== "native" && want !== "wasm") {
-    info = { backend: "wasm", why: `SAGEBRUSH_ENGINE is "${want}", not native or wasm` };
+    info = { backend: "none", why: `SAGEBRUSH_ENGINE is "${want}", not native or wasm` };
     nativeRefusal = new Error(info.why);
     return;
   }
@@ -248,16 +253,18 @@ function chooseBackend(): void {
     info = { backend: "wasm", why: "SAGEBRUSH_ENGINE=wasm" };
     return;
   }
-  const path = hosted ? (hosted.given ? "(the host's)" : "") : env.SAGEBRUSH_ADDON;
+  // (a program that carries the engine loads its own, whatever the environment says)
+  const pin = (globalThis as any).__SAGEBRUSH_ADDON_PIN__;
+  const path = pin ? "(the program's own)" : hosted ? (hosted.given ? "(the host's)" : "") : env.SAGEBRUSH_ADDON;
   if (!path) {
     // (the launcher's reason when it set no addon, SAGEBRUSH_NATIVE_WHY: shown, never parsed; its first line, at
     //  most 120 characters, control characters dropped)
     const said = hosted ? "" : nativeWhy(env.SAGEBRUSH_NATIVE_WHY);
-    if (want === "native") return refuse(`no native engine is installed (${said || "SAGEBRUSH_ADDON is not set"})`);
-    info = { backend: "wasm", why: said ? `no native engine is installed (${said})` : "no native engine is installed" };
+    if (want === "native" || onComputer(p)) return refuse(`no native engine is installed (${said || "SAGEBRUSH_ADDON is not set"})`);
+    info = { backend: "wasm", why: "a browser" };
     return;
   }
-  const r = hosted ? (hosted.ok ? { ok: true as const, addon: hosted.addon } : { ok: false as const, why: hosted.why }) : loadNativeAddon(path, env.SAGEBRUSH_ADDON_SHA256 ?? "");
+  const r = pin ? loadCarriedAddon(pin, (globalThis as any).__SAGEBRUSH_ADDON_BYTES__) : hosted ? (hosted.ok ? { ok: true as const, addon: hosted.addon } : { ok: false as const, why: hosted.why }) : loadNativeAddon(path, env.SAGEBRUSH_ADDON_SHA256 ?? "");
   let why = r.ok ? "" : r.why;
   if (r.ok) {
     try {
@@ -274,12 +281,46 @@ function chooseBackend(): void {
       why = `the native engine could not start (${said})`;
     }
   }
-  if (want === "native") return refuse(why);
-  info = { backend: "wasm", why };
-  // (one diagnostic: an addon was given but is unusable)
+  if (want === "native" || r.ok || !("forbidden" in r) || !r.forbidden || !isConfined()) return refuse(why);
+  info = { backend: "wasm", why: `a confined run, and ${why}` };
   try {
-    p?.stderr?.write?.(`sagebrush: the native engine is not used: ${why}\n`);
+    p?.stderr?.write?.(`sagebrush: this confined run is on WebAssembly, which is slower: ${why}\n`);
   } catch {}
+}
+
+/** What asks every part: engine-parts.ts, in the programs of a computer. */
+export const parts: { ask: () => object[] } = { ask: () => Obj.raise(Obj.T.RuntimeError, "the parts' engines are asked on a computer only: a page runs WebAssembly") };
+
+/** The engine's threads: how many there are, and how many took a small piece of work for two (1 and 1 under wasm). */
+export function nativeThreads(): [number, number] {
+  const addon = native();
+  return addon === null ? [1, 1] : nativeCall(addon, () => addon.threadsWorked());
+}
+
+/** Whether this is a program of a computer (Node, Bun, Deno), not a page. */
+const onComputer = (p: any): boolean => !!hosted || !!(p?.versions?.node || p?.versions?.bun || p?.versions?.deno);
+
+/** For another compiled part about to run as WebAssembly (or as JavaScript in its place): an error in words where that
+ * isn't what was asked for, on a computer without SAGEBRUSH_ENGINE=wasm. */
+export function mayUseWasm(part: string): void {
+  if (native() !== null) throw new Error(`Sagebrush can't compute here: there is no native build of its part "${part}". (With SAGEBRUSH_ENGINE=wasm set it runs on WebAssembly, which is slower.)`);
+}
+
+/** The native multiprecision core (mpcore.ts), or null for the WebAssembly one: its next call can be stopped, and a
+ * Stop that ended an earlier run doesn't end it. */
+export function nativeMp(): any {
+  let addon: any;
+  try {
+    addon = native();
+  } catch (err: any) {
+    return Obj.raise(Obj.T.RuntimeError, err.message); // (the refusal, in its words)
+  }
+  if (addon === null) return null;
+  if (!ctrlCPending() && Atomics.load(control!, 1) === Atomics.load(control!, 2)) {
+    nativeRun = (nativeRun + 1) >>> 0;
+    addon.setRun(nativeRun);
+  }
+  return addon.mp;
 }
 
 /** Set on a thread's global object once its session has this process's native engine (src/session-port.ts asks). */
@@ -1421,6 +1462,7 @@ function engineError(err: any): any {
     if (Obj.isinstance(exc, Obj.T.MemoryError)) throw Obj.raiseExc(exc);
   }
   if (NO_MEMORY.test(String(err?.message ?? ""))) return Obj.raise(Obj.T.MemoryError, String(err.message).replace(NO_MEMORY, ""));
+  if (err === nativeRefusal) return Obj.raise(Obj.T.RuntimeError, err.message);
   return Obj.raise(Obj.T.RuntimeError, `Sagebrush engine: ${err?.message ?? err}`);
 }
 
@@ -1566,6 +1608,12 @@ newBuiltinModule("_sbengine", (m) => {
     Obj.dictSet(d, "why", i.why);
     return d;
   }, "info");
+  // every compiled part, asked by a small call (src/runtime/engine-parts.ts): a list of dicts
+  m.parts = Obj.builtin(() => parts.ask().map((p) => {
+    const d = Obj.newDict();
+    for (const [k, v] of Object.entries(p)) Obj.dictSet(d, k, v);
+    return d;
+  }), "parts");
   m.mp = Obj.builtin((req: any) => {
     try {
       const a = req instanceof Obj.PyBytes ? req.a.subarray(0, req.n) : new TextEncoder().encode(String(req));

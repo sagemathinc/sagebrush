@@ -384,7 +384,8 @@ async function lane(a, key, jobs, commit, port, pin = null) {
   };
   // A developer's shell may carry a test's case filter (ONLY=..., SKIP=...); CI never sets one, so neither do we.
   const env = {
-    ...withoutCaseFilters(process.env), TMPDIR: tmp, VIRTUAL_ENV: venv, PATH: `${join(venv, "bin")}:${process.env.PATH}`,
+    // (on WebAssembly unless another is asked for, as ci.yml's jobs)
+    SAGEBRUSH_ENGINE: "wasm", ...withoutCaseFilters(process.env), TMPDIR: tmp, VIRTUAL_ENV: venv, PATH: `${join(venv, "bin")}:${process.env.PATH}`,
     SAGEBRUSH_CPUS: String(Math.max(1, Math.floor(a.cpus / a.lanes))), CI_LOCAL_PORT: String(port),
   };
   const fresh = () => {

@@ -7,6 +7,7 @@
 mod engine;
 mod mp;
 mod spare;
+mod threads;
 
 use sagebrush_modsym::exact::Exact;
 use napi::bindgen_prelude::BigInt;

@@ -132,7 +132,9 @@ function main(argv) {
   }
   const logs = mkdtempSync(join(tmpdir(), "precheck-"));
   // (the census's base, as CI's: the baseline may only shrink against the branch's merge base)
-  const env = { ...process.env, PRECHECK_BASE: base, CENSUS_SINCE: process.env.CENSUS_SINCE || base };
+  // (a checkout has no native engine unless one is built: its suites run on WebAssembly, as ci.yml's; scripts/native-ci.sh
+  //  runs them on the native one)
+  const env = { SAGEBRUSH_ENGINE: "wasm", ...process.env, PRECHECK_BASE: base, CENSUS_SINCE: process.env.CENSUS_SINCE || base };
   const results = [];
   const ciLines = workflowLines();
   const run = (s) => {

@@ -42,6 +42,7 @@ test("a refused growth in the core: MemoryError naming its working memory, then 
     return { exports: e };
   };
   try {
+    process.env.SAGEBRUSH_ENGINE = "wasm"; // (the WebAssembly core: its memory's growth is refused here)
     process.env.SAGEBRUSH_MPMATH_BACKEND = "sagebrush";
     const c = require(DIST + "/src/compile.js");
     c.R.importModule("sys").path.push(c.libDir());

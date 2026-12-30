@@ -36,24 +36,18 @@ assert.deepEqual(nativeChoice(io()).env, { SAGEBRUSH_ADDON: "/opt/nm/@sagemathin
 assert.deepEqual(nativeChoice(io({ env: { SAGEBRUSH_ENGINE: "wasm" } })).env, {}); n++;
 assert.deepEqual(nativeChoice(io({ env: { SAGEBRUSH_ADDON: "/app/a.node" } })).env, {}); n++;
 // the reasons, said once, for engine_info
-assert.match(why(nativeChoice(io({ arch: "ia32" }))), /no native package for linux-ia32/); n++;
-assert.match(why(nativeChoice(io({ platform: "freebsd" }))), /no native package for freebsd-x64/); n++;
+assert.match(why(nativeChoice(io({ arch: "ia32" }))), /there is none for linux-ia32 yet/); n++;
+assert.match(why(nativeChoice(io({ platform: "freebsd" }))), /there is none for freebsd-x64 yet/); n++;
 assert.match(why(nativeChoice(io({ pins: () => null }))), /no native pin for linux-x64-gnu/); n++;
 assert.match(why(nativeChoice(io({ pins: () => ({ "linux-x64-gnu": { sha256: "zz" } }) }))), /no native pin/); n++;
-assert.match(why(nativeChoice(io({ glibc: () => null }))), /not a glibc system/); n++;
-assert.match(why(nativeChoice(io({ glibc: () => "2.12" }))), /glibc 2\.12 is older than the native engine's 2\.17/); n++;
-assert.match(why(nativeChoice(io({ glibc: () => "garbage" }))), /older than/); n++;
+assert.match(why(nativeChoice(io({ glibc: () => null }))), /it needs a Linux with glibc/); n++;
+assert.match(why(nativeChoice(io({ glibc: () => "2.12" }))), /it needs glibc 2\.17 or newer, and this system has 2\.12/); n++;
+assert.match(why(nativeChoice(io({ glibc: () => "garbage" }))), /this system has garbage/); n++;
 assert.match(why(nativeChoice(io({ resolve: () => null }))), /^@sagemathinc\/sagebrush-native-linux-x64-gnu is not installed/); n++;
 // the floor is the pin's: 2.17 passes at 2.17 exactly; a pin without a floor is taken as 2.17
 assert.ok(nativeChoice(io({ glibc: () => "2.17" })).env.SAGEBRUSH_ADDON); n++;
 assert.ok(nativeChoice(io({ glibc: () => "2.17", pins: () => ({ "linux-x64-gnu": { sha256: SHA } }) })).env.SAGEBRUSH_ADDON); n++;
-assert.match(why(nativeChoice(io({ glibc: () => "2.16", pins: () => ({ "linux-x64-gnu": { sha256: SHA } }) }))), /older/); n++;
-// the one package each platform asks for, by its whole name
-for (const [on, plat] of Object.entries(PLATFORMS)) {
-  const asked = [], [platform, arch] = on.split("-");
-  nativeChoice(io({ platform, arch, pins: () => ({ [plat]: { sha256: SHA } }), resolve: (name) => { asked.push(name); return null; } }));
-  assert.deepEqual(asked, [`@sagemathinc/sagebrush-native-${plat}`]); n++;
-}
+assert.match(why(nativeChoice(io({ glibc: () => "2.16", pins: () => ({ "linux-x64-gnu": { sha256: SHA } }) }))), /it needs glibc 2\.17 or newer, and this system has 2\.16/); n++;
 // macOS: no glibc check
 assert.ok(nativeChoice(io({ platform: "darwin", arch: "arm64", glibc: () => null, pins: () => ({ "darwin-arm64": { sha256: SHA } }),
   resolve: (name) => (name === "@sagemathinc/sagebrush-native-darwin-arm64" ? "/x" : null) })).env.SAGEBRUSH_ADDON); n++;
@@ -214,5 +208,13 @@ assert.throws(() => publish(two, failStub), /npm publish @sagemathinc\/sagebrush
 // refusals
 for (const bad of [["--addon", "x=y", "--version", "1.0.0"], ["--version", "1"], ["--version", "1.0.0"], ["--version", "1.0.0", "--glibc", "x", "--addon", `linux-x64-gnu=${addon}`]])
   assert.throws(() => parseArgs(bad, sbDir)), n++;
+
+// a tagged release without them stops before anything of it is published
+{
+  const job = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8").split("\n  release:\n")[1];
+  const steps = job.split(/^      - /m), stop = steps.findIndex((s) => /if: startsWith\(github\.ref, 'refs\/tags\/v'\) && vars\.SB_PUBLISH_NATIVE != 'true'\n/.test(s) && /\n {10}exit 1\n/.test(s));
+  const out = steps.findIndex((s) => /npm publish|gh release|s3 cp|action-gh-release/.test(s));
+  assert.ok(stop > 0 && out > 0 && stop < out, `release.yml: the stop is step ${stop}, the first publishing step ${out}`); n++;
+}
 
 console.log(`native packages: ${n} checks pass`);

@@ -91,6 +91,8 @@ export function childPort(data: WorkerStart, o: PortOptions = {}, observe?: (c: 
       //  reads no limits file of its own, which could differ from, or no longer be, the one this gateway read)
       const env: NodeJS.ProcessEnv = { ...process.env, SAGEBRUSH_SESSION_HOST: "1" };
       delete env.SAGEBRUSH_LIMITS;
+      // (the program built with Bun starts itself again for this setting, which would lose the channel: given here)
+      if ((globalThis as any).__SAGEBRUSH_PARTS__) env.BUN_JSC_useTailCalls = "0";
       const child = fork(entry, [], { env, serialization: "advanced", stdio: ["ignore", o.stderr ? "ignore" : "inherit", o.stderr ? "pipe" : "inherit", "ipc"] });
       if (o.stderr) child.stderr?.on("data", (b) => o.stderr!(String(b)));
       observe?.(child);
@@ -147,9 +149,9 @@ export function sessionHost(): void {
   process.on("disconnect", () => process.exit(0));
 }
 
-/** Whether this process's sessions run on the native engine, and so each in a process of its own: an addon given and
- * wasm not forced (as the app's engine decides it, app/engine/serve.mjs). */
-export const nativeSessions = (env: NodeJS.ProcessEnv = process.env): boolean => !!env.SAGEBRUSH_ADDON && env.SAGEBRUSH_ENGINE !== "wasm";
+/** Whether this process's sessions run on the native engine, and so each in a process of its own: always, unless
+ * WebAssembly is asked for. */
+export const nativeSessions = (env: NodeJS.ProcessEnv = process.env): boolean => env.SAGEBRUSH_ENGINE !== "wasm";
 
 let given = false;
 /** The port for the one session a command has (the Jupyter kernel's, a board's or a paper's run): in this process, but

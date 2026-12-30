@@ -10,11 +10,11 @@ import { startKernel } from "./kernel-harness";
 // Every session has the engine in force (src/session-port.ts): notebooks open at once, one restarted, and a Jupyter kernel
 // started again after a Stop that nothing answered. On the native engine, whose process is one session's, each has a
 // process of its own; Stop in one leaves the others alone; one that ends by itself says so and isn't begun again; none
-// outlives its server. With SAGEBRUSH_ADDON and SAGEBRUSH_ADDON_SHA256 (scripts/native-ci.sh sets them) they are native,
-// else WebAssembly's, where the rows about processes don't apply.
+// outlives its server. They are native with SAGEBRUSH_ADDON and SAGEBRUSH_ADDON_SHA256 (scripts/native-ci.sh sets
+// them); with SAGEBRUSH_ENGINE=wasm they are WebAssembly's, where the rows about processes don't apply.
 const ROOT = join(__dirname, "..", "..");
 const CLI = join(ROOT, "dist", "src", "cli.js");
-const NATIVE = !!process.env.SAGEBRUSH_ADDON && process.env.SAGEBRUSH_ENGINE !== "wasm";
+const NATIVE = process.env.SAGEBRUSH_ENGINE !== "wasm";
 const ENGINE = NATIVE ? "native" : "wasm";
 const WHICH = "import sagebrush\nprint(sagebrush.nf.factor_integer(2**67-1), sagebrush.engine_info()['backend'])";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

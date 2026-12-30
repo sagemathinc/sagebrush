@@ -75,7 +75,7 @@ if (require("node:worker_threads").isMainThread && !process.versions.bun && !pro
   try {
     const { nativeChoice, realIo } = require("./native-choice.cjs");
     Object.assign(process.env, nativeChoice(realIo()).env);
-  } catch {} // (a launcher without it, or an unreadable pin: the runtime's own default, WebAssembly)
+  } catch {} // (a launcher without it, or an unreadable pin: the runtime says that there is no native engine)
 }
 const { join } = require("node:path");
 const { existsSync, openSync, readSync, closeSync } = require("node:fs");
@@ -192,7 +192,7 @@ function runsProgram(a) {
   if (first === "--search" || first === "search") return true;
   for (let i = 0; i < a.length; i++) {
     const x = a[i];
-    if (x === "-i" || x === "--emit" || x === "-V" || x === "--version" || x === "--licenses" || x === "-h" || x === "--help") return false;
+    if (x === "-i" || x === "--emit" || x === "-V" || x === "--version" || x === "--engines" || x === "--licenses" || x === "-h" || x === "--help") return false;
     if (x === "--figures") {
       i++;
       continue;

@@ -91,7 +91,7 @@ for pair in _pyjs_docsearch:docs-index.json _python_docsearch:docs-index-python.
   mod=${pair%%:*}; out=$DEST/_sagelib/${pair#*:}
   # (no links to the source, as before, so a wheel's index names no commit:
   # lib/_catalog.py source_ref; one entry per line: docs-index-lines.mjs)
-  SAGEBRUSH_SOURCE_REF= node build/cli/pyjs.cjs -m $mod --index | node scripts/docs-index-lines.mjs > "$index"
+  SAGEBRUSH_ENGINE=wasm SAGEBRUSH_SOURCE_REF= node build/cli/pyjs.cjs -m $mod --index | node scripts/docs-index-lines.mjs > "$index"
   cp "$index" $out && chmod 644 $out
 done
 exit $bad

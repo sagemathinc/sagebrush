@@ -1,6 +1,6 @@
 // UNREVIEWED (tech debt, tracked in #3404) until its SEC lane: the npm launcher's choice of the native engine (#7,
 // design N1; #2312 is the engine side). `npx sagebrush` runs native wherever its platform's addon is installed and
-// the system qualifies, and says why not otherwise; it never loads anything itself, it only tells the runtime's
+// the system qualifies, and is an error that says what is needed otherwise; it never loads anything itself, it only tells the runtime's
 // verified loader (src/runtime/native-load.ts) which file and which sha256:
 //
 //   - the platform's addon is an optional dependency, @sagemathinc/sagebrush-native-<platform> (linux-x64-gnu, linux-arm64-gnu,
@@ -8,11 +8,11 @@
 //   - its sha256 comes from native-pins.json, written into the sagebrush package when it is built for release, never
 //     from the platform package: the pin travels with the code that trusts it;
 //   - Linux needs glibc at or above the pin's floor (2.17 for the zigbuild addons): read from process.report, so a
-//     musl or too-old system gets the WebAssembly engine and the reason, never a dlopen error;
+//     musl or too-old system is told what it needs, in words, not by a dlopen error;
 //   - an addon npm installed group-writable (a umask of 0002 gives 0664), which the loader refuses, is made
 //     0644 first when it is this user's file: permissions are only ever removed, and the loader checks it again;
-//   - set: SAGEBRUSH_ADDON (the absolute path) and SAGEBRUSH_ADDON_SHA256; or SAGEBRUSH_NATIVE_WHY (shown by
-//     sagebrush.engine_info(), with the backend "wasm");
+//   - set: SAGEBRUSH_ADDON (the absolute path) and SAGEBRUSH_ADDON_SHA256; or SAGEBRUSH_NATIVE_WHY (what the
+//     runtime's error says, and sagebrush.engine_info(), with the backend "none");
 //   - nothing is decided when SAGEBRUSH_ENGINE=wasm, or when the host already set SAGEBRUSH_ADDON (an app or an
 //     agent host that ships its own addon).
 "use strict";
@@ -42,16 +42,16 @@ function nativeChoice(io) {
   if (env.SAGEBRUSH_ENGINE === "wasm" || env.SAGEBRUSH_ADDON) return { env: {} };
   const why = (s) => ({ env: { SAGEBRUSH_NATIVE_WHY: s.slice(0, 120) } });
   const plat = PLATFORMS[`${io.platform}-${io.arch}`];
-  if (!plat) return why(`no native package for ${io.platform}-${io.arch}`);
+  if (!plat) return why(`there is none for ${io.platform}-${io.arch} yet`);
   const pins = io.pins();
   const pin = pins && typeof pins === "object" ? pins[plat] : null;
   if (!pin || !/^[0-9a-f]{64}$/.test(String(pin.sha256 ?? ""))) return why(`this sagebrush has no native pin for ${plat}`);
   if (io.platform === "linux") {
     const have = io.glibc();
-    if (have === null) return why("not a glibc system (musl?): no native package");
+    if (have === null) return why("it needs a Linux with glibc 2.17 or newer, and this one has another C library (musl?)");
     const need = version(pin.glibc) ?? [2, 17];
     const got = version(have);
-    if (!got || !atLeast(got, need)) return why(`glibc ${have} is older than the native engine's ${need.join(".")}`);
+    if (!got || !atLeast(got, need)) return why(`it needs glibc ${need.join(".")} or newer, and this system has ${have}`);
   }
   const dir = io.resolve(`@sagemathinc/sagebrush-native-${plat}`);
   if (!dir) return why(`@sagemathinc/sagebrush-native-${plat} is not installed`);

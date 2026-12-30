@@ -63,8 +63,17 @@ export function areaBytes(area: string): Uint8Array {
   return b;
 }
 
-/** The custom section `name` of a wasm file, or null. */
-function section(b: Uint8Array, name: string): Uint8Array | null {
+/** The areas there are kernels of. */
+export function algoAreas(): string[] {
+  const side: Side | undefined = (globalThis as any).__SAGEBRUSH_ALGOS_SIDE__;
+  if (side !== undefined) return Object.keys(side.areas).sort();
+  const names: string[] = [];
+  section(assetBytes("ALGOS", "sagebrush-algos.wasm", "WebAssembly modules"), "", names);
+  return names.sort();
+}
+
+/** The custom section `name` of a wasm file, or null; the names of those it has into `names`. */
+function section(b: Uint8Array, name: string, names?: string[]): Uint8Array | null {
   const want = new TextEncoder().encode(name);
   for (let i = 8; i < b.length; ) {
     const id = b[i++];
@@ -74,6 +83,7 @@ function section(b: Uint8Array, name: string): Uint8Array | null {
       size += (x & 127) * scale;
       scale *= 128;
     } while (x & 128);
+    if (id === 0) names?.push(new TextDecoder().decode(b.subarray(i + 1, i + 1 + b[i])));
     if (id === 0 && b[i] === want.length && want.every((c, k) => b[i + 1 + k] === c)) return b.slice(i + 1 + want.length, i + size);
     i += size;
   }

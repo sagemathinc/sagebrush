@@ -23,6 +23,7 @@ import { prepareSet } from "./pkgcache";
 import type { Recover } from "./magma";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform } from "./magic-syntax";
 import { builtin, getattr, unbox } from "./runtime/object";
+import { enginesText } from "./runtime/engine-parts";
 import { isMainThread, workerData, parentPort, Worker } from "worker_threads";
 import type { Mode } from "./kernel";
 import { late } from "./late";
@@ -92,6 +93,9 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            replay (default: the starting directory); nothing above it is used
   --emit   print the JavaScript compiled from file (with --magma or --matlab: the Python)
   -V       print the version
+  --engines [--json]
+           each compiled part of Sagebrush, and what it runs on here: native
+           code, or WebAssembly
   --licenses  the licenses of Sagebrush and of what it contains
   --search QUERY [--mode sage|python|magma|matlab] [--limit N] [--json]
            search the documentation of every function (name, signature,
@@ -1131,6 +1135,10 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
       figuresKept = true;
     } else if (a === "-V" || a === "--version") {
       process.stdout.write(VERSION + "\n");
+      return;
+    } else if (a === "--engines") {
+      R.importModule("sys").path.push(libDir());
+      process.stdout.write(enginesText(argv[1] === "--json", VERSION));
       return;
     } else if (a === "--licenses") {
       const files: [string, string][] = (globalThis as any).__SAGEBRUSH_NOTICES__ ?? [];

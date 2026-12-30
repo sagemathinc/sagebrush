@@ -56,6 +56,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - name: the bundle, then the Jupyter kernel with Jupyter's own client
+        env:
+          SAGEBRUSH_ENGINE: wasm # (the bundle alone: no native engine is beside it)
         run: |
           node scripts/build-cli.mjs
           bun web/build.ts
@@ -109,6 +111,13 @@ jobs:
             --jq '[.workflow_runs[] | select(.conclusion == "success" and (.event == "push" or .event == "workflow_dispatch") and .head_branch == "master")] | length')
           [ "$ok" -gt 0 ] || { echo "No successful full ci.yml run on master for $GITHUB_SHA"; exit 1; }
       - run: pnpm run build
+      # (sagebrush has no engine for a computer without the native packages: a release without them stops here, before
+      # anything of it is published)
+      - name: the native packages are published with it
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SB_PUBLISH_NATIVE != 'true'
+        run: |
+          echo "::error::SB_PUBLISH_NATIVE isn't true: a release needs its native packages"
+          exit 1
       # (the npm packages, both PyPI packages and the board package's pairing: pypi.yml and pypi-mcp.yml run the
       # same check on the same tag, so a tag whose versions disagree publishes nothing. A preflight, not atomicity:
       # once the checks pass, a later failure in one workflow can leave the others published)
@@ -128,7 +137,7 @@ jobs:
           node scripts/build-cli.mjs
           bun web/build.ts
           node scripts/build-cli.mjs
-          node web/test-cli-assets.mjs build/cli/pyjs.cjs
+          SAGEBRUSH_ENGINE=wasm node web/test-cli-assets.mjs build/cli/pyjs.cjs
           for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin x86_64-pc-windows-msvc; do
             node scripts/build-cli.mjs --deno --target=$t
           done
@@ -197,14 +206,15 @@ jobs:
           echo "uploaded to https://get.sagebrush.space/$dest/"
           curl -fsSI "https://get.sagebrush.space/$dest/SHA256SUMS" | head -1
       # The native packages, published before sagebrush (its optional dependencies, and the pins it ships): only once
-      # publishing them is approved (the repository variable SB_PUBLISH_NATIVE=true); until then sagebrush ships
-      # without pins or optional dependencies, and runs WebAssembly, saying so.
+      # publishing them is approved (the repository variable SB_PUBLISH_NATIVE=true). Without them sagebrush has no
+      # engine for a computer, so the step after this one publishes nothing.
       - name: native packages (@sagemathinc/sagebrush-native-*)
         if: startsWith(github.ref, 'refs/tags/v') && vars.SB_PUBLISH_NATIVE == 'true'
         run: node scripts/native-packages.mjs --wire --publish --addon linux-x64-gnu=native/linux-x64-gnu/sagebrush.node --addon linux-arm64-gnu=native/linux-arm64-gnu/sagebrush.node --addon darwin-arm64=native/darwin-arm64/sagebrush.node --addon darwin-x64=native/darwin-x64/sagebrush.node
       - name: publish to npm
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
+          [ -s packages/sagebrush/native-pins.json ] || { echo "::error::the native packages aren't published (SB_PUBLISH_NATIVE): sagebrush would have no engine"; exit 1; }
           # sagebrush-web: the pinned engine and a fresh pyparse, smoke-tested
           node cdn/build.mjs
           node cdn/smoke.mjs

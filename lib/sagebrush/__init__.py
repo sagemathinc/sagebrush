@@ -20,12 +20,22 @@ __all__ = ["modsym", "ap", "mf", "poly", "nf", "linalg", "capabilities", "limit"
            "figures", "engine_info"]
 
 
-def engine_info():
-    """The engine backend in force and why: {"backend": "native" or "wasm",
-    "why": ...} (design N1: the native engine when the installation has a
-    verified one, else WebAssembly; the browser is always WebAssembly)."""
+def engine_info(parts=False):
+    """The engine backend in force and why: {"backend": "native", "wasm" or
+    "none", "why": ...}.  On a computer it is the native engine, or "none" and
+    what is missing (every engine call is then an error that says so);
+    WebAssembly there only with SAGEBRUSH_ENGINE=wasm, or in a confined run
+    that forbids native code.  In a browser it is WebAssembly.
+
+    With parts=True also "parts": for every compiled part of Sagebrush what it
+    runs on ("native", "wasm", "js" or "none") and, for the engine, its number
+    of threads, each part asked by a small call."""
     import _sbengine
-    return _sbengine.info()
+    asked = _sbengine.parts() if parts else None
+    info = _sbengine.info()
+    if parts:
+        info["parts"] = asked
+    return info
 
 
 # ---- the agent API (estimates plan r3 §1.1): what this build provides,

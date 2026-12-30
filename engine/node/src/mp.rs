@@ -178,7 +178,13 @@ const INTERRUPTED: &str = "the multiprecision core was interrupted (Stop)";
 fn with<R: Default>(env: &Env, f: impl FnOnce(&mut abi::Core) -> Result<R>) -> Result<R> {
     let stop = state(env)?.stop.clone();
     let mut r = Ok(R::default());
-    match sagebrush_interrupt::catch(|| sagebrush_interrupt::with_session_stop(stop, || abi::with(|c| r = f(c)))) {
+    // (its spare memory, as the engine's calls have: an allocation refused ends this call, not the process)
+    let call = crate::spare::Call::enter();
+    let out = sagebrush_interrupt::catch(|| sagebrush_interrupt::with_session_stop(stop, || abi::with(|c| r = f(c))));
+    let short = call.short();
+    drop(call);
+    match out {
+        _ if short => Err(err("no_memory: the computer couldn't give the memory needed")),
         Ok(()) => r,
         Err(_) => Err(err(INTERRUPTED)),
     }

@@ -1,5 +1,5 @@
 {
- "src/runtime/engine.ts ::  :: import { newBuiltinModule, heapLimit } from \"./modules\"; #0": {
+ "src/runtime/engine.ts ::  :: import { newBuiltinModule, heapLimit, isConfined } from \"./modules\"; #0": {
   "class": "none",
   "owner": "python"
  },

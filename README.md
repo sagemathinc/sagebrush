@@ -388,8 +388,9 @@ build/bin/sagebrush --sage                  # Sage mode
 build/bin/sagebrush -c "print(2**100)"
 ```
 
-Where the native engine doesn't build, `build/bin/sagebrush` runs on
-WebAssembly and says so. `make all` builds everything else too (the desktop
+Where the native engine doesn't build, `make` stops and says why;
+`SAGEBRUSH_ENGINE=wasm make` builds one that runs on WebAssembly, which is
+slower. `make all` builds everything else too (the desktop
 app, the Python wheel, the notebook page: `scripts/build-all.sh`), and
 `make help` lists the targets. Then run the tests:
 

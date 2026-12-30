@@ -2,6 +2,9 @@
 name: ci
 
 env:
+  # (a checkout has no native engine unless one is built, and doesn't put WebAssembly in its place by itself: these
+  # suites run on WebAssembly because this says so; scripts/native-ci.sh runs them on the native engine)
+  SAGEBRUSH_ENGINE: wasm
   SAGEBRUSH_CPUS_OVERRIDE: ${{ vars.CI_CPUS }}
   # (a stalled cache download (setup-* and actions/cache restores, @actions/cache's segment timeout) gives up as a
   # cache miss after 2 minutes instead of the default 10: two attempts of one run lost 10 minutes of each job's budget

@@ -2,7 +2,7 @@
 # linker needs one anyway): every other toolchain is installed, pinned, as you, under ~/.cache/sagebrush/tools
 # ($SAGEBRUSH_TOOLS). CI runs this same `make test`.
 #
-#   make              build the CLI and its launcher, build/bin/sagebrush (native engine; WebAssembly where none)
+#   make              build the CLI and its launcher, build/bin/sagebrush (on the native engine)
 #   make all          build everything (scripts/build-all.sh: the app, the Python wheel, the notebook page) and the launcher
 #   make test         the fast tier: every Linux CI job but ci/test-tiers.json's full_only, in parallel lanes
 #   make test-full    every Linux CI job, as ci-local --long plans them (the long tier's own jobs and matrix values)

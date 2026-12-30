@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # `make` (`make build`): build what the CLI needs and a launcher for it, build/bin/sagebrush, which runs the CLI on
-# the native engine (the Node addon built here), or on WebAssembly with a one-line notice where there is no addon.
+# the native engine (the Node addon built here). SAGEBRUSH_ENGINE=wasm make: without it, on WebAssembly, which is slower.
 # No app, wheel or notebook page: `make all` (scripts/build-all.sh) builds everything. Run by make after
 # `scripts/bootstrap.sh --build`, with its env.sh's tools first on PATH.
 #
 # Each step prints one line; its output goes to build/logs/<step>.log, shown only when the step fails. A failed step
-# ends the build, but for the native engine's: without it the launcher runs on WebAssembly.
+# ends the build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -30,14 +30,16 @@ step "dependencies (pnpm install)" pnpm pnpm install --frozen-lockfile || exit 1
 step "the engine as WebAssembly (wasm/)" engine node scripts/build-engine.mjs || exit 1
 step "TypeScript (dist/)" tsc pnpm run build || exit 1
 step "the CLI (build/cli/pyjs.cjs)" cli node scripts/build-cli.mjs || exit 1
-# (the native engine: a platform where the addon doesn't build, the CLI runs on WebAssembly)
 addon=
-if step "the native engine (engine/node/sagebrush.node)" addon engine/node/build.sh; then
+if [ "${SAGEBRUSH_ENGINE:-}" = wasm ]; then
+  echo "build: without the native engine, as SAGEBRUSH_ENGINE=wasm asks: the CLI will run on WebAssembly"
+elif step "the native engine (engine/node/sagebrush.node)" addon engine/node/build.sh; then
   addon=$ROOT/engine/node/sagebrush.node
   # (the loader takes only an addon no one else can write: a umask of 002, Ubuntu's, leaves the copy group-writable)
   chmod go-w "$addon"
 else
-  echo "build: going on without the native engine: the CLI will run on WebAssembly"
+  echo "build: the native engine didn't build here (its log is above). SAGEBRUSH_ENGINE=wasm make builds a CLI that runs on WebAssembly, which is slower." >&2
+  exit 1
 fi
 
 # The launcher: the npm package's own (Ctrl-C reaches a program run in a worker; limits), beside the bundle it loads,
@@ -52,19 +54,18 @@ node=$(command -v node)
     sha=$(node -e 'process.stdout.write(require("crypto").createHash("sha256").update(require("fs").readFileSync(process.argv[1])).digest("hex"))' "$addon")
     printf 'export SAGEBRUSH_ADDON=%q SAGEBRUSH_ADDON_SHA256=%s\n' "$addon" "$sha"
   else
-    echo 'echo "sagebrush: no native engine for this platform: running on WebAssembly" >&2'
-    echo 'export SAGEBRUSH_NATIVE_WHY="the native engine did not build here (make)"'
+    echo 'export SAGEBRUSH_ENGINE=wasm'
   fi
   printf 'exec %q %q "$@"\n' "$node" "$ROOT/build/cli/sagebrush.cjs"
 } > build/bin/sagebrush.tmp
 chmod 0755 build/bin/sagebrush.tmp
 mv build/bin/sagebrush.tmp build/bin/sagebrush
 
-# (a run, so a broken build says so here, not at the user's first command; its stderr, where the WebAssembly notice
-#  goes, kept apart in a log)
+# (a run, so a broken build says so here, not at the user's first command)
 got=$(build/bin/sagebrush -c "print(2**100)" 2> build/logs/check.log) || { echo "build: build/bin/sagebrush failed to run: $got $(cat build/logs/check.log)" >&2; exit 1; }
 [ "$got" = 1267650600228229401496703205376 ] || { echo "build: build/bin/sagebrush printed: $got $(cat build/logs/check.log)" >&2; exit 1; }
-engine=$(build/bin/sagebrush -c "import sagebrush; i = sagebrush.engine_info(); print(i['backend'] if i['backend'] == 'native' else 'WebAssembly: ' + i['why'])" 2>/dev/null || echo "WebAssembly")
+engine=$(build/bin/sagebrush -c "import sagebrush; i = sagebrush.engine_info(); print(i['backend'], '' if i['backend'] == 'native' else i['why'])" 2>/dev/null)
+case "$engine" in native*|wasm*) ;; *) echo "build: build/bin/sagebrush has no engine: $engine" >&2; exit 1;; esac
 
 echo
 echo "Built the Sagebrush CLI (engine: $engine): build/bin/sagebrush"

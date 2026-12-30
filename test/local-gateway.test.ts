@@ -1638,8 +1638,8 @@ test("L33b the fallback on the fake clock, the real Worker ignoring the interrup
 // each Worker runs in a process of its own (processPort), so the Worker the 2 s fallback or a restart starts gets the
 // native engine again instead of finding this process's claim taken (TESTS T1 on #2312).  Needs a verified addon
 // (SAGEBRUSH_ADDON, SAGEBRUSH_ADDON_SHA256: scripts/native-ci.sh sets them).
-test("native sessions: the gateway's port is a process per Worker exactly when an addon is given and wasm isn't forced", () => {
-  assert.equal(nativeSessions({}), false);
+test("native sessions: the gateway's port is a process per Worker unless WebAssembly is asked for", () => {
+  assert.equal(nativeSessions({}), true);
   assert.equal(nativeSessions({ SAGEBRUSH_ADDON: "/x/sagebrush.node" }), true);
   assert.equal(nativeSessions({ SAGEBRUSH_ADDON: "/x/sagebrush.node", SAGEBRUSH_ENGINE: "native" }), true);
   assert.equal(nativeSessions({ SAGEBRUSH_ADDON: "/x/sagebrush.node", SAGEBRUSH_ENGINE: "wasm" }), false);

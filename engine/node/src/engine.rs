@@ -158,7 +158,7 @@ fn take_reentered() -> bool {
 /// Run one export's body: refused when nested (r3.4) and before init or off
 /// the session's thread; refused once the process is faulted; an interrupt
 /// is reported as such; any other panic faults the process.
-fn guarded<T>(env: &Env, f: impl FnOnce() -> T) -> Result<T> {
+pub(crate) fn guarded<T>(env: &Env, f: impl FnOnce() -> T) -> Result<T> {
     let _depth = enter(env)?;
     // (a fault is the process's state, whatever else holds: it is what every later call reports, before the
     //  session's own checks, so a panic in init reads as the fault it was and not as a missing init)
