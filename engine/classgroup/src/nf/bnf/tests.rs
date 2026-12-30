@@ -114,7 +114,7 @@ fn certificate_bounds() {
         let discriminant = order.disc().unwrap();
         let index = num_integer::Roots::sqrt(&(Order::equation_order(&f).unwrap().disc().unwrap() / &discriminant).abs());
         let embeddings = Embeddings::new(&order).unwrap();
-        let (w, _) = crate::api::roots_of_unity(&order, &embeddings, &crate::nf::order::equation_disc(&f).unwrap());
+        let (w, _) = crate::api::roots_of_unity(&order, &embeddings, &crate::nf::order::equation_disc(&f).unwrap()).unwrap();
         let log_discriminant = discriminant.to_f64().unwrap().abs().ln();
         let x = super::super::certify::choose_x(order.n, log_discriminant).unwrap();
         let split = splitting(&order, &discriminant, &index, x);
@@ -301,7 +301,7 @@ fn certificate_rejects_index_two_and_twice_h() {
         assert_eq!(discriminant, Order::equation_order(&f).unwrap().disc().unwrap(), "{:?}: the equation order is maximal", f);
         let eq = Order::equation_order(&f).unwrap();
         let e = Embeddings::new(&eq).unwrap();
-        let (w, _) = crate::api::roots_of_unity(&order, &Embeddings::new(&order).unwrap(), &crate::nf::order::equation_disc(&f).unwrap());
+        let (w, _) = crate::api::roots_of_unity(&order, &Embeddings::new(&order).unwrap(), &crate::nf::order::equation_disc(&f).unwrap()).unwrap();
         let log_discriminant = discriminant.to_f64().unwrap().abs().ln();
         let x = super::super::certify::choose_x(order.n, log_discriminant).unwrap();
         let split = splitting(&order, &discriminant, &BigInt::one(), x);

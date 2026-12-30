@@ -94,7 +94,7 @@ try {
   await go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`);
   await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
   const ask = await ev(`(() => { const d = document.querySelector("dialog[open]"), y = d.querySelector(".sb-yes"), n = d.querySelector(".sb-no"), s = getComputedStyle(y), r = y.getBoundingClientRect(), q = n.getBoundingClientRect(); return { name: document.getElementById(d.getAttribute("aria-labelledby") ?? "")?.textContent ?? "", radius: parseFloat(s.borderTopLeftRadius), style: s.borderTopStyle, high: r.height, gap: r.left - q.right, bg: s.backgroundColor !== getComputedStyle(n).backgroundColor }; })()`);
-  ok("LO-pair", ask.name === "Pair this browser with a host?" && ask.radius >= 6 && ask.style === "solid" && ask.gap >= 8 && ask.bg, "the pairing dialog has its heading for a name, and buttons as the other dialogs'", ask);
+  ok("LO-pair", ask.name === "Pair this browser with a computer?" && ask.radius >= 6 && ask.style === "solid" && ask.gap >= 8 && ask.bg, "the pairing dialog has its heading for a name, and buttons as the other dialogs'", ask);
   await click("dialog[open] .sb-yes");
   await until(`!!document.querySelector("#threads .thost .conn.on") && /on lab box/.test(${who})`, 15000);
   await say("hello host");
@@ -147,6 +147,17 @@ try {
   if (!(await ev(`!!document.querySelector("nav.side")?.getClientRects().length && document.querySelector("nav.side").getBoundingClientRect().left >= 0`))) { await click("#menu"); await sleep(400); }
   const files = await ev(`document.querySelector("#side-files-body").clientHeight`);
   ok("LO-sideways", files > 8, "a phone on its side: the files have room", files);
+  const gear = await ev(`(() => { const b = document.querySelector("#side-settings"), r = b.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { w: r.width, h: r.height, hit: b.contains(t), brand: document.querySelector("nav.side #brand").getBoundingClientRect().right <= r.x }; })()`);
+  ok("LO-settings", gear.w >= 36 && gear.h >= 36 && gear.hit && gear.brand, "…and Settings is there to press, beside the name", gear);
+  const update = await ev(`(() => {
+    const reload = document.querySelector("#page-reload"), settings = document.querySelector("#side-settings");
+    const hit = (b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); };
+    document.body.classList.add("page-stale"); reload.hidden = false;
+    const both = hit(reload) && hit(settings) && reload.getBoundingClientRect().right <= settings.getBoundingClientRect().left;
+    reload.hidden = true; document.body.classList.remove("page-stale");
+    return both;
+  })()`);
+  ok("LO-reload", update, "a newer build on a phone on its side: Reload and Settings can each be tapped");
   await size(840, 460);
   await click(".sb-cs-btn");
   await until(`document.querySelector(".sb-cs-row input")?.getClientRects().length > 0`, 5000);

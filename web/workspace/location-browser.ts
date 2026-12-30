@@ -4,20 +4,18 @@
 // is that JSON's.
 import { WorkspaceError, type Entry, type Workspace } from "./api";
 import { bytesOut } from "./file-out";
-import { kindOf, TRASH } from "./paths";
+import { kindOf, TRASH, within } from "./paths";
 import type { ChangeBy, Expect, FileLocation, LocationEntry, WriteResult } from "./locations";
 import { keepHere } from "../board/images";
+import { sha256Bytes as sha256Hex } from "./sha256-bytes";
 
 const enc = new TextEncoder(), dec = new TextDecoder();
-
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
-  return Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /** A workspace entry's version as a location's: its identity (a data file's fid, a document's ref: one made again at
  * the same path is a new one) and its revision, else its time. Opaque; compared for equality only. */
 const versionOf = (e: Entry) => `${e.fid ?? e.ref ?? e.path}:${e.rev ?? e.updated}`;
+/** Which file a version is of: its identity; undefined: it has none. */
+const fileOf = (version: string) => { const id = version.slice(0, version.lastIndexOf(":")); return id.startsWith("/") ? undefined : id; };
 /** Which entry it is (LocationEntry.id): its kind, when it was made, its file id and its document, and, in the Trash,
  *  where it was, when it went, and that time's own id (one from another device, or from before those ids, has none). */
 const idOf = (e: Entry) => JSON.stringify([e.kind, e.created, e.fid ?? "", e.ref ?? "", e.trashed ? { from: e.trashed.from, at: e.trashed.at, id: e.trashed.id } : ""]);
@@ -63,11 +61,12 @@ function asContent(path: string, bytes: Uint8Array): unknown {
   return { ...rest, cells: worksheets.flatMap((w: any) => w?.cells ?? []) };
 }
 
-/** This browser's workspace as the Files section's first location. */
-export function browserLocation(ws: Workspace, label = "This browser"): FileLocation {
-  // (a document's size: its JSON's, read; a data file's, as listed)
+/** This browser's workspace as the Files section's first location. `recent`: whether it holds an account's recent files
+ *  only, so that some are kept on this device (My files, my-files-room.ts). */
+export function browserLocation(ws: Workspace, label = "This browser", recent: () => boolean = () => false): FileLocation {
+  // (a document's size: its JSON's, read; a data file's, as listed; so that of one that is in Cloud, never fetched for it)
   const sized = async (e: Entry): Promise<LocationEntry> => {
-    if (e.kind === "folder" || e.kind === "file") return locationEntry(e);
+    if (e.kind === "folder" || e.kind === "file" || e.remote) return locationEntry(e);
     const r = await ws.read(e.path).catch(() => null);
     return locationEntry(e, r ? asBytes(r.content).length : 0);
   };
@@ -99,7 +98,7 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
     place: { name: "browser" },
     // (history: an agent's change (`by` given) keeps the version before it and its result, credited to it: a data
     //  file's in its write's own transaction, a notebook's in its TimeTravel (api.ts write, S6))
-    caps: { restore: true, history: true, trashRead: true },
+    get caps() { return { restore: true, history: true, trashRead: true, ...(recent() ? { pin: true } : {}) }; },
     trashDir: TRASH,
     // (a workspace in quarantine takes no writes)
     writable: () => !ws.quarantined,
@@ -108,7 +107,20 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
     onChange: (cb) => ws.watch(() => cb()),
     // (Trash is listed as itself; elsewhere, what's in Trash is left out)
     // (each notebook and board is read to size it: a listing reads every document in the folder once)
-    async list(dir) { dir = norm(dir); const got = await ws.list(dir); return Promise.all((dir === TRASH ? got : got.filter((e) => !e.trashed)).map(sized)); },
+    async list(dir) {
+      dir = norm(dir);
+      const got = await ws.list(dir), out = await Promise.all((dir === TRASH ? got : got.filter((e) => !e.trashed)).map(sized));
+      if (!recent() || within(dir, TRASH)) return out;
+      // (kept on this device, and whether all of it is here; of what is in a folder that is, the folder says so)
+      const at = new Map(got.map((e) => [e.path, e]));
+      return Promise.all(out.map(async (x) => {
+        const e = at.get(x.path)!;
+        if (!e.keep) return x;
+        const away = e.kind === "folder" ? (await ws.list(e.path, { recursive: true })).some((y) => y.remote) : e.remote;
+        return { ...x, pinned: true, cached: away ? "partial" as const : "all" as const };
+      }));
+    },
+    async pin(path, on) { path = norm(path); await (await ws.cloudFiles()).keep(ws, path, on); },
     async read(path, o) {
       path = norm(path);
       if (o?.max !== undefined && ((await ws.stat(path))?.size ?? 0) > o.max) throw Object.assign(new Error(`${path} is too large`), { code: "too_large" });
@@ -117,10 +129,12 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
       return { bytes: n.bytes, version: n.version, sha256: n.sha256 };
     },
     readOut: (path) => bytesOut(ws, norm(path)),
+    fileOf,
+    async where(file) { const p = await ws.pathOfFile(file); return p.ok ? p.path : null; },
     async versions(paths) {
       return Promise.all(paths.map(async (path) => { const e = await ws.stat(path); return e ? { path, version: versionOf(e) } : { path, missing: true as const }; }));
     },
-    async writeIfUnchanged(path, bytes, baseSha, by?: ChangeBy): Promise<WriteResult> {
+    async writeIfUnchanged(path, bytes, baseSha, by?: ChangeBy, file?: string): Promise<WriteResult> {
       path = norm(path);
       // (an agent's change: made as that agent, its versions kept with its author)
       const w = by ? ws.asAgent(by.author) : ws;
@@ -130,7 +144,7 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
       //  write from another tab or the sync owner in between refuses it (conflict), nothing written)
       const now = await readNow(path);
       if (!now) return { missing: true };
-      if (now.sha256 !== baseSha) return { conflict: true, current: { version: now.version, sha256: now.sha256 } };
+      if (now.sha256 !== baseSha || (file !== undefined && fileOf(now.version) !== file)) return { conflict: true, current: { version: now.version, sha256: now.sha256 } };
       try {
         // (only that entry, at that revision: a document has no fid, so its identity (kind, ref, creation) is checked
         //  too; one trashed and made again at the path meanwhile is refused, never written over)

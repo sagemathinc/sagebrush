@@ -11,10 +11,8 @@
 | `embedding=sqrt(SR(5))`, `RIF(-2.3, -2.2)`, and a value asked for | `RecursionError` | the root |
 | `embedding=RR('nan')` | the smallest root | `ValueError` |
 | `embedding=float(-2)` | `AttributeError` | as `RDF(-2)` |
-| `RIF(b)` for `b` in a field without an embedding | the positive root | `TypeError`: `b` has no value |
 | Elements of two fields that are one number, the fields not in each other: $\sqrt2$ in $\mathbb{Q}(2^{1/4})$ and in $\mathbb{Q}(\zeta_{24})$ | unequal | equal |
 | Equal elements of `QuadraticField(2)` and `NumberField(x^4 - 2, 'q', embedding=1)` | different hashes | one hash, cyclotomic fields included |
-| An element converted to a field that does not hold it | `ValueError` | `TypeError` |
-| `RIF(b)` of a number that is not real or has no value | `ValueError` | `TypeError` |
+| `RIF(b)` for `b` of degree 2 without an embedding, not real | `ValueError` | `ValueError`; for `b` of degree 3 or more without an embedding `TypeError`, as Sage |
 | `SR(b)`, `2^b` for `b` of degree 3 or more that is no positive radical | an expression in radicals | `NotImplementedError` |
 | Equal expressions | `1/4*sqrt(5) + 1/4*I*sqrt(...)`, `4^(1/3)` | `1/4*I*sqrt(...) + 1/4*sqrt(5)`, `2^(2/3)` |

@@ -1,0 +1,105 @@
+sqrt(-2): w + 2*sqrt(-2) | w + 2*a
+sqrt(-2): 2*sqrt(-2)*w | 2*a*w
+sqrt(-2): sqrt(-2)*w/3 | 1/3*a*w
+sqrt(-2): (w + sqrt(-2))^3 | w^3 + 3*a*w^2 - 6*w - 2*a
+sqrt(-2): (w - 3*sqrt(-2))*(w + 3*sqrt(-2)) | w^2 + 18
+sqrt(-2): (1 + 2*sqrt(-2))*w^2 + sqrt(-2) | (2*a + 1)*w^2 + a
+sqrt(-2): sqrt(-8)*w + 3*sqrt(-2) | 2*a*w + 3*a
+sqrt(-2): w/(1 + sqrt(-2)) | (-1/3*a + 1/3)*w
+sqrt(-2): sqrt(-2)^3*w | -2*a*w
+sqrt(-2): 2*sqrt(-3)*w | TypeError
+sqrt(-2): (1 + sqrt(-3))*w/2 | TypeError
+sqrt(-2): w + 5*sqrt(-6) | TypeError
+sqrt(-2): 4*sqrt(-6)*w - sqrt(-6) | TypeError
+sqrt(-2): sqrt(-2)*sqrt(3)*w | TypeError
+sqrt(-2): sqrt(2)*sqrt(3)*w | TypeError
+sqrt(-2): 2*sqrt(3)*w | TypeError
+sqrt(-2): 5*sqrt(3)*w^2 + sqrt(3) | TypeError
+sqrt(-2): 3*sqrt(2)*w | TypeError
+sqrt(-2): (w + sqrt(2))*(w - sqrt(2)) | TypeError
+sqrt(-2): 2*pi*w | TypeError
+sqrt(-2): I^2*w | -w
+sqrt(-3): w + 2*sqrt(-2) | TypeError
+sqrt(-3): 2*sqrt(-2)*w | TypeError
+sqrt(-3): sqrt(-2)*w/3 | TypeError
+sqrt(-3): (w + sqrt(-2))^3 | TypeError
+sqrt(-3): (w - 3*sqrt(-2))*(w + 3*sqrt(-2)) | TypeError
+sqrt(-3): (1 + 2*sqrt(-2))*w^2 + sqrt(-2) | TypeError
+sqrt(-3): sqrt(-8)*w + 3*sqrt(-2) | TypeError
+sqrt(-3): w/(1 + sqrt(-2)) | TypeError
+sqrt(-3): sqrt(-2)^3*w | TypeError
+sqrt(-3): 2*sqrt(-3)*w | 2*g*w
+sqrt(-3): (1 + sqrt(-3))*w/2 | (1/2*g + 1/2)*w
+sqrt(-3): w + 5*sqrt(-6) | TypeError
+sqrt(-3): 4*sqrt(-6)*w - sqrt(-6) | TypeError
+sqrt(-3): sqrt(-2)*sqrt(3)*w | TypeError
+sqrt(-3): sqrt(2)*sqrt(3)*w | TypeError
+sqrt(-3): 2*sqrt(3)*w | TypeError
+sqrt(-3): 5*sqrt(3)*w^2 + sqrt(3) | TypeError
+sqrt(-3): 3*sqrt(2)*w | TypeError
+sqrt(-3): (w + sqrt(2))*(w - sqrt(2)) | TypeError
+sqrt(-3): 2*pi*w | TypeError
+sqrt(-3): I^2*w | -w
+sqrt(-6): w + 2*sqrt(-2) | TypeError
+sqrt(-6): 2*sqrt(-2)*w | TypeError
+sqrt(-6): sqrt(-2)*w/3 | TypeError
+sqrt(-6): (w + sqrt(-2))^3 | TypeError
+sqrt(-6): (w - 3*sqrt(-2))*(w + 3*sqrt(-2)) | TypeError
+sqrt(-6): (1 + 2*sqrt(-2))*w^2 + sqrt(-2) | TypeError
+sqrt(-6): sqrt(-8)*w + 3*sqrt(-2) | TypeError
+sqrt(-6): w/(1 + sqrt(-2)) | TypeError
+sqrt(-6): sqrt(-2)^3*w | TypeError
+sqrt(-6): 2*sqrt(-3)*w | TypeError
+sqrt(-6): (1 + sqrt(-3))*w/2 | TypeError
+sqrt(-6): w + 5*sqrt(-6) | w + 5*g
+sqrt(-6): 4*sqrt(-6)*w - sqrt(-6) | 4*g*w - g
+sqrt(-6): sqrt(-2)*sqrt(3)*w | TypeError
+sqrt(-6): sqrt(2)*sqrt(3)*w | TypeError
+sqrt(-6): 2*sqrt(3)*w | TypeError
+sqrt(-6): 5*sqrt(3)*w^2 + sqrt(3) | TypeError
+sqrt(-6): 3*sqrt(2)*w | TypeError
+sqrt(-6): (w + sqrt(2))*(w - sqrt(2)) | TypeError
+sqrt(-6): 2*pi*w | TypeError
+sqrt(-6): I^2*w | -w
+sqrt(3): w + 2*sqrt(-2) | TypeError
+sqrt(3): 2*sqrt(-2)*w | TypeError
+sqrt(3): sqrt(-2)*w/3 | TypeError
+sqrt(3): (w + sqrt(-2))^3 | TypeError
+sqrt(3): (w - 3*sqrt(-2))*(w + 3*sqrt(-2)) | TypeError
+sqrt(3): (1 + 2*sqrt(-2))*w^2 + sqrt(-2) | TypeError
+sqrt(3): sqrt(-8)*w + 3*sqrt(-2) | TypeError
+sqrt(3): w/(1 + sqrt(-2)) | TypeError
+sqrt(3): sqrt(-2)^3*w | TypeError
+sqrt(3): 2*sqrt(-3)*w | TypeError
+sqrt(3): (1 + sqrt(-3))*w/2 | TypeError
+sqrt(3): w + 5*sqrt(-6) | TypeError
+sqrt(3): 4*sqrt(-6)*w - sqrt(-6) | TypeError
+sqrt(3): sqrt(-2)*sqrt(3)*w | TypeError
+sqrt(3): sqrt(2)*sqrt(3)*w | TypeError
+sqrt(3): 2*sqrt(3)*w | 2*b*w
+sqrt(3): 5*sqrt(3)*w^2 + sqrt(3) | 5*b*w^2 + b
+sqrt(3): 3*sqrt(2)*w | TypeError
+sqrt(3): (w + sqrt(2))*(w - sqrt(2)) | TypeError
+sqrt(3): 2*pi*w | TypeError
+sqrt(3): I^2*w | -w
+I: w + 2*sqrt(-2) | TypeError
+I: 2*sqrt(-2)*w | TypeError
+I: sqrt(-2)*w/3 | TypeError
+I: (w + sqrt(-2))^3 | TypeError
+I: (w - 3*sqrt(-2))*(w + 3*sqrt(-2)) | TypeError
+I: (1 + 2*sqrt(-2))*w^2 + sqrt(-2) | TypeError
+I: sqrt(-8)*w + 3*sqrt(-2) | TypeError
+I: w/(1 + sqrt(-2)) | TypeError
+I: sqrt(-2)^3*w | TypeError
+I: 2*sqrt(-3)*w | TypeError
+I: (1 + sqrt(-3))*w/2 | TypeError
+I: w + 5*sqrt(-6) | TypeError
+I: 4*sqrt(-6)*w - sqrt(-6) | TypeError
+I: sqrt(-2)*sqrt(3)*w | TypeError
+I: sqrt(2)*sqrt(3)*w | TypeError
+I: 2*sqrt(3)*w | TypeError
+I: 5*sqrt(3)*w^2 + sqrt(3) | TypeError
+I: 3*sqrt(2)*w | TypeError
+I: (w + sqrt(2))*(w - sqrt(2)) | TypeError
+I: 2*pi*w | TypeError
+I: I^2*w | -w

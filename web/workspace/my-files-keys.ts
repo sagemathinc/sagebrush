@@ -50,8 +50,9 @@ export class DriveKeys implements MyFilesKeys {
   /** why a removal's last step isn't done yet, null when there is none */
   unfinished: Unfinished | null = null;
 
-  /** `account`: the account's id; `hash`: its hash, for a page that knows only that. */
-  constructor(private readonly o: ({ account: string } | { hash: string }) & { core: Core; client: CloudClient; chunk?: () => Promise<Chunk> }) {}
+  /** `account`: the account's id; `hash`: its hash, for a page that knows only that. `reads`: only to read by: a change of
+   *  keys that isn't finished is left to My files. */
+  constructor(private readonly o: ({ account: string } | { hash: string }) & { reads?: boolean; core: Core; client: CloudClient; chunk?: () => Promise<Chunk> }) {}
 
   chunk(): Promise<Chunk> { return (this.o.chunk ?? (() => import(/* @vite-ignore */ new URL("/sagebrush-e2e.js", location.href).href) as Promise<Chunk>))(); }
   async id(): Promise<string> { return e2eAccountOf("hash" in this.o ? this.o.hash : await accountHash(this.o.account)); }
@@ -99,6 +100,7 @@ export class DriveKeys implements MyFilesKeys {
       }
       else if (c === "enroll_pending") need = "finishing";
       else if (c === "no_chain") need = "gone";
+      else if (c === "plaintext_log") need = "earlier";
       else if (c && REFUSED.has(c)) need = "refused";
       else if (status === 404 || status === 403) throw new NoKeys("this site has no keys for My files");
       else throw e;
@@ -139,7 +141,7 @@ export class DriveKeys implements MyFilesKeys {
     }
     try {
       const repo = await core.openWithKey(await client.read(own, "config"), got.mk);
-      if (!got.current) void this.finish();
+      if (!got.current && !this.o.reads) void this.finish();
       return { vid: own, repo };
     } finally { got.mk.fill(0); }
   }

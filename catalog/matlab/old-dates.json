@@ -1,0 +1,325 @@
+[
+  {
+    "name": "between",
+    "kind": "function",
+    "signature": "dt = between(t1, t2)\ndt = between(t1, t2, components)",
+    "summary": "The calendar difference between datetimes.",
+    "doc": "A calendarDuration array: the years, months, days and time that lead from `t1` to `t2`, or the components asked for ('years', 'quarters', 'months', 'weeks', 'days', 'time'; several in a cell or string array). The largest component is counted first, then the next from the date reached. One of the two may be date text, and one may be a scalar.",
+    "examples": [
+      {
+        "code": "disp(between(datetime(2023, 3, 5), datetime(2024, 5, 9)))",
+        "expected": "   1y 2mo 4d\n"
+      },
+      {
+        "code": "disp(between(datetime(2023, 3, 5), datetime(2023, 3, [6 25]), 'days'))",
+        "expected": "    1d   20d\n"
+      }
+    ],
+    "differs": [
+      "Whether January 31 to February 28 is one month or 28 days isn't settled: with years, quarters or months among the components, a start on a day that the last month lacks and an end on that month's last day are refused.",
+      "The option ArithmeticMethod takes \"default\" only.",
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "caldiff",
+      "calendarDuration",
+      "split",
+      "months"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "caldiff",
+    "kind": "function",
+    "signature": "dt = caldiff(t)\ndt = caldiff(t, components)\ndt = caldiff(t, components, dim)",
+    "summary": "Calendar differences between neighbouring datetimes.",
+    "doc": "`between` of each datetime and the next, along the first dimension whose size isn't 1, or along `dim`. `components` are those of `between`; '' stands for the default ones.",
+    "examples": [
+      {
+        "code": "disp(caldiff(datetime(2023, [1 2 4], 10)))",
+        "expected": "   1mo   2mo\n"
+      }
+    ],
+    "differs": [
+      "Whether January 31 to February 28 is one month or 28 days isn't settled: with years, quarters or months among the components, a start on a day that the last month lacks and an end on that month's last day are refused.",
+      "The option ArithmeticMethod takes \"default\" only.",
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "between",
+      "diff",
+      "calendarDuration"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "convertTo",
+    "kind": "function",
+    "signature": "X = convertTo(D, dateType)\nX = convertTo(D, 'epochtime', 'Epoch', e, 'TicksPerSecond', n)",
+    "summary": "Datetimes as numbers.",
+    "doc": "The types are 'excel', 'excel1904', 'juliandate', 'modifiedjuliandate', 'datenum' (days), 'posixtime' (seconds since 1970) and 'yyyymmdd', of class double; 'ntp', '.net' and 'ntfs', of class uint64; and 'epochtime', of class int64: clock ticks since an epoch, by default seconds since 1970.",
+    "examples": [
+      {
+        "code": "disp(convertTo(datetime(2024, 2, 29), 'yyyymmdd'))",
+        "expected": "    20240229\n"
+      },
+      {
+        "code": "disp(convertTo(datetime(1970, 1, 2), 'epochtime', 'TicksPerSecond', 10))",
+        "expected": "   864000\n"
+      }
+    ],
+    "differs": [
+      "'tt2000' is refused: it needs a time zone with leap seconds.",
+      "For the 64-bit types, NaT, a time between two clock ticks, and a number that a double can't hold are refused.",
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "datetime",
+      "yyyymmdd",
+      "datenum"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "yyyymmdd",
+    "kind": "function",
+    "signature": "d = yyyymmdd(t)",
+    "summary": "Datetimes as numbers whose digits are the year, month and day.",
+    "doc": "`10000*year(t) + 100*month(t) + day(t)`, of the size of `t`; NaN for NaT.",
+    "examples": [
+      {
+        "code": "disp(yyyymmdd(datetime(2031, 12, 5)))",
+        "expected": "    20311205\n"
+      }
+    ],
+    "differs": [
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "convertTo",
+      "ymd",
+      "datetime"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "eomdate",
+    "kind": "function",
+    "signature": "e = eomdate(date)\ne = eomdate(year, month)\ne = eomdate(year, month, outputType)",
+    "summary": "The date of a month's last day.",
+    "doc": "A date number, for a date number, date text, or a year and a month (arrays of one size, or one of them a scalar); with the output type \"datetime\", or of a datetime, a datetime.",
+    "examples": [
+      {
+        "code": "disp(datestr(eomdate(2028, 2)))",
+        "expected": "29-Feb-2028\n"
+      },
+      {
+        "code": "disp(eomdate(2027, 11, \"datetime\"))",
+        "expected": "   30-Nov-2027\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "eomday",
+      "dateshift",
+      "lweekdate"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "lweekdate",
+    "kind": "function",
+    "signature": "d = lweekdate(weekday, year, month)\nd = lweekdate(weekday, year, month, nextDay, outputType)",
+    "summary": "The date of the last such weekday in a month.",
+    "doc": "The weekday is a number from 1 (Sunday) to 7. A nonzero `nextDay` asks for a week that has that weekday in the month too. The result is a date number, or a datetime with the output type \"datetime\".",
+    "examples": [
+      {
+        "code": "disp(datestr(lweekdate(6, 2024, 8)))",
+        "expected": "30-Aug-2024\n"
+      }
+    ],
+    "differs": [
+      "A date that depends on whether a week begins on Sunday or on Monday is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "nweekdate",
+      "eomdate",
+      "dateshift"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "nweekdate",
+    "kind": "function",
+    "signature": "d = nweekdate(n, weekday, year, month)\nd = nweekdate(n, weekday, year, month, nextDay, outputType)",
+    "summary": "The date of the n-th such weekday in a month.",
+    "doc": "The weekday is a number from 1 (Sunday) to 7. A nonzero `nextDay` counts only the weeks that have that weekday in the month too. The result is a date number, 0 when the month has no such day, or a datetime with the output type \"datetime\".",
+    "examples": [
+      {
+        "code": "disp(datestr(nweekdate(3, 5, 2024, 8)))",
+        "expected": "15-Aug-2024\n"
+      },
+      {
+        "code": "disp(nweekdate(5, 1, 2023, 2))",
+        "expected": "     0\n"
+      }
+    ],
+    "differs": [
+      "A date that depends on whether a week begins on Sunday or on Monday is refused.",
+      "With the output type \"datetime\", a month without such a day is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "lweekdate",
+      "eomdate",
+      "dateshift"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "m2xdate",
+    "kind": "function",
+    "signature": "x = m2xdate(d)\nx = m2xdate(d, convention)",
+    "summary": "Dates as Excel's date numbers.",
+    "doc": "Date numbers, date text or datetimes, in Excel's 1900 date system, or in its 1904 system where `convention` is 1. The difference is constant, 693960 or 695422: before March 1, 1900 the result is one more than Excel's own number, as Excel counts a February 29 in 1900 (`convertTo(t, 'excel')` takes that into account).",
+    "examples": [
+      {
+        "code": "disp(m2xdate(datenum(2010, 1, 1)))",
+        "expected": "       40179\n"
+      }
+    ],
+    "differs": [
+      "Time zones and locales other than English are not supported yet (design/matlab-datetime.md)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "x2mdate",
+      "convertTo",
+      "datenum"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "x2mdate",
+    "kind": "function",
+    "signature": "d = x2mdate(x)\nd = x2mdate(x, convention)\nd = x2mdate(x, convention, outputType)",
+    "summary": "Excel's date numbers as date numbers or datetimes.",
+    "doc": "The inverse of `m2xdate`: `x + 693960`, or `x + 695422` where `convention` is 1, as a date number, or as a datetime with the output type \"datetime\".",
+    "examples": [
+      {
+        "code": "disp(datestr(x2mdate(40179)))",
+        "expected": "01-Jan-2010\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "m2xdate",
+      "datetime",
+      "datenum"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "months",
+    "kind": "function",
+    "signature": "n = months(start, end)\nn = months(start, end, endMonthFlag)",
+    "summary": "The number of whole months between dates.",
+    "doc": "The dates are date numbers or date text. The number is negative when the end is the earlier date. With the flag 1 (the default), from a month's last day to the last day of a shorter month counts as whole months; with 0 it doesn't.",
+    "examples": [
+      {
+        "code": "disp(months('jan 31 2023', 'apr 30 2023'))",
+        "expected": "     3\n"
+      },
+      {
+        "code": "disp(months('jan 31 2023', 'apr 30 2023', 0))",
+        "expected": "     2\n"
+      }
+    ],
+    "differs": [
+      "Several date numbers must be a column.",
+      "Refused: counting backwards from a month's last day to that of a longer month with the flag 1, and dates whose time of day decides."
+    ],
+    "status": "partial",
+    "see_also": [
+      "between",
+      "calmonths",
+      "datenum"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "weeknum",
+    "kind": "function",
+    "signature": "n = weeknum(d)\nn = weeknum(d, w)\nn = weeknum(d, w, e)",
+    "summary": "The week of the year.",
+    "doc": "Weeks begin on weekday `w`, 1 (Sunday, the default) to 7, and the week of January 1 is week 1. With `e` = 1, week 1 is the first with more than three days in the year, and the days before it are in week 1 too. `d` is a datetime array, date numbers or date text.",
+    "examples": [
+      {
+        "code": "disp(weeknum(datetime(2023, 1, [7 8])))",
+        "expected": "     1     2\n"
+      }
+    ],
+    "differs": [
+      "With `e` = 1, the days of December whose week is the first of the next year are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "week",
+      "weekday",
+      "datetime"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  },
+  {
+    "name": "today",
+    "kind": "function",
+    "signature": "d = today\nd = today(outputType)",
+    "summary": "The current date.",
+    "doc": "The local date as a date number, or as a datetime with the output type \"datetime\".",
+    "examples": [
+      {
+        "code": "disp(today == floor(now))",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "now",
+      "datetime",
+      "clock"
+    ],
+    "tags": [
+      "dates and times"
+    ]
+  }
+]

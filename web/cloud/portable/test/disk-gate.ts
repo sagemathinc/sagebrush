@@ -14,7 +14,7 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, re
 import { dirname, join } from "node:path";
 import { exitWithParent } from "./watchdog";
 import { compareSince, compareWithDisk as compareAsHere, type Compared, filesToCompare, type ToCompare, tryRoots, type CompareSeams } from "../disk-compare";
-import { databasesUnder, ownLostFound, DiskGate, DiskPoisoned, type GateTestHooks, integrityCheck, keepStopped, readRecord, recovery, setGate, freshSite, openDatabase, syncNew } from "../disk-gate";
+import { databasesUnder, ownLostFound, DiskGate, DiskPoisoned, emptyLog, type GateTestHooks, integrityCheck, keepStopped, readRecord, recovery, setGate, freshSite, openDatabase, syncNew } from "../disk-gate";
 import { PortableD1 } from "../d1";
 import { PortableDiskBucket } from "../r2-disk";
 import { PortableRuntime } from "../runtime";
@@ -669,7 +669,7 @@ async function killWhileArmed(root: string) {
     try { new PortableDiskBucket(b4); } catch (e) { no = (e as Error).message; }
     // (nor with an index that has nothing in it, or not its table of files; the index stays as it is too)
     const others: string[] = [];
-    for (const make of [() => writeFileSync(index4, ""), () => { const d = new Database(index4); d.run("CREATE TABLE other (x)"); d.close(); }]) {
+    for (const make of [() => writeFileSync(index4, ""), () => { const d = new Database(index4); d.run("CREATE TABLE other (x)"); d.close(); }, () => { writeFileSync(index4, ""); writeFileSync(index4 + "-wal", "a log"); }]) {
       rmSync(index4, { force: true });
       make();
       const before = readFileSync(index4).toString("hex");
@@ -677,12 +677,44 @@ async function killWhileArmed(root: string) {
       try { new PortableDiskBucket(b4).close(); } catch (e) { why = (e as Error).message; }
       others.push(`${/without its table of files, with 1 of.*Restore/.test(why)} ${integrityCheck([], [b4]).length} ${readFileSync(index4).toString("hex") === before} ${readdirSync(join(b4, "data")).length}`);
     }
+    const log4 = readFileSync(index4 + "-wal", "utf8");
+    rmSync(index4 + "-wal");
     rmSync(index4);
-    ok(others.every((x) => x === "true 1 true 1"), `a bucket whose index doesn't list files isn't opened over them (${others})`);
+    ok(log4 === "a log" && others.every((x) => x === "true 1 true 1"), `a bucket whose index doesn't list files isn't opened over them, and a log beside it stays (${others}; ${log4})`);
+    // (nor with one that was killed in its first write: a page without a table, and its journal)
+    {
+      const d = new Database(index4, { create: true });
+      d.run("PRAGMA journal_mode = WAL");
+      d.close();
+      const journal = Buffer.alloc(512);
+      journal.write("d9d505f920a163d7", "hex");
+      writeFileSync(index4 + "-journal", journal);
+      const state = () => ["", "-journal"].map((x) => (existsSync(index4 + x) ? readFileSync(index4 + x).toString("base64") : "none")).join(" "), as = state();
+      let why = "opened";
+      try { new PortableDiskBucket(b4).close(); } catch (e) { why = (e as Error).message; }
+      ok(/without its table of files, with 1 of.*Restore/.test(why) && state() === as && readdirSync(join(b4, "data")).length === 1, `nor is one whose index was killed in its first write, and both stay (${why.slice(-120)})`);
+      for (const x of ["", "-journal", "-wal", "-shm"]) rmSync(index4 + x, { force: true });
+    }
+    // (nor one with an index and not one of its files)
+    const b6 = join(root, "no-files-bucket"), six = new PortableDiskBucket(b6);
+    await six.put("k", "v");
+    await six.put("l", "w");
+    six.close();
+    const opens = () => { try { new PortableDiskBucket(b6).close(); return "opened"; } catch (e) { return (e as Error).message; } };
+    const names6 = readdirSync(join(b6, "data"));
+    rmSync(join(b6, "data", names6[0]));
+    const one6 = opens();
+    rmSync(join(b6, "data", names6[1]));
+    const none6 = opens();
+    rmSync(join(b6, "data"), { recursive: true });
+    const gone6 = opens();
+    ok(one6 === "opened" && [none6, gone6].every((x) => /none of the files its index lists.*Restore/.test(x)) && !existsSync(join(b6, "data")), `a bucket without any of its files isn't opened (${one6}; ${none6}; ${gone6})`);
     // (one that isn't used yet, with a file that isn't its own: opened)
     const b5 = join(root, "unused-bucket");
     mkdirSync(join(b5, "data"), { recursive: true });
     writeFileSync(join(b5, "data", "a note"), "x");
+    mkdirSync(join(b5, "data", "a".repeat(32)));
+    writeFileSync(join(b5, "data", `${"b".repeat(32)}.tmp`), "x");
     const unused = integrityCheck([], [b5]);
     new PortableDiskBucket(b5).close();
     ok(whole.join() === "0,1" && said.length === 1 && /index\.sqlite: missing/.test(said[0]) && /index\.sqlite: missing.*Restore/.test(no) && !existsSync(index4) && readdirSync(join(b4, "data")).length === 1 && !unused.length, `a bucket that isn't complete is named and not opened, and stays as it is (${said}; ${no.slice(-90)}; ${unused})`);
@@ -1152,6 +1184,26 @@ async function pragmas(root: string) {
   }
 }
 
+/** A log that something reads isn't emptied, and nobody waits for that: the site is served by the same process */
+function emptiedOrNot(root: string) {
+  const f = join(root, "emptied.sqlite"), db = openDatabase(f), waits = () => (db.query("PRAGMA busy_timeout").get() as { timeout: number }).timeout;
+  db.run("PRAGMA journal_mode = WAL");
+  db.run("CREATE TABLE t (v)");
+  const reader = new Database(f, { readonly: true });
+  reader.run("BEGIN");
+  reader.query("SELECT * FROM t").all();
+  db.run("INSERT INTO t VALUES ('later')");
+  for (const own of [waits(), 250]) {
+    db.run(`PRAGMA busy_timeout = ${own}`);
+    const t = performance.now(), done = emptyLog(db), ms = performance.now() - t;
+    ok(own > 0 && !done && ms < 200 && waits() === own, `a log that is being read isn't emptied, said at once, and the connection waits for a lock as before (${done}, ${ms.toFixed(0)} ms, ${waits()} of ${own})`);
+  }
+  reader.run("COMMIT");
+  reader.close();
+  ok(emptyLog(db) && statSync(`${f}-wal`).size === 0 && waits() === 250, "and it is once nobody reads it");
+  db.close();
+}
+
 async function main() {
   if (process.argv[2] === "--child") return child(process.argv[3], process.argv[4]);
   const root = process.argv[2] ?? "/tmp/sagebrush-portable-disk-gate";
@@ -1177,6 +1229,7 @@ async function main() {
   await poisonedExitKeepsWal(root);
   await flushOnClose(root);
   await pragmas(root);
+  emptiedOrNot(root);
   console.log(`${count - failures}/${count} checks passed`);
   process.exit(failures ? 1 : 0);
 }

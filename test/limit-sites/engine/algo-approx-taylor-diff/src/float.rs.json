@@ -1,0 +1,7 @@
+{
+ "engine/algo-approx-taylor-diff/src/float.rs :: exponents :: for (x, e) in [(1.0, 0), (1.99, 0), (2.0, 1), (0.5, -1), (5e-324, -1074), (f64::MIN_POSITIVE, -1022), (f64::MIN_POSITIVE / 2.0, -1023), (f64::MAX, 1023), (0.0, -1074)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

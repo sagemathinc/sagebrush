@@ -1,0 +1,152 @@
+g g^2 g Multiplicative Abelian group isomorphic to C4
+a b a*b^2 12 Multiplicative Abelian group isomorphic to C4 x C6
+x*y^-1 Multiplicative Abelian group isomorphic to Z x Z
+(1,2,3) (3,4) (1,2,4,3) Permutation Group with generators [(1,2,3), (3,4)]
+(3,4) (1,2) 4
+names
+   Permutation Group with generators [(1,2)]
+   True
+abelian subgroups
+   [True, False, True, False, True, True]
+   [False, True, False, True]
+   (True, False)
+   TypeError
+   (('g',), (f^2,))
+   ('g',)
+points of a set
+   [(2, Permutation Group with generators [(8,1)]), (2, Permutation Group with generators [(8,1)]), (2, Permutation Group with generators [(8,1)]), (2, Permutation Group with generators [(8,1)])]
+   [Permutation Group with generators [(8,1)], Permutation Group with generators [(8,1)], Permutation Group with generators [(8,1)], Permutation Group with generators [()]]
+   [[8, 1], [8, 1, 2], [8, 1, 16], [8, 1, 9], [1, 2, 3, 4, 8, 16]]
+   Permutation Group with generators [(8,1,2)]
+   Permutation Group with generators [(8,2)]
+   Permutation Group with generators [()]
+   Permutation Group with generators [(1,2,3)]
+points 1/2 and 0.5
+   2
+   2
+   2
+   3
+   3
+   6
+   6
+   3
+   2
+   KeyError
+   [1, 1, 2, 2]
+texts
+   Permutation Group with generators [(1,2)]
+   (1,2)
+   Permutation Group with generators [()]
+   Permutation Group with generators [(1,3,2)]
+   Permutation Group with generators [(1,2)]
+   Permutation Group with generators [(1,2), (1,2,3)]
+   ValueError
+   ValueError
+   ValueError
+   Permutation Group with generators [(1,2)(3,4)]
+   2
+   Permutation Group with generators [(1,2), (3,4)(5,6)]
+blocks
+   [[2, 4]]
+   [[[2, 4], [3, 5]]]
+   [[1, 3]]
+   [[1, 3]]
+   [[[2, 3], [5, 8]]]
+   []
+   []
+   [[['b', 'd'], ['c', 'e']]]
+   []
+   [[1, 3]]
+matrix classes
+   [1, 2, 3]
+   [1, 2, 3]
+   [[[0, 1, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1]], [[0, 1, 1, 1], [1, 1, 1, 0]], [[1, 0, 0, 1]]]
+   [True, True, True]
+   [1, 2, 3]
+   [True, True, True]
+   [True, True, True]
+   [(True, True), (True, True), (True, True)]
+   [1, 1, 4, 4, 4, 4, 6]
+   [[0, 1, 2, 2], [1, 0, 2, 1], [1, 1, 0, 1], [2, 1, 2, 0]]
+   True
+   False
+   3
+   True
+vectors as matrices
+   2
+   1
+   1
+   True
+   True
+quotients
+   [1 0]
+[0 1]
+   True
+   [1 0]
+[1 0]
+   Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 2
+   [1 0]
+[0 1]
+   [1 0]
+[0 1]
+an abelian group in groups of other kinds
+   [False, False, False, False, False, False]
+   [False, False, False]
+   False
+   [False, True, False, False, False, False, False]
+an abelian group in collections
+   [True, True, True, True, True, True, True, True, True]
+   [False, False, False, False, False, False, False, False, False, False, False, False]
+   (True, True)
+   [True, True, True, True, False, False, False]
+   [True, True, True, False]
+   [True, True, False]
+no members
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+trivial groups
+   [True, True, True, True, True]
+   [False, False, False, True]
+a permutation group in other things
+   [True, True, True, True, True, True, True]
+   [False, False, False, False, False, False, False]
+   TypeError
+   TypeError
+   TypeError
+   TypeError
+elements in groups of other kinds
+   [False, False, False, False, False, False, True, True, True]
+   [False, False, False, False, False, False, False, False, True]
+   [False, True, False]
+   [False, False, False]
+   [False, False, False]
+subgroups from collections
+   [4, 4, 2, 4]
+   TypeError
+   TypeError
+image lists on sets
+   [3, 3, 3, 3]
+   [1, 2, 3]
+   [2, 1]
+   [1, 1, 1, 1, 1]
+   [1, 2, 3]
+   2
+   3
+   1
+   False
+   (1,8)
+texts of images
+   [2, 2, 2, 2]
+   ValueError
+   ValueError
+vectors in matrix classes
+   [[(1, 1)], [(2, 3)], [(3, 2)], [(1, 1)], [(2, 3)], [(3, 2)], [(1, 1)], [(2, 3)], [(3, 2)], [(1, 1)], [(2, 3)], [(3, 2)]]
+   [[(1, 1)], [(2, 12)], [(2, 1)], [(1, 1)], [(2, 12)], [(2, 1)], [(1, 1)], [(2, 12)], [(2, 1)]]
+   [True, False]
+   [(1, True), (2, True), (2, True), (3, True), (8, False), (8, False)]

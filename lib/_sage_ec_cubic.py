@@ -842,7 +842,8 @@ def selmer(a, verbose=False):
     exponent vectors over the relation elements), and the data used.
     The class group certificate uses GRH, accepted by project policy.
     'assumes' lists remaining conditions, including probable primes even
-    when the stopping rule is certified."""
+    when the stopping rule is certified; 'uses' is ["GRH"] where the
+    certificate rests on it, else []."""
     from _erh import unproven
     import _sage_ec as ec
     from _sagebrush_lib._engine import call
@@ -997,11 +998,12 @@ def selmer(a, verbose=False):
         return _reduce(char_vec(b), cbasis) == 0
     # Keep the stopping certificate distinct from the other conditions
     # on the relations (EC-F11). A missing certificate cannot prove a bound.
-    assumes = unproven(d.get("assumes", ["GRH"]))
+    stated = d.get("assumes", ["GRH"])
+    assumes = unproven(stated)
     certified = bool(d.get("certified", False))
     if not certified and not assumes:
         assumes = ["the class group's uncertified stopping estimate"]
-    return {"assumes": assumes, "certified": certified,
+    return {"assumes": assumes, "certified": certified, "uses": [a for a in stated if a == "GRH"],
             "dim": len(sel_e), "elements": sel_e, "gens": gens, "dim_A": dim_A, "S": S,
             "class_group": d["cyc"], "A": A, "B": B, "in_A": in_A, "fb": fb, "rels": rels,
             "char_vec": char_vec, "chosen": chosen, "places": places, "rows": rows}

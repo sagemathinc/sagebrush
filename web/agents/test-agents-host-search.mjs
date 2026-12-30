@@ -13,7 +13,8 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
-import { chatId, synthChat } from "../../host/test/synth-chats.mjs";
+import { chatId, synthChat, turnEvents } from "../../host/test/synth-chats.mjs";
+import { titleFrom } from "../workspace/agent-chat/title.ts";
 import { hostSearch, KEEP_MAX } from "./page/host-search.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,6 +44,45 @@ const ok = (id, cond, msg, detail) => {
   S.places(() => []); S.drop();
 }
 
+// ---- a chat's name: found where the person gave it (or nothing here tells), not where it repeats a message
+{
+  const thread = (title, ...texts) => ({ id: title, title, entries: texts.map((text, i) => ({ kind: "user", id: `u${i}`, text, mode: "sent", time: i })), artifacts: [], applied_seq: 0 });
+  const kept = { given: thread("Geometry lab", "count triangles"), made: thread("Geometry notes", "Geometry notes"), later: thread("Geometry later", "hi", "Geometry later") }, open = { shown: thread("Geometry shown", "Geometry shown"), named: thread("Geometry named", "count squares") };
+  let chats = Object.entries({ ...kept, ...open, unseen: { title: "Geometry unseen" }, blank: { title: "" } }).map(([id, t], i) => ({ id, title: t.title, updated: i }));
+  const all = chats, S = hostSearch({ list: async () => Object.keys(kept).map((chat) => ({ host: "h", chat, at: 1, size: 1 })), get: async (_h, chat) => ({ thread: kept[chat] }) });
+  const answers = { index: { result: { hits: [] } }, old: { error: { code: -32601, message: "no method" } } };
+  let answer = answers.index;
+  const host = () => ({ id: "h", name: "h", chats, open: (id) => open[id], away: () => false, connect: async () => { chats = all; return true; }, call: async () => answer });
+  const names = (r) => r.hits?.filter((h) => h.field === "title").map((h) => h.chat).sort().join();
+  const [p] = S.places(() => [host()]);
+  await p.ready();
+  const here = names(p.here("geometry", {})), asked = await p.ask("geometry", {}), index = names(p.names("geometry", {}));
+  chats = [];
+  const [q] = S.places(() => [host()]), before = names(q.here("geometry", {})), listed = (await q.ask("geometry", {}), names(q.names("geometry", {})));
+  answer = answers.old;
+  const old = await q.ask("geometry", {}), oldHere = names(p.here("geometry lab", {}));
+  ok("HS-names", here === "given,named,unseen" && index === here && !names(asked), "a host's chat is found by the name the person gave it, in what's here and in its host's answer; one named by its own message isn't listed twice", { here, index });
+  ok("HS-names-listed", before === "" && listed === "given,named,unseen", "…also where this browser had no list of its chats until the host answered", { before, listed });
+  ok("HS-names-old", old.none === "old" && oldHere === "given", "…and by a host too old to be asked, from what's here", { old, oldHere });
+  S.places(() => []); S.drop();
+}
+
+// ---- the chats never opened here, whose names only their host's messages can tell of
+{
+  const id = (c) => c.repeat(16), said = { [id("a")]: "Cobalt notebook", [id("b")]: "hello\nCobalt *notebook* of the long winter, with every page of it numbered by hand", [id("c")]: "is this the Cobalt notebook?", [id("d")]: "Cobalt notebook" };
+  const chats = [{ id: id("a"), title: "Cobalt notebook", updated: 4 }, { id: id("b"), title: titleFrom(said[id("b")]).title, updated: 3 }, { id: id("c"), title: "Cobalt", updated: 2 }, { id: id("d"), title: "Cobalt notebook", updated: 1 }];
+  const reads = [], hit = (c, i) => ({ conversation: c, entry: `m${i}`, seq: 7, t: i, kind: "user", field: "text", n: 1, snippet: { text: said[c].slice(0, 60), start: 0, end: 6 } });
+  const S = hostSearch({ list: async () => [], get: async () => null });
+  const call = async (m, q) => { if (m === "chat.search") return { result: { hits: Object.keys(said).map(hit) } }; reads.push([q.conversation[0], q.after, q.max].join()); return q.conversation === id("d") ? { timeout: true } : { result: { events: [{ seq: 7, method: "chat.message", params: { text: said[q.conversation] } }] } }; };
+  const [p] = S.places(() => [{ id: "h", name: "h", chats, open: () => undefined, away: () => false, connect: async () => true, call }]), names = () => p.names("cobalt", {}).hits.map((h) => h.chat[0]).sort().join();
+  await p.ready();
+  const before = names(), r = await p.ask("cobalt", {}), after = names(), n = reads.length;
+  await p.ask("cobalt", {});
+  ok("HS-names-told", before === "a,b,c,d" && after === "c,d" && r.hits.length === 4, "a chat never opened here whose name was made of its message: the message alone once its host found it; one the person named stays, and one whose host didn't say", { before, after });
+  ok("HS-names-told-once", n === 4 && reads.length === 5 && reads.slice(0, 4).sort().join(" ") === "a,6,1 b,6,1 c,6,1 d,6,1", "…that message read by itself, and only once", reads);
+  S.places(() => []); S.drop();
+}
+
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const origin = `http://127.0.0.1:${port}`;
@@ -54,10 +94,22 @@ process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 
 // ---- the chats on it: a short one, which this browser opens; one it never opens
-const SHORT = chatId(1), OTHER = chatId(2), PLAIN = chatId(3), chatsDir = join(hostOpts.dir, "chats"), day = 86_400_000;
+const SHORT = chatId(1), OTHER = chatId(2), PLAIN = chatId(3), MADE = chatId(4), chatsDir = join(hostOpts.dir, "chats"), day = 86_400_000;
 synthChat(chatsDir, { id: SHORT, title: "Fleet plan", turns: 6, at: Date.now() - day, say: (i) => (i === 3 ? { person: "where is the <b>goalpost</b> now?", agent: "The goalpost moved to src/goal_post.ts" } : i === 5 ? { calls: 2, output: `${"x ".repeat(2600)}goalpost` } : {}) });
 synthChat(chatsDir, { id: OTHER, title: "Another one", turns: 5, at: Date.now() - 3 * day, say: (i) => (i === 2 ? { agent: "nobody has moved the goalpost here" } : {}) });
+synthChat(chatsDir, { id: MADE, title: "Cobalt notebook", turns: 2, at: Date.now() - 6 * day, say: (i) => (i === 1 ? { person: "Cobalt notebook" } : {}) });
 synthChat(chatsDir, { id: PLAIN, title: "Plain", turns: 2, at: Date.now() - 5 * day });
+
+// (short chats this browser hasn't read: one reply continues across a wake, another is then revised as a whole)
+const wakes = [[chatId(5), "afterneedle", 1], [chatId(6), "finalneedle", 2], [chatId(7), "olderneedle", 1, true]];
+for (const [id, word, revision] of wakes) synthChat(chatsDir, { id, title: "Watching", turns: 1, at: Date.now() - 8 * day, events(i) {
+  const lines = turnEvents(i, { agent: "before", calls: 0 }), end = lines.pop();
+  const say = (event) => lines.push(["turn.event", { turn_id: "t1", agent: "claude", event }]);
+  lines.push(["chat.message", { id: "h1", author: "host", text: "a wake", steer: true }], ["chat.receipt", { id: "h1", state: "delivered", turn_id: "t1" }]);
+  if (revision === 2) say({ type: "message_revised", message: "m1", revision });
+  say({ type: "text_delta", message: "m1", revision, text: revision === 1 ? " " + word : "before " + word });
+  return [...lines, end];
+} });
 
 // (the host's calls: `at` one of them: held, or refused, before the host sees it)
 const at = {}, calls = [];
@@ -140,6 +192,16 @@ try {
   await click(".sb-cs-ghead button");
   const s3 = await search();
   ok("HS-more-open", s3.groups[0].hits === 4 && s3.groups[0].later === 0, "…and a press shows them", s3);
+  // (by name: one kept here and one never opened, before its host answers and after)
+  let go2; const hold2 = new Promise((r) => (go2 = r));
+  at["chat.search"] = () => hold2.then(() => undefined);
+  await typed("Another ONE");
+  await found("Another ONE", `s.groups.length === 1`);
+  const n1 = await search();
+  go2(); delete at["chat.search"];
+  await found("Another ONE", `s.sources.find((x) => x.id === ${JSON.stringify(ID)})?.status === "1 result"`);
+  const n2 = await search();
+  ok("HS-name", [n1, n2].every((s) => s.groups.length === 1 && s.groups[0].chat === OTHER && s.groups[0].hits === 1 && /title$/.test(s.rows[0])), "a host's chat never opened here, found by its name with the host slow and once it answered: one result", { n1, n2 });
   await typed("zebra crossing");
   ok("HS-none", await found("zebra crossing", `s.sources.find((x) => x.id === ${JSON.stringify(ID)})?.status === "0 results"`), "nothing anywhere: it says so", await search());
   at["chat.search"] = () => ({ error: { code: -32601, message: "no method" } });
@@ -164,10 +226,125 @@ try {
   ok("HS-says-host", /Fleet plan/.test(off.heads[0]) && /lab box/.test(off.heads[0]), "…its result says its host", off.heads);
   ok("HS-text", off.rows.some((r) => r.includes("<b>goalpost</b>")) && (await ev(`!document.querySelector(".sb-cs-hit b")`)), "…a snippet is text, never markup", off.rows);
   await ev(`(document.querySelectorAll(".sb-cs-hit")[1].click(), true)`);
-  ok("HS-opens-kept", await seen(`window.__sbFind.state().thread === "${SHORT}" && window.__sbFind.state().current?.entry === "t3" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].length === 1`), "…and opens in its chat, the match marked", await ev(`window.__sbFind.state()`));
+  ok("HS-opens-kept", await seen(`!window.__sbFind.search().open && window.__sbFind.state().thread === "${SHORT}" && window.__sbFind.state().current?.entry === "t3" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].length === 1`), "…and opens in its chat, the match marked and the sidebar search closed", await ev(`window.__sbFind.state()`));
+  // Search again while offline: what's kept here. The two tool outputs are only on the host, as their rows weren't opened.
+  await key("F", "KeyF", 70, 2 | 8);
+  const offline = await found("goalpost", `s.open && s.sources[1]?.status === "offline, 2 results kept here"`);
+  const keptRows = (await search()).rows;
   const scopes = await ev(`[...document.querySelector(".sb-cs select").options].map((x) => x.text)`);
   ok("HS-scopes", scopes.join() === "All chats,In this browser,On lab box", "the host is a place to search by itself", scopes);
+  const before = calls.length;
   H = startHost({ ...hostOpts, port: hostPort });
+  await until(`!!document.querySelector("#threads .thost .conn.on")`, 30000);
+  const back = await found("goalpost", `s.groups.length === 2 && s.sources[1].hits === 5 && !s.sources[1].status.includes("offline")`);
+  const joined = await search();
+  const asked = calls.slice(before).some(([name, raw]) => name === "chat.search" && raw.query === "goalpost");
+  ok("HS-back", offline && asked && back && joined.open && joined.groups[0].chat === SHORT && joined.groups[0].hits === 2 && joined.groups[0].later === 2 && joined.groups[1].chat === OTHER
+    && keptRows.length === 2 && keptRows.every((row, i) => joined.rows[i] === row), "the host returns: asked for the open search, its other chat joins below the results already shown, and what it finds in tool outputs is '2 more' of theirs", { offline, asked, keptRows, joined });
+
+  // ---- a chat of its found by name, opened: the chat itself, with no words to find in it
+  await key("F", "KeyF", 70, 2 | 8);
+  await typed("another one");
+  await found("another one", `s.groups.length === 1 && s.groups[0].chat === "${OTHER}"`);
+  await click(`.sb-cs-group[data-chat="${OTHER}"] .sb-cs-hit`);
+  ok("HS-name-opens", await seen(`new URLSearchParams(location.search).get("chat") === "${OTHER}" && /nobody has moved/.test(${log}) && !window.__sbFind.state().open`), "a result that is a chat's name opens that chat, at its messages", await ev(`[location.search, window.__sbFind.state()]`));
+
+  // (an older host reading the same log reports a single piece across a wake)
+  for (const [id, word, revision, older] of wakes) {
+    if (older) at["chat.search"] = async (raw) => {
+      const { table, ctx } = line0, r = await call0.call(table, "chat.search", raw, ctx);
+      delete r.result.wakePieces;
+      for (const h of r.result.hits) delete h.piece;
+      return r;
+    };
+    await key("F", "KeyF", 70, 2 | 8);
+    await typed(word);
+    const remote = await found(word, `s.groups.length === 1 && s.groups[0].chat === "${id}" && s.sources[1].status === "1 result"`);
+    await click(`.sb-cs-group[data-chat="${id}"] .sb-cs-hit`);
+    const marked = await seen(`window.__sbFind.state().thread === "${id}" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].some(r => r.toString() === "${word}")`, 5000);
+    delete at["chat.search"];
+    ok(`HS-wake-${older ? "old" : revision}`, remote && marked, "a host result after a wake in the same message opens at the matching words", await ev("window.__sbFind.state()"));
+  }
+
+  // ---- a chat never opened here, whose name its host made of its first message: the message alone, not its name too
+  await key("F", "KeyF", 70, 2 | 8);
+  await typed("Cobalt notebook");
+  const told = await found("Cobalt notebook", `s.sources[1].status === "1 result"`), sTold = await search();
+  ok("HS-name-made", told && sTold.groups.length === 1 && sTold.groups[0].chat === MADE && sTold.groups[0].hits === 1 && sTold.groups[0].later === 0 && /message/.test(sTold.rows[0]), "a chat named by its own first message, never opened here: one result, the message", sTold);
+  await click(".sb-cs [aria-label='Close search']");
+
+  // ---- a new chat on the host, named and sent nothing, another shown since: only this browser has it
+  const on = `document.querySelector("#threads .thread.on")?.dataset.thread`, was = await ev(on);
+  await click("#threads .tnew-host"); await until(`(${on} ?? "").startsWith("host-") && ${on} !== ${JSON.stringify(was)}`, 5000);
+  const fresh = await ev(on);
+  await ev(`(document.querySelector('#threads .thread[data-thread="${fresh}"]').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`, 3000);
+  await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === "Rename").click(), true)`); await until(`!!document.querySelector("input.trename")`, 3000);
+  await ev(`(() => { const i = document.querySelector("input.trename"); i.value = "Coral atlas"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+  await pick(PLAIN);
+  const scope = (v) => ev(`(() => { const x = document.querySelector(".sb-cs select"); x.value = "${v}"; x.onchange(); return true; })()`);
+  await key("F", "KeyF", 70, 2 | 8);
+  await typed("coral ATLAS");
+  const all = await found("coral ATLAS", `s.groups.length === 1 && s.sources[1].status === "1 result"`), sAll = await search();
+  await scope(ID);
+  const one = await found("coral ATLAS", `s.scope === "${ID}" && s.groups.length === 1 && s.sources[0].status === "1 result"`), sOne = await search();
+  await scope("all");
+  ok("HS-name-new", all && one && sAll.groups[0].chat === fresh, "a new chat on a host, named and not written in: found by its name, in all chats and in that host's", { fresh, sAll, sOne });
+  await click(`.sb-cs-group[data-chat="${fresh}"] .sb-cs-hit`);
+  ok("HS-name-new-opens", await seen(`${on} === "${fresh}" && !window.__sbFind.state().open`, 5000), "…and it opens", await ev(`[location.search, ${on}]`));
+  await pick(PLAIN);
+
+  // ---- names that change elsewhere while the host is still searching, and one that comes with an answer that it can't search
+  let go3; const hold3 = new Promise((r) => (go3 = r));
+  at["chat.search"] = () => hold3.then(() => ({ error: { code: -32601, message: "no method" } }));
+  await key("F", "KeyF", 70, 2 | 8);
+  await typed("plain");
+  const p1 = await found("plain", `s.groups.length === 1 && s.groups[0].chat === "${PLAIN}"`);
+  H.chats.set(PLAIN, { title: "Geometry lab" });
+  const p2 = await found("plain", `s.groups.length === 0 && /^searching/.test(s.sources[1].status)`), sGone = await search();
+  await typed("geometry shed"); await found("geometry shed");
+  H.chats.set(PLAIN, { title: "Geometry shed" });
+  const p3 = await found("geometry shed", `s.groups.length === 1 && s.groups[0].chat === "${PLAIN}"`);
+  go3();
+  const p4 = await found("geometry shed", `s.groups.length === 1 && s.sources[1].status === "older version without search, 1 result kept here"`), sNew = await search();
+  delete at["chat.search"];
+  ok("HS-name-changed", p1 && p2, "a chat renamed elsewhere while its host is searching: its old name goes", sGone);
+  ok("HS-name-came", p3 && p4, "…and a name that comes meanwhile is listed, on a host too old to search as well", sNew);
+
+  // ---- a name given here that the host then refuses: the chat is listed by it, and not once it's refused
+  let go4; const hold4 = new Promise((r) => (go4 = r));
+  at["chat.set"] = () => hold4.then(() => ({ error: { code: -32000, message: "its disk is full" } }));
+  await key("Escape", "Escape", 27);
+  await click(`.trow:has([data-thread="${PLAIN}"]) .thread-more`);
+  await ev(`([...document.querySelectorAll(".thread-menu button, [role=menu] button, .menu button")].find((b) => b.textContent === "Rename")?.click(), true)`);
+  const box4 = await seen(`!!document.querySelector("input.trename")`);
+  await ev(`(() => { const i = document.querySelector("input.trename"); i.value = "Geometry barn"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+  await key("F", "KeyF", 70, 2 | 8);
+  await typed("geometry barn");
+  const p5 = await found("geometry barn", `s.groups.length === 1 && s.groups[0].chat === "${PLAIN}" && s.sources[1].status === "1 result"`);
+  go4();
+  const p6 = await found("geometry barn", `s.groups.length === 0`);
+  delete at["chat.set"];
+  ok("HS-name-refused", box4 && p5 && p6, "a name given here that the host refuses goes from the results too", { box4, p5, p6, now: await search() });
+
+  // ---- a chat listed by its messages: called by its name now, and gone from the list once it's deleted
+  await typed("goalpost");
+  const both = await found("goalpost", `s.groups.length === 2 && /result/.test(s.sources[1].status) && !/searching/.test(s.sources[1].status)`), head = `[...document.querySelectorAll('.sb-cs-group[data-chat="${SHORT}"] .sb-cs-ghead')].map((h) => h.firstElementChild.textContent).join()`;
+  const titleWas = await ev(head), nWas = (await search()).sources[1].hits;
+  H.chats.set(SHORT, { title: "Goalpost final" }); const h1 = await seen(`${head} === "Goalpost final"`, 5000);
+  H.chats.set(SHORT, { title: "Review file" }); const h2 = await seen(`${head} === "Review file"`, 5000);
+  ok("HS-name-heading", both && titleWas === "Fleet plan" && h1 && h2 && (await search()).sources[1].hits === nWas, "a chat found by its messages, renamed elsewhere twice: listed under the name it has now, its results as they were", { titleWas, now: await search() });
+  await H.chats.remove(OTHER);
+  ok("HS-chat-deleted", await found("goalpost", `s.groups.length === 1 && s.groups[0].chat === "${SHORT}" && s.sources[1].hits < ${nWas}`), "…and one deleted elsewhere goes, with its results", await search());
+  let go5, answered = false; const hold5 = new Promise((r) => (go5 = r));
+  at["chat.search"] = async (raw) => { const { table, ctx } = line0, r = await call0.call(table, "chat.search", raw, ctx); answered = JSON.stringify(r).includes(MADE); await hold5; return r; };
+  await typed("cobalt notebook"); await found("cobalt notebook", `s.groups.length === 1`);
+  for (let i = 0; i < 100 && !answered; i++) await sleep(50);
+  await H.chats.remove(MADE);
+  const p7 = await found("cobalt notebook", `s.groups.length === 0`);
+  go5();
+  ok("HS-deleted-late", answered && p7 && await found("cobalt notebook", `s.sources[1].status === "0 results"`) && (await search()).groups.length === 0, "…also when the host's answer, made before that, still has it", await search());
+  delete at["chat.search"];
+  await typed("geometry"); await found("geometry", `s.groups.length > 0`);
 
   // ---- forgotten: nothing of it is left in the results
   await key("F", "KeyF", 70, 2 | 8);

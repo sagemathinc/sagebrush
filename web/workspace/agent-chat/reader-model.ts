@@ -63,7 +63,7 @@ function metaOf(t: Turn): TurnMeta | undefined {
   return out;
 }
 
-export type Origin = "you" | "note" | "agent";
+export type Origin = "you" | "other" | "note" | "agent";
 
 export interface ReaderItem {
   /** its first entry's key ("u:<message id>" or "t:<turn id>"): stable as the item grows */
@@ -97,7 +97,16 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
   const users = new Set<string>(), answered = new Set<string>();
   for (const e of thread.entries) if (e.kind === "user") users.add(messageKey(e.id));
   for (const e of thread.entries) if (e.kind === "turn" && e.answers && users.has(messageKey(e.answers))) answered.add(messageKey(e.answers));
+  // (a failed turn that was tried again answers what the turn after it does, if it doesn't say itself)
+  const says = new Map<Turn, string | undefined>();
+  let next: string | undefined;
+  for (const e of [...thread.entries].reverse()) if (e.kind === "turn") {
+    if (e.answers === undefined && e.retried && next && users.has(messageKey(next))) says.set(e, next);
+    else says.set(e, (next = e.answers));
+  }
   const byMessage = new Map<string, ReaderItem>();
+  // (the messages whose host says which turn they ran in: all of one turn's together, by its id)
+  const ran = new Map<string, ReaderItem>();
   // (the messages waiting for a turn, oldest first)
   const waiting: ReaderItem[] = [];
   /** The oldest message waiting: one that went out before one still queued here. */
@@ -113,7 +122,7 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
   };
   for (const e of thread.entries) {
     if (e.kind === "turn") {
-      const it = (e.answers === undefined ? takeWaiting() : byMessage.get(messageKey(e.answers))) ?? add(e);
+      const answers = says.get(e), it = ran.get(e.turn_id) ?? (answers === undefined ? takeWaiting() : byMessage.get(messageKey(answers))) ?? add(e);
       if (it.entries[0] !== e) it.entries.push(e);
       it.turns.push(e);
       of.set(e.turn_id, it);
@@ -128,11 +137,16 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
       const into = steerTurn.has(e.id) ? of.get(steerTurn.get(e.id)!) : lastTurn && !lastTurn.turns.at(-1)!.outcome ? lastTurn : e.receipt === "rejected" || e.settled ? lastTurn : null;
       if (into) { into.entries.push(e); continue; }
     }
+    // (with the turns it was tried in before)
+    const runs = e.ran ? [e.ran, ...(e.tried ?? [])] : [], its = runs.map((x) => ran.get(x) ?? of.get(x)).find((x) => x);
+    if (its) for (const x of runs) if (!ran.has(x)) ran.set(x, its);
+    if (its) { its.entries.push(e); byMessage.set(messageKey(e.id), its); continue; }
     const it = add(e);
     it.start = e;
     byMessage.set(messageKey(e.id), it);
-    // (one marked not sent waits for the person, not for a turn)
-    if (!noTurn(e) && !e.unsent && !answered.has(messageKey(e.id))) waiting.push(it);
+    if (e.ran) for (const x of runs) ran.set(x, it);
+    // (one marked not sent waits for the person, not for a turn; one the agent refused, for nothing)
+    else if (!noTurn(e) && !e.unsent && e.receipt !== "rejected" && !answered.has(messageKey(e.id))) waiting.push(it);
   }
   for (const it of items) {
     let last = 0, time = Infinity, n = 0, lastKey = it.id;
@@ -162,9 +176,9 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
 export function origin(it: ReaderItem): Origin {
   const s = it.start;
   if (!s) return "agent";
-  return s.mode === "note" ? "note" : "you";
+  return s.theirs ? "other" : s.mode === "note" ? "note" : "you";
 }
-export const ORIGIN_WORDS: Record<Origin, string> = { you: "You", note: "Note", agent: "The agent" };
+export const ORIGIN_WORDS: Record<Origin, string> = { you: "You", other: "Someone else", note: "Note", agent: "The agent" };
 /** Who started it, in a word or two. */
 export const originLabel = (it: ReaderItem): string => ORIGIN_WORDS[origin(it)];
 
@@ -202,32 +216,29 @@ export function firstSentence(text: string, max = 200): string {
 /** What started the item, one line: the message's first line. */
 export const startLine = (it: ReaderItem): string => (it.start ? firstLine(it.start.text) : "");
 
-/** The reply's text: the agent's last message in the item's last turn (all its parts, a steer may split it). */
+/** The reply's text: the agent's last message in the item's last turn (all its parts, a steer may split it). Never an
+ *  earlier turn's: that attempt was tried again. */
 export function replyText(it: ReaderItem): string {
-  for (let i = it.turns.length - 1; i >= 0; i--) {
-    const t = it.turns[i];
-    let id: string | null = null;
-    for (let j = t.parts.length - 1; j >= 0; j--) { const p = t.parts[j]; if (p.kind === "message" && p.text.trim()) { id = p.id; break; } }
-    if (id !== null) return t.parts.filter((p) => p.kind === "message" && p.id === id).map((p) => (p as { text: string }).text).join("");
-  }
-  return "";
+  const parts = it.turns.at(-1)?.parts ?? [], last = parts.findLast((p) => p.kind === "message" && !!p.text.trim());
+  return last?.kind === "message" ? parts.map((p) => (p.kind === "message" && p.id === last.id ? p.text : "")).join("") : "";
 }
 /** A one-line summary of the reply: its first sentence. */
 export const replyLine = (it: ReaderItem) => firstSentence(replyText(it));
 
-export type ItemState = "running" | "away" | "error" | "interrupted" | "done" | "waiting" | "unsent" | "message";
+export type ItemState = "running" | "away" | "error" | "interrupted" | "done" | "waiting" | "unsent" | "rejected" | "message";
 export function itemState(it: ReaderItem): ItemState {
   const t = it.turns.at(-1);
   if (!t && it.start?.unsent) return "unsent";
+  if (!t && it.start?.receipt === "rejected") return "rejected";
   if (!t) return it.start && !noTurn(it.start) ? "waiting" : "message";
   if (!t.outcome) return t.away ? "away" : "running";
   if (t.outcome === "error" || t.error) return "error";
   return t.outcome === "interrupted" ? "interrupted" : "done";
 }
-/** How long its turns ran (ms; one running: so far, at `now`). */
+/** How long its turns ran (ms; one running: so far, at `now`), as the chat says it: without getting their model ready. */
 export function itemDuration(it: ReaderItem, now = Date.now()): number {
   let ms = 0;
-  for (const t of it.turns) if (t.started) ms += Math.max(0, (t.outcome ? t.finished ?? t.started : t.away ? t.started : now) - t.started);
+  for (const t of it.turns) if (t.started) ms += Math.max(0, (t.outcome ? t.finished ?? t.started : t.away ? t.started : now) - t.started - (t.prep_ms ?? 0));
   return ms;
 }
 /** Its turns' tokens, all kinds. */
@@ -267,11 +278,16 @@ export function itemPriority(it: ReaderItem): TurnPriority {
 
 // ---- read, unread, starred
 
+/** Marked by any of its entries' keys: a message with a mark of its own may since have gone into this item's turn. */
+const marked = (it: ReaderItem, l: string[] | undefined) => !!l?.length && it.entries.some((e) => l.includes(entryKey(e)));
+/** A list of marks without the item's. */
+const unmarked = (it: ReaderItem, l: string[] | undefined) => { if (!l?.length) return []; const own = new Set([it.id, ...it.entries.map(entryKey)]); return l.filter((x) => !own.has(x)); };
+export const isMarkedUnread = (it: ReaderItem, st: ReaderState | undefined) => marked(it, st?.u);
 export function isRead(it: ReaderItem, st: ReaderState | undefined): boolean {
-  if (st?.u?.includes(it.id)) return false;
+  if (isMarkedUnread(it, st)) return false;
   return (st?.w !== undefined && it.last <= st.w) || st?.o?.[it.id] === it.stamp;
 }
-export const isStarred = (it: ReaderItem, st: ReaderState | undefined) => !!st?.s?.includes(it.id);
+export const isStarred = (it: ReaderItem, st: ReaderState | undefined) => marked(it, st?.s);
 
 const cap = <T>(xs: T[], n: number) => (xs.length > n ? xs.slice(xs.length - n) : xs);
 function capRec(r: Record<string, string>, n: number): Record<string, string> {
@@ -311,14 +327,15 @@ export function advance(items: ReaderItem[], st: ReaderState): ReaderState {
   return to > (st.w ?? -Infinity) && to > 0 ? { ...st, w: to } : st;
 }
 
-/** Opened: read at its current stamp (no longer marked unread), and the watermark moved over what's read. */
-export function markRead(items: ReaderItem[], it: ReaderItem, st: ReaderState = {}): ReaderState {
-  const next: ReaderState = { ...st, u: st.u?.filter((x) => x !== it.id), o: withKey(st.o, it.id, it.stamp, READER_LIMITS.opened) };
-  return compact(advance(items, next));
+/** Opened: read at its current stamp (no longer marked unread), and the watermark moved over what's read:
+ *  not where only a `part` of the chat is here, as a turn before that may be unread. */
+export function markRead(items: ReaderItem[], it: ReaderItem, st: ReaderState = {}, part = false): ReaderState {
+  const next: ReaderState = { ...st, u: unmarked(it, st.u), o: withKey(st.o, it.id, it.stamp, READER_LIMITS.opened) };
+  return compact(part ? next : advance(items, next));
 }
 /** Marked unread again: unread whatever the watermark, until it is opened. */
 export function markUnread(it: ReaderItem, st: ReaderState = {}): ReaderState {
-  return compact({ ...st, o: withoutKey(st.o, it.id), u: cap([...(st.u ?? []).filter((x) => x !== it.id), it.id], READER_LIMITS.unread) });
+  return compact({ ...st, o: withoutKey(st.o, it.id), u: cap([...unmarked(it, st.u), it.id], READER_LIMITS.unread) });
 }
 /** Everything read: the watermark at `now` (or the newest item's activity, if later); the exceptions go. */
 export function markAllRead(items: ReaderItem[], st: ReaderState = {}, now = Date.now()): ReaderState {
@@ -326,7 +343,7 @@ export function markAllRead(items: ReaderItem[], st: ReaderState = {}, now = Dat
   return compact({ ...st, w: Math.max(st.w ?? 0, now, newest), o: undefined, u: undefined });
 }
 export function setStarred(it: ReaderItem, on: boolean, st: ReaderState = {}): ReaderState {
-  const s = (st.s ?? []).filter((x) => x !== it.id);
+  const s = unmarked(it, st.s);
   if (on) s.push(it.id);
   return compact({ ...st, s: cap(s, READER_LIMITS.starred) });
 }

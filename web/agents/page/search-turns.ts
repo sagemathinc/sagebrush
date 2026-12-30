@@ -4,15 +4,17 @@
 // runs.
 import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
 import { mountReader } from "../../workspace/agent-chat/reader";
+import type { Thread } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
-import { fileMode, leaveFiles } from "./home";
+import { fileMode, leaveFiles, leavePlaces, overPlace } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { setStays } from "./host-past";
-import { lastOpen, mayLeaveThread } from "./pane";
+import { mountLeftOut } from "./left-out";
+import { lastOpen, mayLeaveThread, renderArtifacts, uncoverChat } from "./pane";
 import { letGo } from "./read-place";
 import { drawAbove, isAbove, renderAll, renderThread, renderedNode } from "./render";
 import { current, save, state } from "./session";
-import { delegateUi, editor, hostAgents, setOpenArtifact } from "./state";
+import { fullscreen, delegateUi, editor, hostAgents, setOpenArtifact, setFullscreen } from "./state";
 import { uiNext } from "./ui-flag";
 
 let findBar: FindBar | null = null;
@@ -32,19 +34,25 @@ const inTurns = () => (taskShown() || hostAgents?.past.thread() ? null : current
  *  whether it's still in this browser, or on its host; `at`: only the part of it far back that this shows (host-past.ts).
  *  False: what was shown stays (the person kept it, or the chat is gone). */
 export async function showChatAt(chat: string, there: () => boolean | Promise<boolean>, at?: { show(): void } | null): Promise<boolean> {
+  const same = chat === state.current && !fileMode;
   if (delegateUi && delegateUi.showing() !== null) delegateUi.close();
   // (from Home, its files saved first: mayLeaveThread leaves it for another chat; for the chat shown before it, here)
   if (chat === state.current) {
     if (fileMode && !(await leaveFiles())) return false;
+    // (the board gone from over it, once it's sure to be shown)
+    leavePlaces(same);
     at?.show();
+    uncoverChat();
     renderAll();
   } else {
     if (!(await mayLeaveThread())) return false;
     // (gone meanwhile: its host forgotten, or removed there)
     if (!(await there())) return false;
+    leavePlaces();
     at?.show();
     state.current = chat;
     setOpenArtifact(lastOpen(current()));
+    uncoverChat();
     save();
     renderAll();
   }
@@ -55,37 +63,50 @@ export async function showChatAt(chat: string, there: () => boolean | Promise<bo
 let pressed = 0;
 /** A result of Search chats: its chat shown, then found in it at its place. One far back in a chat on a host: with what's
  *  around it read first (host-past.ts). */
-async function openHit(h: OpenHit) {
+async function openHit(hit: OpenHit, closeSearch: () => void) {
+  // (a new chat found by its name may have been made on its host since)
+  const h = { ...hit, chat: hit.source === "browser" ? hit.chat : hostAgents?.nowId(hit.chat) ?? hit.chat };
   // (a host's results are of its own chats only)
   const mine = ++pressed, there = async () => (h.source === "browser" ? state.threads.some((x) => x.id === h.chat) : !!(await hostAgents?.isOn(h.source, h.chat)));
   const lost = () => toast(h.source === "browser" ? "That chat isn't in this browser any more." : "That chat isn't on that host any more.", 4000), was = state.current;
   if (!(await there())) { lost(); return; }
-  const at = h.source !== "browser" && h.seq !== undefined ? await hostAgents!.past.open(h.chat, h.seq) : null;
+  // (0: found in what this browser keeps of the chat; its name is no place in it)
+  const at = h.source !== "browser" && (h.seq !== undefined || h.field !== "title") ? await hostAgents!.past.open(h.chat, h.seq ?? 0, h.field === "title" ? undefined : { entry: h.entry, field: h.field, key: h.key ?? "" }) : null;
   // (nor once the person has gone to another chat meanwhile)
   if (mine !== pressed || state.current !== was) return;
   if (!(await there())) { lost(); return; }
   if (typeof at === "string") { toast(`Couldn't open it: ${at}`, 5000); return; }
   if (!(await showChatAt(h.chat, there, at))) return;
+  closeSearch();
+  if (h.field === "title") { findBar?.close(); return; }
   // (a host's result says which side of a steer it's on, but for the first)
   const exact = h.source !== "browser" && h.seq !== undefined;
-  findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, piece: h.piece ?? (exact ? 0 : undefined), field: h.field, key: h.key, exact } });
+  findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, piece: h.piece ?? (exact ? 0 : undefined), beforeWakes: h.beforeWakes, field: h.field, key: h.key, exact } });
 }
+
+/** The Turns view's state of the chat shown changed: kept with the chat, one on a host too. */
+function keepReader() { save(); hostAgents?.keep(current().id); }
 
 /** The chat list's section in view, as the person's own clicks would show it: unfolded, its sidebar shown (kept so, as
  *  those are), and where the sidebar is the narrow window's overlay, that opened. */
 function showChats() {
+  // (a file in full screen lies over the list)
+  if (fullscreen) { setFullscreen(false); renderArtifacts(); }
   const sec = $("#side-agents"), is = (c: string) => document.body.classList.contains(c);
   if (!sec.classList.contains("open")) $(".sec-h", sec).click();
   if (is("side-hidden")) $("#menu").click();
   if (matchMedia("(max-width: 900px)").matches || is("side-collapsed")) document.body.classList.add("nav-open");
 }
 
+/** Of a host's chat of which only the end is here: what loads more. */
+const earlierTurns = (t: Thread) => (hostAgents?.isPart(t.id) ? async (all: boolean) => { const no = await hostAgents!.more(t.id, all ? undefined : "some"); if (no !== null) toast(`Couldn't load earlier turns: ${no}`, 5000); } : null);
 function start({ headerTools }: PageSlots) {
   // (the header's search icon, then the Turns | Chat toggle)
   findBar = mountFindBar({
     header: $(".top"), actions: headerTools, log: $("#log"),
     thread: shown,
     whole: () => (taskShown() ? null : hostAgents?.past.whole() ?? null),
+    lacking: () => (taskShown() ? null : hostAgents?.past.lacking() ?? null),
     reading: () => !hostAgents?.past.thread() && !!hostAgents?.reading(current().id),
     missing: () => toast("That match isn't shown in this chat.", 4000),
     node: renderedNode,
@@ -100,7 +121,7 @@ function start({ headerTools }: PageSlots) {
     focusBack: () => editor.focus(),
     going: letGo,
   });
-  reader = mountReader({ slot: headerTools, thread: inTurns, save: () => save(), redraw: () => renderThread(), going: letGo });
+  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !overPlace(), save: keepReader, before: earlierTurns, redraw: () => renderThread(), going: letGo });
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,
@@ -109,6 +130,7 @@ function start({ headerTools }: PageSlots) {
     show: showChats,
     open: openHit,
   });
+  mountLeftOut();
   setStays(() => reader!.turns(current()));
   hostAgents?.placesChanged.add(() => chatsSearch!.placesChanged());
   // (tests: the find bar's, the search's and the Turns view's state)
@@ -118,6 +140,7 @@ function start({ headerTools }: PageSlots) {
 if (uiNext()) {
   hooks.start.push(start);
   hooks.threadEntries.push(() => reader?.paint() ?? null);
+  hooks.sending.push((text) => reader?.sending(text));
   hooks.sent.push(() => reader?.sent());
   hooks.threadRender.push(() => findBar?.refresh());
 }

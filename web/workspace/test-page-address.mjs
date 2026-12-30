@@ -111,5 +111,16 @@ for (const a of ["browser:/n.md", `${CLOUD}:/My files/Shared/q.txt`, "lite:/etc/
   }
 }
 
+// ---- an address already read (parse) resolves as it is, or is refused as its text form is: never to another file
+for (const l of ["sb://browser/x%3A1", "sb://browser/x%20", "sb://lite/~/x%3A1-3"]) throws(() => resolve(parse(l), all), /ends like a line reference/, `resolve(parse(${l})): refused`);
+for (const l of ["browser:/a:b.txt", "browser:/n.md:3-5", "lite:~/x.py:7", "sb://browser/%7E/x"]) { const p = parse(l), x = resolve(p, all); ok(x.a.path === p.path && JSON.stringify(x.a.lines) === JSON.stringify(p.lines), `resolve(parse(${l})): the same`, x); }
+// ---- a machine's path as its home folder has it, in its chips too, also where that is the root
+{
+  const { fromHome } = await import("./address.ts"), { folderText, shownAddress } = await import("../agents/chips.ts");
+  ok(fromHome("/a/x", "/") === "~/a/x" && fromHome("/", "/") === "~" && fromHome("~/x", "/") === "~/x" && fromHome("/a/x", "/a") === "~/x" && fromHome("/ab/x", "/a") === "/ab/x" && fromHome("/a/x", null) === "/a/x", "a path from its home folder, also where that is the root");
+  const a = parse("lab:/proj/x:3"), P = (h) => ({ home: () => h });
+  ok(shownAddress(a, P("/")) === "lab:~/proj/x:3" && folderText(a, P("/")) === "~/proj" && shownAddress(a, P(null)) === "lab:/proj/x:3" && folderText(a, P(null)) === "/proj", "…a chip of it", [shownAddress(a, P("/")), folderText(a, P("/"))]);
+}
+
 console.log(`\n${checks - fails}/${checks} passed`);
 if (fails) process.exit(1);

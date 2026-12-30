@@ -1,67 +1,73 @@
-// Handle and tags… in the ⋯ menu of a chat on a host: the name other agents there write to it by, and the tags that say
-// who may (two agents with a tag in common can write to each other; host/src/messages/messages.ts). Under them, what
-// holds for all that host's agents: whether they may read each other's chats, and whether their messages are held.
+// What holds for all the agents of a host, in its own window under Details (host-page.ts): whether they may read each other's
+// chats (host/src/xchat/xchat.ts), whether their messages to each other are held for now, and how many messages it takes in a
+// day from each other host. (One agent's name, project and
+// tags are in its own window: projects.ts.)
 import { why } from "../../workspace/hostlink/host-chats";
-import type { Cloner } from "./host-clone";
 import { toast } from "./dom";
-import { hooks } from "./hooks";
-import { callerOf } from "./host-live";
+import { callerOf, type HostLink } from "./host-live";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-/** What was typed as tags: by commas or spaces, each once. */
-export const tagsOf = (s: string) => [...new Set(s.toLowerCase().split(/[\s,]+/).map((t) => t.replace(/^[#@]+/, "")).filter(Boolean))];
 
-async function names(A: Pick<Cloner, "of" | "dialog">, chat: string) {
-  const p = A.of(chat);
-  if (!p) return;
-  const host = p.record.name, h = callerOf(p.link), d = A.dialog("host-chat-dlg", "Handle and tags"), body = el("div", { className: "hcs" });
-  const field = (label: string, x: HTMLInputElement) => { x.setAttribute("autocapitalize", "none"); return el("label", { className: "hcs-row" }, el("span", { textContent: label }), x); };
+type Answer = Awaited<ReturnType<ReturnType<typeof callerOf>["call"]>>;
+const DAYS = [1000, 10_000, 50_000, 100_000], num = (n: number) => n.toLocaleString("en");
+/** The switches, each saved as it's pressed. `read`: what the host says they are now. */
+export function agentsMay(link: HostLink) {
+  const host = link.record.name, h = callerOf(link), note = el("small", { className: "ha-note" });
   const tick = (words: string, small: string) => { const box = el("input", { type: "checkbox", disabled: true }), under = el("small", { textContent: small }); return { box, under, row: el("label", { className: "clq-tick" }, box, el("span", {}, words, under)) }; };
-  const handle = el("input", { type: "text", maxLength: 41, placeholder: "paper-writer", spellcheck: false, disabled: true }), tags = el("input", { type: "text", maxLength: 450, placeholder: "paper, data", spellcheck: false, disabled: true });
-  const reads = tick("They may read each other's chats", "Unticked, they lose the tools for it. The chats are still files on the host."), holds = tick("Hold their messages to each other", "");
-  const note = el("p", { className: "clq-note" }), ok = el("button", { type: "button", className: "primary", textContent: "Save", disabled: true });
+  const HOLD = "Until you untick this, none of their messages goes to another.";
+  const reads = tick("They may read each other's chats", "Unticked, they lose the tools for it. The chats are still files on the host."), holds = tick("Hold their messages to each other", HOLD);
+  // (a host from before it could be set doesn't say it: no row)
+  const day = el("select", { disabled: true, ariaLabel: "Messages a day from each other host" }), full = el("small"), days = el("label", { className: "clq-tick" }, el("span", {}, "Messages a day from each other host ", day, full));
   note.setAttribute("role", "status");
-  body.append(field("Handle", handle), field("Tags", tags), el("p", { className: "muted", textContent: `All agents on ${host}` }), reads.row, holds.row);
-  d.append(el("p", { className: "muted", textContent: "Agents that have a tag in common can write to each other, by their handles." }), body, note,
-    el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), ok));
-  d.showModal();
-  const [m, x] = await Promise.all([h.call("messages.list", {}), h.call("xchat.get", {})]);
-  if (!d.isConnected) return;
-  const now = m.result as { agents?: unknown; paused?: unknown; held?: unknown } | undefined, may = (x.result as { agents?: unknown } | undefined)?.agents;
-  if (!now || typeof may !== "boolean") { note.textContent = `Not read from ${host}: ${why(now ? x : m)}.`; return; }
-  const mine = (Array.isArray(now.agents) ? now.agents : []).find((a: { conversation?: unknown } | null) => a?.conversation === chat) as { handle?: unknown; tags?: unknown } | undefined;
-  let had = typeof mine?.handle === "string" ? mine.handle : "", tagged = list(mine?.tags), read = may, held = now.paused === true;
-  const wait = Array.isArray(now.held) ? now.held.length : 0;
-  handle.value = had; tags.value = tagged.join(", ");
-  // (once given it's the chat's for good: others may have written it down)
-  handle.disabled = !!had; handle.title = had ? "A handle never changes" : ""; handle.style.opacity = had ? ".55" : "";
-  reads.box.checked = read; holds.box.checked = held;
-  holds.under.textContent = held && wait ? `${wait} ${wait === 1 ? "message waits" : "messages wait"} until you untick this.` : "";
-  for (const i of [tags, reads.box, holds.box, ok]) i.disabled = false;
-  (had ? tags : handle).focus();
-  ok.onclick = async () => {
-    const name = handle.value.trim(), want = tagsOf(tags.value), no = (what: string, r: Parameters<typeof why>[0]) => { note.textContent = `${what}: ${why(r)}.`; ok.disabled = false; };
-    ok.disabled = true; note.textContent = "";
-    // (each that is saved is as it was from then on, so what's refused after it is alone tried again)
-    if ((!had && name) || want.join() !== tagged.join()) {
-      const r = await h.call("messages.set", { conversation: chat, ...(!had && name ? { handle: name } : {}), tags: want });
-      if (!r.result) return no("Not saved", r);
-      had = String((r.result as { agent?: { handle?: unknown } }).agent?.handle ?? name); tagged = want; handle.value = had; handle.disabled = !!had;
-    }
-    if (reads.box.checked !== read) { const r = await h.call("xchat.set", { agents: reads.box.checked }); if (!r.result) return no("Not saved, reading each other's chats", r); read = reads.box.checked; }
-    if (holds.box.checked !== held) {
-      const r = await h.call("messages.pause", { paused: holds.box.checked });
-      if (!r.result) return no("Not saved, holding their messages", r);
-      held = holds.box.checked;
-      const gone = Number((r.result as { discarded?: unknown }).discarded) || 0;
-      if (gone) toast(`${gone} held ${gone === 1 ? "message" : "messages"} couldn't be delivered any more.`, 6000);
-    }
-    d.close();
+  // (`changes`: how often one of them was pressed, or its answer came; `asked`: the last reading)
+  let most = 0, near = "", read = false, held = false, wait = 0, changes = 0, asked = 0, saving: Promise<void> | null = null;
+  const draw = (on = true) => {
+    reads.box.checked = read; holds.box.checked = held;
+    reads.box.disabled = holds.box.disabled = day.disabled = !on;
+    if (!most) days.remove(); else if (!days.parentNode) holds.row.after(days);
+    day.replaceChildren(...[...new Set([...DAYS, ...(most ? [most] : [])])].sort((a, b) => a - b).map((n) => el("option", { value: String(n), textContent: num(n), selected: n === most })));
+    full.textContent = near;
+    holds.under.textContent = held && wait ? `${wait} ${wait === 1 ? "message waits" : "messages wait"} until you untick this.` : HOLD;
   };
-  d.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement && e.target.type === "text" && !e.isComposing && !ok.disabled) { e.preventDefault(); ok.click(); } });
-}
-
-export function mountNames(A: Pick<Cloner, "of" | "dialog">) {
-  hooks.sideMenuItems.push({ label: "Handle and tags…", host: true, shows: (t) => !!A.of(t.id)?.link.client, run: (t) => void names(A, t.id) });
+  const change = async (x: { box: HTMLElement }, what: string, run: () => ReturnType<typeof h.call>, done: (r: Record<string, unknown>) => void) => {
+    reads.box.disabled = holds.box.disabled = day.disabled = true; note.textContent = "";
+    const r = await run();
+    if (r.result) done(r.result as Record<string, unknown>); else note.textContent = `Not saved, ${what}: ${why(r)}.`;
+    draw();
+    x.box.focus();
+  };
+  const save = (...a: Parameters<typeof change>) => { changes++; const p: Promise<void> = change(...a).finally(() => { changes++; if (saving === p) saving = null; }); saving = p; };
+  reads.box.onchange = () => { const v = reads.box.checked; save(reads, "reading each other's chats", () => h.call("xchat.set", { agents: v }), () => (read = v)); };
+  holds.box.onchange = () => {
+    const v = holds.box.checked;
+    save(holds, "holding their messages", () => h.call("messages.pause", { paused: v }), (r) => {
+      held = v; if (!v) wait = 0;
+      const gone = Number(r.discarded) || 0;
+      if (gone) toast(`${gone} held ${gone === 1 ? "message" : "messages"} couldn't be delivered any more.`, 6000);
+    });
+  };
+  day.onchange = () => { const v = Number(day.value); save({ box: day }, "messages a day", () => h.call("messages.limit", { day: v }), () => { most = v; near = ""; }); };
+  return {
+    el: el("dd", { className: "hp-agents" }, reads.row, holds.row, note),
+    /** its switches, to go to */
+    reads: reads.box, holds: holds.box, day,
+    async read() {
+      const mine = ++asked;
+      // (one that began before a change may say what was before it: read again)
+      let m: Answer, x: Answer, was: number;
+      do {
+        await saving;
+        was = changes;
+        [m, x] = await Promise.all([h.call("messages.list", {}), h.call("xchat.get", {})]);
+        if (mine !== asked) return;
+      } while (was !== changes);
+      const now = m.result as { paused?: unknown; held?: unknown; day?: unknown; taken?: unknown } | undefined, may = (x.result as { agents?: unknown } | undefined)?.agents;
+      if (!now || typeof may !== "boolean") { note.textContent = `Not read from ${host}: ${why(now ? x : m)}.`; return; }
+      note.textContent = ""; read = may; held = now.paused === true; wait = Array.isArray(now.held) ? now.held.length : 0;
+      most = Number.isSafeInteger(now.day) && (now.day as number) > 0 ? now.day as number : 0;
+      const by = (Array.isArray(now.taken) ? now.taken as { place?: unknown; sent?: unknown }[] : []).filter((x) => typeof x?.place === "string" && Number.isSafeInteger(x.sent) && (x.sent as number) >= most * 0.8);
+      near = most ? by.map((x) => `${num(x.sent as number)} came from ${x.place} in the last 24 hours.`).join(" ") : "";
+      draw();
+    },
+  };
 }

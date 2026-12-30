@@ -2046,5 +2046,77 @@
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.residue",
+    "kind": "function",
+    "signature": "(b, a, tol=0.001, rtype='avg')",
+    "summary": "Partial fractions of a quotient of polynomials in s: residues, poles and the polynomial part.",
+    "doc": "The coefficients are given highest power first. A pole that occurs $m$ times has $m$ residues in a row, of $1/(s-p)$ to $1/(s-p)^m$; poles within `tol` of each other are taken as one, chosen by `rtype`.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.residue([1, 2, 3], [1, 3, 2])",
+        "expected": "(array([ 2., -3.]), array([-1., -2.]), array([1.]))\n"
+      }
+    ],
+    "differs": [
+      "The poles are the roots of the given coefficients to double precision, where SciPy has the errors of numpy.roots: a pole of high order is found as one, and residues of close poles are right.",
+      "Poles of equal magnitude can come in another order.",
+      "A denominator of more than 960 poles, and numbers beyond the range of a double, are refused.",
+      "tol=nan and a two-dimensional b are refused."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.residuez",
+      "scipy.signal.unique_roots"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.residuez",
+    "kind": "function",
+    "signature": "(b, a, tol=0.001, rtype='avg')",
+    "summary": "Partial fractions of a quotient of polynomials in 1/z: residues, poles and the polynomial part.",
+    "doc": "The coefficients are those of $z^0, z^{-1}, \\ldots$ A pole that occurs $m$ times has $m$ residues in a row, of $1/(1-p/z)$ to $1/(1-p/z)^m$. `a[0]` must not be 0.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.residuez([1, 2, 3], [1, 3, 2])",
+        "expected": "(array([-2. ,  1.5]), array([-1., -2.]), array([1.5]))\n"
+      }
+    ],
+    "differs": [
+      "The poles are the roots of the given coefficients to double precision, where SciPy has the errors of numpy.roots: a pole of high order is found as one, and residues of close poles are right.",
+      "Poles of equal magnitude can come in another order.",
+      "A denominator of more than 960 poles, and numbers beyond the range of a double, are refused.",
+      "tol=nan and a two-dimensional b are refused."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.residue",
+      "scipy.signal.unique_roots"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.unique_roots",
+    "kind": "function",
+    "signature": "(p, tol=0.001, rtype='min')",
+    "summary": "The distinct values of a list of roots, and how often each occurs.",
+    "doc": "Values within `tol` of the first one left are one, again and again; `rtype` says which value stands for them: the least, the largest or the mean.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.unique_roots([0, 1.3, 1.31, 2.8, 1.25, 2.2, 10.3], tol=2e-2, rtype='avg')",
+        "expected": "(array([ 0.   ,  1.305,  2.8  ,  1.25 ,  2.2  , 10.3  ]), array([1, 2, 1, 1, 1, 1]))\n"
+      }
+    ],
+    "differs": [
+      "tol=nan is refused."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.residue",
+      "scipy.signal.residuez"
+    ],
+    "upstream_version": "SciPy 1.18.1"
   }
 ]

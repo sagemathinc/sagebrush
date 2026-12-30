@@ -34,7 +34,7 @@ __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
            "DegenerateDataWarning", "ortho_group", "skewtest", "kurtosistest", "normaltest", "shapiro", "anderson",
            "ks_1samp", "ks_2samp", "kstest", "kstwo", "kstwobign", "multiscale_graphcorr",
-           "gaussian_kde"]
+           "gaussian_kde", "wasserstein_distance", "wasserstein_distance_nd", "energy_distance"]
 
 _NAN = float("nan")
 _INF = float("inf")
@@ -2859,6 +2859,18 @@ class gaussian_kde:
             raise ValueError("Buffer dtype mismatch, expected 'long double' but got 'complex double'")
         data = _kde_solve(self.cho_cov, self.dataset)
         x = _kde_solve(self.cho_cov, points)
+        # (Sagebrush: a compiled kernel, where that saves more than it costs to
+        # load, whether it is loaded or not, so that a call gives the same
+        # digits each time; without it, below)
+        if self.n * (1500 + m * self.d) >= 3_000_000:
+            found = None
+            try:
+                from _packs.modes_kde_meanshift import whitened
+                found = whitened(data, x, self.weights, np.diag(self.cho_cov), log)
+            except (ImportError, MemoryError, RuntimeError):
+                pass
+            if found is not None:
+                return found
         # Accumulate one kernel at a time as in _stats.pyx. The workspace is
         # linear in the number of points even for a dense evaluation grid.
         if log:
@@ -3021,6 +3033,24 @@ ks_1samp = _py("ks_1samp")
 ks_2samp = _py("ks_2samp")
 kstest = _py("kstest")
 multiscale_graphcorr = _py("multiscale_graphcorr")
+
+
+def wasserstein_distance(u_values, v_values, u_weights=None, v_weights=None):
+    """The Wasserstein-1 (earth mover's) distance between two samples or weighted distributions on the line."""
+    from _packs import convex_transport as _side
+    return _side.wasserstein_distance(u_values, v_values, u_weights, v_weights)
+
+
+def wasserstein_distance_nd(u_values, v_values, u_weights=None, v_weights=None):
+    """The Wasserstein-1 distance, in the Euclidean norm, between two sets of points (rows), weighted or not."""
+    from _packs import convex_transport as _side
+    return _side.wasserstein_distance_nd(u_values, v_values, u_weights, v_weights)
+
+
+def energy_distance(u_values, v_values, u_weights=None, v_weights=None):
+    """The energy distance between two samples or weighted distributions on the line."""
+    from _packs import convex_transport as _side
+    return _side.energy_distance(u_values, v_values, u_weights, v_weights)
 
 
 class _OrthoGroup:

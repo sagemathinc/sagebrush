@@ -3,7 +3,7 @@ the ring where their entries meet, arithmetic beside another ring, values and
 substitution. Loaded on first use by _sage_matrix, _sage_matrix_sr and
 _sage_ffmat."""
 import functools as _ft
-from _sage_matrix import (Matrix, SeriesVector, Vector, _F, _POLYNOMIALS, _bounded_list, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _loose_matrix,
+from _sage_matrix import (Matrix, SeriesVector, Vector, _F, _POLYNOMIALS, _bounded_list, _decimal_in_qq, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _kind_of, _loose_matrix,
                           _poly_base, _poly_scalar, _polynomials_ring, _sa, _scalar_field, _series_entry, _shape, _vector_dim)
 
 
@@ -157,9 +157,19 @@ def _converted(P, x):
     if type(P).__name__ == "SeriesRing_":
         # (a number among Laurent series: as vector(P, [x]) converts it, 1/2 over GF(5) too)
         return P(x) if P._laurent and isinstance(x, (int, _F)) else _series_entry(P, x, True)
+    if x is None:
+        return P(0)
+    if _kind_of(x) == 2:
+        import _sage_entries
+        return _sage_entries.assigned(P, x)
+    if type(x).__name__ == "_ContinuedFraction":
+        return x._element_of(P)
     f = _ffmat()
     if f._symbolic_several(P) and f._meet_ring(P, f._scalar_parent(x) or P) == P:
         return _into(P, x)
+    if type(x).__name__ not in _POLYNOMIALS and type(x) is not int and _inexact_parent(x) is not None and type(f._numerators(P)).__name__ == "MPolynomialRing_" \
+            and _exact_ring(P) and not f._characteristic(P):
+        x = _decimal_in_qq(x)  # (the simplest fraction, 1/3 for RR(1/3), as in one variable)
     return P(x)
 
 
@@ -379,9 +389,13 @@ def _over_one(f, op, left=False):
         whole = isinstance(o, (Vector, Matrix)) or _is_ffvector(o) or getattr(o, "_is_ffmatrix", False)
         if R is None and (_polynomials_ring(o) is None if whole else type(o).__name__ not in _POLYNOMIALS):
             return f(self, o)
-        if isinstance(self, SeriesVector) or isinstance(o, (SeriesVector, str)) or o is None or whole and op == "/" or not whole and isinstance(o, (list, tuple)):
+        if isinstance(self, SeriesVector) or isinstance(o, (SeriesVector, str)) or isinstance(self, Vector) and type(o).__name__ == "Series" or o is None or whole and op == "/" or not whole and isinstance(o, (list, tuple)):
             return f(self, o)
         sa, m = _sa(), _ffmat()
+        if not whole and op in "*/" and m._nf_base(self.base_ring()):
+            product = m._residue_product(self, o, op == "/")
+            if product is not None:
+                return product
         if not whole and op == "/" and not o and type(o) not in (float, complex) and m._num_kind(m._scalar_parent(o)) is None:
             # (a zero of RR or RDF divides to infinities, as Sage)
             raise ZeroDivisionError("division by zero")
@@ -413,7 +427,7 @@ def _over_one(f, op, left=False):
         if S is sa.SR and not whole and not inside and _polynomials_ring(self) is not None:
             # (over SR, as Sage)
             try:
-                self = _symbolic(self)
+                return getattr(_symbolic(self), f.__name__)(o)
             except TypeError:
                 pass
             return f(self, o)
@@ -816,7 +830,11 @@ def _quotient(Q, a, b):
     if c is not None and not c:
         raise ZeroDivisionError("division by zero")
     if type(Q).__name__ not in _ffmat()._POLYNOMIAL_RINGS or type(Q).__name__ == "_FractionField":
-        return a / _to(Q, b)
+        b = _to(Q, b)
+        from _sage_mpoly import _over_symbols
+        if _over_symbols(a) and hasattr(a, "_den") and a._den == 1 and b._den == 1:
+            return Q(a._num, b._num)  # (a value keeps its denominator, t/2; the operation a/b makes it monic)
+        return a / b
     B, d = Q.base_ring(), _coefficient(a)
     c = _to(B, c)
     return a * _to(Q, B(1) / c) if d is None else _to(Q, _to(B, d) / c)
@@ -848,17 +866,8 @@ def _at(x, B, a):
     v, a = B(0), B(a)
     decimal = _ffmat()._ring_class(B) == "num"
     for c in reversed(x.list()):
-        v = v * a + B(c.n(B.precision()) if decimal and _ffmat()._nf_base(c.parent()) else c)
+        v = v * a + B(c.n(B.precision()) if decimal and _ffmat()._nf_base(_ffmat()._sa().parent(c)) else c)
     return v
-
-
-def _loose_matrix(rows, ncols):
-    """The matrix that holds rows as they are, or over the ring of its
-    polynomials (_one_ring), whose _base is SR."""
-    M = Matrix(_sa().SR, [], ncols)
-    M._poly, rows = _one_ring(rows)
-    M._rows = [list(r) for r in rows]
-    return M
 
 
 def _vector_subs(P, v, args, kw):
@@ -973,8 +982,12 @@ def _normal_form(f, A, args, kw):
     name, P, sa = f.__name__, A._poly, _sa()
     if name == "charpoly":
         return _charpoly(A, *args, **kw)
-    if name == "elementary_divisors" and A.dimensions() == (1, 1):
-        return [A._rows[0][0]]
+    if name == "smith_form":
+        def smith_form(transformation=True):
+            return transformation
+        if not smith_form(*args, **kw):
+            return _diagonal_form(A)
+        args, kw = (), {}
     if name == "jordan_form" and A.dimensions() == (1, 1):
         J = A.__copy__()
         return (J, _in_ring(P, sa.identity_matrix(sa.ZZ, 1))) if kw.get("transformation") else J
@@ -985,8 +998,16 @@ def _normal_form(f, A, args, kw):
     if any(x is None for r in rows for x in r):
         if name in ("elementary_divisors", "echelon_form", "eigenvectors_right", "eigenvectors_left"):
             return f(A, *args, **kw)
+        if name == "smith_form" and one and not field and B.is_field():
+            from _sage_matrix_more import polynomial_smith
+            m, n = A.dimensions()
+            d, U, V = polynomial_smith(A._rows, P, n, True)
+            D = [[d[i] if i == j else P(0) for j in range(n)] for i in range(m)]
+            return tuple(_in_ring(P, _loose_matrix(X, k)) for X, k in ((D, n), (U, m), (V, n)))
         raise _not_available(name, P)
     exact = _exact_ring(P)
+    if not exact and name == "elementary_divisors" and A.dimensions() == (1, 1):
+        return [A._rows[0][0]]
     if not exact and name != "minpoly":
         raise _not_available(name, P)
     K = sa.QQ if B is sa.ZZ or not exact else B
@@ -1013,8 +1034,6 @@ def _normal_form(f, A, args, kw):
     if name == "elementary_divisors":
         return [P(x) for x in C.elementary_divisors()[:min(A.dimensions())]]
     if name == "smith_form":
-        if A.dimensions() == (1, 1):
-            return A.__copy__(), over(P, sa.identity_matrix(K, 1)), over(P, sa.identity_matrix(K, 1))
         return tuple(over(P, M) for M in (C.smith_form() if K is sa.ZZ else _smith(C, K)))
     S = P if field else P.fraction_field()
     if name == "LU":
@@ -1043,7 +1062,7 @@ def _charpoly(A, var="x", algorithm=None):
     if not A.is_square():
         raise ValueError("matrix must be square")
     from _sage_poly import PolynomialRing
-    P, M = A._poly, A._rows
+    P, M = A.base_ring(), A._rows
     zero, v = P(0), [P(1)]
     for r in range(len(M)):
         # (the first column of the Toeplitz matrix: 1, -a, -R C, -R M C, ...)
@@ -1054,6 +1073,33 @@ def _charpoly(A, var="x", algorithm=None):
                 c = [sum((x * y for x, y in zip(M[i], c)), zero) for i in range(r)]
         v = [sum((col[i - j] * v[j] for j in range(min(i, r) + 1)), zero) for i in range(r + 2)]
     return PolynomialRing(P, var)(v[::-1])
+
+
+def _diagonal_form(A):
+    """D of A's Smith form: its elementary divisors on the diagonal."""
+    m, n = A.dimensions()
+    d, R = A.elementary_divisors(), A.base_ring()
+    D = [[d[i] if i == j else R(0) for j in range(n)] for i in range(m)]
+    if getattr(A, "_poly", None) is not None:
+        return _in_ring(A._poly, _loose_matrix(D, n))
+    return type(A)(R, D, n)
+
+
+def _integer_kernel(A, ring):
+    """integer_kernel of a matrix that isn't over ZZ or QQ: the left kernel,
+    over the ring, of the entries times their common denominator."""
+    sa = _sa()
+    R = sa.ZZ if ring is None else ring
+    if R is not sa.ZZ and not (hasattr(R, "is_field") and R.is_field()):
+        raise NotImplementedError("the kernel over %r is not available in sagebrush yet" % (R,))
+    try:
+        C = A.change_ring(sa.QQ)
+    except (TypeError, ValueError):
+        if R is sa.ZZ or R is sa.QQ:
+            raise
+        return A.change_ring(R).left_kernel()
+    C = Matrix(sa.ZZ, [[int(x) for x in r] for r in (C * C.denominator())._rows], C.ncols())
+    return (C if R is sa.ZZ else C.change_ring(R)).left_kernel()
 
 
 def _smith(C, K):

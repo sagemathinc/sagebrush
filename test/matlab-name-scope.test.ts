@@ -177,7 +177,9 @@ test("notebook cells: an import lasts to the next cells, for handles, anonymous 
     const loc = "disp(foo(1))\nfunction r = foo(varargin)\nr = 55;\nend";
     const cells = [ALL, "import pk.foo", ALL, "clear all", ALL, loc, "import pk.*", ALL, "import pk.foo", ALL];
     for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i], matlab: true });
-    assert.equal(msgs.filter((m) => m.stream === "stderr").map((m) => m.text).join(""), "");
+    // (said once, in the cell where feval('foo', 1) is 77 beside the local function's 55)
+    assert.equal(msgs.filter((m) => m.stream === "stderr").map((m) => m.text).join(""),
+      "Warning: feval('foo', ...) calls the other function named foo, not this program's own: for that one use its handle, feval(@foo, ...).\n");
     assert.deepEqual(out(msgs.filter((m) => m.stream === "stdout").map((m) => m.text).join("")), [six(44), six(77), six(44), "55", local(55, 77), six(77)]);
   } finally {
     process.chdir(cwd);

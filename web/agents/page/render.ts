@@ -7,6 +7,7 @@ import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events"
 import { userNode as viewUserNode, turnNode as viewTurnNode, type Unsent } from "../../workspace/agent-chat/view";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { renderComposerState } from "../../workspace/agent-chat/composer";
+import { addressEnd } from "../../workspace/address-text";
 import { entryUrl } from "../../workspace/entry-url";
 import { turnMarkdown, userMarkdown } from "../../workspace/agent-chat/transcript";
 import { goneHere, renderConn } from "./connection";
@@ -23,11 +24,12 @@ import { renderSidebar } from "./sidebar";
 import { mdWanted } from "./md-composer";
 import * as pictures from "./pictures";
 import type { Shown } from "./pictures";
-import { LINUX_PROTO, editor, hostAgents, pageAgent, setOpenArtifact, workspace } from "./state";
+import { LINUX_PROTO, editor, hostAgents, linuxClaude, pageAgent, setOpenArtifact, workspace } from "./state";
 import { revealEntry } from "./search-turns";
 import { uiNext } from "./ui-flag";
 import { chatMacros, chatTex, chatTexts, typesetChat, type MathModule } from "../chat-macros";
-import { retryTurn, retryableOf } from "./chat-polish";
+import { stoppedHere } from "./stopped";
+import { otherKey, refusedNow, retryTurn, retryableOf, type Drawn } from "./chat-polish";
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -41,31 +43,42 @@ export function schedule() {
 }
 
 let mathModule: Promise<MathModule> | null = null;
-/** The formulas' script: once it's there, what's drawn is typeset before the next frame. */
-export const loadMath = () => (mathModule ??= (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<MathModule>).then((m) => (mathHere = m)));
+/** The formulas' script, with their stylesheet and fonts, so that nothing moves once they're drawn: from then on what's
+ *  drawn is typeset before the next frame. */
+export const loadMath = () => (mathModule ??= (askFonts(), import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<MathModule>).then(async (m) => { await Promise.race([m.ready?.(), waited]); return (mathHere = m); }));
+let enough = () => {};
+const waited = new Promise<void>((r) => { enough = r; });
+/** …waited for no longer: a chat is drawn in the place of its first paint now (page/first-paint.ts), its formulas with
+ *  what has come of them, never their TeX. */
+export const mathNow = () => enough();
+/** …the stylesheet and the four fonts asked for with the script, not after it (math.ts waits for them; first-paint.js has
+ *  asked already for a chat it draws) */
+const askFonts = () => document.getElementById("sb-katex") ?? document.head.append(...["", "Main-Regular", "Math-Italic", "Size1-Regular", "Size2-Regular"].map((f) => Object.assign(document.createElement("link"), f ? { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "", href: new URL(`../katex/fonts/KaTeX_${f}.woff2`, import.meta.url).href } : { id: "sb-katex", rel: "stylesheet", href: new URL("../katex/katex.min.css", import.meta.url).href })));
 let mathHere: MathModule | null = null;
 /** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
 export function typeset(el: Element, thread?: Thread) {
   if (thread && uiNext()) {
-    typesetChat(loadMath, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null)).catch(() => {});
+    typesetChat(loadMath, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null), () => hostAgents?.defines(thread.id) ?? []).catch(() => {});
     return;
   }
   if (!el.querySelector(".math[data-tex]")) return;
   // (at once if it's there: what's below has its place then)
-  if (mathHere) return void mathHere.typeset(el);
-  loadMath().then((m) => m.typeset(el)).catch(() => {});
+  if (mathHere) return void mathHere.typeset(el, { still: true });
+  loadMath().then((m) => m.typeset(el, { still: true })).catch(() => {});
 }
 
-let boxKey: string | null = null;
+let boxKey: string | null = null, boxLast: [box: () => Element | null, draft: () => string] | null = null;
+/** …once more: what the chat defines has come. */
+export const typesetBoxAgain = () => { if (boxLast) typesetBox(boxLast[0], null, boxLast[1]); };
 /** Math in the message box (`box`), typeset as it will be in the chat once sent: with the chat's macros and the ones the
  *  draft defines itself. `el`: the formula just drawn; null: the draft or the chat is another now. The box's other
  *  formulas are typeset again when what's defined has changed. */
 export function typesetBox(box: () => Element | null, el: Element | null, draft: () => string) {
+  boxLast = [box, draft];
   if (!(el ?? box())?.querySelector(".math[data-tex]")) return;
-  mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href);
-  mathModule.then((m) => {
-    const macros = chatMacros([...chatTexts(current()), draft()], typeof m.defines === "function" ? m.defines : undefined);
+  loadMath().then((m) => {
+    const macros = chatMacros([...(hostAgents?.defines(current().id) ?? []), ...chatTexts(current()), draft()], typeof m.defines === "function" ? m.defines : undefined);
     const key = JSON.stringify(macros), all = key !== boxKey && box();
     boxKey = key;
     if (all || el) m.typeset(all || el!, { macros, tex: (s) => chatTex(s, macros) });
@@ -77,7 +90,7 @@ export function typesetBox(box: () => Element | null, el: Element | null, draft:
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;
 export function md(src: string, o: { /** line breaks kept as written */ lines?: boolean; /** a link to a message: one the page goes to */ links?: boolean; picture?: (src: string) => Shown | null } = {}): string {
-  return markdown(src, { texParens: true, lines: !!o.lines, remote: "click", ...(o.links ? { link: (href: string, text: string) => messageLinkHtml(href, text, location.origin + location.pathname) } : {}), ...(o.picture ? { picture: o.picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+  return markdown(src, { texParens: true, lines: !!o.lines, remote: "click", ...(uiNext() ? { verbatim: addressEnd } : {}), ...(o.links ? { link: (href: string, text: string) => messageLinkHtml(href, text, location.origin + location.pathname) } : {}), ...(o.picture ? { picture: o.picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
 /** …and a person's message, its lines as they wrote them. */
 export const mdMine = (src: string) => md(src, { lines: true });
@@ -93,22 +106,53 @@ if (typeof document !== "undefined") document.addEventListener("click", loadRemo
 /** The same for what's said in a chat: a link to a message is one the page goes to (message-links.ts). */
 export const chatMd = (src: string): string => md(src, { links: uiNext() });
 
-// (the next UI: a press on a line that opens (a tool's row, steps, a thinking block) holds its turn as it's drawn until
-//  the release's click is done: drawn again on each piece of an answer, the line pressed would be gone by then, and
-//  nothing would open. As the chat list's rows, page/sidebar.ts)
+// (the next UI: a press on a line that opens (a tool's row, steps, a thinking block) or on a button in a turn holds that
+//  turn as it's drawn until the press is over: drawn again on each piece of an answer, or as the host says how it ended,
+//  what was pressed would be gone or elsewhere by then, and nothing would come of it. As the chat list's rows, page/sidebar.ts.
+//  A finger's click comes a little after it's up)
 let pressedLine: Element | null = null, turnHeld = false;
 if (typeof window !== "undefined" && uiNext()) {
-  const press = (e: Event) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary") : null; };
-  const up = () => { const was = pressedLine; if (was) setTimeout(() => { if (pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } }, 0); };
-  addEventListener("pointerdown", (e) => { if (e.button === 0) press(e); }, true);
-  addEventListener("keydown", (e) => { if (e.key === " ") press(e); }, true);
-  for (const t of ["pointerup", "pointercancel", "keyup"]) addEventListener(t, up, true);
-  addEventListener("blur", up); // (the window's)
+  let by: number | "key" = "key", nth = 0;
+  const press = (e: Event, how: typeof by) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-now], #log .turn button") : null; by = how; nth++; };
+  const over = (was = pressedLine) => { if (was && pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } };
+  // (this press only: the same button may be pressed again by then)
+  const up = (ms = 0) => { const was = pressedLine, n = nth; if (was) setTimeout(() => over(n === nth ? was : null), ms); };
+  addEventListener("pointerdown", (e) => { if (e.button === 0) press(e, e.pointerId); }, true);
+  addEventListener("keydown", (e) => { if (e.key === " ") press(e, "key"); }, true);
+  addEventListener("pointerup", (e) => { if (e.pointerId === by) up(e.pointerType === "touch" ? 400 : 0); }, true);
+  addEventListener("pointercancel", (e) => { if (e.pointerId === by) up(); }, true);
+  addEventListener("keyup", (e) => { if (by === "key" && e.key === " ") up(); }, true);
+  addEventListener("click", (e) => {
+    const b = pressedLine;
+    if (!b || !(e.target instanceof Node) || !b.contains(e.target)) return;
+    // (what only opens or folds something does so as it was drawn, and is drawn so after)
+    if (!turnHeld || !b.matches("button:not([data-now], .code-more)")) return up();
+    // (a button of a turn that's otherwise by now: the turn is drawn, and what counts is the button as it is there. Gone,
+    //  or saying something else ("Send it to …" names another model once that was changed elsewhere): nothing is done. The
+    //  click itself goes on to the one pressed: a button takes none but the person's own)
+    const focus = document.activeElement === b, now = asDrawnNow(b, over);
+    if (!now || now.disabled) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (focus) now?.focus({ preventScroll: true });
+  }, true);
+  addEventListener("blur", () => up()); // (the window's)
 }
-/** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now. */
+/** The button of a turn that is `b` once the turn is drawn as it is now (`draw`), if there's one that says the same, for the same. */
+function asDrawnNow(b: Element, draw: () => void): HTMLButtonElement | null {
+  const says = (x: Element) => JSON.stringify([x.textContent, (x as HTMLButtonElement).disabled, x.getAttribute("title"), x.getAttribute("aria-label"), Object.entries((x as HTMLElement).dataset).sort(), x.closest<HTMLElement>("[data-attention]")?.dataset.attention]);
+  const same = (n: Element) => [...n.querySelectorAll("button")].filter((x) => says(x) === mine);
+  const mine = says(b), chat = renderedThread, [id, r] = [...rendered].find(([, x]) => x.node.contains(b)) ?? [];
+  const was = r ? same(r.node) : [];
+  draw();
+  const now = id && renderedThread === chat ? same(rendered.get(id)?.node ?? document.createElement("i")) : [];
+  // (several that say the same, one of them come or gone: which is which isn't known)
+  return now.length === was.length ? now[was.indexOf(b as HTMLButtonElement)] ?? null : null;
+}
+/** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now; on
+ *  what the last line says, on that. */
 function replaceTurn(was: HTMLElement, node: HTMLElement) {
-  const at = document.activeElement, k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
+  const at = document.activeElement, now = !!at?.matches("[data-now]") && was.contains(at), k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
   was.replaceWith(node);
+  if (now) node.querySelector<HTMLElement>("[data-now]")?.focus({ preventScroll: true });
   if (k === undefined || !uiNext()) return;
   const det = [...node.querySelectorAll<HTMLElement>("details[data-k]")].find((d) => d.dataset.k === k);
   (det?.parentElement?.closest("details:not([open])") ?? det)?.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
@@ -170,6 +214,7 @@ function drawMore(on: (n: number) => boolean) {
   if (Math.abs(d) > 0.5) log.scrollTop += d;
   off = by();
   put = log.scrollTop;
+  for (const f of hooks.drewAbove) f();
   if (!left.length) for (const f of hooks.threadRender) f(thread);
 }
 function fillSoon() {
@@ -211,13 +256,16 @@ function inlineOf(thread: Thread): Map<string, UserEntry> {
   for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") steers.add(p.id);
   return new Map(steers.size ? thread.entries.flatMap((x) => (x.kind === "user" && steers.has(x.id) ? [[x.id, x] as const] : [])) : []);
 }
+const doubtKey = (d: Unsent["doubt"]) => (d?.going ? 3 : d?.again ? 2 : 1);
+// Redraw when Go on disappears on clearing context. JSON alone drops the callback.
+const buttonKey = (buttons: unknown) => JSON.stringify(buttons, (_k, v) => (typeof v === "function" ? 1 : v));
 /** An entry's node, drawn if it isn't as it is now, and put just after `after`. */
 function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, UserEntry>, after: Element): HTMLElement {
   const eid = idOf(entry);
   const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
   // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
   //  one never redraws it)
-  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false] : [])]);
+  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? doubtKey(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([!!entry.above, uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? buttonKey(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? buttonKey(endedOf(thread, entry)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
   let r = rendered.get(eid), made = false;
   const held = !!r && r.key !== key && !!pressedLine && r.node.contains(pressedLine);
   if (held) turnHeld = true;
@@ -241,6 +289,22 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
   return r.node;
 }
 
+/** One turn drawn again though nothing in it changed: what the person opened of it did. */
+/** Whether the turn's model was refused its key, and is the chat's still: another key is offered under it. */
+const ofItsKey = (thread: Thread, turn: Turn) => turn.error?.code === "key_refused" && (hostAgents?.has(thread.id) ? !!hostAgents.newKey(thread.id, turn) : refusedNow(thread.id, turn));
+export function drawTurnAnew(id: string) { const r = rendered.get(id); if (r) r.key = ""; renderThread(); }
+/** The chat's entries drawn again though nothing in them changed: something they're drawn by did (prices that came). */
+export const drawAnew = () => { for (const r of rendered.values()) r.key = ""; renderThread(); };
+
+/** A chat with nothing in it here says why, if its messages aren't here yet. */
+export function sayUnread() {
+  // (its messages just came: they're drawn in a moment, and nothing speaks of an empty chat till then)
+  if (drawnThread().entries.length) $("#empty").hidden = true;
+  const why = uiNext() && !drawnThread().entries.length ? hostAgents?.unread(current().id) ?? null : null, p = $("#empty-why"), words = why?.words ?? "";
+  $("#empty").classList.toggle("unread", !!why);
+  p.classList.toggle("soon", !!why?.soon);
+  if (p.textContent !== words) p.textContent = words;
+}
 export function renderThread() {
   // (as the page starts: the first paint's stays until the chat can be drawn in one go)
   if (chatHeld()) return;
@@ -258,11 +322,14 @@ export function renderThread() {
     renderedThread = thread.id;
   }
   $("#empty").hidden = thread.entries.length > 0;
+  sayUnread();
   // (an addition's: a part of the chat, so nothing over it speaks of the whole)
   $("#log-tools").hidden = instead || thread.entries.length === 0;
   // (#1792: everything the chat has made, to open again, even with the pane closed)
   $("#all-arts-chat").hidden = !thread.artifacts.length;
-  const nearEnd = !instead && inEnd(log);
+  const nearEnd = !instead && inEnd(log), sameChat = keptOf === thread.id && !instead, top = log.scrollTop, bottom = top + log.clientHeight;
+  if (!sameChat) keepRoom(log, 0);
+  keptOf = instead ? "" : thread.id;
   const seen = new Set<string>();
   let prev: HTMLElement | null = null;
   const inline = inlineOf(thread);
@@ -270,6 +337,10 @@ export function renderThread() {
   let shown: (UserEntry | Turn)[] | null = null;
   for (const f of hooks.threadEntries) if ((shown = f(thread))) break;
   const end = thread.entries.at(-1);
+  // On completion the files and thinking get their own rows. Follow a last reply that came with
+  // the finish, but never scroll just to make room for those rows.
+  // (an error or "Interrupted", with its Retry, is something new: followed to, as ever)
+  const finishing = sameChat && nearEnd && end?.kind === "turn" && end.outcome === "completed" ? rendered.get(idOf(end))?.node : null;
   later = end && shown?.length && !shown.includes(end) ? (end.kind === "turn" ? end.turn_id : end.id) : "";
   const all = (shown ?? thread.entries).filter((e) => e.kind !== "user" || !inline.has(e.id));
   // (the first one drawn: as it was, or the chat's last few; a chat a little longer than that is drawn whole)
@@ -293,7 +364,19 @@ export function renderThread() {
   else if (shown && uiNext()) typeset(document.createElement("i"), thread);
   // (short ones: enough of them for the chat to be read a while)
   if (left.length) { const log = $("#log"); while (left.length && log.scrollHeight < 3 * log.clientHeight) { const n = left.length - TAIL; drawMore((k) => k > n); } }
-  if (nearEnd) follow(); // (however much was added at once: a long message, a long part of a reply)
+  // (what was drawn is less high than what was there: the words stay where they are, over the room it had, which what
+  //  comes next takes. Not where most of what was in view is gone)
+  if (sameChat && uiNext()) {
+    const room = Math.ceil(bottom - (log.scrollHeight - kept));
+    keepRoom(log, room > 0 && room < log.clientHeight / 2 ? room : 0);
+    if (kept && !nearEnd && log.scrollTop < top) log.scrollTop = top;
+  }
+  if (finishing?.classList.contains("going") && prev && sameReply(finishing, prev)) {
+    // A reloaded chat can still be held at the bottom while images and formulas settle.
+    // Its resize observer mustn't undo the decision to stay here.
+    letGo();
+    endTop = { chat: "", top: 0, high: 0 };
+  } else if (nearEnd) follow(); // (however much was added at once: a long message, a long part of a reply)
   // (what the chat holds, not what is drawn of it: the Turns view draws a turn at a time, and nothing came by that)
   const now = furthest(thread);
   toEnd(endOf === thread.id && now !== endAt);
@@ -310,16 +393,27 @@ function pressedOf() {
   const id = [...rendered].find(([, r]) => r.node.contains(row))?.[0];
   if (id === undefined) return null;
   const after = [...rendered].filter(([, r]) => button.compareDocumentPosition(r.node) & Node.DOCUMENT_POSITION_FOLLOWING).map(([k]) => k);
-  return { button, ids: [id, ...after], at: [...row.children].indexOf(button) };
+  return { button, ids: [id, ...after], at: [...row.children].indexOf(button), words: button === row ? null : button.textContent };
 }
 /** The focus after that button is gone with what it did: the same button of that message, if it still waits, else of the
- *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. */
-function focusNext({ ids, at }: { ids: string[]; at: number }) {
+ *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. Never
+ *  one that takes a message away, for another one that was pressed (Send again goes while its computer is away, and Take back
+ *  stays): then it waits on that message's row, for the next button there. */
+function focusNext({ ids, at, words }: { ids: string[]; at: number; words: string | null }) {
   // (that key, held down still, would send a draft in the message box)
   untilLetGo();
   const row = ids.map((x) => rendered.get(x)?.node.querySelector(".user .att-actions")).find((x) => x?.children.length);
-  if (row) ((row.children[at] ?? row.children[0]) as HTMLElement).focus();
-  else editor.focus();
+  // (by its words first: another button may have come before it)
+  if (!row) return editor.focus();
+  const b = [...row.children].find((b) => b.textContent === words) ?? row.children[at] ?? row.children[0];
+  if (b.textContent === words || !/^(Take back|Remove)$/.test(b.textContent ?? "")) return (b as HTMLElement).focus();
+  (row as HTMLElement).tabIndex = -1;
+  (row as HTMLElement).focus();
+}
+
+function sameReply(before: HTMLElement, after: HTMLElement) {
+  const a = before.querySelectorAll(":scope > .msg"), b = after.querySelectorAll(":scope > .msg");
+  return a.length === b.length && a[a.length - 1]?.textContent === b[b.length - 1]?.textContent;
 }
 
 /** The button over the message box back to the chat's end: there while the end is out of view, with a dot once
@@ -328,7 +422,9 @@ let endOf = "", endAt = "";
 let later = ""; // (in the Turns view, at a turn that isn't the last: the chat's last entry, not drawn here)
 const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
 function toEnd(came = false) {
-  const log = $("#log"), b = $("#to-end"), away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
+  const log = $("#log"), b = $("#to-end");
+  if (atVery(log, log.scrollHeight - log.scrollTop - log.clientHeight)) noteEnd(log);
+  const away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
   if (b.hidden === away) b.hidden = !away;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
   const say = b.classList.contains("new") ? "To the latest message (there is something new)" : "To the latest message";
@@ -357,9 +453,26 @@ export function mountToEnd() {
   };
 }
 
+/** What may be left under a chat that is at its very end: the browser gives both heights as whole pixels, so with a part of a
+ *  pixel in each the end is up to one away by its numbers. */
+const ROUNDED = 1.01;
 /** how tall the chat was as it was last drawn: what is under it may have grown since */
 let tall = 0;
-const inEnd = (log: HTMLElement) => log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall) < 80;
+/** The chat is at its end: there, or what's in it has grown since it was put there. Not once the person has scrolled up,
+ *  by however little: what they read stays where it is. */
+export const inEnd = (log: HTMLElement) => { const under = log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall); return atVery(log, under) || (under < 80 && endTop.chat === renderedThread && log.scrollTop >= endTop.top); };
+/** how far it was scrolled as it was last at its end, and in which chat */
+let endTop = { chat: "", top: 0, high: 0 };
+const noteEnd = (log: HTMLElement) => { endTop = { chat: renderedThread, top: log.scrollTop, high: log.scrollHeight }; };
+/** Nothing is under it but what the rounding leaves. A pixel that is there because the person scrolled up counts (the chat is as
+ *  tall as it was at its end, or taller, and further up than then); one there because the chat got shorter doesn't. */
+const atVery = (log: HTMLElement, under: number) => under <= 0.5 || (under <= ROUNDED && !(endTop.chat === renderedThread && log.scrollHeight >= endTop.high && log.scrollTop < endTop.top - 0.5));
+/** The room kept under the chat (its --kept), and for which chat. */
+let kept = 0, keptOf = "";
+function keepRoom(log: HTMLElement, px: number) { if (kept !== px) { kept = px; log.style.setProperty("--kept", `${px}px`); } }
+/** A card can arrive between frames. Fit the chat as the card appears, before the next frame's
+ *  readers see the new card with the old scroll position. The same rule applies while pressing. */
+export let fitLog: () => void = () => {};
 /** Whatever changes the room the chat has, a longer message being written or a card that asks: its end stays in view. */
 export function keepEnd() {
   if (typeof ResizeObserver === "undefined") return;
@@ -380,17 +493,23 @@ export function keepEnd() {
       owed = null;
     });
   }, true);
-  new ResizeObserver(() => {
+  fitLog = () => {
     const end = tall > 0 && inEnd(log);
     tall = log.clientHeight;
     if (!end || !tall) return;
     if (down) owed = { chat: current().id, top: log.scrollTop };
     else follow();
-  }).observe(log);
+  };
+  new ResizeObserver(fitLog).observe(log);
 }
 /** The end stays in view. The person didn't go there, so where they read in this chat stays known (read-place.ts): one
  *  just shown is at its end only till it's put where it was left. */
-function follow() { const log = $("#log"); log.scrollTop = log.scrollHeight; }
+function follow() {
+  const log = $("#log");
+  log.scrollTop = log.scrollHeight;
+  // (known at once, not only once the scroll is told: what comes meanwhile, a pixel of a row or a card, doesn't leave it)
+  if (log.clientHeight) noteEnd(log);
+}
 export function scrollToEnd(force: boolean) {
   const log = $("#log");
   if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 200) log.scrollTop = log.scrollHeight;
@@ -399,8 +518,14 @@ export function scrollToEnd(force: boolean) {
 
 /** What the person can do with a message of the chat shown that the page won't send by itself. */
 function unsentOf(e: UserEntry): Unsent {
+  if (e.mode === "note" && e.receipt_reason === "stopped" && !e.answers && !e.theirs) {
+    const id = current().id;
+    return hostAgents?.mayResend(id) ? { resend: () => { if (current().id === id) void hostAgents?.resend(id, e.text); } } : {};
+  }
   if (e.doubt) return { doubt: hostAgents?.doubt(current().id, e.id) };
   if (e.mode !== "queued") return {};
+  const kept = hostAgents?.waiting(current().id, e);
+  if (kept) return { update: kept };
   const t = current(), gone = (e.unsent || e.to?.here) && !isRunning(t) ? goneHere(t) : null, w = session.waitsFor(t, e), may = e.unsent || w?.free;
   if (gone) return { gone, remove: () => session.removeUnsent(t, e.id) };
   return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };
@@ -409,6 +534,8 @@ function userNode(e: UserEntry): HTMLElement {
   return e.marker ? viewUserNode(e, said) : withCopy(viewUserNode(e, said, unsentOf(e)), () => userMarkdown(e));
 }
 
+/** what the person can do under a chat's last turn that didn't end well */
+const endedOf = (thread: Thread, turn: Turn) => (hostAgents?.has(thread.id) ? hostAgents.ended(thread.id, turn) : thread.entries.findLast((e) => e.kind === "turn") === turn ? stoppedHere(thread) : null);
 function turnNode(thread: Thread, turn: Turn): HTMLElement {
   const node = viewTurnNode(thread, turn, {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
@@ -418,12 +545,18 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
       const a = thread !== current() ? thread.artifacts.find((x) => x.id === id) : undefined, now = current();
       if (a && !now.artifacts.some((x) => x.id === id)) now.artifacts.push({ ...a, turn_id: "" });
       setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
-    // (the person's own words within it: their lines, and the pictures they attached. An agent's show none of these)
+    // An imported answer can show only its own attachments, never other paths the agent wrote.
     md: chatMd, said,
+    mdWithFiles: (src, attached) => hostAgents?.has(thread.id)
+      ? md(src, { links: uiNext(), picture: (path) => attached.includes(path) ? pictures.shown(path) : null })
+      : chatMd(src),
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
+    ended: (t: Turn) => endedOf(thread, t),
     ...(!turn.outcome && hostAgents?.lost(thread.id) ? { lost: hostAgents.lost(thread.id)! } : {}),
-    ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
+    ...(uiNext() ? { next: true, redraw: (t: Turn) => drawTurnAnew(t.turn_id), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean, drawn?: unknown) => void retryTurn(thread, t, other, false, drawn as Drawn | undefined) } : {}),
+    ...(linuxClaude && !hostAgents?.has(thread.id) && !session.inOtherTab(thread, turn) ? { linux: { terminal: () => linuxClaude?.openTerminal(), again: (t: Turn) => { if (session.inOtherTab(thread, t)) return; void session.stopThen(thread, () => void retryTurn(thread, t, false, true)); linuxClaude?.giveUp(thread.id); } } } : {}),
+    ...(uiNext() && ofItsKey(thread, turn) ? { newKey: (t: Turn) => { if (hostAgents?.has(thread.id)) hostAgents.newKey(thread.id, t)?.(); else if (refusedNow(thread.id, t)) void otherKey(thread); } } : {}),
     ...(hostAgents?.has(thread.id) && hooks.hostSignIn ? { signIn: (t: Turn) => hostAgents!.signIn(thread.id, t.error!.signIn!) } : {}),
   });
   // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)
@@ -431,23 +564,50 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === el.dataset.steer);
     if (u) withCopy(el, () => userMarkdown(u));
   }
-  return withCopy(node, async () => turnMarkdown(thread, turn, { agent: agentName(), link: await fileLinks(thread) }));
+  return withCopy(node, async () => {
+    const t = await allOf(thread, turn), its = t.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn.turn_id) ?? turn;
+    return turnMarkdown(t, its, { agent: agentName(), link: await fileLinks(t) });
+  }, () => partHere(thread, turn));
 }
 
 // Copy, as Markdown (decided Nov 19 2026): one message (its Copy, shown on hover), or the whole chat (the header's Copy
 // chat), the files the agent wrote as links to them on this site
-function withCopy(node: HTMLElement, text: () => string | Promise<string>): HTMLElement {
+function withCopy(node: HTMLElement, text: () => string | Promise<string>, slow?: () => boolean): HTMLElement {
   const b = document.createElement("button");
   b.className = "copy-msg";
   b.type = "button";
   b.textContent = "Copy";
   b.title = "Copy this message as Markdown";
-  b.onclick = () => void copyText(text);
+  b.onclick = () => void copyText(text, undefined, slow?.());
   node.append(b);
   return node;
 }
-export function copyText(text: () => string | Promise<string>, done = "Copied") {
-  return Promise.resolve().then(text).then((t) => navigator.clipboard.writeText(t)).then(() => toast(done), () => toast("Couldn't copy"));
+/** Whether only a part of a host's chat is here: the live one's end, or a stretch of it far back; of `turn`, if given, its
+ *  beginning or its end may be missing. */
+export function partHere(thread: Thread, turn?: Turn): boolean {
+  if (!hostAgents?.has(thread.id)) return false;
+  const past = hostAgents.here(thread.id) !== thread;
+  if (!past && !hostAgents.isPart(thread.id)) return false;
+  const its = thread.entries.filter((e) => e.kind === "turn").map((e) => e.turn_id);
+  return !turn || its[0] === turn.turn_id || (past && its.at(-1) === turn.turn_id);
+}
+class NotAll extends Error {}
+/** …with what's missing read from its host first. It throws where that can't be: a part is never given for the whole. */
+export async function allOf(thread: Thread, turn?: Turn): Promise<Thread> {
+  if (!partHere(thread, turn)) return thread;
+  const no = await hostAgents!.more(thread.id, turn && { turn: turn.turn_id }), t = hostAgents!.here(thread.id);
+  if (no !== null || !t || (turn && !t.entries.some((e) => e.kind === "turn" && e.turn_id === turn.turn_id))) throw new NotAll(`Not copied, for not all of it could be loaded${no === null ? "" : `: ${no}`}`);
+  return t;
+}
+/** `slow`: the text has to be read from a host first, which may take a while. */
+export function copyText(text: () => string | Promise<string>, done = "Copied", slow = false) {
+  const t = Promise.resolve().then(text);
+  if (slow) toast("Loading all of it to copy…", 60_000);
+  // (the clipboard is asked for at the click, where it takes a text that comes later: some browsers allow it only then)
+  const put = slow && typeof ClipboardItem === "function" && navigator.clipboard?.write
+    ? navigator.clipboard.write([new ClipboardItem({ "text/plain": t.then((x) => new Blob([x], { type: "text/plain" })) })])
+    : t.then((x) => navigator.clipboard.writeText(x));
+  return put.then(() => toast(done), () => t.then(() => toast("Couldn't copy"), (e) => toast(e instanceof NotAll ? e.message : "Couldn't copy", 5000)));
 }
 /** The files the chat's agent wrote: their addresses on this site, where the workspace has them. */
 export async function fileLinks(thread: Thread): Promise<(path: string) => string | null> {

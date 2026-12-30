@@ -199,10 +199,10 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
   /** the next time this page takes out of the global copy what a host has: a note that another tab writes to it meanwhile, which
    *  waits its turn behind that */
   behind() {
-    const P = IDBObjectStore.prototype, real = P.openCursor;
-    P.openCursor = function (this: IDBObjectStore, ...a: any[]) {
-      if (this.name === "records") {
-        P.openCursor = real;
+    const P = IDBObjectStore.prototype, real = P.getAll;
+    P.getAll = function (this: IDBObjectStore, ...a: any[]) {
+      if (this.name === "records" && this.transaction.mode === "readwrite") {
+        P.getAll = real;
         const q = indexedDB.open("sagebrush-global-v1", 1); q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"); t.objectStore("records").put({ id: "late", rec: {}, got: 1 }); t.oncomplete = () => q.result.close(); };
       }
       return (real as any).apply(this, a);
@@ -221,7 +221,7 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     const put = IDBObjectStore.prototype.put, open = indexedDB.open;
     let heard = 0, at = 0;
     const hear = () => { if (!heard) { heard = 1; at = performance.now(); (window as any).o.hear(); } };
-    if (when === "write") IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: any[]) { const r = (put as any).apply(this, a); hear(); return r; } as typeof put;
+    if (when === "write") IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: any[]) { const r = (put as any).apply(this, a); if (!String(a[1]).startsWith("try:")) hear(); return r; } as typeof put;
     else indexedDB.open = function (this: IDBFactory, ...a: any[]) { const r = (open as any).apply(indexedDB, a); hear(); return r; } as typeof open;
     const cache = chatCache();
     const chat = (id: string) => ({ thread: { id, entries: [], artifacts: [] } as any, last: 1, turnSeq: 0 });
@@ -344,6 +344,21 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     const r = { both, dropped: await paths("both"), last: (await one.get("host-1", "newer"))?.last };
     one.drop("host-1", "newer");
     return r;
+  },
+  /** a host's chat kept as the page goes (chatCache leave), never kept before, as another tab's sign-out is heard: whether
+   *  it's found by whose it is, and what's left of it */
+  async lateLeave() {
+    const P = IDBObjectStore.prototype, put = P.put, cache = chatCache();
+    let heard = false;
+    try {
+      P.put = function (this: IDBObjectStore, ...a: any[]) { const r = (put as any).apply(this, a); if (this.name === "chats" && !heard) { heard = true; setTimeout(() => (window as any).o.hear(), 200); } return r; } as typeof put;
+      cache.leave("host-1", "late", { thread: { id: "late", entries: [], artifacts: [] } as any, last: 1, turnSeq: 0 });
+      await begun(() => heard);
+    } finally { P.put = put; }
+    await new Promise((r) => setTimeout(r, 100));
+    const kept = await cache.get("host-1", "late");
+    await new Promise((r) => setTimeout(r, 900));
+    return { heard, was: kept?.last ?? null, left: (await cache.get("host-1", "late"))?.last ?? null };
   },
   chatLast: async () => (await chatCache().get("host-1", "late"))?.last ?? null,
   /** the word of another tab's sign-out, alone, heard by this tab only */

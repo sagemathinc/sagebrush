@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+tb_quantiles = { path = "../algo-records-quantiles", package = "sagebrush-algos-records-quantiles" }
 
 [lints]
 workspace = true

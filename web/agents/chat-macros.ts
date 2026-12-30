@@ -335,21 +335,25 @@ export function chatTexts(thread: Thread): string[] {
 
 /** The page's math module (web/math.ts), loaded when there's math. */
 export interface MathModule {
-  typeset(el: Element, o?: { macros?: Record<string, string>; tex?: (s: string) => string }): void;
+  typeset(el: Element, o?: { macros?: Record<string, string>; tex?: (s: string) => string; /** shown once every font they're set in is there */ still?: boolean }): void;
   defines?(name: string): boolean;
+  /** its stylesheet and fonts are there */
+  ready?(): Promise<void>;
 }
 // (each chat's macros as last typeset; when they change, by a definition that comes, changes or goes, the whole chat is
 //  typeset again, so an earlier use renders too (William, Dec 20: "chat should be able to define macros so they work
 //  there") and none is left as it no longer is)
 const typesetWith = new Map<string, string>();
+/** What finds the messages with definitions in a chat, by their words (hostAgents.defines). */
+export const DEFINES = ["newcommand", "providecommand", "DeclareMathOperator", "\\def", "\\gdef"];
 /** The math under `el`, a part of `thread` just drawn, typeset with the chat's macros; `log`: the chat's whole view, while
  *  it's the one shown. An `el` without math counts too once the chat has some: it may be a reply whose definition was
- *  revised away. */
-export async function typesetChat(load: () => Promise<MathModule>, el: Element, thread: Thread, log: () => Element | null): Promise<void> {
+ *  revised away. `before`: the texts with definitions of what comes before `thread`, where only its end is here. */
+export async function typesetChat(load: () => Promise<MathModule>, el: Element, thread: Thread, log: () => Element | null, before: () => string[] = () => []): Promise<void> {
   if (!el.querySelector(".math[data-tex]") && !typesetWith.has(thread.id)) return;
   const m = await load();
   // (a chat's macros never redefine KaTeX's own commands; a formula too large with them is a note, not typeset)
-  const macros = chatMacros(chatTexts(thread), typeof m.defines === "function" ? m.defines : undefined);
+  const macros = chatMacros([...before(), ...chatTexts(thread)], typeof m.defines === "function" ? m.defines : undefined);
   const tex = (s: string) => chatTex(s, macros);
   m.typeset(el, { macros, tex });
   const key = JSON.stringify(macros), was = typesetWith.get(thread.id);

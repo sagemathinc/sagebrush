@@ -1,0 +1,17 @@
+{
+ "engine/algo-descent-curve-fit/src/lib.rs ::  :: pub use infer::{Band, BandKind, Criteria, LackOfFit, Limit, LimitKind, Profile, ProfilePoint, Runs, Sandwich, R2_WARNING}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/src/lib.rs :: entries :: rows.checked_mul(cols).filter(|&l| l <= isize::MAX as usize / size_of::<f64>()).ok_or(Error::TooLarge) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/src/lib.rs :: fmt :: Error::TooLarge => f.write_str(\"the problem is too large\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

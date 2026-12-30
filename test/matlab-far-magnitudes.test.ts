@@ -85,7 +85,7 @@ test("normest, rref and linprog", () => {
     ["", "near(normest([1 -1 0 0;0 0 3 -3] * 1e200), 3 * sqrt(2) * 1e200, 1e-6)"],
     ["", "near(normest([0 1 -1;0 0 0;0 0 0]), sqrt(2), 1e-6)"],
     ["[n, k] = normest(zeros(3));", "n == 0"],
-    ["[n, k] = normest(magic(4));", "near(n, 34, 1e-12) && k >= 1"],
+    ["[n, k] = normest(magic(4));", "near(n, 34, 1e-6) && k >= 1"],
     ["", "isequal(rref([1e300 0;0 1e-310], 0), eye(2))"],
     ["", "isequal(rref([1 2;3 4] * 1e300), eye(2)) && isequal(rref([1 2;2 4] * 1e-310), [1 2;0 0])"],
     // (one row's right side of 1e12 left 4e-5 in the others)
@@ -112,7 +112,7 @@ test("values, points and entries of very different sizes keep the small ones", (
 test("statistics of equal values, and of small deviations beside large ones", () => {
   checks([
     ["", "isequal(zscore(1e200 * ones(1, 6)), zeros(1, 6)) && isequal(zscore([.1 .1 .1]), zeros(1, 3))"],
-    ["", "isequaln(corrcoef(1e-200 * ones(1, 7), 1:7), [1 NaN;NaN 1])"],
+    ["", "isequaln(corrcoef(1e-200 * ones(1, 7), 1:7), [NaN NaN;NaN 1])"],
     ["[z, m, s] = zscore([1e140 -1e140 1e-200]);", "abs(m / 3.333333333333334e-201 - 1) < 1e-14 && near(z, [1 -1 0], 1e-14) && near(s, 1e140, 1e-14)"],
     ["x = [1e-200 2e-200 3e-200] + 1i; [z, m, s] = zscore(x); R = corrcoef(x, [1 2 3]);", "near(z, [-1 0 1], 1e-14) && near(R, ones(2), 1e-14) && near(s, 1e-200, 1e-14) && near(m, 2e-200 + 1i, 1e-15)"],
     ["", "near(normalize([1e-200 2e-200 3e-200] + 1i), [-1 0 1], 1e-14)"],

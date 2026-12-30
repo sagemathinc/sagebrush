@@ -1,8 +1,9 @@
 // The browser floor (design: e2e-encryption.md §3): end-to-end encryption needs WebCrypto's X25519 and Ed25519 with
 // private keys that aren't extractable (an export is attempted, and must be refused), and HKDF, HMAC and AES-GCM. The
 // real gate is this runtime test, not a version list: each primitive is used against its standard's known answer
-// (RFC 7748, RFC 8032, RFC 5869, RFC 4231, the GCM specification), and AES-GCM must refuse a changed AAD. A browser that fails any probe can't
-// sync securely, and is told so; nothing falls back to a weaker scheme or a JavaScript implementation.
+// (RFC 7748, RFC 8032, RFC 5869, RFC 4231, the GCM specification), and AES-GCM must refuse a changed AAD.
+// Then a pair of each kind is stored in IndexedDB, read back and used: the keys are kept there, and a browser may give one back as null. A browser that fails any probe can't
+// sync securely, and is told so, with the names of the probes it failed; nothing falls back to a weaker scheme or a JavaScript implementation.
 export const FLOOR_MESSAGE = "This browser can't sync securely; update it or use the desktop app.";
 
 export type Floor = Readonly<{ ok: true }> | Readonly<{ ok: false; missing: readonly string[]; message: string }>;
@@ -23,9 +24,10 @@ const GCM_KEY = "feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f946730830
 const GCM_AAD = "feedfacedeadbeeffeedfacedeadbeefabaddad2";
 const GCM_PT = "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39";
 const GCM_CT = "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662" + "76fc6ece0f4e1768cddf8853bb2d551b";
-// (RFC 8032 §7.1 test 1: the empty message's signature under its public key)
-const ED_PUBLIC = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
-const ED_SIG = "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b";
+// (RFC 8032 §7.1 test 2: a one-byte message. Test 1 signs an empty one, and a browser may refuse that signature though it
+//  checks every other: bugs.webkit.org/show_bug.cgi?id=321438. Nothing of ours signs or verifies an empty message)
+const ED_PUBLIC = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", ED_MESSAGE = "72";
+const ED_SIG = "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00";
 // (RFC 5869 A.1: HKDF-SHA256)
 const HKDF_IKM = "0b".repeat(22), HKDF_SALT = "000102030405060708090a0b0c", HKDF_INFO = "f0f1f2f3f4f5f6f7f8f9";
 const HKDF_OKM = "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865";
@@ -59,8 +61,10 @@ async function probes(c: Crypto): Promise<Record<string, () => Promise<boolean>>
       const m = new Uint8Array([1, 2, 3]);
       const sig = new Uint8Array(await s.sign({ name: "Ed25519" }, k.privateKey, m));
       const pub = await s.importKey("raw", unhex(ED_PUBLIC), { name: "Ed25519" }, true, ["verify"]);
+      const changed = unhex(ED_SIG); changed[0] ^= 1;
       return sig.length === 64 && (await s.verify({ name: "Ed25519" }, k.publicKey, sig, m))
-        && (await s.verify({ name: "Ed25519" }, pub, unhex(ED_SIG), new Uint8Array(0)));
+        && (await s.verify({ name: "Ed25519" }, pub, unhex(ED_SIG), unhex(ED_MESSAGE)))
+        && !(await s.verify({ name: "Ed25519" }, pub, changed, unhex(ED_MESSAGE)));
     },
     async hkdf() {
       const k = await s.importKey("raw", unhex(HKDF_IKM), "HKDF", false, ["deriveBits"]);
@@ -82,6 +86,57 @@ async function probes(c: Crypto): Promise<Record<string, () => Promise<boolean>>
   };
 }
 
+/** A device's two key pairs, their private halves not extractable (device-keys.ts makes its own with this). */
+export async function makeKeyPairs(s: SubtleCrypto): Promise<{ sign: CryptoKeyPair; kem: CryptoKeyPair }> {
+  return {
+    sign: (await s.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair,
+    kem: (await s.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair,
+  };
+}
+
+const asked = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const ended = (tx: IDBTransaction) => new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onerror = () => no(tx.error); tx.onabort = () => no(tx.error ?? new Error("aborted")); });
+/** Which kinds of key this browser can't keep: pairs made for this alone go into a database of their own, are read back
+ * over a connection of its own and used beside those in memory, and the database goes. */
+async function notKept(c: Crypto): Promise<string[]> {
+  const s = c.subtle, both = ["ed25519Stored", "x25519Stored"], db = `sagebrush-e2e-try-${Array.from(c.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  const open = () => { const r = indexedDB.open(db, 1); r.onupgradeneeded = () => { r.result.createObjectStore("keys"); }; return asked(r); };
+  let d: IDBDatabase | undefined, bad = both;
+  try {
+    const { sign, kem } = await makeKeyPairs(s), peer = (await makeKeyPairs(s)).kem;
+    const uses: [CryptoKeyPair, (k: CryptoKeyPair) => Promise<boolean>][] = [
+      [sign, async (k) => {
+        const m = new Uint8Array([1, 2, 3]), by = async (x: CryptoKey) => new Uint8Array(await s.sign({ name: "Ed25519" }, x, m));
+        return (await s.verify({ name: "Ed25519" }, sign.publicKey, await by(k.privateKey), m)) && (await s.verify({ name: "Ed25519" }, k.publicKey, await by(sign.privateKey), m)) && refusesExport(s, k.privateKey);
+      }],
+      [kem, async (k) => {
+        const by = async (x: CryptoKey, pub: CryptoKey) => new Uint8Array(await s.deriveBits({ name: "X25519", public: pub }, x, 256)), shared = await by(kem.privateKey, peer.publicKey);
+        return shared.length === 32 && same(shared, await by(k.privateKey, peer.publicKey)) && same(shared, await by(peer.privateKey, k.publicKey)) && refusesExport(s, k.privateKey);
+      }],
+    ];
+    const failed: string[] = [];
+    for (const [i, [pair, use]] of uses.entries()) {
+      let ok = false;
+      try {
+        d = await open();
+        let tx = d.transaction("keys", "readwrite", { durability: "strict" });
+        tx.objectStore("keys").put(pair, i);
+        await ended(tx);
+        d.close();
+        d = await open();
+        tx = d.transaction("keys", "readonly");
+        ok = await use((await asked(tx.objectStore("keys").get(i))) as CryptoKeyPair);
+      } catch {}
+      d?.close(); d = undefined;
+      if (!ok) failed.push(both[i]);
+    }
+    bad = failed;
+  } catch {}
+  // (it holds only these keys, which nothing uses: one that is open elsewhere goes when that closes, and isn't waited for)
+  try { const gone = indexedDB.deleteDatabase(db); await Promise.race([asked(gone), new Promise<void>((ok) => { gone.onblocked = () => ok(); })]); } catch {}
+  return bad;
+}
+
 /** Whether this browser can sync securely: every probe passes, or the ones that didn't and what to tell the person. */
 export async function checkFloor(c: Crypto | undefined = globalThis.crypto): Promise<Floor> {
   if (!c?.subtle || typeof c.getRandomValues !== "function") return Object.freeze({ ok: false, missing: Object.freeze(["webcrypto"]), message: FLOOR_MESSAGE });
@@ -91,5 +146,7 @@ export async function checkFloor(c: Crypto | undefined = globalThis.crypto): Pro
     try { ok = await probe(); } catch { ok = false; }
     if (!ok) missing.push(name);
   }
+  // (only where the keys themselves are right)
+  if (missing.length === 0) missing.push(...(await notKept(c)));
   return missing.length === 0 ? Object.freeze({ ok: true }) : Object.freeze({ ok: false, missing: Object.freeze(missing), message: FLOOR_MESSAGE });
 }

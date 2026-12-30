@@ -3,3 +3,4 @@
 // them when a document has such an item (render.mjs needSageShow; pipeline.mjs declaresSage preloads it). The CLI and the
 // tests install it at once.
 export { stateOf, savedStates, mathPart, inlineHtml, blockHtml, mathFailHtml, whyRejected, staleTitle } from "./sagetex.mjs";
+export { sageArg } from "./sagearg.mjs";

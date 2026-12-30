@@ -44,12 +44,15 @@ export type ConnectOptions = {
   handshakeMs?: number;
   /** how long a socket to this device may take to open: the browser may hold it while it asks the person (loopback.ts) */
   askMs?: number;
+  /** called just before the socket is made (hosts.ts dial: from then on the browser may ask the person) */
+  onDial?: () => void;
   /** stops it while the way in isn't open yet: its socket is closed, and none is made after */
   signal?: AbortSignal;
 };
 /** Why a way in failed. `unopened`: its socket never opened; `silent`: and the browser closed it without an event, as
- *  WebKit does with a socket to this device from an https: page (loopback.ts). */
-export type Failed = { code: number; reason: string; unopened?: true; silent?: true };
+ *  WebKit does with a socket to this device from an https: page (loopback.ts); `unanswered`: the person closed the
+ *  browser's question about this device (hosts.ts dial). */
+export type Failed = { code: number; reason: string; unopened?: true; silent?: true; unanswered?: true };
 export const HANDSHAKE_MS = 10_000;
 export const ASK_MS = 60_000;
 /** the host's code for a call that came too late (host/src/protocol.ts ERR.LATE), and what its clocks may miss (beat.ts
@@ -133,6 +136,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   if (linkEpoch() !== epoch) return { failed: { code: 1000, reason: "signed out" } };
   if (o.signal?.aborted) return { failed: { code: 4499, reason: "stopped", unopened: true } };
   const WS = o.WebSocketImpl ?? WebSocket;
+  try { o.onDial?.(); } catch {}
   // (a direct connection's is open already: direct.ts)
   const ws = "direct" in a.way ? (a.way.direct as unknown as WebSocket) : new WS(socketUrl(a));
   ws.binaryType = "arraybuffer";

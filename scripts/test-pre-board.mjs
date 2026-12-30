@@ -20,8 +20,8 @@ const dir = join(root, ".github", "workflows");
 const parse = (file) => JSON.parse(execFileSync("bun", ["-e", "console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(process.argv[1]).text())))", join(dir, file)], { encoding: "utf8" }));
 const text = readFileSync(join(dir, "pre-board.yml"), "utf8");
 const w = parse("pre-board.yml"), ci = parse("ci.yml");
-/** the jobs run in shards here, and in how many (ci.yml's node-tests has as many, its web-runner one) */
-const SHARDS = { "node-tests": 8, "web-runner": 2 };
+/** the jobs run in shards, with all of them here (ci.yml's are what scripts/ci-paths.mjs picks) */
+const SHARDS = { "node-tests": [1, 2, 3, 4, 5, 6, 7, 8], "web-runner": ["1/2", "2/2"] };
 const code = text.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
 
 // ---- what starts it, and that nothing else starts with it
@@ -58,15 +58,13 @@ const meant = (name) => bare(structuredClone(ci.jobs[name].steps)).map((s) => {
   if (s.uses?.startsWith("Swatinem/rust-cache@")) s.with["save-if"] = "false";
   // (the parity scope: here the commit is always the merge ci.yml has on a pull request only)
   if (name === "node-tests" && s.if === "github.event_name == 'pull_request'") delete s.if;
-  // (web-runner in two)
-  if (name === "web-runner") s.run = s.run?.replace(/(node scripts\/web-tests\.mjs run web-runner)$/m, `$1 --shard \${{ matrix.shard }}/${SHARDS[name]}`);
   return Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined));
 });
 // ---- ci.yml's own split of the two jobs, before it is replaced here: a shard's command there without all the shards that
 // go with it would leave suites unrun in ordinary CI, and look the same as the split meant here
 const command = (name, at) => ci.jobs[name].steps.flatMap((s) => (s.run ?? "").split("\n")).filter((l) => l.includes(at)).map((l) => l.trim());
-assert.equal(ci.jobs["web-runner"].strategy, undefined, "ci.yml's web-runner is one job");
-assert.deepEqual(command("web-runner", "web-tests.mjs"), ["node scripts/web-tests.mjs run web-runner"], "ci.yml's web-runner runs every suite");
+assert.deepEqual(ci.jobs["web-runner"].strategy, { "fail-fast": false, matrix: { shard: "${{ fromJSON(needs.changes.outputs.web_runner_shards) }}" } }, "ci.yml's web-runner: the shards scripts/ci-paths.mjs picks");
+assert.deepEqual(command("web-runner", "web-tests.mjs"), ["node scripts/web-tests.mjs run web-runner --shard ${{ matrix.shard }}"], "ci.yml's web-runner: each shard's suites");
 assert.deepEqual(ci.jobs["node-tests"].strategy, { "fail-fast": false, matrix: { shard: "${{ fromJSON(needs.changes.outputs.node_tests_shards) }}" } }, "ci.yml's node-tests: the shards scripts/ci-paths.mjs picks");
 assert.deepEqual(command("node-tests", "--shard").map((l) => l.match(/--shard (.*?) -- /)?.[1]), ["${{ matrix.shard }}/8"], "ci.yml's node-tests: K of 8");
 /** the jobs that read the quarantine list, which first take it from the merge's first parent */
@@ -79,9 +77,10 @@ const clauses = (x) => x.replace(/^\$\{\{|\}\}$/g, "").replace("(github.reposito
 for (const name of JOBS) {
   const steps = bare(w.jobs[name].steps), want = meant(name);
   if (readsList.includes(name)) {
-    assert.deepEqual([steps[0].uses, steps[0].with?.["fetch-depth"], steps[1].name], [want[0].uses, 2, QUARANTINE], `${name}: master's list is read first, from a checkout that has the first parent`);
-    steps.splice(1, 1);
-    want[0].with = { ...want[0].with, "fetch-depth": 2 };
+    // (steps[0]: what stops a checkout that hangs)
+    assert.deepEqual([steps[1].uses, steps[1].with?.["fetch-depth"], steps[2].name], [want[1].uses, 2, QUARANTINE], `${name}: master's list is read first, from a checkout that has the first parent`);
+    steps.splice(2, 1);
+    want[1].with = { ...want[1].with, "fetch-depth": 2 };
   }
   // (wasm-modules needs changes alone and has the usual condition of a job that does)
   const extra = name === "wasm-modules" ? ["!cancelled()", "needs.changes.result == 'success'"] : [];
@@ -92,15 +91,13 @@ for (const name of JOBS) {
   assert.deepEqual([w.jobs[name].needs].flat(), [ci.jobs[name].needs].flat().filter((c) => waits(c)), `${name}: ci.yml's needs`);
   // (every other key of the job, its time limit, env, defaults, continue-on-error and strategy among them)
   const rest = ({ steps: _s, if: _i, needs: _n, "runs-on": _r, ...x }) => x, theirs = rest(structuredClone(ci.jobs[name]));
-  if (SHARDS[name]) theirs.strategy = { "fail-fast": false, ...theirs.strategy, matrix: { shard: Array.from({ length: SHARDS[name] }, (_, i) => i + 1) } };
+  if (SHARDS[name]) theirs.strategy = { "fail-fast": false, ...theirs.strategy, matrix: { shard: SHARDS[name] } };
   assert.deepEqual(rest(w.jobs[name]), theirs, `${name}: the job's other keys are ci.yml's; make the same change in pre-board.yml`);
   for (const m of JSON.stringify(w.jobs[name]).matchAll(/needs\.changes\.outputs\.(\w+)/g)) assert.ok(m[1] in w.jobs.changes.outputs, `${name} reads changes' output ${m[1]}`);
 }
 // (each shard of a job is run, and counted in the command as many times as there are)
-for (const [name, n] of Object.entries(SHARDS)) {
-  assert.deepEqual(w.jobs[name].strategy.matrix.shard, Array.from({ length: n }, (_, i) => i + 1));
-  assert.equal(JSON.stringify(w.jobs[name].steps).match(/--shard \$\{\{ matrix\.shard \}\}\/(\d+)/)?.[1], String(n), `${name}: K of ${n}`);
-}
+assert.match(JSON.stringify(w.jobs["node-tests"].steps), /--shard \$\{\{ matrix\.shard \}\}\/8 /, "node-tests: K of 8");
+assert.match(JSON.stringify(w.jobs["web-runner"].steps), /run web-runner --shard \$\{\{ matrix\.shard \}\}(?!\/)/, "web-runner: K/N as the matrix has it");
 // ---- the workflow's own keys: ci.yml's env, but for the runners' CPU count (a repository variable, for other machines) and
 // the gains, which ci.yml reports on a train; and nothing else at the top of either file (defaults, say)
 const { SAGEBRUSH_CPUS_OVERRIDE: _, ...env } = ci.env;
@@ -150,7 +147,7 @@ try {
   const merge = git("commit-tree", `${own}^{tree}`, "-p", base, "-p", own, "-m", "merge");
   for (const name of readsList) {
     writeFileSync(env, "");
-    const q = run(w.jobs[name].steps[1].run, merge, { RUNNER_TEMP: tmp, GITHUB_ENV: env });
+    const q = run(w.jobs[name].steps[2].run, merge, { RUNNER_TEMP: tmp, GITHUB_ENV: env });
     assert.equal(q.status, 0, q.stderr);
     const [, file] = /^SB_QUARANTINE_LIST=(.+)$/m.exec(readFileSync(env, "utf8"));
     assert.equal(readFileSync(file, "utf8"), "[]\n", `${name}: master's list`);

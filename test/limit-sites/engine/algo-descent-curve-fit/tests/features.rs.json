@@ -1,0 +1,22 @@
+{
+ "engine/algo-descent-curve-fit/tests/features.rs :: bounds_and_fixed_parameters :: assert_eq!((p.upper.kind, p.upper.value), (LimitKind::Bound, 20.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/features.rs :: bounds_and_fixed_parameters :: assert_eq!((p.upper.kind, p.upper.value, p.lower.kind), (LimitKind::Open, f64::INFINITY, LimitKind::Crossing)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/features.rs :: coverage :: let l = f.limits(0.95).unwrap()[k]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/features.rs :: coverage :: println!(\"coverage of 2000: t limits {t:?}, profile limits {p:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

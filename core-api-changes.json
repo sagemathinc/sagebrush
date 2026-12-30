@@ -1132,6 +1132,34 @@
    "pr": 25083
   },
   {
+   "name": "sage_all.DiGraph.delete_vertex",
+   "old": "(self, v)",
+   "new": "(self, vertex, in_order=)",
+   "reason": "Sage's own parameter names, by which the manual's calls are written: delete_vertex(vertex=1) works in Sage 10.10 and delete_vertex(v=1) is a TypeError there. A call without a keyword means what it meant.",
+   "pr": 25468
+  },
+  {
+   "name": "sage_all.DiGraph.set_edge_label",
+   "old": "(self, u, v, label)",
+   "new": "(self, u, v, l)",
+   "reason": "Sage's own parameter name: set_edge_label(0, 1, l=7) works in Sage 10.10 and label=7 is a TypeError there. A call without a keyword means what it meant.",
+   "pr": 25468
+  },
+  {
+   "name": "sage_all.Graph.delete_vertex",
+   "old": "(self, v)",
+   "new": "(self, vertex, in_order=)",
+   "reason": "Sage's own parameter names, by which the manual's calls are written: delete_vertex(vertex=1) works in Sage 10.10 and delete_vertex(v=1) is a TypeError there. A call without a keyword means what it meant.",
+   "pr": 25468
+  },
+  {
+   "name": "sage_all.Graph.set_edge_label",
+   "old": "(self, u, v, label)",
+   "new": "(self, u, v, l)",
+   "reason": "Sage's own parameter name: set_edge_label(0, 1, l=7) works in Sage 10.10 and label=7 is a TypeError there. A call without a keyword means what it meant.",
+   "pr": 25468
+  },
+  {
    "name": "sympy.Float.is_integer",
    "kind": true,
    "old": "(function)",
@@ -1180,11 +1208,214 @@
    "pr": 25833
   },
   {
+   "name": "matplotlib.axes.Axes.plot",
+   "old": "(self, *args=, **kw=)",
+   "new": "(self, *args=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "matplotlib.axes.Axes.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.plot",
+   "old": "(self, *args=, **kw=)",
+   "new": "(self, *args=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.plot",
+   "old": "(self, *args=, **kw=)",
+   "new": "(self, *args=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.step",
+   "old": "(self, x, y, *args=, where=, **kw=)",
+   "new": "(self, x, y, *args=, where=, data=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): data is a named parameter of Axes.plot and Axes.step, whose strings then name entries of it. Before, data= went into **kw and was ignored: a call with numbers draws the same, and one with names, which was an error or drew the names as categories, now draws the entries named, as Matplotlib does.",
+   "pr": 25667
+  },
+  {
    "name": "sage_all.sqrt",
    "old": "(x, prec=, extend=, all=)",
    "new": "(x, *args=, **kwds=)",
    "reason": "Sage 10.10's own sqrt signature, from the oracle's inspect.signature: (x, *args, **kwds). In Sage the second argument by position is extend for a residue, an element of a finite field or a p-adic number, and prec by keyword: sqrt(GF(7)(2), True) is 3, sqrt(GF(7)(2), prec=True) is 1.0, and only a signature that keeps the two apart can answer both. prec, extend and all are still taken by position and by keyword. Of 9,679 calls (55 numbers of all kinds, None, True, False and 20 by position and by keyword) 34 change, each from a wrong answer or an error to Sage's.",
    "pr": 25761
+  },
+  {
+   "name": "matplotlib.collections.LineCollection.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.collections.PathCollection.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.legend.Text.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Circle.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Ellipse.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.FancyArrow.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.FancyArrowPatch.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Patch.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Polygon.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Rectangle.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Shadow.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.patches.Wedge.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.table.Cell.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.table.Patch.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.table.Rectangle.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.table.Text.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "matplotlib.text.Text.set_zorder",
+   "old": "(self, z)",
+   "new": "(self, level)",
+   "reason": "Matplotlib 3.11.1 names the parameter level: set_zorder(level=3) is a call it documents, and set_zorder(z=3) its TypeError. A positional call is unchanged.",
+   "pr": 25303
+  },
+  {
+   "name": "numpy.hsplit",
+   "old": "(ary, n)",
+   "new": "(ary, indices_or_sections)",
+   "reason": "NumPy's own name for the argument (NumPy 2.5.1): numpy.hsplit(a, indices_or_sections=2) was a TypeError, and n was never a parameter of NumPy's.",
+   "pr": 2699
+  },
+  {
+   "name": "numpy.vsplit",
+   "old": "(ary, n)",
+   "new": "(ary, indices_or_sections)",
+   "reason": "NumPy's own name for the argument (NumPy 2.5.1): numpy.vsplit(a, indices_or_sections=2) was a TypeError, and n was never a parameter of NumPy's.",
+   "pr": 2699
+  },
+  {
+   "name": "numpy.loadtxt",
+   "old": "(fname, dtype=, comments=, delimiter=, skiprows=, usecols=, unpack=, ndmin=)",
+   "new": "(fname, dtype=, comments=, delimiter=, converters=, skiprows=, usecols=, unpack=, ndmin=, encoding=, max_rows=, *, quotechar=, like=)",
+   "reason": "NumPy's own signature (NumPy 2.5.1): converters is its fifth parameter, before skiprows. A call that gave skiprows by position, as the fifth argument, was read otherwise than in NumPy.",
+   "pr": 2695
+  },
+  {
+   "name": "numpy.einsum",
+   "old": "(subscripts, *operands=, optimize=)",
+   "new": "(*operands=, out=, optimize=, **kwargs=)",
+   "reason": "NumPy's own signature (NumPy 2.5.1): the subscripts are its first operand, a string, or lists of axes after the operands; numpy.einsum(subscripts=...) is a TypeError in NumPy.",
+   "pr": 26113
   }
  ]
 }

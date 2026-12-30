@@ -12,7 +12,10 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+annealing = { path = "../algo-optimize-dual-annealing", package = "sagebrush-algos-optimize-dual-annealing" }
 diffevol = { path = "../algo-diffevol" }
+nu_opt_global_direct = { path = "../algo-optimize-global-direct", package = "sagebrush-algos-optimize-global-direct" }
+qap = { path = "../algo-optimize-qap", package = "sagebrush-algos-optimize-qap" }
 
 [lints]
 workspace = true

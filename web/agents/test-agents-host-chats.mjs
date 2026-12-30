@@ -117,7 +117,7 @@ try {
   ok("HC-section", await seen(`/On lab box/.test(${side}) && !!document.querySelector("#threads .thost .conn.on")`, 15000), "paired: a section for the host, connected", await ev(side));
   ok("HC-here", await ev(`/In this browser/.test(${side})`), "…and one for this browser's own chats", await ev(side));
   ok("HC-new", await seen(`/Claude Code/.test(${who}) && /on lab box/.test(${who})`), "…and on to a new chat there", await ev(who));
-  ok("HC-plus", await seen(`document.getElementById("sb-hosts-btn")?.textContent === "+ Host"`), "…and + Host by the Files heading");
+  ok("HC-plus", await seen(`document.getElementById("sb-hosts-btn")?.textContent === "Connect a computer"`), "…and Connect a computer by the Files heading");
 
   // ---- its first message
   await say("hello host");
@@ -214,7 +214,7 @@ try {
   ok("HC-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   const hint = `(document.querySelector("#editor [data-placeholder]")?.dataset.placeholder ?? document.querySelector("#editor textarea")?.placeholder ?? "")`;
-  ok("HC-box-host", await seen(`${hint} === "Message Claude Code on lab box…"`, 3000) && /on lab box$/.test(await ev(`document.querySelector("#who").title`)), "the box says which host its words go to", await ev(hint));
+  ok("HC-box-host", await seen(`${hint} === "Message Claude Code on lab box… Shift+Enter to send"`, 3000) && /on lab box$/.test(await ev(`document.querySelector("#who").title`)), "the box says which host its words go to", await ev(hint));
 
   // ---- where it was being read, after a reload: also when this browser kept nothing of the chat, and the host sends it
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 360, deviceScaleFactor: 1, mobile: false });
@@ -222,8 +222,11 @@ try {
   await ev(`(document.querySelector("#log").dispatchEvent(new WheelEvent("wheel")), document.querySelector("#log").scrollTop = 200, true)`); await sleep(400); // (as the person's wheel moves it)
   const readAt = () => ev(`(() => { const l = document.querySelector("#log"), top = l.getBoundingClientRect().top, all = [...l.querySelectorAll(".user, .turn")], i = all.findIndex((e) => e.getBoundingClientRect().bottom > top); return [i, Math.round(all[i]?.getBoundingClientRect().top - top), l.scrollHeight - l.clientHeight - l.scrollTop > 80]; })()`), readWas = await readAt();
   const backAt = async () => { let r; for (let i = 0; i < 160; i++) { r = await readAt(); if (r[0] === readWas[0] && Math.abs(r[1] - readWas[1]) <= 3) { await sleep(700); r = await readAt(); return r[0] === readWas[0] && Math.abs(r[1] - readWas[1]) <= 3; } await sleep(50); } return r; };
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true });
   await go(await ev("location.href"));
   const first = await backAt();
+  ok("HC-box-touch", await seen(`${hint} === "Message Claude Code on lab box…"`, 3000), "a touch screen omits the keyboard shortcut", await ev(hint));
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   ok("HC-read-place", readWas[2] && first === true, "loaded again: the chat is where it was being read", [readWas, first]);
   await ev(`(async () => { for (const d of await indexedDB.databases()) if (/host-chats/.test(d.name)) indexedDB.deleteDatabase(d.name); return true; })()`);
   await go(await ev("location.href"));
@@ -308,6 +311,52 @@ try {
   const silent = await heard();
   H = startHost({ ...hostOpts, port: hostPort });
   ok("HC-told-opened", silent === "[]" && (await seen(`${told} === "lab box: connected again."`, 40000)), "its host went while another chat was shown: opening it says nothing; that it's back is said", { silent, now: await heard(), who: await ev(who) });
+
+  // ---- an answer that comes while another chat is shown: its row is marked, also after a reload, till it's opened
+  const other = async () => { await click("#new"); await until(`!!document.querySelector(".new-menu")`, 5000); await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`); await until(`!/lab box/.test(${who})`, 5000); }, mark = `document.querySelector('#threads .thread[data-thread="${id}"] .tnew')`, dot = `!!document.querySelector('#threads .thread[data-thread="${id}"] .dot')`;
+  const shownTurns = await ev(`document.querySelectorAll("#log .turn").length`);
+  await say("quick words"); await until(turns(shownTurns + 1), 15000); await sleep(300); await other(); await sleep(300);
+  ok("HC-answer-seen", !(await ev(`!!${mark}`)), "an answer that was seen leaves no mark");
+  await click(`#threads .thread[data-thread="${id}"]`); await until(turns(shownTurns + 1), 5000);
+  await say("slow words"); await until(dot, 5000); await other();
+  ok("HC-answer-new", await seen(`!!${mark}`, 15000) && !(await ev(dot)) && await ev(`getComputedStyle(${mark}.closest(".thread").querySelector(".tname")).fontWeight >= 600`), "answered while another chat was shown: marked", await ev(side));
+  await go(`${origin}/agents/?speed=20&n=new1`); await other();
+  ok("HC-answer-kept", await seen(`!!${mark}`, 15000), "a reload keeps the mark", await ev(side));
+  await click(`#threads .thread[data-thread="${id}"]`);
+  ok("HC-answer-opened", await seen(`!${mark} && ${turns(shownTurns + 2)}`, 8000), "opened: gone", await ev(side));
+  // (the page gone while it works: the answer is news as the page is back)
+  await say("slow words again"); await until(dot, 5000); await send("Page.navigate", { url: "about:blank" }); await sleep(5000);
+  await go(`${origin}/agents/?speed=20&home&n=new2`);
+  ok("HC-answer-away", await seen(`!!${mark}`, 15000), "answered while the page was closed: marked as it's back", [await ev(side), await ev(`localStorage.getItem("sb-host-answered-v1")`)]);
+  await click(`#threads .thread[data-thread="${id}"]`); await until(turns(shownTurns + 3), 8000);
+  ok("HC-answer-gone", await seen(`!${mark}`, 3000), "…and gone once it's opened");
+  // (behind the board, or as another row is being renamed, it isn't seen either; one the person stopped has no news)
+  const there = `#threads .thread[data-thread="${id}"]`, ran = async () => { for (let i = 0; i < 100 && !onHost()?.running; i++) await sleep(50); for (let i = 0; i < 200 && onHost()?.running; i++) await sleep(50); await sleep(400); };
+  await other(); await say("one here"); await sleep(300); const here = await ev(`document.querySelector("#threads .thread.on").dataset.thread`); await click(there); await until(turns(shownTurns + 3), 8000);
+  await say("slow behind the board"); await until(dot, 5000); await click("#side-board"); await until(`document.body.classList.contains("board-on")`, 5000); await ran();
+  const behind = await seen(`!!${mark}`, 3000); await click(`#threads .thread[data-thread="${here}"]`); await until(`!document.body.classList.contains("board-on")`, 5000); await sleep(400);
+  ok("HC-answer-board", behind && await ev(`!!${mark}`), "answered behind the board, then another chat opened: still marked", [behind, await ev(side)]);
+  await click(there); await until(`!${mark}`, 5000);
+  await say("slow behind the board again"); await until(dot, 5000); await click("#side-board"); await until(`document.body.classList.contains("board-on")`, 5000); await ran(); await until(`!!${mark}`, 3000); await click(there);
+  ok("HC-answer-board-gone", await seen(`!document.body.classList.contains("board-on") && !${mark}`, 5000), "…and gone once the chat is in front again");
+  await say("slow as one is renamed"); await until(dot, 5000); await other();
+  await ev(`(document.querySelector('#threads .thread.on').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`, 3000); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === "Rename").click(), true)`); await until(`!!document.querySelector("input.trename")`, 3000);
+  await ran(); await ev(`(document.querySelector("input.trename").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
+  ok("HC-answer-rename", await seen(`!document.querySelector("input.trename") && !!${mark}`, 5000), "answered while another row was being renamed: marked", await ev(side));
+  // (one never opened in this browser, too)
+  const never = H.chats.create("claude", "Never opened").id, its = (s) => `document.querySelector('#threads .thread[data-thread="${never}"]${s}')`;
+  H.chats.send(never, { id: "n1", text: "slow words" }); await until(`!!${its(" .dot")}`, 5000); await until(`!!${its(" .tnew")}`, 15000);
+  H.stop(); await until(`!document.querySelector("#threads .thost .conn.on")`, 15000); const off = await ev(`!!${mark}`); await go(`${origin}/agents/?speed=20&n=new3`);
+  ok("HC-answer-offline", off && await seen(`!!${mark}`, 8000), "its host offline, and after a reload too: still marked", [off, await ev(side)]);
+  await click(`#threads .thread[data-thread="${never}"]`); await until(`${its(".on")}`, 5000); await sleep(400); const blank = await ev(`!document.querySelector("#log .turn")`); await other(); await sleep(300);
+  ok("HC-answer-blank", blank && await ev(`!!${its(" .tnew")}`), "opened with its host offline, and none of its messages here: still marked", [blank, await ev(side)]);
+  H = startHost({ ...hostOpts, port: hostPort }); await until(`!!document.querySelector("#threads .thost .conn.on")`, 40000); await sleep(300);
+  await click(`#threads .thread[data-thread="${never}"]`); ok("HC-answer-blank-gone", await seen(`!${its(" .tnew")} && ${turns(1)}`, 8000), "…and gone once it's shown");
+  await click(there); H.chats.remove(never); await until(`!${its("")}`, 5000); await until(`!${mark} && ${turns(shownTurns + 6)}`, 8000);
+  await say("slower and stopped"); await until(dot, 5000); await other(); H.chats.interrupt(id); await ran();
+  ok("HC-answer-stopped", !(await ev(`!!${mark}`)) && !(await ev(dot)), "stopped by the person: no answer to see", await ev(side));
+  await click(there); await say("slow fail words"); await until(dot, 5000); await other(); await ran();
+  ok("HC-answer-failed", !(await ev(`!!${mark}`)) && (await ev(`(localStorage.getItem("sb-host-answered-v1") ?? "").includes(${JSON.stringify(id)})`)) === false, "failed: no answer either, nor kept as one for when its host is offline", [await ev(side), await ev(`localStorage.getItem("sb-host-answered-v1")`)]);
   }
 
   // ---- Claude and Codex offered in this tab too, Codex chosen last there: its version and menus stand under this
@@ -316,32 +365,45 @@ try {
   const FRAME = `<!doctype html><script>addEventListener("message", (e) => { if (e.source === parent && e.data?.connect) { window.p = e.ports[0]; p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); p.postMessage({ catalog: { codex: [{ slug: "gpt-x", name: "GPT-X", efforts: ["low"], isDefault: true, defaultEffort: "low" }] } }); } }); parent.postMessage({ hello: { v: 1 } }, "*");</script>`;
   const linux = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(FRAME, { headers: { "content-type": "text/html", "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" } }) });
   try {
-  const row = `(() => { const b = document.querySelector("#agent-opts"); return b.hidden ? "" : b.textContent; })()`;
+  const row = `(() => { const b = document.querySelector("#agent-opts"); return b.hidden ? "" : b.textContent; })()`, own = `(() => { const b = document.querySelector("#agent-opts"); return !b.hidden && !b.querySelector("select") && !!b.querySelector(".om-line"); })()`;
   await send("Page.setBypassCSP", { enabled: true });
   await ev(`(localStorage.setItem("lp-linux-origin", "http://localhost:${linux.port}"), localStorage.setItem("lp-agent", "codex"), true)`);
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
   await until(`/Claude Code[^]*on lab box/.test(${who}) && !!document.querySelector("#lp-term-btn")`, 15000);
-  ok("HC-menus-none", (await ev(row)) === "", "a host's chat: no menus of the agent last chosen in this tab", await ev(row));
+  ok("HC-menus-none", (await ev(own)) && !/Codex 0/.test(await ev(row)), "a host's chat: its own line, no menus of the agent last chosen in this tab", await ev(row));
   await click("#new"); await until(`!!document.querySelector(".new-menu")`, 5000);
   await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`);
   ok("HC-menus-here", await seen(`/^Codex 0\\.177\\.4/.test(${row})`, 5000), "…under one in this browser they are there", await ev(row));
   await click(`#threads .thread[data-thread="${id}"]`);
   await until(`/on lab box/.test(${who})`, 5000);
-  const back = await ev(row);
+  const back = await ev(own);
   await ev(`(localStorage.removeItem("lp-codex-models"), document.querySelector("#lp-term-btn").click(), true)`);
   await until(`/GPT-X/.test(localStorage.getItem("lp-codex-models") ?? "")`, 15000);
-  ok("HC-menus-back", back === "" && (await ev(row)) === "", "back to the host's: gone, also once the tab's agent has started and said its models", { back, now: await ev(row) });
+  ok("HC-menus-back", back && (await ev(own)) && !/Codex 0/.test(await ev(row)), "back to the host's: gone, also once the tab's agent has started and said its models", { back, now: await ev(row) });
   } finally { await ev(`(localStorage.removeItem("lp-linux-origin"), localStorage.removeItem("lp-agent"), true)`).catch(notYet); await send("Page.setBypassCSP", { enabled: false }); linux.stop(true); }
   }
 
   // ---- the host dead in the middle of a reply (its log as it was then, as kill -9 or a power cut leaves it), and back
   const last = `[...document.querySelectorAll("#log .turn")].at(-1)`, retry = `${last}?.querySelector("button[data-retry]")`, CUT = "The host stopped while this ran, so the reply was cut off.";
+  // (first, the page loaded again while a turn runs that says nothing: it's at work still. Seen from the page's first moment on)
+  { const words = "do:gate-quiet quiet work", told = () => existsSync(join(home, "stub.log.told")) && readFileSync(join(home, "stub.log.told"), "utf8").includes(words);
+    await say(words); await until(`!document.querySelector("#stop").hidden && /Working/.test(${last}.innerText)`); for (let i = 0; i < 400 && !told(); i++) await sleep(50); await sleep(1500);
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__cut = 0; new MutationObserver(() => { if (document.querySelector("#log")?.innerText.includes(${JSON.stringify(CUT)})) window.__cut++; }).observe(document, { childList: true, subtree: true, characterData: true });` });
+    await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`); await until(`!!document.querySelector("#threads .thost .conn.on") && !!${last}`, 25000);
+    const works = await seen(`!document.querySelector("#stop").hidden && /Working/.test(${last}.innerText)`, 5000); await sleep(500);
+    ok("HC-quiet", works && await ev("window.__cut === 0"), "the page loaded again while a quiet turn runs: it's at work, and never said to be cut off", [await ev("window.__cut"), await ev(`${last}.innerText`)]);
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); writeFileSync(join(home, "gate-quiet"), "");
+    ok("HC-quiet-ends", await seen(`document.querySelector("#stop").hidden && /quiet work/.test(${last}.innerText)`, 15000), "…and its answer comes", await ev(`${last}.innerText`)); }
   const upTo = await ev(`document.querySelectorAll("#log .turn").length`);
-  await say("slow cut off");
+  // (held before its first word, till the host has stopped, however slow the machine; and stopped once the agent has the message)
+  const words = "do:gate-cut cut off", got = () => existsSync(join(home, "stub.log.told")) && readFileSync(join(home, "stub.log.told"), "utf8").includes(words);
+  await say(words);
   await until(`!document.querySelector("#stop").hidden && /Working/.test(${last}.innerText)`);
+  for (let i = 0; i < 400 && !got(); i++) await sleep(50);
+  await sleep(200);
   const folder = H.chats.get(id).dir, then = join(home, "as-it-was");
   cpSync(folder, then, { recursive: true });
-  H.stop();
+  H.stop(); writeFileSync(join(home, "gate-cut"), "");
   rmSync(folder, { recursive: true }); cpSync(then, folder, { recursive: true });
   await until(`!document.querySelector("#threads .thost .conn.on")`);
   H = startHost({ ...hostOpts, port: hostPort });
@@ -352,7 +414,7 @@ try {
   await box(); await send("Input.insertText", { text: "still typing" });
   const [x, y] = await ev(`(() => { const b = ${retry}; b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount });
-  ok("HC-retry", await seen(`${turns(upTo + 2)} && /slow cut off/.test(${last}.innerText) && !document.querySelector("#log button[data-retry]")`, 15000) && (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "slow cut off").length === 2, "Retry sends that message again, once for a double press, and it's answered", await ev(log));
+  ok("HC-retry", await seen(`${turns(upTo + 2)} && /gate-cut cut off/.test(${last}.innerText) && !document.querySelector("#log button[data-retry]")`, 15000) && (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === words).length === 2, "Retry sends that message again, once for a double press, and it's answered", await ev(log));
   ok("HC-retry-box", await ev(`/still typing/.test(${text("#editor")})`), "…what's being written stays in the box", await ev(text("#editor")));
   await box(); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.insertText", { text: "" });
 

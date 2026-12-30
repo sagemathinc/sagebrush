@@ -69,10 +69,5 @@
   "class": "none",
   "owner": "polynomial rings",
   "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced with its messages (pseudo_quo_rem by an element of no common parent; the zero polynomial's roots in QQ or a number field; a number-field polynomial's roots in ZZ or QQ with no section of the embedding) (B37 F6, F12)"
- },
- "lib/_sage_nfpoly.py :: Polynomial_nf.subs :: raise TypeError(\"unsupported mix of keyword and positional arguments\") #0": {
-  "class": "none",
-  "owner": "number fields",
-  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
  }
 }

@@ -39,15 +39,10 @@
   "owner": "Sage groups",
   "reason": "Without a known embedding of the fields, GL, SL and Sp decide by the determinant or the form; other groups pass the refusal on."
  },
- "lib/_sage_groups.py :: _MatrixParent._permutations :: raise NotImplementedError(\"the structure of a matrix group moving more than 5000 rows\") #0": {
+ "lib/_sage_groups.py :: _MatrixParent.is_simple :: except NotImplementedError: #0": {
   "class": "coverage",
   "owner": "Sage groups",
-  "reason": "The permutations of the rows are kept, and the questions about them take time growing with their number."
- },
- "lib/_sage_groups.py :: _MatrixParent.exponent :: raise NotImplementedError(\"the exponent of a matrix group with more than 100000 elements\") #0": {
-  "class": "coverage",
-  "owner": "Sage groups",
-  "reason": "The exponent is found from every element, about 0.1 ms each."
+  "reason": "Where the permutation group doesn't decide, the normal closures of the conjugacy classes do: nothing is refused."
  },
  "lib/_sage_groups.py :: _Recent :: \"\"\"The values used most recently, by key: at least the last `limit` #0": {
   "class": "none",

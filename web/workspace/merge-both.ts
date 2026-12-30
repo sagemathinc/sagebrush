@@ -7,9 +7,11 @@
 //   - Any other text, by its lines (merge-lines.ts), but for JSON: lines put together there can be other data than either
 //     side meant, or a key twice.
 //   - Anything else, a board or a picture: null.
+//   - The version both were made from isn't known (each came here by another way, as by an earlier sync): only two of a
+//     notebook that are the same but for their runs.
 // Pure: no page, no store.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
-import { mergeNotebookText } from "../agents/notebook-merge";
+import { joinRuns, mergeNotebookText, withoutRuns } from "../agents/notebook-merge";
 import { mergeLines } from "./merge-lines";
 import { kindOf, nameOf } from "./paths";
 import type { Bytes } from "./cloud-core";
@@ -22,14 +24,26 @@ function textOf(b: Bytes): string | null {
     return t.includes("\0") ? null : t;
   } catch { return null; }
 }
+/** (VolumeOptions.lacking) A notebook here that has no result of its own is an earlier one of Cloud's, `was`, if they are the
+ *  same but for that one's results: an earlier sync never carried them. null: no such notebook, nothing to compare. */
+export function lacking(path: string, mine: Bytes): ((was: Bytes) => boolean) | null {
+  const name = nameOf("/" + path), m = kindOf("/" + path) === "notebook" ? textOf(mine) : null;
+  if (m === null || !withoutRuns({ fromFile, toIpynb }, name, m, m)) return null;
+  return (was) => { const w = textOf(was); return w !== null && withoutRuns({ fromFile, toIpynb }, name, m, w); };
+}
 const isJson = (t: string) => { try { JSON.parse(t.replace(/^\ufeff/, "")); return true; } catch { return false; } };
 
 /** `keepCopy`: `mine` is to be kept as a file of its own beside these. */
 export type Both = { bytes: Bytes; keepCopy?: true };
-export function mergeBoth(path: string, base: Bytes, mine: Bytes, theirs: Bytes): Both | null {
-  const [b, m, t] = [base, mine, theirs].map(textOf);
-  if (b === null || m === null || t === null) return null;
-  const kind = kindOf("/" + path);
+export function mergeBoth(path: string, base: Bytes | null, mine: Bytes, theirs: Bytes): Both | null {
+  const kind = kindOf("/" + path), [m, t] = [mine, theirs].map(textOf);
+  if (m === null || t === null) return null;
+  if (!base) {
+    const one = kind === "notebook" ? joinRuns({ fromFile, toIpynb }, nameOf("/" + path), m, t) : null;
+    return one === null ? null : { bytes: enc.encode(one) };
+  }
+  const b = textOf(base);
+  if (b === null) return null;
   let out: string | null = null;
   const texts = { merge: mergeLines, cells: [] as string[] };
   try {
@@ -37,4 +51,11 @@ export function mergeBoth(path: string, base: Bytes, mine: Bytes, theirs: Bytes)
     else if (kind !== "board" && !/\.(json|geojson|jsonl|ndjson)$/i.test(path) && ![b, m, t].some(isJson)) out = mergeLines(b, m, t);
   } catch { return null; }
   return out === null ? null : { bytes: enc.encode(out), ...(texts.cells.length ? { keepCopy: true as const } : {}) };
+}
+/** The same for a file open in an editor, by its texts (`path`: "/a/b.txt"): its two texts since `base` put together, or null. */
+export function joinTexts(path: string, base: string, mine: string, theirs: string): string | null {
+  if (mine === theirs || theirs === base) return mine;
+  if (mine === base) return theirs;
+  const b = mergeBoth(path.slice(1), enc.encode(base), enc.encode(mine), enc.encode(theirs));
+  return b && !b.keepCopy ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(b.bytes) : null;
 }

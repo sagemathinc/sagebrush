@@ -23,6 +23,41 @@
   "class": "coverage",
   "owner": "Sage kernel"
  },
+ "lib/_sage_free_module.py :: FreeModule_._over_ring :: NotImplementedError: whether a vector over Real Field with 53 bits of precision is in a space over Univariate Polynomial Ring in x over Rational Field isn't known in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a doctest's expected-exception line; not a cap"
+ },
+ "lib/_sage_free_module.py :: FreeModule_._over_ring :: raise NotImplementedError(\"the basis of polynomials of a kernel over %r is not available in sagebrush yet\" % (R,)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "vectors of polynomials or fractions in a kernel, and row spaces: rings that are not covered yet, no cap"
+ },
+ "lib/_sage_free_module.py :: FreeModule_._over_ring :: raise NotImplementedError(\"whether a vector over %r is in a space over %r isn't known in sagebrush yet\" % (S, R)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "vectors of polynomials or fractions in a kernel, and row spaces: rings that are not covered yet, no cap"
+ },
+ "lib/_sage_free_module.py :: FreeModule_._ring_coordinates :: raise NotImplementedError(\"coordinates in the basis of this space over %r are not available in sagebrush yet\" % (self._ring,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "the basis of a kernel over polynomials isn't Sage's, so coordinates in it are refused; no cap"
+ },
+ "lib/_sage_free_module.py :: FreeModule_._ring_coordinates :: raise NotImplementedError(\"the coordinates of a vector over %r in a space over %r are not available in sagebrush yet\" % (S, self._ring)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "vectors over rings that are not covered yet, no cap"
+ },
+ "lib/_sage_free_module.py :: FreeModule_._ring_span :: raise NotImplementedError(\"the span of vectors over %r is not available in sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "modules over a ring of polynomials are not covered yet, no cap"
+ },
+ "lib/_sage_free_module.py :: SymbolicSpace :: NotImplementedError where it can't. #0": {
+  "class": "coverage",
+  "owner": "Sage matrices",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
  "lib/_sage_free_module.py :: VectorSpace :: raise NotImplementedError(\"VectorSpace over %r is not available in sagebrush yet\" % (base,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel"
@@ -30,6 +65,16 @@
  "lib/_sage_free_module.py :: _ModuleMorphism.__call__ :: raise NotImplementedError(\"module_morphism requires an element of its domain\") #0": {
   "class": "coverage",
   "owner": "Sage kernel"
+ },
+ "lib/_sage_free_module.py :: _is_zero_scalar :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a value that can't be compared with 0 is no zero scalar; refuses nothing"
+ },
+ "lib/_sage_free_module.py :: _member :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "No refusal: an entry that ZZ does not read means that the vector is not in the module."
  },
  "lib/_sage_free_module.py :: _space_elements :: raise NotImplementedError(\"the vectors of VectorSpace over a field of fractions are not available in sagebrush yet: use vector(field, entries)\") #0": {
   "class": "coverage",

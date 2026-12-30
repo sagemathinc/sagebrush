@@ -11,19 +11,23 @@
 //     made on the host itself. The link before it dies, and a lock after too many wrong codes ends (sessions.ts newCode).
 //   - `sagebrush-host install` over a running host (restart): the version it placed in versions/, or the same one again
 //     for new options, started the same way as an upgrade: drained first, then with the same health check and rollback.
-//   - An upgrade (or a rollback) drains: no new messages are taken (chat.send says the host is restarting), the running
-//     turns end ("idle") or are cut off ("now"); then bin/current switches, the pending upgrade is written
+//   - An upgrade (or a rollback) drains: no new turn begins, the running ones end ("idle") or are cut off ("now", and go on
+//     after it); then bin/current switches, the pending upgrade is written
 //     (upgrade.ts: the new version has MAX_ATTEMPTS starts to come up healthy), and the host exits with RESTART_CODE for
-//     its service to start the new one. Asked for "idle", it first waits, for at most NOTEBOOKS_MS, while notebooks on
-//     this host hold variables a restart would lose, and messages are still taken meanwhile; status says how many, so the
+//     its service to start the new one. What's sent meanwhile is kept, and runs then (chats.ts); only before an older
+//     version, which may not know of it, is nothing taken. Asked for "idle", it first waits, for at most NOTEBOOKS_MS, while notebooks on
+//     this host hold variables a restart would lose, and turns still begin meanwhile; status says how many, so the
 //     person can close them, or choose "now". Only under a service (SB_HOST_SERVICE, set by the units service.ts writes, and
 //     by the Docker entrypoint): without one, nothing would start the host again.
+import type { AgentFiles } from "../agentfile/files.ts";
+import type { FromProgram } from "../messages/from-program.ts";
+import type { MakeAgents } from "../agents/make-agents.ts";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, rmdirSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { command, isAlive } from "./advice.ts";
 import { SOCKET_MAX, beforeBoot, clearStaleSockets, makePrivateFolder, nobodyAt, plain, socketFolders, type PairAnswer } from "./ask.ts";
-import { Drain, RESTART_CODE, VERSION_RE, beginTrial, exeOf, isInstalled, layout, linkVersion, put, readNote, restoreOlder, switchTo, type Updater, type When } from "./upgrade.ts";
+import { Drain, RESTART_CODE, VERSION_RE, beginTrial, compareVersions, exeOf, isInstalled, layout, linkVersion, put, readNote, restoreOlder, switchTo, type Updater, type When } from "./upgrade.ts";
 
 /** Set in the host's environment by its service: an upgrade restarts by exiting only under it. */
 export const SERVICE_ENV = "SB_HOST_SERVICE";
@@ -47,7 +51,7 @@ export type UpgradeAnswer = { ok: true; to?: string; waiting?: number; notebooks
 export type AdminOptions = {
   dir: string;
   version: string;
-  chats: { busy(): number; interruptAll(): void; paused: string | null };
+  chats: { busy(): number; interruptAll(): void; paused: string | null; /** with `paused`: nothing is taken for after it either */ refuses?: boolean };
   /** notebooks here that hold variables a restart would lose (kernels/kernels.ts holding), and how long "idle" waits */
   notebooks?: () => number;
   notebooksMs?: number;
@@ -58,7 +62,7 @@ export type AdminOptions = {
   pair?: () => Promise<PairAnswer | null>;
   /** the browsers and apps paired with it, and forgetting one by its code (its key's fingerprint); null while it isn't up */
   browsers?: () => { fingerprint: string; name: string; kind: string; added: number; lastUsed: number; /** it has no way in any more, since then */ left?: number; idle?: true }[] | null;
-  remove?: (code: string) => { ok: true } | { ok: false; error: string };
+  remove?: (code: string) => { ok: true; /** what it let in, still here */ letIn?: { code: string; name: string; kind: string; lastUsed: number; /** it has no way in any more: signed out, since then */ out?: number; /** let go, as it wasn't used */ idle?: true }[] } | { ok: false; error: string };
   /** its loopback port */
   port?: () => number | undefined;
   /** what a host that isn't up waits for */
@@ -67,6 +71,12 @@ export type AdminOptions = {
   folders?: string[];
   /** whether a service restarts the host when it exits (default: SB_HOST_SERVICE is set) */
   service?: boolean;
+  /** agents as files (agentfile/files.ts) */
+  agentFiles?: () => AgentFiles | null;
+  /** agents made from a list (agents/make-agents.ts) */
+  makeAgents?: () => MakeAgents | null;
+  /** a program's message to agents here (messages/from-program.ts) */
+  fromProgram?: () => FromProgram | null;
   /** the status changed (an upgrade started, cancelled, waiting for fewer turns) */
   onStatus?: (s: ReturnType<Admin["status"]>) => void;
   /** before the restart (the transport closed, the agents stopped) */
@@ -97,6 +107,8 @@ export function startAdmin(o: AdminOptions) {
       ...(o.updater ? o.updater.snapshot() : { status: "no updates (not installed from a release)", url: false }),
       ...(upgrading ? { draining: { to: upgrading.to, when: upgrading.drain.when, waiting: o.chats.busy(), paused: !!o.chats.paused } } : {}),
       ...(terminals ? { terminals } : {}),
+      // (what's sent while an update waits is kept for after it, and the turns "now" stops go on then)
+      ...(upgrading && compareVersions(upgrading.to, o.version) < 0 ? {} : { keeps: true }),
       ...(n && Date.now() - n.at < NOTE_MS ? { note: n } : {}),
     };
   };
@@ -109,7 +121,7 @@ export function startAdmin(o: AdminOptions) {
       o.updater?.unhold?.(upgrading.to);
       upgrading = null;
       o.chats.paused = null;
-      log("[upgrade] cancelled: messages are taken again");
+      log("[upgrade] cancelled: what waited for it goes on");
       changed();
       return { ok: true, cancelled: true };
     }
@@ -139,23 +151,25 @@ export function startAdmin(o: AdminOptions) {
     const m = more();
     if (m) return m;
     const what = to === o.version ? `restarting ${to}` : `${r.rollback ? "rolling back" : "upgrading"} ${o.version} → ${to}`;
-    // (messages are refused only from here on: not while it waits for notebooks, which may be long)
+    // (turns stop beginning only from here on: not while it waits for notebooks, which may be long)
     let paused = false, hurry = when === "now";
     const pause = () => {
       if (paused) return;
       paused = true;
-      o.chats.paused = `the host is restarting${to === o.version ? "" : ` (${r.rollback ? "rolling back" : "upgrading"} to ${to})`}: send again in a minute`;
-      log(`[upgrade] ${what}: no new messages; ${o.chats.busy()} turn(s) running`);
+      const older = compareVersions(to, o.version) < 0;
+      o.chats.refuses = older;
+      o.chats.paused = `the host is restarting${to === o.version ? "" : ` (${r.rollback ? "rolling back" : "upgrading"} to ${to})`} once its running turns have ended: try again after that`;
+      log(`[upgrade] ${what}: ${older ? "no new messages" : "new messages wait for it"}; ${o.chats.busy()} turn(s) running`);
       changed();
     };
-    // (a notebook given something to run while the last turns end is waited for as the others are: messages are taken
+    // (a notebook given something to run while the last turns end is waited for as the others are: turns begin
     //  again meanwhile. Not once "now" is asked for)
     const until = Date.now() + (o.notebooksMs ?? NOTEBOOKS_MS);
     const held = () => (!hurry && Date.now() < until ? notebooks() : 0);
     const busy = () => {
       const n = held();
       if (!n) { pause(); return o.chats.busy(); }
-      if (paused) { paused = false; o.chats.paused = null; log(`[upgrade] ${what}: a notebook has variables again: waiting for it, and messages are taken`); changed(); }
+      if (paused) { paused = false; o.chats.paused = null; log(`[upgrade] ${what}: a notebook has variables again: waiting for it, and turns begin again`); changed(); }
       return n;
     };
     log(`[upgrade] ${what} (${when})${when === "idle" && notebooks() ? `: waiting for ${notebooks()} notebook(s) that hold variables, at most a day` : ""}`);
@@ -224,7 +238,8 @@ export function startAdmin(o: AdminOptions) {
       if (req.method !== "POST" || !path.startsWith("/admin/")) return new Response("not found", { status: 404 });
       if (!authorized(req.headers.get("authorization"))) return new Response("forbidden", { status: 403 });
       let body: any = {};
-      try { const t = await req.text(); body = t.length > 4096 ? {} : t ? JSON.parse(t) : {}; } catch {}
+      // (a list of agents has their first messages in it, and a message its text)
+      try { const t = await req.text(); body = t.length > 4096 && path !== "/admin/agents" && path !== "/admin/send" ? {} : t ? JSON.parse(t) : {}; } catch {}
       // (started and turns: for an install over this host; a host without them is from before it could be asked to restart)
       if (path === "/admin/status") return Response.json({ ...status(), started, ...(o.port?.() ? { port: o.port() } : {}), ...(o.waiting ? { waiting: o.waiting } : {}) });
       if (path === "/admin/pair") {
@@ -241,6 +256,24 @@ export function startAdmin(o: AdminOptions) {
       if (path === "/admin/remove") {
         if (!o.remove) return new Response("not up yet", { status: 503 });
         try { return Response.json(o.remove(String(body?.code ?? ""))); } catch (e) { return Response.json({ ok: false, error: `it couldn't be written down, so nothing changed: ${(e as Error)?.message ?? e}` }); }
+      }
+      // (an agent's file, made here or taken in, by its path on this computer: agentfile/cli.ts)
+      if (path === "/admin/agentfile") {
+        const f = o.agentFiles?.();
+        if (!f) return new Response("not up yet", { status: 503 });
+        try { return Response.json({ ok: true, ...(body.take ? { taken: await f.take(String(body.take), body.how) } : { made: await f.make(f.find(String(body.make)), { other: body.other === true, context: body.context === true }, String(body.out)) }) }); }
+        catch (e) { return Response.json({ ok: false, error: (e as Error)?.message ?? String(e) }); }
+      }
+      if (path === "/admin/agents") {
+        const m = o.makeAgents?.();
+        if (!m) return new Response("not up yet", { status: 503 });
+        try { return Response.json(body?.list === true ? { ok: true, list: m.list() } : await m.make(body?.make, body?.dry === true)); }
+        catch (e) { return Response.json({ ok: false, error: (e as Error)?.message ?? String(e) }); }
+      }
+      if (path === "/admin/send") {
+        const m = o.fromProgram?.();
+        if (!m) return new Response("not up yet", { status: 503 });
+        try { return Response.json(m.send(body)); } catch (e) { return Response.json({ ok: false, error: `not known to be sent: ${(e as Error)?.message ?? e}` }); }
       }
       if (path === "/admin/restart") return Response.json(upgrade({ when: body?.when, install: String(body?.to ?? "") }));
       if (path === "/admin/check") { await o.updater?.check(); return Response.json({ ...status(), started }); }

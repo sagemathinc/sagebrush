@@ -28,6 +28,7 @@ function mkChats(now, lazy = () => false) {
     get: (c) => (all.has(c) && !all.get(c).shut ? { meta: { title: c } } : null), exists: (c) => all.has(c), titleOf: () => "a title",
     send(c, m) { const x = all.get(c); if (!x || x.shut) throw new Error("no such conversation"); if (x.full) throw new Error("the disk is full"); if (x.had.has(m.id) || isFresh(x, m.id) || x.queue.some((q) => q.id === m.id)) return "duplicate"; x.fell.delete(m.id); if (x.busy) { x.queue.push(m); return "queued"; } began(x, m); return "started"; },
     became(c, id) { const x = all.get(c); if (x?.shut) return undefined; if (!x) return null; return x.queue.some((q) => q.id === id) ? "queued" : isFresh(x, id) ? "starting" : x.had.has(id) ? "had" : x.fell.get(id) ?? null; },
+    groupOf: (c, id) => { const x = all.get(c); return [x?.fresh, ...(x?.queue ?? [])].find((m) => m?.id === id)?.group; },
     messageState(c, id) { const x = all.get(c); return !x ? null : x.queue.some((q) => q.id === id) ? { state: "queued" } : x.had.has(id) ? { state: "started", at: x.had.get(id) } : x.fell.has(id) ? { state: "dropped" } : null; },
     /** the person's Stop; a turn's own end; the host starts again */
     stop(c) { const x = all.get(c); for (const m of [x.fresh ?? [], x.queue].flat()) x.fell.set(m.id, "stopped"); x.fresh = null; x.queue = []; x.busy = false; },
@@ -53,14 +54,14 @@ function world(names, o = {}) {
     if (W.slow) await W.slow(a, b, method); else if (o.wait) await o.wait();
     if (!up(a, b) || b.run !== its || a.run !== run) return closed;
     if (within !== undefined && W.t - begun > within) return { error: { code: ERR.LATE, message: "too late" } };
-    const p = JSON.parse(wire), r = method === "peer.agents" ? b.M.sharing(a.id, p) : method === "peer.message" ? b.M.receive(a.id, p) : { states: p.messages.map((m) => b.M.became(a.id, m)) };
+    const p = JSON.parse(wire), r = method === "peer.agents" ? b.M.sharing(a.id, p) : method === "peer.message" ? b.M.receive(a.id, W.older ? { ...p, group: undefined } : p) : { states: p.messages.map((m) => b.M.became(a.id, m)) };
     const gone = W.eat?.(a, b, method, r);
     if (!W.slow && o.wait) await o.wait();
     // (an answer gets lost with its connection)
     if (gone) { W.off(a.i, b.i); setTimeout(() => W.on(a.i, b.i), 0); }
     return gone || !up(a, b) || b.run !== its || a.run !== run ? closed : { result: JSON.parse(JSON.stringify(r)) };
   };
-  const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, chats: h.chats, now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, listMs: o.listMs, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
+  const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, chats: h.chats, called: o.called, limit: (l) => (h.limits ??= []).push(l), now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, listMs: o.listMs, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
   names.forEach((n, i) => { const h = { i, name: n, place: n.toLowerCase().replace(/ /g, "-"), id: o.ids?.[i] ?? "abcdefgh"[i].repeat(26), dir: join(dir, String(i)), chats: mkChats(now, o.lazy), lines: [], up: false }; mkdirSync(h.dir, { recursive: true }); W.hosts.push(h); });
   for (const h of W.hosts) open(h);
   const both = (i, j, f) => { const [a, b] = [W.hosts[i], W.hosts[j]]; return Promise.all([f(a, b), f(b, a)]); };
@@ -83,6 +84,55 @@ const B0 = (W) => W.messages(0).length;
 /** all that a host still has on its disk of messages to others */
 const held = (h) => JSON.parse(readFileSync(join(h.dir, "agents.json"), "utf8")).data.heldAway?.length ?? 0;
 const two = async (names = ["Studio", "Big server"], o) => { const W = world(names, o); await W.on(0, 1); return W; };
+
+// ================= too old before its agent got to it (that host was off)
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0, ["t"], true), [A, B] = W.hosts, to = "a-1-0@big-server";
+  await W.send(0, a, to, "within ten minutes", 10); await W.send(0, a, to, "whenever");
+  const left = W.calls.filter((c) => c.method === "peer.message").map((c) => c.params.left);
+  ok(left[0] > 0 && left[0] <= 600_000 && left[1] === undefined, "that host is told how long it's still good for", left);
+  const x = B.chats.all.get(b); W.off(0, 1); for (const m of x.queue) x.fell.set(m.id, "late"); x.queue = [];
+  W.t += 26 * 3_600_000; await W.on(0, 1); await until(() => A.chats.notices(a).length === 2);
+  const n = A.chats.notices(a);
+  ok(n.length === 2 && /wasn't delivered: its deadline passed\. It began: "within ten/.test(n[0]) && /wasn't delivered: it waited there for more than a day before @a-1-0 got to it\. It began: "whenever"/.test(n[1]) && !B.chats.texts(b).length && W.calls.filter((c) => c.method === "peer.message").length === 2, "…and once it was dropped there as too old, its sender's chat says so, and it isn't sent again", [n, B.chats.texts(b)]);
+  W.end();
+}
+
+// ================= one for a group (the message board's): only to an agent there that is in it
+{
+  const W = await two(), a = W.agent(0, 0, ["landing", "qa"]), b = W.agent(1, 0, ["qa"]), c = W.agent(1, 1, ["landing", "qa"]), [A, B] = W.hosts;
+  const post = (to, n) => A.M.sendOne(a, to, `post ${n}`, { id: `bp-${n}`, words: `post ${n}`, tag: "landing" });
+  const no = await post("a-1-0@big-server", 1), yes = await post("a-1-1@big-server", 2);
+  ok(no.is === "no" && /isn't in the group/.test(no.say) && !B.chats.texts(b).length && yes.is === "sent" && B.chats.texts(c).join() === "post 2", "one that shares only another group isn't sent it, one in the group is", [no, yes]);
+  ok(W.messages(0).at(-1).params.tags.length === 1, "…and its host is told of that group alone, so that it holds to it too", W.messages(0).at(-1).params.tags);
+  await W.send(0, a, "a-1-1@big-server", "a letter first");
+  const was = B.chats.all.get(c).log.map((m) => [m.text, m.group]);
+  ok(JSON.stringify(was.filter(([x]) => x === "post 2")) === '[["post 2","landing"]]' && B.chats.all.get(c).queue.concat(B.chats.all.get(c).log).filter((m) => m.text === "a letter first").every((m) => m.group === undefined), "…and there the message keeps the group it's for, so it isn't given to an agent that left it while the message waited; a letter has none", was);
+  // (it leaves the group while the message waits here: that's known only once its host is asked again)
+  W.off(0, 1); const p3 = await post("a-1-1@big-server", 3); B.M.setAgent(c, { tags: ["qa"] });
+  W.t += 3_600_000; await W.on(0, 1); await until(() => !held(A));
+  ok(p3.is === "sent" || p3.is === "held", "while that host is off: kept for it", p3);
+  ok(B.chats.texts(c).join() === "post 2" && A.chats.notices(a).some((x) => /in group landing/.test(x)), "it left the group before that came: it isn't given it, and its author is told", [B.chats.texts(c), A.chats.notices(a)]);
+  // (the group is a project: its author is told its name, never the tag that stands for it)
+  { const V = await two(undefined, { called: (t) => (t === "pj-one" ? 'project "Landing page"' : t) }), d = V.agent(0, 0, ["pj-one", "qa"]), e = V.agent(1, 0, ["pj-one", "qa"]), [D, E] = V.hosts;
+    const post = (n) => D.M.sendOne(d, "a-1-0@big-server", `for the project ${n}`, { id: `bp-p${n}`, words: `for the project ${n}`, tag: "pj-one" });
+    const first = await post(1); V.off(0, 1); const sent = await post(2); E.M.setAgent(e, { tags: ["qa"] });
+    V.t += 3_600_000; await V.on(0, 1); await until(() => !held(D));
+    ok(first.is === "sent" && sent.is === "held" && E.chats.texts(e).join() === "for the project 1" && D.chats.notices(d).some((x) => /no agent @a-1-0 there is in project "Landing page" with @a-0-0 any more/.test(x)) && !D.chats.notices(d).some((x) => /pj-one/.test(x)), "…and one for a project that it left: its author is told the project's name", [first, sent, E.chats.texts(e), D.chats.notices(d)]); }
+  // (that host is from before a waiting message kept its group, and was off as the post was made)
+  B.M.setAgent(c, { tags: ["landing", "qa"] }); W.t += 600_000; await post("a-1-1@big-server", "four"); W.off(0, 1); const p5 = await post("a-1-1@big-server", "five"); W.older = true; W.t += 3_600_000; await W.on(0, 1); const later = () => A.chats.notices(a).filter((x) => /The message from @a-0-0 to @a-1-1@big-server is there now\. big-server has an older version of this host: if @a-1-1 leaves the group/.test(x)).length;
+  ok(p5.is === "held" && await until(() => later() === 1, 5000), "held for a host that can't hold to the group: its author's chat says so once it's there", [p5, A.chats.notices(a)]); W.older = false;
+  // (what it says of the group is how it keeps the message, not how it was asked: here one came first without its group)
+  const it = (n, id) => ({ ...W.messages(0).findLast((m) => m.params.text === n && m.params.group).params, id, text: `${n} again` }), busy = B.chats.all.get(c); busy.busy = true;
+  const asks = [{ ...it("post four", "am-new1"), group: undefined }, it("post four", "am-new1"), it("post four", "am-new2"), it("post four", "am-new2")].map((m) => B.M.receive(A.id, m)); B.chats.stop(c);
+  ok(asks.every((r) => r.state === "queued") && JSON.stringify(asks.map((r) => !!r.group)) === "[false,false,true,true]", "one that waits there without its group, and is brought again with it: that host doesn't say that it holds to the group", asks);
+  // (…and one its agent has read, brought again as the answer was lost: read is read, and nothing is said of its group)
+  const said = () => A.chats.notices(a).filter((x) => /older version/.test(x)).length, before6 = said(); W.t += 600_000; W.eat = (_, y, method) => (method === "peer.message" ? !(W.eat = null) : false);
+  const p6 = await post("a-1-1@big-server", "six"); await until(() => !held(A)); const twice = B.M.receive(A.id, W.messages(0).at(-1).params);
+  ok(B.chats.texts(c).filter((x) => x === "post six").length === 1 && twice.state === "started" && said() === before6 && !p6.loose, "a post its agent had read as the answer to that got lost: its author isn't told of a group it may have left", [p6, twice, A.chats.notices(a)]);
+  ok((await W.send(0, a, "a-1-0@big-server", "a letter")) === "Delivered to @a-1-0@big-server.", "a letter to one it shares any group with goes as before");
+  W.end();
+}
 
 // ================= the same text again
 {
@@ -265,7 +315,7 @@ for (const stop of [true, false]) {
   const words = /mine|other-|theirs/;
   ok(W.calls.length > 5 && !W.calls.some((c) => words.test(c.wire.replace(/"text":"[^"]*"/, ""))), "no tag goes to another host by its name", W.calls.find((c) => words.test(c.wire)));
   const m = W.messages(0).at(-1).params;
-  ok(m.tags.length === 1 && JSON.stringify(A.M.sharing(B.id, { tags: m.tags }).agents) === JSON.stringify([{ handle: "a-0-7", tags: m.tags }]), "with a message goes only the tag that both have, and both make the same of it", m);
+  ok(m.tags.length === 1 && JSON.stringify(A.M.sharing(B.id, { tags: m.tags }).agents) === JSON.stringify([{ handle: "a-0-7", tags: m.tags, is: A.M.sharing(B.id, { tags: m.tags }).agents[0]?.is }]) && /^[0-9a-f]{16}$/.test(m.is), "with a message goes only the tag that both have, and both make the same of it", m);
   ok(!B.M.sharing(C.id, { tags: m.tags }).agents.length && !A.M.sharing(C.id, { tags: m.tags }).agents.length, "…a third host nothing");
   W.end();
 }
@@ -281,7 +331,7 @@ for (const stop of [true, false]) {
   await W.send(0, a, to, "held, then the tag went there");
   B.M.setAgent(b, { tags: ["v"] });
   await W.on(0, 1);
-  ok(n === 0 && said === 1 && !W.messages(0).length && !A.M.held().length && A.chats.notices(a).length === 2 && A.chats.notices(a).every((x) => /wasn't delivered: no agent @a-1-0 there shares a tag with @a-0-0 any more/.test(x)), "the shared tag is taken away, on the one or the other: what's held isn't sent there, and that's said", [n, said, W.messages(0).length, A.chats.notices(a)]);
+  ok(n === 0 && said === 1 && !W.messages(0).length && !A.M.held().length && A.chats.notices(a).length === 2 && A.chats.notices(a).every((x) => /wasn't delivered: no agent @a-1-0 there shares a project or tag with @a-0-0 any more/.test(x)), "the shared tag is taken away, on the one or the other: what's held isn't sent there, and that's said", [n, said, W.messages(0).length, A.chats.notices(a)]);
   // (…and while the two are connected, long after it was last asked)
   B.M.setAgent(b, { tags: ["t"] }); await A.M.met(B.id); A.M.setPaused(true);
   await W.send(0, a, to, "held in a pause here"); B.M.setAgent(b, { tags: ["v"] }); W.t += 60_000; A.M.setPaused(false);
@@ -426,7 +476,7 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   A.M.setPaused(true); s.push(await W.send(0, a, to, "held")); B.M.setAgent(b, { tags: ["t"] }); A.M.setPaused(false); await sleep(20); B.chats.finish(b);
   ok(/^Held/.test(s[2]) && B.chats.texts(b).at(-1) === "held" && !A.chats.notices(a).length, "…also one that was held meanwhile", [s[2], A.chats.notices(a)]);
   B.M.setAgent(b, { tags: ["x"] }); W.t += 1000; s.push(await W.send(0, a, to, "with none")); B.M.setAgent(b, { tags: ["t"] }); W.t += 1000; s.push(await W.send(0, a, to, "with one again"));
-  ok(/^(Not delivered|There).* no agent [^]*shares a tag/.test(s[3]) && /^Delivered/.test(s[4]), "…with none it's refused, and a second after there's one again it's delivered", s.slice(3));
+  ok(/^(Not delivered|There).* no agent [^]*shares a project or tag/.test(s[3]) && /^Delivered/.test(s[4]), "…with none it's refused, and a second after there's one again it's delivered", s.slice(3));
   W.end();
 }
 for (const offline of [false, true]) {
@@ -494,6 +544,29 @@ for (const offline of [false, true]) {
   ok(said.length === 1, "the person is told that a host's limit holds messages up, once, not for each", B.chats.notices(b));
   W.end();
 }
+// ================= the day's limit, which the person sets
+{
+  const W = await two(), [A, B] = W.hosts, a = W.agent(0, 0), b = W.agent(1, 0), to = "a-1-0@big-server", day = () => (B.limits ?? []).map((l) => l.key.replace(/:.*/, ""));
+  await W.send(0, a, to, "to see a tag"); const tags = W.messages(0)[0].params.tags, bring = (i) => { W.t += 1100; return B.M.receive(A.id, { id: `d${i}`, from: `by-${i % 20}`, tags, to: "a-1-0", text: `number ${"abcdefghij"[i % 10]}${"abcdefghij"[Math.floor(i / 10) % 10]}${"abcdefghij"[Math.floor(i / 100)]}` }); };
+  ok(B.M.hostDay() === 10_000 && [0, 99, 1.5, "5000", 2e6, null].every((n) => !B.M.setHostDay(n).ok) && B.M.setHostDay(100).ok && B.M.hostDay() === 100, "ten thousand from each other host, or what the person says: a number within reason");
+  let r; for (let i = 0; i < 78; i++) r = bring(i);
+  const none = day().length; bring(78); const near = day(); for (let i = 79; i < 99; i++) r = bring(i);
+  ok(none === 0 && near.join() === "near100" && r.state && B.limits[0].tags.join() === "t" && B.limits[0].chat === b && /on studio have sent this host 80 of the 100 messages/.test(B.limits[0].text), "at four fifths of it that's said, once", B.limits);
+  const first = W.t, over = bring(99), more = bring(100);
+  ok(over.later === "many" && over.day === true && more.later === "many" && day().join() === "near100,day100" && /They aren't lost, and go on by themselves from 20\d\d-\d\d-\d\d \d\d:\d\d UTC/.test(B.limits[1].text) && B.M.taken()[0].sent === 100, "full: later ones wait at the other host, and it's said, with the time", [over, B.limits]);
+  const said = await W.send(0, a, to, "one of an agent's");
+  ok(/as many as they may/.test(said) && held(A) === 1 && A.limits?.length === 1 && A.limits[0].tags.join() === "t" && /to big-server wait here now/.test(A.limits[0].text), "…at the other host too, where they wait", [said, A.limits]);
+  const at = new Date(/from (20\S+ \S+) UTC/.exec(B.limits[1].text)[1].replace(" ", "T") + "Z").getTime(); W.halt(1); await W.start(1);
+  ok(B.M.hostDay() === 100 && bring(101).later === "many" && day().length === 2, "started again: the same, and not said again", day());
+  ok(B.M.setHostDay(5000).ok, "the person has it take more"); await A.M.met(B.id);
+  ok(held(A) === 0 && B.chats.texts(b).concat(B.chats.waiting(b)).some((t) => /one of an agent's/.test(t)) && bring(102).state, "…and what waited comes", held(A));
+  B.M.setHostDay(100); W.t = at - 60_000; const still = bring(103).later; W.t = at + 120_000; ok(still === "many" && !!bring(104).state, "at that time there's room by itself", still);
+  B.M.setHostDay(5000); W.t += 86_400_000;
+  const quiet = () => B.chats.notices(b).filter((x) => /^1,000 messages from the agents on studio in a day\. To hold/.test(x)).length; for (let i = 0; i < 999; i++) { W.t += 1100; if (!B.M.receive(A.id, { id: `q${i}`, from: `by-${i % 20}`, tags, to: "a-1-0", text: [...String(i)].map((d) => "abcdefghij"[d]).join("") }).state) throw new Error("not taken"); }
+  const none1 = quiet(); W.t += 1100; B.M.receive(A.id, { id: "qa", from: "by-1", tags, to: "a-1-0", text: "the thousandth" }); W.t += 1100; B.M.receive(A.id, { id: "qb", from: "by-2", tags, to: "a-1-0", text: "and one more" });
+  ok(none1 === 0 && quiet() === 1 && day().length === 2, "a thousand in a day, with room for more: one short line for the person, and nobody is stopped or woken", [none1, B.chats.notices(b), day()]);
+  W.end();
+}
 // ================= at random: each message comes once, or it's said that it didn't; and in order
 {
   let x = Number(process.env.SEED ?? 1) >>> 0 || 1; const steps = Number(process.env.STEPS ?? 800);
@@ -551,6 +624,16 @@ for (const offline of [false, true]) {
   ok(!wrong.length, "…each came once, or it was said that it didn't: never both, neither or twice", [wrong.length, wrong.slice(0, 3)]);
   ok(sum("came") > enough, "…and enough came for that to say something", [sum("came"), enough]);
   ok(!order.length, "…and those from one agent to another came in their order", order.slice(0, 5));
+  W.end();
+}
+// ---- another host's agent by its name, for an agent here that is the first with that tag
+{
+  const W = await two(), [A] = W.hosts, a = W.agent(0, 0, []), b = W.agent(1, 0, ["pj"]), it = (tag = "pj") => A.M.awayNamed(W.hosts[1].id, "a-1-0", tag);
+  await W.on(0, 1); let go; W.slow = (x, y, m) => (m === "peer.agents" ? new Promise((r) => { go = r; }) : undefined);
+  A.M.setAgent(a, { tags: ["pj"] }); const before = it(); await until(() => go); go?.(); W.slow = null;
+  ok(before === undefined && await until(() => it() === "a-1-0@big-server"), "the first here with a tag: until the other host answered it isn't said that nobody there has that name, and it's asked at once", [before, it()]);
+  A.M.setAgent(a, { tags: ["pj", "other"] });
+  ok(await until(() => it("other") === null) && it() === "a-1-0@big-server", "\u2026and that nobody has it, once it said so", [it("other"), it(), b]);
   W.end();
 }
 done();

@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { partsOf, type Core } from "../../../web/workspace/cloud-core.ts";
 import { diskFailure, FsError, moveNoReplace, realish, settleFolder, under } from "../files/place.ts";
 import type { VolumeStore } from "./s3.ts";
-import { parseHead, SaveError } from "./save.ts";
+import { openWith, parseHead, SaveError } from "./save.ts";
 import { settings } from "./settings.ts";
 import { FILE_MAX, FILES_MAX } from "./walk.ts";
 
@@ -24,7 +24,6 @@ import { FILE_MAX, FILES_MAX } from "./walk.ts";
 const CACHE_MAX = 64 << 20, DEPTH_MAX = 200, NAMED = 20;
 /** So many files are written out to the disk at once: it has them in a third of the time it takes one after the other. */
 const AT_ONCE = 8;
-const HEX = /^[0-9a-f]{64}$/;
 
 export type RestoreJob = {
   folder: string; password: string;
@@ -56,13 +55,8 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   const head = parseHead(read.body);
   if (head.generation < job.generation) throw new SaveError("broken", "the site has an older copy than the last one saved");
   const config = await store.get("repo/config");
-  let repo = null;
-  for (const n of config ? (await store.names("repo/keys/")).filter((x) => HEX.test(x)).slice(0, 20) : []) {
-    const k = await store.get(`repo/keys/${n}`);
-    if (!k) continue;
-    try { repo = await o.core.open(config!.body, k.body, job.password); break; } catch (e) { if ((e as { kind?: string }).kind !== "BadKey") throw e; }
-  }
-  if (!repo) throw new SaveError("password", "the saved copy was made with another password");
+  if (!config) throw new SaveError("broken", "the saved copy has no configuration");
+  const { repo } = await openWith(store, o.core, config.body, job.password);
   const packs = new Map<string, Uint8Array>();
   let held = 0;
   /** what's done before the line is asked for more, which may take long */

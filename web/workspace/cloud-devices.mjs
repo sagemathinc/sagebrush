@@ -62,8 +62,10 @@ export async function open(P, url, ready = "window.ready === true", ms = WAIT_MS
  *  kept, nothing carried on them any more, as when a laptop slept through a change of network; new ones as they come);
  *  upgrades(): how many were asked for so far. */
 /** `files`: a directory (a built site, web/dist) whose files are served too, for a GET of a path that is one of them
- *  (a folder's index.html for a path ending in "/"); everything else goes to the Worker as before. */
-export async function deviceOrigin({ target, cookie, pages = {}, files = null }) {
+ *  (a folder's index.html for a path ending in "/"); everything else goes to the Worker as before.
+ *  `isolated`: those files with the site's cross-origin isolation headers (web/_headers: memory shared with workers). */
+export async function deviceOrigin({ target, cookie, pages = {}, files = null, isolated = false }) {
+  const ISOLATED = isolated ? { "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" } : {};
   // (a fault hook: rewrite(fn) answers an upstream (path, status) with fn's status instead, e.g. a volume's 404 as 410)
   let rewrite = null, refuse = null;
   const { createServer, request } = await import("node:http");
@@ -90,9 +92,9 @@ export async function deviceOrigin({ target, cookie, pages = {}, files = null })
   const server = createServer((req, res) => {
     const pathname = new URL(req.url, "http://x").pathname;
     const page = pages[pathname];
-    if (page) return res.writeHead(200, { "content-type": page.type, "cache-control": "no-store" }).end(page.body);
+    if (page) return res.writeHead(200, { "content-type": page.type, "cache-control": "no-store", ...ISOLATED }).end(page.body);
     const file = req.method === "GET" || req.method === "HEAD" ? fileOf(pathname) : null;
-    if (file) return res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }).end(req.method === "HEAD" ? undefined : readFileSync(file));
+    if (file) return res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store", ...ISOLATED }).end(req.method === "HEAD" ? undefined : readFileSync(file));
     // (one that never reaches the Worker)
     if (refuse?.(req.method, req.url)) { req.resume(); return res.writeHead(503, { "content-type": "application/json" }).end("{}"); }
     const up = request({ host: t.hostname, port: t.port, method: req.method, path: req.url, headers: headersFor(req) }, (r) => {

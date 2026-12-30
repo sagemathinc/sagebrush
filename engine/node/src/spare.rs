@@ -11,10 +11,16 @@
 //! freed, and the host is told "no_memory" (engine.rs), a MemoryError.  The next
 //! call works.
 //!
+//! A session that has given its small block back and can't have it again holds a
+//! smaller one, and its calls stop sooner: once malloc has no room for four times
+//! the largest block asked for.
+//!
 //! What it does not cover: an allocation larger than what is left with the
 //! spare given back (the spare grows with the largest block asked for, so that
 //! a table that doubles fits), a call that takes the whole spare before its
-//! next check, and a system that ends processes instead of refusing memory.
+//! next check, a session that starts with less than SMALL left, a call of small
+//! allocations only that starts with less than the least of SMALLER left, and a
+//! system that ends processes instead of refusing memory.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::ptr::null_mut;
@@ -30,10 +36,13 @@ const SIZES: [usize; 5] = [BLOCK, 32 << 20, 16 << 20, 8 << 20, 4 << 20];
 /// allocation, and for one that still allocates on its way to a check.  Only
 /// this one is held between calls, when JavaScript allocates.
 const SMALL: usize = 4 << 20;
+/// What a session that has held SMALL, and lost it, holds while it can't have it again: the largest it can have.
+const SMALLER: [usize; 4] = [2 << 20, 1 << 20, 512 << 10, 256 << 10];
+/// What a call has to be left beside its own spare.
+const WORK: usize = 1 << 20;
 /// The first allocation of a call at least this large makes the spare: small
 /// calls, the most frequent, never pay for one.
 pub const LARGE: usize = 64 << 10;
-const ALIGN: usize = 4096;
 /// How often a failed allocation is asked for again once the spare is back.
 const TRIES: usize = 1000;
 
@@ -54,15 +63,21 @@ static ALLOCATOR: Spared = Spared;
 
 /// The call's spare's size (0: none), for the decision that needs no exact answer.
 static HELD: AtomicUsize = AtomicUsize::new(0);
+/// The session's spare's size (0: none), likewise.
+static KEPT: AtomicUsize = AtomicUsize::new(0);
+/// Whether the session has held SMALL.  One that never could goes on without: it started with less than that left, and
+/// what little it does may fit, but not beside a spare.
+static ONCE: AtomicBool = AtomicBool::new(false);
 
 /// One running call: its shortage and its spare end with it, however it ends.
 pub struct Call(());
 
 impl Call {
     pub fn enter() -> Call {
-        // (made once, and again after a shortage took it)
-        if SESSION.load(SeqCst).is_null() {
-            hold(&SESSION, SMALL);
+        // (made once, and again after it was given back; a smaller one is replaced as soon as a larger can be had)
+        let kept = KEPT.load(SeqCst);
+        if kept < SMALL && !keep(SMALL) && ONCE.load(SeqCst) {
+            keep(kept + 1);
         }
         RUNNING.store(true, SeqCst);
         Call(())
@@ -86,25 +101,52 @@ impl Drop for Call {
     }
 }
 
-fn layout(size: usize) -> Layout {
-    // (a size too large for any layout gives a small one, which `hold` refuses: the allocator must not panic)
-    Layout::from_size_align(size, ALIGN).unwrap_or(Layout::new::<usize>())
+/// A block for a spare, on Unix from the system, not from malloc: glibc's malloc takes a freed block of up to 32 MiB as
+/// a sign to keep such blocks from then on, and what the process frees later doesn't go back to JavaScript.
+#[allow(unsafe_code)]
+fn take(size: usize) -> *mut usize {
+    #[cfg(unix)]
+    {
+        // SAFETY: a new private mapping, at an address the system chooses: no existing memory is touched.
+        let p = unsafe { libc::mmap(null_mut(), size, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0) };
+        if p == libc::MAP_FAILED {
+            null_mut()
+        } else {
+            p.cast()
+        }
+    }
+    #[cfg(not(unix))]
+    match Layout::from_size_align(size, 4096) {
+        // SAFETY: `size` is not zero.
+        Ok(l) if size > 0 => unsafe { System.alloc(l) }.cast(),
+        _ => null_mut(),
+    }
+}
+
+/// Give back what `take(size)` gave.
+#[allow(unsafe_code)]
+fn put(p: *mut usize, size: usize) {
+    // SAFETY: `p` is a mapping of `size` bytes that `take` made and nothing uses any more.
+    #[cfg(unix)]
+    unsafe {
+        libc::munmap(p.cast(), size);
+    }
+    // SAFETY: `take` made `p` with System and this layout, and nothing uses it any more.
+    #[cfg(not(unix))]
+    if let Ok(l) = Layout::from_size_align(size, 4096) {
+        unsafe { System.dealloc(p.cast(), l) }
+    }
 }
 
 /// Put a new spare of `size` bytes in place of the one in `slot`; false, and
 /// that one kept, when it can't be had.
 #[allow(unsafe_code)]
 fn hold(slot: &AtomicPtr<usize>, size: usize) -> bool {
-    let l = layout(size);
-    if l.size() != size {
-        return false;
-    }
-    // SAFETY: `size` is not zero (every caller's is at least the least of SIZES).
-    let p = unsafe { System.alloc(l) } as *mut usize;
+    let p = take(size);
     if p.is_null() {
         return false;
     }
-    // SAFETY: a fresh block of at least one word, aligned to ALIGN.
+    // SAFETY: a fresh block of at least one word (every size is at least the least of SMALLER), aligned to a page.
     unsafe { p.write(size) };
     free(slot.swap(p, SeqCst));
     true
@@ -125,10 +167,22 @@ fn free(p: *mut usize) -> bool {
     if p.is_null() {
         return false;
     }
-    // SAFETY: `p` came out of its slot by a swap, so it is this caller's alone; `hold` made it with System and the
-    // layout of the size in its first word.
-    unsafe { System.dealloc(p.cast(), layout(p.read())) };
+    // SAFETY: `p` came out of its slot by a swap, so it is this caller's alone; `hold` wrote its size in its first word.
+    let size = unsafe { p.read() };
+    put(p, size);
     true
+}
+
+/// The session's spare made or replaced, the largest of its sizes that can be had, not less than `least`.
+fn keep(least: usize) -> bool {
+    match [SMALL].iter().chain(&SMALLER).find(|&&s| s >= least && hold(&SESSION, s)) {
+        Some(&s) => {
+            KEPT.store(s, SeqCst);
+            ONCE.fetch_or(s == SMALL, SeqCst);
+            true
+        }
+        None => false,
+    }
 }
 
 fn give_back() -> bool {
@@ -145,12 +199,23 @@ fn large(size: usize) {
         return;
     }
     // (once per call, and once per size below: a spare that can't be had isn't asked for again and again.  With none
-    // the call goes on: what it needs may still fit, and the session's small spare is there)
+    // the call goes on: what it needs may still fit, and the session's small spare is there.  A spare that leaves less
+    // than WORK is none: the call would have to have it back at once, and be stopped)
     if !ASKED.swap(true, SeqCst) {
         let _ = SIZES.iter().any(|&s| hold_call(s));
+        if HELD.load(SeqCst) == SMALL && !free_for(WORK) {
+            give_back();
+        }
     }
-    if LARGEST.fetch_max(size, SeqCst) < size && size > BLOCK / 2 {
-        let _ = hold_call(size.saturating_mul(2));
+    if LARGEST.fetch_max(size, SeqCst) < size {
+        if size > BLOCK / 2 {
+            let _ = hold_call(size.saturating_mul(2));
+        }
+        // (a session that has lost SMALL, and has less now or nothing: a block much larger than this one would end the
+        // process, so there has to be room for one)
+        if KEPT.load(SeqCst) < SMALL && HELD.load(SeqCst) == 0 && ONCE.load(SeqCst) && !malloc_gives(size.saturating_mul(4)) {
+            stop();
+        }
     }
 }
 
@@ -169,30 +234,63 @@ pub fn room(bytes: usize) -> bool {
     if HELD.load(SeqCst) >= bytes {
         return true;
     }
-    let mut v: Vec<u8> = Vec::new();
-    let ok = v.try_reserve_exact(bytes).is_ok();
-    // (kept from the optimizer, which may drop an unused allocation and take it as given)
-    std::hint::black_box(&v);
-    ok
+    malloc_gives(bytes)
+}
+
+/// Whether malloc gives `bytes`, from the system or from what was freed before.
+#[allow(unsafe_code)]
+fn malloc_gives(bytes: usize) -> bool {
+    let Ok(l) = Layout::from_size_align(bytes.max(1), 16) else {
+        return false;
+    };
+    // SAFETY: a layout of a size that isn't zero, and the block given back with the same.
+    unsafe {
+        // (kept from the optimizer, which may drop an unused allocation and take it as given)
+        let p = std::hint::black_box(System.alloc(l));
+        if p.is_null() {
+            return false;
+        }
+        System.dealloc(p, l);
+    }
+    true
+}
+
+/// Whether the system gives `bytes` beside all that is held.
+fn free_for(bytes: usize) -> bool {
+    let p = take(bytes);
+    if !p.is_null() {
+        put(p, bytes);
+    }
+    !p.is_null()
 }
 
 /// After a failed allocation of `size`: the call's spare given back and the allocation
-/// tried again, then the session's; when no new spare can be had after it, the
-/// call asked to stop.
+/// tried again, then the session's.  The call is asked to stop when that didn't
+/// help, or when it is left with no spare as large as a block it may ask for
+/// again: neither a new one, nor a smaller one for the session.
 fn failed(size: usize, again: impl Fn() -> *mut u8) -> *mut u8 {
     // (asked for more than once: glibc sorts at most 10,000 freed pieces per request, oldest first, so after a
     // computation that freed many the block just given back is reached only by a later request)
     let retry = || (0..TRIES).map(|_| again()).find(|p| !p.is_null()).unwrap_or(null_mut());
+    let kept = KEPT.load(SeqCst);
     let mut p = null_mut();
     if give_back() {
         p = retry();
     }
-    if p.is_null() && free(SESSION.swap(null_mut(), SeqCst)) {
-        p = retry();
+    if p.is_null() {
+        KEPT.store(0, SeqCst);
+        if free(SESSION.swap(null_mut(), SeqCst)) {
+            p = retry();
+        }
     }
     let least = LARGEST.fetch_max(size, SeqCst).max(size).min(BLOCK);
-    if !SIZES.iter().any(|&s| s >= least && hold_call(s)) {
+    if p.is_null() {
         stop();
+    } else if !SIZES.iter().any(|&s| s >= least && hold_call(s)) {
+        // (a smaller one for the session only in place of a smaller one: a call that has used all of SMALL has run short)
+        if !(kept > 0 && kept < SMALL && keep(least)) {
+            stop();
+        }
     }
     p
 }

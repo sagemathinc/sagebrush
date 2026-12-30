@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { gardener } from "../src/memory/gardener.ts";
 import { ownEntries } from "../src/release/own.ts";
-import { openMessages, PER_MINUTE, REPEATS } from "../src/messages/messages.ts";
+import { openMessages, PER_MINUTE, PER_PAIR_DAY, REPEATS } from "../src/messages/messages.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -32,19 +32,20 @@ try {
   const tool = (chat, name, args) => H.tools.call(chat, name, args);
 
   // ---- handles and tags: the person's
-  ok(/no handle/.test((await tool(a, "send_message", { to: "x", text: "hi" })).text), "no handle: it can't send");
+  ok(/no agent @x\b|there's no one to write to/.test((await tool(a, "send_message", { to: "x", text: "hi" })).text) && H.messages.handleOf(a) === "docs", "a name from the moment it's made, but nobody to write to yet", H.messages.handleOf(a));
   ok((await client.call("messages.set", { conversation: a, handle: "lite-docs", tags: ["landing"] })).result?.agent?.handle === "lite-docs", "messages.set: a handle and tags, from a paired device");
   ok((await client.call("messages.set", { conversation: b, handle: "@Lite-Tests", tags: ["landing", "qa"] })).result?.agent?.handle === "lite-tests", "…a handle given with @ and capitals is kept plain");
   await client.call("messages.set", { conversation: c, handle: "lone-wolf", tags: ["solo"] });
-  ok((await client.call("messages.set", { conversation: c, handle: "lite-docs" })).error?.code === -32602, "a handle taken on this host: refused");
-  ok((await client.call("messages.set", { conversation: a, handle: "renamed" })).error?.code === -32602, "a handle never changes once set");
+  ok((await client.call("messages.set", { conversation: c, handle: "lite-docs", tags: ["landing"] })).error?.code === -32602, "a handle another agent it could write to has: refused");
+  ok((await client.call("messages.set", { conversation: a, handle: "renamed" })).result?.agent?.handle === "renamed" && (await client.call("messages.set", { conversation: c, handle: "lite-docs", tags: ["landing"] })).error?.code === -32602
+    && (await client.call("messages.set", { conversation: a, handle: "lite-docs" })).result?.agent?.handle === "lite-docs", "a handle changes; the one it had goes to no other agent there, and to itself again");
   ok((await client.call("messages.set", { conversation: a, tags: ["Bad Tag"] })).error?.code === -32602 && (await client.call("messages.set", { conversation: a, handle: "-x" })).error?.code === -32602, "tags and handles: checked");
   ok((await client.call("messages.set", { conversation: a, handle: "lite-docs", from: "x" })).error?.code === -32602, "a field the verb doesn't take: refused");
   const la = await tool(a, "list_agents", {});
   ok(/You are @lite-docs/.test(la.text) && la.text.includes("@lite-tests") && !la.text.includes("lone-wolf"), "list_agents: who shares a tag, never the others", la.text);
 
   // ---- sending
-  ok(/share no tag/.test((await tool(a, "send_message", { to: "@lone-wolf", text: "hello" })).text), "no shared tag: not sent");
+  ok(/share no project or tag/.test((await tool(a, "send_message", { to: "@lone-wolf", text: "hello" })).text), "no shared tag: not sent");
   ok(/no agent @nobody/.test((await tool(a, "send_message", { to: "nobody", text: "hello" })).text) && /That's you/.test((await tool(a, "send_message", { to: "lite-docs", text: "x" })).text), "an unknown handle, or itself: not sent");
   ok(/credential/.test((await tool(a, "send_message", { to: "lite-tests", text: "use ghp_" + "a".repeat(36) })).text), "what looks like a credential: never sent");
   const creds = ["sk-or-v1-" + "ab-cd_EF".repeat(4), "sbr_" + "x".repeat(24), "Authorization: Bearer " + "a1.b2-c3".repeat(4), H.endpoint.tokenFor(a)];
@@ -74,8 +75,12 @@ try {
   await new Promise((r) => setTimeout(r, 50));
   const resumed = await client.call("messages.pause", { paused: false });
   ok(resumed.result?.delivered === 1 && resumed.result?.discarded === 1 && (await client.call("messages.list", {})).result.held.length === 0, "resumed: the held message delivered, the one past its deadline discarded (never late)", resumed.result);
-  ok(JSON.parse(readFileSync(join(home, "state", "messages", "agents.json"), "utf8")).v === 1, "kept in a versioned state file");
+  ok(JSON.parse(readFileSync(join(home, "state", "messages", "agents.json"), "utf8")).v === 1, "kept in a versioned state file, which released hosts read");
   { const { other } = ownEntries(join(home, "state")); ok(other.length === 0, "a host that has been used: every file in its folder is one uninstall knows for its own (src/release/own.ts)", other); }
+
+  // ---- how many it takes in a day from each other host
+  const lim = (await client.call("messages.list", {})).result, set = await client.call("messages.limit", { day: 5000 }), bad = await client.call("messages.limit", { day: 5 });
+  ok(lim.day === 10_000 && Array.isArray(lim.taken) && set.result?.day === 5000 && !!bad.error && (await client.call("messages.list", {})).result.day === 5000, "how many messages a day from each other host: the person's to say, by a page of theirs", [lim.day, set, bad]);
 
   // ---- an open model's key too short to refuse for (8 to 15 characters): masked in a message and in a note
   for (const [key, fruit] of [["k7Qp-2xZ", "plum"], ["Vn3_wT8sLr5-Hd1", "fig"]]) {
@@ -116,7 +121,7 @@ try {
   ok(notices.length === 1 && /were stopped: more than 30 messages in a minute/.test(notices[0].params.text), "…the person is told in the sender's conversation (a notice, never given to the agent), once per window", notices);
 
   // ---- handoffs in memory
-  ok(/share no tag|no handle/.test((await tool(c, "memory_write", { kind: "handoff", to: "lite-tests", description: "from the loner" })).text), "a handoff to an agent it shares no tag with: refused (the same rule as a message)");
+  ok(/share no project or tag/.test((await tool(c, "memory_write", { kind: "handoff", to: "lite-tests", description: "from the loner" })).text), "a handoff to an agent it shares no tag with: refused (the same rule as a message)");
   const hw = await tool(a, "memory_write", { kind: "handoff", to: "@lite-tests", description: "Finish the quokka rerun", body: "it's half done" });
   const hid = /Kept as (\S+?) /.exec(hw.text)?.[1];
   ok(hid && H.memory.get(hid)?.to === "lite-tests", "a handoff for an agent by its handle", hw.text);
@@ -147,7 +152,7 @@ try {
     k.start();
     k.M.setAgent(x, { handle: "alpha", tags: ["t"] });
     k.M.setAgent(y, { handle: "beta", tags: ["t"] });
-    k.files = () => ["agents.json", "rates.json"].map((f) => { try { return readFileSync(join(k.dir, f), "utf8"); } catch { return ""; } }).join("\n").toLowerCase();
+    k.files = () => ["agents.json", "names.json", "rates.json"].map((f) => { try { return readFileSync(join(k.dir, f), "utf8"); } catch { return ""; } }).join("\n").toLowerCase();
     return k;
   };
   for (const again of [false, true]) {
@@ -198,7 +203,7 @@ try {
     ok(!k.files().includes(K), "the recent messages are kept as hashes, never their texts", k.files());
     k.M.stop();
     const f = join(k.dir, "rates.json"), d = JSON.parse(readFileSync(f, "utf8"));
-    d.data.recent["alpha>beta"] = [`status ${K} #`, `status ${K} #`];
+    d.data.recent[Object.keys(d.data.recent)[0]] = [`status ${K} #`, `status ${K} #`];
     d.data.sends = {};
     writeFileSync(f, JSON.stringify(d));
     k.known.push(K);
@@ -273,7 +278,7 @@ try {
   const pair = (dir, chats, extra = {}) => { const M = openMessages({ dir: join(home, dir), chats, now, retryMs: 3_600_000, ...extra }); M.setAgent(A1, { handle: "alpha", tags: ["t"] }); M.setAgent(B1, { handle: "beta", tags: ["t"] }); return M; };
 
   // 1, 2, 3: handoffs
-  const MM = openMemory({ dir: join(home, "cx-mem"), host: "lite", handleExists: () => true, mayHandOff: () => true });
+  const MM = openMemory({ dir: join(home, "cx-mem"), host: "lite", handOffTo: () => "" });
   const h1 = MM.write({ kind: "handoff", to: "beta", description: "Pinned handoff body here", pinned: true }, { by: "person" }).note;
   ok(!MM.standing(new Set(["global", "host"])).includes(h1.id), "1: a pinned handoff never goes into every agent's standing instructions");
   const h2 = MM.write({ kind: "handoff", to: "beta", description: "From alpha" }, { by: "agent", conversation: A1, handle: "alpha" }).note;
@@ -289,6 +294,17 @@ try {
   ok(MM.forTurn(g, "x", lab, { handle: "gamma" }).includes(h4.id), "…that turn didn't start: given again to the next one");
   MM.startedTurn(g, true);
   ok(!MM.forTurn(g, "x", lab, { handle: "gamma" }).includes(h4.id), "…once a turn started with it: not again");
+
+  // a post for those in a project, to one that isn't in it, or leaves it while that's held: both are told the project's name
+  { const cp = mkChats(), never = [], P = pair("part-project", cp, { called: (x) => (x === "pj-one" ? 'project "Sagebrush"' : x), never: (id, why) => never.push([id, why]) }), as = (id, tag) => ({ id, words: "please look", tag });
+    P.setAgent(A1, { tags: ["t", "pj-one", "qa"] });
+    const no = await P.sendOne(A1, "beta", "please look", as("bp-p1", "pj-one")), group = await P.sendOne(A1, "beta", "please look", as("bp-p2", "qa"));
+    ok(no.is === "no" && /you and @beta aren't both in project "Sagebrush"/.test(no.say) && /aren't both in group qa/.test(group.say) && !cp.sent.length, "a post for a project, to an agent that isn't in it: refused with the project's name; one for a tag, with that", [no, group]);
+    P.setAgent(B1, { tags: ["t", "pj-one"] }); P.setPaused(true);
+    const held = await P.sendOne(A1, "beta", "please look", as("bp-p3", "pj-one"));
+    P.setAgent(B1, { tags: ["t"] }); P.setPaused(false);
+    ok(held.is === "held" && !cp.sent.length && JSON.stringify(never) === JSON.stringify([["bp-p3", 'you two aren\'t both in project "Sagebrush" any more']]), "…and one that left it while the post was held isn't given it: said with the project's name", [held, never]);
+    P.stop(); }
 
   // 5, 8: held duplicates
   const c5 = mkChats();
@@ -337,10 +353,11 @@ try {
   const c10 = mkChats();
   let M10 = pair("part10", c10, { alert: (c, text) => alerts.push(text) });
   let r10;
-  for (let i = 0; i < 251; i++) { r10 = M10.send(A1, "beta", `note ${i} ${"x".repeat(i % 7)}`); t += 3000; }
-  ok(/more than 250 messages to @beta in a day/.test(r10) && alerts.some((x) => /250 messages/.test(x)), "10: the 251st message to the same agent in a day: refused, and the person told", r10);
+  for (let i = 0; i <= PER_PAIR_DAY; i++) { r10 = M10.send(A1, "beta", `note ${i} ${"x".repeat(i % 7)}`); t += 3000; }
+  ok(/more than 2,500 messages to @beta in a day/.test(r10) && alerts.some((x) => /2,500 messages/.test(x)), "10: the 2,501st message to the same agent in a day: refused, and the person told", r10);
+  ok(alerts.length === 2 && alerts[0].startsWith("250 messages from @alpha to @beta in a day."), "…told once before, at 250, in a line, with nothing stopped", alerts);
   M10.stop(); M10 = openMessages({ dir: join(home, "part10"), chats: c10, now, retryMs: 3_600_000 });
-  ok(/more than 250 messages/.test(M10.send(A1, "beta", "after a restart")), "11: the limits outlive a restart");
+  ok(/more than 2,500 messages/.test(M10.send(A1, "beta", "after a restart")), "11: the limits outlive a restart");
   M10.stop();
   const al12 = [];
   const M12 = pair("part12", mkChats(), { alert: (c, text) => al12.push(text) });
@@ -352,10 +369,10 @@ try {
   const d13 = join(home, "part13");
   mkdirSync(d13, { recursive: true });
   const retired = Array.from({ length: 10_000 }, (_, i) => `old-${i}`);
-  writeFileSync(join(d13, "agents.json"), JSON.stringify({ v: 1, data: { agents: { [B1]: { handle: "the-10001st", tags: [] } }, paused: false, held: [], retired } }));
+  writeFileSync(join(d13, "agents.json"), JSON.stringify({ v: 1, data: { agents: { [B1]: { handle: "the-10001st", tags: ["t"] } }, paused: false, held: [], retired } }));
   const M13 = openMessages({ dir: d13, chats: mkChats(), now });
   M13.forget(B1);
-  ok(!M13.setAgent(A1, { handle: "old-0", tags: [] }).ok && !M13.setAgent(A1, { handle: "the-10001st", tags: [] }).ok, "13: a removal that retires the 10,001st handle: the oldest is still never given again");
+  ok(!M13.setAgent(A1, { handle: "old-0", tags: [] }).ok && !M13.setAgent(A1, { handle: "the-10001st", tags: ["t"] }).ok, "13: a removal that retires the 10,001st handle: the oldest is still never given again");
   M13.stop();
   const d14 = join(home, "part14");
   mkdirSync(d14, { recursive: true });
@@ -662,6 +679,41 @@ try {
     const pw = await H2.tools.call(w, "memory_write", { kind: "handoff", to: "recipient-one", description: "A private one", private: true });
     ok(/It's private: an agent on an open model isn't given it/.test(pw.text) && !/open model/.test(hw.text), "a private handoff: its writer is told who won't get it", pw);
   } finally { H2.stop(); }
+}
+
+// ---- every agent has a name for messages, from when it's made (nobody has to give it one)
+{
+  const N = tempHome(), dir = join(N, "state"), start = () => startHost({ dir, name: "lite", work: join(N, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  let h = start();
+  try {
+    const { client: cl } = await pairedClient({ url: `ws://127.0.0.1:${h.transport.loopbackPort}/sagebrush`, hostId: h.transport.keys.id, hostKey: h.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: h.pairingLink().code });
+    const mk = async (title, more = {}) => (await cl.call("chat.create", { agent: "claude", title, ...more })).result.conversation.id, name = (c) => h.messages.handleOf(c), says = async (c, text) => { await cl.call("chat.send", { conversation: c, id: "m1", text }); };
+    const a = await mk("Fix the Gr\u00f6bner tests!"), b = await mk("Fix the Gr\u00f6bner tests!"), c = await mk(""), d = await mk(""), e = await mk("All");
+    ok(name(a) === "fix-the-grobner-tests" && name(b) === "fix-the-grobner-tests-2", "a name from its title, and never one that another agent of this host has", [name(a), name(b)]);
+    ok(name(c) === "agent-1" && name(d) === "agent-2" && /^agent-\d+$/.test(name(e)), "one with no title yet, or a title that means everyone: agent-1, agent-2", [name(c), name(d), name(e)]);
+    ok(h.chats.list().find((x) => x.id === a) && (await cl.call("messages.list", {})).result.agents.filter((x) => x.handle).length === 5, "the person's page is told all of them, with tags or not");
+    await says(c, "Count the primes below 100");
+    ok(name(c) === "count-the-primes-below" || /^count-the-primes/.test(name(c)), "its first message gives it a title: a stand-in gives way to a name from that", name(c));
+    const was = name(c); await cl.call("chat.set", { conversation: c, title: "Something else" });
+    ok(h.chats.get(c).meta.title === "Something else" && name(c) === was && name(a) === "fix-the-grobner-tests", "a title changed later: the name stays, as others write to it", [h.chats.get(c).meta.title, name(c)]);
+    await cl.call("messages.set", { conversation: d, handle: "agent-2" }); await says(d, "Now with a title");
+    ok(name(d) === "agent-2", "one the person chose stays, whatever it is");
+    await cl.call("messages.set", { conversation: d, tags: ["crew"] }); await cl.call("messages.set", { conversation: e, tags: ["crew"] });
+    const told = (await h.tools.call(d, "list_agents", {})).text;
+    ok(told.includes(`@${name(e)}`) && /Delivered/.test((await h.tools.call(d, "send_message", { to: name(e), text: "hi" })).text), "two agents the person never named can write to each other once they share a tag", told);
+    // (those of a host from before)
+    const f = join(dir, "messages", "agents.json"); await h.stop();
+    const old = JSON.parse(readFileSync(f, "utf8")), ags = (old.data ?? old).agents; for (const k of [a, b, e]) { delete ags[k].handle; delete ags[k].auto; } delete ags[b]; writeFileSync(f, JSON.stringify(old));
+    h = start();
+    ok(name(a) === "fix-the-grobner-tests" && name(b) === "fix-the-grobner-tests-2" && !!name(e) && name(d) === "agent-2" && h.messages.tagsOf(e).join() === "crew", "a host that starts with this version names those without one, and leaves the others", [a, b, c, d, e].map(name));
+    const all = h.messages.directory().map((x) => x.handle); ok(all.length === 5 && new Set(all).size === 5, "no two the same", all);
+    // (two of one name with a tag in common: only a file changed by hand has that)
+    await h.stop();
+    const two = JSON.parse(readFileSync(f, "utf8")), its = (two.data ?? two).agents; for (const k of [a, b]) its[k] = { handle: "twin", tags: ["crew"] }; writeFileSync(f, JSON.stringify(two));
+    h = start();
+    const l = (await h.tools.call(d, "list_agents", {})).text;
+    ok((l.match(/@twin \(tags: crew\)[^\n]*you can't write to it now, two agents are called @twin/g) ?? []).length === 2 && new RegExp(`@${name(e)} \\(tags: crew\\) "All"(;|\n|$)`).test(l), "one that can't be written to is listed all the same, with the reason", l);
+  } finally { await h.stop(); }
 }
 
 done();

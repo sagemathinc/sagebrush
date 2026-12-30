@@ -517,6 +517,18 @@ class pAdicGeneric_:
             k = _prime_power_exponent(x.modulus(), p)
             a = k if absprec is None else min(k, absprec)
             return self._element(_Padic.from_rational(p, int(x.lift()), cap, absprec=a, relprec=relprec))
+        kind = "" if isinstance(x, (int, _F)) else type(x).__name__
+        if kind in ("UnramifiedExtensionElement", "EisensteinExtensionElement"):
+            y = x._ground() if x.parent().prime() == p else None
+            if y is None:
+                raise TypeError("no conversion of %r to %r" % (x, self))
+            if y._x.is_zero() and not y._x.is_exact_zero() and y._x.v < 0 and relprec is None:
+                return self._element(y._x if absprec is None else y._x.add_bigoh(absprec))  # (Zq's own O(p^-1))
+            return self(y, absprec, relprec)
+        if kind in ("Polynomial_padic", "Polynomial") and x.degree() <= 0:
+            return self(x[0], absprec, relprec)
+        if kind == "MPolynomial" and x.is_constant() and isinstance(x.constant_coefficient(), (int, _F)):
+            return self(x.constant_coefficient(), absprec, relprec)
         from_real = _sa()._real_kind(x) is not None
         from_rational = isinstance(x, _F)
         if from_real:
@@ -542,6 +554,12 @@ class pAdicGeneric_:
         return self._element(_Padic.from_rational(p, q, cap, absprec=absprec, relprec=relprec))
 
     def __contains__(self, x):
+        if type(x).__name__ in ("UnramifiedExtensionElement", "EisensteinExtensionElement"):
+            try:
+                y = self(x)
+                return y._x.is_zero() and not y._x.is_exact_zero() and y._x.v < 0 or bool(y == x)  # (O(p^-1) is 0 there)
+            except (TypeError, ValueError, ArithmeticError):
+                return False
         return not _is_real(x) and _member(self, x)
 
 
@@ -776,7 +794,7 @@ class pAdicCappedRelativeElement:
                 else:
                     s += (" - " if d < 0 else " + ") + t
             if len(shown) < len(terms):
-                s += " + ..."
+                s += " + \\cdots" if latex else " + ..."
             return s + suffix
         if mode == "val-unit":
             u = x.u if P._pos else _centered(x.u, p ** x.r)
@@ -1603,16 +1621,6 @@ def _ratrec(a, m):
 # echelon forms) would decide pivots on inexact entries and is not
 # available: it raises NotImplementedError.
 
-_PADIC_MATRIX_ELIMINATION = (
-    "rank", "inverse", "echelon_form", "echelonize", "rref", "pivots", "kernel", "right_kernel",
-    "left_kernel", "right_kernel_matrix", "left_kernel_matrix", "image", "column_space", "row_space",
-    "solve_right", "solve_left", "is_invertible", "is_singular", "minpoly", "minimal_polynomial",
-    "eigenvalues", "eigenvectors_right", "eigenvectors_left", "eigenspaces_right", "eigenspaces_left",
-    "smith_form", "elementary_divisors", "hermite_form", "hessenberg_form", "jordan_form",
-    "adjugate", "LU", "QR", "nullity", "rows", "columns", "row", "column", "change_ring",
-)
-
-
 def _is_padic_ring(R):
     return isinstance(R, pAdicGeneric_)
 
@@ -1654,13 +1662,23 @@ def _check_work(w, what):
 
 def _scalar_parent(B, c):
     """(P, c in P) for a matrix over B with the scalar c: Sage's coercion,
-    (the pushout of B and c's parent: the same prime; integers stay in B, a
-    rational moves Zp to Qp, as Sage's pushout with QQ); other scalars are
-    refused."""
+    (B when c's parent coerces into it, else the greater precision, a field if
+    either is, so that c takes no digits from the entries: _series_pushout;
+    the same prime; integers stay in B, a rational moves Zp to Qp, as Sage's
+    pushout with QQ); other scalars are refused.
+
+    EXAMPLES::
+
+        sage: matrix(Zp(5, 3), [[1]]) + Qp(5, 1)(0)
+        [1 + O(5^3)]
+        sage: matrix(Zp(5, 3), [[1, 0], [2, 1]]) + Qp(5, 1)(5)
+        [1 + 5 + O(5^2)              0]
+        [    2 + O(5^3) 1 + 5 + O(5^2)]
+    """
     if isinstance(c, pAdicCappedRelativeElement):
         if c._parent._p != B._p:
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (B, c._parent))
-        P = _pushout(B, c._parent)
+        P = _series_pushout(B, c._parent)
         return P, P(c)
     if isinstance(c, int) or type(c).__name__ == "Integer":
         return B, B(c)
@@ -1698,22 +1716,30 @@ class PadicMatrix:
         [      5^-1 + O(5^3)          1 + O(5^4)]
         [         5 + O(5^5) 2*5^-1 + 1 + O(5^3)]
 
-    Elimination decides pivots on inexact entries, so it is refused here,
-    as are rows and vectors (Sage computes all of these).  Matrices, products
-    and powers beyond fixed sizes are refused rather than left to run::
+    A matrix or vector over ZZ or QQ comes into the p-adic ring; rows and
+    columns are vectors over it::
 
-        sage: A.rank()  # sagebrush only
+        sage: C = matrix(ZZ, [[1, 2], [3, 4]]); A == C, (A + C).base_ring() is K, (C*A - A*C).is_zero()
+        (True, True, True)
+        sage: K(1/5)*matrix(QQ, [[1, 2]])
+        [  5^-1 + O(5^4) 2*5^-1 + O(5^4)]
+        sage: A[0], A.column(1), vector([1, 2])*A
+        ((1 + O(5^5), 2 + O(5^5)), (2 + O(5^5), 4 + O(5^5)), (2 + 5 + O(5^5), 2*5 + O(5^5)))
+
+    The rank, the inverse and the kernel are given where the precision of
+    the entries decides them: an entry O(5^5) may be 0 or not, so it is
+    neither a pivot nor a zero (Sage takes it for 0)::
+
+        sage: A.rank(), A.is_invertible(), A.right_kernel().dimension(), A*A.inverse() == 1
+        (2, True, 0, True)
+        sage: matrix(K, 2, 2, [1, 2, 2, 4]).rank()  # sagebrush only (Sage: 1)
         Traceback (most recent call last):
         ...
-        NotImplementedError: rank of a matrix over 5-adic Field with capped relative precision 5 is not available in sagebrush yet
-        sage: A^-1  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: the inverse of a matrix over 5-adic Field with capped relative precision 5 is not available in sagebrush yet
-        sage: A[0]  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: rows, slices and vectors of a matrix over 5-adic Field with capped relative precision 5 are not available in sagebrush yet
+        NotImplementedError: the rank of this matrix over 5-adic Field with capped relative precision 5 is at least 1, but the precision of its entries doesn't decide it
+
+    Matrices, products and powers beyond fixed sizes are refused rather than
+    left to run::
+
         sage: A^(3/2)
         Traceback (most recent call last):
         ...
@@ -1737,6 +1763,7 @@ class PadicMatrix:
     """
 
     __hash__ = None
+    _immutable = False
 
     def __init__(self, base, rows, ncols=None):
         # (rows: lists, already read; entries converted into base: integers,
@@ -1751,6 +1778,8 @@ class PadicMatrix:
             raise ValueError("the rows of a matrix must all have the same length")
         self._rows = [[base(x) for x in r] for r in rows]
         self._ncols = ncols
+
+    _subdiv = None  # (its lines, as those of a Matrix)
 
     def _new(self, rows, ncols=None):
         return PadicMatrix(self._base, rows, self._ncols if ncols is None else ncols)
@@ -1779,29 +1808,147 @@ class PadicMatrix:
             return "[]"
         cells = [[repr(x) for x in r] for r in self._rows]
         # one width for every entry, as Sage prints matrices over Zp and Qp
-        w = max(len(c) for r in cells for c in r)
-        return "\n".join("[" + " ".join(c.rjust(w) for c in r) + "]" for r in cells)
+        from _sage_ffmat import _cells_text
+        return _cells_text(cells, max(len(c) for r in cells for c in r), *(self._subdiv or ([], [])))
 
     def _latex_(self):
         import _sage_expr
         return _sage_expr._latex_matrix(self._rows, self._ncols)
 
-    def _index(self, ij):
-        if not (isinstance(ij, tuple) and len(ij) == 2 and all(isinstance(k, int) or type(k).__name__ == "Integer" for k in ij)):
-            raise NotImplementedError("rows, slices and vectors of a matrix over %r are not available in sagebrush yet" % (self._base,))
-        i, j = int(ij[0]), int(ij[1])
-        n, m = self.nrows(), self._ncols
-        if not (-n <= i < n and -m <= j < m):
-            raise IndexError("matrix index out of range")
-        return i % n, j % m
+    def subdivide(self, row_lines=None, col_lines=None):
+        """Divide the matrix into blocks (printed with | and -+- lines).
+
+        EXAMPLES::
+
+            sage: A = matrix(Qp(5, 2), 2, 2, [1, 2, 3, 4]); A.subdivide(1, 1); A
+            [1 + O(5^2)|2 + O(5^2)]
+            [----------+----------]
+            [3 + O(5^2)|4 + O(5^2)]
+        """
+        from _sage_matrix import Matrix
+        Matrix.subdivide(self, row_lines, col_lines)
+
+    def subdivisions(self):
+        """(row lines, column lines) of the subdivision.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, [[1]]).stack(matrix(Qp(5, 4), [[2]]), subdivide=True).subdivisions()
+            ([1], [])
+        """
+        return tuple(list(x) for x in (self._subdiv or ([], [])))
+
+    get_subdivisions = subdivisions
+
+    def str(self):
+        return repr(self)
+
+    def _vector(self, entries):
+        from _sage_matrix import Vector
+        v = Vector(entries)
+        v._ring = self._base
+        return v
 
     def __getitem__(self, ij):
-        i, j = self._index(ij)
-        return self._rows[i][j]
+        """A row, an entry, or the block of the rows and columns that an
+        index, a slice or a list of indices selects.
+
+        EXAMPLES::
+
+            sage: A = matrix(Qp(5, 2), [[1, 2], [3, 4]]); A[1], A[0, -1], A[:, 1]
+            (
+                                                     [2 + O(5^2)]
+            (3 + O(5^2), 4 + O(5^2)), 2 + O(5^2), [4 + O(5^2)]
+            )
+        """
+        from _sage_matrix import _count, _read_key, _select
+        whole = not isinstance(ij, tuple)
+        if not whole and len(ij) != 2:
+            raise IndexError("a matrix index is a row and a column")
+        i, j = (ij, slice(None)) if whole else ij
+        _check_entries(_count(i, self.nrows()), _count(j, self._ncols))
+        rs, r1 = _select(_read_key(i), self.nrows())
+        if whole and r1:
+            return self._vector(self._rows[rs[0]])
+        cs, c1 = _select(_read_key(j), self._ncols)
+        if r1 and c1:
+            return self._rows[rs[0]][cs[0]]
+        return self._new([[self._rows[a][b] for b in cs] for a in rs], len(cs))
 
     def __setitem__(self, ij, v):
-        i, j = self._index(ij)
-        self._rows[i][j] = self._base(v)
+        from _sage_matrix import _set_matrix_entries
+        _set_matrix_entries(self, ij, [list(r) for r in v._rows] if isinstance(v, PadicMatrix) else v, self._base)
+
+    def __iter__(self):
+        return (self._vector(r) for r in self._rows)
+
+    def __len__(self):
+        raise TypeError("object of type 'PadicMatrix' has no len()")
+
+    def rows(self):
+        return [self.row(i) for i in range(self.nrows())]
+
+    def columns(self):
+        return [self.column(j) for j in range(self._ncols)]
+
+    def row(self, i):
+        from _sage_matrix import _select
+        return self._vector(self._rows[_select(_operator.index(i), self.nrows(), "row index out of range")[0][0]])
+
+    def column(self, j):
+        from _sage_matrix import _select
+        j = _select(_operator.index(j), self._ncols, "column index out of range")[0][0]
+        return self._vector([r[j] for r in self._rows])
+
+    def dict(self):
+        """The entries that aren't zero, by (row, column)."""
+        return {(i, j): x for i, r in enumerate(self._rows) for j, x in enumerate(r) if not x.is_zero()}
+
+    def set_immutable(self):
+        self._immutable = True
+
+    def is_immutable(self):
+        return self._immutable
+
+    def is_mutable(self):
+        return not self._immutable
+
+    def is_symmetric(self):
+        """Whether the matrix equals its transpose, to the precision of the entries.
+
+        EXAMPLES::
+
+            sage: matrix(Qp(5, 3), [[1, 2], [2, 4]]).is_symmetric(), matrix(Zp(5, 3), [[1, 2], [3, 4]]).is_symmetric()
+            (True, False)
+        """
+        return self.is_square() and all(self._rows[i][j] == self._rows[j][i] for i in range(self.nrows()) for j in range(i))
+
+    def change_ring(self, R):
+        """The matrix over R; in ZZ and QQ each entry is the number its digits give, as Sage reads it.
+
+        EXAMPLES::
+
+            sage: A = matrix(Zp(5, 3), [[1, 2], [3, 1/3]]); A.change_ring(Qp(5, 3)).base_ring(), A.change_ring(QQ)
+            (
+                                                            [  1   2]
+            5-adic Field with capped relative precision 3, [  3 1/3]
+            )
+        """
+        if R is self._base:
+            return self.copy()
+        if not callable(R) or not hasattr(R, "characteristic") and not hasattr(R, "is_field"):
+            raise TypeError("%s is not a ring" % (R,))
+        from sage_all import QQ
+        from _sage_ffmat import _nf_ring
+        from _sage_matrix import matrix
+        into = QQ if _nf_ring(R) else lambda x: x
+        M = matrix(R, self.nrows(), self._ncols, [into(x) for r in self._rows for x in r])
+        M._subdiv = self._subdiv
+        return M
+
+    def base_extend(self, R):
+        import _sage_entries
+        return _sage_entries.base_extend(self, R)
 
     def list(self):
         return [x for r in self._rows for x in r]
@@ -1810,12 +1957,16 @@ class PadicMatrix:
         return [self._rows[i][i] for i in range(min(self.nrows(), self._ncols))]
 
     def transpose(self):
-        return self._new([[r[j] for r in self._rows] for j in range(self._ncols)], self.nrows())
+        M = self._new([[r[j] for r in self._rows] for j in range(self._ncols)], self.nrows())
+        M._subdiv = self._subdiv and tuple(list(x) for x in reversed(self._subdiv))
+        return M
 
     T = property(transpose)
 
     def copy(self):
-        return self._new([list(r) for r in self._rows])
+        M = self._new([list(r) for r in self._rows])
+        M._subdiv = self._subdiv and tuple(list(x) for x in self._subdiv)
+        return M
 
     __copy__ = copy
 
@@ -1832,10 +1983,27 @@ class PadicMatrix:
     def _over(self, P):
         return self if P is self._base else PadicMatrix(P, self._rows, self._ncols)
 
+    def _over_numbers(self, o):
+        """o, a matrix over ZZ or QQ, over this one's ring (its field for QQ);
+        TypeError for a matrix over another ring.
+
+        EXAMPLES::
+
+            sage: A = matrix(Zp(5, 3), 1, 2, [1, 2]); M = matrix(QQ, 1, 2, [1, 1/5])
+            sage: A + M
+            [       2 + O(5^3) 5^-1 + 2 + O(5^2)]
+            sage: (M - A).list(), (A*M.transpose()).list(), (M*A.transpose()).list()
+            ([O(5^3), 5^-1 + 3 + 4*5 + O(5^2)], [2*5^-1 + 1 + O(5^2)], [2*5^-1 + 1 + O(5^2)])
+        """
+        sa, R = _sa(), o.base_ring()
+        if type(o).__name__ != "Matrix" or R is not sa.ZZ and R is not sa.QQ:
+            raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (self.parent(), o.parent()))
+        return padic_matrix(self._base if R is sa.ZZ else self._base.fraction_field(), o)
+
     def _common(self, o, op):
-        if o._base._p != self._base._p:
-            raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self.parent(), o.parent()))
-        P = _pushout(self._base, o._base)
+        P = _meet(self._base, o.base_ring(), op, self, o)
+        if not isinstance(o, PadicMatrix):
+            o = self._over_numbers(o)
         return self._over(P), o._over(P)
 
     def _scalar_matrix(self, c):
@@ -1846,13 +2014,24 @@ class PadicMatrix:
         return self._new([[c if i == j else z for j in range(self._ncols)] for i in range(self.nrows())])
 
     def _with_scalar(self, c):
-        """(self over P, c times the identity over P)."""
+        """(self over P, c times the identity over P); the integer 0 is the zero
+        matrix of any shape, as in Sage.
+
+        EXAMPLES::
+
+            sage: A = matrix(Qp(5, 3), 1, 2)
+            sage: A == 0, A != 0, A == 1, A == QQ(0), sum([A, A])
+            (True, False, False, False, [0 0])
+        """
+        if isinstance(c, int) and not c and not self.is_square():
+            z = self._base(0)
+            return self, self._new([[z] * self._ncols for _ in self._rows])
         P, c = _scalar_parent(self._base, c)
         a = self._over(P)
         return a, a._scalar_matrix(c)
 
     def __add__(self, o):
-        if isinstance(o, PadicMatrix):
+        if _is_matrix(o):
             a, m = self._common(o, "+")
         else:
             a, m = self._with_scalar(o)
@@ -1866,7 +2045,7 @@ class PadicMatrix:
         return self._new([[-x for x in r] for r in self._rows])
 
     def __sub__(self, o):
-        if isinstance(o, PadicMatrix):
+        if _is_matrix(o):
             a, m = self._common(o, "-")
         else:
             a, m = self._with_scalar(o)
@@ -1875,7 +2054,9 @@ class PadicMatrix:
         return a._new([[x - y for x, y in zip(r, t)] for r, t in zip(a._rows, m._rows)])
 
     def __rsub__(self, o):
-        a, m = self._with_scalar(o)
+        a, m = self._common(o, "-") if _is_matrix(o) else self._with_scalar(o)
+        if m.dimensions() != a.dimensions():
+            raise TypeError("unsupported operand parent(s) for -: '%r' and '%r'" % (o.parent(), self.parent()))
         return a._new([[y - x for x, y in zip(r, t)] for r, t in zip(a._rows, m._rows)])
 
     def _product(self, m):
@@ -1898,24 +2079,56 @@ class PadicMatrix:
             out.append(row)
         return self._new(out, m._ncols)
 
+    def _times_vector(self, v, left=False):
+        """self v, or v self (left), over the ring where the two meet."""
+        op = "*"
+        if len(v) != (self.nrows() if left else self._ncols):
+            raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((v.parent(), self.parent()) if left else (self.parent(), v.parent())))
+        S = v.base_ring()
+        if type(S).__name__ == "SeriesRing_" and not S._laurent:
+            # (over the series with p-adic coefficients)
+            from _sage_matrix import SeriesVector
+            R = (self._base(1) + S(1)).parent()
+            return SeriesVector(R, [sum((x * y for x, y in zip(r, v)), R(0)) for r in (zip(*self._rows) if left else self._rows)])
+        P = _meet(self._base, S, op, self, v)
+        a, w = self._over(P), [P(x) for x in v]
+        r = a._new([w], len(w))._product(a) if left else a._product(a._new([[x] for x in w], 1))
+        return r._vector([x for t in r._rows for x in t])
+
+    def _vecmat(self, v):
+        """v self.
+
+        TESTS::
+
+            sage: u = QQ[['u']].gen(); B = matrix(Qp(5, 3), [[1, 2], [3, 4]]); w = vector([u, 1])*B
+            sage: w[0], w.base_ring() is Qp(5, 3)[['u']], (B*vector([u, 0]))[1][1]
+            (3 + O(5^3) + (1 + O(5^3))*u, True, 3 + O(5^3))
+        """
+        return self._times_vector(v, True)
+
     def __mul__(self, o):
-        if isinstance(o, PadicMatrix):
+        if _is_matrix(o):
             a, m = self._common(o, "*")
             return a._product(m)
-        if getattr(type(o), "_is_vector", False) or type(o).__name__ in ("Matrix", "FFMatrix"):
-            raise TypeError("a matrix over %r times %s is not available in sagebrush yet" % (self._base, type(o).__name__))
+        if _is_vector(o):
+            return self._times_vector(o)
         P, c = _scalar_parent(self._base, o)
         a = self._over(P)
         return a._new([[x * c for x in r] for r in a._rows])
 
     def __rmul__(self, o):
+        if _is_matrix(o):
+            a, m = self._common(o, "*")
+            return m._product(a)
+        if _is_vector(o):
+            return self._times_vector(o, True)
         P, c = _scalar_parent(self._base, o)
         a = self._over(P)
         return a._new([[c * x for x in r] for r in a._rows])
 
     def __pow__(self, e):
-        """A non-negative integer power (binary powering, within the work
-        limit); a non-integral exponent is refused, as by Sage."""
+        """An integer power (binary powering, within the work limit); a
+        non-integral exponent is refused, as by Sage."""
         if isinstance(e, float) or not (isinstance(e, int) or type(e).__name__ == "Integer"
                                         or ((isinstance(e, _F) or type(e).__name__ == "Rational") and e.denominator == 1)):
             raise NotImplementedError("non-integral exponents not supported")
@@ -1923,7 +2136,7 @@ class PadicMatrix:
         if not self.is_square():
             raise ArithmeticError("self must be a square matrix")
         if e < 0:
-            raise NotImplementedError("the inverse of a matrix over %r is not available in sagebrush yet" % (self._base,))
+            return self.inverse() ** -e
         n = self.nrows()
         if e.bit_length() > _PADIC_MATRIX_MAX_EXPONENT_BITS:
             raise NotImplementedError("an exponent of %d bits exceeds sagebrush's limit of %d for matrices over the p-adics" % (e.bit_length(), _PADIC_MATRIX_MAX_EXPONENT_BITS))
@@ -1939,19 +2152,57 @@ class PadicMatrix:
         return r
 
     def __invert__(self):
-        raise NotImplementedError("the inverse of a matrix over %r is not available in sagebrush yet" % (self._base,))
+        return self.inverse()
 
     def __truediv__(self, o):
-        raise NotImplementedError("division of a matrix over %r is not available in sagebrush yet" % (self._base,))
+        """Each entry over a number, in the field; by a matrix, times its inverse.
+
+        EXAMPLES::
+
+            sage: A = matrix(Zp(5, 2), [[1, 2], [3, 4]]); A/5, A/A == 1
+            (
+            [  5^-1 + O(5) 2*5^-1 + O(5)]
+            [3*5^-1 + O(5) 4*5^-1 + O(5)], True
+            )
+        """
+        if _is_matrix(o):
+            return self * (o if isinstance(o, PadicMatrix) else self._common(o, "/")[1]).inverse()
+        P, c = _scalar_parent(self._base, o)
+        P = P if P._field else P.fraction_field()
+        a, c = self._over(P), P(c)
+        if c.is_zero():
+            raise ZeroDivisionError("cannot divide by zero; if it is zero to its precision, cannot divide by something indistinguishable from zero")
+        return a._new([[x / c for x in r] for r in a._rows])
+
+    def __rtruediv__(self, o):
+        return o * self.inverse()
 
     def __eq__(self, o):
         try:
-            if isinstance(o, PadicMatrix):
+            if _is_matrix(o):
+                if o.dimensions() != self.dimensions():
+                    return False
                 a, m = self._common(o, "==")
+            elif _is_vector(o):
+                return False
             else:
-                a, m = self._with_scalar(o)
-        except (TypeError, NotImplementedError):
-            return False
+                if not self.is_square():
+                    # (Sage: the integer 0 only)
+                    from _sage_ffmat import _integral_zero
+                    return _integral_zero(o) and all(x == 0 for r in self._rows for x in r)
+                a, m = self._with_scalar(_number_of(o))
+        except TypeError as e:
+            from _sage_ffmat import _shape
+            if not _is_matrix(o) or isinstance(o, PadicMatrix) or _shape(o)[1] is o.base_ring():
+                return False
+            import _sage_entries
+            return _sage_entries.equal_apart(self, o, NotImplementedError(str(e)))
+        except NotImplementedError as e:
+            # (another ring's matrix, or a scalar that isn't p-adic)
+            if not _is_matrix(o) or _apart(self._base, o.base_ring()):
+                return False
+            import _sage_entries
+            return _sage_entries.equal_apart(self, o, e)
         return m.dimensions() == a.dimensions() and all(x == y for r, t in zip(a._rows, m._rows) for x, y in zip(r, t))
 
     def __ne__(self, o):
@@ -1960,6 +2211,8 @@ class PadicMatrix:
 
     # ---- invariants without division
     def trace(self):
+        if not self.is_square():
+            raise ValueError("self must be a square matrix")
         s = self._base(0)
         for x in self.diagonal():
             s = s + x
@@ -2005,7 +2258,8 @@ class PadicMatrix:
         if n > 2:
             raise NotImplementedError("the characteristic polynomial of a %d x %d matrix over %r is not available in sagebrush yet" % (n, n, self._base))
         import _sage_padic_ext
-        P = _sage_padic_ext.PolynomialRing_padic(self._base, str(var))
+        from sage_all import PolynomialRing, QQ
+        P = _sage_padic_ext.PolynomialRing_padic(self._base, PolynomialRing(QQ, var).variable_name())  # (a name, or its error)
         if n == 0:
             return P([self._base(1)])
         if n == 1:
@@ -2013,6 +2267,240 @@ class PadicMatrix:
         return P([self.det(), -self.trace(), self._base(1)])
 
     characteristic_polynomial = charpoly
+
+    # ---- elimination: an entry that is zero only to its precision is neither
+    # a pivot nor a zero, so an answer that depends on it is refused
+    def _undecided(self, what):
+        return NotImplementedError("%s over %r %s, but the precision of its entries doesn't decide it" % (what[0], self._base, what[1]))
+
+    def _reduced(self, more=0, leftmost=False):
+        """(rows, pivots, v): the rows over the field after Gauss and Jordan's
+        elimination in the columns but the last more; row k has its 1 in
+        column pivots[k], and v is the valuation of the pivots' product,
+        a square matrix's determinant. A pivot is an entry of least valuation, among
+        all, or in the first column that has one (leftmost)."""
+        F = self._base if self._base._field else self._base.fraction_field()
+        M, m, n = [[F(x) for x in r] for r in self._rows], self.nrows(), self._ncols - more
+        _check_work(m * m * self._ncols, "this elimination")
+        pivots, v = [], 0
+        for k in range(min(m, n)):
+            best = None
+            for j in range(n):
+                if j in pivots:
+                    continue
+                for i in range(k, m):
+                    if not M[i][j].is_zero() and (best is None or M[i][j].valuation() < best[0]):
+                        best = M[i][j].valuation(), i, j
+                if leftmost and best is None and not all(_exact_zero(M[i][j]) for i in range(k, m)):
+                    raise self._undecided(("the echelon form of this matrix", "has a first pivot in column %d or later" % j))
+                if leftmost and best is not None:
+                    break
+            if best is None:
+                break
+            i, j = best[1:]
+            M[k], M[i] = M[i], M[k]
+            c, v = M[k][j], v + best[0]
+            M[k] = [F(1) if l == j else x / c for l, x in enumerate(M[k])]
+            for i in range(m):
+                if i != k and not _exact_zero(c := M[i][j]):
+                    M[i] = [F(0) if l == j else x - c * y for l, (x, y) in enumerate(zip(M[i], M[k]))]
+            pivots.append(j)
+        if len(pivots) < min(m, n) and not all(_exact_zero(M[i][j]) for i in range(len(pivots), m) for j in range(n)):
+            raise self._undecided(("the rank of this matrix", "is at least %d" % len(pivots)))
+        return M, pivots, v
+
+    def rank(self):
+        """The rank, where the precision of the entries decides it.
+
+        EXAMPLES::
+
+            sage: K = Qp(5, 6); matrix(K, [[1, 2], [3, 4]]).rank(), matrix(K, [[1, 2, 3], [2, 4, 7]]).rank(), matrix(K, 2, 3).rank()
+            (2, 2, 0)
+        """
+        from sage_all import Integer
+        return Integer(len(self._reduced()[1]))
+
+    def nullity(self):
+        return self.nrows() - self.rank()
+
+    left_nullity = nullity
+
+    def right_nullity(self):
+        return self._ncols - self.rank()
+
+    def pivots(self):
+        """The pivot columns of the echelon form."""
+        if self.nrows() >= self._ncols and len(self._reduced()[1]) == self._ncols:
+            return tuple(range(self._ncols))
+        return tuple(self._reduced(leftmost=True)[1])
+
+    def is_singular(self):
+        """Whether the determinant is 0, where the precision decides it."""
+        if not self.is_square():
+            raise ValueError("self must be a square matrix")
+        return len(self._reduced()[1]) < self.nrows()
+
+    def is_invertible(self):
+        """Whether the matrix has an inverse over its ring: over Zp the
+        determinant must be a unit, which the digits modulo p tell.
+
+        EXAMPLES::
+
+            sage: L = [[1, 2], [3, 1]]; matrix(Qp(5, 6), L).is_invertible(), matrix(Zp(5, 6), L).is_invertible()
+            (True, False)
+            sage: matrix(Qp(5, 6), [[0, 1], [0, 2]]).is_invertible()
+            False
+        """
+        if not self.is_square():
+            return False
+        if not self._base._field and all(x.precision_absolute() >= 1 for r in self._rows for x in r):
+            p = self._base._p
+            return _rank_mod([[int(x.residue(1).lift()) for x in r] for r in self._rows], p) == self.nrows()
+        pivots, v = self._reduced()[1:]
+        return len(pivots) == self.nrows() and (self._base._field or v == 0)
+
+    is_unit = is_invertible
+
+    def inverse(self):
+        """The inverse, over the field.
+
+        EXAMPLES::
+
+            sage: B = matrix(Zp(5, 3), [[1, 2], [3, 4]]).inverse(); B, B.base_ring()
+            (
+            [3 + 4*5 + 4*5^2 + O(5^3)                 1 + O(5^3)]
+            [4 + 2*5 + 2*5^2 + O(5^3) 2 + 2*5 + 2*5^2 + O(5^3)], 5-adic Field with capped relative precision 3
+            )
+            sage: matrix(Qp(5, 3), [[0, 1], [0, 2]]).inverse()
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: input matrix must be nonsingular
+        """
+        if not self.is_square():
+            raise ArithmeticError("self must be a square matrix")
+        return self._solved([[self._base(int(i == j)) for j in range(self._ncols)] for i in range(self.nrows())], self._ncols, ZeroDivisionError("input matrix must be nonsingular"))
+
+    def _solved(self, right, k, singular):
+        """X with self X = right (k columns), self certainly invertible."""
+        n = self.nrows()
+        M, pivots, _ = PadicMatrix(self._base, [a + b for a, b in zip(self._rows, right)], n + k)._reduced(more=k)
+        if len(pivots) < n:
+            raise singular
+        X = [None] * n
+        for r, j in zip(M, pivots):
+            X[j] = r[n:]
+        return PadicMatrix(self._base if self._base._field else self._base.fraction_field(), X, k)
+
+    def solve_right(self, B, check=True):
+        """X with self X = B, for a matrix that is certainly invertible.
+
+        EXAMPLES::
+
+            sage: A = matrix(Qp(5, 3), [[1, 2], [3, 4]]); b = vector([1, 2]); x = A.solve_right(b); x, A*x == b
+            ((O(5^3), 3 + 2*5 + 2*5^2 + O(5^3)), True)
+        """
+        if not (_is_matrix(B) or _is_vector(B)):
+            raise TypeError("the second argument must be a vector or a matrix")
+        one = _is_vector(B)
+        if (len(B) if one else B.nrows()) != self.nrows():
+            raise ValueError("number of rows of self must equal %s of right-hand side" % ("degree" if one else "number of rows"))
+        P = _meet(self._base, B.base_ring(), "\\", self, B)
+        refused = NotImplementedError("solving with a matrix over %r that isn't invertible is not available in sagebrush yet" % (self._base,))
+        if not self.is_square():
+            raise refused
+        X = self._over(P)._solved([[P(x)] for x in B] if one else [[P(x) for x in r] for r in B._rows], 1 if one else B.ncols(), refused)
+        return X._vector([r[0] for r in X._rows]) if one else X
+
+    def solve_left(self, B, check=True):
+        """X with X self = B, for a matrix that is certainly invertible."""
+        if _is_vector(B):
+            return self.transpose().solve_right(B)
+        if not _is_matrix(B):
+            raise TypeError("the second argument must be a vector or a matrix")
+        return self.transpose().solve_right(B.transpose()).transpose()
+
+    def right_kernel(self, basis=None):
+        """The vectors v with self v = 0, where the precision decides the rank.
+
+        EXAMPLES::
+
+            sage: K = Qp(5, 3); matrix(K, [[1, 2], [3, 4]]).right_kernel()
+            Vector space of degree 2 and dimension 0 over 5-adic Field with capped relative precision 3
+            Basis matrix:
+            []
+            sage: matrix(K, [[1, 2]]).right_kernel().basis()
+            [(1 + O(5^3), 2 + 2*5 + 2*5^2 + O(5^3))]
+        """
+        if basis not in (None, "echelon"):
+            raise NotImplementedError("right_kernel(basis=%r) over %r is not available in sagebrush yet" % (basis, self._base))
+        F, n = self._base, self._ncols
+        self._over_field("kernel")
+        M, pivots, _ = self._reduced(leftmost=self.nrows() < n)
+        rows = []
+        for j in (j for j in range(n) if j not in pivots):
+            v = [F(int(l == j)) for l in range(n)]
+            for r, l in zip(M, pivots):
+                v[l] = -r[j]
+            rows.append(v)
+        N = PadicMatrix(F, rows, n)
+        return EntrySpace(F, n, N._reduced(leftmost=True)[0] if rows else [])
+
+    def _over_field(self, what):
+        if not self._base._field:
+            raise NotImplementedError("the %s of a matrix over %r is not available in sagebrush yet; change_ring(%r) gives one over the field" % (what, self._base, self._base.fraction_field()))
+
+    def echelon_form(self):
+        """The reduced echelon form over Qp, where the precision decides its pivots.
+
+        EXAMPLES::
+
+            sage: matrix(Qp(5, 2), [[1, 2], [3, 4]]).echelon_form()
+            [1 + O(5^2)          0]
+            [         0 1 + O(5^2)]
+        """
+        self._over_field("echelon form")
+        M, pivots, _ = self._reduced()
+        if len(pivots) < self._ncols:
+            M = self._reduced(leftmost=True)[0]
+        else:
+            M = [M[pivots.index(j)] for j in range(self._ncols)] + M[len(pivots):]
+        return self._new(M)
+
+    rref = echelon_form
+
+    def row_space(self):
+        self._over_field("row space")
+        return EntrySpace(self._base, self._ncols, self.echelon_form()._rows[:int(self.rank())])
+
+    image = row_space
+
+    def column_space(self):
+        return self.transpose().row_space()
+
+    def left_kernel(self, basis=None):
+        return self.transpose().right_kernel(basis)
+
+    kernel = left_kernel
+
+    def minpoly(self, var="x"):
+        """The minimal polynomial: the characteristic one where the precision
+        tells that it has no double root (n <= 2).
+
+        EXAMPLES::
+
+            sage: A = matrix(Qp(5, 2), [[1, 2], [3, 4]]); A.minpoly() == A.charpoly()
+            True
+        """
+        n = self.nrows()
+        f = self.charpoly(var)
+        if n < 2:
+            return f
+        t, d = self.trace(), self.det()
+        if (t * t - 4 * d).is_zero():
+            raise self._undecided(("the minimal polynomial of this matrix", "divides (x - %s)^2 to that precision" % (t / 2 if self._base._p != 2 else "a")))
+        return f
+
+    minimal_polynomial = minpoly
 
     def norm(self, p=2):
         """The p-norm for p = 1, Infinity or 'frob', from the p-adic absolute values of the entries, in RDF.
@@ -2032,12 +2520,299 @@ class PadicMatrix:
         return _matrix_norm(self, p)
 
     def __getattr__(self, name):
-        if name in _PADIC_MATRIX_ELIMINATION:
+        from _sage_matrix import Matrix
+        if not name.startswith("_") and callable(getattr(Matrix, name, None)):
+            # (what a matrix over QQ has, in clear words)
             base = object.__getattribute__(self, "_base")
             def unavailable(*args, **kwds):
                 raise NotImplementedError("%s of a matrix over %r is not available in sagebrush yet" % (name, base))
             return unavailable
         raise AttributeError("'PadicMatrix' object has no attribute '%s'" % name)
+
+
+class EntrySpace:
+    """The space of vectors over Qp, or over another field whose matrices
+    hold their entries (Laurent series, intervals, QQ[z]/(f)): a kernel or a
+    row space.  Two are equal when they have the same reduced echelon basis.
+
+    EXAMPLES::
+
+        sage: V = matrix(Qp(5, 2), [[1, 0, 0]]).right_kernel(); V
+        Vector space of degree 3 and dimension 2 over 5-adic Field with capped relative precision 2
+        Basis matrix:
+        [         0 1 + O(5^2)          0]
+        [         0          0 1 + O(5^2)]
+        sage: V.dimension(), V.degree(), V.basis_matrix().rank(), V.basis()[0] in V, vector([1, 0, 0]) in V
+        (2, 3, 2, True, False)
+        sage: A = matrix(LaurentSeriesRing(QQ, 't'), [[1, 2]]); V = A.right_kernel(basis='pivot')
+        sage: V == A.right_kernel(), V != A.right_kernel(), V.basis()[0] in V, vector([2, 1]) in V
+        (True, False, True, False)
+    """
+
+    def __init__(self, base, degree, rows):
+        self._base, self._degree, self._rows, self._echelon = base, degree, rows, None
+
+    def _reduced(self):
+        """The matrix whose rows are the reduced echelon basis (that of a
+        space over Qp is its basis)."""
+        if self._echelon is None:
+            B = self.basis_matrix()
+            self._echelon = B if _is_padic_ring(self._base) or not self._rows else B.rref()
+        return self._echelon
+
+    def __repr__(self):
+        return "Vector space of degree %d and dimension %d over %r\nBasis matrix:\n%r" % (self._degree, len(self._rows), self._base, self.basis_matrix())
+
+    def basis_matrix(self):
+        if _is_padic_ring(self._base):
+            return PadicMatrix(self._base, self._rows, self._degree)
+        import _sage_entries
+        return _sage_entries.over_held(self._base, self._rows, self._degree)
+
+    matrix = basis_matrix
+
+    def basis(self):
+        from _sage_ffmat import _Basis
+        return _Basis(self.basis_matrix().rows(), self)
+
+    gens = basis
+
+    def base_ring(self):
+        return self._base
+
+    def degree(self):
+        from sage_all import Integer
+        return Integer(self._degree)
+
+    def dimension(self):
+        from sage_all import Integer
+        return Integer(len(self._rows))
+
+    rank = dimension
+
+    def __contains__(self, v):
+        """Whether v, converted into the space's ring, equals v and is a
+        combination of the basis (over intervals: certainly, as their ==).
+
+        TESTS::
+
+            sage: V = matrix(RIF, [[1, 2]]).right_kernel(); vector([2, -1]) in V, vector([2, 1]) in V, vector(GF(5), [0, 0]) in V, 0 in V
+            (True, False, False, True)
+
+        A vector of the basis is in its space, though 1/3 is only an interval. One of numbers isn't certainly in it, nor
+        in Sage; one of intervals that may be is refused::
+
+            sage: V = matrix(QQ, [[3, 1]]).change_ring(RIF).right_kernel(); b = V.basis()[0]; b in V, 2*b in V, vector(RIF, [0, 1]) in V
+            (True, True, False)
+            sage: V == matrix(QQ, [[3, 1]]).change_ring(RIF).right_kernel(), vector(QQ, [0, 0]) in V
+            (True, True)
+            sage: vector([1, -3]) in V
+            False
+            sage: b/7 in V
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: whether the vector is in the space can't be decided from the intervals
+        """
+        if isinstance(v, int):
+            return v == 0
+        if not _is_vector(v) or len(v) != self._degree:
+            return False
+        from sage_all import AA, QQ, RDF
+        import _sage_entries
+        import _sage_matrix_sr
+        F, R, field = self._base, v.base_ring(), True
+        numbers, padic, unknown = _sage_entries._number_sort(R), _is_padic_ring(F), False
+        if type(F).__name__ == "QuotientRing_" and numbers not in (None, "ZZ", "QQ") and not (numbers == "mod" and R.characteristic() == R.cardinality()):
+            # (over the larger field R the classes by F's modulus are a field, or they aren't and no space has both)
+            unknown = (numbers == "padic" or R is RDF) and not F.characteristic()
+            field = unknown or numbers == "nf" and R["x"]([R(c) for c in F.modulus().list()]).is_irreducible()
+        elif padic or type(F).__name__ == "RealIntervalField_":
+            built = _sage_entries._built(R)
+            if padic and numbers is None and not R.is_field():
+                unknown = field = built is not None and built[0] == "poly" and len(built[2]) == 1
+            elif not padic:
+                unknown = R is AA or numbers is None and not R.is_field()
+
+        def entry(x):
+            try:
+                return F(x)
+            except (TypeError, ValueError, ArithmeticError, AttributeError):
+                if numbers is None and type(x).__name__ == "Series" and not padic and R(x[0]) == x:
+                    return F(x[0])  # (a constant)
+                if numbers in (None, "nf") and type(F).__name__ != "SeriesRing_":
+                    return F(QQ(x))
+                if numbers is not None and x == 0:
+                    return F(0)
+                raise
+        try:
+            w = self.basis_matrix()._vector([entry(x) for x in v])
+        except (TypeError, ValueError, ArithmeticError, AttributeError):
+            return False
+        own = type(F).__name__ == "RealIntervalField_" and F == R  # (an interval doesn't equal itself)
+        if not field or not unknown and not own and not w == v:  # (vector(GF(5), [0, 0]) isn't in one over QQ[z]/(f), as in Sage)
+            return False
+        if len(self._rows) < self._degree:
+            u, s = w, self.basis_matrix()._vector([F(0)] * self._degree)
+            for r in self._reduced()._rows:
+                r = self.basis_matrix()._vector(r)
+                c = w[next(j for j, x in enumerate(r) if not x == 0)]
+                w, s = w - r * c, s + r * c
+            if own and any(_same_ends([u], [b]) for b in (s, *self._rows)):
+                return True
+            if not all(bool(x == 0) for x in w):
+                if own and not all(x._lo == x._hi for x in u) and all(0 in x for x in w):
+                    raise NotImplementedError("whether the vector is in the space can't be decided from the intervals")
+                return False
+        if unknown:
+            raise NotImplementedError("whether a vector over %r is in a space over %r isn't known in sagebrush yet" % (R, F))
+        return True
+
+    def __eq__(self, o):
+        if not isinstance(o, EntrySpace) or (self._base, self._degree, len(self._rows)) != (o._base, o._degree, len(o._rows)):
+            return False
+        A, B = self._reduced(), o._reduced()
+        return A == B or type(self._base).__name__ == "RealIntervalField_" and _same_ends(A._rows, B._rows)
+
+    __hash__ = None
+
+
+def _same_ends(A, B):
+    """Whether two lists of rows of intervals are the same intervals."""
+    return all(x._lo == y._lo and x._hi == y._hi for r, s in zip(A, B) for x, y in zip(r, s))
+
+
+def _is_matrix(o):
+    from _sage_matrix import Matrix
+    return isinstance(o, (PadicMatrix, Matrix)) or getattr(o, "_is_ffmatrix", False)
+
+
+def _is_vector(o):
+    from _sage_matrix import Vector
+    return isinstance(o, Vector) or type(o).__name__ == "FFVector"
+
+
+def _exact_zero(x):
+    """Whether x is 0, not only O(p^n)."""
+    from sage_all import Infinity
+    return x.is_zero() and x.precision_absolute() == Infinity
+
+
+def _rank_mod(rows, p):
+    k = 0
+    for j in range(len(rows)):
+        i = next((i for i in range(k, len(rows)) if rows[i][j] % p), None)
+        if i is None:
+            continue
+        rows[k], rows[i] = rows[i], rows[k]
+        c = pow(rows[k][j], -1, p)
+        for i in range(k + 1, len(rows)):
+            f = rows[i][j] * c % p
+            if f:
+                rows[i] = [(x - f * y) % p for x, y in zip(rows[i], rows[k])]
+        k += 1
+    return k
+
+
+def _number_of(x):
+    """A constant polynomial, series or class as the number it is; anything
+    else as it is.
+
+    TESTS::
+
+        sage: B = matrix(Qp(5, 6), 1, 1, [2]); R = QQ['x']; U = QQ[['t']]
+        sage: B == R(2), B == U(2), B == R.fraction_field()(2), B == R.gen(), B == U.gen(), B == GF(5)[['t']](2)
+        (True, True, True, False, False, False)
+    """
+    from _sage_matrix import _kind_of
+    from _sage_matrix_sr import _constant
+    if type(x).__name__ == "FractionFieldElement":
+        return _number_of(x._num) / _number_of(x._den) if x._num.degree() <= 0 and x._den.degree() == 0 else x
+    if type(x).__name__ in ("Polynomial", "MPolynomial"):
+        return x.constant_coefficient() if x.degree() <= 0 else x
+    if _kind_of(x) == 2 and type(x).__name__ in ("Series", "QuotientElement", "QuotientRingElement"):
+        c = _constant(x)
+        return c if x == c else x
+    return x
+
+
+def _apart(P, R):
+    """Whether no ring takes elements of P, p-adic, and of R: real numbers,
+    or a ring of another characteristic (Zp maps into those of p^k).
+
+    TESTS::
+
+        sage: A = matrix(QQ, [[1, 2], [3, 4]]); B = A.change_ring(Qp(5, 6))
+        sage: [B == A.change_ring(R) for R in (GF(5), GF(5)[['t']], GF(7), QQ)], A.change_ring(GF(5)) == B
+        ([False, False, False, True], False)
+        sage: matrix(Zp(5), 1, 1, [1]) == matrix(GF(7), 1, 1, [1])
+        False
+    """
+    from _sage_ffmat import _characteristic, _num_kind
+    from sage_all import AA, QQbar
+    if _num_kind(R) is not None or R is AA or R is QQbar or type(R).__name__ == "RealIntervalField_":
+        return True
+    n = _characteristic(R)
+    while not P._field and n % P._p == 0 and n:
+        n //= P._p
+    return n > 1 or P._field and _characteristic(R) > 0
+
+
+def _meet(P, R, op, a, b):
+    """The ring where a matrix over P, p-adic, meets a matrix or vector over R."""
+    from sage_all import QQ, SR, ZZ
+    if _is_padic_ring(R):
+        if R._p == P._p:
+            return _pushout(P, R)
+    elif R is ZZ:
+        return P
+    elif R is QQ:
+        return P if P._field else P.fraction_field()
+    elif R is not SR and not _apart(P, R):
+        raise NotImplementedError("%s with a matrix over %r and one over %r is not available in sagebrush yet" % (op, P, R))
+    raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, a.parent(), b.parent()))
+
+
+def vector_times(v, M):
+    """v M for a vector v over a p-adic ring and a matrix M that isn't p-adic."""
+    P = _meet(v.base_ring(), M.base_ring(), "*", v, M)
+    return PadicMatrix(P, M._rows, M.ncols())._times_vector(v, True)
+
+
+def beside(a, o, op, left):
+    """a op o, or o op a (left), for a matrix or vector a that isn't p-adic
+    and a p-adic number, vector or matrix o: a comes into the p-adic ring.
+    None where that is not for this module to say.
+
+    TESTS::
+
+        sage: K = Qp(5, 3); M = matrix([[1, 2], [3, 4]]); (M + K(2))[0, 0], (K(2) - M)[0, 0], (M/K(5)).base_ring() is K
+        (3 + O(5^3), 1 + O(5^3), True)
+        sage: (matrix(QQ, [[1, 1/5]])*Zp(5, 3)(2)).base_ring(), (vector([1, 2])*K(0, 2)).list()
+        (5-adic Field with capped relative precision 3, [O(5^2), O(5^2)])
+    """
+    from _sage_matrix import Matrix, vector
+    from sage_all import QQ, ZZ
+    R = a.base_ring()
+    if isinstance(o, PadicMatrix):
+        f = {"+": o.__radd__, "-": o.__rsub__, "*": o.__rmul__, "/": o.__rtruediv__}.get(op) if not left else None
+        if f is not None and (isinstance(a, Matrix) or op in "*/"):
+            return f(a)
+        if op == "solve":
+            P = _meet(o._base, R, "\\", o, a)
+            return PadicMatrix(P, a._rows, a.ncols()).solve_right(o)
+        raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, a.parent(), o.parent()))
+    if R is not ZZ and R is not QQ:
+        return None
+    number = isinstance(o, pAdicCappedRelativeElement)
+    P = o._parent if number else o.base_ring()
+    P = _meet(P, R, op, a, o)
+    if number and op not in "+-*/" or not number and not isinstance(a, Matrix):
+        return None
+    a = PadicMatrix(P, a._rows, a.ncols()) if isinstance(a, Matrix) else vector(P, list(a))
+    if op == "solve":
+        return a.solve_right(o)
+    x, y = (o, a) if left else (a, o)
+    return x + y if op == "+" else x - y if op == "-" else x * y if op == "*" else x / y
 
 
 class PadicMatrixSpace:
@@ -2050,7 +2825,11 @@ class PadicMatrixSpace:
         sage: M([1, 5, 25, 7])
         [    1 + O(5^4)     5 + O(5^5)]
         [  5^2 + O(5^6) 2 + 5 + O(5^4)]
+        sage: M({(1, 0): 5, (0, 1): 3, (0, -1): 0}).list()
+        [0, 0, 5 + O(5^5), 0]
     """
+
+    _sparse = False  # (sparse=True changes only how a dict is read)
 
     def __init__(self, base, nrows, ncols):
         self._base = base
@@ -2089,11 +2868,36 @@ class PadicMatrixSpace:
             raise TypeError("identity matrix must be square")
         return padic_matrix(self._base, self._nrows, self._ncols, 1)
 
+    def __contains__(self, x):
+        """Whether x is a matrix of this shape with entries in the base, or a
+        number of the base for a square shape (0 for any).
+
+        EXAMPLES::
+
+            sage: M = MatrixSpace(Zp(5, 3), 1, 2); A = matrix(Qp(5, 3), 1, 2, [1, 5])
+            sage: A in M, matrix(QQ, 1, 2, [1/5, 0]) in M, matrix(ZZ, 2, 2) in M, 0 in M, 1 in M
+            (True, False, False, True, False)
+            sage: matrix(Qp(3), 0, 2) in MatrixSpace(Qp(5), 0, 2)
+            False
+        """
+        if isinstance(x, PadicMatrix) and x.base_ring().prime() != self._base.prime():
+            return False  # (an empty one too)
+        if isinstance(x, PadicMatrix) or type(x).__name__ == "Matrix" and (x.base_ring() is _sa().ZZ or x.base_ring() is _sa().QQ):
+            return (x.nrows(), x.ncols()) == self.dims() and all(c in self._base for c in x.list())
+        if x is None or isinstance(x, (str, bytes, list, tuple, dict)) or hasattr(x, "nrows") or getattr(type(x), "_is_vector", False):
+            return False
+        if self._nrows != self._ncols:
+            return isinstance(x, int) and not x
+        return x in self._base
+
     def __call__(self, entries=0):
         if isinstance(entries, PadicMatrix):
             if entries.dimensions() != (self._nrows, self._ncols):
                 raise TypeError("the matrix has the wrong dimensions")
             return PadicMatrix(self._base, entries._rows, self._ncols)
+        if isinstance(entries, dict):
+            # (the entries by position; its keys were read as the entries)
+            return _sa().matrix(self._base, self._nrows, self._ncols, entries, sparse=self._sparse)
         return padic_matrix(self._base, self._nrows, self._ncols, entries)
 
 
@@ -2114,6 +2918,8 @@ def padic_matrix(base, *args):
         rows = args[0]
         if isinstance(rows, PadicMatrix):
             return PadicMatrix(base, rows._rows, rows.ncols())
+        if type(rows).__name__ in ("Matrix", "FFMatrix") and not rows.nrows():
+            return PadicMatrix(base, [], rows.ncols())  # (no row tells the columns)
         rows = _bounded_rows(rows, lim)
         return PadicMatrix(base, rows, len(rows[0]) if rows else 0)
     m = _matrix_dim(args[0], "rows")

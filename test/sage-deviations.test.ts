@@ -56,7 +56,7 @@ test("membership in a ring depends on the value alone", () => {
 print(1.23456789 in QQ, 1.23456789 in K, (1.23456789 + 0) in QQ)
 print(I*I in K['x'], SR(-1) in K['x'], u in K['t'])
 `);
-  assert.equal(out, "True True True\nTrue True False\n"); // Sage 10.10: False False True, False True NotImplementedError
+  assert.equal(out, "True True True\nFalse True False\n"); // Sage 10.10: False False True, False True NotImplementedError
 });
 
 test("equal terms of a polynomial over an inexact field are added", () => {
@@ -273,6 +273,52 @@ test("integrals at assumed values, bounds by keyword, and N past a singular end 
   assert.deepEqual(out, ["x x", "1/(b - x)", "1/3", "integrate(1/x, x, 0, 1)", "2.03480531921", "0.28091937", "1.93338823006e-08"]);
 });
 
+test("the moments of a Gaussian with log(x) don't cancel far out (#26734)", () => {
+  const src = [
+    "def row(c, r, a, b): v = integrate(c*exp(-r*x^2)*log(x), x, a, b).n(); print('%.13g %s' % (v, v.prec()))",
+    "row(1, 1, 4, 5); row(1, 1, 6, 7); row(1, 1, 9, 11); row(1, 1, 2, 6)",
+    "row(10^100, 1, 27, 28)", // (exp(-27^2) taken out: the plain integrand is almost 0 in doubles)
+    "row(10^16, 10^32, 1/10^17, 1)", // (a narrow peak at the lower end: the closed form has it)
+    "row(1, 1, 3, 3 + 1/10^6)", // (the width isn't the difference of the ends as doubles)
+    "row(1, 1, 9/10, 11/10)", // (log(x) changes sign)
+    // (around 1 the parts below and above nearly cancel: 1/h of their digits went with ends rounded to doubles)
+    "for k in (3, 6, 8, 9): h = 1/10^k; row(1, 1, 1 - h, 1 + h); print('%.15g' % integrate(exp(-x^2)*log(x), x, 1 - h, 1 + h).n(digits=15))",
+    "def no(a, b):",
+    "    try: print(integrate(exp(-x^2)*log(x), x, a, b).n())",
+    "    except NotImplementedError as e: print(str(e).split(' in double precision')[-1])",
+    "no(9, 9 + 1/10^16); no(1 - 1/10^3, 1 + 1/10^3 + 5/3/10^6)",
+  ].join("\n");
+  // (mpmath, 50 digits, exp(-r*a^2) taken out)
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  // (Sage 10.10: 1.93316631591500e-8, 2.22044604925031e-16 and -4.44089209850063e-16 for the first three)
+  assert.deepEqual(out, ["1.933166360343e-08 53", "3.44258632116e-17 53", "8.078018626869e-37 53", "0.003270707235438 53", "1.529986018313e-218 53",
+    "-29.51858943227 53", "1.355791411422e-10 53", "-0.0006142372437373 53",
+    // (mpmath, 100 digits: -6.13132512316247899...e-10, -6.13132401952514233...e-19, -6.13132401952403880...e-25, -6.13132401952403869...e-28)
+    "-6.131325123162e-10 53", "-6.13132512316248e-10", "-6.131324019525e-19 53", "-6.13132401952514e-19",
+    "-6.131324019524e-25 53", "-6.13132401952404e-25", "-6.131324019524e-28 53", "-6.13132401952404e-28",
+    " its ends are one number", ": its parts below and above 1 cancel"]);
+});
+
+test("n() of integrals and sums: 15 digits are a double, equal ends give 0, bound names are not free ones (review of #26765)", () => {
+  const src = [
+    "t, k, y = var('t k y'); f = sin(sin(x)); J = integrate(f, x, 0, 2); S = sum(1/(k^2 + sqrt(k) + y), k, 1, oo)",
+    "def T(f):",
+    "    try: return f()",
+    "    except TypeError as e: return e",
+    "print(J.n(digits=15), (1 + J).n(digits=15), N(1 + J, digits=15), (1 + J).n(digits=15).hex(), vector([J, 1]).n(digits=15), (t + J).n(digits=15))",
+    "print(*[integrate(g, x, a, b).n(100) for g, a, b in ((f, 2, 2.0), (f, t, t), (f, 2, RealField(100)(2)), (sin(sin(t*x)), 2, 2))], integrate(f, x, t, t).n())",
+    "for h in (sum(S/y^2, y, 1, oo), sum(1/(k^2 + sqrt(k) + J), k, 1, oo)): print(T(lambda: h.n()), '|', T(lambda: h.n(100)))",
+    "R = J.operator()(*J.operands()); print(R.n(), bool(R == J), integrate(sin(sin(t*x)), x, 0, 2).n().subs(t=1).n())",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  const zero = "0.00000000000000000000000000000", no = "cannot evaluate symbolic expression numerically";
+  assert.deepEqual(out, [
+    "1.247056058244003 2.247056058244003 2.247056058244003 0x1.1f9f886d37e4ap+1 (1.247056058244003, 1.00000000000000) t + 1.24705605824400",
+    [zero, zero, zero, zero, "0.000000000000000"].join(" "), `${no} | ${no}`, `${no} | ${no}`,
+    "1.247056058244003 True 1.247056058244003",
+  ]);
+});
+
 test("sys.exit(3) in a .sage file exits with status 3 (Sage 10.10 prints 3 and exits with 1)", () => {
   const dir = mkdtempSync(join(tmpdir(), "sage-exit-"));
   try {
@@ -302,6 +348,15 @@ test("strings are read as Python reads them: t-strings, a word that ends in f, a
     assert.equal(preparse(src), sagebrush);
     assert.notEqual(preparse(src), sage);
   }
+});
+
+test("a t-string's fields are plain Python, as in Sage 10.10", () => {
+  const src = "x = t'{1.5} {2^3}'; print([(i.expression, i.value) for i in x.interpolations], type(x.interpolations[0].value) is float)\nprint(t'{1.5r}')".split("\n");
+  // (its division and powers too; but n is one of Sage's Integers, so n/2 is Sage's)
+  const more = "n = 1\nprint([i.value for i in t'{1/10+2/10==3/10} {1/2} {2**-1} {~1} {n/2} {(lambda: 1/4)()}'.interpolations], 1/2, 2^-1)\n";
+  assert.equal(execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", more], { encoding: "utf8" }), "[False, 0.5, 0.5, -2, 1/2, 0.25] 1/2 1/2\n");
+  assert.equal(execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src[0]], { encoding: "utf8" }), "[('1.5', 1.5), ('2^3', 1)] True\n");
+  assert.throws(() => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src[1]], { encoding: "utf8", stdio: "pipe" }), /SyntaxError: invalid decimal literal/);
 });
 
 test("comments and named escapes inside f-string fields (Sage 10.10: SyntaxError)", () => {
@@ -500,4 +555,77 @@ test("ideals of polynomials over a ring of polynomials: membership and equality"
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
   assert.equal(out, "True True False\nTrue False False\n");
+});
+
+test("a formatted string's field with = shows the typed text (Sage 10.10 shows its rewritten one)", () => {
+  const src = 'A.<a,b> = ZZ[]\nprint(f"{A.0 in A=} {A.1=}")\nprint(f"{1_000.5=}")';
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out, "A.0 in A=True A.1=b\n1_000.5=1000.50000000000\n");
+});
+
+test("a carriage return ends a line: an error shows the line it is on", () => {
+  const bad = (sage: boolean, src: string) => {
+    try { execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...(sage ? ["--sage"] : []), "-c", src], { encoding: "utf8", stdio: "pipe" }); return ""; } catch (e: any) { return String(e.stderr); }
+  };
+  for (const sage of [true, false]) for (const end of ["\r", "\r\n", "\n"]) {
+    assert.match(bad(sage, `x=1.5${end}return 2.5\nprint(3)`), /line 2\n +return 2\.5\n/);
+    assert.match(bad(sage, `x=1.5${end}\nif x: x.y\nprint(3)`), /AttributeError/);
+  }
+});
+
+test("forms of R.<x> = v, of ranges and of numbers, in a cell and in a file", () => {
+  const src = [
+    "c = False; R.<x> = 5 if c else QQ[]; print(R, x^2)",
+    "a = [1, 4]; print([*a, 6..8], [1..(k := 3)], k, list((1..3)))",
+    "f(t) = t^2,; print(f(3))",
+    "print(R.00, 5r.0, type(5r.1).__name__)",
+  ].join("\n") + "\n";
+  const want = "Univariate Polynomial Ring in x over Rational Field x^2\n[1, 4, 6, 8] [1, 2, 3] 3 [1, 2, 3]\n9\nx 5.0 float\n";
+  const dir = mkdtempSync(join(tmpdir(), "sage-forms-"));
+  try {
+    const file = join(dir, "a.sage"), cli = __dirname + "/../src/cli.js";
+    // (a file's numbers are made at its top, so the names of V.<a,b> go nowhere: the space has its own)
+    writeFileSync(file, src + "V.<a,b> = QQ^2; print(a, b)\nS.<y>, n = GF(5)['y'], 3; print(y, n)\n");
+    assert.equal(execFileSync(process.execPath, [cli, "--sage", "-c", src], { encoding: "utf8" }), want);
+    assert.equal(execFileSync(process.execPath, [cli, file], { encoding: "utf8" }), want + "(1, 0) (0, 1)\ny 3\n");
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test("matrices side by side are over the ring where their two rings meet, as one below the other", () => {
+  // [input, Sage 10.10, Sagebrush]
+  const rows: [string, string, string][] = [
+    ["matrix(ZZ, [[1]]).augment(matrix(QQ, [[1/2]]))", "TypeError", "[  1 1/2]"],
+    ["matrix(ZZ, [[3]]).augment(matrix(GF(2), [[1]])).base_ring()", "Integer Ring", "Finite Field of size 2"],
+    ["matrix(ZZ, 2, 1, [2, 3]).augment(vector(GF(5), [3, 2])).det()", "-5", "0"],
+    ["matrix(GF(2), [[1]]).augment(matrix(QQ, [[1/3]]))", "[1 1]", "TypeError"],
+    ["matrix(GF(2), [[1]]).augment(matrix(GF(5), [[3]]))", "[1 1]", "TypeError"],
+    ["matrix(GF(2), [[1]]).augment(matrix(F, [[a]]))", "ValueError", "[1 a]"],
+    ["matrix(F, [[a]]).augment(matrix(ZZ, [[3]]))", "TypeError", "[a 1]"],
+    ["matrix(F, [[a]]).augment(vector(QQ, [1/3]))", "[a 1]", "TypeError"],
+    ["matrix(ZZ, [[2^53 + 3]]).stack(matrix(RDF, [[0]]))[0, 0]", "9007199254740994.0", "9007199254740996.0"],
+    ["matrix(RR, [[1]]).augment(matrix(AA, [[AA(2).sqrt()]]))", "[1.00000000000000 1.41421356237309]", "[1.00000000000000 1.41421356237310]"],
+    ["matrix(AA, [[AA(2).sqrt()]]).augment(matrix(QuadraticField(-1, 'i'), [[1]])).base_ring()", "TypeError", "Algebraic Field"],
+    ["matrix(SR, 0, 1).stack(matrix(GF(5), 0, 1)).base_ring()", "Symbolic Ring", "TypeError"],
+    ["matrix(QQ, [[1/2]]).stack(matrix([[1/GF(5)['x'].gen()]]))[0, 0]", "3", "TypeError"],
+    ["matrix([[ZZ['z'].quotient(ZZ['z'].gen()^2 + 1, 'q').gen()]]).stack(matrix([[GF(5)['z'].quotient(GF(5)['z'].gen()^2 + 1, 'q').gen()]])).base_ring()", "Univariate Quotient Polynomial Ring in q over Integer Ring with modulus z^2 + 1", "Univariate Quotient Polynomial Ring in q over Finite Field of size 5 with modulus z^2 + 1"],
+    ["matrix([[1/ZZ['x'].gen()]]).stack(matrix([[QQ[['x']].gen()]])).list()", "TypeError", "[x^-1, x]"],
+  ];
+  const src = ["F.<a> = GF(4)", "def show(f):", "    try: print(str(f()))", "    except (TypeError, ValueError) as e: print(type(e).__name__)",
+    ...rows.map((r) => `show(lambda: ${r[0]})`)].join("\n") + "\n";
+  assert.deepEqual(runSage(src).trimEnd().split("\n"), rows.map((r) => r[2]));
+  assert.ok(rows.every((r) => r[1] !== r[2]));
+});
+
+test("a matrix of functions has the arguments of all of them", () => {
+  // [input, Sage 10.10, Sagebrush]
+  const rows: [string, string, string][] = [
+    ["matrix([[f, k]])", "[a*x t^3]", "[(t, x) |--> a*x (t, x) |--> t^3]"],
+    ["matrix([[f, k, f]])", "[x |--> a*x x |--> t^3 x |--> a*x]", "[(t, x) |--> a*x (t, x) |--> t^3 (t, x) |--> a*x]"],
+    ["matrix([[f], [1]]).augment(matrix([[1], [k]])).det()(3, 5)", "TypeError", "135*a - 1"],
+  ];
+  const src = ["a = var('a'); t = var('t'); f(x) = a*x; k(t) = t^3", ...rows.map((r) => `print(${r[0]})`)].join("\n") + "\n";
+  assert.deepEqual(runSage(src).trimEnd().split("\n"), rows.map((r) => r[2]));
+  assert.ok(rows.every((r) => r[1] !== r[2]));
 });

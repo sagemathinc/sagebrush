@@ -1,0 +1,22 @@
+{
+ "engine/algo-descent-curve-fit/tests/fifth_round.rs :: a_dead_parameter_in_any_place :: near(p.lower.value, f.limits(0.95).unwrap()[live[1]].0, 1e-8); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fifth_round.rs :: a_dead_parameter_in_any_place :: near(p.upper.value, f.limits(0.95).unwrap()[live[1]].1, 1e-8); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fifth_round.rs :: is_line :: assert_eq!((se[k], f.limits(0.95).unwrap()[k]), (f64::INFINITY, (f64::NEG_INFINITY, f64::INFINITY))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fifth_round.rs :: the_certificate_counts_what_a_dead_parameter_leaves :: (pr.options.max_iter, pr.options.radius) = (1, 1e-12); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

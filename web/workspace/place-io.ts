@@ -2,7 +2,8 @@
 // the uploads run on any registered location (This browser, a Cloud volume, a machine) through this one adapter.
 //
 //   PlaceIO                 FileLocation
-//   list                    list (each entry's name its path's last; its Trash folder left out)
+//   list                    listing, or list (each entry's name its path's last; its Trash folder left out)
+//   listWhole               listWhole (where a list may be cut short)
 //   read → etag             read → sha256 (what writeIfUnchanged takes as its base)
 //   write(etag)             writeIfUnchanged(base = etag), with the author given (an agent's change)
 //   write(create)           create; `person` (the person's own New: made here, not brought in): createByPerson
@@ -65,16 +66,18 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
     place: loc.id,
     label: loc.label,
     live: () => loc.status() === "online" || !!loc.copied?.(),
+    saved: () => !!loc.copied?.(),
     ...(loc.reach ? { reach: () => loc.reach!() } : {}),
     ...(loc.recent ? { kept: async (path: string) => !!(await loc.recent!(path)) } : {}),
     writable: () => loc.writable(),
     ...(o.maxBytes ? { maxBytes: o.maxBytes } : {}),
     async list(path) {
-      const es = await loc.list(path);
-      return { entries: es.filter((e) => e.path !== trashDir).map(treeEntry) };
+      const l = loc.listing ? await loc.listing(path) : { entries: await loc.list(path) };
+      return { entries: l.entries.filter((e) => e.path !== trashDir).map(treeEntry), ...(l.truncated ? { truncated: true } : {}) };
     },
-    async read(path) {
-      const r = await loc.read(path);
+    ...(loc.listWhole ? { listWhole: async (path: string, x?: { live?: boolean }) => { const l = await loc.listWhole!(path, x); return { entries: l.entries.filter((e) => e.path !== trashDir).map(treeEntry), left: l.left, links: l.links }; } } : {}),
+    async read(path, x) {
+      const r = await loc.read(path, x);
       return { bytes: r.bytes, etag: r.sha256 };
     },
     ...(loc.readOut ? { readOut: (path: string) => loc.readOut!(path) } : {}),
@@ -106,7 +109,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
       return !!v && !("missing" in v);
     },
     async versions(paths) { return (await loc.versions(paths)).map((v) => ("missing" in v ? null : v.version)); },
-    async mkdir(path) { gate(path); await loc.mkdir(path); },
+    async mkdir(path) { gate(path); return { existed: (await loc.mkdir(path)).existed }; },
     async trash(path, expect) {
       gate(path);
       // (the bytes compared here too: a location may not check them itself)
@@ -121,7 +124,8 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
     // (the person's own copy only: an agent's is a read and a write, credited to it)
     ...(loc.copy && !o.by ? { async copy(from: string, to: string, expect?: { id?: string }) { const e = await loc.copy!(from, to, expect); return { files: 1, bytes: e.size, left: e.left }; } } : {}),
     async still(path, id) { return loc.still ? loc.still(path, id) : (await loc.list(parentOf(path))).some((e) => e.path === path && e.id === id); },
-    ...(loc.pin && loc.caps.pin ? { pin: (path: string, on: boolean) => loc.pin!(path, on) } : {}),
+    // (asked each time: this browser's files can be kept once My files is on)
+    get pin() { return loc.pin && loc.caps.pin ? (path: string, on: boolean) => loc.pin!(path, on) : undefined; },
     address: (path) => addressOf(loc, path),
     onChange: (cb) => loc.onChange(cb),
     ...(trashDir !== undefined ? {

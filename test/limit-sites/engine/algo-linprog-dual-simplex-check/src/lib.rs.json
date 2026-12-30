@@ -1,0 +1,127 @@
+{
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: accumulator :: a.add(-f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: accumulator :: a.add(f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: accumulator :: assert!(!a.is(INF, 1) && !a.is(f64::MAX, 1) && !a.is(f64::NAN, 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: accumulator :: assert!(a.is(-f64::MAX, 2) && a.most() == f64::MAX && a.bounds() == (-INF, -f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: accumulator :: assert!(a.most() == INF && !a.is(f64::MAX, 2)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: accumulator :: assert_eq!(a.bounds(), (f64::MAX, INF)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: accumulator :: for v in [ETA, 3.0 * ETA, two(-1030), two(-1022), two(-1022) - ETA, 1.0, f64::MAX, 0.1] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: answers_without_meaning :: for v in [f64::NAN, 0.0, -INF, f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: bounds :: (times(f).min(f64::MAX), times(if exact { f } else { f + 1 })) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: data :: let mut seen = vec![usize::MAX; self.m]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: false_proofs_at_the_ends_of_the_range :: assert!(p.farkas(&[1.0], &[-1e-160], 1e160, f64::MAX).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: false_proofs_at_the_ends_of_the_range :: assert!(p.farkas(&[1e200], &[-f64::MAX], 1e200, INF).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: farkas :: let parts = |v: f64| if v.is_infinite() { [f64::MAX.copysign(v), UNIT.copysign(v)] } else { [v, 0.0] }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: farkas :: return Err(format!(\"the radius {radius} is too large\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: most :: a.add(-f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: most :: return f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: nonsingular :: let mut local = vec![usize::MAX; m]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: overflow_is_refused :: for z in [0.0, -f64::MAX, -INF] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: overflowed :: let large = |a: &Acc| a.most() >= 0.5 * f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: right_answers_at_the_ends_of_the_range :: let a = Point { x: &[-f64::MAX], z: &[0.0], ..a }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: right_answers_at_the_ends_of_the_range :: let p = one(&[1.0], &[0.0], &[-INF], &[INF], &[-f64::MAX], &[INF]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: state :: let beyond = p.gap == f64::INFINITY && size.most() >= 0.5 * f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: state :: let beyond = p.primal == f64::INFINITY && worst.near() == f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: violations_beyond_the_range :: for v in [0.0, 1.0, -5.0, V, f64::MAX, f64::NAN, -INF] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-dual-simplex-check/src/lib.rs :: violations_beyond_the_range :: for v in [INF, V, f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

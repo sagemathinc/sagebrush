@@ -210,7 +210,8 @@ try {
     return { a, b, v };
   };
   const slowLock = (t, ms) => t.ev(`(() => { const ask = navigator.locks.request.bind(navigator.locks); navigator.locks.request = async (...x) => { await new Promise((r) => setTimeout(r, ${ms})); return ask(...x); }; })()`);
-  const until = async (t, what) => { for (let i = 0; i < 150; i++) { if (await t.ev(what)) return true; await sleep(100); } return false; };
+  // (30 s at most: what B holds it tries again after 5, 10, then 20)
+  const until = async (t, what) => { for (let i = 0; i < 300; i++) { if (await t.ev(what)) return true; await sleep(100); } return false; };
   {
     const { a, b, v } = await two();
     const r = await finish(a), saved = await a.ev("T.saved()");
@@ -280,7 +281,9 @@ try {
     //  as B tries again to save them, and has read them but sent nothing yet: held there until it has heard)
     const { a, b, v } = await two("DISK_FULL");
     const refused = OTHER.test((await finish(a)).status), c = await at(N);
-    if (saving) { await b.ev("T.held = new Promise((r) => (T.go = r)); T.w = T.writes.length; void T.main.recorder.seal(); T.fail = null"); await sleep(300); }
+    // (B tries again by itself every few seconds: begun only while no such attempt is under way, for one that has read the
+    //  folder already isn't held any more, and would write now that nothing fails)
+    if (saving) { await b.ev(`(async () => { while (T.main.recorder.trying) await new Promise((r) => setTimeout(r, 10)); T.held = new Promise((r) => (T.go = r)); T.w = T.writes.length; void T.main.recorder.seal(); T.fail = null; })()`); await sleep(300); }
     await c.ev("T.clear()");
     const heard = await until(b, "T.main.recorder.finalPatches.length === 0");
     await b.ev("T.fail = null; T.held = null; T.go?.()");

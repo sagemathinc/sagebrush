@@ -260,11 +260,11 @@ test("unlimited by default, finite values opt in, mixed settings key by key (pla
   ].join("\n");
   const p = file("refused-before.sage", prog);
   assert.equal(run(["--limits", TEST + "limits-finite.json", p]).stdout,
-    "embed refused: coercion of elements of Finite Field in z11 of size 2^11 and\nroot refused: nth_root of an exponent of more than 1024 bits is not supported yet\n");
+    "embed refused: a conversion of elements of Finite Field in z11 of size 2^11\nroot refused: nth_root of an exponent of more than 1024 bits is not supported yet\n");
   // the cross-key rule: ff.work finite, ff.embed_max left unlimited, a field
   // past 2^20 is refused with the text of before
   const cross = run(["--limits", file("cross.json", '{"ff.work": 10000000}'), p]);
-  assert.ok(cross.stdout.startsWith("embed refused: coercion of elements of Finite Field in z11"), cross.stdout + cross.stderr);
+  assert.ok(cross.stdout.startsWith("embed refused: a conversion of elements of Finite Field in z11"), cross.stdout + cross.stderr);
 });
 
 // (slow: the test above took 220 s on a green master run, 42597347825 node-tests (7), most of it this one session,
@@ -471,6 +471,10 @@ test("graphs.orientation_work: a weighted orientation past it is refused, and no
   const code = "G = Graph([(i, j, (7*i*i + 13*j*j + i*j) % 97 + 1) for i in range(9) for j in range(i)])\ntry:\n    print(G.minimum_outdegree_orientation(use_edge_labels=True).size())\nexcept NotImplementedError as e:\n    print(e)";
   assert.equal(run(["--limits", file("orientation.json", '{"graphs.orientation_work": 1}'), "--sage", "-c", code]).stdout, "this weighted orientation takes more than the limit graphs.orientation_work\n");
   assert.equal(run(["--sage", "-c", code]).stdout, "36\n");
+  // (equal weights are oriented in a shorter way, which counts too)
+  const equal = code.replace("(7*i*i + 13*j*j + i*j) % 97 + 1", "2").replace("use_edge_labels", "by_weight");
+  assert.equal(run(["--limits", file("orientation.json", '{"graphs.orientation_work": 1}'), "--sage", "-c", equal]).stdout, "this weighted orientation takes more than the limit graphs.orientation_work\n");
+  assert.equal(run(["--sage", "-c", equal]).stdout, "36\n");
 });
 
 test("sagebrush.limit: the value SAGEBRUSH_LIMITS sets", () => {

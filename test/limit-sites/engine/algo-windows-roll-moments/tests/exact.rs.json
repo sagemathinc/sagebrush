@@ -1,0 +1,7 @@
+{
+ "engine/algo-windows-roll-moments/tests/exact.rs :: series :: 9 => (0..n).map(|_| if u(0.0, 1.0) < 0.5 { f64::MAX } else { -f64::MAX }).collect(), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

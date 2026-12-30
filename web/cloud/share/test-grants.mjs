@@ -239,6 +239,35 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   ok((await post(mf, "/api/admin/grants", admin4, { request_id: reqId(), account_id: USER, storage_bytes: GiB, valid_until: until(1) })).status === 201, "R1 another admin is unaffected");
 }
 
+// ---- P: hasPlan: a grant of the account's own that gives `remote`, active now; nothing else
+{
+  const P = "abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd", t = nowS(), id = (n) => String(n).padStart(26, "p").replace(/[^a-z2-7]/g, "a");
+  await db.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES (?1, 1, 1)").bind(P).run();
+  const give = (n, o = {}) => db.prepare("INSERT INTO grants (id, account_id, storage_bytes, remote, valid_from, valid_until, source, created_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'admin', 1, 'test')").bind(id(n), P, o.storage ?? null, o.remote === undefined ? 1 : o.remote, o.from ?? t - 100, o.until ?? t + 100).run();
+  const drop = () => db.prepare("DELETE FROM grants WHERE account_id = ?1").bind(P).run();
+  const has = (at = t) => G.hasPlan(db, P, at);
+  ok((await has()) === false && (await G.hasPlan(db, "no-such-account", t)) === false, "P1 no grant, or no account: no plan");
+  await give(2, { remote: null, storage: GiB });
+  ok((await has()) === false, "P2 a grant of storage alone is no plan");
+  await give(3);
+  ok((await has()) === true && (await has(t + 99)) === true && (await has(t + 100)) === false && (await has(t - 100)) === true && (await has(t - 101)) === false, "P3 a grant that gives remote is one, from its first second to before its last");
+  await db.prepare("INSERT INTO grant_classes (grant_id, term_ends_at, storage_bytes, created_at) VALUES (?1, ?2, 1, 1)").bind(id(3), t + 100).run();
+  ok((await has()) === false, "P4 a class held is none");
+  await db.prepare("DELETE FROM grant_classes WHERE grant_id = ?1").bind(id(3)).run();
+  for (const [col, what] of [["disabled", "shut out"], ["deleting", "closed"]]) {
+    await db.prepare(`UPDATE accounts SET ${col} = 1 WHERE account_id = ?1`).bind(P).run();
+    ok((await has()) === false, `P5 an account that is ${what} has none`);
+    await db.prepare(`UPDATE accounts SET ${col} = NULL WHERE account_id = ?1`).bind(P).run();
+  }
+  ok((await has()) === true, "P5 (and it has one again after)");
+  await db.prepare("UPDATE grants SET revoked_at = ?2, revoked_by = 'test' WHERE id = ?1").bind(id(3), t).run();
+  ok((await has()) === false, "P6 revoked: none");
+  const threw = async (d) => { try { await G.hasPlan(d, P, t); return false; } catch { return true; } };
+  const giving = (first) => ({ prepare: () => ({ bind: () => ({ first }) }) });
+  ok((await threw(giving(async () => { throw new Error("D1"); }))) && (await threw(giving(async () => null))) && (await threw(giving(async () => ({ yes: null })))), "P7 a read that fails throws: neither yes nor no");
+  await drop();
+}
+
 // ---- E: a failed read is 503; entitlements fail closed
 {
   const m4 = worker(base);
@@ -304,18 +333,21 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   const h = sha(`sagebrush-account\n${P}`);
   const rows = (await db.prepare("SELECT * FROM grants WHERE account_id IN (?1, ?2)").bind(P, h).all()).results;
   const audit = (await db.prepare("SELECT a.* FROM grant_audit a WHERE a.grant_id IN (SELECT id FROM grants WHERE account_id IN (?1, ?2))").bind(P, h).all()).results;
-  ok(rows.length === 3 && rows.every((r) => r.account_id === h), "P1 its three grants stay, held by the account's hash, never its id", rows.map((r) => r.account_id));
+  // (what it pays for isn't something it shared: that grant is the account's as before, every field and its audit)
+  const own = rows.filter((r) => r.source === "stripe"), ownAudit = audit.filter((a) => a.grant_id === own[0]?.id);
+  ok(own.length === 1 && own[0].account_id === P && own[0].revoked_at === null && own[0].source_ref === "sub_TEST123" && own[0].note === CANARY && ownAudit.length === 1 && ownAudit[0].detail === `${CANARY} ${P}`, "P1 what it pays for is left alone", [own, ownAudit]);
+  rows.splice(0, rows.length, ...rows.filter((r) => r.source !== "stripe")); audit.splice(0, audit.length, ...audit.filter((a) => a.grant_id !== own[0]?.id));
+  ok(rows.length === 2 && rows.every((r) => r.account_id === h), "P1 its two grants from an admin stay, held by the account's hash, never its id", rows.map((r) => r.account_id));
   ok(rows.every((r) => r.revoked_at !== null), "P1 every one of them is revoked");
-  const liveRow = rows.find((r) => r.id === live.grant.id), endedRow = rows.find((r) => r.id === ended.grant.id), stripe = rows.find((r) => r.source === "stripe");
+  const liveRow = rows.find((r) => r.id === live.grant.id), endedRow = rows.find((r) => r.id === ended.grant.id);
   ok(liveRow?.revoked_by === "purge" && endedRow?.revoked_by === ADMIN5, "P1 an active grant is revoked by the purge; one already revoked keeps its revoker", { live: liveRow?.revoked_by, ended: endedRow?.revoked_by });
   ok(rows.every((r) => (r.note === null || r.note === "removed") && r.revoke_reason === "removed"), "P2 every note and revoke reason is the fixed \"removed\"", rows.map((r) => [r.note, r.revoke_reason]));
-  ok(stripe?.source_ref === "sub_TEST123", "P2 a Stripe grant's source_ref, the Stripe object id, is kept on purpose", stripe?.source_ref);
   ok(rows.filter((r) => r.source === "admin").every((r) => r.source_ref === `purged:${r.id}`), "P2 an admin grant's source_ref (the admin's request id) becomes purged:<grant id>, even with a purged-<id> request taken first", rows.map((r) => r.source_ref));
   ok(rows.every((r) => r.request_hash === null), "P2 every request hash goes");
   const text = JSON.stringify([rows, audit]);
   ok(!text.includes(P) && !text.includes(CANARY), "P2 no text field of the account's grants or audit rows holds its id or the planted canary");
   const purgeAudit = audit.filter((a) => a.actor === "purge" && a.action === "revoke");
-  ok(purgeAudit.length === 2 && purgeAudit.every((a) => a.grant_id !== ended.grant.id), "P3 the purge's revocations are audited, one row per grant it revoked", purgeAudit);
+  ok(purgeAudit.length === 1 && purgeAudit.every((a) => a.grant_id !== ended.grant.id), "P3 the purge's revocations are audited, one row per grant it revoked", purgeAudit);
   ok(audit.filter((a) => a.detail !== null).every((a) => a.detail === "removed"), "P3 audit details are \"removed\"");
   ok((await limitsOf(ps))?.storage_bytes !== 3 * GiB, "P4 the deleted account's session no longer carries the grant");
   // (an admin's own purge: its id leaves the grants and audit rows it made, which stay)

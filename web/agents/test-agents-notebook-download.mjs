@@ -158,12 +158,12 @@ try {
   const d4 = await P.taken();
   ok("ND-closed", shut && early === 0 && d4.name === "closing.ipynb" && both(d4.doc), "closed while Download still reads its picture: the .ipynb is the notebook as it was at the click", [shut, early, d4]);
 
-  // ---- Save as a copy…, of a notebook whose file was moved
+  // ---- Save as a copy…, of a notebook whose file went to the Trash
   await P.open("moved.ipynb", LOOK);
   await P.shown();
   await P.paste();
   await P.picture("moved");
-  await P.move("/moved.ipynb", "/elsewhere.ipynb");
+  await P.ev(`${REG}.registered.get("browser").trash("/moved.ipynb").then(() => true)`);
   const offered = await P.bar("Save as a copy", 10000);
   await P.press("Save as a copy");
   await P.bar("Saved as /moved (copy).ipynb.", 10000);

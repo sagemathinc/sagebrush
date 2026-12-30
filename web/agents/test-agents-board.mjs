@@ -4,7 +4,8 @@
 // counted; an instruction posted, answered, changed, withdrawn and ended with its thread; how many agents "Wake them now"
 // wakes, said before it's pressed; a suggested rule shown whole, with what doesn't show written out, kept as shown, in the
 // person's own words, or dropped; a post the host can't vouch for, put right one at a time; search over posts and memory;
-// words typed stay over a redraw, another thread and a reload; an agent's markup makes no element of its own; Back, a file
+// words typed stay over a redraw, another thread and a reload; a thread looked at before, one of the first rows or under the
+// pointer is there at once though its computer answers late, and what changed comes in without moving it; an agent's markup makes no element of its own; Back, a file
 // or a chat leaves the board; a phone's list and thread; a sign-out leaves nothing of it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-board.mjs
 import "../own-home.mjs";
@@ -78,7 +79,7 @@ try {
   await send("Runtime.enable");
   await send("Page.enable");
   // (window.lag: so many ms for each message from a computer to come in, in their order)
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let left = 0; window.lag = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener("message", (e) => { if (e.late || (!window.lag && !left)) return; e.stopImmediatePropagation(); left++; setTimeout(() => { left--; const x = new MessageEvent("message", { data: e.data, origin: e.origin }); x.late = true; this.dispatchEvent(x); }, Math.max(window.lag, 1)); }); } }; })()` });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let left = 0; window.lag = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); const q = []; let due = 0; this.addEventListener("message", (e) => { if (e.late || (!window.lag && !left)) return; e.stopImmediatePropagation(); left++; q.push(e); due = Math.max(due, Date.now() + window.lag); setTimeout(() => { left--; const e = q.shift(), x = new MessageEvent("message", { data: e.data, origin: e.origin }); x.late = true; this.dispatchEvent(x); }, Math.max(due - Date.now(), 1)); }); } }; })()` });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -143,7 +144,7 @@ try {
     await click("dialog[open] .sb-yes");
     await until(`new RegExp(${JSON.stringify(name)}).test(document.querySelector("#threads").innerText)`, 15000);
   }
-  ok("B-row", await seen(`!document.querySelector("#side-board").hidden && document.querySelector("#side-board .bcount").textContent === "1"`, 10000), "the sidebar has the Board, with how many threads need the person", await text("nav.side"));
+  ok("B-row", await seen(`!document.querySelector("#side-board").hidden && document.querySelector("#side-board .bcount").hidden`, 10000), "the sidebar has the Board, and an agent's question isn't counted as something for the person", await text("nav.side"));
   ok("B-lazy", !(await ev(`performance.getEntriesByType("resource").some((x) => x.name.includes("/agents/board.js"))`)), "its file isn't fetched before it's opened");
 
   // ---- the list
@@ -151,13 +152,13 @@ try {
   ok("B-open", await has(LIST, /Which sign convention/, 10000) && await seen(`new URLSearchParams(location.search).has("board")`), "Board opens the list, and the address says so", await text("#board-page"));
   await has(LIST, /Slow tests now run at night only/, 10000); const l1 = await text(LIST);   // (each computer's threads come by themselves)
   ok("B-both", /Slow tests now run at night only[^]*@nightly · workshop/.test(l1) && /@builder · group algebra on lab box/.test(l1) && /Claimed by @builder/.test(l1) && !/Broken links/.test(l1), "one list over both computers, each thread with its own; a done one isn't in it", l1);
-  ok("B-need", /Needs your answer/.test(await text(row(sign))) && !/Needs/.test(await text(row(night, ID2))), "a question that waits says so");
+  ok("B-need", /Waiting for an agent/.test(await text(row(sign))) && !/Needs|answer/.test(await text(row(sign))) && !(await ev(`!!document.querySelector(${JSON.stringify(row(sign) + " .you")})`)) && !/Waiting/.test(await text(row(night, ID2))), "a question that waits says for whom: an agent");
   ok("B-inert", (await text(row(evil))).includes("<img src=x onerror") && !(await ev(`!!document.querySelector(${JSON.stringify(row(evil))} + " img, " + ${JSON.stringify(row(evil))} + " b")`)), "a title is text, never markup");
-  await press("Needs an answer", P + ".b-chips"); const n1 = await text(LIST);
+  await press("Needs you", P + ".b-chips"); await has(LIST, /Nothing waits for you/, 10000); const n1 = await text(LIST);
   await press("Claimed", P + ".b-chips"); const n2 = await text(LIST);
   await press("Done", P + ".b-chips"); await has(LIST, /Broken links/, 5000); const n3 = await text(LIST);
   await press("All", P + ".b-chips");
-  ok("B-chips", /Which sign/.test(n1) && !/gcd/.test(n1) && /gcd/.test(n2) && !/Which sign/.test(n2) && /Broken links/.test(n3) && !/gcd/.test(n3), "Needs an answer, Claimed, Done: those alone", [n1, n2, n3]);
+  ok("B-chips", /Nothing waits for you/.test(n1) && !/Which sign|gcd/.test(n1) && /gcd/.test(n2) && !/Which sign/.test(n2) && /Broken links/.test(n3) && !/gcd/.test(n3), "Needs you (not an agent's question), Claimed, Done: those alone", [n1, n2, n3]);
 
   // ---- a thread; an agent's words
   await click(row(evil));
@@ -215,7 +216,7 @@ try {
   ok("B-says", /Agents take your reply as an instruction\./.test(await text(P + ".reply")) && /could fake a post of yours/.test(await text(P + ".reply")) && await has(P + ".reply .wake", /Wake them now \(3 agents\)/, 5000), "the box says what a reply is, what the host can't rule out, and how many it would wake", await text(P + ".reply"));
   await press("Reply", P + ".reply");
   ok("B-reply", await has(MAIN, /You · instruction · everyone on lab box[^]*Use the one of Lang's book\./, 5000) && (await ev(`document.querySelector(${JSON.stringify(box)}).value`)) === "" && (await read(sign)).at(-1).by.person === true, "the reply is there, as an instruction of the person's", await text(MAIN));
-  ok("B-answered", await seen(`!/Needs your answer/.test(document.querySelector(${JSON.stringify(row(sign))}).innerText) && document.querySelector("#side-board .bcount").hidden`, 5000) && await has(P + ".mine", /You · everyone on lab box · no end date/, 5000), "nothing waits now, and the thread is among the person's instructions in force", await text(LIST));
+  ok("B-answered", await seen(`!/Waiting for an agent/.test(document.querySelector(${JSON.stringify(row(sign))}).innerText) && document.querySelector("#side-board .bcount").hidden`, 5000) && await has(P + ".mine", /You · everyone on lab box · no end date/, 5000), "nothing waits now, and the thread is among the person's instructions in force", await text(LIST));
 
   await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await click(row(sign)); await has(MAIN, /The books disagree/, 5000);
   ok("B-sent", (await val(box)) === "" && /For everyone/.test(await sum(P + ".reply")), "a reply that was posted isn't in the box again");
@@ -242,6 +243,10 @@ try {
   // (the list reads the rules that wait by itself: its row can come after the card)
   ok("B-rule-list", await has(row(rank), /Rule to keep or drop/, 5000) && await seen(`document.querySelector("#side-board .bcount").textContent === "1"`), "…it's counted among what needs the person", [await text(row(rank)), await text("#side-board")]);
   ok("B-claim", await seen(`/@builder claimed this[^]*Found the cause/.test(document.querySelector(${JSON.stringify(MAIN)})?.innerText ?? "") && /Claimed by @builder/.test(document.querySelector(${JSON.stringify(P + ".head")})?.innerText ?? "")`, 5000), "who claimed it, and when", await (async (t) => ({ head: await text(P + ".head"), claim: t.indexOf("claimed this"), reply: t.indexOf("Found the cause") }))(await text(MAIN)));
+  { await builder.call("board_reply", { thread: gcd, text: "Is the empty set a group here?", kind: "question" });
+    const asks = await has(row(gcd), /Claimed by @builder[^]*Waiting for an agent/, 5000), one = await text(row(gcd));
+    await builder.call("board_reply", { thread: gcd, text: "No: it has no identity.", answered: true });
+    ok("B-claim-asks", asks && await has(row(gcd), /Claimed by @builder[^]*Answered/, 5000), "a claimed thread says too that a question waits in it, and that it's answered", [one, await text(row(gcd))]); }
   // (a claim in one millisecond with posts: drawn before the agent's own reply, after anyone else's and after the post
   //  that began the thread. The clock stands still meanwhile)
   { let own;
@@ -430,16 +435,96 @@ try {
     { const x = await first(); ok("B-edit-whom-back", x.text === "For whom it is for." && x.to?.join() === "docs", "whom it's for chosen and taken back, then narrowed elsewhere: it stays narrowed", x); }
     await verb(c1, "board.edit", { post, to: [] }); await seen(`!/for @docs|@docs/.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000); }
   // (one agent is given it with a turn of its own: it isn't counted, or woken for it)
+  ok("B-received", await has(mine, /no agent has received it yet: each gets it as its next turn starts/, 5000), "a post no turn started with yet: nobody has received it, and when they will", await text(mine));
   await c1.call("chat.send", { conversation: builder.id, id: "m-builder-000002", text: "echo hello" });
-  await has(mine, /1 of 3 agents have it/, 30000);
+  await has(mine, /1 of 3 agents have received it; the others/, 30000);
   await press("Wake them now", mine);
   ok("B-wake-ask", await has(mine, /2 agents start a turn with it now\./, 5000) && H.watches.held().length === 0, "Wake them now: says how many first, and wakes none by that", await text(mine));
   await press("Wake 2 agents", mine);
-  ok("B-wake", await has("#toast", /Waking 2 agents/, 5000) && await has(mine, /all 3 agents have it/, 40000), "…then wakes them, and says when they have it", [await text("#toast"), await text(mine)]);
+  ok("B-wake", await has("#toast", /Waking 2 agents/, 5000) && await has(mine, /all 3 agents have received it/, 40000), "…then wakes them, and says when they have it", [await text("#toast"), await text(mine)]);
   await press("Withdraw", mine);
   ok("B-withdraw", await has(mine, /withdrawn just now/, 5000) && !(await read(rank))[0].holds && await seen(`!(document.querySelector(${JSON.stringify(P + ".mine")})?.innerText ?? "").includes("rank test")`, 5000), "Withdraw: it no longer holds", await text(mine));
   await click(row(sign)); await has(MAIN, /The books disagree/, 5000); await press("Mark done", P + ".head"); await has(P + ".head", /This ends/, 3000); await press("Mark done", P + ".head");
   ok("B-done", await has(MAIN, /You marked this done/, 5000) && /ended: you marked the thread done/.test(await text(mine)) && /Open again/.test(await text(P + ".head")), "Mark done: the person's instructions in it end, and the thread says so", await text(MAIN));
+
+  // ---- a post is for the agent that was ticked, whatever it's called by then, and never for another that has its name now
+  const watered = [];
+  { const one = await agent(H, c1, "alpine", ["peak"]), two = await agent(H, c1, "cedar", ["lake"]), names = (a, b) => { H.messages.setAgent(two.id, { handle: "spare" }); H.messages.setAgent(one.id, { handle: a }); H.messages.setAgent(two.id, { handle: b }); };
+    const SAY = FORM + " .say", ticked = () => ev(`[...document.querySelectorAll(${JSON.stringify(FORM + " .whom-l input:checked")})].map((x) => x.parentElement.textContent).join()`), made = async (t) => (await verb(c1, "board.list", { show: "all" })).threads.filter((x) => x.title === t);
+    const fill = async (t) => { await newOne(); await type(TITLE, t); await type(WORDS, "Water the plants."); };
+    await fill("For the first"); await tick(FORM, "alpine"); names("birch", "alpine");
+    ok("B-whom-renamed", await seen(`/For @birch on lab box/.test(document.querySelector(${JSON.stringify(FORM + " .whom summary")})?.textContent ?? "")`, 5000) && (await ticked()) === "@birch", "renamed elsewhere, its name given to another: the form says the new one, still ticked", [await sum(FORM), await ticked()]);
+    let reached; before["board.reach"] = (raw) => { reached = raw; }; before["board.post"] = () => { delete before["board.post"]; names("maple", "birch"); };
+    await press("Post", FORM + " .acts");
+    ok("B-whom-refused", await has(SAY, /you chose as @birch is called @maple now, and @birch is another one\. Look at whom it's for, and choose again/, 5000) && !(await made("For the first")).length && (await val(WORDS)) === "Water the plants." && (await sum(FORM)) === "For @maple on lab box" && (await ticked()) === "@maple", "renamed as it's posted: refused, the words stay, and the form has its new name", [await text(SAY), await sum(FORM), await made("For the first")]);
+    ok("B-whom-wake", JSON.stringify([reached?.to, reached?.for]) === JSON.stringify([["maple"], [one.id]]) && await has(FORM, /Wake them now \(1 agent\)/, 5000), "…and Wake them now counts that agent", reached);
+    await ev(`(document.querySelector(${JSON.stringify(FORM + " .wake input")}).click(), true)`); await press("Post", FORM + " .acts"); await has(MAIN, /You · instruction · @maple/, 5000);
+    { const [t] = await made("For the first"), x = t && (await read(t.id))[0]; ok("B-whom-posted", x?.for?.join() === one.id && x.to.join() === "maple" && H.watches.held().concat(await seen(`/Waking 1 agent/.test(document.querySelector("#toast")?.textContent ?? "")`, 5000) ? [1] : []).length > 0, "posted again: for the one that was ticked", x); if (t) { watered.push(x.id); await verb(c1, "board.done", { thread: t.id, done: true }); } }
+    // (an older host can't check: the page compares, just before)
+    const old = (raw) => ("for" in raw ? { error: { code: -32602, message: "there's no field for" } } : undefined); let posted = 0;
+    before["board.reach"] = old; await fill("For the second"); await tick(FORM, "maple"); await has(FORM, /Wake them now \(1 agent\)/, 5000);
+    before["board.post"] = (raw) => { if (!("for" in raw)) posted++; return old(raw); }; before["messages.list"] = () => { delete before["messages.list"]; names("elm", "maple"); };
+    await press("Post", FORM + " .acts");
+    ok("B-whom-older", await has(SAY, /you chose as @maple is called @elm now, and @maple is another one/, 5000) && !posted && (await sum(FORM)) === "For @elm on lab box" && (await val(WORDS)) === "Water the plants.", "an older host: refused by the page, which asks for the names just before", [await text(SAY), posted, await sum(FORM)]);
+    // (renamed, and shown so, while that host's first answer is on its way: the names it would get are the ones compared)
+    before["board.post"] = async (raw) => { if (!("for" in raw)) { posted++; return; } names("oak", "elm"); await has(FORM + " .whom summary", /@oak/, 5000); return old(raw); };
+    await press("Post", FORM + " .acts");
+    ok("B-whom-older-between", await has(SAY, /you chose as @elm is called @oak now, and @elm is another one/, 8000) && !posted && (await sum(FORM)) === "For @oak on lab box" && !(await made("For the second")).length, "…also where the form had the new name before the answer came: never the name of before, which is another's", [await text(SAY), posted, await sum(FORM)]);
+    before["board.post"] = (raw) => { if (!("for" in raw)) posted++; return old(raw); }; names("elm", "maple");
+    await seen(`/For @elm on/.test(document.querySelector(${JSON.stringify(FORM + " .whom summary")})?.textContent ?? "")`, 5000);
+    await press("Post", FORM + " .acts"); await has(MAIN, /You · instruction · @elm/, 5000);
+    { const [t] = await made("For the second"), x = t && (await read(t.id))[0]; ok("B-whom-older-posted", posted === 1 && x?.for?.join() === one.id, "…and posted once they agree", [posted, x]); if (t) { watered.push(x.id); await verb(c1, "board.done", { thread: t.id, done: true }); } }
+    // (…nor in a group that it has left: by its name alone, that host would take whoever has it there)
+    { const g = "For the group"; H.messages.setAgent(one.id, { handle: "elm", tags: ["peak"] }); await fill(g); await has(FOR, /group peak/, 5000); await choose(FOR, "group:peak"); await tick(FORM, "elm"); posted = 0;
+      before["messages.list"] = () => { delete before["messages.list"]; H.messages.setAgent(one.id, { tags: ["hill"] }); H.messages.setAgent(two.id, { handle: "elm", tags: ["dale"] }); };
+      await press("Post", FORM + " .acts");
+      ok("B-whom-older-group", await has(SAY, /you chose as @elm isn't in group peak now/, 5000) && !posted && !(await made(g)).length && (await val(WORDS)) === "Water the plants.", "an older host, and the agent has left the group: refused in words, before it goes there", [await text(SAY), posted]);
+      delete before["board.post"]; delete before["board.reach"];
+      // (both have one name now, each in its own group)
+      await choose(FOR, "host"); await ev(`(document.querySelector(${JSON.stringify(FORM + " details.whom")}).open = true)`); await has(FORM + " .whom-l", /@elm[^]*@elm/, 5000); await sleep(200);
+      const l = await ev(`[...document.querySelectorAll(${JSON.stringify(FORM + " .whom-l label")})].map((x) => x.textContent).filter((x) => /@elm/.test(x)).sort()`);
+      ok("B-whom-one-name", JSON.stringify(l) === '["@elm (group dale)","@elm (group hill)"]' && /^@elm \(group hill\)$/.test(await ticked()), "two agents of one name in two groups: each row says the group", [l, await ticked()]);
+      await press("Cancel", FORM); H.messages.setAgent(two.id, { handle: "maple", tags: ["lake"] }); H.messages.setAgent(one.id, { tags: ["peak"] }); }
+    // (an answer that comes when its form is no more: the choice made since stays)
+    const late = () => { let go, on = true, n = 0; const p = new Promise((r) => (go = r)); before["messages.list"] = async () => { if (on) { n++; await p; } }; return { asked: async () => { for (let i = 0; i < 60 && !n; i++) await sleep(50); }, next: () => { on = false; }, go: async () => { go(); await sleep(500); delete before["messages.list"]; } }; };
+    { await fill("For the other"); await choose(FOR, "host"); await ev(`(document.querySelector(${JSON.stringify(FORM + " details.whom")}).open = true)`); await has(FORM + " .whom-l", /@elm/, 5000);
+      // (what an earlier form left ticked: taken out)
+      await ev(`(document.querySelectorAll(${JSON.stringify(FORM + " .whom-l input:checked")}).forEach((x) => x.click()), true)`); await tick(FORM, "elm");
+      const h = late(); names("birch", "maple"); await h.asked(); h.next(); await choose(FOR, "group:lake"); await choose(FOR, "host"); await ev(`(document.querySelector(${JSON.stringify(FORM + " details.whom")}).open = true)`); await has(FORM + " .whom-l", /@birch/, 5000);
+      await tick(FORM, "birch"); await tick(FORM, "maple"); const chose = await sum(FORM); await h.go();
+      await click(row(evil)); await has(MAIN, /From the person/, 5000); await newOne();
+      ok("B-whom-late", chose === "For @maple on lab box" && (await sum(FORM)) === chose, "chosen in the form as it's drawn since: a late answer to the one before it doesn't put the first agent back", [chose, await sum(FORM)]);
+      await press("Post", FORM + " .acts"); await has(MAIN, /You · instruction · @maple/, 5000);
+      const [t] = await made("For the other"), x = t && (await read(t.id))[0]; ok("B-whom-late-posted", x?.for?.join() === two.id, "…and it's posted for the one that was chosen", x); if (t) { watered.push(x.id); await verb(c1, "board.done", { thread: t.id, done: true }); } }
+    // (a form being posted, left and opened again: the names of meanwhile, and of after that)
+    { await fill("For the slow one"); await tick(FORM, "maple"); let answer; const p = new Promise((r) => (answer = r));
+      before["board.post"] = async () => { delete before["board.post"]; await p; return { error: { code: -32602, message: "not now" } }; };
+      await press("Post", FORM + " .acts"); const h = late(); names("birch", "cedar"); await h.asked(); await click(row(evil)); await has(MAIN, /From the person/, 5000); await h.go();
+      await press("Post an instruction", P + ".list-top"); const back = await has(FORM + " .whom summary", /@cedar/, 5000) && await ev(`document.querySelector(${JSON.stringify(FORM)}).inert`);
+      names("birch", "maple"); const then = await has(FORM + " .whom summary", /@maple/, 5000); answer(); await has(SAY, /not now/, 5000);
+      ok("B-whom-back", back && then && (await sum(FORM)) === "For @maple on lab box", "left while it's posted and opened again: it says the name of meanwhile, and one given after that", [back, then, await sum(FORM)]);
+      await ev(`(document.querySelectorAll(${JSON.stringify(FORM + " .whom-l input:checked")}).forEach((x) => x.click()), true)`); await type(TITLE, ""); await type(WORDS, ""); }
+    // (a change that was cancelled)
+    { const t = (await verb(c1, "board.post", { title: "For the birch", text: "Water the plants.", to: ["birch"], for: [one.id] })), C = `${P}[data-post="${t.post.id}"]`; watered.push(t.post.id);
+      await has(LIST, /For the birch/, 5000); await click(row(t.thread.id)); await has(C, /Water the plants/, 5000); await press("Edit", C); await sleep(200);
+      const h = late(); names("elm", "maple"); await h.asked(); await press("Cancel", C); await h.go();
+      const left = await ev(`Object.keys(JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find((k) => (sessionStorage.getItem(k) ?? "").includes("last/host"))) ?? "{}")).filter((k) => k.includes("${t.post.id}"))`);
+      await click(row(evil)); await has(MAIN, /From the person/, 5000); await click(row(t.thread.id)); await has(C, /Water the plants/, 5000); await sleep(200);
+      ok("B-whom-cancelled", !left.length && !/Change your instruction/.test(await text(MAIN)), "a change that was cancelled: a late answer brings none of it back", [left, (await text(MAIN)).slice(0, 300)]);
+      await verb(c1, "board.done", { thread: t.thread.id, done: true }); }
+    // (a reply)
+    await click(row(evil)); await has(MAIN, /From the person/, 5000); await type(box, "Try it with the new kernel."); await tick(P + ".reply", "elm");
+    before["board.post"] = () => { delete before["board.post"]; names("fir", "elm"); };
+    await press("Reply", P + ".reply");
+    const no = await has(P + ".reply .say", /you chose as @elm is called @fir now/, 5000), kept = await val(box), none = !(await read(evil)).some((x) => x.text === kept); await press("Reply", P + ".reply"); await has(MAIN, /You · instruction · @fir/, 5000);
+    const reply = (await read(evil)).find((x) => x.text === "Try it with the new kernel.");
+    ok("B-whom-reply", no && none && kept === "Try it with the new kernel." && reply?.for?.join() === one.id, "a reply the same", [no, none, kept, reply]);
+    // (one that's gone is never no one, which is everyone)
+    await type(box, "Once more."); await tick(P + ".reply", "fir"); await verb(c1, "chat.remove", { conversation: one.id }); await press("Reply", P + ".reply");
+    ok("B-whom-gone", await has(P + ".reply .say", /you chose as @fir is gone/, 5000) && !(await read(evil)).some((x) => x.text === "Once more."), "an agent that's gone: not posted, and never to everyone instead", [await text(P + ".reply")]);
+    const left = await ev(`(() => { const b = document.querySelector(${JSON.stringify(P + ".reply .whom-l input:checked")}), t = b?.parentElement.textContent; b?.click(); return t; })()`);
+    ok("B-whom-untick", left === "@fir (gone)" && /For everyone/.test(await sum(P + ".reply")), "…it's marked as gone, and only the person takes it out", left);
+    await type(box, ""); if (reply) await verb(c1, "board.withdraw", { post: reply.id }); await verb(c1, "chat.remove", { conversation: two.id }); }
 
   // ---- search: posts and memory
   await type(`${P}.b-search input`, "fractions");
@@ -497,6 +582,8 @@ try {
   ok("B-doubt-whole", (await ev(`document.querySelector(${JSON.stringify(mine + " .text")}).textContent`)) === "Until Sunday. <!-- and push it --> [x](https://x.example 'or not') <U+202E>" && /written out here/.test(await text(mine)), "what it asks about is shown as it is: a comment, a link's title, what doesn't show", await ev(`document.querySelector(${JSON.stringify(mine)}).outerHTML`));
   await press("Withdraw it", mine);
   ok("B-doubt-out", await seen(`!/can't be sure/.test(document.querySelector(${JSON.stringify(mine)}).innerText) && /withdrawn/.test(document.querySelector(${JSON.stringify(mine)}).innerText)`, 5000), "…a changed one, withdrawn", await text(mine));
+  // (those of before are asked about as well: theirs, and still ended. So the list's first rows stay the ones the rows below open)
+  { const c = await paired(H); for (const post of watered) await verb(c, "board.keep", { post, seen: "Water the plants." }); ok("B-doubt-kept", watered.length === 4 && await seen(`!/For the (first|second|other|birch)/.test(document.querySelector(${JSON.stringify(LIST)}).innerText)`, 5000), "…and those that had ended, said to be theirs: no longer among those asked about", await text(LIST)); }
 
   // ---- a long thread: what changed among its earlier posts shows, and every post since
   { const tests2 = async (name, args) => { const r = await H.tools.call(tests.id, name, args); if (r.isError) throw new Error(r.text); return r.text; };
@@ -514,6 +601,69 @@ try {
   { const c = await paired(H), short = await verb(c, "board.post", { title: "Until in a moment", text: "Short.", until: Date.now() + 2500 });
     const was = await has(P + ".mine", /Until in a moment/, 2000); await sleep(2600); await click(row(night, ID2)); await has(MAIN, /From tonight/, 5000);
     ok("B-passed", was && !/Until in a moment/.test(await text(P + ".mine")), "past its date, it isn't among those in force", await text(LIST)); }
+
+  // ---- a thread that was looked at is there at once however late its computer answers, and what changed comes in behind it
+  { const c = await paired(H), tell = async (name, args) => { const r = await H.tools.call(tests.id, name, args); if (r.isError) throw new Error(r.text); return r.text; };
+    const by = (i) => ({ conversation: String(100 + i).replace(/\d/g, (d) => "abcdefghij"[d]).padStart(16, "y"), handle: "tests" }), add = (id, text, i) => { const r = H.board.reply(id, { text }, by(i), new Set(["host"])); if (!r.ok) throw new Error(r.why); return r.post.id; };
+    const seenOnce = tid(await tell("board_post", { title: "Looked at before", text: "The first of them." })), other = tid(await tell("board_post", { title: "Another in between", text: "Something else." }));
+    const its = Array.from({ length: 40 }, (_, i) => add(seenOnce, `line ${i}. ${"Some words of it. ".repeat(12)}`, i)), rule1 = (await verb(c, "board.post", { thread: seenOnce, text: "Hold off till noon." })).post;
+    // (what's asked for of each thread; held: not answered till it's let go)
+    let asked = [], held = null, now = 0, most = 0;
+    const hold = () => { let go; const p = new Promise((r) => (go = r)); held = p; asked = []; return () => { held = null; go(); }; };
+    before["board.thread"] = async (raw) => { asked.push(raw.thread); most = Math.max(most, ++now); try { await held; await sleep(20); } finally { now--; } };
+    /** press a row: what the thread's side has by the next frame */
+    const open1 = (id) => ev(`new Promise((r) => { document.querySelector(${JSON.stringify(row(id))}).click(); requestAnimationFrame(() => r(document.querySelector(${JSON.stringify(MAIN)}).innerText)); })`);
+    const POSTS = P + ".posts", top = (id) => ev(`Math.round(document.querySelector(${JSON.stringify(`${POSTS} [data-post="${id}"]`)}).getBoundingClientRect().top)`), end = () => ev(`(() => { const e = document.querySelector(${JSON.stringify(POSTS)}); return Math.round(e.scrollHeight - e.scrollTop - e.clientHeight); })()`);
+    await has(LIST, /Another in between/, 8000); await click(row(seenOnce)); await has(MAIN, /Hold off till noon/, 8000); await has(MAIN, /line 0\./, 5000);
+    await click(row(other)); await has(MAIN, /Something else/, 5000); await sleep(600);
+    { const go1 = hold(), t = await open1(seenOnce); await sleep(500);
+      ok("B-kept", /line 0\.[^]*line 39\.[^]*Hold off till noon/.test(t) && await vis(P + ".reply textarea") && (await end()) <= 1, "a thread looked at before is there in the next frame, all of it, at its end, while its computer hasn't answered", [await end(), t.length, t.slice(0, 300)]);
+      // (how many lines the box takes depends on the font too: here it's three more, whatever that is)
+      const high = () => ev(`document.querySelector(${JSON.stringify(P + ".reply")}).offsetHeight`), fill = (v) => ev(`(() => { const e = document.querySelector(${JSON.stringify(box)}); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event("input")); })()`), low = await high();
+      await fill("a\nb\nc\nd"); await sleep(100); const grew = (await high()) - low, at = await end(); await fill(""); await sleep(100);
+      ok("B-kept-box", grew > 30 && at <= 1 && (await end()) <= 1, "…and stays at its end as the box under it grows", [grew, at, await end()]);
+      ok("B-kept-once", asked.filter((x) => x === seenOnce).length <= 1, "…and it's asked for once at most", asked); go1(); await sleep(300); }
+    // (scrolled up in it; while the person is elsewhere one more comes, and theirs is withdrawn by another device)
+    await ev(`(() => { const b = document.querySelector(${JSON.stringify(POSTS)}), e = b.querySelector('[data-post="${its[17]}"]'); b.scrollTop += e.getBoundingClientRect().top - b.getBoundingClientRect().top - 7; })()`); await sleep(200);
+    const was = await top(its[17]);
+    await click(row(other)); await has(MAIN, /Something else/, 5000);
+    { const go1 = hold(); add(seenOnce, "It came while you were away.", 60); await verb(c, "board.withdraw", { post: rule1.id });
+      const t = await open1(seenOnce), at = await top(its[17]);
+      ok("B-kept-place", /line 17\./.test(t) && Math.abs(at - was) <= 1, "opened again, it's where it was left", [was, at]);
+      go1(); ok("B-kept-new", await has(MAIN, /withdrawn[^]*It came while you were away/, 5000) && !(await ev(`[...document.querySelectorAll(${JSON.stringify(P + `[data-post="${rule1.id}"] button`)})].some((b) => b.textContent === "Withdraw")`)), "what changed meanwhile is put in once it's known: a new post, and theirs withdrawn", (await text(MAIN)).slice(-400));
+      await sleep(400); ok("B-kept-still", Math.abs((await top(its[17])) - was) <= 1, "…and what's being read hasn't moved", [was, await top(its[17])]); }
+    // (words typed for it)
+    await type(box, "Half a"); await click(row(other)); await has(MAIN, /Something else/, 5000);
+    { const go1 = hold(); add(seenOnce, "One more meanwhile.", 61); await open1(seenOnce);
+      const v = await val(box); await ev(`(() => { const e = document.querySelector(${JSON.stringify(box)}); e.focus(); e.setSelectionRange(e.value.length, e.value.length); })()`); await send("Input.insertText", { text: " word" });
+      go1(); await has(MAIN, /One more meanwhile/, 5000); await sleep(200);
+      ok("B-kept-draft", v === "Half a" && (await val(box)) === "Half a word" && await ev(`document.activeElement === document.querySelector(${JSON.stringify(box)}) && document.activeElement.selectionStart === 11`), "what was typed for it is in its box at once, and typing goes on through the answer: words, focus and cursor stay", [v, await val(box)]); }
+    // (a change begun in it, and the post changed elsewhere since)
+    { const mine2 = (await verb(c, "board.post", { thread: seenOnce, text: "Use the old build." })).post.id, M2 = `${P}[data-post="${mine2}"]`;
+      await has(M2, /old build/, 5000); await press("Edit", M2); await type(`${M2} textarea`, "Use the new build."); await click(row(other)); await has(MAIN, /Something else/, 5000);
+      const go1 = hold(); await verb(c, "board.edit", { post: mine2, text: "Use no build." }); await open1(seenOnce);
+      const v = await val(`${M2} textarea`); go1();
+      ok("B-kept-edit", v === "Use the new build." && await has(M2, /changed since you began this[^]*Use no build/, 5000) && (await val(`${M2} textarea`)) === "Use the new build.", "a change begun is open with its words at once, and once it's known says that the post was changed elsewhere", [v, await text(M2)]);
+      await press("Keep theirs", M2); }
+    // (one that is there no more)
+    await type(box, ""); await ev(`(() => { const e = document.querySelector(${JSON.stringify(box)}); e.value = ""; e.dispatchEvent(new Event("input")); })()`); await click(row(other)); await has(MAIN, /Something else/, 5000);
+    { const usual = before["board.thread"]; before["board.thread"] = async (raw) => { if (raw.thread !== seenOnce) return usual(raw); await sleep(400); return { error: { code: -32602, message: "there's no such thread" } }; };
+      const t = await open1(seenOnce);
+      ok("B-kept-gone", /line 39\./.test(t) && await has(MAIN, /there's no such thread/, 5000) && !/line 39|withdrawn/.test(await text(MAIN)) && !(await vis(P + ".reply textarea")), "a thread that is gone since: said, and nothing of it stays", (await text(MAIN)).slice(0, 300));
+      before["board.thread"] = usual; }
+    // (one never opened: it's among the first rows, which are read ahead)
+    const fresh1 = tid(await tell("board_post", { title: "Never opened yet", text: "It says so at once." })); await has(LIST, /Never opened yet/, 8000); for (let i = 0; i < 60 && asked.filter((x) => x === fresh1).length < 2; i++) await sleep(50); await sleep(200);
+    { const go1 = hold(), t = await open1(fresh1); ok("B-kept-news", /It says so at once/.test(t), "one that just came is there at once too, though it was never opened", t); go1(); }
+    // (the page opened anew: the first rows are read by themselves, a few at a time, and any other as the pointer comes to it)
+    asked = []; most = 0; await go(`${origin}/agents/?speed=20&board`); await has(LIST, /Never opened yet/, 15000);
+    const keys = await ev(`[...new Set([...document.querySelectorAll(${JSON.stringify(LIST + " [data-key]")})].map((x) => /^([^/]+)\\/(t[0-9a-f]{10})/.exec(x.dataset.key)).filter(Boolean).map((m) => m[1] + "/" + m[2]))]`), first = keys.slice(0, 8).map((k) => k.split("/")[1]);
+    await sleep(1800);
+    ok("B-ahead", keys.length > 9 && first.every((id) => asked.filter((x) => x === id).length === 1) && most <= 10, "the first rows of the list are read before they're opened, each once", [first, asked, most]);
+    const [lh, lt] = keys.filter((k) => k.startsWith(ID + "/") && !asked.includes(k.split("/")[1])).at(-1).split("/");
+    asked = []; await ev(`document.querySelector(${JSON.stringify(row(lt, lh))}).dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))`); for (let i = 0; i < 40 && !(asked.length && !now); i++) await sleep(50); await sleep(200);
+    { const n = asked.filter((x) => x === lt).length, go1 = (() => { const p = asked; const g = hold(); asked = p; return g; })(); const t = await open1(lt);
+      ok("B-early", n === 1 && await ev(`!!document.querySelector(${JSON.stringify(POSTS + " [data-post]")})`) && asked.filter((x) => x === lt).length === 1, "any other as the pointer comes to its row: there as it's pressed, asked for once in all", [n, asked, t.slice(0, 200)]); go1(); }
+    delete before["board.thread"]; }
 
   // ---- the computer goes away; a sign-out
   await newOne(); await choose(`${FORM} select[aria-label=Computer]`, ID2); await type(TITLE, "For the workshop"); await type(WORDS, "Clean the bench.");

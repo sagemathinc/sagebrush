@@ -290,7 +290,15 @@ try {
   H = startHost({ ...hostOpts, home: other, port: hostPort });
   await until(`!!${moved}?.querySelector(".chip-badge.live")`, 60000);
   await press(moved);
-  ok("HL-moved", asHome && await seen(`/moved\\.txt is outside the home folder of lab box/.test(${toasted})`) && await count("moved.txt") === 0, "a file given by its whole path, its host's home folder another one since: refused, never the new home's file of that name", [asHome, await ev(toasted), await tabs(), await ev(pane)]);
+const keptOf = () => ev(`JSON.parse(localStorage.getItem("sb-files-recent-v1")).filter((t) => t.includes("moved.txt"))`);
+  ok("HL-moved", asHome && await seen(`/lab box's home folder was .* and is .* now: reload this page/.test(${toasted})`) && await count("moved.txt") === 0 && !(await keptOf()).length, "a file given by its whole path, its host's home folder another one since: refused, with no tab and no recent file of it", [asHome, await ev(toasted), await tabs(), await keptOf(), await ev(pane)]);
+  // (as it asks: loaded again.  A tab or a recent file from before would be the new home's file of that name)
+  await go(`${origin}/agents/?speed=20&chat=c1`);
+  await until(`!!${moved}?.querySelector(".chip-badge.live")`, 60000);
+  await sleep(500);
+  const after = [await count("moved.txt"), (await keptOf()).length, await ev(`/another home's/.test(document.body.innerText)`)];
+  await press(moved);
+  ok("HL-moved-reload", after.join() === "0,0,false" && await seen(`/moved\\.txt is outside the home folder of lab box/.test(${toasted})`) && await count("moved.txt") === 0 && !(await keptOf()).length, "…and once loaded again: still none, and the address isn't the new home's file", [after, await ev(toasted), await tabs(), await keptOf()]);
   ok("HL-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

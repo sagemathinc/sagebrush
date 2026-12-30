@@ -31,7 +31,21 @@
 //! if and only if their reduced ideals lie on the same cycle, so the
 //! cycles of all reduced ideals are the ideal classes, and the product of
 //! the gamma over one period of the cycle of O_F is a fundamental unit (the
-//! classical continued fraction algorithm for the unit). Results are
+//! classical continued fraction algorithm for the unit). Places (the books
+//! above were not opened; substitutes): Lenstra, "On the calculation of
+//! regulators and class numbers of quadratic fields" (1982), section 4 for
+//! the reduction condition |sqrt D - 2a| < b < sqrt D and section 5 for
+//! "two reduced forms are equivalent iff they lie on the same cycle"
+//! (stated there for forms and strict classes); Jacobson's thesis, section
+//! 2.4 (Algorithms 2.5, 2.6, Theorem 2.8 and p. 25) for ideals: the cycle,
+//! and eps_0 = Psi_p, the product over one period. Both state parts without
+//! proof. Two sentences of our own: the period product g is a unit, because
+//! the cycle of O_F = Z + Z (b + sqrt D)/2 returns to O_F and J = gamma J_1
+//! at each step, so O_F = g O_F as lattices; and it is checked to be a unit
+//! of norm +-1 (`fundamental_unit`). That g is fundamental, not a power,
+//! and that equivalent reduced ideals share one cycle rest on the cited
+//! statements; the class numbers they give are compared with Magma in the
+//! tests (magma_rqf.rs, the class_numbers test). Results are
 //! checked where it is cheap: every generator returned generates its ideal,
 //! and every totally positive generator is totally positive. The narrow
 //! class group refines
@@ -59,6 +73,8 @@ fn big(x: i128) -> BigInt {
 }
 
 /// floor(sqrt(n)) for 0 <= n < 2^100 (here n = D < 2^42).
+/// Compared (no textbook needed): own derivation, the two loops end exactly
+/// when x^2 <= n < (x + 1)^2, whatever the floating-point start.
 fn isqrt(n: i128) -> i128 {
     debug_assert!((0..1 << 100).contains(&n));
     if n < 2 {
@@ -74,11 +90,156 @@ fn isqrt(n: i128) -> i128 {
     x
 }
 
+/// Compared: the definition (every exponent of the factorization is 1);
+/// own derivation, nothing more to compare.
 /// Whether n > 0 is squarefree, from its bounded factorization (field.rs;
 /// the hardening review HARD-3AE-1: the trial division here had no bound and its p * p
 /// overflowed near i64::MAX).
 fn is_squarefree(n: i64) -> Result<bool, String> {
     Ok(crate::field::factor_u64(n as u64)?.iter().all(|&(_, e)| e == 1))
+}
+
+// Arithmetic modulo a prime p < 2^63 on residues in [0, p): sums below
+// 2^64, products formed in u128.
+fn mod_add(a: u64, b: u64, p: u64) -> u64 {
+    let s = a + b;
+    if s >= p {
+        s - p
+    } else {
+        s
+    }
+}
+fn mod_sub(a: u64, b: u64, p: u64) -> u64 {
+    if a >= b {
+        a - b
+    } else {
+        a + (p - b)
+    }
+}
+fn mod_mul(a: u64, b: u64, p: u64) -> u64 {
+    ((a as u128 * b as u128) % p as u128) as u64
+}
+fn mod_pow(mut a: u64, mut e: u64, p: u64) -> u64 {
+    let mut r = 1 % p;
+    while e > 0 {
+        if e & 1 == 1 {
+            r = mod_mul(r, a, p);
+        }
+        a = mod_mul(a, a, p);
+        e >>= 1;
+    }
+    r
+}
+
+/// A square root of a in [0, p) modulo the odd prime p < 2^63, or None if
+/// a is not a square.
+///
+/// Rewritten from public sources: Shoup, "A Computational Introduction to
+/// Number Theory and Algebra" (v2), section 12.5.1, with the discrete
+/// logarithm in the group of order 2^h of section 11.2.3 taken bit by bit.
+/// Write p - 1 = 2^h m with m odd and let c be a non-square: c' = c^m has
+/// order exactly 2^h, and a' = a^m = c'^x for an even x < 2^h (a is a
+/// square). Then b = c'^(x/2) a^-((m-1)/2) satisfies b^2 = a^m a^(1-m) =
+/// a. The non-square is the least c >= 2 with c^((p-1)/2) = -1 (Euler's
+/// criterion, Shoup section 12.1), so the answer is deterministic; such c
+/// exist since half of the units are non-squares. The bit i of x is found
+/// from (a' c'^-x_i)^(2^(h-1-i)), x_i the bits found so far: it is 1
+/// exactly when x - x_i, a multiple of 2^i, has bit i set. Checked at the
+/// end.
+fn sqrt_mod_prime(a: u64, p: u64) -> Option<u64> {
+    debug_assert!(p > 2 && p % 2 == 1 && a < p);
+    if a == 0 {
+        return Some(0);
+    }
+    let half = (p - 1) / 2;
+    if mod_pow(a, half, p) != 1 {
+        return None;
+    }
+    let (mut h, mut m) = (0u32, p - 1);
+    while m % 2 == 0 {
+        m /= 2;
+        h += 1;
+    }
+    let mut c = 2u64;
+    while mod_pow(c, half, p) != p - 1 {
+        c += 1;
+    }
+    let c1 = mod_pow(c, m, p);
+    let c1inv = mod_pow(c1, (1u64 << h) - 1, p);
+    let a1 = mod_pow(a, m, p);
+    let mut x: u64 = 0;
+    let mut cur = a1; // a' c'^-x
+    let mut cinv_2i = c1inv; // c'^-(2^i)
+    for i in 0..h {
+        if mod_pow(cur, 1u64 << (h - 1 - i), p) != 1 {
+            x |= 1u64 << i;
+            cur = mod_mul(cur, cinv_2i, p);
+        }
+        cinv_2i = mod_mul(cinv_2i, cinv_2i, p);
+    }
+    debug_assert!(cur == 1 && x % 2 == 0);
+    let ainv = mod_pow(a, p - 2, p);
+    let b = mod_mul(mod_pow(c1, x / 2, p), mod_pow(ainv, (m - 1) / 2, p), p);
+    if mod_mul(b, b, p) == a {
+        Some(b)
+    } else {
+        None
+    }
+}
+
+/// The primes up to root (root <= 2^20), increasing: the sieve of
+/// Eratosthenes. Multiples are crossed out for i <= sqrt(root) only, so no
+/// index is above root + sqrt(root): usize has 32 bits in WebAssembly,
+/// where i * i would overflow from i = 2^16 on.
+fn small_primes(root: usize) -> Vec<u64> {
+    let mut is = vec![true; root + 1];
+    let mut i = 2;
+    while i * i <= root {
+        if is[i] {
+            let mut j = i * i;
+            while j <= root {
+                is[j] = false;
+                j += i;
+            }
+        }
+        i += 1;
+    }
+    (2..=root).filter(|&i| is[i]).map(|i| i as u64).collect()
+}
+
+/// Calls `each` on every prime p <= bound (bound <= 2^40), increasing: a
+/// segmented sieve of Eratosthenes (Shoup, section 5.4, applied to one
+/// window of 2^16 numbers at a time, with the primes up to sqrt(bound)
+/// sieved first). An interrupt check per window.
+fn primes_up_to(bound: u64, mut each: impl FnMut(u64) -> Result<(), String>) -> Result<(), String> {
+    let base = small_primes(isqrt(bound as i128) as usize);
+    const WINDOW: u64 = 1 << 16;
+    let mut lo = 2u64;
+    let mut sieve = vec![true; WINDOW as usize];
+    while lo <= bound {
+        sagebrush_interrupt::check();
+        let hi = (lo + WINDOW - 1).min(bound);
+        let len = (hi - lo + 1) as usize;
+        sieve[..len].iter_mut().for_each(|x| *x = true);
+        for &q in &base {
+            if q * q > hi {
+                break;
+            }
+            // the first multiple of q in [lo, hi] that is at least q^2
+            let mut j = ((lo + q - 1) / q * q).max(q * q);
+            while j <= hi {
+                sieve[(j - lo) as usize] = false;
+                j += q;
+            }
+        }
+        for (k, &is) in sieve[..len].iter().enumerate() {
+            if is {
+                each(lo + k as u64)?;
+            }
+        }
+        lo = hi + 1;
+    }
+    Ok(())
 }
 
 /// A real quadratic field.
@@ -251,6 +412,12 @@ impl QPrime {
 /// The 2-dimensional Hermite normal form of the Z-span of vectors (u, v)
 /// (coordinates in 1, w): (a, b, c) with span = Z (a, 0) + Z (b, c), or None
 /// if the span has rank < 2. Exact (big integers).
+/// Compared: own derivation with Shoup, section 4.2 (the extended Euclidean
+/// algorithm). Each combining step replaces (row, c), (u, v) by x (row, c) +
+/// y (u, v) and v/g (row, c) - c/g (u, v), a unimodular change (determinant
+/// (x c + y v)/g = 1), so the span is kept; a collects the gcd of the first
+/// coordinates of the vectors with second coordinate 0, so the span is Z (a,
+/// 0) + Z (row, c), and row is reduced modulo a at the end.
 fn hnf2(vs: &[(BigInt, BigInt)]) -> Option<(BigInt, BigInt, BigInt)> {
     // gcd on the second coordinate
     let mut c = BigInt::zero();
@@ -286,6 +453,8 @@ fn hnf2(vs: &[(BigInt, BigInt)]) -> Option<(BigInt, BigInt, BigInt)> {
 }
 
 /// (g, x, y) with x a + y b = g = gcd(a, b) >= 0.
+/// Compared: Shoup, section 4.2 (the extended Euclidean algorithm, with the
+/// invariants r_i = s_i a + t_i b), with the sign normalized at the end.
 fn xgcd_big(a: &BigInt, b: &BigInt) -> (BigInt, BigInt, BigInt) {
     let (mut r0, mut r1) = (a.clone(), b.clone());
     let (mut s0, mut s1) = (BigInt::one(), BigInt::zero());
@@ -439,6 +608,13 @@ impl QuadField {
 
     /// The ideal generated by the given elements (not all zero); an error if
     /// its norm is not below 2^60.
+    ///
+    /// Compared (`ideal` to `in_ideal`): Conrad, "Factoring in quadratic
+    /// fields", Theorem 4.14 (the products of generators generate I J) and
+    /// Theorem 5.4 with section 6 (I conj(I) = (N(I)), so J^-1 = conj(J)/N(J)
+    /// in `div_unchecked`); the Z-basis: O_F = Z + Z w, so the ideal of g_1, ...,
+    /// g_m is the Z-span of the g_i and g_i w (own derivation), and x + y w lies
+    /// in Z a + Z (b + c w) iff c | y and a | x - (y/c) b.
     pub fn ideal(&self, gens: &[QElt]) -> Result<QIdeal, String> {
         let mut vs = vec![];
         let w = QElt::new(0, 1);
@@ -528,84 +704,136 @@ impl QuadField {
 
     // ---- primes
 
-    /// The roots of x^2 - t x - n modulo the prime p (each once, sorted).
+    /// The roots of x^2 - t x - n modulo the prime p, as integers in [0, p),
+    /// each once, sorted.
+    ///
+    /// Rewritten from public sources: Conrad, "Factoring in quadratic
+    /// fields", section 8, Table 2 and the paragraph before it (for odd p
+    /// the roots are (t +- s)/2 with s^2 = D = t^2 + 4n, the discriminant of
+    /// f); square roots modulo p by Shoup, "A Computational Introduction to
+    /// Number Theory and Algebra" (v2), section 12.5.1 (`sqrt_mod_prime`).
+    /// p = 2 by trying 0 and 1. Residues are below p < 2^63, so every
+    /// product is formed in u128 without overflow. Every root is checked.
     fn roots_mod(&self, p: i64) -> Vec<i64> {
-        let pm = p as i128;
-        let f = |r: i128| (r * r - self.t as i128 * r - self.n as i128).rem_euclid(pm) == 0;
-        if p == 2 {
-            return (0..2).filter(|&r| f(r as i128)).collect();
-        }
-        // x = (t +- sqrt D)/2 modulo p
-        let Some(s) = crate::field::sqrt_mod_p((self.disc as i128).rem_euclid(pm) as u64, p as u64) else { return vec![] };
-        let half = (pm + 1) / 2;
-        let mut v: Vec<i64> = [s as i128, pm - s as i128].iter().map(|&r| ((self.t as i128 + r) % pm * half % pm) as i64).collect();
-        v.sort_unstable();
-        v.dedup();
-        debug_assert!(v.iter().all(|&r| f(r as i128)));
-        v
+        debug_assert!(p >= 2);
+        let pm = p as u64;
+        let red = |x: i64| (x as i128).rem_euclid(p as i128) as u64;
+        let (t, n) = (red(self.t), red(self.n));
+        // f(r) = r^2 - t r - n modulo p
+        let f = |r: u64| mod_sub(mod_sub(mod_mul(r, r, pm), mod_mul(t, r, pm), pm), n, pm);
+        let mut roots: Vec<u64> = if p == 2 {
+            (0..2u64).collect()
+        } else {
+            let half = (pm + 1) / 2; // 2^-1 modulo p
+            match sqrt_mod_prime(red(self.disc), pm) {
+                None => vec![],
+                Some(s) => vec![mod_mul(mod_add(t, s, pm), half, pm), mod_mul(mod_sub(t, s, pm), half, pm)],
+            }
+        };
+        roots.retain(|&r| f(r) == 0);
+        roots.sort_unstable();
+        roots.dedup();
+        roots.into_iter().map(|r| r as i64).collect()
     }
 
     /// The primes above the rational prime p, sorted by HNF; an error if p
     /// is not prime or a prime above it has norm 2^60 or more.
+    ///
+    /// Rewritten from public sources: Conrad, "Factoring in quadratic
+    /// fields", Theorem 8.3 and Corollary 8.4 (O_F = Z[w], f the minimal
+    /// polynomial of w): f irreducible modulo p gives the inert prime (p) of
+    /// norm p^2; two distinct roots c give the two conjugate primes (p, w -
+    /// c) of norm p; a double root, which happens exactly when p divides the
+    /// discriminant D of f, gives the ramified (p, w - c) with square (p).
+    /// Right for every prime p, 2 included. The norms are checked.
     pub fn primes_above(&self, p: i64) -> Result<Vec<QPrime>, String> {
         if p < 2 || !crate::field::is_prime(p as u64) {
-            return Err(format!("{} is not prime", p));
+            return Err(format!("{} is not a prime number", p));
         }
         let roots = self.roots_mod(p);
-        let mk = |kind, r: Option<i64>| -> Result<QPrime, String> {
-            let ideal = match r {
-                Some(r) => self.ideal(&[QElt::int(p), QElt::new(-r, 1)])?,
-                None => self.ideal(&[QElt::int(p)])?,
-            };
-            Ok(QPrime { p, norm: ideal.norm(), kind, ideal })
-        };
-        Ok(if self.disc % p == 0 {
-            vec![mk(Splitting::Ramified, Some(roots[0]))?]
-        } else if roots.is_empty() {
-            vec![mk(Splitting::Inert, None)?]
-        } else {
-            let mut v = vec![mk(Splitting::Split, Some(roots[0]))?, mk(Splitting::Split, Some(roots[1]))?];
-            v.sort_by_key(|q| q.ideal);
-            v
-        })
+        let ramified = (self.disc as i128) % (p as i128) == 0;
+        let pi = p as i128;
+        let mut out = vec![];
+        let at = |r: i64| self.ideal(&[QElt::int(p), QElt::new(-r, 1)]);
+        match (roots.len(), ramified) {
+            (0, false) => {
+                let ideal = self.principal(&QElt::int(p))?;
+                out.push(QPrime { p, norm: pi * pi, kind: Splitting::Inert, ideal });
+            }
+            (1, true) => out.push(QPrime { p, norm: pi, kind: Splitting::Ramified, ideal: at(roots[0])? }),
+            (2, false) => {
+                for &r in &roots {
+                    out.push(QPrime { p, norm: pi, kind: Splitting::Split, ideal: at(r)? });
+                }
+            }
+            _ => return Err(format!("internal error: {} roots of the minimal polynomial of w modulo {}", roots.len(), p)),
+        }
+        for q in &out {
+            if q.ideal.norm() != q.norm {
+                return Err(format!("internal error: a prime above {} has norm {}", p, q.ideal.norm()));
+            }
+        }
+        if out.len() == 2 && out[0].ideal == out[1].ideal {
+            return Err(format!("internal error: the two primes above the split {} coincide", p));
+        }
+        out.sort_by(|a, b| a.ideal.cmp(&b.ideal));
+        Ok(out)
     }
-    /// The primes of norm at most bound (at most 2^40), sorted by norm (then
-    /// HNF).
+    /// The primes of norm at most bound (at most 2^40, else an error), sorted by
+    /// norm (then HNF).
+    ///
+    /// Every prime ideal lies above exactly one rational prime p and has norm
+    /// p or p^2 (Conrad, "Factoring in quadratic fields", Theorem 8.1 and
+    /// Corollary 8.2), so the rational primes p <= bound (a segmented sieve
+    /// of Eratosthenes, Shoup, section 5.4) and the primes above them give
+    /// every prime once. For p^2 > bound only split and ramified primes can
+    /// qualify, and p is skipped when f has no root modulo p (then it is
+    /// inert), so no inert prime above 2^30 is ever built.
     pub fn primes_of_bounded_norm(&self, bound: i64) -> Result<Vec<QPrime>, String> {
         if bound > 1 << 40 {
-            return Err("the norm bound must be at most 2^40".into());
+            return Err(format!("the bound {} is above 2^40 (unsupported)", bound));
+        }
+        if bound < 2 {
+            return Ok(vec![]);
         }
         let mut out = vec![];
-        for p in 2..=bound {
-            if !crate::field::is_prime(p as u64) {
-                continue;
-            }
-            // an inert prime has norm p^2: skip it before forming it
-            if (p as i128) * (p as i128) > bound as i128 && self.disc % p != 0 && self.roots_mod(p).is_empty() {
-                continue;
+        primes_up_to(bound as u64, |p| {
+            let p = p as i64;
+            if (p as i128) * (p as i128) > bound as i128 && self.roots_mod(p).is_empty() {
+                return Ok(());
             }
             for q in self.primes_above(p)? {
                 if q.norm <= bound as i128 {
                     out.push(q);
                 }
             }
-        }
-        out.sort_by_key(|q| (q.norm, q.ideal));
+            Ok(())
+        })?;
+        out.sort_by(|a, b| a.norm.cmp(&b.norm).then_with(|| a.ideal.cmp(&b.ideal)));
         Ok(out)
     }
-    /// The factorization of a nonzero ideal into primes.
+    /// The factorization of a nonzero ideal into primes: distinct, with positive
+    /// exponents (empty for (1)). An error for an ideal of another field and
+    /// where field::factor_u64 refuses the norm.
+    ///
+    /// A prime P divides I only if its rational prime p divides N(I) (N(P)
+    /// divides N(I); Conrad, "Factoring in quadratic fields", Theorem 8.1
+    /// and Corollary 6.5). For each such P the exponent
+    /// is the number of exact divisions I -> I P^-1 that stay integral
+    /// (ideal_div; each one lowers the norm, so this ends). What remains must
+    /// be (1) by unique factorization: checked. Order: by p, then as in
+    /// primes_above.
     pub fn factor(&self, i: &QIdeal) -> Result<Vec<(QPrime, u32)>, String> {
         self.check(i)?;
+        let n = i.norm();
         let mut out = vec![];
         let mut rest = *i;
-        for (p, _) in crate::field::factor_u64(i.norm() as u64)? {
-            // the primes above p dividing I have norm dividing N(I) < 2^60;
-            // an inert p divides N(I) only as p^2, so (p) is in range too
-            let primes = self.primes_above(p as i64).expect("the primes above a divisor of N(I) are in range");
-            for q in primes {
-                let mut e = 0;
-                while let Some(r) = self.div_unchecked(&rest, &q.ideal) {
-                    rest = r;
+        // n < 2^60 for every QIdeal
+        for (p, _) in crate::field::factor_u64(n as u64)? {
+            for q in self.primes_above(p as i64)? {
+                let mut e = 0u32;
+                while let Some(j) = self.div_unchecked(&rest, &q.ideal) {
+                    rest = j;
                     e += 1;
                 }
                 if e > 0 {
@@ -613,7 +841,9 @@ impl QuadField {
                 }
             }
         }
-        assert!(rest.is_one(), "factorization incomplete");
+        if !rest.is_one() {
+            return Err("internal error: an ideal is not the product of the primes found".into());
+        }
         Ok(out)
     }
 
@@ -950,41 +1180,64 @@ impl ClassGroup {
         Ok(Some(g))
     }
 
-    /// A totally positive generator of I, balanced (of least trace among
-    /// its totally positive associates), if I is narrowly principal.
+    /// A totally positive generator of I of least trace among the totally
+    /// positive generators of I, or None if I has none (I is not narrowly
+    /// principal). An error for an ideal of another field.
+    ///
+    /// Own derivation. The generators of a principal I are +-eps^k g. eps^2
+    /// is totally positive (a square under each embedding), so the sign
+    /// pattern of +-eps^k g is that of one of g, -g, eps g, -eps g: I has a
+    /// totally positive generator iff one of these four is totally
+    /// positive. The totally positive generators are then g0 u^k, k in Z,
+    /// with u the generator > 1 of the totally positive units: eps if
+    /// N(eps) = 1 (then conj(eps) = 1/eps > 0), eps^2 if N(eps) = -1 (an odd
+    /// power of eps has norm -1). With s1, s2 > 0 the embeddings of g0 and
+    /// l = s1(u) > 1, Tr(g0 u^k) = s1 l^k + s2 l^-k is strictly convex in k,
+    /// so its least value is taken at one integer or at two adjacent ones; a
+    /// walk that steps while the trace decreases stops there, and of two
+    /// adjacent minima the first in the order of QElt is taken (so the
+    /// answer does not depend on the starting point). u^-1 = conj(u), as
+    /// N(u) = 1.
     pub fn totally_positive_generator(&self, i: &QIdeal) -> Result<Option<QElt>, String> {
         let f = &self.field;
-        let Some(mut g) = self.generator(i)? else { return Ok(None) };
+        let g = match self.generator(i)? {
+            Some(g) => g,
+            None => return Ok(None),
+        };
         let neg = |x: &QElt| QElt { a: -&x.a, b: -&x.b };
-        match f.signs(&g) {
-            (Ordering::Greater, Ordering::Greater) => {}
-            (Ordering::Less, Ordering::Less) => g = neg(&g),
-            _ => {
-                if self.eps_norm == 1 {
-                    return Ok(None);
-                }
-                g = f.mul(&g, &self.eps);
-                if !f.is_totally_positive(&g) {
-                    g = neg(&g);
-                }
-            }
-        }
-        assert!(f.is_totally_positive(&g));
-        // balance: multiply by the totally positive fundamental unit while
-        // the trace decreases
-        let eta = f.totally_positive_unit();
-        let eta_inv = f.conj(&eta); // N(eta) = 1
-        for u in [&eta, &eta_inv] {
+        let ge = f.mul(&g, &self.eps);
+        let g0 = match [neg(&g), g, neg(&ge), ge].into_iter().find(|x| f.is_totally_positive(x)) {
+            Some(x) => x,
+            None => return Ok(None),
+        };
+        let u = if self.eps_norm == 1 { self.eps.clone() } else { f.mul(&self.eps, &self.eps) };
+        let uinv = f.conj(&u);
+        let mut cur = g0;
+        let mut t = f.trace(&cur);
+        for step in [&uinv, &u] {
             loop {
-                let h = f.mul(&g, u);
-                if f.trace(&h) < f.trace(&g) {
-                    g = h;
+                sagebrush_interrupt::check();
+                let next = f.mul(&cur, step);
+                let tn = f.trace(&next);
+                if tn < t {
+                    cur = next;
+                    t = tn;
                 } else {
                     break;
                 }
             }
         }
-        Ok(Some(g))
+        // a tie with a neighbour: the first in the order of QElt
+        for step in [&uinv, &u] {
+            let next = f.mul(&cur, step);
+            if f.trace(&next) == t && next < cur {
+                cur = next;
+            }
+        }
+        if !f.is_totally_positive(&cur) || f.principal(&cur)? != *i {
+            return Err("internal error: a totally positive generator does not generate the ideal".into());
+        }
+        Ok(Some(cur))
     }
 
     /// The invariant factors of the class group (wide or narrow), from the
@@ -1099,6 +1352,59 @@ mod tests {
         }
     }
 
+    /// primes_above and primes_of_bounded_norm against the definitions:
+    /// the number and kind of the primes above p by counting the roots of
+    /// x^2 - t x - n modulo p one by one, their product with exponents is
+    /// (p), the order is strictly increasing; the primes of norm <= B are
+    /// those above every p <= B, for every B, so also when B is a norm.
+    #[test]
+    fn primes_by_definition() {
+        for d in [2i64, 3, 5, 6, 10, 13, 15, 17, 34, 79, 106] {
+            let f = QuadField::new(d).unwrap();
+            let mut all: Vec<QPrime> = vec![];
+            for p in (2..200i64).filter(|&p| (2..p).all(|q| p % q != 0)) {
+                let ps = f.primes_above(p).unwrap();
+                let roots = (0..p).filter(|&x| (x * x - f.t * x - f.n).rem_euclid(p) == 0).count();
+                let (kind, norm, mult) = match roots {
+                    0 => (Splitting::Inert, p * p, 1),
+                    1 => (Splitting::Ramified, p, 2),
+                    _ => (Splitting::Split, p, 1),
+                };
+                assert_eq!(ps.len(), roots.max(1), "d = {}, p = {}", d, p);
+                let mut prod = f.unit_ideal();
+                for q in &ps {
+                    assert_eq!((q.p, q.kind, q.norm, q.ideal.norm()), (p, kind, norm as i128, norm as i128), "d = {}", d);
+                    for _ in 0..mult {
+                        prod = f.ideal_mul(&prod, &q.ideal).unwrap();
+                    }
+                }
+                assert_eq!(prod, f.principal(&QElt::int(p)).unwrap(), "d = {}, p = {}", d, p);
+                assert!(ps.windows(2).all(|w| w[0].ideal < w[1].ideal), "order: d = {}, p = {}", d, p);
+                all.extend(ps);
+            }
+            all.sort_by_key(|q| (q.norm, q.ideal));
+            for b in 0..200i64 {
+                let want: Vec<QPrime> = all.iter().filter(|q| q.norm <= b as i128).copied().collect();
+                assert_eq!(f.primes_of_bounded_norm(b).unwrap(), want, "d = {}, B = {}", d, b);
+            }
+        }
+    }
+
+    /// Up to 2^20, the most primes_up_to asks for: 82025 primes (OEIS
+    /// A007053), each prime by trial division. The case that failed with
+    /// 32-bit indices is a root of 65537 and more, so this test is also to
+    /// be run as wasm32-wasip1 (tests/wasm-run.mjs).
+    #[test]
+    fn small_primes_beyond_65537() {
+        let ps = small_primes(1 << 20);
+        assert_eq!(ps.len(), 82025);
+        assert!(ps.windows(2).all(|w| w[0] < w[1]));
+        assert!(ps.iter().all(|&p| ps.iter().take_while(|&&q| q * q <= p).all(|q| p % q != 0)));
+        for r in [0usize, 1, 2, 3, 4, 24, 25, 26, 65536, 65537, 65538, 66049] {
+            assert_eq!(small_primes(r), ps.iter().copied().filter(|&p| p <= r as u64).collect::<Vec<_>>(), "root {}", r);
+        }
+    }
+
     #[test]
     fn factorization_and_classes() {
         for d in [2i64, 10, 79, 106, 229] {
@@ -1158,7 +1464,7 @@ mod tests {
         assert!(f.primes_above(91).is_err());
         assert!(f.primes_of_bounded_norm(1 << 41).is_err());
         // a quotient computed exactly: (q^2) / (q) for a split prime q of
-        // norm about 10^6 (1000039 = 4 mod 5)
+        // norm about 10^6
         let q = f.primes_above(1_000_039).unwrap()[0];
         assert_eq!(q.kind, Splitting::Split);
         let q2 = f.ideal_mul(&q.ideal, &q.ideal).unwrap();

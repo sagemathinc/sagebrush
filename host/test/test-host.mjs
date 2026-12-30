@@ -100,8 +100,11 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(hu.result?.ok === false && /service/.test(hu.result?.error), "host.upgrade not under a service: refused, saying why", hu);
   ok((await client.call("host.upgrade", { when: "soon" })).error?.code === -32602, "host.upgrade: when is idle or now");
   H.chats.paused = "the host is restarting";
-  const sp = await client.call("chat.send", { conversation: id, id: "m2", text: "during an upgrade" });
-  ok(sp.error?.code === ERR.NOT_ALLOWED && /restarting/.test(sp.error.message), "while the host drains for an upgrade, chat.send is refused, saying why", sp);
+  let sp = await client.call("chat.send", { conversation: id, id: "m2", text: "during an upgrade" });
+  ok(sp.result?.state === "queued" && !H.chats.isRunning(id), "while the host drains for an upgrade, chat.send is taken, and waits (test-update-waits.mjs)", sp);
+  H.chats.refuses = true;
+  sp = await client.call("chat.send", { conversation: id, id: "m3", text: "during a rollback" });
+  ok(sp.error?.code === ERR.NOT_ALLOWED && /restarting/.test(sp.error.message), "…and while it drains to go back to an older version, refused, saying why", sp);
   H.chats.paused = null;
   H.stop();
   ok(await until(async () => { try { await fetch(`${H.endpoint.url}/tools/list`, { method: "POST" }); return false; } catch { return true; } }, 5000), "stop(): the tool endpoint is closed");
@@ -125,10 +128,10 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(await until(() => finished(L).length === 2), "(a turn its subscription limits)");
   const pool = JSON.parse(readFileSync(join(dir, "pool-claude.json"), "utf8")).data.members;
   const lim = pool.find((m) => m.limited_until);
-  ok(lim?.five_hour?.resets_at === 1800000000 && lim.limited_by === "five_hour" && lim.limited_until > Date.now() + 6 * 86_400_000, "the limit Claude Code reported is kept: its own window and reset (held at most a week), not a guessed five hours", lim);
+  ok(lim?.five_hour?.resets_at === 1800000000 && lim.limited_by === "five_hour" && lim.limited_until > Date.now() + 6 * 86_400_000, "the limit Claude Code reported is kept: its own window and reset, not a guessed five hours", lim);
   H.chats.send(c.id, { id: "m3", text: "continue" });
   ok(await until(() => finished(L).length === 3), "(the next turn, on the other subscription)");
-  ok(finished(L).at(-1).params.event.outcome === "completed" && textsOf(L).includes("stub reply to: continue"), "on the other subscription the conversation resumes (its transcript kept and put back)", L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_error").map((e) => e.params.event.message));
+  ok(finished(L).at(-1).params.event.outcome === "completed" && /^stub reply to: \nThe person had written:\n> limit me\n[\s\S]*\ncontinue$/.test(textsOf(L).at(-1)), "on the other subscription the conversation resumes (its transcript kept and put back), told of what the limit cut short", [textsOf(L).at(-1), ...L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_error").map((e) => e.params.event.message)]);
   ok(existsSync(join(dir, "chats", c.id, "agent", "claude-transcript.jsonl")), "…the transcript kept in the conversation's own folder");
   // (switched to the other program while its only subscription is limited: a turn starts there, never a stranded one)
   H.chats.set(c.id, { agent: "codex" });
@@ -145,7 +148,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   H.chats.send(q.id, { id: "q1", text: "slow limit again" });
   await sleep(300);
   ok(H.chats.send(q.id, { id: "q2", text: "queued after" }) === "queued", "(a message queued behind a limited turn)");
-  ok(await until(() => textsOf(Q).includes("stub reply to: queued after")), "the pool's file can't be written: the limited turn ends, and the queued message still runs");
+  ok(await until(() => textsOf(Q).some((x) => x.startsWith("stub reply to: queued after\n") && x.split("> slow limit again").length === 2)), "the pool's file can't be written: the limited turn ends, and the queued message still runs, with the request that got no answer");
   H.stop();
   // (account ids that aren't strings: the file is refused)
   const bad = (accounts) => { const d = join(home, `r1bad-${Math.random().toString(36).slice(2)}`); mkdirSync(d); writeFileSync(join(d, "accounts.json"), JSON.stringify({ v: 1, data: { accounts } })); try { accountChoice(d); return null; } catch (x) { return x; } };
@@ -270,5 +273,20 @@ process.env.STUB_LOG = join(home, "stub.log");
   writeFileSync(join(dir, "state", "loopback-port.json"), "not json");
   r = start();
   ok(await until(() => r.p.exitCode !== null, 15_000) && r.p.exitCode === 1 && /loopback-port\.json/.test(r.out) && readFileSync(join(dir, "state", "loopback-port.json"), "utf8") === "not json", "a port file it can't read: it says so and doesn't start (never another port quietly)", r.out);
+}
+
+// ================= started by hand, and asked for a link before its own is there: a script does both
+{
+  const { createServer } = await import("node:net"), quiet = createServer(() => {}); // (a relay that says nothing: it's waited for)
+  await new Promise((r) => quiet.listen(0, "127.0.0.1", r));
+  const run = (name) => { const dir = join(home, name), p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "cliwork"), "--port", "0", "--relay", `ws://127.0.0.1:${quiet.address().port}`], { stdio: ["ignore", "pipe", "pipe"] }), r = { dir, p, out: "" }; for (const s of [p.stdout, p.stderr]) s.on("data", (b) => { r.out += b; }); return r; };
+  const a = run("by-script"), b = run("by-person"), link = (await until(() => adminCall(a.dir, "pair").catch(() => null), 20_000))?.link;
+  const early = /#\S*pair=/.test(a.out);
+  await until(() => [a, b].every((r) => /For another link/.test(r.out)), 20_000);
+  ok(!early && !/#\S*pair=/.test(a.out) && /#\S*pair=/.test(b.out), "started by hand: its own link only where none was asked for meanwhile, as it would end that one", [early, a.out.replace(/pair=\w+/g, "pair=…"), b.out.replace(/pair=\w+/g, "pair=…")]);
+  const q = new URLSearchParams(link.split("#")[1]), port = Number(/loopback port (\d+)/.exec(a.out)[1]);
+  const { reply, client } = await pairedClient({ url: `ws://127.0.0.1:${port}/sagebrush`, hostId: q.get("host"), hostKey: new Uint8Array(Buffer.from(q.get("key"), "base64url")), device: newDevice() }, { code: q.get("pair") });
+  ok(!!reply?.result, "…and the one that was asked for pairs", reply?.error); client?.close?.();
+  for (const r of [a, b]) r.p.kill("SIGTERM"); await until(() => [a, b].every((r) => r.p.exitCode !== null), 10_000); quiet.close();
 }
 done();

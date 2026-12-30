@@ -13,7 +13,8 @@
 //                                           account: whom the page means; another one's session is refused
 //   GET  /api/relay/v1/keys                 -> {account, keys: [{id, label, created, last_used}]}
 //   POST /api/relay/v1/keys/remove          {id} -> {ok}: gone, and all it has open ends
-// The token routes are the site's: signed in, same origin, an allowed account (HOST_RELAY_ACCOUNTS).
+// The token routes are the site's: signed in, same origin, an allowed account (HOST_RELAY_ACCOUNTS). Another one gets a 403,
+// with "invitation": true where accounts are let in by being listed (the page then says so).
 // A host's relay URL is this site's origin plus /relay (wss://dev.sagebrush.space/relay); hosts sign for the origin
 // (host/src/relay/wire.ts relayOrigin), so a signature made for another relay fails here.
 // Inert, 404, until bound: HOST_RELAY (the Durable Object), SHARE_DB and HOST_RELAY_ACCOUNTS; bound without migration
@@ -23,7 +24,7 @@
 import { idOf, joinText, relayOrigin, ID_RE, PIPE_RE, unb64u, verifySig } from "../../../host/src/relay/wire.ts";
 import { sourceOf } from "../share/source.ts";
 import { sessionResult, type Ctx, type D1, type ShareEnv } from "../share/server.ts";
-import { accountAllowed, KEY_ID, keyHash, keyId, MAX_KEYS, MAX_REVOKED, MAX_TOKENS, newToken, PRUNE_HOSTS, PRUNE_TOKENS, tokenHash, type HostRelayEnv } from "./tokens.ts";
+import { accountAllowed, byInvitation, KEY_ID, keyHash, keyId, MAX_KEYS, MAX_REVOKED, MAX_TOKENS, newToken, PRUNE_HOSTS, PRUNE_TOKENS, tokenHash, type HostRelayEnv } from "./tokens.ts";
 
 type Limiter = { limit(o: { key: string }): Promise<{ success: boolean }> };
 export interface HostRelayServerEnv extends ShareEnv, HostRelayEnv {
@@ -92,8 +93,12 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   const db = env.SHARE_DB!;
   const s = await signedIn(req, env, ctx);
   if (s === "unavailable") return err(503, "sign-in can't be checked right now; try again soon");
-  if (!s) return err(401, "not signed in");
-  if (!accountAllowed(env, s.id)) return err(403, "the relay isn't enabled for this account");
+  if (!s) {
+    // The sign-in prompt can describe the site's invitation policy before someone creates an account.
+    if (req.method === "GET" && url.pathname === "/api/relay/v1/tokens" && byInvitation(env)) return json({ error: "not signed in", invitation: true }, 401);
+    return err(401, "not signed in");
+  }
+  if (!accountAllowed(env, s.id)) return json({ error: "the relay isn't enabled for this account", ...(byInvitation(env) ? { invitation: true } : {}) }, 403);
   const now = Math.floor(Date.now() / 1000);
   if (url.pathname === "/api/relay/v1/tokens" && req.method === "GET") {
     const rows = await db.prepare("SELECT id, label, created, last_used, last_host, revoked FROM relay_tokens WHERE account_id = ?1 AND id NOT LIKE 'rk%' ORDER BY created DESC").bind(s.id).all();

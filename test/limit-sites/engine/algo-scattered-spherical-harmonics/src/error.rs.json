@@ -1,0 +1,27 @@
+{
+ "engine/algo-scattered-spherical-harmonics/src/error.rs ::  :: Degree { max: usize, got: usize }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/error.rs ::  :: GridTooSmall { max: usize, got: usize }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/error.rs :: fmt :: Error::Degree { max, got } => write!(f, \"degree {got} is above the limit {max}\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/error.rs :: fmt :: Error::GridTooSmall { max, got } => write!(f, \"this grid determines degrees up to {max}, not {got}\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/error.rs :: fmt :: Error::TooLarge => f.write_str(\"the problem is above the size limit\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

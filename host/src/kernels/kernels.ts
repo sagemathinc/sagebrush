@@ -25,7 +25,7 @@ import { absOf, FsError, type Place } from "../files/place.ts";
 import { MAX_TEXT } from "../link/channel.mjs";
 import { noMemory, placeFor } from "../share.ts";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
-import { ownCopy } from "./copy.ts";
+import { OLDEST, olderVersion, ownCopy } from "./copy.ts";
 import { notebookProgram, type ProgramOptions } from "./program.ts";
 import { startedAt } from "./started.ts";
 
@@ -79,27 +79,60 @@ type Kernel = {
 
 export const NO_PROGRAM = "Notebooks need the sagebrush program on this host, and it isn't installed. In a terminal on the host, run: curl -fsSL https://get.sagebrush.space/install.sh | sh   Then run the cell again.";
 
-/** What's wrong with SB_SAGEBRUSH, where it's set and can't be read; null: nothing. Installing the program wouldn't help. */
+/** The words of SB_SAGEBRUSH: a command, or a JSON list of its words; null: it can't be read. */
+function wordsOf(v: string): string[] | null {
+  if (!v.startsWith("[")) return v.split(/\s+/);
+  try { const a = JSON.parse(v); return Array.isArray(a) && a.length && a.every((x) => typeof x === "string" && x) ? a : null; } catch { return null; }
+}
+/** The first of its words that names a file by a path that isn't whole: another file in each notebook's folder, so nobody
+ *  knows which version runs. (Of the words after the first: one that begins with a dot, or is a script by its name) */
+const notWhole = (w: string[]) => w.find((x, i) => !x.startsWith("/") && (i ? /^\.\.?\/|^[^-][^:]*\.(?:[cm]?[jt]s|sh)$/.test(x) : x.includes("/"))) ?? null;
+
+/** What's wrong with SB_SAGEBRUSH, where it's set and can't be used; null: nothing. Installing the program wouldn't help. */
 export function badOverride(env: Record<string, string | undefined> = process.env): string | null {
-  return env.SB_SAGEBRUSH?.trim().startsWith("[") && !sagebrushCommand("", env, () => null) ? `This host was started with SB_SAGEBRUSH=${env.SB_SAGEBRUSH.trim().slice(0, 80)}, which isn't a command or a JSON list of its words. Correct it or take it away, and restart the host.` : null;
+  const v = env.SB_SAGEBRUSH?.trim(), w = v ? wordsOf(v) : null, part = w && notWhole(w);
+  if (!v || (w && !part)) return null;
+  return `This host was started with SB_SAGEBRUSH=${v.slice(0, 80)}, ${part ? `where ${part.slice(0, 80)} isn't a whole path: write it from / on` : "which isn't a command or a JSON list of its words. Correct it"} or take it away, and restart the host.`;
+}
+
+/** Where the person set the command that runs notebooks here, and what to do when it can't; null: they didn't. It's used
+ *  before the copy this host installs, so installing wouldn't help, and it's theirs: never written over or passed by. */
+export function setCommand(dir: string, env: Record<string, string | undefined> = process.env): string | null {
+  const v = env.SB_SAGEBRUSH?.trim(), mine = join(dir, "bin", "sagebrush");
+  if (v) return `This host was started with SB_SAGEBRUSH=${v.slice(0, 80)}, so notebooks run with that command and no other. Correct it or take it away, and restart the host.`;
+  return existsSync(mine) ? `Notebooks on this host run with ${mine}, and no other, while it's there. Put the right program there or move it away, then run the cell again.` : null;
 }
 
 /** The command that runs a kernel: SB_SAGEBRUSH (a command, or a JSON list of its words), else <host folder>/bin/sagebrush, else the copy this host installed (program.ts),
  *  else sagebrush on the PATH, else where its installer puts it (~/.local/bin: a service's PATH may not have it); null
- *  when there's none. Looked for at each start, so one installed meanwhile is found without a restart. */
-export function sagebrushCommand(dir: string, env: Record<string, string | undefined> = process.env, which: (n: string) => string | null = (n) => Bun.which(n), home = homedir()): string[] | null {
+ *  when there's none. One of the last two that's older than `oldest` is passed by, so the page offers to install this host's.
+ *  Looked for at each start, so one installed meanwhile is found without a restart. */
+export function sagebrushCommand(dir: string, env: Record<string, string | undefined> = process.env, which: (n: string) => string | null = (n) => Bun.which(n), home = homedir(), oldest = OLDEST): string[] | null {
   const v = env.SB_SAGEBRUSH?.trim();
-  if (v) {
-    if (!v.startsWith("[")) return v.split(/\s+/);
-    try { const a = JSON.parse(v); return Array.isArray(a) && a.length && a.every((x) => typeof x === "string" && x) ? a : null; } catch { return null; }
-  }
+  if (v) { const w = wordsOf(v); return w && !notWhole(w) ? w : null; }
   const mine = join(dir, "bin", "sagebrush");
   if (existsSync(mine)) return [mine];
-  const own = ownCopy(dir);
+  const own = ownCopy(dir, oldest);
   if (own) return [own];
   const w = which("sagebrush"), local = join(home, ".local", "bin", "sagebrush");
-  return w ? [w] : existsSync(local) ? [local] : null;
+  // (the same file by two names is asked once: one that says nothing takes seconds)
+  const file = (p: string) => { try { return realpathSync(p); } catch { return p; } };
+  for (const p of w && existsSync(local) && file(w) !== file(local) ? [w, local] : [w ?? (existsSync(local) ? local : null)]) if (p && !olderVersion([p], oldest)) return [p];
+  return null;
 }
+
+/** The command for whatever runs the program in a folder of the person's (a kernel, an agent's check or build), or why
+ *  there's none though the person set one: that one is never passed by, so it's said. */
+export function commandHere(dir: string, home = homedir(), oldest = OLDEST): { cmd: string[] | null; refused: string | null } {
+  let cmd = sagebrushCommand(dir, process.env, undefined, home, oldest);
+  // (a name looked up once: the file asked its version is the one that runs, whatever folder that is in)
+  const at = cmd && !cmd[0].includes("/") ? Bun.which(cmd[0], { PATH: process.env.PATH, cwd: "/" }) : null;
+  if (cmd && at) cmd = [at, ...cmd.slice(1)];
+  const set = cmd && setCommand(dir), old = cmd && set ? olderVersion(cmd, oldest) : null;
+  return { cmd: old ? null : cmd, refused: old ? `Notebooks here need sagebrush ${oldest} or later, and this ${old}. ${set}` : cmd ? null : badOverride() };
+}
+/** The oldest version for these options: a test's own pin has its own. */
+export const oldestFor = (o?: Pick<KernelsOptions, "program">) => (o?.program?.pinned ? o.program.pinned.oldest : OLDEST);
 
 // ---- the servers running, on disk, for the next start of a host that was killed
 
@@ -142,7 +175,8 @@ export type KernelsOptions = {
 };
 
 export function openKernels(o: KernelsOptions) {
-  const L = { ...LIMITS, ...o.limits }, command = o.command ?? (() => sagebrushCommand(o.dir, process.env, undefined, o.home));
+  const L = { ...LIMITS, ...o.limits }, command = () => (o.command ? { cmd: o.command(), refused: null } : commandHere(o.dir, o.home, oldestFor(o)));
+  const setHere = () => (o.command ? null : badOverride() ?? setCommand(o.dir));
   const program = notebookProgram({ ...o.program, dir: o.dir, log: o.log });
   const kernels = new Map<string, Kernel>(), file = join(o.dir, "kernels.json");
   const servers = new Map<number, string>();
@@ -195,6 +229,9 @@ export function openKernels(o: KernelsOptions) {
     tell(k, "kernel.msg", said(k, kept));
   }
 
+  /** It ended before it served: why, and where the person set the command it was. */
+  const notStarted = (k: Kernel, why: string) => { const set = setHere(); end(k, `it didn't start: ${why}${set ? `${/\.$/.test(why) ? "" : "."} ${set}` : ""}`); };
+
   /** The server's address and token, from the line it prints once it listens. */
   function serve(k: Kernel, cmd: string[], folder: string) {
     return new Promise<void>((resolve, reject) => {
@@ -227,7 +264,8 @@ export function openKernels(o: KernelsOptions) {
         const full = (signal === "SIGKILL" || code !== 0) && place.outOfMemory();
         place.over();
         if (full) { end(k, noMemory("the kernel")); reject(new Error("ended")); return; }
-        end(k, serving ? `the kernel's process ended ${how}${s ? `: ${s}` : ""}` : `it didn't start: ${cmd.join(" ")} ended ${how}${s ? `: ${s}` : ", and it printed nothing"}`);
+        if (serving) end(k, `the kernel's process ended ${how}${s ? `: ${s}` : ""}`);
+        else notStarted(k, `${cmd.join(" ")} ended ${how}${s ? `: ${s}` : ", and it printed nothing"}`);
         reject(new Error("ended"));
       }, 100));
     });
@@ -294,8 +332,9 @@ export function openKernels(o: KernelsOptions) {
 
   /** Not running (or another device's, which is said the same way); why it ended, to the device it was of. */
   const gone = (page: Page, id: string): never => {
-    const e = over.get(id);
-    throw new KernelError(`this kernel isn't running on the host any more${e && e.device === page.device ? `: ${e.why}` : ""}`, "not_running");
+    const e = over.get(id), why = e?.device === page.device ? e.why : null;
+    // (`why` whole as well: an error's message is cut short)
+    throw new KernelError(`this kernel isn't running on the host any more${why ? `: ${why}` : ""}`, "not_running", why ? { why } : undefined);
   };
   /** The kernel, for a connection that is with it. */
   const mine = (page: Page, id: string): Kernel => { const k = kernels.get(id); return k?.pages.has(page.id) ? k : gone(page, id); };
@@ -314,9 +353,8 @@ export function openKernels(o: KernelsOptions) {
       const folder = realpathSync(dirname(abs));
       if (!statSync(folder).isDirectory()) throw new FsError("its folder isn't a folder", "not_a_folder");
       room(page);
-      const cmd = command();
-      const bad = cmd || o.command ? null : badOverride();
-      if (bad) throw new KernelError(bad, "no_program");
+      const { cmd, refused } = command();
+      if (refused) throw new KernelError(refused, "no_program");
       if (!cmd) { const offer = program.offer(); throw new KernelError(NO_PROGRAM, "no_program", offer ? { offer } : {}); }
       // (at the host's limit: the oldest that no page is with and that runs nothing makes room)
       if (kernels.size >= L.perHost) { const old = [...kernels.values()].find((k) => !k.pages.size && !k.busy.size); if (old) end(old, "no page was open on it, and it made room for another notebook"); }
@@ -327,7 +365,7 @@ export function openKernels(o: KernelsOptions) {
       kernels.set(id, k);
       o.log(`[notebooks] ${abs}: kernel ${id} starting`);
       k.ready = (async () => { await serve(k, cmd, folder); if (!k.ended) await listen(k); })();
-      k.ready.catch((e) => end(k, `it didn't start: ${(e as Error).message}`));
+      k.ready.catch((e) => notStarted(k, (e as Error).message));
       return { id, path: abs };
     },
     /** A message for the interpreter. `seq`: the page's own number for it, 1 up: one the host had already is taken once
@@ -383,6 +421,8 @@ export function openKernels(o: KernelsOptions) {
     count: () => kernels.size,
     /** the sagebrush program installed for the person (program.ts): how it goes, begun with `start` */
     install(start: boolean) {
+      const set = setHere();
+      if (set) throw new KernelError(set, "no_program");
       const r = program.install(start);
       if (!r) throw new KernelError("there's no sagebrush program for this kind of host to install", "no_program");
       return r;

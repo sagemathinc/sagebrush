@@ -22,7 +22,8 @@ export type MayUseRow = { label: string; shows?: (chat: string) => boolean; on: 
  *  redrawn keeps it, moved where its tools go. */
 export type PageSlots = { headerTools: HTMLElement };
 
-export type HostButton = { label: string; run: (host: string) => void; waits?: (host: string) => number };
+/** (`more`: under its Details, not among its buttons) */
+export type HostButton = { label: string; more?: true; run: (host: string) => void; waits?: (host: string) => number };
 /** What such a button says. */
 export const saysWaits = (b: HostButton, host: string) => { const n = b.waits?.(host); return n ? `${b.label} ${n} ${n === 1 ? "waits" : "wait"} for you` : b.label; };
 export const hooks = {
@@ -37,14 +38,19 @@ export const hooks = {
   /** A thread drawn in place of the chat shown, of the same id: the part of a host's chat the person looks at far back
    *  (host-past.ts). The first answer that isn't null. */
   threadInstead: [] as ((thread: Thread) => Thread | null)[],
-  /** After the person sent a message or a note from the composer, before the chat is drawn, with its chat. */
-  sent: [] as ((thread: Thread) => void)[],
+  /** As the person sends one from the composer, before anything of it is in the chat: its text. null: it wasn't taken. */
+  sending: [] as ((text: string | null) => void)[],
+  /** After the person sent a message or a note from the composer, before the chat is drawn, with its chat. True: the chat
+   *  isn't scrolled to its end (the Turns view, at an older turn). */
+  sent: [] as ((thread: Thread) => boolean | void)[],
   /** After the composer's draft changes. */
   draftChange: [] as (() => void)[],
   /** Each entry's node of the chat shown as it's made (a person's message or a turn), before it's typeset, with its chat. */
   entryNode: [] as ((node: HTMLElement, thread: Thread, entry: UserEntry | Turn) => void)[],
   /** After the chat shown is drawn (renderThread), with that chat. */
   threadRender: [] as ((thread: Thread) => void)[],
+  /** more of the chat was drawn above, what's in view kept in its place */
+  drewAbove: [] as (() => void)[],
   /** After the header is drawn (renderHeader), with the chat shown. */
   headerRender: [] as ((thread: Thread) => void)[],
   /** Once, as the page starts, after the composer and its attachments are mounted: the composer's element. */
@@ -52,6 +58,8 @@ export const hooks = {
   /** Buttons of a computer's own page (host-agents.ts panel), each given the computer's id once it's pressed. `waits`: how
    *  many things there wait for the person, said on the button and beside the computer's name in the chat list. */
   hostPanel: [] as HostButton[],
+  /** After the person's Stop reached a chat's computer, with the chat's id. */
+  stopped: [] as ((chat: string) => void)[],
   /** Whenever the chat list may have changed (renderSidebar), before it's drawn. */
   sideRender: [] as (() => void)[],
   /** "What it may use": its lines after the places, in this order ("Memory and board", say). */
@@ -60,8 +68,8 @@ export const hooks = {
   chats: (() => []) as () => string[],
   /** A chat's ⋯ menu's items. */
   sideMenuItems: [] as SideMenuItem[],
-  /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id. */
-  fileOpened: [] as ((thread: Thread, id: string) => void)[],
+  /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id and whether the tab was added or reopened. */
+  fileOpened: [] as ((thread: Thread, id: string, added: boolean) => void)[],
   /** a file or folder the person moved or renamed in the Files tree (a folder: everything in it) */
   fileMoved: [] as ((from: { place: string; path: string }, to: { place: string; path: string }) => void)[],
   /** Opens a terminal of a host's running the program's own sign-in for one of its sign-ins (host-accounts.ts), `done` once
@@ -72,7 +80,11 @@ export const hooks = {
   /** A notebook's cell started or stopped running, in the pane or behind it. */
   notebooks: [] as (() => void)[],
   /** Each time the pane is drawn (renderArtifacts), with the artifact it shows (null: none). */
-  paneShown: [] as ((a: Artifact | null) => void)[],
+  paneShown: [] as ((a: Artifact | null, liveOnly: boolean) => void)[],
 };
 /** The person opened a file beside a chat. */
-export const fileOpened = (thread: Thread, id: string) => { for (const f of hooks.fileOpened) f(thread, id); };
+export const fileOpened = (thread: Thread, id: string, added = false) => {
+  // Cards and All artifacts call here before the pane reopens the tab.
+  const reopened = Array.isArray(thread.closed) && thread.closed.includes(id);
+  for (const f of hooks.fileOpened) f(thread, id, added || reopened);
+};

@@ -5,8 +5,9 @@
 // folder whose faults are planted: an expired one, one signed by another key, a download cut short, a folder that doesn't
 // answer, and a version that doesn't start.
 // - The quiet line, on the host's page and in "Your hosts", and the word on its heading only when an update is ready.
-// - An update when idle (it waits for a running turn) and now (it stops it), cancelled, and rolled back; while the host is
-//   away the page says it restarts, never that something is wrong, and a message sent meanwhile goes once it's back.
+// - An update when idle (it waits for a running turn) and now (it stops it), cancelled, and rolled back; a message sent
+//   while it waits is the host's, says when it goes, and can be taken back; while the host is away the page says it
+//   restarts, never that something is wrong, and a message sent then goes once it's back.
 // - Hosts that can't be updated from here, one too old to say, and one that says anything at all.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-update.mjs
 //   SHOTS=<folder>: pictures of each state, in a light and a dark browser
@@ -59,11 +60,15 @@ try {
   // ---- adding one, from a build that names no installer
   await P.navigate(`${site}/agents/?speed=20`);
   await P.until(`!!document.getElementById("sb-hosts-btn")`);
+  // (the site is asked first whether it serves a relay, "…" meanwhile: its answer takes a while here)
+  await P.ev(`(() => { const f = window.fetch; window.fetch = async (u, ...o) => { if (String(u) === "/api/share/me") await new Promise((r) => setTimeout(r, 1000)); return f(u, ...o); }; return true; })()`);
   await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
+  const waited = await P.ev(`!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-add > .sb-hosts-wait")`);
+  await P.until(`!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-add")?.innerText && !document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-wait")`);
   const add = await P.ev(`({ text: document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-add").innerText, copy: !!document.querySelector("dialog.sb-hosts-dlg .sb-copy") })`);
   // (a preview build serves its own beside the page, and says that one line)
   const its = `curl -fsSL ${site}/host/install.sh | sh`, bare = add.text.replace(its, "");
-  ok((bare === add.text ? /can't be added from this site yet/.test(bare) && !add.copy : add.copy) && !/curl|sagebrush host\b/.test(bare), "HU-add-none: a build that names no installer: hosts can't be added from here yet, and no command that wouldn't work", add);
+  ok(waited && (bare === add.text ? /can't be added from this site yet/.test(bare) && !add.copy : add.copy) && !/curl|sagebrush host\b/.test(bare), "HU-add-none: a build that names no installer: hosts can't be added from here yet, and no command that wouldn't work", add);
   await shot("add-none");
   await close();
 
@@ -124,12 +129,21 @@ try {
   broken.set("0.1.4", "the disk is <b>full</b>");
   await press("When idle");
   r = await says(/^Updating to 0\.1\.4 once 1 running turn ends /);
-  ok(r.ok && (await buttons()).join("|") === "Now (stops 1 running turn)|Cancel", "HU-waits: when idle: it waits for the turn, and can still be told now, or cancelled", { line: r.line, b: await buttons() });
+  ok(r.ok && /Messages sent meanwhile go once it has updated\. If you don't wait, the turn is stopped and goes on after\./.test(r.line) && (await buttons()).join("|") === "Update now (stops 1 running turn)|Cancel", "HU-waits: when idle: it waits for the turn, and can still be told now, or cancelled", { line: r.line, b: await buttons() });
   await shot("waits");
   await close();
+  // (a message meanwhile: the host has it, and its line in the chat says when it goes; one of two is taken back)
   await newThere(); await forget();
+  const waits = `[...document.querySelectorAll("#log .user.queued")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`, WAITS = "Goes once the host has updated";
   await say("sent as it waits");
-  ok(await seen(`/is updating: your message goes once that's done/.test(${toastNow})`) && (await P.ev(box)) === "sent as it waits" && !said("sent as it waits"), "HU-held: a message to a host that takes none just now stays in its box, and that's said", { box: await P.ev(box), toast: await P.ev(toastNow) });
+  ok(await seen(`${waits}.some((t) => t.includes("sent as it waits") && t.includes("${WAITS}"))`) && (await P.ev(box)) === "" && said("sent as it waits") === 1 && H.chats.busy() === 1, "HU-kept: a message while it waits is taken by the host, begins nothing, and its line says when it goes", { waits: await P.ev(waits), box: await P.ev(box) });
+  await say("on second thought");
+  await seen(`${waits}.some((t) => t.includes("on second thought") && t.includes("${WAITS}"))`);
+  await shot("kept");
+  await P.ev(`([...document.querySelectorAll("#log .user.queued")].at(-1).querySelector(".att-actions button").click(), true)`);
+  const whole = `document.querySelector("#editor").innerText.trim()`; // (a box drawn in its paragraphs: the textarea is the caret's)
+  ok(await seen(`${whole} === "on second thought" && !${waits}.some((t) => t.includes("on second thought"))`) && (await P.ev(waits)).length === 1, "HU-kept-back: one taken back is in its box again, and no longer in the chat", { waits: await P.ev(waits), box: await P.ev(whole) });
+  await P.draft("");
   await page();
   set({ down: 1500 });
   letGo();
@@ -139,7 +153,8 @@ try {
   r = await says(/^0\.1\.3, .*0\.1\.4 didn't start there \(the disk is <b>full<\/b>\), so the host went back to 0\.1\.3\./, 20_000);
   ok(r.ok && starts.join() === "0.1.3,0.1.4,0.1.4,0.1.4 back,0.1.3", "HU-rolled-back: a version that doesn't start: back on the one before, with why, as text", { line: r.line, starts });
   await shot("rolled-back");
-  ok(await until(() => said("sent as it waits") === 1, 10_000) && await seen(`${box} === ""`), "HU-held-goes: the message went once the host was back, once", { n: said("sent as it waits"), box: await P.ev(box) });
+  const answered = (t) => new Set(H.chats.list().flatMap((c) => H.chats.get(c.id).after(0, 1e6)).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`reply to: ${t}`)).map((e) => e.params.turn_id)).size;
+  ok(await until(() => answered("sent as it waits") === 1, 10_000) && await seen(`!${waits}.length`) && said("sent as it waits") === 1 && !answered("on second thought"), "HU-kept-goes: the message began once the host was back, once, and nothing says it waits; the one taken back never did", { n: answered("sent as it waits"), waits: await P.ev(waits) });
   let h = await heard();
   ok(!h.some((x) => WRONG.test(x)), "HU-no-alarm: all the while nothing on the page called it an error", h.filter((x) => WRONG.test(x)));
   ok(await P.ev(sign) === null, "HU-sign-gone: and the version that failed isn't offered again", await P.ev(sign));
@@ -167,7 +182,7 @@ try {
   r = await says(/no longer the version ready there/);
   ok(r.ok && !/is ready/.test(r.line) && (await P.ev(sign)) === null && linkVersion(layout(dir).current) === "0.1.5", "HU-withdrawn: a download past its date by now: not installed, said, and not offered any more", { line: r.line, sign: await P.ev(sign) });
 
-  // ---- cancelled: messages are taken again
+  // ---- cancelled: turns begin again
   await close();
   release("0.1.6");
   hold();
@@ -224,7 +239,7 @@ try {
   ok(r.ok && !h.some((x) => WRONG.test(x)), "HU-elsewhere: an update begun on that computer: the page follows it, no alarm", { line: r.line, wrong: h.filter((x) => WRONG.test(x)) });
 
   // ---- notebooks that hold variables, and terminals, there: said before anything is asked for. While only notebooks hold
-  //      an update up the host still takes messages, and so does the page (what the host says of them is planted here)
+  //      an update up turns still begin there, and so the page sends (what the host says of them is planted here)
   const tellPage = (x) => H.transport.notify("host.status", { ...H.admin.status(), note: undefined, ...x });
   const asked = [];
   let has = { ready: "0.1.8", status: "ready 0.1.8", notebooks: 2, terminals: 1 };
@@ -242,7 +257,7 @@ try {
   await shot("notebooks-choice");
   await press("When idle");
   r = await says(/^Updating to 0\.1\.8 once its notebooks are closed /);
-  ok(r.ok && (await buttons()).join("|") === "Now (loses 2 notebooks' variables and ends 1 terminal)|Cancel" && asked.join() === "idle", "HU-notebooks-wait: when idle: it waits for the notebooks, and can still be told now, or cancelled", { line: r.line, b: await buttons(), asked });
+  ok(r.ok && (await buttons()).join("|") === "Update now (loses 2 notebooks' variables and ends 1 terminal)|Cancel" && asked.join() === "idle", "HU-notebooks-wait: when idle: it waits for the notebooks, and can still be told now, or cancelled", { line: r.line, b: await buttons(), asked });
   await shot("notebooks-wait");
   await close();
   await newThere(); await say("sent while notebooks wait");
@@ -293,7 +308,7 @@ try {
   now = { ...now, turns: 1, draining: { to: "0.1.8", when: "idle", waiting: 1 } };
   tellPage(now); await says(/^Updating to 0\.1\.8 once 1 running turn ends/);
   mute = true;
-  await press("Now (stops 1");
+  await press("Update now (stops 1");
   r = await says(/^Updating to 0\.1\.8 once 1 running turn ends .*didn't answer just now, so nothing was started/, 4000);
   ok(r.ok && !begun.length, "HU-no-word-waiting: …nor while an update waits: said there too, and it goes on waiting", { line: r.line, begun });
   mute = false;
@@ -321,6 +336,8 @@ try {
   ok(begun.length === 1 && begun[0].turns === 2 && !("rollback" in begun[0]), "HU-agreed: one of the two ended since: the host is told two may be stopped, as the button said", begun);
   await asks(1);
   {
+    // (a host from before it kept them: the page does)
+    now = { ...now, keeps: false }; tellPage(now);
     let answer;
     const gate = new Promise((f) => (answer = f)), status = at["host.status"];
     at["host.upgrade"] = async () => { await gate; at["host.status"] = () => new Promise(() => {}); return { result: { ok: false, error: "planted: more run", more: 2 } }; };
@@ -338,7 +355,7 @@ try {
   tellPage(now); await says(/^Updating to 0\.1\.8 once 1 running turn ends/);
   await P.ev(`(() => { const s = window.setTimeout; window.__timers = s; window.setTimeout = (f, ms, ...a) => s(f, ms === 60000 ? 500 : ms, ...a); return true; })()`);
   at["host.upgrade"] = () => new Promise(() => {});
-  await press("Now (stops 1");
+  await press("Update now (stops 1");
   await says(/hasn't answered yet/); await sleep(400);
   tellPage(now); await sleep(200);
   r = { line: await P.ev(line) };
@@ -348,7 +365,7 @@ try {
   now = { status: "up to date", turns: 1, draining: { to: "0.1.6", when: "idle", waiting: 1 } };
   at["host.upgrade"] = plain; begun.length = 0;
   tellPage(now); await says(/^Going back to 0\.1\.6 once 1 running turn ends/);
-  await press("Now (stops 1");
+  await press("Go back now (stops 1");
   r = await says(/planted: nothing here updates/);
   ok(r.ok && begun.length === 1 && begun[0].rollback === true && begun[0].version === "0.1.6" && begun[0].turns === 1, "HU-back-now: going back, told now: asked for as that, and what the host says to it is read", { line: r.line, begun });
   now = { ready: "0.1.8", status: "ready 0.1.8", turns: 0 };

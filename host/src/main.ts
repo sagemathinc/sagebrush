@@ -19,16 +19,21 @@
 //   (a relay's sign-in token comes from the environment, SB_RELAY_TOKEN, or the file install keeps it in, never the
 //    command line; SB_CLAUDE and
 //    SB_CODEX name the programs to run, if not the host's own pinned copies or the PATH's)
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
+import { type FromProgram, openFromProgram } from "./messages/from-program.ts";
+import { type MakeAgents, openMakeAgents } from "./agents/make-agents.ts";
 import { claudeModel } from "./agents/claude-models.ts";
 import { agentFolders } from "./agents/folder.ts";
 import { runningPrograms } from "./agents/left.ts";
 import { modelChoices } from "./agents/models.ts";
 import { agentEnv, copyRecord } from "./agents/turn.ts";
 import { installs } from "./agents/prepare.ts";
+import { type AgentFiles, openAgentFiles } from "./agentfile/files.ts";
+import { openImport, type Import } from "./agentfile/take.ts";
 import { AGENT_KINDS, agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
 import { claudeMcpConfig, claudeQuiet, codexMcpEnv, codexMcpOverrides, codexQuiet, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
@@ -42,7 +47,7 @@ import { Place } from "./files/place.ts";
 import { registerFsVerbs } from "./verbs/fs.ts";
 import { Terms } from "./term/terms.ts";
 import { registerTermVerbs } from "./verbs/term.ts";
-import { openKernels, sagebrushCommand, type Kernels, type KernelsOptions } from "./kernels/kernels.ts";
+import { commandHere, oldestFor, openKernels, type Kernels, type KernelsOptions } from "./kernels/kernels.ts";
 import { registerKernelVerbs } from "./verbs/kernel.ts";
 import { Drive, type DriveOptions } from "./drive/drive.ts";
 import { registerDriveVerbs } from "./verbs/drive.ts";
@@ -54,6 +59,7 @@ import { PROGRAMS, systemText } from "./system-text.ts";
 import { startToolEndpoint } from "./tools/endpoint.ts";
 import { ToolTable } from "./tools/table.ts";
 import type { DirectMode } from "./link/direct-offer.ts";
+import { fingerprint } from "./sessions.ts";
 import { startTransport } from "./transport.ts";
 import { loadKeys } from "./link/keys.ts";
 import { pairingUrl } from "./link/pair-link.ts";
@@ -75,11 +81,15 @@ import { registerMemoryTools } from "./tools/memory-tools.ts";
 import { oneLine, openMemory } from "./memory/store.ts";
 import { gardener as makeGardener } from "./memory/gardener.ts";
 import { openGlobal } from "./global/store.ts";
+import { coordinatorOf, inProjects, openNaming, projectsOf } from "./global/projects.ts";
+import { openCoordination } from "./global/coordinator.ts";
+import { scrubCredentials } from "./secrets.ts";
 import { bridgeMemory } from "./global/memory.ts";
 import { openFolder } from "./state-file.ts";
 import { bridgeBoard, SIGNED, withSigned } from "./global/board.ts";
 import { registerGlobalVerbs } from "./verbs/global.ts";
 import { openPeers } from "./peers/peers.ts";
+import { type Ends, type EndsOptions, openEnds } from "./messages/ends.ts";
 import { openMessages, type Messages } from "./messages/messages.ts";
 import { registerMessageTools } from "./tools/message-tools.ts";
 import { registerMessageVerbs } from "./verbs/messages.ts";
@@ -87,15 +97,22 @@ import { registerPeerVerbs } from "./verbs/peer.ts";
 import { keptNote } from "./board/kept.ts";
 import { type Board, openBoard } from "./board/store.ts";
 import { openPerson } from "./board/person.ts";
+import { openTell } from "./board/tell.ts";
 import { registerBoardTools } from "./tools/board-tools.ts";
+import { registerFindBookmark } from "./tools/find-bookmark.ts";
+import { marksIn, seenIn } from "./global/marks.ts";
 import { registerBoardVerbs } from "./verbs/board.ts";
 import { openXchat, type Xchat } from "./xchat/xchat.ts";
 import { registerXchatTools } from "./tools/xchat-tools.ts";
+import { openWord } from "./xchat/word.ts";
 import { registerXchatVerbs } from "./verbs/xchat.ts";
 import { contextNote, validateContext } from "./xchat/context-note.ts";
 import { Checker } from "./checks/checks.ts";
 import { WakeBudget } from "./watches/budget.ts";
 import { openWatches, type Watches, type WatchesOptions } from "./watches/watches.ts";
+import { type Jobs, type JobsOptions, openJobs } from "./jobs/jobs.ts";
+import { registerJobTools } from "./tools/job-tools.ts";
+import { registerJobVerbs } from "./verbs/job.ts";
 import { watchReach } from "./watches/reach.ts";
 import { registerWatchTools, WATCH_USES } from "./tools/watch-tools.ts";
 import { registerSensorApprovalVerbs, registerSensorVerbs } from "./verbs/sensor.ts";
@@ -104,12 +121,13 @@ import { registerSensorTools } from "./tools/sensor-tools.ts";
 import { obj, str, VerbError } from "./verbs.ts";
 import { ERR } from "./protocol.ts";
 import { VerbTable } from "./verbs.ts";
-import { ModelStore, SWITCH_OF } from "./agents/openmodel/models.ts";
+import { isFree, ModelStore, SWITCH_OF } from "./agents/openmodel/models.ts";
 import { openTools, toolSpecs } from "./agents/openmodel/tools.ts";
 import type { PiSpec } from "./agents/openmodel/pi.ts";
 import type { ModelEntry } from "./agents/openmodel/models.ts";
 import { openClones, type Clones } from "./clones/clones.ts";
 import { registerCloneTools } from "./tools/clone-tools.ts";
+import { registerAgentFileVerbs } from "./verbs/agentfile.ts";
 import { registerCloneVerbs } from "./verbs/clone.ts";
 import { registerModelVerbs } from "./verbs/models.ts";
 
@@ -149,6 +167,11 @@ export type HostOptions = {
   peers?: Parameters<typeof openPeers>[0]["times"];
   /** watches (watches/): for tests, shorter times */
   watches?: Pick<WatchesOptions, "every">;
+  /** the agents' jobs (jobs/): for tests, smaller limits */
+  jobs?: Pick<JobsOptions, "limits">;
+  goesOn?: Partial<import("./chats/goes-on.ts").GoesOnTimes>;
+  /** (tests) when it looks at who waits for whom, and how long another host is away before that is said */
+  ends?: EndsOptions["times"];
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
   log?: (s: string) => void;
@@ -185,7 +208,7 @@ export function startHost(o: HostOptions) {
   const log = o.log ?? ((s: string) => console.log(s));
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   mkdirSync(o.work, { recursive: true });
-  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: () => { choices.stale(); transport?.notify("accounts.changed", {}); } });
+  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: (k) => { accounts.installed(k); choices.stale(); transport?.notify("accounts.changed", {}); } });
   // (never a program the host didn't check. A turn whose program is missing waits while the pinned one is installed
   //  (agents/prepare.ts); anything else that would run it (the model menu's catalog) goes without)
   const bin = (k: AgentKind) => () => { const f = programs.find(k); if (!f) throw new Error(`${agentName(k)} isn't installed here yet`); return f.bin; };
@@ -195,6 +218,7 @@ export function startHost(o: HostOptions) {
   const accounts = accountChoice(o.dir, log, {
     programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
     changed: () => { choices.stale(); transport?.notify("accounts.changed", {}); },
+    used: (accounts) => transport?.notify("accounts.used", { accounts }),
     endSignIns: async (agent, ids) => (await terms?.endSignIns(agent, ids)) ?? true,
   });
   // (what may be chosen for a chat, and what it runs on when nothing is: the programs say it, asked behind what's known)
@@ -234,7 +258,7 @@ export function startHost(o: HostOptions) {
   const tools = new ToolTable(log);
   // (what a host killed outright left running of its agents': ended, before anything runs)
   const running = runningPrograms(join(o.dir, "programs"), log);
-  running.endLeft();
+  const alone = running.endLeft();
   let chats: Chats | null = null, chatIndex: ChatIndex | null = null, usage: UsageBook | null = null, transport: ReturnType<typeof startTransport> | null = null;
   // (memory (P6): notes as files under the host's folder; checks of a note's PR, run or file through the one checker, a
   //  file's path only under the agents' working folder, its real path too (a link out of it isn't followed))
@@ -248,20 +272,25 @@ export function startHost(o: HostOptions) {
   const openText = (tools: ReadonlySet<string>) => systemText(null, (t) => tools.has(t));
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
-  let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null;
+  let messages: Messages | null = null, ends: Ends | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null, imports: Import | null = null, makeAgents: MakeAgents | null = null, fromProgram: FromProgram | null = null, agentFiles: AgentFiles | null = null;
   // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
   //  note or a message)
   const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
   let placed: ReturnType<typeof openGlobal>["place"] | undefined, shared: ((id: string) => boolean) | undefined;
-  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], place: (id) => placed?.(id), shared: (id) => shared?.(id) ?? true, known: knownSecrets, log });
+  const memory = openMemory({ dir: join(o.dir, "memory"), called: (s) => naming.told(s), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), agentsNamed: (h, scope) => messages?.agentsNamed(h, scope) ?? [], whoseWas: (h) => messages?.whoseWas(h), handOffTo: (conv, to, scope) => messages?.handOffTo(conv, to, scope), tagsOf: (c) => messages?.tagsOf(c) ?? [], place: (id) => placed?.(id), shared: (id) => shared?.(id) ?? true, known: knownSecrets, log });
   // (what's for every agent on every host, and in the page: the records of it, which the person's open page carries)
   const globalKeys = loadKeys(o.dir, log), globalMe = () => ({ host: globalKeys.id, name: oneLine(o.name).slice(0, 80) || "a host" });
   const global = openGlobal({ dir: join(o.dir, "global"), macKey: globalKeys.derive("global records"), signers: () => transport?.sessions.signers() ?? [], ever: () => transport?.sessions.signersEver() ?? [], known: knownSecrets, log });
   placed = global.place;
   // (the person's other hosts that work with this one: dialed once the transport is up)
   const peers = openPeers({ keys: globalKeys, relay: o.relay, global, signers: () => transport?.sessions.signers() ?? [], left: () => transport?.sessions.signersLeft() ?? [], ever: () => transport?.sessions.signersEver() ?? [], device: (key) => !!transport?.sessions.knows(key), changed: () => { if (!transport) return; transport.hostsChanged(); transport.notify("peer.changed", {}); messages?.hostsChanged(); }, connected: (id) => void messages?.met(id), times: o.peers, log });
+  // (the person's projects, for their agents: by name in what they read, for the id that tags, notes and threads have)
+  const naming = openNaming({ names: () => projectsOf(global.all()), tags: (chat) => messages?.tagsOf(chat) ?? [], leads: (chat) => coordination.leads(chat), said: (s) => scrubCredentials(s, knownSecrets()) });
+  // (…and who coordinates each: told to its agents with their messages, and by list_agents)
+  const coordination = openCoordination({ host: globalKeys.id, projects: () => projectsOf(global.all()), called: (id) => naming.called(id), tagsOf: (c) => messages?.tagsOf(c) ?? [], handleOf: (c) => messages?.handleOf(c), awayNamed: (h, n, t, all) => messages?.awayNamed(h, n, t, all), twoNamed: (c, n) => messages?.twoOf(c, n) ?? false, begun: (c) => { const m = chats?.get(c)?.meta; return !!m && (m.started || !!m.thread); } });
   // (what a conversation's agent sees of memory: global, this host's, and the groups its tags name (messages.ts))
   const scopesOf = (chat: string) => memory.scopesFor(messages?.tagsOf(chat) ?? []);
+  const notesFor = (chat: string) => memory.standing(scopesOf(chat));
   // (the message board: what the person's agents tell all the others now; a conversation sees this host's threads and its
   //  groups'. An open model is given the person's posts, as it is their messages, and none of the agents' unasked)
   openFolder(join(o.dir, "board"), log);
@@ -269,9 +298,11 @@ export function startHost(o: HostOptions) {
   const hostKeys = loadKeys(o.dir, log);
   const person = withSigned(openPerson({ dir: join(o.dir, "board"), seqFile: join(o.dir, "state", "board-seq.json"), macKey: hostKeys.derive("board posts by the person"), host: hostKeys.id, log }), global);
   const globalBoard = bridgeBoard({ global, board: () => board, me: globalMe, log });
-  const board: Board = openBoard({ global: globalBoard.write, claims: globalBoard.claims, over: globalBoard.over, place: global.place, dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), reaches: (h, scope) => !!messages?.handleExists(h) && (scope === "host" || messages.tagsOfHandle(h).includes(scope.slice("group:".length))), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
+  const board: Board = openBoard({ called: naming.told, global: globalBoard.write, claims: globalBoard.claims, over: globalBoard.over, place: global.place, dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), agentsNamed: (h, scope) => messages?.agentsNamed(h, scope) ?? [], whoseWas: (h) => messages?.whoseWas(h), nameOf: (chat) => messages?.handleOf(chat), get tell() { return tell; }, known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
   globalBoard.start();
   const boardScopes = (chat: string) => board.scopesFor(messages?.tagsOf(chat) ?? []);
+  // (a post that names an agent, or is for one, goes to it as a message too; and who has read which thread)
+  const tell = openTell({ dir: join(o.dir, "board"), board: () => board, messages: () => messages ?? null, scopesOf: boardScopes, place: placeOf(o.name), id: hostKeys.id, known: (chat) => !!chats?.exists(chat), became: (chat, id) => chats?.became(chat, id), log });
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
   //  system prompt, which it reads at each turn)
   const standingSent = new Map<string, string>();
@@ -298,36 +329,39 @@ export function startHost(o: HostOptions) {
     givenTo.set(meta.id, meta.agent);
     let pre = "";
     if (meta.agent === "codex") {
-      const st = memory.standing(scopesOf(meta.id)), h = String(Bun.hash(st));
+      const st = notesFor(meta.id), h = String(Bun.hash(st));
       if ((standingSent.get(meta.id) ?? String(Bun.hash(""))) !== h) {
         standingGiven.set(meta.id, h);
         pre = codexStanding(st) || "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
       }
     }
-    return pre + (clones?.brief(meta.id) ?? "") + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" }) + board.forTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id), meta.agent === "open", meta.agent === "open" ? `open ${meta.model ?? ""}` : meta.agent) + runsNote(meta);
+    return pre + (clones?.brief(meta.id) ?? "") + (imports?.brief(meta.id) ?? "") + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" }) + board.forTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id), meta.agent === "open", meta.agent === "open" ? `open ${meta.model ?? ""}` : meta.agent) + (meta.agent === "open" ? "" : coordination.note(meta.id)) + runsNote(meta);
   };
   // (what was given with a message may be gone from an agent's context once it's compacted: given again)
-  const compacted = (chat: string) => { memory.compacted(chat); board.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); };
+  const compacted = (chat: string) => { memory.compacted(chat); board.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); coordination.compacted(chat); };
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
   // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status and host.check for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
   /** A new pairing link, and whether its relay brings anyone here, as far as that's known now (link.known). */
+  /** `sagebrush-host pair` asked for a link: one the host then made for its own terminal would end that one. */
+  let linkAsked = false;
   const pairAnswer = (t: ReturnType<typeof startTransport>) => {
     const { link, expires } = pairingLink(t), off = t.link?.off;
     return { link, expires, relay: !!o.relay, port: t.loopbackPort, ...(off ? { off: { at: relayOrigin(o.relay!.url), why: off.why, token: !!off.token, down: !!off.down } } : {}) };
   };
   // (a pairing link: the pairing goes in the fragment, never the query)
   const pairingLink = (t: ReturnType<typeof startTransport>) => { const p = t.pairing(); return { link: pairingUrl(o.site, p.query), code: p.code, expires: p.expires }; };
-  let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, terms: Terms | null = null, kernels: Kernels | null = null, checks: CheckTools | null = null, drive: Drive | null = null;
+  let place: Place | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, terms: Terms | null = null, kernels: Kernels | null = null, checks: CheckTools | null = null, jobs: Jobs | null = null, drive: Drive | null = null;
   try {
     const verbs = new VerbTable(log);
     chats = new Chats({
-      dir: chatsDir, folders,
+      dir: chatsDir, folders, alone,
       prepare: (agent) => (agent === "open" ? null : installs(programs, agent)),
+      install: (agent) => { if (agent !== "open") programs.allow(agent); },
       claude: {
-        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), quiet: claudeQuiet, mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingFor(chat) + memory.standing(scopesOf(chat)),
+        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), quiet: claudeQuiet, mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingFor(chat) + notesFor(chat),
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
         kept: (chat) => join(keptDir(chat), "claude-transcript.jsonl"),
         configDirs: () => [undefined, ...accounts.accounts().flatMap((a) => (a.agent === "claude" ? [a.configDir] : []))],
@@ -339,6 +373,7 @@ export function startHost(o: HostOptions) {
         overrides: (chat) => [...["check_for_update_on_startup=false", `developer_instructions=${JSON.stringify(standingFor(chat))}`, "analytics.enabled=false", "feedback.enabled=false"].flatMap((kv) => ["-c", kv]), ...codexMcpOverrides(server)],
         env: (chat) => codexMcpEnv(endpoint.url, endpoint.tokenFor(chat)),
         onRollout: (chat, f, rel) => { keep(chat, f, "codex-rollout.jsonl"); writeFileSync(join(keptDir(chat), "codex-rollout.rel"), rel, { mode: 0o600 }); },
+        homes: () => [undefined, ...accounts.accounts().flatMap((a) => (a.agent === "codex" ? [a.configDir] : []))],
         kept: (chat) => {
           const f = join(keptDir(chat), "codex-rollout.jsonl"), r = join(keptDir(chat), "codex-rollout.rel");
           if (!existsSync(f) || !existsSync(r)) return null;
@@ -357,20 +392,30 @@ export function startHost(o: HostOptions) {
         },
       },
       account: (meta) => accounts.account(meta),
+      limitReset: (meta) => accounts.limitReset(meta), freeAt: (meta) => accounts.freeAt(meta), wakesPaused: () => !!watches?.isPaused(), goesOn: o.goesOn,
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta),
-      onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
+      onEvent: (e) => { if (e.method === "chat.receipt" && e.params.state === "read") watches?.readOn(String(e.params.conversation)); transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
-      augment, standing: (meta) => (meta.agent === "codex" ? codexStanding(memory.standing(scopesOf(meta.id))) : ""),
+      onEnded: (chat) => ends?.ended(chat), saysUnsure: (id) => ends?.saysUnsure(id) ?? false,
+      works: (host, from) => messages?.works(host, from) ?? true, inGroup: (chat, group) => scopesOf(chat).has(`group:${group}`),
+      onNamed: (id) => { try { messages?.named(id); } catch (e) { log(`[messages] ${id} has no name for messages yet: ${(e as Error).message}`); } },
+      agentOf: (id) => { const handle = messages?.handleOf(id), tags = messages?.tagsOf(id) ?? []; return { ...(handle ? { handle } : {}), ...(tags.length ? { tags } : {}) }; },
+      augment, standing: (meta) => (meta.agent === "codex" ? codexStanding(notesFor(meta.id)) : ""),
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
-      onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); },
-      onClear: (chat) => { for (const f of ["claude-transcript.jsonl", "codex-rollout.jsonl", "codex-rollout.rel", "openmodel-session.json"]) rmSync(join(keptDir(chat), f), { force: true }); clones?.cleared(chat); compacted(chat); },
+      onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); coordination.started(meta.id, ok); },
+      onClear: (chat) => { for (const f of ["claude-transcript.jsonl", "codex-rollout.jsonl", "codex-rollout.rel", "openmodel-session.json", "openmodel-steps.jsonl"]) rmSync(join(keptDir(chat), f), { force: true }); clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
+      onBack: (chat) => compacted(chat),
       onRemoving: (chat, had) => messages?.keepHad(chat, had),
-      onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); givenTo.delete(chat); clones?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
+      onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); tell.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); coordination.forget(chat); givenTo.delete(chat); clones?.forget(chat); imports?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); jobs?.forget(chat); sensors?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);
-    registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex);
+    registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex, (ctx) => {
+      // (which of the person's devices: its connection's word)
+      const key = ctx.conn?.paired && ctx.conn.key === ctx.peer.id ? ctx.peer.id : undefined, d = key ? transport?.sessions.list().devices.find((x) => x.key === key) : undefined;
+      return d && { kind: d.kind, name: d.name, device: d.fingerprint, ...(d.account ? { account: d.account } : {}) };
+    });
     registerAccountVerbs(verbs, accounts, log, (ctx) => (transport ? devicesFor(transport.sessions, ctx) : { devices: [] }));
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     place = new Place({ home, dir: o.dir });
@@ -380,7 +425,7 @@ export function startHost(o: HostOptions) {
     const heldBack = (chat: string) => { try { return chats!.heldIn(chat) !== null; } catch { return true; } };
     // (what an agent builds, runs and shows of them: outside what holds its own commands back, so not in every mode)
     checks = registerCheckTools(tools, {
-      place, files: fileTools, placeName, work, command: o.kernels?.command ?? (() => sagebrushCommand(o.dir, process.env, undefined, home)),
+      place, files: fileTools, placeName, work, command: () => (o.kernels?.command ? { cmd: o.kernels.command(), refused: null } : commandHere(o.dir, home, oldestFor(o.kernels))),
       held: heldBack,
       show: (chat, e) => chats!.inTurn(chat, e), onProcess: running.onProcess,
     });
@@ -396,43 +441,68 @@ export function startHost(o: HostOptions) {
     // (notebooks run here (P5), for the person's browsers: none starts while an upgrade is about to restart the host)
     const ks = (kernels = openKernels({ dir: o.dir, home, place, log, paused: () => ch.paused, ...o.kernels }));
     registerKernelVerbs(verbs, ks);
-    messages = openMessages({ dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
+    // (an open model's agent reads other chats only by the person's choice for that model)
+    const mayRead = (chat: string) => { const ms = ch.openModelsOf(chat); return ms === null || ms.every((id) => { const m = models.get(id); return !!m && openReach(m).allow.has("chats"); }); };
+    const word = openWord({ get: (c) => ch.get(c), title: (c) => ch.titleOf(c, (s) => scrubCredentials(s, knownSecrets())), may: (reader, chat) => mayRead(reader) && (reader === chat || !!xchat?.settings().agents), known: knownSecrets, came: (c) => !!ch.get(c)?.meta.came, accounts: () => new Set(transport?.sessions.list().devices.map((d) => d.account).filter(Boolean)).size });
+    // (what an agent wrote last another sees as it may read that one's chat: the person's setting, and their choice for a rented model)
+    ends = openEnds({
+      dir: join(o.dir, "messages"), chats, wake: (chat, line, key) => watches?.wakeSaved(chat, line, key, undefined, undefined, true) ?? false, handleOf: (c) => messages?.handleOf(c), tagsOf: (c) => messages?.tagsOf(c) ?? [], nameAway: (h, is) => messages?.nameAway(h, is), held: (id) => messages?.heldFor(id),
+      mayRead: (reader) => mayRead(reader) && !!xchat?.settings().agents, mayTell: () => !!xchat?.settings().agents, others: { list: () => peers.list().hosts, call: peers.call }, place: (h) => messages?.placeOf(h), known: knownSecrets, log, times: o.ends,
+    });
+    messages = openMessages({ dir: join(o.dir, "messages"), chats, ends, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, called: (tag) => naming.told(tag), onRenamed: () => board.follow(), never: (id, why) => tell.undelivered(id, why), changed: () => transport?.notify("chat.list", { chats: ch.list() }), word: (link, from, to) => word.look(link, [from, to]),
+      limit: ({ text, key, tags, chat }) => {
+        const all = projectsOf(global.all()), its = [...new Set(tags.flatMap((t) => { const x = coordinatorOf(all, t); return x && x.host === globalKeys.id && chats?.get(x.chat) ? [x.chat] : []; }))];
+        for (const x of its) watches?.wakeSaved(x, `[messages] ${text} Tell the person if that's in the way, and have fewer messages sent till then.`, `limit:${key}:${Math.floor(Date.now() / 86_400_000)}`, undefined, undefined, true);
+        for (const x of its.length ? its : chat ? [chat] : []) ch.notice(x, text, "limit");
+      },
+      alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
     const msgs = messages;
-    registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
+    // (…also what couldn't be written as one was renamed)
+    board.follow();
+    const named = inProjects(tools, naming);
+    registerMemoryTools(named, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null, naming.told);
     const globalNotes = bridgeMemory({ global, memory, me: globalMe, log });
     shared = globalNotes.shared;
     registerMemoryVerbs(verbs, memory, globalNotes.has, globalNotes.trouble);
     registerGlobalVerbs(verbs, { global, sessions: () => transport!.sessions, host: () => ({ id: globalKeys.id, name: o.name }), signer: peers.look });
-    registerPeerVerbs(verbs, { peers, messages });
-    registerMessageTools(tools, messages);
+    registerPeerVerbs(verbs, { peers, messages, ends });
+    registerMessageTools(named, messages, (chat) => [...coordination.mine(chat), ...coordination.lines(chat)], naming.told);
     registerMessageVerbs(verbs, messages);
-    registerBoardTools(tools, board, (chat) => messages!.handleOf(chat), boardScopes);
+    registerBoardTools(named, board, (chat) => messages!.handleOf(chat), boardScopes, tell, naming.told);
     registerBoardVerbs(verbs, board, {
-      paired: (device) => device === SIGNED || !!transport?.sessions.list().devices.some((d) => d.key === device),
+      paired: (device) => device === SIGNED || !!transport?.sessions.ours(device),
       memory,
       // (woken: each agent the person named; else those it's for that did anything in the last week. Never a conversation
       //  nobody has written in yet)
       reach: (x) => {
-        const it = ch.list().filter((m) => m.last > 0 && board.isFor(x, { scopes: boardScopes(m.id), handle: msgs.handleOf(m.id) }));
+        // (one that's still to be posted: to those chosen, or whoever has those names now)
+        const its = "id" in x || !x.to.length ? x : { ...x, for: x.to.flatMap((h, i) => { const l = [...msgs.agentsNamed(h, x.scope)], c = x.for?.[i]; return c ? l.filter((y) => y === c) : l; }) };
+        const it = ch.list().filter((m) => m.last > 0 && board.isFor(its, { scopes: boardScopes(m.id), handle: msgs.handleOf(m.id), conversation: m.id }));
         return { agents: it.map((m) => m.id), wakes: it.filter((m) => x.to.length || m.updated > Date.now() - 7 * 86_400_000).map((m) => m.id) };
       },
+      seen: (t) => tell.seen(t),
       woken: (chat, key) => !!watches?.hasWake(chat, key),
       wake: (chat, text, key) => { const had = !!watches?.hasWake(chat, key); return !!watches?.wakeSaved(chat, text, key) && (had ? "had" : "sent"); },
     });
     board.onChange((thread) => transport?.notify("board.changed", { thread }));
-    xchat = openXchat({ dir: join(o.dir, "xchat"), chats, index: () => (chatIndex?.ready ? chatIndex : null), handleOf: (c) => msgs.handleOf(c), known: knownSecrets, log });
-    // (an open model's agent reads other chats only by the person's choice for that model)
-    registerXchatTools(tools, xchat, (chat) => { const ms = ch.openModelsOf(chat); return ms === null || ms.every((id) => { const m = models.get(id); return !!m && openReach(m).allow.has("chats"); }); });
+    xchat = openXchat({ dir: join(o.dir, "xchat"), chats, index: () => (chatIndex?.ready ? chatIndex : null), handleOf: (c) => msgs.handleOf(c), known: knownSecrets, log, word: (link, reader) => word.look(link, [reader]) });
+    registerXchatTools(tools, xchat, mayRead);
+    registerFindBookmark(tools, () => ({ marks: marksIn(global.all(), Date.now()), seen: seenIn(global.all(), Date.now(), (to) => createHash("sha256").update(to).digest("hex").slice(0, 32)) }));
     registerXchatVerbs(verbs, xchat);
     memory.onChange((note) => transport?.notify("memory.note", { note: memory.shown(note) }));
     // (at once, then what comes within a moment together: a page's thousands aren't as many messages)
     const news = gathered((ids) => transport?.notify("global.new", { ids: ids.length > 200 ? [] : ids }), 100);
-    global.onChange((came) => news(came.map((k) => k.id)));
+    global.onChange((came) => { news(came.map((k) => k.id)); if (came.some((k) => k.rec.kind === "project")) msgs.askAgain(); });
     // (watches (P7): what can wake an agent, read through the one checker; a file watch's path only under the agents'
     //  folder, never the host's own; wakes are the host's messages, held by the person's pause and the wake budget)
     const wdir = join(o.dir, "watches");
     openFolder(wdir, log);
-    const budget = new WakeBudget({ file: join(wdir, "budget.json"), active: () => [...new Set([...(watches?.liveChats() ?? []), ...(sensors?.liveChats() ?? [])])], log });
+    const budget = new WakeBudget({ file: join(wdir, "budget.json"),
+      costs: (chat) => ch.openModelsOf(chat)?.some((id) => { const m = models.get(id); return m?.provider === "openrouter" && !isFree(m); }) ?? false,
+      notice: (chat, text) => ch.notice(chat, text),
+      tell: (chat, text) => ch.tellAgent(chat, text),
+      called: (id) => { const s = sensors?.get(id); return watches?.source(id) ?? (s ? `the sensor ${id} ${JSON.stringify(s.approved?.title ?? s.label?.title ?? "")}` : id.startsWith("w") ? `the watch ${id}` : id.startsWith("s") ? `the sensor ${id}` : id); },
+      active: () => [...new Set([...(watches?.liveChats() ?? []), ...(sensors?.liveChats() ?? [])])], log });
     const hostPath = (p: string) => {
       const abs = underWork(work, p, hidden);
       if (!abs) return null;
@@ -440,16 +510,43 @@ export function startHost(o: HostOptions) {
     };
     // (and only what the conversation's own agent may read now, for an open model)
     const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath, uses: WATCH_USES });
-    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}) }), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => transport?.notify("sensor.changed", {}) });
-    registerWatchTools(tools, watches);
+    let pausedWakes = false;
+    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}) }), takes: (chat) => ch.takesWake(chat), into: (chat, id, text) => ch.wakeInto(chat, { id, text }), waits: (chat) => (ch.paused ? "restart" : ch.isRunning(chat) ? "turn" : ch.holdsWakes(chat) ? "refused" : null), turnNow: (chat) => ch.turnNow(chat), turnWas: (chat, turn) => ch.turnWas(chat, turn), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => {
+      transport?.notify("sensor.changed", {});
+      if (watches && pausedWakes !== watches.isPaused()) {
+        pausedWakes = watches.isPaused();
+        if (!pausedWakes) ch.goSigned();
+        transport?.notify("chat.list", { chats: ch.list() });
+      }
+    } });
+    pausedWakes = watches.isPaused();
+    registerWatchTools(tools, watches, (chat) => !!ch.freshRun(chat));
     // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
+    // (jobs: a command an agent leaves running after its turn. It runs outside of what the person holds back, so only an
+    //  agent that runs commands without asking may start one; it gets no secret of the host's)
+    const js = (jobs = openJobs({
+      ...o.jobs, dir: join(o.dir, "jobs"), log, onProcess: running.onProcess, changed: () => transport?.notify("job.changed", {}),
+      env: () => Object.fromEntries(Object.entries(agentEnv()).filter(([, v]) => typeof v === "string" && !secrets().some((x) => x.length >= 8 && v.includes(x)))),
+      tell: (chat, line, key) => !ch.get(chat) || watches!.wakeSaved(chat, line, key, undefined, undefined, true),
+      shown: (chat, keys) => watches!.shown(chat, keys),
+      where: (chat) => {
+        if (ch.freshRun(chat)) return { why: "a session a sensor started ends with its run, so it starts no jobs: use your own shell" };
+        const meta = ch.get(chat)?.meta;
+        if (!meta || heldBack(chat)) return { why: "the person holds back what you may do here, and a job runs outside of that: use your own shell" };
+        if (meta.agent !== "open") return { cwd: work };
+        const m = meta.model ? models.get(meta.model) : undefined, r = m && openReach(m);
+        return r?.allow.has("run") ? { cwd: r.cwd } : { why: "the model of this chat may not run commands" };
+      },
+    }));
+    registerJobTools(tools, js, (chat) => !!ch.freshRun(chat));
+    registerJobVerbs(verbs, js);
     const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, onProcess: running.onProcess, changed: () => transport?.notify("sensor.changed", {}) }));
     registerSensorTools(tools, ss, heldBack, {
       run: (chat) => ch.freshRun(chat),
-      wake: (chat, text) => { if (!watches!.wakeSaved(chat, text)) watches!.wake(chat, text); },
+      wake: (chat, text, cause) => { if (!watches!.wakeSaved(chat, text, undefined, undefined, cause)) watches!.wake(chat, text, undefined, undefined, undefined, cause); },
       note: (chat, text) => ch.leaveNote(chat, text),
     });
-    registerSensorVerbs(verbs, watches, budget, [(id) => ss.end(null, id)]);
+    registerSensorVerbs(verbs, watches, budget, [(id) => ss.end(null, id)], () => transport?.notify("sensor.changed", {}));
     registerSensorApprovalVerbs(verbs, ss);
     // (cloning an agent: the person's own clones, and what an agent may ask them for; a file of requests that can't be
     //  read is left as it is, and nothing is cloned)
@@ -468,27 +565,38 @@ export function startHost(o: HostOptions) {
             return { folder: r.cwd, open: { base: om.base, model: om.model, strict: r.strict, tools: [...r.allow].sort(), web: om.web !== false, collection: om.allowCollection === true, zdr: om.zdr === true } };
           },
           tell: (chat, line, key) => ws.wakeSaved(chat, line, key),
+          called: (t) => naming.told(t),
           changed: () => transport?.notify("clone.changed", {}),
         });
-        registerCloneTools(tools, clones);
+        registerCloneTools(named, clones);
       } catch (e) { cloneOff = "cloning agents is off on this host: its requests couldn't be read (the host's log says why)"; log(`[clones] off: ${(e as Error).message}`); }
     }
     registerCloneVerbs(verbs, clones, cloneOff);
+    // (an agent as a file, for the command line on this computer and the person's pages: agentfile/)
+    imports = openImport({ dir: o.dir, work, chats, messages, host: o.name, attachments: join(workIn(home, work).home, "Attachments"), log });
+    agentFiles = openAgentFiles({ dir: o.dir, chats, messages, imports, host: o.name, hostId: hostKeys.id, version: o.release?.version ?? "", attachments: join(workIn(home, work).home, "Attachments"), known: knownSecrets, log });
+    registerAgentFileVerbs(verbs, agentFiles);
+    fromProgram = openFromProgram({ chats, messages, watches, known: knownSecrets, log });
+    makeAgents = openMakeAgents({ chats, messages, accounts, known: knownSecrets, log });
     registerModelVerbs(verbs, { models, strict: hostStrict, log });
     if (o.release) {
       const r = o.release, ch = chats, from = r.updateUrl;
       if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), installed: () => { try { return readConfig(o.dir).service?.version; } catch { return undefined; } }, onStatus: () => transport?.notify("host.status", admin?.status()) });
       admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, terminals: () => terms?.running() ?? 0, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
-        pair: async () => { const t = transport; await t?.link?.known(RELAY_SAYS_MS); return t && t === transport ? pairAnswer(t) : null; },
+        pair: async () => { linkAsked = true; const t = transport; await t?.link?.known(RELAY_SAYS_MS); return t && t === transport ? pairAnswer(t) : null; },
+        agentFiles: () => agentFiles,
+        makeAgents: () => makeAgents,
+        fromProgram: () => fromProgram,
         browsers: () => { const l = transport?.sessions.list(); return l ? [...l.devices, ...l.left] : null; },
         remove: (code) => {
           if (!transport) return { ok: false, error: "the host isn't up yet" };
           const l = transport.sessions.list(), it = [...l.devices, ...l.left].find((x) => x.fingerprint === code);
           if (!it) return { ok: false, error: `no browser paired with this host has the code ${code}` };
+          const its = transport.sessions.letIn(it.key);
           transport.sessions.removeHere(it.key);
-          return { ok: true };
+          return { ok: true, letIn: its.map((x) => ({ code: fingerprint(x.key), name: x.name, kind: x.kind, lastUsed: x.lastUsed, ...("left" in x ? (x.idle ? { idle: true as const } : { out: x.left }) : {}) })) };
         },
-        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { global.stop(); drive?.close(); terms?.stop(); ks.stopAll("the host is restarting"); checks?.stop(); peers.stop(); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
+        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { makeAgents?.stop(); global.stop(); drive?.close(); terms?.stop(); ks.stopAll("the host is restarting"); checks?.stop(); jobs?.stop(); peers.stop(); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
       verbs.register({ name: "host.check", params: () => ({}), handler: () => admin!.check() });
       verbs.register({
@@ -510,8 +618,10 @@ export function startHost(o: HostOptions) {
   } catch (e) {
     try { terms?.stop(); } catch {}
     try { checks?.stop(); } catch {}
+    try { jobs?.stop(); } catch {}
     try { drive?.close(); } catch {}
     try { messages?.stop(); } catch {}
+    try { ends?.stop(); } catch {}
     try { watches?.stop(); } catch {}
     try { sensors?.stop(); } catch {}
     try { admin?.stop(); } catch {}
@@ -529,6 +639,9 @@ export function startHost(o: HostOptions) {
   peers.look();
   // (before anything can reach them: the turns that waited for their program when the host last stopped)
   c.resume();
+  // (…and who waits for one of them: its turn may have ended as the host did)
+  ends?.start();
+  void tell.resume().catch((e) => log(`[board] ${(e as Error).message}`));
   // (which programs are here: asked now, so the first message needn't wait for it)
   for (const k of AGENT_KINDS) void programs.findAsync(k).catch(() => {});
   const garden = makeGardener({ mem: memory, checker, log, place: global.place });
@@ -536,11 +649,12 @@ export function startHost(o: HostOptions) {
   global.begin();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, global, peers, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, clones, garden, models, place: place!, files: files!, terms: terms!, kernels: kernels!, drive: drive!,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, global, peers, board, checker, messages: messages!, xchat: xchat!, watches: watches!, jobs: jobs!, sensors: sensors!, clones, garden, models, place: place!, files: files!, terms: terms!, kernels: kernels!, drive: drive!,
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
     pairAnswer: () => pairAnswer(t),
-    stop() { garden.stop(); global.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); peers.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
+    linkAsked: () => linkAsked,
+    stop() { makeAgents?.stop(); garden.stop(); global.stop(); messages?.stop(); ends?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); jobs?.stop(); peers.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
   };
 }
 
@@ -656,7 +770,8 @@ export async function runHost(argv: string[]) {
   if (service) console.log(`For a link that pairs a browser with it:\n  ${command(dir, "pair")}`);
   else {
     await host.transport.link?.known(RELAY_SAYS_MS);
-    console.log(linkText(host.pairAnswer(), { dir, away: awayFrom(), user: userName() }));
+    // (a script that starts the host and asks for a link at once has its own already)
+    if (!host.linkAsked()) console.log(linkText(host.pairAnswer(), { dir, away: awayFrom(), user: userName() }));
     console.log(`For another link (each new one ends the one before):\n  ${command(dir, "pair")}`);
   }
   // (only once this version's own trial is over: it counted its starts itself, and it's the one that can put back what the

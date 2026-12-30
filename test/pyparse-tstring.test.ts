@@ -71,3 +71,71 @@ test("the debug text before a t-string or f-string field is unchanged", () => {
   assert.equal(first('f"{x!=y=:>3}"'), "x!=y=");
   assert.equal(first("f'{x=\\\n}'"), "x=\\\n");
 });
+
+// What CPython 3.14.10's ast.parse gives for the same source, an f-string's parts and labels.
+const parts = (src: string): any[] =>
+  parse(src, "eval").body.values.map((v: any) => (v._type === "Constant" ? v.value : v.format_spec ? parts2(v.format_spec) : v._type));
+const parts2 = (spec: any): any[] => spec.values.map((v: any) => (v._type === "Constant" ? v.value : v._type));
+const F = "FormattedValue";
+
+const PARTS: [string, any[]][] = [
+  // a backslash before a field's brace
+  ['f"\\{2}"', ["\\", F]],
+  ['t"\\{2}"', ["\\", "Interpolation"]],
+  ['f"a\\{2}b"', ["a\\", F, "b"]],
+  ['f"{1}\\{2}"', [F, "\\", F]],
+  ['f"\\q\\{2}"', ["\\q\\", F]],
+  ['f"\\n\\{2}"', ["\n\\", F]],
+  ['f"\\{{2}}"', ["\\{2}"]],
+  ['f"\\}}"', ["\\}"]],
+  ['f"{1:\\{2}}"', [["\\", F]]],
+  ['f"{1:a\\{2}b}"', [["a\\", F, "b"]]],
+  ['f"{1:\\}"', [["\\"]]],
+  // a second field in a format: its label is its own text
+  ['f"{x:{y}{z=}}"', [[F, "z=", F]]],
+  ['f"{x:{y=}{z=}}"', [["y=", F, "z=", F]]],
+  ['f"{x:<{y!r}{z = }}"', [["<", F, "z = ", F]]],
+];
+
+test("pyparse: an f-string's parts match CPython", () => {
+  for (const [src, want] of PARTS) assert.deepEqual(parts(src), want, src);
+  for (const [src, msg] of [['f"\\{"', "f-string: expecting '}'"], ['f"\\}"', "f-string: single '}' is not allowed"]]) {
+    assert.throws(() => parse(src, "eval"), (e: any) => e.info?.msg === msg, src);
+  }
+});
+
+test("pyparse: a wrong escape in an f-string is marked where its part stands", () => {
+  const rows: [string, number[]][] = [
+    ['f"\\x4"', [1, 3, 1, 6]], ['x = f"a{1}\\x4{2}b" + 1', [1, 11, 1, 14]], ['"a" f"\\x4" "b"', [1, 7, 1, 10]],
+    ['é + f"é\\x4é{1}"', [1, 7, 1, 12]], ['f"{f"\\x4"}"', [1, 6, 1, 9]], ['t"\\x4{1}"', [1, 3, 1, 6]],
+    ['f"""a\n\\x4\n{1}"""', [1, 5, 3, 1]], ['x = "\\x4" + 1', [1, 5, 1, 10]],
+  ];
+  for (const [src, want] of rows) {
+    assert.throws(() => parse(src), (e: any) => {
+      assert.deepEqual([e.info.lineno, e.info.offset, e.info.end_lineno, e.info.end_offset], want, src);
+      return true;
+    });
+  }
+});
+
+test("pyparse: a wrong number or prefix after an é is marked in characters", () => {
+  const rows: [string, number[]][] = [["é+01", [1, 3, 1, 4]], ["é+1+ 007", [1, 6, 1, 8]], ['é = tf"a"', [1, 5, 1, 7]], ['é = ub"a"', [1, 5, 1, 7]]];
+  for (const [src, want] of rows) {
+    assert.throws(() => parse(src), (e: any) => {
+      assert.deepEqual([e.info.lineno, e.info.offset, e.info.end_lineno, e.info.end_offset], want, src);
+      return true;
+    });
+  }
+});
+
+test("pyparse: names with their character's number", () => {
+  const read: [string, number][] = [
+    ["CJK UNIFIED IDEOGRAPH-4E00", 0x4e00], ["cjk unified ideograph-4e00", 0x4e00], ["CJK UNIFIED IDEOGRAPH-20000", 0x20000],
+    ["CJK COMPATIBILITY IDEOGRAPH-F900", 0xf900], ["TANGUT IDEOGRAPH-17000", 0x17000], ["HANGUL SYLLABLE GA", 0xac00],
+  ];
+  for (const [name, cp] of read) assert.equal(parse(`"\\N{${name}}"`, "eval").body.value, String.fromCodePoint(cp), name);
+  for (const n of ["4E001e", "110000", "0041", "04E00", "A000", "", "4E0"]) {
+    const src = `f"\\N{CJK UNIFIED IDEOGRAPH-${n}}"`;
+    assert.throws(() => parse(src, "eval"), (e: any) => /unknown Unicode character name/.test(e.info?.msg), src);
+  }
+});

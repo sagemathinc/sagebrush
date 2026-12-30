@@ -1,0 +1,12 @@
+{
+ "engine/algo-partition-birch/tests/parts.rs :: new :: Tree::new(Params { threshold: t, branching: b, form: FeatureForm::Betula }).unwrap() #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/parts.rs :: parts_that_are_no_tree_are_refused :: &|p| p.links[0] = u32::MAX, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

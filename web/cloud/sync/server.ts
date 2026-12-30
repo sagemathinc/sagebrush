@@ -40,9 +40,10 @@ import { freshCovers, freshRefusal } from "../auth/fresh.ts";
 import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
 import { joinOn, type CliEnv } from "./cli-on.ts";
 import type { SyncAccount as CloudAccount } from "./account.ts";
-import { e2eOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
+import { allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { TIERED } from "./manifest.ts";
+import { chainFor, chainsOn, driveFor, type MyFilesEnv } from "./my-files-on.ts";
 import type { VolumeEnv } from "./volume.ts";
 import { Sha256 } from "../../sync/sha256.ts";
 
@@ -158,7 +159,7 @@ async function syncOn(env: Env, hash: string): Promise<boolean> {
  * refuse the sign-out: a feed says only that something changed, and asks D1 about its session again by itself. */
 async function endFeeds(env: Env, account: string, hash: string, sessions: { session: string; expires: number }[]): Promise<void> {
   const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
-  if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME || sessions.length === 0 || !allowed(env, account)) return;
+  if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME || sessions.length === 0 || !driveFor(env as MyFilesEnv, account)) return;
   try {
     await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("own:" + hash)).accountFeedEnd({ sessions });
   } catch {
@@ -352,9 +353,19 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     if (typeof claimed !== "string" || !/^[0-9a-f]{64}$/.test(claimed)) return err(400, "invalid", { message: "account: the account hash status gives, 64 lowercase hex" });
     if (claimed !== (await accountHash(who.id))) return err(409, "account_mismatch", { message: "this page was for another account than the one signed in now; nothing was changed" });
   }
-  if (!allowed(env, who.id)) return err(403, noPlanSource(env) ? NOT_YET : "sync isn't enabled for this account");
   const hash = await accountHash(who.id);
   const stub = env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + hash));
+  // (the key chain's routes: for an account that has one or may begin one, whether or not it may sync; else, as before, a
+  // 403 for one that may not sync, which the pages know from a site with no key chains, a 404)
+  const chain = p.startsWith("/api/sync/v1/e2e/"), mf = env as MyFilesEnv;
+  const may = chain && ((e2eOn(mf) && chainFor(mf, who.id)) || (chainsOn(mf) && (await (stub as unknown as Pick<CloudAccount, "e2eMay">).e2eMay({ account: who.id }))));
+  // (an account that has something in the notebook page's sync where that isn't encrypted: to that page there are no key
+  // chains here, as before the account was listed; My files reads the reason, and says it)
+  if (may === "held") return err(404, "not found", { reason: "plaintext_log" });
+  if (!may) {
+    if (!allowed(env, who.id)) return err(403, noPlanSource(env) ? NOT_YET : "sync isn't enabled for this account");
+    if (chain) return err(404, "not found");
+  }
   // GET /api/sync/v1/compat: the compat floor as D1 has it NOW, with D1's own clock, in one statement, never from a
   // cache (plan r7.2 §2: compatConfirmed reads only this; census r3 §8 T11); a failure is 503, never a guess
   if (p === "/api/sync/v1/compat" && m === "GET") {
@@ -431,10 +442,9 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     }
     return answer(await stub.missing({ account: who.id, blobs, bind }), (v) => json({ missing: v.missing, ...(v.verifying.length ? { verifying: v.verifying } : {}), ...(v.conflicts.length ? { conflicts: v.conflicts } : {}) }));
   }
-  // the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), from the person's devices: a
-  // 404 while the switch is off. Every route carries the client's binding (x-sync-account, x-sync-generation).
-  if (p.startsWith("/api/sync/v1/e2e/")) {
-    if (!e2eOn(env)) return err(404, "not found");
+  // the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), from the person's devices (who
+  // may, above). Every route carries the client's binding (x-sync-account, x-sync-generation).
+  if (chain) {
     if (p === "/api/sync/v1/e2e/chain" && m === "GET") {
       const from = url.searchParams.get("from") ?? "0";
       if (!/^\d{1,15}$/.test(from)) return err(400, "invalid", { message: "from" });
@@ -489,6 +499,26 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       // (deleted while its key was being stored: the account's object, which the deletion told, refuses it)
       if ("error" in put && put.error.detail?.reason === "deleted") return gone();
       return answer(put, (v) => json(v, v.stored === "new" ? 201 : 200));
+    }
+    // the account's own record (account-record.mjs), for its browsers: written only with the signature of one, so a session
+    // alone changes nothing; no token of a command-line device or a machine gets it
+    if (p === "/api/sync/v1/e2e/record" && (m === "GET" || m === "PUT")) {
+      const rec = stub as unknown as Pick<CloudAccount, "e2eRecord" | "e2eRecordPut">;
+      if (m === "GET") {
+        const seen = url.searchParams.get("seen");
+        if (seen !== null && !/^[A-Za-z0-9_-]{43}$/.test(seen)) return err(400, "invalid", { message: "seen" });
+        return answer(await rec.e2eRecord({ account: who.id, bind, seen }), json);
+      }
+      if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
+      const max = 360 << 10, text = await readBounded(req, max);
+      if (text === null) return err(413, "limit", { limit: "body_bytes", max });
+      let b: Record<string, unknown>;
+      try {
+        b = fields(JSON.parse(text), ["version", "prev", "head", "epoch", "signer", "sealed", "sig"], "record");
+      } catch {
+        return err(400, "invalid", { message: "send {version, prev, head, epoch, signer, sealed, sig}" });
+      }
+      return answer(await rec.e2eRecordPut({ account: who.id, bind, body: b }), (v) => json(v, v.stored === "new" ? 201 : 200));
     }
     // a one-time code for a command-line device to join with (cli-join.mjs; its side is cloud-cli.ts), from a session whose
     // sign-in was confirmed recently; cancelled from any of the person's sessions
@@ -653,6 +683,9 @@ async function recordPurge(env: Env, hash: string, r: { state: string; request_i
  * has sent its last byte commits, so this is what stays responsible for a
  * late commit, whenever it lands, even after its account is deleted or
  * turned on again: a live account keeps every key it knows.
+ *
+ * On a self-hosted server (INVENTORY) only an account whose deletion is on record loses files here: a database put back
+ * from an earlier time knows neither an account that came later nor its later files.
  */
 export async function syncScheduled(env: Env, opts: { deadlineMs?: number; prefix?: string } = {}): Promise<{ pages: number; checked: number; deleted: number; calls: number; pruned: number; stopped: boolean }> {
   const out = { pages: 0, checked: 0, deleted: 0, calls: 0, pruned: 0, stopped: false };
@@ -697,6 +730,7 @@ export async function syncScheduled(env: Env, opts: { deadlineMs?: number; prefi
       if (changed < prunePage) break;
     }
   }
+  if (env.INVENTORY?.held()) return out;
   // (a bound on the calls a run makes, LIMIT-268-1: a page is begun only if its worst case still
   // fits: the cursor read and the list, the account lookup, an account call per object, the delete
   // and the cursor write)
@@ -728,7 +762,8 @@ export async function syncScheduled(env: Env, opts: { deadlineMs?: number; prefi
         for (const k of r.v.known) known.add(k);
       }
       // one delete for the page
-      const gone = [...byPrefix.values()].flat().filter((k) => !known.has(k));
+      const purged = new Set(found.v.results.filter((a) => a.state === "purged").map((a) => a.prefix));
+      const gone = [...byPrefix].flatMap(([p, keys]) => (env.INVENTORY && !purged.has(p) ? [] : keys)).filter((k) => !known.has(k));
       if (gone.length) {
         if (!(await step(() => env.SHARE_BUCKET!.delete(gone)))) return out;
         out.deleted += gone.length;

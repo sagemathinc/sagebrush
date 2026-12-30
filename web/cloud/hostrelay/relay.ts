@@ -81,6 +81,9 @@ const size = (m: string | ArrayBuffer) => (typeof m === "string" ? enc.encode(m)
 const UNSURE = "couldn't be checked: try again";
 const jsonOf = (m: string | ArrayBuffer) => { if (typeof m !== "string" || m.length > 16_384) return null; try { const v = JSON.parse(m); return v && typeof v === "object" ? v : null; } catch { return null; } };
 const close = (ws: WebSocket | undefined, code: number, reason: string) => { try { ws?.close(code, reason); } catch {} };
+/** the answer to a socket's own close: its code and reason back, as the self-hosted relay's server does by itself (without
+ *  one Cloudflare ends it with 1006, 20 s later). 1005, 1006: there was no code, and neither can be sent */
+const answer = (ws: WebSocket, code: number, reason: string) => { try { if (code === 1005 || code === 1006) ws.close(); else ws.close(code, reason); } catch {} };
 /** the bytes that wait for a socket's peer to read: only the portable server's sockets say (0 on Cloudflare) */
 const waits = (ws: WebSocket) => (ws as { bufferedAmount?: number }).bufferedAmount ?? 0;
 /** whether a socket says how much waits: if not (Cloudflare), what's unproven counts */
@@ -664,7 +667,8 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     this.ctx.waitUntil(p);
   }
 
-  async webSocketClose(ws: WebSocket, code: number, reason: string) { await this.closed(ws, code, reason); await this.gone(); }
+  // (a socket that went without a close has no reason of its own: Cloudflare's words for it aren't passed on)
+  async webSocketClose(ws: WebSocket, code: number, reason: string, clean: boolean) { answer(ws, code, reason); await this.closed(ws, code, clean ? reason : ""); await this.gone(); }
   async webSocketError(ws: WebSocket) { await this.closed(ws, 1011, "error"); await this.gone(); }
   /** After the last socket closed: the alarm takes out what's stored (a host that comes right back finds it still). */
   async gone() { if (!this.anyLive()) await this.arm(Date.now() + this.L.registerMs); }

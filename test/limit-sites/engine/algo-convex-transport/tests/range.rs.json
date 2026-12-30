@@ -1,0 +1,17 @@
+{
+ "engine/algo-convex-transport/tests/range.rs :: rounds_are_counted :: assert!(p.iterations <= max_iter); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/range.rs :: rounds_are_counted :: for max_iter in 1..12 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-convex-transport/tests/range.rs :: rounds_are_counted :: let o = SinkhornOptions { epsilon: 0.05, tol: 1e-15, max_iter, scaling }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "engine/algo-records-quantiles/tests/borders.rs :: edges_at_the_limits :: assert_eq!(equal_width_edges(1.0, 1.0, MAX_CLASSES, &go), Err(Error::BadRange)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-records-quantiles/tests/borders.rs :: edges_at_the_limits :: fn edges_at_the_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

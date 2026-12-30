@@ -616,6 +616,13 @@ try {
     ok("LF-caret-writer-" + id, n >= 5 && got === want && (await ev(bar)) === "" && (await ev(`document.activeElement === ${FIELD}`)), "a writer once a second, typing without a pause: every key at its place, in order, and all the writer wrote", { n, typed: typed.length, bar: await ev(bar), got: got.slice(0, 200), end: got.slice(-60) });
     await shut(p);
   }
+  // (one of several equal lines taken out here, one of them changed there: which one isn't known, so it's asked)
+  await writeIn("/eq.txt", "0\n0\n0\n", "0");
+  await ev(`(() => { const f = ${FIELD}; f.value = "0\\n0\\n"; f.dispatchEvent(new Event("input", { bubbles: true })); window.__testLoc.theirs("/eq.txt", "1\\n0\\n0\\n"); return true; })()`);
+  await settle(`/changed elsewhere/.test(${bar})`, 4000);
+  await sleep(1200);
+  ok("LF-equal-lines", /changed elsewhere/.test(await ev(bar)) && (await fileText("/eq.txt")) === "1\n0\n0\n" && (await ev(`${FIELD}.value`)) === "0\n0\n", "one of several equal lines taken out here, one changed elsewhere: asked, neither text is changed", { bar: await ev(bar), file: await fileText("/eq.txt"), shown: await ev(`${FIELD}.value`) });
+  await shut("/eq.txt");
   // (several files closed at once, each asked about: every copy is said, whole, and opens)
   const inConflict = async (p) => { await writeIn(p, "one\n", "one"); await send("Input.insertText", { text: " mine" }); await ev(`(window.__testLoc.theirs("${p}", "theirs\\n"), true)`); await settle(`/changed elsewhere/.test(${bar})`); };
   await hideToast();

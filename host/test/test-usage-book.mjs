@@ -44,13 +44,47 @@ const use = (i, o, more = {}) => ({ model: OPUS, effort: "medium", input_tokens:
 
 // ================= one record
 ok(same(usesOf("claude", rec([use(1000, 500, { cache_read_tokens: 2000, cache_write_tokens: 300, cache_write_1h_tokens: 200, thinking_tokens: 50, cost_usd: 0.0165 })], { paid: "plan" })),
-  [{ agent: "claude", model: OPUS, src: "", paid: "plan", input: 1000, read: 2000, write: 300, write1h: 200, output: 500, thinking: 50, usd: 0.0165, none: 0 }]), "a record: each kind of token, and the cost its program said");
+  [{ agent: "claude", model: OPUS, src: "", paid: "plan", input: 1000, read: 2000, write: 300, write1h: 200, output: 500, thinking: 50, usd: 0.0165, none: 0, guess: 0, missingSearches: 0 }]), "a record: each kind of token, and the cost its program said");
 ok(same(usesOf("codex", rec([{ model: "gpt-6.3-astra", input_tokens: 10_000, output_tokens: 3000, est_usd: 5, prices: "2026-01-01" }, { model: "gpt-new", input_tokens: 7, output_tokens: 1 }])).map((x) => [x.model, x.usd, x.none]),
   [["gpt-6.3-astra", 5, 0], ["gpt-new", 0, 8]]), "…a cost by the prices of its day; a model with no price known: its tokens, said to have none");
 ok(same(usesOf("open", rec([{ model: "z/glm", from: "own", input_tokens: 5, output_tokens: 1 }, { model: "z/glm", from: "openrouter", input_tokens: 5, output_tokens: 1, cost_usd: 0.1 }, { model: "q", from: "browser", input_tokens: 5, output_tokens: 1 }])).map((x) => [x.src, x.usd, x.none]),
   [["own", 0, 6], ["openrouter", 0.1, 0], ["browser", 0, 0]]), "…open models by where they ran: a cost only as their provider said it, and none in a browser");
-ok(same(usesOf("claude", { type: "turn_usage", usage: { input_tokens: 10, output_tokens: 5, cache_read_tokens: 3 } }, OPUS), [{ agent: "claude", model: OPUS, src: "", paid: "", input: 10, read: 3, write: 0, write1h: 0, output: 5, thinking: 0, usd: 0, none: 18 }]), "a record from before models were in it: its tokens, with no cost made up");
+ok(same(usesOf("claude", { type: "turn_usage", usage: { input_tokens: 10, output_tokens: 5, cache_read_tokens: 3 } }, OPUS), [{ agent: "claude", model: OPUS, src: "", paid: "", input: 10, read: 3, write: 0, write1h: 0, output: 5, thinking: 0, usd: 0, none: 18, guess: 0, missingSearches: 0 }]), "a record from before models were in it: its tokens, with no cost made up");
 ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_tokens: "9" }])), []), "…one that says nothing sane: nothing");
+
+{
+  const w = world(), a = w.chat(1), b = w.chat(2, "codex");
+  w.turn(a, "t1", rec([use(100, 10, { cost_usd: 1 })], { paid: "plan" }));
+  w.turn(a, "t2", rec([{ model: "z/glm", from: "openrouter", input_tokens: 5, output_tokens: 1, cost_usd: 0.25 }]));
+  w.turn(a, "t3", rec([use(100, 10, { cost_usd: 2 })], { paid: "extra" }));
+  w.turn(b, "t1", rec([use(100, 10, { cost_usd: 4 })], { paid: "plan" }));
+  await w.start();
+  const x = w.all(), of = (id) => { const c = x.chats.find((y) => y.chat === id); return [c.usd, c.spent, c.guess]; };
+  ok(x.split === true && same(of(a), [3.25, 2.25, 2]) && same(of(b), [4, undefined, undefined]), "a conversation's cost: how much of it was charged by the token, and how much of that is an estimate; a subscription's is neither", x.chats);
+  w.B.stop();
+}
+
+{
+  const w = world(), a = w.chat(1, "open"), model = { model: "m/one", from: "openrouter", input_tokens: 10000, output_tokens: 1000 };
+  w.turn(a, "a", rec([{ ...model, est_usd: 0.014, prices: "2026-12-20" }]));
+  w.turn(a, "b", rec([{ ...model, cost_usd: 0.02 }]));
+  w.turn(a, "c", rec([model]));
+  await w.start();
+  await w.again();
+  const raw = w.all(), rows = w.B.rows({ from: 0, to: T0 * 2, tz: "UTC" }, 0).rows;
+  ok(raw.chats[0].guess === 0.014 && raw.chats[0].spent === 0.034 && raw.days.some((d) => d.guess === 0.014) && rows.some((r) => r.guess === 0.014), "a saved OpenRouter estimate stays marked in the chat, day and file after restart", raw);
+  const { keepOpenPrices } = await import("../../web/workspace/agent-chat/prices.ts");
+  const { hostAnswer } = await import("../../web/agents/usage/data.ts");
+  const was = globalThis.localStorage, store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  try {
+    keepOpenPrices([[model.model, { in: 1, out: 4, at: "2026-12-20" }]], "2026-12-20");
+    const shown = hostAnswer(raw), c = shown.chats[0];
+    ok(raw.chats[0].none === 11000 && !c.none && Math.abs(c.spent - 0.048) < 1e-9 && c.guess === 0.028 && shown.days.some((d) => d.guess === 0.014 && d.spent === 0.014 && !d.none),
+      "the browser prices only the host's unpriced tokens, beside a report and an earlier estimate", shown);
+  } finally { if (was) globalThis.localStorage = was; else delete globalThis.localStorage; }
+  w.B.stop();
+}
 
 // ================= counted as it's logged, and the same from the logs
 {
@@ -63,7 +97,7 @@ ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_toke
   w.turn(b, "t1", rec([{ model: "gpt-new", input_tokens: 40, output_tokens: 2 }], { paid: "plan" }));
   const live = w.all();
   ok(same(live.days, [{ day: "2026-12-20", agent: "claude", model: "claude-haiku-5-5", src: "", paid: "", input: 9, output: 1, usd: 0.01 }, { day: "2026-12-20", agent: "claude", model: OPUS, src: "", paid: "", input: 300, output: 30, usd: 0.3 }, { day: "2026-12-21", agent: "codex", model: "gpt-new", src: "", paid: "plan", input: 40, output: 2, none: 42 }]), "each day's: by agent and model, a turn's last record only", live.days);
-  ok(same(live.chats, [{ chat: a, input: 309, output: 31, usd: 0.31 }, { chat: b, input: 40, output: 2, none: 42 }]) && live.more === 0 && live.first === T0, "…and each conversation's, the dearest first", live);
+  ok(same(live.chats, [{ chat: a, input: 309, output: 31, usd: 0.31, apart: 0.31 }, { chat: b, input: 40, output: 2, none: 42 }]) && live.more === 0 && live.first === T0, "…and each conversation's, the dearest first", live);
   await w.again();
   ok(same(w.all(), live), "started again: the same, nothing twice");
   await w.again(() => rmSync(join(w.dir, "usage"), { recursive: true }));
@@ -119,12 +153,16 @@ ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_toke
   w.say(a, "t1", rec([use(120, 0, { cost_usd: 0.12 })], { paid: "extra" })); w.say(a, "t1", { type: "turn_finished", outcome: "completed" });
   const rows = () => w.B.rows({ from: 0, to: T0 * 2, tz: "UTC" }, 0).rows.map((r) => [r.day, r.paid, r.input, r.usd]);
   ok(same(days(), want) && same(rows(), want) && w.all().first === clock, "…its last record after midnight: all of it there, once, and nothing left or taken off the day before", [days(), rows(), w.all().first]);
-  ok(same(w.all().chats, [{ chat: a, input: 120, usd: 0.12 }]) && w.B.get({ from: 0, to: Date.UTC(2026, 11, 21), tz: "UTC" }).chats.length === 0, "…its conversation too", w.all().chats);
+  ok(same(w.all().chats, [{ chat: a, input: 120, usd: 0.12, guess: 0.12, spent: 0.12 }]) && w.B.get({ from: 0, to: Date.UTC(2026, 11, 21), tz: "UTC" }).chats.length === 0, "…its conversation too", w.all().chats);
   await w.again(() => rmSync(join(w.dir, "usage"), { recursive: true }));
   ok(same(days(), want) && same(rows(), want), "…the same when it's made again from the logs", [days(), rows()]);
   // (one an older host left, which counted by the half hour: made again)
   await w.again(() => { const db = new Database(join(w.dir, "usage", "usage.db")); db.run("UPDATE used SET half = half / 2"); db.run("PRAGMA user_version = 1"); db.close(); });
   ok(same(days(), want), "…and one from an older version is", days());
+  // (one from a host that was never released: the same version, other columns)
+  await w.again(() => { const db = new Database(join(w.dir, "usage", "usage.db")); db.run("DROP TABLE used"); db.run("CREATE TABLE used (slot INTEGER NOT NULL, chat INTEGER NOT NULL, agent TEXT NOT NULL, PRIMARY KEY (slot, chat, agent)) WITHOUT ROWID"); db.run("CREATE INDEX by_chat ON used (chat)"); db.run("INSERT INTO used VALUES (1, 1, 'claude')"); db.close(); });
+  ok(same(days(), want) && w.said.at(-1).includes("other ones"), "…and one with other columns under the same version", [days(), w.said.at(-1)]);
+  const kept = w.said.length; await w.again(); ok(same(days(), want) && w.said.length === kept, "…once: what it made is kept", w.said.slice(kept));
   w.B.stop();
 }
 
@@ -237,7 +275,7 @@ ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_toke
   await w.start();
   w.B.stop();
   const db = new Database(join(w.dir, "usage", "usage.db"));
-  db.transaction(() => { for (let c = 1; c <= N; c++) { db.run("INSERT INTO chats VALUES (?, ?, 1, '', '[]', 1, ?)", [c, idOf(c + 1000), PRICES_VERSION]); for (let i = 0; i < 40; i++) db.run("INSERT INTO used VALUES (?, ?, 'claude', ?, '', 'plan', 5, 6, 7, 1, 8, 2, 0.5, 0)", [Math.floor((T0 - i * 7 * 86_400_000) / QUARTER_HOUR) + (c % 40), c, i % 2 ? OPUS : "claude-sonnet-5-6"]); } })();
+  db.transaction(() => { for (let c = 1; c <= N; c++) { db.run("INSERT INTO chats VALUES (?, ?, 1, '', '[]', 1, ?)", [c, idOf(c + 1000), PRICES_VERSION]); for (let i = 0; i < 40; i++) db.run("INSERT INTO used VALUES (?, ?, 'claude', ?, '', 'plan', 0, 5, 6, 7, 1, 8, 2, 0.5, 0, 0, 0)", [Math.floor((T0 - i * 7 * 86_400_000) / QUARTER_HOUR) + (c % 40), c, i % 2 ? OPUS : "claude-sonnet-5-6"]); } })();
   db.close();
   await w.start();
   const t = performance.now(), a = w.B.get({ from: T0 - 400 * 86_400_000, to: T0 + 86_400_000, tz: "America/Los_Angeles" }), ms = performance.now() - t;

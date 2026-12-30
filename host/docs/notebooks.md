@@ -17,12 +17,26 @@ running.
 One `sagebrush notebook FOLDER --no-browser` process per notebook. It listens on 127.0.0.1 with a random token of its
 own, and this host is its only client. The program is, in order: `SB_SAGEBRUSH`, `<host folder>/bin/sagebrush`,
 the copy this host installed, `sagebrush` on the PATH, `~/.local/bin/sagebrush`. It gets the host's environment without the host's own secrets.
+A program older than `oldest` in `src/kernels/program.json` isn't used: the host's own copy and those on the PATH are passed
+by, so the page offers this host's version, and one the person set is refused with its version, for a kernel and for an agent's `notebook_check` and `latex_build`.
+The version is asked before a start, and the host waits for the answer, 5 seconds at most. A program that hasn't changed is asked once; a script, or a command
+of several words, each time. A path in `SB_SAGEBRUSH` has to be whole: one that isn't would be another file in each folder, and is refused.
 
 Where there's none, `kernel.start` is refused as `no_program`, with `data.offer` (`{version, size}`), and the page asks the
 person. On a yes, `kernel.install {start: true}` downloads the version this host names (`src/kernels/program.json`: its
 size and SHA-256, packed and unpacked, part of the host's own signed executable), checks it, and puts it in `<host
 folder>/agents/`, for this host only. The host knows its copy by those bytes: anything else with that name is never run,
-replaced, or named by uninstall. When the pin moves to another version, the old one's `exe` entries go to `earlier`. Nothing is installed without that yes.
+replaced, or named by uninstall. A copy for another platform (the folder came from another computer) isn't run, and
+installing replaces it. When the pin moves to another version, the old one's `exe` entries go to `earlier`, each with its `platform`. Nothing is installed without that yes.
+What waited for it runs once the program is there. The page reads the notebook's file again first, and waits while it
+can't. If the notebook changed since Run was pressed, each Run is asked for anew by itself, in the order they were
+pressed, as one that waits behind another cell is: a cell changed in the file isn't run, nor one whose language changed,
+nor one that needs a cell changed or deleted there, nor one edited in the page since. If the file didn't change, what was
+pressed is sent as it was then, whatever has been typed since. Stop meanwhile: nothing is sent.
+
+`SB_SAGEBRUSH` and `<host folder>/bin/sagebrush` are the person's own choice. When that command can't run notebooks,
+`kernel.exit` says which it is and what to change, and `kernel.install` is refused (`no_program`) with the same words:
+the copy it installs wouldn't be used.
 
 The notebook's path is checked as every file's is ([files.md](files.md)): never the host's own folder. That keeps a
 mistaken path out. It doesn't confine the code, which can do whatever the person can.
@@ -42,6 +56,7 @@ mistaken path out. It doesn't confine the code, which can do whatever the person
 The page is sent `kernel.msg {id, n, m}`, numbered from 1, and `kernel.exit {id, why}`. A message too large for the
 channel (16 MiB) is said by its size: `{id, n, dropped}`. A refusal's `data.reason` is one of `not_running`, `exists`,
 `limit`, `no_program`, `not_a_notebook`, `too_large`, `restarting`, `out_of_order`, `taken`, or a file's ([files.md](files.md)).
+With `not_running`, `data.why` is what `kernel.exit` said, for the kernel's own device.
 
 A notebook is saved with `fs.write` and its etag, like any file.
 

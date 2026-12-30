@@ -1,0 +1,42 @@
+{
+ "engine/hmf/tests/newspace_general_magma.rs ::  :: use sagebrush_hmf::quatalg::{MaximalOrder, QuatAlg}; #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "a line of a test: the maximal order's type (max in its name); it refuses nothing"
+ },
+ "engine/hmf/tests/newspace_general_magma.rs :: ideals_of_another_field_are_refused :: let o = MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap(); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "a line of a test: the maximal order's type (max in its name); it refuses nothing"
+ },
+ "engine/hmf/tests/newspace_general_magma.rs :: new_subspaces_vs_magma :: let mut orders: HashMap<i64, MaximalOrder> = HashMap::new(); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "a line of a test: the maximal order's type (max in its name); it refuses nothing"
+ },
+ "engine/hmf/tests/newspace_general_magma.rs :: new_subspaces_vs_magma :: let o = orders.entry(d).or_insert_with(|| MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap()).clone(); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "a line of a test: the maximal order's type (max in its name); it refuses nothing"
+ },
+ "engine/hmf/tests/newspace_general_magma.rs :: primes_dividing_the_level_are_refused :: let o = MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap(); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "a line of a test: the maximal order's type (max in its name); it refuses nothing"
+ },
+ "engine/hmf/tests/newspace_general_magma.rs :: weight_new_subspaces_vs_ramified_algebras :: let mut orders: HashMap<i64, MaximalOrder> = HashMap::new(); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "a line of a test: the maximal order's type (max in its name); it refuses nothing"
+ },
+ "engine/hmf/tests/newspace_general_magma.rs :: weight_new_subspaces_vs_ramified_algebras :: let o = orders.entry(d).or_insert_with(|| MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap()).clone(); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "a line of a test: the maximal order's type (max in its name); it refuses nothing"
+ },
+ "engine/hmf/tests/newspace_general_magma.rs :: weight_new_subspaces_vs_the_sqrt5_code :: let o = MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap(); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "a line of a test: the maximal order's type (max in its name); it refuses nothing"
+ }
+}

@@ -8,7 +8,8 @@
 // (csp-policy.mts). A message's pictures (message-pictures.ts): which it names, the port's limits, sent with its turn or
 // steer once read, only to a frame that takes them, and said when they don't go. A stand-in frame on real MessagePorts.
 //   bun web/workspace/test-agent-frame-host.mjs
-import { ACTOR, cleanDraft, cleanResult, FRAME_PROTOCOL, hostFrame, MAX_PROMPT } from "./agent-frame-host.ts";
+import { CLOUD_ROOT } from "./cloud-at.ts";
+import { ACTOR, cleanDraft, cleanResult, END_MS, FRAME_PROTOCOL, hostFrame, MAX_PROMPT, MAX_FILE_OPS } from "./agent-frame-host.ts";
 import { attachmentsNamed, cleanPictures, messagePictures, PICTURES_DATA_MAX, PICTURES_MAX } from "./message-pictures.ts";
 import { PICTURE_DATA_MAX } from "./model-picture.ts";
 import { LINUX_FRAME_ORIGIN, linuxOriginFor } from "./linux-origin.ts";
@@ -88,6 +89,26 @@ function setup(over = {}) {
   ok(dressed === 1 && t.log.dropped.join() === "malformed dressed", "  ...the frame's answer to it, and no other", [dressed, t.log.dropped]);
   t.seen.length = 0; t.hello(); await tick();
   ok(t.seen[1]?.look?.light === true, "  ...a frame that loads again is told it");
+}
+
+// ---- Linux's memory: the size chosen goes before anything that starts it; none chosen: nothing said; and what the frame says
+{
+  let mib = 1024; const said = [];
+  const t = setup({ memory: () => mib, sized: (m) => said.push(m) });
+  t.host.resize();
+  t.host.terminal();
+  t.hello(); await tick();
+  ok(JSON.stringify(t.seen.map((m) => Object.keys(m)[0])) === '["grant","memory","terminal"]' && t.seen[1].memory.mib === 1024, "the memory chosen for Linux goes before what starts it", t.seen);
+  mib = 0; t.host.resize(); await tick();
+  ok(JSON.stringify(t.seen.at(-1)) === '{"memory":{"mib":0}}', "  ...and again when it changes, also back to the device's own", t.seen.at(-1));
+  t.seen.length = 0; t.hello(); await tick();
+  ok(!t.seen.some((m) => m.memory), "  ...none chosen: nothing is said (an older frame would refuse it)", t.seen);
+  const good = { sizes: [512, 2048], asked: 0, runs: null };
+  t.fromFrame({ memory: good }); t.fromFrame({ memory: { sizes: [512], asked: 512, runs: 512 } }); await tick();
+  ok(said.length === 2 && JSON.stringify(said[0]) === JSON.stringify(good) && said[1].runs === 512, "  ...the frame's word on it", said);
+  const bad = [{ ...good, sizes: [] }, { ...good, sizes: ["512"] }, { ...good, sizes: Array(9).fill(512) }, { ...good, sizes: 512 }, { ...good, asked: null }, { ...good, runs: "<b>" }, { ...good, runs: 0.5 }, { ...good, x: 1 }, { sizes: [512] }];
+  for (const m of bad) t.fromFrame({ memory: m }); await tick();
+  ok(said.length === 2 && t.log.dropped.length === bad.length, "  ...and nothing else", [said.length, t.log.dropped]);
 }
 
 // ---- the port: malformed messages refused, never acted on
@@ -270,6 +291,13 @@ function setup(over = {}) {
   ok(!t.seen.some((m) => /asked (after|last)/.test(m.turn?.prompt ?? "")) && ended.at(-1)?.type === "turn_finished" && ended.at(-1).outcome === "error", "...and the frame closed meanwhile: what waited never goes, its turn ends", ended.slice(-2));
 }
 {
+  const said = [], t = setup({ lasts: (on) => said.push(on) });
+  t.hello();
+  for (const m of [{ on: false }, { on: true }, { on: 0 }, {}, { on: false, x: 1 }]) t.fromFrame({ lasts: m });
+  await tick();
+  ok(said.join() === "false,true" && t.log.dropped.join() === "malformed lasts,malformed lasts,malformed lasts", "whether this browser keeps what is made in Linux: told as the frame says it; a malformed word of it refused", [said, t.log.dropped]);
+}
+{
   let may = true;
   const t = setup({ may: () => may });
   t.hello(); t.fromFrame({ tells: { steers: true } });
@@ -447,6 +475,112 @@ function setup(over = {}) {
 }
 
 // ---- a message's pictures: which it names (this browser's attachments only), and the port's limits
+// ---- My files at /cloud there: offered to a frame that can, each operation checked, answered only while a turn is at work
+{
+  const ops = [], ends = [], AT = CLOUD_ROOT;
+  let on = true, stops = 0, reply = async () => ({ value: 1 });
+  const cloud = { on: () => on, says: "CLOUD", op: (f, who) => { ops.push({ ...f, who }); return reply(f); }, stopping: () => stops++, ended: (cut, left, more) => ends.push([cut, left.map((w) => w.chat).join(), ...(more ? ["more"] : [])]) };
+  const make = () => { const t = setup({ cloud }); t.hello(); return t; };
+  const filed = (t) => t.seen.filter((m) => m.filed).map((m) => m.filed), J = JSON.stringify;
+  const start = (t, chat = "c1", agent = "claude") => { t.host.turn({ chat, agent, model: "", effort: "", prompt: "hi" }, () => {}); };
+  const turnId = (t, chat = "c1") => t.seen.findLast((m) => m.turn?.chat === chat).turn.id;
+  // (closed while one is on its way)
+  {
+    const t = make(); t.fromFrame({ mount: { can: true } }); start(t); await tick();
+    let answer; reply = () => new Promise((r) => (answer = r));
+    t.fromFrame({ file: { id: 71, op: "list", args: { path: AT } } }); await tick();
+    const before = filed(t).length, over = t.host.end("Closed."); await tick();
+    const now = filed(t); answer({ value: [] }); await tick();
+    t.fromFrame({ left: { ok: true } });
+    ok(before === 0 && now.length === 1 && now[0].id === 71 && now[0].code === "EACCES" && filed(t).length === 1 && (await over) === true, "one asked before the frame is closed: refused at once, and once, so that its Linux doesn't wait for it as it writes its disk", now);
+    reply = async () => ({ value: 1 }); ops.length = ends.length = 0; stops = 0;
+  }
+  const end = (t, id, outcome = "completed") => t.fromFrame({ event: { turn: id, draft: { type: "turn_finished", outcome } } });
+  const stat = (id, path = AT + "/My files/x") => ({ file: { id, op: "stat", args: { path } } });
+
+  // (a frame from before /cloud: never told of it, its operations refused)
+  const old = make(); start(old); await tick();
+  old.fromFrame(stat(1)); await tick();
+  ok(J(old.seen[0]) === J({ grant: old.grant }) && !old.seen.some((m) => m.mount) && filed(old)[0]?.code === "EACCES" && !ops.length, "a frame that doesn't say it can mount /cloud: not told of it, and nothing answered", old.seen);
+
+  const t = make(); t.fromFrame({ mount: { can: true } }); await tick();
+  const g = t.seen.findLast((m) => m.grant).grant;
+  ok(g.instructions === "GRANT CLOUD" && J(g.tools) === J(t.grant.tools) && J(t.seen.at(-1)) === J({ mount: { on: true } }), "one that can: told it's on, with the line about it among the instructions", t.seen);
+  t.fromFrame(stat(1)); await tick();
+  ok(filed(t)[0]?.code === "EACCES" && !ops.length, "no turn at work: refused, the page's files not asked");
+  start(t); await tick();
+  t.fromFrame(stat(2)); await tick();
+  ok(J(filed(t)[1]) === J({ id: 2, value: 1 }) && J(ops) === J([{ op: "stat", args: { path: AT + "/My files/x" }, who: [{ chat: "c1", agent: "claude", actor: "agent:claude-in-browser" }] }]), "a turn at work: answered, for that chat and agent", ops);
+  reply = async () => ({ bytes: new Uint8Array([1, 2]) });
+  t.fromFrame({ file: { id: 3, op: "read", args: { h: 1, pos: 0, max: 10 } } });
+  t.fromFrame({ file: { id: 4, op: "write", args: { h: 1, pos: 0 }, body: new Uint8Array([7]) } }); await tick();
+  ok(filed(t)[2].bytes instanceof Uint8Array && filed(t)[2].bytes.length === 2 && ops[2].body?.[0] === 7, "bytes both ways");
+  reply = async () => ({ code: "ENOENT", message: "no such file" });
+  t.fromFrame(stat(5)); await tick();
+  reply = async () => { throw new Error("broke"); };
+  t.fromFrame(stat(6)); await tick();
+  ok(J(filed(t).slice(-2)) === J([{ id: 5, code: "ENOENT", message: "no such file" }, { id: 6, code: "EIO", message: "broke" }]), "an operation's error, by its name; one that threw: EIO", filed(t).slice(-2));
+  reply = async () => ({ value: 1 });
+
+  // (malformed: refused, never asked of the page's files)
+  const F = (op, args, more = {}) => ({ file: { id: 9, op, args, ...more } }), P = AT + "/My files/x", b = new Uint8Array(1);
+  const bad = [F("exec", { path: P }), F("constructor", {}), F("stat", {}), F("stat", { path: P, more: 1 }), F("stat", { path: "/etc/passwd" }), F("stat", { path: AT + "y" }), F("stat", { path: AT + "/../x" }), F("stat", { path: AT + "//x" }), F("stat", { path: AT + "/./x" }), F("stat", { path: AT + "/x/" }), F("stat", { path: AT + "/a\0b" }), F("stat", { path: AT + "/" + "x".repeat(4096) }), F("stat", { path: 7 }),
+    F("rename", { from: P, to: "/tmp/x" }), F("open", { path: P, write: 1, trunc: false }), F("read", { h: 0, pos: 0, max: 1 }), F("read", { h: 1, pos: -1, max: 1 }), F("read", { h: 1, pos: 0, max: (4 << 20) + 1 }), F("read", { h: 1, pos: 0.5, max: 1 }), F("write", { h: 1, pos: 0 }), F("write", { h: 1, pos: 0 }, { body: "text" }), F("write", { h: 1, pos: 0 }, { body: new Uint8Array((4 << 20) + 1) }), F("stat", { path: P }, { body: b }), F("truncate", { path: P, size: -1 }), { file: { op: "stat", args: { path: P } } }, { mount: { can: "yes" } }, { cloud: {} }];
+  const n0 = ops.length, d0 = t.log.dropped.length;
+  for (const m of bad) t.fromFrame(m);
+  await tick(20);
+  ok(ops.length === n0 && t.log.dropped.length === d0 + bad.length, `${bad.length} malformed operations (a path outside /cloud or with .. in it, sizes, a body where none goes): refused`, [ops.length - n0, t.log.dropped.length - d0]);
+
+  // (two chats at work; one stopped isn't from then on, and an answer that comes after the last is held back)
+  start(t, "c2", "codex"); await tick();
+  t.fromFrame(stat(20)); await tick();
+  ok(ops.at(-1).who.map((w) => w.actor).join() === "agent:claude-in-browser,agent:codex-in-browser", "two at work: an operation is for both");
+  end(t, turnId(t, "c2")); await tick();
+  ok(J(ends) === J([[false, "c1"]]), "a turn over: said, with those still at work", ends);
+  let let_; reply = () => new Promise((r) => (let_ = () => r({ value: "late" })));
+  t.fromFrame(stat(21)); await tick();
+  end(t, turnId(t)); await tick();
+  let_(); await tick();
+  ok(filed(t).at(-1).id === 21 && filed(t).at(-1).code === "EACCES" && J(ends.at(-1)) === J([false, ""]), "an answer that comes once no turn is at work: not given", filed(t).at(-1));
+  reply = async () => ({ value: 1 });
+  const h = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "again" }, () => {}); await tick();
+  h.interrupt();
+  ok(stops === 1, "Stop: said at once, before the turn has ended"); h.interrupt(); ok(stops === 1, "…once");
+  const n1 = ops.length;
+  t.fromFrame(stat(22)); await tick();
+  ok(ops.length === n1 && filed(t).at(-1).code === "EACCES", "Stop: refused from that moment, before the agent has ended");
+  end(t, turnId(t), "interrupted"); await tick();
+  ok(J(ends.at(-1)) === J([true, ""]), "…and said to have been stopped");
+
+  // (two stopped: the first to end says another is on its way)
+  const [one, two] = ["c1", "c2"].map((chat) => t.host.turn({ chat, agent: "claude", model: "", effort: "", prompt: "x" }, () => {})); await tick();
+  one.interrupt(); two.interrupt();
+  end(t, turnId(t), "interrupted"); end(t, turnId(t, "c2"), "interrupted"); await tick();
+  ok(stops === 3 && J(ends.slice(-2)) === J([[true, "", "more"], [true, ""]]), "two stopped at once: said of the first that the other is still ending", ends.slice(-2));
+
+  // (turned off while Linux runs)
+  start(t); await tick();
+  on = false;
+  t.fromFrame(stat(24)); await tick();
+  ok(ops.length === n1 && filed(t).at(-1).code === "EACCES", "turned off, and the frame not told yet: refused already");
+  t.host.regrant(); await tick();
+  t.fromFrame(stat(23)); await tick();
+  ok(J(t.seen.findLast((m) => m.mount)) === J({ mount: { on: false } }) && t.seen.findLast((m) => m.grant).grant.instructions === "GRANT" && ops.length === n1 && filed(t).at(-1).code === "EACCES", "turned off: said, its line gone, nothing answered");
+  on = true; t.host.regrant(); await tick();
+  // (too many at once)
+  reply = () => new Promise(() => {});
+  for (let i = 0; i < MAX_FILE_OPS + 1; i++) t.fromFrame(stat(100 + i));
+  await tick(30);
+  ok(ops.length === n1 + MAX_FILE_OPS && filed(t).at(-1).code === "EBUSY", "operations not yet answered have an end", [ops.length - n1, filed(t).at(-1)]);
+  // (the frame loads again: its turns ended, said once each; the new one says again what it can)
+  t.hello(); await tick();
+  ok(J(ends.at(-1)) === J([true, ""]) && t.seen.at(-1).grant?.instructions === "GRANT", "the frame loaded again: its turn over, and /cloud not offered until it says it can");
+  reply = async () => ({ value: 1 });
+  t.fromFrame({ mount: { can: true } }); start(t); await tick();
+  t.fromFrame(stat(1)); await tick();
+  ok(J(filed(t).at(-1)) === J({ id: 1, value: 1 }), "…then as before, those never answered not counted");
+}
+
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "image/png", data: PNG, ...over });
 {
@@ -454,8 +588,17 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
   const A = "/Attachments/c1/a.png";
   ok([`Image: \`${A}\``, `File: \`browser:${A}\``, `![x](${A})`, `![](<${A}>)`, `![](${A} "title")`, `<img src="${A}" width=300>`, `<img alt='x'\n  src='${A}'>`, `see ![x](${A}) and \`${A}\``].every((t) => named(t) === JSON.stringify([A])), "pictures a message names: the composer's Image and File lines, Markdown's image, an <img> tag; each once");
   ok(named("![](/Attachments/c1/my%20pic%20(2).png) `/Attachments/c1/my pic.png`") === JSON.stringify(["/Attachments/c1/my pic (2).png", "/Attachments/c1/my pic.png"]), "  ...a name with spaces and parentheses, as a link has it or as it is", named("![](/Attachments/c1/my%20pic%20(2).png) `/Attachments/c1/my pic.png`"));
-  const no = [`![](https://evil.example${A})`, `<img src="//evil.example${A}">`, `<img src="https://evil.example${A}">`, `<a href="${A}">`, "![](/notes/a.png)", "![](/Attachments/a.png)", "![](/Attachments/c1/../../secret.png)", "![](/Attachments/c1/%2e%2e/a.png)", "![](/Attachments/c1/x%2Fy.png)", "![](/Attachments/../a/b.png)", "![](/Attachments/c1/.hidden.png)", "![](/Attachments/c1/a%0Ab.png)", "![](/Attachments/c1/a%E2%80%AEb.png)", `cloud:${A}`, `![](cloud:${A})`, `just ${A} in words`, "File: `browser:/Attachments/c1/data.csv`", "![](/Attachments/c1/%zz.png)"];
+  const no = [`![](https://evil.example${A})`, `<img src="//evil.example${A}">`, `<img src="https://evil.example${A}">`, `<a href="${A}">`, "![](/notes/a.png)", "![](/Attachments/a.png)", "![](/Attachments/c1/../../secret.png)", "![](/Attachments/c1/%2e%2e/a.png)", "![](/Attachments/../a/b.png)", "![](/Attachments/c1/.hidden.png)", `cloud:${A}`, `![](cloud:${A})`, `just ${A} in words`, "File: `browser:/Attachments/c1/data.csv`"];
   ok(no.every((t) => named(t) === "[]"), "  ...never a web address, a link, another folder, a path that climbs, a hidden name, a control or invisible character, another place, or a file that isn't a picture", no.filter((t) => named(t) !== "[]"));
+  // (a "%" in a file's own name: the composer writes the name as it is, so never as another file's, a folder's or with a hidden character)
+  for (const n of ["x%2Fy.png", "a%0Ab.png", "a%E2%80%AEb.png", "%zz.png", "95% CI.png"]) for (const t of [`![](</Attachments/c1/${n}>)`, `<img src="/Attachments/c1/${n}">`])
+    ok(named(t) === JSON.stringify([`/Attachments/c1/${n}`]), `  ...${t}: the file of that very name`, named(t));
+  {
+    const has = new Map([["/Attachments/c1/score%20plot.png", 1], ["/Attachments/c1/score plot.png", 2], ["/Attachments/c1/only this.png", 3]]), sent = [];
+    const read = async (p) => { if (!has.has(p)) throw new Error("missing"); return Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, has.get(p)); };
+    const got = await messagePictures("![](/Attachments/c1/score%20plot.png) ![](/Attachments/c1/only%20this.png)", read, async (u) => { sent.push(u[8]); return { mimeType: "image/png", data: "", w: 1, h: 1, from: { w: 1, h: 1 } }; });
+    ok(sent.join() === "1,3" && got.pictures.map((p) => p.name).join() === "/Attachments/c1/score%20plot.png,/Attachments/c1/only this.png", "  ...of two files, the one of that very name; with none of it, what a link's code says", [sent, got]);
+  }
   // (the address is what the chat's own Markdown makes of it: whole, or none; never a part of it)
   for (const [t, name] of [["![](/Attachments/c1/plot.png(v(2)).png)", "plot.png(v(2)).png"], ["![]( /Attachments/c1/plot.png )", "plot.png"], ["![](/Attachments/c1/plot\\(2\\).png)", "plot(2).png"], ["<img src=/Attachments/c1/plot.png>", "plot.png"], ["![x][p]\n\n[p]: /Attachments/c1/plot.png 'a'", "plot.png"], ["[![x](/Attachments/c1/plot.png)](https://x.org)", "plot.png"], ["| a |\n|---|\n| ![x](/Attachments/c1/a&amp;b.png) |", "a&b.png"], ["- $x$\n  > ![x](/Attachments/c1/plot.png)", "plot.png"]])
     ok(named(t) === JSON.stringify([`/Attachments/c1/${name}`]), `  ...${JSON.stringify(t)}: as Markdown reads it`, named(t));
@@ -500,6 +643,36 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
   ok(JSON.stringify(said) === JSON.stringify([["out", "Signed out."]]) && events.length === 0, "off: the page is told, and ends nothing by itself", { said, events });
   t.fromFrame({ off: { why: "other", text: "Somebody else." } }); await tick();
   ok(JSON.stringify(events) === JSON.stringify([{ type: "turn_error", code: "linux", message: "Somebody else." }, { type: "turn_finished", outcome: "error" }]) && !t.host.connected(), "closed with the reason: its turns end with those words, once", events);
+}
+
+// ---- closed, and its Linux ends first: the page takes the frame away only then
+{
+  const go = async () => {
+    const events = [], calls = [], t = setup({ call: async (c) => { calls.push(c); return { content: [] }; } });
+    t.hello(); await tick();
+    t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "hi" }, (d) => events.push(d)); await tick();
+    const id = t.seen.filter((m) => m.turn).at(-1).turn.id;
+    let left; const from = t.seen.length, done = t.host.end("Somebody else.").then((v) => (left = v));
+    await tick();
+    return { t, id, events, calls, from, done, left: () => left };
+  };
+  let g = await go();
+  ok(JSON.stringify(g.t.seen.slice(g.from).map((m) => Object.keys(m)[0])) === '["interrupt","leave"]' && g.events.at(-1)?.outcome === "error" && !g.t.host.connected() && g.left() === undefined, "closed to end: its turns end here at once, its agents are stopped, then it's asked to leave; not over yet", { seen: g.t.seen.slice(g.from), events: g.events });
+  const n = g.events.length;
+  g.t.fromFrame({ event: { turn: g.id, draft: { type: "turn_started" } } }); g.t.fromFrame({ call: { id: 9, chat: "c1", actor: "agent:claude-in-browser", name: "ls", args: {} } });
+  g.t.fromFrame({ file: { id: 3, op: "list", args: { path: CLOUD_ROOT } } }); g.t.fromFrame({ left: { ok: "yes" } }); await tick();
+  ok(g.events.length === n && !g.calls.length && g.left() === undefined && g.t.seen.at(-1).filed?.code === "EACCES", "  ...meanwhile nothing it says is heard, no tool runs, and its files are refused, not kept waiting", g.t.seen.at(-1));
+  g.t.fromFrame({ left: { ok: true } }); await g.done;
+  ok(g.left() === true, "  ...it says that it has ended: over");
+  g = await go(); g.t.fromFrame({ left: { ok: false } }); await g.done;
+  ok(g.left() === false, "  ...or that its disk couldn't be written: over, and told apart");
+  const real = globalThis.setTimeout; let late;
+  globalThis.setTimeout = (f, ms, ...a) => (ms === END_MS ? ((late = f), 0) : real(f, ms, ...a));
+  try { g = await go(); } finally { globalThis.setTimeout = real; }
+  late(); await g.done;
+  ok(g.left() === false && END_MS <= 10_000, "  ...or nothing, in time: over too, as one that didn't say");
+  const t = setup();
+  ok((await t.host.end()) === true, "  ...a frame that never connected: over at once");
 }
 
 // ---- pictures with a turn and a steer: sent once read, to a frame that takes them; to an older one, said
@@ -633,7 +806,7 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
   ok(!names.some((n) => /^workspace_|shell|exec|term|key/.test(n)), "  ...no workspace verbs, shell, exec, terminal or keys");
   ok(g.tools.every((t) => /^[a-z][a-z0-9_]{0,63}$/.test(t.name) && t.inputSchema.type === "object" && t.inputSchema.additionalProperties === false && t.description.length <= 8192) && JSON.stringify(g).length < 64 << 10 && g.instructions.length <= 16384, "  ...each a plain name and a closed object schema, within the frame's bounds");
   const more = linuxGrant({ tools: GLOBAL_TOOLS, instruction: ` ${GLOBAL_INSTRUCTION}` });
-  ok(more.tools.length === g.tools.length + 12 && more.tools.slice(g.tools.length).every((t) => /^(memory|board)_[a-z]+$/.test(t.name) && t.inputSchema.additionalProperties === false && t.description.length <= 8192) && !more.tools.some((t) => /confirm|import|approve|pin/.test(t.name)) && JSON.stringify(more).length < 64 << 10 && more.instructions.length <= 16384, "  ...with the memory and the board: twelve more, none that confirms, uploads or pins, within the same bounds", more.tools.map((t) => t.name));
+  ok(more.tools.length === g.tools.length + 13 && more.tools.slice(g.tools.length).every((t) => /^((memory|board)_[a-z]+|find_bookmark)$/.test(t.name) && t.inputSchema.additionalProperties === false && t.description.length <= 8192) && !more.tools.some((t) => /confirm|import|approve|pin/.test(t.name)) && JSON.stringify(more).length < 64 << 10 && more.instructions.length <= 16384, "  ...with the memory and the board: thirteen more, none that confirms, uploads or pins, within the same bounds", more.tools.map((t) => t.name));
   ok(g.instructions.includes("by address") && /run_notebook/.test(g.instructions), "  ...its instructions: the files by address, and the run verbs");
   ok(RUN_NAMES.has("latex_build") && runArgs("latex_build", { path: "browser:/a/b.tex", pages: [1, 2] }).path === "/a/b.tex" && runArgs("run_file", { path: "//x.py" }).path === "/x.py", "run verbs: this browser's paths, browser:/ accepted");
   for (const [name, a] of [["run_file", { path: "cloud:/My files/x.py" }], ["run_file", { path: "x.py" }], ["run_file", { path: "/x.py", timeout_s: 601 }], ["latex_build", { path: "/x.md" }], ["latex_build", { path: "/x.tex", pages: [1, 2, 3, 4, 5] }], ["run_notebook", { path: "/x.ipynb", cmd: "rm" }], ["run_file", { path: 7 }]]) {

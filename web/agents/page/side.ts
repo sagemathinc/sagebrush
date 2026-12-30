@@ -5,17 +5,20 @@ import { FILES_TAB } from "../../workspace/mode-switch";
 import { icon as panelIcon } from "../../workspace/files-toggle";
 import { entryUrl } from "../../workspace/entry-url";
 import { mountBrowser } from "../../workspace/browser";
-import type { FileLocation, LocationEntry } from "../../workspace/locations";
+import { locations, type FileLocation, type LocationEntry } from "../../workspace/locations";
+import { browserLocation } from "../../workspace/location-browser";
 import { oneTab, openLocationFile } from "./location-file";
 import { mountFilesTree } from "./files";
+import { lockedWords } from "./locked";
+import { SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { uiNext } from "./ui-flag";
-import { $, toast } from "./dom";
+import { $, toast, toastSure } from "./dom";
 import { draftsPending, readDrafts } from "./drafts";
 import { mayLeaveThread, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
 import { current, isRunning, save, session, state } from "./session";
 import { hasPlaces } from "./may-use";
-import { FILES, fileMode, leaveFiles, paneOf, saveHome } from "./home";
+import { FILES, fileMode, leaveFiles, paneOf, saveHome, started } from "./home";
 import { agentChosen } from "./linux-frame";
 import { delegateUi, editor, hostAgents, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { addTab, type OpenInto, placeFor, type TabHow } from "./tabs";
@@ -85,8 +88,46 @@ export function mountSideSplit() {
 let sideFiles: ReturnType<typeof mountBrowser> | null = null;
 /** The sidebar's files drawn again (a file made elsewhere, Home's New), once they're mounted. */
 export const refreshSideFiles = () => sideFiles?.refresh() ?? Promise.resolve();
+let openAgain = () => {}, hears = false;
+/** The files here are an account's, and it isn't signed in (workspace/signed-in.ts): said in their place, with the way back
+ *  (`open`: lockedWords'). */
+export function showLocked(on: boolean, open: () => void) {
+  const box = $("#side-files-body");
+  box.classList.toggle("locked", on);
+  box.querySelector(".files-locked")?.remove();
+  if (!on) return;
+  openAgain = open;
+  box.append(lockedWords(open));
+  // (it stays in the address, for when they are open)
+  if (/[?&](tex|code)=/.test(location.search)) toastSure("The file this link names can't be looked for: the files here are an account's.", 12_000);
+  if (hears) return;
+  hears = true;
+  // (said anew once this page has read who is signed in here, or another tab has)
+  const anew = () => box.querySelector(".files-locked")?.replaceWith(lockedWords(openAgain));
+  addEventListener(SIGNED_IN_EVENT, anew);
+  addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY) anew(); });
+}
+/** A file named by the address (/?tex=<fid>, /?code=<fid>: workspace/entry-url.ts), opened in Home; the address is Home's then. */
+async function openAsked(w: NonNullable<typeof workspace>) {
+  const q = new URLSearchParams(location.search), fid = q.get("tex") ?? q.get("code");
+  if (fid === null || !uiNext()) return;
+  for (const k of ["tex", "code"]) q.delete(k);
+  history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
+  const at = await w.pathOfFile(fid).catch(() => null);
+  // (not before the page has begun: it shows then what Home had open)
+  await started;
+  if (!at?.ok) {
+    return toastSure(at?.why === "trashed" ? "The file this link names is in Trash." : at?.why === "ambiguous" ? "More than one file here has this link's address, so none was opened."
+      : "The file this link names isn't among the files here: it was deleted, it's in another browser or another account, or you signed out here since the link was made. If you know its name, look in Files.", 12_000);
+  }
+  if (sideShows(at.entry)) return void (await openFromSide(at.entry, "here"));
+  // (any other file, as a click in Files opens it: a place's, its text or what it is)
+  const loc = locations().find((l) => l.id === "browser") ?? browserLocation(w, "This browser");
+  await openLocationFile(loc, { path: at.path, kind: "file", size: 0, mtime_ms: 0, version: "" });
+}
 export function mountSideFiles() {
   if (sideFiles || !workspace) return;
+  void openAsked(workspace);
   // (the next UI: the Files tree, every place's files (page/files.ts mountFilesTree); the classic UI: the file browser)
   if (uiNext()) return mountFilesTree($("#side-files-body"), { openEntry: (e, how, tab, into) => void openFromSide(e, how, tab, into), openLocation: (loc, e, tab, into) => openLocationFile(loc, e, undefined, tab, into), shows: (e) => sideShows(e) });
   sideFiles = mountBrowser($("#side-files-body"), {
@@ -113,7 +154,7 @@ export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = 
   const url = entryUrl(e);
   const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase();
   // (a .tex: in the pane too, where this site has the LaTeX editor: the pane's tab is that editor, as for a .tex the agent
-  //  wrote (mountTexFrame); elsewhere its own page, as before)
+  //  wrote (mountPlaceTexFrame); elsewhere its own page, as before)
   const texHere = __SB_LATEX__;
   const code = e.kind === "file" && !!url && !TEXT_KINDS[ext] && (texHere || !/\.tex$/i.test(e.path));
   const inPane = how === "here" && workspace && (e.kind === "notebook" || e.kind === "board" || (e.kind === "file" && (TEXT_KINDS[ext] || code)));
@@ -144,20 +185,21 @@ export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = 
 /** Whether somebody was chosen for this chat: an open model, Claude or Codex in the browser, a host's agent. A new chat
  *  asked for is never this one: its first message would go to them. */
 const picked = (id: string) => !!pageAgent?.has(id) || !!agentChosen(id) || !!hostAgents?.has(id);
-/** The chat shown, a first visit's own: this browser's only one, and nobody has used it yet: nothing said in it, no file,
- *  no agent, name or places of its own, and nothing in its box. */
-export function shownUnused(): boolean {
+/** Whether the chat shown is one of this browser's own that nobody has used yet: nothing said in it, no file, no agent, name,
+ *  project or places of its own, and nothing in its box. Only such a one is taken for the new chat that's asked for. */
+function unused(): boolean {
   const t = state.threads.find((x) => x.id === state.current);
-  return !!t && state.threads.length === 1 && !picked(t.id) && !hasPlaces(t.id) && !t.entries.length && !t.artifacts.length && !t.pinned && t.title === "New chat" && !(editor.value.trim() || (draftsPending.get(t.id) ?? readDrafts()[t.id] ?? "").trim());
+  return !!t && !picked(t.id) && !hasPlaces(t.id) && !t.entries.length && !t.artifacts.length && !t.pinned && !t.project && t.title === "New chat" && !(editor.value.trim() || (draftsPending.get(t.id) ?? readDrafts()[t.id] ?? "").trim());
 }
-// (a new chat asked for from the Files page's Agents section: the chat shown, if it is still empty (the first visit's
-//  own fresh chat, say, with no draft in its composer and nobody chosen for it), rather than a second empty one beside it; `starting`: asked for
+/** …and it's a first visit's own: this browser's only one. */
+export const shownUnused = () => state.threads.length === 1 && unused();
+// (a new chat asked for from the Files page's Agents section: the chat shown, if it's still unused (the first visit's
+//  own fresh chat, say), rather than a second empty one beside it; `starting`: asked for
 //  by the address the page opened with)
 export const newFromFiles = (starting = false): void => {
   // (the next UI: Home shown is left for the chat first)
   if (fileMode) { void leaveFiles().then((ok) => { if (ok) newFromFiles(); }); return; }
-  const id = current().id, draft = editor.value.trim() || (draftsPending.get(id) ?? readDrafts()[id] ?? "").trim();
-  if (delegateUi.showing() === null && current().entries.length === 0 && !draft && !picked(id)) { setOpenArtifact(null); renderAll(); editor.focus(); return; }
+  if (delegateUi.showing() === null && unused()) { setOpenArtifact(null); renderAll(); editor.focus(); return; }
   // (the next UI, as the page starts: made at once, with nothing open yet to leave, so the address never names the chat
   //  before it and Back goes to where the person came from)
   if (starting && uiNext()) { session.newThread(); setOpenArtifact(null); return; }
@@ -165,6 +207,8 @@ export const newFromFiles = (starting = false): void => {
 };
 // (the chat list's toggle, in its header and, while it is hidden, at the left of the top bar: hidden is remembered, as the
 //  files' are on the other pages; where the window is narrow the list is an overlay, opened and closed as before)
+/** The chat list and the account's menu in sight, wherever they are hidden or beside the window. */
+export let sideInSight = () => {};
 export function mountSideToggle() {
   const SIDE_KEY = "sagebrush-agents-side-hidden", mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const hidden = () => document.body.classList.contains("side-hidden");
@@ -189,6 +233,7 @@ export function mountSideToggle() {
     if (byKey) { from = was instanceof HTMLElement && was !== document.body && !nav.contains(was) ? was : null; $("#sidetoggle").focus(); }
   };
   if (homeSide) homeSide.onclick = (e) => show(e.detail === 0);
+  sideInSight = () => { show(false); nav.inert = false; };
   try { if (localStorage.getItem(SIDE_KEY) === "1") document.body.classList.add("side-hidden"); } catch {}
   const shut = () => { if (is.contains("nav-open")) is.remove("nav-open"); else set(true); };
   $("#sidetoggle").onclick = shut;

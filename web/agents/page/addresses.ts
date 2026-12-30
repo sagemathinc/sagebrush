@@ -5,7 +5,7 @@
 // registered Files locations (locations.ts) and the address is production's (web/workspace/address.ts: the host's
 // parser): an address whose place isn't one of them stays plain text. It registers itself through page/hooks.ts; in
 // the classic UI nothing here runs.
-import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, format, homeOf, HomeUnknown, isHomePath, names, ofSameHome, OutsideHome, placeNames, resolve, resolveSoon, tryParse, type Address } from "../../workspace/address";
+import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, format, homeOf, HOME_MOVED, HomeUnknown, isHomePath, names, ofSameHome, OutsideHome, placeNames, resolve, resolveSoon, tryParse, type Address } from "../../workspace/address";
 import { locations, onLocations, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { changeRecent, noteRecent, recentFiles } from "../../workspace/files-tree";
 import { highlightMarkdown } from "../../notebook/highlight.js";
@@ -83,10 +83,16 @@ export async function openAddress(text: string): Promise<void> {
     return there();
   }
   // (another place's: its entry as its folder lists it, so a folder isn't opened as a file; where the listing can't be
-  //  had, the file is opened as one and its view says what it finds)
+  //  had, the file is opened as one and its view says what it finds; but not where the place's home folder is another
+  //  one: a tab or a recent file of it, kept by its path from the home folder, would be another file after the reload)
   const parent = path.replace(/\/[^/]*$/, "") || (path.startsWith("~") ? "~" : "/");
   let entry: LocationEntry | null | undefined;
-  if (!away) try { entry = await ofSameHome(r, loc.list(parent, path).then((es) => es.find((x) => x.path === path) ?? null, () => undefined)); } catch (e) { return refused(e); }
+  const moved = (e: unknown) => { if ((e as { code?: unknown } | null)?.code === HOME_MOVED) throw e; return undefined; };
+  try {
+    if (!away) entry = await ofSameHome(r, loc.list(parent, path).then((es) => es.find((x) => x.path === path) ?? null, moved));
+    // (offline: its saved copy is asked only that; a file this browser keeps may not be in it)
+    else if (loc.copied?.()) await loc.list(parent, path).catch(moved);
+  } catch (e) { return refused(e); }
   if (entry === null) { toast(`${shown} isn't there`, 4000); return; }
   if (entry?.kind === "folder") { toast(`${shown} is a folder`, 3000); return; }
   if (!stillThere(into)) return;
@@ -239,5 +245,9 @@ if (uiNext()) {
   hooks.composerExtras.push(start);
   // (each entry of the chat as it's drawn: its addresses made chips, the person's message, the agent's text and its tool
   //  rows alike)
-  hooks.entryNode.push((node, t) => { attached(node, t.id); if (node instanceof Element && node.matches(".marker")) chipQuoted(node, chipPlaces); chipify(node, chipPlaces); });
+  hooks.entryNode.push((node, t) => {
+    attached(node, t.id);
+    for (const m of node.matches(".marker") ? [node] : node.querySelectorAll(".marker")) chipQuoted(m, chipPlaces);
+    chipify(node, chipPlaces);
+  });
 }

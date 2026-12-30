@@ -20,6 +20,9 @@
 //   GET  /api/share/c/<id>[?at=hash]   a collection's (latest) manifest
 //   DELETE /api/share/collections/<id> delete a collection and its files
 //   POST /api/share/delete-everything  {confirm: "delete"}: all of yours
+//   POST /api/share/delete-account     {confirm: "delete my account", account}: the account itself and all it has here,
+//                                      with WorkOS only, where CLOUD_DELETES is "1", and after a sign-in of the last
+//                                      minutes (deleteAccount)
 //
 // At the signer origin (signer-session-gate-d1.md), only through the site's SignerGate (web/cloud/keys/signer-gate.ts),
 // under its context (SignerContext), and only with WorkOS:
@@ -48,9 +51,10 @@
 //   finishes.
 // - Deleting an account first marks it deleting (no sessions, no writes, in
 //   the same batch that drops its sessions), then deletes its rows, then
-//   everything under its R2 prefix; an account deleted by an admin purge (an
-//   older kind of purge, no longer started here) keeps a tombstone (by hash)
-//   so it never signs in again.
+//   everything under its R2 prefix.  A deleted account (a purge of kind
+//   'admin': its person's own request, or a self-hosted site's command) keeps
+//   a tombstone (by hash) so it never signs in again, and its sign-in
+//   identities, at WorkOS too, go last.
 //
 // Files are read from the user-content domain (web/share/files.ts) only
 // through a collection: /c/<collection>/<sha256>, for files of its versions.
@@ -59,9 +63,13 @@ import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
 import { endHostRelay, purgeHostRelay } from "../hostrelay/server.ts";
 import { endReading, purgeHostDrives, readingEnded, type HostDriveEnv } from "../hostdrive/server.ts";
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
+import { shutOut } from "../billing/block.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
-import { authorizeUrl, exchangeCode, refreshSession, revokeSession, sidOf, verifyAccessToken, type WorkosConfig, type WorkosUser } from "../../share/identity/workos.ts";
+import { purgeFleet } from "../fleet/purge.ts";
+import { freshCovers, freshRefusal } from "../auth/fresh.ts";
+import { OWNER_PUBLIC } from "../../share/files.ts";
+import { authorizeUrl, deleteUser, exchangeCode, refreshSession, revokeSession, sidOf, verifyAccessToken, type WorkosConfig, type WorkosUser } from "../../share/identity/workos.ts";
 import { seal, sealKeys, unseal } from "../../share/identity/seal.ts";
 import { periods } from "./periods.ts";
 // (the signer origin's own pieces, signer-session-gate-d1.md: its cookies, the kind sets every session lookup requires,
@@ -121,6 +129,8 @@ export interface ShareEnv {
   /** the exact issuer this environment's WorkOS tokens carry, established independently */
   WORKOS_ISSUER?: string;
   WORKOS_API_KEY?: string;
+  /** "1": the files stored for an account are deleted with it (sync/volume.ts), and so a person can delete their account */
+  CLOUD_DELETES?: string;
   /** "1", in DEV only: the account menu offers "Sign out everywhere…" (the route itself is WorkOS mode's, whatever this is) */
   SIGN_OUT_EVERYWHERE?: string;
   /** tests only: WorkOS's API origin */
@@ -137,6 +147,9 @@ export interface ShareEnv {
    * bytes sync has claimed, and asks sync to give back what it doesn't use.
    */
   SYNC_ACCOUNT?: { idFromName(name: string): unknown; get(id: unknown): SyncClaims };
+  /** a self-hosted server's only (web/cloud/portable/store-age.ts): while `held` (since when, in ms), the daily jobs delete
+   *  no file for the reason that no row names it: the database may be older than the files.  Asked at each run */
+  INVENTORY?: { held(): number | null };
 }
 /** What sharing asks of a sync account object (web/sync/account.ts). */
 export interface SyncClaims {
@@ -285,9 +298,9 @@ export function returnPath(p: string | null, origin: string): string {
   try {
     const u = new URL(p, origin);
     // (and checked again as normalized: /%2e%2e//host is //host, another site, SEC-SHARE-1)
-    // (a quick link's cells, a z= or c= fragment, are never kept, as signInUrl drops them in the page: not in the state
+    // (a quick link's cells, a z= or c= fragment, and an agent outside's or a host's pairing link are never kept, as signInUrl drops them in the page: not in the state
     // cookie, nor in the redirect back)
-    const out = u.pathname + u.search + (/[zc]=[\w-]/.test(u.hash) ? "" : u.hash);
+    const out = u.pathname + u.search + (/[zc]=[\w-]|[#&](?:outside|code|pair)=/.test(u.hash) ? "" : u.hash);
     return u.origin === origin && out.startsWith("/") && !out.startsWith("//") ? out : "/";
   } catch {
     return "/";
@@ -417,13 +430,6 @@ export const localMode = (env: ShareEnv) => env.AUTH_PROVIDER === "local";
 /** unset (no sign-in provider: /auth/dev's sessions alone, under DEV's gates), "workos" or "local"; anything else is no
  * mode: nothing counts */
 const knownProvider = (env: ShareEnv) => env.AUTH_PROVIDER === undefined || env.AUTH_PROVIDER === "" || env.AUTH_PROVIDER === "workos" || localMode(env);
-
-/** Who a request is; with `ctx`, its activity counts toward last_active (not a sign-out's).  "unavailable": a WorkOS
- * session past its grace while WorkOS can't be asked (the caller answers 503, never "signed out"). */
-async function account(req: Request, env: ShareEnv, ctx?: Ctx): Promise<Who | null | "unavailable"> {
-  const r = await sessionResult(req, env, ctx);
-  return r.kind === "ok" ? { id: r.id, session: r.session } : r.kind === "unavailable" ? "unavailable" : null;
-}
 
 export type SessionResult =
   | { kind: "ok"; id: string; session: string; expires: number; created: number; reauthMs: number | null; freshUntil: number | null; sessionKind: string }
@@ -810,10 +816,15 @@ async function startIdentitySession(env: ShareEnv, account: string, ttl: number,
 // ---- sign in with WorkOS AuthKit (AUTH_PROVIDER "workos")
 
 export const workosMode = (env: ShareEnv) => env.AUTH_PROVIDER === "workos";
+/** The settings sign-in with WorkOS needs, each of them. */
+const WORKOS_SETTINGS = ["AUTH_ENV", "AUTH_ORIGIN", "WORKOS_CLIENT_ID", "WORKOS_ISSUER", "WORKOS_API_KEY", "REFRESH_KEYS", "SESSION_KEY"] as const;
+/** The names of those that are missing here. */
+const workosMissing = (env: ShareEnv) => WORKOS_SETTINGS.filter((k) => !env[k]);
 /** The WorkOS configuration, or null when any part is missing: sign-in is then unavailable, never another's. */
 function workosConfig(env: ShareEnv): WorkosConfig | null {
-  if (!env.AUTH_ENV || !env.AUTH_ORIGIN || !env.WORKOS_CLIENT_ID || !env.WORKOS_ISSUER || !env.WORKOS_API_KEY || !env.REFRESH_KEYS || !env.SESSION_KEY || !env.SHARE_DB) return null;
-  return { env: env.AUTH_ENV, clientId: env.WORKOS_CLIENT_ID, issuer: env.WORKOS_ISSUER, apiKey: env.WORKOS_API_KEY, ...(env.WORKOS_API ? { api: env.WORKOS_API } : {}) };
+  if (!env.SHARE_DB || workosMissing(env).length) return null;
+  const e = env as Required<Pick<ShareEnv, (typeof WORKOS_SETTINGS)[number]>>;
+  return { env: e.AUTH_ENV, clientId: e.WORKOS_CLIENT_ID, issuer: e.WORKOS_ISSUER, apiKey: e.WORKOS_API_KEY, ...(env.WORKOS_API ? { api: env.WORKOS_API } : {}) };
 }
 /** sign-in responses: never cached, and never sending this URL (its code or state) on as a referrer */
 const AUTH_HEADERS = { "cache-control": "no-store", "referrer-policy": "no-referrer" } as const;
@@ -1034,27 +1045,35 @@ async function sessionsEnded(env: ShareEnv, account: string, sessions: EndedSess
  * Every session of an account ends now, its WorkOS sessions queued for revoking, in one batch with the account's
  * generation bumped (a refresh started before can't write) and, for a sign-out everywhere, the barrier set on D1's
  * clock (a sign-in started before can't make a session); the grants to read its hosts' copies end with them
- * (hostdrive/server.ts endReading).  With `disable`, the account also can't sign in again.
+ * (hostdrive/server.ts endReading).  With `disable`, the account also can't sign in again; for one
+ * disabled already, by another request of the same moment too, its row stays as it is.
  * Returns the sessions the batch deleted.
  */
 async function endAllSessions(env: ShareEnv, account: string, reason: "everywhere" | "disabled" | "deleted", disable = false): Promise<EndedSession[]> {
   const t = now(), db = env.SHARE_DB!, reading = endReading(env as HostDriveEnv, account);
   const all = [
-    db.prepare(`UPDATE accounts SET generation = generation + 1, signed_out_all_at = ${D1_NOW_MS}${disable ? ", disabled = ?2" : ""} WHERE account_id = ?1`).bind(account, ...(disable ? [t] : [])),
+    db.prepare(`UPDATE accounts SET generation = generation + 1, signed_out_all_at = ${D1_NOW_MS}${disable ? ", disabled = ?2" : ""} WHERE account_id = ?1${disable ? " AND disabled IS NULL" : ""}`).bind(account, ...(disable ? [t] : [])),
     db.prepare("INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT DISTINCT provider_sid, account_id, ?2, ?3, ?3 FROM sessions WHERE account_id = ?1 AND provider_sid IS NOT NULL").bind(account, reason, t),
     db.prepare("DELETE FROM admin_grants WHERE session IN (SELECT token_hash FROM sessions WHERE account_id = ?1)").bind(account),
     db.prepare("DELETE FROM sessions WHERE account_id = ?1 RETURNING token_hash, MAX(expires, COALESCE(abs_expires, 0)) AS ends").bind(account),
   ];
-  const rs = await db.batch(reading ? [...all, reading] : all).catch((e) => {
-    // (a site whose migrations aren't that far has no such grants: the sessions end all the same)
-    if (reading && /no such (table|column)/i.test(String((e as Error)?.message))) return db.batch(all);
+  // (what a disabled account pays for ends in the same transaction: billing/block.ts)
+  const pays = disable ? shutOut(db, account, t) : [], read = reading ? [...all, reading] : all;
+  // (a site whose migrations aren't that far has no such grants, or no payments: the sessions end all the same)
+  const older = (then: () => Promise<unknown[]>) => (e: unknown) => {
+    if (/no such (table|column)|has no column named/i.test(String((e as Error)?.message))) return then();
     throw e;
-  });
-  if (rs[4]) await readingEnded(env as HostDriveEnv, (rs[4] as D1Result<{ volume: string }>).results ?? []);
+  };
+  const rs = await db.batch([...read, ...pays]).catch(older(() => {
+    // (nobody would notice: somebody who can't sign in may still be charged)
+    if (disable) console.log(JSON.stringify({ code: "block_payments_not_written" }));
+    return db.batch(read).catch(older(() => db.batch(all)));
+  }));
+  if (reading && rs.length > 4) await readingEnded(env as HostDriveEnv, (rs[4] as D1Result<{ volume: string }>).results ?? []);
   return ((rs[3] as D1Result<{ token_hash: string; ends: number }>).results ?? []).map((r) => ({ session: r.token_hash, ends: Number(r.ends) }));
 }
 
-/** Disable an account: no sign-in, every session ended at once (the admin action that needs I3's proof calls this).
+/** Disable an account: no sign-in, every session ended at once; one disabled already keeps the time it was (the admin action that needs I3's proof calls this).
  * The registered `ending` hook first; a disable always happens, even if it fails (D1's disable is the authoritative
  * stop, and `ended` still gets every deleted session). */
 export async function disableAccount(env: ShareEnv, account: string): Promise<void> {
@@ -1067,6 +1086,12 @@ export async function disableAccount(env: ShareEnv, account: string): Promise<vo
   await sessionsEnded(env, account, await endAllSessions(env, account, "disabled", true), before);
   // (and its hosts' own links: a disabled account's relay tokens admit nothing)
   await endHostRelay(env, account, "this account was disabled");
+}
+
+/** Undo disableAccount: the account can sign in again, and what it published is shown again. The sessions that ended stay
+ * ended. Nothing for an account being deleted. */
+export async function enableAccount(env: ShareEnv, account: string): Promise<void> {
+  await env.SHARE_DB!.prepare("UPDATE accounts SET disabled = NULL WHERE account_id = ?1 AND deleting IS NULL").bind(account).run();
 }
 
 async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, given?: SignerContext): Promise<Response> {
@@ -1630,6 +1655,10 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
 
 // ---- reading
 
+/** Whether the owner of collection `c` is blocked (SQL, 0 or 1), which takes down what they published until it is undone.
+ * Only with WorkOS sign-in: a self-hosted site also disables an account while its password is being changed. */
+const ownerBlocked = (env: ShareEnv) => (workosMode(env) ? "EXISTS (SELECT 1 FROM accounts a WHERE a.account_id = c.owner AND a.disabled IS NOT NULL)" : "0");
+
 /**
  * A share's title for its page's link preview (share-ux-plan r2 §6): what
  * the page itself shows as its title.  D1 only (two reads), never the R2
@@ -1638,13 +1667,14 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
  * stored title (an unknown, deleted or purged share, a pre-migration old
  * version), for a deployment without D1, and on any error: the caller then
  * serves the generic page.  Nothing is cached, so a deletion or a purge is
- * seen by the next request everywhere.
+ * seen by the next request everywhere (a purge from its first step, which marks
+ * the owner as being deleted), as is a blocked owner.
  */
 export async function sharePreview(env: ShareEnv, cid: string, at: string | null): Promise<{ title: string; version: string } | null> {
   try {
     const db = env.SHARE_DB;
     if (!db || !/^[a-z2-7]{12}$/.test(cid) || (at !== null && !/^[0-9a-f]{8,64}$/.test(at))) return null;
-    const col = await db.prepare("SELECT latest FROM collections WHERE id = ?1").bind(cid).first<{ latest: string | null }>();
+    const col = await db.prepare(`SELECT latest FROM collections c WHERE id = ?1 AND ${OWNER_PUBLIC} AND NOT ${ownerBlocked(env)}`).bind(cid).first<{ latest: string | null }>();
     if (!col?.latest) return null;
     const v = await db.prepare("SELECT hash, title FROM versions WHERE collection = ?1 AND substr(hash, 1, length(?2)) = ?2 LIMIT 2").bind(cid, at ?? col.latest).all<{ hash: string; title: string | null }>();
     if (v.results.length !== 1) return null;
@@ -1657,8 +1687,10 @@ export async function sharePreview(env: ShareEnv, cid: string, at: string | null
 
 async function getCollection(env: ShareEnv, cid: string, at: string | null): Promise<Response> {
   const db = env.SHARE_DB!;
-  const col = await db.prepare("SELECT title, latest FROM collections WHERE id = ?1").bind(cid).first<{ title: string; latest: string | null }>();
+  const col = await db.prepare(`SELECT title, latest, ${ownerBlocked(env)} AS blocked FROM collections c WHERE id = ?1 AND ${OWNER_PUBLIC}`).bind(cid).first<{ title: string; latest: string | null; blocked: number }>();
   if (!col || !col.latest) return err(404, "no such collection, or it was deleted by its owner");
+  // (not a 404, which tells the owner's own page that the share is gone for good, and to forget it)
+  if (col.blocked) return err(403, "this collection isn't available");
   if (at && !/^[0-9a-f]{8,64}$/.test(at)) return err(400, "bad version");
   const v = await db.prepare("SELECT hash, manifest_key FROM versions WHERE collection = ?1 AND substr(hash, 1, length(?2)) = ?2 LIMIT 2").bind(cid, at ?? col.latest).all<{ hash: string; manifest_key: string }>();
   if (v.results.length !== 1) return err(404, "no such version");
@@ -1732,16 +1764,18 @@ async function deleteCollection(env: ShareEnv, who: Who, cid: string): Promise<{
  * block the purge on the UNIQUE.  Every request hash (of the raw account id) goes.
  * The account's id is replaced by its hash wherever it appears as an admin too (created_by, revoked_by, the audit's actor),
  * and its rate rows go.  In the batch that marks the account deleting, so nothing new can name it after.
+ * Where only what the account shared is deleted (`closes` false), what it pays for stays its own: those grants are left alone.
  */
-function grantsPurge(db: D1, account: string, h: string, t: number): D1Stmt[] {
+function grantsPurge(db: D1, account: string, h: string, t: number, closes: boolean): D1Stmt[] {
+  const ITS = closes ? "" : " AND source <> 'stripe'";
   return [
     // (a class the account holds (0020) isn't revoked: its students keep it to its end; its holder becomes the hash)
-    db.prepare("INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT id, ?2, 'purge', 'revoke', NULL FROM grants WHERE account_id = ?1 AND revoked_at IS NULL AND id NOT IN (SELECT grant_id FROM grant_classes)").bind(account, t),
-    db.prepare("UPDATE grant_audit SET detail = 'removed' WHERE detail IS NOT NULL AND grant_id IN (SELECT id FROM grants WHERE account_id = ?1)").bind(account),
+    db.prepare(`INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT id, ?2, 'purge', 'revoke', NULL FROM grants WHERE account_id = ?1 AND revoked_at IS NULL AND id NOT IN (SELECT grant_id FROM grant_classes)${ITS}`).bind(account, t),
+    db.prepare(`UPDATE grant_audit SET detail = 'removed' WHERE detail IS NOT NULL AND grant_id IN (SELECT id FROM grants WHERE account_id = ?1${ITS})`).bind(account),
     db.prepare("UPDATE grant_audit SET actor = ?2 WHERE actor = ?1").bind(account, h),
     db.prepare(`UPDATE grants SET revoked_at = COALESCE(revoked_at, ?3), revoked_by = COALESCE(revoked_by, 'purge'), revoke_reason = 'removed',
       note = CASE WHEN note IS NULL THEN NULL ELSE 'removed' END, account_id = ?2,
-      source_ref = CASE WHEN source = 'admin' THEN 'purged:' || id ELSE source_ref END, request_hash = NULL WHERE account_id = ?1 AND id NOT IN (SELECT grant_id FROM grant_classes)`).bind(account, h, t),
+      source_ref = CASE WHEN source = 'admin' THEN 'purged:' || id ELSE source_ref END, request_hash = NULL WHERE account_id = ?1 AND id NOT IN (SELECT grant_id FROM grant_classes)${ITS}`).bind(account, h, t),
     // (a class it holds: its holder anonymized, its request id replaced, and its free text erased as every grant's is: its
     // revocation reason, and its title (an admin may have typed a name there); it stays active for its students, who
     // don't need the title)
@@ -1764,11 +1798,11 @@ function grantsPurge(db: D1, account: string, h: string, t: number): D1Stmt[] {
 
 /**
  * Delete everything of an account's.  First, atomically, mark it deleting
- * (no sessions, no writes from now on) and drop its sessions; for an account
- * deleted by an admin purge (an older kind, still finished if one is recorded, but no longer started: its signed
- * entry point is gone), also a tombstone, so it never signs in again.  Then its
+ * (no sessions, no writes from now on, and its shares' links stop) and drop its sessions; for the deletion of the
+ * account itself (kind 'admin'), also a tombstone, so it never signs in again.  Then its
  * rows, and its whole R2 prefix into the outbox, which drain() empties (and
- * then finishes the purge).
+ * then finishes the purge).  Every step can run again: a purge cut short anywhere is run from its start by the next
+ * scheduled job, until all of it is done.
  */
 /** Another service's part of an account deletion's purge (kind 'admin'), registered at import: the sync service's
  * (sync/server.ts).  Called with the purge's own request id, every time the purge runs until it advances. */
@@ -1786,18 +1820,21 @@ export function onAccountPurgeWaits(waits: AccountPurgeWaits | null): void {
   accountPurgeWaits = waits;
 }
 /** Whether this account's deletion may be done, asked where one has got to its files.  Fails closed: no answer, or none
- * registered where cloud volumes are bound, and it waits. */
+ * registered where cloud volumes are bound, and it waits (saying so in the log, without the account): the scheduled job
+ * asks again each time, so it goes on whenever they can be deleted. */
 async function volumesGone(env: ShareEnv, account: string, h: string): Promise<boolean> {
   if (!(await env.SHARE_DB!.prepare("SELECT 1 AS x FROM purges WHERE account_hash = ?1 AND kind = 'admin' AND status = 'files' LIMIT 1").bind(h).first())) return false;
-  if (!accountPurgeWaits) return !(env as { SYNC_VOLUME?: unknown }).SYNC_VOLUME;
-  return !(await accountPurgeWaits(env, account).catch(() => true));
+  const left = accountPurgeWaits ? await accountPurgeWaits(env, account).catch(() => true) : !!(env as { SYNC_VOLUME?: unknown }).SYNC_VOLUME;
+  if (left) console.log(JSON.stringify({ code: "account_deletion_waits", for: "volumes" }));
+  return !left;
 }
 
-async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: boolean): Promise<void> {
+/** A purge's first step, in one batch: the account marked as being deleted, its sessions ended and everything it could
+ * still do with them, its name and addresses gone.  A person's own deletion commits it together with its record, so an
+ * account whose deletion is asked for can't sign in from that moment. */
+function closing(env: ShareEnv, account: string, h: string, t: number, admin: boolean): D1Stmt[] {
   const db = env.SHARE_DB!;
-  const t = now();
-  const h = await accountHash(account);
-  await db.batch([
+  return [
     db.prepare("INSERT INTO accounts (account_id, created, deleting) VALUES (?1, ?2, ?2) ON CONFLICT(account_id) DO UPDATE SET deleting = ?2, email = NULL, name = NULL, last_active = NULL").bind(account, t),
     // (with WorkOS sign-in: the account's WorkOS sessions queued for revoking, in the batch that drops them)
     ...(workosMode(env) ? [db.prepare("INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT DISTINCT provider_sid, account_id, 'deleted', ?2, ?2 FROM sessions WHERE account_id = ?1 AND provider_sid IS NOT NULL").bind(account, t)] : []),
@@ -1807,9 +1844,91 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
     db.prepare("DELETE FROM sessions WHERE account_id = ?1").bind(account),
     // (the sessions' admin grants with them: admin-visibility-plan r1h §1.8)
     db.prepare("DELETE FROM admin_grants WHERE account_id = ?1").bind(account),
-    ...(admin ? [db.prepare("INSERT OR IGNORE INTO tombstones (account_hash, created) VALUES (?1, ?2)").bind(h, t)] : []),
-    ...grantsPurge(db, account, h, t),
-  ]);
+    ...(admin
+      ? [
+          db.prepare("INSERT OR IGNORE INTO tombstones (account_hash, created) VALUES (?1, ?2)").bind(h, t),
+          db.prepare("DELETE FROM account_limits WHERE account_id = ?1").bind(account),
+          db.prepare("DELETE FROM admin_form_tokens WHERE account_id = ?1").bind(account),
+        ]
+      : []),
+    ...grantsPurge(db, account, h, t, admin),
+    // (what it pays: its customer at Stripe goes on the list of what must end there (0027, billing/plan.ts endAtStripe),
+    // and its subscription by itself, since the customer may have to stay until what we owe back is settled (0028); that
+    // list, and the card that had a trial, know the account by its hash from now on.  Both migrations are required before
+    // this server is deployed)
+    ...(admin
+      ? [
+          db.prepare(`INSERT INTO billing_ends (id, created_at, customer_id, charge_id, subscription_id, account_id, why)
+            SELECT x.id, ?2, x.customer_id, x.charge_id, x.subscription_id, ?3, CASE x.state WHEN 'trial' THEN 'closed in the trial' ELSE 'closed' END FROM (
+              SELECT customer_id AS id, customer_id, charge_id, subscription_id, state FROM billing_accounts WHERE account_id = ?1
+              UNION ALL SELECT subscription_id, customer_id, charge_id, subscription_id, state FROM billing_accounts WHERE account_id = ?1 AND subscription_id IS NOT NULL) x
+            WHERE true ON CONFLICT (id) DO UPDATE SET how = 'now', created_at = excluded.created_at, tried_at = NULL, why = excluded.why WHERE how = 'end'`).bind(account, t, h),
+          db.prepare("UPDATE billing_ends SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
+          db.prepare("UPDATE billing_owed SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
+          // (never looked at: nobody has had anything for what was paid until now, so none of it counts as used)
+          db.prepare("INSERT INTO billing_over (subscription_id, customer_id, account_id, paid_n, at) SELECT subscription_id, customer_id, account_id, COALESCE(paid_n, 0), ?2 FROM billing_accounts WHERE account_id = ?1 AND subscription_id IS NOT NULL ON CONFLICT DO NOTHING").bind(account, t),
+          db.prepare("UPDATE billing_over SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
+          db.prepare("DELETE FROM billing_accounts WHERE account_id = ?1").bind(account),
+          db.prepare("DELETE FROM billing_checkouts WHERE account_id = ?1").bind(account),
+          db.prepare("UPDATE billing_trial_cards SET account_id = ?2, subscription_id = NULL, closed_at = ?3 WHERE account_id = ?1").bind(account, h, t),
+        ]
+      : []),
+    // (the admin page's log keeps its visits, as it keeps the accounts an admin looked at: by hash)
+    ...(admin ? [db.prepare("UPDATE admin_views SET admin_id = ?2 WHERE admin_id = ?1").bind(account, h)] : []),
+    // (its identities' addresses, once the class lists above have been cleared of them; the identities themselves go last,
+    // endSignIns)
+    ...(admin ? [db.prepare("UPDATE identities SET email = NULL WHERE account_id = ?1").bind(account)] : []),
+  ];
+}
+
+/** What the log says a deletion waits for at the sign-in service (endSignIns), and what a person has to do about it.  Names of
+ * settings, never their values; and a query for the records of `issuer` that an account's own deletion waits for, not those of
+ * an account that is only having what it shared deleted (a purge of another kind, whose person still signs in with them). */
+const SIGN_IN_WAITS = {
+  config: (names: string) => `This site's WorkOS configuration lacks ${names}. Set what is missing: the next daily job then ends the deletion.`,
+  other_service: (issuer: string) => `This sign-in record is from another sign-in service than the one configured now, so this site can't delete the person there, and waits until somebody does. By hand: find the record (SELECT identity_id, issuer, subject FROM identities WHERE issuer = '${issuer.replaceAll("'", "''")}' AND account_id IN (SELECT account_id FROM purges WHERE kind = 'admin' AND status <> 'done' AND account_id IS NOT NULL)), delete that user at the service its issuer names, then delete that row of identities: the next daily job then ends the deletion.`,
+  no_answer: () => "WorkOS didn't confirm that the person's user there is deleted. The next daily job asks again. If this line comes every day, look at the API key and at WorkOS's status.",
+};
+const signInWaits = (why: keyof typeof SIGN_IN_WAITS, todo: string, more: { issuer?: string; missing?: string[] } = {}) => console.log(JSON.stringify({ code: "account_deletion_waits", for: "sign_in", why, ...more, todo }));
+
+/**
+ * The last of a deleted account: its sign-in identities, each first at WorkOS (the person's user there, in this site's
+ * environment, with its sessions), then its row here, with what was still to be revoked for them.  Whether none is left.
+ * WorkOS not answering, or this site's key missing, leaves the identity, whose account can't sign in, and the purge
+ * unfinished: the next scheduled job asks again, and the log says each time what is waited for and, where asking again
+ * won't end it, what a person has to do (never whose it is).  Only with WorkOS: a self-hosted site's identities are its
+ * own command's to delete.
+ */
+async function endSignIns(env: ShareEnv, account: string): Promise<boolean> {
+  const db = env.SHARE_DB!, c = workosConfig(env);
+  const all = (await db.prepare("SELECT identity_id, issuer, subject FROM identities WHERE account_id = ?1").bind(account).all<{ identity_id: string; issuer: string; subject: string }>()).results;
+  if (!c) {
+    const missing = workosMissing(env);
+    if (all.length) signInWaits("config", SIGN_IN_WAITS.config(missing.join(", ")), { missing });
+    return !all.length;
+  }
+  let left = false;
+  for (const i of all) {
+    const other = i.issuer !== c.issuer;
+    if (other || (await deleteUser(c, i.subject)) !== "gone") {
+      left = true;
+      if (other) signInWaits("other_service", SIGN_IN_WAITS.other_service(i.issuer), { issuer: i.issuer });
+      else signInWaits("no_answer", SIGN_IN_WAITS.no_answer());
+      continue;
+    }
+    await db.batch([
+      db.prepare("DELETE FROM identities WHERE identity_id = ?1").bind(i.identity_id),
+      db.prepare("DELETE FROM revoke_outbox WHERE account_id = ?1 AND NOT EXISTS (SELECT 1 FROM identities WHERE account_id = ?1)").bind(account),
+    ]);
+  }
+  return !left;
+}
+
+async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: boolean): Promise<void> {
+  const db = env.SHARE_DB!;
+  const t = now();
+  const h = await accountHash(account);
+  await db.batch(closing(env, account, h, t, admin));
   // (an account deletion's purge, kind 'admin': the sync service's part too, through its registered hook (onAccountPurge,
   // sync/server.ts), an internal call to the account's object, never an HTTP route; a failure here leaves the purge
   // running, retried when its lease ends, and the object takes a repeat of the same request as one.  Fails closed: where
@@ -1828,6 +1947,10 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
   //  the account now, and removed now or by the daily job; skipped where 0025 isn't applied yet. Someone who deletes what
   //  they shared keeps them)
   if (admin) await purgeHostDrives(env as HostDriveEnv, account);
+  // (and its fleet: its hosts, their agents, grants and pairings, where this site has fleets)
+  if (admin) await purgeFleet(env, account);
+  // (and what `sagebrush remote` counted for it)
+  if (admin) await db.prepare("DELETE FROM remote_usage WHERE account = ?1").bind(account).run();
   const counts = await db.prepare(`SELECT (SELECT COUNT(*) FROM collections WHERE owner = ?1) AS c, (SELECT COALESCE(SUM(size), 0) FROM holdings WHERE account_id = ?1) + (SELECT COALESCE(SUM(manifest_bytes), 0) FROM versions WHERE owner = ?1) AS b`).bind(account).first<{ c: number; b: number }>();
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO r2_deletes (key, prefix, account_id, purge, created) VALUES (?1, 1, ?2, ?3, ?4)").bind(await prefixOf(account), account, rid, t),
@@ -1846,6 +1969,7 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
     // Its lease stays, as when it last ran: scheduled takes the least recently run first)
     db.prepare("UPDATE purges SET status = 'files', collections = COALESCE(collections, 0) + ?2, bytes = COALESCE(bytes, 0) + ?3 WHERE request_id = ?1").bind(rid, counts?.c ?? 0, counts?.b ?? 0),
   ]);
+  if (admin && workosMode(env)) await endSignIns(env, account);
 }
 
 /** Run a purge, if no one else is running it (a lease, so a crashed run is taken over). */
@@ -1857,6 +1981,17 @@ async function runPurge(env: ShareEnv, rid: string): Promise<void> {
   const p = await db.prepare("SELECT kind, account_id FROM purges WHERE request_id = ?1").bind(rid).first<{ kind: string; account_id: string }>();
   if (p?.account_id) await purgeAccount(env, p.account_id, rid, p.kind === "admin");
   await drain(env);
+}
+
+/**
+ * With a database that may be older than the files (INVENTORY): the time (ms) before which a file must have come to go
+ * with the account's own "delete everything I shared"; null: whenever it came (an account deleted for good, or a request
+ * made since the database is `held`: nobody can share until that has ended).  A request from before may have ended long
+ * ago, and the account have shared again since; one without its record says nothing, so its files stay.
+ */
+async function askedBefore(db: D1, account: string | null, held: number): Promise<number | null> {
+  const p = await db.prepare("SELECT MAX(created) AS t, MAX(kind = 'admin') AS admin FROM purges WHERE account_id = ?1 AND kind <> 'collection' AND status <> 'done'").bind(account).first<{ t: number | null; admin: number | null }>();
+  return p?.admin || (p?.t ?? 0) >= Math.floor(held / 1000) ? null : ((p?.t ?? 0) + 1) * 1000;
 }
 
 /**
@@ -1876,14 +2011,35 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
         await db.prepare("DELETE FROM r2_deletes WHERE key = ?1").bind(r.key).run();
         continue;
       }
-      for (let page = 0; page < 10; page++) {
-        const l = await bucket.list({ prefix: r.key, limit: 1000 });
-        if (l.objects.length) await bucket.delete(l.objects.map((o) => o.key));
-        if (!l.truncated && !l.objects.length) break;
+      const held = env.INVENTORY?.held(), until = held ? await askedBefore(db, r.account_id, held) : null;
+      let more: boolean;
+      if (until === null) {
+        for (let page = 0; page < 10; page++) {
+          const l = await bucket.list({ prefix: r.key, limit: 1000 });
+          if (l.objects.length) await bucket.delete(l.objects.map((o) => o.key));
+          if (!l.truncated && !l.objects.length) break;
+        }
+        more = (await bucket.list({ prefix: r.key, limit: 1 })).objects.length > 0;
+      } else {
+        // (what came later stays, and doesn't hold up the end)
+        let cursor: string | undefined;
+        do {
+          const l = await bucket.list({ prefix: r.key, limit: 1000, ...(cursor ? { cursor } : {}) });
+          const old = l.objects.filter((o) => new Date(o.uploaded).valueOf() < until);
+          if (old.length) await bucket.delete(old.map((o) => o.key));
+          cursor = l.truncated ? l.cursor : undefined;
+        } while (cursor);
+        more = false;
       }
-      const left = await bucket.list({ prefix: r.key, limit: 1 });
       const uploading = r.account_id ? await db.prepare("SELECT 1 AS x FROM reservations WHERE account_id = ?1 AND expires > ?2 LIMIT 1").bind(r.account_id, now()).first() : null;
-      if (left.objects.length || uploading) continue; // (again next time)
+      if (more || uploading) continue; // (again next time)
+      // (with INVENTORY: nobody can upload until this ends, and it ends in a later second than it was asked for, the
+      // unit it is recorded in: whatever came in that second is then from before the request, askedBefore)
+      if (env.INVENTORY && r.account_id) {
+        const p = await db.prepare("SELECT MAX(created) AS t FROM purges WHERE account_id = ?1 AND kind = 'self' AND status <> 'done'").bind(r.account_id).first<{ t: number | null }>();
+        const wait = ((p?.t ?? 0) + 1) * 1000 - Date.now();
+        if (wait > 0) await new Promise((done) => setTimeout(done, Math.min(wait, 3000)));
+      }
       // done: every purge of this account (they coalesce) is, but for an account deletion's (kind 'admin') whose sync
       // part isn't: one that hasn't got to its files (its sync part not called yet, or failed: it keeps its lease and is
       // retried when that ends), or, with sync bound, one whose synced data is still being deleted (scheduled runs it
@@ -1902,12 +2058,15 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
         ...(await remoteDeletes(env, r.account_id!)),
         db.prepare("DELETE FROM r2_deletes WHERE key = ?1").bind(r.key),
         db.prepare("DELETE FROM reservations WHERE account_id = ?1").bind(r.account_id),
-        db.prepare("DELETE FROM accounts WHERE account_id = ?1 AND EXISTS (SELECT 1 FROM tombstones WHERE account_hash = ?2)").bind(r.account_id, h),
+        // (while a sign-in identity still names it, its row stays, marked as being deleted, and its deletion isn't done)
+        db.prepare("DELETE FROM accounts WHERE account_id = ?1 AND EXISTS (SELECT 1 FROM tombstones WHERE account_hash = ?2) AND NOT EXISTS (SELECT 1 FROM identities WHERE account_id = ?1)").bind(r.account_id, h),
+        // (what was still to be revoked for it: endSignIns removes that with the last identity, but one removed by hand)
+        ...(workosMode(env) ? [db.prepare("DELETE FROM revoke_outbox WHERE account_id = ?1 AND EXISTS (SELECT 1 FROM tombstones WHERE account_hash = ?2) AND NOT EXISTS (SELECT 1 FROM identities WHERE account_id = ?1)").bind(r.account_id, h)] : []),
         db.prepare("UPDATE accounts SET deleting = NULL WHERE account_id = ?1 AND NOT EXISTS (SELECT 1 FROM tombstones WHERE account_hash = ?2)").bind(r.account_id, h),
         db.prepare("DELETE FROM limits_cache WHERE account_id = ?1").bind(r.account_id),
         // (other holders' claims on the budget, last: each holder's own data went before this batch)
         ...((await budgetClaims(env)) ? [db.prepare("DELETE FROM budget_claims WHERE account_id = ?1").bind(r.account_id)] : []),
-        db.prepare(`UPDATE purges SET status = 'done', finished = ?2, account_id = NULL, lease = NULL WHERE account_hash = ?1 AND status <> 'done' AND kind <> 'collection' AND (kind <> 'admin' OR (?3 = 1 AND status = 'files'${synced}))`).bind(h, now(), gone ? 1 : 0),
+        db.prepare(`UPDATE purges SET status = 'done', finished = ?2, account_id = NULL, lease = NULL WHERE account_hash = ?1 AND status <> 'done' AND kind <> 'collection' AND (kind <> 'admin' OR (?3 = 1 AND status = 'files' AND NOT EXISTS (SELECT 1 FROM identities WHERE account_id = ?4)${synced}))`).bind(h, now(), gone ? 1 : 0, r.account_id),
       ]);
     } catch {
       // (R2 or D1 failed: the row stays, and the next drain tries again)
@@ -1948,6 +2107,37 @@ async function startPurge(env: ShareEnv, ctx: Ctx, account: string, rid: string,
   return "accepted";
 }
 
+/** Whether a person can delete their account here: with WorkOS sign-in, and only where the files the site stores for an
+ * account are deleted with it (CLOUD_DELETES, sync/volume.ts): elsewhere a deletion would be begun and never end. */
+const deletable = (env: ShareEnv) => workosMode(env) && env.CLOUD_DELETES === "1";
+/** What the person types, and the page sends, to delete their account */
+export const DELETE_ACCOUNT_PHRASE = "delete my account";
+/**
+ * A person deletes their own account.  Recorded and closed (closing) in one transaction, only while the session asking is
+ * live: from then on the account can't sign in and its links are gone, whatever becomes of this request.  The rest is a
+ * purge of kind 'admin', begun now and gone on with by the scheduled job until nothing is left.  `account` in the body is
+ * the one the page showed: another one signed in meanwhile, in another tab, is never deleted for it.
+ */
+async function deleteAccount(req: Request, env: ShareEnv, ctx: Ctx, who: Who): Promise<Response> {
+  const b = (await req.json().catch(() => null)) as { confirm?: unknown; account?: unknown } | null;
+  if (b?.confirm !== DELETE_ACCOUNT_PHRASE) return err(400, `send {"confirm": "${DELETE_ACCOUNT_PHRASE}", "account": your account's id}`);
+  if (b.account !== who.id) return err(409, "another account is signed in now");
+  const db = env.SHARE_DB!, rid = crypto.randomUUID(), t = now(), h = await accountHash(who.id);
+  try {
+    await db.batch([
+      ...live(db, who),
+      db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(rid, h, who.id, t),
+      ...closing(env, who.id, h, t, true),
+    ]);
+  } catch (e) {
+    if (!(await isLive(db, who))) return err(401, "sign in first");
+    throw e;
+  }
+  // (its WorkOS sessions are revoked even when the rest has to wait: with the person's user there, none is left to)
+  ctx.waitUntil(runPurge(env, rid).catch(() => {}).then(() => drainRevokes(env, 25, 6000)));
+  return json({ ok: true, request_id: rid }, 200, { "set-cookie": cookie(SESSION, "", 0) });
+}
+
 /**
  * The scheduled job: purges whose run was cut short, the outbox, uploads
  * whose request died after writing to R2 (expired reservations), uploads
@@ -1957,24 +2147,27 @@ export async function scheduled(env: ShareEnv): Promise<void> {
   if (!env.SHARE_DB || !env.SHARE_BUCKET) return;
   const db = env.SHARE_DB;
   const t = now();
-  // purges left waiting for a prefix another purge of the account finished (they coalesce: run again), or for sync's deletion
-  await db.prepare("UPDATE purges SET status = 'pending' WHERE status = 'files' AND account_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM r2_deletes d WHERE d.prefix = 1 AND d.account_id = purges.account_id)").run();
+  // purges left waiting for a prefix another purge of the account finished (they coalesce: run again), or for sync's deletion;
+  // and a deleted account's that was cut short, or that WorkOS didn't answer, before its sign-in identities had all gone
+  await db.prepare("UPDATE purges SET status = 'pending' WHERE status = 'files' AND account_id IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM r2_deletes d WHERE d.prefix = 1 AND d.account_id = purges.account_id) OR (kind = 'admin' AND EXISTS (SELECT 1 FROM identities i WHERE i.account_id = purges.account_id)))").run();
   // purges whose run was cut short: those never run first, then the least recently run (lease), so that however many wait
   // for sync's deletion, or keep failing, every other one gets its turn
   for (const p of (await db.prepare("SELECT request_id FROM purges WHERE kind <> 'collection' AND (status = 'pending' OR (status = 'running' AND lease < ?1)) ORDER BY lease, created, rowid LIMIT 20").bind(t).all<{ request_id: string }>()).results) {
     // (one purge failing (D1) leaves it running, retried when its lease ends; the others still run)
     await runPurge(env, p.request_id).catch(() => {});
   }
-  // reservations whose upload ended without its D1 write: the object, if any, is unreferenced
-  for (const r of (await db.prepare("SELECT id, key FROM reservations WHERE expires < ?1 LIMIT 200").bind(t).all<{ id: string; key: string }>()).results) {
+  const held = !!env.INVENTORY?.held();
+  // reservations whose upload ended without its D1 write: the object, if any, is unreferenced.  (With INVENTORY a day
+  // later: an upload that outlives its reservation puts its file after it, and that file must have its row meanwhile)
+  for (const r of (await db.prepare("SELECT id, key FROM reservations WHERE expires < ?1 LIMIT 200").bind(env.INVENTORY ? t - DAY : t).all<{ id: string; key: string }>()).results) {
     await db.batch([
-      db.prepare("INSERT OR IGNORE INTO r2_deletes (key, created) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM holdings WHERE key = ?1) AND NOT EXISTS (SELECT 1 FROM versions WHERE manifest_key = ?1)").bind(r.key, t),
+      ...(held ? [] : [db.prepare("INSERT OR IGNORE INTO r2_deletes (key, created) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM holdings WHERE key = ?1) AND NOT EXISTS (SELECT 1 FROM versions WHERE manifest_key = ?1)").bind(r.key, t)]),
       db.prepare("DELETE FROM reservations WHERE id = ?1").bind(r.id),
     ]);
   }
   // uploads no version uses, a day after: into the outbox, in the same statement's terms
   const idle = `SELECT rowid FROM holdings h WHERE h.created < ?1 AND NOT EXISTS (SELECT 1 FROM version_blobs vb JOIN versions v ON v.hash = vb.version WHERE vb.sha256 = h.sha256 AND v.owner = h.account_id) LIMIT 500`;
-  await db.batch([
+  if (!held) await db.batch([
     db.prepare(`INSERT OR IGNORE INTO r2_deletes (key, created) SELECT key, ?2 FROM holdings WHERE rowid IN (${idle})`).bind(t - DAY, t),
     db.prepare(`DELETE FROM holdings WHERE rowid IN (${idle})`).bind(t - DAY),
   ]);
@@ -1991,7 +2184,7 @@ export async function scheduled(env: ShareEnv): Promise<void> {
     if (!r || Number((r[0] as { meta?: { changes?: number } })?.meta?.changes ?? 0) < 50) break;
   }
   await drain(env, 500);
-  await reconcile(env);
+  if (!held) await reconcile(env);
   if (workosMode(env)) {
     // (a WorkOS session isn't removed when its hour passes: it may be refreshed at its next use.  It goes at its
     // absolute end, its revocation queued in the same batch, so it holds its slot until then; a pending exchange that
@@ -2202,11 +2395,10 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     ctx.waitUntil(drainRevokes(env, 25, 6000));
     return json({ ok: true }, 200, { "set-cookie": cookie(SESSION, "", 0) });
   }
-  const acct = await account(req, env, ctx);
-  if (acct === "unavailable") return err(503, "sign-in can't be checked right now; try again soon");
-  const who = acct;
-  const id = who?.id;
-  if (!who || !id) return err(401, "sign in first");
+  const r = await sessionResult(req, env, ctx);
+  if (r.kind === "unavailable") return err(503, "sign-in can't be checked right now; try again soon");
+  if (r.kind !== "ok") return err(401, "sign in first");
+  const id = r.id, who: Who = { id, session: r.session };
   if (p === "/api/share/me" && m === "GET") {
     // (who you are, for the account menu: the account's own address where it has one (a DEV test session's), else the
     //  newest verified address of one of its identities: WorkOS's own answer, stored at sign-in and each refresh, never
@@ -2216,7 +2408,7 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     // (relay "self": this site serves its own relay for hosts, and this account may use it: only ever a self-hosted site's
     // answer, web/cloud/portable/sync-server.ts; the Agents page asks, web/workspace/hostlink/pair-url.ts)
     const relay = env.AUTH_PROVIDER === "local" && relaySelf(env as HostRelayEnv, id) ? { relay: "self" } : {};
-    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}) });
+    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}), ...(deletable(env) ? { delete_account: true } : {}) });
   }
   if (p === "/api/share/mine" && m === "GET") return mine(env, id);
   if (m !== "GET" && m !== "PUT" && m !== "DELETE" && !/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
@@ -2258,6 +2450,11 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     const rid = crypto.randomUUID();
     if ((await startPurge(env, ctx, id, rid, "self", who)) === "ended") return err(401, "sign in first");
     return json({ ok: true, request_id: rid }, 200, { "set-cookie": cookie(SESSION, "", 0) });
+  }
+  if (p === "/api/share/delete-account" && m === "POST" && workosMode(env)) {
+    if (!deletable(env)) return err(403, "accounts can't be deleted on this site yet: nothing was deleted, and your account is as it was");
+    if (!freshCovers(r.reauthMs)) return freshRefusal();
+    return deleteAccount(req, env, ctx, who);
   }
   return err(404, "not found");
 }

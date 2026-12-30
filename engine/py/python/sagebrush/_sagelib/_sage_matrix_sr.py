@@ -13,7 +13,7 @@ or its field of fractions.
 import math as _math
 from fractions import Fraction as _F
 
-from _sage_matrix import (Matrix, Vector, _shape, _sa, _norm, _bounded_list, _sr_rational, _symbolic_entry,
+from _sage_matrix import (_is_symbolic_function, Matrix, Vector, _shape, _sa, _norm, _bounded_list, _sr_rational, _symbolic_entry,
                           _loose_matrix, _POLYNOMIALS)
 
 # the most rows or columns of a matrix whose eigenvalues are looked for
@@ -686,11 +686,10 @@ def _entry_rows(rows, ncols):
     """The rows of a matrix that isn't one of polynomials, and their context:
     over SR, or as they are where sagebrush doesn't record their ring
     (elements of a tower or of a field of rational functions, power series,
-    intervals: _sage_ffmat._loose)."""
-    from _sage_ffmat import _loose
+    intervals, functions f(x) = x^2: _ffmat_loose)."""
     M = Matrix(_sa().SR, [], ncols)
     M._rows = rows
-    return _loose_rows(rows) if _loose(M) else _symbolic_rows(rows)
+    return _loose_rows(rows) if _ffmat_loose(M) else _symbolic_rows(rows)
 
 
 def _ring_rows(rows, P):
@@ -765,8 +764,28 @@ def _ring_elimination(rows, ncols, ctx):
 
 
 def _ffmat_loose(a):
-    from _sage_ffmat import _loose
-    return _loose(a)
+    """Whether a's entries stay as they are: their ring isn't recorded
+    (_sage_ffmat._unrecorded), or they are functions f(x) = x^2 and numbers,
+    with no symbolic expression among them.  A join takes those for symbolic;
+    here they stay functions.
+
+    EXAMPLES::
+
+        sage: f(x) = x^2; matrix([[f, 1], [1, f]]).det()
+        x |--> x^4 - 1
+    """
+    from _sage_ffmat import _unrecorded
+    if _unrecorded(a):
+        return True
+    if getattr(a, "_is_ffmatrix", False) or a._base is not _sa().SR:
+        return False
+    from _sage_expr import Expression
+    from _sage_lang import SymbolicFunction
+    kinds = {type(x) for r in a._rows for x in r}
+    if not any(issubclass(t, SymbolicFunction) for t in kinds) or any(issubclass(t, Expression) for t in kinds):
+        return False
+    # (nor an equation, as a function x |--> x == 1)
+    return not any(isinstance(x, SymbolicFunction) and not x._vec and x._expr.is_relational() for r in a._rows for x in r)
 
 
 def _square_rows(a):
@@ -821,7 +840,7 @@ def _entries_ring(a):
             if P is not None and not any(P is Q for Q in rings):
                 rings.append(P)
         t = sum(P(0) for P in rings)
-    except (TypeError, ValueError, ArithmeticError):
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):  # (or not here: intervals in ZZ[['q']][['t']])
         return None
     R = t.parent() if hasattr(t, "parent") else None
     return R if callable(R) else None
@@ -918,8 +937,17 @@ def is_invertible(a):
         (True, False)
         sage: matrix([[q, 1/q], [0, 1]]).is_invertible(), matrix([[ZZ[['q']](2), q], [0, 1]]).is_invertible()
         (True, True)
+        sage: s = QQ['z'].quotient(polygen(QQ, 'z')^2, 's').gen(); [matrix([[f, 7], [0, 1]]).is_invertible() for f in (s, 1 + s)]
+        [False, True]
     """
     d = det(a)
+    R = a._held()
+    if type(R).__name__ in ("QuotientRing_", "_QuadraticQuotient"):
+        # (not every element but 0 is a unit of a quotient ring)
+        try:
+            return bool(R(d) != 0 and 1 / R(d) != 0)
+        except ArithmeticError:
+            return False
     if not _ffmat_loose(a):
         return bool(d != 0)
     # (matrix([[q, 1/q], [0, 1]]) is one over Laurent series, though its determinant q is a power series)
@@ -946,10 +974,81 @@ def charpoly(a, var):
 
         sage: matrix(SR, [[1, x], [x, 1]]).charpoly('t')
         t^2 - 2*t - x^2 + 1
+        sage: t = GF(5)[['t']].gen(); f = matrix([[1, t], [7, 4]]).charpoly(); f, f[0].parent()
+        (x^2 + 4 + 3*t, Power Series Ring in t over Finite Field of size 5)
     """
     from _sage_poly import PolynomialRing
+    from _sage_ffmat import _unrecorded
+    if a._rows and _unrecorded(a):
+        # (power series, intervals, ... typed in: over the ring that a join records)
+        from _sage_join import join
+        M = join(a, Matrix(_sa().ZZ, [[]] * a.nrows(), 0), "augment")
+        if isinstance(M, Matrix) and M.base_ring() is not _sa().SR:
+            import _sage_matrix_poly
+            return _sage_matrix_poly._charpoly(M, var)
     rows, ctx = _entry_rows(a._rows, a.ncols())
-    return PolynomialRing(_sa().SR, var)([_sr(c) for c in _la().charpoly(rows, a.nrows(), ctx)])
+    R = a._held()
+    if R is not None:
+        # (without a division: in GF(5)[['t']] too)
+        return PolynomialRing(R, var)([R(c) for c in _la()._berkowitz(rows, a.nrows(), ctx)[::-1]])
+    R = PolynomialRing(_sa().SR, var)
+    # (made without R's conversion, which takes a function for its expression)
+    return type(R(0))(R, [c if _is_symbolic_function(c) else _sr(c) for c in _la().charpoly(rows, a.nrows(), ctx)])
+
+
+def over_constants(a, R):
+    """The matrix a over R (series, a quotient ring) over QQ or the prime
+    field when each entry is one of its numbers, exactly; else None."""
+    sa = _sa()
+    from _sage_ffmat import _characteristic
+    p = _characteristic(R)
+    F = sa.GF(p) if p else sa.QQ
+    rows = []
+    for r in a._rows:
+        row = []
+        for x in r:
+            if _finite(getattr(x, "precision_absolute", None)):
+                return None
+            try:
+                c = _constant(x)
+                if c is None or R(c) != x:
+                    return None
+                row.append(F(c))
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                return None
+        rows.append(row)
+    return sa.matrix(F, a.nrows(), a.ncols(), [x for r in rows for x in r])
+
+
+def _constant(x):
+    """The constant term of a series or of a class's representative."""
+    if type(x).__name__ == "Series":
+        return x[0]
+    f = x.lift()
+    return f.constant_coefficient() if hasattr(f, "constant_coefficient") else f
+
+
+def minpoly(a, var):
+    """The minimal polynomial over a ring of series or a quotient ring: that
+    of the matrix over QQ or GF(p), for one of numbers.
+
+    TESTS::
+
+        sage: matrix(QQ, [[2, 0], [0, 2]]).change_ring(LaurentSeriesRing(QQ, 't')).minpoly()
+        x - 2
+        sage: f = matrix(GF(5)[['t']], [[1, 2], [3, 4]]).minpoly(); f, f.base_ring()
+        (x^2 + 3, Power Series Ring in t over Finite Field of size 5)
+        sage: matrix([[QQ[['t']].gen()]]).minpoly()
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the minimal polynomial of a matrix over Power Series Ring in t over Rational Field is not available in sagebrush yet
+    """
+    from _sage_poly import PolynomialRing
+    R = a._held()
+    A = over_constants(a, R) if type(R).__name__ != "RealIntervalField_" else None
+    if A is None:
+        raise NotImplementedError("the minimal polynomial of a matrix over %r is not available in sagebrush yet" % (R,))
+    return PolynomialRing(R, var)([R(c) for c in A.minpoly().list()])
 
 
 def adjugate(a):
@@ -987,8 +1086,7 @@ def _series_inexact(a):
     would cut a quotient at the ring's default precision and so take an entry
     that is zero only to its precision for an exact zero, or claim a
     coefficient that isn't known (the m1740 ruling)."""
-    from _sage_ffmat import _loose
-    if getattr(a, "_poly", None) is not None or not _loose(a):
+    if getattr(a, "_poly", None) is not None or not _ffmat_loose(a):
         return False
     return any(_uncertain(x) for r in a._rows for x in r)
 
@@ -1094,12 +1192,76 @@ def right_kernel(a, basis="echelon"):
     basis = _kernel_format(basis, _sa().SR)
     _fractions(a, "the kernel")
     if n == 0:
-        return FreeModule_(_sa().SR, 0, [])
+        return _space_of(a, 0, [], FreeModule_)
     if m == 0:
         _shape(n, n)
     rows, ctx = _entry_rows(a._rows, a.ncols())
     B = [[_norm(x) for x in r] for r in _la().kernel_basis(rows, m, n, ctx, basis, _shape)]
-    return (FreeModule_ if basis == "echelon" else _user_space())(_sa().SR, n, B)
+    if _in_a_field(a):
+        return _space_over(a, B, n)
+    return _space_of(a, n, B, FreeModule_ if basis == "echelon" else _user_space())
+
+
+def _space_of(a, n, rows, C):
+    """The space, of the class C, of vectors of degree n with the basis rows,
+    computed from the matrix a: over fractions of polynomials with a's ring,
+    over polynomials knowing it (FreeModule_._over_ring)."""
+    R = a._poly if a._poly is not None else a._held()
+    if a._poly is not None and R.is_field():
+        rows = [[R(x) for x in r] for r in rows]
+    V = C(_sa().SR, n, rows)
+    V._ring = R
+    return V
+
+
+def row_space(a):
+    """The span of the rows of a matrix of fractions of polynomials.
+
+    TESTS::
+
+        sage: F = QQ['x'].fraction_field(); x = F.gen(); M = matrix([[1/x, 2], [1, 2*x]]); M.row_space()
+        Vector space of degree 2 and dimension 1 over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+        Basis matrix:
+        [  1 2*x]
+        sage: vector([x, 2*x^2]) in M.row_space(), vector([1, 2]) in M.row_space(), vector([1, x]) in M.column_space()
+        (True, False, True)
+        sage: matrix([[polygen(QQ), 1]]).row_space()  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the row space of a matrix over Univariate Polynomial Ring in x over Rational Field is not available in sagebrush yet
+    """
+    if a._poly is None or not a._poly.is_field():
+        raise NotImplementedError("the row space of a matrix over %s is not available in sagebrush yet" % (a.base_ring(),))
+    from _sage_free_module import FreeModule_
+    return _space_of(a, a.ncols(), [r for r in field_echelon_form(a)._rows if any(x != 0 for x in r)], FreeModule_)
+
+
+def _in_a_field(a):
+    """Whether a's ring is a field that isn't SR but whose elements a holds."""
+    R = a._held()
+    return R is not None and bool(R.is_field())
+
+
+def _space_over(a, rows, n):
+    """The space of vectors of degree n with the basis rows, computed from
+    the matrix a, over a's ring (_in_a_field).
+
+    TESTS::
+
+        sage: Q = QQ['z'].quotient(polygen(QQ)^2 + 1, 'w'); A = matrix(QQ, [[1, 2]])
+        sage: K = A.change_ring(Q).right_kernel(); K.base_ring() is Q, K.basis()[0][0].parent() is Q, A.change_ring(RIF).row_space().base_ring()
+        (True, True, Real Interval Field with 53 bits of precision)
+        sage: matrix([[QQ[['t']].gen(), 1]]).row_space()
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the row space of a matrix over Power Series Ring in t over Rational Field is not available in sagebrush yet
+        sage: M = matrix(Q, [[2, 1/2]]).change_ring(QQ['x', 'y']); M, M.base_ring()
+        ([  2 1/2], Multivariate Polynomial Ring in x, y over Rational Field)
+    """
+    import _sage_entries
+    from _sage_padic import EntrySpace
+    R = a._held()
+    return EntrySpace(R, n, [[_sage_entries.assigned(R, x) for x in r] for r in rows])
 
 
 _UserSpace = None
@@ -1125,20 +1287,22 @@ def _user_space():
                 return self._echelon
 
             def __reduce__(self):
-                return _new_user_space, (self._degree, self._basis)
+                return _new_user_space, (self._degree, self._basis, self._ring)
         _UserSpace.__name__ = _UserSpace.__qualname__ = "FreeModule_"
     return _UserSpace
 
 
-def _new_user_space(degree, basis):
-    return _user_space()(_sa().SR, degree, basis)
+def _new_user_space(degree, basis, ring=None):
+    V = _user_space()(_sa().SR, degree, basis)
+    V._ring = ring
+    return V
 
 
 def left_kernel(a, basis="echelon"):
     """The space of the vectors v with v a = 0, over SR."""
     if a.nrows() == 0:
         from _sage_free_module import FreeModule_
-        return FreeModule_(_sa().SR, 0, [])
+        return _space_of(a, 0, [], FreeModule_)
     if a.ncols() == 0:
         _shape(a.nrows(), a.nrows())
     return right_kernel(a.transpose(), basis)
@@ -1287,7 +1451,7 @@ def entrywise(a, f):
     polynomials over the ring where the results meet)."""
     if a._poly is not None:
         return _sa().matrix([[f(e) for e in r] for r in a._rows]) if a.nrows() and a.ncols() else a
-    return _sr_matrix([[_norm(f(_sr(e))) for e in r] for r in a._rows], a.ncols())
+    return _sr_matrix([[_norm(f(e if _is_symbolic_function(e) else _sr(e))) for e in r] for r in a._rows], a.ncols())
 
 
 def variables(a):
@@ -1381,7 +1545,10 @@ def jacobian(f, v):
         return _sa().matrix(rows) if all(type(g).__name__ in _POLYNOMIALS for g in fs) else _sr_matrix([[_norm(_sr(e)) for e in r] for r in rows], len(vs))
     if args is None:
         return _sr_matrix([[_norm(_sr(e)) for e in r] for r in rows], len(vs))
-    return _sr_matrix([r if type(g).__name__ in _POLYNOMIALS else [SymbolicFunction(e, args) for e in r] for g, r in zip(fs, rows)], len(vs))
+    M = _sr_matrix(rows, len(vs))
+    # (a polynomial's derivatives stay in its ring beside callable ones, as in Sage)
+    M._rows = [r if type(g).__name__ in _POLYNOMIALS else [SymbolicFunction(e, args) for e in r] for g, r in zip(fs, rows)]
+    return M
 
 
 def _derivative(g, x):

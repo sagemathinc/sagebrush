@@ -130,7 +130,7 @@ export async function backToAgentsTab(url: string): Promise<boolean> {
   if (window.name !== FILES_TAB) return false;
   let to: URL;
   try { to = new URL(url, location.href); } catch { return false; }
-  if (to.origin !== location.origin || to.pathname !== "/agents/") return false;
+  if (to.origin !== location.origin || !["/", "/agents/"].includes(to.pathname)) return false;
   if (!(await agentsTabLive())) return false;
   // (the chat the person chose, or a new one: told to the Agents tab before this one closes, so it opens that chat)
   const chat = to.searchParams.get("chat");

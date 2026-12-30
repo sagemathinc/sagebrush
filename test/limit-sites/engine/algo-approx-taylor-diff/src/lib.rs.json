@@ -1,0 +1,17 @@
+{
+ "engine/algo-approx-taylor-diff/src/lib.rs :: fits :: rows as u128 * cols as u128 * bytes as u128 <= isize::MAX as u128 #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/lib.rs :: fmt :: Error::Order => write!(f, \"order outside the limits\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/lib.rs :: fmt :: Error::Size => write!(f, \"too large\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

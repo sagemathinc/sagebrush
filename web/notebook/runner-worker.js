@@ -21,7 +21,10 @@
 // waiting for it (a run, a question) is answered as not run, saying so, and
 // only what is asked after that, as the person runs it again, runs there
 // (the correctness review's CORR-CAP-4).  What isn't code (the files, the libraries) is
-// given to it as it was to the runner.
+// given to it as it was to the runner.  With `handOver` too, a frame that
+// never answered, offline say, was given nothing: what waited for it goes to the
+// fallback as it was, a run too (the page's fallback then decides whose code
+// runs there and what is asked first: notebook/page-kernel.ts).
 
 /** What a run waiting for the runner is told when the runner is given up. */
 export const NOT_RUN = "This code wasn't run: the sandboxed runner didn't start, and code doesn't run outside it by itself. Run it again to run it in this page's own interpreter.\n";
@@ -159,14 +162,14 @@ export function parsePkgsetIndex(bytes) {
 export class RunnerWorker {
   /**
    * @param {string} src the runner page's URL
-   * @param {{name?: string, fallback?: () => any, files?: Record<string, ArrayBuffer>, notRun?: string}} [o]
+   * @param {{name?: string, fallback?: () => any, handOver?: boolean, files?: Record<string, ArrayBuffer>, notRun?: string}} [o]
    *   the worker's name (TimeTravel replay's parameters); a plain worker to use
    *   if the frame doesn't answer; or, with src null, the engine's files
    *   themselves (sagebrush-worker.js, sagebrush-engine.wasm and the
    *   library's chunks, lib/...), for files mode; and what a run held when
    *   the fallback is given says it wasn't run (NOT_RUN unless given)
    */
-  constructor(src, { name = "", fallback, files, notRun = NOT_RUN } = {}) {
+  constructor(src, { name = "", fallback, handOver = false, files, notRun = NOT_RUN } = {}) {
     this.onmessage = null;
     this.onerror = null;
     this.queue = [];
@@ -186,6 +189,7 @@ export class RunnerWorker {
       console.warn("sagebrush: the runner did not start; Python runs in a plain worker");
       clearTimeout(this.timer);
       clearTimeout(this.watchdog);
+      const given = !!this.port;
       this.port?.close();
       this.port = null;
       this.frame.remove();
@@ -196,7 +200,7 @@ export class RunnerWorker {
       // asked again)
       const held = [];
       for (const m of this.queue) {
-        if (m && typeof m === "object" && m.id !== undefined) held.push(m);
+        if ((given || !handOver) && m && typeof m === "object" && m.id !== undefined) held.push(m);
         else w.postMessage(m);
       }
       this.queue = [];

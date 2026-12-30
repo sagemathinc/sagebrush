@@ -425,6 +425,10 @@
    "class": "NOT-SOURCE",
    "why": "the pairing key this tab made just before a sign-out, taken back out of that database: no source store"
   },
+  "workspace/hostlink/device-key.ts|1|try { await req(run(db.transaction(STORE, \"readwrite\").objectStore(STORE))); } finally { db.close(); }": {
+   "class": "NOT-SOURCE",
+   "why": "a key made only to try that database, put there and removed again: no source store"
+  },
   "workspace/hostlink/device-key.ts|2|const s = db.transaction(STORE, \"readwrite\").objectStore(STORE);": {
    "class": "NOT-SOURCE",
    "why": "the pairing key's one record removed from that database: no source store"
@@ -437,9 +441,49 @@
    "class": "NOT-SOURCE",
    "why": "this browser's key for signing what the person says to all their agents, kept in the same database as the pairing key: no source store"
   },
-  "workspace/my-files-other.ts|1|const after = await inTx(w.ws, [\"meta\", \"entries\"], \"readwrite\", async (tx) => {": {
+  "workspace/contents.ts|1|const done = await inTx(ws.ws, withSync(\"entries\", \"ops\"), \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "place: files of My files listed without their contents: none here to have a version of (install notes the token when they come)"
+  },
+  "workspace/contents.ts|1|for (let i = 0; i < changes.length; i += AT_ONCE) out.push(...(await ws.locked(() => inTx(ws.ws, [\"entries\", \"meta\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "mark: what an entry says of the volume, its contents unchanged"
+  },
+  "workspace/contents.ts|1|out.push(...(await inTx(ws.ws, [\"entries\", \"meta\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "unlist: entries whose contents aren't here, no longer listed: no content"
+  },
+  "workspace/contents.ts|1|out.push(...(await inTx(ws.ws, [\"entries\", \"fileBytes\", \"meta\", \"pins\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "letGo: a file's bytes leave this browser, the volume having the same ones: what the file is stays as it was, and its versions stay"
+  },
+  "workspace/contents.ts|1|const next = await inTx(ws.ws, found.kind === \"board\" ? withBoard(\"meta\") : [\"entries\", \"fileBytes\", \"meta\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "install: the contents of a file listed without them, as the volume has them (no file is while MY_FILES.listOnly is off, as here; the part that turns it on notes their token with them)"
+  },
+  "cloud/sync/marks-page.js|1|const raw = (f) => new Promise((ok, no) => { const tx = ws.ws.transaction(\"entries\", \"readwrite\"); f(tx.objectStore(\"entries\")); tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });": {
+   "class": "EXEMPT",
+   "why": "the page of a test (test-cloud-marks-page.mjs): an entry as an older build would leave it, on a workspace of its own"
+  },
+  "workspace/contents.ts|1|inTx(ws.ws, [\"fileBytes\", \"meta\"], \"readwrite\", async (tx) => {": {
    "class": "READ-ONLY",
-   "why": "this browser made My files' copy: meta's binding written and sync's lease turned off; entries only read (which files are here, and what is still on its way)"
+   "why": "readUsed: a file's bytes only read, and in meta when it was used, together, so that letting go of files in another tab sees the use"
+  },
+  "workspace/contents.ts|1|const op = await inTx(ws.ws, [\"entries\", \"meta\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "keep: whether a file or folder is kept on this device, its contents unchanged"
+  },
+  "cloud/sync/marks-page.js|1|const store = (names, f) => new Promise((y, n) => { const tx = ws.ws.transaction(names, \"readwrite\"); f(tx); tx.oncomplete = () => y(); tx.onabort = () => n(tx.error); });": {
+   "class": "EXEMPT",
+   "why": "the page of a test (test-cloud-marks-page.mjs): a pin such as an older build's save leaves, on a workspace of its own"
+  },
+  "workspace/my-files-other.ts|1|const after = await w.locked(() => inTx(w.ws, [\"meta\", \"entries\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "this browser made My files' copy: meta's binding written and sync's lease turned off; a document's entry may say that its contents are here, and they stay as they are"
+  },
+  "workspace/contents.ts|1|const gone = await inTx(ws.ws, [\"entries\", \"meta\", \"fileBytes\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "unname: a name without contents gives way to Cloud's file: one whose bytes or document are here stays"
   }
  }
 }

@@ -19,7 +19,7 @@
 import { e2eCore } from "./core-ready.ts";
 import { hpke } from "./hpke.ts";
 import { deriveEpochKeys, type EpochKeys } from "./keys.ts";
-import { checkFloor } from "./floor.ts";
+import { checkFloor, makeKeyPairs } from "./floor.ts";
 import { fleetCore } from "../fleet/install.ts";
 import type { ChainView, OpKeys } from "../sync-seal.ts";
 import { CliJoinChannel, CLI_ACCOUNT, CLI_SITES, newCliCode, readCliCode } from "./cli-join.mjs";
@@ -58,8 +58,8 @@ export const sameOrigin: Transport = async (method, path, body, limitMs) => {
 
 /** A refusal of this module's, by code (the E2E core's codes, and its own: forked, no_device, no_chain, server). */
 export class DeviceKeysError extends Error {
-  /** `status`: the answer's, where it was one that couldn't be used */
-  constructor(readonly code: string, message: string, readonly status?: number) { super(message); }
+  /** `status`: the answer's, where it was one that couldn't be used; `tests`: of a no_crypto, the floor's probes this browser failed */
+  constructor(readonly code: string, message: string, readonly status?: number, readonly tests?: readonly string[]) { super(message); }
 }
 /** The chain shown has something this version doesn't know (core/chain.mjs): with a pin here, a newer client of the account
  * wrote it; with none, the server may have made the chain up. `pending`: this browser's own setup waits on it. */
@@ -96,6 +96,10 @@ export type ChainDevice = {
   readonly id: string; readonly name: string; readonly kind: string; readonly sign: Uint8Array; readonly signKey: string; readonly kem: Uint8Array;
   readonly added: number; readonly removed: number | null;
   readonly provisioned: { reservation: string; instance: string | null; retireOn: string | null; approved: "start" | "card" } | null;
+  /** the device that let it in; null: the account's first one, or one that came in with the recovery code */
+  readonly by: string | null;
+  /** whether it came in with the recovery code, or was let in, at any remove, by one that did */
+  readonly code: boolean;
 };
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -135,18 +139,17 @@ async function get<T>(store: string, key: string): Promise<T | undefined> {
 }
 
 /** A new device's keys, non-extractable: made only in a browser that passes the floor (floor.ts: every primitive the
- * encryption uses gives its standard's known answer), else refused with what to do, and nothing is stored or sent. */
+ * encryption uses gives its standard's known answer, and both kinds of key can be stored and used after), else refused with what to do, and nothing is stored or sent. */
 async function newDeviceKeys(): Promise<Omit<DeviceRecord, "id" | "created">> {
   const floor = await checkFloor();
-  if (floor.ok === false) throw new DeviceKeysError("no_crypto", floor.message);
+  if (floor.ok === false) throw new DeviceKeysError("no_crypto", floor.message, undefined, floor.missing);
   let sign: CryptoKeyPair, kem: CryptoKeyPair;
   try {
-    sign = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
-    kem = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
+    ({ sign, kem } = await makeKeyPairs(crypto.subtle));
   } catch {
-    throw new DeviceKeysError("no_crypto", "this browser can't hold end-to-end keys");
+    throw new DeviceKeysError("no_crypto", "this browser can't hold end-to-end keys", undefined, ["newKeys"]);
   }
-  if (sign.privateKey.extractable !== false || kem.privateKey.extractable !== false) throw new DeviceKeysError("no_crypto", "this browser can't hold end-to-end keys");
+  if (sign.privateKey.extractable !== false || kem.privateKey.extractable !== false) throw new DeviceKeysError("no_crypto", "this browser can't hold end-to-end keys", undefined, ["newKeys"]);
   const kemRaw = e2eCore().checkKemPublic(new Uint8Array(await crypto.subtle.exportKey("raw", kem.publicKey))) as Uint8Array;
   return { sign, signRaw: new Uint8Array(await crypto.subtle.exportKey("raw", sign.publicKey)), kem, kemRaw };
 }
@@ -185,6 +188,8 @@ async function fetchChain(t: Transport, expect: string | null): Promise<{ accoun
   let out: { account: string; aud: string; entries: string[]; times: (number | null)[] } | null = null, from = 0;
   for (;;) {
     const r = await t("GET", `${API}/chain?from=${from}`);
+    // (the server's own reason: none begins while the account has files in the notebook page's sync)
+    if (r.status === 404 && (r.json as { reason?: unknown } | null)?.reason === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account has files in the notebook page's sync: no key chain begins yet", 404);
     if (r.status !== 200) throw new DeviceKeysError("server", `the key chain couldn't be read (${r.status})`, r.status);
     const { account, aud, entries, times, head } = r.json as { account?: unknown; aud?: unknown; entries?: unknown; times?: unknown; head?: { seq?: unknown } | null };
     if (typeof account !== "string" || typeof aud !== "string" || !E.AUDIENCES.includes(aud) || !isEntries(entries)) throw notOne();
@@ -206,6 +211,8 @@ async function fetchChain(t: Transport, expect: string | null): Promise<{ accoun
  */
 export class DeviceKeys implements OpKeys {
   readonly device: { readonly id: string; sign(bytes: Uint8Array): Promise<Uint8Array> };
+  /** the site this key chain is for, as its entries name it */
+  get site(): string { return this.ctx.aud; }
   /** whether this device's recovery code may never have been saved (see DeviceRecord.recoveryShown) */
   get recoveryUnconfirmed(): boolean { return this.#unconfirmed && (this.rec.newCode ?? this.state.recovery.signKey) === this.state.recovery.signKey; }
   #unconfirmed: boolean;
@@ -442,8 +449,8 @@ export class DeviceKeys implements OpKeys {
       if (mine !== rec.id) {
         if (mine !== undefined) throw exists();
         if (status === 401) throw signIn();
-        // (the server's own reason, when it refused genesis because the account already syncs in the clear)
-        if (refused && why === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account's sync already holds files in the clear: delete your synced data first");
+        // (the server's own reason, when it refused genesis because the account has files synced in the clear)
+        if (refused && why === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account has files in the notebook page's sync: no key chain begins yet");
         throw new DeviceKeysError("server", "the key chain couldn't be started; try again");
       }
       await advance(c.account, E.pinOf(state), state.hashes, state.base);
@@ -774,12 +781,13 @@ export class DeviceKeys implements OpKeys {
     try {
       if (r.n !== n) throw new DeviceKeysError("server", "the account's keys aren't the current ones");
       const view = viewOf(state), old = await deriveEpochKeys(r.S, account, n);
+      // (before anything is done for the account: a browser that can't keep keys does none of it)
+      const k = await newDeviceKeys();
       await before({
         account, device: { id: "", sign: async () => { throw new DeviceKeysError("no_device", "not a device yet"); } }, chainAsPinned: async () => view,
         epochKeys: async (k) => (k === n ? old : null),
         chain: async () => { if ((await DeviceKeys.verify(E, (await fetchChain(t, account)).entries, ctx, E.pinOf(state), account)).head !== state.head) throw new DeviceKeysError("stale", "the key chain changed; try again"); return view; },
       });
-      const k = await newDeviceKeys();
       const rec: DeviceRecord = { id: newId(), created: Date.now(), ...k };
       const signer = await asKey(rec.signRaw, rawSign(rec.sign.privateKey));
       const rk = await E.recoveryKeys(seed, account, c.aud);
@@ -947,7 +955,7 @@ function viewOf(state: State): ChainView {
       return p !== null && d && d.added <= p && (d.removed === null || d.removed > p) ? new Uint8Array(d.sign) : null;
     },
     epochAt: (h: string) => { const p = position(h); return p === null ? null : (E.epochAt(state, p)?.n ?? null); },
-    device: (id: string) => { const d = state.devices.get(id); return d ? { added: d.added, removed: d.removed } : null; },
+    device: (id: string) => { const d = state.devices.get(id); return d ? { added: d.added, removed: d.removed, kind: d.kind } : null; },
   });
 }
 

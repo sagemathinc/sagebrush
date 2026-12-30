@@ -102,6 +102,7 @@ subclass of Python's parser that holds only the rules that differ. Python's own 
 | `src/sage-actions.ts` | the rules' actions |
 | `src/sage-choices.ts` | what we refuse by our own choice, with the messages |
 | `src/sage.ts` | the nodes, `parseSage` and `lowerSage` |
+| `src/sage-text.ts` | `preparseText` and `preparseFileText`: `preparse` and `preparse_file`, the text as Sage prints it |
 
 Where we differ from Sage, and why: `design/sage-syntax-differences.md`. Its tables are printed by
 `node dist/test/sage-table.js`, run in `pyparse/` after compiling.
@@ -114,10 +115,14 @@ Where we differ from Sage, and why: `design/sage-syntax-differences.md`. Its tab
 | `typing.py` (3,900 lines), warm | 25 ms | 28 ms, and 1 ms |
 | `inspect.py` (3,400 lines), warm | 25 ms | 28 ms, and 1 ms |
 
-The checks are a test of the repository, run from its top after compiling (about 4 s):
+`preparseText("R.<x> = QQ[]; 2^3")` gives Python text: each form writes its replacement over its own place, everything
+else stays as typed. A text that doesn't parse gets the part that single tokens decide (numbers, `^`, `x.0`, ranges), and
+nothing is refused. It takes 57 ms for `_pydecimal.py`, parsing included.
+
+The checks are tests of the repository, run from its top after compiling (about 6 s):
 
 ```sh
-node --test dist/test/pyparse-sage.test.js
+node --test dist/test/pyparse-sage.test.js dist/test/pyparse-sage-text.test.js
 SAGE_SYNTAX_LIBRARY=/usr/lib/python3.14 node --test dist/test/pyparse-sage.test.js   # and a whole library, about 13 s
 ```
 

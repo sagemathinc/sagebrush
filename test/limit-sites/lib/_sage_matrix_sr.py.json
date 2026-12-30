@@ -69,6 +69,11 @@
   "owner": "symbolic linear algebra",
   "reason": "an unsupported case (roots of the characteristic polynomial not found by solve), not a cap"
  },
+ "lib/_sage_matrix_sr.py :: _entries_ring :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): # (or not here: intervals in ZZ[['q']][['t']]) #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "no common ring for the entries, or none available here: the caller asks entry by entry; no cap"
+ },
  "lib/_sage_matrix_sr.py :: _fractions :: raise NotImplementedError(\"%s of a matrix over %r is not available in sagebrush yet\" % (what, P)) #0": {
   "class": "coverage",
   "owner": "symbolic linear algebra",
@@ -78,6 +83,11 @@
   "class": "coverage",
   "owner": "symbolic linear algebra",
   "reason": "an unsupported coefficient ring (elimination over the fractions of polynomials), not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: _inverse_by_adjugate :: raise NotImplementedError(\"the inverse of this matrix is not available in sagebrush yet: its determinant is zero to the precision of its entries, so invertibility can't be determined\") #0": {
+  "class": "coverage",
+  "owner": "symbolic linear algebra",
+  "reason": "the inverse of an inexact matrix whose determinant is zero only to its entries' precision can't be told invertible or not; refused as Sage and master do; not a cap"
  },
  "lib/_sage_matrix_sr.py :: _memory_error :: def _memory_error(what, need, limit): #0": {
   "class": "2",
@@ -98,6 +108,16 @@
   },
   "owner": "matrices over SR",
   "reason": "lane 4b's symbolic workspace and expression-size guards (plan r3 R1/T5), raised as the memory guard's error"
+ },
+ "lib/_sage_matrix_sr.py :: _ring_elimination.Units.scale :: raise NotImplementedError(\"the echelon form of a matrix over %s with a pivot that isn't a unit is not available in sagebrush yet; rref() gives the one over its field of fractions\" % (ctx.parent,)) #0": {
+  "class": "coverage",
+  "owner": "symbolic linear algebra",
+  "reason": "the echelon form over a power series ring keeps a non-unit pivot (Sage does too); rref() answers over the fractions; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: _space_over :: NotImplementedError: the row space of a matrix over Power Series Ring in t over Rational Field is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
  },
  "lib/_sage_matrix_sr.py :: _sr_guard :: \"\"\"A symbolic r x w workspace: at most _SR_MAX rows and columns.\"\"\" #0": {
   "class": "2",
@@ -144,21 +164,6 @@
   "owner": "symbolic linear algebra",
   "reason": "the doctest's expected output for _eigen's unsupported case (the review's N10 pin), not a cap"
  },
- "lib/_sage_matrix_sr.py :: _ring_elimination.Units.scale :: raise NotImplementedError(\"the echelon form of a matrix over %s with a pivot that isn't a unit is not available in sagebrush yet; rref() gives the one over its field of fractions\" % (ctx.parent,)) #0": {
-  "class": "coverage",
-  "owner": "symbolic linear algebra",
-  "reason": "the echelon form over a power series ring keeps a non-unit pivot (Sage does too); rref() answers over the fractions; not a cap"
- },
- "lib/_sage_matrix_sr.py :: _inverse_by_adjugate :: raise NotImplementedError(\"the inverse of this matrix is not available in sagebrush yet: its determinant is zero to the precision of its entries, so invertibility can't be determined\") #0": {
-  "class": "coverage",
-  "owner": "symbolic linear algebra",
-  "reason": "the inverse of an inexact matrix whose determinant is zero only to its entries' precision can't be told invertible or not; refused as Sage and master do; not a cap"
- },
- "lib/_sage_matrix_sr.py :: is_singular :: raise NotImplementedError(\"whether this matrix is singular can't be determined: its determinant is zero to the precision of its entries\") #0": {
-  "class": "coverage",
-  "owner": "symbolic linear algebra",
-  "reason": "a determinant that is zero only to its entries' precision proves neither answer; refused as Sage does for series; not a cap"
- },
  "lib/_sage_matrix_sr.py :: is_invertible :: raise NotImplementedError(\"whether this matrix is invertible can't be determined: its determinant is known to the precision of its entries only\") #0": {
   "class": "coverage",
   "owner": "symbolic linear algebra",
@@ -168,5 +173,35 @@
   "class": "coverage",
   "owner": "symbolic linear algebra",
   "reason": "a non-unit of one entry's ring may be a unit where the rings meet, and these rings don't add here; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: is_singular :: raise NotImplementedError(\"whether this matrix is singular can't be determined: its determinant is zero to the precision of its entries\") #0": {
+  "class": "coverage",
+  "owner": "symbolic linear algebra",
+  "reason": "a determinant that is zero only to its entries' precision proves neither answer; refused as Sage does for series; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: minpoly :: NotImplementedError: the minimal polynomial of a matrix over Power Series Ring in t over Rational Field is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: minpoly :: raise NotImplementedError(\"the minimal polynomial of a matrix over %r is not available in sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: over_constants :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: row_space :: NotImplementedError: the row space of a matrix over Univariate Polynomial Ring in x over Rational Field is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a doctest's expected-exception line; not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: row_space :: raise NotImplementedError(\"the row space of a matrix over %s is not available in sagebrush yet\" % (a.base_ring(),)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "vectors of polynomials or fractions in a kernel, and row spaces: rings that are not covered yet, no cap"
  }
 }

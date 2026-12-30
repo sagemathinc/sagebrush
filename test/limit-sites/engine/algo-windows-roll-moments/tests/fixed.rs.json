@@ -1,0 +1,42 @@
+{
+ "engine/algo-windows-roll-moments/tests/fixed.rs :: options :: Options { min_periods: 1, min_rows: 0, missing: Missing::Skip, infinite: Infinite::AsMissing, single_is_zero: false, max_work: u64::MAX } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/fixed.rs :: refusals :: assert_eq!(Bounds::around(usize::MAX, 1, 1, 1, c), Err(Error::Memory)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/fixed.rs :: refusals :: assert_eq!(Bounds::grouped(&[(usize::MAX, Bounds::default()), (1, Bounds::default())]), Err(Error::TooLong)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/fixed.rs :: refusals :: assert_eq!(Error::TooLong.to_string(), \"too many rows (more than 268435456 in a window whose covariance is near the limit of a double)\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/fixed.rs :: refusals :: assert_eq!(rolling_pair(&[1.0; 9], &[1.0; 9], &[0], &[9], PairStat::Corr, &Options { max_work: 8, ..o }, c), Err(Error::Work)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/fixed.rs :: refusals :: assert_eq!(text(fixed(usize::MAX, 1)), \"not enough memory\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/fixed.rs :: refusals :: assert_eq!(text(rolling(&[1.0; 9], &[0], &[9], Stat::Sum, &Options { max_work: 8, ..o }, c)), \"the windows need more work than the limit allows\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/fixed.rs :: refusals :: assert_eq!(weighted(&[1.0; 9], &[1.0; 9], 8, 1, WeightedStat::Sum, &Options { max_work: 20, ..o }, c), Err(Error::Work)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

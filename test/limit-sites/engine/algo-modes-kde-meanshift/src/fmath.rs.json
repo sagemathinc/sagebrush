@@ -1,0 +1,7 @@
+{
+ "engine/algo-modes-kde-meanshift/src/fmath.rs ::  :: pub const EXP_MAX: f64 = 708.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

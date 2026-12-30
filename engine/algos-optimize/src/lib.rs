@@ -3,10 +3,18 @@
 #![cfg(target_arch = "wasm32")]
 
 mod diffevol;
+mod dual_annealing;
+mod global_direct;
+mod qap;
 
 /// The module's kernels, a line each.
 const KERNELS: &[algohost::Kernel] = &[
     diffevol::MINIMIZE,
+    dual_annealing::ANNEAL,
+    dual_annealing::HOP,
+    global_direct::MINIMIZE,
+    qap::FAQ,
+    qap::TWO_OPT,
 ];
 
 #[no_mangle]

@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+taylor_diff = { path = "../algo-approx-taylor-diff", package = "sagebrush-algos-approx-taylor-diff" }
 
 [lints]
 workspace = true

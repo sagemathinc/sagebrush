@@ -60,7 +60,8 @@ const CHATS = [
     user("u1", "the first one"), turn("t1", [said("a", "early words\n\n" + "x\n\n".repeat(60)), said("b", "the second of its messages"), { kind: "steer", id: "s1" }, said("c", "last of it")]), user("s1", "steered in", { mode: "steer", receipt: "delivered" }),
     ...Array.from({ length: 40 }, (_, i) => user(`f${i}`, `filler ${i}`)),
     turn("t2", [said("d", [`[part](message:mine/t1/${partKey("b")})`, "[steer](message:mine/s1)", "[turn](message:mine/t1)", `[host](message:${FAR}/p7)`, `[slow](message:${SLOW}/p5)`, `[late](message:${LATE}/p5)`, `[old](message:${OLD}/p9)`, `[oldgone](message:${OLD}/p99999)`, `[unread](message:${UNREAD}/p99999)`, "[lost](message:turns/zzz)", "[inturns](message:turns/k2)"].join("\n\n"))]),
-  ]),
+  ], { artifacts: [{ id: "note", title: "note.txt", kind: "document", body: "a note" }], closed: ["note"] }),
+  chat("other", [user("o1", "elsewhere"), turn("to1", [said("oa", "it began [there](message:mine/u1)")])]),
   chat("turns", [user("k1", "one"), turn("tk1", [said("ka", "a1")]), user("k2", "two"), turn("tk2", [said("kb", "a2")]), user("k3", "three"), turn("tk3", [said("kc", "see [two](message:turns/k2)")])], { reader: { v: "turns", w: T0 * 2 } }),
 ];
 
@@ -139,7 +140,9 @@ try {
 
   // ---- near, and Back
   // (all of the chat drawn, what's far up in it too: where the person was is read off the log's scroll)
-  await until(`/Question 1:/.test(document.querySelector("#log > .user")?.textContent ?? "")`);
+  // (all of it here: it opens at its end, and the rest comes as one goes up)
+  await until(`(/Question 1:/.test(document.querySelector("#log > .user")?.textContent ?? "") && !document.querySelector("#log .status.above")) || (document.querySelector("#log").scrollTop = 0, false)`, 60000);
+  await ev(`(document.querySelector("#log").scrollTop = 1e9, true)`);
   await place("near"); await sleep(150);
   const t0 = await topOf(), e0 = (await look()).entries;
   await press("near");
@@ -285,11 +288,10 @@ try {
   await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 800, y: 400, deltaX: 0, deltaY: 30 });
   await seen(`document.querySelector("#toast").hidden`, 2000);
   free();
-  await until(`/Question 5:/.test(document.querySelector("#log").textContent)`);
+  await sleep(500);
   const l0 = await marked("Question 5:", 1500);
-  ok("ML-cancel", l0.never && !(await ev(inView("Question 5:"))), "the person does something else meanwhile: they aren't taken there after all", l0);
+  ok("ML-cancel", l0.never && l0.chat === "mine" && !(await ev(inView("Question 5:"))), "the person does something else meanwhile: they aren't taken there after all", l0);
   ok("ML-cancel-quiet", !l0.toast, "…and nothing is said of it", l0.toast);
-  await ev(`(history.back(), true)`); await sleep(1700);
 
   // (slow to say where it is: the chat shown stays)
   held = new Promise((r) => (free = r));
@@ -400,12 +402,15 @@ try {
   await still();
   await press("host");
   ok("ML-renamed", !(await marked("the numbat plan")).never, "its chat has another title now: the same message");
+  // (all of it here: only its end is, when a chat is just opened)
+  await ev(`(navigator.clipboard.write = async (l) => { window.__copied = await (await l[0].getType("text/plain")).text(); }, window.__copied = null, document.querySelector("#copychat").click(), true)`);
+  await until(`/the numbat plan/.test(window.__copied ?? "")`, 15000);
   await sleep(1500); // (its copy kept)
   H.stop();
   await pick("mine");
   await until(`!document.querySelector("#threads .thost .conn.on")`);
   await press("host");
-  ok("ML-offline", !(await marked("the numbat plan")).never, "its host stopped: a chat read before still goes to it");
+  ok("ML-offline", !(await marked("the numbat plan")).never, "its host stopped: a chat that's all here still goes to it");
 
   await send("Page.navigate", { url: `${origin}/agents/?chat=${chatId(99)}&msg=p1` });
   const away = await seen(`/It may be on a host that isn't connected now: lab box\\.$/.test(document.querySelector("#toast")?.textContent)`, 20000);
@@ -420,7 +425,7 @@ try {
   await pick(PLAIN);
   await until(`!!${link("your words")}`);
   const over = await ev(`(() => { const l = ${link("your words")}; l.scrollIntoView({ block: "center" }); const u = l.closest(".user"), t = l.getBoundingClientRect(); return [...u.querySelectorAll(".copy-msg")].map((b) => { const r = b.getBoundingClientRect(); return r.bottom <= t.top + 3 || r.top >= t.bottom - 3 || r.left >= t.right || r.right <= t.left; }); })()`);
-  ok("ML-clear", over.length === 3 && over.every(Boolean), "a message's buttons don't lie over a link in it", over);
+  ok("ML-clear", over.length === 4 && over.every(Boolean), "a message's buttons don't lie over a link in it", over);
   await shot("buttons");
   H.stop();
 
@@ -435,6 +440,27 @@ try {
   await press("part");
   ok("ML-phone-goes", !(await marked("the second of its messages")).never, "…and a tap goes there");
   await shot("phone-there");
+  // (a file lies over the whole chat there: going to a message puts it away, from a result of Search chats and from a link
+  //  in another chat; it stays among the chat's files)
+  const over1 = `!!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("#artifacts")`, notCovered = async (words) => { const m = await marked(words, 6000); return { ...m, over: await ev(over1) }; };
+  for (const [w, h] of [[390, 800], [360, 740]]) {
+    await size(w, h, true); await pick("mine");
+    const file = async () => { await click("#arts-top"); await until(`!!document.querySelector(".arts-item")`); await click(".arts-item"); await until(over1); };
+    const hit = async () => {
+      await ev(`(window.__sbFind.search().open || document.querySelector(".sb-cs-btn").click(), true)`); await until(`!!document.querySelector('.sb-cs input[type=search]')`);
+      await ev(`(() => { const i = document.querySelector('.sb-cs input[type=search]'); i.value = "filler 17"; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()`);
+      await until(`!!document.querySelector('.sb-cs-group[data-chat="mine"] .sb-cs-hit')`); await ev(`(document.querySelector('.sb-cs-group[data-chat="mine"] .sb-cs-hit').click(), true)`);
+      const there = await seen(`${inView("filler 17")} && !(${over1}) && !document.body.classList.contains("nav-open")`, 6000); return { there, over: await ev(over1) };
+    };
+    await file(); const same = await hit();
+    await file(); await pick("other"); const other = await hit();
+    ok(`ML-phone-file-search-${w}`, same.there && other.there, `${w} px, a file over the chat: a search result shows its message, in this chat and from another`, { same, other });
+    await file(); await pick("other"); await press("there"); const l = await notCovered("the first one");
+    ok(`ML-phone-file-link-${w}`, !l.never && !l.over, `${w} px: so does a link from another chat`, l);
+    await file(); ok(`ML-phone-file-kept-${w}`, await ev(`/a note/.test(document.querySelector("#artifacts").innerText)`), `${w} px: the file is still there to open`);
+    await click("#close"); await until(`!(${over1})`);
+  }
+  await shot("phone-file");
   await size(1500);
 
   // ---- the classic page has none of it

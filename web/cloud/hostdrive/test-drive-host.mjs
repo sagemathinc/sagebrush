@@ -2,7 +2,7 @@
 // browser, told of changes, paused, off; what it makes of the site's answers, and of others' in its place; when it saves;
 // what the saving process is started with; and the packaged program doing it. What a save does is in test-drive.mjs.
 //   bun web/cloud/hostdrive/test-drive-host.mjs
-// ci: checks.2 order=60 runner=bun
+// ci: checks.8 order=60 runner=bun
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -407,6 +407,18 @@ if (process.getuid?.() !== 0) {
   d.close();
 }
 {
+  // (a save that ends for folders with too many files, and the counting after it, as the saving process is asked and answers)
+  const W = join(root, "full-work"), out = join(root, "looks.jsonl"), fake = join(root, "full.mjs"), full = [{ path: "frames", files: 350_000 }]; put(W, "a.txt", "a\n"); put(root, "full-other/a.txt", "a\n");
+  writeFileSync(fake, `import { appendFileSync } from "node:fs"; for await (const l of console) { const o = JSON.parse(l); if (o.look) appendFileSync(${JSON.stringify(out)}, JSON.stringify(o.look.stopped ?? null) + "\\n"); console.log(JSON.stringify(o.look ? { done: { files: 1, stopped: null } } : { failed: { code: "many", message: "too many files in one folder", full: ${JSON.stringify(full)} } })); process.exit(0); }`);
+  const logs = [], d = new Drive({ dir: join(root, "full-host"), host: "hostN", home: root, log: (s) => logs.push(s), times: { quiet: 50, gap: 50, start: 50, retry: 60_000 }, saver: { command: process.execPath, args: [fake] } });
+  d.on({ folder: W, site: "http://127.0.0.1:1", volume: "v_x", grant: "hd_" + "n".repeat(43), git: false, skip: [], rate: 0 });
+  const said = await until(() => (d.status().state === "stopped" ? d.status() : null), 10_000);
+  await d.look({ folder: W, git: false, skip: [] }); await d.look({ folder: join(root, "full-other"), git: false, skip: [] });
+  const asked = readFileSync(out, "utf8").trim().split("\n");
+  ok(said?.why === "many" && JSON.stringify(said.full) === JSON.stringify(full) && asked[0] === JSON.stringify(full) && asked[1] === "null" && logs.length > 0 && !logs.join().includes("frames"), "a save that stops for a folder with too many files: the status names it, and that folder counted again is told of it, no other", [said, asked]);
+  d.close();
+}
+{
   // the place has versions and no HEAD: a host says so and leaves it, also one started again; with HEAD there it goes on
   const site = startSite(store), vol = await store.volume(), grant = site.give(vol), W = join(root, "nohead-work"), dir = join(root, "nohead-host"), data = join(root, "store", "data");
   put(W, "a.txt", "a\n");
@@ -420,6 +432,19 @@ if (process.getuid?.() !== 0) {
   d.close(); d = open(); const two = await stopped(), left = its();
   writeFileSync(at, bytes); d.saveNow(false);
   ok(one === "broken" && two === "broken" && left.length === was.length - 1 && left.every((p) => was.includes(p)) && (await until(() => d.status().state === "saved", 20_000)) && d.status().saved.files === 2, "a place with versions and no HEAD: the host stops, says so and writes nothing there", [one, two, was.length, left.length, d.status()]);
+  // (its copy removed just as a save, or one that puts it back, has been given access: it reads what's half gone)
+  const ends = [], rg = site.giveRead(vol), password = d.access().password;
+  for (const [end, start, says] of [
+    [() => { site.down = true; }, () => d.saveNow(false), stopped],
+    [() => site.grants.delete(grant), () => d.saveNow(false), stopped],
+    [() => site.grants.delete(rg), () => d.restore({ folder: join(root, "nohead-back"), site: site.url, volume: vol.volume, grant: rg, password, generation: 0, rate: 0 }), () => until(() => (d.status().restore?.state === "stopped" ? d.status().restore.why : null), 20_000)],
+  ]) {
+    site.given = () => { site.given = null; rmSync(at); end(); };
+    start(); ends.push(await says());
+    site.down = false; writeFileSync(at, bytes);
+    if (ends.length === 1) { d.saveNow(false); await until(() => d.status().state === "saved", 20_000); }
+  }
+  ok(ends.join() === "broken,ended,ended", "a copy that's being removed as it's read: the host says that its access has ended; that it can't be read, if the site can't be asked", ends);
   d.close(); site.stop();
 }
 {

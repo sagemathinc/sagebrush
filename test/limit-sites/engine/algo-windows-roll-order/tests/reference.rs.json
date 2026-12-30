@@ -1,0 +1,17 @@
+{
+ "engine/algo-windows-roll-order/tests/reference.rs :: pandas :: \"max\" => Op::Max, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/tests/reference.rs :: pandas :: _ => Op::Rank(RankOptions { ties: TIES[[\"average\", \"min\", \"max\"].iter().position(|h| *h == op[1]).unwrap()], ascending: op[2] == \"1\", pct: op[3] == \"1\", of: RankOf::Last }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/tests/reference.rs :: pandas_decreasing_times :: assert!(same(&run(&x, &w, Op::Max, &Options::default()).unwrap(), &floats(hi))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

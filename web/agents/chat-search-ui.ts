@@ -12,6 +12,7 @@
 //     listed says how many more it has on its own line, and another goes below. A result opens its chat at its place.
 // Snippets are plain text (textContent), never Markdown or HTML.
 import type { Thread } from "../workspace/agent-chat/events";
+import { isNamed } from "../workspace/agent-chat/title";
 import { untilLetGo } from "../workspace/agent-chat/held-key";
 import { fieldsOf, matcher, searchThread, snippet, type Field, type FieldRef, type Hit, type SearchField, type SearchOptions } from "../workspace/agent-chat/search";
 
@@ -29,21 +30,21 @@ function style() {
   if (styled) return;
   styled = true;
   document.head.append(el("style", { id: "chat-search-styles", textContent: `
-  ::highlight(sb-find) { background: #fde68a; color: inherit; }
+  ::highlight(sb-find) { background: light-dark(#fde68a, #372e05); color: inherit; }
   ::highlight(sb-find-cur) { background: #f59e0b; color: #000; }
-  .sb-find-flash { outline: 2px solid #f59e0b; outline-offset: 2px; border-radius: 4px; }
+  .sb-find-flash { outline: 2px solid light-dark(#f59e0b, #8c4e00); outline-offset: 2px; border-radius: 4px; }
   .sb-find { display: flex; align-items: center; gap: 6px; padding: 5px 16px; border-bottom: 1px solid var(--line); background: var(--card, #fff); flex: none; flex-wrap: wrap; }
   .sb-find[hidden] { display: none; }
   .sb-find input { flex: 1 1 160px; min-width: 120px; max-width: 360px; font: inherit; font-size: 14px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg, #fff); }
   .sb-find input:focus { outline: 2px solid var(--accent2); outline-offset: -1px; }
   .sb-find .sb-find-count { font-size: 12.5px; color: var(--muted); min-width: 64px; font-variant-numeric: tabular-nums; }
   .sb-find button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 2px 8px; cursor: pointer; min-width: 28px; }
-  .sb-find button[aria-pressed="true"] { background: var(--accent2); color: #fff; border-color: var(--accent2); }
+  .sb-find button[aria-pressed="true"] { background: var(--accent2); color: light-dark(#fff, #10140f); border-color: var(--accent2); }
   .sb-find button:disabled { opacity: .5; cursor: default; }
   .top button.sb-find-btn { border: 0; background: none; padding: 4px 6px; color: var(--muted); display: inline-flex; align-items: center; }
-  .top button.sb-find-btn:hover { background: rgba(0,0,0,.06); color: var(--ink); }
+  .top button.sb-find-btn:hover { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); color: var(--ink); }
   .sb-cs-btn { border: 0; background: transparent; color: var(--muted); padding: 3px 6px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; }
-  .sb-cs-btn:hover, .sb-cs-btn[aria-expanded="true"] { background: rgba(0,0,0,.06); color: var(--ink); }
+  .sb-cs-btn:hover, .sb-cs-btn[aria-expanded="true"] { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); color: var(--ink); }
   .sb-cs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; min-height: 0; flex: 1 1 auto; }
   #threads[hidden] { display: none !important; }
   .sb-cs[hidden] { display: none; }
@@ -51,12 +52,12 @@ function style() {
   .sb-cs-row input[type=search] { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
   .sb-cs-row select { font: inherit; font-size: 12.5px; max-width: 100%; flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 2px 4px; }
   .sb-cs-row button { font: inherit; font-size: 12.5px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 2px 7px; cursor: pointer; }
-  .sb-cs-row button[aria-pressed="true"] { background: var(--accent2); color: #fff; border-color: var(--accent2); }
+  .sb-cs-row button[aria-pressed="true"] { background: var(--accent2); color: light-dark(#fff, #10140f); border-color: var(--accent2); }
   .sb-cs-status { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 1px; flex: none; max-height: 78px; overflow: auto; }
   .sb-cs-results { display: flex; flex-direction: column; gap: 8px; overflow: auto; scrollbar-gutter: stable; flex: 1 1 auto; min-height: 0; }
   .sb-cs-group { flex: none; border: 1px solid var(--line); border-radius: 9px; background: var(--card); overflow: hidden; }
   .sb-cs-status div { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sb-cs-ghead { display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 20px; font-weight: 600; padding: 5px 8px; background: rgba(0,0,0,.03); border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .sb-cs-ghead { display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 20px; font-weight: 600; padding: 5px 8px; background: light-dark(rgba(0,0,0,.03), rgba(255,255,255,.0405)); border-bottom: 1px solid var(--line); white-space: nowrap; }
   .sb-cs-ghead > span { flex: 0 1 auto; min-width: 40px; overflow: hidden; text-overflow: ellipsis; }
   .sb-cs-ghead small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--muted); }
   .sb-cs-ghead button { all: unset; flex: none; margin-left: auto; font-size: 12px; font-weight: 400; color: var(--accent2); cursor: pointer; padding: 0 3px; border-radius: 4px; }
@@ -66,7 +67,7 @@ function style() {
   .sb-cs-hit:hover, .sb-cs-hit:focus-visible { background: rgba(74,107,73,.08); }
   .sb-cs-hit:focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
   .sb-cs-hit[aria-busy] { cursor: progress; opacity: .6; }
-  .sb-cs-hit mark { background: #fde68a; color: inherit; border-radius: 2px; }
+  .sb-cs-hit mark { background: light-dark(#fde68a, #372e05); color: inherit; border-radius: 2px; }
   .sb-cs-hit .sb-cs-meta { display: block; color: var(--muted); font-size: 11.5px; }
   ` }));
 }
@@ -80,16 +81,23 @@ function iconButton(cls: string, title: string, label: string): HTMLButtonElemen
 
 // ======== find in this chat
 
+/** Older hosts reading a newer log count only the person's guidance when numbering pieces of a reply. */
+type Piece = { piece?: number; beforeWakes?: boolean };
+
 /** Where to go once the chat is drawn: a hit of a message, part and field (a result of Search chats). */
-export type FindTarget = FieldRef & { /** that field or nothing: never another match of its entry */ exact?: boolean; /** which part of a message a steer split, where its host found it */ piece?: number };
+export type FindTarget = FieldRef & Piece & { /** that field or nothing: never another match of its entry */ exact?: boolean };
 
 /** A field of a chat with matches (`n`), by its event's number in the chat's log. `piece`: of a message the person steered
  *  into, which part (0: before the first steer). */
-export interface FarHit { seq: number; entry: string; field: Field; key: string; piece: number; n: number }
-/** A chat of which only a part is loaded, searched whole. */
+export interface FarHit extends Piece { seq: number; entry: string; field: Field; key: string; piece: number; n: number }
+/** A chat of which not all is loaded yet, or not all that its tools gave. `load`: null once it is, or why not. */
+export interface Lacking { /** whether its host can be asked now */ there(): boolean; load(): Promise<string | null> }
+/** A chat looked at far back, with only a part of it loaded: searched whole, by its host. */
 export interface WholeChat {
   /** every field with a match, in the chat's order (`more`: there are more); null: it couldn't be searched */
   find(query: string, o: SearchOptions): Promise<{ hits: FarHit[]; more: boolean } | null>;
+  /** whether its host can be asked now */
+  there(): boolean;
   /** the last event before the part shown */
   at(): number;
   /** the part around an event, loaded and drawn if it isn't; false: it couldn't be (and that was said) */
@@ -107,6 +115,8 @@ export interface FindBarOptions {
   thread(): Thread | null;
   /** the whole chat, when `thread` is only a part of it */
   whole?(): WholeChat | null;
+  /** what loads the rest of `thread`, when it's a chat of which not all is here: find then looks in all of it */
+  lacking?(): Lacking | null;
   /** the node the page drew for an entry (a person's message by its id, a turn by its turn_id), if it drew one */
   node(entry: string): HTMLElement | null;
   /** whether an entry not drawn is further up than all that is */
@@ -139,16 +149,21 @@ const highlights = () => (CSS as unknown as { highlights: Map<string, unknown> }
 
 /** The text nodes of `root` (not in buttons, tags or a tool row's meta), as one string, and a range for any span of it.
  *  An address's chip (chips.ts) is the address as the message has it, what's searched, not the words on it: a span in
- *  it is the whole chip. */
+ *  it is the whole chip. Of a change to a file, what's searched is the file after it: neither its removed lines nor a
+ *  line's sign. */
 function textOf(root: HTMLElement) {
   const nodes: (Text | HTMLElement)[] = [], starts: number[] = [];
   let text = "";
-  const skip = (n: Node) => { const a = n.parentElement?.closest("button, .tag, .meta"); return !!a && a !== root && root.contains(a); };
+  const skip = (n: Node) => { const a = n.parentElement?.closest("button, .tag, .meta, .dl.del, .dl.note"); return !!a && a !== root && root.contains(a); };
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (skip(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
   for (let n: Node | null; (n = w.nextNode()); ) {
     const chip = n.parentElement?.closest<HTMLElement>(".sb-chip");
     if (chip && chip === nodes.at(-1)) continue;
-    nodes.push(chip ?? (n as Text)); starts.push(text.length);
+    const line = !!n.parentElement?.matches(".diff > .dl");
+    if (line && text) text += "\n";
+    // (a line's sign is before where its node starts)
+    nodes.push(chip ?? (n as Text)); starts.push(text.length - (line ? 1 : 0));
+    if (line) { text += (n as Text).data.slice(1); continue; }
     text += chip ? chip.dataset.written ?? chip.dataset.addr ?? "" : (n as Text).data;
   }
   const at = (off: number, end: boolean): [Node, number] => {
@@ -241,34 +256,80 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   const rangeOf = (h: Hit): Range | null => {
     const e = fieldEl(h);
     if (!e) return null;
+    // (a change's own field begins with its file's path, which isn't among its lines: that match has the field outlined)
+    const x = h.field === "body" && e.matches(".diff") ? o.thread()?.entries.find((x) => x.kind === "turn" && x.turn_id === h.entry) : undefined;
+    const path = x?.kind === "turn" ? x.tools[h.key]?.diff?.path : undefined;
+    if (path !== undefined) {
+      if (h.start < path.length) return null;
+      let above = 0;
+      m()?.(path, () => { above++; });
+      return rangesIn(e, h.nth - above + 1)[h.nth - above] ?? null;
+    }
     const rs = rangesIn(e, h.nth + 1);
     return rs.length ? rs[Math.min(h.nth, rs.length - 1)] : null;
   };
 
   // ---- a chat of which only a part is loaded
   type Far = { hits: FarHit[]; starts: number[]; total: number; more: boolean };
-  /** what the whole chat's search found, for a query (`got` undefined: not yet; null: it couldn't be searched) */
-  let far: { key: string; got?: Far | null } | null = null, going = 0, lost = false;
+  /** what the whole chat's search found, for a query (`got` undefined: not yet; null: it couldn't be searched; then `up`:
+   *  whether its host was there, `tries`: how often it was asked again all the same) */
+  type Asked = { key: string; got?: Far | null; asking?: boolean; go?: boolean; up?: boolean; tries: number };
+  let far: Asked | null = null, going = 0, lost = false;
+  const there = () => o.lacking?.() ?? o.whole?.() ?? null;
   const askFar = (go: boolean) => {
-    const w = query ? o.whole?.() : null, key = JSON.stringify([o.thread()?.id, query, opts]);
+    const w = query ? there() : null, key = JSON.stringify([o.thread()?.id, query, opts]);
     if (!w) { far = null; return; }
-    if (far?.key === key) return;
-    const mine: typeof far = (far = { key });
+    if (far?.key === key) { if (go && far.got === null) ask(far, true); return; }
+    ask((far = { key, tries: 0 }), go);
+  };
+  const ask = (mine: Asked, go: boolean) => {
+    // (asked for by the person while it's on its way: gone to as it comes)
+    if (go) mine.go = true;
+    if (mine.asking) return;
+    mine.asking = true;
+    // (as it loads, matches come one by one: which is the one to go to is known once it's all here)
+    if (!hits.length && o.lacking?.()) lost = true;
     // (a moment later: a person still typing asks once)
     setTimeout(async () => {
-      const r = far === mine ? await w.find(query, { ...opts }).catch(() => null) : null;
+      const all = far === mine ? o.lacking?.() : null, no = await all?.load().catch(() => "it failed");
+      const r = far === mine && !all ? await o.whole?.()?.find(query, { ...opts }).catch(() => null) : null;
+      const go = mine.go;
+      mine.asking = mine.go = false;
       if (far !== mine || bar.hidden) return;
+      // (all of it is here now: searched as any other; what came by itself is counted, not gone to)
+      if (no === null) { far = null; if (go && lost) run("new", true); else run("keep"); return; }
       let total = 0;
-      mine.got = r && { hits: r.hits, more: r.more, starts: r.hits.map((h) => (total += h.n) - h.n), total };
+      mine.got = r ? { hits: r.hits, more: r.more, starts: r.hits.map((h) => (total += h.n) - h.n), total } : null;
+      if (!r) { mine.up = !!there()?.there(); later(mine); }
       label();
       // (none in the part shown: the first one below it, else the last above it, as in a chat that's all here)
       if (go && !hits.length && mine.got?.hits.length) { const at = o.whole?.()?.at() ?? 0, k = mine.got.hits.findIndex((h) => h.seq > at); void goFar(mine.got.hits.at(k)!, k < 0 ? -1 : 1); }
     }, 120);
   };
+  /** One that couldn't be: again once its host is back, or a few times if it's there. */
+  const later = (mine: Asked) => void setTimeout(() => {
+    if (far !== mine || bar.hidden || mine.got || mine.asking) return;
+    const was = mine.up;
+    mine.up = !!there()?.there();
+    if (mine.up && (!was || mine.tries++ < 3)) ask(mine, false); else later(mine);
+  }, 1000);
   /** Which part of its message a hit is in, as a steer split it. */
-  const pieceOf = (h: Hit): number => {
+  const pieceOf = (h: Hit, beforeWakes = false): number => {
     const e = h.kind === "turn" && h.field === "text" ? o.thread()?.entries.find((x) => x.kind === "turn" && x.turn_id === h.entry) : undefined;
-    return e?.kind === "turn" ? e.parts.slice(0, h.part).filter((p) => p.kind === "message" && p.id === h.key).length : 0;
+    if (e?.kind !== "turn") return 0;
+    let piece = 0, wake = false, person = false;
+    for (let i = h.part - 1; i >= 0; i--) {
+      const p = e.parts[i];
+      if (beforeWakes && p.kind === "steer") {
+        if (o.thread()?.entries.some((u) => u.kind === "user" && u.id === p.id && u.marker === "woken")) wake = true;
+        else person = true;
+      }
+      if (p.kind === "message" && p.id === h.key) {
+        if (!wake || person) piece++;
+        wake = person = false;
+      }
+    }
+    return piece;
   };
   /** The chat's loaded only from inside this result's turn on, and has one part of its message: which, isn't known; it's
    *  the result's own, whose beginning is loaded. */
@@ -276,7 +337,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
     const e = o.whole?.()?.at() ? o.thread()?.entries.find((x) => x.kind === "turn") : undefined;
     return e?.kind === "turn" && e.turn_id === g.entry && e.parts.filter((p) => p.kind === "message" && p.id === g.key).length === 1;
   };
-  const isAt = (f: FarHit, h: Hit) => f.entry === h.entry && f.field === h.field && f.key === h.key && f.piece === pieceOf(h);
+  const isAt = (f: FarHit, h: Hit) => f.entry === h.entry && f.field === h.field && f.key === h.key && f.piece === pieceOf(h, f.beforeWakes);
   /** The next field with a match past the last one here (`d` 1) or the first (-1), if that's one that isn't here. */
   const beyond = (d: number): FarHit | null => {
     const l = far?.got?.hits, p = l && idx >= 0 ? l.findIndex((f) => isAt(f, hits[idx])) : -1;
@@ -287,20 +348,21 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   const goFar = async (f: FarHit, d: number) => {
     const mine = ++going, key = far?.key;
     if (!(await o.whole?.()?.go(f.seq)) || mine !== going || bar.hidden || (far && far.key !== key)) return;
-    target = { entry: f.entry, field: f.field, key: f.key, piece: f.piece, last: d < 0, exact: true, until: Date.now() + 15_000 };
+    target = { entry: f.entry, field: f.field, key: f.key, piece: f.piece, beforeWakes: f.beforeWakes, last: d < 0, exact: true, until: Date.now() + 15_000 };
     run("new", true);
   };
 
   const label = () => {
     if (query && far) {
       const { got } = far, k = got && idx >= 0 ? got.hits.findIndex((f) => isAt(f, hits[idx])) : -1;
-      count.textContent = got === undefined ? "…" : !got ? (hits.length ? `${idx + 1} of ${hits.length} here` : "None here")
+      count.textContent = got === undefined ? (!o.lacking?.() ? "…" : idx >= 0 ? `${idx + 1} of ${hits.length}…` : "Loading…") : !got ? (hits.length ? `${idx < 0 ? "" : `${idx + 1} of `}${hits.length} here` : "None here")
         : !got.total && !hits.length ? "No results" : `${k >= 0 ? `${got.starts[k] + hits[idx].nth + 1} of ` : ""}${Math.max(got.total, hits.length)}${got.more ? "+" : ""}${k >= 0 ? "" : " found"}`;
-      prevB.disabled = nextB.disabled = Math.max(hits.length, got?.total ?? 0) < 2;
+      // (the only one can be gone to while it isn't the one shown)
+      prevB.disabled = nextB.disabled = Math.max(hits.length, got?.total ?? 0) < (idx < 0 ? 1 : 2);
       return;
     }
     count.textContent = !query ? "" : target?.exact ? "…" : !hits.length ? "No results" : idx < 0 ? `${total}${capped ? "+" : ""} found` : `${hits[idx].ord + 1} of ${total}${capped ? "+" : ""}`;
-    prevB.disabled = nextB.disabled = hits.length < 2;
+    prevB.disabled = nextB.disabled = hits.length < (idx < 0 ? 1 : 2);
   };
   const unflash = () => { flashEl?.classList.remove("sb-find-flash"); flashEl = null; };
   /** Draw the hits. `go`: the person went to this one (typed, stepped, opened a result), so a turn the Turns view isn't
@@ -324,7 +386,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       for (let p = holder; p && p !== o.log; p = p.parentElement) {
         if (p instanceof HTMLDetailsElement) {
           const sum = p.querySelector(":scope > summary");
-          if (sum && holder && sum.contains(holder)) continue;
+          if (sum && holder && sum.contains(holder) && !p.hasAttribute("data-live")) continue;
           keep.add(p);
           if (!p.open) { p.open = true; opened.add(p); }
         }
@@ -375,23 +437,24 @@ export function mountFindBar(o: FindBarOptions): FindBar {
     else { const r = searchThread(t, query, { ...opts, reach: target ?? (how === "keep" && was ? was : undefined) }); hits = r.hits; capped = r.capped; total = r.total; }
     ms = performance.now() - t0;
     threadId = t?.id ?? null;
+    if (go) lost = false;
     askFar(go && !target);
     let scroll = go;
     if (target && hits.length) {
       // (its own field; else, the chat changed since, the same message or tool row; else its entry)
       const g = target, on = (h: Hit) => h.entry === g.entry || h.turn === g.entry;
       const field = (h: Hit) => on(h) && (!g.field || h.field === g.field) && (g.key === undefined || h.key === g.key);
-      const part = (h: Hit) => field(h) && (g.part === undefined || h.part === g.part) && (g.piece === undefined || pieceOf(h) === g.piece);
+      const part = (h: Hit) => field(h) && (g.part === undefined || h.part === g.part) && (g.piece === undefined || pieceOf(h, g.beforeWakes) === g.piece);
       let k = g.last ? hits.findLastIndex(part) : hits.findIndex(part);
       // (never the other side of a steer for an exact one)
       if (k < 0 && (!g.exact || g.piece === undefined || onlyPart(g))) k = g.last ? hits.findLastIndex(field) : hits.findIndex(field);
       if (k < 0 && !g.exact) k = hits.findIndex(on);
-      if (k >= 0) { idx = k; target = null; paint(true, true); return; }
+      if (k >= 0) { idx = k; target = null; lost = false; paint(true, true); return; }
     }
     if (target?.exact && query) {
       // (not there: nothing else is taken for it. It may still come; else that's said, and its entry shown, if it's there)
       idx = -1; owed = 0;
-      if (Date.now() < target.until && o.reading?.()) { paint(false); return; }
+      if ((far?.got === undefined && o.lacking?.()) || (Date.now() < target.until && o.reading?.())) { paint(false); return; }
       const n = o.node(target.entry);
       target = null; lost = true;
       paint(false);
@@ -400,9 +463,8 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       return;
     }
     if (target && Date.now() > target.until) target = null;
-    // (what was to be shown isn't there: none is, till the person asks for one)
-    if (go) lost = false;
-    if (lost) { idx = -1; paint(false); return; }
+    // (what was to be shown isn't there, or not yet: none is, till the person asks for one)
+    if (lost) { idx = -1; owed = 0; paint(false); return; }
     if (!hits.length) { idx = -1; owed = 0; }
     else if (how === "keep" && was) {
       let k = hits.findIndex((h) => same(h, was));
@@ -417,6 +479,8 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   };
   const step = (d: number) => {
     target = null; lost = false;
+    // (the whole chat couldn't be searched: once more, as the person asks; or it's on its way)
+    if (far && !far.got && (far.got === null || !hits.length)) ask(far, true);
     const next = !hits.length ? far?.got?.hits.at(d > 0 ? 0 : -1) : idx + d < 0 || idx + d >= hits.length ? beyond(d) : null;
     going++;
     if (next) { void goFar(next, d); return; }
@@ -514,11 +578,14 @@ export function mountFindBar(o: FindBarOptions): FindBar {
 
 // ======== search chats
 
+/** A title belongs to the chat itself, outside the messages searched by Find in this chat. */
+type ChatField = SearchField | { kind: "title"; field: "title"; text: string; entry: ""; time: 0; part?: never; key?: never };
+
 /** A result: a field of a chat with a match (its first match's snippet, how many: `more`, at least that many). `part`:
  *  where this browser has the chat; `piece`: which part of a message a steer split (0: the first); `seq`: its event's
  *  number in its host's log, where the host found it. */
-export type ChatHit = { chat: string; title: string; t: number; entry: string; kind: "user" | "turn"; part?: number; piece?: number; field: Field; key?: string; seq?: number; snippet: { text: string; start: number; end: number }; n: number; more?: true };
-export type OpenHit = { source: string; chat: string; entry: string; part?: number; piece?: number; field: Field; key?: string; seq?: number; query: string; matchCase: boolean; wholeWord: boolean };
+export type ChatHit = Piece & { chat: string; title: string; t: number; entry: string; kind: ChatField["kind"]; part?: number; field: ChatField["field"]; key?: string; seq?: number; snippet: { text: string; start: number; end: number }; n: number; more?: true };
+export type OpenHit = Piece & { source: string; chat: string; entry: string; part?: number; field: ChatField["field"]; key?: string; seq?: number; query: string; matchCase: boolean; wholeWord: boolean };
 /** What a search of one place found. `cut`: the chats with more results than these; `more`: there are more. */
 export type Found = { hits: ChatHit[]; cut: Set<string>; more: boolean };
 
@@ -528,14 +595,18 @@ export interface SearchPlace {
   name: string;
   /** what this browser has of its chats, searched now */
   here(query: string, o: SearchOptions): Found;
+  /** its chats found by name, as they're named now: a name that only repeats a message isn't one, once that's known */
+  names(query: string, o: SearchOptions): Found;
+  /** what its chats are called now, by id: of those that are known to be there */
+  titles(): Map<string, string>;
   /** what's kept of them read for that, from now on: null once it is */
   ready(): Promise<void> | null;
   /** it couldn't be reached when last tried */
   away(): boolean;
-  /** its own search, over every chat there (`reading`: how much of them it has read into its index so far, 0 to 1, if
+  /** its own search, over every chat there but their names (`reading`: how much of them it has read into its index so far, 0 to 1, if
    *  not all; `unread`: how many of them it can't read to the end), once it's connected; else why not: it can't be reached, it's too old to be asked, it didn't answer, the
    *  words are too long for it, it couldn't */
-  ask(query: string, o: SearchOptions): Promise<(Found & { reading?: number; unread?: number }) | { none: "off" | "old" | "slow" | "long" | "failed"; why?: string }>;
+  ask(query: string, o: SearchOptions, current?: () => boolean): Promise<(Found & { reading?: number; unread?: number }) | { none: "off" | "old" | "slow" | "long" | "failed"; why?: string }>;
 }
 
 export interface ChatsSearchOptions {
@@ -553,13 +624,14 @@ export interface ChatsSearchOptions {
   show?(): void;
   /** the box closed: what was read for it may go */
   closed?(): void;
-  open(h: OpenHit): void | Promise<void>;
+  /** Close this search once its hit opens, if the person hasn't started another search meanwhile. */
+  open(h: OpenHit, closeSearch: () => void): void | Promise<void>;
 }
 
 const PER_CHAT = 50, PER_FIELD = 1000;
 /** Chats searched, each given by its texts: a result per field with a match (its first match's snippet, how many). `cut`:
  *  the chats with more results than their PER_CHAT here; `more`: there are results past these (a chat's, or past `max`). */
-export function searchFields(chats: Iterable<{ id: string; title: string; fields: Iterable<SearchField> }>, query: string, o: SearchOptions = {}, max = 300): Found {
+export function searchFields(chats: Iterable<{ id: string; title: string; fields: Iterable<ChatField> }>, query: string, o: SearchOptions = {}, max = 300): Found {
   const m = matcher(query, o), hits: ChatHit[] = [], cut = new Set<string>();
   if (!m) return { hits, cut, more: false };
   for (const t of chats) {
@@ -579,28 +651,35 @@ export function searchFields(chats: Iterable<{ id: string; title: string; fields
   }
   return { hits, cut, more: cut.size > 0 };
 }
+export const titleField = (text: string): ChatField => ({ kind: "title", field: "title", text, entry: "", time: 0 });
+function* localFields(t: Thread): Generator<ChatField> {
+  yield* fieldsOf(t);
+  // A title the page made would repeat a message. Include the person's own, even before the first message.
+  if (isNamed(t)) yield titleField(t.title);
+}
+
 /** This browser's own chats searched. */
 export const searchLocal = (threads: Thread[], query: string, o: SearchOptions = {}, max = 300): Found =>
-  searchFields((function* () { for (const t of threads) yield { id: t.id, title: t.title, fields: fieldsOf(t) }; })(), query, o, max);
+  searchFields((function* () { for (const t of threads) yield { id: t.id, title: t.title, fields: localFields(t) }; })(), query, o, max);
 
 /** Where a search looked (this browser, or a host) and what it found there. */
-type Source = { id: string; name: string; hits: ChatHit[]; cut: Set<string>; more: boolean; status: string; line: HTMLElement };
+type Source = { id: string; name: string; hits: ChatHit[]; cut: Set<string>; more: boolean; status: string; line: HTMLElement; away?: boolean; /** its line said again, by what's listed of it now */ tell?: () => void; /** the chats known to have been there since the search began */ known: Set<string> };
 /** A chat's results as listed; `later`: those that came after it was. */
-type Group = { src: Source; chat: string; box: HTMLElement; hits: ChatHit[]; later: ChatHit[] };
+type Group = { src: Source; chat: string; title: string; box: HTMLElement; hits: ChatHit[]; later: ChatHit[] };
 
 export interface ChatsSearch {
   /** scope: "all", "browser" or a host's id */
   open(scope?: string, query?: string): void;
   close(): void;
-  /** the hosts there are have changed: what's listed of one that's gone (forgotten, signed out) goes at once, and one
-   *  that's new is searched too */
+  /** What's listed of a host that's gone (forgotten, signed out) goes at once, one that's new or back is searched too,
+   *  and a chat is listed by the name it has now. */
   placesChanged(): void;
   state(): { open: boolean; scope: string; query: string; sources: { id: string; name: string; status: string; hits: number }[]; groups: { chat: string; source: string; hits: number; later: number }[] };
 }
 
 const ago = (t: number) => { const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString(); };
 const NONE = { off: "offline", old: "older version without search", slow: "didn't answer", long: "too many words", failed: "couldn't search" } as const;
-const FIELD_WORD: Record<Field, string> = { text: "", summary: "tool", body: "tool output" };
+const FIELD_WORD: Record<ChatField["field"], string> = { title: "title", text: "", summary: "tool", body: "tool output" };
 
 export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   style();
@@ -647,18 +726,20 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     const s = h.snippet;
     const b = el("button", { type: "button", cls: "sb-cs-hit" },
       s.text.slice(0, s.start), el("mark", { textContent: s.text.slice(s.start, s.end) }), s.text.slice(s.end),
-      el("span", { cls: "sb-cs-meta", textContent: [h.kind === "user" ? "message" : FIELD_WORD[h.field] || "agent", h.n > 1 ? `${h.n}${h.more ? "+" : ""} matches` : "", ago(h.t)].filter(Boolean).join(" · ") }));
+      el("span", { cls: "sb-cs-meta", textContent: [h.kind === "user" ? "message" : FIELD_WORD[h.field] || "agent", h.n > 1 ? `${h.n}${h.more ? "+" : ""} matches` : "", h.field === "title" ? "" : ago(h.t)].filter(Boolean).join(" · ") }));
     b.dataset.entry = h.entry;
     b.onclick = async () => {
       // (its place may have to be read from its host first)
       b.setAttribute("aria-busy", "true");
-      try { await o.open({ source: src.id, chat: h.chat, entry: h.entry, part: h.part, piece: h.piece, field: h.field, key: h.key, seq: h.seq, query, ...opts }); } finally { b.removeAttribute("aria-busy"); }
+      // Closing or running another search changes asked. The input can change before its search runs.
+      const mine = asked, closeSearch = () => { if (mine === asked && input.value === query) api.close(); };
+      try { await o.open({ source: src.id, chat: h.chat, entry: h.entry, part: h.part, piece: h.piece, beforeWakes: h.beforeWakes, field: h.field, key: h.key, seq: h.seq, query, ...opts }, closeSearch); } finally { b.removeAttribute("aria-busy"); }
     };
     return b;
   };
   /** A group's results and its heading: the chat, its host, and how many came later (a press shows them). */
   const drawGroup = (g: Group) => {
-    const { src } = g, title = g.hits[0].title || "Chat";
+    const { src } = g, title = g.title || "Chat";
     const head = el("div", { cls: "sb-cs-ghead", title: src.id === "browser" ? title : `${title} · ${src.name}` }, el("span", { textContent: title }));
     if (src.id !== "browser") head.append(el("small", { textContent: `· ${src.name}` }));
     if (src.cut.has(g.chat)) head.append(el("small", { textContent: src.id === "browser" ? `· the first ${g.hits.length}` : `· ${g.hits.length + g.later.length}+` }));
@@ -687,14 +768,15 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
         const k = `${src.id}\n${h.chat}`, g = groups.get(k);
         if (g) {
           if ([...g.hits, ...g.later].some((x) => placeOf(x) === placeOf(h))) continue;
-          g.later.push(h); changed.add(g);
+          // (its only result went: this one is in its place)
+          (g.hits.length ? g.later : g.hits).push(h); changed.add(g);
         } else {
           const n = fresh.get(k);
           if (n) n.hits.push(h);
           else {
             const box = el("div", { cls: "sb-cs-group" });
             box.dataset.chat = h.chat; box.dataset.source = src.id;
-            fresh.set(k, { src, chat: h.chat, box, hits: [h], later: [] });
+            fresh.set(k, { src, chat: h.chat, title: h.title, box, hits: [h], later: [] });
           }
         }
         src.hits.push(h);
@@ -705,23 +787,47 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     for (const [k, g] of [...fresh].sort((a, b) => newest(b[1]) - newest(a[1]))) { groups.set(k, g); drawGroup(g); results.append(g.box); }
   };
 
-  const newSource = (id: string, name: string): Source => { const s: Source = { id, name, hits: [], cut: new Set(), more: false, status: "", line: el("div") }; sources.push(s); return s; };
+  /** A host's results joined by its chats' names as they are now, which may have come, changed or gone since the search
+   *  began. A chat that's gone leaves the list; one it never had in its list (made there just now) stays. */
+  const joinNamed = (p: SearchPlace, src: Source, r?: Found) => {
+    const titles = p.titles(), gone = (chat: string) => src.known.has(chat) && !titles.has(chat);
+    for (const id of titles.keys()) src.known.add(id);
+    for (const [k, g] of groups) if (g.src === src && gone(g.chat)) { g.box.remove(); groups.delete(k); src.cut.delete(g.chat); }
+    src.hits = src.hits.filter((h) => !gone(h.chat));
+    const named = p.names(query, opts), now = new Set(named.hits.map((h) => `${h.chat}\n${h.title}`)), stale = (h: ChatHit) => h.field === "title" && !now.has(`${h.chat}\n${h.title}`);
+    // (more names than are listed: which of them went isn't known)
+    const less = named.more ? [] : [...groups.values()].filter((g) => g.src === src && [...g.hits, ...g.later].some(stale));
+    if (less.length) src.hits = src.hits.filter((h) => !stale(h));
+    for (const g of less) { g.hits = g.hits.filter((h) => !stale(h)); g.later = g.later.filter((h) => !stale(h)); if (!g.hits.length) g.hits = g.later.splice(0); g.box.replaceChildren(); }
+    // (the names first, as each was before)
+    join([{ src, r: named }, ...(r ? [{ src, r: { ...r, hits: r.hits.filter((h) => !gone(h.chat) && (named.more || !stale(h))) } }] : [])]);
+    for (const g of less) if (g.hits.length) drawGroup(g); else { g.box.remove(); groups.delete(`${src.id}\n${g.chat}`); }
+    for (const g of groups.values()) {
+      const title = g.src === src ? titles.get(g.chat) : undefined;
+      if (title !== undefined && title !== g.title) { g.title = title; drawGroup(g); }
+    }
+  };
+
+  const newSource = (id: string, name: string): Source => { const s: Source = { id, name, hits: [], cut: new Set(), more: false, status: "", line: el("div"), known: new Set() }; sources.push(s); return s; };
   /** A host's own search; its line says how it's going, and one that can't be asked says so there. */
   const askHost = (p: SearchPlace, src: Source) => {
-    const mine = asked, now = () => mine === asked && sources.includes(src), q = query, how = { ...opts };
+    // A new search of this host alone also retires its earlier answer and any pending index check.
+    const mine = asked, now = () => mine === asked && sources.includes(src) && src.tell === tell, q = query, how = { ...opts };
+    src.away = p.away();
+    for (const id of p.titles().keys()) src.known.add(id);
     // (never "0 results" of chats that weren't searched)
     const not = (none: keyof typeof NONE, why?: string) => (n: string) => `${NONE[none]}${why ? ` (${why})` : ""}, ${src.hits.length ? `${n} kept here` : "not searched"}`;
-    let words = p.away() ? not("off") : (n: string) => (src.hits.length ? `${n}, searching…` : "searching…");
-    const tell = () => say(src, words(count(src)));
+    let words = src.away ? not("off") : (n: string) => (src.hits.length ? `${n}, searching…` : "searching…");
+    const tell = src.tell = () => say(src, words(count(src)));
     tell();
     // (some of what's kept still being read: searched again once it is)
-    void p.ready()?.then(() => { if (!now()) return; join([{ src, r: p.here(q, how) }]); tell(); });
+    void p.ready()?.then(() => { if (!now()) return; joinNamed(p, src, p.here(q, how)); tell(); });
     const ask = async (): Promise<void> => {
-      const r = await p.ask(q, how);
+      const r = await p.ask(q, how, now);
       if (!now()) return;
-      if ("none" in r) words = not(r.none, r.why);
+      if ("none" in r) { if (r.none === "off") src.away = true; joinNamed(p, src); words = not(r.none, r.why); }
       else {
-        join([{ src, r }]);
+        joinNamed(p, src, r);
         const { reading, unread = 0 } = r;
         words = (n) => `${n}${reading === undefined ? "" : `, still reading its chats (${Math.floor(reading * 100)}%)`}${unread ? `, ${unread} chat${unread === 1 ? "" : "s"} couldn't be read` : ""}`;
         if (reading !== undefined) setTimeout(() => { if (now()) void ask(); }, 2000);
@@ -828,7 +934,14 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       if (scope.value !== was && !box.hidden) { run(); return; }
       if (box.hidden || !query.trim()) return;
       for (const p of places()) {
-        if (sources.some((s) => s.id === p.id) || (scope.value !== "all" && scope.value !== p.id)) continue;
+        const its = sources.find((s) => s.id === p.id);
+        if (its) {
+          joinNamed(p, its);
+          if (its.away && !p.away()) askHost(p, its);
+          else { its.away = p.away(); its.tell?.(); }
+          continue;
+        }
+        if (scope.value !== "all" && scope.value !== p.id) continue;
         const src = newSource(p.id, p.name);
         status.append(src.line);
         join([{ src, r: p.here(query, opts) }]);

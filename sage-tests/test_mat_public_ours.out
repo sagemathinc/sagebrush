@@ -1,0 +1,12 @@
+TypeError [1, 3, 4, 5]
+ZeroDivisionError [1, 3, 4, 5]
+NotImplementedError generalized eigenvector decomposition is implemented for RDF and CDF, but not for Integer Ring
+NotImplementedError generalized eigenvector decomposition is implemented for RDF and CDF, but not for Rational Field
+NotImplementedError generalized eigenvector decomposition is implemented for RDF and CDF, but not for Finite Field of size 5
+NotImplementedError a generalized eigenproblem needs a verified matrix pencil solver
+NotImplementedError a generalized eigenproblem needs a verified matrix pencil solver
+NotImplementedError a generalized eigenproblem needs a verified matrix pencil solver
+NotImplementedError a generalized eigenproblem needs a verified matrix pencil solver
+True True
+True True
+True

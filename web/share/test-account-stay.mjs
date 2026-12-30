@@ -493,8 +493,9 @@ try {
   const LOADS = `performance.timeOrigin`, SKETCH = `!!${el("save")} && globalThis.space3d?.space?.nodes.length > 0 && !${el("edit")}.disabled`;
   const there = (path) => quiet((async () => { for (let i = 0; i < 100; i++) { if (!/^none/.test(await bytes(path))) return; await sleep(100); } throw 0; })());
   // (the site doesn't say who is signed in there, as on a bad connection: that page isn't loaded again by itself)
-  const unanswered = () => tab("/agents/?ui=next&chat&speed=20", "document.querySelector('#ws-error')?.hidden === false", async (P) => { await P.send("Network.enable", {}); await P.send("Network.setBlockedURLs", { urls: ["*/api/share/me*"] }); });
-  const pressRetry = async (P) => { await P.send("Page.bringToFront"); await P.ev(`(document.querySelector("#ws-retry").click(), true)`); };
+  const SHUT = `!!document.querySelector("#side-files-body .files-locked")`;
+  const unanswered = () => tab("/agents/?ui=next&chat&speed=20", SHUT, async (P) => { await P.send("Network.enable", {}); await P.send("Network.setBlockedURLs", { urls: ["*/api/share/me*"] }); });
+  const pressRetry = async (P) => { await P.send("Page.bringToFront"); await P.ev(`((document.querySelector("#side-files-body .files-locked button") ?? document.querySelector("#ws-retry")).click(), true)`); };
   const typing = async (P) => {
     await P.send("Page.bringToFront");
     await P.ev(`(() => { const t = [...document.querySelectorAll("textarea, .mb, [contenteditable=true]")].find((x) => x.offsetParent !== null && !x.readOnly); t?.focus(); return !!t; })()`);
@@ -512,7 +513,7 @@ try {
     await as(null);
     const tabs = [];
     for (const [, url] of pages) tabs.push(await tab(url));
-    const agents = await tab("/agents/?ui=next&chat&speed=20", "document.querySelector('#ws-error')?.hidden === false");
+    const agents = await tab("/agents/?ui=next&chat&speed=20", SHUT);
     const retry = await unanswered(), slowRetry = await unanswered();
     const sketch = await tab("/space/", SKETCH), other = await tab("/space/", SKETCH), slow = await tab("/space/", SKETCH);
     const all = [...tabs, agents, retry, slowRetry, sketch, other, slow];
@@ -546,7 +547,7 @@ try {
     await free();
     const went = await lets(sketch), wentRetry = await quiet(retry.until("window.__same !== true", 10000));
     ok(wentRetry, "the Agents page after Retry: signed out again, it lets go of the files too");
-    await quiet(slowRetry.until("window.__same !== true && document.querySelector('#ws-error')?.hidden === false", 10000));
+    await quiet(slowRetry.until("window.__same !== true && " + SHUT, 10000));
     await sleep(3000);
     ok(loads === 1 && !asked.some((d) => d.P === slowRetry), "the Agents page whose files were still opening as their account was signed out: it loads again once, and asks nothing", { loads, asked: asked.map((d) => [d.type, d.says]) });
     const slowSays = { says: await outcome(slow), same: await slow.ev("window.__same === true") };

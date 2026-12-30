@@ -33,7 +33,13 @@ test("re refuses, saying what, the patterns JS's RegExp would answer otherwise t
 });
 
 // The analysis is linear in the pattern and never expands a repeat's
-// count (the hardening review's HARD-079-1): in a 64 MB heap, at once
+// count (the hardening review's HARD-079-1): in a small heap, at once.
+// The heap is what a program that does nothing keeps (measured here, after
+// a full collection) and 36 MB more. When this test was made the heap was
+// 48 MB and such a program kept 11.6 MB; it has grown since (18.6 MB on
+// Dec 27), and that growth isn't what this test is about: the analysis has
+// the same 36 MB as it had then
+const ANALYSIS_MB = 36;
 test("re's analysis of a pattern is linear in it, whatever its repeat counts (HARD-079-1)", () => {
   const { spawnSync } = require("node:child_process");
   const code = [
@@ -51,7 +57,13 @@ test("re's analysis of a pattern is linear in it, whatever its repeat counts (HA
     "print(re.compile('(a)' + '(?:' * 200 + r'\\1' * 20000 + ')?' * 200).groups)",
     "print(time.perf_counter() - t < 20)",
   ].join("\n");
-  const r = spawnSync(process.execPath, ["--max-old-space-size=48", __dirname + "/../src/cli.js", "-c", code], { encoding: "utf8", timeout: 60000 });
-  assert.equal(r.status, 0, r.stderr);
+  const cli = __dirname + "/../src/cli.js";
+  const atExit = "data:text/javascript," + encodeURIComponent('process.on("exit", () => { gc(); gc(); process.stderr.write("KEPT " + process.memoryUsage().heapUsed); });');
+  const idle = spawnSync(process.execPath, ["--expose-gc", "--import", atExit, cli, "-c", "1"], { encoding: "utf8", timeout: 60000 });
+  const kept = /^KEPT (\d+)$/m.exec(idle.stderr);
+  assert.ok(idle.status === 0 && kept, `the start wasn't measured (status ${idle.status}): ${idle.stderr}`);
+  const heap = Math.ceil(Number(kept[1]) / 2 ** 20) + ANALYSIS_MB;
+  const r = spawnSync(process.execPath, [`--max-old-space-size=${heap}`, cli, "-c", code], { encoding: "utf8", timeout: 60000 });
+  assert.equal(r.status, 0, `in a heap of ${heap} MB: ${r.stderr}`);
   assert.equal(r.stdout, "0\n0\n0\n0\n1\n3000\n0\n20000\nTrue\nNotImplementedError the pattern nests too many repeats of parts that can match the empty string\n1\nTrue\n");
 });

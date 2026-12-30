@@ -150,7 +150,8 @@ impl ClientConnection {
             path,
             version.clone(),
             headers,
-            *self.remote_addr.as_ref().unwrap(),
+            // (Sagebrush, VENDORED.md: a visitor gone before its address was read has none; upstream panics)
+            self.remote_addr.as_ref().map_or(None, |addr| *addr),
             data_source,
             writer,
         )

@@ -206,6 +206,8 @@ export class SyncAccount extends Account {
 }
 export class SyncVolume extends Volume {
   async testUnhandled() { return unhandled; }
+  /** (settings changed while the object is in memory with its sockets open: the Worker's own, as it reads them) */
+  async testEnv(a) { Object.assign(this.env, a); }
   /** (when this life of the object began: later, once it has been out of memory) */
   born = Date.now();
   async testBorn() { return this.born; }
@@ -227,6 +229,13 @@ export class SyncVolume extends Volume {
   // (the next put whose key ends with \`suffix\` throws, as a transient bucket failure; or its bytes are altered in
   // transit, its options (a checksum) kept)
   async testFailPut(a) { this.failPut = a.suffix; }
+  async testPushes() { return this.ctx.storage.sql.exec("SELECT push_id FROM pushes").toArray(); }
+  /** (a word of its own changed) */
+  async testSet(a) { this.set(a.k, a.v); }
+  /** (the next delete throws) */
+  async testFailDelete() { this.failDelete = true; }
+  /** (the next count of what a push uploaded throws) */
+  async testFailCount() { const { use } = this, { arrived } = use; use.arrived = () => { use.arrived = arrived; throw new Error("count failed"); }; }
   /** (the next PUT of that key lands, and its answer is lost) */
   async testLosePut(a) { this.losePut = a.suffix; }
   /** (the next volume's row can't be written) */
@@ -275,7 +284,11 @@ export class SyncVolume extends Volume {
         }
         return b.get(...a);
       },
-      list: (...a) => b.list(...a), delete: (...a) => b.delete(...a),
+      list: (...a) => b.list(...a),
+      delete: async (...a) => {
+        if (this.failDelete) { this.failDelete = false; throw new Error("delete failed"); }
+        return b.delete(...a);
+      },
       put: async (key, value, options) => {
         if (this.losePut && key.endsWith(this.losePut)) {
           this.losePut = null;
@@ -334,6 +347,7 @@ export class SyncVolume extends Volume {
  * - `signIn(account_id)`: a new session's cookie (`__Host-sb_session=...`), one per call (one per device);
  * - `enable(cookie)`: POST /api/sync/v1/enable; its Response;
  * - `socket(cookie)`: a raw account socket in Node (makeSocket's), if wanted;
+ * - `rebind(bindings)`: the same site and what it has stored, deployed again with these bindings changed;
  * - `stop()`.
  */
 // (cloud: true adds the cloud volumes' bindings, web/cloud/sync/cloud-route.ts: the bucket, the volume objects, the flag)
@@ -344,9 +358,9 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0,
   const require = createRequire(join(here, "../../site/package.json"));
   const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
   const limits = { storage_bytes, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1 << 30 } };
-  const mf = new Miniflare(convertV4MiniflareOptions({
+  const options = (at, more = {}) => convertV4MiniflareOptions({
     host: "127.0.0.1",
-    port,
+    port: at,
     workers: [
       {
         ...(cloud ? { modules: [
@@ -358,12 +372,13 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0,
         r2Buckets: cloud ? ["SHARE_BUCKET", "CLOUD_BUCKET"] : ["SHARE_BUCKET"],
         name: "sync",
         ...(outbound ? { outboundService: outbound } : {}),
-        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(","), ...(cloud ? { CLOUD_VOLUMES: "1", SYNC_URL_KEY: "cloud-url-key", SYNC_TEST_PIN_MS: "60000" } : {}), ...bindings },
+        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(","), ...(cloud ? { CLOUD_VOLUMES: "1", SYNC_URL_KEY: "cloud-url-key", SYNC_TEST_PIN_MS: "60000" } : {}), ...bindings, ...more },
         durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true }, ...(cloud ? { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true } } : {}) },
         ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } }, ...rates },
       },
     ],
-  }));
+  });
+  const mf = new Miniflare(options(port));
   const url = (await mf.ready).origin;
   const db = await mf.getD1Database("SHARE_DB", "sync");
   await migrate(db);
@@ -380,6 +395,7 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0,
     signIn: (account_id) => signIn(account_id, url),
     enable: (cookie) => fetchAt(url, "/api/sync/v1/enable", { method: "POST", headers: { cookie, origin: url, "content-type": "application/json" }, body: "{}" }),
     socket: makeSocket(fetchAt, url, (id) => id.slice(id.indexOf("_") + 1)),
+    rebind: (more) => mf.setOptions(options(Number(new URL(url).port), more)),
     stop: () => mf.dispose(),
   };
 }

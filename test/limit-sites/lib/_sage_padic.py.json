@@ -14,6 +14,41 @@
   "owner": "p-adic linear algebra",
   "row": "inv-9"
  },
+ "lib/_sage_padic.py :: EntrySpace.__contains__ :: NotImplementedError: whether the vector is in the space can't be decided from the intervals #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_padic.py :: EntrySpace.__contains__ :: raise NotImplementedError(\"whether a vector over %r is in a space over %r isn't known in sagebrush yet\" % (R, F)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_padic.py :: EntrySpace.__contains__ :: raise NotImplementedError(\"whether the vector is in the space can't be decided from the intervals\") #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_padic.py :: PadicMatrix :: NotImplementedError: the rank of this matrix over 5-adic Field with capped relative precision 5 is at least 1, but the precision of its entries doesn't decide it #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_padic.py :: PadicMatrix.__eq__ :: except NotImplementedError as e: #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_padic.py :: PadicMatrix.__eq__ :: return _sage_entries.equal_apart(self, o, NotImplementedError(str(e))) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_padic.py :: PadicMatrix.__pow__ :: \"\"\"An integer power (binary powering, within the work limit); a #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
  "lib/_sage_padic.py :: PadicMatrix.__pow__ :: if e.bit_length() > _PADIC_MATRIX_MAX_EXPONENT_BITS: #0": {
   "class": "2+3",
   "owner": "p-adic linear algebra",
@@ -23,6 +58,41 @@
   "class": "2+3",
   "owner": "p-adic linear algebra",
   "row": "inv-9"
+ },
+ "lib/_sage_padic.py :: PadicMatrix.__rsub__ :: raise TypeError(\"unsupported operand parent(s) for -: '%r' and '%r'\" % (o.parent(), self.parent())) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_padic.py :: PadicMatrix._over_field :: raise NotImplementedError(\"the %s of a matrix over %r is not available in sagebrush yet; change_ring(%r) gives one over the field\" % (what, self._base, self._base.fraction_field())) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_padic.py :: PadicMatrix._times_vector :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % ((v.parent(), self.parent()) if left else (self.parent(), v.parent()))) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_padic.py :: PadicMatrix._undecided :: return NotImplementedError(\"%s over %r %s, but the precision of its entries doesn't decide it\" % (what[0], self._base, what[1])) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_padic.py :: PadicMatrix.right_kernel :: raise NotImplementedError(\"right_kernel(basis=%r) over %r is not available in sagebrush yet\" % (basis, self._base)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_padic.py :: PadicMatrix.solve_right :: refused = NotImplementedError(\"solving with a matrix over %r that isn't invertible is not available in sagebrush yet\" % (self._base,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_padic.py :: PadicMatrix._over_numbers :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self.parent(), o.parent())) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "a TypeError for operands whose parents have no common one, as in Sage: refuses no size"
  },
  "lib/_sage_padic.py :: Qp :: NotImplementedError: ... #0": {
   "class": "none",
@@ -219,6 +289,16 @@
   "owner": "p-adics",
   "reason": "print_max_terms, cap and max_ram_terms names, Python's max, Sage's precision-cap error text: not caps"
  },
+ "lib/_sage_padic.py :: _meet :: raise NotImplementedError(\"%s with a matrix over %r and one over %r is not available in sagebrush yet\" % (op, P, R)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_padic.py :: _meet :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, a.parent(), b.parent())) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
  "lib/_sage_padic.py :: _parent :: _RINGS[key] = cls(p, prec, mode, pos, max_terms, alphabet, name, sep, show) #0": {
   "class": "none",
   "owner": "p-adics",
@@ -258,6 +338,11 @@
   "class": "none",
   "owner": "p-adics",
   "reason": "Printer settings and format validation do not bound arithmetic."
+ },
+ "lib/_sage_padic.py :: beside :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, a.parent(), o.parent())) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
  },
  "lib/_sage_padic.py :: pAdicCappedRelativeElement._cmp_scalar_left :: cap = t[0]._prec #0": {
   "class": "none",

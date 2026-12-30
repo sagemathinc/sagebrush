@@ -1,0 +1,12 @@
+{
+ "engine/algo-roots-poly-roots-check/src/lib.rs :: count_in_disc :: let m = (0..v.len()).max_by(|&a, &b| v[a].total_cmp(&v[b]))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots-check/src/lib.rs :: lsum :: let m = v.clone().fold(f64::NEG_INFINITY, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

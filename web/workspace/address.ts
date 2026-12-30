@@ -15,7 +15,7 @@
 // A location says its place on itself (FileLocation.place). Two locations claiming the same place name and dir are both
 // registered (both drawn in Files), and neither is reachable by address until one is renamed: resolve says so, and an
 // address never means two places.
-import { AddressError, BROWSER_PLACE, CLOUD_PLACE, format, isHomePath, link, normPath, parse, tryParse, type Address } from "../../host/src/address";
+import { AddressError, BROWSER_PLACE, CLOUD_PLACE, format, homeRelative, isHomePath, link, normPath, parse, tryParse, type Address } from "../../host/src/address";
 import { locations, type FileLocation } from "./locations";
 
 export { AddressError, BROWSER_PLACE, CLOUD_PLACE, format, isHomePath, link, parse, placeOf, tryParse, type Address } from "../../host/src/address";
@@ -23,8 +23,13 @@ export { AddressError, BROWSER_PLACE, CLOUD_PLACE, format, isHomePath, link, par
 /** Which of a home folder's paths (FileLocation.homes) `path` is, or is under; null: none of them. */
 export const homeOf = (path: string, homes: readonly string[]): string | null => homes.find((h) => h === "/" || under(path, h)) ?? null;
 
+/** A machine's path as its home folder has it: "~/…" under that folder, else as it is. Where home is "/", every path is. */
+export const fromHome = (path: string, home: string | null): string => (home === "/" && !isHomePath(path) ? "~" + (path === "/" ? "" : path) : homeRelative(path, home));
+
 /** A machine's file by its whole path, before the machine has said where its home folder is (`loc`: that machine). */
 export class HomeUnknown extends AddressError { constructor(message: string, readonly loc: FileLocation) { super(message); } }
+/** `code` of a machine's refusal while its home folder is another one than the page has its paths from. */
+export const HOME_MOVED = "home_moved";
 /** A machine's file outside its home folder, which is all that Files shows of it. */
 export class OutsideHome extends AddressError {}
 const unsaid = (given: string, loc: FileLocation) => new HomeUnknown(`"${given}": ${loc.label} ${loc.status() === "online" ? "hasn't said" : "isn't connected, and hasn't said"} where its home folder is, which is all that Files shows of it`, loc);
@@ -79,8 +84,9 @@ export function placeNames(locs: FileLocation[] = locations()): string[] {
 export function resolve(input: unknown, locs: FileLocation[] = locations()): Resolved {
   let a: Address;
   try {
-    // (an Address object is written out and read again: the same checks and normalising as text)
-    a = parse(input && typeof input === "object" && "place" in (input as object) ? format(input as Address) : input);
+    // (an Address object is written out and read again: the same checks and normalising as text. As a link,
+    //  which says every name whole: "/x:1" written plainly is line 1 of /x)
+    a = parse(input && typeof input === "object" && "place" in (input as object) ? link(input as Address) : input);
   } catch (e) {
     if (typeof input === "string" && /bare path/.test((e as Error).message)) {
       const s = input.trim();

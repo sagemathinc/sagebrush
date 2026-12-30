@@ -6,13 +6,13 @@
 // lib/numpy/linalg.py, which calls these on one matrix at a time.
 
 import { qrPanelWork, scipyQR } from "./scipy_qr";
-import { generalizedSchur, reorderSchur } from "./scipy_qz";
+import { special } from "./special-load";
 import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { NDArray, empty, toDtype, ascontig, fma64, gemvT, gemvN, copy as npcopy, admitWork } from "./numpy";
 import { glibcLog, glibcExp, fmaExact } from "./libm";
 import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQr, wasmQrUnits, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
-import { geev, nrm2x87 } from "./geev";
+import { nrm2x87 } from "./nrm2x87";
 import * as FD from "./fdlibm";
 import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
 import { ndHasUpperInverse, ndUpperInverseCalls } from "./nd";
@@ -790,13 +790,13 @@ function las2(f: number, g: number, h: number): number {
   const fhmn = Math.min(fa, ha), fhmx = Math.max(fa, ha);
   if (fhmn === 0) return 0;
   if (ga < fhmx) {
-    const as = 1 + fhmn / fhmx, at = (fhmx - fhmn) / fhmx, au = (ga / fhmx) ** 2;
+    const as = 1 + fhmn / fhmx, at = (fhmx - fhmn) / fhmx, q = ga / fhmx, au = q * q;
     return fhmn * (2 / (Math.sqrt(as * as + au) + Math.sqrt(at * at + au)));
   }
   const au = fhmx / ga;
   if (au === 0) return (fhmn * fhmx) / ga;
   const as = 1 + fhmn / fhmx, at = (fhmx - fhmn) / fhmx;
-  const c = 1 / (Math.sqrt(1 + (as * au) ** 2) + Math.sqrt(1 + (at * au) ** 2));
+  const x = as * au, y = at * au, c = 1 / (Math.sqrt(1 + x * x) + Math.sqrt(1 + y * y));
   const r = fhmn * c * au;
   return r + r;
 }
@@ -878,11 +878,12 @@ function lasrRows(back: boolean, A: Float64Array, nc: number, r0: number, mm: nu
 
 // LAPACK's dbdsqr (relative accuracy, tol > 0) on the upper bidiagonal d (n), e (n - 1), rotating the rows of the
 // row-major vt (n x nvt) and c (n x nc) as its right and left transformations; then dlasdq's order, ascending. false
-// when it doesn't converge
-function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nvt: number, c: Float64Array, nc: number, descending = false, fused = false): boolean {
+// when it doesn't converge.  fine: an entry of e is 0 where it is a rounding error, not the reference's 90 of them (pinv
+// has entries of such a size)
+function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nvt: number, c: Float64Array, nc: number, descending = false, fused = false, fine = false): boolean {
   // (1-based, as the reference: D[i] = d[i - 1], E[i] = e[i - 1], row i of vt and c is i - 1)
   const D = (i: number) => d[i - 1], E = (i: number) => e[i - 1];
-  const maxitr = 6, tol = Math.max(10, Math.min(100, LS_EPS ** -0.125)) * LS_EPS;
+  const maxitr = 6, tol = Math.max(10, Math.min(100, LS_EPS ** -0.125)) * LS_EPS, near = fine ? 2 ** -52 : tol;
   const w1 = new Float64Array(n), w2 = new Float64Array(n), w3 = new Float64Array(n), w4 = new Float64Array(n);
   if (n > 1) {
     let sminoa = Math.abs(D(1));
@@ -895,7 +896,7 @@ function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nv
       }
     }
     sminoa = sminoa / Math.sqrt(n);
-    const thresh = Math.max(tol * sminoa, maxitr * (n * (n * LS_SAFMIN)));
+    const thresh = Math.max(near * sminoa, maxitr * (n * (n * LS_SAFMIN)));
     const maxitdivn = maxitr * n;
     let iterdivn = 0, iter = -1, oldll = -1, oldm = -1, idir = 0, m = n;
     for (;;) {
@@ -937,14 +938,14 @@ function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nv
       if (ll > oldm || m < oldll) idir = Math.abs(D(ll)) >= Math.abs(D(m)) ? 1 : 2;
       let smin = 0, conv = false;
       if (idir === 1) {
-        if (Math.abs(E(m - 1)) <= tol * Math.abs(D(m))) {
+        if (Math.abs(E(m - 1)) <= near * Math.abs(D(m))) {
           e[m - 2] = 0;
           continue;
         }
         let mu = Math.abs(D(ll));
         smin = mu;
         for (let lll = ll; lll <= m - 1; lll++) {
-          if (Math.abs(E(lll)) <= tol * mu) {
+          if (Math.abs(E(lll)) <= near * mu) {
             e[lll - 1] = 0;
             conv = true;
             break;
@@ -953,14 +954,14 @@ function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nv
           smin = Math.min(smin, mu);
         }
       } else {
-        if (Math.abs(E(ll)) <= tol * Math.abs(D(ll))) {
+        if (Math.abs(E(ll)) <= near * Math.abs(D(ll))) {
           e[ll - 1] = 0;
           continue;
         }
         let mu = Math.abs(D(m));
         smin = mu;
         for (let lll = m - 1; lll >= ll; lll--) {
-          if (Math.abs(E(lll)) <= tol * mu) {
+          if (Math.abs(E(lll)) <= near * mu) {
             e[lll - 1] = 0;
             conv = true;
             break;
@@ -982,7 +983,8 @@ function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nv
           sll = Math.abs(D(m));
           shift = las2(D(ll), E(ll), D(ll + 1));
         }
-        if (sll > 0 && (shift / sll) ** 2 < LS_EPS) shift = 0;
+        const q = shift / sll;
+        if (sll > 0 && q * q < LS_EPS) shift = 0;
       }
       iter += m - ll;
       const mm = m - ll + 1;
@@ -2202,7 +2204,7 @@ function genEig(A: Float64Array, n: number, nobalance: boolean, vectors: boolean
   const cscale = anrm > 0 && anrm < smlnum ? smlnum : anrm > bignum ? bignum : 0;
   if (cscale) lascl(h, anrm, cscale);
   const { lo, hi, scale } = nobalance ? { lo: 1, hi: n, scale: null } : balance(h, n);
-  const g = wasmGenEig(h, n, lo, hi, vectors) ?? geev(h, n, lo, hi, vectors);
+  const g = wasmGenEig(h, n, lo, hi, vectors) ?? special().geev(h, n, lo, hi, vectors);
   if (!g || g === "noconv") return linalgError("Eigenvalues did not converge");
   const { d, e, z } = g;
   if (z) {
@@ -2369,6 +2371,15 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     for (let i = 0; i < n; i++) V[i][k] = 0;
     V[k][k] = 1;
   }
+  const up = n > GRADED_COLUMNS ? spread(n, s, e) : 0;
+  if (up) {
+    const rows = (X: Float64Array[], len: number) => Float64Array.from({ length: n * len }, (_, t) => X[t % len][Math.floor(t / len)]);
+    const ut = rows(U, m), vt = rows(V, n);
+    for (let i = 0; i < n; i++) s[i] *= up, e[i] *= up;
+    if (!bdsqr(n, s, e, vt, n, ut, m, true, false, true)) linalgError("SVD did not converge");
+    for (let i = 0; i < n; i++) s[i] /= up;
+    return [columns(ut, n, m), s, columns(vt, n, n)];
+  }
   const pp = p - 1, eps = 2 ** -52, tiny = TINY;
   let iter = 0;
   while (p > 0) {
@@ -2503,9 +2514,10 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
   return [Ucols, s.slice(0, n), Vcols];
 }
 
-// gkrSVD, which takes what is small beside the largest singular value for 0, so svd([[1e-50, 1, 0], [0, 1, 1], [0, 0,
-// 1]]) had 0 for 5.77e-51.  So where its singular values span GRADED or more, they are found again by dbdsqr's iteration
-// (bdsqr), which keeps each one's own digits; of GRADED_COLUMNS columns at most, as this runs outside WebAssembly.  The
+// gkrSVD's own iteration takes what is small beside the largest singular value for 0, so svd([[1e-50, 1, 0], [0, 1, 1], [0, 0,
+// 1]]) had 0 for 5.77e-51.  So where the singular values span GRADED or more, dbdsqr's iteration (bdsqr) finds them, which
+// keeps each one's own digits: above GRADED_COLUMNS columns gkrSVD itself takes it, where a bound on the bidiagonal matrix
+// (spread) says that they may; up to there they are found again.  The
 // bidiagonal matrix itself may have lost them, though: svdvals([[1e142, 0, 1e142], [0, 1, 0], [0, 0, 1e142]]) had 0 for 1.
 // So where they differ from scaledSVD's, and those are proved right (certified), the result is that one
 // (refinedSVD, of the whole matrix: a tall one's QR below loses them too).  Anything else stays as it was.
@@ -2524,7 +2536,29 @@ function graded(S: Float64Array): boolean {
   return most < Infinity && most > 0 && least * GRADED <= most;
 }
 
-// (of GRADED_COLUMNS columns at most too: it takes 5 times as long there, 10 ms more, and 10 times and more above.  vectors: whether
+// 0 if the singular values of the n x n bidiagonal (d, e) surely span less than GRADED: the least of the numbers mu,
+// dbdsqr's bound, is at most sqrt(n) times the smallest one, and at least a sqrt(n)-th of it.  Else the power of 2 to
+// multiply d and e by, so that their largest entry is about 2^500 and no other one is small beside bdsqr's least number
+function spread(n: number, d: Float64Array, e: Float64Array): number {
+  let mu = Math.abs(d[0]), least = mu, most = mu;
+  for (let i = 1; i < n; i++) {
+    const x = Math.abs(d[i]), y = Math.abs(e[i - 1]);
+    most = Math.max(most, x, y);
+    if (mu !== 0) mu = x * (mu / (mu + y));
+    if (mu < least) least = mu;
+  }
+  if (!(most < Infinity && most > 0 && least * GRADED <= most)) return 0;
+  let up = 1;
+  while (up < 2 ** 1000 && most * up < 2 ** 500) up *= 2;
+  return up;
+}
+
+// the n rows of x, each of length len
+function columns(x: Float64Array, n: number, len: number): Float64Array[] {
+  return Array.from({ length: n }, (_, j) => x.slice(j * len, j * len + len));
+}
+
+// (of GRADED_COLUMNS columns at most: it takes 5 times as long there, 10 ms more, and 10 times and more above.  vectors: whether
 // U and V are wanted; inverse: for a pseudoinverse)
 function refinedSVD(A: Float64Array, m: number, n: number, found: [Float64Array[], Float64Array, Float64Array[]], vectors: boolean, inverse: boolean) {
   if (n > GRADED_COLUMNS || !graded(found[1])) return found;
@@ -2545,8 +2579,7 @@ function refinedSVD(A: Float64Array, m: number, n: number, found: [Float64Array[
 function bidiagonalSVD(A: Float64Array, m: number, n: number): [Float64Array[], Float64Array, Float64Array[]] | null {
   const { d, e, ut, vt } = bidiagonal(A, m, n, n, false);
   if (!bdsqr(n, d, e, vt, n, ut, m, true)) return null;
-  const rows = (x: Float64Array, len: number) => Array.from({ length: n }, (_, j) => x.slice(j * len, j * len + len));
-  return [rows(ut, m), d, rows(vt, n)];
+  return [columns(ut, n, m), d, columns(vt, n, n)];
 }
 
 // the m x n A (row-major, m >= n) as U B V^T: B's diagonal d and the one above it e, k rows of U^T and all of V^T
@@ -3048,7 +3081,7 @@ newBuiltinModule("_nplinalg", (m) => {
   };
   fn("scipy_qz", (a: NDArray, b: NDArray) => {
     const [n, d] = pencil("qz", a, b);
-    const m = generalizedSchur(packed(a, n, d), packed(b, n, d), n, d);
+    const m = special().generalizedSchur(packed(a, n, d), packed(b, n, d), n, d);
     return schurPair(m, m.info);
   });
   // scipy.linalg.ordqz's exchange: the eigenvalues whose entry of select isn't 0 go first. The same tuple, with
@@ -3060,7 +3093,7 @@ newBuiltinModule("_nplinalg", (m) => {
       n, d, a: packed(a, n, d), b: packed(b, n, d), q: flipped(packed(q, n, d), n, d), z: flipped(packed(z, n, d), n, d),
       alpha: new Float64Array(2 * n), beta: new Float64Array(d * n),
     };
-    return schurPair(m, reorderSchur(m, ascontig(select).data));
+    return schurPair(m, special().reorderSchur(m, ascontig(select).data));
   });
   // LAPACK dgeqrf's output (numpy.linalg.qr's modes "raw" and "economic"): (the factored A, m x n, tau); with
   // `upper` (mode "r") R alone, min(m, n) x n, zero below the diagonal
@@ -3214,7 +3247,7 @@ newBuiltinModule("_nplinalg", (m) => {
     if (m !== n) linalgError("expected square matrix");
     work(16 * n * n + 300 * n, "schur");
     const [A] = mat(a), h = transposed(A, n), { lo, hi, scale } = balance(h, n, true);
-    const g = geev(h, n, lo, hi, "schur");
+    const g = special().geev(h, n, lo, hi, "schur");
     if (!g) return linalgError("Schur form not found. Possibly ill-conditioned.");
     unpermute(g.z!, n, lo, hi, scale);
     return tuple([out(transposed(h, n), [n, n]), out(transposed(g.z!, n), [n, n])]);
