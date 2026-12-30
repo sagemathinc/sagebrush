@@ -129,7 +129,8 @@ const FR = (globalThis as any).FinalizationRegistry;
 // finalizer runs only between tasks)
 const finalizer = typeof FR === "function" ? new FR((k: Key) => releaseKey(k)) : null;
 
-function wasmOff(): boolean {
+/** Whether WebAssembly is turned off here: the trees and the packs then refuse. */
+export function wasmOff(): boolean {
   const g = globalThis as any;
   return !!(g.__SAGEBRUSH_NO_WASM__ || g.process?.env?.SAGEBRUSH_NO_WASM || typeof WebAssembly !== "object");
 }

@@ -73,6 +73,7 @@ test("web/notebook/worker-kernel.js (loaded from its text, so it imports nothing
   assert.deepEqual(FLAG_MODES, ["sage", "magma", "matlab", "r"]);
 });
 
+// (run with SAGEBRUSH_ENGINE=wasm, as `pnpm test` and CI set it: a kernel installed so runs so. With the native engine: ways-in.test.ts)
 test("the Jupyter kernels: specs, install order and --mode's error", () => {
   assert.deepEqual(KERNEL_SPECS, {
     sage: {
@@ -137,7 +138,7 @@ test("the Jupyter kernels: specs, install order and --mode's error", () => {
       const k = JSON.parse(readFileSync(join(kernels, spec.dir, "kernel.json"), "utf8"));
       assert.deepEqual(k.argv.slice(-4), ["--jupyter-kernel", "{connection_file}", "--mode", mode]);
       delete k.argv;
-      assert.deepEqual(k, { display_name: spec.display, language: spec.language, interrupt_mode: "message", metadata: { debugger: false } });
+      assert.deepEqual(k, { display_name: spec.display, language: spec.language, interrupt_mode: "message", metadata: { debugger: false }, env: { SAGEBRUSH_ENGINE: "wasm" } });
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

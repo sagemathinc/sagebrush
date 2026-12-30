@@ -29,7 +29,8 @@ def engine_info(parts=False):
 
     With parts=True also "parts": for every compiled part of Sagebrush what it
     runs on ("native", "wasm", "js" or "none") and, for the engine, its number
-    of threads, each part asked by a small call."""
+    of threads: each part is asked, by a small call or by loading it as its
+    first call does."""
     import _sbengine
     asked = _sbengine.parts() if parts else None
     info = _sbengine.info()

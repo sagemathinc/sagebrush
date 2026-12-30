@@ -1608,7 +1608,7 @@ newBuiltinModule("_sbengine", (m) => {
     Obj.dictSet(d, "why", i.why);
     return d;
   }, "info");
-  // every compiled part, asked by a small call (src/runtime/engine-parts.ts): a list of dicts
+  // every compiled part, asked (src/runtime/engine-parts.ts): a list of dicts
   m.parts = Obj.builtin(() => parts.ask().map((p) => {
     const d = Obj.newDict();
     for (const [k, v] of Object.entries(p)) Obj.dictSet(d, k, v);

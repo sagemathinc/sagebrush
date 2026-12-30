@@ -71,10 +71,13 @@ try {
 } catch {}
 // The native engine, where its platform package is installed and the system qualifies (bin/native-choice.cjs): the
 // runtime's verified loader takes the path and the sha256 from here; the worker inherits them with process.env.
-if (require("node:worker_threads").isMainThread && !process.versions.bun && !process.versions.deno) {
+if (require("node:worker_threads").isMainThread) {
   try {
     const { nativeChoice, realIo } = require("./native-choice.cjs");
-    Object.assign(process.env, nativeChoice(realIo()).env);
+    const { env } = nativeChoice(realIo());
+    Object.assign(process.env, env);
+    // (chosen here, so that a kernel that starts this file again chooses anew: src/kernel.ts installKernel)
+    globalThis.__SAGEBRUSH_ADDON_CHOSEN__ = !!env.SAGEBRUSH_ADDON;
   } catch {} // (a launcher without it, or an unreadable pin: the runtime says that there is no native engine)
 }
 const { join } = require("node:path");

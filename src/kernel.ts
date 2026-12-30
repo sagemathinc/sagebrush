@@ -14,8 +14,8 @@
 // an interrupt raises KeyboardInterrupt in Python loops and stops the
 // WebAssembly engines.
 
-import { createHmac, randomUUID } from "crypto";
-import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, realpathSync, statSync, copyFileSync } from "fs";
+import { createHash, createHmac, randomUUID } from "crypto";
+import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, realpathSync, statSync, copyFileSync, renameSync } from "fs";
 import { join, dirname, resolve } from "path";
 import { homedir } from "os";
 import { parentPort, workerData } from "worker_threads";
@@ -32,6 +32,7 @@ import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, 
 import { mimeBundle, bundleMetadata, sayNote } from "./runtime/index";
 import { commandPort, type WorkerHandle } from "./session-port";
 import { listingEpoch } from "./runtime/listing-epoch";
+import { engineInfo } from "./runtime/engine";
 import { typeName } from "./runtime/object";
 import { exitStatus, statusText, systemExitCode, cellSyntaxError } from "./notebook-session";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, outputHistory } from "./magic-syntax";
@@ -75,7 +76,8 @@ function launcher(): string[] {
   const exe = process.execPath;
   const script = process.argv[1];
   try {
-    if (script && realpathSync(script) !== realpathSync(exe)) return [exe, realpathSync(script)];
+    // (Deno runs a script with what it's allowed only: a kernel opens sockets, reads files and starts a worker)
+    if (script && realpathSync(script) !== realpathSync(exe)) return [exe, ...((globalThis as any).Deno ? ["run", "-A"] : []), realpathSync(script)];
   } catch {
     // a virtual script path (a compiled executable)
   }
@@ -115,6 +117,27 @@ const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rec
 /** How a kernel's figures are shown (lib/_graphics.py figures): its --figures */
 export const FIGURE_MODES = ["auto", "svg", "png", "both"];
 
+/** The engine an installed kernel computes with, as its kernel.json's `env`. Jupyter starts the kernel without this
+ *  program's launcher, and what npx installed can be gone by then: so the kernel has a copy of its own of the native
+ *  engine, in `dir`, and its sha256. (None for a program that has its engine in it, or whose launcher, started again,
+ *  finds it.) With SAGEBRUSH_ENGINE=wasm the kernel runs on WebAssembly too. */
+function engineFor(dir: string, copied: boolean): Record<string, string> {
+  if (process.env.SAGEBRUSH_ENGINE === "wasm") return { SAGEBRUSH_ENGINE: "wasm" };
+  const from = process.env.SAGEBRUSH_ADDON, sha256 = process.env.SAGEBRUSH_ADDON_SHA256, g = globalThis as any;
+  if (g.__SAGEBRUSH_ADDON_PIN__ || !from || (!copied && g.__SAGEBRUSH_ADDON_CHOSEN__)) return {};
+  const bytes = readFileSync(from);
+  if (createHash("sha256").update(bytes).digest("hex") !== sha256) throw new Error("the native engine's sha256 does not match the manifest");
+  // (whole under a name of its own, then renamed: a kernel that runs meanwhile keeps the file it has loaded)
+  const file = join(dir, "sagebrush.node"), part = `${file}.${randomUUID()}`;
+  try {
+    writeFileSync(part, bytes, { mode: 0o644, flag: "wx" });
+    renameSync(part, file);
+  } finally {
+    rmSync(part, { force: true });
+  }
+  return { SAGEBRUSH_ADDON: file, SAGEBRUSH_ADDON_SHA256: sha256! };
+}
+
 export function installKernel(args: string[], uninstall = false): number {
   try {
     const f = args.indexOf("--figures");
@@ -122,8 +145,15 @@ export function installKernel(args: string[], uninstall = false): number {
     if (figures !== null && !FIGURE_MODES.includes(figures)) throw new Error(`--figures must be ${FIGURE_MODES.join(", ")}, not ${figures}`);
     // Jupyter starts in the notebook's directory, not the installer's.
     // In particular the copied bundle in argv must never stay relative.
-    const base = resolve(jupyterDataDir(args), "kernels");
-    for (const mode of modes(args)) {
+    const base = resolve(jupyterDataDir(args), "kernels"), chosen = modes(args);
+    // (a kernel that couldn't compute isn't installed: why, in words. The engine starts with the library's _capacity)
+    if (!uninstall) {
+      const path = R.importModule("sys").path;
+      if (!path.includes(libDir())) path.push(libDir());
+      const { backend, why } = engineInfo();
+      if (backend === "none") throw new Error(`the kernel couldn't compute here: ${why}. (With SAGEBRUSH_ENGINE=wasm set it is installed to run on WebAssembly, which is slower.)`);
+    }
+    for (const mode of chosen) {
       const spec = SPECS[mode];
       const dir = join(base, spec.dir);
       if (uninstall) {
@@ -149,6 +179,7 @@ export function installKernel(args: string[], uninstall = false): number {
         language: spec.language,
         interrupt_mode: "message",
         metadata: { debugger: false },
+        env: engineFor(dir, !!bundle),
       };
       writeFileSync(join(dir, "kernel.json"), JSON.stringify(kernel, null, 2) + "\n");
       writeFileSync(join(dir, "logo-svg.svg"), LOGO);

@@ -71,6 +71,8 @@ if in_part node; then
   run node --test --test-name-pattern "native sessions" dist/test/local-gateway.test.js
   # (notebooks open at once, one restarted, the Jupyter kernel's restart: each native)
   run node --test dist/test/native-sessions.test.js
+  # (each documented way of starting Sagebrush on a computer, from an install as npm makes it: which engine ran)
+  run node --test dist/test/ways-in.test.js
 fi
 if in_part sage-1; then
   run python3 sage-tests/run.py -v --shard 1/2

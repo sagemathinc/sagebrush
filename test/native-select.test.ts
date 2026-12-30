@@ -173,7 +173,7 @@ globalThis.__SAGEBRUSH_ADDON_BYTES__ = () => require("node:fs").readFileSync(${J
   assert.match(run(INFO, { SAGEBRUSH_ADDON: process.env.SAGEBRUSH_ADDON!, SAGEBRUSH_ADDON_SHA256: process.env.SAGEBRUSH_ADDON_SHA256!, ...carry(sum) }).out, /^none \| the native engine in this program isn't the one it was built with/);
 });
 
-// `sagebrush --engines`: every compiled part, each asked by a small call.
+// `sagebrush --engines`: every compiled part, each asked.
 test("native select: --engines says what each part runs on", () => {
   const parts = (vars: Record<string, string>) => {
     const env: Record<string, string | undefined> = { ...process.env };
@@ -186,6 +186,8 @@ test("native select: --engines says what each part runs on", () => {
   assert.ok(Object.keys(wasm).some((k) => k.startsWith("algos-")));
   assert.ok(Object.values(wasm).every((p: any) => p.runs === "wasm"), JSON.stringify(wasm));
   assert.deepEqual([wasm.engine.threads, wasm.engine.worked], [1, 1]);
+  const off = parts({ SAGEBRUSH_ENGINE: "wasm", SAGEBRUSH_NO_WASM: "1" });
+  assert.deepEqual(["kernels", "geev", "nd", "skltree"].map((k) => off[k].runs), ["js", "js", "js", "none"], "a part that doesn't run as WebAssembly says so");
   const none = parts({});
   assert.deepEqual([none.engine.runs, none.mp.runs], ["none", "none"]);
   assert.match(none.engine.why, /no native engine is installed/);
