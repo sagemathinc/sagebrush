@@ -1,6 +1,6 @@
 # Uniformizers: valuation 1 at P, by factorization and by membership; at the other primes >= 0, or <= 0.
 x = polygen(QQ, 'x')
-for f in [x^3 + 8*x + 6, x^3 - x^2 - 2*x - 8, x^3 - 175, x^4 - 2, x^2 - 1/12]:
+for f in [x^3 + 8*x + 6, x^3 - 3*x^2 + 2*x + 40, x^3 - 242, x^4 - 2, x^2 - 1/12]:
     K = NumberField(f, 'a')
     one = K.ideal(1)
     n = 0
