@@ -265,6 +265,17 @@ await part("a program that can't", async () => {
     ok(!its(C, c).stopped.back && its(C, c).stopped.kind === "filter", "…it isn't offered again: only Clear", its(C, c).stopped);
     C.stopAll();
   }
+  // ---- it answers in a way no host knows: a sentence, and all is as it was
+  for (const agent of ["claude", "codex"]) for (const how of ["odd", "silent"]) {
+    process.env.STUB_NO_BACK = ""; const C = open(`${how}-${agent}`), c = make(C, agent);
+    await turn(C, c, "remember pear"); process.env.STUB_NO_BACK = how; const was = { ...C.get(c).meta };
+    await turn(C, c, "poison one"); let no = ""; const t = its(C, c).stopped.turn, had = evs(C, c, "chat.message").map((e) => e.params.text); try { await C.backTo(c, t); } catch (e) { no = e.message; }
+    ok(/^the agent didn't go back: ./i.test(no) && !evs(C, c, "chat.back").length && C.get(c).meta.session === was.session && C.get(c).meta.thread === was.thread && !C.isRunning(c), `${agent}, an unexpected answer (${how}): it says so, with the program's own words if it had any, and its session is as it was`, no);
+    ok(had.length === 2 && JSON.stringify(evs(C, c, "chat.message").map((e) => e.params.text)) === JSON.stringify(had) && its(C, c).stopped?.turn === t, "…the chat has all its messages, and still says what was refused", its(C, c).stopped);
+    process.env.STUB_NO_BACK = ""; await C.clear(c); const e = await turn(C, c, "what fruit");
+    ok(e.outcome === "completed", "…and it goes on once its context is cleared", e);
+    C.stopAll();
+  }
   // ---- its record is gone meanwhile
   const C = open("gone"), c = make(C, "claude");
   await turn(C, c, "remember pear"); await turn(C, c, "poison one");
