@@ -8,7 +8,7 @@ import { locations } from "../../workspace/locations";
 import type { Thing } from "../activity/view";
 import type { Answer } from "../window/computers";
 import { toast } from "./dom";
-import { fileMode, FILES, goHome, leavePlaces, showChat } from "./home";
+import { fileMode, FILES, goHome, leavePlaces, showChat, toFront } from "./home";
 import { openHostShell, openHostTerminal } from "./host-term";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
@@ -66,7 +66,7 @@ export function openThings(o: { call: Call; changed: () => void }) {
     if (hostAgents?.about(thread)) hostAgents.open(thread); else await showChat(thread);
     // (shown once its chat is: one that was left asks first)
     for (let i = 0; i < 100 && (state.current !== thread || fileMode); i++) await new Promise((r) => setTimeout(r, 50));
-    if (state.current === thread && !fileMode) { setOpenArtifact(id); renderArtifacts(); }
+    if (state.current === thread && !fileMode) { setOpenArtifact(id); toFront(thread, id); renderArtifacts(); }
   }
 
   /** `here`: this page's own, whose state is known at once */

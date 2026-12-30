@@ -18,14 +18,15 @@ await rig("agents-agent-order", async (K) => {
   for (const height of [300, 220]) {
     await K.size(1280, height); await K.press("#new");
     const fits = await P.ev(`(() => {
-      const menu = document.querySelector(".new-menu"), last = menu.querySelector("button:last-child");
+      const menu = document.querySelector(".new-menu"), last = menu.querySelector(".new-name input");
+      if (!menu.firstElementChild.matches("button.on-host:focus") || !menu.lastElementChild.contains(last)) return false;
       last.scrollIntoView({ block: "nearest" });
       const r = last.getBoundingClientRect(), m = menu.getBoundingClientRect();
       return m.top >= 0 && m.bottom <= innerHeight && r.bottom <= m.bottom && r.top >= m.top &&
         last.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) &&
         (menu.scrollHeight <= menu.clientHeight || getComputedStyle(menu).overflowY === "auto");
     })()`);
-    ok(fits && !(await P.ev(`!!document.querySelector("#new-project")?.checkVisibility()`)), `AO-short-${height}: with two computers, the last New chat choice is in reach and New project is only in the menu`);
+    ok(fits && !(await P.ev(`!!document.querySelector("#new-project")?.checkVisibility()`)), `AO-short-${height}: the first computer has focus, the name comes last and is in reach and New project is only in the menu`);
     await K.press("#new");
   }
   await K.size(1280, 1400);

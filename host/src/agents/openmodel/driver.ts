@@ -29,7 +29,7 @@ import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
 import { estimatedOpen, type OpenPrice } from "../../../../web/workspace/agent-chat/prices.ts";
 import type { ModelUse } from "../../../../web/workspace/agent-chat/usage.ts";
-import { BATCH_ONLY, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, errText, isBatchId, NO_CREDITS, scrub, WordsError } from "./words.ts";
+import { BATCH_ONLY, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, errText, isBatchId, NO_CREDITS, NO_PROVIDER, scrub, WordsError } from "./words.ts";
 
 export type OpenModelOptions = {
   models: ModelStore;
@@ -40,8 +40,6 @@ export type OpenModelOptions = {
   /** An opening given again or withdrawn. Pass the receiving turn only for
    *  an unanswered opening, never to remove steps the model already took. */
   again?: (chat: string, turn: string, next?: string) => boolean;
-  /** An unanswered opening contains work whose deadline or answer the chat must check again. */
-  recheck?: (chat: string) => boolean;
   /** the kept session was cut to its latest part: `left`, what the next turn starts from */
   onTrim?: (chat: string, left: string) => void;
   /** the host's standing instructions to its agents, or what makes them for a model with these tools */
@@ -207,7 +205,7 @@ export function handoverOf(msgs: AgentMessage[], room = HANDOVER_MIN, tools: Map
 /** A turn's state. `dropped`: its conversation was dropped or the host is stopping: nothing of it is kept after. */
 /** a message sent into a running turn; read: told once the model has it (turn.ts) */
 type Steer = { text: string; ids?: string[]; read?: () => void; /** the person's words */ person: boolean };
-type TurnState = { unanswered?: true; retryAt?: () => number | undefined; ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; /** the person stops it: what its requests had is the session's, answered or not */ stopped?: () => void; /** a passing notice, taken back when it's over or the turn ends */ unsay?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
+type TurnState = { retryAt?: () => number | undefined; ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; /** the person stops it: what its requests had is the session's, answered or not */ stopped?: () => void; /** a passing notice, taken back when it's over or the turn ends */ unsay?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
 /** How much of a message's text is held back while it streams: a key split across two pieces is still scrubbed whole. */
 const HOLD = 256;
 /** What a long turn used so far is logged this often, so a host killed outright loses no more than that of it. */
@@ -358,7 +356,7 @@ export class OpenModelDriver {
           const retryAt = t.retryAt?.();
           emit0({ type: "turn_error", code: code ?? "open_model", message: this.scrub(String(message ?? "The model's turn failed.")).slice(0, 2000), kind: openEnd(code ?? "open_model", message), ...(retryAt ? { retryAt } : {}) });
         }
-        emit0({ type: "turn_finished", outcome, ...(outcome === "error" && t.unanswered ? { unanswered: true } : {}) });
+        emit0({ type: "turn_finished", outcome });
         finish(outcome);
       },
     };
@@ -458,19 +456,20 @@ export class OpenModelDriver {
       m = this.o.models.get(m.id) ?? m;
     }
     const thinking = m.provider === "openrouter" ? thinkingOf(m.facts, effort) : null;
-    emit({ type: "turn_info", model: m.model.slice(0, 128), ...(thinking ? { effort: thinking.level } : {}) });
+    // (`of`: which of this host's models: two endpoints may serve one of the same name)
+    emit({ type: "turn_info", model: m.model.slice(0, 128), of: m.id, ...(thinking ? { effort: thinking.level } : {}) });
     const web = () => m.web !== false;
     let creditWaits = 0;
     const history: Session["history"] & { shortened?: () => void; waits?: (on: boolean) => void } = { waits: (on) => {
       // (said while it lasts; Stop ends it like any other wait)
       if (!on) return t.unsay?.();
       const message = `credit-${turnId}-${++creditWaits}`;
-      t.unsay = () => { t.unsay = undefined; emit({ type: "message_revised", message, revision: 2 }); };
-      emit({ type: "message_revised", message, revision: 1 });
-      emit({ type: "text_delta", message, revision: 1, text: "_Waiting for the OpenRouter account's credit: other requests hold it…_" });
+      t.unsay = () => { t.unsay = undefined; emit({ type: "message_revised", message, revision: 2, notice: true }); };
+      emit({ type: "message_revised", message, revision: 1, notice: true });
+      emit({ type: "text_delta", message, revision: 1, text: "_Waiting for the OpenRouter account's credit: other requests hold it…_", notice: true });
     }, shortened: () => {
-      emit({ type: "message_revised", message: "history-" + turnId, revision: 1 });
-      emit({ type: "text_delta", message: "history-" + turnId, revision: 1, text: "_Earlier messages were left out to fit this model’s context._" });
+      emit({ type: "message_revised", message: "history-" + turnId, revision: 1, notice: true });
+      emit({ type: "text_delta", message: "history-" + turnId, revision: 1, text: "_Earlier messages were left out to fit this model’s context._", notice: true });
       delete history.shortened;
     } };
     const spec = this.o.spec?.(m, web) ?? piOpenAI({
@@ -489,7 +488,7 @@ export class OpenModelDriver {
     if (handover) text = handover.head + text;
     if (handover?.messages.length) {
       session = handover.messages;
-      if (handover.cut) { history.shortened = undefined; emit({ type: "message_revised", message: "history-" + turnId, revision: 1 }); emit({ type: "text_delta", message: "history-" + turnId, revision: 1, text: "_Earlier messages were shortened or left out to fit this model’s context._" }); }
+      if (handover.cut) { history.shortened = undefined; emit({ type: "message_revised", message: "history-" + turnId, revision: 1, notice: true }); emit({ type: "text_delta", message: "history-" + turnId, revision: 1, text: "_Earlier messages were shortened or left out to fit this model’s context._", notice: true }); }
     }
     const before = session?.length ?? 0;
     if (other && !t.dropped) {
@@ -594,14 +593,10 @@ export class OpenModelDriver {
         session = r.session;
         if (r.stop === "final" && r.truncated) { say(`om${runs}-cut-${turnId.slice(-6)}`, "\n\n_(The answer was cut off: the model reached its output limit.)_"); flush(); }
         const why = r.errors.at(-1) ?? "the model didn't answer";
-        const or = m.provider === "openrouter", code = or && why.includes(CREDIT_BUSY) ? "credit_busy" : or && why.includes(NO_CREDITS) ? "no_credits" : or && why.includes(CREDIT_LIMIT) ? "credit_limit" : or && why.includes(CREDIT_SAID) ? "credit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
+        const or = m.provider === "openrouter", code = or && why.startsWith(CREDIT_BUSY) ? "credit_busy" : or && why.startsWith(NO_CREDITS) ? "no_credits" : or && why.startsWith(CREDIT_LIMIT) ? "credit_limit" : or && why.startsWith(CREDIT_SAID) ? "credit" : why.startsWith(NO_PROVIDER) ? "no_provider" : /^The free version of .* is rate-limited right now/.test(why) ? "free_rate_limited" : /^(?:OpenRouter|the endpoint): the key was refused \(401\)$/.test(why) ? "key_refused" : "open_model";
         // Only the chat can tell which unanswered requests still stand at the next turn.
         // Keep the opening until the chat has recorded that it owns it. If the
         // end cannot be written, the session still has the original request.
-        if (!did && r.stop === "error") {
-          const kind = openEnd(code, why);
-          if (kind === "overloaded" || kind === "network" || kind === "limit" || this.o.recheck?.(chat)) t.unanswered = true;
-        }
         if (first) {
           // The chat still owns these words. Remove the whole unanswered tail,
           // including any empty reply and the nudge it led to.
@@ -620,7 +615,11 @@ export class OpenModelDriver {
           catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
         }
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");
-        if (r.stop === "error" || went.length) return t.end("error", code, why);
+        if (r.stop === "error" || went.length) {
+          // (what's left on its key is asked again: a client that looks next has the figure of now)
+          if (/^(?:credit|credit_limit|credit_busy|no_credits)$/.test(code)) void this.o.models.refreshKey(m.id);
+          return t.end("error", code, why);
+        }
         if (r.answer === null) {
           const cap = this.o.maxSteps ?? 50;
           const note = r.stop === "stuck" ? `_I stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}._` : r.stop === "cap" && cap > 0 && r.turns >= cap ? `_I stopped after ${cap} steps without an answer._` : "_The model gave no answer._";

@@ -43,7 +43,9 @@ conversations open as usual.
   it had it: it runs next. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
   note) whose turn a restart ended before its agent had it, `unread`: its question is open again. Another agent's
-  message that its turn isn't known to have read is `unread` too, and `queued` after that.
+  message that its turn isn't known to have read is `unread` too, and `queued` after that. What a watch saw
+  that went into a running turn (`author` `host`, `steer`) has the same receipts; `unread` when that turn ended without
+  its agent known to have it: it's given again, in a turn of its own ([sensors.md](sensors.md)).
 - `chat.given`: just before a turn's agent is given something: the turn (`turn_id`), a sum of the words (`sum`), and where
   the agent's own record of the session ended then (`mark`). What goes into the running turn has the same in its
   `dispatching` receipt. `settled`: the host stopped in order, after the agent's program had ended and its record was on
@@ -143,8 +145,9 @@ agent to leave that task alone and removes it from future retries. If all five t
 carries the earlier request. If the agent never received the task, the next message comes first with the
 unanswered request quoted below it until Stop or a day after the last try. If it had begun on the task, the next message
 lists the steps it took and asks it to look at what is there first. A request sent again before any answer is given once.
-A missing sign-in keeps that work waiting across a restart. Pausing wake-ups also pauses the automatic retry after
-sign-in: a command runs without it, and it goes on once they aren't paused.
+A missing sign-in keeps that work waiting across a restart. While wake-ups are paused, a sign-in starts neither the
+automatic retry nor a wake that waited for it. A command runs without the retry, and any message runs without the wake.
+Both go once wake-ups aren't paused.
 Stop cancels any message waiting for sign-in, including the first request. The person can choose
 **Send again** beside their stopped message. A forwarded message
 past its deadline is dropped, and so is one for a group its agent has left, on whichever computer its sender is. An answer to a reopened question travels with the retry only while the question
@@ -186,13 +189,26 @@ counted from when the message reaches the other host. The day of one that had go
 running turn already counts from that host's stop, not from its sending. One that was given, but may not have been read
 before its turn was cut off, and can't be given again now, has an `unread` receipt with that reason, and a notice.
 
-**A turn whose agent's program isn't on the host yet** waits while it's installed (`model_prep` events say how far it
+**Nothing is installed because somebody wrote a message.** The first time a chat needs a program that isn't on the host,
+its turn ends with `model_prep {state: "failed", code: "not_installed", program, size, text}`, and its messages wait, as
+after an install that failed. It's downloaded once the person has said yes, its size before them: with `chat.retry` for
+that turn (`install: true` if another agent was chosen since), or by choosing the agent with `install: true` in
+`chat.create` or `chat.set`. The yes is for that program on that host, and is kept until it's installed. Another agent's
+message, a wake or a schedule never is one. Nor is a download that was begun before and broke off, nor
+`chat.retry` for a turn that wasn't signed in. A newer version of a program that the host installed before isn't asked about.
+
+**A turn whose agent's program isn't on the host yet**, and may be installed, waits while it's installed (`model_prep` events say how far it
 is), and so does what's queued behind it. When the host stops or crashes meanwhile, the next start goes on with it: the
 same messages, in their order, each with what was open beside the chat when it was sent, on the model and thinking
 level the turn started with. What was open, for a queued message too, and that choice are said by no event: they're in the
 conversation's `waiting.json` (readable by the host's user only) for as long as something waits, or the turn that has it runs; never in the log. If the install
 fails, the messages wait: `chat.retry` tries the turn again (an answer too, while its question is still open), and the
-person's next message takes them along, a command or a wake in a turn of its own as ever. A wake doesn't: it's held.
+person's next message takes them along, a command or a wake in a turn of its own as ever. A wake doesn't: it's held. Once the
+person has chosen another agent, that one gets them only by one of these two: another chat's message waits behind them,
+and signing in starts nothing, nor does an update, one given up, or a restart, whoever wrote meanwhile. What the person said so goes to that agent and to no other, and of the
+open models, each of which is one of its own, to that model: where a command among it has a turn of its own and another is
+chosen before the rest has begun, the rest's turn ends with `model_prep {state: "failed"}`, its agent given nothing, and
+waits like the others. The person's next message says it anew, for that message and for what waits before it. Whose each is stands in `waiting.json` (`to`).
 **Interrupting** a turn that waits fails if that can't be written: it's stopped, and written as soon as it can be, but
 a host that starts again before then would go on with it.
 
@@ -241,8 +257,8 @@ conversation. While the index is still being made it reads the conversations ins
 ## The verbs
 
 ```
-chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
-chat.list {}                                                -> {chats: [meta + last, running, turn?, queued, cut?, stopped?], claudeModels}
+chat.create {agent: "claude"|"codex", title?, key?, install?} -> {conversation}   (the same key again: the one it made)
+chat.list {}                                                -> {chats: [meta + last, running, turn?, queued, empty?, cut?, stopped?], claudeModels}
 chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
 chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}
@@ -251,12 +267,16 @@ chat.questions {conversation}                               -> {questions}   (it
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
 chat.dismiss {conversation, question}                       -> {dismissed}
 chat.interrupt {conversation, turn?}                        -> {interrupted}   (turn: the one the person saw; a later one goes on)
-chat.retry {conversation, turn}                             -> {retried}         the last turn, whose agent's program couldn't be installed
+chat.retry {conversation, turn, install?, agent?, model?}   -> {retried}         the last turn, whose agent's program couldn't be installed (agent, and an open one's
+                                                                               model, "" for none: whose the button said; refused if the chat has another by now)
 chat.folder {folder}                                         -> {folder}
-chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} -> {conversation}
+chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?, install?} -> {conversation}
 chat.clear {conversation, stop?}                            -> {cleared}
 chat.remove {conversation}                                  -> {removed}
 ```
+
+`empty`: nothing is in the conversation though something was: each message was taken back before an agent had it. (One never
+written in has `last` 0.)
 
 `chat.clear` starts the conversation's agent afresh: its next turn begins a new session (Claude Code), a new thread
 (Codex) or an empty history (an open model), and what memory and the host told it before is told again. The log keeps

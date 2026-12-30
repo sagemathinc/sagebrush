@@ -1,0 +1,21 @@
+[package]
+name = "sagebrush-algos-parabolic-parabolic-cylinder"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Parabolic cylinder functions U(a, x), V(a, x), D_v(x), W(a, x) and their derivatives, real order and argument, each value with a bound for its error"
+
+[lib]
+name = "spf_parabolic_cylinder"
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+sagebrush-bigint = { path = "../bigint" }
+sagebrush-interrupt = { path = "../interrupt" }
+
+[dev-dependencies]
+sagebrush-interrupt = { path = "../interrupt", features = ["test-hooks"] }
+parabolic_cylinder_check = { path = "../algo-parabolic-parabolic-cylinder-check", package = "sagebrush-algos-parabolic-parabolic-cylinder-check" }
+
+[lints]
+workspace = true

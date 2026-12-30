@@ -1,13 +1,16 @@
 // The verbs of conversations (P2): what the person's clients do with the host's chats (chats/chats.ts). Every call is
 // from a paired device of the person's (the transport checks that before any verb runs); a peer host can't call these.
-//   chat.create {agent: "claude"|"codex"|"open", title?, key?} -> {conversation}   (its meta; "open": an open model,
+//   chat.create {agent: "claude"|"codex"|"open", title?, key?, install?} -> {conversation}   (its meta; "open": an open model,
 //                                                             chat.set model: its id; key: the client's own name for
-//                                                             it: the same one again gives the conversation it made)
+//                                                             it: the same one again gives the conversation it made;
+//                                                             install: true: the person chose that agent, the size of
+//                                                             its installation before them, so its first message may
+//                                                             install it on this host)
 //   chat.list {}                                           -> {chats: [meta + last, running, turn?, queued, cut?],
 //                                                             claudeModels,
 //                                                             modes, folder, can, home, work}   (can: what not every
-//                                                             host does for its agents: "rename", one that has a name for
-//                                                             messages gets another; turn: the one that runs; cut: {turn, by, why?}, the
+//                                                             host does: "rename", an agent that has a name for messages
+//                                                             gets another; "end", chat.events gives a chat's end; turn: the one that runs; cut: {turn, by, why?}, the
 //                                                             last turn, if it was cut off and none has run since, and
 //                                                             who did it: person, host, program or nobody (the host was
 //                                                             killed);
@@ -40,10 +43,27 @@
 //                                                             asked; chat.list has them in short, `approvals`)
 //   chat.approve {conversation, approval, answer: "once"|"chat"|"no"} -> {done}   (false: it no longer waits, and nothing
 //                                                             was allowed; "chat": what its `chat` says, again too)
-//   chat.events {conversation, after, max?}                -> {events, last}   (in order, a page at most max events and
-//                                                             about 4 MiB; ask again after the last one given)
+//   chat.events {conversation, after, max?, bytes?, brief?} -> {events, last, brief?}   (in order, a page at most max events
+//                                                             and about `bytes` (4 MiB), always one at least; ask again
+//                                                             after the last one given. brief: true: without what went
+//                                                             into the tools and came out, but how long that is
+//                                                             (chats/chat-end.ts), and the answer says so)
+//   chat.events {conversation, after, end: true, before?, about?, …} -> {events, last, brief?, lead?, cut?, had?}   (the last such page
+//                                                             instead of the first; before: …of the events before that
+//                                                             one. lead: where there are events between `after` and the
+//                                                             page's first, those of them and before that the page is
+//                                                             about, the messages that still wait and the open questions,
+//                                                             in order; cut: not all of them, it would be too much.
+//                                                             about: the ids of messages the page isn't sure this host
+//                                                             has: had, those of them that it knows, and the lead has
+//                                                             them (but any after the page, or too much for it); the
+//                                                             others never came)
+//   chat.body {conversation, seq}                          -> {event}   (that event, whole)
+//   chat.files {conversation}                              -> {files}   (the latest event of each of its agent's files, the
+//                                                             latest FILES_MAX of them, without a text the page can read
+//                                                             itself)
 //   chat.search {query, matchCase?, wholeWord?, conversation?, max?}
-//                                                          -> {hits, more, cut, reading?, unread?}   (every conversation's
+//                                                          -> {hits, more, cut, wakePieces, reading?, unread?}   (every conversation's
 //                                                             messages and tool calls, chats/search-index.ts. hits:
 //                                                             [{conversation, seq, t, entry, kind, field, key?, piece?, n,
 //                                                             more?, snippet?}], the newest first, messages before tool
@@ -56,13 +76,17 @@
 //   chat.interrupt {conversation, turn?}                   -> {interrupted}   (turn: the one the person saw: a later one
 //                                                             goes on; one that was cut off isn't gone on with. An error: it's stopped, but the host can't
 //                                                             write that down, so a restart may run it)
-//   chat.retry {conversation, turn}                        -> {retried}   (the conversation's last turn, whose agent's
+//   chat.retry {conversation, turn, install?, agent?, model?} -> {retried}   (the conversation's last turn, whose agent's
 //                                                             program couldn't be installed, or isn't signed in: its
 //                                                             messages, in a new turn; false: nothing to try again,
-//                                                             or it was already)
+//                                                             or it was already. The person's yes to installing
+//                                                             the program that turn waited for; install: true: to
+//                                                             the present agent's, another being chosen since; agent,
+//                                                             and an open one's model: whose the button said they'd be.
+//                                                             The chat has another by now: an error, and they wait on)
 //   chat.folder {folder}                                    -> {folder}   (a folder an agent that may not do everything
 //                                                             could work in, "~/proj": its whole path, or why not)
-//   chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} -> {conversation}   (from: the mode
+//   chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?, install?} -> {conversation}   (install: as chat.create, with agent; from: the mode
 //                                                             it had as the person chose: refused if it's another by
 //                                                             now; folder: as chat.folder, "" the host's own again; a Claude conversation's model: kept as
 //                                                             its line's exact id, "opus" or an older id as its line's)
@@ -75,7 +99,8 @@
 // {chats} (when the list changes); and accounts.changed {} when an agent's program was installed here (its models may be
 // asked for now, chat.models). A client that missed some (it was offline) asks chat.events after its last seq.
 import type { Chats } from "../chats/chats.ts";
-import { CHAT_ID_RE } from "../chats/log.ts";
+import { brief, leadOf } from "../chats/chat-end.ts";
+import { CHAT_ID_RE, type LogEvent } from "../chats/log.ts";
 import { QUESTION_ID_RE } from "../chats/questions.ts";
 import { claudeModelList } from "../agents/claude-models.ts";
 import { MODES } from "../agents/modes.ts";
@@ -90,8 +115,17 @@ import { validateContext } from "../xchat/context-note.ts";
 import type { By } from "../xchat/word.ts";
 
 const MSG_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** the messages asked about at once (chat.events), at most */
+const ABOUT_MAX = 200;
+const idsOf = (v: unknown): string[] | undefined => {
+  if (v === undefined) return undefined;
+  if (!Array.isArray(v) || v.length > ABOUT_MAX || v.some((x) => typeof x !== "string" || !MSG_ID_RE.test(x))) throw new VerbError(ERR.BAD_PARAMS, `about: a list of at most ${ABOUT_MAX} messages' ids`);
+  return v;
+};
 /** a chat.events page's JSON, at most (well under the channel's 16 MiB, whatever the events hold) */
 export const EVENTS_BYTES = 4 * 1024 * 1024;
+/** the files of a conversation told at once, at most */
+const FILES_MAX = 1000;
 const agentOf = (v: unknown): ChatAgent => {
   if (!CHAT_AGENTS.includes(v as ChatAgent)) throw new VerbError(ERR.BAD_PARAMS, `agent: one of ${CHAT_AGENTS.join(", ")}`);
   return v as ChatAgent;
@@ -130,6 +164,8 @@ const keyOf = (o: Record<string, unknown>) => {
   if (!MSG_ID_RE.test(k)) throw new VerbError(ERR.BAD_PARAMS, "key: letters, digits, _ and -, at most 64");
   return k;
 };
+/** The person's yes to installing the agent's program on this host: they saw its size. */
+const yesTo = (o: Record<string, unknown>) => { if (o.install !== undefined && typeof o.install !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "install: true or false"); return o.install === true; };
 const plain = (f: () => unknown) => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
 export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }, index?: () => ChatIndex | null, /** the device that calls, from its connection */ by: (ctx: CallContext) => By | undefined = () => undefined) {
@@ -137,10 +173,10 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
 
   t.register({
     name: "chat.create",
-    params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }), key: o.key === undefined ? undefined : keyOf(o) }; },
-    handler: (p) => ({ conversation: plain(() => chats.create(p.agent, p.title, p.key)) }),
+    params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }), key: o.key === undefined ? undefined : keyOf(o), install: yesTo(o) }; },
+    handler: (p) => { const conversation = plain(() => chats.create(p.agent, p.title, p.key)); if (p.install) chats.install(p.agent); return { conversation }; },
   });
-  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), can: ["rename", "lead"], claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
+  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), can: ["rename", "lead", "end"], claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
   t.register({
     name: "chat.send",
     params: (raw) => {
@@ -200,9 +236,40 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   });
   t.register({
     name: "chat.events",
-    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: 2000, def: 500 }) }; },
+    params: (raw) => {
+      const o = obj(raw), short = o.brief === true;
+      return { conversation: convOf(o), after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: short ? 5000 : 2000, def: 500 }), bytes: int(o, "bytes", { min: 1, max: EVENTS_BYTES, def: EVENTS_BYTES }), brief: short, end: o.end === true, before: o.before === undefined ? undefined : int(o, "before", { min: 1 }), about: idsOf(o.about) };
+    },
     // (a page fits the channel: at most max events and about EVENTS_BYTES of them; ask again after the last one given)
-    handler: (p) => { const l = known(p.conversation); return { events: l.after(p.after, p.max, EVENTS_BYTES), last: l.last }; },
+    handler: async (p) => {
+      const l = known(p.conversation), as = p.brief ? brief : undefined;
+      // (one made elsewhere wasn't read as it came: its log says which messages it has, all of it, whatever this page and its
+      //  lead hold. Looked up first: what follows is of one moment)
+      const its = p.end && p.about?.length && chats.unreadLog(p.conversation) ? await l.messages() : undefined;
+      const last = l.last, said = p.brief ? { brief: true } : {};
+      if (!p.end) return { events: l.after(p.after, p.max, p.bytes, as), last, ...said };
+      const events = l.end(p.after, p.max, p.bytes, p.before, as), first = events[0]?.seq ?? Math.min(p.before ?? Infinity, last + 1);
+      const all = first <= p.after + 1, on = new Set(events.map((e) => (e.method === "chat.message" ? e.params.id : "")));
+      const had = p.about?.filter((id) => chats.knows(p.conversation, id) || its?.has(id)), far = (had ?? []).filter((id) => !on.has(id));
+      const more = had ? { ...said, had } : said;
+      if (all && !far.length) return { events, last, ...more };
+      const lead = await leadOf(l, all ? [] : events, first, all ? [] : chats.waitingIds(p.conversation), all ? [] : chats.openQuestions(p.conversation), far);
+      return { events, last, ...more, lead: lead.events, ...(lead.cut ? { cut: true } : {}) };
+    },
+  });
+  t.register({
+    name: "chat.body",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), seq: int(o, "seq", { min: 1 }) }; },
+    handler: (p) => {
+      const l = known(p.conversation);
+      if (p.seq > l.last) throw new VerbError(ERR.BAD_PARAMS, "seq: no such event in this conversation");
+      return { event: l.pick([p.seq])[0] };
+    },
+  });
+  t.register({
+    name: "chat.files",
+    params: (raw) => ({ conversation: convOf(obj(raw)) }),
+    handler: async (p) => ({ files: await known(p.conversation).files(FILES_MAX) }),
   });
   t.register({
     name: "chat.search",
@@ -236,11 +303,11 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   });
   t.register({
     name: "chat.retry",
-    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: str(o, "turn", { max: 64 }) }; },
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: str(o, "turn", { max: 64 }), install: yesTo(o), ...(o.agent === undefined ? {} : { to: { agent: agentOf(o.agent), ...(o.model === undefined ? {} : { model: str(o, "model", { max: 200 }) }) } }) }; },
     handler: (p) => {
       known(p.conversation);
       if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
-      return { retried: chats.retry(p.conversation, p.turn) };
+      return { retried: plain(() => chats.retry(p.conversation, p.turn, { press: true, install: p.install, to: p.to })) };
     },
   });
   t.register({
@@ -251,8 +318,10 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   t.register({
     name: "chat.set",
     params: (raw) => {
-      const o = obj(raw);
+      const o = obj(raw), install = yesTo(o);
+      if (install && o.agent === undefined) throw new VerbError(ERR.BAD_PARAMS, "install: with the agent it's a yes to");
       return {
+        install,
         conversation: convOf(o),
         title: o.title === undefined ? undefined : str(o, "title", { max: 200 }),
         model: o.model === undefined ? undefined : str(o, "model", { max: 64 }),
@@ -266,7 +335,9 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     handler: (p) => {
       const l = known(p.conversation);
       if (p.agent && p.agent !== l.meta.agent && chats.isRunning(p.conversation)) throw new VerbError(ERR.NOT_ALLOWED, "a turn is running: interrupt it, or wait, before changing the agent");
-      plain(() => chats.set(p.conversation, p));
+      const { install, ...set } = p;
+      plain(() => chats.set(p.conversation, set));
+      if (install) chats.install(p.agent!);
       return { conversation: chats.list().find((c) => c.id === p.conversation) };
     },
   });

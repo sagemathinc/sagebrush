@@ -896,7 +896,7 @@ Proofs:
 - **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.  Over the
   p-adics Sagebrush follows Sage here: `f.subs(0)` is `f`, unchanged, for `f` in `Qp(5)['x']`.
 - **Powers modulo 6.**  The text of Sage's power has terms `0*u^2*v` without a sign before them and does not parse.
-- **Order of coefficients.**  `f < g` and `g < f` can not both hold.  Sage compares the leading coefficients in the
+- **Order of coefficients.**  `f < g` and `g < f` cannot both hold.  Sage compares the leading coefficients in the
   generator `a` only; where these are equal, the next ones decide here.
 - **Quotients of `ZZ[x]` and `GF(7)[x]`.**  Reduction modulo 7 is a ring map from `ZZ[x]/(x^3 + 2)` to
   `GF(7)[x]/(x^3 + 2)`.  There is none the other way: 7 is zero in the second ring and not in the first.  So a sum lies

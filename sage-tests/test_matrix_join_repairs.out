@@ -1,0 +1,70 @@
+left triangular Real Field with 53 bits of precision | [ / (3.00000000000000, Vector space of degree 2 and dimension 1 over Real Field with 53 bits of precision / User basis matrix: / [0.000000000000000  1.00000000000000]), / (1.00000000000000, Vector space of degree 2 and dimension 1 over Real Field with 53 bits of precision / User basis matrix: / [ 1.00000000000000 -1.00000000000000]) / ]
+left triangular Real Field with 100 bits of precision | [ / (3.0000000000000000000000000000, Vector space of degree 2 and dimension 1 over Real Field with 100 bits of precision / User basis matrix: / [0.00000000000000000000000000000  1.0000000000000000000000000000]), / (1.0000000000000000000000000000, Vector space of degree 2 and dimension 1 over Real Field with 100 bits of precision / User basis matrix: / [ 1.0000000000000000000000000000 -1.0000000000000000000000000000]) / ]
+left triangular Complex Field with 53 bits of precision | [ / (3.00000000000000, Vector space of degree 2 and dimension 1 over Complex Field with 53 bits of precision / User basis matrix: / [0.000000000000000  1.00000000000000]), / (1.00000000000000, Vector space of degree 2 and dimension 1 over Complex Field with 53 bits of precision / User basis matrix: / [ 1.00000000000000 -1.00000000000000]) / ]
+left scalar RR | [ / (1.00000000000000, Vector space of degree 2 and dimension 2 over Real Field with 53 bits of precision / User basis matrix: / [ 1.00000000000000 0.000000000000000] / [0.000000000000000  1.00000000000000]) / ]
+left multiplicity RR | [ / (3.00000000000000, Vector space of degree 2 and dimension 1 over Real Field with 53 bits of precision / User basis matrix: / [0.000000000000000  1.00000000000000], 1), / (1.00000000000000, Vector space of degree 2 and dimension 1 over Real Field with 53 bits of precision / User basis matrix: / [ 1.00000000000000 -1.00000000000000], 1) / ]
+left RDF | [ / (1.0, Vector space of degree 2 and dimension 2 over Real Double Field / User basis matrix: / [1.0 0.0] / [0.0 1.0]) / ]
+right RR | [ / (3.00000000000000, Vector space of degree 2 and dimension 1 over Real Field with 53 bits of precision / User basis matrix: / [1.00000000000000 1.00000000000000]), / (1.00000000000000, Vector space of degree 2 and dimension 1 over Real Field with 53 bits of precision / User basis matrix: / [ 1.00000000000000 0.000000000000000]) / ]
+rotation Integer Ring | [ / (-1*I, Vector space of degree 2 and dimension 1 over Algebraic Field / User basis matrix: / [   1 -1*I]), / (1*I, Vector space of degree 2 and dimension 1 over Algebraic Field / User basis matrix: / [  1 1*I]) / ]
+galois Integer Ring | [ / (w0, Vector space of degree 2 and dimension 1 over Number Field in w0 with defining polynomial x^2 + 1 / User basis matrix: / [  1 -w0]) / ]
+rotation Rational Field | [ / (-1*I, Vector space of degree 2 and dimension 1 over Algebraic Field / User basis matrix: / [   1 -1*I]), / (1*I, Vector space of degree 2 and dimension 1 over Algebraic Field / User basis matrix: / [  1 1*I]) / ]
+galois Rational Field | [ / (w0, Vector space of degree 2 and dimension 1 over Number Field in w0 with defining polynomial x^2 + 1 / User basis matrix: / [  1 -w0]) / ]
+rotation GF(7) | NotImplementedError
+all Rational Field | [ / (-1.414213562373095?, Vector space of degree 2 and dimension 1 over Algebraic Field / User basis matrix: / [                   1 -0.7071067811865475?]), / (1.414213562373095?, Vector space of degree 2 and dimension 1 over Algebraic Field / User basis matrix: / [                  1 0.7071067811865475?]) / ]
+all Finite Field of size 7 | [ / (4, Vector space of degree 2 and dimension 1 over Finite Field of size 7 / User basis matrix: / [1 2]), / (3, Vector space of degree 2 and dimension 1 over Finite Field of size 7 / User basis matrix: / [1 5]) / ]
+all Number Field in a with defining polynomial x^2 - 2 | [ / (a, Vector space of degree 2 and dimension 1 over Number Field in a with defining polynomial x^2 - 2 / User basis matrix: / [    1 1/2*a]), / (-a, Vector space of degree 2 and dimension 1 over Number Field in a with defining polynomial x^2 - 2 / User basis matrix: / [     1 -1/2*a]) / ]
+row Integer Ring | ('TypeError', [7, 8, 2, 3, 4, 5])
+block Integer Ring | ('TypeError', [7, 8, 2, 9, 4, 5])
+row Rational Field | ('TypeError', [7, 8, 2, 3, 4, 5])
+block Rational Field | ('TypeError', [7, 8, 2, 9, 4, 5])
+row Finite Field of size 7 | ('TypeError', [0, 1, 2, 3, 4, 5])
+block Finite Field of size 7 | ('TypeError', [0, 1, 2, 2, 4, 5])
+row Real Double Field | ('ValueError', [7.0, 8.0, 2.0, 3.0, 4.0, 5.0])
+block Real Double Field | ('ValueError', [7.0, 8.0, 2.0, 9.0, 4.0, 5.0])
+row of half | ('TypeError', [0, 1, 2, 7, 4, 5])
+short row | ('IndexError', [0, 1, 2, 3, 4, 5])
+columns | ('TypeError', [0, 1/2, 3, 3, 4, 5])
+integer_kernel 0 0 | Free module of degree 0 and rank 0 over Integer Ring / Echelon basis matrix: / []
+integer_kernel 0 2 | Free module of degree 0 and rank 0 over Integer Ring / Echelon basis matrix: / []
+integer_kernel 2 0 | Free module of degree 2 and rank 2 over Integer Ring / Echelon basis matrix: / [1 0] / [0 1]
+integer_kernel halves | Free module of degree 2 and rank 1 over Integer Ring / Echelon basis matrix: / [ 2 -1]
+span | Vector space of degree 2 and dimension 1 over Rational Field / Basis matrix: / [1 0]
+span of halves | Vector space of degree 2 and dimension 1 over Rational Field / Basis matrix: / [1 2]
+empty span | Vector space of degree 2 and dimension 0 over Rational Field / Basis matrix: / []
+hash equal | True
+set | 2
+dictionary | 'line'
+QQ unit first | [1, t]
+QQ unit between | [1, t, t]
+QQ coprime | [1, t, t^2 + 1/4*t]
+QQ tall | [t, 0]
+GF5 unit first | [1, t]
+GF5 unit between | [1, t, t]
+GF5 coprime | [1, t, t^2 + 4*t]
+GF5 tall | [t, 0]
+GF9 unit first | [1, t]
+GF9 unit between | [1, t, t]
+GF9 coprime | [1, t^2 + t, 0]
+GF9 tall | [t, 0]
+QQ wide | [1, t]
+QQ zero | [0, 0]
+QQ keeps factors | [t, t^2]
+ZZ | [2, 6]
+ZZ wide | [2]
+ZZ tall | [2, 0, 0]
+maxspin QQ vector | [(1, 1), (a, 1)]
+maxspin ZZ vector | [(1, 1), (g, 1)]
+maxspin K vector | [(1, 1), (2, 1)]
+maxspin GF3 vector | ValueError
+maxspin ZZ in SR | [(1, 1), (X, 1)]
+maxspin QQ in RR | [(1, 1), (1.50000000000000, 1.00000000000000)]
+maxspin RR vector | [(1.00000000000000, 1.00000000000000), (0.500000000000000, 1.00000000000000)]
+maxspin rings K vector | ['Number Field in a with defining polynomial x^2 - 2', 'Number Field in a with defining polynomial x^2 - 2']
+maxspin rings QQ in RR | ['Rational Field', 'Real Field with 53 bits of precision']
+maxspin rings RR vector | ['Real Field with 53 bits of precision', 'Real Field with 53 bits of precision']
+callable | [(u, v) |--> v (u, v) |--> u] / [(u, v) |--> 1 (u, v) |--> 1]
+callable ring | Callable function ring with arguments (u, v)
+callable transpose ring | Callable function ring with arguments (u, v)
+callable product ring | Callable function ring with arguments (u, v)
+callable called | [2 1] / [1 1]
+callable sum | Callable function ring with arguments (u, v)

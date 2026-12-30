@@ -74,7 +74,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   ok(/@tests@big-server \(tags: landing\) on another host/.test(list) && !/secret|hidden|qa|plain|title/.test(list.replace("their titles are the person's", "")), "list_agents: who shares a tag there, by handle@host, with only the tags they share and no title", list);
   const raw = (await A.peers.call(B.transport.keys.id, "peer.agents", { tags: ["landing", "hidden2"].map((t) => tagOf(A, B, t)) })).result;
   const is = raw.agents[0]?.is;
-  ok(/^[0-9a-f]{16}$/.test(is) && !is.includes(tests.slice(0, 8)) && JSON.stringify(raw) === JSON.stringify({ agents: [{ handle: "tests", tags: [tagOf(B, A, "landing")], is }], all: true }), "…which is all the other host says of them, but for a mark to know that one by", raw);
+  ok(/^[0-9a-f]{16}$/.test(is) && !is.includes(tests.slice(0, 8)) && JSON.stringify({ ...raw, agents: raw.agents.map(({ does, ...e }) => e) }) === JSON.stringify({ agents: [{ handle: "tests", tags: [tagOf(B, A, "landing")], is }], all: true }) && Object.keys(raw.agents[0].does).every((k) => ["is", "at", "last", "said"].includes(k)), "…which is all the other host says of them, but for a mark to know that one by, and what it does now", raw);
   const sent = await tool(A, docs, "send_message", { to: "@tests@big-server", text: "Please run the landing tests\nand tell me." });
   ok(sent === "Delivered to @tests@big-server." && came(B, tests).length === 1 && came(B, tests)[0].from === "docs@studio", "a message to the agent on the other host: it's there, from docs@studio", [sent, came(B, tests)]);
   const reply = () => JSON.stringify(log(B, tests));
@@ -216,6 +216,8 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   ok(/already waits in its queue/.test(await send("allow")) && B.chats.openApprovals(tests).length === 1, "(its agent still waits for the person, and three messages wait there)", came(B, tests).slice(-4));
   B.stop(); B = start("b", "Big server");
   ok(await until(() => had(B, tests).length === n + 3, 25_000) && had(B, tests).slice(n).join() === "allow,yes,Allow it" && !told().some((x) => /"yes"/.test(x)), "its host stops while they wait: they go again as it's back, once each, in their order", [had(B, tests).slice(n), told()]);
+  // (its own queue goes before the two hosts are connected again: what's sent below is to arrive, not to be held)
+  ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000), "(connected again)", [A.peers.list(), B.peers.list()]);
   await until(() => !B.chats.busy());
   B.chats.send(tests, { id: "from-the-person-2", text: "ask touch approved.txt" });
   await until(() => B.chats.openApprovals(tests).length === 1, 20_000);

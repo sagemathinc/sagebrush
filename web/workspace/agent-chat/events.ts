@@ -37,12 +37,12 @@ export type TurnEvent = { seq: number; turn_id: string } & (
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
   | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string; /** on a host, in a folder of the chat's own: its whole path there */ file?: string; /** the agent opened it for the person: shown, though it was there before */ open?: boolean }
-  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number }; models?: ModelUse[]; paid?: Paid; duration_ms?: number }
+  | { type: "turn_usage"; subscription?: Turn["subscription"]; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number }; models?: ModelUse[]; paid?: Paid; duration_ms?: number }
   // (a model getting ready on this browser's GPU (WebLLM): its download, its load onto the GPU, its shaders; then ready
   //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
   //  its line and bar replaced by each event, never appended; nothing of it in Thinking)
   //  (`program`: not a model but the agent's own program, being installed on its host; step: "unpack", once it's downloaded; "back", its message was taken back)
-  | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; step?: string; first?: boolean; waits?: boolean; slow?: boolean; turns?: boolean }
+  | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; step?: string; first?: boolean; waits?: boolean; slow?: boolean; turns?: boolean; code?: string; size?: number }
   //  (step "linux": Linux and the agent's program getting ready in this tab (page/linux-progress.ts); `first`: only the first
   //  time is as long; `waits`: for the person, at its terminal; `slow`: a step that says nothing for a while, and is well; `turns`: for another chat's turn to end)
   // (how the turn's model is doing right now, for the Working line: waiting for its first token (or, a model that
@@ -50,7 +50,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   //  credit that other requests hold; ms: since that phase began)
   | { type: "turn_speed"; phase: "waiting" | "generating" | "streaming" | "tool" | "credit"; ms?: number; tokens?: number; tps?: number }
   // (W3: the model and thinking level the turn runs with, as the agent's backend reported them; either may be absent)
-  | { type: "turn_info"; model?: string; effort?: string }
+  | { type: "turn_info"; model?: string; effort?: string; of?: string }
   // (the agent's own words about the turn it is running (its turn_meta tool): a subject line for the Turns view and a
   //  priority, high (it needs the person), normal or low (for the record); the last call wins, "" clears the subject)
   | { type: "turn_meta"; subject?: string; priority?: string }
@@ -117,6 +117,10 @@ export interface UserEntry {
   fresh?: true;
   /** the question of the agent's this answers, in short (a chat on one of the person's hosts) */
   answers?: string;
+  /** …that question's id there */
+  question?: string;
+  /** …which was closed after this answer to it failed: the answer is given to nobody any more */
+  closed?: true;
   /** (a chat on one of the person's hosts) the turn it ran in, as its host says: several that waited run in one */
   ran?: string;
   /** …and those it was tried in before (the agent's program couldn't be installed, say), oldest first */
@@ -192,7 +196,7 @@ export type Part =
   //  steer message needs to be shown inline in the right spot in the conversation"); the UserEntry of that id)
   | { kind: "steer"; id: string }
   // (the model getting ready on this browser's GPU: one per turn, updated in place)
-  | { kind: "prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; unpack?: true; back?: true;
+  | { kind: "prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; unpack?: true; back?: true; /** not installed, and not to be before the person says so: what that downloads (0: not said) */ asks?: number;
       /** Linux in this tab: when it last said something new, and what the event said of it */
       linux?: { at: number; first?: true; waits?: true; slow?: true; turns?: true } };
 
@@ -207,9 +211,13 @@ export interface Turn {
   /** `signIn`: the sign-in that isn't good on its host; `waits`: its agent had nothing of its message, which the host keeps
    *  for it */
   error?: { code: string; message: string; signIn?: { agent: "claude" | "codex"; id: string }; waits?: true };
+  /** A usage limit ended this turn. Its reset in ms, or null if the program gave no time. */
+  limitReset?: number | null;
   /** (a chat on one of the person's hosts) who ended a turn that was cut off, as the host's log says: the person (Stop), the
    *  host, the agent's program, or nobody (the host was killed); `why` for the middle two */
   cut?: { by: "person" | "host" | "program" | "nobody"; why?: string };
+  /** A multi-sign-in host's choice for this turn. Only that host knows the identity's display text. */
+  subscription?: { id: string; identity?: string };
   usage?: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number };
   /** what each model it used took of that (usage.ts), and how it was paid for: only of a turn whose agent says */
   models?: ModelUse[]; paid?: Paid;
@@ -219,7 +227,7 @@ export interface Turn {
   live?: { phase: "waiting" | "generating" | "streaming" | "tool" | "credit"; ms?: number; tokens?: number; tps?: number };
   // (W3: the model and thinking level of this turn, from its turn_info events: each field as the last one that carried
   //  it said; absent until one comes, and never carried from another turn)
-  info?: { model?: string; effort?: string };
+  info?: { model?: string; effort?: string; /** (an open model's) which one of all that have that id: a mark (om/label.ts modelMark), or its id on its host */ of?: string };
   // (what the agent said of this turn with turn_meta (the Turns view's subject and priority); only ever on a turn, the
   //  agent's own, never on a person's message; absent until it says so)
   meta?: TurnMeta;
@@ -573,6 +581,10 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
         const usd = typeof e.usage.cost_usd === "number" && Number.isFinite(e.usage.cost_usd) && e.usage.cost_usd >= 0 && e.usage.cost_usd < 1e4 ? e.usage.cost_usd : undefined;
         const pt = count(e.usage.prefill_tps), dt = count(e.usage.decode_tps);
         turn.usage = { input_tokens: count(e.usage.input_tokens) ?? 0, output_tokens: count(e.usage.output_tokens)!, ...(cr !== undefined ? { cache_read_tokens: cr } : {}), ...(cw !== undefined ? { cache_write_tokens: cw } : {}), ...(usd !== undefined ? { cost_usd: usd } : {}), ...(pt && pt < 1e6 ? { prefill_tps: pt } : {}), ...(dt && dt < 1e6 ? { decode_tps: dt } : {}) };
+        const sub = e.subscription;
+        if (typeof sub?.id === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(sub.id)) {
+          turn.subscription = { id: sub.id, ...(typeof sub.identity === "string" && /^[a-f0-9]{32}$/.test(sub.identity) ? { identity: sub.identity } : {}) };
+        }
         const models = modelsOf(e.models), paid = paidOf(e.paid);
         if (models.length) turn.models = models; else delete turn.models;
         if (paid) turn.paid = paid; else delete turn.paid;
@@ -582,7 +594,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       if (!oneOf(e.state, PREP_STATES) || typeof e.text !== "string") break;
       const frac = typeof e.frac === "number" && e.frac >= 0 && e.frac <= 1 ? e.frac : undefined;
       const done = count(e.done), total = count(e.total), ms = count(e.ms);
-      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}), ...(typeof e.program === "string" && e.program ? { program: e.program.slice(0, 40) } : {}), ...(e.step === "unpack" ? { unpack: true as const } : {}), ...(e.step === "back" ? { back: true as const } : {}), ...(e.step === "linux" ? { linux: { at: Number.isFinite(time) ? time : Date.now(), ...(e.first === true ? { first: true as const } : {}), ...(e.waits === true ? { waits: true as const } : {}), ...(e.slow === true ? { slow: true as const } : {}), ...(e.turns === true ? { turns: true as const } : {}) } } : {}) };
+      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}), ...(typeof e.program === "string" && e.program ? { program: e.program.slice(0, 40) } : {}), ...(e.state === "failed" && e.code === "not_installed" ? { asks: count(e.size) ?? 0 } : {}), ...(e.step === "unpack" ? { unpack: true as const } : {}), ...(e.step === "back" ? { back: true as const } : {}), ...(e.step === "linux" ? { linux: { at: Number.isFinite(time) ? time : Date.now(), ...(e.first === true ? { first: true as const } : {}), ...(e.waits === true ? { waits: true as const } : {}), ...(e.slow === true ? { slow: true as const } : {}), ...(e.turns === true ? { turns: true as const } : {}) } } : {}) };
       // (one card per turn, replaced in place; a second preparation (a reload after the GPU dropped the model) too)
       const i = turn.parts.findIndex((p) => p.kind === "prep");
       if (i >= 0) turn.parts[i] = value;
@@ -601,7 +613,8 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       // (only well-formed fields, as the agent bounds them: a model id as given, never mapped to a name)
       const model = typeof e.model === "string" && /^[A-Za-z0-9._:\/@[\]-]{1,128}$/.test(e.model) ? e.model : undefined;
       const effort = typeof e.effort === "string" && /^[a-z0-9]{1,16}$/.test(e.effort) ? e.effort : undefined;
-      if (model !== undefined || effort !== undefined) turn.info = { ...turn.info, ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}) };
+      const of = typeof e.of === "string" && /^[A-Za-z0-9]{1,32}$/.test(e.of) ? e.of : undefined;
+      if (model !== undefined || effort !== undefined || of !== undefined) turn.info = { ...turn.info, ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}), ...(of !== undefined ? { of } : {}) };
       break;
     }
     case "turn_error":

@@ -4,6 +4,7 @@
 // may stop a running turn. In the classic UI nothing here runs, and the page is as it was.
 import { installOf, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
 import { messageKey } from "../../workspace/agent-chat/preface";
+import type { TurnHooks } from "../../workspace/agent-chat/view";
 import { cloneDialog, clonePreamble, openFilesOf, type CloneOpts } from "../chat-clone";
 import { clearDialog } from "../chat-clear";
 import { mountCopyCode } from "../copy-code";
@@ -15,12 +16,15 @@ import { toast } from "./dom";
 import { mountFoldCode } from "./fold-code";
 import { offerLinuxClaude } from "./linux";
 import { chooseOpenModel, hasOpenModel } from "./open-models";
+export { otherKey, refusedNow } from "./open-models";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { renderAll } from "./render";
 import { agentName, current, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
 import { chatMemory, setChatMemory } from "./global";
 import { copyPlaces } from "./may-use";
+import { GO_ON } from "../../workspace/agent-chat/turn-end";
+import { megabytes } from "./host-ready";
 import { LINUX_PROTO, editor, hostAgents, linuxClaude, linuxOf, pageAgent, setOpenArtifact } from "./state";
 import { DEMO, uiNext } from "./ui-flag";
 
@@ -32,18 +36,18 @@ export function mountChatPolish() {
 
 // ---- Retry (a failed or interrupted turn): the person's message it answered, sent again as a new turn below
 
-const asks = (e: UserEntry | Turn): e is UserEntry => e.kind === "user" && !e.marker && e.mode !== "note";
+const asksIt = (e: UserEntry | Turn): e is UserEntry => e.kind === "user" && !e.marker && e.mode !== "note";
 /** The person's message a turn answered, as the turn says. One kept from before turns said it: the only message sent
  *  between it and the turn before it; with none there (one still queued was never sent), or more than one (some were
  *  queued behind another turn), not known: null. A steer the agent queued had a turn of its own; one whose fate isn't
  *  known may have. */
 function messageOf(t: Thread, turn: Turn): UserEntry | null {
-  if (turn.answers !== undefined) return t.entries.find((e): e is UserEntry => asks(e) && messageKey(e.id) === messageKey(turn.answers!)) ?? null;
+  if (turn.answers !== undefined) return t.entries.find((e): e is UserEntry => asksIt(e) && messageKey(e.id) === messageKey(turn.answers!)) ?? null;
   let one: UserEntry | null = null;
   for (let k = t.entries.indexOf(turn) - 1; k >= 0; k--) {
     const e = t.entries[k];
     if (e.kind === "turn") { if (e.retried) continue; break; }
-    if (!asks(e) || e.mode === "queued" || (e.mode === "steer" && (e.receipt === "delivered" || e.receipt === "rejected"))) continue;
+    if (!asksIt(e) || e.mode === "queued" || (e.mode === "steer" && (e.receipt === "delivered" || e.receipt === "rejected"))) continue;
     if (one || (e.mode === "steer" && e.receipt !== "queued")) return null;
     one = e;
   }
@@ -51,30 +55,68 @@ function messageOf(t: Thread, turn: Turn): UserEntry | null {
 }
 /** Whether its host has this turn's message still, its agent having had nothing of it. */
 const kept = (turn: Turn) => installOf(turn) === "failed" || !!turn.error?.waits;
+/** What a button under a host's turn said as it was drawn: whose the message will be, and whether that's a yes to installing
+ *  it. A press goes by this, whatever the chat was given since. `none`: no model is chosen, so it goes nowhere yet. */
+export type Drawn = { to?: { agent: string; model?: string }; install?: true; none?: true };
+/** Whether what was said to go to `a` goes to `b` too: the same agent, and of the open models the same one. */
+const sameOne = (a: Drawn["to"], b: Drawn["to"]) => a?.agent === b?.agent && (a?.agent !== "open" || (a.model ?? "") === (b?.model ?? ""));
+/** The buttons under such a turn: its agent's program installed, its size said, or tried again; another model chosen; or, once
+ *  one is, the message given to it, with which it is and whose it will be. */
+function keptRow(t: Thread, turn: Turn): ReturnType<typeof retryableOf> {
+  const now = hostAgents!.insteadOf(t.id, turn), to = hostAgents!.whose(t.id);
+  const prep = turn.parts.find((p) => p.kind === "prep"), asks = prep?.kind === "prep" ? prep.asks : undefined;
+  // (all that no agent has had since the last turn that ran, and what is queued since before it: they go together. An answer
+  //  goes only with the turn that failed with it: after another its question is open again)
+  const ran = (x: UserEntry | Turn): x is Turn => x.kind === "turn" && !kept(x), had = new Set(t.entries.filter(ran).map((x) => x.turn_id)), last = t.entries.findLastIndex(ran);
+  const own = (x: UserEntry) => x.in_turn === turn.turn_id;
+  const all = t.entries.filter((x, i): x is UserEntry => asksIt(x) && !x.closed && (i > last || own(x) || x.mode === "queued") && !x.unsent && !x.doubt && x.receipt !== "delivered" && x.receipt !== "rejected" && !had.has(x.in_turn ?? "") && !(x.answers !== undefined && x.in_turn && !own(x)));
+  // (what failed was an answer, its question closed since, and nothing waits behind it: there's nothing to give anybody)
+  if (!all.length && messageOf(t, turn)?.closed) return null;
+  if (!now) return { other: true, others: "Another model…", words: asks === undefined ? "Try again" : asks ? `Install it (${megabytes(asks)})` : "Install it", drawn: { to } satisfies Drawn };
+  // (an answer whose own turn failed goes by the button alone: a next message leaves it, its question open to be answered. One
+  //  that waits behind goes with the next message, as any)
+  const first = all[0] ?? messageOf(t, turn), answer = all.some((x) => x.answers !== undefined && own(x)) || (!all.length && first?.answers !== undefined);
+  const text = (first?.text ?? "").replace(/\s+/g, " ").trim(), more = Math.max(0, all.length - 1);
+  const what = `${text ? `“${text.length > 80 ? `${[...text].slice(0, 80).join("")}…` : text}”` : "Your message"}${more ? ` and ${more} more` : ""} ${more ? "wait" : "waits"} here.`;
+  if (to?.agent === "open" && !to.model) return { other: false, words: "Choose a model…", says: `${what} No model is chosen yet.`, drawn: { none: true } satisfies Drawn };
+  return { other: true, others: "Another model…", words: `Send it to ${now.name}${now.size ? ` and install it (${megabytes(now.size)})` : ""}`, says: `${what} ${now.name} gets ${more ? "them" : "it"} once you say so${answer ? "" : ", or with your next message"}.`, drawn: { to, ...(now.size ? { install: true as const } : {}) } satisfies Drawn };
+}
 /** Retry is offered on the latest exchange's failed or interrupted turn (a later message of the person's, or a later
  *  turn, has moved on), where the chat's agent runs in this page, or on a host that's connected; with "another model"
  *  where that agent is an open model in this page. `again`: the person tries a turn again that waits still: what they wrote behind
  *  it goes on waiting, behind the new one. */
-export function retryableOf(t: Thread, turn: Turn, again = false): { other: boolean; words?: string } | null {
+export function retryableOf(t: Thread, turn: Turn, again = false): ReturnType<NonNullable<TurnHooks["retryable"]>> {
   if (!uiNext()) return null;
   const onHost = !!hostAgents?.has(t.id);
   // (an agent's program that couldn't be installed on its host, or isn't signed in there: the host has the message, and
   //  runs it once it is)
-  if (onHost && kept(turn)) return !turn.parts.some((p) => p.kind === "prep" && p.back) && t.entries.findLast((e) => e.kind === "turn") === turn ? { other: false, words: "Try again" } : null;
+  if (onHost && kept(turn)) return !turn.parts.some((p) => p.kind === "prep" && p.back) && t.entries.findLast((e) => e.kind === "turn") === turn ? keptRow(t, turn) : null;
   const e = messageOf(t, turn);
   // (an answer to a question isn't said again without it: the question is open again if its agent never had it)
   if (!e || !(onHost ? !e.answers && hostAgents!.mayResend(t.id) : session.canRetry(t))) return null;
   const i = t.entries.indexOf(turn);
-  if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || (asks(e) && !(again && e.mode === "queued")))) return null;
-  return { other: !onHost && hasOpenModel(t.id) };
+  const after = t.entries.slice(i + 1);
+  if (after.some((e) => e.kind === "turn" || (asksIt(e) && !(again && e.mode === "queued")))) return null;
+  // (its open model was taken off its host: tried again, it would only say so again)
+  if (onHost && hostAgents!.modelGone(t.id, turn)) return { other: false, words: "Choose another model…" };
+  const drawn = onHost ? { drawn: { to: hostAgents!.whose(t.id) } satisfies Drawn } : {};
+  // Only the agent's own work shows it got the task. Installing its program or queuing a correction doesn't.
+  // Once the context is gone, Retry can still send the task again.
+  if (onHost && turn.cut?.by === "person" && turn.parts.some((p) => p.kind !== "prep" && p.kind !== "steer")
+    && !after.some((e) => e.kind === "user" && e.marker === "context-cleared")) return { other: false, ...drawn, goOn: () => {
+    if (!turn.retried && retryableOf(t, turn)?.goOn) void hostAgents?.resend(t.id, GO_ON);
+  } };
+  return { other: !onHost && hasOpenModel(t.id), ...drawn };
 }
 /** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. A host keeps its
- *  chats' logs: there it's a message like any other, below. */
-export async function retryTurn(t: Thread, turn: Turn, other: boolean, again = false) {
-  if (hostAgents?.has(t.id) && kept(turn)) return hostAgents.retry(t.id, turn.turn_id);
+ *  chats' logs: there it's a message like any other, below. `drawn`: what the button said (Drawn). */
+export async function retryTurn(t: Thread, turn: Turn, other: boolean, again = false, drawn: Drawn = {}) {
+  if (hostAgents?.has(t.id) && kept(turn)) return other || drawn.none ? hostAgents.settings(t.id) : hostAgents.retry(t.id, turn, !!drawn.install, drawn.to);
   const had = messageOf(t, turn);
   if (!had || !retryableOf(t, turn, again)) return;
-  if (hostAgents?.has(t.id)) return hostAgents.resend(t.id, had.text);
+  // (the chat has another by now, chosen as the button was pressed: that one gets nothing unasked)
+  if (hostAgents?.has(t.id) && drawn.to && !sameOne(drawn.to, hostAgents.whose(t.id))) { renderAll(); return void toast("Not sent: this chat has another model now. Press again to send it there.", 6000); }
+  if (hostAgents?.has(t.id)) return hostAgents.modelGone(t.id) ? hostAgents.settings(t.id) : hostAgents.resend(t.id, had.text);
   if (other && !(await chooseOpenModel(t))) return;
   // (the turn and its message as the chat has them now: another tab may have written in it, or deleted it, meanwhile)
   const now = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === turn.turn_id), e = now && messageOf(t, now);

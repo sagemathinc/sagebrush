@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-bessel-bessel-deriv-zeros"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "spf_bessel_deriv_zeros"
+
+[dependencies]
+spf_bessel_int = { path = "../algo-bessel-bessel-int", package = "sagebrush-algos-bessel-bessel-int" }
+
+[lints]
+workspace = true

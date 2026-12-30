@@ -130,11 +130,17 @@ export const answerResumes = (running = []) => {
 // (a run as the agent's server sends it with run.context: the chat and the turn it came from, after the model's args)
 export const runIn = (path, turn_id, conversation = S.conv) => call("workspace.run_notebook", { path, timeout_s: 120, conversation, turn_id });
 /** A turn of the agent's that shows a file as an artifact (its tool wrote the file first, as the daemon's does). */
+/** The agent's file shown: a panel the person closed isn't opened by the agent, so they press the file's card. */
+export async function shownOf(path) {
+  const card = JSON.stringify(`#log [data-artifact=${JSON.stringify(path)}]`);
+  for (const t0 = Date.now(); Date.now() - t0 < 3000; await sleep(20)) if (await ev(`(() => { if (document.body.classList.contains('has-artifact')) return true; const l = document.querySelectorAll(${card}); l[l.length - 1]?.click(); return document.body.classList.contains('has-artifact'); })()`)) break;
+}
 export async function artifactTurn(path, { finish = true, turn = null } = {}) {
   const t = turn ?? `t${++S.turnN}`;
   if (!turn) event(t, { type: "turn_started" });
   const nb = /\.ipynb$/.test(path);
   event(t, { type: "artifact", id: path, kind: nb ? "notebook" : "code", lang: nb ? undefined : path.split(".").pop(), title: path.split("/").pop(), path, body: nb ? "notebook" : "" });
+  await shownOf(path);
   if (finish) event(t, { type: "turn_finished", outcome: "completed" });
   return t;
 }

@@ -1,0 +1,247 @@
+airy real
+   ndarray float64 (19,) 0x1.6b8c7962715b8p-2 0x1.6b8c7962715b8p-2 0x1.6b8c7962715b8p-2 0x1.151430bbaf656p-3 0x1.2166a28991e8dp-15 0x1.13e677446f5fbp-15 0x1.53a28272eaba4p-29 0x1.afc62c7a4a98ap-46 0x1.704a9b7083ea3p-997 0x1.b4ae55961de88p-1017 0x0.0p+0 0x0.0p+0 0x1.1235093d83da5p-1 0x1.fa0d97d2e453ep-56 0x1.79683b0571a28p-3 0x1.349e0eef539a0p-5 0x1.5f40dd8027025p-3 -0x1.059adbb34099dp-5 -0x1.9843f1a69456ep-7
+   ndarray float64 (19,) -0x1.0907f42b70f8bp-2 -0x1.0907f42b70f8bp-2 -0x1.0907f42b70f8bp-2 -0x1.45ef17fce4faep-3 -0x1.5958539be9bf6p-14 -0x1.49cd64b43d5ccp-14 -0x1.01086ae331e68p-27 -0x1.7fc46fe0f2fbcp-44 -0x1.d16645112dc30p-994 -0x1.15ba044f46536p-1013 -0x0.0p+0 -0x0.0p+0 -0x1.4cf103bcc6624p-7 0x1.67051ade5f8d1p-1 -0x1.8ac195288a6bdp-1 0x1.0a66a9f1c363fp+0 -0x1.be37d3c4a1349p-1 -0x1.878895e435218p-2 -0x1.7a361e0460db2p+3
+   ndarray float64 (19,) 0x1.3ad7a9b4a3ea9p-1 0x1.3ad7a9b4a3ea9p-1 0x1.3ad7a9b4a3ea9p-1 0x1.3519b674bdc80p+0 0x1.ecb37d0c6f4fcp+10 0x1.01eedf363a974p+11 0x1.47a664e4351b6p+24 0x1.b552ec71860d4p+40 0x1.66ac6a8f18badp+990 0x1.2c8584aef46a3p+1010 inf inf 0x1.a9f92aac23d81p-4 -0x1.d0d67c9c540abp-2 0x1.2ccff6edadfcfp-2 -0x1.34a3cc6521d3fp-2 0x1.f0df34643d025p-3 0x1.4198a937f1143p-10 0x1.11dab3949d4ebp-7
+   ndarray float64 (19,) 0x1.cb0c1a680c8a1p-2 0x1.cb0c1a680c8a1p-2 0x1.cb0c1a680c8a1p-2 0x1.dd683e1f130cap-1 0x1.1ab0146370804p+12 0x1.288da2a1a6892p+12 0x1.e6d000e3f4ccep+25 0x1.805321dee512ep+42 0x1.c506b04b69bd4p+993 0x1.7e141a4a10554p+1013 inf inf 0x1.2f4bdbacdde78p-1 -0x1.78af7fad9e414p-5 0x1.fe33d46ed5876p-2 0x1.fa6fc73ccf3a3p-4 0x1.3f069a43d015bp-1 -0x1.3e7eeba31f600p+3 -0x1.19ebcf2d04796p+4
+airye real
+   ndarray float64 (19,) 0x1.6b8c7962715b8p-2 0x1.6b8c7962715b8p-2 0x1.6b8c7962715b8p-2 0x1.0dd68558fd412p-2 0x1.768a77458f173p-3 0x1.763723d88a2b8p-3 0x1.4c4d50ce9b6ccp-3 0x1.328ae0443dda5p-3 0x1.6b69faf677e49p-4 0x1.6a394baa0c7a0p-4 0x1.6679b1b404300p-4 0x1.333e1f7341848p-4 nan nan nan nan nan nan nan
+   ndarray float64 (19,) -0x1.0907f42b70f8bp-2 -0x1.0907f42b70f8bp-2 -0x1.0907f42b70f8bp-2 -0x1.3d6a94e267aa1p-2 -0x1.bef182cd2b2b5p-2 -0x1.bf53381884c4ap-2 -0x1.f6f78b6c00011p-2 -0x1.1075a69954d35p-1 -0x1.cb3c6a4ef1a47p-1 -0x1.ccbe9bf370c88p-1 -0x1.d18fb08417c98p-1 -0x1.0f973919549b1p+0 nan nan nan nan nan nan nan
+   ndarray float64 (19,) 0x1.3ad7a9b4a3ea9p-1 0x1.3ad7a9b4a3ea9p-1 0x1.3ad7a9b4a3ea9p-1 0x1.3d65192816c26p-1 0x1.7cb380f022f3ap-2 0x1.7c560927ca443p-2 0x1.4ee14ef245a79p-2 0x1.33fde73f4be5bp-2 0x1.6b7cc17120a02p-3 0x1.6a4ba4f7a0b0ap-3 0x1.668ac0f04aa11p-3 0x1.3343ea9f153c9p-3 0x1.a9f92aac23d81p-4 -0x1.d0d67c9c540abp-2 0x1.2ccff6edadfcfp-2 -0x1.34a3cc6521d3fp-2 0x1.f0df34643d025p-3 0x1.4198a937f1143p-10 0x1.11dab3949d4ebp-7
+   ndarray float64 (19,) 0x1.cb0c1a680c8a1p-2 0x1.cb0c1a680c8a1p-2 0x1.cb0c1a680c8a1p-2 0x1.ea37d289a30eep-2 0x1.b4dafe7179397p-1 0x1.b548983b08318p-1 0x1.f18e09532637cp-1 0x1.0eaa9626547ddp+0 0x1.cb1b3507e5018p+0 0x1.cc9df10e0467ap+0 0x1.d170adb546f27p+0 0x1.0f900dc4ae204p+1 0x1.2f4bdbacdde78p-1 -0x1.78af7fad9e414p-5 0x1.fe33d46ed5876p-2 0x1.fa6fc73ccf3a3p-4 0x1.3f069a43d015bp-1 -0x1.3e7eeba31f600p+3 -0x1.19ebcf2d04796p+4
+airy complex
+   ndarray complex128 (18,) -0x1.c14d94b2b27aep-3,-0x1.6730ba8d6a763p-3 -0x1.c14d94b2b27aep-3,0x1.6730ba8d6a763p-3 -0x1.ceb264926c797p-4,-0x1.d9e515cf02ac5p-2 0x1.f9ef6cde3606dp-18,-0x1.7dbe745290647p-16 -0x1.d4a927f5c4699p+5,-0x1.49907b46f9ba5p+6 -0x1.9e8bc7fab8222p-2,-0x1.9ebc9d60f3d9ep+1 -0x1.6acd56e0a4517p-6,0x1.3fc0df8063d3ep-7 0x1.6cf592f1c6a0bp-24,-0x1.fbca28ef5ab07p-25 -0x1.34b823ca2fb91p+23,-0x1.ff655bc34287ep+23 inf,inf 0x1.c77a852487638p+993,0x1.06403f977dca6p+993 inf,inf -0x1.510b6eb1815d2p-2,0x1.0561a7a0eca50p-68 0x1.923b08f80599ap-21,-0x1.9c9f7757029b9p-684 0x1.fa0d97d2e453ep-56,0x1.c71ca1cee9456p-101 -0x1.83e7e4ea6959ap-2,0x0.0p+0 -0x1.83e7e4ea6959ap-2,-0x0.0p+0 0x1.1e1935c04b623p-5,0x0.0p+0
+   ndarray complex128 (18,) 0x1.5d1241b85df29p-3,0x1.8cece591e743ap-2 0x1.5d1241b85df29p-3,-0x1.8cece591e743ap-2 -0x1.3537816ca698dp+0,0x1.a0229c5102a43p-3 -0x1.101a8bffbd6f0p-15,0x1.c2be40dcb8534p-15 -0x1.431e0023438e7p+3,0x1.20f5afd3b5ab5p+8 -0x1.3706564822989p+3,0x1.a8c24cea846cdp+0 -0x1.f3c3a2b1fa90cp-1,-0x1.052e8aac33410p-9 -0x1.2fe926cbbb352p-22,0x1.292292bab47d5p-21 -0x1.8ba4940a17a2cp+26,0x1.02f889f25815ap+26 inf,-inf -0x1.000be7cdf53cep+998,0x1.7b802cac6a294p+994 -inf,-inf 0x1.623ce99198c5bp-2,0x1.750ae759b6076p-66 -0x1.0d878a129feacp-19,0x1.0d66d3f9b46a6p-682 0x1.67051ade5f8d1p-1,-0x1.76f91d893b7edp-154 0x1.42223f628d022p-2,0x0.0p+0 0x1.42223f628d022p-2,-0x0.0p+0 -0x1.b2ea9b1bfccdcp-5,-0x0.0p+0
+   ndarray complex128 (18,) 0x1.8ff33916b9896p-5,0x1.10f1fd43d6901p-3 0x1.8ff33916b9896p-5,-0x1.10f1fd43d6901p-3 0x1.35865ac4c634fp-1,-0x1.41540db87f60cp-4 0x1.5043404a80e20p+10,0x1.10d45b3647e85p+11 0x1.499081af7cb01p+6,-0x1.d4a808de84c05p+5 0x1.a0c59175285d8p+1,-0x1.9b9a7834b55a9p-2 0x1.4ce5538ce037ep-2,0x1.2d047e18f37fap-11 0x1.c66492bbdd115p+16,0x1.bd86405ffaf20p+17 0x1.ff655bc34287ep+23,-0x1.34b823ca2fb91p+23 -inf,inf 0x1.06403f977dca6p+993,-0x1.c77a852487638p+993 -inf,inf -0x1.2c7032d16920bp-3,-0x1.331abf1450f16p-67 0x1.39c7ca6beee79p+16,0x1.394919a4162d1p-647 -0x1.d0d67c9c540abp-2,-0x1.dd81727fca1a2p-105 -0x1.9618df2354b90p-3,-0x0.0p+0 -0x1.9618df2354b90p-3,0x0.0p+0 0x1.a627fa1a00f78p+1,-0x0.0p+0
+   ndarray complex128 (18,) -0x1.b6e810691d587p-1,0x1.fb660355a437dp-2 -0x1.b6e810691d587p-1,-0x1.fb660355a437dp-2 -0x1.f91ee1cf559a4p-3,-0x1.d4e42bd3c1beap-1 0x1.f5b95c1c461a5p+10,0x1.86ca5d4aa20c8p+12 -0x1.20f5ecae1855cp+8,-0x1.431384604a182p+3 -0x1.aa2f136fe2a36p+0,-0x1.3579fd0dff3a6p+3 -0x1.d691dc1c98903p-5,0x1.df39d3cdadc97p-6 0x1.345a8a5e6e685p+20,0x1.abfad53d120a0p+19 -0x1.02f889f25815ap+26,-0x1.8ba4940a17a2cp+26 inf,inf 0x1.7b802cac6a294p+994,0x1.000be7cdf53cep+998 inf,-inf -0x1.a0344501f8029p-1,0x1.4c86c74d2b0c3p-67 0x1.994855df32c34p+17,0x1.a45229215404ap-646 -0x1.78af7fad9e414p-5,0x1.586f003304f50p-100 -0x1.59e9b6d47ccdfp-1,0x0.0p+0 -0x1.59e9b6d47ccdfp-1,-0x0.0p+0 0x1.0671931ff0625p+2,-0x0.0p+0
+airye complex
+   ndarray complex128 (18,) 0x1.c89275c4cfea4p-3,-0x1.cca04a358a897p-5 0x1.c89275c4cfea4p-3,0x1.cca04a358a897p-5 0x1.e494cae21bdd8p-4,-0x1.08781eadde0a6p-3 0x1.631a3fef2a5d9p-3,-0x1.4063d94967e92p-6 0x1.435e5dcbdcbb3p-3,-0x1.b732c8690bd23p-5 0x1.e0e0c108b1f44p-4,-0x1.cb2205b2417f5p-4 -0x1.cfdb4809d9315p-8,0x1.6edb876a9e422p-6 0x1.c9679638a45ccp-4,0x1.c9dfa14aa2a39p-6 0x1.4a8eb19f974f2p-4,-0x1.3eaba52d46840p-4 0x1.43444fe3fa418p-5,-0x1.6f54fc2a329c0p-7 0x1.1654ce5955116p-4,0x1.616fab396f319p-6 0x1.d48b92b469cd9p-5,-0x1.3913dc4189a22p-5 0x1.39d8be9f5e2dcp-2,-0x1.eb84a0a1875bfp-4 0x1.614398409f48ap-3,-0x1.2b5c5d0169256p-672 -0x1.6f73837e8e8b4p-56,-0x1.5bf33fad75aa0p-56 0x1.6fe81a4f8ca7fp-2,-0x1.ebc859a9e1e10p-4 0x1.6fe81a4f8ca7fp-2,0x1.ebc859a9e1e10p-4 0x1.d760b472646dep-3,0x0.0p+0
+   ndarray complex128 (18,) -0x1.592d66c09111fp-2,-0x1.4aa9403452908p-4 -0x1.592d66c09111fp-2,0x1.4aa9403452908p-4 -0x1.3c75b4f2f133ap-2,-0x1.4f605d0d1f604p-2 -0x1.d0fbc1e406d98p-2,-0x1.9e1a33b78f822p-5 -0x1.ceae979a1a6f9p-2,-0x1.3881a9c63241cp-3 -0x1.6a82325ac775dp-2,-0x1.5b23f3343e641p-2 -0x1.40fd7817c402cp-1,0x1.6b92bada801a8p-1 -0x1.575fb8052e258p-1,0x1.57725098dd234p-3 -0x1.05a043c880847p-1,-0x1.f899b996cd09ap-2 -0x1.ddb2bfeff6a05p+0,-0x1.0f681d8db6da8p-1 -0x1.105997e9003cdp+0,0x1.59d4107abfc27p-2 -0x1.ec78f34b6e5d7p-1,-0x1.49116472c6771p-1 -0x1.49db47ee5eb86p-2,0x1.024bb0e9e73edp-3 -0x1.d96f691cd522bp-2,-0x1.8c04611c8ad42p-671 -0x1.04b04dbe5d505p-1,-0x1.edb5124913a98p-2 -0x1.31868d29e45bep-2,0x1.9865c5dfa0e16p-4 -0x1.31868d29e45bep-2,-0x1.9865c5dfa0e16p-4 -0x1.66491d2bbd863p-2,0x0.0p+0
+   ndarray complex128 (18,) 0x1.4763bf90543d0p-5,0x1.beda60110c515p-4 0x1.4763bf90543d0p-5,-0x1.beda60110c515p-4 0x1.c72cfaecb8eb3p-3,-0x1.d8889418a3cccp-6 0x1.7a6ad91b4073fp-3,0x1.330835214260bp-2 0x1.1651ad3970fc6p-3,-0x1.8bc86f04fb8d5p-4 0x1.4b7c9a5cccbe9p-3,-0x1.476040d479f75p-6 0x1.430ea7c8eca34p-2,0x1.241f02bdebf6dp-11 0x1.ac727c37f1e4fp-4,0x1.a415cc49e08edp-3 0x1.8914232a3e104p-4,-0x1.da964f2e909d1p-5 -0x1.4db004b53d646p-5,0x1.3ebba88f61d47p-8 0x1.236b7c3553fd8p-5,-0x1.fa23a60480bb9p-5 -0x1.6c4a84e5a4276p-6,0x1.0aa25acf4d9cdp-4 -0x1.2c7032d16920bp-3,-0x1.331abf1450f16p-67 0x1.65462b8d8402ep-2,0x1.64b5eb34c56adp-665 -0x1.d0d67c9c540abp-2,-0x1.dd81727fca1a2p-105 -0x1.9618df2354b90p-3,-0x0.0p+0 -0x1.9618df2354b90p-3,0x0.0p+0 0x1.00394fd1df4b8p-1,-0x0.0p+0
+   ndarray complex128 (18,) -0x1.674747729ab62p-1,0x1.9f582732c8f09p-2 -0x1.674747729ab62p-1,-0x1.9f582732c8f09p-2 -0x1.7367e3acd232ap-4,-0x1.58c45de363d1dp-2 0x1.1a4f88b2338b1p-2,0x1.b7c7e887ba033p-1 -0x1.e80ec9a7aeddbp-2,-0x1.10d6f63394f00p-6 -0x1.52f90c1977fbcp-4,-0x1.ec4b8ff19bc31p-2 -0x1.c8a98e2fe9941p-5,0x1.d11007fe3440ep-6 0x1.22bf2e352b35dp+0,0x1.938ad676f95fep-1 -0x1.8e1c28ef16396p-2,-0x1.301b3cfa10975p-1 0x1.c268017ddaab4p+0,0x1.a24e9b4809dc6p-1 0x1.a5b5efa0cbf19p-4,0x1.1c867a88cd4e3p+0 0x1.278ceedf68071p+0,-0x1.2cde1a320bc2fp-4 -0x1.a0344501f8029p-1,0x1.4c86c74d2b0c3p-67 0x1.d2039252afdccp-1,0x1.de9516ea719fcp-664 -0x1.78af7fad9e414p-5,0x1.586f003304f50p-100 -0x1.59e9b6d47ccdfp-1,0x0.0p+0 -0x1.59e9b6d47ccdfp-1,-0x0.0p+0 0x1.3e935b7ae7a3ap-1,-0x0.0p+0
+itairy real
+   ndarray float64 (8,) 0x0.0p+0 0x1.e3fa58b817d4ep-3 -0x1.dcd9a4065b3e3p-2 0x1.5555554b5c79bp-2 -0x1.1fad2586e30d7p-1 0x1.5555555555555p-2 -0x1.6a59ab38621e6p-1 0x1.5555555555555p-2
+   ndarray float64 (8,) 0x0.0p+0 0x1.bedb97fab2755p-1 -0x1.7df506767e6ccp-2 0x1.31eef1b600588p+23 -0x1.81ad22bafc13cp-6 0x1.1a5bdbede3bebp+52 0x1.040ebabf7573fp-6 0x1.74796689db255p+153
+   ndarray float64 (8,) 0x0.0p+0 0x1.dcd9a4065b3e3p-2 -0x1.e3fa58b817d4ep-3 0x1.1fad2586e30d7p-1 -0x1.5555554b5c79bp-2 0x1.5dfe47b5fcbf0p-1 -0x1.5555555555555p-2 0x1.6a59ab38621e6p-1
+   ndarray float64 (8,) 0x0.0p+0 0x1.7df506767e6ccp-2 -0x1.bedb97fab2755p-1 0x1.81ad22bafc13cp-6 -0x1.31eef1b600588p+23 0x1.2704f5aedbaa5p-4 -0x1.74796689db255p+153 -0x1.040ebabf7573fp-6
+ai_zeros 4
+   ndarray float64 (4,) -0x1.2b471a873adf9p+1 -0x1.05a0f6b48f9c0p+2 -0x1.6150da2b52089p+2 -0x1.b2596ce396d64p+2
+   ndarray float64 (4,) -0x1.04cf9dbe9edbfp+0 -0x1.9fc4f039344f5p+1 -0x1.347c8166df3c8p+2 -0x1.8a73a0b1eabddp+2
+   ndarray float64 (4,) 0x1.124196d6f1be0p-1 -0x1.ad1264baabb15p-2 0x1.858945f7c7716p-2 -0x1.6e7f6b84e440fp-2
+   ndarray float64 (4,) 0x1.67051ade5f8d1p-1 -0x1.9b3169d76d43cp-1 0x1.bafc05a72a747p-1 -0x1.d25b071e54c11p-1
+bi_zeros 4
+   ndarray float64 (4,) -0x1.2c7878426b20dp+0 -0x1.a2b32f72ec62ap+1 -0x1.352acf0d5f3b2p+2 -0x1.8adedb760fe7dp+2
+   ndarray float64 (4,) -0x1.25b03313bc73ap+1 -0x1.04ae92aec65dbp+2 -0x1.60cb177560f95p+2 -0x1.b200ba6b84c98p+2
+   ndarray float64 (4,) -0x1.d1dcf0c4ecc13p-2 0x1.960a15149252dp-2 -0x1.78cce86a1795ep-2 0x1.65e318b3180c0p-2
+   ndarray float64 (4,) 0x1.3433d304dab77p-1 -0x1.85475ef10eb38p-1 0x1.ac8a16047dc5dp-1 -0x1.c769e8de270fbp-1
+ai_zeros 3.0
+   ndarray float64 (3,) -0x1.2b471a873adf9p+1 -0x1.05a0f6b48f9c0p+2 -0x1.6150da2b52089p+2
+   ndarray float64 (3,) -0x1.04cf9dbe9edbfp+0 -0x1.9fc4f039344f5p+1 -0x1.347c8166df3c8p+2
+   ndarray float64 (3,) 0x1.124196d6f1be0p-1 -0x1.ad1264baabb15p-2 0x1.858945f7c7716p-2
+   ndarray float64 (3,) 0x1.67051ade5f8d1p-1 -0x1.9b3169d76d43cp-1 0x1.bafc05a72a747p-1
+bi_zeros 3.0
+   ndarray float64 (3,) -0x1.2c7878426b20dp+0 -0x1.a2b32f72ec62ap+1 -0x1.352acf0d5f3b2p+2
+   ndarray float64 (3,) -0x1.25b03313bc73ap+1 -0x1.04ae92aec65dbp+2 -0x1.60cb177560f95p+2
+   ndarray float64 (3,) -0x1.d1dcf0c4ecc13p-2 0x1.960a15149252dp-2 -0x1.78cce86a1795ep-2
+   ndarray float64 (3,) 0x1.3433d304dab77p-1 -0x1.85475ef10eb38p-1 0x1.ac8a16047dc5dp-1
+ai_zeros True
+   ndarray float64 (1,) -0x1.2b471a873adf9p+1
+   ndarray float64 (1,) -0x1.04cf9dbe9edbfp+0
+   ndarray float64 (1,) 0x1.124196d6f1be0p-1
+   ndarray float64 (1,) 0x1.67051ade5f8d1p-1
+bi_zeros True
+   ndarray float64 (1,) -0x1.2c7878426b20dp+0
+   ndarray float64 (1,) -0x1.25b03313bc73ap+1
+   ndarray float64 (1,) -0x1.d1dcf0c4ecc13p-2
+   ndarray float64 (1,) 0x1.3433d304dab77p-1
+['-0x1.190811ab58f67p+8', '-0x1.18f0142ffc16bp+8', '-0x1.1a3ac311cfe3cp-3', '-0x1.27ae66b8fc211p+1', '-0x1.18f01465207dbp+8', '-0x1.190811763da1bp+8', '0x1.1a34bd0363e47p-3', '-0x1.27a8172b15ad0p+1']
+airy int
+   float64 float64 () 0x1.1e1935c04b623p-5
+   float64 float64 () -0x1.b2ea9b1bfccdcp-5
+   float64 float64 () 0x1.a627fa1a00f78p+1
+   float64 float64 () 0x1.0671931ff0625p+2
+airy 0d
+   float64 float64 () 0x1.01a74da795df8p-6
+   float64 float64 () -0x1.ae182ce295c41p-6
+   float64 float64 () 0x1.9ed3878fdd253p+2
+   float64 float64 () 0x1.2d7c4cc0b7200p+3
+airy float32
+   float32 float32 () 0x1.db66140000000p-2
+   float32 float32 () 0x1.3c9b820000000p-2
+   float32 float32 () -0x1.88c6800000000p-3
+   float32 float32 () 0x1.1da6220000000p-1
+airy bools
+   ndarray float32 (2,) 0x1.1514300000000p-3 0x1.6b8c7a0000000p-2
+   ndarray float32 (2,) -0x1.45ef180000000p-3 -0x1.0907f40000000p-2
+   ndarray float32 (2,) 0x1.3519b60000000p+0 0x1.3ad7aa0000000p-1
+   ndarray float32 (2,) 0x1.dd683e0000000p-1 0x1.cb0c1a0000000p-2
+airy ints
+   ndarray float64 (2, 2) 0x1.151430bbaf656p-3 0x1.d1bafc57f31d0p-3 0x1.aff4f7fbd1f1bp-8 0x1.f2e4bcf7c4970p-11
+   ndarray float64 (2, 2) -0x1.45ef17fce4faep-3 0x1.3c8c724515c8fp-1 -0x1.865d4aaccf1e1p-7 -0x1.00b915a6c6845p-9
+   ndarray float64 (2, 2) 0x1.3519b674bdc80p+0 -0x1.a632a64d50c9ep-2 0x1.c131cc82cd470p+3 0x1.4f6366aff2fd4p+6
+   ndarray float64 (2, 2) 0x1.dd683e1f130cap-1 0x1.1d7c7af0d64e9p-2 0x1.6ec1647b07e40p+4 0x1.43da7642a41d5p+7
+airy empty
+   ndarray float64 (0, 3)
+   ndarray float64 (0, 3)
+   ndarray float64 (0, 3)
+   ndarray float64 (0, 3)
+airy strided
+   ndarray float64 (2, 2) 0x1.b6c6faae3b9bfp-9 -0x1.a7fca9595c884p-2 0x1.d294d79f30a12p-5 0x1.9132a1390351ap-3
+   ndarray float64 (2, 2) 0x1.6702a8ce242c6p-1 -0x1.deedd3f7166f7p-4 -0x1.49b6613b65910p-4 -0x1.a24652b9bc99dp-3
+   ndarray float64 (2, 2) -0x1.d10cdd3904c80p-2 0x1.82d5676527dc6p-5 0x1.1e4120b59a781p+1 0x1.e75d750b5ab55p-1
+   ndarray float64 (2, 2) -0x1.4f357f188373fp-5 -0x1.82c8a536bd817p-1 0x1.36ca3de02fa22p+1 0x1.43d452eaa07c8p-1
+airy transposed
+   ndarray float64 (2, 2) -0x1.1fcec060d9f19p-4 0x1.d1bafc57f31d0p-3 -0x1.34110ec3a93d6p-2 0x1.9cc884254b177p-2
+   ndarray float64 (2, 2) -0x1.94cd44c4fb752p-1 0x1.3c8c724515c8fp-1 -0x1.1808073576a43p-1 0x1.b2159220d90c6p-2
+   ndarray float64 (2, 2) 0x1.91a5f98578929p-2 -0x1.a632a64d50c9ep-2 0x1.18dc7503e7e3fp-2 -0x1.1eae1beeef4c4p-2
+   ndarray float64 (2, 2) -0x1.dde1f4f8dae06p-4 0x1.1d7c7af0d64e9p-2 -0x1.1e6b403fa42cdp-1 0x1.fb1d8fb8eb2dcp-2
+airy read-only
+   ndarray float64 (6,) -0x1.1fcec060d9f19p-4 -0x1.34110ec3a93d6p-2 -0x1.a7fca9595c884p-2 -0x1.83e7e4ea6959ap-2 -0x1.c2e10542538fdp-3 0x1.b6c6faae3b9bfp-9
+   ndarray float64 (6,) -0x1.94cd44c4fb752p-1 -0x1.1808073576a43p-1 -0x1.deedd3f7166f7p-4 0x1.42223f628d022p-2 0x1.3693a050ad385p-1 0x1.6702a8ce242c6p-1
+   ndarray float64 (6,) 0x1.91a5f98578929p-2 0x1.18dc7503e7e3fp-2 0x1.82d5676527dc6p-5 -0x1.9618df2354b90p-3 -0x1.8601e4ef19d5fp-2 -0x1.d10cdd3904c80p-2
+   ndarray float64 (6,) -0x1.dde1f4f8dae06p-4 -0x1.1e6b403fa42cdp-1 -0x1.82c8a536bd817p-1 -0x1.59e9b6d47ccdfp-1 -0x1.95f3d31880ebbp-2 -0x1.4f357f188373fp-5
+airy infinite
+   ndarray float64 (3,) nan nan nan
+   ndarray float64 (3,) nan nan nan
+   ndarray float64 (3,) nan nan nan
+   ndarray float64 (3,) nan nan nan
+airye int
+   float64 float64 () 0x1.d760b472646dep-3
+   float64 float64 () -0x1.66491d2bbd863p-2
+   float64 float64 () 0x1.00394fd1df4b8p-1
+   float64 float64 () 0x1.3e935b7ae7a3ap-1
+airye 0d
+   float64 float64 () 0x1.c12c001283ef9p-3
+   float64 float64 () -0x1.76e542f618ad2p-2
+   float64 float64 () 0x1.dbe78cc4f8555p-2
+   float64 float64 () 0x1.59e02cc9c1268p-1
+airye float32
+   float32 float32 () nan
+   float32 float32 () nan
+   float32 float32 () -0x1.88c6800000000p-3
+   float32 float32 () 0x1.1da6220000000p-1
+airye bools
+   ndarray float32 (2,) 0x1.0dd6860000000p-2 0x1.6b8c7a0000000p-2
+   ndarray float32 (2,) -0x1.3d6a940000000p-2 -0x1.0907f40000000p-2
+   ndarray float32 (2,) 0x1.3d651a0000000p-1 0x1.3ad7aa0000000p-1
+   ndarray float32 (2,) 0x1.ea37d20000000p-2 0x1.cb0c1a0000000p-2
+airye ints
+   ndarray float64 (2, 2) 0x1.0dd68558fd412p-2 nan 0x1.af406529bdd11p-3 0x1.93a6709c8223ep-3
+   ndarray float64 (2, 2) -0x1.3d6a94e267aa1p-2 nan -0x1.85ba1af759a04p-2 -0x1.9f6ca6e2740c0p-2
+   ndarray float64 (2, 2) 0x1.3d65192816c26p-1 -0x1.a632a64d50c9ep-2 0x1.c1ede2ae2156ep-2 0x1.9e865f86c864ep-2
+   ndarray float64 (2, 2) 0x1.ea37d289a30eep-2 0x1.1d7c7af0d64e9p-2 0x1.6f5af5d1af88fp-1 0x1.9044ac31d19afp-1
+airye empty
+   ndarray float64 (0, 3)
+   ndarray float64 (0, 3)
+   ndarray float64 (0, 3)
+   ndarray float64 (0, 3)
+airye strided
+   ndarray float64 (2, 2) nan nan 0x1.e9980f569d5e2p-3 0x1.205b0d5deba3bp-2
+   ndarray float64 (2, 2) nan nan -0x1.59f9714100514p-2 -0x1.2ca1265e393aap-2
+   ndarray float64 (2, 2) -0x1.d10cdd3904c80p-2 0x1.82d5676527dc6p-5 0x1.10ccaae47a296p-1 0x1.530aef438b632p-1
+   ndarray float64 (2, 2) -0x1.4f357f188373fp-5 -0x1.82c8a536bd817p-1 0x1.282e8c457f146p-1 0x1.c28dabea74f48p-2
+airye transposed
+   ndarray float64 (2, 2) nan nan nan nan
+   ndarray float64 (2, 2) nan nan nan nan
+   ndarray float64 (2, 2) 0x1.91a5f98578929p-2 -0x1.a632a64d50c9ep-2 0x1.18dc7503e7e3fp-2 -0x1.1eae1beeef4c4p-2
+   ndarray float64 (2, 2) -0x1.dde1f4f8dae06p-4 0x1.1d7c7af0d64e9p-2 -0x1.1e6b403fa42cdp-1 0x1.fb1d8fb8eb2dcp-2
+airye read-only
+   ndarray float64 (6,) nan nan nan nan nan nan
+   ndarray float64 (6,) nan nan nan nan nan nan
+   ndarray float64 (6,) 0x1.91a5f98578929p-2 0x1.18dc7503e7e3fp-2 0x1.82d5676527dc6p-5 -0x1.9618df2354b90p-3 -0x1.8601e4ef19d5fp-2 -0x1.d10cdd3904c80p-2
+   ndarray float64 (6,) -0x1.dde1f4f8dae06p-4 -0x1.1e6b403fa42cdp-1 -0x1.82c8a536bd817p-1 -0x1.59e9b6d47ccdfp-1 -0x1.95f3d31880ebbp-2 -0x1.4f357f188373fp-5
+airye infinite
+   ndarray float64 (3,) nan nan nan
+   ndarray float64 (3,) nan nan nan
+   ndarray float64 (3,) nan nan nan
+   ndarray float64 (3,) nan nan nan
+itairy int
+   float64 float64 () 0x1.4008963406efdp-2
+   float64 float64 () 0x1.6fcbd7845734cp+1
+   float64 float64 () 0x1.cdb52af883be6p-1
+   float64 float64 () 0x1.8c62955c9e8f6p-3
+itairy 0d
+   float64 float64 () 0x1.4c6de7b1d1b02p-2
+   float64 float64 () 0x1.4d615a28d4b15p+2
+   float64 float64 () 0x1.dd1f14e14792ap-1
+   float64 float64 () -0x1.ccdf3a11ba782p-6
+itairy float32
+   float32 float32 () -0x1.71d5140000000p-1
+   float32 float32 () -0x1.66cc260000000p-2
+   float32 float32 () -0x1.25ab6c0000000p-2
+   float32 float32 () -0x1.9fecde0000000p+0
+itairy bools
+   ndarray float32 (2,) 0x1.e3fa580000000p-3 0x0.0p+0
+   ndarray float32 (2,) 0x1.bedb980000000p-1 0x0.0p+0
+   ndarray float32 (2,) 0x1.dcd9a40000000p-2 0x0.0p+0
+   ndarray float32 (2,) 0x1.7df5060000000p-2 0x0.0p+0
+itairy ints
+   ndarray float64 (2, 2) 0x1.e3fa58b817d4ep-3 -0x1.cdb52af883be6p-1 0x1.51d6a5a4efcd5p-2 0x1.54e1cf440c9d9p-2
+   ndarray float64 (2, 2) 0x1.bedb97fab2755p-1 -0x1.8c62955c9e8f6p-3 0x1.41fbedc7f6d0ep+3 0x1.81c17c3f4288ap+5
+   ndarray float64 (2, 2) 0x1.dcd9a4065b3e3p-2 -0x1.4008963406efdp-2 0x1.9a595674770dep-1 0x1.e97acc11a045ap-2
+   ndarray float64 (2, 2) 0x1.7df506767e6ccp-2 -0x1.6fcbd7845734cp+1 -0x1.904426e5ae785p-3 -0x1.9fd38ee5c5131p-5
+itairy empty
+   ndarray float64 (0, 3)
+   ndarray float64 (0, 3)
+   ndarray float64 (0, 3)
+   ndarray float64 (0, 3)
+itairy strided
+   ndarray float64 (2, 2) -0x1.e1cc28b738a55p-1 -0x1.54a2541628266p-1 0x1.309cc9855bbfdp-2 0x1.73ca2cdc16116p-3
+   ndarray float64 (2, 2) -0x1.7a34bb8fe688fp-5 0x1.c55f01c950f06p-3 0x1.f765d42d53085p+0 0x1.08031c78f9bdep-1
+   ndarray float64 (2, 2) -0x1.4956dde04ea49p-2 -0x1.538577298214ep-2 0x1.96f9de1a1a040p-1 0x1.29b507d8ef040p-2
+   ndarray float64 (2, 2) -0x1.0fdffa6d0069fp+2 -0x1.052e5bd2e8450p+4 0x1.3e64b07ed0431p-2 0x1.39a109f0111abp-2
+itairy transposed
+   ndarray float64 (2, 2) -0x1.e97acc11a045ap-2 -0x1.cdb52af883be6p-1 -0x1.1593622be8f7dp-1 -0x1.96f9de1a1a03ep-1
+   ndarray float64 (2, 2) 0x1.9fd38ee5c5131p-5 -0x1.8c62955c9e8f6p-3 0x1.53e842d02d894p-3 -0x1.3e64b07ed0433p-2
+   ndarray float64 (2, 2) -0x1.54e1cf440c9d9p-2 -0x1.4008963406efdp-2 -0x1.546af03fabedbp-2 -0x1.309cc9855bbfcp-2
+   ndarray float64 (2, 2) -0x1.81c17c3f4288ap+5 -0x1.6fcbd7845734cp+1 -0x1.b85a0e55efb8dp+4 -0x1.f765d42d53080p+0
+itairy read-only
+   ndarray float64 (6,) -0x1.e97acc11a045ap-2 -0x1.1593622be8f7dp-1 -0x1.54a2541628266p-1 -0x1.9a595674770dep-1 -0x1.ced995be8edefp-1 -0x1.e1cc28b738a55p-1
+   ndarray float64 (6,) 0x1.9fd38ee5c5131p-5 0x1.53e842d02d894p-3 0x1.c55f01c950f06p-3 0x1.904426e5ae785p-3 0x1.8a7df5810ec86p-4 -0x1.7a34bb8fe688fp-5
+   ndarray float64 (6,) -0x1.54e1cf440c9d9p-2 -0x1.546af03fabedbp-2 -0x1.538577298214ep-2 -0x1.51d6a5a4efcd5p-2 -0x1.4ec4f2f780853p-2 -0x1.4956dde04ea49p-2
+   ndarray float64 (6,) -0x1.81c17c3f4288ap+5 -0x1.b85a0e55efb8dp+4 -0x1.052e5bd2e8450p+4 -0x1.41fbedc7f6d0ep+3 -0x1.9bc24898ae704p+2 -0x1.0fdffa6d0069fp+2
+itairy infinite
+   ndarray float64 (3,) 0x1.5555555555555p-2 nan nan
+   ndarray float64 (3,) nan nan nan
+   ndarray float64 (3,) nan nan -0x1.5555555555555p-2
+   ndarray float64 (3,) nan nan nan
+airy complex64
+   ndarray complex64 (1, 2) 0x1.ef46440000000p-5,-0x1.3711e00000000p-3 -0x1.c0fb440000000p-4,0x1.d2bb160000000p-1
+   ndarray complex64 (1, 2) -0x1.0b86ac0000000p-3,0x1.4df6620000000p-3 -0x1.5b13da0000000p-1,-0x1.08df200000000p+0
+   ndarray complex64 (1, 2) 0x1.6eedce0000000p-1,0x1.3d62220000000p-1 0x1.f882ac0000000p-1,0x1.96ff2c0000000p-7
+   ndarray complex64 (1, 2) 0x1.35ea3e0000000p-4,0x1.9141420000000p-1 -0x1.1159a40000000p+0,0x1.fdd24c0000000p-2
+airye empty complex
+   ndarray complex128 (0,)
+   ndarray complex128 (0,)
+   ndarray complex128 (0,)
+   ndarray complex128 (0,)
+airy infinite complex
+   ndarray complex128 (2,) nan,nan nan,nan
+   ndarray complex128 (2,) nan,nan nan,nan
+   ndarray complex128 (2,) nan,nan nan,nan
+   ndarray complex128 (2,) nan,nan nan,nan
+airy () TypeError airy() takes from 1 to 5 positional arguments but 0 were given
+airy ('x',) TypeError ufunc 'airy' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+itairy (1j,) TypeError ufunc 'itairy' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+itairy (None,) TypeError ufunc 'itairy' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+ai_zeros (0,) ValueError nt must be a positive integer scalar.
+bi_zeros (2.5,) ValueError nt must be a positive integer scalar.
+ai_zeros ([3],) ValueError nt must be a positive integer scalar.
+bi_zeros (nan,) ValueError nt must be a positive integer scalar.
+ai_zeros (inf,) OverflowError cannot convert float infinity to integer
+bi_zeros ('3',) TypeError ufunc 'floor' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+ai_zeros ((2+0j),) TypeError ufunc 'floor' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+matlab  float64 (1, 2) 0x1.da822d7438440p-3 0x1.d1bafc57f31d0p-3
+matlab 1.0 float64 (1, 2) -0x1.cc9de4b290e91p-3 0x1.3c8c724515c8fp-1
+matlab 2.0 float64 (2, 1) 0x1.b563ccf3b4098p-1 -0x1.a632a64d50c9ep-2
+matlab 3.0 complex128 (1, 2) -0x1.c3929f0789f6fp-4,0x1.d8641c09d7560p+1 0x1.1488d9bdb12dfp-3,0x1.07dbe555d21c0p-3
+matlab 0.0 float64 (1, 2) 0x1.2c50d8fc81f52p-2 0x1.d760b472646dep-3
+matlab 1.0 complex128 (1, 2) -0x1.2386147a949c8p-2,-0x0.0p+0 -0x1.8812c48a30c1fp-3,-0x1.2cfda233bd94ep-1
+matlab 2.0 float64 (1, 2) 0x1.598b7f841ed50p-1 -0x1.a632a64d50c9ep-2
+matlab 0.0 float64 (1, 2) 0x0.0p+0 0x0.0p+0
+matlab 2.0 float64 (1, 2) inf 0x0.0p+0
+matlab 0.0 float32 (1, 1) 0x1.da822e0000000p-3
+started 16 refused after the start 0
+['0.07174949701', '-0.09738201284', '1.878941504', '1.886212255'] ['-0.1982896264']
+ImportError
+ImportError
+ImportError

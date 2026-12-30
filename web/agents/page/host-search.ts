@@ -137,19 +137,22 @@ export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "g
           return (reading ??= readAll(hosts).finally(() => { reading = null; }));
         },
         away: h.away,
-        async ask(query, o) {
+        async ask(query, o, current = () => true) {
           if (query.length > 500) return { none: "long" };
           if (!(await h.connect())) return { none: "off" };
-          if (!(await itsTurn(h.id))) return { none: "failed" };
+          // The connection opening can itself start a fresh search. Send the words only once.
+          if (!current() || !(await itsTurn(h.id))) return { none: "failed" };
+          if (!current()) { askedIt(h.id); return { none: "failed" }; }
           const r = await h.call("chat.search", { query, matchCase: !!o.matchCase, wholeWord: !!o.wholeWord }, 15_000).finally(() => askedIt(h.id));
           if (r.closed) return { none: "off" };
           if (r.timeout) return { none: "slow" };
           if (r.error) return r.error.code === UNKNOWN_METHOD ? { none: "old" } : { none: "failed", why: String(r.error.message).slice(0, 200) };
-          const a = r.result as { hits?: unknown; cut?: unknown; more?: unknown; reading?: { done?: unknown; total?: unknown }; unread?: unknown } | undefined;
+          const a = r.result as { hits?: unknown; wakePieces?: unknown; cut?: unknown; more?: unknown; reading?: { done?: unknown; total?: unknown }; unread?: unknown } | undefined;
           if (!Array.isArray(a?.hits)) return { none: "failed" };
           // (its chats as they're named now, also those this browser had no list of before it was connected)
           const titles = new Map(now(h).chats.map((c) => [c.id, c.title]));
           const hits = a.hits.slice(0, HITS_MAX).map((x) => hitOf(x, (c) => titles.get(c) || "Chat")).filter((x) => x !== null);
+          if (a.wakePieces !== true) for (const hit of hits) hit.beforeWakes = true;
           await tell(now(h), names(now(h), query, o).hits, hits);
           const done = Number(a.reading?.done), total = Number(a.reading?.total);
           return {

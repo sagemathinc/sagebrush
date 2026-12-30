@@ -10,7 +10,7 @@
 //   - What looks like a key becomes [key], everywhere. What was left out is said, here and in the file.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { cocalcBlob } from "../../../web/cocalc-blob.ts";
@@ -48,6 +48,32 @@ export function claudeSession(id: string, home: string): string | null {
   const dirs = [...sub(join(home, ".claude/projects")), ...sub(join(home, ".local/share/cocalc/claude-sessions")).flatMap(sub).flatMap(sub)], found: { f: string; at: number }[] = [];
   for (const d of dirs) { const f = join(d, `${id}.jsonl`); try { const s = lstatSync(f); if (s.isFile()) found.push({ f, at: s.mtimeMs }); } catch {} }
   return found.sort((a, b) => b.at - a.at)[0]?.f ?? null;
+}
+
+/** The end of a Claude Code session, whole lines only, that has its last compaction and the messages that one kept: a
+ *  session of months can be longer than a string can be, and only that end is still in the agent's context. A shorter one
+ *  whole. Null: no compaction within the last of `ends`. */
+export function sessionEnd(file: string, ends: readonly number[] = [32 * MB, 128 * MB, 400 * MB]): string | null {
+  const fd = openSync(file, "r");
+  try {
+    const { size } = fstatSync(fd);
+    for (const n of ends) {
+      const b = Buffer.allocUnsafe(Math.min(n, size)); let at = 0;
+      for (let k; at < b.length && (k = readSync(fd, b, at, b.length - at, size - b.length + at)) > 0;) at += k;
+      const text = b.toString("utf8", size > n ? b.indexOf(10) + 1 : 0, at);
+      if (size <= n) return text;
+      for (let to = text.length; to > 0;) {
+        const i = text.lastIndexOf('"compact_boundary"', to - 1); if (i < 0) break;
+        const from = text.lastIndexOf("\n", i) + 1, end = text.indexOf("\n", i), [l] = linesOf(text.slice(from, end < 0 ? undefined : end)); to = from;
+        // (the words may stand in a message too: only the program's own line counts)
+        if (l?.type !== "system" || l.subtype !== "compact_boundary" || l.isSidechain === true) continue;
+        const kept = [...JSON.stringify(l.compactMetadata ?? null).matchAll(/"([0-9a-f-]{36})"/gi)].map((m) => m[1]);
+        if (n === ends.at(-1) || kept.every((u) => text.includes(`"uuid":"${u}"`))) return text;
+        break;
+      }
+    }
+    return null;
+  } finally { closeSync(fd); }
 }
 
 /** What a text's pictures and attachments on CoCalc are: where each stands, and its address there. (A link elsewhere, which
@@ -180,7 +206,7 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
     const md = await x.text(at + "transcript.md"); if (md) f.add("transcript.md", mask(withoutInline(md)));
 
     // ---- its context: made ready here, so that nothing of the old place's instructions is in the file at all
-    const raw = program === "codex" ? rollout : theirs && readFileSync(theirs, "utf8");
+    const raw = program === "codex" ? rollout : theirs && sessionEnd(theirs);
     const sessionContext = raw ? contextOf(program, raw, { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
     // An image can be a whole message, a tool result, or part of Codex's replacement history.
     // Keep the surrounding messages and their parent links intact, even for a picture alone.
@@ -209,7 +235,10 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
     if (others) left.push(`Who wrote ${others === 1 ? "one message" : `${others} messages`}: by other people in the chat, marked in the text as theirs`);
     if (counts.keys) left.push(`What looks like a key, in ${counts.keys} ${counts.keys === 1 ? "place" : "places"}: it says [key] there now unless the whole signed block was left out. A password in ordinary words can't be recognised: look for those yourself`);
     left.push("Sensors, watches and schedules, networks, notes, approvals, running commands and the project's files: ask the old agent for a list, and copy what the new one needs", "Sign-ins, keys and tokens: none was read");
-    const model = typeof info.agent_model === "string" ? info.agent_model : undefined;
+    // (a thread can name a model of another program's, from before its agent was changed: then the one it last answered with)
+    const CLAUDES = /^(?:claude-|opus|sonnet|haiku|fable)/, named = typeof info.agent_model === "string" ? info.agent_model : undefined;
+    const answered = () => [...linesOf(c?.text ?? "")].findLast((l) => l.type === "assistant" && CLAUDES.test(String(l.message?.model)))?.message.model as string | undefined;
+    const model = program !== "claude" || CLAUDES.test(named ?? "") ? named : answered();
     f.finish({ made: Date.now(), by: "cocalc-to-sagebrush 1", from: { kind: "cocalc", name: line(basename(o.chat), 80), id: createHash("sha256").update(`cocalc thread ${o.thread}`).digest("hex") }, agent: { program, title, ...(o.name ? { name: line(o.name, 40).replace(/^@/, "") } : {}), ...(model ? { model } : {}) }, counts: { messages, events: log.length }, left_out: left });
     return { path: file, title, program, messages, files: [...names.values()].filter(Boolean).length, context: c?.messages ?? null, keys: counts.keys, left_out: left };
   } catch (e) { f.abort(); throw e; }
