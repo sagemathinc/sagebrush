@@ -33,7 +33,7 @@ import { EVERY, sha256 } from "./cloud-volume";
 import { asRead, changed, codeOf, dropEmpty, makeAt, versionIn } from "./cloud-volume-ws";
 import { FIRST_REV, newIdent } from "./ident";
 import { tokenOf, type Mark } from "./cloud-marks";
-import { isElsewhere } from "./row-meta";
+import { isElsewhere, type ContentHere } from "./row-meta";
 import { olderHere } from "./older-here";
 import { keptAt } from "./sync-kept";
 import { MAX_PATH, kindOf, nameOf, normPath, within, TRASH } from "./paths";
@@ -204,10 +204,24 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     const firsts = await firstOf(entries);
     if (!some.length) return firsts;
     ours ??= await owned(some);
-    const known = some.some((e) => e.kind !== "file") ? await ws.contentIds() : { notebook: new Set<string>(), board: new Set<string>() };
+    const known: ContentHere = some.some((e) => e.kind !== "file") ? await ws.contentIds() : { notebook: new Set<string>(), board: new Set<string>() };
     // (a data file whose newer version never came has the older one here still: more than a name)
+    // (nor is a notebook, while the synced histories here can't be read: one that nobody opened has its contents only there)
     const older = await olderHere(ws, some);
-    return new Set([...firsts, ...some.filter((e) => ours!(e) && isElsewhere(e, known) && !older.has(identOf(e)))]);
+    return new Set([...firsts, ...some.filter((e) => ours!(e) && isElsewhere(e, known) && !(known.unread && e.kind === "notebook") && !older.has(identOf(e)))]);
+  };
+  /** The notebooks of other devices that a sync here moved to another name (by identity, where to) because what is in them
+   *  couldn't be known: one that turns out to be only a name, and is still there, goes. */
+  const ASIDE = `aside:${workspace}`; // (a browser may have two workspaces of one volume)
+  const nameOnly = async () => {
+    for (const [id, to] of Object.entries(load<Record<string, string>>(ASIDE))) {
+      // (as it is now: a listing may be older than the move)
+      const e = await ws.stat(at(to));
+      if (e && identOf(e) === id && e.remote && (!(await bare([e])).has(e) || !(await (await ws.cloudFiles()).unname(ws, e.path, id)))) continue;
+      // (gone, or the person's by now)
+      const { [id]: _, ...rest } = load<Record<string, string>>(ASIDE);
+      save(ASIDE, rest);
+    }
   };
   /** (…such a name at `rel`, or at a folder of its path, makes way for what comes; so does a folder at `rel` that holds
    *  nothing but such names, which is left empty: dropEmpty) */
@@ -307,6 +321,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       last = { entries, total: await ws.entryCount(), trash: !!(await ws.stat(TRASH)) };
       here();
       const ours = await owned(all), names = await bare(entries, ours);
+      // (a sync's own listing: what it notes is written under its lock, never by two tabs at once)
+      if (empty) await nameOnly();
       anyBare = names.size > 0;
       const taken = back && o.back ? await o.back() : null;
       odd = new Map(entries.filter((e) => e.path.normalize("NFC") !== e.path).map((e) => [e.path.normalize("NFC"), e.path]));
@@ -591,6 +607,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         if (codeOf(x) === "exists") return "taken";
         throw x;
       }
+      if (e?.remote && e.kind === "notebook" && !e.cloud) save(ASIDE, { ...load<Record<string, string>>(ASIDE), [identOf(e)]: to });
       // (the pair is of the bytes the volume has at `from`: under another name it is this copy's own text)
       const a = load<Aliases>("aliases");
       if (from.normalize("NFC") in a) { delete a[from.normalize("NFC")]; save("aliases", a); }
