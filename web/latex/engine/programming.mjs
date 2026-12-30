@@ -279,8 +279,45 @@ export function install(M) {
   // (a name as \csname reads it, expanded)
   M.nameArg = function () { return this.readCounterName(this.readArgRaw()); };
   // ---- plain TeX's and LaTeX's own, in the machine from the start
+  // (a length in TeX's own whole numbers, 65536 a point, or null for one the preview can't know: a page's, a line's or a
+  //  box's sizes, a document's own lengths, an em. Its number and unit are read all the same)
+  M.dimOf = function () {
+    let g = 1, s = "", t; const text = (x) => (x === null || isCs(x) ? "" : this.toks2str([x])), next = () => { const x = this.nextX(); if (x !== null && isCs(x)) { this.back(x); return ""; } return text(x).toLowerCase(); };
+    while ((t = this.skipSpacesX()) !== null && /^[-+]$/.test(text(t))) if (t === other("-")) g = -g;
+    for (; /^[\d.,]$/.test(text(t)); t = this.nextX()) s += text(t);
+    if (t === SPACE_TOK) t = this.skipSpacesX();
+    const [whole, part] = s.replace(",", ".").split("."), k = +whole, f = Math.round(+("0." + (part || 0)) * 65536), n = nameOf(this, t);
+    if (n !== null) {
+      if (n === "dimexpr") { while ((t = this.nextX()) !== null && nameOf(this, t) !== "relax" && !/^[<>=]$/.test(text(t))); if (nameOf(this, t) !== "relax" && t !== null) this.back(t); return null; }
+      if (/^(relax|else|fi|or)$/.test(n)) this.back(t);
+      if (/^(wd|ht|dp|dimen|skip|fontdimen)$/.test(n)) { const b = this.skipSpacesX(); if (b !== null) { if (isCs(b) && this.numeric(() => this.mean(b)) === undefined) return null; this.back(b); this.scanInt(); } if (n === "fontdimen") this.skipSpacesX(); return null; }
+      const v = { "sb@zpt": 0, "p@": 65536, maxdimen: 1073741823 }[n]; if (v === undefined) return null;
+      return g * (s ? k * v + Math.floor(v * f / 65536) : v);
+    }
+    let u = text(t).toLowerCase() + next();
+    if (u === "tr") { next(); next(); u = text(this.skipSpacesX()).toLowerCase() + next(); }
+    const e = this.nextX(); if (e !== SPACE_TOK && e !== null) this.back(e);
+    // (1in is less than 72.27pt: what is past a whole 65536th is cut)
+    const p = { pt: [1, 1], in: [7227, 100], cm: [7227, 254], mm: [7227, 2540], bp: [7227, 7200], pc: [12, 1], dd: [1238, 1157], cc: [14856, 1157] }[u];
+    const v = !/\d/.test(s) ? NaN : u === "sp" ? k : p ? Math.floor((k * 65536 + f) * p[0] / p[1]) : NaN;
+    return v <= 1073741823 ? g * v : null;
+  };
   M.extraPrims = function (P) {
     mathPrims(P);
+    // (TeX's own numbers for breaking lines and pages, at LaTeX's values: set, read and compared, nothing to see)
+    for (const x of "tolerance200 pretolerance100 hyphenpenalty50 exhyphenpenalty50 clubpenalty150 widowpenalty150 displaywidowpenalty50 brokenpenalty100 interlinepenalty0 binoppenalty700 relpenalty500 predisplaypenalty10000 postdisplaypenalty0 linepenalty10 hbadness1000 vbadness1000 looseness0".split(" ")) {
+      const n = x.replace(/\d+/, ""); P.A = P.A.set("m:" + n, meaning("count", { n })); const k = "r:" + n, c = P.isCounterKey(k) ? "C" : "A"; P[c] = P[c].set(k, +x.slice(n.length));
+    }
+    // (\hangafter 0, every line of the paragraph, or another number of lines than TeX's 1, for \hangindent: engine/lengths.mjs)
+    P.prim("hangafter", function () { this.skipEquals(); const n = this.scanInt(); this.emit(this.csTok(n === 1 ? "sb@hangone" : n ? "sb@hangno" : "sb@hangall")); });
+    // (pdfTeX's comparison of two texts, expanded: -1, 0 or 1)
+    P.xprim("pdfstrcmp", function () { const [a, b] = [0, 0].map(() => this.toks2str(this.expanded(this.readArgRaw()))); this.pushList(this.str2toks(a < b ? "-1" : a > b ? "1" : "0")); });
+    // (\ifdim: where one of the two lengths isn't known here, said, and the \else's text)
+    P.xprim("ifdim", function () {
+      const at = this.conds.length, [a, r, b] = this.testOf(() => [this.dimOf(), this.skipSpacesX(), this.dimOf()]), v = a !== null && b !== null && (r === other("<") ? a < b : r === other(">") ? a > b : a === b);
+      if (a === null || b === null) this.said("ifdim");
+      this.condResult(v, at);
+    }, true);
     for (const [nm, type] of [["newcount", "count"], ["newtoks", "toksdef"]]) P.prim(nm, function () {
       const cs = this.nextRaw(), n = nameOf(this, cs); if (n === null || n === "par") { if (cs !== null) this.back(cs); return; }
       const id = nm + "@" + n, again = +(this.getS("sb:reg:" + id) ?? 0);   // (made again: another register, as \let\a\n keeps the first)

@@ -7,6 +7,7 @@
 // the fast hashes, against an independent cold run with its own fresh intern (the correctness review/the hardening review D4 r1).
 import { Machine, Intern, BoundError, StopError, setCurrentIntern } from "./demo-machine.mjs";
 import { valueHash } from "../core/pmap.mjs";
+import { MAX_CKPT } from "../core/machine.mjs";
 
 let idSeq = 1;
 const freshId = () => idSeq++;
@@ -42,7 +43,7 @@ export function mapDeepDiff(m1, I1, m2, I2) {        // null if equal, else a de
 }
 function canonGroups(gs, I) {
   return JSON.stringify(gs.map((g) => [g.kind, g.env ?? null, ctoks(g.after, I),
-    [...g.saved].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([k, { inC, old }]) => [k, inC, canonValue(old, I)])]));
+    [...g.saved].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([k, { inC, old }]) => [k, inC, canonValue(old, I)]), g.raw ?? null, [...(g.ctrBack ?? [])].sort()]));
 }
 function canonReaders(rs) { return JSON.stringify(rs.map((r) => [r.path, r.pos, r.lineStart, r.li, r.st, r.partial, !!r.endinput])); }
 const canonSeen = (m) => JSON.stringify([...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
@@ -52,13 +53,19 @@ function readersKey(ck, main) { return ck.readers.map((r) => r.path + "@" + (r.p
 const unitDigest = (u) => u.out.h1 + ":" + u.out.h2 + ":" + u.out.n;
 
 // ---------------------------------------------------------------- runs
-export function coldRun(files, main, opts = {}) {
+// (a generator's last value: the whole of it at once)
+export const whole = (g) => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+// (the machine to its end, given up where opts.pause says so; the time limit is the run's own, not the pause's)
+function* steps(m, pause) { while (m.run(pause)) { yield m; m.timeSrc = undefined; } }
+export const coldRun = (files, main, opts) => whole(coldSteps(files, main, opts));
+export const incremental = (prev, edit) => whole(incrementalSteps(prev, edit));
+export function* coldSteps(files, main, opts = {}) {
   const intern = opts.intern || new Intern();
   const m = new Machine({ files, main, known: opts.known, limits: opts.limits, intern, stopFlag: opts.stopFlag, Tmin: opts.Tmin });
   const t0 = process.hrtime.bigint();
   let outcome = "ok", err = null;
   if (!m.openFile(main)) return { m, intern, files, main, ms: 0, outcome: "NO-MAIN", err: null, checkpoints: [], units: [], final: "", unitDigests: [], opts, counters: {} };
-  try { m.run(); }
+  try { yield* steps(m, opts.pause); }
   catch (e) {
     if (e instanceof BoundError) outcome = e.code; else if (e instanceof StopError) outcome = "STOPPED";
     else { outcome = "EXCEPTION"; err = String(e && e.stack || e).split("\n").slice(0, 3).join(" | "); }
@@ -78,7 +85,7 @@ export function applyEdit(prev, edit) {
   return { files, delta: edit.text.length - (edit.end - edit.start) };
 }
 
-export function incremental(prev, edit) {
+export function* incrementalSteps(prev, edit) {
   const { files, delta } = applyEdit(prev, edit);
   const s = edit.start, e = edit.end;
   const oldMain = prev.files.get(prev.main);
@@ -109,7 +116,7 @@ export function incremental(prev, edit) {
   for (const x of mapped) if (x.state === "before") r = x.i;
   const t0 = process.hrtime.bigint();
   if (r < 0) {
-    const res = coldRun(files, prev.main, Object.assign({}, prev.opts, { intern: prev.intern }));
+    const res = yield* coldSteps(files, prev.main, Object.assign({}, prev.opts, { intern: prev.intern }));
     return { res, stats: { mode: "full", ms: res.ms, reexpandedUnits: res.units.length, reusedUnits: 0, patchedKeys: 0, lineEndScans, lineEndScanned } };
   }
   // (the last unit that reads each counter-class key, latest first: what is read after a checkpoint, without a set of
@@ -154,7 +161,7 @@ export function incremental(prev, edit) {
       const finalLog = (prev.counters.logN || 0) + ((ck.logN || 0) - (old.logN || 0));
       if (finalLog > 4 * 2 ** 20) return decline("log");
       const finalCk = prev.checkpoints.length + ((ck.nCheckpoints || 0) - (old.nCheckpoints || 0));
-      if (finalCk >= 4096 || prev.checkpoints.length >= 4096) return decline("checkpoints");   // the coalescing cap could act differently
+      if (finalCk >= MAX_CKPT || prev.checkpoints.length >= MAX_CKPT) return decline("checkpoints");   // the coalescing cap could act differently
       // the state-size bound (A.size + C.size <= csCount) is checked at each definition: patching the suffix
       // with an ADDED counter-class key would make every later state one entry larger than in the old run,
       // and the old run's peak is not recorded, so a patched addition is never reused
@@ -162,8 +169,8 @@ export function incremental(prev, edit) {
       throw new Converged({ oldIndex: cand.i, newCk: ck });
     } });
   m.restore(base, files, 0);
-  let outcome = "ok", conv = null, err = null;
-  try { m.run(); }
+  let outcome = "ok", conv = null, err = null; const undo = [];
+  try { yield* steps(m, prev.opts.pause); }
   catch (x) {
     if (x instanceof Converged) conv = x.info;
     else { if (x instanceof BoundError) outcome = x.code; else if (x instanceof StopError) outcome = "STOPPED"; else { outcome = "EXCEPTION"; err = String(x && x.stack || x).split("\n").slice(0, 3).join(" | "); } m.finishUnit(null); }
@@ -176,6 +183,14 @@ export function incremental(prev, edit) {
   let patchedKeys = 0;
   if (conv) {
     const oldCk = prev.checkpoints[conv.oldIndex], newCk = conv.newCk;
+    // (the \begin marks of the environments open here, read again: the reused part's errors and checkpoints refer to the
+    //  old ones, so those take the new places and stand in the new units)
+    newCk.groups.forEach((g, i) => {
+      const n = g.bm, o = oldCk.groups[i]?.bm; if (!n || !o || n === o) return;
+      undo.push([o, { ...o }]); Object.assign(o, n);
+      for (const u of m.units) for (let j = 0; j < (u.ev?.length ?? 0); j++) if (u.ev[j] === n) u.ev[j] = o;
+      for (const c of m.checkpoints) for (const h of c.groups) if (h.bm === n) h.bm = o;
+    });
     checkpoints[checkpoints.length - 1].id = oldCk.id;                      // the carried id (§7.2)
     // (a) cumulative counters of the reused suffix shift by the prefix's difference
     const dW = newCk.work - oldCk.work, dS = newCk.srcTokens - oldCk.srcTokens, dF = newCk.filesRead - oldCk.filesRead;
@@ -208,7 +223,7 @@ export function incremental(prev, edit) {
   }
   const res = { m, intern: prev.intern, files, main: prev.main, ms, outcome, err, checkpoints, units, finalA, finalC,
     final: finalA.hashString() + "/" + finalC.hashString(), unitDigests: units.map(unitDigest), opts: prev.opts, counters };
-  return { res, stats: { declined, mode: conv ? "converged" : "to-end", ms, reexpandedUnits: m.units.length, reusedUnits: conv ? prev.units.length - conv.oldIndex - 1 : 0, resumedFrom: r, patchedKeys, lineEndScans, lineEndScanned } };
+  return { res, undo, stats: { declined, mode: conv ? "converged" : "to-end", ms, reexpandedUnits: m.units.length, reusedUnits: conv ? prev.units.length - conv.oldIndex - 1 : 0, resumedFrom: r, patchedKeys, lineEndScans, lineEndScanned } };
 }
 
 // The oracle: an incremental (or replayed) result against a cold reference that may use a DIFFERENT intern.

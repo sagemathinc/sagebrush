@@ -5,17 +5,19 @@
 import { RenderGate, type Token } from "./gate";
 import { Highlighter } from "./highlight";
 import { mark } from "./marks";
-import { watchdog } from "./watchdog";
+import { watchdog, patience } from "./watchdog";
 import { autoClose } from "./envclose";
-import { safePreviewHtml } from "../safe-preview";
 import { loadTools } from "./agent-tools";
+import { safePreviewHtml } from "../safe-preview";
 
 declare const __SB_LATEX_TEST__: boolean | undefined;
 
-export const PATCH_BUDGET = { items: 200, bytes: 512 * 1024, ms: 8 };
 export const FOLLOW_KEY = "sagebrush-latex-follow";
-
-type Item = { g: number; h: string; b?: number };
+/** this browser has had the preview's engine once */
+const HAD_KEY = "sagebrush-latex-had";
+// (this browser's settings: none where it keeps nothing; page.ts's too)
+const kept = (k: string) => { try { return localStorage.getItem(k); } catch {} };
+export const keep = (k: string, v: string | number) => { try { localStorage.setItem(k, String(v)); } catch {} };
 
 export type EditorOpts = {
   left: HTMLElement;              // the source's box
@@ -34,6 +36,8 @@ export type EditorOpts = {
   // document asked for come back to onInputRefs
   inputs?: { docPath: string; known: Map<string, unknown>; version: number };
   onInputRefs?(refs: string[], tok: Token): void;
+  // the first render waits for begin() (or for an edit)
+  later?: boolean;
   // the code items' saved results (`sagebrush latex run`'s file, page.ts): the same object is sent with every request;
   // the host fills it and calls request(); the worker checks its wrapper version, the renderer each result
   sage?: { wrapper: string | null; saved: unknown[] };
@@ -43,6 +47,14 @@ export type EditorOpts = {
 };
 
 export type Editor = ReturnType<typeof createEditor>;
+
+// (the preview's chunks in the page, drawn.ts, and what a long document needs before its first render: a chunk of their own,
+//  /sagebrush-latex-drawn.js, fetched with the engine; an agent's latex_build, which shows no page, never does. Asked for
+//  again after a failure)
+type Drawn = typeof import("./drawn");
+const drawnUrl = new URL("sagebrush-latex-drawn.js", import.meta.url).href;
+let drawnMod: Promise<Drawn> | null = null, drawnTries = 0;
+export const drawnChunk = () => (drawnMod ??= (import(drawnTries++ ? `${drawnUrl}?try=${drawnTries}` : drawnUrl) as Promise<Drawn>).catch((e) => { drawnMod = null; throw e; }));
 
 export function createEditor(o: EditorOpts) {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = ""): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
@@ -91,45 +103,82 @@ export function createEditor(o: EditorOpts) {
   // ---- the preview: engine worker, gate, patching
   const gate = new RenderGate();
   gate.load(); gate.loaded(gate.token());
+  let count: (() => void) | null = null;
   let worker: Worker | null = null, inflight: Token | null = null, queued = false, restartedAt = -1;
   const dog = watchdog();
-  let groups: HTMLElement[] = [], groupHtml: string[] = [];
+  // (more of a long document drawn: what reads the preview's elements looks again)
+  let V: ReturnType<Drawn["drawnList"]> | null = null;
+  const drew = () => { if (!destroyed && posCurrent()) for (const [f, more] of [...rendered]) if (more) f(); };
   let groupPos: number[] = [];   // per group, the source offset where it begins (-1: unknown), from the shown reply
   // (the shown reply's positions sorted, as [offset, group] pairs, ties by group: built once per installed reply)
   let posIndex: [number, number][] = [];
   // the document and revision the shown reply was made for: positions hold only while the source is still that
   // revision (ux2 r2 #1; every edit moves the gate's revision, so the check is O(1), never a comparison of the text)
   let posTok: Token | null = null;
-  const rendered = new Set<() => void>();
+  const rendered = new Map<() => void, boolean>();
   let destroyed = false;
   let inputsSent = -1;
+  // ---- till the preview is there for the first time: said in its place, over it, so nothing moves as it comes, and only
+  //      when it takes a moment. Its engine is a download, the first time in this browser a new one; without a network it
+  //      can't come: said, tried again once there's one, and by the button
+  let wait: HTMLElement | null = el("div"), missing = false;
+  wait.role = "status"; wait.style.cssText = "position:sticky;top:0;height:0"; right.prepend(wait); // (its look: style.ts)
+  const tell = (cls: string, text: string, ...more: HTMLElement[]) => { if (wait) { wait.className = "tex-wait" + cls; wait.replaceChildren(el("span"), ...more); wait.firstChild!.textContent = text; } };
+  const came = () => { keep(HAD_KEY, 1); wait?.remove(); wait = null; };
+  const waits = () => tell("", kept(HAD_KEY) ? "Preparing the preview…" : "Downloading the LaTeX preview, the first time only…");
+  const again = () => { if (missing && !destroyed) { missing = false; waits(); startWorker(); request(); } };
+  const cannot = () => {
+    missing = true; inflight = null; dog.stop();
+    const why = navigator.onLine ? "Couldn't load the LaTeX preview." : "No network: the LaTeX preview comes once you're online.";
+    if (!wait) return say(why);
+    const b = el("button"); b.textContent = "Try again"; b.onclick = again;
+    tell(" no", why, b);
+  };
+  addEventListener("online", again);
+  waits();
   const startWorker = () => {
     worker?.terminate();
     inputsSent = -1;
-    worker = new Worker(o.workerUrl, { type: "module", name: "sagebrush-latex" });
+    const w = worker = new Worker(o.workerUrl, { type: "module", name: "sagebrush-latex" });
     worker.onmessage = (m) => {
+      // (replaced since: its reply isn't of what the new one was asked)
+      if (w !== worker) return;
+      if (m.data?.began) { if (wait) tell("", src.value.length > 2 ** 18 ? "Preparing the preview: a long document takes a few seconds…" : "Preparing the preview…"); return count?.(); }
       // (the test build only: the page test can hold a reply here; elsewhere this folds away)
+      // (the first pages alone: the rest is still waited for, by the watchdog too)
       const held = typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__ ? (globalThis as any).__sbTexReplyHold?.(m.data?.rev) : undefined;
-      if (held) void held.then(() => onReply(m.data)); else onReply(m.data);
+      const take = () => { if (w === worker && !destroyed) onReply(m.data); };
+      if (held) void held.then(take);
+      else if (V) take();
+      else { if (!m.data?.first) dog.stop(); drawnChunk().then((d) => { if (!V) { V = d.drawnList({ right, preview, drew, safe: safePreviewHtml }); if (paper) V.printMode(true); } take(); }, () => { if (w === worker) cannot(); }); }
     };
-    worker.onerror = () => say("the preview's engine stopped");
+    // (an error without words: its script couldn't be had)
+    worker.onerror = (e) => { if (e.message) say("the preview's engine stopped"); else cannot(); };
   };
+  // (its print layout asked for before there is anything to print)
+  let paper = false, part = false; // (part: only the first pages are there)
+  let begun = false, signal: ReturnType<typeof setTimeout> | undefined;
+  const begin = () => { if (!begun) request(); };
   const request = () => {
-    if (destroyed || !gate.canSend() || !worker) return;
+    if (missing && !wait) again(); // (it was here before: tried again at each edit)
+    if (destroyed || missing || !gate.canSend() || !worker) return;
     if (inflight) { queued = true; return; }
     const t = gate.token();
-    inflight = t; queued = false;
-    // (the watchdog, watchdog.ts: 15 s, then the worker is replaced, but a timer the page's own blocking made late
+    inflight = t; queued = false; begun = true;
+    // (the watchdog, watchdog.ts: 15 s, more for a long text, then the worker is replaced, but a timer the page's own blocking made late
     //  waits once more for a reply already queued; once per source revision, then it stays stopped)
-    dog.start(() => {
+    // (counted from when the engine has what it needs, never while that's still being downloaded)
+    count = () => dog.start(() => {
       inflight = null;
-      if (restartedAt === t.rev) { say("stopped: this document takes too long"); return; }
+      if (restartedAt === t.rev) { say("stopped: this document takes too long"); wait?.remove(); delete right.dataset.redraw; return; }
       restartedAt = t.rev; startWorker(); request();
-    });
+    }, patience(src.value.length));
+    // (the page shown stays as it is till then; when that takes a moment, a quiet sign beside it: style.ts)
+    signal ??= setTimeout(() => { if (!wait) right.dataset.redraw ??= "1"; }, 700);
     mark("tex-request", { rev: t.rev });
     const inputs = o.inputs && o.inputs.version !== inputsSent ? { docPath: o.inputs.docPath, known: [...o.inputs.known], version: o.inputs.version } : undefined;
     if (o.inputs) inputsSent = o.inputs.version;
-    worker.postMessage({ doc: t.doc, rev: t.rev, text: src.value, images, ...(inputs ? { inputs } : {}), ...(o.sage?.saved.length ? { sage: { wrapper: o.sage.wrapper, saved: o.sage.saved } } : {}), ...(o.run ? { run: 1 } : {}) });
+    worker.postMessage({ began: 1, diff: 1, ...(version === null ? { first: 1 } : {}), doc: t.doc, rev: t.rev, text: src.value, images, ...(inputs ? { inputs } : {}), ...(o.sage?.saved.length ? { sage: { wrapper: o.sage.wrapper, saved: o.sage.saved } } : {}), ...(o.run ? { run: 1 } : {}) });
   };
   // (the latest current reply's check data, check.ts, and the source it is of: latex_check's, agent-tools.ts)
   let lastCheck: { text: string; rev: number; check: any } | null = null;
@@ -141,13 +190,26 @@ export function createEditor(o: EditorOpts) {
       if (lastCheck && lastCheck.rev === r.rev && lastCheck.text === src.value) { lastCheck.check = r.check; showDiags(r.check?.problems); }
       return;
     }
+    // (a long document's first pages, while the rest of it is drawn: nothing but what is seen, no places in the source yet)
+    if (r.first) {
+      if (wait) came();
+      right.dataset.redraw = "first"; part = true;
+      V!.change(r.diff, null, false); version = r.rev as number;
+      return V!.patch(() => mark("tex-first", { rev: r.rev }));
+    }
     const tReply = performance.now();
     mark("tex-parse-done", { rev: r.rev });
     dog.stop();
+    if (r.missing) return cannot();
     inflight = null;
     if (queued) request();
+    if (!inflight) { clearTimeout(signal); signal = undefined; delete right.dataset.redraw; }
     const ok = gate.accept(r);
     if (!ok.patch) return;
+    if (wait) came();
+    // (a change to something else than the page has: never, but then all of it is asked for again, by a new worker)
+    if (r.ok && r.base !== null && r.base !== version) { startWorker(); request(); return; }
+    if (r.ok) part = false;
     if (!r.ok) { say("the preview failed: " + String(r.error).slice(0, 200)); return; }
     // (this reply's check kept before its patch: a small patch is done within schedulePatch, and the host's onRendered
     //  listeners, Run's among them, read lastCheck() then; set after, they saw the check of the text before this edit)
@@ -156,98 +218,31 @@ export function createEditor(o: EditorOpts) {
     //  class's own (its base); another, wider or narrower in proportion, as a4paper with geometry's margins. Set before
     //  the patch, so the page the rendered listeners see has it)
     if (ok.current) { const p = r.page, w = p && p.textwidth > 0 && p.base > 0 && p.textwidth !== p.base ? +(46 * p.textwidth / p.base).toFixed(2) + "em" : ""; if (preview.style.maxWidth !== w) preview.style.maxWidth = w; }
-    schedulePatch(r.items as Item[], r.groups as number, r.rev as number, Array.isArray(r.pos) ? (r.pos as number[]) : [], { doc: r.doc as number, rev: r.rev as number });
+    schedulePatch(r);
     preview.dataset.replyMs = String(Math.round(performance.now() - tReply));
     if (ok.current) { o.onImageRefs?.(r.imageRefs as string[], gate.token()); o.onInputRefs?.((r.inputRefs ?? []) as string[], gate.token()); }
   };
 
-  // (a group hidden takes no room: the page's ".page .ch { display: block }" would show it, beside its replacement)
-  const hide = (w: HTMLElement, h: boolean) => { w.hidden = h; w.style.display = h ? "none" : ""; };
-  // patching: one wrapper per chunk (group); changed groups are built hidden across frames under the budget, then
-  // swapped in one step (old removed, new shown): never two versions of a group at once
-  // (the patch loop's own longest step and swap, and the most UTF-8 bytes parsed in one step: preview.dataset)
-  let patchSeq = 0, stepMax = 0, swapMs = 0, stepBytesMax = 0;
-  const stops = { items: 0, bytes: 0, ms: 0 };   // (which stop ended each step, all patches: preview.dataset.stops)
-  const schedulePatch = (items: Item[], ng: number, rev: number, pos: number[], tok: Token) => {
-    const seq = ++patchSeq;
-    const html: string[][] = Array.from({ length: ng }, () => []), sizes: number[][] = Array.from({ length: ng }, () => []);
-    // (a piece's UTF-8 size from the worker; without one, 3 bytes per UTF-16 unit, UTF-8's most)
-    for (const it of items) { html[it.g]?.push(it.h); sizes[it.g]?.push(Number.isFinite(it.b) ? it.b! : 3 * it.h.length); }
-    const next = html.map((a) => a.join("\u0000"));
-    let p = 0; const n = Math.min(groupHtml.length, next.length);
-    while (p < n && groupHtml[p] === next[p]) p++;
-    let s = 0;
-    while (s < n - p && groupHtml[groupHtml.length - 1 - s] === next[next.length - 1 - s]) s++;
-    const staged: HTMLElement[] = [];
-    let g = p, k = 0;
-    const step = () => {
-      if (seq !== patchSeq || destroyed) { for (const w of staged) w.remove(); return; }
-      const t0 = performance.now(); let count = 0, bytesIn = 0;
-      const yieldNow = () => { stepMax = Math.max(stepMax, performance.now() - t0); stepBytesMax = Math.max(stepBytesMax, bytesIn); requestAnimationFrame(step); };
-      while (g < next.length - s) {
-        // (one wrapper per group: a step that stopped before a group's first piece made its wrapper already, #3642)
-        if (staged.length === g - p) { const w = el("div", "ch"); hide(w, true); staged.push(w); preview.appendChild(w); }
-        const pieces = html[g], w = staged[staged.length - 1];
-        while (k < pieces.length) {
-          const h = pieces[k], b = sizes[g][k];
-          const stop = count >= PATCH_BUDGET.items ? "items" : bytesIn + b > PATCH_BUDGET.bytes && count > 0 ? "bytes" : performance.now() - t0 > PATCH_BUDGET.ms ? "ms" : "";
-          if (stop) { stops[stop]++; return yieldNow(); }
-          // (the renderer's HTML, checked once more as the preview's own markup before the page has it: safe-preview.ts)
-          const piece = document.createElement("div"); piece.className = "pc"; piece.innerHTML = safePreviewHtml(h); w.appendChild(piece);
-          count++; bytesIn += b; k++;
-        }
-        k = 0; g++;
-      }
-      // all new groups ready: swap them in, in one step (old ones hidden, new ones moved and shown: no parsing);
-      // the old ones are removed afterwards, one per frame, while hidden, so they are never shown with the new
-      stepBytesMax = Math.max(stepBytesMax, bytesIn);
-      const tSwap = performance.now();
-      const kids = groups;
-      const before = kids[groupHtml.length - s] ?? null;
-      const old = kids.slice(p, groupHtml.length - s);
-      // (the view kept (William's L3, Nov 10: Shift+Enter moved the preview by a page): the first group that begins in
-      //  view keeps its place on the screen, whatever this patch changed above it or in it; one replaced, its replacement
-      //  takes its place. The new groups replacing those in or within a screen of the view are laid out now (contained,
-      //  as content-visibility's pieces are), not a frame later at their own heights, so the place is exact)
-      const sc = preview.parentElement!, R = (e: Element) => e.getBoundingClientRect(), v = R(sc), now: HTMLElement[] = [];
-      const ai = kids.findIndex((w) => R(w).top >= v.top), y0 = R(kids[ai] ?? sc).top;
-      const near = old.map((w) => { const r = R(w); return r.bottom > v.top - v.height && r.top < v.bottom + v.height; });
-      for (const w of old) hide(w, true);
-      staged.forEach((w, i) => {
-        if (near[i]) for (const c of w.children as HTMLCollectionOf<HTMLElement>) { c.style.cssText = "content-visibility:visible;contain:content"; now.push(c); }
-        preview.insertBefore(w, before); hide(w, false);
-      });
-      const a = ai < p || ai >= p + old.length ? kids[ai] : staged[ai - p] ?? before;
-      if (a) sc.scrollTop += R(a).top - y0;
-      // (released as laid out: a piece content-visibility skips keeps that height, not the 600 px a new one is given)
-      requestAnimationFrame(() => { const h = now.map((c) => c.offsetHeight); now.forEach((c, i) => { c.style.cssText = `contain-intrinsic-size:auto ${h[i]}px`; }); });
-      groups = kids.slice(0, p).concat(staged, kids.slice(groupHtml.length - s));
-      groupHtml = next;
-      groupPos = pos; posTok = tok;
+  // the last reply's list is the page's, whatever its revision: each reply is the change from the one before it. Then the
+  // page is brought to it (drawn.ts), unless a newer one overtakes
+  let version: number | null = null;
+  const schedulePatch = (r: any) => {
+    const rev = r.rev as number, pos = Array.isArray(r.pos) ? (r.pos as number[]) : [];
+    V!.change(r.diff, r.base, !!r.check?.beamer);
+    version = rev;
+    V!.patch(() => {
+      groupPos = pos; posTok = { doc: r.doc as number, rev };
       posIndex = [];
       pos.forEach((q, i) => { if (q >= 0) posIndex.push([q, i]); });
       posIndex.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-      swapMs = Math.max(swapMs, performance.now() - tSwap);
-      // (a piece at a time: a large group's whole subtree is never torn down in one task)
-      const drop = () => {
-        const w = old[old.length - 1];
-        if (!w) return;
-        const t1 = performance.now();
-        while (w.lastChild && performance.now() - t1 < PATCH_BUDGET.ms) w.lastChild.remove();
-        if (!w.lastChild) { w.remove(); old.pop(); }
-        requestAnimationFrame(drop);
-      };
-      requestAnimationFrame(drop);
-      preview.dataset.patchMaxMs = String(Math.round(stepMax)); preview.dataset.swapMaxMs = String(Math.round(swapMs)); preview.dataset.stepBytesMax = String(stepBytesMax); preview.dataset.stops = JSON.stringify(stops);
       // (§6: the patch of this revision done, then the frame after it: the preview's paint)
       mark("tex-patch-done", { rev });
       requestAnimationFrame(() => mark("tex-paint", { rev }));
       // (a Follow put off while the preview was behind: done now, if this reply is of the source as it is)
       if (followPending && follow && posCurrent()) { followPending = false; showCursor(false); }
       // (the host's listeners: the preview now shows the source as it is)
-      if (posCurrent()) for (const f of [...rendered]) f();
-    };
-    step();
+      if (posCurrent()) for (const f of [...rendered.keys()]) f();
+    });
   };
 
   // ---- editing
@@ -285,11 +280,9 @@ export function createEditor(o: EditorOpts) {
   // ---- source and preview in sync
   // the source line of an offset; the textarea scrolled so that line is a third of the way down (the highlighter's
   // line elements give the wrapped lines' real heights)
-  const lineOf = (off: number) => { let n = 0; const t = src.value; for (let i = t.indexOf("\n"); i >= 0 && i < off; i = t.indexOf("\n", i + 1)) n++; return n; };
   const revealSource = (a: number, b: number) => {
     src.focus(); src.setSelectionRange(a, b);
-    const line = hl.children[lineOf(a)] as HTMLElement | undefined;
-    if (line) src.scrollTop = Math.max(0, line.offsetTop - src.clientHeight / 3);
+    src.scrollTop = Math.max(0, highlighter.topOf(src.value, a) - src.clientHeight / 3);
   };
   // the positions are of the shown reply's revision: after an edit since (its reply still to come, or one that
   // failed), no sync either way (ux2 r2 #1)
@@ -323,7 +316,7 @@ export function createEditor(o: EditorOpts) {
   // from where its group begins to where the next one does; else the group's start)
   preview.addEventListener("dblclick", (ev) => {
     const w = (ev.target as HTMLElement).closest(".ch") as HTMLElement | null;
-    const k = w ? groups.indexOf(w) : -1;
+    const k = V?.indexOf(w) ?? -1;
     if (k < 0 || !rangeOf(k)) return;
     if (!posCurrent()) { say("the preview is behind the source: try again when it has caught up"); return; }
     const at = findIn(k, getSelection()?.toString() ?? "")!;
@@ -333,35 +326,39 @@ export function createEditor(o: EditorOpts) {
   const showCursor = (force: boolean) => {
     if (!posCurrent()) { if (force) say("the preview is behind the source: try again when it has caught up"); else followPending = true; return; }
     const k = groupAt(src.selectionStart);
-    const g = k >= 0 ? groups[k] : undefined;
+    const g = V?.at(k);
     if (!g) return;
     const r = g.getBoundingClientRect(), v = right.getBoundingClientRect();
     if (!force && r.top >= v.top && r.top < v.bottom - 24) return;
     g.scrollIntoView({ block: "center" });
     if (force) { g.classList.add("sync-flash"); setTimeout(() => g.classList.remove("sync-flash"), 900); }
   };
-  // (one being built, or replaced and not yet removed, may have the same id)
-  const find = (id: string) => [...preview.querySelectorAll(`[id="${CSS.escape(id)}"]`)].find((e) => groups.includes(e.closest(".ch") as HTMLElement)) ?? null;
-  let follow = (() => { try { return localStorage.getItem(FOLLOW_KEY) !== "0"; } catch { return true; } })();
-  const setFollow = (on: boolean) => { follow = on; try { localStorage.setItem(FOLLOW_KEY, on ? "1" : "0"); } catch {} if (on) showCursor(false); };
+  let follow = kept(FOLLOW_KEY) !== "0";
+  const setFollow = (on: boolean) => { follow = on; keep(FOLLOW_KEY, on ? 1 : 0); if (on) showCursor(false); };
   for (const e of ["keyup", "click"]) src.addEventListener(e, () => { if (follow) showCursor(false); });
 
+  drawnChunk().catch(() => {});
   startWorker();
-  request();
+  if (!o.later) request();
 
   return {
-    src, hl, gate, preview, request, setText,
+    src, hl, gate, preview, request, begin, setText,
     getText: () => src.value,
     posCurrent, showCursor, setFollow, following: () => follow, revealSource,
     // each group with a known position, in order, with its source range [start, end) (UTF-16 offsets into the text)
-    groups: () => { const out: { el: HTMLElement; start: number; end: number }[] = []; groups.forEach((g, k) => { const r = rangeOf(k); if (r) out.push({ el: g, ...r }); }); return out; },
-    groupOf: (el: Node | null) => { const w = (el instanceof Element ? el : el?.parentElement)?.closest(".ch") as HTMLElement | null; return w ? groups.indexOf(w) : -1; },
+    groups: () => { const out: { el: HTMLElement; start: number; end: number }[] = []; (V?.els() ?? []).forEach((g, k) => { const r = rangeOf(k); if (r) out.push({ el: g, ...r }); }); return out; },
+    groupOf: (el: Node | null) => V?.indexOf((el instanceof Element ? el : el?.parentElement)?.closest(".ch") ?? null) ?? -1,
     findIn, rangeOf, say, right,
-    // the shown groups' elements, and the one in them with an id
-    els: () => groups, find,
+    // the shown groups' elements (`at`: the k-th, drawn), and the one in them with an id, drawn too
+    els: () => V?.els() ?? [], at: (k: number) => V?.at(k), find: (id: string) => V?.find(id) ?? null,
     // the check data of the preview now shown, if it is of the source now in the editor (else null: one is coming)
     lastCheck: () => (lastCheck && lastCheck.text === src.value ? lastCheck.check : null),
-    onRendered: (f: () => void) => { rendered.add(f); return () => { rendered.delete(f); }; },
-    destroy: () => { destroyed = true; dog.stop(); worker?.terminate(); worker = null; fitObs.disconnect(); rendered.clear(); },
+    // (`more`: also each time more of a long document is drawn, with no change of its text)
+    onRendered: (f: () => void, more = false) => { rendered.set(f, more); return () => { rendered.delete(f); }; },
+    whole: async (now?: boolean) => (V ? V.whole(now) : () => {}), long: () => !!V?.long(),
+    /** the preview alone in the browser's print dialog; in its print layout, for a browser an agent drives (print.ts) */
+    print: () => { if (V && !part) void V.print(say); else say("The preview is still on its way: print it once all of it is there."); },
+    printMode: (on: boolean) => { paper = on; V?.printMode(on); },
+    destroy: () => { destroyed = true; V?.stop(); removeEventListener("online", again); dog.stop(); worker?.terminate(); worker = null; fitObs.disconnect(); rendered.clear(); },
   };
 }

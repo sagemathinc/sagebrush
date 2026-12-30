@@ -5,7 +5,7 @@
 //   bun web/latex/test-latex-units.mjs   (in CI since #622: the engine's render checks, short verbatim among them)
 import { openBytes, encodeText, EDIT_MAX } from "./save.ts";
 import { imageCandidates, graphicsPathOf, notFoundWhy, relativePath, sniffImage, admitImageBytes, IMAGE_BOUNDS } from "./images.ts";
-import { splitChunk, PIECE_MAX, CHUNK_MAX, SPLIT_DEPTH, bytes, weight, tooLargeProblem, boundRender, RENDER_BOUNDS } from "./split.ts";
+import { splitChunk, PIECE_MAX, CHUNK_MAX, SPLIT_DEPTH, bytes, weight, tooLargeProblem, split, tall } from "./split.ts";
 import { watchdog, WATCHDOG_MS, LATE_MS } from "./watchdog.ts";
 import { autoClose } from "./envclose.ts";
 import { tokenizeLine } from "./highlight.ts";
@@ -164,6 +164,17 @@ check("sniff-gif", (() => { const s = sniffImage(u8("GIF89a", [10, 0, 20, 0], [0
 
 // ---- split.ts: pieces of at most PIECE_MAX; containers copied; tables and huge inline elements as placeholders
 const para = '<div class="p">' + Array.from({ length: 12000 }, (_, k) => "word" + k + " <b>b</b> ").join("") + "</div>";
+// about how high a piece will be, for its place until it is laid out: a slide by its page's shape, else by its lines
+{
+  const p = (x) => `<div class="p">${x}</div>`, long = "x".repeat(900), slide = (w, h, x) => `<section class="slide" style="aspect-ratio:${w}/${h}">${x}</section>`;
+  const got = [slide(16, 9, "words"), slide(4, 3, long), p("a line"), p(long), "<pre>1\n2\n3</pre>", p(`a<math><mi>${long}</mi></math>`)].map(tall);
+  check("tall-by-shape-and-lines", String(got) === "377,496,27,270,81,27", got);
+  // (22 rows of an align*, x_{i}&=i: 606 px in Chrome)
+  const rows = (n) => tall('<div class="dmath"><math><mtable>' + "<mtr><mtd><mi>x</mi></mtd></mtr>".repeat(n) + "</mtable></math><span>" + "x0=0".repeat(n) + "</span></div>");
+  check("tall-counts-the-rows-of-a-formula", Math.abs(rows(22) - 606) < 60 && rows(1) < 80, [rows(22), rows(1)]);
+  const t = performance.now(); for (const x of ["<pre ", "<math ", "<math>", '<section class="slide ']) tall(x.repeat(100000));
+  check("tall-odd-markup-in-one-pass", performance.now() - t < 5000, { ms: Math.round(performance.now() - t) });
+}
 const ps = splitChunk(para);
 check("split-paragraph", bytes(para) > PIECE_MAX && ps.length > 1 && ps.every((p) => bytes(p) <= PIECE_MAX) && ps[0].startsWith('<div class="p">') && ps.slice(1).every((p) => p.startsWith('<div class="p cont">')) && ps.map((p) => p.replace(/^<div class="p( cont)?">|<\/div>$/g, "")).join("") === para.replace(/^<div class="p">|<\/div>$/g, ""), { n: ps.length });
 const list = '<ol class="list enum d1">' + Array.from({ length: 3000 }, (_, k) => '<li id="i' + k + '"><span class="lbl">' + (k + 1) + ".</span>" + "item text ".repeat(6) + "</li>").join("") + "</ol>";
@@ -253,45 +264,12 @@ check("split-small-unchanged", splitChunk('<div class="p">hi</div>')[0] === '<di
   check("split-placeholder-size-over-its-limit", said.length === 3 && over.every(Boolean), said);
 }
 
-// ---- a render over RENDER_BOUNDS (16 MiB of HTML, 20,000 chunks): the document up to there, whole chunks, then one
-// note where it stops, from its source line on; never part of a chunk, never past either bound with the note; was
-// the whole document replaced by one line, nothing of it shown. latex check is told only of placeholders shown.
+// ---- a chunk cut into its pieces: each with its size in UTF-8, and what is shown as a placeholder told
 {
-  const MiB = 2 ** 20, sum = (r) => r.items.reduce((a, it) => a + it.b, 0);
-  const lines = (n) => Array.from({ length: n }, (_, k) => "line " + k).join("\n"), offs = (n) => { const o = []; let at = 0; for (let k = 0; k < n; k++) { o.push(at); at += ("line " + k).length + 1; } return o; };
-  // (under both: as before, every chunk, its own positions, nothing cut)
-  const small = boundRender(['<div class="p">a</div>', '<div class="p">b</div>'], [0, 10], "x\ny");
-  check("bound-render-under", small.cut === null && small.groups === 2 && small.items.length === 2 && JSON.stringify(small.pos) === "[0,10]", small);
-  // (16 MiB exactly in chunks of 16 KiB: all of it, no room kept back; one chunk more: the note in place of the last
-  //  one, which its room needs, within 16 MiB with it, at that chunk's line)
-  const k16 = '<div class="p">' + "y".repeat(16384 - 21) + "</div>";
-  const n = RENDER_BOUNDS.html / 16384, exact = boundRender(Array(n).fill(k16), offs(n), lines(n));
-  check("bound-render-exactly-16-mib", bytes(k16) === 16384 && exact.cut === null && exact.groups === n && sum(exact) === RENDER_BOUNDS.html, { b: bytes(k16), cut: exact.cut, sum: sum(exact) });
-  // (the chunk left first is a table too large: its placeholder isn't shown, so latex check isn't told of it)
-  const table = '<table class="tabular">' + "<tr><td>t</td></tr>".repeat(9000) + "</table>", told = [];
-  const over = boundRender(Array(n).fill(k16).concat([table]), offs(n + 1), lines(n + 1), (g, why) => told.push(g));
-  const last = over.items[over.items.length - 1];
-  check("bound-render-note-takes-room", over.cut !== null && over.groups === n && sum(over) <= RENDER_BOUNDS.html && last.g === n - 1 && /^<div class="bounderr">The preview stops here: it shows at most 16 MiB of a document, and the rest, from line \d+ of the source on, is past that\./.test(last.h)
-    && last.h.includes("from line " + n + " of") && over.cut.line === n && over.pos.length === n && over.pos[n - 1] === offs(n)[n - 1] && told.length === 0,
-    { cut: over.cut, groups: over.groups, sum: sum(over), told, note: last.h.slice(0, 160) });
-  // (20,000 chunks: all of them; 20,001: 19,999 and the note, the chunks' bound kept)
-  const tiny = '<div class="p">t</div>';
-  const at20k = boundRender(Array(RENDER_BOUNDS.chunks).fill(tiny), undefined, ""), past = boundRender(Array(RENDER_BOUNDS.chunks + 1).fill(tiny), undefined, "");
-  check("bound-render-chunks", at20k.cut === null && at20k.groups === RENDER_BOUNDS.chunks && past.cut !== null && past.groups === RENDER_BOUNDS.chunks && past.items.length === RENDER_BOUNDS.chunks
-    && /bounderr/.test(past.items[past.items.length - 1].h) && !/from line/.test(past.items[past.items.length - 1].h) && past.pos.every((p) => p === -1), { a: at20k.groups, b: past.groups, n: past.items.length });
-  // (a long article's 18 MiB in paragraphs of 60 KB, each split into pieces: whole chunks only, every one kept with all
-  //  its pieces, the most that fit with the note; a placeholder in a shown chunk still told, at its chunk)
-  const para = '<div class="p">' + "x ".repeat(30000) + "</div>", m = 300, told2 = [];
-  const chunks = [table].concat(Array(m - 1).fill(para)), big = boundRender(chunks, offs(m), lines(m), (g, why, size) => told2.push([g, size]));
-  const K = big.groups - 1, gs = [...new Set(big.items.map((it) => it.g))];
-  const per = (h) => splitChunk(h).reduce((a, p) => a + bytes(p), 0);
-  check("bound-render-whole-chunks", big.cut !== null && K > 0 && sum(big) <= RENDER_BOUNDS.html && gs.length === K + 1 && gs.every((g, k) => g === k)
-    && big.items.filter((it) => it.g === 1).length === splitChunk(para).length && sum(big) - bytes(big.items[big.items.length - 1].h) + per(para) + 1024 > RENDER_BOUNDS.html
-    && told2.length === 1 && told2[0][0] === 0 && big.cut.line === K + 1, { K, sum: sum(big), told2, line: big.cut?.line });
-  // (and latex check says it, at the line the preview stops)
-  const { checkResult } = await import("./check.ts");
-  const ck = checkResult("a.tex", lines(m), { outcome: "ok", beamer: false, problems: [{ kind: "toolong", name: "the rest of the document", at: offs(m)[K] }], frames: [], sage: [] }, []);
-  check("bound-render-check", ck.problems.length === 1 && ck.problems[0].kind === "toolong" && ck.problems[0].line === K + 1 && /16 MiB/.test(ck.problems[0].message ?? ""), ck.problems);
+  const para = '<div class="p">' + "\u00e4 ".repeat(90000) + "</div>", s = split(para);
+  check("split-sizes", s.ps.length > 1 && s.ps.join("|") === splitChunk(para).join("|") && s.bs.every((b, k) => b === bytes(s.ps[k])) && s.told.length === 0, s.bs);
+  const t = split('<table class="tabular">' + "<tr><td>t</td></tr>".repeat(9000) + "</table>");
+  check("split-told", t.ps.length === 1 && t.told.length === 1 && t.told[0][1] > PIECE_MAX, t.told);
 }
 
 // ---- watchdog.ts (issue 619): the preview's watchdog judges the worker by the page's time; a timer the page's own
@@ -1873,7 +1851,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const { PAGE_CSS } = await import("./style.ts");
   const { readFileSync } = await import("node:fs");
   const literal = (file, name) => readFileSync(new URL(file, import.meta.url), "utf8").match(new RegExp("const " + name + " = `([^`]*)`"))?.[1] ?? "";
-  const css = [PAGE_CSS, literal("./page.ts", "PRINT_CSS"), literal("../../src/latex-cli.ts", "STANDALONE_CSS")];
+  const css = [PAGE_CSS, literal("./print.ts", "PRINT_CSS"), literal("../../src/latex-cli.ts", "STANDALONE_CSS")];
   const math = String.raw`a \neq b \not\in \notin \not= \not\subset \nleq \ne \boxed{x} \fbox{y} \cancel{x} \sout{x} \xrightarrow{a} \overbrace{ab}^c \sqrt[3]{x} \frac12 \binom{a}{b} \left(\frac ab\right) \widehat{xy} \vec v \overline{x} \colorbox{red}{x} \fcolorbox{red}{blue}{x} \mathbb{R} \text{hi} \operatorname{sp} \sum_{i=1}^n \int_0^1 \rlap{x} \llap{y} \mathrlap{z} \clap{z} \phantom{x} \smash{y} \raisebox{2pt}{x} \rule{1em}{1pt} \tag{1} \begin{matrix}a&b\\c&d\end{matrix} \begin{array}{|c|}a\\\hline b\end{array} \begin{cases}a\\b\end{cases} \begin{aligned}a&=b\\&=c\end{aligned} \stackrel{a}{=} \hspace{1em} \quad`;
   const emitted = new Set();
   for (const displayMode of [false, true]) for (const m of katex.renderToString(math, { displayMode, throwOnError: false, strict: false }).matchAll(/class="([^"]*)"/g)) for (const c of m[1].split(/\s+/)) if (c) emitted.add(c);
@@ -2843,7 +2821,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["hyperref", "A \\url|a/b| B", "A | a/b| B"],
       ["hyperref", "\\newcommand{\\file}{Project Plan.pdf}\\urldef{\\plan}\\url{\\file}A \\plan{} \\nolinkurl{\\file} B", "A ProjectPlan.pdf ProjectPlan.pdf B"],
       ["hyperref", "\\newcommand{\\file}[1]{\\nolinkurl{x#1}}A \\file{a##b\\#c##1} B", "A xa#b#c#1 B"],
-    ]) { const [t, e] = run(pk, b); check("url-command " + pk + " " + b, t === want && e === (pk === "bookmark" ? "package:bookmark" : ""), [t, e]); }
+    ]) { const [t, e] = run(pk, b); check("url-command " + pk + " " + b, t === want && e === (pk === "bookmark" ? "quietpackage:bookmark" : ""), [t, e]); }
     for (const [b, want, hy] of [["A \\path{a b} \\path|c d| B", "A a b c d B"], ["\\urldef\\x\\path{a b}\\DeclareUrlCommand\\f{}A \\x{} \\f{c d} B", "A a b c d B"],
       ["A \\nolinkurl{Project Plan.pdf} B", "A Project Plan.pdf B", 1], ["\\urldef{\\p}\\url{Project Plan.pdf}\\urldef{\\q}\\nolinkurl{a b}A \\p{} \\q{} B", "A Project Plan.pdf a b B", 1]])
       for (const [o, pre] of [["", "\\usepackage[obeyspaces]{url}"], ["", "\\PassOptionsToPackage{obeyspaces}{url}\\usepackage{url}"], ["[obeyspaces]", "\\usepackage{url}"]]) {
@@ -4472,8 +4450,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const refused = (r) => r.problems.some((p) => p.kind === "expansion" && /nested more than 32 deep/.test(p.name));
   check("length-registers-expr-depth", EXPR_DEPTH === 32 && txt(okD) === "AB" && !refused(okD) && refused(overD) && refused(mixD) && !names(overD).some((x) => x.startsWith("lengthexpr")) && refused(tailD), [txt(okD), names(okD), names(overD), names(mixD), names(tailD)]);
   // (a register as an amount: its value isn't kept, so it is said, and the space is none)
-  const kern = run("\\setlength{\\parindent}{20pt}\\noindent A\\kern\\parindent{}B"), hs = run("A\\hspace{\\parindent}B"), vs = run("A\\par\\vspace{-\\baselineskip}B");
-  check("length-registers-amount-said", names(kern).includes("command:parindent") && names(hs).includes("command:parindent") && names(vs).includes("command:baselineskip"), [names(kern), names(hs), names(vs)]);
+  const kern = run("\\setlength{\\parindent}{20pt}\\noindent A\\kern\\parindent{}B"), hs = run("A\\hspace{\\parindent}B"), vs = run("A\\par\\vspace{-\\parskip}B");
+  check("length-registers-amount-said", names(kern).includes("command:parindent") && names(hs).includes("command:parindent") && names(vs).includes("command:parskip"), [names(kern), names(hs), names(vs)]);
   // (scaled or signed, \\kern.5\\parindent and \\kern+\\parindent: said too, as LaTeX gives a 10pt and a 20pt gap; .5pt is
   //  a written amount, read)
   const sc = run("\\setlength{\\parindent}{20pt}\\noindent A\\kern.5\\parindent{}B"), sg = run("\\setlength{\\parindent}{20pt}\\noindent A\\kern+\\parindent{}B"), pt = run("\\noindent A\\kern.5pt B");

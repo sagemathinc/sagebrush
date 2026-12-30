@@ -15,8 +15,8 @@ const lineAt = (t: string, off: number) => { let n = 0; for (let i = t.indexOf("
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 
 /** Keeps `fid`'s view from now on, and puts the kept one back once, after the preview's first layout, unless `moved`
- *  (the person scrolled, typed, clicked or touched before this came, or the URL has a target). Ends with `signal`. */
-export function attachView(E: Ed, right: HTMLElement, fid: string, moved: boolean, signal: AbortSignal) {
+ *  (the person scrolled, typed, clicked or touched before this came) or `target` (the URL has one). Ends with `signal`. */
+export function attachView(E: Ed, right: HTMLElement, fid: string, moved: boolean, target: boolean, signal: AbortSignal) {
   const key = { kind: "tex" as const, id: fid }, { src, hl } = E;
   // (a side not shown, the source of a document read as PDF, has no place on the screen: the one it had stays kept, and is
   //  put back when it is shown, also where the person has moved the other side or the address has a target)
@@ -27,10 +27,11 @@ export function attachView(E: Ed, right: HTMLElement, fid: string, moved: boolea
   const read = (): View | null => {
     const v: View = {};
     if (out(src) || later.src || (!laid && !moved && src.scrollTop === from.y && src.selectionStart === from.sel)) { if (had.src) v.src = had.src; } else {
+      // (a very long source has no lines behind it, highlight.ts: how far down it is, then)
       const lines = hl.children;
-      let line = 0;
+      let line = lines.length ? 0 : -1;
       while (line < lines.length - 1 && (lines[line + 1] as HTMLElement).offsetTop <= src.scrollTop) line++;
-      v.src = had.src = { line, sel: src.selectionStart };
+      v.src = had.src = { line, sel: src.selectionStart, ...(line < 0 ? { top: src.scrollTop } : {}) };
     }
     if (out(right) || later.preview || !laid) { if (had.preview) v.preview = had.preview; return v; }
     const t = src.value;
@@ -40,7 +41,7 @@ export function attachView(E: Ed, right: HTMLElement, fid: string, moved: boolea
     return v;
   };
   // (asked once: its listeners go then, or when the file closes first)
-  const ask = viewToRestore(key, right.parentElement ?? right, moved);
+  const ask = viewToRestore(key, right.parentElement ?? right, moved || target);
   let asked = false;
   const restore = () => (asked ? null : ((asked = true), ask()));
   signal.addEventListener("abort", () => void restore());
@@ -61,7 +62,7 @@ export function attachView(E: Ed, right: HTMLElement, fid: string, moved: boolea
       const sel = num(s.sel, -1);
       if (sel >= 0 && sel <= src.value.length) src.setSelectionRange(sel, sel);
       const l = hl.children[num(s.line, 0)] as HTMLElement | undefined;
-      if (l) src.scrollTop = l.offsetTop;
+      if (l || s.top) src.scrollTop = l ? l.offsetTop : num(s.top, 0);
     });
     if (p) put(right, "preview", () => {
       // (the group that began on that line; gone, the fraction; else the top: never an error)

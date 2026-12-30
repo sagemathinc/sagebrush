@@ -5,12 +5,13 @@
 //   bun web/latex/test-latex-counter-cases.mjs
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer, installLists, installRefNames, installTables, installInternals } from "./engine/render.mjs";
+import { setKatex, installBeamer, installLists, installRefNames, installTables, installInternals, installLengths } from "./engine/render.mjs";
 import * as beamerCode from "./engine/beamer.mjs";
 import * as listsCode from "./engine/lists.mjs";
 import * as tablesCode from "./engine/tables.mjs";
 
 installInternals(await import("./engine/internals.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 setKatex(katex.renderToString, katex.__renderToHTMLTree); installBeamer(beamerCode); installLists(listsCode); installRefNames(await import("./engine/refnames.mjs")); installTables(tablesCode);
 
 const T = "\\begin{thm}X\\end{thm}", P = "\\newtheorem{thm}{Theorem}\\newcounter{sv}", A = "\\usepackage{amsmath,hyperref}"+P, E = "\\usepackage{enumitem}";
