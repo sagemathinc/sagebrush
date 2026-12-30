@@ -98,6 +98,7 @@ import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dia
 import { SyncOwner } from "../workspace/sync-owner";
 import { DocSync } from "../workspace/doc-sync";
 import { pageDocKeys } from "../workspace/doc-keys";
+import { BOARD_OF, keepNotes } from "../page/notes-kept";
 import { answerPresence, TAB } from "../shell/presence";
 import { docSyncAllowed, followDocSync, docSyncChannel } from "../workspace/doc-sync-switch";
 // (the frame other sites embed and exported boards: built with __SB_NO_SYNC__, so no sync owner, and with it no
@@ -763,9 +764,18 @@ if (fromParent) {
               if (ev.data?.sagebrush === "enginePart" && ev.data.version === 1) return parts.get(ev.data.id)?.(ev.data.bytes instanceof ArrayBuffer ? ev.data.bytes : null);
               if (p?.receive(ev.data)) return;
               // (the host about to close the frame: what is being written kept, and all of it sent, before it answers)
-              if (ev.data?.sagebrush === "settle" && ev.data.version === 1 && typeof ev.data.id === "string") return void settleEdits(ch).then((ok) => { sayWriting(); port.postMessage({ sagebrush: "settled", version: 1, id: ev.data.id, ok }); });
+              if (ev.data?.sagebrush === "settle" && ev.data.version === 1 && typeof ev.data.id === "string") return void settleEdits(ch).then(async (ok) => { if (ok && mountedYet) await mounted.typedSaved(); sayWriting(); port.postMessage({ sagebrush: "settled", version: 1, id: ev.data.id, ok }); });
               ch.receive(ev.data);
             });
+            // (what is typed in an open note, kept by a host that says it does: a frame keeps nothing)
+            if (m.typing === true) {
+              const back = new Promise<string>((r) => port.addEventListener("message", (ev) => { if (ev.data?.sagebrush === "typed" && ev.data.version === 1 && typeof ev.data.text === "string") r(ev.data.text); }));
+              host.typed = {
+                keep: (text) => port.postMessage({ sagebrush: "typing", version: 1, text }),
+                left: (f) => void back.then(f),
+                saved: async () => { for (const end = Date.now() + 30_000; ch.pending && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50)); return !ch.pending; },
+              };
+            }
             setInterval(sayWriting, 300);
             port.start();
             (window as any).sagebrushEdit = ch;
@@ -1450,7 +1460,11 @@ let storageHere: (() => void) | null = null;
 // first use, for a partial site (including a server returning its home page for a missing URL).
 const fallbackPage = file ? "" : new URL("../fallback/", import.meta.url).href;
 let fallbackAvailable: Promise<boolean> | undefined;
+// (what is typed in an open note: kept in this browser by the board's name in it, as an edit of the board is; an exported
+// file's isn't. In a frame, the page it is in keeps it, if it says so)
+const notes = NO_SYNC || file || fromParent || fromLocal || bench || unsaved || storeName.length > 2000 ? null : keepNotes("browser", BOARD_OF(storeName));
 const host: BoardHost = {
+  ...(notes ? { typed: { ...notes, saved: async () => { if (local && ws) await wsFlush(); return !wsRefused; } } } : {}),
   ...(framedPane || paneHere ? { titleOf: (d: BoardDoc) => (!d.title || /^untitled( board)?$/i.test(d.title) ? fileTitle || undefined : undefined) } : {}),
   fallbacks: !NO_SYNC && !file && !TAURI && window === top && window.isSecureContext ? {
     enabled: fallbackMenus(),

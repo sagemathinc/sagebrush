@@ -1,0 +1,511 @@
+// ci: web-runner order=491 runner=bun chrome
+// What is typed in a whiteboard's open note, and its page reloaded, left, closed or crashed before the note is left
+// (web/board/note-kept.ts, web/page/notes-kept.ts), in headless Chrome on the built pages: the note is open again with it,
+// nothing asked and the board where it was, not saved till the note is left, and Undo after. For a board of this browser
+// and a shared one with changes of one's own; the note changed or deleted elsewhere meanwhile (both are there); two tabs;
+// another account's (kept, out of sight); a board beside a chat, which takes no focus; storage full; and at random, crashes
+// in the middle of typing: at most the last half second is lost. First the rule itself, without a page. A whiteboard on one
+// of the person's computers: agents/test-agents-note-kept.mjs.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/board/test-note-kept.mjs
+// (SEED=n, RUNS=n: the random part; ONLY=word: the parts whose name has it)
+import { spawn } from "node:child_process";
+import { join } from "node:path";
+import { check } from "../../host/test/kit.mjs";
+import { startServe } from "../test-port.mjs";
+import { browser } from "../agents/a14-cases.mjs";
+import { allKnown, givenUp, fieldsOf, hasTyped, pageOfTyped, putBack, readKept, readTyped, typedNote } from "./note-kept.ts";
+
+const { ok, done } = check("note-kept", { limitMs: 900_000 }), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), J = JSON.stringify, ONLY = process.env.ONLY ?? "";
+const part = async (name, f) => { if (name.includes(ONLY)) try { await f(); } catch (e) { ok(false, `${name}: ${String(e?.message ?? e).slice(-300)}`); } };
+
+// ---- the rule
+await part("rule", () => {
+  const node = { id: "a", title: "T", text: "one\n\ntwo", x: 5, y: 6 }, typed = (now, n = node) => { const f = fieldsOf(n); return typedNote(n.id, { at: 0 }, n, f, { ...f, ...now }); };
+  const back = (d, t) => { const c = structuredClone(d); putBack(c, t); return c; };
+  const t = typed({ text: "one\n\ntwo MINE" });
+  ok(typed({}) === null && J(Object.keys(t.now)) === '["text"]', "only the fields typed in are kept, and nothing where nothing was", t);
+  ok(back({ nodes: [node] }, t).nodes[0].text === "one\n\ntwo MINE" && !hasTyped({ nodes: [node] }, t), "the note as it was: it has what was typed");
+  ok(back({ nodes: [{ ...node, text: "one, theirs\n\ntwo", x: 90, title: "New" }] }, t).nodes[0].text === "one, theirs\n\ntwo MINE", "another line changed elsewhere: both");
+  const both = back({ nodes: [{ ...node, text: "one\n\ntwo, theirs" }] }, t).nodes[0];
+  ok(both.text.includes("two MINE") && both.text.includes("two, theirs"), "the same line changed elsewhere: both texts", both);
+  const once = back({ nodes: [node] }, t);
+  ok(hasTyped(once, t) && J(back(once, t)) === J(once), "put back twice: once");
+  const gone = back({ nodes: [] }, t).nodes[0];
+  ok(gone.text === "one\n\ntwo MINE" && gone.title === "T" && gone.x === 5, "the note deleted elsewhere: there again, with it, at its place", gone);
+  ok(!back({ nodes: [] }, typed({ text: undefined })).nodes.length, "…but not one whose words were cleared");
+  const g = back({ nodes: [] }, typed({ title: "G2" }, { id: "g", kind: "group", title: "G", children: [node], w: 100, h: 100 })).nodes[0];
+  ok(g.title === "G2" && g.children.length === 0, "a group deleted elsewhere: itself, not what was in it", g);
+  const two = { now: { ...node, title: "mine / theirs2" }, t: { id: "a", page: { at: 0 }, node: { ...node, title: "mine / theirs" }, was: { title: "mine / theirs" }, now: { title: "mine2 / theirs" } } };
+  ok(back({ nodes: [two.now] }, two.t).nodes[0].title === "mine2 / theirs2", "a title with both sides' words, each changed since: each side's part once", back({ nodes: [two.now] }, two.t).nodes[0].title);
+  const p = { ...t, page: { at: 0, id: "p1" } };
+  ok(pageOfTyped({ pages: [{ id: "p0", nodes: [] }, { id: "p1", nodes: [node] }] }, p) === 1 && back({ pages: [{ id: "p0", nodes: [] }] }, p).pages[0].nodes[0].text.endsWith("MINE"), "its page moved: found; its page gone: on another");
+  const d0 = { nodes: [node] }, d1 = back(d0, t);
+  ok(givenUp({ nodes: [] }, t, false) && givenUp({ pages: [{ id: "p0", nodes: [] }] }, p, false) && givenUp(d0, t, true) && !givenUp(d0, t, false) && !givenUp(d1, t, true) && !givenUp({ nodes: [{ ...node, text: d1.nodes[0].text + "!" }] }, t, false), "given up: its note or page deleted, or its words undone; not the note written on in, nor something else undone");
+  const code = { id: "c", code: "" };
+  ok(back({ nodes: [code] }, typedNote("c", { at: 0 }, code, fieldsOf(code), { code: "1+1" })).nodes[0].code === "1+1", "code, in an empty code item");
+  ok(readTyped(J([t])).length === 1 && [`{`, `{}`, `[1]`, J([{ ...t, id: "b" }]), J([{ ...t, now: { text: 5, onload: "x" } }]), J([{ ...t, page: { at: -1 } }])].every((x) => !readTyped(x).length), "what is no such text is no note");
+  const newer = { ...t, caret: 7, now: { ...t.now, caption: "C" }, was: { ...t.was, caption: null } }, own = { ...newer, now: { caption: "C" }, was: { caption: null } }, odd = { kind: "ink", strokes: [1] }, r = readKept(J([newer, odd, t]));
+  ok(r.notes.length === 2 && J(r.notes[0]) === J(t) && allKnown(r.notes[0]) && J(r.rest) === J([own, odd]), "a field only a newer page knows stays kept by itself, with what can't be read; the rest is a note as any other", r);
+  ok(J(readKept(J(r.rest))) === J({ notes: [], rest: r.rest }), "…and stays so, read again");
+  const caret = readKept(J([{ ...t, caret: 7 }])).notes[0];
+  ok(caret.caret === 7 && !allKnown(caret), "what else a newer page said of it is said on", caret);
+});
+
+// ---- how long it is kept (agents/page/kept-files.ts), by a page loaded anew each time
+await part("time", async () => {
+  const DAY = 86_400_000, all = new Map(), was = [globalThis.localStorage, globalThis.sessionStorage], real = Date.now;
+  const store = (m) => new Proxy({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k) }, { ownKeys: () => [...m.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) });
+  Object.defineProperty(globalThis, "localStorage", { value: store(all), configurable: true });
+  Object.defineProperty(globalThis, "sessionStorage", { value: store(new Map()), configurable: true });
+  let n = 0;
+  const page = () => { delete globalThis[Symbol.for("sagebrush.kept-files.v1")]; return import(`../agents/page/kept-files.ts?${++n}`); };
+  const { FILE_KEPT_PREFIX: F, UNSAVED_PREFIX: U } = await import("../workspace/hostlink/sign-out.ts"), key = (path) => F + J(["browser", path, "d-1"]), file = (path) => U + J(["browser", path]);
+  const put = (path, more = {}, days = 40) => { all.clear(); all.set(key(path), J({ text: "typed", base: null, old: 0, at: real() - days * DAY, ...more })); }, row = () => { const v = [...all].find(([k]) => k.startsWith(F)); return v && JSON.parse(v[1]); };
+  try {
+    for (const path of ["board:mine", "/a.board.json/a whiteboard's note"]) {
+      put(path);
+      const K = await page(), there = K.mayBeLeft(file(path)), at = row()?.found;
+      Date.now = () => real() + 29 * DAY;
+      const later = (await page()).mayBeLeft(file(path));
+      Date.now = () => real() + 31 * DAY;
+      const over = (await page()).mayBeLeft(file(path));
+      Date.now = real;
+      ok(there && at >= real() - 10_000 && later && !over && !row(), `40 days old, never found by a page that can show it: there, and for 30 days from then (${path})`, { there, at, later, over });
+      put(path);
+      const found = await (await page()).takeLeft(file(path), "text");
+      ok(found?.text === "typed", "…and given to its board", found);
+    }
+    put("/a.txt");
+    ok(!(await page()).mayBeLeft(file("/a.txt")) && !row(), "a file's text goes after 30 days, as before");
+    put("/a.txt", { as: "drawing" });
+    ok((await page()).mayBeLeft(file("/a.txt")) && row()?.text === "typed", "one for a view this page doesn't know stays, however old", row());
+    put("/a.txt", { later: { by: "a newer page" } }, 1);
+    { const K = await page(), v = await K.takeLeft(file("/a.txt"), "text"); globalThis.window = globalThis; K.keepFile(file("/a.txt"), { text: v.text + " on", base: null }); K.flush(); }
+    ok(row()?.text === "typed on" && row().later?.by === "a newer page", "what a record says that this page doesn't know is still said of the text typed on from it", row());
+    // (kept in the tab alone, as where the browser's store is full: a page loaded in it again, with its events)
+    const tab = globalThis.sessionStorage, inTab = (path, more = {}, days = 40) => { all.clear(); tab.removeItem(file(path)); tab.setItem(file(path), J({ text: "typed", base: null, old: 0, page: "d-1", at: real() - days * DAY, ...more })); }, its = (path) => JSON.parse(tab.getItem(file(path)) ?? "null");
+    const events = {}, loaded = async () => {
+      for (const t of Object.keys(events)) delete events[t];
+      globalThis.window = { addEventListener: (t, f) => (events[t] ??= []).push(f), setTimeout, setInterval: () => 0 };
+      globalThis.window.parent = globalThis.window;
+      globalThis.document = { addEventListener: () => {}, hidden: false };
+      const K = await page();
+      await K.settling();
+      return K;
+    };
+    for (const path of ["board:mine", "/a.board.json/a whiteboard's note"]) {
+      inTab(path);
+      const K = await loaded(), there = K.tabText(file(path))?.text, at = its(path)?.found;
+      ok(there === "typed" && at >= real() - 10_000, `40 days old, in the tab alone: there, and for 30 days from then (${path})`, { there, at });
+      Date.now = () => real() + 31 * DAY;
+      const later = (await loaded()).tabText(file(path));
+      Date.now = real;
+      ok(later === null && its(path) === null, "…and gone after those", later);
+    }
+    inTab("/a.txt");
+    ok((await loaded()).tabText(file("/a.txt")) === null && its("/a.txt") === null, "a file's text in the tab alone goes after 30 days, as before");
+    for (const days of [1, 40]) {
+      inTab("board:mine", { as: "drawing" }, days);
+      const K = await loaded();
+      K.keepInTab(file("board:mine"), { text: "another", base: null });
+      K.keepFile(file("board:mine"), { text: "another", base: null }); K.flush();
+      ok(its("board:mine")?.text === "typed" && its("board:mine").as === "drawing" && row()?.text === "another", `one in the tab for a view this page doesn't know, ${days} days old, stays beside what is typed next`, [its("board:mine"), row()]);
+    }
+    {
+      inTab("board:mine", { later: { v: 7 } }, 1);
+      const K = await page(), v = K.takeTab(file("board:mine"));
+      K.keepFile(file("board:mine"), { text: v.text + " on", base: null }); K.flush();
+      ok(row()?.text === "typed on" && row().later?.v === 7, "…nor is it lost where the tab's copy is taken by itself", row());
+      put("board:mine", { later: { v: 7 } }, 1);
+      tab.removeItem(file("board:mine"));
+      const L = await loaded(), left = await L.takeLeft(file("board:mine"), "text");
+      for (const f of events.pagehide) f({});
+      all.clear(); for (const x of [key("board:mine")]) all.set(x, J({ text: "typed more", base: null, old: 0, at: real() + 1000 }));
+      for (const f of events.pageshow) f({});
+      L.keepFile(file("board:mine"), { text: left.text + " back", base: null }); L.flush();
+      const back = [...all.values()].map((x) => { try { return JSON.parse(x); } catch { return null; } }).find((x) => x?.text === "typed back");
+      ok(back?.later?.v === 7, "…nor on a page come back to, whose text another page has since", [...all]);
+    }
+  } finally { Date.now = real; delete globalThis.window; delete globalThis.document; for (const [i, k] of ["localStorage", "sessionStorage"].entries()) Object.defineProperty(globalThis, k, { value: was[i], configurable: true }); }
+});
+
+// ---- in the page
+let dist;
+const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const NODES = [{ id: "a", title: "Plan", text: "first line\n\nlast line", x: 0, y: 0 }, { id: "b", text: "a second note", x: 340, y: 0 }, { id: "c", code: "1+1", x: 680, y: 0 }, { id: "g", kind: "group", title: "Group", children: [], x: 0, y: 300, w: 300, h: 200 }];
+const BOARD = { format: "sagebrush-board", version: 1, title: "Shared", nodes: NODES, edges: [] };
+const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 120, fetch: async (r) => {
+  const u = new URL(r.url);
+  if (u.pathname === "/shared.board.json") return Response.json(BOARD);
+  // (a page with a board beside what the person writes in, as the Agents page has it)
+  if (u.pathname === "/beside.html") return new Response(`<!doctype html><textarea autofocus></textarea><iframe style="width:1000px;height:700px" src="${u.search.slice(1)}"></iframe>`, { headers: { "content-type": "text/html", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" } });
+  const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
+  for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
+  headers.set("cache-control", "no-cache");
+  return new Response(a.body, { status: a.status, headers });
+} });
+const origin = `http://127.0.0.1:${site.port}`, B = await browser(), asked = [], KEPT = "sb-host-file-kept:";
+B.handlers.add((m) => { if (m.method === "Page.javascriptDialogOpening") { asked.push(m.params.type); void B.send("Page.handleJavaScriptDialog", { accept: true }, m.sessionId); } });
+const S = "window.sagebrush.board.snapshot()", W = "window.sagebrush.workspace";
+const seen = (P, e, ms = 8000) => P.until(e, ms).then(() => true, () => false);
+/** what the fields of the note open say, one after another; null: none is open */
+const OPEN = `(() => { const e = document.querySelector(".board-editing"); return e && [...e.querySelectorAll("textarea, .me-c, .be-block, [contenteditable]")].filter((x) => !x.parentElement.closest(".me-c")).map((x) => x.value ?? x.innerText).join("|"); })()`;
+const find = (d, id) => { let f; const walk = (l) => { for (const n of l ?? []) { if (n.id === id) f = n; walk(n.children); } }; for (const p of d.pages ?? [d]) walk(p.nodes); return f; };
+const node = async (P, id) => find((await P.ev(`${S}.doc`)), id);
+const key = async (P, key, mods = 0) => { const code = key.length === 1 ? "Key" + key.toUpperCase() : key, vk = key.length === 1 ? key.toUpperCase().charCodeAt(0) : { Escape: 27, End: 35, Delete: 46 }[key]; for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers: mods }); };
+const type = (P, text) => P.send("Input.insertText", { text });
+const saved = (P) => P.ev(`(async () => { const f = window.sagebrush.wsFlush; if (!f) return; for (let q; (q = f()), await q, f() !== q; ); })()`);
+
+const A = await B.tab(); // (another tab: an agent, or the person in another place)
+await A.send("Page.navigate", { url: `${origin}/` });
+await A.until(`!!${W}`, 60_000);
+const rows = () => A.ev(`Object.keys(localStorage).filter((k) => k.startsWith(${J(KEPT)}) && /"board:/.test(k)).map((k) => [k, localStorage.getItem(k)])`);
+const forget = () => A.ev(`(Object.keys(localStorage).filter((k) => k.startsWith(${J(KEPT)})).forEach((k) => localStorage.removeItem(k)), 1)`);
+
+/** A new board: its address, what an agent reads and writes of it. */
+const make = async (nodes = NODES, more = {}) => {
+  const N = await B.tab();
+  await N.send("Page.navigate", { url: `${origin}/board/?new=python` });
+  await N.until(`/doc=local:/.test(location.search) && !!window.sagebrush?.board?.snapshot?.()?.doc`, 60_000);
+  const id = await N.ev(`new URLSearchParams(location.search).get("doc").slice(6)`);
+  await A.until(`${W}.list("/").then((l) => l.some((e) => e.kind === "board" && e.ref === ${J(id)}))`, 20_000);
+  await N.send("Page.close").catch(() => {});
+  const path = await A.ev(`${W}.list("/").then((l) => l.find((e) => e.kind === "board" && e.ref === ${J(id)}).path)`);
+  const file = () => A.ev(`${W}.read(${J(path)}).then((r) => r.content)`);
+  const agent = (f) => A.ev(`(async () => { for (;;) { const r = await ${W}.read(${J(path)}), d = structuredClone(r.content); (${f})(d); try { return (await ${W}.write(${J(path)}, d, { base: r.rev })).rev; } catch (e) { if (e.code !== "conflict") throw e; } } })()`);
+  await agent(`(d) => { for (const k of Object.keys(d)) if (k !== "mode") delete d[k]; Object.assign(d, ${J({ ...BOARD, title: "Kept", nodes, ...more })}); ${more.pages ? "delete d.nodes; delete d.edges;" : ""} }`);
+  return { at: `/board/?doc=local:${id}`, id, path, file, agent };
+};
+const shared = { at: "/board/?doc=/shared.board.json" };
+const open = async (P, b, edit = true) => {
+  await P.send("Page.navigate", { url: origin + b.at });
+  await P.until(`document.readyState === "complete" && !!window.sagebrush?.board?.snapshot?.()?.doc && ${S}.items.length > 0`, 60_000);
+  if (edit) { await P.ev(`(document.querySelector('[data-sbb="edit"]').getAttribute("aria-pressed") !== "true" && document.querySelector('[data-sbb="edit"]').click(), window.board.setCamera({ x: -120, y: -260, z: 1 }), window.board.render(), 1)`); await sleep(400); }
+};
+const again = async (P) => { await sleep(300); await P.until(`document.readyState === "complete" && !!window.sagebrush?.board?.snapshot?.()?.doc && ${S}.items.length > 0`, 60_000); await sleep(600); };
+const write = async (P, id) => {
+  const p = await P.ev(`(() => { window.board.render(); const s = ${S}, i = s.items.find((i) => i.id === ${J(id)}), r = window.board.el.getBoundingClientRect(), c = s.camera; return { x: r.left + (i.x + Math.min(i.w / 2, 120) - c.x) * c.z, y: r.top + (i.y + (i.kind === "group" ? 12 : Math.min(i.h / 2, 60)) - c.y) * c.z }; })()`);
+  await P.send("Page.bringToFront");
+  for (const n of [1, 2]) for (const t of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type: t, x: p.x, y: p.y, button: "left", buttons: t === "mousePressed" ? 1 : 0, clickCount: n });
+  if (!(await seen(P, `!!document.querySelector(".board-editing")`))) throw new Error(`note ${id} isn't open: ${J(await P.ev(`({ at: ${J(p)}, on: document.elementFromPoint(${p.x}, ${p.y})?.outerHTML.slice(0, 120), edit: document.querySelector('[data-sbb="edit"]').getAttribute("aria-pressed"), item: ${S}.items.find((i) => i.id === ${J(id)}) })`)).slice(0, 280)}`);
+  await sleep(500);
+};
+/** A press in the text of the note open. */
+const press = async (P) => {
+  const p = await P.ev(`(() => { const r = document.querySelector(".board-editing .me-c, .board-editing .be-block, .board-editing textarea")?.getBoundingClientRect(); return r && { x: r.left + 20, y: r.top + 8 }; })()`);
+  if (p) for (const t of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type: t, ...p, button: "left", buttons: t === "mousePressed" ? 1 : 0, clickCount: 1 });
+};
+/** `b` opened, note `id` written in: `text` typed at its text's end. */
+const typeIn = async (b, id, text, P) => { P ??= await B.tab(); await open(P, b); await write(P, id); await key(P, "End", 2); await type(P, text); return P; };
+const HOW = {
+  async reload(P) { await P.send("Page.reload"); await again(P); return P; },
+  async "a link"(P, b) { await P.ev(`(location.href = "/version.json", 1)`).catch(() => {}); await P.until(`location.pathname === "/version.json"`, 20_000); await open(P, b, false); await sleep(600); return P; },
+  async "closed and opened"(P, b) { await B.send("Target.closeTarget", { targetId: P.targetId }); const Q = await B.tab(); await open(Q, b, false); await sleep(600); return Q; },
+  async "a crash"(P, b) { void P.send("Page.crash").catch(() => {}); await sleep(300); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {}); const Q = await B.tab(); await open(Q, b, false); await sleep(600); return Q; },
+};
+const close = (P) => P.send("Page.close").catch(() => {});
+
+for (const [how, go] of Object.entries(HOW)) for (const kind of ["this browser's", "a shared one"]) await part(`${how}, ${kind}`, async () => {
+  const b = kind === "a shared one" ? shared : await make(), name = `${kind}, ${how}`;
+  await forget();
+  let P = await typeIn(b, "b", " MINE");
+  await sleep(500);
+  const cam = J(await P.ev(`${S}.camera`));
+  asked.length = 0;
+  P = await go(P, b);
+  const back = await seen(P, `/a second note MINE/.test(${OPEN} ?? "")`);
+  ok(back && !asked.length, `${name}: the note is open again, with what was typed in it, and nothing was asked`, [await P.ev(OPEN), (await P.ev(`${S}.doc.nodes`)).map((n) => n.text), asked, (await rows()).map((r) => r[1].slice(0, 300))]);
+  ok((await node(P, "b")).text === "a second note" && (!b.file || find(await b.file(), "b").text === "a second note"), `${name}: …not saved in the board till the note is left`);
+  if (how === "reload") ok(J(await P.ev(`${S}.camera`)) === cam || kind === "a shared one", `${name}: …the board where it was`, [cam, await P.ev(`${S}.camera`)]);
+  await P.ev(`window.focus(), 1`); await type(P, " MORE");
+  await key(P, "Escape");
+  await seen(P, `!document.querySelector(".board-editing")`);
+  await saved(P);
+  const now = (await node(P, "b")).text;
+  ok(/MINE/.test(now) && /MORE/.test(now) && (!b.file || find(await b.file(), "b").text === now), `${name}: …typed on in, left, and saved`, now);
+  await sleep(700);
+  ok(!(await rows()).length, `${name}: …and no longer kept beside the board`, await rows());
+  await P.ev(`document.activeElement?.blur(), 1`);
+  await key(P, "z", 2);
+  ok(await seen(P, `${S}.doc.nodes.find((n) => n.id === "b").text === "a second note"`), `${name}: …Undo takes back what was typed, and only that`, (await P.ev(`${S}.doc.nodes`)));
+  await key(P, "z", 10);
+  ok(await seen(P, `/MORE/.test(${S}.doc.nodes.find((n) => n.id === "b").text)`), `${name}: …and Redo brings it`);
+  await sleep(300); await saved(P);
+  if (b === shared) await P.ev(`(Object.keys(localStorage).filter((k) => /shared\\.board/.test(k)).forEach((k) => localStorage.removeItem(k)), 1)`);
+  await close(P);
+});
+
+await part("fields", async () => {
+  // (each part of a note, and what is no note; code typed isn't run till it is left)
+  const b = await make();
+  let P = await typeIn(b, "c", "\nopen('x')");
+  await sleep(500);
+  const typed = await P.ev(`document.querySelector(".board-editing .be-code")?.value`);
+  P = await HOW["a crash"](P, b);
+  ok(/open\('x'\)/.test(typed ?? "") && await seen(P, `document.querySelector(".board-editing .be-code")?.value === ${J(typed)}`) && (await node(P, "c")).code === "1+1", "code: open again as it was typed, not the board's code yet, so not run", [typed, await P.ev(OPEN)]);
+  await key(P, "Escape"); await sleep(300); await saved(P);
+  await close(P);
+  P = await B.tab(); await open(P, b); await write(P, "g"); await key(P, "End"); await type(P, " of mine"); await sleep(500);
+  P = await HOW["a crash"](P, b);
+  ok(await seen(P, `/of mine/.test(${OPEN} ?? "")`) && (await node(P, "g")).title === "Group", "a group's title", await P.ev(OPEN));
+  await key(P, "Escape"); await saved(P);
+  ok(/of mine/.test((await node(P, "g")).title), "…in the group once it's left", await node(P, "g"));
+  // (a new note, its first words)
+  await P.ev(`(document.querySelector('[data-tool="note"], .board-toolbar [title^="Add a note"]').click(), 1)`);
+  await P.until(`!!document.querySelector(".board-editing")`); await sleep(400); await type(P, "A new one"); await sleep(500);
+  P = await HOW["a crash"](P, b);
+  ok(await seen(P, `/A new one/.test(${OPEN} ?? "")`), "a new note: open again with its first words", await P.ev(OPEN));
+  await key(P, "Escape"); await saved(P);
+  await close(P);
+});
+
+await part("elsewhere", async () => {
+  await forget();
+  for (const [what, change, test] of [
+    ["another line of the note changed elsewhere", `(d) => { d.nodes.find((n) => n.id === "a").text = "first line, theirs\\n\\nlast line"; }`, (t) => t === "first line, theirs\n\nlast line MINE"],
+    ["the same words changed elsewhere", `(d) => { d.nodes.find((n) => n.id === "a").text = "first line\\n\\nlast line, theirs"; }`, (t) => /last line MINE/.test(t) && /last line, theirs/.test(t)],
+    ["the note deleted elsewhere", `(d) => { d.nodes = d.nodes.filter((n) => n.id !== "a"); }`, (t) => t === "first line\n\nlast line MINE"],
+  ]) {
+    const b = await make();
+    let P = await typeIn(b, "a", " MINE");
+    await sleep(500);
+    void P.send("Page.crash").catch(() => {}); await sleep(300); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {});
+    await b.agent(change);
+    P = await B.tab(); await open(P, b, false);
+    await sleep(2500);
+    await P.ev(`window.focus(), 1`); await key(P, "Escape"); await sleep(500); await saved(P);
+    const n = find(await b.file(), "a");
+    ok(n && test(n.text), `${what} while the page was gone: both are there`, n);
+    ok(!(await rows()).length, "…and nothing is left to put back", await rows());
+    await close(P);
+  }
+  // (put back where the note can't be opened: on another page. One undo step)
+  const b = await make([], { pages: [{ id: "p1", title: "1", nodes: NODES }, { id: "p2", title: "2", nodes: [{ id: "z", text: "zed", x: 0, y: 0 }] }] });
+  let P = await typeIn(b, "b", " MINE");
+  await sleep(500);
+  void P.send("Page.crash").catch(() => {}); await sleep(300); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {});
+  P = await B.tab(); await open(P, { at: b.at + "#p2" }, false);
+  const there = await seen(P, `${S}.doc.pages[0].nodes.find((n) => n.id === "b").text === "a second note MINE"`);
+  ok(there && (await P.ev(`location.hash`)).startsWith("#p2"), "opened on another page of the board: put into its note there, the page shown stays", [await P.ev(`location.hash`), await P.ev(`${S}.doc.pages[0].nodes.map((n) => n.text)`)]);
+  await saved(P); await sleep(500);
+  ok(!(await rows()).length && find(await b.file(), "b").text === "a second note MINE", "…and saved", await rows());
+  await close(P);
+});
+
+await part("tabs", async () => {
+  await forget();
+  const b = await make();
+  let P = await typeIn(b, "a", " ONE"), Q = await typeIn(b, "b", " TWO");
+  await sleep(600);
+  ok((await rows()).length === 2, "one board in two tabs, a note open in each: each kept", (await rows()).map((r) => r[1].slice(0, 200)));
+  const R = await B.tab(); await open(R, b, false); await sleep(2200);
+  ok((await R.ev(OPEN)) === null && !/ONE|TWO/.test(J((await R.ev(`${S}.doc`)).nodes)), "…a third tab takes neither: they are being written", await R.ev(OPEN));
+  await close(R);
+  for (const T of [P, Q]) void T.send("Page.crash").catch(() => {});
+  await sleep(400);
+  for (const T of [P, Q]) await B.send("Target.closeTarget", { targetId: T.targetId }).catch(() => {});
+  // (a crashed page may take a few seconds to be known as gone)
+  P = await B.tab(); await open(P, b, false); await seen(P, `/ONE|TWO/.test(${OPEN} ?? "")`, 15_000);
+  Q = await B.tab(); await open(Q, b, false); await seen(Q, `/ONE|TWO/.test(${OPEN} ?? "")`, 15_000);
+  // (a note open again in a tab that wasn't in front hasn't the focus)
+  for (const T of [P, Q]) {
+    await T.send("Page.bringToFront");
+    // Give the second page the first one's write before leaving the note. Otherwise both saves can be over the same
+    // revision, and the second is kept as a separate board.
+    if (T === Q) { await T.until(`/ONE|TWO/.test(JSON.stringify(${S}.doc.nodes))`, 15_000); await saved(T); }
+    await press(T); await key(T, "Escape"); await sleep(500); await saved(T);
+  }
+  const f = await b.file();
+  ok(/ONE/.test(find(f, "a").text) && /TWO/.test(find(f, "b").text), "both tabs crashed, and opened again: both texts are on the board", [find(f, "a").text, find(f, "b").text, await P.ev(OPEN), await Q.ev(OPEN)]);
+  await sleep(700);
+  ok(!(await rows()).length, "…and nothing is left to put back", await rows());
+  await close(P); await close(Q);
+  // (the page that was writing goes only after the board was opened again: a crash may be known late)
+  P = await typeIn(b, "a", " LATE"); await sleep(500);
+  Q = await B.tab(); await open(Q, b, false); await sleep(2500);
+  const before = await Q.ev(OPEN);
+  void P.send("Page.crash").catch(() => {}); await sleep(300); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {});
+  ok(before === null && await seen(Q, `/LATE/.test(${OPEN} ?? "")`, 12_000), "a page gone only after the board was opened again: its text comes then", [before, await Q.ev(OPEN)]);
+  await close(Q);
+});
+
+await part("order", async () => {
+  // (a text only put back is as old as it was: opened in another tab, it isn't newer than what was typed since)
+  await forget();
+  const b = await make(), at = async (w) => (await rows()).map((r) => JSON.parse(r[1])).find((r) => r.text.includes(w))?.at, gone = async (P) => { void P.send("Page.crash").catch(() => {}); await sleep(400); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {}); };
+  await gone(await typeIn(b, "b", " ONE").then(async (P) => { await sleep(500); return P; }));
+  const one = await at("ONE");
+  await b.agent(`(d) => { d.nodes.find((n) => n.id === "b").title = "Titled"; }`);
+  const P = await B.tab(); await open(P, b, false);
+  ok(await seen(P, `/ONE/.test(${OPEN} ?? "")`) && (await sleep(1200), await at("ONE")) === one, "put back in a tab, and nothing typed there: kept as old as it was, also with the note changed elsewhere", [one, await at("ONE"), await P.ev(OPEN)]);
+  const Q = await typeIn(b, "a", " TWO"); await sleep(500);
+  await gone(Q); await gone(P);
+  const R = await B.tab(); await open(R, b, false);
+  ok(await seen(R, `/TWO/.test(${OPEN} ?? "")`), "…and what was typed later in another tab comes first", await R.ev(OPEN));
+  await key(R, "Escape"); await sleep(600); await saved(R); await close(R);
+  const T = await B.tab(); await open(T, b, false);
+  ok(await seen(T, `/ONE/.test(${OPEN} ?? "")`), "…the older one the next time the board is opened", await T.ev(OPEN));
+  await type(T, " THREE"); await sleep(600);
+  ok((await at("THREE")) > one, "typed on in: newer", [one, await at("THREE")]);
+  await key(T, "Escape"); await sleep(600); await saved(T); await close(T);
+});
+
+await part("kept before", async () => {
+  // (what is kept of a page that is gone, made 40 days old, and said in part by a newer page: `f` changes the record)
+  let last;
+  const left = async (f) => {
+    await forget();
+    const b = (last = await make()), P = await typeIn(b, "b", " MINE");
+    await seen(A, `Object.keys(localStorage).some((k) => k.startsWith(${J(KEPT)}) && localStorage[k].includes("MINE"))`);
+    void P.send("Page.crash").catch(() => {}); await sleep(300); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {});
+    await A.ev(`(() => { for (const k of Object.keys(localStorage)) if (k.startsWith(${J(KEPT)})) { const r = JSON.parse(localStorage[k]); (${f})(r); localStorage[k] = JSON.stringify(r); } return 1; })()`);
+    const Q = await B.tab(); await open(Q, b, false);
+    return Q;
+  };
+  let P = await left(`(r) => { r.at -= 40 * 86400000; }`);
+  ok(await seen(P, `/a second note MINE/.test(${OPEN} ?? "")`, 20_000), "typed 40 days ago, and never shown since: the note is open with it", [await P.ev(OPEN), await rows()]);
+  await close(P);
+  P = await left(`(r) => { const l = JSON.parse(r.text); l[0].now.caption = "NEWER"; l[0].was.caption = null; l.push({ kind: "ink", strokes: [1] }); r.text = JSON.stringify(l); r.later = 5; }`);
+  ok(await seen(P, `/a second note MINE/.test(${OPEN} ?? "")`, 20_000), "a field a newer page kept with it: the note is open with what was typed in the others", await P.ev(`${S}.doc.nodes`));
+  await key(P, "Escape"); await sleep(600); await saved(P); await sleep(700);
+  const its = (r) => r.length === 1 && r[0].later === 5 && (([n, ink, ...more]) => n.id === "b" && J(n.now) === '{"caption":"NEWER"}' && J(ink) === '{"kind":"ink","strokes":[1]}' && !more.length)(JSON.parse(r[0].text)), kept = async () => (await rows()).map((x) => JSON.parse(x[1]));
+  let r = await kept();
+  ok((await node(P, "b")).text === "a second note MINE" && its(r), "…the board has it once the note is left, and what this page can't read is still kept, by itself", r);
+  await P.ev(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })), 1`); await P.until(`!/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000); await saved(P);
+  await close(P); P = await B.tab(); await open(P, last, false); await sleep(4000);
+  r = await kept();
+  ok((await node(P, "b")).text === "a second note" && (await P.ev(OPEN)) === null && its(r), "…taken back, and the board opened again: it stays taken back, and the other kept", [await P.ev(OPEN), r]);
+  await close(P);
+  await forget();
+});
+
+await part("given up", async () => {
+  // (a note deleted in it, or its words undone, cut or deleted right after it's left, while the board's save still waits:
+  //  the page crashing at once brings none of it back. The save waits for the files' lock, as with another tab writing)
+  const undo = (P) => P.ev(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })), 1`), crash = async (P) => { void P.send("Page.crash").catch(() => {}); await sleep(300); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {}); };
+  const hold = async () => { await A.ev(`(window.letGo = null, void navigator.locks.request("sagebrush-workspace", () => new Promise((r) => (window.letGo = r))), 1)`); await A.until(`!!window.letGo`); return () => A.ev(`(window.letGo(), 1)`); };
+  const gone = (P, id) => P.until(`!JSON.stringify(${S}.doc.nodes).includes('"id":${J(id)}')`, 5000);
+  const WAYS = {
+    "deleted in the note": async (P) => { await P.ev(`document.querySelector(".ip-bar .ip-delete").click(), 1`); await gone(P, "b"); },
+    "left, and undone": async (P) => { await key(P, "Escape"); await P.until(`/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000); await undo(P); await P.until(`!/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000); },
+    "undone while it's written": async (P) => { await undo(P); await P.until(`!document.querySelector(".board-editing") && !/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000); },
+    "left, selected and deleted": async (P) => { await key(P, "Escape"); await P.until(`/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000); await key(P, "Delete"); await gone(P, "b"); },
+    "left, selected and cut": async (P) => { await key(P, "Escape"); await P.until(`/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000); await P.ev(`(document.dispatchEvent(new ClipboardEvent("cut", { bubbles: true, cancelable: true, clipboardData: new DataTransfer() })), 1)`); await gone(P, "b"); },
+    "left, and an earlier version put back": async (P) => {
+      await key(P, "Escape"); await P.until(`/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000);
+      await P.ev(`document.querySelector('[data-sbb="timetravel"]').onclick(), 1`); await P.until(`!document.querySelector('[data-sbb="tt"]').hidden && Number(document.querySelector('[data-sbb="ttslider"]').max) > 0`, 8000);
+      await P.ev(`(() => { const s = document.querySelector('[data-sbb="ttslider"]'); s.value = "0"; s.dispatchEvent(new Event("input", { bubbles: true })); return 1; })()`);
+      await P.until(`!document.querySelector('[data-sbb="ttrevert"]').disabled`, 5000); await sleep(200);
+      await P.ev(`document.querySelector('[data-sbb="ttrevert"]').click(), 1`); await P.until(`!/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000);
+    },
+    "a new board instead": async (P) => { await P.ev(`window.sagebrush.board.load({ format: "sagebrush-board", version: 1, title: "Other", nodes: [{ id: "z", text: "another board", x: 0, y: 0 }], edges: [] }).then(() => 1)`); await gone(P, "b"); },
+  };
+  for (const [how, f] of Object.entries(WAYS)) for (const held of [false, true]) {
+    await forget();
+    const b = await make(), P = await typeIn(b, "b", " MINE");
+    await seen(A, `Object.keys(localStorage).some((k) => k.startsWith(${J(KEPT)}) && localStorage[k].includes("MINE"))`);
+    const letGo = held ? await hold() : null;
+    await f(P);
+    const kept = (await rows()).length;
+    if (!held) await saved(P);
+    await crash(P); if (letGo) await letGo();
+    const Q = await B.tab(); await open(Q, b, false); await sleep(2500); await saved(Q);
+    const at = JSON.stringify([await Q.ev(OPEN), await b.file()]);
+    ok(kept === 0 && !/MINE/.test(at) && (held || !/deleted|cut/.test(how) || !find(await b.file(), "b")), `${how}, and the page crashed ${held ? "before that was saved" : "at once"}: none of it is back`, [kept, at.slice(0, 500)]);
+    await close(Q);
+  }
+  // (left, and nothing else: kept till the board is saved, so the crash then loses nothing)
+  await forget();
+  const b = await make(), P = await typeIn(b, "b", " MINE"); await sleep(500);
+  const letGo = await hold(); await key(P, "Escape"); await P.until(`/MINE/.test(JSON.stringify(${S}.doc.nodes))`, 5000); await sleep(600);
+  const kept = (await rows()).length; await crash(P); await letGo();
+  const Q = await B.tab(); await open(Q, b, false);
+  // (in the note open again, or in the board, which keeps an edit whose save waits)
+  ok(kept === 1 && await seen(Q, `/MINE/.test((${OPEN} ?? "") + JSON.stringify(${S}.doc.nodes))`), "only left, and the page crashed before the board was saved: there again", [kept, await Q.ev(OPEN), await Q.ev(`${S}.doc.nodes`)]);
+  await close(Q);
+});
+
+await part("beside", async () => {
+  await forget();
+  const b = await make(), at = `${origin}/beside.html?${b.at}&embed=1`, F = `document.querySelector("iframe")?.contentWindow`, up = (P) => P.until(`${F}?.sagebrush?.board?.snapshot?.()?.items?.length > 0`, 60_000);
+  const its = (x) => `((document) => ${x})(${F}.document)`;
+  let P = await typeIn(b, "b", " MINE");
+  await sleep(500);
+  void P.send("Page.crash").catch(() => {}); await sleep(300); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {});
+  P = await B.tab();
+  await P.send("Page.bringToFront"); await P.send("Page.navigate", { url: at });
+  await P.until(`!!document.querySelector("textarea")`); await P.ev(`(document.querySelector("textarea").focus(), 1)`); await up(P);
+  ok(await seen(P, `/a second note MINE/.test(${its(`document.querySelector(".board-editing")?.innerText`)} ?? "")`), "a board beside a chat: the note is open again there with what was typed", await P.ev(its(`document.querySelector(".board-editing")?.innerText`)));
+  ok(await P.ev(`!${F}.document.querySelector(".ip-bar")?.getClientRects().length`), "the recovered note shows no editing toolbar while the chat has focus");
+  await sleep(800);
+  await type(P, "to the agent");
+  ok((await P.ev(`document.querySelector("textarea").value`)) === "to the agent", "…and what the person writes meanwhile stays where they write it", await P.ev(`document.activeElement.tagName`));
+  await P.send("Page.reload"); await sleep(500); await up(P);
+  ok(await seen(P, `/a second note MINE/.test(${its(`document.querySelector(".board-editing")?.innerText`)} ?? "")`), "…also after a reload, not left yet");
+  await close(P);
+});
+
+await part("whose", async () => {
+  await forget();
+  const b = await make(), mark = (of) => A.ev(`(() => { const [k] = Object.keys(localStorage).filter((k) => k.startsWith(${J(KEPT)})); const r = JSON.parse(localStorage.getItem(k)); r.of = ${J(of)}; localStorage.setItem(k, JSON.stringify(r)); return k; })()`);
+  let P = await typeIn(b, "b", " SECRET");
+  await sleep(600);
+  void P.send("Page.crash").catch(() => {}); await sleep(300); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {});
+  await mark("0".repeat(64));
+  P = await B.tab(); await open(P, b, false); await sleep(2500);
+  ok(!/SECRET/.test(await P.ev(`document.documentElement.innerText`)) && (await P.ev(OPEN)) === null && (await rows()).length === 1, "what another account typed isn't shown, and stays kept for that account", [await P.ev(OPEN), (await rows()).length]);
+  await close(P); await forget();
+});
+
+await part("full", async () => {
+  await forget();
+  const b = await make(), fill = (P) => P.ev(`(() => { for (const s of [localStorage]) for (let n = 1 << 20; n > 8; n = Math.floor(n / 2)) for (;;) try { s.setItem("fill" + Math.random(), "x".repeat(n)); } catch { break; } return 1; })()`);
+  let P = await B.tab(); await open(P, b); await write(P, "b"); await fill(P); await key(P, "End", 2); await type(P, " MINE"); await sleep(700);
+  P = await HOW.reload(P);
+  ok(await seen(P, `/a second note MINE/.test(${OPEN} ?? "")`), "this browser's storage full: kept in the tab, and there after a reload", [await P.ev(OPEN), await P.ev(`Object.keys(sessionStorage)`)]);
+  // (the tab's too: said)
+  await P.ev(`(() => { for (let n = 1 << 20; n > 8; n = Math.floor(n / 2)) for (;;) try { sessionStorage.setItem("fill" + Math.random(), "x".repeat(n)); } catch { break; } return 1; })()`);
+  await type(P, " AND MORE ".repeat(20));
+  ok(await seen(P, `/no room to keep/.test(document.body.innerText)`), "the tab's full too: said", (await P.ev(`document.querySelector('[data-sbb="say"]')?.innerText`)));
+  await P.ev(`(() => { for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (k.startsWith("fill")) s.removeItem(k); return 1; })()`);
+  await key(P, "Escape"); await saved(P);
+  ok(/MINE.*AND MORE/s.test(find(await b.file(), "b").text), "…and all of it saved once there's room and the note is left", find(await b.file(), "b").text);
+  const inTab = `Object.keys(sessionStorage).filter((k) => /"board:/.test(k))`;
+  await seen(P, `!${inTab}.length`);
+  ok(!(await rows()).length && !(await P.ev(inTab)).length, "…nothing left to put back", [await rows(), await P.ev(inTab)]);
+  await close(P);
+});
+
+await part("random", async () => {
+  await forget();
+  const seed = Number(process.env.SEED ?? 1), RUNS = Number(process.env.RUNS ?? 12);
+  let x = seed * 7919 + 1; const rnd = (n) => { x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff; return (x >> 8) % n; };
+  const WORDS = ["plan", "déjà", "$x^2$", "你好", "**bold**", "`code`", "- item", "<b>", "\\\\", "\"q\"", "end.", "🙂", "a|b", "#tag", "1. one"];
+  const b = await make([{ id: "n", text: "start", x: 0, y: 0 }, { id: "m", text: "other", x: 400, y: 0 }]);
+  const lost = []; let most = 0;
+  for (let run = 0; run < RUNS; run++) {
+    let P = await B.tab(); await open(P, b); await sleep(300);
+    // (one put back by the opening is left first)
+    if (await P.ev(`!!document.querySelector(".board-editing")`)) { await key(P, "Escape"); await sleep(400); }
+    const id = rnd(4) ? "n" : "m";
+    await write(P, id); await key(P, "End", 2);
+    // (each word with the time it was in the page: a crash loses none older than half a second)
+    const typed = [], end = Date.now() + 200 + rnd(2500);
+    for (let i = 0; Date.now() < end; i++) { const w = `w${run}x${i}`; await type(P, ` ${w}${rnd(3) ? "" : " " + WORDS[rnd(WORDS.length)]}`); typed.push([w, Date.now()]); if (!rnd(12)) { await key(P, "Escape"); await sleep(50 + rnd(300)); await write(P, id); await key(P, "End", 2); } await sleep(rnd(120)); }
+    const at = Date.now();
+    if (rnd(4)) { void P.send("Page.crash").catch(() => {}); await sleep(300); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {}); }
+    else await B.send("Target.closeTarget", { targetId: P.targetId });
+    P = await B.tab(); await open(P, b, false); await sleep(1200);
+    const has = (await P.ev(OPEN) ?? "") + J(await P.ev(`${S}.doc.nodes`));
+    for (const [w, t] of typed) if (!new RegExp(`${w}(?!\\d)`).test(has)) { most = Math.max(most, at - t); if (at - t > 500) lost.push([run, w, at - t]); }
+    await P.ev(`window.focus(), 1`); await key(P, "Escape"); await sleep(400); await saved(P);
+    await close(P);
+  }
+  ok(!lost.length, `${RUNS} times (seed ${seed}) a page crashed or was closed in the middle of typing: every word older than half a second is there (the newest lost: ${most} ms)`, lost.slice(0, 10));
+  const f = await b.file(), all = J(f.nodes), twice = [...all.matchAll(/w\d+x\d+/g)].map((m) => m[0]).filter((w, i, l) => l.indexOf(w) !== i);
+  ok(!twice.length && f.nodes.length === 2, "…and none is there twice, nor any note", twice.slice(0, 10));
+  ok(!(await rows()).length, "…and nothing is left to put back", await rows());
+});
+
+await B.close(); site.stop(true); dist.kill("SIGKILL");
+done();
