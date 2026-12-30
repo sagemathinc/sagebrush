@@ -36,7 +36,7 @@ import { IndexStore } from "./index-store";
 import { lacking, mergeBoth } from "./merge-both";
 import { RecordStore } from "./record-store";
 import { Feed } from "./my-files-feed";
-import { ReadBack } from "./my-files-read";
+import { NotWhole, ReadBack } from "./my-files-read";
 import { Room, choose, isPhone, roomOf, setting, type Coming, type Setting } from "./my-files-room";
 import { docText, myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
 import { isElsewhere } from "./row-meta";
@@ -958,12 +958,20 @@ export class MyFiles {
    *  a copy, and none syncs meanwhile, or nothing is deleted. `read`: what isn't in Cloud yet is sent first, and what wasn't
    *  read back is. Afterwards this browser is a copy that has nothing yet but what the person did and Cloud hasn't: a file
    *  they removed is still to be removed there (VolumeSync.forget). `hold`: once done, no tab goes on until this page is gone
-   *  (a sign-out) or starts again. `done`: false, nothing was deleted. */
-  async clear(o: { read?: boolean; hold?: boolean } = {}): Promise<{ done: boolean; wiped: number; kept: number; open: string[] }> {
+   *  (a sign-out) or starts again. Cloud is asked for all of it right before (ReadBack.inCloud): what isn't there, or no answer,
+   *  and nothing is deleted, here or of what is kept beside the files (`why`). `closed`: this browser can't open what is in Cloud,
+   *  so can't tell, and nothing is deleted either. `done`: false, nothing was deleted. */
+  async clear(o: { read?: boolean; hold?: boolean; closed?: boolean } = {}): Promise<{ done: boolean; wiped: number; kept: number; open: string[]; why?: "asked" | "missing" | "closed" }> {
     const none = async () => ({ done: false, wiped: 0, kept: await this.left(), open: [] });
     if (!this.sync || this.clearing || !(await this.only())) return none();
     let done = false;
     try {
+      if (o.closed) {
+        this.clearing = { alone: () => {} };
+        this.post({ t: "clear" });
+        done = true;
+        return { ...(await none()), done };
+      }
       const open = await this.letGo();
       if (!open) return await none();
       if (o.read) await this.flush();
@@ -984,13 +992,16 @@ export class MyFiles {
       if (o.read && this.online()) await Promise.race([read.check(), new Promise<void>((r) => setTimeout(r, MY_FILES.aloneMs))]).catch((e) => console.warn("my files: read back", e));
       const files = await read.files();
       const stay = open.filter((p) => files.delete(p.slice(1).normalize("NFC")));
+      const sure = await read.inCloud(files).catch((e) => { console.warn("my files: is it all in Cloud?", e); return e instanceof NotWhole ? "missing" as const : e instanceof NeedsKeys || this.view.need ? "closed" as const : "asked" as const; });
+      if (typeof sure === "string") return { ...(await none()), why: sure };
       this.quiet();
       this.forgetPast();
       // (first: a file missing here is no removal from then on)
-      const go = await sync.forget(files);
+      const go = await sync.forget(sure);
       read.forget();
       const wiped = await copy.wipe(go);
-      await Promise.all([this.index?.drop(), this.looked?.drop()]).catch((e) => console.warn("my files: the index kept here", e));
+      // (none deleted: what is kept of Cloud's index stays too)
+      if (sure.size) await Promise.all([this.index?.drop(), this.looked?.drop()]).catch((e) => console.warn("my files: the index kept here", e));
       done = true;
       return { done, wiped, kept: await this.left(), open: stay };
     } finally {
@@ -1083,7 +1094,7 @@ export class MyFiles {
       this.h.keys.close();
       let r = { wiped: 0, kept: 0, open: [] as string[] };
       if (this.sync) {
-        const c = await this.clear({ hold: true });
+        const c = await this.clear({ hold: true, closed: true });
         // (another tab didn't let go: tried again, for its keys still say it was removed)
         if (!c.done) return;
         r = c;

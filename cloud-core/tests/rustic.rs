@@ -67,6 +67,18 @@ fn files(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     out
 }
 
+// Every pack that `path` needs is there, and as long as the index says.
+fn packs(core: &Repo, root: &Path, snapshot: &str, path: &str) {
+    let mut fetch = async |key: String| disk(root, &key);
+    let packs = run(core.packs(snapshot, path, &mut fetch)).unwrap();
+    assert!(!packs.is_empty());
+    for p in packs {
+        let id = p["id"].as_str().unwrap();
+        let file = fs::metadata(root.join(format!("data/{}/{id}", &id[..2]))).unwrap();
+        assert_eq!(p["bytes"], file.len(), "{path}");
+    }
+}
+
 fn change(path: &str, bytes: Option<Vec<u8>>) -> Change {
     Change {
         path: path.into(),
@@ -256,6 +268,8 @@ fn compressed_rustic_volume() {
     assert_eq!(names("d"), ["b"]);
     assert_eq!(run(core.read(&a, "a", &mut fetch)), b"first");
     assert!(run(core.read(&a, "d/b", &mut fetch)) == large);
+    packs(&core, root, &a, "a");
+    packs(&core, root, &a, "d/b");
     let diff = run(core.diff(Some(&a), &b, &mut fetch));
     assert_eq!(diff.len(), 2);
     assert_eq!(

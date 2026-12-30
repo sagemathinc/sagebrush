@@ -1330,9 +1330,9 @@ export class VolumeSync {
     if (!this.running) await this.record.fresh();
   }
   /** What this device and the volume last agreed on: the volume's generation, and each file's SHA-256. */
-  agreed(): { generation: number; files: Record<string, string> } | null {
+  agreed(): { generation: number; snapshot: string | null; files: Record<string, string> } | null {
     const b = this.loadBase();
-    return b && { generation: b.generation, files: b.files };
+    return b && { generation: b.generation, snapshot: b.snapshot, files: b.files };
   }
   /** The copies here of the files `wiped`, at these SHA-256s, are about to be deleted (no sync may run, in any tab): none of
    *  them missing from here on was deleted by the person. What the person did and the volume hasn't yet stays known, with the
@@ -1636,14 +1636,15 @@ export class VolumeSync {
     const headSnap: Snapshot | null = head.snapshot ? await repo.snapshot(head.snapshot, this.fetch) : null;
     const headNames = new Set([...head.index.map((id) => `index/${id}`), `snapshots/${head.snapshot}`]);
     this.parts.clear();
-    for (const k of this.kept.keys()) if (!headNames.has(k)) this.kept.delete(k);
-    this.o.index?.only(head.index);
     const journal = this.journal;
     await this.record.fresh();
     let base = this.loadBase();
     // (this HEAD is older than the base: another tab synced on past it while it was on its way, or the server says less than
     // it has said before. Compared with it, everything since would be undone here)
     if (base && base.generation > head.generation) throw new Moved();
+    // (what an older HEAD doesn't name is kept, and all when it names none)
+    if (head.index.length) for (const k of this.kept.keys()) if (!headNames.has(k)) this.kept.delete(k);
+    if (head.index.length) this.o.index?.only(head.index);
     journal.open(base);
     this.from = base?.generation ?? 0;
     this.knew = new Set(Object.keys(base?.unread ?? {}));
