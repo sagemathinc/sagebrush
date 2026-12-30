@@ -28,6 +28,9 @@ import { onThisDevice } from "./loopback";
 export type Way = { relay: string } | { port: number } | { direct: DirectSocket };
 export type HostAddress = { host: string; key: string; way: Way };
 export type Reply = { result?: unknown; error?: { code: number; message: string; data?: unknown }; closed?: { code: number; reason: string }; timeout?: true; /** it never left this browser */ unsent?: true };
+const NO_METHOD = -32601;
+/** What is said to the person of a call that a host's version doesn't have. */
+export const OLDER = "this host can't do that yet";
 export type ConnectOptions = {
   device: DeviceKey;
   /** the relay's admission: the account's sign-in token, if any (a self-hosted relay may admit without one) */
@@ -252,6 +255,8 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
           const by = beat && { e: beat.e, t: Math.floor(beat.t + since(beat.came).least + ms - since(began).most - MARGIN_MS) };
           const sent = performance.now();
           waiting.set(id, (r) => {
+            // (what a person may read of a call that the host doesn't have: never its name)
+            if (r.error?.code === NO_METHOD) r = { ...r, error: { ...r.error, message: OLDER } };
             const e = r.error;
             if (!r.closed && QUICK.has(method)) { tripAt = performance.now(); trips.push(tripAt - sent); if (trips.length > TRIPS) trips.shift(); }
             if (e?.code !== LATE) { if (method === "hello" || method === "ping") learn((r.result as { beat?: unknown } | undefined)?.beat); done(r); return; }

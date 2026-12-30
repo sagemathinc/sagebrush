@@ -15,7 +15,7 @@ import { startTransport } from "../../../host/src/transport.ts";
 import { VerbTable } from "../../../host/src/verbs.ts";
 import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../../host/test/kit.mjs";
 import { deviceKey } from "./device-key.ts";
-import { ASK_MS, b64u, connectHost, hello, portOf, socketUrl } from "./host-client.ts";
+import { ASK_MS, b64u, connectHost, hello, OLDER, portOf, socketUrl } from "./host-client.ts";
 import { askNote, loopbackState, unanswered, whyNot } from "./loopback.ts";
 import { DirectSocket, offerDirect, openDirect } from "./direct.ts";
 import { directOf, sdpOf } from "../../../host/src/link/direct-offer.ts";
@@ -456,6 +456,7 @@ const rec = hostRecords(storage)[0];
   const list = await o.client.call("device.list");
   ok(list.result?.devices?.some((d) => d.current && d.name === "test browser" && d.kind === "browser"), "the host lists this browser, kind browser, by its name", list.result);
   ok((await o.client.call("chat.echo", { text: "hi" })).result?.said === "hi", "and a call goes through");
+  { const r = await o.client.call("chat.nosuch", {}); ok(r.error?.code === -32601 && r.error.message === OLDER && !/chat|method/.test(OLDER), "a call the host doesn't have: said in words, without the call's name", r); }
   o.client.close();
   const ways = [], seenBy = (a, o) => { ways.push("port" in a.way ? "port" : "relay"); return connectHost(a, o); }, may = async () => "granted";
   // (a page that may reach this device without asking: the host's own port first; not there, or not this host's: the relay)
