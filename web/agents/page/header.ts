@@ -11,7 +11,7 @@ import { hostsOffered } from "./hosts";
 import { chooseLinuxAgent } from "./linux";
 import { noAgent } from "./no-agent";
 import { sayPlace } from "./say";
-import { agentName, current, live } from "./session";
+import { agentName, current, live, session } from "./session";
 import { LINUX_PROTO, linuxMoves, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, placeholderTo, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -109,7 +109,9 @@ export function renderHeader() {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
   // (a chat on a host: which one, also where the header has no room for it, as beside an open file)
-  const words = waits ? firstPlaceholder() : noAgent(current()) ? "Write a message…" : `Message ${agentName()}${on ? ` on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? " (connecting)" : " (not connected)"}` : ""}…`;
+  const send = uiNext() && !navigator.maxTouchPoints && !matchMedia("(any-pointer: coarse)").matches
+    && session.canSend(current()) && !goneHere(current()) && (!on || on.state === "on") ? " Shift+Enter to send" : "";
+  const words = waits ? firstPlaceholder() : noAgent(current()) ? "Write a message…" : `Message ${agentName()}${on ? ` on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? " (connecting)" : " (not connected)"}` : ""}…${send}`;
   for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = words;
   placeholderTo?.(words);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
@@ -142,7 +144,7 @@ export function renderHeader() {
   //  (a way to a host, where the page offers one, is hosts.ts's, put first)
   if (uiNext() && !live()) {
     const p = Object.assign(document.createElement("p"), { className: "who-connect" });
-    const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Connect sagebrush-agent…", title: "For an agent you run in a terminal on this device" });
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Connect sagebrush-agent…", title: "For an agent you run in a terminal on your computer" });
     b.onclick = () => { $("#who-info").hidden = true; $("#who").setAttribute("aria-expanded", "false"); $("#who").focus(); $("#connect").click(); };
     if (workspace) p.append(b);
     $("#who-info").append(p);

@@ -11,7 +11,7 @@ import { signedInHere } from "../../workspace/signed-in";
 
 /** Whom to ask. (The site has no address of its own for this: one goes here once there is) */
 const WHOM = "the person who told you about Sagebrush";
-export const HOSTS_INVITATION = "Connecting a host through this site is";
+export const HOSTS_INVITATION = "Connecting a computer through this site is";
 /** "You're signed in as …. ", or "" when that isn't known. */
 export const asWhom = (): string => { const as = signedInNow()?.as; return as ? `You're signed in as ${as}. ` : ""; };
 export const invitation = (what: string): string => `${asWhom()}${what} by invitation for now, and this account isn't invited. To be invited, ask ${WHOM}.`;
