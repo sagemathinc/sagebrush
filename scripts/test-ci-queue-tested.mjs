@@ -6,7 +6,7 @@
 //    a full run.
 // 2. ci.yml's own job conditions, evaluated on ci-paths' outputs (as GitHub does: a job whose `if` has no status
 //    function is skipped when a job it needs didn't succeed): a queue-tested push runs exactly the jobs a push alone
-//    needs, plus web-sync narrowed to the DEV deploy's seven required shards (deploy_gate); an untested push runs what it ran before; and everything an untested push runs, the merge_group run on
+//    needs, plus web-sync narrowed to the DEV deploy's eight required shards (deploy_gate); an untested push runs what it ran before; and everything an untested push runs, the merge_group run on
 //    the same commit runs too (bar wasm-publish, a push's own), with every output at least as wide, so the skipped
 //    push repeats nothing the queue didn't already run.
 import assert from "node:assert/strict";
@@ -161,9 +161,9 @@ function paths(event, files, env = {}) {
 }
 const github = (event_name) => ({ event_name, ref: event_name === "merge_group" ? "refs/heads/gh-readonly-queue/master/pr-1-x" : "refs/heads/master", repository: REPO });
 const PUSH_ONLY = new Set(["wasm-publish", "newest-publish"]);
-// (web-sync: the deploy gate's seven shards only, the ones the DEV deploy requires of master's own run)
+// (web-sync: the deploy gate's eight shards only, the ones the DEV deploy requires of master's own run)
 const LIGHT = ["changes", "ci", "newest-publish", "size-gate", "wasm-modules", "wasm-publish", "web-sync"];
-const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "lti", "lti-b"];
+const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-long", "hosted-portable", "lti", "lti-b"];
 // (sample pushes: the runtime, web, the engine, a mode suite, prose, the CPython package's Python, a mix)
 for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/src/lib.rs"], ["magma-tests/x.m"], ["design/x.md"],
   ["engine/py/python/sagebrush/cli.py"], ["src/a.ts", "web/board/b.ts", "engine/mp/src/c.rs", "examples/board/hello/main.board.json"]]) {

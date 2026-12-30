@@ -109,7 +109,7 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
     scope: JSON.stringify([workspace, generation, root, fid]),
     lookalikes: true,
     unsynced: (rel) => kindOf(rel) !== "file",
-    async list(skipped, others) {
+    async list(skipped, others, _apart, _idents, _marks, _empty, _back, bad) {
       const out = new Map<string, string>();
       const entries = await ws.list(root, { recursive: true });
       await here();
@@ -124,7 +124,7 @@ export function workspaceFiles(ws: Workspace, folder: Pick<Entry, "path" | "fid"
           skipped?.add(rel);
           continue;
         }
-        out.set(rel, await shaOf(e));
+        try { out.set(rel, await shaOf(e)); } catch (x) { if (!bad) throw x; await here(); bad.set(rel, x); skipped?.add(rel); }
       }
       return out;
     },

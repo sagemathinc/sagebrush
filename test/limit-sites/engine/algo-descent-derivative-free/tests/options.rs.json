@@ -1,0 +1,137 @@
+{
+ "engine/algo-descent-derivative-free/tests/options.rs :: constrained_result_order :: assert_eq!((r.violation, &r.values[..], r.status), (2.0, &[-2.0][..], Status::EvalLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: constrained_result_order :: let o = LinearOptions { common: Common { max_evals: 1, ..Default::default() }, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: directions_and_rounds :: assert_eq!((r.status, r.evals, r.iters), (Status::IterLimit, 16, 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: directions_and_rounds :: let o = PowellOptions { common: Common { max_iters: 1, ..Default::default() }, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: errors :: assert_eq!(err(&at(&x0), Common { max_evals: 1, ..nz(NoiseOptions { repeats: 2, ..d }) }), Error::BadOption(\"max_evals\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: errors :: assert_eq!(least_squares(&mut |_, _| (), usize::MAX / 8, &p, &d(), &no).unwrap_err(), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: errors :: assert_eq!(minimize_constrained(&mut |_, _| 0.0, usize::MAX, 0, &p, &d(), &no).unwrap_err(), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: errors :: assert_eq!(minimize_constrained(&mut |_, _| 0.0, usize::MAX, 1, &p, &d(), &no).unwrap_err(), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: errors :: assert_eq!(ps(PatternOptions { max_step: 0.5, ..d() }, none()), bad(\"max_step\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: invariance :: let c = Common { trace: 5000, max_evals: 300, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: limits_target_trace_cancel :: assert_eq!((r.status, r.evals, calls.get(), r.trace.len(), r.f_start), (Status::EvalLimit, 7, 7, 4, start), \"{m}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: limits_target_trace_cancel :: assert_eq!((r.status, r.iters), (Status::IterLimit, 1), \"{m}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: limits_target_trace_cancel :: assert_eq!((r.status, r.iters, r.evals, r.x[0]), (Status::IterLimit, 20000, 20001, 20000.0 / 1024.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: limits_target_trace_cancel :: assert_eq!(any(m, &mut |x| -x[0] - x[1] + 1e-3 * x[0].sin(), &p, Common { max_iters: 100_000, ..Default::default() }, &no).unwrap().evals, 3000); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: limits_target_trace_cancel :: common: Common { max_evals: 1 << 20, ..Default::default() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: limits_target_trace_cancel :: fn limits_target_trace_cancel() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: limits_target_trace_cancel :: let r = any(m, &mut f, &p, Common { max_evals: 7, trace: 4, ..Default::default() }, &no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: limits_target_trace_cancel :: let r = any(m, &mut f, &p, Common { max_iters: 1, ..Default::default() }, &no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: limits_target_trace_cancel :: max_step: 0.0009765625, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: no_limit_of_our_own_on_sizes :: assert_eq!((r.status, r.evals, r.trace.len()), (Status::EvalLimit, 3, 3), \"method {m}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: no_limit_of_our_own_on_sizes :: assert_eq!(any(m, &mut |x| bowl(x), &at(&[1.0]), c, &no).unwrap().status, Status::EvalLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: no_limit_of_our_own_on_sizes :: fn no_limit_of_our_own_on_sizes() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: no_limit_of_our_own_on_sizes :: let c = Common { max_evals: 10_001, noise: NoiseOptions { repeats: 10_001, ..Default::default() }, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: no_limit_of_our_own_on_sizes :: let c = Common { max_evals: 3, trace: usize::MAX, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: noise_options :: let r = any(m, &mut f, &p, Common { noise, max_evals: 8, trace: 100, ..Default::default() }, &no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: noise_options :: let r = any(m, &mut f, &p, Common { noise, trace: 3, max_evals: 90, ..Default::default() }, &no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-derivative-free/tests/options.rs :: watchers :: let (r, seen) = run(m, usize::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

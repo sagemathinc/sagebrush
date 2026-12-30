@@ -54,7 +54,7 @@ function harness(name, extra = {}) {
   const delivered = [];
   const checker = new Checker({ resolvePath: hostPath, inside: () => true, gh: () => GH, cacheMs: 0 });
   const budget = extra.budget ?? null;
-  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, reach: extra.reach, waits: extra.waits, now: extra.now ?? now, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
+  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, reach: extra.reach, waits: extra.waits, now: extra.now ?? now, takes: extra.takes, into: extra.into, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
   return { ws, delivered, dir, checker };
 }
 function killHost(name, kind) {
@@ -184,6 +184,24 @@ await part("validation, PRs, repos, files", async () => {
     again.ws.tick(); await settle(); again.ws.tick(); await settle();
     ok(!existsSync(join(dir, "handed")) && again.delivered.length === 1 && /a reminder: "once"/.test(again.delivered[0].text), "killed after a failed save: the reminder goes only after restart", again.delivered);
     again.ws.stop();
+  }
+  {
+    const path = join(work, "running.log"), start = t;
+    writeFileSync(path, "");
+    let running = true, joins = 0;
+    const { ws, dir, delivered } = harness("running-outage", { takes: () => running, into: () => { joins++; return true; } });
+    ws.add("c", { kind: "time", in_minutes: 0, note: "first" });
+    ws.add("c", { kind: "file", path: "/running.log" });
+    renameSync(dir, dir + "-away");
+    appendFileSync(path, "second\n");
+    ws.tick(); await settle();
+    running = false;
+    renameSync(dir + "-away", dir);
+    t += 60_000;
+    ws.tick(); await settle();
+    ok(!joins && delivered.length === 1 && /first[\s\S]*second/.test(delivered[0].text), "a failed save never steers the running turn or reorders the waiting wakes", { joins, delivered });
+    t = start;
+    ws.stop();
   }
   {
     const path = join(work, "baseline.log");
@@ -321,9 +339,10 @@ await part("what each wake came from, as it was then", async () => {
   await send(['[job j00000001 "x"] still runs, since 3 hours, and has printed nothing', "job:j00000001:quiet"]);
   await send(['[job j00000001 "] still runs"] ended', "job:j00000001:end"]);
   await send(["[the message board] The person posted", "b1"], ['[job j00000002 "y"] ended', "job:j00000002:end"]);
+  await send(["[From this host (Sagebrush), about other agents' turns.] @painter's turn ended", "end:e1:c"]);
   r.ws.add("c", { kind: "time", in_minutes: 1 }); t += 60_000; r.ws.tick(); await settle();
   const x = budget.times(), sets = x.chats.c.flatMap(([, ...l]) => l).map(([n, ...from]) => [n, from.map((i) => x.sources[i].replace(/w[0-9a-f]{8}/, "w")).join("+")]);
-  ok(JSON.stringify(sets) === JSON.stringify([[1, "quiet:jobs"], [1, "end:jobs"], [1, "news:board+end:jobs"], [1, "time:w"]]) && budget.used() === 4, "a command that is quiet isn't one that ended; two at once are one wake, with both", sets);
+  ok(JSON.stringify(sets) === JSON.stringify([[1, "quiet:jobs"], [1, "end:jobs"], [1, "news:board+end:jobs"], [1, "news:turns"], [1, "time:w"]]) && budget.used() === 5, "a command that is quiet isn't one that ended; two at once are one wake, with both", sets);
   r.ws.stop();
 });
 
@@ -810,6 +829,21 @@ await part("review round 1", async () => {
   }
 });
 
+// ---- more than an answer of the tool holds
+await part("more than one answer holds", async () => {
+  const hw = join(home, "many-w"); mkdirSync(hw, { recursive: true });
+  const H = startHost({ dir: join(home, "many"), name: "lite", work: hw, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, watches: { every: { batch: 600_000, tick: 100 } } });
+  try {
+    const id = H.chats.create("claude", "w").id, f = (i) => join(hw, `log-with-a-rather-long-name-${i}.txt`);
+    for (let i = 0; i < 120; i++) { writeFileSync(f(i), ""); const r = (await H.tools.call(id, "watch", { kind: "file", path: f(i) })).text; if (!/^Watching/.test(r)) throw new Error(r); }
+    await sleepMs(400); for (let i = 0; i < 8; i++) for (let k = 0; k < 20; k++) appendFileSync(f(i), `row-${i}-${k}-${"x".repeat(290)}\n`);
+    await until(() => H.watches.held().find((x) => x.chat === id)?.n >= 8, 10_000);
+    const got = []; for (let k = 0; k < 4; k++) got.push((await H.tools.call(id, "watches", {})).text);
+    const rows = got.flatMap((t) => t.match(/row-\d-\d+-x{290}(?!x)/g) ?? []);
+    ok(new Set(rows).size === 160 && rows.length === 160 && got.every((t) => !/cut: the result/.test(t)) && /More of it waits here/.test(got[0]) && !/hadn't been told yet/.test(got.at(-1)), "many watches that saw much: every line once, over as many answers as it takes", [rows.length, got.map((t) => t.length), got[0].slice(-120)]);
+  } finally { H.stop(); }
+});
+
 // ---- the assembled host: the tools and the sensor.* verbs
 await part("the assembled host", async () => {
   mkdirSync(join(home, "bad"), { recursive: true });
@@ -1009,7 +1043,7 @@ await part("a file watch's reach", async () => {
     // (lines waiting for a free wake, past the hourly limit)
     const f = file("top/q.log"), { ws, delivered, who, dir } = setup("reach-queued", open);
     ws.add("c1", { kind: "file", path: "/top/q.log" });
-    for (let i = 0; i < 12; i++) { appendFileSync(f, `said ${i}\n`); ws.tick(); }
+    for (let i = 0; i < 12; i++) { appendFileSync(f, `said ${i}\n`); ws.tick(); await settle(); }
     appendFileSync(f, "UNSAID queued\n"); ws.tick(); await settle();
     ok(ws.list("c1")[0].seen.queued.length === 1, "(a line waits for a free wake)");
     who.now = strict; t += 3_700_000; ws.tick(); await settle(); ws.flush();

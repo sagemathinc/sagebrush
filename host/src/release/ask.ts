@@ -12,6 +12,8 @@
 //     user's own files say, that there is one, its process and its version (bin/current).
 //   - An answer: its numbers are numbers in range, its versions versions, its link an http(s) link of the shape
 //     link/pair-link.ts makes, and its texts are cut to a length with no control characters in them.
+import type { AgentLine, Made as MadeAgent } from "../agents/make-agents.ts";
+import type { SentAll } from "../messages/from-program.ts";
 import type { TakenIn } from "../agentfile/files.ts";
 import type { Made } from "../agentfile/make.ts";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, type Stats } from "node:fs";
@@ -145,7 +147,32 @@ export function checkFile(x: unknown): FileAnswer {
   const m = map(a.made); n(m, ["size", "messages", "files", "keys"]);
   return { ok: true, made: { title: plain(m.title, 200), size: m.size as number, messages: m.messages as number, files: m.files as number, keys: m.keys as number, context: Number.isSafeInteger(m.context) ? (m.context as number) : null, left_out: (Array.isArray(m.left_out) ? m.left_out : []).slice(0, 50).map((s: unknown) => plain(s, 300)) } };
 }
-const CHECKS = { agentfile: checkFile, browsers: checkBrowsers, remove: checkDone, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
+/** (a host from before says none of these of those a browser let in) */
+export type LetIn = Pick<PairedBrowser, "code" | "name" | "kind" | "out" | "idle"> & { lastUsed?: number };
+const wayIn = (b: Record<string, unknown>) => ({ ...(b.lastUsed === undefined ? {} : { lastUsed: int(b.lastUsed, "time") }), ...(b.out === undefined ? {} : { out: int(b.out, "time") }), ...(b.idle === true ? { idle: true as const } : {}) });
+/** …and of a browser removed: what it had let in, still here (none said by a host from before that). */
+export function checkRemoved(x: unknown): Done & { letIn?: LetIn[] } {
+  const r = checkDone(x), l = map(x).letIn;
+  return r.ok && Array.isArray(l) && l.length ? { ...r, letIn: l.map((v) => { const b = map(v); return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20), ...wayIn(b) }; }) } : r;
+}
+/** Agents made from a list, and the list of them (agents/make-agents.ts). */
+export type AgentsAnswer = { ok: true; agents?: MadeAgent[]; list?: AgentLine[] } | { ok: false; error: string };
+export function checkAgents(x: unknown): AgentsAnswer {
+  const a = map(x), rows = (l: unknown) => (Array.isArray(l) ? l.map(map) : bad("list")), one = <T extends string>(v: unknown, of: readonly T[], what: string): T => (of.includes(v as T) ? (v as T) : bad(what));
+  if (a.ok !== true) return { ok: false, error: String(a.error ?? "").split("\n").slice(0, 25).map((s) => plain(s, 1000)).join("\n") || "no reason given" };
+  return {
+    ok: true,
+    ...(a.agents === undefined ? {} : { agents: rows(a.agents).map((m) => ({ name: plain(m.name, 40), did: one(m.did, ["made", "finished", "there", "failed"] as const, "outcome"), ...(m.conversation === undefined ? {} : { conversation: plain(m.conversation, 16) }), ...(m.why === undefined ? {} : { why: plain(m.why, 1000) }), ...(m.began === true ? { began: true as const } : {}) })) }),
+    ...(a.list === undefined ? {} : { list: rows(a.list).map((c) => ({ conversation: plain(c.conversation, 16), name: plain(c.name, 40), title: plain(c.title, 200), on: plain(c.on, 40), model: plain(c.model, 64), folder: plain(c.folder, 1024), tags: (Array.isArray(c.tags) ? c.tags : []).map((t: unknown) => plain(t, 40)), state: one(c.state, ["working", "asking", "waiting", "idle"] as const, "state") })) }),
+  };
+}
+/** A program's message to agents here (messages/from-program.ts). */
+export function checkSent(x: unknown): SentAll {
+  const a = map(x);
+  if (a.ok !== true) return { ok: false, error: plain(a.error, 2000) || "no reason given" };
+  return { ok: true, sent: (Array.isArray(a.sent) ? a.sent : bad("list")).map(map).map((s: Record<string, unknown>) => ({ name: plain(s.name, 40), is: s.is === "sent" || s.is === "held" || s.is === "failed" ? s.is : bad("outcome"), ...(s.why === undefined ? {} : { why: plain(s.why, 300) }) })) };
+}
+const CHECKS = { agentfile: checkFile, agents: checkAgents, send: checkSent, browsers: checkBrowsers, remove: checkRemoved, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };
 
 /** The host running on `dir`, asked; null: none answers there, or not as one would. */
