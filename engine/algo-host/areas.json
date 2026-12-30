@@ -141,5 +141,6 @@
  "words": "stems, phonetic codes, sentences, readability, languages",
  "minimax": "best approximations by polynomials and rational functions",
  "linkage": "records of two tables that mean the same",
- "numerals": "rounding, writing and reading numbers"
+ "numerals": "rounding, writing and reading numbers",
+ "graphcore": "operations on graphs"
 }

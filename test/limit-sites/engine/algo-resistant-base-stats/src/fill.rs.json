@@ -1,0 +1,17 @@
+{
+ "engine/algo-resistant-base-stats/src/fill.rs ::  :: use crate::dd::{exponent, ldexp, max_abs, two_sum}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a function that finds the greatest magnitude, the memory a result needs, the names of options, thresholds and errors in the data; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-resistant-base-stats/src/fill.rs :: fill_outliers :: let quarter = if samples.is_some_and(|t| max_abs(t) > 1e300) { 0.25 } else { 1.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a function that finds the greatest magnitude, the memory a result needs, the names of options, thresholds and errors in the data; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-resistant-base-stats/src/fill.rs :: fill_outliers :: return Err(Error::Shape(\"there must be one threshold, or one for each element\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a function that finds the greatest magnitude, the memory a result needs, the names of options, thresholds and errors in the data; no cap of Sagebrush's on what a person computes"
+ }
+}

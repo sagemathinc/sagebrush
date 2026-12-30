@@ -140,6 +140,9 @@ members = [
     "algo-frames-groupby",
     # glm
     "algos-glm",
+    # graphcore
+    "algos-graphcore",
+    "algo-graphcore-graph-core",
     # hazards
     "algos-hazards",
     # hulls
@@ -191,6 +194,7 @@ members = [
     "algo-linkage-record-linkage",
     # linmod
     "algos-linmod",
+    "algo-linmod-constrained-ls",
     # linprog
     "algos-linprog",
     "algo-linprog-basis-lu",
@@ -334,6 +338,7 @@ members = [
     "algos-resample",
     # resistant
     "algos-resistant",
+    "algo-resistant-base-stats",
     # risks
     "algos-risks",
     # roots

@@ -188,6 +188,8 @@ near(stats.binom.logpmf(1, 1e15, 5e-324), -709.90129552647058)
 near(stats.binom.logpmf(667, 1e15, 5e-324), -477178.6955352755)
 near(stats.binom.logpmf(1, 1e308, 0.5), -6.9314718055994532e307)
 near(stats.binom.logpmf(1, 1e308, 5e-324), -35.243863279215192)
+for law in (stats.gamma(2), stats.f(3, 7.5), stats.f(30, 2), stats.chi2(2.5), stats.chi2(1e4), stats.dweibull(2), stats.genhyperbolic(1.5, 2, .5)):
+    assert law.pdf(inf) == 0 and law.logpdf(inf) == -inf and law.pdf(-inf) == 0 and law.logpdf(-inf) == -inf
 near(stats.chi2.logpdf(1e4, 1e4), -5.8706989761393812)
 near(stats.chi2.logpdf(1e308, 1e308), -355.86361644456768)
 assert sp.betainc(1e-313, 1e-313, 0.3) == 0.5 and sp.betainc(1e-300, 1e-300, 0.3) == 0.5

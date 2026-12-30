@@ -434,9 +434,12 @@ def xcorr_(nargout, x, *args):
 @_bs("detrend")
 def detrend_(x, *args):
     """x less its least-squares polynomial of degree n (1, 'linear', by
-    default; 0, 'constant'), down each column (a vector along its length)"""
+    default; 0, 'constant'), down each column (a vector along its length);
+    with breakpoints, a polynomial for each piece"""
     deg = 1
-    if args:
+    # (detrend(A, "omitnan"), detrend(A, "SamplePoints", x): without a degree)
+    flag = bool(args) and _istext(args[0]) and _text(args[0]).lower() in _NAN_FLAGS + ("continuous", "samplepoints")
+    if args and not flag:
         a = args[0]
         if _istext(a):
             s = _text(a).lower()
@@ -448,8 +451,9 @@ def detrend_(x, *args):
             if v.imag != 0 or not 0 <= v.real < _math.inf or v.real != _math.floor(v.real):
                 raise _err("Polynomial degree must be a nonnegative integer.")
             deg = int(v.real)
-    if len(args) > 1:
-        raise _err("detrend: breakpoints and further options are not supported in Sagebrush.")
+    if len(args) > 1 or flag:
+        from _matlab_fn.data_outliers import detrend_pieces
+        return detrend_pieces(x, deg, list(args[0 if flag else 1:]))
     M = _md(x)
     vec = M.ndim == 2 and M.shape[0] == 1
     F, how = _to_front(M, 1 if vec else 0)

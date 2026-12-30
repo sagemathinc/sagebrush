@@ -1,0 +1,14 @@
+[package]
+name = "sagebrush-algos-resistant-base-stats"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Kernels for MATLAB's base statistics: moments, quantiles, moving MAD, outliers, lscov, detrend"
+
+[lib]
+name = "sagebrush_stats_small"
+
+# (no dependencies: std only)
+
+[lints]
+workspace = true
