@@ -461,6 +461,12 @@ for _f in (abs(_x - _a)/sqrt(_x - _a), abs(_x)/sqrt(_x), abs(_x - _a)/(_x - _a))
 # (an infinite derivative: a simple root, as in Sage; it was the same error)
 for _f, _m in ((sqrt(_x), "([x == 0], [1])"), (sqrt(_x - _a), "([x == a], [1])"), (sqrt(_x)*(_x - 1), "([x == 0, x == 1], [1, 1])")):
     assert str(solve(_f == 0, _x, multiplicities=True)) == _m == str(solve(_f == 0, _x, explicit_solutions=True, multiplicities=True)), _f
+# (only where it is like the n-th root of x - a: Sage's 2, 3, [2, 2] and 5 for these aren't multiplicities, nor is 1)
+for _f in (_x**(QQ(2)/3), _x**(QQ(3)/4), (_x**2 - 1)**(QQ(2)/3), sqrt(_x)*_x**(QQ(1)/3)):
+    for _kw in ({}, {"explicit_solutions": True}):
+        raises(NotImplementedError, solve, _f == 0, _x, multiplicities=True, **_kw)
+for _f, _m in ((_x**(QQ(1)/3), "([x == 0], [1])"), ((_x**2 - 1)**(QQ(1)/3), "([x == -1, x == 1], [1, 1])")):
+    assert str(solve(_f == 0, _x, multiplicities=True)) == _m, _f
 # (solutions there are, and their multiplicities aren't known: never "no solutions")
 for _f in (sin(_x)/_x, sqrt(_x)*(exp(_x) - _y), sqrt(_x)*sin(_x), sqrt(_x)*(exp(_x) - 1)**2, abs(_x)):
     assert solve(_f == 0, _x, explicit_solutions=True), _f

@@ -986,7 +986,8 @@ def _root_mult(eq, x, s):
     sampled), a proved nonzero
     one ends the count, and an undecided one (or past 1000) refuses with
     NotImplementedError, rather than report a lower multiplicity.
-    A root where the first derivative is infinite is a simple one: sqrt(x) at 0, as in Sage.
+    A root where eq is like (x - a)^(1/n) is a simple one: sqrt(x) at 0, as in Sage.  Another with an infinite
+    derivative isn't counted: x^(2/3) == 0 has 2 in Sage, which isn't a multiplicity.
     (Examples: engine/py/test_audit.py.)
     """
     if str(s.lhs()) != str(x):
@@ -1001,8 +1002,8 @@ def _root_mult(eq, x, s):
         try:
             t = _zero_at(d.subs({v: s.rhs()}), conds)
         except (ValueError, ArithmeticError):
-            # (no value there: infinite, if 1/d is proved to be 0, or 0/0 as for sqrt(x)*sin(x))
-            t = False if m == 1 and _infinite_at(d, v, s.rhs(), conds) else None
+            # (no value there: infinite, or 0/0 as for sqrt(x)*sin(x))
+            t = False if m == 1 and _like_a_root(z, v, s.rhs(), conds) else None
         if t is False:
             return m
         if t is None or m > 1000:
@@ -1021,6 +1022,39 @@ def _with_multiplicities(eq, x, sols):
                 str(s.lhs()) != str(x) or set(s.rhs()._names()) & _E._FAMILY_INTEGERS for s in whole):
             raise NotImplementedError("solve: the multiplicities of the solutions of %s are not determined" % eq)
     return [(s, _root_mult(eq, x, s)) for s in kept]
+
+
+def _root_degree(z, v):
+    """A number that the denominator of each fractional power of v in z divides, those of a power in a power multiplied:
+    6 for sqrt(x)*x^(1/3), 4 for sqrt(sqrt(x) + 1).  None where an exponent isn't a rational number."""
+    if str(v) not in z._names() or z.is_symbol():
+        return 1
+    parts, d = z.operands(), 1
+    if z._op()[0] == "pow" and str(v) in parts[0]._names():
+        if not _E._is_rational_number(parts[1]):
+            return None
+        d = _Fraction(_E._py_number(parts[1]._s)).denominator
+    ns = [_root_degree(p, v) for p in parts]
+    return None if None in ns else d * math.lcm(*ns)
+
+
+def _like_a_root(z, v, a, conds):
+    """Whether z is proved to be like c*(v - a)^(1/n) at v = a, for a whole number n > 1: z^n has a simple root there,
+    and the powers before it an infinite derivative."""
+    k = _root_degree(z, v)
+    if not k:
+        return False
+    for n in range(2, k + 1):
+        if k % n:
+            continue
+        try:
+            d = (z**n).expand().diff(v)
+            if _infinite_at(d, v, a, conds):
+                continue
+            return _zero_at(d.subs({v: a}), conds) is False
+        except (ValueError, ArithmeticError):
+            return False
+    return False
 
 
 def _infinite_at(d, v, a, conds):
