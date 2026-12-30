@@ -66,11 +66,14 @@ export function requestCtrlC(intr: Int32Array = INTR): void {
   if (intr.buffer instanceof SharedArrayBuffer) stopNativeRun(intr.buffer);
 }
 /** The native engine's Stop of its current run (STOP_UPTO = RUN), when the
- * buffer carries installed control words (VERSION 1); else nothing. */
+ * buffer carries installed control words (VERSION 1); else nothing.  A call
+ * that began meanwhile and saw the Ctrl-C stops itself (engine.ts nativeCall):
+ * its own, later number stays. */
 export function stopNativeRun(buffer: SharedArrayBuffer): void {
   if (buffer.byteLength < NATIVE_CONTROL_BYTE + 16) return;
   const c = new Uint32Array(buffer, NATIVE_CONTROL_BYTE, 4);
-  if (Atomics.load(c, 0) === 1) Atomics.store(c, 1, Atomics.load(c, 2));
+  const was = Atomics.load(c, 1);
+  if (Atomics.load(c, 0) === 1) Atomics.compareExchange(c, 1, was, Atomics.load(c, 2));
 }
 
 /** Set a Ctrl-C again that Python code took and caught (the engine's
