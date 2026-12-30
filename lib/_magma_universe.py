@@ -1712,3 +1712,86 @@ def _not_among(x, y):
         y = y.base_ring()
         y = _QQ if y is _sa.QQ else _ZZ if y is _sa.ZZ else y
     return y is _QQ or isinstance(y, _Fraction) or not isinstance(x, MReal) and (y is _ZZ or type(y) is int)
+
+
+def graph_keys(xs):
+    """(kind, keys) of the elements xs of a map's graph: keys that are equal just when the elements are, or None where
+    that isn't certain.  The elements must be of one kind (graph_kind): numbers alone, strings alone, booleans alone,
+    elements of one finite field, one ring of residues or one permutation group, or tuples and sequences of these, all
+    built alike.  Then a graph is made and applied by looking keys up, and compared element by element otherwise."""
+    keys, kind = [], None
+    for x in xs:
+        k = graph_kind(x)
+        if k is None or kind is not None and k != kind:
+            return None, None
+        kind = k
+        keys.append(_m._key(x))
+    return kind, keys
+
+
+def graph_covers(sources, elements):
+    """Whether each of a domain's elements is among sources; the first that isn't ends it (the domain can be [1..10^9])."""
+    kind, keys = graph_keys(sources)
+    have = None if keys is None else set(keys)
+    for x in elements:
+        if not (_m._key(x) in have if have and graph_kind(x) == kind else any(_m._eq(y, x) for y in sources)):
+            return False
+    return True
+
+
+def held_as_is(S):
+    """A test of x: whether the set or sequence S surely holds x itself, of the same parent.  It says so only of
+    elements of a finite field or a ring of residues, and of tuples and sequences of such; False tells nothing.  S's
+    order isn't asked for (a set of vectors has none here), nor more of S than it takes to find x."""
+    if type(S) is MSet:
+        def kind_of(k):  # (a set has its elements by their keys)
+            y = S.keys.get(k)
+            return None if y is None else graph_kind(y[0] if S.kind == "multi" else y)
+    elif type(S) is MSeq:
+        kinds, rest = {}, iter(S)
+
+        def kind_of(k):
+            while k not in kinds:
+                y = next(rest, None)
+                if y is None:
+                    return None
+                q = graph_kind(y)
+                if _one_ring(q):
+                    kinds.setdefault(_m._key(y), q)
+            return kinds[k]
+    else:
+        return lambda x: False
+
+    def held(x):
+        kind = graph_kind(x)
+        return _one_ring(kind) and kind_of(_m._key(x)) == kind
+    return held
+
+
+def _one_ring(kind):
+    if kind is None or kind[0] in "bnsg":
+        return False
+    return all(map(_one_ring, kind[1])) if kind[0] == "t" else _one_ring(kind[1]) if kind[0] == "q" else True
+
+
+def graph_kind(x):
+    """What x is, for graph_keys: None where its key may equal another element's."""
+    if isinstance(x, bool):
+        return "b"
+    if isinstance(x, (int, _Fraction)):
+        return "n"
+    if type(x) is str:  # (not a type, Type(1), which prints as a string and equals none)
+        return "s"
+    if _is_ff(x):
+        return ("p", id(x.parent()))
+    if type(x) is _MResElt:
+        return ("r", x.R.m)
+    if type(x) is _m._MPerm:
+        return ("g", id(x.G))
+    if type(x) is MTuple:
+        parts = tuple(map(graph_kind, x))
+        return None if None in parts else ("t", parts)
+    if type(x) is MSeq:  # (a range can be long: it is compared by its ends, _eq)
+        parts = set(map(graph_kind, x))
+        return ("q", parts.pop()) if len(parts) == 1 and None not in parts else None
+    return None
