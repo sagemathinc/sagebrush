@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { isinstance, T } from "../src/runtime/object";
 import { ran, JSC_STEPS_MS } from "../src/runtime/re";
 
-// JavaScriptCore gives a match up after 100 million steps back and says null, as where there is none (src/runtime/re.ts
-// ran): Python's re says so in words, and never that there is no match.
+// JavaScriptCore gives a match up after 100 million steps back, or for memory, and says null, as where there is none
+// (src/runtime/re.ts ran): Python's re says so in words, and never that there is no match.
 const CLI = join(__dirname, "..", "src", "cli.js");
 const slow = () => { let t = 0; return () => (t += JSC_STEPS_MS); };
 
@@ -44,7 +44,8 @@ print(says(lambda: re.search('(?!(?:a|a)*b)a*d', hard)))
 print(says(lambda: re.fullmatch('(?:a|a)*b|a*d', hard)))
 print(says(lambda: re.sub('(?:a|a)*b|a*d', '', hard)))
 print(says(lambda: re.findall('needle', 'hay ' * 20000000)))
+print(says(lambda: re.match('(?:a|b)*d', 'a' * 4000000 + 'd')))
 `;
-  const r = spawnSync("bun", [CLI, "-c", program], { encoding: "utf8", timeout: 100_000 }), given = "whether this pattern matches isn't known: it h";
-  assert.equal(r.stdout, ["13", given, given, given, given, "[]", ""].join("\n"), r.stderr);
+  const r = spawnSync("bun", [CLI, "-c", program], { encoding: "utf8", timeout: 100_000 }), given = "whether this pattern matches isn't known: on t";
+  assert.equal(r.stdout, ["13", given, given, given, given, "[]", given, ""].join("\n"), r.stderr);
 });

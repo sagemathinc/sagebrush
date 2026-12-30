@@ -1108,10 +1108,10 @@ const advance = (s: string, i: number) => (i < s.length && s.charCodeAt(i) >= 0x
 // tries zero-width matches between a pair's halves, where lookarounds see
 // neither: \B in 'a😀b', CORR-BD8-3); the search goes on after the pair
 const midPair = (s: string, i: number) => i > 0 && i < s.length && (s.charCodeAt(i) & 0xfc00) === 0xdc00 && (s.charCodeAt(i - 1) & 0xfc00) === 0xd800;
-// rx.exec(s). JavaScriptCore (Safari, Bun) stops a match after 100 million steps back and says null, as where there is no
-// match. So a null that took long is asked about again, with one more alternative that matches wherever the pattern
-// doesn't: null then says that it was given up.
-export const JSC_STEPS_MS = 20; // (100 million steps take longer than this)
+// rx.exec(s). JavaScriptCore (Safari, Bun) stops a match after 100 million steps back, or when it has too much to
+// remember, and says null, as where there is no match. So a null that took long is asked about again, with one more
+// alternative that matches wherever the pattern doesn't: null then says that it was given up.
+export const JSC_STEPS_MS = 20; // (100 million steps, or filling that memory, take longer than this)
 export function ran(rx: RegExp, s: string, jsc = JS_ENGINE === "jsc", now = () => performance.now()): RegExpExecArray | null {
   if (!jsc) return rx.exec(s);
   const at = rx.lastIndex, from = now(), m = rx.exec(s);
@@ -1124,7 +1124,7 @@ export function ran(rx: RegExp, s: string, jsc = JS_ENGINE === "jsc", now = () =
     r.indices?.pop();
     return r.pop() === undefined ? r : null;
   }
-  return raise(T.RuntimeError, "whether this pattern matches isn't known: it has more ways to try on this text than the JavaScript engine here takes (100 million steps back). Try a pattern with fewer repeats inside or beside each other, as a* for (a|a)*, or a shorter text");
+  return raise(T.RuntimeError, "whether this pattern matches isn't known: on this text it has more ways to try, or more to remember, than the JavaScript engine here takes. Try a pattern with fewer repeats inside or beside each other, as a* for (a|a)*, or a shorter text");
 }
 function execAt(rx: RegExp, s: string): RegExpExecArray | null {
   let m = ran(rx, s);
