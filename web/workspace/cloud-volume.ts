@@ -2269,7 +2269,8 @@ export class VolumeSync {
           // (when bringing a file back, the old base was absent here. If the page closes and that
           //  version is here on reopening, the person may have put it back. Keep it as their edit)
           if (!this.files.unsynced?.(p) && !apart.has(p) && local.get(p) !== sha && !unchanged(p, sha)) {
-            expected.push({ p, from: local.has(p) ? known(p) : [null], next: sha, ...(local.has(p) ? {} : { ident: this.files.ident?.(p) }) });
+            // (a file waiting for its bytes was listed too, just without a hash)
+            expected.push({ p, from: local.has(p) || skipped.has(p) ? known(p) : [null], next: sha, ...(local.has(p) ? {} : { ident: this.files.ident?.(p) }) });
           }
         }
         journal.expect(expected);

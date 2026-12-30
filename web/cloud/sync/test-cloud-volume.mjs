@@ -2203,6 +2203,25 @@ try {
     ok(d.waited && d.s.state === "idle" && d.b.text("p") === "back again" && d.b.names() === "p,q" && !d.b.trashed("p").length, "…made again there before it came: the new one, no conflict copy: " + d.b.names());
     d = await removed(async ({ a, sa, b }) => { b.del("p"); a.put("p", "unchanged"); await sa.sync(); });
     ok(d.waited && d.s.state === "idle" && d.s.generation === 3 && d.b.text("p") === "unchanged" && d.a.text("p") === "unchanged", "…deleted here before it came, and made again there with the same bytes: the new one arrives: " + JSON.stringify(d.s));
+    // (an update while the download is pending, then a removal before it arrives)
+    {
+      const d = await pair("workspace"), at = "/drive/p";
+      d.a.put("p", "one");
+      await d.sa.sync();
+      await d.sb.sync();
+      const { sha256: _, ...here } = d.b.ws.entries.get(at);
+      d.b.ws.entries.set(at, { ...here, remote: true });
+      d.a.put("p", "two");
+      await d.sa.sync();
+      await d.sb.sync();
+      d.a.del("p");
+      await d.sa.sync();
+      d.b.ws.entries.set(at, here);
+      const s = await d.open().sync();
+      await d.sa.sync();
+      ok(s.state === "idle" && s.generation === 3 && d.a.names() === "" && d.b.names() === "" && d.b.trashed("p").join() === "one",
+        "…updated and then removed while downloading: on reopening, the old version goes to Trash", { s, a: d.a.names(), b: d.b.names() });
+    }
     // (…its last change here one that failed, so that it may be either of two: to Trash whichever comes)
     for (const made of [false, true]) {
       const d = await pair("workspace"), f = d.b.sync, write = f.write, at = "/drive/p";
