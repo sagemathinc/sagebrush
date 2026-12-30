@@ -381,7 +381,7 @@ export function openWatches(o: WatchesOptions) {
   const stateNow = (h: Held) => h.line.replace(/^\[watch (w[0-9a-f]{8}), (?:fired ([^\]\n]+)|still armed|ended: [^\n]*?)\](?= )/, (_, id, at) => {
     const w = st.watches.find((x) => x.id === id);
     return `[watch ${id}, fired ${at ?? utc(h.at)}, ${w?.state === "armed" ? "still armed" : `ended${w?.ended ? `: ${w.ended}` : ""}`}${h.again ? MAYBE : ""}]`;
-  }).replace(/^\[(?:(?:job j|sensor s)[0-9a-f]{8} "(?:[^"\\]|\\.)*"|turn ended|not begun|can't be reached|can't be told)(?=\] )/, (x) => (h.again ? x + MAYBE : x));
+  }).replace(/^\[(?:(?:job j[0-9a-f]{8}|sensor s[0-9a-f]{8}|program) "(?:[^"\\]|\\.)*"|turn ended|not begun|can't be reached|can't be told)(?=\] )/, (x) => (h.again ? x + MAYBE : x));
   // (every wake is held first, saved together with what its watch saw, so a stop or a crash never loses one. A
   //  conversation's wakes go together after `batch` ms, and again whenever they can: not while the person pauses,
   //  past the budget, or while a turn runs (a wake starts a turn of its own); a delivery that fails backs off)

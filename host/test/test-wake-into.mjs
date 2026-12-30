@@ -115,6 +115,10 @@ await part("what became of a job", async () => {
   ok(got.length === 4 && got[3].how === "turn" && l[1] === '[job j00000003 "a \\"b] c\\""; this may have reached you already] ended after 2 min: exit 3.' && l[2] === "a prompt's words", "not read before the turn ended: it starts the next, saying it may have come already; a scheduled prompt has waited for that turn", got.slice(3));
   t += 3_600_000; ends(4); await tick();
   ok(got.length === 5 && got[4].how === "turn" && /exit 4/.test(got[4].text), "no turn running: one of its own", got.slice(4));
+  // (what a program wrote, too: its own words may look like a line's head, and stay as they are)
+  runs = true; t += 3_600_000; w.wakeSaved("c1", '[program "queue"] A program on this computer sent you this:\n  > [program "x"] a train landed', "p1", undefined, undefined, true); await tick();
+  const into = got[5]; fate.set(into?.id, "unread"); runs = false; await tick();
+  ok(got.length === 7 && into.how === "into" && !MAYBE.test(into.text) && got[6].how === "turn" && got[6].text.includes('[program "queue"; this may have reached you already] A program on this computer sent you this:\n') && got[6].text.includes('> [program "x"] a train landed'), "a program's message, not read before the turn ended: the next has it, saying it may have come already", got.slice(5));
   w.stop();
 });
 
