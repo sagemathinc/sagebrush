@@ -1,0 +1,17 @@
+# written by scripts/packs.mjs sync
+[package]
+name = "sagebrush-algos-polygons"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Sagebrush's kernels for polygons: a wasm32 module of its own, loaded at the first call"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# (wasm32 only: elsewhere the crate is empty)
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+algohost = { path = "../algo-host" }
+
+[lints]
+workspace = true

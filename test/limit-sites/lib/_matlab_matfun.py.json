@@ -14,15 +14,55 @@
   "owner": "MATLAB front end",
   "reason": "refuses nothing: funm's MaxTerms (MATLAB's documented option) also bounds the scalar series that checks a Taylor block's derivatives at its eigenvalues against the callback's; a series not done within it can only make the result flagged (exitflag 1), never accepted"
  },
+ "lib/_matlab_matfun.py :: _logm :: (max_square_roots by default))\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _logm :: def _logm(A, maxsqrt=None): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _logm :: infinite, by the Schur-Parlett method), whether it converged with at most maxsqrt square roots #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _logm :: maxsqrt = max_square_roots(_EPS) if maxsqrt is None else maxsqrt #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _logm :: return _by_parts(A, parts, lambda P: _logm_part(P, maxsqrt), all) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _logm.log :: F, ok = _logm_tri(S, maxsqrt) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _logm_part :: def _logm_part(A, maxsqrt): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: _logm_part :: return _logm(A, maxsqrt) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
  "lib/_matlab_matfun.py :: _logm_tri :: T's own entries; (L, whether at most maxsqrt square roots were needed)\"\"\" #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
  },
- "lib/_matlab_matfun.py :: _logm_tri :: def _logm_tri(T, maxsqrt=100): #0": {
+ "lib/_matlab_matfun.py :: _logm_tri :: def _logm_tri(T, maxsqrt): #0": {
   "class": "none",
   "owner": "MATLAB front end",
-  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
  },
  "lib/_matlab_matfun.py :: _logm_tri :: return L, k < maxsqrt or _norm1(R - I) <= 0.25 #0": {
   "class": "none",
@@ -94,29 +134,124 @@
   "owner": "matlab",
   "reason": "refuses nothing for size: the larger of two magnitudes, exponents or divisors, and wide-exponent arithmetic"
  },
- "lib/_matlab_matfun.py :: funm :: \"just over TolBlk apart made a block Parlett step ill-conditioned (a larger TolBlk may help).\" % maxterms) #0": {
+ "lib/_matlab_matfun.py :: funm :: Fm, ok = _logm(A, maxsqrt) #0": {
   "class": "none",
   "owner": "MATLAB front end",
-  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
  },
- "lib/_matlab_matfun.py :: funm :: Q, Fm, Z, ok = _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms) #0": {
+ "lib/_matlab_matfun.py :: funm :: Q, Fm, Z, ok, series = _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms) #0": {
   "class": "none",
   "owner": "MATLAB front end",
-  "reason": "refuses nothing: the census matches 'limit'/'tol' in funm's Schur-Parlett blocking (block tolerance and the ill-conditioning limit that merges blocks); no computation is capped"
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm :: _m.warning_(*reversed(funm_taylor_not_converged(maxterms))) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm :: _m.warning_(*reversed(funm_too_many_roots(maxsqrt))) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm :: if \"MaxSqrt\" in d and _m._numel(d[\"MaxSqrt\"]): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
  },
  "lib/_matlab_matfun.py :: funm :: if \"MaxTerms\" in d and _m._numel(d[\"MaxTerms\"]): #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
  },
+ "lib/_matlab_matfun.py :: funm :: maxsqrt = int(_m._real_scalar(d[\"MaxSqrt\"], \"MaxSqrt\")) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
  "lib/_matlab_matfun.py :: funm :: maxterms = int(_m._real_scalar(d[\"MaxTerms\"], \"MaxTerms\")) #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
  },
- "lib/_matlab_matfun.py :: funm :: tol_blk, tol_tay, maxterms = 0.1, _EPS, 250 #0": {
+ "lib/_matlab_matfun.py :: funm :: tol_blk, tol_tay, maxterms, maxsqrt = 0.1, _EPS, 250, 100 #0": {
   "class": "none",
   "owner": "MATLAB front end",
-  "reason": "funm's MaxTerms/TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (MATLAB's documented defaults); they refuse nothing (exitflag 1, a warning)"
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm_taylor_not_converged :: \"\"\"Warning. [F], exitflag = 1; max_terms is options.MaxTerms.\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm_taylor_not_converged :: \"Sagebrush:funm:taylorLimit\", #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm_taylor_not_converged :: \"may have fewer correct digits than usual.\" % max_terms, #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm_taylor_not_converged :: def funm_taylor_not_converged(max_terms): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm_too_many_roots :: \"\"\"Warning. [F], exitflag = 1 for @log; max_sqrt is options.MaxSqrt.\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm_too_many_roots :: \"Sagebrush:funm:rootLimit\", #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm_too_many_roots :: \"funm reached its limit of %d square roots while computing a \" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm_too_many_roots :: \"logarithm, so F may have fewer correct digits than usual.\" % max_sqrt, #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: funm_too_many_roots :: def funm_too_many_roots(max_sqrt): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: logm_too_many_roots :: \"Sagebrush:logm:rootLimit\", #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: logm_too_many_roots :: \"logm reached its limit on repeated square roots of A, so L may have \" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: max_square_roots :: def max_square_roots(eps): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: max_square_roots :: use options.MaxSqrt instead, whose default [F] gives as 100. #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: residual_too_large :: \"\"\"True if the residual exceeds min(10*n^3*eps, sqrt(eps)), or is NaN. #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "funm's MaxTerms, MaxSqrt and TolBlk options and logm's square-root count: the Schur-Parlett Taylor series' and inverse scaling and squaring's iteration counts (the defaults MathWorks' funm page states; logm's from the digits of the class); they refuse nothing (exitflag 1, a warning)"
+ },
+ "lib/_matlab_matfun.py :: scaled_moduli :: halved; that is enough, as abs(z) <= sqrt(2)*realmax < 2*realmax. #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: realmax, the largest double, in the text that says why halving the moduli is enough"
  }
 }

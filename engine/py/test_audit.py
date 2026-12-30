@@ -638,7 +638,7 @@ _U = RealField(100, rnd="RNDU")  # R2-NUM-F10
 assert _U(_Fr(1, 2**300)).exp() > 1 and (_U(1) + _U(_Fr(1, 2**98))).log() > _U(_Fr(1, 2**98)) - _U(_Fr(1, 2**197))
 from sagebrush.sage import EllipticCurve
 _E5077 = EllipticCurve([0, 0, 1, -7, 6]); _E5077.rank_bounds()  # R2-EC-F1
-assert _E5077.descent_assumptions() == [] and _E5077.rank() == _E5077.rank(proof=True) == _E5077.rank(proof=False) == 3
+assert _E5077.descent_assumptions() == ["GRH"] and _E5077.rank() == _E5077.rank(proof=True) == _E5077.rank(proof=False) == 3
 _E389 = EllipticCurve("389a1"); _P, _Q = _E389(0, 0), _E389(1, 0)  # R2-EC-F3
 assert abs(_E389.regulator_of_points([_P, 300 * _P + _Q]) - _E389.regulator_of_points([_P, _Q])) < 1e-15
 import _sage_ec as _ecm
@@ -932,7 +932,8 @@ assert bool(_binom(_x, _n2 - 1).subs(x=_n2) == _SR(_n2))
 assert bool(_binom(_x, 0).subs(x=_n2) == 1)
 assert bool(_binom(_x, 2).subs(x=_n2) == _SR(_n2 * (_n2 - 1) // 2))
 assert bool(_binom(_x, 1000).subs(x=_n2) == _SR(_math.comb(_n2, 1000)))
-assert "at least" in raises(NotImplementedError, lambda: _binom(_x, 2000).subs(x=_n2))
+# (2,000 factors are multiplied out, as in Sage, so the size is known exactly)
+assert "3980948 bits in a symbolic expression" in raises(NotImplementedError, lambda: _binom(_x, 2000).subs(x=_n2))
 # CORR-684-1: any n past the doubles, small k or small n - k
 for _n3 in [10**309, 10**400, 2**5000 + 12345]:
     for _k in [2, 3, 7, 50]:

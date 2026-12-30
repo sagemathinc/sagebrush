@@ -21,6 +21,8 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { algorithmPlugins } from "./algorithm-build.mjs";
 import { declaresBoxes, declaresExam, Engine } from "./engine/pipeline.mjs";
 import { itemKey, WRAPPER_VERSION } from "./engine/sagetex.mjs";
+import { installSageShow } from "./engine/render.mjs";
+installSageShow(await import("./engine/sageshow.mjs"));
 
 const results = [];
 const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 800)); };
@@ -193,6 +195,29 @@ try {
     check("tables-declared", declared.length === 2 && declared.every((r) => r.ok && /<table class="tabular"/.test(html(r)) && !probs(r).length), declared.map(probs));
     const py = await ask({ text: pyDoc, sage: { wrapper: WRAPPER_VERSION, saved: saved(pyDoc, ["\\begin{tabular}{l}RESULT\\end{tabular}"]) } });
     check("tables-pythontex", py?.ok && /<td class="al-l">RESULT<\/td>/.test(html(py)) && !probs(py).length, { problems: probs(py), h: html(py).slice(0, 300) });
+    // (a code item, and natbib's settings, that the text doesn't show: their chunks come after the first look, and the
+    //  document is read again with them, the item's code and the setting as if they had been there)
+    const cs = (n) => "\\csname " + n + "\\endcsname";
+    const lateItem = await ask({ text: doc("A " + cs("sage") + "{1+1} B") });
+    check("late-code-item", lateItem?.ok && lateItem.check?.sage?.length === 1 && lateItem.check.sage[0].err == null && !probs(lateItem).length, { sage: lateItem?.check?.sage, problems: probs(lateItem), h: html(lateItem).slice(0, 300) });
+    const nat = await ask({ text: doc("X \\citep{k}. \\begin{thebibliography}{9}\\bibitem[Ann(2001)]{k} Ann.\\end{thebibliography}", cs("usepackage") + "{natbib}" + cs("setcitestyle") + "{numbers,round}") });
+    check("late-natbib-setting", nat?.ok && html(nat).replace(/<[^>]*>/g, "").includes("X (1).") && !probs(nat).length, { problems: probs(nat), h: html(nat).slice(0, 300) });
+    // (the setting decides the rest: read before the chunks after natbib's are asked for, and before a saved result is read back)
+    const plainOf = (r) => html(r).replace(/<[^>]*>/g, "").replace(/\s+/g, " "), nats = cs("usepackage") + "{natbib}" + cs("setcitestyle") + "{numbers,round}";
+    const first = await ask({ text: doc("\\def\\drop#1{}\\ifx\\natexlab\\drop\\B{tabular}{l}Paper\\E{tabular} " + cs("sage") + "{1+1}\\fi", B + nats) });
+    check("late-natbib-then-the-rest", first?.ok && html(first).includes("<table") && html(first).includes("Paper") && first.check.sage.length === 1 && first.check.sage[0].err == null && !probs(first).length, { sage: first?.check?.sage, problems: probs(first), h: html(first).slice(0, 300) });
+    const pyNat = doc("\\py{1+1} See \\citep{k}. \\begin{thebibliography}{9}\\bibitem[Ann(2001)]{k} Ann.\\end{thebibliography}", "\\usepackage{pythontex}" + nats);
+    const back = await ask({ text: pyNat, sage: { wrapper: WRAPPER_VERSION, saved: saved(pyNat, ["2"]) } });
+    check("late-natbib-and-a-saved-result", back?.ok && plainOf(back).includes("2 See (1).") && !probs(back).length, { problems: probs(back), h: plainOf(back).slice(0, 300) });
+    const ach = await ask({ text: "\\documentclass{achemso}\\setcitestyle{numbers}\\begin{document}Year 2001\\natexlab{a}.\\end{document}" });
+    check("achemso-setting-in-a-fresh-worker", ach?.ok && plainOf(ach).includes("Year 2001."), plainOf(ach).slice(0, 300));
+    // (the parts that didn't load: the code said not read, natbib said once, a picture's own \label known, in a style too)
+    const noCode = await ask({ text: doc("\\sage{1+1}") }, { fail: ["sagebrush-latex-sageshow.js"] });
+    check("code-not-loaded", noCode?.ok && noCode.check.sage[0].err === "unread" && /could not be loaded/.test(html(noCode)), noCode?.check);
+    const noNat = await ask({ text: doc("X", "\\usepackage{natbib}\\setcitestyle{numbers}") }, { fail: ["sagebrush-latex-natbib.js"] });
+    check("natbib-not-loaded-said-once", noNat?.ok && html(noNat).split("could not be loaded").length === 2, html(noNat).slice(0, 400));
+    const noPic = await ask({ text: doc("\\section{Test}\\tikzset{l/.style={label=above:{\\label{x}}}}\\begin{tikzpicture}\\node[l] {A};\\end{tikzpicture} See \\ref{x}.") }, { fail: ["sagebrush-latex-figures.js"] });
+    check("figures-not-loaded-a-style's-label", noPic?.ok && plainOf(noPic).includes("See 1."), plainOf(noPic).slice(0, 300));
     // (a table in an \\input, which the text doesn't declare: its \\cite has its entry in the .bbl made from the .bib, and an
     //  overlay command in a cell asks for beamer's chunk, in the first response)
     const known = [["/p/main.bbl", { absent: true }], ["/p/refs.bib", { text: "@book{knuth, author={Donald Knuth}, title={The Book}, publisher={AW}, year=1984}\n@book{other, author={Ann Other}, title={Uncited}, publisher={AW}, year=1990}\n" }], ["/p/tab.tex", { text: "\\begin{tabular}{l}See \\cite{knuth} \\only<1>{OVER}\\end{tabular}\n" }]];

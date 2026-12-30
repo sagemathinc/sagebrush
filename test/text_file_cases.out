@@ -100,6 +100,356 @@ closed r+b [('read', 'ValueError', 'read of closed file'), ('readline', 'ValueEr
 closed wb [('read', 'UnsupportedOperation', 'read'), ('readline', 'UnsupportedOperation', 'read'), ('readlines', 'ValueError', 'I/O operation on closed file.'), ('seekable', 'ValueError', 'I/O operation on closed file'), ('readable', False), ('writable', 'ValueError', 'I/O operation on closed file'), ('tell', 'ValueError', 'I/O operation on closed file'), ('seek', 'ValueError', 'seek of closed file'), ('truncate', 'ValueError', 'truncate of closed file'), ('flush', 'ValueError', 'flush of closed file'), ('isatty', 'ValueError', 'I/O operation on closed file'), ('__iter__', 'ValueError', 'I/O operation on closed file.'), ('__next__', 'UnsupportedOperation', 'read'), ('__enter__', 'ValueError', 'I/O operation on closed file.'), ('write', 'ValueError', 'write to closed file'), ('write', 'TypeError', "a bytes-like object is required, not 'str'"), ('read1', 'UnsupportedOperation', 'read1'), ('readinto', 'UnsupportedOperation', 'read'), ('writelines', 'ValueError', 'I/O operation on closed file.')]
 closed a [('read', 'ValueError', 'I/O operation on closed file.'), ('readline', 'ValueError', 'I/O operation on closed file.'), ('readlines', 'ValueError', 'I/O operation on closed file.'), ('seekable', 'ValueError', 'I/O operation on closed file'), ('readable', False), ('writable', 'ValueError', 'I/O operation on closed file'), ('tell', 'ValueError', 'I/O operation on closed file.'), ('seek', 'ValueError', 'I/O operation on closed file.'), ('truncate', 'ValueError', 'I/O operation on closed file.'), ('flush', 'ValueError', 'I/O operation on closed file.'), ('isatty', 'ValueError', 'I/O operation on closed file'), ('__iter__', 'ValueError', 'I/O operation on closed file.'), ('__next__', 'ValueError', 'I/O operation on closed file.'), ('__enter__', 'ValueError', 'I/O operation on closed file.'), ('write', 'TypeError', 'write() argument must be str, not bytes'), ('write', 'ValueError', 'I/O operation on closed file.'), ('read1', 'AttributeError'), ('readinto', 'AttributeError'), ('writelines', 'ValueError', 'I/O operation on closed file.')]
 closed ab+ [('read', 'ValueError', 'read of closed file'), ('readline', 'ValueError', 'readline of closed file'), ('readlines', 'ValueError', 'I/O operation on closed file.'), ('seekable', 'ValueError', 'I/O operation on closed file'), ('readable', 'ValueError', 'I/O operation on closed file'), ('writable', 'ValueError', 'I/O operation on closed file'), ('tell', 'ValueError', 'I/O operation on closed file'), ('seek', 'ValueError', 'seek of closed file'), ('truncate', 'ValueError', 'truncate of closed file'), ('flush', 'ValueError', 'flush of closed file'), ('isatty', 'ValueError', 'I/O operation on closed file'), ('__iter__', 'ValueError', 'I/O operation on closed file.'), ('__next__', 'ValueError', 'readline of closed file'), ('__enter__', 'ValueError', 'I/O operation on closed file.'), ('write', 'ValueError', 'write to closed file'), ('write', 'TypeError', "a bytes-like object is required, not 'str'"), ('read1', 'ValueError', 'read of closed file'), ('readinto', 'ValueError', 'readinto of closed file'), ('writelines', 'ValueError', 'I/O operation on closed file.')]
+appended before the first read r {} ['a\nb\n']
+appended before the first read r {'newline': ''} ['a\nb\n']
+appended before the first read rb {} [b'a\nb\n']
+rewritten before the first read, the same size r {} ['b\n']
+rewritten before the first read, the same size r {'newline': ''} ['b\n']
+rewritten before the first read, the same size rb {} [b'b\n']
+emptied before the first read r {} ['']
+emptied before the first read r {'newline': ''} ['']
+emptied before the first read rb {} [b'']
+replaced before the first read r {} ['a\n']
+replaced before the first read r {'newline': ''} ['a\n']
+replaced before the first read rb {} [b'a\n']
+appended at the end r {} ['a\n', 'b\nc', 'd\n', '']
+appended at the end r {'newline': ''} ['a\n', 'b\nc', 'd\n', '']
+appended at the end rb {} [b'a\n', b'b\nc', b'd\n', b'']
+followed by lines r {} [['a\n', 'b\n'], '\xe9\n', '', ['z\n']]
+followed by lines r {'newline': ''} [['a\n', 'b\n'], '\xe9\n', '', ['z\n']]
+followed by lines rb {} [[b'a\n', b'b\n'], b'\xc3\xa9\n', b'', [b'z\n']]
+a last line that goes on r {} ['a\n', 'bc\n', 'd\n']
+a last line that goes on r {'newline': ''} ['a\n', 'bc\n', 'd\n']
+a last line that goes on rb {} [b'a\n', b'bc\n', b'd\n']
+read again from the start r {} ['one\n', '\n', 0, 'two!\n', 0, 'two!\nx']
+read again from the start r {'newline': ''} ['one\n', '\n', 0, 'two!\n', 0, 'two!\nx']
+read again from the start rb {} [b'one\n', b'\n', 0, b'two!\n', 0, b'two!\nx']
+the end is where it is now r {} [8, 'three\n', 14]
+the end is where it is now r {'newline': ''} [8, 'three\n', 14]
+the end is where it is now rb {} [8, b'three\n', 14]
+read past what was there r {} ['a', 'bcde', 'f']
+read past what was there r {'newline': ''} ['a', 'bcde', 'f']
+read past what was there rb {} [b'a', b'bcde', b'f']
+shortened after a read r {} ['abc\n', 'def\n', '', 8, 0, 'x\n']
+shortened after a read r {'newline': ''} ['abc\n', 'def\n', '', 8, 0, 'x\n']
+shortened after a read rb {} [b'abc\n', b'def\n', b'', 8, 0, b'x\n']
+a seek before the first read r {} [4, 'b\nc\n']
+a seek before the first read r {'newline': ''} [4, 'b\nc\n']
+a seek before the first read rb {} [4, b'b\nc\n']
+not text any more r {} ['UnicodeDecodeError']
+not text any more r {'newline': ''} ['UnicodeDecodeError']
+not text any more rb {} [b'\xff\n']
+a relative path, the folder changed 'ab'
+changed 4 b'abc'
+changed 5 ValueError negative seek position -1
+changed 5 'bc'
+changed 6 'a'
+changed 6 3
+changed 7 ('d', 0, 'XYZd')
+changed 8 (150000, 'BB')
+changed 7 (b'd', 0, b'XYZd')
+changed 8 (150000, b'BB')
+changed 9 2
+changed 9 ''
+changed 10 'a\n'
+changed 10 '\nb'
+changed 11 b'XYZ'
+changed read1 b'bcdef'
+changed rest b''
+changed idx b'ab'
+changed peek b'cdef'
+changed into1 (3, bytearray(b'cde'))
+changed tell 5
+bound readline [] 'ab\n'
+bound then (False, 'log', 'endtwo\nthree\nfour')
+bound readline [] ''
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound readline [] 'ab'
+bound then (False, 'log', '\nendtwo\nthree\nfour')
+bound read [] 'ab\nendtwo\nthree\nfour'
+bound then (False, 'log', '')
+bound read [] 'ab'
+bound then (False, 'log', '\nendtwo\nthree\nfour')
+bound readlines [] ['ab\n', 'endtwo\n', 'three\n', 'four']
+bound then (False, 'log', '')
+bound readlines [] ['ab\n']
+bound then (False, 'log', 'endtwo\nthree\nfour')
+bound tell [] 4
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound seek [] 0
+bound then (False, 'log', 'one\nab\nendtwo\nthree\nfour')
+bound seek [] 26
+bound then (False, 'log', '')
+bound close [] None
+bound then (True, 'log', True)
+bound readable [] True
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound writable [] False
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound seekable [] True
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound isatty [] False
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound flush [] None
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound write [] UnsupportedOperation not writable
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound write [] TypeError write() argument must be str, not bytes
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound writelines [] None
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound writelines [] UnsupportedOperation not writable
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound truncate [] UnsupportedOperation truncate
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound __iter__ [] 'itself'
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound __enter__ [] 'itself'
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound __exit__ [] None
+bound then (True, 'log', True)
+bound __next__ [] 'ab\n'
+bound then (False, 'log', 'endtwo\nthree\nfour')
+bound __repr__ [] "<_io.TextIOWrapper name='f' mode='r' encoding='UTF-8'>"
+bound then (False, 'log', 'ab\nendtwo\nthree\nfour')
+bound readline ['newline'] 'ab\r\n'
+bound then (False, 'log', 'endtwo\r\nthree\nfour')
+bound readline ['newline'] ''
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound readline ['newline'] 'ab'
+bound then (False, 'log', '\r\nendtwo\r\nthree\nfour')
+bound read ['newline'] 'ab\r\nendtwo\r\nthree\nfour'
+bound then (False, 'log', '')
+bound read ['newline'] 'ab'
+bound then (False, 'log', '\r\nendtwo\r\nthree\nfour')
+bound readlines ['newline'] ['ab\r\n', 'endtwo\r\n', 'three\n', 'four']
+bound then (False, 'log', '')
+bound readlines ['newline'] ['ab\r\n']
+bound then (False, 'log', 'endtwo\r\nthree\nfour')
+bound tell ['newline'] 4
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound seek ['newline'] 0
+bound then (False, 'log', 'one\nab\r\nendtwo\r\nthree\nfour')
+bound seek ['newline'] 26
+bound then (False, 'log', '')
+bound close ['newline'] None
+bound then (True, 'log', True)
+bound readable ['newline'] True
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound writable ['newline'] False
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound seekable ['newline'] True
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound isatty ['newline'] False
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound flush ['newline'] None
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound write ['newline'] UnsupportedOperation not writable
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound write ['newline'] TypeError write() argument must be str, not bytes
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound writelines ['newline'] None
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound writelines ['newline'] UnsupportedOperation not writable
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound truncate ['newline'] UnsupportedOperation truncate
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound __iter__ ['newline'] 'itself'
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound __enter__ ['newline'] 'itself'
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound __exit__ ['newline'] None
+bound then (True, 'log', True)
+bound __next__ ['newline'] 'ab\r\n'
+bound then (False, 'log', 'endtwo\r\nthree\nfour')
+bound __repr__ ['newline'] "<_io.TextIOWrapper name='f' mode='r' encoding='UTF-8'>"
+bound then (False, 'log', 'ab\r\nendtwo\r\nthree\nfour')
+bound readline ['mode'] b'ab\r\n'
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound readline ['mode'] b''
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound readline ['mode'] b'ab'
+bound then (False, 'log', b'\r\nendtwo\r\nthree\nfour')
+bound read ['mode'] b'ab\r\nendtwo\r\nthree\nfour'
+bound then (False, 'log', b'')
+bound read ['mode'] b'ab'
+bound then (False, 'log', b'\r\nendtwo\r\nthree\nfour')
+bound readlines ['mode'] [b'ab\r\n', b'endtwo\r\n', b'three\n', b'four']
+bound then (False, 'log', b'')
+bound readlines ['mode'] [b'ab\r\n']
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound tell ['mode'] 4
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound seek ['mode'] 0
+bound then (False, 'log', b'one\nab\r\nendtwo\r\nthree\nfour')
+bound seek ['mode'] 26
+bound then (False, 'log', b'')
+bound close ['mode'] None
+bound then (True, 'log', True)
+bound readable ['mode'] True
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound writable ['mode'] False
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound seekable ['mode'] True
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound isatty ['mode'] False
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound flush ['mode'] None
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound write ['mode'] UnsupportedOperation write
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound write ['mode'] UnsupportedOperation write
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound writelines ['mode'] None
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound writelines ['mode'] UnsupportedOperation write
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound truncate ['mode'] UnsupportedOperation truncate
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound __iter__ ['mode'] 'itself'
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound __enter__ ['mode'] 'itself'
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound __exit__ ['mode'] None
+bound then (True, 'log', True)
+bound __next__ ['mode'] b'ab\r\n'
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound read1 ['mode'] b'ab\r\nend'
+bound then (False, 'log', b'two\r\nthree\nfour')
+bound read1 ['mode'] b'ab'
+bound then (False, 'log', b'\r\nendtwo\r\nthree\nfour')
+bound peek ['mode'] b'ab\r\nend'
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound readinto ['mode'] 3
+bound then (False, 'log', b'\nendtwo\r\nthree\nfour')
+bound readinto1 ['mode'] 3
+bound then (False, 'log', b'\nendtwo\r\nthree\nfour')
+bound __repr__ ['mode'] "<_io.BufferedReader name='f'>"
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound readline ['buffering', 'mode'] b'ab\r\n'
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound readline ['buffering', 'mode'] b''
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound readline ['buffering', 'mode'] b'ab'
+bound then (False, 'log', b'\r\nendtwo\r\nthree\nfour')
+bound read ['buffering', 'mode'] b'ab\r\nendtwo\r\nthree\nfour'
+bound then (False, 'log', b'')
+bound read ['buffering', 'mode'] b'ab'
+bound then (False, 'log', b'\r\nendtwo\r\nthree\nfour')
+bound readlines ['buffering', 'mode'] [b'ab\r\n', b'endtwo\r\n', b'three\n', b'four']
+bound then (False, 'log', b'')
+bound readlines ['buffering', 'mode'] [b'ab\r\n']
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound tell ['buffering', 'mode'] 4
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound seek ['buffering', 'mode'] 0
+bound then (False, 'log', b'one\nab\r\nendtwo\r\nthree\nfour')
+bound seek ['buffering', 'mode'] 26
+bound then (False, 'log', b'')
+bound close ['buffering', 'mode'] None
+bound then (True, 'log', True)
+bound readable ['buffering', 'mode'] True
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound writable ['buffering', 'mode'] False
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound seekable ['buffering', 'mode'] True
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound isatty ['buffering', 'mode'] False
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound flush ['buffering', 'mode'] None
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound write ['buffering', 'mode'] UnsupportedOperation write
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound write ['buffering', 'mode'] UnsupportedOperation write
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound writelines ['buffering', 'mode'] None
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound writelines ['buffering', 'mode'] UnsupportedOperation write
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound truncate ['buffering', 'mode'] UnsupportedOperation truncate
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound __iter__ ['buffering', 'mode'] 'itself'
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound __enter__ ['buffering', 'mode'] 'itself'
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound __exit__ ['buffering', 'mode'] None
+bound then (True, 'log', True)
+bound __next__ ['buffering', 'mode'] b'ab\r\n'
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound read1 ['buffering', 'mode'] b'ab\r\n'
+bound then (False, 'log', b'endtwo\r\nthree\nfour')
+bound read1 ['buffering', 'mode'] b'ab'
+bound then (False, 'log', b'\r\nendtwo\r\nthree\nfour')
+bound peek ['buffering', 'mode'] b'ab\r\n'
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound readinto ['buffering', 'mode'] 3
+bound then (False, 'log', b'\nendtwo\r\nthree\nfour')
+bound readinto1 ['buffering', 'mode'] 3
+bound then (False, 'log', b'\nendtwo\r\nthree\nfour')
+bound __repr__ ['buffering', 'mode'] "<_io.BufferedReader name='f'>"
+bound then (False, 'log', b'ab\r\nendtwo\r\nthree\nfour')
+bound iter ['two\n']
+bound close (None, True)
+bound iter [b'two\n']
+bound close (None, True)
+steps r.readline() 'one\n'
+steps list(r) ['two\n', 'three\n']
+steps r.readline() 'one\n'
+steps r.read(4) 'two\n'
+steps r.read() '\nthree\n'
+steps r.readline() 'one\n'
+steps list(r) ['two\r\n', 'three\n']
+steps r.readline(0) ''
+steps r.read() '\n\n'
+steps r.read(1) 'a'
+steps r.readline(10) 'bc\ndef'
+steps r.seek(5) 5
+steps r.read() '3456'
+steps r.tell() 9
+steps r.seek(5) 5
+steps r.read() ''
+steps r.tell() 5
+steps r.read() '3456'
+steps r.tell() 9
+steps r.seek(5) 5
+steps r.read(2) '34'
+steps r.tell() 7
+steps r.seek(5) 5
+steps r.read(2) ''
+steps r.tell() 5
+steps r.read(2) '34'
+steps r.tell() 7
+steps r.seek(5) 5
+steps r.readline() '3456'
+steps r.tell() 9
+steps r.seek(5) 5
+steps r.readline() ''
+steps r.tell() 5
+steps r.readline() '3456'
+steps r.tell() 9
+steps r.seek(5) 5
+steps r.readline(3) '345'
+steps r.tell() 8
+steps r.seek(5) 5
+steps r.readline(3) ''
+steps r.tell() 5
+steps r.readline(3) '345'
+steps r.tell() 8
+steps r.seek(5) 5
+steps r.readlines() ['3456']
+steps r.tell() 9
+steps r.seek(5) 5
+steps r.readlines() []
+steps r.tell() 5
+steps r.readlines() ['3456']
+steps r.tell() 9
+steps r.read1() b'abcd'
+steps r.read1(2) b'ef'
+steps r.read1() b'ghxy'
+replaced twice ('first', 0, 'first')
+replaced twice (b'first', 0, b'first')
+changed lines ['a\n', 'a\n']
+changed lines (17998, 'a\na\n')
 positions 0 bc2eaf53 21316dc4 d9abdb00 24384326 210eec36 a5aad429 75c251dc e1e1a584 0eced56d 830d8c35
 positions 10 346f6cc6 a4914199 e645b999 cbd76e52 bc7330b4 7c407613 5256c79c adf49915 eca2bdba 7d843e81
 positions 20 d08cfd30 32198737 b828af72 e583eec1 5c8b2d58 a1f1652a c7c12110 8b4f4798 7150a0f2 bc775bbe
@@ -220,3 +570,33 @@ handles 260 2a3fdbb7 33bea7ae 6185d1f4 6fed132a adcee3f2 29cf7ef1 2969af38 c797b
 handles 270 a85efbcb ec32b8ad 88c7af2b 1cbcc5f8 0976bd2c 2c62f655 830be22f b008d552 51109924 6336dd16
 handles 280 5ceae685 2e5d6f91 db2223f0 62d8e21c 7fd80cdb b940e5f9 b24b13b3 4cfaa7b2 ddbfa70d a255928b
 handles 290 7eb92f52 39af8a75 5a6e3573 082fa841 b13a9e71 e9fdd779 2dc632fa 45572734 5b279081 245d542a
+changing 0 6f8f67ba ab60d014 2715cfb5 4e794f01 6716e13a dc711ce8 21361dc0 c034d4c1 fba3525f 14307c0c
+changing 10 3d3faae1 0e2659b8 cd4cab40 853b9b82 480ef309 af4fd39a 50073147 85a2e7fc e4f236a1 c07427e2
+changing 20 a57ecf65 a52258da 3cb0dedd 0ebf2095 b4f29402 cda5a748 5f1623cb 6eda30d5 1ba91322 3403a613
+changing 30 b78a6680 b6767e5e d74f57ab 11866a9d 598e5b56 464ebd3f 39aea1ed bae145fe 99b3a854 8c8670bf
+changing 40 94563d95 dbb0cfb0 25253d4e 8231928d 9412a74a a0533254 ffd95f75 fb7b6a1f 23970a16 bfd35b77
+changing 50 f25c17c5 b87e0002 3e4aff53 37ba27c9 90524abf 55fe33b2 cecec739 373c20e9 6d504671 1de814e6
+changing 60 6365db9d adaa7f6c a0496d04 34e403ec 67d40940 809e96cf 5643fc2d e6c14058 b0e69449 1d2cbac9
+changing 70 a51b7f14 da8329ee c9bb9faa 130f3948 4149926a 447470c3 002d25b2 d0cabee8 403d78bb 88ec0664
+changing 80 e2a681a4 5908f55e c9bd3f29 b961b3e9 bcfbf026 96d4e61b 50d4acb9 782efc7d bf432846 1a1d722d
+changing 90 898c5541 75beb41f 3a2f33ff eb1df5fd c49abbff 248736bb 032a5a10 428175de 35d5de5f 02ff6f2f
+changing 100 fc02ea0a 372fa17e fe35320f 7a3b9e7b 441c742a 15fbea2f dd176122 8ceb7804 71ddadc3 4ce53a45
+changing 110 9e0b2060 e774e122 e692c8ef 87d679af 81beb4b9 bca70f28 d6c7d032 e442acda 6ce37b22 af5dbe1b
+changing 120 7b56ae97 6d651bb8 04bf9319 ef11dabf 3de6914d 51172eb7 10e2e4c8 f0fd9a93 8d5cda8d 694cd4a1
+changing 130 5a941098 56d9e0bd b05ab8c8 ed955661 3d230e9f 2ff934e4 d8818d79 944e9892 3d9e7384 63bb8136
+changing 140 c7afb6e0 ce2bed67 b8b25c43 60139f26 c05c2ec6 fe9fc72d 5045d443 17b6cb3e be7a1e21 339517b0
+changing 150 9e0696ce 5bd44263 a9f6e27b 6f02e78e b99f753a c55de0d1 8364ff33 038e7731 57e62d0b a71e08c6
+changing 160 bd6be50f da810947 75624bd8 2b4b4dd3 12d14cea de4f7b27 64f936e8 47386d9f ad3c4710 c9e447b8
+changing 170 3b4edfb1 cedb404c e53b67d8 34ac0601 0bbfeb30 9d970af6 80e6f0a9 8e72c1e1 2c595351 f610019f
+changing 180 54055878 3e7c66fa b33dfae8 1e683b04 4516002c d8f50bc7 d26749c7 53624032 668cb5d4 09248026
+changing 190 547cb62a c44a362b 0aa0912a 861c3883 71bf4a0c 455c1b29 eefca571 c307232a 55bbab11 b2bfee51
+changing 200 430194ea d0c54b43 21bd11fa cbd2adf0 3fe6c09a 49596ce0 80cfa6d1 63445b41 7df18736 6c130479
+changing 210 3d09d600 2fb594b7 3bfb32e2 c5c5ea98 69ca29d0 cda2d3ce 2e1dd4a3 2ad011d8 cef11f6a ee49b12a
+changing 220 141dbf5b e79f288c fc3070da 58ec139d 87299282 4cf8a18f 5f7c381c 90b1dcdb e7a4b285 d1f37035
+changing 230 292b0360 3d22ad74 9c80d775 97cb8a6e f17a4520 5f866eb5 a50922be 97acd11a 80e39f4e 77748699
+changing 240 88bd443d 88838c6b b1066d01 4fecfad3 f8a209a3 8aebba9e c61d69c5 e41cb4aa f81b4a47 3a8b7448
+changing 250 a347223f 3b196458 0f59cc1e dba023e2 c7671b26 70630f17 319c8b8d 0b793ca2 33415297 7b4e256f
+changing 260 8ede6cca 3fc3baec 2ccca2da 550f04ef 17ae1be4 0b138b4a 662df5f4 6412418d e8da764b 90d200b4
+changing 270 d53214b1 4957f514 143ad925 2d308091 862ce6c3 e1a466ad 5312a6ea 1fa33cb7 074944ba d2246c3a
+changing 280 97042c98 6e3f43c9 5707a5cb c36ca27b bc713245 3b59d7af 81cb5a69 657f20eb 237bb296 dbcb6e95
+changing 290 01190e7f f8f08865 52baa826 709b1310 0c6886b2 ee31ebe0 f7b6ead1 253c2505 d5c0a3e0 5864c82a

@@ -1,0 +1,2051 @@
+ZZ P I q+c | I + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P I c+q | I + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P I q-c | -I + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P I c-q | I - q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P I q*c | I*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P I c*q | I*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P I c/(1+q) | -I | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P I q/c | -I*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P I c/q | I*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P I v/c | (-I*q, -I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P I v*c | (I*q, I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P I c*v | (I*q, I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P I q==c | False | <class 'bool'>
+ZZ P I c!=q | True | <class 'bool'>
+ZZ P I 1*c==c | True | <class 'bool'>
+ZZ P 2*I q+c | 2*I + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 2*I c+q | 2*I + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 2*I q-c | -2*I + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 2*I c-q | 2*I - q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 2*I q*c | 2*I*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 2*I c*q | 2*I*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 2*I c/(1+q) | -2*I | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 2*I q/c | -1/2*I*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 2*I c/q | 2*I*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 2*I v/c | (-1/2*I*q, -1/2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 2*I v*c | (2*I*q, 2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 2*I c*v | (2*I*q, 2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 2*I q==c | False | <class 'bool'>
+ZZ P 2*I c!=q | True | <class 'bool'>
+ZZ P 2*I 1*c==c | True | <class 'bool'>
+ZZ P 1+I q+c | I + 1 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1+I c+q | I + 1 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1+I q-c | -I - 1 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1+I c-q | I + 1 - q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1+I q*c | (I + 1)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1+I c*q | (I + 1)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1+I c/(1+q) | -I - 1 | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1+I q/c | (-1/2*I + 1/2)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1+I c/q | (I + 1)*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1+I v/c | ((-1/2*I + 1/2)*q, -1/2*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1+I v*c | ((I + 1)*q, I + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1+I c*v | ((I + 1)*q, I + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1+I q==c | False | <class 'bool'>
+ZZ P 1+I c!=q | True | <class 'bool'>
+ZZ P 1+I 1*c==c | True | <class 'bool'>
+ZZ P 1/2-I/4 q+c | -1/4*I + 1/2 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/2-I/4 c+q | -1/4*I + 1/2 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/2-I/4 q-c | 1/4*I - 1/2 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/2-I/4 c-q | -1/4*I + 1/2 - q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/2-I/4 q*c | (-1/4*I + 1/2)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/2-I/4 c*q | (-1/4*I + 1/2)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/2-I/4 c/(1+q) | 1/4*I - 1/2 | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/2-I/4 q/c | (4/5*I + 8/5)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/2-I/4 c/q | (-1/4*I + 1/2)*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/2-I/4 v/c | ((4/5*I + 8/5)*q, 4/5*I + 8/5) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/2-I/4 v*c | ((-1/4*I + 1/2)*q, -1/4*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/2-I/4 c*v | ((-1/4*I + 1/2)*q, -1/4*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/2-I/4 q==c | False | <class 'bool'>
+ZZ P 1/2-I/4 c!=q | True | <class 'bool'>
+ZZ P 1/2-I/4 1*c==c | True | <class 'bool'>
+ZZ P 1/(1+I) q+c | -1/2*I + 1/2 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/(1+I) c+q | -1/2*I + 1/2 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/(1+I) q-c | 1/2*I - 1/2 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/(1+I) c-q | -1/2*I + 1/2 - q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/(1+I) q*c | (-1/2*I + 1/2)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/(1+I) c*q | (-1/2*I + 1/2)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/(1+I) c/(1+q) | 1/2*I - 1/2 | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/(1+I) q/c | (I + 1)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/(1+I) c/q | (-1/2*I + 1/2)*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/(1+I) v/c | ((I + 1)*q, I + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/(1+I) v*c | ((-1/2*I + 1/2)*q, -1/2*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/(1+I) c*v | ((-1/2*I + 1/2)*q, -1/2*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ P 1/(1+I) q==c | False | <class 'bool'>
+ZZ P 1/(1+I) c!=q | True | <class 'bool'>
+ZZ P 1/(1+I) 1*c==c | True | <class 'bool'>
+ZZ P pi q+c | TypeError
+ZZ P pi c+q | TypeError
+ZZ P pi q-c | TypeError
+ZZ P pi c-q | TypeError
+ZZ P pi q*c | TypeError
+ZZ P pi c*q | TypeError
+ZZ P pi c/(1+q) | TypeError
+ZZ P pi q/c | TypeError
+ZZ P pi c/q | TypeError
+ZZ P pi v/c | TypeError
+ZZ P pi v*c | TypeError
+ZZ P pi c*v | TypeError
+ZZ P pi q==c | False | <class 'bool'>
+ZZ P pi c!=q | True | <class 'bool'>
+ZZ P pi 1*c==c | TypeError
+ZZ P SR(2)*I q+c | TypeError
+ZZ P SR(2)*I c+q | TypeError
+ZZ P SR(2)*I q-c | TypeError
+ZZ P SR(2)*I c-q | TypeError
+ZZ P SR(2)*I q*c | TypeError
+ZZ P SR(2)*I c*q | TypeError
+ZZ P SR(2)*I c/(1+q) | TypeError
+ZZ P SR(2)*I q/c | TypeError
+ZZ P SR(2)*I c/q | TypeError
+ZZ P SR(2)*I v/c | TypeError
+ZZ P SR(2)*I v*c | TypeError
+ZZ P SR(2)*I c*v | TypeError
+ZZ P SR(2)*I q==c | False | <class 'bool'>
+ZZ P SR(2)*I c!=q | True | <class 'bool'>
+ZZ P SR(2)*I 1*c==c | TypeError
+ZZ L I q+c | I + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L I c+q | I + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L I q-c | -I + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L I c-q | I - q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L I q*c | I*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L I c*q | I*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L I c/(1+q) | -I | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L I q/c | -I*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L I c/q | I*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L I v/c | (-I*q, -I) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L I v*c | (I*q, I) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L I c*v | (I*q, I) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L I q==c | False | <class 'bool'>
+ZZ L I c!=q | True | <class 'bool'>
+ZZ L I 1*c==c | True | <class 'bool'>
+ZZ L 2*I q+c | 2*I + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 2*I c+q | 2*I + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 2*I q-c | -2*I + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 2*I c-q | 2*I - q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 2*I q*c | 2*I*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 2*I c*q | 2*I*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 2*I c/(1+q) | -2*I | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 2*I q/c | -1/2*I*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 2*I c/q | 2*I*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 2*I v/c | (-1/2*I*q, -1/2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 2*I v*c | (2*I*q, 2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 2*I c*v | (2*I*q, 2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 2*I q==c | False | <class 'bool'>
+ZZ L 2*I c!=q | True | <class 'bool'>
+ZZ L 2*I 1*c==c | True | <class 'bool'>
+ZZ L 1+I q+c | (I + 1) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1+I c+q | (I + 1) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1+I q-c | (-I - 1) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1+I c-q | (I + 1) - q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1+I q*c | (I + 1)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1+I c*q | (I + 1)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1+I c/(1+q) | -I - 1 | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1+I q/c | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1+I c/q | (I + 1)*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1+I v/c | ((-1/2*I + 1/2)*q, (-1/2*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1+I v*c | ((I + 1)*q, (I + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1+I c*v | ((I + 1)*q, (I + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1+I q==c | False | <class 'bool'>
+ZZ L 1+I c!=q | True | <class 'bool'>
+ZZ L 1+I 1*c==c | True | <class 'bool'>
+ZZ L 1/2-I/4 q+c | (-1/4*I + 1/2) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/2-I/4 c+q | (-1/4*I + 1/2) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/2-I/4 q-c | (1/4*I - 1/2) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/2-I/4 c-q | (-1/4*I + 1/2) - q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/2-I/4 q*c | (-1/4*I + 1/2)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/2-I/4 c*q | (-1/4*I + 1/2)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/2-I/4 c/(1+q) | 1/4*I - 1/2 | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/2-I/4 q/c | (4/5*I + 8/5)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/2-I/4 c/q | (-1/4*I + 1/2)*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/2-I/4 v/c | ((4/5*I + 8/5)*q, (4/5*I + 8/5)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/2-I/4 v*c | ((-1/4*I + 1/2)*q, (-1/4*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/2-I/4 c*v | ((-1/4*I + 1/2)*q, (-1/4*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/2-I/4 q==c | False | <class 'bool'>
+ZZ L 1/2-I/4 c!=q | True | <class 'bool'>
+ZZ L 1/2-I/4 1*c==c | True | <class 'bool'>
+ZZ L 1/(1+I) q+c | (-1/2*I + 1/2) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/(1+I) c+q | (-1/2*I + 1/2) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/(1+I) q-c | (1/2*I - 1/2) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/(1+I) c-q | (-1/2*I + 1/2) - q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/(1+I) q*c | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/(1+I) c*q | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/(1+I) c/(1+q) | 1/2*I - 1/2 | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/(1+I) q/c | (I + 1)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/(1+I) c/q | (-1/2*I + 1/2)*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/(1+I) v/c | ((I + 1)*q, (I + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/(1+I) v*c | ((-1/2*I + 1/2)*q, (-1/2*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/(1+I) c*v | ((-1/2*I + 1/2)*q, (-1/2*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+ZZ L 1/(1+I) q==c | False | <class 'bool'>
+ZZ L 1/(1+I) c!=q | True | <class 'bool'>
+ZZ L 1/(1+I) 1*c==c | True | <class 'bool'>
+ZZ L pi q+c | TypeError
+ZZ L pi c+q | TypeError
+ZZ L pi q-c | TypeError
+ZZ L pi c-q | TypeError
+ZZ L pi q*c | TypeError
+ZZ L pi c*q | TypeError
+ZZ L pi c/(1+q) | TypeError
+ZZ L pi q/c | TypeError
+ZZ L pi c/q | TypeError
+ZZ L pi v/c | TypeError
+ZZ L pi v*c | TypeError
+ZZ L pi c*v | TypeError
+ZZ L pi q==c | False | <class 'bool'>
+ZZ L pi c!=q | True | <class 'bool'>
+ZZ L pi 1*c==c | TypeError
+ZZ L SR(2)*I q+c | TypeError
+ZZ L SR(2)*I c+q | TypeError
+ZZ L SR(2)*I q-c | TypeError
+ZZ L SR(2)*I c-q | TypeError
+ZZ L SR(2)*I q*c | TypeError
+ZZ L SR(2)*I c*q | TypeError
+ZZ L SR(2)*I c/(1+q) | TypeError
+ZZ L SR(2)*I q/c | TypeError
+ZZ L SR(2)*I c/q | TypeError
+ZZ L SR(2)*I v/c | TypeError
+ZZ L SR(2)*I v*c | TypeError
+ZZ L SR(2)*I c*v | TypeError
+ZZ L SR(2)*I q==c | False | <class 'bool'>
+ZZ L SR(2)*I c!=q | True | <class 'bool'>
+ZZ L SR(2)*I 1*c==c | TypeError
+QQ P I q+c | I + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P I c+q | I + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P I q-c | -I + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P I c-q | I - q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P I q*c | I*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P I c*q | I*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P I c/(1+q) | -I | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P I q/c | -I*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P I c/q | I*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P I v/c | (-I*q, -I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P I v*c | (I*q, I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P I c*v | (I*q, I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P I q==c | False | <class 'bool'>
+QQ P I c!=q | True | <class 'bool'>
+QQ P I 1*c==c | True | <class 'bool'>
+QQ P 2*I q+c | 2*I + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 2*I c+q | 2*I + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 2*I q-c | -2*I + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 2*I c-q | 2*I - q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 2*I q*c | 2*I*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 2*I c*q | 2*I*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 2*I c/(1+q) | -2*I | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 2*I q/c | -1/2*I*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 2*I c/q | 2*I*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 2*I v/c | (-1/2*I*q, -1/2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 2*I v*c | (2*I*q, 2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 2*I c*v | (2*I*q, 2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 2*I q==c | False | <class 'bool'>
+QQ P 2*I c!=q | True | <class 'bool'>
+QQ P 2*I 1*c==c | True | <class 'bool'>
+QQ P 1+I q+c | I + 1 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1+I c+q | I + 1 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1+I q-c | -I - 1 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1+I c-q | I + 1 - q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1+I q*c | (I + 1)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1+I c*q | (I + 1)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1+I c/(1+q) | -I - 1 | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1+I q/c | (-1/2*I + 1/2)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1+I c/q | (I + 1)*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1+I v/c | ((-1/2*I + 1/2)*q, -1/2*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1+I v*c | ((I + 1)*q, I + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1+I c*v | ((I + 1)*q, I + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1+I q==c | False | <class 'bool'>
+QQ P 1+I c!=q | True | <class 'bool'>
+QQ P 1+I 1*c==c | True | <class 'bool'>
+QQ P 1/2-I/4 q+c | -1/4*I + 1/2 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/2-I/4 c+q | -1/4*I + 1/2 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/2-I/4 q-c | 1/4*I - 1/2 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/2-I/4 c-q | -1/4*I + 1/2 - q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/2-I/4 q*c | (-1/4*I + 1/2)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/2-I/4 c*q | (-1/4*I + 1/2)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/2-I/4 c/(1+q) | 1/4*I - 1/2 | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/2-I/4 q/c | (4/5*I + 8/5)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/2-I/4 c/q | (-1/4*I + 1/2)*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/2-I/4 v/c | ((4/5*I + 8/5)*q, 4/5*I + 8/5) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/2-I/4 v*c | ((-1/4*I + 1/2)*q, -1/4*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/2-I/4 c*v | ((-1/4*I + 1/2)*q, -1/4*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/2-I/4 q==c | False | <class 'bool'>
+QQ P 1/2-I/4 c!=q | True | <class 'bool'>
+QQ P 1/2-I/4 1*c==c | True | <class 'bool'>
+QQ P 1/(1+I) q+c | -1/2*I + 1/2 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/(1+I) c+q | -1/2*I + 1/2 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/(1+I) q-c | 1/2*I - 1/2 + q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/(1+I) c-q | -1/2*I + 1/2 - q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/(1+I) q*c | (-1/2*I + 1/2)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/(1+I) c*q | (-1/2*I + 1/2)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/(1+I) c/(1+q) | 1/2*I - 1/2 | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/(1+I) q/c | (I + 1)*q | Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/(1+I) c/q | (-1/2*I + 1/2)*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/(1+I) v/c | ((I + 1)*q, I + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/(1+I) v*c | ((-1/2*I + 1/2)*q, -1/2*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/(1+I) c*v | ((-1/2*I + 1/2)*q, -1/2*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ P 1/(1+I) q==c | False | <class 'bool'>
+QQ P 1/(1+I) c!=q | True | <class 'bool'>
+QQ P 1/(1+I) 1*c==c | True | <class 'bool'>
+QQ P pi q+c | TypeError
+QQ P pi c+q | TypeError
+QQ P pi q-c | TypeError
+QQ P pi c-q | TypeError
+QQ P pi q*c | TypeError
+QQ P pi c*q | TypeError
+QQ P pi c/(1+q) | TypeError
+QQ P pi q/c | TypeError
+QQ P pi c/q | TypeError
+QQ P pi v/c | TypeError
+QQ P pi v*c | TypeError
+QQ P pi c*v | TypeError
+QQ P pi q==c | False | <class 'bool'>
+QQ P pi c!=q | True | <class 'bool'>
+QQ P pi 1*c==c | TypeError
+QQ P SR(2)*I q+c | TypeError
+QQ P SR(2)*I c+q | TypeError
+QQ P SR(2)*I q-c | TypeError
+QQ P SR(2)*I c-q | TypeError
+QQ P SR(2)*I q*c | TypeError
+QQ P SR(2)*I c*q | TypeError
+QQ P SR(2)*I c/(1+q) | TypeError
+QQ P SR(2)*I q/c | TypeError
+QQ P SR(2)*I c/q | TypeError
+QQ P SR(2)*I v/c | TypeError
+QQ P SR(2)*I v*c | TypeError
+QQ P SR(2)*I c*v | TypeError
+QQ P SR(2)*I q==c | False | <class 'bool'>
+QQ P SR(2)*I c!=q | True | <class 'bool'>
+QQ P SR(2)*I 1*c==c | TypeError
+QQ L I q+c | I + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L I c+q | I + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L I q-c | -I + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L I c-q | I - q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L I q*c | I*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L I c*q | I*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L I c/(1+q) | -I | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L I q/c | -I*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L I c/q | I*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L I v/c | (-I*q, -I) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L I v*c | (I*q, I) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L I c*v | (I*q, I) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L I q==c | False | <class 'bool'>
+QQ L I c!=q | True | <class 'bool'>
+QQ L I 1*c==c | True | <class 'bool'>
+QQ L 2*I q+c | 2*I + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 2*I c+q | 2*I + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 2*I q-c | -2*I + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 2*I c-q | 2*I - q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 2*I q*c | 2*I*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 2*I c*q | 2*I*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 2*I c/(1+q) | -2*I | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 2*I q/c | -1/2*I*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 2*I c/q | 2*I*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 2*I v/c | (-1/2*I*q, -1/2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 2*I v*c | (2*I*q, 2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 2*I c*v | (2*I*q, 2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 2*I q==c | False | <class 'bool'>
+QQ L 2*I c!=q | True | <class 'bool'>
+QQ L 2*I 1*c==c | True | <class 'bool'>
+QQ L 1+I q+c | (I + 1) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1+I c+q | (I + 1) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1+I q-c | (-I - 1) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1+I c-q | (I + 1) - q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1+I q*c | (I + 1)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1+I c*q | (I + 1)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1+I c/(1+q) | -I - 1 | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1+I q/c | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1+I c/q | (I + 1)*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1+I v/c | ((-1/2*I + 1/2)*q, (-1/2*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1+I v*c | ((I + 1)*q, (I + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1+I c*v | ((I + 1)*q, (I + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1+I q==c | False | <class 'bool'>
+QQ L 1+I c!=q | True | <class 'bool'>
+QQ L 1+I 1*c==c | True | <class 'bool'>
+QQ L 1/2-I/4 q+c | (-1/4*I + 1/2) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/2-I/4 c+q | (-1/4*I + 1/2) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/2-I/4 q-c | (1/4*I - 1/2) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/2-I/4 c-q | (-1/4*I + 1/2) - q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/2-I/4 q*c | (-1/4*I + 1/2)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/2-I/4 c*q | (-1/4*I + 1/2)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/2-I/4 c/(1+q) | 1/4*I - 1/2 | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/2-I/4 q/c | (4/5*I + 8/5)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/2-I/4 c/q | (-1/4*I + 1/2)*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/2-I/4 v/c | ((4/5*I + 8/5)*q, (4/5*I + 8/5)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/2-I/4 v*c | ((-1/4*I + 1/2)*q, (-1/4*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/2-I/4 c*v | ((-1/4*I + 1/2)*q, (-1/4*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/2-I/4 q==c | False | <class 'bool'>
+QQ L 1/2-I/4 c!=q | True | <class 'bool'>
+QQ L 1/2-I/4 1*c==c | True | <class 'bool'>
+QQ L 1/(1+I) q+c | (-1/2*I + 1/2) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/(1+I) c+q | (-1/2*I + 1/2) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/(1+I) q-c | (1/2*I - 1/2) + q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/(1+I) c-q | (-1/2*I + 1/2) - q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/(1+I) q*c | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/(1+I) c*q | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/(1+I) c/(1+q) | 1/2*I - 1/2 | Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/(1+I) q/c | (I + 1)*q | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/(1+I) c/q | (-1/2*I + 1/2)*q^-1 | Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/(1+I) v/c | ((I + 1)*q, (I + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/(1+I) v*c | ((-1/2*I + 1/2)*q, (-1/2*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/(1+I) c*v | ((-1/2*I + 1/2)*q, (-1/2*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ L 1/(1+I) q==c | False | <class 'bool'>
+QQ L 1/(1+I) c!=q | True | <class 'bool'>
+QQ L 1/(1+I) 1*c==c | True | <class 'bool'>
+QQ L pi q+c | TypeError
+QQ L pi c+q | TypeError
+QQ L pi q-c | TypeError
+QQ L pi c-q | TypeError
+QQ L pi q*c | TypeError
+QQ L pi c*q | TypeError
+QQ L pi c/(1+q) | TypeError
+QQ L pi q/c | TypeError
+QQ L pi c/q | TypeError
+QQ L pi v/c | TypeError
+QQ L pi v*c | TypeError
+QQ L pi c*v | TypeError
+QQ L pi q==c | False | <class 'bool'>
+QQ L pi c!=q | True | <class 'bool'>
+QQ L pi 1*c==c | TypeError
+QQ L SR(2)*I q+c | TypeError
+QQ L SR(2)*I c+q | TypeError
+QQ L SR(2)*I q-c | TypeError
+QQ L SR(2)*I c-q | TypeError
+QQ L SR(2)*I q*c | TypeError
+QQ L SR(2)*I c*q | TypeError
+QQ L SR(2)*I c/(1+q) | TypeError
+QQ L SR(2)*I q/c | TypeError
+QQ L SR(2)*I c/q | TypeError
+QQ L SR(2)*I v/c | TypeError
+QQ L SR(2)*I v*c | TypeError
+QQ L SR(2)*I c*v | TypeError
+QQ L SR(2)*I q==c | False | <class 'bool'>
+QQ L SR(2)*I c!=q | True | <class 'bool'>
+QQ L SR(2)*I 1*c==c | TypeError
+K P I q+c | i + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P I c+q | i + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P I q-c | -i + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P I c-q | i - q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P I q*c | i*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P I c*q | i*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P I c/(1+q) | -i | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P I q/c | -i*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P I c/q | i*q^-1 | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P I v/c | (-i*q, -i) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P I v*c | (i*q, i) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P I c*v | (i*q, i) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P I q==c | False | <class 'bool'>
+K P I c!=q | True | <class 'bool'>
+K P I 1*c==c | True | <class 'bool'>
+K P 2*I q+c | 2*i + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 2*I c+q | 2*i + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 2*I q-c | -2*i + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 2*I c-q | 2*i - q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 2*I q*c | 2*i*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 2*I c*q | 2*i*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 2*I c/(1+q) | -2*i | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 2*I q/c | -1/2*i*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 2*I c/q | 2*i*q^-1 | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 2*I v/c | (-1/2*i*q, -1/2*i) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 2*I v*c | (2*i*q, 2*i) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 2*I c*v | (2*i*q, 2*i) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 2*I q==c | False | <class 'bool'>
+K P 2*I c!=q | True | <class 'bool'>
+K P 2*I 1*c==c | True | <class 'bool'>
+K P 1+I q+c | i + 1 + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1+I c+q | i + 1 + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1+I q-c | -i - 1 + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1+I c-q | i + 1 - q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1+I q*c | (i + 1)*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1+I c*q | (i + 1)*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1+I c/(1+q) | -i - 1 | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1+I q/c | (-1/2*i + 1/2)*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1+I c/q | (i + 1)*q^-1 | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1+I v/c | ((-1/2*i + 1/2)*q, -1/2*i + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1+I v*c | ((i + 1)*q, i + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1+I c*v | ((i + 1)*q, i + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1+I q==c | False | <class 'bool'>
+K P 1+I c!=q | True | <class 'bool'>
+K P 1+I 1*c==c | True | <class 'bool'>
+K P 1/2-I/4 q+c | -1/4*i + 1/2 + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/2-I/4 c+q | -1/4*i + 1/2 + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/2-I/4 q-c | 1/4*i - 1/2 + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/2-I/4 c-q | -1/4*i + 1/2 - q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/2-I/4 q*c | (-1/4*i + 1/2)*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/2-I/4 c*q | (-1/4*i + 1/2)*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/2-I/4 c/(1+q) | 1/4*i - 1/2 | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/2-I/4 q/c | (4/5*i + 8/5)*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/2-I/4 c/q | (-1/4*i + 1/2)*q^-1 | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/2-I/4 v/c | ((4/5*i + 8/5)*q, 4/5*i + 8/5) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/2-I/4 v*c | ((-1/4*i + 1/2)*q, -1/4*i + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/2-I/4 c*v | ((-1/4*i + 1/2)*q, -1/4*i + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/2-I/4 q==c | False | <class 'bool'>
+K P 1/2-I/4 c!=q | True | <class 'bool'>
+K P 1/2-I/4 1*c==c | True | <class 'bool'>
+K P 1/(1+I) q+c | -1/2*i + 1/2 + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/(1+I) c+q | -1/2*i + 1/2 + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/(1+I) q-c | 1/2*i - 1/2 + q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/(1+I) c-q | -1/2*i + 1/2 - q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/(1+I) q*c | (-1/2*i + 1/2)*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/(1+I) c*q | (-1/2*i + 1/2)*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/(1+I) c/(1+q) | 1/2*i - 1/2 | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/(1+I) q/c | (i + 1)*q | Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/(1+I) c/q | (-1/2*i + 1/2)*q^-1 | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/(1+I) v/c | ((i + 1)*q, i + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/(1+I) v*c | ((-1/2*i + 1/2)*q, -1/2*i + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/(1+I) c*v | ((-1/2*i + 1/2)*q, -1/2*i + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K P 1/(1+I) q==c | False | <class 'bool'>
+K P 1/(1+I) c!=q | True | <class 'bool'>
+K P 1/(1+I) 1*c==c | True | <class 'bool'>
+K P pi q+c | TypeError
+K P pi c+q | TypeError
+K P pi q-c | TypeError
+K P pi c-q | TypeError
+K P pi q*c | TypeError
+K P pi c*q | TypeError
+K P pi c/(1+q) | TypeError
+K P pi q/c | TypeError
+K P pi c/q | TypeError
+K P pi v/c | TypeError
+K P pi v*c | TypeError
+K P pi c*v | TypeError
+K P pi q==c | False | <class 'bool'>
+K P pi c!=q | True | <class 'bool'>
+K P pi 1*c==c | TypeError
+K P SR(2)*I q+c | TypeError
+K P SR(2)*I c+q | TypeError
+K P SR(2)*I q-c | TypeError
+K P SR(2)*I c-q | TypeError
+K P SR(2)*I q*c | TypeError
+K P SR(2)*I c*q | TypeError
+K P SR(2)*I c/(1+q) | TypeError
+K P SR(2)*I q/c | TypeError
+K P SR(2)*I c/q | TypeError
+K P SR(2)*I v/c | TypeError
+K P SR(2)*I v*c | TypeError
+K P SR(2)*I c*v | TypeError
+K P SR(2)*I q==c | False | <class 'bool'>
+K P SR(2)*I c!=q | True | <class 'bool'>
+K P SR(2)*I 1*c==c | TypeError
+K L I q+c | i + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L I c+q | i + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L I q-c | -i + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L I c-q | i - q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L I q*c | i*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L I c*q | i*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L I c/(1+q) | -i | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L I q/c | -i*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L I c/q | i*q^-1 | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L I v/c | (-i*q, -i) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L I v*c | (i*q, i) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L I c*v | (i*q, i) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L I q==c | False | <class 'bool'>
+K L I c!=q | True | <class 'bool'>
+K L I 1*c==c | True | <class 'bool'>
+K L 2*I q+c | 2*i + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 2*I c+q | 2*i + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 2*I q-c | -2*i + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 2*I c-q | 2*i - q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 2*I q*c | 2*i*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 2*I c*q | 2*i*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 2*I c/(1+q) | -2*i | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 2*I q/c | -1/2*i*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 2*I c/q | 2*i*q^-1 | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 2*I v/c | (-1/2*i*q, -1/2*i) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 2*I v*c | (2*i*q, 2*i) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 2*I c*v | (2*i*q, 2*i) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 2*I q==c | False | <class 'bool'>
+K L 2*I c!=q | True | <class 'bool'>
+K L 2*I 1*c==c | True | <class 'bool'>
+K L 1+I q+c | (i + 1) + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1+I c+q | (i + 1) + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1+I q-c | (-i - 1) + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1+I c-q | (i + 1) - q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1+I q*c | (i + 1)*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1+I c*q | (i + 1)*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1+I c/(1+q) | -i - 1 | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1+I q/c | (-1/2*i + 1/2)*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1+I c/q | (i + 1)*q^-1 | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1+I v/c | ((-1/2*i + 1/2)*q, (-1/2*i + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1+I v*c | ((i + 1)*q, (i + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1+I c*v | ((i + 1)*q, (i + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1+I q==c | False | <class 'bool'>
+K L 1+I c!=q | True | <class 'bool'>
+K L 1+I 1*c==c | True | <class 'bool'>
+K L 1/2-I/4 q+c | (-1/4*i + 1/2) + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/2-I/4 c+q | (-1/4*i + 1/2) + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/2-I/4 q-c | (1/4*i - 1/2) + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/2-I/4 c-q | (-1/4*i + 1/2) - q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/2-I/4 q*c | (-1/4*i + 1/2)*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/2-I/4 c*q | (-1/4*i + 1/2)*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/2-I/4 c/(1+q) | 1/4*i - 1/2 | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/2-I/4 q/c | (4/5*i + 8/5)*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/2-I/4 c/q | (-1/4*i + 1/2)*q^-1 | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/2-I/4 v/c | ((4/5*i + 8/5)*q, (4/5*i + 8/5)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/2-I/4 v*c | ((-1/4*i + 1/2)*q, (-1/4*i + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/2-I/4 c*v | ((-1/4*i + 1/2)*q, (-1/4*i + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/2-I/4 q==c | False | <class 'bool'>
+K L 1/2-I/4 c!=q | True | <class 'bool'>
+K L 1/2-I/4 1*c==c | True | <class 'bool'>
+K L 1/(1+I) q+c | (-1/2*i + 1/2) + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/(1+I) c+q | (-1/2*i + 1/2) + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/(1+I) q-c | (1/2*i - 1/2) + q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/(1+I) c-q | (-1/2*i + 1/2) - q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/(1+I) q*c | (-1/2*i + 1/2)*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/(1+I) c*q | (-1/2*i + 1/2)*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/(1+I) c/(1+q) | 1/2*i - 1/2 | Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/(1+I) q/c | (i + 1)*q | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/(1+I) c/q | (-1/2*i + 1/2)*q^-1 | Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/(1+I) v/c | ((i + 1)*q, (i + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/(1+I) v*c | ((-1/2*i + 1/2)*q, (-1/2*i + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/(1+I) c*v | ((-1/2*i + 1/2)*q, (-1/2*i + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+K L 1/(1+I) q==c | False | <class 'bool'>
+K L 1/(1+I) c!=q | True | <class 'bool'>
+K L 1/(1+I) 1*c==c | True | <class 'bool'>
+K L pi q+c | TypeError
+K L pi c+q | TypeError
+K L pi q-c | TypeError
+K L pi c-q | TypeError
+K L pi q*c | TypeError
+K L pi c*q | TypeError
+K L pi c/(1+q) | TypeError
+K L pi q/c | TypeError
+K L pi c/q | TypeError
+K L pi v/c | TypeError
+K L pi v*c | TypeError
+K L pi c*v | TypeError
+K L pi q==c | False | <class 'bool'>
+K L pi c!=q | True | <class 'bool'>
+K L pi 1*c==c | TypeError
+K L SR(2)*I q+c | TypeError
+K L SR(2)*I c+q | TypeError
+K L SR(2)*I q-c | TypeError
+K L SR(2)*I c-q | TypeError
+K L SR(2)*I q*c | TypeError
+K L SR(2)*I c*q | TypeError
+K L SR(2)*I c/(1+q) | TypeError
+K L SR(2)*I q/c | TypeError
+K L SR(2)*I c/q | TypeError
+K L SR(2)*I v/c | TypeError
+K L SR(2)*I v*c | TypeError
+K L SR(2)*I c*v | TypeError
+K L SR(2)*I q==c | False | <class 'bool'>
+K L SR(2)*I c!=q | True | <class 'bool'>
+K L SR(2)*I 1*c==c | TypeError
+RR P I q+c | 1.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P I c+q | 1.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P I q-c | -1.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P I c-q | 1.00000000000000*I - 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P I q==c | False | <class 'bool'>
+RR P I c!=q | True | <class 'bool'>
+RR P I 1*c==c | True | <class 'bool'>
+RR P 2*I q+c | 2.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 2*I c+q | 2.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 2*I q-c | -2.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 2*I c-q | 2.00000000000000*I - 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 2*I q==c | False | <class 'bool'>
+RR P 2*I c!=q | True | <class 'bool'>
+RR P 2*I 1*c==c | True | <class 'bool'>
+RR P 1+I q+c | 1.00000000000000 + 1.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 1+I c+q | 1.00000000000000 + 1.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 1+I q-c | -1.00000000000000 - 1.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 1+I c-q | 1.00000000000000 + 1.00000000000000*I - 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 1+I q==c | False | <class 'bool'>
+RR P 1+I c!=q | True | <class 'bool'>
+RR P 1+I 1*c==c | True | <class 'bool'>
+RR P 1/2-I/4 q+c | 0.500000000000000 - 0.250000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 1/2-I/4 c+q | 0.500000000000000 - 0.250000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 1/2-I/4 q-c | -0.500000000000000 + 0.250000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 1/2-I/4 c-q | 0.500000000000000 - 0.250000000000000*I - 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 1/2-I/4 q==c | False | <class 'bool'>
+RR P 1/2-I/4 c!=q | True | <class 'bool'>
+RR P 1/2-I/4 1*c==c | True | <class 'bool'>
+RR P 1/(1+I) q+c | 0.500000000000000 - 0.500000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 1/(1+I) c+q | 0.500000000000000 - 0.500000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 1/(1+I) q-c | -0.500000000000000 + 0.500000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 1/(1+I) c-q | 0.500000000000000 - 0.500000000000000*I - 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+RR P 1/(1+I) q==c | False | <class 'bool'>
+RR P 1/(1+I) c!=q | True | <class 'bool'>
+RR P 1/(1+I) 1*c==c | True | <class 'bool'>
+RR P pi q+c | TypeError
+RR P pi c+q | TypeError
+RR P pi q-c | TypeError
+RR P pi c-q | TypeError
+RR P pi q==c | False | <class 'bool'>
+RR P pi c!=q | True | <class 'bool'>
+RR P pi 1*c==c | TypeError
+RR P SR(2)*I q+c | TypeError
+RR P SR(2)*I c+q | TypeError
+RR P SR(2)*I q-c | TypeError
+RR P SR(2)*I c-q | TypeError
+RR P SR(2)*I q==c | False | <class 'bool'>
+RR P SR(2)*I c!=q | True | <class 'bool'>
+RR P SR(2)*I 1*c==c | TypeError
+RR L I q+c | 1.00000000000000*I + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L I c+q | 1.00000000000000*I + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L I q-c | -1.00000000000000*I + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L I c-q | 1.00000000000000*I - 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L I q*c | 1.00000000000000*I*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L I c*q | 1.00000000000000*I*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L I c/(1+q) | -1.00000000000000*I | Complex Field with 53 bits of precision
+RR L I q/c | -1.00000000000000*I*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L I c/q | 1.00000000000000*I*q^-1 | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L I v/c | (-1.00000000000000*I*q, -1.00000000000000*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L I v*c | (1.00000000000000*I*q, 1.00000000000000*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L I c*v | (1.00000000000000*I*q, 1.00000000000000*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L I q==c | False | <class 'bool'>
+RR L I c!=q | True | <class 'bool'>
+RR L I 1*c==c | True | <class 'bool'>
+RR L 2*I q+c | 2.00000000000000*I + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 2*I c+q | 2.00000000000000*I + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 2*I q-c | -2.00000000000000*I + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 2*I c-q | 2.00000000000000*I - 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 2*I q*c | 2.00000000000000*I*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 2*I c*q | 2.00000000000000*I*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 2*I c/(1+q) | -2.00000000000000*I | Complex Field with 53 bits of precision
+RR L 2*I q/c | -0.500000000000000*I*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 2*I c/q | 2.00000000000000*I*q^-1 | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 2*I v/c | (-0.500000000000000*I*q, -0.500000000000000*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 2*I v*c | (2.00000000000000*I*q, 2.00000000000000*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 2*I c*v | (2.00000000000000*I*q, 2.00000000000000*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 2*I q==c | False | <class 'bool'>
+RR L 2*I c!=q | True | <class 'bool'>
+RR L 2*I 1*c==c | True | <class 'bool'>
+RR L 1+I q+c | (1.00000000000000 + 1.00000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1+I c+q | (1.00000000000000 + 1.00000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1+I q-c | (-1.00000000000000 - 1.00000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1+I c-q | (1.00000000000000 + 1.00000000000000*I) - 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1+I q*c | (1.00000000000000 + 1.00000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1+I c*q | (1.00000000000000 + 1.00000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1+I c/(1+q) | -1.00000000000000 - 1.00000000000000*I | Complex Field with 53 bits of precision
+RR L 1+I q/c | (0.500000000000000 - 0.500000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1+I c/q | (1.00000000000000 + 1.00000000000000*I)*q^-1 | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1+I v/c | ((0.500000000000000 - 0.500000000000000*I)*q, (0.500000000000000 - 0.500000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1+I v*c | ((1.00000000000000 + 1.00000000000000*I)*q, (1.00000000000000 + 1.00000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1+I c*v | ((1.00000000000000 + 1.00000000000000*I)*q, (1.00000000000000 + 1.00000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1+I q==c | False | <class 'bool'>
+RR L 1+I c!=q | True | <class 'bool'>
+RR L 1+I 1*c==c | True | <class 'bool'>
+RR L 1/2-I/4 q+c | (0.500000000000000 - 0.250000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/2-I/4 c+q | (0.500000000000000 - 0.250000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/2-I/4 q-c | (-0.500000000000000 + 0.250000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/2-I/4 c-q | (0.500000000000000 - 0.250000000000000*I) - 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/2-I/4 q*c | (0.500000000000000 - 0.250000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/2-I/4 c*q | (0.500000000000000 - 0.250000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/2-I/4 c/(1+q) | -0.500000000000000 + 0.250000000000000*I | Complex Field with 53 bits of precision
+RR L 1/2-I/4 q/c | (1.60000000000000 + 0.800000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/2-I/4 c/q | (0.500000000000000 - 0.250000000000000*I)*q^-1 | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/2-I/4 v/c | ((1.60000000000000 + 0.800000000000000*I)*q, (1.60000000000000 + 0.800000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/2-I/4 v*c | ((0.500000000000000 - 0.250000000000000*I)*q, (0.500000000000000 - 0.250000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/2-I/4 c*v | ((0.500000000000000 - 0.250000000000000*I)*q, (0.500000000000000 - 0.250000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/2-I/4 q==c | False | <class 'bool'>
+RR L 1/2-I/4 c!=q | True | <class 'bool'>
+RR L 1/2-I/4 1*c==c | True | <class 'bool'>
+RR L 1/(1+I) q+c | (0.500000000000000 - 0.500000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/(1+I) c+q | (0.500000000000000 - 0.500000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/(1+I) q-c | (-0.500000000000000 + 0.500000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/(1+I) c-q | (0.500000000000000 - 0.500000000000000*I) - 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/(1+I) q*c | (0.500000000000000 - 0.500000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/(1+I) c*q | (0.500000000000000 - 0.500000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/(1+I) c/(1+q) | -0.500000000000000 + 0.500000000000000*I | Complex Field with 53 bits of precision
+RR L 1/(1+I) q/c | (1.00000000000000 + 1.00000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/(1+I) c/q | (0.500000000000000 - 0.500000000000000*I)*q^-1 | Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/(1+I) v/c | ((1.00000000000000 + 1.00000000000000*I)*q, (1.00000000000000 + 1.00000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/(1+I) v*c | ((0.500000000000000 - 0.500000000000000*I)*q, (0.500000000000000 - 0.500000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/(1+I) c*v | ((0.500000000000000 - 0.500000000000000*I)*q, (0.500000000000000 - 0.500000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+RR L 1/(1+I) q==c | False | <class 'bool'>
+RR L 1/(1+I) c!=q | True | <class 'bool'>
+RR L 1/(1+I) 1*c==c | True | <class 'bool'>
+RR L pi q+c | TypeError
+RR L pi c+q | TypeError
+RR L pi q-c | TypeError
+RR L pi c-q | TypeError
+RR L pi q*c | TypeError
+RR L pi c*q | TypeError
+RR L pi c/(1+q) | TypeError
+RR L pi q/c | TypeError
+RR L pi c/q | TypeError
+RR L pi v/c | TypeError
+RR L pi v*c | TypeError
+RR L pi c*v | TypeError
+RR L pi q==c | False | <class 'bool'>
+RR L pi c!=q | True | <class 'bool'>
+RR L pi 1*c==c | TypeError
+RR L SR(2)*I q+c | TypeError
+RR L SR(2)*I c+q | TypeError
+RR L SR(2)*I q-c | TypeError
+RR L SR(2)*I c-q | TypeError
+RR L SR(2)*I q*c | TypeError
+RR L SR(2)*I c*q | TypeError
+RR L SR(2)*I c/(1+q) | TypeError
+RR L SR(2)*I q/c | TypeError
+RR L SR(2)*I c/q | TypeError
+RR L SR(2)*I v/c | TypeError
+RR L SR(2)*I v*c | TypeError
+RR L SR(2)*I c*v | TypeError
+RR L SR(2)*I q==c | False | <class 'bool'>
+RR L SR(2)*I c!=q | True | <class 'bool'>
+RR L SR(2)*I 1*c==c | TypeError
+CC P I q+c | 1.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P I c+q | 1.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P I q-c | -1.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P I c-q | 1.00000000000000*I - 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P I q==c | False | <class 'bool'>
+CC P I c!=q | True | <class 'bool'>
+CC P I 1*c==c | True | <class 'bool'>
+CC P 2*I q+c | 2.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 2*I c+q | 2.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 2*I q-c | -2.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 2*I c-q | 2.00000000000000*I - 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 2*I q==c | False | <class 'bool'>
+CC P 2*I c!=q | True | <class 'bool'>
+CC P 2*I 1*c==c | True | <class 'bool'>
+CC P 1+I q+c | 1.00000000000000 + 1.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 1+I c+q | 1.00000000000000 + 1.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 1+I q-c | -1.00000000000000 - 1.00000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 1+I c-q | 1.00000000000000 + 1.00000000000000*I - 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 1+I q==c | False | <class 'bool'>
+CC P 1+I c!=q | True | <class 'bool'>
+CC P 1+I 1*c==c | True | <class 'bool'>
+CC P 1/2-I/4 q+c | 0.500000000000000 - 0.250000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 1/2-I/4 c+q | 0.500000000000000 - 0.250000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 1/2-I/4 q-c | -0.500000000000000 + 0.250000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 1/2-I/4 c-q | 0.500000000000000 - 0.250000000000000*I - 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 1/2-I/4 q==c | False | <class 'bool'>
+CC P 1/2-I/4 c!=q | True | <class 'bool'>
+CC P 1/2-I/4 1*c==c | True | <class 'bool'>
+CC P 1/(1+I) q+c | 0.500000000000000 - 0.500000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 1/(1+I) c+q | 0.500000000000000 - 0.500000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 1/(1+I) q-c | -0.500000000000000 + 0.500000000000000*I + 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 1/(1+I) c-q | 0.500000000000000 - 0.500000000000000*I - 1.00000000000000*q | Power Series Ring in q over Complex Field with 53 bits of precision
+CC P 1/(1+I) q==c | False | <class 'bool'>
+CC P 1/(1+I) c!=q | True | <class 'bool'>
+CC P 1/(1+I) 1*c==c | True | <class 'bool'>
+CC P pi q+c | TypeError
+CC P pi c+q | TypeError
+CC P pi q-c | TypeError
+CC P pi c-q | TypeError
+CC P pi q==c | False | <class 'bool'>
+CC P pi c!=q | True | <class 'bool'>
+CC P pi 1*c==c | TypeError
+CC P SR(2)*I q+c | TypeError
+CC P SR(2)*I c+q | TypeError
+CC P SR(2)*I q-c | TypeError
+CC P SR(2)*I c-q | TypeError
+CC P SR(2)*I q==c | False | <class 'bool'>
+CC P SR(2)*I c!=q | True | <class 'bool'>
+CC P SR(2)*I 1*c==c | TypeError
+CC L I q+c | 1.00000000000000*I + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L I c+q | 1.00000000000000*I + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L I q-c | -1.00000000000000*I + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L I c-q | 1.00000000000000*I - 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L I q*c | 1.00000000000000*I*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L I c*q | 1.00000000000000*I*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L I c/(1+q) | -1.00000000000000*I | Complex Field with 53 bits of precision
+CC L I q/c | -1.00000000000000*I*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L I c/q | 1.00000000000000*I*q^-1 | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L I v/c | (-1.00000000000000*I*q, -1.00000000000000*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L I v*c | (1.00000000000000*I*q, 1.00000000000000*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L I c*v | (1.00000000000000*I*q, 1.00000000000000*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L I q==c | False | <class 'bool'>
+CC L I c!=q | True | <class 'bool'>
+CC L I 1*c==c | True | <class 'bool'>
+CC L 2*I q+c | 2.00000000000000*I + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 2*I c+q | 2.00000000000000*I + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 2*I q-c | -2.00000000000000*I + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 2*I c-q | 2.00000000000000*I - 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 2*I q*c | 2.00000000000000*I*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 2*I c*q | 2.00000000000000*I*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 2*I c/(1+q) | -2.00000000000000*I | Complex Field with 53 bits of precision
+CC L 2*I q/c | -0.500000000000000*I*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 2*I c/q | 2.00000000000000*I*q^-1 | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 2*I v/c | (-0.500000000000000*I*q, -0.500000000000000*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 2*I v*c | (2.00000000000000*I*q, 2.00000000000000*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 2*I c*v | (2.00000000000000*I*q, 2.00000000000000*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 2*I q==c | False | <class 'bool'>
+CC L 2*I c!=q | True | <class 'bool'>
+CC L 2*I 1*c==c | True | <class 'bool'>
+CC L 1+I q+c | (1.00000000000000 + 1.00000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1+I c+q | (1.00000000000000 + 1.00000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1+I q-c | (-1.00000000000000 - 1.00000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1+I c-q | (1.00000000000000 + 1.00000000000000*I) - 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1+I q*c | (1.00000000000000 + 1.00000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1+I c*q | (1.00000000000000 + 1.00000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1+I c/(1+q) | -1.00000000000000 - 1.00000000000000*I | Complex Field with 53 bits of precision
+CC L 1+I q/c | (0.500000000000000 - 0.500000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1+I c/q | (1.00000000000000 + 1.00000000000000*I)*q^-1 | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1+I v/c | ((0.500000000000000 - 0.500000000000000*I)*q, (0.500000000000000 - 0.500000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1+I v*c | ((1.00000000000000 + 1.00000000000000*I)*q, (1.00000000000000 + 1.00000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1+I c*v | ((1.00000000000000 + 1.00000000000000*I)*q, (1.00000000000000 + 1.00000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1+I q==c | False | <class 'bool'>
+CC L 1+I c!=q | True | <class 'bool'>
+CC L 1+I 1*c==c | True | <class 'bool'>
+CC L 1/2-I/4 q+c | (0.500000000000000 - 0.250000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/2-I/4 c+q | (0.500000000000000 - 0.250000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/2-I/4 q-c | (-0.500000000000000 + 0.250000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/2-I/4 c-q | (0.500000000000000 - 0.250000000000000*I) - 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/2-I/4 q*c | (0.500000000000000 - 0.250000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/2-I/4 c*q | (0.500000000000000 - 0.250000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/2-I/4 c/(1+q) | -0.500000000000000 + 0.250000000000000*I | Complex Field with 53 bits of precision
+CC L 1/2-I/4 q/c | (1.60000000000000 + 0.800000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/2-I/4 c/q | (0.500000000000000 - 0.250000000000000*I)*q^-1 | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/2-I/4 v/c | ((1.60000000000000 + 0.800000000000000*I)*q, (1.60000000000000 + 0.800000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/2-I/4 v*c | ((0.500000000000000 - 0.250000000000000*I)*q, (0.500000000000000 - 0.250000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/2-I/4 c*v | ((0.500000000000000 - 0.250000000000000*I)*q, (0.500000000000000 - 0.250000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/2-I/4 q==c | False | <class 'bool'>
+CC L 1/2-I/4 c!=q | True | <class 'bool'>
+CC L 1/2-I/4 1*c==c | True | <class 'bool'>
+CC L 1/(1+I) q+c | (0.500000000000000 - 0.500000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/(1+I) c+q | (0.500000000000000 - 0.500000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/(1+I) q-c | (-0.500000000000000 + 0.500000000000000*I) + 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/(1+I) c-q | (0.500000000000000 - 0.500000000000000*I) - 1.00000000000000*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/(1+I) q*c | (0.500000000000000 - 0.500000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/(1+I) c*q | (0.500000000000000 - 0.500000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/(1+I) c/(1+q) | -0.500000000000000 + 0.500000000000000*I | Complex Field with 53 bits of precision
+CC L 1/(1+I) q/c | (1.00000000000000 + 1.00000000000000*I)*q | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/(1+I) c/q | (0.500000000000000 - 0.500000000000000*I)*q^-1 | Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/(1+I) v/c | ((1.00000000000000 + 1.00000000000000*I)*q, (1.00000000000000 + 1.00000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/(1+I) v*c | ((0.500000000000000 - 0.500000000000000*I)*q, (0.500000000000000 - 0.500000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/(1+I) c*v | ((0.500000000000000 - 0.500000000000000*I)*q, (0.500000000000000 - 0.500000000000000*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Field with 53 bits of precision
+CC L 1/(1+I) q==c | False | <class 'bool'>
+CC L 1/(1+I) c!=q | True | <class 'bool'>
+CC L 1/(1+I) 1*c==c | True | <class 'bool'>
+CC L pi q+c | TypeError
+CC L pi c+q | TypeError
+CC L pi q-c | TypeError
+CC L pi c-q | TypeError
+CC L pi q*c | TypeError
+CC L pi c*q | TypeError
+CC L pi c/(1+q) | TypeError
+CC L pi q/c | TypeError
+CC L pi c/q | TypeError
+CC L pi v/c | TypeError
+CC L pi v*c | TypeError
+CC L pi c*v | TypeError
+CC L pi q==c | False | <class 'bool'>
+CC L pi c!=q | True | <class 'bool'>
+CC L pi 1*c==c | TypeError
+CC L SR(2)*I q+c | TypeError
+CC L SR(2)*I c+q | TypeError
+CC L SR(2)*I q-c | TypeError
+CC L SR(2)*I c-q | TypeError
+CC L SR(2)*I q*c | TypeError
+CC L SR(2)*I c*q | TypeError
+CC L SR(2)*I c/(1+q) | TypeError
+CC L SR(2)*I q/c | TypeError
+CC L SR(2)*I c/q | TypeError
+CC L SR(2)*I v/c | TypeError
+CC L SR(2)*I v*c | TypeError
+CC L SR(2)*I c*v | TypeError
+CC L SR(2)*I q==c | False | <class 'bool'>
+CC L SR(2)*I c!=q | True | <class 'bool'>
+CC L SR(2)*I 1*c==c | TypeError
+CDF P I q+c | 1.0*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P I c+q | 1.0*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P I q-c | -1.0*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P I c-q | 1.0*I - 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P I q==c | False | <class 'bool'>
+CDF P I c!=q | True | <class 'bool'>
+CDF P I 1*c==c | True | <class 'bool'>
+CDF P 2*I q+c | 2.0*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 2*I c+q | 2.0*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 2*I q-c | -2.0*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 2*I c-q | 2.0*I - 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 2*I q==c | False | <class 'bool'>
+CDF P 2*I c!=q | True | <class 'bool'>
+CDF P 2*I 1*c==c | True | <class 'bool'>
+CDF P 1+I q+c | 1.0 + 1.0*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 1+I c+q | 1.0 + 1.0*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 1+I q-c | -1.0 - 1.0*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 1+I c-q | 1.0 + 1.0*I - 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 1+I q==c | False | <class 'bool'>
+CDF P 1+I c!=q | True | <class 'bool'>
+CDF P 1+I 1*c==c | True | <class 'bool'>
+CDF P 1/2-I/4 q+c | 0.5 - 0.25*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 1/2-I/4 c+q | 0.5 - 0.25*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 1/2-I/4 q-c | -0.5 + 0.25*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 1/2-I/4 c-q | 0.5 - 0.25*I - 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 1/2-I/4 q==c | False | <class 'bool'>
+CDF P 1/2-I/4 c!=q | True | <class 'bool'>
+CDF P 1/2-I/4 1*c==c | True | <class 'bool'>
+CDF P 1/(1+I) q+c | 0.5 - 0.5*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 1/(1+I) c+q | 0.5 - 0.5*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 1/(1+I) q-c | -0.5 + 0.5*I + 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 1/(1+I) c-q | 0.5 - 0.5*I - 1.0*q | Power Series Ring in q over Complex Double Field
+CDF P 1/(1+I) q==c | False | <class 'bool'>
+CDF P 1/(1+I) c!=q | True | <class 'bool'>
+CDF P 1/(1+I) 1*c==c | True | <class 'bool'>
+CDF P pi q+c | TypeError
+CDF P pi c+q | TypeError
+CDF P pi q-c | TypeError
+CDF P pi c-q | TypeError
+CDF P pi q==c | False | <class 'bool'>
+CDF P pi c!=q | True | <class 'bool'>
+CDF P pi 1*c==c | TypeError
+CDF P SR(2)*I q+c | TypeError
+CDF P SR(2)*I c+q | TypeError
+CDF P SR(2)*I q-c | TypeError
+CDF P SR(2)*I c-q | TypeError
+CDF P SR(2)*I q==c | False | <class 'bool'>
+CDF P SR(2)*I c!=q | True | <class 'bool'>
+CDF P SR(2)*I 1*c==c | TypeError
+CDF L I q+c | 1.0*I + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L I c+q | 1.0*I + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L I q-c | -1.0*I + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L I c-q | 1.0*I - 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L I q*c | 1.0*I*q | Laurent Series Ring in q over Complex Double Field
+CDF L I c*q | 1.0*I*q | Laurent Series Ring in q over Complex Double Field
+CDF L I c/(1+q) | -1.0*I | Complex Double Field
+CDF L I v*c | (1.0*I*q, 1.0*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Double Field
+CDF L I c*v | (1.0*I*q, 1.0*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Double Field
+CDF L I q==c | False | <class 'bool'>
+CDF L I c!=q | True | <class 'bool'>
+CDF L I 1*c==c | True | <class 'bool'>
+CDF L 2*I q+c | 2.0*I + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 2*I c+q | 2.0*I + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 2*I q-c | -2.0*I + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 2*I c-q | 2.0*I - 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 2*I q*c | 2.0*I*q | Laurent Series Ring in q over Complex Double Field
+CDF L 2*I c*q | 2.0*I*q | Laurent Series Ring in q over Complex Double Field
+CDF L 2*I c/(1+q) | -2.0*I | Complex Double Field
+CDF L 2*I v*c | (2.0*I*q, 2.0*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Double Field
+CDF L 2*I c*v | (2.0*I*q, 2.0*I) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Double Field
+CDF L 2*I q==c | False | <class 'bool'>
+CDF L 2*I c!=q | True | <class 'bool'>
+CDF L 2*I 1*c==c | True | <class 'bool'>
+CDF L 1+I q+c | (1.0 + 1.0*I) + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1+I c+q | (1.0 + 1.0*I) + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1+I q-c | (-1.0 - 1.0*I) + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1+I c-q | (1.0 + 1.0*I) - 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1+I q*c | (1.0 + 1.0*I)*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1+I c*q | (1.0 + 1.0*I)*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1+I c/(1+q) | -1.0 - 1.0*I | Complex Double Field
+CDF L 1+I v*c | ((1.0 + 1.0*I)*q, (1.0 + 1.0*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Double Field
+CDF L 1+I c*v | ((1.0 + 1.0*I)*q, (1.0 + 1.0*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Double Field
+CDF L 1+I q==c | False | <class 'bool'>
+CDF L 1+I c!=q | True | <class 'bool'>
+CDF L 1+I 1*c==c | True | <class 'bool'>
+CDF L 1/2-I/4 q+c | (0.5 - 0.25*I) + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1/2-I/4 c+q | (0.5 - 0.25*I) + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1/2-I/4 q-c | (-0.5 + 0.25*I) + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1/2-I/4 c-q | (0.5 - 0.25*I) - 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1/2-I/4 q*c | (0.5 - 0.25*I)*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1/2-I/4 c*q | (0.5 - 0.25*I)*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1/2-I/4 c/(1+q) | -0.5 + 0.25*I | Complex Double Field
+CDF L 1/2-I/4 v*c | ((0.5 - 0.25*I)*q, (0.5 - 0.25*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Double Field
+CDF L 1/2-I/4 c*v | ((0.5 - 0.25*I)*q, (0.5 - 0.25*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Double Field
+CDF L 1/2-I/4 q==c | False | <class 'bool'>
+CDF L 1/2-I/4 c!=q | True | <class 'bool'>
+CDF L 1/2-I/4 1*c==c | True | <class 'bool'>
+CDF L 1/(1+I) q+c | (0.5 - 0.5*I) + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1/(1+I) c+q | (0.5 - 0.5*I) + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1/(1+I) q-c | (-0.5 + 0.5*I) + 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1/(1+I) c-q | (0.5 - 0.5*I) - 1.0*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1/(1+I) q*c | (0.5 - 0.5*I)*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1/(1+I) c*q | (0.5 - 0.5*I)*q | Laurent Series Ring in q over Complex Double Field
+CDF L 1/(1+I) c/(1+q) | -0.5 + 0.5*I | Complex Double Field
+CDF L 1/(1+I) v*c | ((0.5 - 0.5*I)*q, (0.5 - 0.5*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Double Field
+CDF L 1/(1+I) c*v | ((0.5 - 0.5*I)*q, (0.5 - 0.5*I)) | Vector space of dimension 2 over Laurent Series Ring in q over Complex Double Field
+CDF L 1/(1+I) q==c | False | <class 'bool'>
+CDF L 1/(1+I) c!=q | True | <class 'bool'>
+CDF L 1/(1+I) 1*c==c | True | <class 'bool'>
+CDF L pi q+c | TypeError
+CDF L pi c+q | TypeError
+CDF L pi q-c | TypeError
+CDF L pi c-q | TypeError
+CDF L pi q*c | TypeError
+CDF L pi c*q | TypeError
+CDF L pi c/(1+q) | TypeError
+CDF L pi v*c | TypeError
+CDF L pi c*v | TypeError
+CDF L pi q==c | False | <class 'bool'>
+CDF L pi c!=q | True | <class 'bool'>
+CDF L pi 1*c==c | TypeError
+CDF L SR(2)*I q+c | TypeError
+CDF L SR(2)*I c+q | TypeError
+CDF L SR(2)*I q-c | TypeError
+CDF L SR(2)*I c-q | TypeError
+CDF L SR(2)*I q*c | TypeError
+CDF L SR(2)*I c*q | TypeError
+CDF L SR(2)*I c/(1+q) | TypeError
+CDF L SR(2)*I v*c | TypeError
+CDF L SR(2)*I c*v | TypeError
+CDF L SR(2)*I q==c | False | <class 'bool'>
+CDF L SR(2)*I c!=q | True | <class 'bool'>
+CDF L SR(2)*I 1*c==c | TypeError
+AA P I q+c | TypeError
+AA P I c+q | TypeError
+AA P I q-c | TypeError
+AA P I c-q | TypeError
+AA P I q*c | TypeError
+AA P I c*q | TypeError
+AA P I c/(1+q) | TypeError
+AA P I q/c | TypeError
+AA P I c/q | TypeError
+AA P I v/c | TypeError
+AA P I v*c | TypeError
+AA P I c*v | TypeError
+AA P I q==c | False | <class 'bool'>
+AA P I c!=q | True | <class 'bool'>
+AA P I 1*c==c | TypeError
+AA P 2*I q+c | TypeError
+AA P 2*I c+q | TypeError
+AA P 2*I q-c | TypeError
+AA P 2*I c-q | TypeError
+AA P 2*I q*c | TypeError
+AA P 2*I c*q | TypeError
+AA P 2*I c/(1+q) | TypeError
+AA P 2*I q/c | TypeError
+AA P 2*I c/q | TypeError
+AA P 2*I v/c | TypeError
+AA P 2*I v*c | TypeError
+AA P 2*I c*v | TypeError
+AA P 2*I q==c | False | <class 'bool'>
+AA P 2*I c!=q | True | <class 'bool'>
+AA P 2*I 1*c==c | TypeError
+AA P 1+I q+c | TypeError
+AA P 1+I c+q | TypeError
+AA P 1+I q-c | TypeError
+AA P 1+I c-q | TypeError
+AA P 1+I q*c | TypeError
+AA P 1+I c*q | TypeError
+AA P 1+I c/(1+q) | TypeError
+AA P 1+I q/c | TypeError
+AA P 1+I c/q | TypeError
+AA P 1+I v/c | TypeError
+AA P 1+I v*c | TypeError
+AA P 1+I c*v | TypeError
+AA P 1+I q==c | False | <class 'bool'>
+AA P 1+I c!=q | True | <class 'bool'>
+AA P 1+I 1*c==c | TypeError
+AA P 1/2-I/4 q+c | TypeError
+AA P 1/2-I/4 c+q | TypeError
+AA P 1/2-I/4 q-c | TypeError
+AA P 1/2-I/4 c-q | TypeError
+AA P 1/2-I/4 q*c | TypeError
+AA P 1/2-I/4 c*q | TypeError
+AA P 1/2-I/4 c/(1+q) | TypeError
+AA P 1/2-I/4 q/c | TypeError
+AA P 1/2-I/4 c/q | TypeError
+AA P 1/2-I/4 v/c | TypeError
+AA P 1/2-I/4 v*c | TypeError
+AA P 1/2-I/4 c*v | TypeError
+AA P 1/2-I/4 q==c | False | <class 'bool'>
+AA P 1/2-I/4 c!=q | True | <class 'bool'>
+AA P 1/2-I/4 1*c==c | TypeError
+AA P 1/(1+I) q+c | TypeError
+AA P 1/(1+I) c+q | TypeError
+AA P 1/(1+I) q-c | TypeError
+AA P 1/(1+I) c-q | TypeError
+AA P 1/(1+I) q*c | TypeError
+AA P 1/(1+I) c*q | TypeError
+AA P 1/(1+I) c/(1+q) | TypeError
+AA P 1/(1+I) q/c | TypeError
+AA P 1/(1+I) c/q | TypeError
+AA P 1/(1+I) v/c | TypeError
+AA P 1/(1+I) v*c | TypeError
+AA P 1/(1+I) c*v | TypeError
+AA P 1/(1+I) q==c | False | <class 'bool'>
+AA P 1/(1+I) c!=q | True | <class 'bool'>
+AA P 1/(1+I) 1*c==c | TypeError
+AA P pi q+c | TypeError
+AA P pi c+q | TypeError
+AA P pi q-c | TypeError
+AA P pi c-q | TypeError
+AA P pi q*c | TypeError
+AA P pi c*q | TypeError
+AA P pi c/(1+q) | TypeError
+AA P pi q/c | TypeError
+AA P pi c/q | TypeError
+AA P pi v/c | TypeError
+AA P pi v*c | TypeError
+AA P pi c*v | TypeError
+AA P pi q==c | False | <class 'bool'>
+AA P pi c!=q | True | <class 'bool'>
+AA P pi 1*c==c | TypeError
+AA P SR(2)*I q+c | TypeError
+AA P SR(2)*I c+q | TypeError
+AA P SR(2)*I q-c | TypeError
+AA P SR(2)*I c-q | TypeError
+AA P SR(2)*I q*c | TypeError
+AA P SR(2)*I c*q | TypeError
+AA P SR(2)*I c/(1+q) | TypeError
+AA P SR(2)*I q/c | TypeError
+AA P SR(2)*I c/q | TypeError
+AA P SR(2)*I v/c | TypeError
+AA P SR(2)*I v*c | TypeError
+AA P SR(2)*I c*v | TypeError
+AA P SR(2)*I q==c | False | <class 'bool'>
+AA P SR(2)*I c!=q | True | <class 'bool'>
+AA P SR(2)*I 1*c==c | TypeError
+AA L I q+c | TypeError
+AA L I c+q | TypeError
+AA L I q-c | TypeError
+AA L I c-q | TypeError
+AA L I q*c | TypeError
+AA L I c*q | TypeError
+AA L I c/(1+q) | TypeError
+AA L I q/c | TypeError
+AA L I c/q | TypeError
+AA L I v/c | TypeError
+AA L I v*c | TypeError
+AA L I c*v | TypeError
+AA L I q==c | False | <class 'bool'>
+AA L I c!=q | True | <class 'bool'>
+AA L I 1*c==c | TypeError
+AA L 2*I q+c | TypeError
+AA L 2*I c+q | TypeError
+AA L 2*I q-c | TypeError
+AA L 2*I c-q | TypeError
+AA L 2*I q*c | TypeError
+AA L 2*I c*q | TypeError
+AA L 2*I c/(1+q) | TypeError
+AA L 2*I q/c | TypeError
+AA L 2*I c/q | TypeError
+AA L 2*I v/c | TypeError
+AA L 2*I v*c | TypeError
+AA L 2*I c*v | TypeError
+AA L 2*I q==c | False | <class 'bool'>
+AA L 2*I c!=q | True | <class 'bool'>
+AA L 2*I 1*c==c | TypeError
+AA L 1+I q+c | TypeError
+AA L 1+I c+q | TypeError
+AA L 1+I q-c | TypeError
+AA L 1+I c-q | TypeError
+AA L 1+I q*c | TypeError
+AA L 1+I c*q | TypeError
+AA L 1+I c/(1+q) | TypeError
+AA L 1+I q/c | TypeError
+AA L 1+I c/q | TypeError
+AA L 1+I v/c | TypeError
+AA L 1+I v*c | TypeError
+AA L 1+I c*v | TypeError
+AA L 1+I q==c | False | <class 'bool'>
+AA L 1+I c!=q | True | <class 'bool'>
+AA L 1+I 1*c==c | TypeError
+AA L 1/2-I/4 q+c | TypeError
+AA L 1/2-I/4 c+q | TypeError
+AA L 1/2-I/4 q-c | TypeError
+AA L 1/2-I/4 c-q | TypeError
+AA L 1/2-I/4 q*c | TypeError
+AA L 1/2-I/4 c*q | TypeError
+AA L 1/2-I/4 c/(1+q) | TypeError
+AA L 1/2-I/4 q/c | TypeError
+AA L 1/2-I/4 c/q | TypeError
+AA L 1/2-I/4 v/c | TypeError
+AA L 1/2-I/4 v*c | TypeError
+AA L 1/2-I/4 c*v | TypeError
+AA L 1/2-I/4 q==c | False | <class 'bool'>
+AA L 1/2-I/4 c!=q | True | <class 'bool'>
+AA L 1/2-I/4 1*c==c | TypeError
+AA L 1/(1+I) q+c | TypeError
+AA L 1/(1+I) c+q | TypeError
+AA L 1/(1+I) q-c | TypeError
+AA L 1/(1+I) c-q | TypeError
+AA L 1/(1+I) q*c | TypeError
+AA L 1/(1+I) c*q | TypeError
+AA L 1/(1+I) c/(1+q) | TypeError
+AA L 1/(1+I) q/c | TypeError
+AA L 1/(1+I) c/q | TypeError
+AA L 1/(1+I) v/c | TypeError
+AA L 1/(1+I) v*c | TypeError
+AA L 1/(1+I) c*v | TypeError
+AA L 1/(1+I) q==c | False | <class 'bool'>
+AA L 1/(1+I) c!=q | True | <class 'bool'>
+AA L 1/(1+I) 1*c==c | TypeError
+AA L pi q+c | TypeError
+AA L pi c+q | TypeError
+AA L pi q-c | TypeError
+AA L pi c-q | TypeError
+AA L pi q*c | TypeError
+AA L pi c*q | TypeError
+AA L pi c/(1+q) | TypeError
+AA L pi q/c | TypeError
+AA L pi c/q | TypeError
+AA L pi v/c | TypeError
+AA L pi v*c | TypeError
+AA L pi c*v | TypeError
+AA L pi q==c | False | <class 'bool'>
+AA L pi c!=q | True | <class 'bool'>
+AA L pi 1*c==c | TypeError
+AA L SR(2)*I q+c | TypeError
+AA L SR(2)*I c+q | TypeError
+AA L SR(2)*I q-c | TypeError
+AA L SR(2)*I c-q | TypeError
+AA L SR(2)*I q*c | TypeError
+AA L SR(2)*I c*q | TypeError
+AA L SR(2)*I c/(1+q) | TypeError
+AA L SR(2)*I q/c | TypeError
+AA L SR(2)*I c/q | TypeError
+AA L SR(2)*I v/c | TypeError
+AA L SR(2)*I v*c | TypeError
+AA L SR(2)*I c*v | TypeError
+AA L SR(2)*I q==c | False | <class 'bool'>
+AA L SR(2)*I c!=q | True | <class 'bool'>
+AA L SR(2)*I 1*c==c | TypeError
+QQbar P I q+c | I + q | Power Series Ring in q over Algebraic Field
+QQbar P I c+q | I + q | Power Series Ring in q over Algebraic Field
+QQbar P I q-c | -I + q | Power Series Ring in q over Algebraic Field
+QQbar P I c-q | I - q | Power Series Ring in q over Algebraic Field
+QQbar P I q*c | I*q | Power Series Ring in q over Algebraic Field
+QQbar P I c*q | I*q | Power Series Ring in q over Algebraic Field
+QQbar P I c/(1+q) | -I | Algebraic Field
+QQbar P I q/c | -I*q | Power Series Ring in q over Algebraic Field
+QQbar P I c/q | I*q^-1 | Laurent Series Ring in q over Algebraic Field
+QQbar P I v/c | (-I*q, -I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P I v*c | (I*q, I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P I c*v | (I*q, I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P I q==c | False | <class 'bool'>
+QQbar P I c!=q | True | <class 'bool'>
+QQbar P I 1*c==c | True | <class 'bool'>
+QQbar P 2*I q+c | 2*I + q | Power Series Ring in q over Algebraic Field
+QQbar P 2*I c+q | 2*I + q | Power Series Ring in q over Algebraic Field
+QQbar P 2*I q-c | -2*I + q | Power Series Ring in q over Algebraic Field
+QQbar P 2*I c-q | 2*I - q | Power Series Ring in q over Algebraic Field
+QQbar P 2*I q*c | 2*I*q | Power Series Ring in q over Algebraic Field
+QQbar P 2*I c*q | 2*I*q | Power Series Ring in q over Algebraic Field
+QQbar P 2*I c/(1+q) | -2*I | Algebraic Field
+QQbar P 2*I q/c | -1/2*I*q | Power Series Ring in q over Algebraic Field
+QQbar P 2*I c/q | 2*I*q^-1 | Laurent Series Ring in q over Algebraic Field
+QQbar P 2*I v/c | (-1/2*I*q, -1/2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P 2*I v*c | (2*I*q, 2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P 2*I c*v | (2*I*q, 2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P 2*I q==c | False | <class 'bool'>
+QQbar P 2*I c!=q | True | <class 'bool'>
+QQbar P 2*I 1*c==c | True | <class 'bool'>
+QQbar P 1+I q+c | I + 1 + q | Power Series Ring in q over Algebraic Field
+QQbar P 1+I c+q | I + 1 + q | Power Series Ring in q over Algebraic Field
+QQbar P 1+I q-c | -I - 1 + q | Power Series Ring in q over Algebraic Field
+QQbar P 1+I c-q | I + 1 - q | Power Series Ring in q over Algebraic Field
+QQbar P 1+I q*c | (I + 1)*q | Power Series Ring in q over Algebraic Field
+QQbar P 1+I c*q | (I + 1)*q | Power Series Ring in q over Algebraic Field
+QQbar P 1+I c/(1+q) | -I - 1 | Algebraic Field
+QQbar P 1+I q/c | (-1/2*I + 1/2)*q | Power Series Ring in q over Algebraic Field
+QQbar P 1+I c/q | (I + 1)*q^-1 | Laurent Series Ring in q over Algebraic Field
+QQbar P 1+I v/c | ((-1/2*I + 1/2)*q, -1/2*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P 1+I v*c | ((I + 1)*q, I + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P 1+I c*v | ((I + 1)*q, I + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P 1+I q==c | False | <class 'bool'>
+QQbar P 1+I c!=q | True | <class 'bool'>
+QQbar P 1+I 1*c==c | True | <class 'bool'>
+QQbar P 1/2-I/4 q+c | -1/4*I + 1/2 + q | Power Series Ring in q over Algebraic Field
+QQbar P 1/2-I/4 c+q | -1/4*I + 1/2 + q | Power Series Ring in q over Algebraic Field
+QQbar P 1/2-I/4 q-c | 1/4*I - 1/2 + q | Power Series Ring in q over Algebraic Field
+QQbar P 1/2-I/4 c-q | -1/4*I + 1/2 - q | Power Series Ring in q over Algebraic Field
+QQbar P 1/2-I/4 q*c | (-1/4*I + 1/2)*q | Power Series Ring in q over Algebraic Field
+QQbar P 1/2-I/4 c*q | (-1/4*I + 1/2)*q | Power Series Ring in q over Algebraic Field
+QQbar P 1/2-I/4 c/(1+q) | 1/4*I - 1/2 | Algebraic Field
+QQbar P 1/2-I/4 q/c | (4/5*I + 8/5)*q | Power Series Ring in q over Algebraic Field
+QQbar P 1/2-I/4 c/q | (-1/4*I + 1/2)*q^-1 | Laurent Series Ring in q over Algebraic Field
+QQbar P 1/2-I/4 v/c | ((4/5*I + 8/5)*q, 4/5*I + 8/5) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P 1/2-I/4 v*c | ((-1/4*I + 1/2)*q, -1/4*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P 1/2-I/4 c*v | ((-1/4*I + 1/2)*q, -1/4*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P 1/2-I/4 q==c | False | <class 'bool'>
+QQbar P 1/2-I/4 c!=q | True | <class 'bool'>
+QQbar P 1/2-I/4 1*c==c | True | <class 'bool'>
+QQbar P 1/(1+I) q+c | -1/2*I + 1/2 + q | Power Series Ring in q over Algebraic Field
+QQbar P 1/(1+I) c+q | -1/2*I + 1/2 + q | Power Series Ring in q over Algebraic Field
+QQbar P 1/(1+I) q-c | 1/2*I - 1/2 + q | Power Series Ring in q over Algebraic Field
+QQbar P 1/(1+I) c-q | -1/2*I + 1/2 - q | Power Series Ring in q over Algebraic Field
+QQbar P 1/(1+I) q*c | (-1/2*I + 1/2)*q | Power Series Ring in q over Algebraic Field
+QQbar P 1/(1+I) c*q | (-1/2*I + 1/2)*q | Power Series Ring in q over Algebraic Field
+QQbar P 1/(1+I) c/(1+q) | 1/2*I - 1/2 | Algebraic Field
+QQbar P 1/(1+I) q/c | (I + 1)*q | Power Series Ring in q over Algebraic Field
+QQbar P 1/(1+I) c/q | (-1/2*I + 1/2)*q^-1 | Laurent Series Ring in q over Algebraic Field
+QQbar P 1/(1+I) v/c | ((I + 1)*q, I + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P 1/(1+I) v*c | ((-1/2*I + 1/2)*q, -1/2*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P 1/(1+I) c*v | ((-1/2*I + 1/2)*q, -1/2*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Algebraic Field
+QQbar P 1/(1+I) q==c | False | <class 'bool'>
+QQbar P 1/(1+I) c!=q | True | <class 'bool'>
+QQbar P 1/(1+I) 1*c==c | True | <class 'bool'>
+QQbar P pi q+c | TypeError
+QQbar P pi c+q | TypeError
+QQbar P pi q-c | TypeError
+QQbar P pi c-q | TypeError
+QQbar P pi q*c | TypeError
+QQbar P pi c*q | TypeError
+QQbar P pi c/(1+q) | TypeError
+QQbar P pi q/c | TypeError
+QQbar P pi c/q | TypeError
+QQbar P pi v/c | TypeError
+QQbar P pi v*c | TypeError
+QQbar P pi c*v | TypeError
+QQbar P pi q==c | False | <class 'bool'>
+QQbar P pi c!=q | True | <class 'bool'>
+QQbar P pi 1*c==c | TypeError
+QQbar P SR(2)*I q+c | TypeError
+QQbar P SR(2)*I c+q | TypeError
+QQbar P SR(2)*I q-c | TypeError
+QQbar P SR(2)*I c-q | TypeError
+QQbar P SR(2)*I q*c | TypeError
+QQbar P SR(2)*I c*q | TypeError
+QQbar P SR(2)*I c/(1+q) | TypeError
+QQbar P SR(2)*I q/c | TypeError
+QQbar P SR(2)*I c/q | TypeError
+QQbar P SR(2)*I v/c | TypeError
+QQbar P SR(2)*I v*c | TypeError
+QQbar P SR(2)*I c*v | TypeError
+QQbar P SR(2)*I q==c | False | <class 'bool'>
+QQbar P SR(2)*I c!=q | True | <class 'bool'>
+QQbar P SR(2)*I 1*c==c | TypeError
+QQbar L I q+c | I + q | Laurent Series Ring in q over Algebraic Field
+QQbar L I c+q | I + q | Laurent Series Ring in q over Algebraic Field
+QQbar L I q-c | -I + q | Laurent Series Ring in q over Algebraic Field
+QQbar L I c-q | I - q | Laurent Series Ring in q over Algebraic Field
+QQbar L I q*c | I*q | Laurent Series Ring in q over Algebraic Field
+QQbar L I c*q | I*q | Laurent Series Ring in q over Algebraic Field
+QQbar L I c/(1+q) | -I | Algebraic Field
+QQbar L I q/c | -I*q | Laurent Series Ring in q over Algebraic Field
+QQbar L I c/q | I*q^-1 | Laurent Series Ring in q over Algebraic Field
+QQbar L I v/c | (-I*q, -I) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L I v*c | (I*q, I) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L I c*v | (I*q, I) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L I q==c | False | <class 'bool'>
+QQbar L I c!=q | True | <class 'bool'>
+QQbar L I 1*c==c | True | <class 'bool'>
+QQbar L 2*I q+c | 2*I + q | Laurent Series Ring in q over Algebraic Field
+QQbar L 2*I c+q | 2*I + q | Laurent Series Ring in q over Algebraic Field
+QQbar L 2*I q-c | -2*I + q | Laurent Series Ring in q over Algebraic Field
+QQbar L 2*I c-q | 2*I - q | Laurent Series Ring in q over Algebraic Field
+QQbar L 2*I q*c | 2*I*q | Laurent Series Ring in q over Algebraic Field
+QQbar L 2*I c*q | 2*I*q | Laurent Series Ring in q over Algebraic Field
+QQbar L 2*I c/(1+q) | -2*I | Algebraic Field
+QQbar L 2*I q/c | -1/2*I*q | Laurent Series Ring in q over Algebraic Field
+QQbar L 2*I c/q | 2*I*q^-1 | Laurent Series Ring in q over Algebraic Field
+QQbar L 2*I v/c | (-1/2*I*q, -1/2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L 2*I v*c | (2*I*q, 2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L 2*I c*v | (2*I*q, 2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L 2*I q==c | False | <class 'bool'>
+QQbar L 2*I c!=q | True | <class 'bool'>
+QQbar L 2*I 1*c==c | True | <class 'bool'>
+QQbar L 1+I q+c | (I + 1) + q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1+I c+q | (I + 1) + q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1+I q-c | (-I - 1) + q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1+I c-q | (I + 1) - q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1+I q*c | (I + 1)*q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1+I c*q | (I + 1)*q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1+I c/(1+q) | -I - 1 | Algebraic Field
+QQbar L 1+I q/c | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1+I c/q | (I + 1)*q^-1 | Laurent Series Ring in q over Algebraic Field
+QQbar L 1+I v/c | ((-1/2*I + 1/2)*q, (-1/2*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L 1+I v*c | ((I + 1)*q, (I + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L 1+I c*v | ((I + 1)*q, (I + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L 1+I q==c | False | <class 'bool'>
+QQbar L 1+I c!=q | True | <class 'bool'>
+QQbar L 1+I 1*c==c | True | <class 'bool'>
+QQbar L 1/2-I/4 q+c | (-1/4*I + 1/2) + q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/2-I/4 c+q | (-1/4*I + 1/2) + q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/2-I/4 q-c | (1/4*I - 1/2) + q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/2-I/4 c-q | (-1/4*I + 1/2) - q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/2-I/4 q*c | (-1/4*I + 1/2)*q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/2-I/4 c*q | (-1/4*I + 1/2)*q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/2-I/4 c/(1+q) | 1/4*I - 1/2 | Algebraic Field
+QQbar L 1/2-I/4 q/c | (4/5*I + 8/5)*q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/2-I/4 c/q | (-1/4*I + 1/2)*q^-1 | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/2-I/4 v/c | ((4/5*I + 8/5)*q, (4/5*I + 8/5)) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L 1/2-I/4 v*c | ((-1/4*I + 1/2)*q, (-1/4*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L 1/2-I/4 c*v | ((-1/4*I + 1/2)*q, (-1/4*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L 1/2-I/4 q==c | False | <class 'bool'>
+QQbar L 1/2-I/4 c!=q | True | <class 'bool'>
+QQbar L 1/2-I/4 1*c==c | True | <class 'bool'>
+QQbar L 1/(1+I) q+c | (-1/2*I + 1/2) + q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/(1+I) c+q | (-1/2*I + 1/2) + q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/(1+I) q-c | (1/2*I - 1/2) + q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/(1+I) c-q | (-1/2*I + 1/2) - q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/(1+I) q*c | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/(1+I) c*q | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/(1+I) c/(1+q) | 1/2*I - 1/2 | Algebraic Field
+QQbar L 1/(1+I) q/c | (I + 1)*q | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/(1+I) c/q | (-1/2*I + 1/2)*q^-1 | Laurent Series Ring in q over Algebraic Field
+QQbar L 1/(1+I) v/c | ((I + 1)*q, (I + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L 1/(1+I) v*c | ((-1/2*I + 1/2)*q, (-1/2*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L 1/(1+I) c*v | ((-1/2*I + 1/2)*q, (-1/2*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Algebraic Field
+QQbar L 1/(1+I) q==c | False | <class 'bool'>
+QQbar L 1/(1+I) c!=q | True | <class 'bool'>
+QQbar L 1/(1+I) 1*c==c | True | <class 'bool'>
+QQbar L pi q+c | TypeError
+QQbar L pi c+q | TypeError
+QQbar L pi q-c | TypeError
+QQbar L pi c-q | TypeError
+QQbar L pi q*c | TypeError
+QQbar L pi c*q | TypeError
+QQbar L pi c/(1+q) | TypeError
+QQbar L pi q/c | TypeError
+QQbar L pi c/q | TypeError
+QQbar L pi v/c | TypeError
+QQbar L pi v*c | TypeError
+QQbar L pi c*v | TypeError
+QQbar L pi q==c | False | <class 'bool'>
+QQbar L pi c!=q | True | <class 'bool'>
+QQbar L pi 1*c==c | TypeError
+QQbar L SR(2)*I q+c | TypeError
+QQbar L SR(2)*I c+q | TypeError
+QQbar L SR(2)*I q-c | TypeError
+QQbar L SR(2)*I c-q | TypeError
+QQbar L SR(2)*I q*c | TypeError
+QQbar L SR(2)*I c*q | TypeError
+QQbar L SR(2)*I c/(1+q) | TypeError
+QQbar L SR(2)*I q/c | TypeError
+QQbar L SR(2)*I c/q | TypeError
+QQbar L SR(2)*I v/c | TypeError
+QQbar L SR(2)*I v*c | TypeError
+QQbar L SR(2)*I c*v | TypeError
+QQbar L SR(2)*I q==c | False | <class 'bool'>
+QQbar L SR(2)*I c!=q | True | <class 'bool'>
+QQbar L SR(2)*I 1*c==c | TypeError
+QQ[x] P I q+c | I + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P I c+q | I + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P I q-c | -I + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P I c-q | I - q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P I q*c | I*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P I c*q | I*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P I q/c | -I*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P I q==c | False | <class 'bool'>
+QQ[x] P I c!=q | True | <class 'bool'>
+QQ[x] P I 1*c==c | True | <class 'bool'>
+QQ[x] P 2*I q+c | 2*I + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 2*I c+q | 2*I + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 2*I q-c | -2*I + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 2*I c-q | 2*I - q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 2*I q*c | 2*I*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 2*I c*q | 2*I*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 2*I q/c | -1/2*I*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 2*I q==c | False | <class 'bool'>
+QQ[x] P 2*I c!=q | True | <class 'bool'>
+QQ[x] P 2*I 1*c==c | True | <class 'bool'>
+QQ[x] P 1+I q+c | I + 1 + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1+I c+q | I + 1 + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1+I q-c | -I - 1 + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1+I c-q | I + 1 - q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1+I q*c | (I + 1)*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1+I c*q | (I + 1)*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1+I q/c | (-1/2*I + 1/2)*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1+I q==c | False | <class 'bool'>
+QQ[x] P 1+I c!=q | True | <class 'bool'>
+QQ[x] P 1+I 1*c==c | True | <class 'bool'>
+QQ[x] P 1/2-I/4 q+c | -1/4*I + 1/2 + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/2-I/4 c+q | -1/4*I + 1/2 + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/2-I/4 q-c | 1/4*I - 1/2 + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/2-I/4 c-q | -1/4*I + 1/2 - q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/2-I/4 q*c | (-1/4*I + 1/2)*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/2-I/4 c*q | (-1/4*I + 1/2)*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/2-I/4 q/c | (4/5*I + 8/5)*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/2-I/4 q==c | False | <class 'bool'>
+QQ[x] P 1/2-I/4 c!=q | True | <class 'bool'>
+QQ[x] P 1/2-I/4 1*c==c | True | <class 'bool'>
+QQ[x] P 1/(1+I) q+c | -1/2*I + 1/2 + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/(1+I) c+q | -1/2*I + 1/2 + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/(1+I) q-c | 1/2*I - 1/2 + q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/(1+I) c-q | -1/2*I + 1/2 - q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/(1+I) q*c | (-1/2*I + 1/2)*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/(1+I) c*q | (-1/2*I + 1/2)*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/(1+I) q/c | (I + 1)*q | Power Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] P 1/(1+I) q==c | False | <class 'bool'>
+QQ[x] P 1/(1+I) c!=q | True | <class 'bool'>
+QQ[x] P 1/(1+I) 1*c==c | True | <class 'bool'>
+QQ[x] P pi q+c | TypeError
+QQ[x] P pi c+q | TypeError
+QQ[x] P pi q-c | TypeError
+QQ[x] P pi c-q | TypeError
+QQ[x] P pi q*c | TypeError
+QQ[x] P pi c*q | TypeError
+QQ[x] P pi q/c | TypeError
+QQ[x] P pi q==c | False | <class 'bool'>
+QQ[x] P pi c!=q | True | <class 'bool'>
+QQ[x] P pi 1*c==c | TypeError
+QQ[x] P SR(2)*I q+c | TypeError
+QQ[x] P SR(2)*I c+q | TypeError
+QQ[x] P SR(2)*I q-c | TypeError
+QQ[x] P SR(2)*I c-q | TypeError
+QQ[x] P SR(2)*I q*c | TypeError
+QQ[x] P SR(2)*I c*q | TypeError
+QQ[x] P SR(2)*I q/c | TypeError
+QQ[x] P SR(2)*I q==c | False | <class 'bool'>
+QQ[x] P SR(2)*I c!=q | True | <class 'bool'>
+QQ[x] P SR(2)*I 1*c==c | TypeError
+QQ[x] L I q+c | I + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L I c+q | I + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L I q-c | -I + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L I c-q | I - q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L I q*c | I*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L I c*q | I*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L I q/c | -I*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L I q==c | False | <class 'bool'>
+QQ[x] L I c!=q | True | <class 'bool'>
+QQ[x] L I 1*c==c | True | <class 'bool'>
+QQ[x] L 2*I q+c | 2*I + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 2*I c+q | 2*I + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 2*I q-c | -2*I + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 2*I c-q | 2*I - q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 2*I q*c | 2*I*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 2*I c*q | 2*I*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 2*I q/c | -1/2*I*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 2*I q==c | False | <class 'bool'>
+QQ[x] L 2*I c!=q | True | <class 'bool'>
+QQ[x] L 2*I 1*c==c | True | <class 'bool'>
+QQ[x] L 1+I q+c | (I + 1) + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1+I c+q | (I + 1) + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1+I q-c | (-I - 1) + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1+I c-q | (I + 1) - q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1+I q*c | (I + 1)*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1+I c*q | (I + 1)*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1+I q/c | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1+I q==c | False | <class 'bool'>
+QQ[x] L 1+I c!=q | True | <class 'bool'>
+QQ[x] L 1+I 1*c==c | True | <class 'bool'>
+QQ[x] L 1/2-I/4 q+c | (-1/4*I + 1/2) + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/2-I/4 c+q | (-1/4*I + 1/2) + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/2-I/4 q-c | (1/4*I - 1/2) + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/2-I/4 c-q | (-1/4*I + 1/2) - q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/2-I/4 q*c | (-1/4*I + 1/2)*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/2-I/4 c*q | (-1/4*I + 1/2)*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/2-I/4 q/c | (4/5*I + 8/5)*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/2-I/4 q==c | False | <class 'bool'>
+QQ[x] L 1/2-I/4 c!=q | True | <class 'bool'>
+QQ[x] L 1/2-I/4 1*c==c | True | <class 'bool'>
+QQ[x] L 1/(1+I) q+c | (-1/2*I + 1/2) + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/(1+I) c+q | (-1/2*I + 1/2) + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/(1+I) q-c | (1/2*I - 1/2) + q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/(1+I) c-q | (-1/2*I + 1/2) - q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/(1+I) q*c | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/(1+I) c*q | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/(1+I) q/c | (I + 1)*q | Laurent Series Ring in q over Univariate Polynomial Ring in x over Number Field in I with defining polynomial x^2 + 1 with I = 1*I
+QQ[x] L 1/(1+I) q==c | False | <class 'bool'>
+QQ[x] L 1/(1+I) c!=q | True | <class 'bool'>
+QQ[x] L 1/(1+I) 1*c==c | True | <class 'bool'>
+QQ[x] L pi q+c | TypeError
+QQ[x] L pi c+q | TypeError
+QQ[x] L pi q-c | TypeError
+QQ[x] L pi c-q | TypeError
+QQ[x] L pi q*c | TypeError
+QQ[x] L pi c*q | TypeError
+QQ[x] L pi q/c | TypeError
+QQ[x] L pi q==c | False | <class 'bool'>
+QQ[x] L pi c!=q | True | <class 'bool'>
+QQ[x] L pi 1*c==c | TypeError
+QQ[x] L SR(2)*I q+c | TypeError
+QQ[x] L SR(2)*I c+q | TypeError
+QQ[x] L SR(2)*I q-c | TypeError
+QQ[x] L SR(2)*I c-q | TypeError
+QQ[x] L SR(2)*I q*c | TypeError
+QQ[x] L SR(2)*I c*q | TypeError
+QQ[x] L SR(2)*I q/c | TypeError
+QQ[x] L SR(2)*I q==c | False | <class 'bool'>
+QQ[x] L SR(2)*I c!=q | True | <class 'bool'>
+QQ[x] L SR(2)*I 1*c==c | TypeError
+GF5 P I q+c | TypeError
+GF5 P I c+q | TypeError
+GF5 P I q-c | TypeError
+GF5 P I c-q | TypeError
+GF5 P I q*c | TypeError
+GF5 P I c*q | TypeError
+GF5 P I c/(1+q) | TypeError
+GF5 P I q/c | TypeError
+GF5 P I c/q | TypeError
+GF5 P I v/c | TypeError
+GF5 P I v*c | TypeError
+GF5 P I c*v | TypeError
+GF5 P I q==c | False | <class 'bool'>
+GF5 P I c!=q | True | <class 'bool'>
+GF5 P I 1*c==c | TypeError
+GF5 P 2*I q+c | TypeError
+GF5 P 2*I c+q | TypeError
+GF5 P 2*I q-c | TypeError
+GF5 P 2*I c-q | TypeError
+GF5 P 2*I q*c | TypeError
+GF5 P 2*I c*q | TypeError
+GF5 P 2*I c/(1+q) | TypeError
+GF5 P 2*I q/c | TypeError
+GF5 P 2*I c/q | TypeError
+GF5 P 2*I v/c | TypeError
+GF5 P 2*I v*c | TypeError
+GF5 P 2*I c*v | TypeError
+GF5 P 2*I q==c | False | <class 'bool'>
+GF5 P 2*I c!=q | True | <class 'bool'>
+GF5 P 2*I 1*c==c | TypeError
+GF5 P 1+I q+c | TypeError
+GF5 P 1+I c+q | TypeError
+GF5 P 1+I q-c | TypeError
+GF5 P 1+I c-q | TypeError
+GF5 P 1+I q*c | TypeError
+GF5 P 1+I c*q | TypeError
+GF5 P 1+I c/(1+q) | TypeError
+GF5 P 1+I q/c | TypeError
+GF5 P 1+I c/q | TypeError
+GF5 P 1+I v/c | TypeError
+GF5 P 1+I v*c | TypeError
+GF5 P 1+I c*v | TypeError
+GF5 P 1+I q==c | False | <class 'bool'>
+GF5 P 1+I c!=q | True | <class 'bool'>
+GF5 P 1+I 1*c==c | TypeError
+GF5 P 1/2-I/4 q+c | TypeError
+GF5 P 1/2-I/4 c+q | TypeError
+GF5 P 1/2-I/4 q-c | TypeError
+GF5 P 1/2-I/4 c-q | TypeError
+GF5 P 1/2-I/4 q*c | TypeError
+GF5 P 1/2-I/4 c*q | TypeError
+GF5 P 1/2-I/4 c/(1+q) | TypeError
+GF5 P 1/2-I/4 q/c | TypeError
+GF5 P 1/2-I/4 c/q | TypeError
+GF5 P 1/2-I/4 v/c | TypeError
+GF5 P 1/2-I/4 v*c | TypeError
+GF5 P 1/2-I/4 c*v | TypeError
+GF5 P 1/2-I/4 q==c | False | <class 'bool'>
+GF5 P 1/2-I/4 c!=q | True | <class 'bool'>
+GF5 P 1/2-I/4 1*c==c | TypeError
+GF5 P 1/(1+I) q+c | TypeError
+GF5 P 1/(1+I) c+q | TypeError
+GF5 P 1/(1+I) q-c | TypeError
+GF5 P 1/(1+I) c-q | TypeError
+GF5 P 1/(1+I) q*c | TypeError
+GF5 P 1/(1+I) c*q | TypeError
+GF5 P 1/(1+I) c/(1+q) | TypeError
+GF5 P 1/(1+I) q/c | TypeError
+GF5 P 1/(1+I) c/q | TypeError
+GF5 P 1/(1+I) v/c | TypeError
+GF5 P 1/(1+I) v*c | TypeError
+GF5 P 1/(1+I) c*v | TypeError
+GF5 P 1/(1+I) q==c | False | <class 'bool'>
+GF5 P 1/(1+I) c!=q | True | <class 'bool'>
+GF5 P 1/(1+I) 1*c==c | TypeError
+GF5 P pi q+c | TypeError
+GF5 P pi c+q | TypeError
+GF5 P pi q-c | TypeError
+GF5 P pi c-q | TypeError
+GF5 P pi q*c | TypeError
+GF5 P pi c*q | TypeError
+GF5 P pi c/(1+q) | TypeError
+GF5 P pi q/c | TypeError
+GF5 P pi c/q | TypeError
+GF5 P pi v/c | TypeError
+GF5 P pi v*c | TypeError
+GF5 P pi c*v | TypeError
+GF5 P pi q==c | False | <class 'bool'>
+GF5 P pi c!=q | True | <class 'bool'>
+GF5 P pi 1*c==c | TypeError
+GF5 P SR(2)*I q+c | TypeError
+GF5 P SR(2)*I c+q | TypeError
+GF5 P SR(2)*I q-c | TypeError
+GF5 P SR(2)*I c-q | TypeError
+GF5 P SR(2)*I q*c | TypeError
+GF5 P SR(2)*I c*q | TypeError
+GF5 P SR(2)*I c/(1+q) | TypeError
+GF5 P SR(2)*I q/c | TypeError
+GF5 P SR(2)*I c/q | TypeError
+GF5 P SR(2)*I v/c | TypeError
+GF5 P SR(2)*I v*c | TypeError
+GF5 P SR(2)*I c*v | TypeError
+GF5 P SR(2)*I q==c | False | <class 'bool'>
+GF5 P SR(2)*I c!=q | True | <class 'bool'>
+GF5 P SR(2)*I 1*c==c | TypeError
+GF5 L I q+c | TypeError
+GF5 L I c+q | TypeError
+GF5 L I q-c | TypeError
+GF5 L I c-q | TypeError
+GF5 L I q*c | TypeError
+GF5 L I c*q | TypeError
+GF5 L I c/(1+q) | TypeError
+GF5 L I q/c | TypeError
+GF5 L I c/q | TypeError
+GF5 L I v/c | TypeError
+GF5 L I v*c | TypeError
+GF5 L I c*v | TypeError
+GF5 L I q==c | False | <class 'bool'>
+GF5 L I c!=q | True | <class 'bool'>
+GF5 L I 1*c==c | TypeError
+GF5 L 2*I q+c | TypeError
+GF5 L 2*I c+q | TypeError
+GF5 L 2*I q-c | TypeError
+GF5 L 2*I c-q | TypeError
+GF5 L 2*I q*c | TypeError
+GF5 L 2*I c*q | TypeError
+GF5 L 2*I c/(1+q) | TypeError
+GF5 L 2*I q/c | TypeError
+GF5 L 2*I c/q | TypeError
+GF5 L 2*I v/c | TypeError
+GF5 L 2*I v*c | TypeError
+GF5 L 2*I c*v | TypeError
+GF5 L 2*I q==c | False | <class 'bool'>
+GF5 L 2*I c!=q | True | <class 'bool'>
+GF5 L 2*I 1*c==c | TypeError
+GF5 L 1+I q+c | TypeError
+GF5 L 1+I c+q | TypeError
+GF5 L 1+I q-c | TypeError
+GF5 L 1+I c-q | TypeError
+GF5 L 1+I q*c | TypeError
+GF5 L 1+I c*q | TypeError
+GF5 L 1+I c/(1+q) | TypeError
+GF5 L 1+I q/c | TypeError
+GF5 L 1+I c/q | TypeError
+GF5 L 1+I v/c | TypeError
+GF5 L 1+I v*c | TypeError
+GF5 L 1+I c*v | TypeError
+GF5 L 1+I q==c | False | <class 'bool'>
+GF5 L 1+I c!=q | True | <class 'bool'>
+GF5 L 1+I 1*c==c | TypeError
+GF5 L 1/2-I/4 q+c | TypeError
+GF5 L 1/2-I/4 c+q | TypeError
+GF5 L 1/2-I/4 q-c | TypeError
+GF5 L 1/2-I/4 c-q | TypeError
+GF5 L 1/2-I/4 q*c | TypeError
+GF5 L 1/2-I/4 c*q | TypeError
+GF5 L 1/2-I/4 c/(1+q) | TypeError
+GF5 L 1/2-I/4 q/c | TypeError
+GF5 L 1/2-I/4 c/q | TypeError
+GF5 L 1/2-I/4 v/c | TypeError
+GF5 L 1/2-I/4 v*c | TypeError
+GF5 L 1/2-I/4 c*v | TypeError
+GF5 L 1/2-I/4 q==c | False | <class 'bool'>
+GF5 L 1/2-I/4 c!=q | True | <class 'bool'>
+GF5 L 1/2-I/4 1*c==c | TypeError
+GF5 L 1/(1+I) q+c | TypeError
+GF5 L 1/(1+I) c+q | TypeError
+GF5 L 1/(1+I) q-c | TypeError
+GF5 L 1/(1+I) c-q | TypeError
+GF5 L 1/(1+I) q*c | TypeError
+GF5 L 1/(1+I) c*q | TypeError
+GF5 L 1/(1+I) c/(1+q) | TypeError
+GF5 L 1/(1+I) q/c | TypeError
+GF5 L 1/(1+I) c/q | TypeError
+GF5 L 1/(1+I) v/c | TypeError
+GF5 L 1/(1+I) v*c | TypeError
+GF5 L 1/(1+I) c*v | TypeError
+GF5 L 1/(1+I) q==c | False | <class 'bool'>
+GF5 L 1/(1+I) c!=q | True | <class 'bool'>
+GF5 L 1/(1+I) 1*c==c | TypeError
+GF5 L pi q+c | TypeError
+GF5 L pi c+q | TypeError
+GF5 L pi q-c | TypeError
+GF5 L pi c-q | TypeError
+GF5 L pi q*c | TypeError
+GF5 L pi c*q | TypeError
+GF5 L pi c/(1+q) | TypeError
+GF5 L pi q/c | TypeError
+GF5 L pi c/q | TypeError
+GF5 L pi v/c | TypeError
+GF5 L pi v*c | TypeError
+GF5 L pi c*v | TypeError
+GF5 L pi q==c | False | <class 'bool'>
+GF5 L pi c!=q | True | <class 'bool'>
+GF5 L pi 1*c==c | TypeError
+GF5 L SR(2)*I q+c | TypeError
+GF5 L SR(2)*I c+q | TypeError
+GF5 L SR(2)*I q-c | TypeError
+GF5 L SR(2)*I c-q | TypeError
+GF5 L SR(2)*I q*c | TypeError
+GF5 L SR(2)*I c*q | TypeError
+GF5 L SR(2)*I c/(1+q) | TypeError
+GF5 L SR(2)*I q/c | TypeError
+GF5 L SR(2)*I c/q | TypeError
+GF5 L SR(2)*I v/c | TypeError
+GF5 L SR(2)*I v*c | TypeError
+GF5 L SR(2)*I c*v | TypeError
+GF5 L SR(2)*I q==c | False | <class 'bool'>
+GF5 L SR(2)*I c!=q | True | <class 'bool'>
+GF5 L SR(2)*I 1*c==c | TypeError
+SR P I q+c | I + q | Power Series Ring in q over Symbolic Ring
+SR P I c+q | I + q | Power Series Ring in q over Symbolic Ring
+SR P I q-c | -I + q | Power Series Ring in q over Symbolic Ring
+SR P I c-q | I - q | Power Series Ring in q over Symbolic Ring
+SR P I q*c | I*q | Power Series Ring in q over Symbolic Ring
+SR P I c*q | I*q | Power Series Ring in q over Symbolic Ring
+SR P I c/(1+q) | -I | Symbolic Ring
+SR P I q/c | -I*q | Power Series Ring in q over Symbolic Ring
+SR P I c/q | I*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR P I v/c | (-I*q, -I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P I v*c | (I*q, I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P I c*v | (I*q, I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P I q==c | False | <class 'bool'>
+SR P I c!=q | True | <class 'bool'>
+SR P I 1*c==c | True | <class 'bool'>
+SR P 2*I q+c | 2*I + q | Power Series Ring in q over Symbolic Ring
+SR P 2*I c+q | 2*I + q | Power Series Ring in q over Symbolic Ring
+SR P 2*I q-c | -2*I + q | Power Series Ring in q over Symbolic Ring
+SR P 2*I c-q | 2*I - q | Power Series Ring in q over Symbolic Ring
+SR P 2*I q*c | 2*I*q | Power Series Ring in q over Symbolic Ring
+SR P 2*I c*q | 2*I*q | Power Series Ring in q over Symbolic Ring
+SR P 2*I c/(1+q) | -2*I | Symbolic Ring
+SR P 2*I q/c | -1/2*I*q | Power Series Ring in q over Symbolic Ring
+SR P 2*I c/q | 2*I*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR P 2*I v/c | (-1/2*I*q, -1/2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P 2*I v*c | (2*I*q, 2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P 2*I c*v | (2*I*q, 2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P 2*I q==c | False | <class 'bool'>
+SR P 2*I c!=q | True | <class 'bool'>
+SR P 2*I 1*c==c | True | <class 'bool'>
+SR P 1+I q+c | I + 1 + q | Power Series Ring in q over Symbolic Ring
+SR P 1+I c+q | I + 1 + q | Power Series Ring in q over Symbolic Ring
+SR P 1+I q-c | -I - 1 + q | Power Series Ring in q over Symbolic Ring
+SR P 1+I c-q | I + 1 - q | Power Series Ring in q over Symbolic Ring
+SR P 1+I q*c | (I + 1)*q | Power Series Ring in q over Symbolic Ring
+SR P 1+I c*q | (I + 1)*q | Power Series Ring in q over Symbolic Ring
+SR P 1+I c/(1+q) | -I - 1 | Symbolic Ring
+SR P 1+I q/c | (-1/2*I + 1/2)*q | Power Series Ring in q over Symbolic Ring
+SR P 1+I c/q | (I + 1)*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR P 1+I v/c | ((-1/2*I + 1/2)*q, -1/2*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P 1+I v*c | ((I + 1)*q, I + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P 1+I c*v | ((I + 1)*q, I + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P 1+I q==c | False | <class 'bool'>
+SR P 1+I c!=q | True | <class 'bool'>
+SR P 1+I 1*c==c | True | <class 'bool'>
+SR P 1/2-I/4 q+c | -1/4*I + 1/2 + q | Power Series Ring in q over Symbolic Ring
+SR P 1/2-I/4 c+q | -1/4*I + 1/2 + q | Power Series Ring in q over Symbolic Ring
+SR P 1/2-I/4 q-c | 1/4*I - 1/2 + q | Power Series Ring in q over Symbolic Ring
+SR P 1/2-I/4 c-q | -1/4*I + 1/2 - q | Power Series Ring in q over Symbolic Ring
+SR P 1/2-I/4 q*c | (-1/4*I + 1/2)*q | Power Series Ring in q over Symbolic Ring
+SR P 1/2-I/4 c*q | (-1/4*I + 1/2)*q | Power Series Ring in q over Symbolic Ring
+SR P 1/2-I/4 c/(1+q) | 1/4*I - 1/2 | Symbolic Ring
+SR P 1/2-I/4 q/c | (4/5*I + 8/5)*q | Power Series Ring in q over Symbolic Ring
+SR P 1/2-I/4 c/q | (-1/4*I + 1/2)*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR P 1/2-I/4 v/c | ((4/5*I + 8/5)*q, 4/5*I + 8/5) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P 1/2-I/4 v*c | ((-1/4*I + 1/2)*q, -1/4*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P 1/2-I/4 c*v | ((-1/4*I + 1/2)*q, -1/4*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P 1/2-I/4 q==c | False | <class 'bool'>
+SR P 1/2-I/4 c!=q | True | <class 'bool'>
+SR P 1/2-I/4 1*c==c | True | <class 'bool'>
+SR P 1/(1+I) q+c | -1/2*I + 1/2 + q | Power Series Ring in q over Symbolic Ring
+SR P 1/(1+I) c+q | -1/2*I + 1/2 + q | Power Series Ring in q over Symbolic Ring
+SR P 1/(1+I) q-c | 1/2*I - 1/2 + q | Power Series Ring in q over Symbolic Ring
+SR P 1/(1+I) c-q | -1/2*I + 1/2 - q | Power Series Ring in q over Symbolic Ring
+SR P 1/(1+I) q*c | (-1/2*I + 1/2)*q | Power Series Ring in q over Symbolic Ring
+SR P 1/(1+I) c*q | (-1/2*I + 1/2)*q | Power Series Ring in q over Symbolic Ring
+SR P 1/(1+I) c/(1+q) | 1/2*I - 1/2 | Symbolic Ring
+SR P 1/(1+I) q/c | (I + 1)*q | Power Series Ring in q over Symbolic Ring
+SR P 1/(1+I) c/q | (-1/2*I + 1/2)*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR P 1/(1+I) v/c | ((I + 1)*q, I + 1) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P 1/(1+I) v*c | ((-1/2*I + 1/2)*q, -1/2*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P 1/(1+I) c*v | ((-1/2*I + 1/2)*q, -1/2*I + 1/2) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P 1/(1+I) q==c | False | <class 'bool'>
+SR P 1/(1+I) c!=q | True | <class 'bool'>
+SR P 1/(1+I) 1*c==c | True | <class 'bool'>
+SR P pi q+c | pi + q | Power Series Ring in q over Symbolic Ring
+SR P pi c+q | pi + q | Power Series Ring in q over Symbolic Ring
+SR P pi q-c | -pi + q | Power Series Ring in q over Symbolic Ring
+SR P pi c-q | pi - q | Power Series Ring in q over Symbolic Ring
+SR P pi q*c | pi*q | Power Series Ring in q over Symbolic Ring
+SR P pi c*q | pi*q | Power Series Ring in q over Symbolic Ring
+SR P pi c/(1+q) | -pi | Symbolic Ring
+SR P pi q/c | 1/pi*q | Power Series Ring in q over Symbolic Ring
+SR P pi c/q | pi*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR P pi v/c | (1/pi*q, 1/pi) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P pi v*c | (pi*q, pi) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P pi c*v | (pi*q, pi) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P pi q==c | False | <class 'bool'>
+SR P pi c!=q | True | <class 'bool'>
+SR P pi 1*c==c | True | <class 'bool'>
+SR P SR(2)*I q+c | 2*I + q | Power Series Ring in q over Symbolic Ring
+SR P SR(2)*I c+q | 2*I + q | Power Series Ring in q over Symbolic Ring
+SR P SR(2)*I q-c | -2*I + q | Power Series Ring in q over Symbolic Ring
+SR P SR(2)*I c-q | 2*I - q | Power Series Ring in q over Symbolic Ring
+SR P SR(2)*I q*c | 2*I*q | Power Series Ring in q over Symbolic Ring
+SR P SR(2)*I c*q | 2*I*q | Power Series Ring in q over Symbolic Ring
+SR P SR(2)*I c/(1+q) | -2*I | Symbolic Ring
+SR P SR(2)*I q/c | -1/2*I*q | Power Series Ring in q over Symbolic Ring
+SR P SR(2)*I c/q | 2*I*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR P SR(2)*I v/c | (-1/2*I*q, -1/2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P SR(2)*I v*c | (2*I*q, 2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P SR(2)*I c*v | (2*I*q, 2*I) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in q over Symbolic Ring
+SR P SR(2)*I q==c | False | <class 'bool'>
+SR P SR(2)*I c!=q | True | <class 'bool'>
+SR P SR(2)*I 1*c==c | True | <class 'bool'>
+SR L I q+c | I + q | Laurent Series Ring in q over Symbolic Ring
+SR L I c+q | I + q | Laurent Series Ring in q over Symbolic Ring
+SR L I q-c | -I + q | Laurent Series Ring in q over Symbolic Ring
+SR L I c-q | I - q | Laurent Series Ring in q over Symbolic Ring
+SR L I q*c | I*q | Laurent Series Ring in q over Symbolic Ring
+SR L I c*q | I*q | Laurent Series Ring in q over Symbolic Ring
+SR L I c/(1+q) | -I | Symbolic Ring
+SR L I q/c | -I*q | Laurent Series Ring in q over Symbolic Ring
+SR L I c/q | I*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR L I v/c | (-I*q, -I) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L I v*c | (I*q, I) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L I c*v | (I*q, I) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L I q==c | False | <class 'bool'>
+SR L I c!=q | True | <class 'bool'>
+SR L I 1*c==c | True | <class 'bool'>
+SR L 2*I q+c | 2*I + q | Laurent Series Ring in q over Symbolic Ring
+SR L 2*I c+q | 2*I + q | Laurent Series Ring in q over Symbolic Ring
+SR L 2*I q-c | -2*I + q | Laurent Series Ring in q over Symbolic Ring
+SR L 2*I c-q | 2*I - q | Laurent Series Ring in q over Symbolic Ring
+SR L 2*I q*c | 2*I*q | Laurent Series Ring in q over Symbolic Ring
+SR L 2*I c*q | 2*I*q | Laurent Series Ring in q over Symbolic Ring
+SR L 2*I c/(1+q) | -2*I | Symbolic Ring
+SR L 2*I q/c | -1/2*I*q | Laurent Series Ring in q over Symbolic Ring
+SR L 2*I c/q | 2*I*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR L 2*I v/c | (-1/2*I*q, -1/2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L 2*I v*c | (2*I*q, 2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L 2*I c*v | (2*I*q, 2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L 2*I q==c | False | <class 'bool'>
+SR L 2*I c!=q | True | <class 'bool'>
+SR L 2*I 1*c==c | True | <class 'bool'>
+SR L 1+I q+c | (I + 1) + q | Laurent Series Ring in q over Symbolic Ring
+SR L 1+I c+q | (I + 1) + q | Laurent Series Ring in q over Symbolic Ring
+SR L 1+I q-c | (-I - 1) + q | Laurent Series Ring in q over Symbolic Ring
+SR L 1+I c-q | (I + 1) - q | Laurent Series Ring in q over Symbolic Ring
+SR L 1+I q*c | (I + 1)*q | Laurent Series Ring in q over Symbolic Ring
+SR L 1+I c*q | (I + 1)*q | Laurent Series Ring in q over Symbolic Ring
+SR L 1+I c/(1+q) | -I - 1 | Symbolic Ring
+SR L 1+I q/c | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Symbolic Ring
+SR L 1+I c/q | (I + 1)*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR L 1+I v/c | ((-1/2*I + 1/2)*q, (-1/2*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L 1+I v*c | ((I + 1)*q, (I + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L 1+I c*v | ((I + 1)*q, (I + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L 1+I q==c | False | <class 'bool'>
+SR L 1+I c!=q | True | <class 'bool'>
+SR L 1+I 1*c==c | True | <class 'bool'>
+SR L 1/2-I/4 q+c | (-1/4*I + 1/2) + q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/2-I/4 c+q | (-1/4*I + 1/2) + q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/2-I/4 q-c | (1/4*I - 1/2) + q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/2-I/4 c-q | (-1/4*I + 1/2) - q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/2-I/4 q*c | (-1/4*I + 1/2)*q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/2-I/4 c*q | (-1/4*I + 1/2)*q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/2-I/4 c/(1+q) | 1/4*I - 1/2 | Symbolic Ring
+SR L 1/2-I/4 q/c | (4/5*I + 8/5)*q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/2-I/4 c/q | (-1/4*I + 1/2)*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR L 1/2-I/4 v/c | ((4/5*I + 8/5)*q, (4/5*I + 8/5)) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L 1/2-I/4 v*c | ((-1/4*I + 1/2)*q, (-1/4*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L 1/2-I/4 c*v | ((-1/4*I + 1/2)*q, (-1/4*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L 1/2-I/4 q==c | False | <class 'bool'>
+SR L 1/2-I/4 c!=q | True | <class 'bool'>
+SR L 1/2-I/4 1*c==c | True | <class 'bool'>
+SR L 1/(1+I) q+c | (-1/2*I + 1/2) + q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/(1+I) c+q | (-1/2*I + 1/2) + q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/(1+I) q-c | (1/2*I - 1/2) + q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/(1+I) c-q | (-1/2*I + 1/2) - q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/(1+I) q*c | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/(1+I) c*q | (-1/2*I + 1/2)*q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/(1+I) c/(1+q) | 1/2*I - 1/2 | Symbolic Ring
+SR L 1/(1+I) q/c | (I + 1)*q | Laurent Series Ring in q over Symbolic Ring
+SR L 1/(1+I) c/q | (-1/2*I + 1/2)*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR L 1/(1+I) v/c | ((I + 1)*q, (I + 1)) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L 1/(1+I) v*c | ((-1/2*I + 1/2)*q, (-1/2*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L 1/(1+I) c*v | ((-1/2*I + 1/2)*q, (-1/2*I + 1/2)) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L 1/(1+I) q==c | False | <class 'bool'>
+SR L 1/(1+I) c!=q | True | <class 'bool'>
+SR L 1/(1+I) 1*c==c | True | <class 'bool'>
+SR L pi q+c | pi + q | Laurent Series Ring in q over Symbolic Ring
+SR L pi c+q | pi + q | Laurent Series Ring in q over Symbolic Ring
+SR L pi q-c | -pi + q | Laurent Series Ring in q over Symbolic Ring
+SR L pi c-q | pi - q | Laurent Series Ring in q over Symbolic Ring
+SR L pi q*c | pi*q | Laurent Series Ring in q over Symbolic Ring
+SR L pi c*q | pi*q | Laurent Series Ring in q over Symbolic Ring
+SR L pi c/(1+q) | -pi | Symbolic Ring
+SR L pi q/c | 1/pi*q | Laurent Series Ring in q over Symbolic Ring
+SR L pi c/q | pi*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR L pi v/c | (1/pi*q, 1/pi) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L pi v*c | (pi*q, pi) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L pi c*v | (pi*q, pi) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L pi q==c | False | <class 'bool'>
+SR L pi c!=q | True | <class 'bool'>
+SR L pi 1*c==c | True | <class 'bool'>
+SR L SR(2)*I q+c | 2*I + q | Laurent Series Ring in q over Symbolic Ring
+SR L SR(2)*I c+q | 2*I + q | Laurent Series Ring in q over Symbolic Ring
+SR L SR(2)*I q-c | -2*I + q | Laurent Series Ring in q over Symbolic Ring
+SR L SR(2)*I c-q | 2*I - q | Laurent Series Ring in q over Symbolic Ring
+SR L SR(2)*I q*c | 2*I*q | Laurent Series Ring in q over Symbolic Ring
+SR L SR(2)*I c*q | 2*I*q | Laurent Series Ring in q over Symbolic Ring
+SR L SR(2)*I c/(1+q) | -2*I | Symbolic Ring
+SR L SR(2)*I q/c | -1/2*I*q | Laurent Series Ring in q over Symbolic Ring
+SR L SR(2)*I c/q | 2*I*q^-1 | Laurent Series Ring in q over Symbolic Ring
+SR L SR(2)*I v/c | (-1/2*I*q, -1/2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L SR(2)*I v*c | (2*I*q, 2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L SR(2)*I c*v | (2*I*q, 2*I) | Vector space of dimension 2 over Laurent Series Ring in q over Symbolic Ring
+SR L SR(2)*I q==c | False | <class 'bool'>
+SR L SR(2)*I c!=q | True | <class 'bool'>
+SR L SR(2)*I 1*c==c | True | <class 'bool'>

@@ -61,6 +61,54 @@ def _put(out, data):
     return out
 
 
+def _pass_out(a, out):
+    # The array between two passes. SciPy's C filters store -1 in a boolean
+    # array as the byte 255 and the next pass reads 255 back, so sums are
+    # exact modulo 256: -1 + 1 is False again. A boolean array here would
+    # make the -1 a 1.
+    return np.empty(a.shape, dtype=np.uint8) if out.dtype.kind == "b" else out
+
+
+def _raised(part, height):
+    # part + height in part's integer type: the height truncated, and the
+    # sum reduced to the type's range.
+    n = int(height)
+    span = 1 << 8 * part.dtype.itemsize
+    if part.dtype == np.uint64:
+        # As doubles: 2**64 - 1 itself is not a uint64 here.
+        r = part.astype(float) + _m.fmod(n, span)
+        return np.where(r < 0, r + span, r)
+    low = -(span >> 1) if part.dtype.kind == "i" else 0
+    step = part.dtype.type((abs(n) - low) % span + low)
+    return part + step if n >= 0 else part - step
+
+
+def _select(values, rank):
+    # Quickselect (Hoare's partition about the first value), the way SciPy's
+    # multidimensional rank filter does it. With NaNs, which compare false,
+    # the answer depends on the partitions; without, it is the sorted order's.
+    lo, hi = 0, len(values) - 1
+    while lo < hi:
+        x = values[lo]
+        i, j = lo, hi
+        while True:
+            while values[j] > x:
+                j -= 1
+            while values[i] < x:
+                i += 1
+            if i >= j:
+                break
+            values[i], values[j] = values[j], values[i]
+            i += 1
+            j -= 1
+        if rank <= j - lo:
+            hi = j
+        else:
+            rank -= j - lo + 1
+            lo = j + 1
+    return values[lo]
+
+
 def _seq(x, n):
     if isinstance(x, str) or x is None or np.isscalar(x):
         return [x] * n
@@ -307,9 +355,10 @@ def _passes(input, output, axes, mode, sizes, op, threshold, *params):
     out = _out(a, output, complex_result=np.iscomplexobj(a))
     n = len(axes)
     sequences = [_seq(x, n) for x in (mode, sizes, *params)]
+    step = _pass_out(a, out)
     for axis, m, size, *args in zip(axes, *sequences):
         if size > threshold:
-            a = op(a, size, axis, out, m, *args)
+            a = op(a, size, axis, step, m, *args)
     return out if a is out else _put(out, a)
 
 
@@ -451,6 +500,21 @@ def _line_rank_nan(line, size, rank):
     return result
 
 
+def _long_ranks(v, a, fp, axes, rank):
+    """The rank filter of a whole line of neighbors along one axis, by the packs' kernel, in time that hardly grows with the
+    line; None for other footprints, NaN, little work (loading the kernel takes longer) or no kernel (no connection)."""
+    long = [i for i, n in enumerate(fp.shape) if n > 1]
+    if len(long) != 1 or a.size * fp.size < 500_000 or not fp.all() or np.isnan(v).any():
+        return None
+    try:
+        from _packs import windows_roll_order
+        windows_roll_order.ready()
+    except (ImportError, RuntimeError):
+        return None
+    axis = axes[long[0]]
+    return np.moveaxis(windows_roll_order.ranks(np.moveaxis(v, axis, -1), fp.size, rank), -1, axis)
+
+
 def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
                   kind, value=None, structure=None, reverse=False):
     a = _array(input)
@@ -536,6 +600,19 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
         raise RuntimeError("A sequence of modes is not supported for non-separable footprints")
     _budget(fp.size, 128 + 32 * fp.ndim)
     cval = _filter_cval(a, out, cval)
+    held = True  # (whether the image's integer type can hold the border's value)
+    constant = _mode(mode) == "constant"
+    if kind != "generic" and constant:
+        # SciPy fills the border in the input's type here (not in the
+        # separable filters), a boolean one's as a byte. A value the type
+        # cannot hold is undefined in C: it stays as it is.
+        if a.dtype.kind == "f":
+            cval = float(a.dtype.type(cval))
+        else:
+            low, high = (0, 255) if a.dtype.kind == "b" else (np.iinfo(a.dtype).min, np.iinfo(a.dtype).max)
+            held = _m.isfinite(cval) and low <= int(cval) <= high
+            if held:
+                cval = float(int(cval))
     v = _windows(a.astype(float), fp.shape, axes, origin, mode, cval)
     if fast_line and np.isnan(v).any():
         # The line filter seeds the heaps with one extra left sample,
@@ -547,19 +624,58 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
         if rank_dtype is not None:
             r = np.frombuffer(r.astype(rank_dtype).tobytes(), dtype=out.dtype)
         return _put(out, r)
+    r = _long_ranks(v, a, fp, axes, rank) if kind in ("rank", "median", "percentile") else None
+    if r is not None:
+        if rank_dtype is not None:
+            r = np.frombuffer(r.astype(rank_dtype).tobytes(), dtype=out.dtype)
+        return _put(out, r)
     r = None
+    # (a height can be NaN too, or make one: inf - inf)
+    has_nan = structure is not None and not np.isfinite(structure).all() or a.dtype.kind == "f" and bool(np.isnan(v).any())
+    has_nan = has_nan or not held and not _m.isfinite(cval)
+
+    def better(r, part):
+        if has_nan:
+            # A NaN never replaces a value nor is replaced.
+            return np.where(part > r if kind == "max" else part < r, part, r)
+        return np.maximum(r, part) if kind == "max" else np.minimum(r, part)
+    whole = rest = border = None
+    if structure is not None and a.dtype.kind != "f":
+        whole = a.astype(np.uint8) if a.dtype.kind == "b" else a
+        whole = _windows(whole, fp.shape, axes, origin, mode, whole.dtype.type(int(cval) if constant and held else 0))
+        if not held:
+            border = _windows(np.zeros(a.shape, dtype=bool), fp.shape, axes, origin, mode, True)
     windows = []
     for i, active in enumerate(fp.ravel().tolist()):
         if active:
             pos = _coords(i, fp.shape)
             part = _view(v, a.shape, axes, pos)
             if structure is not None:
-                part = part + structure[pos] if reverse else part - structure[pos]
+                height = structure[pos] if reverse else -structure[pos]
+                if r is None:
+                    part = part + height
+                else:
+                    # As in SciPy, every candidate but the first is held in
+                    # the input's type, and its height is read in that type
+                    # (uint8 0 - 1 is 255, not a new minimum). An infinite or
+                    # NaN height has no such value and stays as it is.
+                    if whole is not None and _m.isfinite(height):
+                        part = _raised(_view(whole, a.shape, axes, pos), height)
+                        if border is not None:
+                            part = np.where(_view(border, a.shape, axes, pos), cval + height, part.astype(float))
+                        rest = part if rest is None else better(rest, part)
+                        continue
+                    if a.dtype == np.float32:
+                        height = np.float64(np.float32(height))
+                    part = part + height
+                    if a.dtype == np.float32:
+                        part = part.astype(np.float32).astype(float)
             if kind in ("min", "max"):
-                op = np.maximum if kind == "max" else np.minimum
-                r = part if r is None else op(r, part)
+                r = part if r is None else better(r, part)
             else:
                 windows.append(part)
+    if rest is not None:
+        r = better(r, rest.astype(float))
     if windows and a.size:
         # Bound the stacked temporary by the available heap. Work in
         # raster order so stateful callbacks see a consistent sequence.
@@ -575,6 +691,11 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
                 r[key] = np.asarray([_real(value(row.copy())) for row in rows]).reshape(block.shape[:-1])
             else:
                 r[key] = np.sort(block, axis=-1)[..., rank]
+                if has_nan:
+                    part = r[key]
+                    for pos in zip(*np.nonzero(np.isnan(block).any(axis=-1))):
+                        part[pos] = _select(block[pos].tolist(), rank)
+                    r[key] = part
     elif windows:
         return out
     if rank_dtype is not None:
@@ -639,11 +760,13 @@ def _edge(input, axis, output, mode, cval, middle):
     a = _array(input)
     axis = _axis(axis, a.ndim)
     modes = _seq(mode, a.ndim)
-    out = correlate1d(a, [-1, 0, 1], axis, output, modes[axis], cval)
+    out = _out(a, output, complex_result=np.iscomplexobj(a))
+    step = _pass_out(a, out)
+    correlate1d(a, [-1, 0, 1], axis, step, modes[axis], cval)
     for i in range(a.ndim):
         if i != axis:
-            correlate1d(out, [1, middle, 1], i, out, modes[i], cval)
-    return out
+            correlate1d(step, [1, middle, 1], i, step, modes[i], cval)
+    return out if step is out else _put(out, step)
 
 
 def sobel(input, axis=-1, output=None, mode="reflect", cval=0.0):
@@ -839,7 +962,7 @@ def _binary(input, structure, iterations, mask, output, border, origin, axes, gr
     if iterations < 1 and not s[center]:
         raise NotImplementedError("scipy.ndimage binary convergence without a central element")
     if mask is not None:
-        mask = np.asarray(mask, dtype=bool if iterations > 0 or brute_force else None)
+        mask = np.asarray(mask, dtype=bool if iterations == 1 or brute_force else None)
         if mask.shape != a.shape:
             raise RuntimeError("mask and input must have equal sizes")
     _budget(s.size, 128 + 32 * s.ndim)
@@ -867,6 +990,10 @@ def _binary(input, structure, iterations, mask, output, border, origin, axes, gr
                 mask = None
             r = _binary_flood(a, r, mask, grow, axes, s.shape, center, offsets, brute_force)
             return _put(_out(a, output), r)
+        if step == 1 and mask is not None and not brute_force and s[center]:
+            # SciPy's frontier reads the mask as int8 after the first pass,
+            # as in _binary_flood.
+            mask = mask.astype(np.int8) != 0
         a = r
 
 

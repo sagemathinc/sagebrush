@@ -1,12 +1,13 @@
 // The verbs between the person's hosts (peers/peers.ts), and what the person sees of that.
 //   peer.list {}                            -> {on, relay, hosts: [{id, name, connected}]}     for the person's clients, who
 //                                              are told that it changed: peer.changed {} (ask again)
-//   peer.agents {tags, to?, after?}         -> {agents: [{handle, tags}], more?}   another host asks: who here has one of those
-//                                              tags (to: only that agent; after: those that come after it). A tag goes as a
+//   peer.agents {tags, to?, after?}         -> {agents: [{handle, tags, is?, taken?}], more?, all}   another host asks: who here has one of those
+//                                              tags (to: only that agent; after: those that come after it; all: none was left out for want of a name). A tag goes as a
 //                                              hash that only the two hosts can make, both ways, and of theirs only those asked for
-//   peer.message {id, from, tags, to, text, after?} -> {state, ago?} | {no} | {later}   …and brings a message from an agent of its
+//   peer.message {id, from, tags, to, is?, group?, text, after?, left?} -> {state, ago?} | {no} | {later}   …and brings a message from an agent of its
 //                                              own (messages/messages.ts receive: who it's from is that host's word; which host,
-//                                              this one's). after: the id of the one before it that should wait here still
+//                                              this one's). after: the id of the one before it that should wait here still; is: which agent it's for, as
+//                                              this one listed it: no other of that name gets it; group: it's for those in the one group that `tags` has, also when it waits here
 //   peer.became {messages: [{id, to}]}      -> {states: [{state, ago?} | null]}   …and what became of those it brought
 import { type Became, MAX_TEXT, type Messages } from "../messages/messages.ts";
 import type { Peers } from "../peers/peers.ts";
@@ -30,7 +31,7 @@ export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Mes
   t.register({
     name: "peer.message",
     peers: ["host"],
-    params: (raw) => { const o = obj(raw); return { id: str(o, "id", { max: 40 }), from: str(o, "from", { max: 40 }), tags: tagsOf(o.tags), to: str(o, "to", { max: 40 }), text: str(o, "text", { max: MAX_TEXT }), ...maybe(o, "after") } as { id: string; from: string; tags: string[]; to: string; text: string; after?: string }; },
+    params: (raw) => { const o = obj(raw); return { id: str(o, "id", { max: 40 }), from: str(o, "from", { max: 40 }), tags: tagsOf(o.tags), to: str(o, "to", { max: 40 }), text: str(o, "text", { max: MAX_TEXT }), ...maybe(o, "is"), ...maybe(o, "after"), ...(o.group === true ? { group: true as const } : {}), ...(Number.isFinite(o.left) ? { left: Math.max(0, o.left as number) } : {}) } as { id: string; from: string; tags: string[]; to: string; is?: string; group?: true; text: string; after?: string; left?: number }; },
     handler: (p, ctx) => w.messages.receive(from(ctx), p),
   });
   t.register({

@@ -9,7 +9,9 @@ import { AGENT_NAMES, HostChats, toldWords, type AgentKind, type ChatSummary, ty
 import { hostRecords, type HostRecord } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, linkEpoch } from "../../workspace/hostlink/sign-out";
 import type { HostClient } from "../../workspace/hostlink/host-client";
+import { codexDefault, defaultLevel, rowOf, rows } from "./runs-on";
 import { turnNode, userNode } from "../../workspace/agent-chat/view";
+import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { esc, toast } from "./dom";
 import { render as markdown } from "../../markdown";
@@ -83,7 +85,7 @@ async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
       back: (c, words) => { givenBack(`${record.id}:${c}`, (l) => [...l, words]); L.redraw(); },
       landed: (c, words) => { givenBack(`${record.id}:${c}`, (l) => l.filter((_, i) => i !== l.indexOf(words))); L.redraw(); },
       unsent: () => toast(`Your message never reached ${record.name}: it's back in its chat's box.`, 8000),
-      begun: () => toast(toldWords(record.name, "begun"), 8000),
+      begun: (_c, _t, _theirs, was) => toast(toldWords(record.name, was), 8000),
       old: () => toast(toldWords(record.name, "old"), 8000),
     });
     link.notify.add((method, params) => L.chats.notify(method, params));
@@ -178,12 +180,13 @@ export async function openHostChats(id: string) {
     for (const k of ["model", "effort"] as const) if (pend[k] !== undefined && (pend[k] || undefined) === c[k]) delete pend[k];
     if (pend.model === undefined && pend.effort === undefined) pending.delete(c.id);
     const model = (pend.model ?? c.model) || (named ? models[0].slug : ""), effort = pend.effort ?? c.effort ?? "";
-    const levelsOf = (slug: string) => (c.agent === "claude" ? m?.claude.efforts ?? [] : (slug ? models.find((x) => x.slug === slug) : models.find((x) => x.isDefault))?.efforts ?? []);
+    const one = c.agent === "codex" ? codexDefault(m) : undefined, level = defaultLevel(m, c.agent, model || undefined);
+    const levelsOf = (slug: string) => (c.agent === "claude" ? m?.claude.efforts ?? [] : models.find((x) => x.slug === (slug || one?.model))?.efforts ?? []);
     const efforts = levelsOf(model);
     const opt = (v: string, label: string, on: boolean) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(label)}</option>`;
     head.innerHTML = `<b class="hc-title">${esc(c.title || "New chat")}</b> <span class="muted small">${esc(AGENT_NAMES[c.agent] ?? c.agent)}</span><span class="hc-grow"></span>
-      <select class="hc-model" aria-label="Model">${named ? "" : opt("", "Default model", !model)}${models.map((x) => opt(x.slug, x.name, x.slug === model)).join("")}</select>
-      ${efforts.length ? `<select class="hc-effort" aria-label="Thinking">${opt("", "Default thinking", !effort)}${efforts.map((e) => opt(e, e, e === effort)).join("")}</select>` : ""}
+      <select class="hc-model" aria-label="Model">${(named ? models.map((x) => ({ v: x.slug, t: x.name })) : rows(models.map((x) => ({ v: x.slug, t: x.name })), one && { v: one.model, t: one.name }, "Default model")).map((x) => opt(x.v, x.t, x.v === (named ? model : rowOf(model, one?.model)))).join("")}</select>
+      ${efforts.length ? `<select class="hc-effort" aria-label="Thinking">${rows(efforts.map((e) => ({ v: e, t: e })), level ? { v: level, t: level } : undefined, "Default thinking").map((x) => opt(x.v, x.t, x.v === rowOf(effort, level))).join("")}</select>` : ""}
       <button type="button" class="ghost hc-remove" title="Remove this chat from the host (its folder is kept aside there)">Remove</button>`;
     const sel = (cls: string, key: "model" | "effort") => {
       const s = head.querySelector(cls) as HTMLSelectElement | null;
@@ -214,7 +217,9 @@ export async function openHostChats(id: string) {
     // (a steer shown inside the turn it went into isn't shown again on its own)
     const inline = new Set<string>();
     for (const e of t.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") inline.add(p.id);
-    log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userNode(e as UserEntry, mine, e.doubt ? { doubt: doubtOf(e) } : {}) : turnNode(t, e, hooks))));
+    const had = pressedIn();
+    log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => { if (e.kind !== "user") return turnNode(t, e, hooks); const n = userNode(e as UserEntry, mine, e.doubt ? { doubt: doubtOf(e) } : {}); n.dataset.mid = e.id; return n; }));
+    if (had) focusAgain(had);
     if (stick) log.scrollTop = log.scrollHeight;
     // (the host says whether a turn runs; while it can't be asked, the thread's last turn)
     const running = l!.client ? !!c.running : t.entries.some((e) => e.kind === "turn" && e.state === "running");
@@ -224,6 +229,22 @@ export async function openHostChats(id: string) {
     if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class="muted">${first && running && !steer.checked ? "Your next message waits for the next turn and doesn't answer this: to answer now, tick “Steer into the running turn”." : "Your next message answers it."}</small>`;
     q<HTMLElement>(".hc-stop").hidden = !running;
     q<HTMLElement>(".hc-steer-l").hidden = !running;
+  }
+  const BACK = "Take back";
+  /** The focus among a message's buttons, which are drawn anew: whose, and whether on Take back. */
+  function pressedIn(): { mid: string; back: boolean } | null {
+    const at = document.activeElement, mid = at && log.contains(at) && at.closest(".att-actions") ? at.closest<HTMLElement>("[data-mid]")?.dataset.mid : undefined;
+    return mid === undefined ? null : { mid, back: at!.textContent === BACK && at!.matches("button") };
+  }
+  /** …the same button of that message again. Never Take back for Send again, which is away while the computer is: then it
+   *  waits on that message's buttons, for the next one there. With none, the message box. */
+  function focusAgain({ mid, back }: { mid: string; back: boolean }) {
+    const row = [...log.querySelectorAll<HTMLElement>("[data-mid]")].find((x) => x.dataset.mid === mid)?.querySelector<HTMLElement>(".att-actions");
+    // (that key, held down still, would type in the message box)
+    if (!row) { untilLetGo(); text.focus(); return; }
+    const b = [...row.querySelectorAll("button")].find((x) => (x.textContent === BACK) === back);
+    if (!b) row.tabIndex = -1;
+    (b ?? row).focus({ preventScroll: true });
   }
   /** A question's text: as the chats' list has it (which cuts a long one), until the host has been asked for it whole. */
   const wholes = new Map<string, string | null>();
@@ -254,11 +275,12 @@ export async function openHostChats(id: string) {
   }
   /** A message without an answer: taken back (its words in the box again), or sent again. */
   function doubtOf(e: UserEntry) {
-    const L = l!, conv = shown!, name = record!.name;
+    const L = l!, conv = shown!, name = record!.name, going = L.chats.goesAgain(e.id);
     return {
       host: name,
       back: () => void L.chats.takeBack(conv, e.id).then((r) => { if (r) toast(toldWords(name, r.was), 6000); }),
-      ...(L.client ? { again: () => void L.chats.sendAgain(conv, e.id).then((r) => { if (r && "refused" in r) toast(`Not sent again: ${r.unsure}`, 6000); }) } : {}),
+      going,
+      ...(L.client && !going ? { again: () => void L.chats.sendAgain(conv, e.id).then((r) => { if (r && "refused" in r) toast(`Not sent again: ${r.unsure}`, 6000); }) } : {}),
     };
   }
 
@@ -321,6 +343,6 @@ export async function openHostChats(id: string) {
   state.textContent = "Connecting…";
   l = await connect(record, redraw);
   if (gone()) return;
-  if (!l.client) state.textContent = `Not connected: ${l.down}`;
+  if (!l.client) state.textContent = `Not connected: ${whyAway(record.name, l.down)}`;
   draw();
 }

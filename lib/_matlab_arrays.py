@@ -1,4 +1,4 @@
-"""MATLAB array predicates, bit reinterpretation, symmetric difference, repelem and the grids."""
+"""MATLAB array predicates, bit reinterpretation, sorted rows, symmetric difference, repelem and the grids."""
 
 import math as _math
 
@@ -6,8 +6,9 @@ import numpy as np
 
 import _matlab as _m
 import _matlab_sets
-from _matlab import (Cell, Char, Sparse, Str, StrArr, _arr, _bi, _box, _bs, _dims, _err, _int_arg,
-    _isnumlike, _istext, _text, class_, isequaln_, isnan_, sort_)
+from _matlab import (Cell, Char, Sparse, Str, StrArr, _arr, _bi, _box, _bs, _ckeys, _dims, _err, _int_arg,
+    _isnumlike, _istext, _mat_kept, _stable_order, _strarr, _strings_of, _text, _unmat_like, _utf16_key, class_, cp,
+    isequaln_, isnan_, isvector_, sort_)
 
 
 @_bs("anynan")
@@ -72,7 +73,7 @@ def issorted_(x, *args):
     if rows:
         if type(x) is Cell or a.ndim != 2 or a.dtype.kind == "c" or dim is not None or opts or direction != "ascend":
             raise _err("issorted: 'rows' is supported in Sagebrush for real or text matrices in ascending order only.")
-        return isequaln_(_box(a), _m.sortrows_(1, _box(a)))
+        return isequaln_(_box(a), sortrows_(1, _box(a)))
     if dim is None:
         dim = _m._default_dim(_dims(x))
     strict = direction.startswith("strict")
@@ -278,6 +279,75 @@ def ndgrid_(nargout, *vs):
         a = v.reshape(tuple(dims[k] if i == ax else 1 for i in range(nd)))
         out.append(_box(np.tile(a, tuple(1 if i == ax else shape[i] for i in range(nd)))))
     return out[0] if nargout <= 1 else out[:nargout]
+
+
+class _text_rows:
+    """the rows of a 2-D string array, or of a cell column of character vectors, as lists of _utf16_key's keys"""
+
+    def __init__(self, name, x):
+        d = tuple(_dims(x))
+        if len(d) != 2 or type(x) is Cell and (d[1] != 1 or not all(type(e) is Char for e in x.a)):
+            raise _err("%s: expected a matrix, a 2-D string array or a cell column of character vectors." % name)
+        vals = [_text(e) for e in x.a] if type(x) is Cell else list(x.a) if type(x) is StrArr else [x.s]
+        vals = [_utf16_key(v) for v in vals]
+        self.shape = d
+        self.rows = [[vals[i + j * d[0]] for j in range(d[1])] for i in range(d[0])]
+
+
+@_bi("sortrows")
+def sortrows_(nargout, x, col=None, direction=None):
+    text = type(x) in (Cell, StrArr, Str)
+    M = _text_rows("sortrows", x) if text else _mat_kept(x)
+    if _istext(col) or type(col) in (StrArr, Cell):
+        if direction is not None:
+            raise _err("sortrows: name-value options are not supported in Sagebrush yet.")
+        direction, col = col, None
+    if col is None:
+        cols = list(range(1, M.shape[1] + 1))
+    else:
+        v = _arr(col).reshape(-1)
+        if (not isvector_(col) or v.dtype.kind == "c"
+                or not all(0 < abs(float(c)) <= M.shape[1] and c == int(c) for c in v)):
+            raise _err("sortrows: expected a vector of nonzero integer column indices within the matrix.")
+        cols = [int(c) for c in v]
+    if direction is not None:
+        # (an explicit direction overrides the signs of the column indices)
+        if type(direction) is Cell:
+            dirs = [_text(d) for d in direction.a]
+        else:
+            dirs = _strings_of(direction)
+        if any(d is None or d.lower() not in ("ascend", "descend") for d in dirs):
+            raise _err("sortrows: direction must be 'ascend' or 'descend'.")
+        if _istext(direction):
+            dirs *= len(cols)
+        if len(dirs) != len(cols):
+            raise _err("sortrows: expected 'ascend' or 'descend' for each sort column.")
+        cols = [-abs(c) if d.lower() == "descend" else abs(c) for c, d in zip(cols, dirs)]
+    # (stable passes, the last sort column first, through argsort's radix path; each key as sort orders it:
+    # NaN after every number, first when descending, NaNs equal so later columns decide; complex by magnitude,
+    # then phase angle; ties in their original order)
+    if text:
+        idx = list(range(M.shape[0]))
+        for c in reversed(cols):
+            j = abs(c) - 1
+            lost = [i for i in idx if M.rows[i][j] is None]
+            idx = sorted((i for i in idx if M.rows[i][j] is not None), key=lambda i: M.rows[i][j], reverse=c < 0)
+            idx = lost + idx if c < 0 else idx + lost
+        nr = M.shape[0]
+        vals = x.a if type(x) is not Str else [x.s]
+        new = [cp(vals[i + j * nr]) for j in range(M.shape[1]) for i in idx]
+        out = Cell(new, M.shape) if type(x) is Cell else _strarr(new, M.shape)
+        return out if nargout <= 1 else [out, (np.array(idx, dtype=np.float64) + 1).reshape((1, -1))]
+    idx = np.arange(M.shape[0], dtype=np.intp)
+    keys = _ckeys() if M.dtype.kind == "c" else (lambda v: v,)
+    for c in reversed(cols if M.shape[0] else ()):
+        j = abs(c) - 1
+        for key in keys:
+            idx = idx[_stable_order(key(M[idx, j]), c < 0)]
+    out = _unmat_like(M[idx], x)
+    if nargout <= 1:
+        return out
+    return [out, (idx + 1).astype(np.float64).reshape((1, -1))]
 
 
 _m._lazy_loaded("_matlab_arrays")

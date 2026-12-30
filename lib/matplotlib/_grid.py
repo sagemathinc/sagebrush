@@ -145,6 +145,8 @@ def rc_style():
 
 
 def grid(ax, visible, which, axis, kw):
+    if kw.get("data") is not None:
+        raise NotImplementedError("grid(data=...): moving the grid lines isn't supported by Sagebrush's matplotlib")
     if axis not in ("x", "y", "both"):
         raise ValueError("%r is not a valid value for axis. Supported values are 'x', 'y', 'both'" % (axis,))
     warns = bool(kw) and visible is not None and not visible

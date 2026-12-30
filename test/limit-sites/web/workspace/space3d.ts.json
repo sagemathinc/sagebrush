@@ -1,5 +1,21 @@
 {
+ "web/workspace/space3d.ts ::  :: await SPACE3D_TESTING.reading?.(path, 1, { method: \"readUpTo\", cap }); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the 3D view's hooks",
+  "reason": "the 3D view's Open in 3D: what it reads to draw a folder (2,000 entries of 1 MiB, 64 MiB in all, imports kept) and what the view may then read (4 MiB a file; per opening 2,000 files, 64 MiB, 64 waiting), a space of 8 MiB in the Agents chat: they protect the page"
+ },
  "web/workspace/space3d.ts ::  :: const NB_WALK = { values: LIMITS.values, depth: LIMITS.depth, string: LIMITS.string }; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the 3D view's hooks",
+  "reason": "the 3D view's Open in 3D: what it reads to draw a folder (2,000 entries of 1 MiB, 64 MiB in all, imports kept) and what the view may then read (4 MiB a file; per opening 2,000 files, 64 MiB, 64 waiting), a space of 8 MiB in the Agents chat: they protect the page"
+ },
+ "web/workspace/space3d.ts ::  :: const readCapped = async <R>(ws: { readUpTo(path: string, max: number): Promise<R> }, path: string, cap: number) => { #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
@@ -19,6 +35,14 @@
   "class": "none",
   "owner": "the 3D view's hooks",
   "reason": "names the limits it imports, refusing nothing itself"
+ },
+ "web/workspace/space3d.ts ::  :: try { return await ws.readUpTo(path, cap); } finally { SPACE3D_TESTING.reading?.(path, -1); } #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the 3D view's hooks",
+  "reason": "the 3D view's Open in 3D: what it reads to draw a folder (2,000 entries of 1 MiB, 64 MiB in all, imports kept) and what the view may then read (4 MiB a file; per opening 2,000 files, 64 MiB, 64 waiting), a space of 8 MiB in the Agents chat: they protect the page"
  },
  "web/workspace/space3d.ts ::  :: type How = { method: \"readUpTo\"; cap: number } | { method: \"read\" }; #0": {
   "class": "1",
@@ -76,30 +100,6 @@
   "owner": "the 3D view's hooks",
   "reason": "the 3D view's Open in 3D: what it reads to draw a folder (2,000 entries of 1 MiB, 64 MiB in all, imports kept) and what the view may then read (4 MiB a file; per opening 2,000 files, 64 MiB, 64 waiting), a space of 8 MiB in the Agents chat: they protect the page"
  },
- "web/workspace/space3d.ts :: readCapped :: await SPACE3D_TESTING.reading?.(path, 1, { method: \"readUpTo\", cap }); #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "the 3D view's hooks",
-  "reason": "the 3D view's Open in 3D: what it reads to draw a folder (2,000 entries of 1 MiB, 64 MiB in all, imports kept) and what the view may then read (4 MiB a file; per opening 2,000 files, 64 MiB, 64 waiting), a space of 8 MiB in the Agents chat: they protect the page"
- },
- "web/workspace/space3d.ts :: readCapped :: const readCapped = async (ws: Workspace, path: string, cap: number) => { #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "the 3D view's hooks",
-  "reason": "the 3D view's Open in 3D: what it reads to draw a folder (2,000 entries of 1 MiB, 64 MiB in all, imports kept) and what the view may then read (4 MiB a file; per opening 2,000 files, 64 MiB, 64 waiting), a space of 8 MiB in the Agents chat: they protect the page"
- },
- "web/workspace/space3d.ts :: readCapped :: try { return await ws.readUpTo(path, cap); } finally { SPACE3D_TESTING.reading?.(path, -1); } #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "the 3D view's hooks",
-  "reason": "the 3D view's Open in 3D: what it reads to draw a folder (2,000 entries of 1 MiB, 64 MiB in all, imports kept) and what the view may then read (4 MiB a file; per opening 2,000 files, 64 MiB, 64 waiting), a space of 8 MiB in the Agents chat: they protect the page"
- },
  "web/workspace/space3d.ts :: reply :: const entry = m.path.length <= SPACE3D_LIMITS.path ? allowed.get(m.path) : undefined; #0": {
   "class": "1",
   "disposition": {
@@ -124,6 +124,14 @@
   "owner": "the 3D view's hooks",
   "reason": "the 3D view's Open in 3D: what it reads to draw a folder (2,000 entries of 1 MiB, 64 MiB in all, imports kept) and what the view may then read (4 MiB a file; per opening 2,000 files, 64 MiB, 64 waiting), a space of 8 MiB in the Agents chat: they protect the page"
  },
+ "web/workspace/space3d.ts :: reply :: readUpTo(path: string, max: number): Promise<{ entry: { rev?: number; fid?: string }; content: unknown; kept?: boolean }>; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the 3D view's hooks",
+  "reason": "the 3D view's Open in 3D: what it reads to draw a folder (2,000 entries of 1 MiB, 64 MiB in all, imports kept) and what the view may then read (4 MiB a file; per opening 2,000 files, 64 MiB, 64 waiting), a space of 8 MiB in the Agents chat: they protect the page"
+ },
  "web/workspace/space3d.ts :: reread :: if ((err as { code?: string }).code !== \"limit\") throw err; #0": {
   "class": "1",
   "disposition": {
@@ -140,7 +148,7 @@
   "owner": "the 3D view's hooks",
   "reason": "the 3D view's Open in 3D: what it reads to draw a folder (2,000 entries of 1 MiB, 64 MiB in all, imports kept) and what the view may then read (4 MiB a file; per opening 2,000 files, 64 MiB, 64 waiting), a space of 8 MiB in the Agents chat: they protect the page"
  },
- "web/workspace/space3d.ts :: reread :: try { r = await readCapped(ws, path, LIMITS.bytes); } catch (err) { #0": {
+ "web/workspace/space3d.ts :: reread :: try { r = await readCapped(ws, at, LIMITS.bytes); } catch (err) { #0": {
   "class": "1",
   "disposition": {
    "1": "shared"

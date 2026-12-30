@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-windows-roll-moments"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Rolling and expanding sums, means, variances, skewness, kurtosis, covariance and correlation with proved error bounds"
+
+[lib]
+name = "roll_moments"
+
+[dev-dependencies]
+roll_moments_check = { path = "../algo-windows-roll-moments-check", package = "sagebrush-algos-windows-roll-moments-check" }
+
+[lints]
+workspace = true

@@ -9,10 +9,10 @@
 import type { Expr as SourceExpr, FuncDef, LValue, Stmt as SourceStmt } from "../matlab";
 import { Builder, type Block, type Fn, type Inst, type Op, type Ty, type Value, NONE, tyKey } from "./ir";
 import { Refusal, infer, refuse } from "./infer";
-import { H, INTR, newCtx } from "./rt";
+import { H, POLL, newCtx } from "./rt";
 import {
   BUILTINS, CONSTANTS, TEXT, INLINE, LOGICAL, MATLAB, NUM, NUMS, TESTS, make, type MInst, type Note, type Resolution, builtin, isScalar, matrix, name as typeName,
-  lastIn, own, rangeAt, rangeClass, rangeLast, rangeSteps, resolve, transpose,
+  lastIn, own, rangeAt, rangeClass, rangeRow, rangeSteps, resolve, transpose,
 } from "./matlab-ops";
 
 type Expr = SourceExpr;
@@ -86,7 +86,7 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
 
   const before = tracked.size, ctx = newCtx();
   // (Stop, while a long function is compiled)
-  const poll = () => { if (INTR[0] & 17) H.intr(ctx); };
+  const poll = () => { if (POLL() & 17) H.intr(ctx); };
   const emit = (op: Op, args: Value[], note: Note = {}, extra: Partial<Inst> = {}) => b.emit(op, args, { flavor: "ml", deopt: op, note, ...extra } as Partial<MInst>);
   const call = (args: Value[], rule: (ts: Ty[]) => Resolution) => emit("callRuntime", args, { rule });
   const number = (x: number) => b.const(x, NUM);
@@ -296,12 +296,11 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
         item = (k) => emit("callRuntime", [k, ...ends], { rule: (ts) => ({ ty: rangeClass(ts.slice(1)) }) });
       } else if (e.k === "range") {
         const xs = [expr(e.a), expr(e.step!), expr(e.b)];
-        const part = (imm: any) => call(xs, (ts) => (tyKey(rangeClass(ts)) === tyKey(NUM) ? { ty: NUM, imm } : refuse("a range of integers with this step")));
-        to = part(rangeSteps);
-        const last = part(rangeLast), n = to;
+        const row = call(xs, (ts) => (tyKey(rangeClass(ts)) === tyKey(NUM) ? { ty: NUMS, imm: rangeRow } : refuse("a range of integers with this step")));
+        to = call([...xs, row], () => ({ ty: NUM, imm: rangeSteps }));
         from = number(0);
         step = number(1);
-        item = (k) => call([xs[0], xs[1], n, last, k], () => ({ ty: NUM, imm: rangeAt }));
+        item = (k) => call([xs[0], xs[1], row, k], () => ({ ty: NUM, imm: rangeAt }));
       } else {
         // (the columns of a value: the elements of a row, read from a copy where the body may change it)
         const v = expr(e), row = e.k === "id" && changed(e.name) ? copy(v) : v;

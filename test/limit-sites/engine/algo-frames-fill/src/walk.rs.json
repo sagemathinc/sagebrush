@@ -1,0 +1,102 @@
+{
+ "engine/algo-frames-fill/src/walk.rs ::  :: use crate::{Area, Direction, Duplicates, End, FillError, Groups, Index, MaxGap, Rules}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: by_key :: if matches!(rules.max_gap, Some(MaxGap::Span(_) | MaxGap::SpanFloat(_))) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: fits :: MaxGap::Span(d) => (hi - lo) as u64 <= d, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: fits :: fn fits(&self, lo: usize, hi: usize, g: MaxGap) -> bool { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: fits :: fn fits(&self, lo: usize, hi: usize, g: MaxGap) -> bool { #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: fits :: fn fits(&self, lo: usize, hi: usize, g: MaxGap) -> bool; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: gap_rows :: Some(MaxGap::Rows(k)) => { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: gap_rows :: let backward = if gap.after.is_some() && rules.direction != Direction::Forward { limit } else { 0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: gap_rows :: let forward = if gap.before.is_some() && rules.direction != Direction::Backward { limit } else { 0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: gap_rows :: let limit = usize::try_from(rules.limit.unwrap_or(u64::MAX)).unwrap_or(usize::MAX).min(m); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: gap_rows :: match rules.max_gap { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: validate :: (None | Some(MaxGap::Rows(_)), _) | (Some(MaxGap::Span(_)), Index::Position | Index::Int(_)) => {} #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: validate :: (Some(MaxGap::SpanFloat(d)), Index::Float(_)) if d >= 0.0 => {} #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: validate :: _ => return Err(FillError::MaxGap), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: validate :: match (rules.max_gap, index) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: within :: MaxGap::Span(d) => self[hi].abs_diff(self[lo]) <= d, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: within :: MaxGap::SpanFloat(d) => within(self[lo], self[hi], d), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: within :: fn within(&self, lo: usize, hi: usize, g: MaxGap) -> bool { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: within :: fn within(&self, lo: usize, hi: usize, g: MaxGap) -> bool { #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/src/walk.rs :: within :: fn within(&self, lo: usize, hi: usize, g: MaxGap) -> bool; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

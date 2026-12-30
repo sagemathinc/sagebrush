@@ -83,12 +83,16 @@ test("mpmath's backend is chosen once, by SAGEBRUSH_MPMATH_BACKEND: 'sagebrush' 
   assert.equal(run(null, ["-c", code]).out, "sagebrush True True _sagebrush_mpcore\n");
   assert.equal(run("sagebrush", ["-c", code]).out, "sagebrush True True _sagebrush_mpcore\n");
   assert.equal(run("python", ["-c", code]).out, "python False False mpmath.ctx_mp_python\n");
+  // (the same when a program has imported sage before mpmath: it is no backend of mpmath's)
+  const after = "import sage.all, sys; assert 'sage.all' in sys.modules; " + code;
+  assert.equal(run(null, ["-c", after]).out, "sagebrush True True _sagebrush_mpcore\n");
+  assert.equal(run("python", ["-c", after]).out, "python False False mpmath.ctx_mp_python\n");
   const bogus = run("gmpy", ["-c", code]);
   assert.notEqual(bogus.status, 0);
   assert.match(bogus.err, /ImportError: SAGEBRUSH_MPMATH_BACKEND is 'gmpy': it must be 'python' or 'sagebrush'/);
 });
 
-test("mpmath selected 'sagebrush' gives the python backend's raw results, every hook the core's; pickles unchanged; no gmpy or sage", () => {
+test("mpmath selected 'sagebrush' gives the python backend's raw results, every hook the core's; pickles unchanged; no gmpy, and nothing of sage is loaded", () => {
   const py = run("python", [PROBE]), sb = run("sagebrush", [PROBE]);
   assert.equal(py.status, 0, py.err);
   assert.equal(sb.status, 0, sb.err);
@@ -96,7 +100,10 @@ test("mpmath selected 'sagebrush' gives the python backend's raw results, every 
   assert.equal(p[0], "backend python True int");
   assert.equal(s[0], "backend sagebrush True int");
   assert.deepEqual(s.slice(1, -2), p.slice(1, -2));
-  assert.ok(s.includes("ImportError gmpy2") && s.includes("ImportError sage"));
+  assert.ok(s.includes("ImportError gmpy2") && s.includes("ImportError gmpy"));
+  // (`import sage` works in Python; mpmath, all of the above done, has loaded nothing of it, and the hooks below are
+  // still the core's after the import)
+  assert.ok(s.includes("loaded of sage []") && s.includes("imported sage"), s.filter((l) => /sage /.test(l)).join("\n"));
   assert.equal(p[p.length - 2], "hooked None");
   const hooked = JSON.parse(s[s.length - 2].replace(/^hooked /, "").replace(/'/g, '"'));
   assert.deepEqual(hooked, hooks().sort(), "every hook the core's");

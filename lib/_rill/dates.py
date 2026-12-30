@@ -12,7 +12,7 @@ import re
 
 from . import fmt, mem, seqrep, strings, vecops
 from .eval import NotSupported, RError, Shortened
-from .values import NULL, Lang, RList, RVector, chr_, dbl, has_class, sym
+from .values import NULL, Lang, RList, RVector, chr_, dbl, has_class, plain, sym
 
 EPOCH = datetime.date(1970, 1, 1)
 CYCLE = 146097  # days in 400 Gregorian years
@@ -316,7 +316,7 @@ def as_date(sess, call, args):
         return _date(x)
     if isinstance(origin, RVector) and origin.type == "character":
         origin = _character_dates(sess, origin, None, TRY_FORMATS, False, origin=True)
-    if not _is_date(origin) and not (isinstance(origin, RVector) and origin.type in NUMERIC and not origin.attrs):
+    if not _is_date(origin) and not (isinstance(origin, RVector) and origin.type in NUMERIC and plain(origin)):
         raise NotSupported("as.Date() with this origin")
     from .base import arith
     return _date(arith(sess, _op_call("+"), [(None, bare(origin)), (None, x)]))

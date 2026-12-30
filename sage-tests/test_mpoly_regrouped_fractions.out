@@ -1,0 +1,581 @@
+== QQ[s,x,y], QQ[s][x,y]
+s^2 + x | X + S : s, x, y over QQ + 2 14; - 2 2; * 3 48; // 0 1; % 2 2;
+s^2 + x | X + S : Frac s, x, y over QQ / (2, 1) 4/3;
+s^2 + x | X + S : False < ==
+s^2 + x | X + S : True !=
+X + S | s^2 + x : x, y over s over QQ + 1 14; - 0 -2; * 2 48; // 0 1; % 0 -2;
+X + S | s^2 + x : Frac x, y over s over QQ / (1, 1) 3/4;
+X + S | s^2 + x : True < !=
+X + S | s^2 + x : False ==
+s^2 + x | 1/X : Frac x, y over s over QQ + (2, 1) 33/4; - (2, 1) 31/4; * (1, 1) 2; / (2, 0) 32; // (2, 0) 32;
+s^2 + x | 1/X : TypeError %
+s^2 + x | 1/X : False < ==
+s^2 + x | 1/X : True !=
+1/X | s^2 + x : Frac x, y over s over QQ + (2, 1) 33/4; - (2, 1) -31/4; * (1, 1) 2; / (0, 2) 1/32; // (0, 2) 1/32;
+1/X | s^2 + x : TypeError %
+1/X | s^2 + x : True < !=
+1/X | s^2 + x : False ==
+1/s | X + S : Frac s, x, y over QQ + (2, 1) 13/2; - (2, 1) -11/2; * (1, 1) 3; / (0, 2) 1/12; // (0, 2) 1/12;
+1/s | X + S : TypeError %
+1/s | X + S : True < !=
+1/s | X + S : False ==
+X + S | 1/s : Frac s, x, y over QQ + (2, 1) 13/2; - (2, 1) 11/2; * (1, 1) 3; / (2, 0) 12; // (2, 0) 12;
+X + S | 1/s : TypeError %
+X + S | 1/s : False < ==
+X + S | 1/s : True !=
+1/s | 1/X : Frac s, x, y over QQ + (1, 2) 3/4; - (1, 2) 1/4; * (0, 2) 1/8; / (1, 1) 2; // (1, 1) 2;
+1/s | 1/X : TypeError %
+1/s | 1/X : True < !=
+1/s | 1/X : False ==
+1/X | 1/s : Frac x, y over s over QQ + (1, 1) 3/4; - (1, 1) -1/4; * (0, 1) 1/8; / (0, 1) 1/2; // (0, 1) 1/2;
+1/X | 1/s : TypeError %
+1/X | 1/s : True < !=
+1/X | 1/s : False ==
+s^2/x | X + S : Frac s, x, y over QQ + (2, 1) 7; - (2, 1) -5; * (3, 1) 6; / (2, 2) 1/6; // (2, 2) 1/6;
+s^2/x | X + S : TypeError %
+s^2/x | X + S : False < ==
+s^2/x | X + S : True !=
+X + S | s^2/x : Frac s, x, y over QQ + (2, 1) 7; - (2, 1) 5; * (3, 1) 6; / (2, 2) 6; // (2, 2) 6;
+X + S | s^2/x : TypeError %
+X + S | s^2/x : True < !=
+X + S | s^2/x : False ==
+s^2/x | 1/X : Frac s, x, y over QQ + (2, 1) 5/4; - (2, 1) 3/4; * (2, 2) 1/4; / (2, 0) 4; // (2, 0) 4;
+s^2/x | 1/X : TypeError %
+s^2/x | 1/X : False < ==
+s^2/x | 1/X : True !=
+1/X | s^2/x : Frac x, y over s over QQ + (0, 1) 5/4; - (0, 1) -3/4; * (0, 2) 1/4; / (0, 0) 1/4; // (0, 0) 1/4;
+1/X | s^2/x : TypeError %
+1/X | s^2/x : True < !=
+1/X | s^2/x : False ==
+== ZZ[s,x,y], QQ[s][x,y]
+s^2 + x | X + S : x, y over s over QQ + 1 14; - 0 2; * 2 48; // 0 1; % 0 2;
+s^2 + x | X + S : Frac x, y over s over QQ / (1, 1) 4/3;
+s^2 + x | X + S : False < ==
+s^2 + x | X + S : True !=
+X + S | s^2 + x : x, y over s over QQ + 1 14; - 0 -2; * 2 48; // 0 1; % 0 -2;
+X + S | s^2 + x : Frac x, y over s over QQ / (1, 1) 3/4;
+X + S | s^2 + x : True < !=
+X + S | s^2 + x : False ==
+s^2 + x | 1/X : Frac x, y over s over QQ + (2, 1) 33/4; - (2, 1) 31/4; * (1, 1) 2; / (2, 0) 32; // (2, 0) 32;
+s^2 + x | 1/X : TypeError %
+s^2 + x | 1/X : False < ==
+s^2 + x | 1/X : True !=
+1/X | s^2 + x : Frac x, y over s over QQ + (2, 1) 33/4; - (2, 1) -31/4; * (1, 1) 2; / (0, 2) 1/32; // (0, 2) 1/32;
+1/X | s^2 + x : TypeError %
+1/X | s^2 + x : True < !=
+1/X | s^2 + x : False ==
+1/s | X + S : Frac s, x, y over QQ + (2, 1) 13/2; - (2, 1) -11/2; * (1, 1) 3; / (0, 2) 1/12; // (0, 2) 1/12;
+1/s | X + S : TypeError %
+1/s | X + S : True < !=
+1/s | X + S : False ==
+X + S | 1/s : Frac s, x, y over QQ + (2, 1) 13/2; - (2, 1) 11/2; * (1, 1) 3; / (2, 0) 12; // (2, 0) 12;
+X + S | 1/s : TypeError %
+X + S | 1/s : False < ==
+X + S | 1/s : True !=
+1/s | 1/X : Frac x, y over s over QQ + (1, 1) 3/4; - (1, 1) 1/4; * (0, 1) 1/8; / (1, 0) 2; // (1, 0) 2;
+1/s | 1/X : TypeError %
+1/s | 1/X : False < ==
+1/s | 1/X : True !=
+1/X | 1/s : Frac x, y over s over QQ + (1, 1) 3/4; - (1, 1) -1/4; * (0, 1) 1/8; / (0, 1) 1/2; // (0, 1) 1/2;
+1/X | 1/s : TypeError %
+1/X | 1/s : True < !=
+1/X | 1/s : False ==
+s^2/x | X + S : Frac s, x, y over QQ + (2, 1) 7; - (2, 1) -5; * (3, 1) 6; / (2, 2) 1/6; // (2, 2) 1/6;
+s^2/x | X + S : TypeError %
+s^2/x | X + S : False < ==
+s^2/x | X + S : True !=
+X + S | s^2/x : Frac s, x, y over QQ + (2, 1) 7; - (2, 1) 5; * (3, 1) 6; / (2, 2) 6; // (2, 2) 6;
+X + S | s^2/x : TypeError %
+X + S | s^2/x : True < !=
+X + S | s^2/x : False ==
+s^2/x | 1/X : Frac x, y over s over QQ + (0, 1) 5/4; - (0, 1) 3/4; * (0, 2) 1/4; / (0, 0) 4; // (0, 0) 4;
+s^2/x | 1/X : TypeError %
+s^2/x | 1/X : False < ==
+s^2/x | 1/X : True !=
+1/X | s^2/x : Frac x, y over s over QQ + (0, 1) 5/4; - (0, 1) -3/4; * (0, 2) 1/4; / (0, 0) 1/4; // (0, 0) 1/4;
+1/X | s^2/x : TypeError %
+1/X | s^2/x : True < !=
+1/X | s^2/x : False ==
+== QQ[s,x,y], ZZ[s][x,y]
+s^2 + x | X + S : s, x, y over QQ + 2 14; - 2 2; * 3 48; // 0 1; % 2 2;
+s^2 + x | X + S : Frac s, x, y over QQ / (2, 1) 4/3;
+s^2 + x | X + S : False < ==
+s^2 + x | X + S : True !=
+X + S | s^2 + x : s, x, y over QQ + 2 14; - 2 -2; * 3 48; // 0 1; % 2 -2;
+X + S | s^2 + x : Frac s, x, y over QQ / (1, 2) 3/4;
+X + S | s^2 + x : True < !=
+X + S | s^2 + x : False ==
+s^2 + x | 1/X : Frac s, x, y over QQ + (3, 1) 33/4; - (3, 1) 31/4; * (2, 1) 2; / (3, 0) 32; // (3, 0) 32;
+s^2 + x | 1/X : TypeError %
+s^2 + x | 1/X : False < ==
+s^2 + x | 1/X : True !=
+1/X | s^2 + x : Frac s, x, y over QQ + (3, 1) 33/4; - (3, 1) -31/4; * (2, 1) 2; / (0, 3) 1/32; // (0, 3) 1/32;
+1/X | s^2 + x : TypeError %
+1/X | s^2 + x : True < !=
+1/X | s^2 + x : False ==
+1/s | X + S : Frac s, x, y over QQ + (2, 1) 13/2; - (2, 1) -11/2; * (1, 1) 3; / (0, 2) 1/12; // (0, 2) 1/12;
+1/s | X + S : TypeError %
+1/s | X + S : True < !=
+1/s | X + S : False ==
+X + S | 1/s : Frac s, x, y over QQ + (2, 1) 13/2; - (2, 1) 11/2; * (1, 1) 3; / (2, 0) 12; // (2, 0) 12;
+X + S | 1/s : TypeError %
+X + S | 1/s : False < ==
+X + S | 1/s : True !=
+1/s | 1/X : Frac s, x, y over QQ + (1, 2) 3/4; - (1, 2) 1/4; * (0, 2) 1/8; / (1, 1) 2; // (1, 1) 2;
+1/s | 1/X : TypeError %
+1/s | 1/X : True < !=
+1/s | 1/X : False ==
+1/X | 1/s : Frac s, x, y over QQ + (1, 2) 3/4; - (1, 2) -1/4; * (0, 2) 1/8; / (1, 1) 1/2; // (1, 1) 1/2;
+1/X | 1/s : TypeError %
+1/X | 1/s : False < ==
+1/X | 1/s : True !=
+s^2/x | X + S : Frac s, x, y over QQ + (2, 1) 7; - (2, 1) -5; * (3, 1) 6; / (2, 2) 1/6; // (2, 2) 1/6;
+s^2/x | X + S : TypeError %
+s^2/x | X + S : False < ==
+s^2/x | X + S : True !=
+X + S | s^2/x : Frac s, x, y over QQ + (2, 1) 7; - (2, 1) 5; * (3, 1) 6; / (2, 2) 6; // (2, 2) 6;
+X + S | s^2/x : TypeError %
+X + S | s^2/x : True < !=
+X + S | s^2/x : False ==
+s^2/x | 1/X : Frac s, x, y over QQ + (2, 1) 5/4; - (2, 1) 3/4; * (2, 2) 1/4; / (2, 0) 4; // (2, 0) 4;
+s^2/x | 1/X : TypeError %
+s^2/x | 1/X : False < ==
+s^2/x | 1/X : True !=
+1/X | s^2/x : Frac s, x, y over QQ + (2, 1) 5/4; - (2, 1) -3/4; * (2, 2) 1/4; / (0, 2) 1/4; // (0, 2) 1/4;
+1/X | s^2/x : TypeError %
+1/X | s^2/x : True < !=
+1/X | s^2/x : False ==
+== QQ[s,x,y,z], QQ[s][x,y]
+s^2 + x | X + S : s, x, y, z over QQ + 2 14; - 2 2; * 3 48; // 0 1; % 2 2;
+s^2 + x | X + S : Frac s, x, y, z over QQ / (2, 1) 4/3;
+s^2 + x | X + S : False < ==
+s^2 + x | X + S : True !=
+X + S | s^2 + x : s, x, y, z over QQ + 2 14; - 2 -2; * 3 48; // 0 1; % 2 -2;
+X + S | s^2 + x : Frac s, x, y, z over QQ / (1, 2) 3/4;
+X + S | s^2 + x : True < !=
+X + S | s^2 + x : False ==
+s^2 + x | 1/X : z over Frac s, x, y over QQ + 0 33/4; - 0 31/4; * 0 2; // 0 32; % -1 0;
+s^2 + x | 1/X : Frac z over Frac s, x, y over QQ / (0, 0) 32;
+s^2 + x | 1/X : False < ==
+s^2 + x | 1/X : True !=
+1/X | s^2 + x : z over Frac s, x, y over QQ + 0 33/4; - 0 -31/4; * 0 2; // 0 1/32; % -1 0;
+1/X | s^2 + x : Frac z over Frac s, x, y over QQ / (0, 0) 1/32;
+1/X | s^2 + x : True < !=
+1/X | s^2 + x : False ==
+1/s | X + S : Frac s, x, y, z over QQ + (2, 1) 13/2; - (2, 1) -11/2; * (1, 1) 3; / (0, 2) 1/12; // (0, 2) 1/12;
+1/s | X + S : TypeError %
+1/s | X + S : True < !=
+1/s | X + S : False ==
+X + S | 1/s : Frac s, x, y, z over QQ + (2, 1) 13/2; - (2, 1) 11/2; * (1, 1) 3; / (2, 0) 12; // (2, 0) 12;
+X + S | 1/s : TypeError %
+X + S | 1/s : False < ==
+X + S | 1/s : True !=
+1/s | 1/X : Frac s, x, y, z over QQ + (1, 2) 3/4; - (1, 2) 1/4; * (0, 2) 1/8; / (1, 1) 2; // (1, 1) 2;
+1/s | 1/X : TypeError %
+1/s | 1/X : True < !=
+1/s | 1/X : False ==
+1/X | 1/s : Frac s, x, y, z over QQ + (1, 2) 3/4; - (1, 2) -1/4; * (0, 2) 1/8; / (1, 1) 1/2; // (1, 1) 1/2;
+1/X | 1/s : TypeError %
+1/X | 1/s : False < ==
+1/X | 1/s : True !=
+s^2/x | X + S : Frac s, x, y, z over QQ + (2, 1) 7; - (2, 1) -5; * (3, 1) 6; / (2, 2) 1/6; // (2, 2) 1/6;
+s^2/x | X + S : TypeError %
+s^2/x | X + S : False < ==
+s^2/x | X + S : True !=
+X + S | s^2/x : Frac s, x, y, z over QQ + (2, 1) 7; - (2, 1) 5; * (3, 1) 6; / (2, 2) 6; // (2, 2) 6;
+X + S | s^2/x : TypeError %
+X + S | s^2/x : True < !=
+X + S | s^2/x : False ==
+s^2/x | 1/X : Frac s, x, y, z over QQ + (2, 1) 5/4; - (2, 1) 3/4; * (2, 2) 1/4; / (2, 0) 4; // (2, 0) 4;
+s^2/x | 1/X : TypeError %
+s^2/x | 1/X : False < ==
+s^2/x | 1/X : True !=
+1/X | s^2/x : Frac s, x, y, z over QQ + (2, 1) 5/4; - (2, 1) -3/4; * (2, 2) 1/4; / (0, 2) 1/4; // (0, 2) 1/4;
+1/X | s^2/x : TypeError %
+1/X | s^2/x : True < !=
+1/X | s^2/x : False ==
+== QQ[s,x,z,y], QQ[s][x,y]
+s^2 + x | X + S : s, x, z, y over QQ + 2 14; - 2 2; * 3 48; // 0 1; % 2 2;
+s^2 + x | X + S : Frac s, x, z, y over QQ / (2, 1) 4/3;
+s^2 + x | X + S : False < ==
+s^2 + x | X + S : True !=
+X + S | s^2 + x : s, x, z, y over QQ + 2 14; - 2 -2; * 3 48; // 0 1; % 2 -2;
+X + S | s^2 + x : Frac s, x, z, y over QQ / (1, 2) 3/4;
+X + S | s^2 + x : True < !=
+X + S | s^2 + x : False ==
+s^2 + x | 1/X : Frac s, x, z, y over QQ + (3, 1) 33/4; - (3, 1) 31/4; * (2, 1) 2; / (3, 0) 32; // (3, 0) 32;
+s^2 + x | 1/X : TypeError %
+s^2 + x | 1/X : False < ==
+s^2 + x | 1/X : True !=
+1/X | s^2 + x : Frac s, x, z, y over QQ + (3, 1) 33/4; - (3, 1) -31/4; * (2, 1) 2; / (0, 3) 1/32; // (0, 3) 1/32;
+1/X | s^2 + x : TypeError %
+1/X | s^2 + x : True < !=
+1/X | s^2 + x : False ==
+1/s | X + S : Frac s, x, z, y over QQ + (2, 1) 13/2; - (2, 1) -11/2; * (1, 1) 3; / (0, 2) 1/12; // (0, 2) 1/12;
+1/s | X + S : TypeError %
+1/s | X + S : True < !=
+1/s | X + S : False ==
+X + S | 1/s : Frac s, x, z, y over QQ + (2, 1) 13/2; - (2, 1) 11/2; * (1, 1) 3; / (2, 0) 12; // (2, 0) 12;
+X + S | 1/s : TypeError %
+X + S | 1/s : False < ==
+X + S | 1/s : True !=
+1/s | 1/X : Frac s, x, z, y over QQ + (1, 2) 3/4; - (1, 2) 1/4; * (0, 2) 1/8; / (1, 1) 2; // (1, 1) 2;
+1/s | 1/X : TypeError %
+1/s | 1/X : True < !=
+1/s | 1/X : False ==
+1/X | 1/s : Frac s, x, z, y over QQ + (1, 2) 3/4; - (1, 2) -1/4; * (0, 2) 1/8; / (1, 1) 1/2; // (1, 1) 1/2;
+1/X | 1/s : TypeError %
+1/X | 1/s : False < ==
+1/X | 1/s : True !=
+s^2/x | X + S : Frac s, x, z, y over QQ + (2, 1) 7; - (2, 1) -5; * (3, 1) 6; / (2, 2) 1/6; // (2, 2) 1/6;
+s^2/x | X + S : TypeError %
+s^2/x | X + S : False < ==
+s^2/x | X + S : True !=
+X + S | s^2/x : Frac s, x, z, y over QQ + (2, 1) 7; - (2, 1) 5; * (3, 1) 6; / (2, 2) 6; // (2, 2) 6;
+X + S | s^2/x : TypeError %
+X + S | s^2/x : True < !=
+X + S | s^2/x : False ==
+s^2/x | 1/X : Frac s, x, z, y over QQ + (2, 1) 5/4; - (2, 1) 3/4; * (2, 2) 1/4; / (2, 0) 4; // (2, 0) 4;
+s^2/x | 1/X : TypeError %
+s^2/x | 1/X : False < ==
+s^2/x | 1/X : True !=
+1/X | s^2/x : Frac s, x, z, y over QQ + (2, 1) 5/4; - (2, 1) -3/4; * (2, 2) 1/4; / (0, 2) 1/4; // (0, 2) 1/4;
+1/X | s^2/x : TypeError %
+1/X | s^2/x : True < !=
+1/X | s^2/x : False ==
+== QQ[s,x,y], QQ[s,t][x,y]
+s^2 + x | X + S : x, y over s, t over QQ + 1 14; - 0 2; * 2 48; // 0 1; % 0 2;
+s^2 + x | X + S : Frac x, y over s, t over QQ / (1, 1) 4/3;
+s^2 + x | X + S : False < ==
+s^2 + x | X + S : True !=
+X + S | s^2 + x : x, y over s, t over QQ + 1 14; - 0 -2; * 2 48; // 0 1; % 0 -2;
+X + S | s^2 + x : Frac x, y over s, t over QQ / (1, 1) 3/4;
+X + S | s^2 + x : True < !=
+X + S | s^2 + x : False ==
+s^2 + x | 1/X : Frac x, y over s, t over QQ + (2, 1) 33/4; - (2, 1) 31/4; * (1, 1) 2; / (2, 0) 32; // (2, 0) 32;
+s^2 + x | 1/X : TypeError %
+s^2 + x | 1/X : False < ==
+s^2 + x | 1/X : True !=
+1/X | s^2 + x : Frac x, y over s, t over QQ + (2, 1) 33/4; - (2, 1) -31/4; * (1, 1) 2; / (0, 2) 1/32; // (0, 2) 1/32;
+1/X | s^2 + x : TypeError %
+1/X | s^2 + x : True < !=
+1/X | s^2 + x : False ==
+1/s | X + S : Frac s, t, x, y over QQ + (2, 1) 13/2; - (2, 1) -11/2; * (1, 1) 3; / (0, 2) 1/12; // (0, 2) 1/12;
+1/s | X + S : TypeError %
+1/s | X + S : True < !=
+1/s | X + S : False ==
+X + S | 1/s : Frac s, t, x, y over QQ + (2, 1) 13/2; - (2, 1) 11/2; * (1, 1) 3; / (2, 0) 12; // (2, 0) 12;
+X + S | 1/s : TypeError %
+X + S | 1/s : False < ==
+X + S | 1/s : True !=
+1/s | 1/X : Frac x, y over s, t over QQ + (1, 1) 3/4; - (1, 1) 1/4; * (0, 1) 1/8; / (1, 0) 2; // (1, 0) 2;
+1/s | 1/X : TypeError %
+1/s | 1/X : False < ==
+1/s | 1/X : True !=
+1/X | 1/s : Frac x, y over s, t over QQ + (1, 1) 3/4; - (1, 1) -1/4; * (0, 1) 1/8; / (0, 1) 1/2; // (0, 1) 1/2;
+1/X | 1/s : TypeError %
+1/X | 1/s : True < !=
+1/X | 1/s : False ==
+s^2/x | X + S : Frac s, t, x, y over QQ + (2, 1) 7; - (2, 1) -5; * (3, 1) 6; / (2, 2) 1/6; // (2, 2) 1/6;
+s^2/x | X + S : TypeError %
+s^2/x | X + S : False < ==
+s^2/x | X + S : True !=
+X + S | s^2/x : Frac s, t, x, y over QQ + (2, 1) 7; - (2, 1) 5; * (3, 1) 6; / (2, 2) 6; // (2, 2) 6;
+X + S | s^2/x : TypeError %
+X + S | s^2/x : True < !=
+X + S | s^2/x : False ==
+s^2/x | 1/X : Frac x, y over s, t over QQ + (0, 1) 5/4; - (0, 1) 3/4; * (0, 2) 1/4; / (0, 0) 4; // (0, 0) 4;
+s^2/x | 1/X : TypeError %
+s^2/x | 1/X : False < ==
+s^2/x | 1/X : True !=
+1/X | s^2/x : Frac x, y over s, t over QQ + (0, 1) 5/4; - (0, 1) -3/4; * (0, 2) 1/4; / (0, 0) 1/4; // (0, 0) 1/4;
+1/X | s^2/x : TypeError %
+1/X | s^2/x : True < !=
+1/X | s^2/x : False ==
+== QQ[x,s], QQ[s][x,y]
+s^2 + x | X + S : TypeError + - * / // % <
+s^2 + x | X + S : False ==
+s^2 + x | X + S : True !=
+X + S | s^2 + x : TypeError + - * / // % <
+X + S | s^2 + x : False ==
+X + S | s^2 + x : True !=
+s^2 + x | 1/X : TypeError + - * / // % <
+s^2 + x | 1/X : False ==
+s^2 + x | 1/X : True !=
+1/X | s^2 + x : TypeError + - * / // % <
+1/X | s^2 + x : False ==
+1/X | s^2 + x : True !=
+1/s | X + S : TypeError + - * / // % <
+1/s | X + S : False ==
+1/s | X + S : True !=
+X + S | 1/s : TypeError + - * / // % <
+X + S | 1/s : False ==
+X + S | 1/s : True !=
+1/s | 1/X : TypeError + - * / // % <
+1/s | 1/X : False ==
+1/s | 1/X : True !=
+1/X | 1/s : TypeError + - * / // % <
+1/X | 1/s : False ==
+1/X | 1/s : True !=
+s^2/x | X + S : TypeError + - * / // % <
+s^2/x | X + S : False ==
+s^2/x | X + S : True !=
+X + S | s^2/x : TypeError + - * / // % <
+X + S | s^2/x : False ==
+X + S | s^2/x : True !=
+s^2/x | 1/X : TypeError + - * / // % <
+s^2/x | 1/X : False ==
+s^2/x | 1/X : True !=
+1/X | s^2/x : TypeError + - * / // % <
+1/X | s^2/x : False ==
+1/X | s^2/x : True !=
+== QQ[s,x,y], Frac(QQ[s])[x,y]
+s^2 + x | X + S : x, y over Frac s over QQ + 1 14; - 0 2; * 2 48; // 0 1; % 0 2;
+s^2 + x | X + S : Frac x, y over Frac s over QQ / (1, 1) 4/3;
+s^2 + x | X + S : False < ==
+s^2 + x | X + S : True !=
+X + S | s^2 + x : x, y over Frac s over QQ + 1 14; - 0 -2; * 2 48; // 0 1; % 0 -2;
+X + S | s^2 + x : Frac x, y over Frac s over QQ / (1, 1) 3/4;
+X + S | s^2 + x : True < !=
+X + S | s^2 + x : False ==
+s^2 + x | 1/X : Frac x, y over Frac s over QQ + (2, 1) 33/4; - (2, 1) 31/4; * (1, 1) 2; / (2, 0) 32; // (2, 0) 32;
+s^2 + x | 1/X : TypeError %
+s^2 + x | 1/X : False < ==
+s^2 + x | 1/X : True !=
+1/X | s^2 + x : Frac x, y over Frac s over QQ + (2, 1) 33/4; - (2, 1) -31/4; * (1, 1) 2; / (0, 2) 1/32; // (0, 2) 1/32;
+1/X | s^2 + x : TypeError %
+1/X | s^2 + x : True < !=
+1/X | s^2 + x : False ==
+1/s | X + S : Frac x, y over Frac s over QQ + (1, 0) 13/2; - (1, 0) -11/2; * (1, 0) 3; / (0, 1) 1/12; // (0, 1) 1/12;
+1/s | X + S : TypeError %
+1/s | X + S : True < !=
+1/s | X + S : False ==
+X + S | 1/s : Frac x, y over Frac s over QQ + (1, 0) 13/2; - (1, 0) 11/2; * (1, 0) 3; / (1, 0) 12; // (1, 0) 12;
+X + S | 1/s : TypeError %
+X + S | 1/s : False < ==
+X + S | 1/s : True !=
+1/s | 1/X : Frac x, y over Frac s over QQ + (1, 1) 3/4; - (1, 1) 1/4; * (0, 1) 1/8; / (1, 0) 2; // (1, 0) 2;
+1/s | 1/X : TypeError %
+1/s | 1/X : False < ==
+1/s | 1/X : True !=
+1/X | 1/s : Frac x, y over Frac s over QQ + (1, 1) 3/4; - (1, 1) -1/4; * (0, 1) 1/8; / (0, 1) 1/2; // (0, 1) 1/2;
+1/X | 1/s : TypeError %
+1/X | 1/s : True < !=
+1/X | 1/s : False ==
+s^2/x | X + S : Frac x, y over Frac s over QQ + (2, 1) 7; - (2, 1) -5; * (1, 1) 6; / (0, 2) 1/6; // (0, 2) 1/6;
+s^2/x | X + S : TypeError %
+s^2/x | X + S : True < !=
+s^2/x | X + S : False ==
+X + S | s^2/x : Frac x, y over Frac s over QQ + (2, 1) 7; - (2, 1) 5; * (1, 1) 6; / (2, 0) 6; // (2, 0) 6;
+X + S | s^2/x : TypeError %
+X + S | s^2/x : False < ==
+X + S | s^2/x : True !=
+s^2/x | 1/X : Frac x, y over Frac s over QQ + (0, 1) 5/4; - (0, 1) 3/4; * (0, 2) 1/4; / (0, 0) 4; // (0, 0) 4;
+s^2/x | 1/X : TypeError %
+s^2/x | 1/X : False < ==
+s^2/x | 1/X : True !=
+1/X | s^2/x : Frac x, y over Frac s over QQ + (0, 1) 5/4; - (0, 1) -3/4; * (0, 2) 1/4; / (0, 0) 1/4; // (0, 0) 1/4;
+1/X | s^2/x : TypeError %
+1/X | s^2/x : True < !=
+1/X | s^2/x : False ==
+== QQ[s,x,y,z], Frac(QQ[s])[x,y]
+s^2 + x | X + S : x, y, z over Frac s over QQ + 1 14; - 0 2; * 2 48; // 0 1; % 0 2;
+s^2 + x | X + S : z over Frac x, y over Frac s over QQ / 0 4/3;
+s^2 + x | X + S : False < ==
+s^2 + x | X + S : True !=
+X + S | s^2 + x : x, y, z over Frac s over QQ + 1 14; - 0 -2; * 2 48; // 0 1; % 0 -2;
+X + S | s^2 + x : Frac x, y, z over Frac s over QQ / (1, 1) 3/4;
+X + S | s^2 + x : True < !=
+X + S | s^2 + x : False ==
+s^2 + x | 1/X : z over Frac x, y over Frac s over QQ + 0 33/4; - 0 31/4; * 0 2; / 0 32; // 0 32; % -1 0;
+s^2 + x | 1/X : False < ==
+s^2 + x | 1/X : True !=
+1/X | s^2 + x : z over Frac x, y over Frac s over QQ + 0 33/4; - 0 -31/4; * 0 2; // 0 1/32; % -1 0;
+1/X | s^2 + x : Frac z over Frac x, y over Frac s over QQ / (0, 0) 1/32;
+1/X | s^2 + x : True < !=
+1/X | s^2 + x : False ==
+1/s | X + S : Frac x, y, z over Frac s over QQ + (1, 0) 13/2; - (1, 0) -11/2; * (1, 0) 3; / (0, 1) 1/12; // (0, 1) 1/12;
+1/s | X + S : TypeError %
+1/s | X + S : True < !=
+1/s | X + S : False ==
+X + S | 1/s : Frac x, y, z over Frac s over QQ + (1, 0) 13/2; - (1, 0) 11/2; * (1, 0) 3; / (1, 0) 12; // (1, 0) 12;
+X + S | 1/s : TypeError %
+X + S | 1/s : False < ==
+X + S | 1/s : True !=
+1/s | 1/X : Frac z over Frac x, y over Frac s over QQ + (0, 0) 3/4; - (0, 0) 1/4; * (0, 0) 1/8; / (0, 0) 2; // (0, 0) 2;
+1/s | 1/X : TypeError %
+1/s | 1/X : False < ==
+1/s | 1/X : True !=
+1/X | 1/s : Frac z over Frac x, y over Frac s over QQ + (0, 0) 3/4; - (0, 0) -1/4; * (0, 0) 1/8; / (0, 0) 1/2; // (0, 0) 1/2;
+1/X | 1/s : TypeError %
+1/X | 1/s : True < !=
+1/X | 1/s : False ==
+s^2/x | X + S : Frac x, y, z over Frac s over QQ + (2, 1) 7; - (2, 1) -5; * (1, 1) 6; / (0, 2) 1/6; // (0, 2) 1/6;
+s^2/x | X + S : TypeError %
+s^2/x | X + S : True < !=
+s^2/x | X + S : False ==
+X + S | s^2/x : Frac x, y, z over Frac s over QQ + (2, 1) 7; - (2, 1) 5; * (1, 1) 6; / (2, 0) 6; // (2, 0) 6;
+X + S | s^2/x : TypeError %
+X + S | s^2/x : False < ==
+X + S | s^2/x : True !=
+s^2/x | 1/X : Frac z over Frac x, y over Frac s over QQ + (0, 0) 5/4; - (0, 0) 3/4; * (0, 0) 1/4; / (0, 0) 4; // (0, 0) 4;
+s^2/x | 1/X : TypeError %
+s^2/x | 1/X : False < ==
+s^2/x | 1/X : True !=
+1/X | s^2/x : Frac z over Frac x, y over Frac s over QQ + (0, 0) 5/4; - (0, 0) -3/4; * (0, 0) 1/4; / (0, 0) 1/4; // (0, 0) 1/4;
+1/X | s^2/x : TypeError %
+1/X | s^2/x : True < !=
+1/X | s^2/x : False ==
+== GF(5)[s,x,y], GF(5)[s][x,y]
+s^2 + x | X + S : s, x, y over GF of size 5 + 2 4; - 2 2; * 3 3; // 0 1; % 2 2;
+s^2 + x | X + S : Frac s, x, y over GF of size 5 / (2, 1) 3;
+s^2 + x | X + S : False < ==
+s^2 + x | X + S : True !=
+X + S | s^2 + x : x, y over s over GF of size 5 + 1 4; - 0 3; * 2 3; // 0 1; % 0 3;
+X + S | s^2 + x : Frac x, y over s over GF of size 5 / (1, 1) 2;
+X + S | s^2 + x : True < !=
+X + S | s^2 + x : False ==
+s^2 + x | 1/X : Frac x, y over s over GF of size 5 + (2, 1) 2; - (2, 1) 4; * (1, 1) 2; / (2, 0) 2; // (2, 0) 2;
+s^2 + x | 1/X : TypeError %
+s^2 + x | 1/X : False < ==
+s^2 + x | 1/X : True !=
+1/X | s^2 + x : Frac x, y over s over GF of size 5 + (2, 1) 2; - (2, 1) 1; * (1, 1) 2; / (0, 2) 3; // (0, 2) 3;
+1/X | s^2 + x : TypeError %
+1/X | s^2 + x : True < !=
+1/X | s^2 + x : False ==
+1/s | X + S : Frac s, x, y over GF of size 5 + (2, 1) 4; - (2, 1) 2; * (1, 1) 3; / (0, 2) 3; // (0, 2) 3;
+1/s | X + S : TypeError %
+1/s | X + S : True < !=
+1/s | X + S : False ==
+X + S | 1/s : Frac s, x, y over GF of size 5 + (2, 1) 4; - (2, 1) 3; * (1, 1) 3; / (2, 0) 2; // (2, 0) 2;
+X + S | 1/s : TypeError %
+X + S | 1/s : False < ==
+X + S | 1/s : True !=
+1/s | 1/X : Frac s, x, y over GF of size 5 + (1, 2) 2; - (1, 2) 4; * (0, 2) 2; / (1, 1) 2; // (1, 1) 2;
+1/s | 1/X : TypeError %
+1/s | 1/X : True < !=
+1/s | 1/X : False ==
+1/X | 1/s : Frac x, y over s over GF of size 5 + (1, 1) 2; - (1, 1) 1; * (0, 1) 2; / (0, 1) 3; // (0, 1) 3;
+1/X | 1/s : TypeError %
+1/X | 1/s : True < !=
+1/X | 1/s : False ==
+s^2/x | X + S : Frac s, x, y over GF of size 5 + (2, 1) 2; - (2, 1) 0; * (3, 1) 1; / (2, 2) 1; // (2, 2) 1;
+s^2/x | X + S : TypeError %
+s^2/x | X + S : False < ==
+s^2/x | X + S : True !=
+X + S | s^2/x : Frac s, x, y over GF of size 5 + (2, 1) 2; - (2, 1) 0; * (3, 1) 1; / (2, 2) 1; // (2, 2) 1;
+X + S | s^2/x : TypeError %
+X + S | s^2/x : True < !=
+X + S | s^2/x : False ==
+s^2/x | 1/X : Frac s, x, y over GF of size 5 + (2, 1) 0; - (2, 1) 2; * (2, 2) 4; / (2, 0) 4; // (2, 0) 4;
+s^2/x | 1/X : TypeError %
+s^2/x | 1/X : False < ==
+s^2/x | 1/X : True !=
+1/X | s^2/x : Frac x, y over s over GF of size 5 + (0, 1) 0; - (0, 1) 3; * (0, 2) 4; / (0, 0) 4; // (0, 0) 4;
+1/X | s^2/x : TypeError %
+1/X | s^2/x : True < !=
+1/X | s^2/x : False ==
+== GF(7)[s,x,y], GF(7)[s][x,y]
+s^2 + x | X + S : s, x, y over GF of size 7 + 2 0; - 2 2; * 3 6; // 0 1; % 2 2;
+s^2 + x | X + S : Frac s, x, y over GF of size 7 / (2, 1) 6;
+s^2 + x | X + S : False < ==
+s^2 + x | X + S : True !=
+X + S | s^2 + x : x, y over s over GF of size 7 + 1 0; - 0 5; * 2 6; // 0 1; % 0 5;
+X + S | s^2 + x : Frac x, y over s over GF of size 7 / (1, 1) 6;
+X + S | s^2 + x : True < !=
+X + S | s^2 + x : False ==
+s^2 + x | 1/X : Frac x, y over s over GF of size 7 + (2, 1) 3; - (2, 1) 6; * (1, 1) 2; / (2, 0) 4; // (2, 0) 4;
+s^2 + x | 1/X : TypeError %
+s^2 + x | 1/X : False < ==
+s^2 + x | 1/X : True !=
+1/X | s^2 + x : Frac x, y over s over GF of size 7 + (2, 1) 3; - (2, 1) 1; * (1, 1) 2; / (0, 2) 2; // (0, 2) 2;
+1/X | s^2 + x : TypeError %
+1/X | s^2 + x : True < !=
+1/X | s^2 + x : False ==
+1/s | X + S : Frac s, x, y over GF of size 7 + (2, 1) 3; - (2, 1) 5; * (1, 1) 3; / (0, 2) 3; // (0, 2) 3;
+1/s | X + S : TypeError %
+1/s | X + S : True < !=
+1/s | X + S : False ==
+X + S | 1/s : Frac s, x, y over GF of size 7 + (2, 1) 3; - (2, 1) 2; * (1, 1) 3; / (2, 0) 5; // (2, 0) 5;
+X + S | 1/s : TypeError %
+X + S | 1/s : False < ==
+X + S | 1/s : True !=
+1/s | 1/X : Frac s, x, y over GF of size 7 + (1, 2) 6; - (1, 2) 2; * (0, 2) 1; / (1, 1) 2; // (1, 1) 2;
+1/s | 1/X : TypeError %
+1/s | 1/X : True < !=
+1/s | 1/X : False ==
+1/X | 1/s : Frac x, y over s over GF of size 7 + (1, 1) 6; - (1, 1) 5; * (0, 1) 1; / (0, 1) 4; // (0, 1) 4;
+1/X | 1/s : TypeError %
+1/X | 1/s : True < !=
+1/X | 1/s : False ==
+s^2/x | X + S : Frac s, x, y over GF of size 7 + (2, 1) 0; - (2, 1) 2; * (3, 1) 6; / (2, 2) 6; // (2, 2) 6;
+s^2/x | X + S : TypeError %
+s^2/x | X + S : False < ==
+s^2/x | X + S : True !=
+X + S | s^2/x : Frac s, x, y over GF of size 7 + (2, 1) 0; - (2, 1) 5; * (3, 1) 6; / (2, 2) 6; // (2, 2) 6;
+X + S | s^2/x : TypeError %
+X + S | s^2/x : True < !=
+X + S | s^2/x : False ==
+s^2/x | 1/X : Frac s, x, y over GF of size 7 + (2, 1) 3; - (2, 1) 6; * (2, 2) 2; / (2, 0) 4; // (2, 0) 4;
+s^2/x | 1/X : TypeError %
+s^2/x | 1/X : False < ==
+s^2/x | 1/X : True !=
+1/X | s^2/x : Frac x, y over s over GF of size 7 + (0, 1) 3; - (0, 1) 1; * (0, 2) 2; / (0, 0) 2; // (0, 0) 2;
+1/X | s^2/x : TypeError %
+1/X | s^2/x : True < !=
+1/X | s^2/x : False ==
+== GF(4)[s,x,y], GF(4)[s][x,y]
+s^2 + x | X + S : s, x, y over GF in a of size 2^2 + 2 0; - 2 0; * 3 0; // 0 1; % 2 0;
+s^2 + x | X + S : Frac s, x, y over GF in a of size 2^2 / (2, 1) None;
+s^2 + x | X + S : False < ==
+s^2 + x | X + S : True !=
+X + S | s^2 + x : x, y over s over GF in a of size 2^2 + 0 0; - 0 0; * 2 0; // 0 1; % 0 0;
+X + S | s^2 + x : Frac x, y over s over GF in a of size 2^2 / (1, 1) None;
+X + S | s^2 + x : True < !=
+X + S | s^2 + x : False ==
+s^2 + x | 1/X : Frac x, y over s over GF in a of size 2^2 + (2, 1) None; - (2, 1) None; * (1, 1) None; / (2, 0) 0; // (2, 0) 0;
+s^2 + x | 1/X : TypeError %
+s^2 + x | 1/X : False < ==
+s^2 + x | 1/X : True !=
+1/X | s^2 + x : Frac x, y over s over GF in a of size 2^2 + (2, 1) None; - (2, 1) None; * (1, 1) None; / (0, 2) None; // (0, 2) None;
+1/X | s^2 + x : TypeError %
+1/X | s^2 + x : True < !=
+1/X | s^2 + x : False ==
+1/s | X + S : Frac s, x, y over GF in a of size 2^2 + (2, 1) None; - (2, 1) None; * (1, 1) None; / (0, 2) None; // (0, 2) None;
+1/s | X + S : TypeError %
+1/s | X + S : True < !=
+1/s | X + S : False ==
+X + S | 1/s : Frac s, x, y over GF in a of size 2^2 + (2, 1) None; - (2, 1) None; * (1, 1) None; / (2, 0) 0; // (2, 0) 0;
+X + S | 1/s : TypeError %
+X + S | 1/s : False < ==
+X + S | 1/s : True !=
+1/s | 1/X : Frac s, x, y over GF in a of size 2^2 + (1, 2) None; - (1, 2) None; * (0, 2) None; / (1, 1) None; // (1, 1) None;
+1/s | 1/X : TypeError %
+1/s | 1/X : True < !=
+1/s | 1/X : False ==
+1/X | 1/s : Frac x, y over s over GF in a of size 2^2 + (1, 1) None; - (1, 1) None; * (0, 1) None; / (0, 1) None; // (0, 1) None;
+1/X | 1/s : TypeError %
+1/X | 1/s : True < !=
+1/X | 1/s : False ==
+s^2/x | X + S : Frac s, x, y over GF in a of size 2^2 + (2, 1) None; - (2, 1) None; * (3, 1) None; / (2, 2) None; // (2, 2) None;
+s^2/x | X + S : TypeError %
+s^2/x | X + S : False < ==
+s^2/x | X + S : True !=
+X + S | s^2/x : Frac s, x, y over GF in a of size 2^2 + (2, 1) None; - (2, 1) None; * (3, 1) None; / (2, 2) None; // (2, 2) None;
+X + S | s^2/x : TypeError %
+X + S | s^2/x : True < !=
+X + S | s^2/x : False ==
+s^2/x | 1/X : Frac s, x, y over GF in a of size 2^2 + (2, 1) None; - (2, 1) None; * (2, 2) None; / (2, 0) 0; // (2, 0) 0;
+s^2/x | 1/X : TypeError %
+s^2/x | 1/X : False < ==
+s^2/x | 1/X : True !=
+1/X | s^2/x : Frac x, y over s over GF in a of size 2^2 + (0, 1) None; - (0, 1) None; * (0, 2) None; / (0, 0) None; // (0, 0) None;
+1/X | s^2/x : TypeError %
+1/X | s^2/x : True < !=
+1/X | s^2/x : False ==
+[('x, y over a, b over QQ', 1), ('b, a, x, y over QQ', 1), ('Frac x, y over a, b over QQ', (1, 1)), ('Frac x, y over a, b over QQ', (0, 1)), ('x, y over a, b over QQ', -1), ('b, a, x, y over QQ', 2)] True
+[x s] True True (x, s) True (s*x, s*x)
+s s*x + 1 s*x 2 s/x 1/x
+[x s] True True (x, s) True (s*x, s*x)
+s s*x + 1 s*x 2 s/x 1/x
+[False, True, False, True, False, False, False, True, True, True, False, True, False, False, False, False]

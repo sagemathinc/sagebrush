@@ -13,7 +13,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, REnv, RList, RVector
+from .values import MISSING, NULL, REnv, RList, RVector, plain
 
 
 def is_df(v):
@@ -131,7 +131,7 @@ FORMALS = ("row.names", "check.rows", "check.names", "fix.empty.names", "strings
 
 
 def _flag(v, what):
-    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None and not v.attrs:
+    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None and plain(v):
         return v.data[0]
     raise NotSupported("%s other than TRUE or FALSE" % what)
 
@@ -233,7 +233,7 @@ def data_frame(sess, call, args):
 
 
 def _row_names_arg(v, n, has_args, call):
-    if isinstance(v, RVector) and v.type in ("character", "integer") and len(v.data) == n and not v.attrs \
+    if isinstance(v, RVector) and v.type in ("character", "integer") and len(v.data) == n and plain(v) \
             and None not in v.data and len(set(v.data)) == n:
         return RVector(v.type, list(v.data))
     # (names of the wrong length are R's error, checked before their duplicates or NAs; a single string or number
@@ -366,10 +366,15 @@ def dollar_df(df, name):
 
 def _value_expr(v):
     """The value as R's message deparses it (R 4.5.3): integer(0) and kin, a run of integers as a:b, else
-    c(...) of its elements; None for what Rill doesn't deparse yet (a factor, names, NA, a long value)."""
+    c(...) of its elements; None for what Rill doesn't deparse yet (a factor, NA, a long value)."""
     from .values import Lang, sym
-    if _factors().is_factor(v) or v.attrs or any(e is None for e in v.data) or len(v.data) > 8:
+    if _factors().is_factor(v) or not plain(v) or any(e is None for e in v.data) or len(v.data) > 8:
         return None
+    if v.attrs:
+        names = v.attrs["names"].data
+        if not v.data or None in names or v.type == "double" and any(e != e or math.isinf(e) for e in v.data):
+            return None
+        return Lang(sym("c"), [(name or None, RVector(v.type, [e])) for name, e in zip(names, v.data)])
     if not v.data:
         return Lang(sym({"double": "numeric"}.get(v.type, v.type)), [(None, RVector("double", [0.0]))])
     step = v.data[1] - v.data[0] if v.type == "integer" and len(v.data) > 1 else 0
@@ -389,7 +394,10 @@ def dollar_assign(sess, call, args):
     else added last; NULL removes it (a name it lacks, nothing); a value of one or more rows recycled when the
     data frame's rows are a multiple of them, else R's "replacement has 2 rows, data has 3".  The value's names
     are dropped; a factor stays a factor."""
-    x, name, value = args[0][1], args[1][1].data[0], args[2][1]
+    x, name, value = args[0][1], args[1][1], args[2][1]
+    if not (isinstance(name, RVector) and name.type == "character" and name.data and name.data[0] is not None):
+        raise NotSupported("$<- with this kind of name")
+    name = name.data[0]
     if isinstance(x, REnv):
         from .envs import env_dollar_assign
         return env_dollar_assign(sess, x, name, value, call)
@@ -470,7 +478,7 @@ def _cols_index(df, j, call):
     k = len(names)
     if j is MISSING:
         return list(range(k))
-    if not isinstance(j, RVector) or j.attrs:
+    if not isinstance(j, RVector) or not plain(j):
         raise NotSupported("selecting columns with this index")
     if j.type == "character":
         out = []

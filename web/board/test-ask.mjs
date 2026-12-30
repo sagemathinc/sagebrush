@@ -464,6 +464,10 @@ try {
   // (page one's q: 5, wrong, "page one says no"; page two's: 2, right; page 1 shown)
   await onPage(1);
   await ev(`window.sagebrush.board.edit((d) => { d.pages.reverse(); }).then(() => 1)`);
+  await sleep(500);
+  pt = await ev(q$(Q, "?.textContent"));
+  check(/Page one: 1\?/.test(pt) && !/page two/.test(pt), "the pages reordered by an agent: the page looked at stays on the screen, now the second: " + String(pt).slice(0, 160));
+  await ev(`document.querySelector('[data-sbb="pgprev"]').click(), 1`);
   await onPage(2);
   await sleep(500);
   pt = await ev(q$(Q, ".textContent"));

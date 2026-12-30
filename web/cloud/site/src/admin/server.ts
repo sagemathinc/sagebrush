@@ -1,4 +1,4 @@
-// The admin page (admin-visibility-plan r1h): a read-only view of the cloud's metadata for this deployment's admins,
+// The admin page (admin-visibility-plan r1h): a view of the cloud's metadata for this deployment's admins,
 // at ADMIN_PATH on the site Worker.  Every view: a session made within the last 12 hours (an older one signs in again)
 // by the deployment's real sign-in (adminKind: never DEV's test sign-in); its account on ADMIN_ACCOUNTS, this deployment's own reviewed list, read every view (no call to any other service);
 // then the view's audit row, written before anything is read (a failed write shows nothing); then read-only D1
@@ -7,15 +7,18 @@
 // shows verified emails, sign-in providers and labels, and records which accounts each page showed (admin_view_targets)
 // after the read and before the page is sent: a failed write shows nothing.  Its search is a POST from this page only,
 // so what is typed is never in a URL, and is never stored or logged.
-// The LTI tool's section, /admin/lti (./lti.ts), is the one part that changes anything: behind the same gate, its writes
-// also need a same-origin POST, a re-authentication within 5 minutes and a single-use form token, and its audit row is
-// written before the tool (the LTI Worker's LtiAdmin entrypoint, over the LTI_ADMIN service binding) is asked.
+// Two parts change anything: the LTI tool's section, /admin/lti (./lti.ts), and blocking an account or undoing it, on
+// the account's own view (./block.ts; with WorkOS sign-in only: a self-hosted site has its own command for it).  Behind
+// the same gate, their writes also need a same-origin POST, a re-authentication within 5 minutes and a single-use form
+// token, and the audit row is written before the tool (the LTI Worker's LtiAdmin entrypoint, over the LTI_ADMIN service
+// binding) is asked, or the account changed.
 import { activityBody, activityDetail, activityRoute, type ActivityView } from "./activity.ts";
 import { localMode, sessionOf, sha256Hex, workosMode, type Ctx, type D1, type ShareEnv } from "../../../share/server.ts";
 import { EMAIL_SQL, ORDER, SQL, type Sort } from "./queries.ts";
 import { inDomain } from "../relay-token.ts";
 import * as html from "./render.ts";
-import { handleLti, LTI_PATH, type LtiAdminService } from "./lti.ts";
+import { handleLti, LTI_PATH, type LtiAdminService, type LtiGate } from "./lti.ts";
+import { blockSection, handleBlock, type BlockOp } from "./block.ts";
 
 /** Where the page lives on the site Worker (William's Q1: sagebrush.space/admin; this one constant). */
 export const ADMIN_PATH = "/admin";
@@ -157,17 +160,21 @@ function labels(env: AdminEnv, id: string, emails: string[]): string[] {
 }
 
 /** The admin page's response to req, or null if req isn't for it. */
-export async function handleAdmin(req: Request, env: AdminEnv, _ctx: Ctx, opts: { build: string; hooks?: AdminHooks }): Promise<Response | null> {
+export async function handleAdmin(req: Request, env: AdminEnv, ctx: Ctx, opts: { build: string; hooks?: AdminHooks }): Promise<Response | null> {
   const url = new URL(req.url);
   if (url.pathname !== ADMIN_PATH && !url.pathname.startsWith(ADMIN_PATH + "/")) return null;
   if (!env.SHARE_DB) return refuse(404, "not found");
-  // (read-only: GET and HEAD, and the account search's POST, which reads too; that POST only from this page itself,
+  // (blocking an account or undoing it: its own POST and write checks, block.ts, once the gate below admits)
+  const acting = workosMode(env) ? url.pathname.slice(ADMIN_PATH.length).match(/^\/account\/([^/]+)\/(block|unblock)$/) : null;
+  const act = acting && UUID.test(acting[1]) ? { id: acting[1], op: acting[2] as BlockOp } : null;
+  // (else read-only: GET and HEAD, and the account search's POST, which reads too; that POST only from this page itself,
   // its body read (at most SEARCH_BODY_MAX bytes) and parsed before anything else, and used only once the gate below
   // admits: a refusal reads nothing)
   const searching = url.pathname === SEARCH_PATH;
   // (the LTI tool's section, /admin/lti: its own methods and write checks, lti.ts, once the gate below admits)
   const lti = url.pathname === LTI_PATH || url.pathname.startsWith(LTI_PATH + "/");
-  if (!lti && (searching ? req.method !== "POST" : req.method !== "GET" && req.method !== "HEAD")) return respond(405, html.refusal(405, "read-only"), { allow: searching ? "POST" : "GET, HEAD" });
+  const posts = searching || act !== null;
+  if (!lti && (posts ? req.method !== "POST" : req.method !== "GET" && req.method !== "HEAD")) return respond(405, html.refusal(405, posts ? "method" : "read-only"), { allow: posts ? "POST" : "GET, HEAD" });
   if (searching && !sameOrigin(req, url)) return refuse(403, "the search is only from this page");
   const form = searching ? await searchForm(req) : null;
   if (form === "large") return refuse(413, "too large");
@@ -183,7 +190,9 @@ export async function handleAdmin(req: Request, env: AdminEnv, _ctx: Ctx, opts: 
     await db.prepare(SQL.DENIED).bind(t, who.id, "not-admin").run().catch(() => {});
     return refuse(403, "not an admin");
   }
-  if (lti) return handleLti(req, url, env, { db, who, now, sameOrigin: sameOrigin(req, url), respond, refuse, page: (title, body) => html.page(title, body, null) });
+  const gate: LtiGate = { db, who, now, sameOrigin: sameOrigin(req, url), respond, refuse, page: (title, body) => html.page(title, body, null) };
+  if (lti) return handleLti(req, url, env, gate);
+  if (act) return handleBlock(req, env, ctx, gate, act.op, act.id, await hashOf(act.id), isAdmin(env, act.id));
   const v: View | number = searching ? (form ? { view: "search", q: form.q, page: form.page } : 400) : route(url);
   if (typeof v === "number") return refuse(v, v === 400 ? "bad request" : "not found");
   // the audit row, before anything is read: if it can't be written, nothing is shown
@@ -203,6 +212,8 @@ export async function handleAdmin(req: Request, env: AdminEnv, _ctx: Ctx, opts: 
     read += Number((r.meta as { rows_read?: number } | undefined)?.rows_read ?? 0);
     return r.results;
   };
+  // (blocked, only where an admin blocks: a self-hosted site also disables an account while its password is being changed)
+  const people = async (q: ReturnType<D1["prepare"]>) => (await all<html.AccountRow>(q)).map((r) => (workosMode(env) ? r : { ...r, disabled: null }));
   let title: string, body: string;
   // (the hashes of the accounts whose emails the page holds: recorded below, before the page is sent)
   let shownTargets: string[] = [];
@@ -221,7 +232,7 @@ export async function handleAdmin(req: Request, env: AdminEnv, _ctx: Ctx, opts: 
       body = html.overview(o1 ?? {}, o2 ?? {}, o3, o4);
     } else if (v.view === "accounts") {
       // (one row past the page: whether there is a next)
-      const rows = await all<html.AccountRow>(db.prepare(SQL.A1.replace("<ORDER>", ORDER[v.sort])).bind(t, PAGE + 1, v.page * PAGE));
+      const rows = await people(db.prepare(SQL.A1.replace("<ORDER>", ORDER[v.sort])).bind(t, PAGE + 1, v.page * PAGE));
       const shown = rows.slice(0, PAGE);
       const hashes = await Promise.all(shown.map((r) => hashOf(r.account_id)));
       const sync = new Map<string, Record<string, unknown>>();
@@ -230,7 +241,7 @@ export async function handleAdmin(req: Request, env: AdminEnv, _ctx: Ctx, opts: 
       shownTargets = hashes;
       body = html.accounts(shown, sync, await whoOf(shown.map((r) => r.account_id)), v.sort, v.page, rows.length > PAGE);
     } else if (v.view === "account") {
-      const [r] = await all<html.AccountRow>(db.prepare(SQL.A2).bind(t, null, null, v.id));
+      const [r] = await people(db.prepare(SQL.A2).bind(t, null, null, v.id));
       if (!r) return refuse(404, "no such account");
       const [sync] = await all<Record<string, unknown>>(db.prepare(SQL.A3).bind(JSON.stringify([target])));
       const purges = await all<Record<string, unknown>>(db.prepare(SQL.A5).bind(target));
@@ -250,10 +261,10 @@ export async function handleAdmin(req: Request, env: AdminEnv, _ctx: Ctx, opts: 
       const ids = await all<Record<string, unknown>>(db.prepare(EMAIL_SQL.IDS).bind(v.id));
       title = "Account";
       shownTargets = [target!];
-      body = html.account(r, ids, labelsOf(v.id, ids.map((i) => String(i.email ?? ""))), sync ?? null, usage, purges, syncReqs, note);
+      body = html.account(r, ids, labelsOf(v.id, ids.map((i) => String(i.email ?? ""))), sync ?? null, usage, purges, syncReqs, note, workosMode(env) ? await blockSection(gate, r, isAdmin(env, v.id), req.method === "HEAD") : "");
     } else if (v.view === "search") {
       // (one row past the page: whether there is a next)
-      const rows = await all<html.AccountRow>(db.prepare(EMAIL_SQL.SEARCH).bind(t, PAGE + 1, v.page * PAGE, v.q));
+      const rows = await people(db.prepare(EMAIL_SQL.SEARCH).bind(t, PAGE + 1, v.page * PAGE, v.q));
       const shown = rows.slice(0, PAGE);
       const hashes = await Promise.all(shown.map((r) => hashOf(r.account_id)));
       const sync = new Map<string, Record<string, unknown>>();

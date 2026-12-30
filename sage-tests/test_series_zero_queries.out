@@ -15,33 +15,33 @@ O(x^2).sqrt() | O(x^1) | Power Series Ring in x over Rational Field
 O(x^2).sqrt().prec() | 1 | Integer Ring
 O(x^2).valuation() | 2 | Integer Ring
 O(y^2).valuation() | +Infinity | 
-O(y^2).sqrt() | O(y^2) | Laurent Series Ring in y over Rational Field
+O(y^2).sqrt() | O(y^1) | Laurent Series Ring in y over Rational Field
 O(x^3).sqrt() | TypeError | no conversion of this rational to integer
 O(x^3).sqrt().prec() | TypeError | no conversion of this rational to integer
 O(x^3).valuation() | 3 | Integer Ring
 O(y^3).valuation() | +Infinity | 
-O(y^3).sqrt() | O(y^3) | Laurent Series Ring in y over Rational Field
+O(y^3).sqrt() | O(y^2) | Laurent Series Ring in y over Rational Field
 O(x^4).sqrt() | O(x^2) | Power Series Ring in x over Rational Field
 O(x^4).sqrt().prec() | 2 | Integer Ring
 O(x^4).valuation() | 4 | Integer Ring
 O(y^4).valuation() | +Infinity | 
-O(y^4).sqrt() | O(y^4) | Laurent Series Ring in y over Rational Field
+O(y^4).sqrt() | O(y^2) | Laurent Series Ring in y over Rational Field
 O(x^5).sqrt() | TypeError | no conversion of this rational to integer
 O(x^5).sqrt().prec() | TypeError | no conversion of this rational to integer
 O(x^5).valuation() | 5 | Integer Ring
 O(y^5).valuation() | +Infinity | 
-O(y^5).sqrt() | O(y^5) | Laurent Series Ring in y over Rational Field
+O(y^5).sqrt() | O(y^3) | Laurent Series Ring in y over Rational Field
 O(x^8).sqrt() | O(x^4) | Power Series Ring in x over Rational Field
 O(x^8).sqrt().prec() | 4 | Integer Ring
 O(x^8).valuation() | 8 | Integer Ring
 O(y^8).valuation() | +Infinity | 
-O(y^8).sqrt() | O(y^8) | Laurent Series Ring in y over Rational Field
+O(y^8).sqrt() | O(y^4) | Laurent Series Ring in y over Rational Field
 R(0).sqrt(prec=3) | 0 | Power Series Ring in x over Rational Field
 O(x^4).sqrt(prec=10) | O(x^2) | Power Series Ring in x over Rational Field
 (x - x + O(x^6)).sqrt() | O(x^3) | Power Series Ring in x over Rational Field
 (x^2 - x^2 + O(x^6)).valuation() | 6 | Integer Ring
 L(0).sqrt() | 0 | Laurent Series Ring in y over Rational Field
-O(y^-2).sqrt() | O(y^-2) | Laurent Series Ring in y over Rational Field
+O(y^-2).sqrt() | O(y^-1) | Laurent Series Ring in y over Rational Field
 O(y^-2).valuation() | +Infinity | 
 (y - y + O(y^3)).valuation() | +Infinity | 
 L(0).valuation() | +Infinity | 
@@ -112,33 +112,33 @@ O(x^2).sqrt() | O(x^1) | Power Series Ring in x over Integer Ring
 O(x^2).sqrt().prec() | 1 | Integer Ring
 O(x^2).valuation() | 2 | Integer Ring
 O(y^2).valuation() | +Infinity | 
-O(y^2).sqrt() | O(y^2) | Laurent Series Ring in y over Integer Ring
+O(y^2).sqrt() | O(y^1) | Laurent Series Ring in y over Integer Ring
 O(x^3).sqrt() | TypeError | no conversion of this rational to integer
 O(x^3).sqrt().prec() | TypeError | no conversion of this rational to integer
 O(x^3).valuation() | 3 | Integer Ring
 O(y^3).valuation() | +Infinity | 
-O(y^3).sqrt() | O(y^3) | Laurent Series Ring in y over Integer Ring
+O(y^3).sqrt() | O(y^2) | Laurent Series Ring in y over Integer Ring
 O(x^4).sqrt() | O(x^2) | Power Series Ring in x over Integer Ring
 O(x^4).sqrt().prec() | 2 | Integer Ring
 O(x^4).valuation() | 4 | Integer Ring
 O(y^4).valuation() | +Infinity | 
-O(y^4).sqrt() | O(y^4) | Laurent Series Ring in y over Integer Ring
+O(y^4).sqrt() | O(y^2) | Laurent Series Ring in y over Integer Ring
 O(x^5).sqrt() | TypeError | no conversion of this rational to integer
 O(x^5).sqrt().prec() | TypeError | no conversion of this rational to integer
 O(x^5).valuation() | 5 | Integer Ring
 O(y^5).valuation() | +Infinity | 
-O(y^5).sqrt() | O(y^5) | Laurent Series Ring in y over Integer Ring
+O(y^5).sqrt() | O(y^3) | Laurent Series Ring in y over Integer Ring
 O(x^8).sqrt() | O(x^4) | Power Series Ring in x over Integer Ring
 O(x^8).sqrt().prec() | 4 | Integer Ring
 O(x^8).valuation() | 8 | Integer Ring
 O(y^8).valuation() | +Infinity | 
-O(y^8).sqrt() | O(y^8) | Laurent Series Ring in y over Integer Ring
+O(y^8).sqrt() | O(y^4) | Laurent Series Ring in y over Integer Ring
 R(0).sqrt(prec=3) | 0 | Power Series Ring in x over Integer Ring
 O(x^4).sqrt(prec=10) | O(x^2) | Power Series Ring in x over Integer Ring
 (x - x + O(x^6)).sqrt() | O(x^3) | Power Series Ring in x over Integer Ring
 (x^2 - x^2 + O(x^6)).valuation() | 6 | Integer Ring
 L(0).sqrt() | 0 | Laurent Series Ring in y over Integer Ring
-O(y^-2).sqrt() | O(y^-2) | Laurent Series Ring in y over Integer Ring
+O(y^-2).sqrt() | O(y^-1) | Laurent Series Ring in y over Integer Ring
 O(y^-2).valuation() | +Infinity | 
 (y - y + O(y^3)).valuation() | +Infinity | 
 L(0).valuation() | +Infinity | 
@@ -209,33 +209,33 @@ O(x^2).sqrt() | O(x^1) | Power Series Ring in x over Finite Field of size 3
 O(x^2).sqrt().prec() | 1 | Integer Ring
 O(x^2).valuation() | 2 | Integer Ring
 O(y^2).valuation() | +Infinity | 
-O(y^2).sqrt() | O(y^2) | Laurent Series Ring in y over Finite Field of size 3
+O(y^2).sqrt() | O(y^1) | Laurent Series Ring in y over Finite Field of size 3
 O(x^3).sqrt() | TypeError | no conversion of this rational to integer
 O(x^3).sqrt().prec() | TypeError | no conversion of this rational to integer
 O(x^3).valuation() | 3 | Integer Ring
 O(y^3).valuation() | +Infinity | 
-O(y^3).sqrt() | O(y^3) | Laurent Series Ring in y over Finite Field of size 3
+O(y^3).sqrt() | O(y^2) | Laurent Series Ring in y over Finite Field of size 3
 O(x^4).sqrt() | O(x^2) | Power Series Ring in x over Finite Field of size 3
 O(x^4).sqrt().prec() | 2 | Integer Ring
 O(x^4).valuation() | 4 | Integer Ring
 O(y^4).valuation() | +Infinity | 
-O(y^4).sqrt() | O(y^4) | Laurent Series Ring in y over Finite Field of size 3
+O(y^4).sqrt() | O(y^2) | Laurent Series Ring in y over Finite Field of size 3
 O(x^5).sqrt() | TypeError | no conversion of this rational to integer
 O(x^5).sqrt().prec() | TypeError | no conversion of this rational to integer
 O(x^5).valuation() | 5 | Integer Ring
 O(y^5).valuation() | +Infinity | 
-O(y^5).sqrt() | O(y^5) | Laurent Series Ring in y over Finite Field of size 3
+O(y^5).sqrt() | O(y^3) | Laurent Series Ring in y over Finite Field of size 3
 O(x^8).sqrt() | O(x^4) | Power Series Ring in x over Finite Field of size 3
 O(x^8).sqrt().prec() | 4 | Integer Ring
 O(x^8).valuation() | 8 | Integer Ring
 O(y^8).valuation() | +Infinity | 
-O(y^8).sqrt() | O(y^8) | Laurent Series Ring in y over Finite Field of size 3
+O(y^8).sqrt() | O(y^4) | Laurent Series Ring in y over Finite Field of size 3
 R(0).sqrt(prec=3) | 0 | Power Series Ring in x over Finite Field of size 3
 O(x^4).sqrt(prec=10) | O(x^2) | Power Series Ring in x over Finite Field of size 3
 (x - x + O(x^6)).sqrt() | O(x^3) | Power Series Ring in x over Finite Field of size 3
 (x^2 - x^2 + O(x^6)).valuation() | 6 | Integer Ring
 L(0).sqrt() | 0 | Laurent Series Ring in y over Finite Field of size 3
-O(y^-2).sqrt() | O(y^-2) | Laurent Series Ring in y over Finite Field of size 3
+O(y^-2).sqrt() | O(y^-1) | Laurent Series Ring in y over Finite Field of size 3
 O(y^-2).valuation() | +Infinity | 
 (y - y + O(y^3)).valuation() | +Infinity | 
 L(0).valuation() | +Infinity | 
@@ -306,33 +306,33 @@ O(x^2).sqrt() | O(x^1) | Power Series Ring in x over Finite Field of size 5
 O(x^2).sqrt().prec() | 1 | Integer Ring
 O(x^2).valuation() | 2 | Integer Ring
 O(y^2).valuation() | +Infinity | 
-O(y^2).sqrt() | O(y^2) | Laurent Series Ring in y over Finite Field of size 5
+O(y^2).sqrt() | O(y^1) | Laurent Series Ring in y over Finite Field of size 5
 O(x^3).sqrt() | TypeError | no conversion of this rational to integer
 O(x^3).sqrt().prec() | TypeError | no conversion of this rational to integer
 O(x^3).valuation() | 3 | Integer Ring
 O(y^3).valuation() | +Infinity | 
-O(y^3).sqrt() | O(y^3) | Laurent Series Ring in y over Finite Field of size 5
+O(y^3).sqrt() | O(y^2) | Laurent Series Ring in y over Finite Field of size 5
 O(x^4).sqrt() | O(x^2) | Power Series Ring in x over Finite Field of size 5
 O(x^4).sqrt().prec() | 2 | Integer Ring
 O(x^4).valuation() | 4 | Integer Ring
 O(y^4).valuation() | +Infinity | 
-O(y^4).sqrt() | O(y^4) | Laurent Series Ring in y over Finite Field of size 5
+O(y^4).sqrt() | O(y^2) | Laurent Series Ring in y over Finite Field of size 5
 O(x^5).sqrt() | TypeError | no conversion of this rational to integer
 O(x^5).sqrt().prec() | TypeError | no conversion of this rational to integer
 O(x^5).valuation() | 5 | Integer Ring
 O(y^5).valuation() | +Infinity | 
-O(y^5).sqrt() | O(y^5) | Laurent Series Ring in y over Finite Field of size 5
+O(y^5).sqrt() | O(y^3) | Laurent Series Ring in y over Finite Field of size 5
 O(x^8).sqrt() | O(x^4) | Power Series Ring in x over Finite Field of size 5
 O(x^8).sqrt().prec() | 4 | Integer Ring
 O(x^8).valuation() | 8 | Integer Ring
 O(y^8).valuation() | +Infinity | 
-O(y^8).sqrt() | O(y^8) | Laurent Series Ring in y over Finite Field of size 5
+O(y^8).sqrt() | O(y^4) | Laurent Series Ring in y over Finite Field of size 5
 R(0).sqrt(prec=3) | 0 | Power Series Ring in x over Finite Field of size 5
 O(x^4).sqrt(prec=10) | O(x^2) | Power Series Ring in x over Finite Field of size 5
 (x - x + O(x^6)).sqrt() | O(x^3) | Power Series Ring in x over Finite Field of size 5
 (x^2 - x^2 + O(x^6)).valuation() | 6 | Integer Ring
 L(0).sqrt() | 0 | Laurent Series Ring in y over Finite Field of size 5
-O(y^-2).sqrt() | O(y^-2) | Laurent Series Ring in y over Finite Field of size 5
+O(y^-2).sqrt() | O(y^-1) | Laurent Series Ring in y over Finite Field of size 5
 O(y^-2).valuation() | +Infinity | 
 (y - y + O(y^3)).valuation() | +Infinity | 
 L(0).valuation() | +Infinity | 

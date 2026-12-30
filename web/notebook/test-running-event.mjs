@@ -58,6 +58,12 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+  const recovered = await ev(`window.recoverFile(${Number(process.env.SEED ?? 52)})`);
+  for (const v of recovered) {
+    const cycle = v.change === "opening" || v.change === "both";
+    check(v.output.trim() === "2" && J(v.sent) === J(["y = x + 1; print(y)"]) && (cycle ? /cycle/.test(v.cycle) : v.changed && v.stale && v.reader.trim() === "old")
+      && (v.change !== "seed" || v.later === "print(99)"), `file change during recovery (${v.change}): the earlier output stays, no reader runs`, v);
+  }
   const r = await ev("window.run()", 60000);
   check(J(r?.one) === J([true, false]), "one cell run: running true as it starts, false as it settles", r?.one);
   check(r?.peakAll === 3 && r?.endAll === 0 && r?.allEvents.filter((x) => x).length === 3 && r?.allEvents.filter((x) => !x).length === 3, "three cells run at once: each counted once (queued counts), all three under way at once, back to none", r);
@@ -70,6 +76,12 @@ try {
   check(J(m.runAll?.last?.cells.map((c) => [text(c), c.n])) === J([[printed(1), "1"], [printed(32), "2"], [printed(2), "3"]]), "...and at the end the new ones", m.runAll?.last);
   check(text(m.leave?.cells[0]) === printed(1) && /^(line\n){3,}$/.test(text(m.leave?.cells[1])) && isOld(m.leave?.cells[2]), "the page left during a run: what that cell has printed so far is saved, and a waiting cell's result kept", m.leave);
   check(m.seed?.mid === 0 && m.seed.saves === 1 && m.seed.seed && text(m.seed.cell) === "", "a reactive notebook's first run, which makes its seed: one save, at its end", m.seed);
+  for (const how of ["kernel", "done", "skipped", "none"]) {
+    const v = Array.isArray(m.stopForgetting) ? m.stopForgetting.find((x) => x.how === how) : m.stopForgetting, all = ["forget w", "v = 2", "print 100"], stop = how !== "none";
+    check(J(v?.stopped) === J(stop ? all.slice(0, 1) : all) && J(v.waits) === J([stop, stop]) && J(v.next) === J(all) && v.left === 0,
+      stop ? `Stop while an edited cell's names are forgotten (${how}): no cell starts, all wait; the next Run all forgets them, then runs the cells`
+        : "an edited cell's names not forgotten, without a Stop: the cells are asked for all the same, and the next Run all forgets the names first", v);
+  }
   check(m.widget?.bar && m.widget.running && J(m.widget.mid) === J(["typed"]) && m.widget.saves === 2, "a progress bar moved by another cell's run: what is typed is saved meanwhile, once", m.widget);
   check(m.merge?.mid?.length >= 1 && m.merge.mid.every((d) => isOld(d.cells[0]) && d.cells[0].metadata?.sagebrush?.failed === true) && text(m.merge.last.cells[0]) === printed(20) && J(m.merge.last.cells[0].metadata) === J({ tags: ["x", "theirs"] }) && J(m.merge.last.cells.slice(1).map((c) => c.code)) === J(["typed", "theirs"]), "a save merged with an edit from elsewhere during a run: both edits, and the run's own result", m.merge);
   check(J(m.marks?.map?.((v) => [v.out, v.tags, v.mark ?? null])) === J([[printed(1), ["theirs"], true], [printed(1), ["theirs"], null], ["there\n", ["theirs"], true], ["there\n", ["theirs"], null]]), "an edit from elsewhere merged during a run: the result saved has its own marks, with the merged tags", m.marks);

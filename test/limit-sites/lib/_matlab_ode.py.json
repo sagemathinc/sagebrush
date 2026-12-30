@@ -14,19 +14,14 @@
   "owner": "MATLAB front end",
   "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
  },
- "lib/_matlab_ode.py :: _solve :: h = min(0.01 * span, maxstep) #0": {
+ "lib/_matlab_ode.py :: _solve :: normcontrol=on(\"NormControl\"), initialstep=number(\"InitialStep\"), maxstep=number(\"MaxStep\"), #0": {
   "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
+  "owner": "MATLAB numerical methods",
+  "reason": "odeset's documented MaxStep, passed on; no size limit"
  },
- "lib/_matlab_ode.py :: _solve :: min_step = max(min(100 * ulp, max(16 * ulp, maxstep / 4)), minstep) #0": {
+ "lib/_matlab_ode.py :: ode45_ :: MaxStep, Refine, Stats, Events, OutputFcn and OutputSel. Mass and the #0": {
   "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
- },
- "lib/_matlab_ode.py :: _solve :: w = np.maximum(rtol * np.maximum(np.abs(y), np.abs(ynew)), atol) #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "numerical method: the weights of an error estimate, no limit"
+  "owner": "MATLAB numerical methods",
+  "reason": "odeset's documented MaxStep, passed on; no size limit"
  }
 }

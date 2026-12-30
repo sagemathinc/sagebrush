@@ -51,6 +51,7 @@ const PARTS = {
   scipy: () => ["SciPy", "xsf", "Boost.Math"].map(section).join("\n\n"),
   odepack: () => section("ODEPACK"),
   sklearn: () => section("scikit-learn"),
+  packs: () => section("The packs' kernels"),
   matplotlib: () => section("matplotlib"),
   seaborn: () => section("seaborn"),
   plotly: () => plotlyNotice(root),
@@ -68,7 +69,9 @@ const PARTS = {
   // permission of its author; it is in every package with the web engine
   psage: () => section("PSAGE"),
   cremona: () => "### John Cremona's ecdata (Artistic License 2.0)\n\nThe elliptic curves of conductor below 1000 (`_cremona_small.py`) are from\nJohn Cremona's ecdata, https://github.com/JohnCremona/ecdata, under the\nArtistic License 2.0 (LICENSE-Artistic-2.0.txt, ecdata's LICENSE file):\nlabel, minimal a-invariants, rank, torsion order, integral x-coordinates and prime-degree isogeny graphs. The same data supplies twist tie choices through conductor 9999.",
-  turbo: () => "### Google's Turbo colormap (Apache-2.0)\n\nThe Turbo colormap's table (`_matlab_turbo.py`, which MATLAB programs' `turbo`\ninterpolates) is the 256-entry table published by Anton Mikhailov,\nCopyright 2019 Google LLC, under the Apache License 2.0 (LICENSE-APACHE),\nunchanged.",
+  turbo: () => "### Google's Turbo colormap (Apache-2.0)\n\nThe Turbo colormap's table (`_cmap_data.py`, and where MATLAB mode is included\n`_matlab_turbo.py`) is the 256-entry table published by Anton Mikhailov,\nCopyright 2019 Google LLC, under the Apache License 2.0 (LICENSE-APACHE),\nunchanged.",
+  colorbrewer: () => section("ColorBrewer"),
+  yorick: () => section("Yorick and Gist"),
 };
 
 // the curated PyPI packages (packages/pypi-*/, scripts/pypi-import.mjs):
@@ -81,12 +84,12 @@ const PYPI_PARTS = PYPI.map((_, i) => "pypi-" + i);
 // (`also`: crates of another manifest a package links too: the notebook page loads the browser cloud core's module, a
 // pinned one built from cloud-core/, its own crate outside engine/'s workspace)
 const PACKAGES = [
-  { file: "engine/py/THIRD-PARTY-NOTICES.txt", what: "the Python package (wheel and sdist of `sagebrush`)", crates: ["sagebrush-py"], parts: ["matplotlib", "smalljac", "psage", "cremona", "dejavu"], artistic: "engine/py" },
+  { file: "engine/py/THIRD-PARTY-NOTICES.txt", what: "the Python package (wheel and sdist of `sagebrush`)", crates: ["sagebrush-py"], parts: ["matplotlib", "smalljac", "psage", "cremona", "turbo", "colorbrewer", "yorick", "dejavu"], artistic: "engine/py" },
   { file: "cdn/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush-web`", crates: ["sagebrush-web"], parts: ["smalljac", "psage", "cpython", "expat"] },
   // the desktop app's native code (app/src-tauri: Tauri, Wry, Tao, its
   // plugins, the platforms' bindings); its page carries the notebook's notices
   { file: "app/THIRD-PARTY-NOTICES-native.txt", what: "the desktop app's native code (app/src-tauri)", manifest: "app/src-tauri", crates: ["sagebrush-app"], parts: [], mpl: true, native: true },
-  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], also: [{ manifest: "cloud-core", crates: ["sagebrush-cloud-core"] }], parts: ["cpython", "expat", "numpy", "pocketfft", "dragon4", "scipy", "odepack", "sklearn", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "dejavu", "plotly", "pdfjs", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
+  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagebrush/native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], also: [{ manifest: "cloud-core", crates: ["sagebrush-cloud-core"] }], parts: ["cpython", "expat", "numpy", "pocketfft", "dragon4", "scipy", "odepack", "sklearn", "packs", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "colorbrewer", "yorick", "dejavu", "plotly", "pdfjs", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
 ];
 
 const metas = new Map();
@@ -222,8 +225,8 @@ function webSection() {
   const depsText = readFileSync(join(root, "web", "js-dependencies.json"), "utf8");
   const hash = createHash("sha256").update(depsText).digest("hex").slice(0, 16);
   const deps = JSON.parse(depsText).packages;
-  // (the packages only the Agents page's own chunks contain: a section of their own, last, which the engine worker's
-  //  copy of these notices leaves out: scripts/agents-notices.mjs)
+  // (the packages only the Agents page's own chunks contain: a section of their own, last:
+  //  scripts/agents-notices.mjs)
   const pageDeps = deps.filter((d) => !agentsOnly(d)), agentDeps = deps.filter(agentsOnly);
   const out = ["== JavaScript packages in the notebook page's bundles (" + pageDeps.length + ") ==", "", `(from web/js-dependencies.json ${hash})`, ""];
   out.push(...packageNotices(pageDeps));

@@ -26,7 +26,8 @@ export const OFF_LINE = /^[0-9a-f]{12} isn't on [0-9a-f]{12}'s first-parent line
 // (how far back a pin commit looks for the last pin-current commit; none found: it builds)
 export const LOOKBACK = 200;
 
-// The commits this workflow ran on and passed (a push's tip, or a dispatch's ref): their head_shas from the API, the
+// The commits this workflow ran on and passed (a push's tip; never a dispatch's: its head_sha is the commit the workflow
+// file came from, not the one it was asked to build): their head_shas from the API, the
 // last RUN_PAGES pages of successful master runs; null when they can't be read.  A commit inside a batched push isn't
 // one: the push's filters and the gate saw only its tip (Codex #5762 r2, final)
 export const RUN_PAGES = 3;
@@ -43,7 +44,7 @@ export async function runsFromApi({ repo = process.env.GITHUB_REPOSITORY, token 
     if (r.status !== 200) return null;
     const runs = (await r.json())?.workflow_runs;
     if (!Array.isArray(runs)) return null;
-    for (const run of runs) if (/^[0-9a-f]{40}$/.test(run?.head_sha ?? "")) shas.add(run.head_sha);
+    for (const run of runs) if (run?.event === "push" && /^[0-9a-f]{40}$/.test(run?.head_sha ?? "")) shas.add(run.head_sha);
     if (runs.length < 100) break;
   }
   return shas;

@@ -383,7 +383,7 @@ Number Field in a with defining polynomial x^2 + 5 with a = 2.236067977499790?*I
    CC | 2.23606797749979*I
    RealField(100) | TypeError
    ComplexField(100) | 2.2360679774997896964091736687*I
-   RIF | TypeError
+   RIF | ValueError
    b + RR(1) | 1.00000000000000 + 2.23606797749979*I
    RR(1) - b | 1.00000000000000 - 2.23606797749979*I
    b + 1.5 | 1.50000000000000 + 2.23606797749979*I
@@ -420,7 +420,7 @@ Number Field in a with defining polynomial x^2 + 1 with a = -1*I
    CC | -1.00000000000000*I
    RealField(100) | TypeError
    ComplexField(100) | -1.0000000000000000000000000000*I
-   RIF | TypeError
+   RIF | ValueError
    b + RR(1) | 1.00000000000000 - 1.00000000000000*I
    RR(1) - b | 1.00000000000000 + 1.00000000000000*I
    b + 1.5 | 1.50000000000000 - 1.00000000000000*I
@@ -457,7 +457,7 @@ Number Field in a with defining polynomial x^2 - 5
    CC | TypeError
    RealField(100) | TypeError
    ComplexField(100) | TypeError
-   RIF | TypeError
+   RIF | 2.236067977499790?
    b + RR(1) | TypeError
    RR(1) - b | TypeError
    b + 1.5 | TypeError
@@ -494,7 +494,7 @@ Number Field in b with defining polynomial x^2 - 5
    CC | TypeError
    RealField(100) | TypeError
    ComplexField(100) | TypeError
-   RIF | TypeError
+   RIF | 2.236067977499790?
    b + RR(1) | TypeError
    RR(1) - b | TypeError
    b + 1.5 | TypeError
@@ -642,7 +642,7 @@ Number Field in b with defining polynomial x^2 + x + 1 with b = -0.5000000000000
    CC | -0.500000000000000 - 0.866025403784439*I
    RealField(100) | TypeError
    ComplexField(100) | -0.50000000000000000000000000000 - 0.86602540378443864676372317075*I
-   RIF | TypeError
+   RIF | ValueError
    b + RR(1) | 0.500000000000000 - 0.866025403784439*I
    RR(1) - b | 1.50000000000000 + 0.866025403784439*I
    b + 1.5 | 1.00000000000000 - 0.866025403784439*I
@@ -922,31 +922,31 @@ a + 1 [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 0, 1, 1, 
   ['a + 1', '1/2*b + 1', '-a + 1', '2*h + 1', 'g + 1/2', 'a + 1'] [1, 1, 1]
 i [0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1] [0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1]
   ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '2*i', 'TypeError', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24', '2*zeta24^6', 'zeta24^6 + zeta24^4 - 1'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '1', 'TypeError', '-zeta24^5 - zeta24^3 + zeta24', '1', 'zeta24^2']
-  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+  ['ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError'] [0, 0, 0]
 w [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1] [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]
   ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '2*w', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1', 'zeta24^6 + zeta24^4 - 1', '2*zeta24^4 - 2'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '1', '-zeta24^7 - zeta24', '-zeta24^6 + zeta24^2', '1']
-  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+  ['ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError'] [0, 0, 0]
 -zeta24^5 + zeta24^3 + zeta24 [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0] [0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1] [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]
   ['-2*zeta24^5 + 2*zeta24^3 + 2*zeta24', '-3*zeta24^5 + 3*zeta24^3 + 3*zeta24', '0', '-3/2*zeta24^5 + 3/2*zeta24^3 + 3/2*zeta24', '-2*zeta24^5 + 2*zeta24^3 + 2*zeta24 + 1/2', '-2*zeta24^5 + 2*zeta24^3 + 2*zeta24 + 1', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1', '-2*zeta24^5 + 2*zeta24^3 + 2*zeta24', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1'] ['1', '2', '-1', '1/2', '-1/4*zeta24^5 + 1/4*zeta24^3 + 1/4*zeta24 + 1', '-1/2*zeta24^5 + 1/2*zeta24^3 + 1/2*zeta24 + 1', '1/2*zeta24^5 + 1/2*zeta24^3 - 1/2*zeta24', '1/2*zeta24^7 + 1/2*zeta24^5 - 1/2*zeta24^3', '1', '1/2*zeta24^5 + 1/2*zeta24^3 - 1/2*zeta24', '1/2*zeta24^7 + 1/2*zeta24^5 - 1/2*zeta24^3']
   ['a', '1/2*b', '-a', '2*h', 'g - 1/2', 'a'] [1, 1, 1]
 zeta24^6 [0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1] [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]
   ['zeta24^6 - zeta24^5 + zeta24^3 + zeta24', 'zeta24^6 - 2*zeta24^5 + 2*zeta24^3 + 2*zeta24', 'zeta24^6 + zeta24^5 - zeta24^3 - zeta24', 'zeta24^6 - 1/2*zeta24^5 + 1/2*zeta24^3 + 1/2*zeta24', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24 + 1/2', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24 + 1', '2*zeta24^6', 'zeta24^6 + zeta24^4 - 1', 'zeta24^6 - zeta24^5 + zeta24^3 + zeta24', '2*zeta24^6', 'zeta24^6 + zeta24^4 - 1'] ['-zeta24^5 - zeta24^3 + zeta24', '-2*zeta24^5 - 2*zeta24^3 + 2*zeta24', 'zeta24^5 + zeta24^3 - zeta24', '-1/2*zeta24^5 - 1/2*zeta24^3 + 1/2*zeta24', '-1/2*zeta24^6 - zeta24^5 - zeta24^3 + zeta24', '-zeta24^6 - zeta24^5 - zeta24^3 + zeta24', '1', 'zeta24^2', '-zeta24^5 - zeta24^3 + zeta24', '1', 'zeta24^2']
-  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+  ['ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError'] [0, 0, 0]
 zeta24^4 - 1 [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1] [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]
   ['-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1', '-2*zeta24^5 + zeta24^4 + 2*zeta24^3 + 2*zeta24 - 1', 'zeta24^5 + zeta24^4 - zeta24^3 - zeta24 - 1', '-1/2*zeta24^5 + zeta24^4 + 1/2*zeta24^3 + 1/2*zeta24 - 1', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1/2', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24', 'zeta24^6 + zeta24^4 - 1', '2*zeta24^4 - 2', '-zeta24^5 + zeta24^4 + zeta24^3 + zeta24 - 1', 'zeta24^6 + zeta24^4 - 1', '2*zeta24^4 - 2'] ['-zeta24^7 - zeta24', '-2*zeta24^7 - 2*zeta24', 'zeta24^7 + zeta24', '-1/2*zeta24^7 - 1/2*zeta24', '-zeta24^7 - 1/2*zeta24^4 - zeta24', '-zeta24^7 - zeta24^4 - zeta24', '-zeta24^6 + zeta24^2', '1', '-zeta24^7 - zeta24', '-zeta24^6 + zeta24^2', '1']
-  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+  ['ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError'] [0, 0, 0]
 q [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
-  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+  ['q^2 + q', '2*q^2 + q', '-q^2 + q', '1/2*q^2 + q', 'q^2 + q + 1/2', 'q^2 + q + 1', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['q', '2*q', '-q', '1/2*q', '1/4*q^3 + q', '1/2*q^3 + q', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+  ['ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError'] [0, 0, 0]
 q^2 [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0] [0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
-  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+  ['2*q^2', '3*q^2', '0', '3/2*q^2', '2*q^2 + 1/2', '2*q^2 + 1', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['1', '2', '-1', '1/2', '1/4*q^2 + 1', '1/2*q^2 + 1', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+  ['a', '1/2*b', '-a', '2*h', 'g - 1/2', 'a'] [1, 1, 1]
 r [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
-  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+  ['r^2 + r', '2*r^2 + r', '-r^2 + r', '1/2*r^2 + r', 'r^2 + r + 1/2', 'r^2 + r + 1', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['r', '2*r', '-r', '1/2*r', '1/4*r^3 + r', '1/2*r^3 + r', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+  ['ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError'] [0, 0, 0]
 r^2 [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0] [0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
-  ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]
+  ['2*r^2', '3*r^2', '0', '3/2*r^2', '2*r^2 + 1/2', '2*r^2 + 1', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['1', '2', '-1', '1/2', '1/4*r^2 + 1', '1/2*r^2 + 1', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+  ['a', '1/2*b', '-a', '2*h', 'g - 1/2', 'a'] [1, 1, 1]
 n [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0] [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
   ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] [0, 0, 0]

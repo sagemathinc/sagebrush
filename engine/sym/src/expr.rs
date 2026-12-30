@@ -436,6 +436,7 @@ pub fn add(terms: Vec<Expr>) -> Expr {
     let mut coeffs: HashMap<Expr, Num> = HashMap::new();
     let mut last: HashMap<Expr, Expr> = HashMap::new();
     for t in flat {
+        sagebrush_interrupt::check();
         if let Kind::Num(n) = &t.kind {
             numsum = Some(match numsum {
                 None => n.clone(),

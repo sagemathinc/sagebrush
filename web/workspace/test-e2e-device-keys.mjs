@@ -307,7 +307,7 @@ try {
       out.other = await open(async () => { throw Object.assign(new Error("forked"), { code: "forked" }); });
       return out;
     })()`);
-    const told = (x) => x.code === "device" && x.status === 403 && x.fromToken === true && /set up this browser from another of them \(Sync panel\)/.test(x.message);
+    const told = (x) => x.code === "device" && x.status === 403 && x.fromToken === true && /set up this browser from another of them \(Storage panel\)/.test(x.message);
     ok(r.current.ok === 7, "the drive opens on a current device", r.current);
     ok(r.load.code === "no_device" && told(r.removed), "on a removed one, whose keys the module refuses (no_device), the person is told to set this browser up", r);
     ok(told(r.reset) && told(r.none), "and so when this browser was reset meanwhile, or has no device", r);

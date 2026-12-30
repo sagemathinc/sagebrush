@@ -302,7 +302,10 @@ class Collector {
         return this.expr(st.value);
       case "Assign":
         this.expr(st.value);
-        return st.targets.forEach((t) => this.bindTarget(t));
+        st.targets.forEach((t) => this.bindTarget(t));
+        // (a docstring's assignment, compile.ts, is none of the program's: "global __doc__" may follow it)
+        if (st.doc) this.s.before.delete("__doc__");
+        return;
       case "AugAssign":
         this.expr(st.value);
         if (st.target.k === "Name") {

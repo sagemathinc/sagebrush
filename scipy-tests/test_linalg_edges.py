@@ -220,3 +220,28 @@ for scale in (1.0, 1e150, 1e-160, 1e300):
     for lower in (False, True):
         check("eigh-diagonal", linalg.eigvalsh(a, lower=lower) / scale, 1e-13)
         check("eigh-diagonal", linalg.eigh(a, lower=lower)[0] / scale, 1e-13)
+# (two operands of small integers are solved in single precision, as inv and lu do; one of 32 bits makes it double)
+for s in "?", "b", "B", "h", "H", "i", "l", "f", "d":
+    for t in "b", "h", "i", "f":
+        show("solve_triangular %s %s" % (s, t), lambda: linalg.solve_triangular(np.array([[1, 0], [1, 1]], s),
+                                                                               np.array([2, 1], t), lower=True))
+for a in ([[inf]], [[nan]], [[-inf]], [[inf, 0], [0, 4.]], np.float32([[inf, 0], [0, 4]])):
+    show("sqrtm-infinite", lambda: linalg.sqrtm(a))
+# (a sparse vector's norm is a scalar but for the orders 1, 2 and inf, which keep the axis)
+from scipy import sparse
+from scipy.sparse.linalg import norm as sparse_norm
+for x in ([1., -3, 0], [2, 0, 5], []):
+    for order in (None, 0, 1, 2, 3, .5) + ((inf, -inf) if x else ()):
+        for axis in (None, 0):
+            v = sparse_norm(sparse.csr_array(x), order, axis)
+            print("sparse-norm", x, order, axis, np.shape(v), round(float(np.ravel(v)[0]), 12))
+for x in ([1e15, 1e15], [1e-20, 1e-20], [3, 4], [1e30, 1e30]):
+    x = np.float32(x)
+    for order in (1, 2, 3, .5, inf, -inf, -1, -2):
+        for v in (sparse_norm(sparse.csr_array(x), order), sparse_norm(sparse.csr_array(x[None]), order, axis=1)):
+            print("sparse-norm float32", x, order, v.dtype, "%.12g" % np.ravel(v)[0])
+# (the roots of diagonal matrices with NaNs and infinities, stacked too)
+for d in ([nan, 4], [4, nan], [inf, nan], [nan, -4], [-inf, 4], [1, nan, 4]):
+    show("sqrtm-nan", lambda: linalg.sqrtm(np.diag(np.array(d, float))))
+    show("sqrtm-nan stacked", lambda: linalg.sqrtm(np.array([np.diag(np.array(d, float)), np.eye(len(d))])))
+show("sqrtm-nan float32", lambda: linalg.sqrtm(np.diag(np.float32([nan, 4]))))

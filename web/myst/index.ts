@@ -1247,6 +1247,8 @@ export function attach(nb: Notebook) {
     if (be && book) open(a, book.chapters[be.chapter], book.labels.has(lab) ? lab : fold(lab));
   });
   return {
+    /** a hook without the index: a text's directives drawn the same wherever the cell is (nothing numbered) */
+    plainHook: () => hook(null, ""),
     hookFor(cell: Cell, editing: boolean, chapter: number) {
       const p = nb.book?.() ?? null;
       if (p !== bookP) switchTo(p);

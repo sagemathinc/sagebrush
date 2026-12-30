@@ -1,0 +1,79 @@
+1048576 1 0 0 Univariate Polynomial Ring in x over Rational Field
+2097152 1 0 0 Univariate Polynomial Ring in x over Rational Field
+1048576 1 0 0 Univariate Polynomial Ring in t over Integer Ring
+1048576 1 0 0 Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+1048576 1.00000000000000 0.000000000000000 0.000000000000000 Univariate Polynomial Ring in r over Real Field with 53 bits of precision
+1048576 1 0 0 Univariate Polynomial Ring in g over Finite Field of size 7
+1048576 1 0 0 Univariate Polynomial Ring in m over Ring of integers modulo 12
+1048576 4 0 0 Univariate Polynomial Ring in g over Finite Field of size 7
+1048577 1 0 0 Univariate Polynomial Ring in x over Rational Field
+1048575 1 0 0 Univariate Polynomial Ring in x over Rational Field
+1048577 1 0 0 Univariate Polynomial Ring in t over Integer Ring
+1048577 1 0 0 Univariate Polynomial Ring in g over Finite Field of size 7
+1048576 1 0 0 Univariate Polynomial Ring in x over Rational Field
+1048576 1 0 0 Univariate Polynomial Ring in x over Rational Field
+1048576 5 0 0 Univariate Polynomial Ring in t over Integer Ring
+1048576 1 1 1 Univariate Polynomial Ring in x over Rational Field
+1048578 1048578 0 1048577 Univariate Polynomial Ring in t over Integer Ring
+1048577 1 0 3 Univariate Polynomial Ring in x over Rational Field
+1048577 1 -1 1 Univariate Polynomial Ring in t over Integer Ring
+1048577 1 3 1 Univariate Polynomial Ring in g over Finite Field of size 7
+True 1048577 -1048578 3145728 -1048577 t + 1 True
+1/2*x True True
+1048576 1048576
+4096 True True 4096
+2000 True True True
+True True True True True
+t^7 - 7*t^6 + 21*t^5 - 35*t^4 + 35*t^3 - 21*t^2 + 7*t - 1 32/243*x^5 - 80/81*x^4 + 80/27*x^3 - 40/9*x^2 + 10/3*x - 1 x^12 - 4*x^10 + 6*x^8 - 4*x^6 + x^4 t^6 - 6*t^5 + 15*t^4 - 20*t^3 + 15*t^2 - 6*t + 1
+89998 2 2 1 3 True
+89998 2 9 0 6 True
+89998 2 9 960030667766820000 2159272876497978 True
+89998 2 9 960030667766820000 2159272876497978 True
+8999 8999 True 7995 -7995 2750/3 2750/3 -1 -1 1 4000 64048011994/3
+8999 8999 True 511999999993 -511999999993 166374999993 -166374999993 -1 -1 1 4000 64048011994/3
+5999 5999 True 0 0 499125002729/3 -499124997229/3 -1 -1 1 4000 64048011994/3
+11000 True True Integer Ring Rational Field
+10999 11000 True True True
+-5*a*y^3 | 3 Univariate Polynomial Ring in y over Number Field in a with defining polynomial X^2 + 5
+y^4 | 4 Univariate Polynomial Ring in y over Number Field in a with defining polynomial X^2 + 5
+8*y^6 | 6 Univariate Polynomial Ring in y over Number Field in a with defining polynomial X^2 + 5
+w^5 | 5 Univariate Polynomial Ring in w over Complex Field with 53 bits of precision
+-w^3 | 3 Univariate Polynomial Ring in w over Complex Field with 53 bits of precision
+4.00000000000000*w^4 | 4 Univariate Polynomial Ring in w over Complex Field with 53 bits of precision
+r^4 | 4 Univariate Polynomial Ring in r over Real Field with 53 bits of precision
+9.00000000000000*r^2 | 2 Univariate Polynomial Ring in r over Real Field with 53 bits of precision
+1.00000000000000 | 0 Univariate Polynomial Ring in r over Real Field with 53 bits of precision
+2*c*b^5 | 5 Univariate Polynomial Ring in b over Finite Field in c of size 3^2
+b^8 | 8 Univariate Polynomial Ring in b over Finite Field in c of size 3^2
+4*g^8 | 8 Univariate Polynomial Ring in g over Finite Field of size 7
+4*e^2 | 2 Univariate Polynomial Ring in e over Ring of integers modulo 8
+0 | -1 Univariate Polynomial Ring in e over Ring of integers modulo 8
+0 | -1 Univariate Polynomial Ring in e over Ring of integers modulo 8
+3*e^6 | 6 Univariate Polynomial Ring in e over Ring of integers modulo 8
+4*e^2 | 2 Univariate Polynomial Ring in e over Ring of integers modulo 8
+True 16384 True
+Complex Double Field 1.0 [[('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')]]
+Complex Double Field 1.0 [[('1.0', '-0.0 -1')], [('1.0', '-0.0 -1')], [('1.0', '-0.0 -1')], [('1.0', '-0.0 -1')], [('1.0', '-0.0 -1')]]
+Complex Double Field 1.0 [[('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')]]
+Complex Double Field -1.0 [[('-1.0', '0.0 1')], [('1.0', '-0.0 -1')], [('-1.0', '0.0 1')], [('1.0', '-0.0 -1')], [('-1.0', '0.0 1')]]
+Complex Double Field 1.0*I [[('0.0 1', '1.0')], [('-1.0', '0.0 1')], [('-0.0 -1', '-1.0')], [('1.0', '-0.0 -1')], [('-0.0 -1', '-1.0')]]
+Complex Double Field -1.0 [[('-1.0', '-0.0 -1')], [('1.0', '0.0 1')], [('-1.0', '-0.0 -1')], [('1.0', '0.0 1')], [('-1.0', '-0.0 -1')]]
+Complex Field with 53 bits of precision 1.00000000000000 [[('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')]]
+Complex Field with 53 bits of precision 1.00000000000000 [[('1.0', '-0.0 -1')], [('1.0', '-0.0 -1')], [('1.0', '-0.0 -1')], [('1.0', '-0.0 -1')], [('1.0', '-0.0 -1')]]
+Complex Field with 53 bits of precision 1.00000000000000 [[('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')]]
+Complex Field with 53 bits of precision -1.00000000000000 [[('-1.0', '0.0 1')], [('1.0', '-0.0 -1')], [('-1.0', '0.0 1')], [('1.0', '-0.0 -1')], [('-1.0', '0.0 1')]]
+Complex Field with 53 bits of precision 1.00000000000000*I [[('0.0 1', '1.0')], [('-1.0', '0.0 1')], [('-0.0 -1', '-1.0')], [('1.0', '-0.0 -1')], [('-0.0 -1', '-1.0')]]
+Complex Field with 53 bits of precision -1.00000000000000 [[('-1.0', '-0.0 -1')], [('1.0', '0.0 1')], [('-1.0', '-0.0 -1')], [('1.0', '0.0 1')], [('-1.0', '-0.0 -1')]]
+Complex Field with 100 bits of precision 1.0000000000000000000000000000 [[('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')]]
+Complex Field with 100 bits of precision 1.0000000000000000000000000000 [[('1.0', '-0.0 -1')], [('1.0', '-0.0 -1')], [('1.0', '-0.0 -1')], [('1.0', '-0.0 -1')], [('1.0', '-0.0 -1')]]
+Complex Field with 100 bits of precision 1.0000000000000000000000000000 [[('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')], [('1.0', '0.0 1')]]
+Complex Field with 100 bits of precision -1.0000000000000000000000000000 [[('-1.0', '0.0 1')], [('1.0', '-0.0 -1')], [('-1.0', '0.0 1')], [('1.0', '-0.0 -1')], [('-1.0', '0.0 1')]]
+Complex Field with 100 bits of precision 1.0000000000000000000000000000*I [[('0.0 1', '1.0')], [('-1.0', '0.0 1')], [('-0.0 -1', '-1.0')], [('1.0', '-0.0 -1')], [('-0.0 -1', '-1.0')]]
+Complex Field with 100 bits of precision -1.0000000000000000000000000000 [[('-1.0', '-0.0 -1')], [('1.0', '0.0 1')], [('-1.0', '-0.0 -1')], [('1.0', '0.0 1')], [('-1.0', '-0.0 -1')]]
+Real Field with 53 bits of precision [0, 1] [['0.0 1', '1.0'], ['0.0 1', '0.0 1', '1.0'], ['0.0 1', '0.0 1', '0.0 1', '1.0']]
+Real Field with 53 bits of precision [0, 0, 1] [['0.0 1', '0.0 1', '1.0'], ['0.0 1', '0.0 1', '0.0 1', '0.0 1', '1.0'], ['0.0 1', '0.0 1', '0.0 1', '0.0 1', '0.0 1', '0.0 1', '1.0']]
+Real Field with 100 bits of precision [0, 1] [['0.0 1', '1.0'], ['0.0 1', '0.0 1', '1.0'], ['0.0 1', '0.0 1', '0.0 1', '1.0']]
+Real Field with 100 bits of precision [0, 0, 1] [['0.0 1', '0.0 1', '1.0'], ['0.0 1', '0.0 1', '0.0 1', '0.0 1', '1.0'], ['0.0 1', '0.0 1', '0.0 1', '0.0 1', '0.0 1', '0.0 1', '1.0']]
+Real Field with 4 bits of precision [0, 1] [['0.0 1', '1.0'], ['0.0 1', '0.0 1', '1.0'], ['0.0 1', '0.0 1', '0.0 1', '1.0']]
+Real Field with 4 bits of precision [0, 0, 1] [['0.0 1', '0.0 1', '1.0'], ['0.0 1', '0.0 1', '0.0 1', '0.0 1', '1.0'], ['0.0 1', '0.0 1', '0.0 1', '0.0 1', '0.0 1', '0.0 1', '1.0']]
+80.0

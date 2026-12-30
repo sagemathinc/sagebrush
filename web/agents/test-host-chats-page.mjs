@@ -9,7 +9,9 @@ import "../own-home.mjs";
 import { join } from "node:path";
 import { browser } from "./a14-cases.mjs";
 import { pairingUrl } from "../../host/src/link/pair-link.ts";
+import { Beats } from "../../host/src/beat.ts";
 import { startHost } from "../../host/src/main.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { check, tempHome, until } from "../../host/test/kit.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
@@ -119,8 +121,9 @@ try {
   await P.ev(`(document.querySelector(".hc-agent").value = "codex", true)`);
   await click(P, ".hc-create");
   ok(await seen(P, `document.querySelectorAll(".hc-item").length === 2 && /Codex/.test(document.querySelector(".hc-item.on").textContent)`), "L-1: a Codex chat beside it, in this host's list");
-  const codexModels = await P.ev(`[...document.querySelectorAll(".hc-model option")].map((o) => o.value).join()`);
-  ok(codexModels === ",gpt-stub,gpt-stub-mini", "L-2: a Codex chat's model menu: the host's Codex catalog", codexModels);
+  // (its models come with the chat's own answer, a moment after the list has it)
+  const menu = `[...document.querySelectorAll(".hc-model option")].map((o) => o.value).join()`, came = await seen(P, `${menu} === ",gpt-stub-mini"`, 5000), codexModels = await P.ev(menu);
+  ok(came && await P.ev(`document.querySelector(".hc-model").selectedOptions[0].textContent + "/" + document.querySelector(".hc-effort").selectedOptions[0].textContent`) === "Stub (default)/medium (default)", "L-2: a Codex chat's model menu: the host's Codex catalog, its default by name", codexModels);
   ok(await P.ev(`document.querySelector(".hc-text").value === ""`), "D-1: the new chat's composer doesn't carry the other chat's unsent text");
   // (a model whose thinking levels don't include the one set: it goes back to the default, in the same change)
   const pick = (sel, v) => P.ev(`(() => { const s = document.querySelector(${JSON.stringify(sel)}); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change")); return true; })()`);
@@ -128,12 +131,14 @@ try {
   ok(await seen(P, `!!document.querySelector('.hc-effort option[value="high"]')`, 5000), "(gpt-stub-mini: low and high)");
   await pick(".hc-effort", "high");
   ok(await seen(P, `document.querySelector(".hc-effort")?.value === "high"`, 5000), "(high, set)");
-  await pick(".hc-model", "gpt-stub");
+  await pick(".hc-model", "");
   const cxid = () => H.chats.list().find((c) => c.agent === "codex")?.id;
-  ok(await seen(P, `document.querySelector(".hc-model")?.value === "gpt-stub"`, 5000) && H.chats.get(cxid())?.meta.effort === undefined, "M-4: another model that doesn't list that level: the level goes back to the default, on the host too", H.chats.get(cxid())?.meta.effort);
+  ok(await seen(P, `document.querySelector(".hc-model")?.value === "" && document.querySelector(".hc-effort").value === ""`, 5000) && H.chats.get(cxid())?.meta.effort === undefined, "M-4: another model that doesn't list that level: the level goes back to the default, on the host too", H.chats.get(cxid())?.meta.effort);
   // (a level chosen, then another model chosen before the host has echoed that level: decided from the person's choice)
-  await P.ev(`(() => { const e = document.querySelector(".hc-effort"); e.value = "medium"; e.dispatchEvent(new Event("change")); const s = document.querySelector(".hc-model"); s.value = "gpt-stub-mini"; s.dispatchEvent(new Event("change")); return true; })()`);
-  ok(await seen(P, `document.querySelector(".hc-model")?.value === "gpt-stub-mini"`, 5000) && await (async () => { for (let i = 0; i < 50; i++) { const meta = H.chats.get(cxid())?.meta; if (meta?.model === "gpt-stub-mini" && meta.effort === undefined) return true; await new Promise((r) => setTimeout(r, 100)); } return false; })(), "M-5: a level chosen, then a model that doesn't list it, before the host echoed the level: the host ends with the default level", H.chats.get(cxid())?.meta);
+  await pick(".hc-model", "gpt-stub-mini");
+  ok(await seen(P, `!!document.querySelector('.hc-effort option[value="high"]')`, 5000) && await seen(P, `document.querySelector(".hc-model")?.value === "gpt-stub-mini"`, 5000), "(gpt-stub-mini again)");
+  await P.ev(`(() => { const e = document.querySelector(".hc-effort"); e.value = "high"; e.dispatchEvent(new Event("change")); const s = document.querySelector(".hc-model"); s.value = ""; s.dispatchEvent(new Event("change")); return true; })()`);
+  ok(await seen(P, `document.querySelector(".hc-model")?.value === ""`, 5000) && await (async () => { for (let i = 0; i < 50; i++) { const meta = H.chats.get(cxid())?.meta; if (!meta?.model && meta?.effort === undefined) return true; await new Promise((r) => setTimeout(r, 100)); } return false; })(), "M-5: a level chosen, then a model that doesn't list it, before the host echoed the level: the host ends with the default level", H.chats.get(cxid())?.meta);
   // (back to the first chat: its unsent text is there again)
   await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => !/Codex/.test(b.textContent)).click(), true)`);
   ok(await seen(P, `document.querySelector(".hc-text").value === "draft A"`, 5000), "D-2: back in the first chat, its unsent text is there");
@@ -162,6 +167,31 @@ try {
   await new Promise((r) => setTimeout(r, 500));
   const sentTimes = H.chats.list().flatMap((c) => H.chats.get(c.id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "after restart").length;
   ok(sentTimes === 1, "S-2: …sent twice while it connects: the host has it once", sentTimes);
+
+  // ---- a message that gets no answer, on a host from before calls had a time (it's sent again by the person alone): the
+  //      keyboard stays on Send again while its row is drawn anew, and goes on to Take back
+  {
+    const now = Beats.prototype.now, late = Beats.prototype.late, call = VerbTable.prototype.call, words = "is anybody there";
+    Beats.prototype.now = () => undefined; Beats.prototype.late = () => false;
+    H.stop(); await seen(P, `/Not connected/.test(document.querySelector(".hc-state").textContent)`, 10_000);
+    H = startHost({ ...hostOpts, port });
+    await type(P, "here again"); await P.until(`/stub reply to: here again/.test(document.querySelector(".hc-log").textContent)`, 15_000);
+    let asked = 0;
+    VerbTable.prototype.call = function (name, ...a) { if (name !== "chat.send") return call.call(this, name, ...a); asked++; return new Promise(() => {}); };
+    const at = `(document.activeElement?.matches(".hc-text") ? "the box" : document.activeElement?.textContent)`, offered = `[...document.querySelectorAll(".hc-log .att-actions button")].map((b) => b.textContent).join()`;
+    const key = async (k, code) => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: k, code: k === " " ? "Space" : k, windowsVirtualKeyCode: code, ...(k === " " && type === "keyDown" ? { text: " " } : {}) }); };
+    await type(P, words); await P.until(`${offered} === "Send again,Take back"`, 25_000);
+    await P.ev(`(document.querySelector(".hc-log .att-actions button").focus(), true)`); await key(" ", 32);
+    ok(await seen(P, `${offered} === "Sending again…,Take back"`, 3000) && await P.ev(at) === "Sending again…", "W-1: Send again pressed with a key: it says so, and keeps the focus", [await P.ev(offered), await P.ev(at)]);
+    await key(" ", 32); await new Promise((r) => setTimeout(r, 200));
+    ok(asked === 2 && await P.ev(offered) === "Sending again…,Take back", "W-2: …pressed once more, nothing goes", asked);
+    ok(await seen(P, `${offered} === "Send again,Take back"`, 25_000) && await P.ev(at) === "Send again", "W-3: that try got no answer either: it's offered again, with the focus", [await P.ev(offered), await P.ev(at)]);
+    await key(" ", 32); await P.until(`${offered} === "Sending again…,Take back"`, 3000); await key("Tab", 9);
+    const next = await P.ev(at); await key(" ", 32);
+    ok(next === "Take back" && await seen(P, `document.querySelector(".hc-text").value.includes(${JSON.stringify(words)}) && !document.querySelector(".hc-log .att-actions")`, 8000) && await P.ev(at) === "the box", "W-4: Tab goes on to Take back, which gives the words back, and the focus to their box", [next, await P.ev(`document.querySelector(".hc-text").value`), await P.ev(at)]);
+    await P.ev(`(document.querySelector(".hc-text").value = "", true)`);
+    Object.assign(Beats.prototype, { now, late }); VerbTable.prototype.call = call;
+  }
 
   // ---- the host forgotten, then signed out, in another tab, with the window open here: it goes, with the words not sent,
   //      and nothing of it asks the host anything again, its Send pressed as it went included

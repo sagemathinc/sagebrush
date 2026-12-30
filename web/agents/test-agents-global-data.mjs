@@ -8,6 +8,7 @@ import { idOf as hostId, openGlobal } from "../../host/src/global/store.ts";
 import { COPY_MAX, textOf, THREAD_MAX, WORDS_MAX } from "../../host/src/global/records.ts";
 import { HOST_DAY_BYTES, HOST_HOUR, LetGo } from "../../host/src/global/shares.ts";
 import { check, tempHome } from "../../host/test/kit.mjs";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { openCarry } from "../../host/src/global/carry.ts";
 import { codeOf, idOf } from "./global/copy.ts";
 import { EVERY, openMemory, replaced } from "./memory/data.ts";
@@ -76,6 +77,15 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   await A.copy.add(more.slice(0, 1), "hostA"); await tabs.heard();
   const C = await browser({ db: A.db, key: A.key, share: 40 }), went = pairs.flat().filter((r) => !A.copy.get(idOf(r)));
   ok([A, B, C].every((x) => x.copy.ids().length === 39 && x.copy.digest() === A.copy.digest() && went.length === 2 && went.every((r) => x.copy.gone(idOf(r)))) && had(A).filter((n) => !n).length === 1 && !had(A).includes(1), "a full share: a note that was put away goes, all of it, in every tab, and stays gone in one opened later", [A, B, C].map((x) => x.copy.ids().length));
+  {
+    const [original, end] = went, update = said("note", end.of, note({ description: "still put away", archived: true }), {}, end), put = C.db.put;
+    C.db.put = async () => { throw new Error("no room"); };
+    const failure = await C.copy.add([update], "hostA").catch((e) => e.message);
+    C.db.put = put;
+    const D = await browser({ db: C.db, key: C.key, share: 40 }), retry = await D.copy.add([original], "hostA");
+    ok(failure === "no room" && !retry.took.length && [C, D].every((x) => went.every((r) => x.copy.gone(idOf(r))) && !x.copy.of(end.of).length), "a newer archived version couldn't be stored: neither tab takes the old note back, even after reopening", [failure, retry]);
+    D.carry.stop();
+  }
   // (what goes as something else of the same call comes)
   {
     const D = await browser({ share: 40 }), of = nid(900), first = said("note", of, note({ description: "goes with its end" })), end = said("note", of, note({ description: "goes with its end", archived: true }), {}, first), rest = Array.from({ length: 39 }, (_, i) => said("note", nid(901 + i), note({ description: `stays ${i}` })));
@@ -119,6 +129,55 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   ok(without && kept.has(first1), "what a host let go is given to it again once something new is said of the same note", [without, kept.size]);
   back.stop(); for (const x of [A, B, C, W]) x.carry.stop();
   clock.ahead = was;
+}
+{
+  const tabs = tabsOf(), A = await tabs.open({ share: 40 }), B = await tabs.open({ share: 40 });
+  const hosts = ["hostA", "hostB"], notes = hosts.map((host, j) => Array.from({ length: 20 }, (_, i) => {
+    const first = said("note", nid(1100 + 20 * j + i), note({ description: "old" }), { host });
+    return [first, said("note", first.of, note({ description: "old", archived: true }), { host }, first)];
+  }).flat());
+  for (const [i, host] of hosts.entries()) await A.copy.add(notes[i], host);
+  await tabs.heard();
+  await Promise.all([A, B].map((x, i) => x.copy.add([said("note", nid(1200 + i), note({ description: "new" }), { host: hosts[i] })], hosts[i])));
+  await tabs.heard();
+  const C = await browser({ db: A.db, key: A.key, share: 40 }), gone = notes.flat().filter((r) => A.copy.gone(idOf(r)));
+  const retry = await C.copy.add(gone.filter((r) => !r.data.archived), "hostA");
+  ok(gone.length === 4 && !retry.took.length && [B, C].every((x) => gone.every((r) => x.copy.gone(idOf(r)))), "two tabs make room at once: both archived notes stay gone on reopening", [gone.length, retry]);
+  tabs.shut(A); tabs.shut(B); C.carry.stop(); C.copy.stop();
+}
+// The second tab edits before it hears that the first made room. With three places it already knew one version had gone.
+for (const share of [3, 2]) {
+  let t = Date.now();
+  const now = () => t, A = await browser({ share, now }), reopen = () => browser({ share, now, db: A.db, key: A.key });
+  const id = nid(1250), first = said("note", id, note({ description: "original" })), versions = [first];
+  if (share === 3) for (const description of ["second", "third"]) versions.push(said("note", id, note({ description }), {}, versions.at(-1)));
+  await A.copy.add(versions, "hostA");
+  const end = said("note", id, note({ description: "put away", archived: true }), {}, versions.at(-1));
+  await A.copy.add([end], "hostA");
+  const B = await reopen();
+  t += 61_000;
+  await A.copy.add([said("note", nid(1251), note({ description: "new" }))], "hostA");
+  const edit = await B.call("memory.edit", { id, body: "changed here" });
+  // The edit stores the versions B still has. On reopening the original is already here, before the host offers it again.
+  const C = await reopen(), restored = C.copy.get(idOf(first)) && !C.copy.gone(idOf(first)), retry = await C.copy.add([first], "hostA"), changes = (await C.call("memory.changes", {})).result.entries;
+  const undo = await C.call("memory.undo", { entry: changes[0]?.id });
+  ok(A.copy.gone(idOf(first)) && !B.copy.gone(idOf(first)) && edit.result && restored && retry.had === 1 && changes.length === 1 && undo.result && C.notes.get(id).body === "", `an edit in another tab after an eviction can still be undone after reopening (share of ${share})`, [edit.error, retry, changes.length, undo.error]);
+  for (const x of [A, B, C]) x.carry.stop();
+}
+// Both tabs are offered the same update. By the time B takes it, A has already made room again.
+{
+  let t = Date.now();
+  const now = () => t, A = await browser({ share: 2, now }), reopen = () => browser({ share: 2, now, db: A.db, key: A.key });
+  const first = said("note", nid(1260), note({ description: "old" })), end = said("note", first.of, note({ description: "old", archived: true }), {}, first);
+  await A.copy.add([first, end, said("note", nid(1261), note({ description: "stays" }))], "hostA");
+  const B = await reopen(), update = said("note", first.of, note({ description: "still put away", archived: true }), {}, end);
+  await A.copy.add([update], "hostA");
+  t += 61_000;
+  await A.copy.add([said("note", nid(1262), note({ description: "new" }))], "hostA");
+  await B.copy.add([update], "hostA");
+  const C = await reopen(), id = idOf(update);
+  ok([A, B, C].every((x) => x.copy.gone(id) && !x.copy.get(id)) && !C.db.rows.has(id), "a stale tab receiving the very version another tab evicted leaves it out, even on reopening");
+  for (const x of [A, B, C]) { x.carry.stop(); x.copy.stop(); }
 }
 // ---- whose word it is, where that comes with it
 {
@@ -171,7 +230,7 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   const later = (ms = 60) => new Promise((r) => setTimeout(r, ms)), n = (id, x = {}) => ({ id, kind: "fact", scope: "host", description: id, body: "", created: 1, updated: 1_000_000, version: 1, author: { by: "agent", host: "h" }, provenance: "agent", ...x });
   // (each one's memory.list, answered when `held` is let go, with what it had when it was asked)
   const place = (notes) => {
-    const l = { client: null, gen: 0, down: undefined, state: new Set(), notify: new Set() }, p = { l, notes, asked: [], held: null };
+    const l = { client: null, gen: 0, down: undefined, state: new Set(), notify: new Set(), tried: new Set() }, p = { l, notes, asked: [], held: null };
     p.on = () => { l.gen++; l.client = { call: async (_m, q) => { p.asked.push(q.since ?? 0); const all = structuredClone(p.notes), notes = all.filter((x) => x.updated >= (q.since ?? 0)); await p.held; return { result: { notes, more: false, count: all.length, versions: all.reduce((s, x) => s + x.version, 0) } }; } }; l.state.forEach((f) => f()); };
     p.off = (why) => { l.client = null; l.down = why; l.state.forEach((f) => f()); };
     return p;
@@ -543,6 +602,8 @@ try {
     const L = await browser(), l1 = await pair(H1), left = () => [...L.copy.rows()].filter((r) => !r.there).map((r) => r.rec.of);
     await L.carry.met(l1);
     for (const more of [false, true]) {
+      // (not connected as it's written: what's new goes to a connected host by itself a moment later)
+      L.carry.left(l1.id);
       const id = (await L.call("memory.write", { kind: "fact", description: `Said once${more ? " more" : ""}` })).result.note.id;
       let gone = false;
       await L.carry.met({ ...l1, call: async (m, p) => { const r = gone ? null : await l1.call(m, p); gone ||= m === "global.give"; return gone ? { closed: true } : r; } });
@@ -632,8 +693,15 @@ try {
     const w = (await P.call("board.post", { title: "Tonight", text: "No long jobs tonight", wake: true })).result;
     ok(w.wakes === 0 && [H1, H2].every((H) => /From the person[^]*No long jobs tonight/.test(H.board.forTurn("dddddddddddddddd", G))), "what the person posts in the page (and asks to wake them): on both hosts, an instruction, at once", w);
     H1.board.startedTurn("dddddddddddddddd", true);
-    const t1 = (await P.call("board.thread", { thread: w.thread.id })).result;
-    ok(t1.posts[0].holds && typeof t1.posts[0].seen?.of === "number" && typeof (await P.call("board.reach", { scope: "global" })).result.agents === "number", "how many have it, and whom it would reach, are the hosts' answers together", t1.posts[0]);
+    const t1 = (await P.call("board.thread", { thread: w.thread.id })).result, g1 = (await P.call("board.seen", { thread: w.thread.id })).result;
+    ok(t1.posts[0].holds && typeof t1.posts[0].seen?.of === "number" && typeof g1.given[w.post.id]?.of === "number" && g1.given[w.post.id].version === w.post.version && typeof (await P.call("board.reach", { scope: "global" })).result.agents === "number", "how many have it, and whom it would reach, are the hosts' answers together", [t1.posts[0], g1]);
+    { // (a host that doesn't answer)
+      const l = VerbTable.prototype.call; let go1; const never = new Promise((r) => (go1 = r));
+      VerbTable.prototype.call = async function (name, ...a) { if (name === "board.thread") await never; return l.call(this, name, ...a); };
+      const from = performance.now(), t2 = (await P.call("board.thread", { thread: w.thread.id, seen: false })).result, ms = performance.now() - from;
+      let said = false; const g2 = P.call("board.seen", { thread: w.thread.id }).then((r) => { said = true; return r.result; }); await new Promise((r) => setTimeout(r, 300)); const early = said; go1();
+      ok(t2.posts[0].text === "No long jobs tonight" && ms < 300 && !early && (await g2).given[w.post.id]?.of === g1.given[w.post.id].of, "a thread for every host is there at once while the hosts haven't answered; how many have it comes once they have", [Math.round(ms), early]);
+      VerbTable.prototype.call = l; }
     ok((await P.call("board.withdraw", { post: w.post.id })).result && (await over(), !/From the person, [^]*No long jobs/.test(H1.board.forTurn("eeeeeeeeeeeeeeee", G))), "withdrawn: on the hosts too");
   }
   {

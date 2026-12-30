@@ -9,7 +9,7 @@
   "owner": "elliptic curves/modular arithmetic",
   "reason": "Sage's own TypeError for this operand (its message)"
  },
- "lib/_sage_ec_rr.py :: EllipticCurvePoint_real_field._integer_sum :: raise TypeError(\"unsupported operand parent(s) for +: %s and %s\" % (names if left else names[::-1])) #0": {
+ "lib/_sage_ec_rr.py :: EllipticCurvePoint_real_field._integer_sum :: raise TypeError(\"unsupported operand parent(s) for %s: %s and %s\" % ((op,) + (names if left else names[::-1]))) #0": {
   "class": "none",
   "owner": "elliptic curves/modular arithmetic",
   "reason": "Sage's own TypeError for this operand (its message)"

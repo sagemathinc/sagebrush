@@ -35,7 +35,7 @@ per element of data, are reserved (as strings) for as long as expr runs.
 
 from . import mem
 from .eval import LazyArg, NotSupported, RError, _LoopJump
-from .values import NULL, Lang, RList, RVector, Sym, sym
+from .values import NULL, Lang, RList, RVector, Sym, sym, plain
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
 # they are no frame of R's "Calls:" line, so an argument evaluated for one is evaluated in eval's own context)
@@ -119,7 +119,7 @@ def _scope(data):
                 if n and n not in scope:
                     scope[n] = v
         return scope
-    if isinstance(data, RVector) and not data.attrs:
+    if isinstance(data, RVector) and plain(data):
         if data.type in ("character", "logical", "complex"):
             raise _eval_error("invalid 'envir' argument of type '%s'" % data.type)
         if data.type in ("integer", "double") and len(data.data) != 1:

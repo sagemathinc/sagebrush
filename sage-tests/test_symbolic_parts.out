@@ -1,0 +1,33 @@
+real(x) -> real_part(x)
+imag(x) -> imag_part(x)
+real(x+I*y) -> -imag_part(y) + real_part(x)
+imag(x+I*y) -> imag_part(x) + real_part(y)
+real(2*x+3) -> 2*real_part(x) + 3
+real((2+I)*x) -> -imag_part(x) + 2*real_part(x)
+real(x*y) -> -imag_part(x)*imag_part(y) + real_part(x)*real_part(y)
+real(x^2) -> -imag_part(x)^2 + real_part(x)^2
+imag(x^2) -> 2*imag_part(x)*real_part(x)
+real(1/x) -> real_part(x)/(imag_part(x)^2 + real_part(x)^2)
+real(exp(x)) -> cos(imag_part(x))*e^real_part(x)
+imag(sin(x)) -> cos(real_part(x))*sinh(imag_part(x))
+real(cosh(x)) -> cos(imag_part(x))*cosh(real_part(x))
+real(abs(x)) -> abs(x)
+imag(abs(x)) -> 0
+real(conjugate(x)) -> real_part(x)
+imag(conjugate(x)) -> -imag_part(x)
+conjugate(x+I) -> conjugate(x) - I
+conjugate(x*y) -> conjugate(x)*conjugate(y)
+real(real(x)) -> real_part(x)
+real(x)+I*imag(x) -> I*imag_part(x) + real_part(x)
+real(x).subs(x=1+I) -> 1
+real(x^2).subs(x=1+2*I) -> -3
+real(x).diff(x) -> diff(real_part(x), x)
+assume(x,'real') ;; (real(x), imag(x), real(x^2), imag(x+I), real(exp(I*x)), real(I*x), real(sin(x))) -> (x, 0, x^2, 1, cos(x), 0, sin(x))
+assume(x,'real') ;; real(x*y) -> x*real_part(y)
+assume(x,'real') ;; real(1/(x+I)) -> x/(x^2 + 1)
+assume(x,'real') ;; real((x+I)^2) -> x^2 - 1
+assume(x,'real') ;; conjugate(x+I) -> x - I
+assume(x>0) ;; (real(sqrt(x)), real(log(x))) -> (sqrt(x), log(x))
+(latex(real(x)), latex(imag(x)), latex(conjugate(x)), latex(real(x)^2)) -> (\Re \left( x \right), \Im \left( x \right), \overline{x}, \Re \left( x \right)^{2})
+real(gamma(x)) -> real_part(gamma(x))
+bool(real(x)==x) -> False

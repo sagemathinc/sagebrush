@@ -71,6 +71,28 @@
   "owner": "Sage polynomials",
   "reason": "A display precision decision for isolated roots. No operation is refused."
  },
+ "lib/_sage_qqbar.py :: _round_power_exact :: _power_budget(root, q.numerator) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
+ },
+ "lib/_sage_qqbar.py :: _round_power_exact :: from _sage_logforms import _power_budget #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
+ },
  "lib/_sage_qqbar.py :: _symbolic_value :: raise NotImplementedError(\"Cannot decide if this constant is algebraic. Give an exact radical or root of unity.\") from None #0": {
   "class": "coverage",
   "owner": "Sage order and equality"

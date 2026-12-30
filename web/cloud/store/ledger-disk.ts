@@ -3,8 +3,8 @@
 // nothing. One server per data directory, as for the disk backend.
 
 import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { closeSync, fsyncSync, mkdirSync, openSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { GRACE_MS, LedgerCore, copyUsage, type Ledger, type LedgerStore, type Look } from "./ledger.ts";
 import type { DayRecord, Totals } from "./usage.ts";
 
@@ -14,11 +14,14 @@ export class FileLedgers {
   private db: Database;
   private chain: Promise<unknown> = Promise.resolve();
 
-  /** `open`: how its database is opened (a server that opens all of its own through one place) */
-  constructor(root: string | null, private now: () => number = Date.now, private graceMs = GRACE_MS, open = (file: string) => new Database(file, { create: true })) {
+  /** `open`: how its database is opened (a server that opens all of its own through one place); `sync`: how its folder is
+   *  made durable once it has its log, before there is any data (the undo journal of the switch to it, back after a power
+   *  cut, would take the database back to nothing) */
+  constructor(root: string | null, private now: () => number = Date.now, private graceMs = GRACE_MS, open = (file: string) => new Database(file, { create: true }), sync = (file: string) => { const fd = openSync(dirname(file), "r"); try { fsyncSync(fd); } finally { closeSync(fd); } }) {
     if (root) mkdirSync(root, { recursive: true, mode: 0o700 });
     this.db = open(root ? join(root, "ledger.sqlite") : ":memory:");
     this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
+    if (root) sync(join(root, "ledger.sqlite"));
     this.db.exec("CREATE TABLE IF NOT EXISTS kv (vol TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (vol, k)) WITHOUT ROWID");
   }
 

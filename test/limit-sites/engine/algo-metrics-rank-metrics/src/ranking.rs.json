@@ -1,0 +1,72 @@
+{
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: area :: fn area(&self, limit: Dd, poll: &mut Poll) -> Result<Dd, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: area :: if f1.sub(limit).0 <= 0.0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: area :: let r = limit.sub(f0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: partial_auc :: pub fn partial_auc(&self, max_fpr: f64, cancel: &mut dyn FnMut() -> bool) -> Result<PartialAuc, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: partial_auc :: self.partial_auc_with(max_fpr, &mut Poll::new(cancel)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: partial_auc_with :: area: area.div(self.positives().mul(self.negatives())).0.min(max_fpr), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: partial_auc_with :: if !(max_fpr >= 2f64.powi(-200) && max_fpr <= 1.0) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: partial_auc_with :: let area = self.area(limit, poll)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: partial_auc_with :: let limit = self.negatives().mul(Dd(max_fpr, 0.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: partial_auc_with :: let share = area.div(self.positives().mul(limit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: partial_auc_with :: let standardized = Dd(1.0, 0.0).add(share).plus(-max_fpr).div(Dd(2.0, 0.0).plus(-max_fpr)).0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: partial_auc_with :: pub(crate) fn partial_auc_with(&self, max_fpr: f64, poll: &mut Poll) -> Result<PartialAuc, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: partial_auc_with :: return Err(Error::MaxFpr); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-rank-metrics/src/ranking.rs :: walk :: let k = pos.get(p).map_or(u64::MAX, |r| r.key()).min(neg.get(n).map_or(u64::MAX, |r| r.key())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

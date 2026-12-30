@@ -1,0 +1,190 @@
+(a == b, len({a,b}), b in {a}) => (True, 1, True)
+hash(a)==hash(b) => True
+a in d => True
+CC((AA(2).sqrt()-SR(2))^(1/3)) => 0.418359634753584 + 0.724620143229165*I
+CC((AA(2).sqrt()-SR(2))^(1/3)).imag() > 0 => True
+(-QQbar(1).norm())^(1/3) == -1 => True
+round(AA(1/200-10^(-20)),2) => 0.0
+AA(1/3).n(prec=53,digits=3).parent() => Real Field with 53 bits of precision
+AA(1/3).n(prec=53,digits=3) => 0.333333333333333
+QQ(1/3).n(prec=53,digits=3).parent() => Real Field with 53 bits of precision
+RR(1/3).n(prec=20,digits=30).parent() => Real Field with 20 bits of precision
+QQbar(I).n(prec=100,digits=3).parent() => Complex Field with 100 bits of precision
+SR(1/3).n(prec=53,digits=3).parent() => Real Field with 53 bits of precision
+pi.n(prec=53,digits=3).parent() => Real Field with 53 bits of precision
+n(pi,prec=53,digits=3).parent() => Real Field with 53 bits of precision
+n(AA(1/3),prec=53,digits=3).parent() => Real Field with 53 bits of precision
+ZZ(3).n(prec=53,digits=3).parent() => Real Field with 53 bits of precision
+CC(1/3).n(prec=20,digits=30).parent() => Complex Field with 20 bits of precision
+RDF(1/3).n(prec=20,digits=30).parent() => Real Field with 20 bits of precision
+vector([AA(1/3)]).n(prec=53,digits=3).parent() => Vector space of dimension 1 over Real Field with 53 bits of precision
+AA(2^(-1075)).n() == 0 => False
+AA(2^1024).n() > 0 => True
+AA(2^1024).n() => 1.79769313486232e308
+AA(sin(pi/7)) => 0.4338837391175582?
+QQbar(1).norm() => 1
+QQbar(1+I).norm() => 2
+(-8)^(1/3) => 2*(-1)^(1/3)
+round(AA(3/8),2) => 0.38
+arctanh(AA(2).sqrt()) => arctanh(1.414213562373095?)
+AA((-1)^(1/3)) => -1
+AA((-8)^(2/3)) => 4
+AA((-8)^(1/4)) => ValueError
+AA(SR(-8)^(1/3)+1) => -1
+SR(-8)^(1/3) in RR => False
+AA(1/3).n(digits=3).parent() => Real Field with 14 bits of precision
+parent(r2 - SR(2)) => Symbolic Ring
+QQbar((r2-SR(2))^(1/3)) => 0.4183596347535836? + 0.724620143229165?*I
+(r2-SR(2))^(1/3) => (-0.5857864376269049?)^(1/3)
+CC((r2-SR(3))^(2/3)) => -0.679933549028532 + 1.17767945268804*I
+CC((-r2+SR(0))^(1/3)) => 0.561231024154687 + 0.972080648619833*I
+CC((r2-sqrt(5))^(1/3)) => 0.468347603012348 + 0.811201844020485*I
+CC(((r2-SR(2))*2)^(1/3)) => 0.527100110252371 + 0.912964171632263*I
+CC((-(r2+SR(0)))^(1/3)) => 0.561231024154687 + 0.972080648619833*I
+CC(((r2-SR(2))+r2-1)^(1/3)) => 0.277834526228061 + 0.481223515523830*I
+CC((r2-SR(2))^(-1/3)) => 0.597571991254012 - 1.03502505003205*I
+(-QQbar(1).norm()).parent() => Algebraic Real Field
+QQbar(2).sqrt().norm().parent() => Algebraic Real Field
+QQbar(0).norm().parent() => Algebraic Real Field
+QQbar(-3).norm().parent() => Algebraic Real Field
+parent(SR(2)-r2) => Symbolic Ring
+CC((SR(-1)*r2)^(1/3)) => 0.561231024154687 + 0.972080648619833*I
+CC((AA(3)-SR(5))^(1/3)) => 0.629960524947437 + 1.09112363597172*I
+abs(r2-SR(2)) => 0.5857864376269049?
+QQbar(-1).imag().parent() => Algebraic Real Field
+abs(QQbar(-2))^(1/3) => 1.259921049894873?
+QQbar(8).nth_root(3).parent() => Algebraic Field
+AA(-8).nth_root(3).parent() => Algebraic Real Field
+QQbar(2).sqrt().parent() => Algebraic Field
+(AA(-8)^(1/3)).parent() => Algebraic Real Field
+AA(-2)^(1/3) => -1.259921049894873?
+sqrt(QQbar(-4)) => 2*I
+sqrt(-r2) => 1.189207115002722?*I
+(-r2)^(1/3) => -1.122462048309373?
+arctanh(CC(-2)) => -0.549306144334055 + 1.57079632679490*I
+CC(arccos(sqrt(2))) => 0.881373587019543*I
+CC(arccsc(AA(1/2))) => 1.57079632679490 - 1.31695789692482*I
+CC(arcsinh(QQbar(-2).sqrt())) => 0.881373587019543 + 1.57079632679490*I
+(-4)^(1/2) in AA => False
+sqrt(sqrt(2)-2) in AA => False
+round(QQbar(1/200-10^(-20)),2) => 0.0
+AA(2^(-1075)).n() => 2.47032822920623e-324
+AA(2^(-1100)).n() => 7.36215182902286e-332
+AA(3^(-800)).n() => 2.00907534575330e-382
+(AA(2).sqrt()/2^1100).n() => 1.04116549648540e-331
+(AA(2).sqrt()*2^1100).n() => 1.92092420153307e331
+AA(2^1024).n() => 1.79769313486232e308
+QQbar(10^400).n() => 1.00000000000000e400
+(QQbar(I)*10^400).n() => 1.00000000000000e400*I
+(QQbar(I)/10^400).n() => 1.00000000000000e-400*I
+(QQbar(I)/10^400+1).n() => 1.00000000000000 + 1.00000000000000e-400*I
+QQbar(2^(-1100)).n() == 0 => False
+AA(sin(pi/7)) => 0.4338837391175582?
+AA(cos(pi/7)) => 0.9009688679024191?
+round(pi,2) => 3.14
+round(sqrt(2),2) => 1.41
+round(AA(5/200),2) => 0.03
+round(AA(15),-1) => 20.0
+round(AA(2)^2000,2) => +infinity
+round(AA(3/2),0) => 2
+round(AA(3).sqrt(),0) => 2
+AA(1/200).round() => 0
+round(QuadraticField(2,'a').gen(),2) => 1.41
+QQ(2^(-1100)).n() => 7.36215182902286e-332
+AA(1).n(prec=0) => ValueError
+AA(1).n(digits=-1) => ValueError
+AA(sqrt(2)*sqrt(3)) => 2.449489742783178?
+AA(tan(pi/5)) => 0.7265425280053608?
+a+sqrt(2) => sqrt(2) + 1.414213562373095?
+a*sqrt(2) => 1.414213562373095?*sqrt(2)
+a+sqrt(3) => sqrt(3) + 1.414213562373095?
+a-sqrt(2) => -sqrt(2) + 1.414213562373095?
+a/sqrt(2) => 0.7071067811865475?*sqrt(2)
+a+(2^(1/3)) => 2^(1/3) + 1.414213562373095?
+a*pi => 1.414213562373095?*pi
+sqrt(2)*I+a => I*sqrt(2) + 1.414213562373095?
+sqrt(2)*I*b => 1.414213562373095?*I*sqrt(2)
+AA(2)*sqrt(2) => 2*sqrt(2)
+AA(2)+sqrt(2)*I => I*sqrt(2) + 2
+QQbar(I)*sqrt(2) => I*sqrt(2)
+QQbar(I)+sqrt(2)*I => I*sqrt(2) + I
+CC((r2-sqrt(2))^(1/3)) => 0.000000000000000
+[CC((r2-sqrt(2))^k) for k in (1/2,1/4,1/5,2/3)] => [0.000000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000]
+[CC((sqrt(2)-r2)^k) for k in (1/3,1/2)] => [0.000000000000000, 0.000000000000000]
+CC((q2-sqrt(2))^(1/3)) => 0.000000000000000
+CC((r2-sqrt(2)+0)^(1/3)) => 0.000000000000000
+CC((r3-sqrt(2)-r3+sqrt(2))^(1/3)) => 0.000000000000000
+CC((r2+sqrt(3)-sqrt(3)-r2)^(1/3)) => 0.000000000000000
+CC(sin(r2-sqrt(2))) => 0.000000000000000
+CC(1+(r2-sqrt(2))^(1/3)) => 1.00000000000000
+abs(ComplexField(100)(sin(r2-sqrt(2)))) < 1e-20 => True
+(r2-sqrt(2))^(1/3) => (-sqrt(2) + 1.414213562373095?)^(1/3)
+CC((r2-sqrt(2)-1)^(1/3)) => 0.500000000000000 + 0.866025403784439*I
+CC((r2-sqrt(3))^(1/3)) => 0.341222976457491 + 0.591015531934254*I
+abs(CC((AA(3).sqrt()-sqrt(3))^(1/2))) < 1e-7 => True
+abs(CC((r2/sqrt(2)-1)^(1/3))) < 1e-4 => True
+zero(round(AA(1-10^-50).sqrt()-1,2)) => (-0.0, -infinity)
+zero(round(QQbar(1-10^-50).sqrt()-1,2)) => (-0.0, -infinity)
+zero(round(1-AA(1-10^-50).sqrt(),2)) => (0.0, +infinity)
+zero(round(-r2/1000,2)) => (-0.0, -infinity)
+zero(round(r2/1000,2)) => (0.0, +infinity)
+zero(round(-r2,-1)) => (-0.0, -infinity)
+zero(round(-r2/10^500,401)) => (-0.0, -infinity)
+zero(round(r2-r2,2)) => (0.0, +infinity)
+zero(round(-AA(0),2)) => (0.0, +infinity)
+round(AA(1/4),1) => 0.2
+round(-r2,2) => -1.41
+CC(((-r2)^SR(3))^(1/3)) => 0.707106781186548 + 1.22474487139159*I
+parent((-r2)^SR(3)) => Symbolic Ring
+CC(((-r2)^SR(-3))^(1/3)) => 0.353553390593274 + 0.612372435695794*I
+(-r2)^SR(3) => -2.828427124746190?
+CC(r2^SR(1/2)) => 1.18920711500272
+parent(r2^SR(1/2)) => Symbolic Ring
+bool(abs(h) != h) => False
+bool(abs(h) == h) => True
+h in [abs(h)] => True
+[abs(h)].index(h) => 0
+matrix([[h,abs(h)],[1,1]]).is_invertible() => False
+bool(matrix([[h,abs(h)],[1,1]]).is_singular()) => True
+matrix([[h,abs(h)],[1,1]]).rank() => 1
+bool(matrix([[h,abs(h)],[1,1]]).det() == 0) => True
+matrix(SR,[[r2,sqrt(2)],[1,1]]).is_invertible() => False
+matrix(SR,[[r2,sqrt(3)],[1,1]]).is_invertible() => True
+bool(h^2 == r2) => True
+bool(h > 0) => True
+CC(k*conjugate(k)) => 1.25992104989487
+CC(abs(k)) => 1.12246204830937
+bool(abs(k)^3 == r2) => True
+CC((-h)^(1/3)) => 0.529731547179648 + 0.917521954087219*I
+CC((-r2)^SR(1/3)) => 0.561231024154687 + 0.972080648619833*I
+r2^SR(0) => 1
+SR(3)^r2 => 3^1.414213562373095?
+[f.n(prec=53,digits=3) for f in (sin(1),exp(1),pi,sqrt(2))] => [0.841470984807897, 2.71828182845905, 3.14159265358979, 1.41421356237310]
+sin(1).n(prec=100,digits=3) => 0.84147098480789650665250232163
+QQbar(1).norm().parent() => Algebraic Real Field
+alike(sqrt(2), 3/4) => (True, False, True, True, True, True, False, True, 10)
+alike(sqrt(2), 7/4) => (True, False, True, True, True, True, False, True, 10)
+alike(sqrt(2), 3/5) => (True, False, True, True, True, True, False, True, 10)
+alike(sqrt(2), -5/6) => (True, False, True, True, True, True, False, True, 10)
+alike(sqrt(3), -3/4) => (True, False, True, True, True, True, False, True, 10)
+alike(1+sqrt(2), -3/4) => (True, False, True, True, True, True, False, True, 10)
+alike(-sqrt(2), -3/4) => (True, False, True, True, True, True, False, True, 7)
+alike(2^(1/3), -3/4) => (True, False, True, True, True, True, False, True, 10)
+alike(sqrt(3), 4/7) => (True, False, True, True, True, True, False, True, 10)
+alike(1+sqrt(2), 4/7) => (True, False, True, True, True, True, False, True, 10)
+alike(-sqrt(2), 4/7) => (True, False, True, True, True, True, False, True, 7)
+alike(2^(1/3), 4/7) => (True, False, True, True, True, True, False, True, 10)
+bool(SR(8)^(1/8) == SR(2)^(3/8)) => True
+bool(SR(8)^(1/8) != SR(2)^(3/8)) => False
+bool(SR(8)^(1/8) <= SR(2)^(3/8)) => True
+bool(SR(8)^(1/8) < SR(2)^(3/8)) => False
+bool(r2^SR(3/4) <= r2^(3/4)) => True
+bool(r2^SR(3/4) < r2^(3/4)) => False
+bool(r2^(3/4) == SR(2)^(3/8)) => True
+bool(r2^SR(1/3)*r3^SR(1/5) == r3^(1/5)*r2^(1/3)) => True
+bool(r2^(1/2)*r3^(1/2) == SR(6)^(1/4)) => True
+bool(r2^(3/4) == pi) => False
+bool((1+r2)^SR(3) == 7+5*r2) => True
+(SR(8)^(1/8) - SR(2)^(3/8)).is_zero() => True
+(SR(8)^(1/8) - SR(2)^(3/7)).is_zero() => False
+bool(abs((-sqrt(2))^(1/5)) == abs((-r2)^SR(1/5))) => True

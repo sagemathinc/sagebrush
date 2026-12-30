@@ -29,7 +29,7 @@ test("columns of scalars: values, size and class, and the columns that aren't al
   assert.equal(r.err, "");
   assert.equal(r.out, [
     "two|double|[2 1]|[1;-2.5]", "three|double|[3 1]|[1;-2.5;NaN]", "inf|double|[2 1]|[Inf;-Inf]",
-    "complex|double|[2 1]|[1+0i;0+2i]", "logical|double|[2 1]|[1;2]", "int|int8|[2 1]|[1;3]", "single|single|[2 1]|[1;2]",
+    "complex|double|[2 1]|[1;0+2i]", "logical|double|[2 1]|[1;2]", "int|int8|[2 1]|[1;3]", "single|single|[2 1]|[1;2]",
     "empty|double|[1 1]|1", "char|char|[2 1]|['A';'B']", "rows|double|[2 2]|[1 2;3 4]", "mixed|double|[3 1]|[1;3;4]",
     "own|double|[1 1]|1", "",
   ].join("\n"));

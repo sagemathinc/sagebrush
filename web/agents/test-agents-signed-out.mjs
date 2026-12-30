@@ -15,19 +15,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { newDevice, pairedClient } from "../../host/test/client.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
 
 const { ok, done } = check("agents-signed-out"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let dist, who = "acct-1", unanswered = 0, questions = 0;
 // (what the site answers next to a tab, once each, before `who`; one with `held` waits for it. `not`: never to that page of
-//  the tab (`page`), which is still there till the next one loads, and may ask by itself meanwhile)
+//  the tab (`page`), which is still there till the next one loads, and may ask by itself meanwhile; `all`: to every tab,
+//  each time)
 const next = [], by = {}; // (by: how often each tab has asked)
 const says = (who) => who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "404" ? new Response("not found", { status: 404 }) : who === "?" ? (unanswered++, new Response("later", { status: 503 })) : Response.json({ account_id: who, name: who === "acct-2" ? "Ben" : "Ada", email: "ada@example.com", usage: 0, limits: null });
 const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
   const u = new URL(r.url);
-  if (u.pathname === "/api/share/me") { questions++; const of = r.headers.get("x-tab"); of && (by[of] = (by[of] ?? 0) + 1); const at = next.findIndex((x) => x.tab === of && x.not !== r.headers.get("x-page")), n = at < 0 ? undefined : next.splice(at, 1)[0]; if (n?.held) { n.asked?.(); await n.held; } return says(n ? n.who : who); }
+  if (u.pathname === "/api/share/me") { questions++; const of = r.headers.get("x-tab"); of && (by[of] = (by[of] ?? 0) + 1); const at = next.findIndex((x) => (x.all || x.tab === of) && x.not !== r.headers.get("x-page")), n = at < 0 ? undefined : next[at].all ? next[at] : next.splice(at, 1)[0]; n?.asked?.(); if (n?.held) await n.held; return says(n ? n.who : who); }
   const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
   for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
   return new Response(a.body, { status: a.status, headers });
@@ -47,8 +49,10 @@ const SHOWN = `JSON.stringify([location.search.slice(0, 60), document.readyState
 const ALL = `(document.body.innerText + [...document.querySelectorAll("[title], [aria-label], textarea, input")].map((e) => e.title + e.getAttribute("aria-label") + (e.value ?? "")).join(" "))`;
 const NOTICE = `document.getElementById("signed-out")`, HID = `(!!${NOTICE} && !/lab box|first words/.test(${ALL}))`;
 const asks = []; // (each question the page asked: answered yes)
+const tabs = [];   // (each tab opened, also the plain ones)
+const bare = async () => { const P = await B.tab(); tabs.push(P); return P; };
 const tab = async (name = "") => {
-  const P = await B.tab();
+  const P = await bare();
   // (its questions say which tab asks)
   await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.fetch; window.fetch = (u, o) => f(u, String(u).startsWith("/api/share/me") ? { ...o, headers: { ...o?.headers, "x-tab": ${JSON.stringify(name)}, "x-page": String(performance.timeOrigin) } } : o); }` });
   B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asks.push(m.params.message); void P.send("Page.handleJavaScriptDialog", { accept: true }); } });
@@ -140,7 +144,7 @@ try {
   await sleep(2500);
   ok(await R.ev(HID) && !(await R.ev("window.__shown")), "a page opened at that chat, signed out: never shown, not for a moment", (await R.ev(ALL)).slice(0, 400));
   await R.ev(`(document.getElementById("sb-hosts-btn")?.click(), true)`);
-  ok(await seen(R, `/Sign in to see/.test(document.querySelector("dialog.sb-hosts-dlg")?.innerText ?? "") && !/lab box/.test(${ALL})`, 4000), "…the list of hosts names none", said);
+  ok(await seen(R, `/^Your hosts[^]*Sign in to see[^]*Already a host/.test(document.querySelector("dialog.sb-hosts-dlg")?.innerText ?? "") && !/lab box/.test(${ALL})`, 4000), "…the list of hosts names none", said);
 
   who = "?";
   await R.go(`&chat=${chat}`);
@@ -157,18 +161,35 @@ try {
   await Q.go("&new=1");
   await Q.ev(`([...document.querySelectorAll("#threads button")].find((b) => /New chat/.test(b.textContent)), true)`);
   await Q.ev(`(window.__keep = true, window.addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), true)`);
+  // (a terminal runs there, which the Activity window has listed)
+  {
+    const { client: C } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code });
+    await C.call("term.open", { id: "main", cols: 80, rows: 24 }); C.close();
+  }
+  await Q.ev(`(document.querySelector("#activity-btn").click(), true)`);
+  ok(await seen(Q, `/Terminals[^]*Shell[^]*on lab box/.test(document.querySelector("dialog.win[open]")?.innerText ?? "")`, 8000), "(Activity lists the terminal there)", said);
+  await Q.ev(`(document.querySelector('dialog.win [data-key="close"]').click(), true)`);
   // (the computers' list open over it, and a line at its foot that names a file of one)
   await Q.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
   ok(await seen(Q, `/lab box/.test(document.querySelector("dialog[open].sb-hosts-dlg")?.innerText ?? "")`, 5000), "(the list of hosts open there)", said);
   await Q.ev(`((t) => { t.textContent = "plan.txt on lab box"; t.hidden = false; return true; })(document.querySelector("#toast"))`);
+  await Q.ev(`(document.getElementById("new").click(), true)`);
+  ok(await seen(Q, `/lab box/.test(document.querySelector(".new-menu")?.innerText ?? "")`, 5000), "(and the menu for a new chat, which names it)", await Q.ev(`document.querySelector(".new-menu")?.innerText`));
   const hash = await Q.ev(`localStorage.getItem("sagebrush-signed-in")`);
   who = null;
   const n1 = Q.loads;
   await P.look();
   await sleep(500); await Q.send("Page.bringToFront");
   ok(await seen(Q, HID, 8000) && Q.loads === n1 && await Q.ev("window.__keep === true"), "a page that would lose something by loading again stays, without the chats", { said, all: (await Q.ev(ALL)).slice(0, 400) });
-  ok(!(await Q.ev(`!!document.querySelector("dialog[open]") || /plan\\.txt/.test(document.body.innerText)`)), "…and what was open over them, or said at its foot, is closed", await Q.ev(`document.querySelector("dialog[open]")?.innerText`));
+  ok(!(await Q.ev(`!!document.querySelector("dialog[open], .new-menu") || /plan\\.txt/.test(document.body.innerText)`)), "…and what was open over them, or said at its foot, is closed", await Q.ev(`document.querySelector("dialog[open]")?.innerText`));
   ok(await seen(Q, `!!document.querySelector(".sbacct-in")`, 5000), "…its place for the account says Sign in", said);
+  // (its button is there whenever something of this browser's own is open, a notebook say)
+  {
+    await Q.ev(`(window.__named = false, new MutationObserver(() => { if (/lab box/.test(document.body.innerText)) window.__named = true; }).observe(document.body, { childList: true, subtree: true, characterData: true }), document.querySelector("#activity-btn").click(), true)`);
+    await seen(Q, `!!document.querySelector("dialog.win[open]")`, 5000); await sleep(1000);
+    ok(!(await Q.ev(`window.__named || /lab box/.test(document.body.innerText)`)), "…and Activity, opened now, names nothing of the host, not for a moment", await Q.ev(`document.querySelector("dialog.win")?.innerText`));
+    await Q.ev(`(document.querySelector('dialog.win [data-key="close"]')?.click(), true)`);
+  }
   // (another tab has signed in: this page asks whose the hosts are, and that question alone is told that nobody is)
   const S = await tab("S");
   await S.send("Page.navigate", { url: `${origin}/agents/build.json` });
@@ -204,12 +225,37 @@ try {
   await P.go(`&chat=${chat}`); await seen(P, `!${NOTICE} && /first words/.test(${LOG})`, 15_000);
   // (as a page starts: its first question has no answer, and the next one, some seconds later, has)
   await Q.go("&home"); await seen(Q, `/first words/.test(${SIDE})`);
-  next.push({ tab: "R", who: "?" }, { tab: "R", who: null }); who = "?";
+  const oldPage = await R.page();
+  next.push({ tab: "R", not: oldPage, who: "?" }, { tab: "R", not: oldPage, who: null, asked: () => { who = null; } }); who = "?";
   await R.go(`&chat=${chat}`);
   const start = await seen(R, HID, 20_000); await sleep(1500);
   ok(start && !next.length && await R.ev(HID) && await Q.ev(HID) && H.transport.connections() === 0, "as a page starts, no answer and then one that nobody is signed in: hidden in every tab, and none connected", { said, left: next.length, open: H.transport.connections(), all: (await R.ev(ALL)).slice(0, 300) });
   who = "acct-1";
   await P.go(`&chat=${chat}`); await seen(P, `!${NOTICE} && /first words/.test(${LOG})`, 15_000);
+  // An older answer has to be dropped. Its immediate replacement fails and this tab stays in the background.
+  {
+    const held = Promise.withResolvers(), asked = Promise.withResolvers(), retried = Promise.withResolvers();
+    const A = await tab("A");
+    await A.go("&home");
+    await sleep(5100);
+    next.push({ tab: "A", who: null, held: held.promise, asked: asked.resolve }, { tab: "A", who: "?", asked: retried.resolve });
+    await A.ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    await Promise.race([asked.promise, sleep(5000)]);
+    const was = await A.ev(`localStorage.getItem("sagebrush-signed-in-asked")`);
+    await Q.send("Page.bringToFront"); await Q.go("&home");
+    const newer = await seen(A, `localStorage.getItem("sagebrush-signed-in-asked") !== ${JSON.stringify(was)}`, 5000);
+    held.resolve();
+    await Promise.race([retried.promise, sleep(5000)]);
+    const stayed = !next.length && await A.ev(`!${NOTICE} && /first words/.test(${SIDE})`);
+    const before = by.A;
+    next.push({ tab: "A", who: null, asked: () => { who = null; } }); who = "?";
+    const out = await seen(A, HID, 15_000);
+    ok(newer && stayed && out && !next.length && by.A > before && await seen(Q, HID) && await seen(P, HID),
+      "an older answer is dropped and the next is missing: the background tab asks again by itself", { newer, stayed, out, before, after: by.A, said });
+    await B.send("Target.closeTarget", { targetId: A.targetId });
+    who = "acct-1";
+    await P.go(`&chat=${chat}`); await seen(P, `!${NOTICE} && /first words/.test(${LOG})`, 15_000);
+  }
   // (asked while signed out, answered after another tab has signed in again)
   for (const [late, what] of [[null, "an old answer that comes after a newer sign-in hides nothing"], ["acct-2", "…and an old one that names another account deletes nothing"]]) {
     let let1, asked1; const held = new Promise((r) => { let1 = r; }), asked = new Promise((r) => { asked1 = r; });
@@ -505,6 +551,8 @@ try {
   const mouse = async (T, q) => { await seen(T, `!!document.querySelector(${JSON.stringify(q)}) && !document.querySelector(${JSON.stringify(q)}).disabled`); const [x, y] = await T.ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await T.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
   // (deleted since it was listed: not made anew by this)
   const count = (T) => T.ev(`(async () => { if (!(await indexedDB.databases()).some((d) => d.name === "sagebrush-global-v1")) return 0; return await new Promise((r) => { let none = false; const q = indexedDB.open("sagebrush-global-v1"); q.onupgradeneeded = () => { none = true; q.transaction.abort(); }; q.onsuccess = () => { const d = q.result, c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(none ? 0 : -1); }); })()`);
+  // (the notes among them: what was opened is written too, once it has been in view for 5 s)
+  const notes = (T) => T.ev(`(async () => { if (!(await indexedDB.databases()).some((d) => d.name === "sagebrush-global-v1")) return 0; return await new Promise((r) => { let none = false; const q = indexedDB.open("sagebrush-global-v1"); q.onupgradeneeded = () => { none = true; q.transaction.abort(); }; q.onsuccess = () => { const d = q.result, c = d.transaction("records").objectStore("records").getAll(); c.onsuccess = () => { d.close(); r(c.result.filter((x) => x.rec?.kind === "note").length); }; }; q.onerror = () => r(none ? 0 : -1); }); })()`);
   const shutMem = async (T) => { await T.ev(`(${MEM}?.close(), true)`); await seen(T, `!${MEM}`, 3000); };
   const memory = async (T, ms = 5000) => { await shutMem(T); await T.ev(`(document.querySelector("#side-memory").click(), true)`); return await seen(T, `!!${MEM}`, ms); };
   const N = await tab("N");
@@ -525,15 +573,15 @@ try {
   };
   await note();
   ok(await seen(N, `/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && await count(N) > 0 && (await kept(N)).hosts === 0, "(no computer paired, and a note kept for every agent)", said);
-  const n3 = N.loads, held = await count(N);
+  const n3 = N.loads, held = await notes(N);
   who = null;
   await N.look();
   for (let i = 0; i < 80 && N.loads === n3; i++) await sleep(100);
   ok(await seen(N, `document.readyState === "complete" && !!document.querySelector(".sbacct-in") && !${MEM} && document.querySelector("#side-memory").hidden`, 8000) && N.loads > n3, "signed out: the page loads again, the Memory window is closed and its row gone", { said, loads: N.loads - n3 });
-  const TOLD = `/You are signed out\\. Your notes and board posts are still in this browser, hidden until you sign in again\\./.test(${NOTICE}?.innerText.replace(/\\s+/g, " "))`;
+  const TOLD = `/You are signed out\\. Your bookmarks, notes and board posts are still in this browser, hidden until you sign in again\\./.test(${NOTICE}?.innerText.replace(/\\s+/g, " "))`;
   ok(await seen(N, TOLD, 5000) && await N.ev(`[...${NOTICE}.querySelectorAll("button")].map((b) => b.textContent).join("|") === "Sign in|Remove them from this browser"`), "…it says that they're still kept here, with a button to remove them", await N.ev(`${NOTICE}?.innerText`));
   await memory(N); await sleep(2000);
-  ok(!(await N.ev(WORDS)) && await count(N) === held, "…the notes are shown nowhere, not in a Memory window opened then, and nothing is deleted", [await count(N), held, await N.ev(`${MEM}?.innerText`)]);
+  ok(!(await N.ev(WORDS)) && held > 0 && await notes(N) === held, "…the notes are shown nowhere, not in a Memory window opened then, and nothing is deleted", [await notes(N), held, await N.ev(`${MEM}?.innerText`)]);
   who = "acct-1";
   // (its row is there once the page has read who it is)
   await N.go("&home"); await seen(N, `!document.querySelector("#side-memory").hidden`, 8000); await memory(N);
@@ -563,7 +611,7 @@ try {
   const n5 = N.loads;
   who = null; await P.go("&home"); await N.send("Page.bringToFront"); await seen(N, `document.querySelector("#side-memory").hidden`, 8000);
   // (a page of the site's with nothing on it: one of these pages may load again by itself, and give the turn away)
-  const L = await B.tab(); await L.send("Page.navigate", { url: `${origin}/serve-nothing` }); await sleep(500);
+  const L = await bare(); await L.send("Page.navigate", { url: `${origin}/serve-nothing` }); await sleep(500);
   ok(await L.ev(`new Promise((r) => { void navigator.locks.request("sb-hosts-owner", () => { r(true); return new Promise((f) => { window.__free = f; }); }); })`), "(another page has the turn)");
   await N.ev(`(window.__saw = 0, setInterval(() => { if (${WORDS}) window.__saw++; }, 30), true)`);
   who = "acct-2"; await P.go("&home");
@@ -628,7 +676,8 @@ try {
   let go7; const held7 = new Promise((r) => { go7 = r; }), silent = (who) => { for (let i = 0; i < 4; i++) next.push({ tab: "N", who, held: held7 }); };
   who = "acct-1"; silent("?"); await N.go("&home"); const late7 = await both(N, 14_000);
   ok(late7.m && late7.words && late7.b && late7.post && late7.asks > 0 && late7.ms > 5000, "a site that stays silent: they wait for it, ten seconds at most, the page says so, and they open for that account", late7);
-  next.length = 0; silent("acct-2"); who = "acct-2"; await N.go("&home"); await N.ev(WATCH);
+  // (silent to every tab: the others, in doubt since the row before, ask again by themselves, and what one hears all follow)
+  next.length = 0; next.push({ all: true, who: "acct-2", held: held7 }); who = "acct-2"; await N.go("&home"); await N.ev(WATCH);
   await seen(N, `!document.querySelector("#side-memory").hidden`, 8000);
   for (const q of ["memory", "board"]) { await N.ev(`(document.querySelector("#side-${q}").click(), true)`); await sleep(800); }
   const kept7 = await N.ev(KEPT2); go7(); const gone7 = await seen(N, `!(${KEPT2})`, 10_000); next.length = 0;
@@ -678,7 +727,7 @@ try {
   const told = await seen(N, TOLD, 8000); asks.length = 0;
   await N.ev(`(${NOTICE}?.querySelector(".so-remove")?.click(), true)`);
   let c2 = -1; for (let i = 0; i < 80 && (c2 = await count(N)); i++) await sleep(100);
-  ok(told && asks.length === 1 && /^Remove your notes and board posts from this browser\? Some of them are only in this browser/.test(asks[0]) && c2 === 0 && await seen(N, `!${NOTICE}`, 3000), "Remove them from this browser: asks first, says that some are only here, and they are gone", { told, asks, c2 });
+  ok(told && asks.length === 1 && /^Remove your bookmarks, notes and board posts from this browser\? Some of them are only in this browser/.test(asks[0]) && c2 === 0 && await seen(N, `!${NOTICE}`, 3000), "Remove them from this browser: asks first, says that some are only here, and they are gone", { told, asks, c2 });
   who = "acct-1"; await N.go("&home"); await sleep(2500);
   const none = await count(N); who = null; await N.go("&home"); await seen(N, `!!document.querySelector(".sbacct-in")`, 8000); await sleep(2000);
   ok(none === 0 && !(await N.ev(`!!${NOTICE}`)), "signed out with nothing kept here: nothing is said", { none, text: await N.ev(`${NOTICE}?.innerText`) });
@@ -732,7 +781,7 @@ try {
       BroadcastChannel.prototype.postMessage = function (m) { if (window.__hold && this.name === "sagebrush-global") held.push([this, m]); else post.call(this, m); };
       window.__free = () => { window.__hold = false; for (const [c, m] of held.splice(0)) post.call(c, m); };
       window.G = await (await import("/agents/global.js")).openGlobal(); window.__news = 0; G.copy.onChange(() => window.__news++); return true; })()`;
-    const at = async () => { const T = await B.tab(); await T.send("Page.navigate", { url: far }); await seen(T, `location.href === ${JSON.stringify(far)} && document.readyState === "complete"`); return T; };
+    const at = async () => { const T = await bare(); await T.send("Page.navigate", { url: far }); await seen(T, `location.href === ${JSON.stringify(far)} && document.readyState === "complete"`); return T; };
     const says = (T, text) => T.ev(`G.call("board.post", { title: ${JSON.stringify(text)}, text: ${JSON.stringify(text)} }).then((r) => !!r.result, () => false)`), TITLES = `(() => { try { return G.board.list().map((t) => t.title).sort().join(); } catch { return "shut"; } })()`, shows = (T) => T.ev(`[${TITLES}, window.__news].join("|")`);
     // (as a page writes who has signed in: `n`, the number of that change)
     const hash = (id) => createHash("sha256").update(`sagebrush-account\n${id}`).digest("hex"), isIn = (id, n) => ({ "sb-hosts-owner": id, "sagebrush-signed-in": hash(id), "sagebrush-signed-in-count": `${n} ${hash(id)} ${n - 1}` });
@@ -752,8 +801,10 @@ try {
     // (the first one's again by then, and nothing said to the tab of either change)
     const V = await at(); await V.ev(OPEN); const n5 = await count(V), open = await shows(V);
     await X.ev(`(() => { ${set(isIn("acct-1", 3))} ${set(isIn("acct-2", 4))} return true; })()`);
+    // (what a tab writes there reaches the others' processes a moment later: V is asked once it could know)
+    const there = await seen(V, `localStorage.getItem("sagebrush-signed-in-count")?.startsWith("4 ")`, 5000);
     const back = await shows(V), wrote3 = await says(V, "After both"), n6 = await count(V);
-    ok(n5 === n3 && /Of Ben's/.test(open) && /^shut\|/.test(back) && !wrote3 && n6 === n5, "another account was signed in for a moment, and the first one is again: what the tab has open is shut all the same, and writes nothing", { open, back, wrote3, n5, n6 });
+    ok(there && n5 === n3 && /Of Ben's/.test(open) && /^shut\|/.test(back) && !wrote3 && n6 === n5, "another account was signed in for a moment, and the first one is again: what the tab has open is shut all the same, and writes nothing", { there, open, back, wrote3, n5, n6 });
     // (another one comes in just as it's opened for the first time: as it asks for the rows, as it lets go of the database)
     let i = 4, took = "";
     for (const [of, name] of [["IDBDatabase", "transaction"], ["IDBObjectStore", "getAll"], ["IDBDatabase", "close"]]) for (const then of [["acct-3"], ["acct-3", "acct-2"]]) {
@@ -765,6 +816,29 @@ try {
     }
     ok(!took, "another account comes in, or comes and goes, as this browser's copy is opened: it isn't, and nothing is written", took);
     for (const T of [X, Y, Z, V]) await T.ev(`(G.stop(), true)`);
+  }
+  // ---- nobody is signed in, no computer is paired, and a chat is looked at: its line in the history is written by itself. The
+  //      first account to sign in then has it, and is asked nothing; where another account was in here before, it's gone
+  for (const before of [false, true]) {
+    const F = await tab(`F${before}`), LINES = `(async () => { if (!(await indexedDB.databases()).some((d) => d.name === "sagebrush-global-v1")) return []; return await new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const c = q.result.transaction("records").objectStore("records").getAll(); c.onsuccess = () => { q.result.close(); r(c.result.filter((x) => x.rec.kind === "seen").flatMap((x) => x.rec.data.items.map((y) => y.title))); }; }; }); })()`;
+    const empty = async (turns) => { await F.send("Page.navigate", { url: `${origin}/serve-nothing` }); await sleep(500); await F.ev(`(async () => { const t = localStorage.getItem("sagebrush-signed-in-turns"); localStorage.clear(); sessionStorage.clear(); if (${turns} && t) localStorage.setItem("sagebrush-signed-in-turns", t); for (const d of await indexedDB.databases()) await new Promise((r, no) => { let held = ""; const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = r; q.onblocked = () => { held = ", another tab holds it"; }; setTimeout(() => no(new Error(d.name + " wasn't deleted in 15 s" + held)), 15_000); }); return true; })()`); };
+    // (no other tab may hold a database: a deletion waits for it, and Chrome tells one that waits behind another nothing at all)
+    for (const T of tabs) if (T !== F) await T.send("Page.navigate", { url: "about:blank" }).catch(() => {});
+    if (before) { await empty(false); who = "acct-1"; await F.go("&home"); await seen(F, `!!localStorage.getItem("sb-hosts-owner")`); }
+    await empty(before); who = null;
+    await F.go("&new=1"); await seen(F, `/[?&]chat=[^&]/.test(location.search)`); await F.say("say hello"); await seen(F, `!!document.querySelector("#log .user")`);
+    // (looked at for five seconds, and a minute later)
+    let wrote = [];
+    for (let i = 0; i < 6 && !wrote.length; i++) {
+      await sleep(7000); await F.ev(`(() => { const f = Date.now; Date.now = () => f() + 61_000; return true; })()`);
+      for (let j = 0; j < 15 && !(wrote = await F.ev(LINES)).length; j++) await sleep(200);
+    }
+    who = "acct-2"; await F.go("&home"); await seen(F, `localStorage.getItem("sb-hosts-owner") === "acct-2" && localStorage.getItem("sb-global-whose") === null`, 15_000); await sleep(1500);
+    const asked = await F.ev(`!!document.querySelector("dialog.sb-whose") || localStorage.getItem("sb-global-whose") !== null`), has = await F.ev(LINES);
+    await F.ev(`(document.querySelector("#side-marks").click(), true)`); await seen(F, `!!document.querySelector('#marks-page [data-tab="history"]')`); await F.ev(`(document.querySelector('#marks-page [data-tab="history"]').click(), true)`); await sleep(800);
+    const lines = await F.ev(`document.querySelectorAll("#marks-page .k-e").length`);
+    ok(wrote.length === 1 && !asked && has.length === (before ? 0 : 1) && lines === has.length && !F.errors.length, before ? "a chat looked at signed out, where another account was in before: whoever signs in is asked nothing, and its line is gone" : "a chat looked at signed out, then the first sign-in: nothing is asked, and its line is there", { wrote, asked, has, lines, errors: F.errors.slice(0, 2), said });
+    await F.send("Page.navigate", { url: "about:blank" });
   }
   ok(!P.errors.length && !Q.errors.length && !R.errors.length, "no page exceptions", [...P.errors, ...Q.errors, ...R.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 600)}`); }

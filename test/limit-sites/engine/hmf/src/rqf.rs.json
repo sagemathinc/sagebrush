@@ -3,5 +3,18 @@
   "class": "2+3",
   "owner": "HMF engine",
   "row": "inv-39"
+ },
+ "engine/hmf/src/rqf.rs :: primes_of_bounded_norm :: return Err(format!(\"the bound {} is above 2^40 (unsupported)\", bound)); #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "followup": "FU-B5-5"
+   },
+   "3": {
+    "followup": "FU-B5-5"
+   }
+  },
+  "owner": "HMF engine",
+  "reason": "the engine's fixed bounds for Hilbert modular forms (dimension, points of the divisors' spaces, norm of a prime), as before the rewriting; the refusal names the bound"
  }
 }

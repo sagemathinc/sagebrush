@@ -18,9 +18,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { devtoolsPort, freePort } from "./test-port.mjs";
+import { devtoolsPort, devtoolsTargets, launchChrome, startServe } from "./test-port.mjs";
 import { allowFiles } from "./test-allow.mjs";
-import { runChild } from "./test-deadline.mjs";
+import { browserCall, runChild, socketOpen } from "./test-deadline.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const root = join(here, "..");
@@ -33,6 +33,9 @@ setTimeout(() => { console.log("FAIL the test did not end within 400 s"); buildi
 
 // two sets with hello: without and with its precompiled code (two set ids)
 const setDir = mkdtempSync(join(tmpdir(), "sb-pkgset-page-"));
+// (each way out ends the servers, a wait that fails before its suite's own cleanup included; launchChrome does it for Chrome)
+const servers = new Set();
+process.on("exit", () => { for (const p of servers) p.kill("SIGKILL"); rmSync(setDir, { recursive: true, force: true }); });
 const build = async (...a) => (await (building = runChild("node", [join(root, "scripts", "optional-packages.mjs"), "build", "--out", setDir, ...a, "hello"], { stdio: ["ignore", "pipe", "inherit"] }))).trim().split("\n").at(-1);
 const S1 = await build(), S2 = await build("--pre");
 
@@ -40,8 +43,8 @@ const S1 = await build(), S2 = await build("--pre");
 // for recorded, and pkgset/latest.json held until answer(id) answers the oldest
 function site() {
   return (async () => {
-    const upstream = await freePort();
-    const server = spawn("python3", [join(here, "serve.py"), String(upstream)], { stdio: "ignore" });
+    const { child: server, port: listening } = startServe(() => { const p = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "ignore"] }); servers.add(p); return p; });
+    const upstream = await listening;
     const asked = [], held = [];
     let auto = null; // answer at once with this id, if set
     const front = createServer((req, res) => {
@@ -65,9 +68,6 @@ function site() {
       req.pipe(up);
     });
     await new Promise((r) => front.listen(0, "127.0.0.1", r));
-    // (the probe's body is cancelled, not left unread: a response paused on its unread body when stop() ends the
-    //  server's socket makes Node's fetch client fail an assertion, "assert(!this.paused)", and the test with it)
-    for (let i = 0; i < 100; i++) { try { await (await fetch(`http://127.0.0.1:${upstream}/`)).body?.cancel(); break; } catch { await sleep(100); } }
     const stop = () => new Promise((r) => { server.kill(); front.closeAllConnections?.(); front.close(() => r()); });
     return {
       url: `http://127.0.0.1:${front.address().port}/`, asked, stop,
@@ -80,8 +80,7 @@ function site() {
 
 // a Chrome with one profile; tab() attaches to a page (a new one after the first)
 async function chromium() {
-  const profile = mkdtempSync(join(tmpdir(), "sb-pkgset-page-chrome-"));
-  const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+  const { profile, close: end } = launchChrome("sb-pkgset-page-chrome-", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "about:blank"]);
   const port = await devtoolsPort(profile);
   const cdp = `http://127.0.0.1:${port}`;
   let first = true;
@@ -89,19 +88,19 @@ async function chromium() {
   async function tab() {
     let target;
     if (first) {
-      for (let i = 0; i < 300 && !target; i++) { try { target = (await (await fetch(cdp + "/json")).json()).find((t) => t.type === "page"); } catch { await sleep(100); } }
+      target = (await devtoolsTargets(port)).find((t) => t.type === "page"); // (every wait of the start bounded, and named if it fails)
       first = false;
-    } else target = await (await fetch(cdp + "/json/new?about:blank", { method: "PUT" })).json();
+    } else target = await (await fetch(cdp + "/json/new?about:blank", { method: "PUT", signal: AbortSignal.timeout(30_000) })).json();
     const ws = new WebSocket(target.webSocketDebuggerUrl);
     sockets.push(ws);
-    await new Promise((r) => (ws.onopen = r));
+    await socketOpen(ws);
     let n = 0; const waiting = new Map(), errors = [];
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
       if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? m.params.exceptionDetails?.text);
     };
-    const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+    const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); }, 120_000);
     const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
     const until = async (expr, ms = 30000) => { for (let i = 0; i < ms / 100; i++) { if (await ev(expr)) return true; await sleep(100); } return false; };
     await send("Page.enable");
@@ -133,9 +132,7 @@ async function chromium() {
   }
   const close = async () => {
     for (const ws of sockets) ws.close();
-    chrome.kill("SIGKILL");
-    await sleep(300);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await end();
   };
   return { tab, close };
 }
@@ -330,6 +327,5 @@ const fetched = (s, S) => s.asked.includes(`/pkgset/${S}.json`);
   } finally { await c.close(); await s.stop(); }
 }
 
-rmSync(setDir, { recursive: true, force: true });
 console.log(failures ? `${failures} failures` : "all passed");
 process.exit(failures ? 1 : 0);

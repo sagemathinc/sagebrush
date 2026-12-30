@@ -34,7 +34,7 @@ __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
            "DegenerateDataWarning", "ortho_group", "skewtest", "kurtosistest", "normaltest", "shapiro", "anderson",
            "ks_1samp", "ks_2samp", "kstest", "kstwo", "kstwobign", "multiscale_graphcorr",
-           "gaussian_kde"]
+           "gaussian_kde", "wasserstein_distance", "wasserstein_distance_nd", "energy_distance"]
 
 _NAN = float("nan")
 _INF = float("inf")
@@ -68,10 +68,26 @@ def _ibeta_root(a, b, p):
     return x, y, lx
 
 
+def _real(a):
+    """a as float64.  Its imaginary part isn't dropped and text isn't read as a number"""
+    a = np.asarray(a)
+    if a.dtype.kind == "c":
+        if np.any(a.imag != 0):
+            raise NotImplementedError("scipy.stats distributions of complex numbers are not in Sagebrush")
+        a = a.real
+    elif a.dtype.kind in "US":
+        raise TypeError("scipy.stats distributions take numbers, not text (dtype %s)" % (a.dtype,))
+    elif a.dtype.kind == "O":
+        # (each element by the same rules; a Fraction or Decimal is an object by itself)
+        a = np.array([float(v if np.asarray(v).dtype.kind == "O" else _real(v)) for v in a.reshape(-1).tolist()],
+                     dtype=float).reshape(a.shape)
+    return np.asarray(a, dtype=float)
+
+
 def _flat(*arrays):
     """the arguments broadcast together, as float64 copies flattened to 1-d (the
     computation's masks need an axis), and the broadcast shape to restore"""
-    b = np.broadcast_arrays(*[np.asarray(a, dtype=float) for a in arrays])
+    b = np.broadcast_arrays(*[_real(a) for a in arrays])
     shape = b[0].shape
     return shape, [np.array(x, dtype=float).reshape(-1) for x in b]
 
@@ -331,7 +347,8 @@ class _Dist:
         """(a, b) for the parameters: broadcast together, nan where they are invalid, as SciPy's (a discrete
         distribution's in its parameters' own dtype where none is)"""
         args, loc, scale = self._parse(args, kwds, scale_ok=not self.discrete)
-        fargs = [np.asarray(x, dtype=float) for x in args]
+        fargs = [_real(x) for x in args]
+        _real(loc), _real(scale)
         a, b = self._support(*fargs)
         if all(np.ndim(x) == 0 for x in list(args) + [loc, scale]):
             ok = bool(self._argcheck(*fargs)) and (self.discrete or float(scale) > 0)
@@ -375,7 +392,7 @@ class _Dist:
         return self.ppf(0.5, *args, **kwds)
 
     def interval(self, confidence, *args, **kwds):
-        c = np.asarray(confidence, dtype=float)
+        c = _real(confidence)
         if np.any((c > 1) | (c < 0)):
             raise ValueError("confidence must be in [0, 1]")
         return self.ppf((1 - c) / 2, *args, **kwds), self.ppf((1 + c) / 2, *args, **kwds)
@@ -641,8 +658,9 @@ _DOMAIN = ("Domain error in arguments. The `scale` parameter must be positive fo
 def _rvs_shape(dist, args, loc, scale, size, continuous):
     """the sample's shape (size, else the parameters' broadcast shape) after SciPy's checks: every parameter in its
     domain (ValueError otherwise) and the parameters broadcasting to size"""
-    fargs = [np.asarray(a, dtype=float) for a in args]
-    scales = np.asarray(scale, dtype=float)
+    fargs = [_real(a) for a in args]
+    scales = _real(scale)
+    _real(loc)
     ok = dist._argcheck(*fargs)
     if continuous:
         ok = ok & (scales > 0 if dist._specialized else scales >= 0)
@@ -1597,6 +1615,21 @@ class rv_discrete(_Dist):
         a, b = self._support(*args)
         lo = a if lb is None else lb - loc
         hi = b if ub is None else ub - loc
+        if not self._sample:
+            # The terms are at the support's points between the bounds: a bound between two points is not one itself.
+            start = a if _math.isfinite(a) else 0
+
+            def point(bound, rounded):
+                n = round((bound - loc - start) / self.inc)
+                x = start + n * self.inc
+                # (1.4 is the point 1 + .4, though 1.4 - .4 is less than 1)
+                if abs(x + loc - bound) > 1e-15 * max(abs(x), abs(loc), abs(bound)):
+                    x = start + rounded((bound - loc - start) / self.inc) * self.inc
+                return x
+            if lb is not None and _math.isfinite(lo):
+                lo = point(lb, _math.ceil)
+            if ub is not None and _math.isfinite(hi):
+                hi = point(ub, _math.floor)
 
         def term(x):
             return (x + loc if func is None else func(x + loc)) * self.pmf(x, *args)
@@ -2826,6 +2859,18 @@ class gaussian_kde:
             raise ValueError("Buffer dtype mismatch, expected 'long double' but got 'complex double'")
         data = _kde_solve(self.cho_cov, self.dataset)
         x = _kde_solve(self.cho_cov, points)
+        # (Sagebrush: a compiled kernel, where that saves more than it costs to
+        # load, whether it is loaded or not, so that a call gives the same
+        # digits each time; without it, below)
+        if self.n * (1500 + m * self.d) >= 3_000_000:
+            found = None
+            try:
+                from _packs.modes_kde_meanshift import whitened
+                found = whitened(data, x, self.weights, np.diag(self.cho_cov), log)
+            except (ImportError, MemoryError, RuntimeError):
+                pass
+            if found is not None:
+                return found
         # Accumulate one kernel at a time as in _stats.pyx. The workspace is
         # linear in the number of points even for a dense evaluation grid.
         if log:
@@ -2990,6 +3035,24 @@ kstest = _py("kstest")
 multiscale_graphcorr = _py("multiscale_graphcorr")
 
 
+def wasserstein_distance(u_values, v_values, u_weights=None, v_weights=None):
+    """The Wasserstein-1 (earth mover's) distance between two samples or weighted distributions on the line."""
+    from _packs import convex_transport as _side
+    return _side.wasserstein_distance(u_values, v_values, u_weights, v_weights)
+
+
+def wasserstein_distance_nd(u_values, v_values, u_weights=None, v_weights=None):
+    """The Wasserstein-1 distance, in the Euclidean norm, between two sets of points (rows), weighted or not."""
+    from _packs import convex_transport as _side
+    return _side.wasserstein_distance_nd(u_values, v_values, u_weights, v_weights)
+
+
+def energy_distance(u_values, v_values, u_weights=None, v_weights=None):
+    """The energy distance between two samples or weighted distributions on the line."""
+    from _packs import convex_transport as _side
+    return _side.energy_distance(u_values, v_values, u_weights, v_weights)
+
+
 class _OrthoGroup:
     """Haar orthogonal samples by QR with a positive diagonal in R."""
 
@@ -3007,6 +3070,9 @@ ortho_group = _OrthoGroup()
 
 def __getattr__(name):
     # (the bootstrap's result and warning classes, from the statistics chunk when first asked for)
+    if name == "FitError":
+        from _scipy_rv import FitError
+        return FitError
     if name in ("BootstrapResult", "DegenerateDataWarning", "ConstantInputWarning", "NearConstantInputWarning"):
         import _scipy_stats_py
         return getattr(_scipy_stats_py, name)

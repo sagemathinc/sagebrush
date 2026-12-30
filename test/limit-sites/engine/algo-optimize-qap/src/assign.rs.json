@@ -1,0 +1,27 @@
+{
+ "engine/algo-optimize-qap/src/assign.rs ::  :: const NONE: usize = usize::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/src/assign.rs :: assign :: let s = if maximize { -1.0 } else { 1.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/src/assign.rs :: assign :: pub fn assign(&mut self, n: usize, cost: &[f64], maximize: bool, poll: &mut Poll) -> Result<&[usize], Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/src/assign.rs :: ties_go_as_in_scipy :: for (maximize, cost, cols) in TIES { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/src/assign.rs :: ties_go_as_in_scipy :: let got = Assigner::new(n).unwrap().assign(n, &cost, *maximize == 1, &mut Poll::new(&mut never)).unwrap().to_vec(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

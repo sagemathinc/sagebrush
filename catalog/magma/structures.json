@@ -509,12 +509,60 @@
     ],
     "differs": [
       "The order and representatives are checked against Magma for n up to 30; a larger n runs the same rule, as far as memory allows.",
-      "Only the symmetric groups (and DihedralGroup(3), which is Sym(3)): another dihedral group's classes are refused, since Magma's representatives there come from its own algorithm.",
+      "Only the symmetric groups (and DihedralGroup(3), which is Sym(3)) and abelian groups. Of an abelian group that is not cyclic, or a cyclic one of order above 5000, of degree above 100 with several generators, or from Stabilizer, DerivedSubgroup and the like, only the number of classes is known: # gives it, and an entry is refused, since Magma's order there isn't known.",
       "The table inside another value ([C], <C>) or in a string (Sprint) is refused: Magma lays it out in ways of its own."
     ],
     "status": "partial",
     "see_also": [
       "Sym"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "NumberOfClasses",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The number of conjugacy classes of a symmetric or an abelian permutation group.",
+    "examples": [
+      {
+        "code": "NumberOfClasses(Sym(5)); NumberOfClasses(CyclicGroup(12));",
+        "expected": "7\n12\n"
+      }
+    ],
+    "differs": [
+      "Another group's number of classes is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ConjugacyClasses",
+      "Nclasses"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Nclasses",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The number of conjugacy classes of a symmetric or an abelian permutation group.",
+    "examples": [
+      {
+        "code": "Nclasses(Sym(5)); Nclasses(CyclicGroup(12));",
+        "expected": "7\n12\n"
+      }
+    ],
+    "differs": [
+      "Another group's number of classes is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ConjugacyClasses",
+      "NumberOfClasses"
     ],
     "upstream_version": "Magma 2.18",
     "tags": [
@@ -594,6 +642,226 @@
       "The Traceback of an error caught inside a function lists the calls from that function on; Magma's lists the calls around it too."
     ],
     "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "SetVerbose",
+    "kind": "function",
+    "signature": "(<MonStgElt> flag, <RngIntElt> n)",
+    "summary": "Sets the verbose flag to level n; vprint, vprintf and vtime with this flag, and a level up to n, then print. User1 to User5 are for programs.",
+    "examples": [
+      {
+        "code": "SetVerbose(\"User1\", 1); vprint User1: \"working\"; SetVerbose(\"User1\", 0); vprint User1: \"silent\";",
+        "expected": "working\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own functions print no workings, at any level of their flags."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "GetVerbose",
+    "kind": "function",
+    "signature": "(<MonStgElt> flag) -> RngIntElt",
+    "summary": "The level that the verbose flag is set to; 0 to begin with.",
+    "examples": [
+      {
+        "code": "GetVerbose(\"User1\"); SetVerbose(\"User1\", 1); GetVerbose(\"User1\");",
+        "expected": "0\n1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsVerbose",
+    "kind": "function",
+    "signature": "(<MonStgElt> flag, <RngIntElt> n) -> BoolElt",
+    "summary": "Whether the verbose flag is set to level n or higher; without n, whether it is set to 1 or higher.",
+    "examples": [
+      {
+        "code": "SetVerbose(\"LLL\", 2); IsVerbose(\"LLL\"); IsVerbose(\"LLL\", 3);",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "AbelianInvariants",
+    "kind": "function",
+    "signature": "(<GrpAb> G) -> SeqEnum",
+    "summary": "The invariants of an abelian group, as Invariants.",
+    "examples": [
+      {
+        "code": "AbelianInvariants(AbelianGroup([6, 4]));",
+        "expected": "[ 2, 12 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Id",
+    "kind": "function",
+    "signature": "(<Str> G) -> Elt",
+    "summary": "The identity of a group, an elliptic curve's group of points among them.",
+    "examples": [
+      {
+        "code": "Id(AbelianGroup([2, 3])); Id(EllipticCurve([GF(7) | 1, 3]));",
+        "expected": "0\n(0 : 1 : 0)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Invariants",
+    "kind": "function",
+    "signature": "(<GrpAb> G) -> SeqEnum",
+    "summary": "The orders, each a divisor of the next, of cyclic groups whose product is the abelian group G.",
+    "examples": [
+      {
+        "code": "Invariants(AbelianGroup([6, 4]));",
+        "expected": "[ 2, 12 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Exponent",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntElt",
+    "summary": "The least common multiple of the orders of the elements of a permutation group.",
+    "examples": [
+      {
+        "code": "Exponent(Sym(4)); Exponent(DihedralGroup(6));",
+        "expected": "12\n6\n"
+      }
+    ],
+    "differs": [
+      "The elements of a group that is neither abelian nor symmetric are listed: a group with more of them than a collection can hold is refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "FactoredOrder",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> RngIntEltFact",
+    "summary": "The order of a permutation group, factored.",
+    "examples": [
+      {
+        "code": "FactoredOrder(Sym(5));",
+        "expected": "[ <2, 3>, <3, 1>, <5, 1> ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsNilpotent",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> BoolElt",
+    "summary": "Whether a permutation group is nilpotent.",
+    "examples": [
+      {
+        "code": "IsNilpotent(DihedralGroup(4)); IsNilpotent(Sym(3));",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Rep",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GrpPermElt",
+    "summary": "An element of a permutation group: the identity.",
+    "examples": [
+      {
+        "code": "Rep(Sym(3));",
+        "expected": "Id($)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Representative",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GrpPermElt",
+    "summary": "An element of a permutation group, as Rep.",
+    "examples": [
+      {
+        "code": "Representative(Sym(3));",
+        "expected": "Id($)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Support",
+    "kind": "function",
+    "signature": "(<GrpPermElt> g) -> SetEnum",
+    "summary": "The points that a permutation, or some element of a permutation group, moves.",
+    "examples": [
+      {
+        "code": "Support(Sym(6)!(1,4,2));",
+        "expected": "{ 1, 2, 4 }\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "structures"

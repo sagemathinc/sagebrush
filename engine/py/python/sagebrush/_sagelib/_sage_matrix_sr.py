@@ -13,7 +13,7 @@ or its field of fractions.
 import math as _math
 from fractions import Fraction as _F
 
-from _sage_matrix import (Matrix, Vector, _shape, _sa, _norm, _bounded_list, _sr_rational, _symbolic_entry,
+from _sage_matrix import (_is_symbolic_function, Matrix, Vector, _shape, _sa, _norm, _bounded_list, _sr_rational, _symbolic_entry,
                           _loose_matrix, _POLYNOMIALS)
 
 # the most rows or columns of a matrix whose eigenvalues are looked for
@@ -159,6 +159,77 @@ class _Number:
         return _Number(-self.v, self.kinds)
 
 
+def _factors(e):
+    return e.operands() if e._op()[0] == "mul" else [e]
+
+
+def _sum_power(t):
+    """(s, n) for the factor t = s^n, s a sum and n an integer, else None."""
+    n = 1
+    if t._op()[0] == "pow":
+        t, n = t.operands()
+        n = _sr_rational(n)
+    return (t, n) if isinstance(n, int) and t._op()[0] == "add" else None
+
+
+def _turnable(f):
+    """Whether the sum f has no term as I*x, with a complex coefficient: Sage leaves (I*x + 1)*(-I*x - 1)."""
+    return not any(u._op()[0] == "complex" for t in f.operands() if t._op()[0] == "mul" for u in t.operands())
+
+
+def _joined(e):
+    """e, where a sum and its negative that are both factors in it are one factor: (x + 1)*(-x - 1) is -(x + 1)^2."""
+    known, seen, todo, twice = {}, set(), [e], False
+    while todo:
+        t = todo.pop()
+        if t._s in seen:
+            continue
+        seen.add(t._s)
+        op = t._op()[0]
+        if op == "add":
+            todo.extend(t.operands())
+        elif op in ("mul", "pow"):
+            sums = [p[0] for p in map(_sum_power, _factors(t)) if p]
+            here = {f._s: f for f in sums}
+            # (-((x + 1)*(-x - 1)) prints as (x + 1)*(x + 1))
+            twice = twice or len(here) < len(sums)
+            known.update(here)
+            todo.extend(sums)
+    turned = {k for k, f in known.items() if str(f)[:1] == "-" and (-f)._s in known and _turnable(f)}
+    if not turned and not twice:
+        return e
+    done = {}
+
+    def build(t):
+        r = done.get(t._s)
+        if r is not None:
+            return r
+        op, r = t._op()[0], t
+        if op == "add":
+            r = _sr(0)
+            for u in t.operands():
+                r = r + build(u)
+        elif op in ("mul", "pow"):
+            # (the number last, as -1*(x + 1) is -x - 1)
+            r, c = _sr(1), _sr(1)
+            for u in _factors(t):
+                p = _sum_power(u)
+                if p:
+                    f, n = p
+                    if f._s in turned:
+                        f, c = -f, -c if n % 2 else c
+                    u = build(f) ** n
+                elif u.is_numeric():
+                    c = c * u
+                    continue
+                r = r * u
+            r = r * c
+        done[t._s] = r
+        return r
+
+    return build(e)
+
+
 class _Entries:
     """Entries in SR.  is_zero(e) is False when e has a nonzero value at a
     point, certified by an enclosure, so that e isn't zero identically; with
@@ -214,6 +285,19 @@ class _Entries:
 
     def is_plain_zero(self, e):
         return _is_expression(e) and e.is_trivial_zero()
+
+    def joined(self, e):
+        """The determinant e, where a sum and its negative are one factor: only once it is whole, as a term
+        with t^2 cancels t*t, but not (-t)*(-t).
+
+        EXAMPLES::
+
+            sage: matrix(SR, [[0, x + 1], [-x - 1, 0]]).det(), matrix(SR, [[0, 1/(x + 1)], [-x - 1, 0]]).det()
+            ((x + 1)^2, 1)
+            sage: t = 1 - x; matrix(SR, [[t, t^2 - 1], [1, t]]).det()
+            1
+        """
+        return _joined(e) if _is_expression(e) else e
 
     def size(self, e):
         return _chars(e)
@@ -485,6 +569,9 @@ class _Entries:
 class _RingEntries:
     """Entries in the ring P of polynomials or their fractions."""
 
+    def joined(self, e):
+        return e
+
     def __init__(self, P):
         self.zero, self.one = P(0), P(1)
 
@@ -506,18 +593,66 @@ class _RingEntries:
         return False
 
 
+def _finite(prec):
+    return callable(prec) and str(prec()) != "+Infinity"
+
+
+def _interval(e):
+    return callable(getattr(e, "contains_zero", None))
+
+
+def _coefficients(e):
+    """(the coefficients of a series or a polynomial, its constant one first, whether there are no others);
+    None for an element of another ring."""
+    from _sage_poly import PolynomialRing_
+    from _sage_series import Series, _poly_elt
+    if isinstance(e, Series):
+        if not e._R._laurent and e._v:
+            return [0, *e._c], e._prec is None
+        return list(e._c) or [0], e._prec is None
+    if not _poly_elt(e) and not isinstance(getattr(e, "_ring", None), PolynomialRing_):   # (S[y] over series S)
+        return None
+    if type(e).__name__.startswith("MPoly"):
+        d = {tuple(m): c for m, c in e.dict().items()}
+        one = (0,) * e.parent().ngens()
+        return [d.pop(one, 0), *d.values()], True
+    return list(e.list()) or [0], True
+
+
+def _uncertain(e):
+    """Whether e is known to a precision only: a series with a precision, or
+    one with such a coefficient at any depth (O(q^2) as a constant of
+    QQ[['q']][['t']], whose precision in t is infinite)."""
+    return _finite(getattr(e, "prec", None)) or _uncertain_coefficient(e)
+
+
+def _uncertain_coefficient(e):
+    cs = _coefficients(e)
+    return cs is not None and any(
+        _finite(getattr(c, "precision_absolute", None)) or _interval(c) or _uncertain_coefficient(c) for c in cs[0])
+
+
+def _null(e):
+    """Whether e is 0: True or False where that is certain, None for O(q^2), a p-adic O(5^3) or an interval
+    that contains 0 and other numbers, and for a series or a polynomial with such coefficients and no other."""
+    cs = _coefficients(e)
+    if cs is not None:
+        zeros = [_null(c) for c in cs[0]]
+        return False if False in zeros else None if None in zeros or not cs[1] else True
+    if _interval(e):
+        return None if e.contains_zero() and not e == 0 else bool(e == 0)
+    if e == 0:
+        return None if _finite(getattr(e, "precision_absolute", None)) else True
+    return False if e != 0 else None
+
+
 class _LooseEntries(_RingEntries):
     """Entries of a ring sagebrush doesn't record: an entry is skipped as
     zero only if it is exactly 0; one that compares equal to 0 with a finite
     precision (O(q^3) == 0 for a power series) carries that precision."""
 
     def is_plain_zero(self, e):
-        if not e == 0:
-            return False
-        prec = getattr(e, "prec", None)
-        if not callable(prec):
-            return True
-        return str(prec()) == "+Infinity"
+        return _null(e) is True
 
     def is_zero(self, e):
         """True only for an exact 0; None for an entry that is zero only to
@@ -525,9 +660,7 @@ class _LooseEntries(_RingEntries):
         zero) or an interval that contains 0 and other numbers; False for one
         that is certainly not zero.  An undecided entry stops the elimination
         in words, rather than be taken as a zero or as a pivot."""
-        if self.is_plain_zero(e):
-            return True
-        return False if e != 0 else None
+        return _null(e)
 
 
 def _symbolic_rows(rows):
@@ -659,6 +792,153 @@ def det(a):
     return _sr(d) if P is None and isinstance(ctx, _Entries) else d
 
 
+def is_singular(a):
+    """Whether the determinant is 0; refused where that isn't proved, as for
+    a determinant O(q^2) or an interval that contains 0 and other numbers.
+
+    EXAMPLES::
+
+        sage: R.<q> = PowerSeriesRing(QQ)
+        sage: matrix([[1, q], [q, q^2]]).is_singular(), matrix([[1, 1], [1, 2 + O(q^2)]]).is_singular()
+        (True, False)
+    """
+    d = det(a)
+    if not _ffmat_loose(a):
+        return d == 0
+    z = _null(d)
+    if z is None:
+        raise NotImplementedError("whether this matrix is singular can't be determined: its determinant is zero to the precision of its entries")
+    return z
+
+
+def _entries_ring(a):
+    """The ring in which the entries of a loose matrix meet, that of their sum; None where they don't add."""
+    try:
+        # (their zeros are enough, and short: w^(2^60) + 1 is not)
+        rings = []
+        for x in (x for r in a._rows for x in r):
+            P = x.parent() if hasattr(x, "parent") else None
+            if P is not None and not any(P is Q for Q in rings):
+                rings.append(P)
+        t = sum(P(0) for P in rings)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):  # (or not here: intervals in ZZ[['q']][['t']])
+        return None
+    R = t.parent() if hasattr(t, "parent") else None
+    return R if callable(R) else None
+
+
+def _in_fractions(rows, a):
+    """The rows of an inverse or of a solution, computed from the entries of a, in the field of fractions of their ring
+    of series: 1 + q in the inverse of a matrix over QQ[['q']] is a Laurent series, and so are products with it.
+
+    EXAMPLES::
+
+        sage: q = QQ[['q']].gen(); A = matrix([[1 + q, 0], [0, 1]]); B = matrix([[q, 0], [0, 1]])
+        sage: (~A)[0, 0].parent(), B.is_invertible(), (~A*B).is_invertible(), A.solve_right(B).is_invertible()
+        (Laurent Series Ring in q over Rational Field, False, True, True)
+    """
+    from _sage_series import _frac, _series_base
+    R = _entries_ring(a) if _ffmat_loose(a) else None
+    F = _frac(R) if R is not None and _series_base(R) else R
+    return rows if F is R else [[F(x) for x in r] for r in rows]
+
+
+def _domain(B):
+    """Whether B has no zero divisors, asked of the ring at its bottom: series and polynomials over a domain are one."""
+    from _sage_series import _is_domain, _is_padic, _poly_base, _series_base
+    while _series_base(B) or _poly_base(B):
+        B = B.base_ring()
+    return _is_padic(B) or _is_domain(B)
+
+
+def _nilpotent(e, B):
+    """Whether a power of the element e of B is 0; None where the terms that are known don't tell."""
+    if _domain(B):
+        return _null(e)
+    cs = _coefficients(e)
+    if cs is not None:
+        known = [_nilpotent(c, B.base_ring()) for c in cs[0]]
+        return False if False in known else None if None in known or not cs[1] else True
+    n = int(B.characteristic())   # (Zmod(n): a power not less than every exponent in n)
+    return bool(B(e) ** max(1, n.bit_length()) == 0) if n else None
+
+
+def _unit(e, R=None):
+    """Whether e is a unit of its ring R: True, False, or None where the terms
+    that are known don't tell.  A power series is one if its constant term
+    is, a polynomial if its constant term is and the others are nilpotent, a
+    Laurent series if its first coefficient that isn't 0 is (over a domain).
+
+    EXAMPLES::
+
+        sage: from _sage_matrix_sr import _unit
+        sage: P.<a> = Zmod(4)[]; _unit(1 + 2*a), _unit(1 + a), _unit(2 + a)
+        (True, False, False)
+        sage: S.<q> = QQ[[]]; L.<u> = LaurentSeriesRing(Qp(5)); _unit(O(q)), _unit(O(q^0)), _unit(L([O(5^3)]))
+        (False, None, None)
+        sage: Y.<y> = S[]; _unit(y), _unit(Y(q)), _unit(Y(1 + q)), _unit(1 + O(q^2)*y)
+        (False, False, True, None)
+    """
+    from _sage_series import Series, _is_padic, _is_unit
+    if R is None:
+        R = e.parent() if hasattr(e, "parent") else None
+    cs = _coefficients(e)
+    if cs is None:
+        z = _null(e)
+        if z is None:   # (of the p-adic integers, O(5^3) is no unit)
+            return False if R is not None and _is_padic(R) and not R._field and e.precision_absolute() > 0 else None
+        return not z and (R is None or bool(_is_unit(e, R)))
+    B, (cs, exact) = R.base_ring(), cs
+    if not isinstance(e, Series):
+        parts = [_unit(B(cs[0]), B)] + [_nilpotent(c, B) for c in cs[1:]]
+        return False if False in parts else None if None in parts else True
+    if not R._laurent:
+        return _unit(B(cs[0]), B) if exact or e._prec > 0 else None
+    zeros = [_null(c) for c in cs]
+    if B.is_field():
+        return True if False in zeros else None if None in zeros or not exact else False
+    for c, z in zip(cs, zeros):
+        if z is not True:
+            u = None if z is None else _unit(B(c), B)
+            return None if u is False and not _domain(B) else u
+    return False if exact else None
+
+
+def is_invertible(a):
+    """Whether the determinant is a unit of the entries' ring; refused where
+    what is known of the entries doesn't tell.
+
+    EXAMPLES::
+
+        sage: R.<q> = PowerSeriesRing(QQ)
+        sage: [matrix([[f, 0], [0, 1]]).is_invertible() for f in (q, 1 + q, O(q^2), 1 + O(q^2))]
+        [False, True, False, True]
+        sage: P.<t> = QQ[]
+        sage: matrix([[t, 1], [1, 0]]).is_invertible(), matrix([[t, 1], [1, 1]]).is_invertible()
+        (True, False)
+        sage: matrix([[q, 1/q], [0, 1]]).is_invertible(), matrix([[ZZ[['q']](2), q], [0, 1]]).is_invertible()
+        (True, True)
+    """
+    d = det(a)
+    if not _ffmat_loose(a):
+        return bool(d != 0)
+    # (matrix([[q, 1/q], [0, 1]]) is one over Laurent series, though its determinant q is a power series)
+    R = _entries_ring(a)
+    if R is None:
+        # (rings that don't add here, such as ZZ[['q']] and RIF: beside intervals 2 + q is
+        # the unit that it is over QQ; otherwise a non-unit of one ring may be a unit where they meet)
+        from _sage_series import _rational_base
+        P = [x.parent() for r in a._rows for x in r if hasattr(x, "parent")]
+        if any(type(K).__name__ == "RealIntervalField_" for K in P):
+            d = _rational_base(d.parent())(d) if hasattr(d, "parent") else d
+        elif not _unit(d):
+            raise NotImplementedError("whether this matrix is invertible can't be determined: its entries have no common ring in sagebrush yet")
+    u = _unit(d if R is None else R(d))
+    if u is None:
+        raise NotImplementedError("whether this matrix is invertible can't be determined: its determinant is known to the precision of its entries only")
+    return u
+
+
 def charpoly(a, var):
     """The characteristic polynomial, over SR.
 
@@ -710,16 +990,7 @@ def _series_inexact(a):
     from _sage_ffmat import _loose
     if getattr(a, "_poly", None) is not None or not _loose(a):
         return False
-    for r in a._rows:
-        for x in r:
-            p = getattr(x, "prec", None)
-            if callable(p):
-                try:
-                    if str(p()) != "+Infinity":
-                        return True
-                except Exception:
-                    pass
-    return False
+    return any(_uncertain(x) for r in a._rows for x in r)
 
 
 def _inverse_by_adjugate(a, n):
@@ -740,7 +1011,7 @@ def _inverse_by_adjugate(a, n):
         X = [[adj[i][j] / d for j in range(n)] for i in range(n)]
     except (ZeroDivisionError, ValueError, ArithmeticError):
         raise ZeroDivisionError("input matrix must be nonsingular")
-    return _over(X, n, P)
+    return _over(X if P is not None else _in_fractions(X, a), n, P)
 
 
 def inverse(a):
@@ -760,7 +1031,7 @@ def inverse(a):
     X = _la().inverse(rows, n, ctx)
     if X is None:
         raise ZeroDivisionError("input matrix must be nonsingular")
-    return _over(X, n, F)
+    return _over(X if F is not None else _in_fractions(X, a), n, F)
 
 
 def solve_right(a, B, check=True):
@@ -792,16 +1063,17 @@ def solve_right(a, B, check=True):
         # that aren't known; the m1740 ruling)
         inv = _inverse_by_adjugate(a, n)._rows
         X = _over([[sum(inv[i][l] * rhs[l][j] for l in range(n)) for j in range(k)] for i in range(n)], k, None)
+        X = _over(_in_fractions(X._rows, _loose_matrix(joined, n + k)), k, None)
     else:
         rows, ctx = _entry_rows(joined, n + k) if F is None else _ring_rows(joined, F)
         X = _la().solutions([r[:n] for r in rows], m, n, [r[n:] for r in rows], k, ctx, check)
         if X is None:
             raise ValueError("matrix equation has no solutions")
-        X = _over(X, k, F)
+        X = _over(X if F is not None else _in_fractions(X, _loose_matrix(joined, n + k)), k, F)
     if not is_vec:
         return X
     w = Vector(r[0] for r in X._rows)
-    w._ring = _sa().SR if F is None else F
+    w._ring = F if F is not None else None if _ffmat_loose(X) else _sa().SR
     return w
 
 
@@ -1015,7 +1287,7 @@ def entrywise(a, f):
     polynomials over the ring where the results meet)."""
     if a._poly is not None:
         return _sa().matrix([[f(e) for e in r] for r in a._rows]) if a.nrows() and a.ncols() else a
-    return _sr_matrix([[_norm(f(_sr(e))) for e in r] for r in a._rows], a.ncols())
+    return _sr_matrix([[_norm(f(e if _is_symbolic_function(e) else _sr(e))) for e in r] for r in a._rows], a.ncols())
 
 
 def variables(a):
@@ -1109,7 +1381,10 @@ def jacobian(f, v):
         return _sa().matrix(rows) if all(type(g).__name__ in _POLYNOMIALS for g in fs) else _sr_matrix([[_norm(_sr(e)) for e in r] for r in rows], len(vs))
     if args is None:
         return _sr_matrix([[_norm(_sr(e)) for e in r] for r in rows], len(vs))
-    return _sr_matrix([r if type(g).__name__ in _POLYNOMIALS else [SymbolicFunction(e, args) for e in r] for g, r in zip(fs, rows)], len(vs))
+    M = _sr_matrix(rows, len(vs))
+    # (a polynomial's derivatives stay in its ring beside callable ones, as in Sage)
+    M._rows = [r if type(g).__name__ in _POLYNOMIALS else [SymbolicFunction(e, args) for e in r] for g, r in zip(fs, rows)]
+    return M
 
 
 def _derivative(g, x):
@@ -1174,7 +1449,8 @@ def _sr_rational_form(x, names=None, replace=None, restore=None):
             replace[atom] = symbol
             restore[symbol] = atom
         replace[t] = 1 / replace[atom] if inverse else replace[atom]
-    return x.subs(replace), restore
+    from _sage_expr import _outer_first
+    return _outer_first(x, replace), restore
 
 
 class _SRFractions:
@@ -1409,13 +1685,13 @@ def _sr_written_denominator(x, den, roots=False):
     fraction, restore = _sr_rational_form(x)
     gaussian, root = _sr_constants(x)
     gaussian = gaussian and not roots
-    factored = fraction.factor().denominator()
+    factored = fraction.factor().denominator(normalize=False)
     if _sr_associated(factored.subs(restore), den, integral=True, strict=roots):
         den = factored
     elif (gaussian or root) and den._op()[0] == "add":
         # A sum inside a power or product, such as 1/(sqrt(2)/x - 1).
         simplified = fraction.simplify_rational()
-        factored = simplified.factor().denominator()
+        factored = simplified.factor().denominator(normalize=False)
         if factored._op()[0] == "add" and str(factored).startswith("-"):
             factored = (-factored).expand()  # x - 1, not -x + 1
         ratio = _sr_ratio(factored.subs(restore), den)
@@ -1425,7 +1701,7 @@ def _sr_written_denominator(x, den, roots=False):
             # I cancels if it is in every term of the numerator and of the
             # denominator, and so does a common integer, but not against a
             # numerator of one term if the denominator has an I.
-            above, below = _sr_coefficients(simplified.numerator()), _sr_coefficients(factored)
+            above, below = _sr_coefficients(simplified.numerator(normalize=False)), _sr_coefficients(factored)
             if any(re for re, im in above + below):
                 parts = [q for c in above + below for q in c]
                 n = _math.gcd(*[q.numerator for q in parts]) if all(q.denominator == 1 for q in parts) else 1
@@ -1436,7 +1712,7 @@ def _sr_written_denominator(x, den, roots=False):
     if fraction._op()[0] == "add":
         raw = _sa().SR(1)
         for term in fraction.operands():
-            raw = _sr_lcm(raw, term.denominator(), entry=True)
+            raw = _sr_lcm(raw, term.denominator(normalize=False), entry=True)
         scale = _sr_rational((raw / den).factor())
         if isinstance(scale, (int, _F)):
             if scale == 1 or scale == -1 and gaussian:
@@ -1452,7 +1728,7 @@ def _sr_written_denominator(x, den, roots=False):
         elif gaussian and _sr_associated(raw.subs(restore), den.subs(restore), integral=True):
             den = raw  # (they differ by a factor with I)
     else:
-        raw = fraction.denominator()
+        raw = fraction.denominator(normalize=False)
         if raw._s != den._s and raw._op()[0] == "add":
             # A numeric cancellation can change the content of a sum.
             scale = _sr_rational((raw / den).factor())

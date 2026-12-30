@@ -193,9 +193,11 @@ mutant stopped-reader-held files-limits 'else if (now - u.since >= stallMs) u.s.
 mutant slow-reader-cut-off files-limits ' ${kernel.get(u.conn)}`' '`'
 mutant ports-only files-limits 'if (x) m.set(x[1], x[2]);' 'if (x) for (const k of [x[1], x[1].replace(/(\w+):(\w+)$/, "0200007F:$2")]) m.set(k, (m.get(k) ?? "") + x[2]);'
 mutant slow-source-cut-off files-limits 'if (u.s.writableLength > 0) waiting' 'if (true) waiting'
-mutant one-address-takes-all files-limits '(by.get(who)?.length ?? 0) >= perAddress' 'false'
+mutant one-address-takes-all files-limits 'if (has >= perAddress) return null;' ''
+mutant lost-place-not-counted files-limits 'under.delete(last);' 'under.delete(last); held.delete(last.who);'
 mutant no-limit-in-all files-limits 'under.size >= inAll' 'false'
 mutant another-address-loses files-limits 'b.length > a.length ? b : a' 'b'
+mutant left-reader-keeps-its-place files-limits '[...under].find((u) => u.s.destroyed) ??' ''
 mutant ipv6-each-its-own files-limits 'network(who(req, peer))' 'who(req, peer)'
 mutant place-never-given-back files-limits '    leave();' ''
 echo "mutants surviving: $failures"

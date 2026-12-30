@@ -1,0 +1,17 @@
+{
+ "engine/algo-bessel-bessel-int/tests/special.rs :: infinities_of_the_right_sign :: for (nu, x) in [(2e305, 1e-300), (1e307, 1.0), (1.7e308, 5e-324), (1.7e308, 1.6e308), (f64::MAX, f64::MAX)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-int/tests/special.rs :: integer_orders_that_are_no_doubles :: for n in [two53 + 1, -two53 - 1, (1 << 62) + 511, -(1 << 62) - 511, i64::MAX, i64::MIN + 1] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-int/tests/special.rs :: signs_at_every_size :: let x = if n % 2 == 0 { 10f64.powf(-320.0 + 628.0 * u()) } else { (nu * 10f64.powf(u() * 5.0 - 3.0)).clamp(5e-324, f64::MAX) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { mayDoMore, MODES } from "../src/agents/modes.ts";
 import { CLONE_LIMITS, openClones } from "../src/clones/clones.ts";
 import { startHost } from "../src/main.ts";
+import { addText, noTexts } from "../src/xchat/texts.ts";
 import { ownEntries } from "../src/release/own.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -121,15 +122,37 @@ H.sensors.propose(b, SPEC);
     const said = JSON.stringify([(await call("chat.list")).chats.find((x) => x.id === u.conversation), H.chats.get(u.conversation).after(0, 1e9), readFileSync(join(home, "state", "clones", `brief-${u.conversation}.txt`), "utf8")]);
     ok(!said.includes(key) && said.includes("uses [key] now"), "a credential in the source's title is in neither the clone's title, its notice nor its summary", said.slice(0, 500));
   }
+  {
+    // (only what the source's agent knows: nothing from before it was cleared, nor what a sensor's new session did)
+    const s = await mk("Cleared"), say = async (text, k) => { await call("chat.send", { conversation: s, id: `s${k}`, text }); await finished(s, k); };
+    await say("the walrus plan", 1); await call("chat.clear", { conversation: s }); await say("the heron plan", 2);
+    const fresh = { sensor: "s0123abcd", title: "disk", instructions: "Tidy the otter logs." };
+    H.chats.wake(s, { id: "wake-1", text: "an otter woke it", fresh }); await finished(s, 3);
+    const sum = (id) => readFileSync(join(home, "state", "clones", `brief-${id}.txt`), "utf8"), k = await call("clone.make", { from: s, summary: true });
+    ok(sum(k.conversation).includes("heron") && !/walrus|otter/.test(sum(k.conversation)), "a summary begins where the source was cleared, and leaves out what new sessions of its sensors did", sum(k.conversation));
+    // (one that waited for a sign-in runs in a later turn than its line names)
+    const x = noTexts(); [["chat.message", { id: "w", author: "host", text: "otter", fresh, turn_id: "t1" }], ["turn.event", { turn_id: "t2", messages: ["w"], event: { type: "turn_started" } }], ["turn.event", { turn_id: "t2", event: { type: "text_delta", message: "a", revision: 1, text: "otters" } }]].forEach(([method, params], i) => addText(x, { seq: i + 1, t: 1, method, params }));
+    ok(x.texts.length === 2 && x.texts.every((y) => y.fresh), "…in whichever turn it ran", x.texts);
+    // (the clone's own new session first: its agent still gets the summary)
+    H.chats.wake(k.conversation, { id: "wake-2", text: "woken early", fresh }); await finished(k.conversation, 1);
+    const early = requests().at(-1);
+    await call("chat.send", { conversation: k.conversation, id: "k1", text: "now you" }); await finished(k.conversation, 2);
+    ok(!early.includes("You are a clone") && requests().at(-1).includes("heron"), "a new session of the clone's sensor isn't given the summary, and doesn't use it up", [early, requests().at(-1)]);
+    const c = await call("clone.make", { from: s, summary: true }); await call("chat.clear", { conversation: c.conversation });
+    await call("chat.send", { conversation: c.conversation, id: "c1", text: "hello" }); await finished(c.conversation, 1);
+    ok(!requests().at(-1).includes("You are a clone"), "cleared before its first message: it starts with no summary", requests().at(-1));
+  }
   const n = await call("clone.make", { from: b, handle: "@Tester", tags: ["proj"], title: "Tests" });
   ok(n.handle === "tester" && n.tags.join() === "proj" && !n.summary && n.sensors === 0 && (await call("chat.list")).chats.find((x) => x.id === n.conversation).title === "Tests", "a handle, tags and a title of the person's choosing; no summary and no sensors unless asked", n);
   const plain = await mk("no handle"), p = await call("clone.make", { from: plain });
-  ok(p.handle === null && p.tags.length === 0 && H.messages.handleOf(p.conversation) === undefined, "a conversation without a handle: neither has its clone");
+  ok(p.handle === "no-handle-2" && p.tags.length === 0 && H.messages.handleOf(p.conversation) === "no-handle-2", "a conversation nobody gave a name: its clone is named after the host's name for it", p);
+  const kept = await call("clone.make", { from: plain, tags: ["proj"] });
+  ok(kept.handle === "no-handle-3" && H.messages.tagsOf(kept.conversation).join() === "proj" && H.messages.reachable(a).some((x) => x.handle === kept.handle), "…and with tags given: it's in their groups, where they can write to it", kept);
   const before = await count();
-  const bad = [await call("clone.make", { from: b, handle: "lead" }), await call("clone.make", { from: plain, tags: ["proj"] }), await call("clone.make", { from: "a".repeat(16) }), await call("clone.make", { from: b, tags: ["No Good"] }), await call("clone.make", { from: b, agent: "codex" }), await call("clone.make", { from: b, summary: 3 })];
-  ok(bad.every((x) => x.code === -32602) && (await count()) === before, "refused, with nothing made: a taken handle, tags without a handle, no such conversation, a bad tag, an unknown field, a bad summary", bad);
+  const bad = [await call("clone.make", { from: b, handle: "lead" }), await call("clone.make", { from: "a".repeat(16) }), await call("clone.make", { from: b, tags: ["No Good"] }), await call("clone.make", { from: b, agent: "codex" }), await call("clone.make", { from: b, summary: 3 })];
+  ok(bad.every((x) => x.code === -32602) && (await count()) === before, "refused, with nothing made: a taken handle, no such conversation, a bad tag, an unknown field, a bad summary", bad);
   await call("chat.remove", { conversation: n.conversation });
-  ok(/is taken on this host, or was/.test((await call("clone.make", { from: b, handle: "tester" })).error), "a removed conversation's handle is never given again");
+  ok(/is taken there, or was/.test((await call("clone.make", { from: b, handle: "tester" })).error), "a removed conversation's handle is never given again");
 }
 
 // an agent asks

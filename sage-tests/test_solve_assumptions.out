@@ -57,8 +57,8 @@ intparam56 [x == -sqrt(a^2 + 1), x == sqrt(a^2 + 1)]
 intparam57 []
 coef58 [x == 0, x == r1 if arg(a) == 0]
 coef59 [x == -1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0, x == 1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0, x == 1 if arg(a) == 0]
-coef60 NotImplementedError
-coef61 NotImplementedError
+coef60 [x == 0, x == r1 if real_part(a) == 0]
+coef61 [x == 0, x == r1 if imag_part(a) == 0]
 coefreal62 [x == 0, x == r1 if arg(a) == 0 and imag_part(r1) == 0]
 coefreal63 [x == -1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0 and imag_part(-1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a)) == 0, x == 1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0 and imag_part(1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a)) == 0, x == 1 if arg(a) == 0]
 coefreal64 [x == 0, x == r1 if sin(a) == 0 and imag_part(r1) == 0]
@@ -118,8 +118,8 @@ rfour117 [x == 2^(1/a) if (2^(1/a))^a == 2, 0 == x^a - 2]
 rfour118 [x == 1, 0 == x^a - 1]
 rfour119 [x == 0, x == r1 if arg(a) == 0]
 rfour120 [x == -1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0, x == 1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0, x == 1 if arg(a) == 0]
-rfour121 NotImplementedError
-rfour122 NotImplementedError
+rfour121 [x == 0, x == r1 if real_part(a) == 0]
+rfour122 [x == 0, x == r1 if imag_part(a) == 0]
 rfour123 [x == 0, x == r1 if real_part(a) == 0]
 rfour124 [x == 0, x == r1 if imag_part(a) == 0]
 rfour125 [x == 0, x == r1 if arg(a) == 0]

@@ -128,6 +128,8 @@ export function attachDocComments(ed: View, o: DocCommentsOpts) {
   // ---- reading and writing the comments file (each write: the file re-read, the operation applied to it, merged by
   // the core's rules, compare-and-swap; conflicts retried; a refusal keeps the draft)
   let base: unknown = undefined;
+  // (the saves' anchors, written one save after another, and the operation that wrote each last)
+  let saves: Promise<void> = Promise.resolve(); const ownOps = new Map<string, string>();
   const reload = async () => {
     try {
       const r = await o.io.read(on);
@@ -137,10 +139,12 @@ export function attachDocComments(ed: View, o: DocCommentsOpts) {
     } catch (e: any) { if (life.signal.aborted) return; error = "The comments file can't be read: " + String(e?.message ?? e); loaded = true; }
     await placeAll();
   };
-  const write = async (op: (d: any) => { doc: any; id?: string }, draft = ""): Promise<string | undefined> => {
+  // (`landed`: called when the file has it, the editor closed meanwhile or not; a closed one is told nothing else)
+  const write = async (op: (d: any) => { doc: any; id?: string }, draft = "", landed?: () => void): Promise<string | undefined> => {
     if (!sizeOk(ed.getText())) { error = refused; queueDraw(); showList(); return undefined; }
     try {
       const res = await C.update(o.io, op, { file: o.file, draft });
+      landed?.();
       if (life.signal.aborted) return;
       // (the next reload reads the file again: its base after this write isn't known here)
       doc = res.doc; base = undefined; error = "";
@@ -475,24 +479,29 @@ export function attachDocComments(ed: View, o: DocCommentsOpts) {
     snapshot: () => ({ text: ed.getText(), at: new Map(live().filter((t: any) => placed(places.get(t.id))).map((t: any) => { const p = places.get(t.id)!; return [t.id as string, { s: p.s, e: p.e, op: p.op }]; })) }),
     /** The .tex was saved as `snap.text`: its placed anchors written again for it (their offsets and its hash). A thread
      * whose anchor was written since the snapshot (an agent reattached it) is left as it is, checked against the file
-     * as each attempt re-reads it. */
-    saved: async (snap: { text: string; at: Map<string, { s: number; e: number; op: string }> } | null | undefined) => {
+     * as each attempt re-reads it. One save's after another's: an anchor this page's save before wrote since the snapshot
+     * isn't another's, so it is written for this text too. All of it is done though the editor is closed meanwhile (another
+     * file opened): the text is saved, so its anchors are its own. */
+    saved: (snap: { text: string; at: Map<string, { s: number; e: number; op: string }> } | null | undefined) => (saves = saves.then(async () => {
       if (!snap || snap.text.length > C.LIMITS.sourceUnits) return;
       let t0 = performance.now();
-      const sha = await hashOf(snap.text, async () => { if (performance.now() - t0 < SLICE_MS) return false; await frame(); t0 = performance.now(); return life.signal.aborted; });
+      const sha = await hashOf(snap.text, async () => { if (performance.now() - t0 < SLICE_MS) return false; await frame(); t0 = performance.now(); return false; });
       if (sha === null) return;
       const todo = [...snap.at].filter(([id, p]) => { const a = live().find((t: any) => t.id === id)?.anchor.value; return a && (a.textSha !== sha || a.start !== p.s || a.end !== p.e); });
       if (!todo.length) return;
+      // (an attempt that lost to another's write is made anew: only what landed counts as this page's)
+      let mine = new Map<string, string>();
       await write((d) => {
-        let x = d;
+        let x = d; mine = new Map();
         for (const [id, p] of todo) {
           const t = x.threads.find((y: any) => y.id === id);
-          if (!t || t.deleted.value || t.anchor.op !== p.op) continue;
+          if (!t || t.deleted.value || (t.anchor.op !== p.op && ownOps.get(id) !== t.anchor.op)) continue;
           x = C.reattach(x, id, C.makeAnchor(snap.text, p.s, p.e, t.anchor.value.shown, sha), { author: o.author }).doc;
+          mine.set(id, x.threads.find((y: any) => y.id === id).anchor.op);
         }
         return { doc: x };
-      });
-    },
+      }, "", () => { for (const [id, op] of mine) ownOps.set(id, op); });
+    }).catch(() => {})),
     count: () => live().filter((t: any) => !t.resolved.value).length,
     destroy: () => {
       life.abort(); offRendered(); ro.disconnect(); clearTimeout(marksTimer); closeAll(); list?.remove(); list = null;

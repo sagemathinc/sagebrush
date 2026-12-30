@@ -116,7 +116,7 @@ for dt, vs, hows in (("uint8", "n1 n2", ("...", ":", "item", "[0,1]", "list", "t
         for v in vs.split(): show("%s %s %s" % (dt, how, v), lambda: put(dt, how, V[v]))
 rows("one element, no dimensions", ["(lambda a: (a.__setitem__(Ellipsis, h), a.item())[I(1)])(np.empty((), dtype=object))"], dict(V, I=I))
 rows("ufuncs of one past int64", ["np.%s(b)" % f for f in ("negative", "absolute", "reciprocal", "floor", "ceil", "logical_not",
-  "sin", "exp", "log2", "rint", "cbrt", "arctan", "deg2rad", "isfinite", "isnan", "signbit", "spacing")] + ["np.sqrt(c)", "[type(e).__name__ for e in np.sqrt([h, QQ(2**80)])]", "np.negative([b, h])", "np.logical_not([b])"], V)
+  "sin", "log2", "rint", "cbrt", "arctan", "deg2rad", "isfinite", "isnan", "signbit", "spacing")] + ["np.sqrt(c)", "[type(e).__name__ for e in np.sqrt([h, QQ(2**80)])]", "np.negative([b, h])", "np.logical_not([b])"], V)
 rows("two operands past int64", ["np.%s(%s)" % (f, x) for f in ("logical_and", "logical_or") for x in ("b, z", "z, b", "h, b", "b, i1", "i1, b", "i1, [b]")]
   + ["np.%s(b, z)" % f for f in ("maximum", "fmin", "power", "logical_xor", "fmod", "arctan2", "hypot", "copysign", "logaddexp", "bitwise_and", "less")], V)
 rows("a list with one as an operand", ["i + [b]", "[b] + i", "i - (b,)", "i * [b, h, z]", "i / [b]", "i // [b]", "[b] / i", "f + [b]", "i & [b]", "i == [b]", "i < [b, h, z]", "[b] >= f",

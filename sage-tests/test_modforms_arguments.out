@@ -1,0 +1,55 @@
+matrix 0 | ERR IndexError
+polynomial 0 | ERR IndexError
+matrix -1 | ERR IndexError
+polynomial -1 | ERR IndexError
+T 5/2 | ERR TypeError
+T 2.50000000000000 | ERR TypeError
+T 2.00000000000000 | ERR TypeError
+T 2 | ERR TypeError
+T 2 | ERR TypeError
+T None | ERR TypeError
+matrix QQ(3) | [-1, 0, 0, 4]
+matrix 0 | ERR IndexError
+polynomial 0 | ERR IndexError
+matrix -1 | ERR IndexError
+polynomial -1 | ERR IndexError
+T 5/2 | ERR TypeError
+T 2.50000000000000 | ERR TypeError
+T 2.00000000000000 | ERR TypeError
+T 2 | ERR TypeError
+T 2 | ERR TypeError
+T None | ERR TypeError
+matrix QQ(3) | [-1, -2, -2, 1]
+matrix 0 | ERR IndexError
+polynomial 0 | ERR IndexError
+matrix -1 | ERR IndexError
+polynomial -1 | ERR IndexError
+T 5/2 | ERR TypeError
+T 2.50000000000000 | ERR TypeError
+T 2.00000000000000 | ERR TypeError
+T 2 | ERR TypeError
+T 2 | ERR TypeError
+T None | ERR TypeError
+matrix QQ(3) | [-1, -2, -2, 1]
+matrix 0 | ERR IndexError
+polynomial 0 | ERR IndexError
+matrix -1 | ERR IndexError
+polynomial -1 | ERR IndexError
+T 5/2 | ERR TypeError
+T 2.50000000000000 | ERR TypeError
+T 2.00000000000000 | ERR TypeError
+T 2 | ERR TypeError
+T 2 | ERR TypeError
+T None | ERR TypeError
+matrix QQ(3) | [4]
+sign 1/2 | ERR TypeError
+sign 1/2 with character | ERR TypeError
+sign 2.5 | ERR TypeError
+sign None | 0
+sign 1.0 | 1
+group None | ERR NotImplementedError
+group None | ERR NotImplementedError
+group None | ERR NotImplementedError
+group None | ERR NotImplementedError
+ring 5 | ERR TypeError
+ring x | ERR TypeError

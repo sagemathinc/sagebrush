@@ -334,6 +334,7 @@ for case in cases + oracle["constructors"][seed]:
     if trace != case["trace"]:
         mism.append([case.get("check"), case["code"], case["trace"], trace])
 R["oracle"] = [ran, len(mism), mism[:2]]
+R["sage"] = sorted(m for m in sys.modules if m.startswith(("_sage", "sage")))
 print(json.dumps(R))
 `;
 // -I ignores PYTHONHASHSEED. Keep the current directory and user site off the import path and
@@ -422,6 +423,7 @@ check(J(r.agreeing) === J([[1, 2, "A"], [1, 1, "B"], [null, null, null], [0, "a"
 check(J(r.stale_choice) === J([10, 20, "c", ["c", "d"], 0]), "a choice among options since replaced is dropped, one among the new ones counts, and options a widget's own observer replaces are drawn", r.stale_choice);
 check(J(r.stale_redrawn) === J([["d", ["c", "d"]], ["d", ["c", "d"]], ["c", ["c", "d"]], "d", "Paris"]), "…such a control is drawn again and its next choice counts: after an observer's error, for an old view, and in one event with the change that replaced them", r.stale_redrawn);
 check(J(r.refused_bound) === J([null, 2]), "a DatePicker bound that can't be compared with its value is refused and not kept", r.refused_bound);
+check(J(r.sage) === "[]", "plain Python's widgets, interact and show load nothing of Sage's", r.sage);
 check(J(r.none_bounds) === J(["TypeError", "TypeError", "100", "0", "100", "100", "TraitError"]), "text bounds without a value are a TypeError for a range; None bounds are the defaults of an integer widget (ipywidgets 8.1.8)", r.none_bounds);
 check(seeded.every(([, [ran, mism]]) => ran === 12 && mism === 0), "simultaneous selection traits at PYTHONHASHSEED=1, 6 and 42", seeded);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");

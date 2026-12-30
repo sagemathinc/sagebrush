@@ -181,7 +181,7 @@ def annotation(text, xy, xytext, xycoords, textcoords, arrowprops, annotation_cl
     if kw.get("clip_on"):
         o["clip_axes"] = True  # (clip_on=True: the text and its box clipped to the Axes, not the arrow, as matplotlib's)
     if kw.get("zorder") is not None:
-        o["zorder"] = float(kw["zorder"])
+        o["zorder"] = kw["zorder"]
     if terr:
         tx = ty = 0.0  # (no place for the text: it raises first)
     # (an annotation has no clip box: it is drawn wherever it is)
@@ -370,13 +370,21 @@ def annotation_svg(t, P, p):
         # for no text) and its arrow's path, within the Axes for clip_on=True; none if that has no width or no
         # height (an empty text's straight arrow), the drawing's ink not measured)
         # (an empty text: none at all, its arrow too, as matplotlib's null tight box for it)
+        # (a FancyArrowPatch: its path's box)
         box = (x0, y0, x1, y1) if t.string else (math.nan,) * 4
-        ext = arrow_extents(arrow) if arrow and t.string else None
+        ext = arrow_extents(arrow) if arrow and (t.string or o.get("patch")) else None
+        if ext and not t.string:
+            box = ext
         if ext:
             box = (min(box[0], ext[0]), min(box[1], ext[1]), max(box[2], ext[2]), max(box[3], ext[3]))
-        if o.get("clip_axes"):
+        if o.get("clip_axes") or o.get("patch") and o.get("clip") is not False:
             box = (max(box[0], P.left), max(box[1], P.top), min(box[2], P.left + P.w), min(box[3], P.top + P.h))
-        ok = all(math.isfinite(v) for v in box) and box[2] > box[0] and box[3] > box[1]
+            # (nothing of it inside)
+            if box[2] < box[0] or box[3] < box[1]:
+                box = (math.nan,) * 4
+        # (a patch's box counts with a width or a height, as matplotlib's Axes.get_tightbbox has it: a line across, or up)
+        thin = o.get("patch") and (box[2] > box[0] or box[3] > box[1])
+        ok = all(math.isfinite(v) for v in box) and (thin or box[2] > box[0] and box[3] > box[1])
         out = ['<g data-tight="%s">' % (" ".join(_fmt(v) for v in box) if ok else "none")] + out + ["<!--/tight--></g>"]
     return "".join(out)
 

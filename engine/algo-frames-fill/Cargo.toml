@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-frames-fill"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Filling gaps in ordered data: previous, next, nearest and exactly rounded linear"
+
+[lib]
+name = "fill"
+
+[dev-dependencies]
+fill_check = { path = "../algo-frames-fill-check", package = "sagebrush-algos-frames-fill-check" }
+
+[lints]
+workspace = true

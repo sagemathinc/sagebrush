@@ -147,6 +147,14 @@ Untrusted content reaches the page in these ways:
    The worker checks every byte against the index again, so a poisoned cache
    or a wrong answer can make an import fail, but never run other code.
 
+   The files kept once used and not in the offline download (web/build.ts
+   `KEPT_ONCE`: the PDF preview, Plotly, networkx) are kept the same way in a
+   second cache and ledger (`sb-once-v1`, `sb-once-ledger`: 300 files, 64 MiB
+   or a tenth of the quota, and never into the documents' reserve). An entry
+   is found by the SHA-256 this build's `DIGESTS` gives for the path, its
+   bytes are checked against it at every read, and it is served with this
+   build's headers.
+
 ## Found and fixed (October 12)
 
 - **A hostile board could run script.** A board's positions were trusted to

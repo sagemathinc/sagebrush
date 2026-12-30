@@ -3,7 +3,7 @@
 //   bun web/cloud/hostdrive/test-drive-stops.mjs
 // ci: checks.3 order=60 runner=bun
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, renameSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Pace, VolumeStore } from "../../../host/src/drive/s3.ts";
@@ -43,6 +43,81 @@ const { store, put, volumeStore, saveIn, copyOf, same } = await workshop(root);
   ok(stops >= 4 && bad === 0 && same(c.files, want), "stopped at every point in turn: always a whole version, never fewer files, and at the end all of them", { stops, bad, files: Object.keys(c.files).length });
   const keys = await (await volumeStore(v3, "ro")).names("repo/keys/");
   ok(keys.length === 1, "and one key file, though the first save stopped after it: another would open nothing", keys.length);
+}
+/** The host's list can't be opened, as where there's no room beside it: the other file it needs leads nowhere. */
+const noRoomFor = (s) => { rmSync(join(s, "saved.sqlite-wal"), { force: true }); symlinkSync(join(s, "nowhere", "x"), join(s, "saved.sqlite-wal")); };
+{
+  // (the host's list of what's saved can't be written: it's kept in memory for that save)
+  const vl = await store.volume(), L = join(root, "nolist"), s = join(root, "sl"), want = { "a.txt": "one\n", "in/b.txt": "two\n" };
+  for (const [p, t] of Object.entries(want)) put(L, p, t);
+  await saveIn(vl, L, { state: s });
+  put(L, "c.txt", "three\n"); want["c.txt"] = "three\n"; rmSync(join(L, "a.txt")); delete want["a.txt"];
+  noRoomFor(s);
+  const r = await saveIn(vl, L, { state: s });
+  ok(!r.error && same((await copyOf(vl)).files, want) && !existsSync(join(s, "saved.sqlite")), "the host's list can't be written: the folder is saved all the same, and the list from before is gone", r.error?.message);
+  put(L, "d.txt", "four\n"); want["d.txt"] = "four\n";
+  const r2 = await saveIn(vl, L, { state: s });
+  ok(!r2.error && same((await copyOf(vl)).files, want) && existsSync(join(s, "saved.sqlite")), "…and the next time it's made again", r2.error?.message);
+}
+if (process.getuid?.() !== 0) {
+  // (which folder is which is known from the last save that could write it down, or not at all)
+  const vd = await store.volume(), D = join(root, "ids"), s = join(root, "sd");
+  put(D, "docs/old", "old\n"); await saveIn(vd, D, { state: s });
+  mkdirSync(join(D, "docs2")); put(D, "docs2/new", "new\n"); rmSync(join(D, "docs"), { recursive: true }); renameSync(join(D, "docs2"), join(D, "docs"));
+  noRoomFor(s); const two = await saveIn(vd, D, { state: s }), c2 = Object.keys((await copyOf(vd)).files).join(); rmSync(join(s, "saved.sqlite-wal"), { force: true });
+  renameSync(join(D, "docs"), join(D, "moved")); chmodSync(join(D, "moved"), 0);
+  const three = await saveIn(vd, D, { state: s }), c3 = Object.keys((await copyOf(vd)).files).join(); chmodSync(join(D, "moved"), 0o755);
+  ok(!two.error && !three.error && c2 === "docs/new" && c3 === "docs/new", "which folder is which goes by the last version saved, also one that was saved without the host's list", [two.error?.message, three.error?.message, c2, c3]);
+  // (the list from before can't be taken away: nothing is saved without it)
+  put(D, "more", "more\n"); chmodSync(s, 0o500);
+  const no = await saveIn(vd, D, { state: s }), c4 = Object.keys((await copyOf(vd)).files); chmodSync(s, 0o700);
+  const then = await saveIn(vd, D, { state: s }), c5 = Object.keys((await copyOf(vd)).files);
+  ok(no.error && !c4.includes("more") && !then.error && c5.includes("more") && c5.includes("moved/new"), "a list that can be neither written nor taken away: said, and saved once it can", [no.error?.message, c4, then.error?.message, c5]);
+}
+/** a store that answers these as not there, and counts what's written */
+const without = (real, gone) => { const o = { sent: 0, get: (p) => (gone.includes(p) ? Promise.resolve(null) : real.get(p)), names: (p) => real.names(p), create: async (p, b) => { o.sent++; return real.create(p, b); }, swap: async () => { o.sent++; return "x"; } }; return o; };
+{
+  // (versions, and no HEAD: whatever this host knows of them, nothing is written beside them)
+  const vh = await store.volume(), D = join(root, "nohead"), s = join(root, "sh"), real = await volumeStore(vh), got = [];
+  put(D, "a.txt", "one\n"); await saveIn(vh, D, { state: s });
+  rmSync(join(D, "a.txt")); put(D, "b.txt", "two\n");
+  for (const gone of [["HEAD"], ["HEAD", "repo/config"]]) for (const state of [s, join(root, `sh-new${gone.length}`)]) {
+    const st = without(real, gone), r = await saveIn(vh, D, { store: st, state });
+    got.push(`${r.error?.code} ${st.sent}`);
+  }
+  ok(got.every((x) => x === "broken 0") && Object.keys((await copyOf(vh)).files).join() === "a.txt", "versions without a HEAD, with or without the rest, known to this host or not: said, and nothing is sent", got);
+  const v0 = await store.volume(), r0 = await saveIn(v0, D);
+  ok(!r0.error && (await copyOf(v0)).head.generation === 1 && !existsSync(join(r0.state, "start.json")), "a place with nothing in it is begun, and nothing is left of that here", r0.error?.message);
+}
+{
+  // (a first save cut off at each thing it writes, just before it's there, and the last, HEAD, just after too; the folder
+  //  is another by the next)
+  const got = [];
+  for (let n = 1, landed = false; n < 12; n++) {
+    const v = await store.volume(), D = join(root, `first-${landed}-${n}`), s = join(root, `sf-${landed}-${n}`), real = await volumeStore(v); let left = n, sent = null;
+    const cut = async (f) => { if (left <= 0) throw new Error("stopped"); if (--left) return f(); if (landed) await f(); throw new Error("stopped"); };
+    // (once stopped, nothing is answered)
+    const dying = { get: (p) => (left ? real.get(p) : Promise.reject(new Error("stopped"))), names: (p) => real.names(p), create: (p, b) => cut(() => real.create(p, b)), swap: (p, b, e) => { sent = JSON.parse(new TextDecoder().decode(b)).snapshot; return cut(() => real.swap(p, b, e)); } };
+    put(D, "a.txt", "one\n"); put(D, "in/b.txt", "two\n");
+    const r = await saveIn(v, D, { state: s, store: dying });
+    if (!r.error) { if (landed) break; landed = true; n -= 2; continue; }
+    rmSync(join(D, "a.txt")); put(D, "c.txt", "three\n");
+    const r2 = await saveIn(v, D, { state: s }), c = r2.error ? null : await copyOf(v);
+    // (one whose HEAD was sent, or may have been, is the version before)
+    got.push([landed, n, !!sent, r2.error?.message ?? (same(c.files, { "in/b.txt": "two\n", "c.txt": "three\n" }) && (c.snap.parent ?? null) === sent && !existsSync(join(s, "start.json")) ? "ok" : [Object.keys(c.files), c.snap.parent, sent])]);
+  }
+  ok(got.length >= 6 && got.filter((x) => x[2]).length === 2 && got.every((x) => x[3] === "ok"), "a first save cut off at each write in turn: the next one goes on, after the version whose HEAD was on its way if there was one", got.filter((x) => x[3] !== "ok").concat([[got.length]]));
+  {
+    // (its config and key are there already, from a host that never came further; and then the config is gone)
+    const v = await store.volume(), D = join(root, "first-config"), s1 = join(root, "sfc1"), s2 = join(root, "sfc2"), real = await volumeStore(v), stop = (on) => ({ get: (p) => real.get(p), names: (p) => real.names(p), create: (p, b) => (on(p) ? Promise.reject(new Error("stopped")) : real.create(p, b)), swap: () => Promise.reject(new Error("stopped")) });
+    put(D, "a.txt", "one\n");
+    await saveIn(v, D, { state: s1, store: stop((p) => p.startsWith("repo/data/")) });
+    // (stopped right after its version, before a HEAD was to be sent)
+    let on = true; const st = stop(() => !on), after = { ...st, create: async (p, b) => { const r = await st.create(p, b); if (p.startsWith("repo/snapshots/")) { on = false; throw new Error("stopped"); } return r; } };
+    await saveIn(v, D, { state: s2, store: after });
+    const there = (await real.names("repo/snapshots/")).length, lost = without(real, ["HEAD", "repo/config"]), no = await saveIn(v, D, { state: s2, store: lost }), then = await saveIn(v, D, { state: s2 });
+    ok(there === 1 && no.error?.code === "broken" && !lost.sent && !then.error && same((await copyOf(v)).files, { "a.txt": "one\n" }), "a first save after one that only made the place, cut off: it goes on, and not where the config is gone since", [there, no.error?.code, lost.sent, then.error?.message]);
+  }
 }
 {
   // (files moved, stopped after each step: what was saved is in every version, under the one name or the other)

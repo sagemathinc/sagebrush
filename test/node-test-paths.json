@@ -77,6 +77,21 @@
     "test/arraybuffer-sites.json",
     "scripts/arraybuffer-sites-parity.mjs"
    ]
+  },
+  {
+   "why": "#25769: how often the engine asks for Stop is counted in a compiled module by engine-tick; a change of the scan of a request took away the question a short call makes, and only its train ran that test",
+   "paths": [
+    "^engine/web/src/lib\\.rs$",
+    "^engine/interrupt/(?:src/|Cargo\\.toml$)"
+   ],
+   "tests": [
+    "dist/test/engine-tick.test.js",
+    "dist/test/qpoly-scale-wasm.test.js"
+   ],
+   "examples": [
+    "engine/web/src/lib.rs",
+    "engine/interrupt/src/lib.rs"
+   ]
   }
  ]
 }

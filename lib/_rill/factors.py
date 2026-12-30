@@ -14,7 +14,7 @@ import math
 
 from . import collate, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RVector, sym
+from .values import MISSING, NULL, Lang, RVector, plain, sym
 
 
 def is_factor(v):
@@ -58,7 +58,7 @@ def _arg(args, formal, default=MISSING):
 
 
 def _flag(v, what):
-    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None and not v.attrs:
+    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None and plain(v):
         return v.data[0]
     raise NotSupported("%s other than TRUE or FALSE" % what)
 

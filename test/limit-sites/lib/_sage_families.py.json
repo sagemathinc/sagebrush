@@ -54,7 +54,7 @@
   "owner": "Sage kernel",
   "reason": "This constructor variant is outside the supported combinatorial families."
  },
- "lib/_sage_families.py :: SymmetricFunctions.__init__ :: raise NotImplementedError(\"Symmetric functions require QQ\") #0": {
+ "lib/_sage_families.py :: SymmetricFunctions.__new__ :: raise NotImplementedError(\"Symmetric functions require QQ\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "This constructor variant is outside the supported combinatorial families."

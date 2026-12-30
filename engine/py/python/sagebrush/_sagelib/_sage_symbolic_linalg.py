@@ -296,14 +296,15 @@ def _minors(A, n, ctx, expanded):
         s = ctx.zero
         for t, i in enumerate(rows):
             if not ctx.is_plain_zero(A[i][j]):
-                s = s + _signed(A[i][j], t) * minor(rows[:t] + rows[t + 1:])
+                # (the sign after the product, in which equal factors meet: -(x + 1)^2)
+                s = s + _signed(A[i][j] * minor(rows[:t] + rows[t + 1:]), t)
         if expanded:
             s = ctx.expand(s)
         work.add([s])
         known[rows] = s
         return s
 
-    return minor(tuple(range(n)))
+    return ctx.joined(minor(tuple(range(n))))
 
 
 def determinant(A, n, ctx):

@@ -402,20 +402,22 @@ def eigvalsh(a, UPLO="L"):
     return eigh(a, UPLO)[0]
 
 
-def _svd1(m, full, uv, hermitian=False):
+def _svd1(m, full, uv, hermitian=False, nan_kept=False):
     # (bool: for the runtime a np.bool_ is an object, so true)
     m, k, full, hermitian = *_scaled(m), bool(full), bool(hermitian)
     if not uv:
         return _ldexp(_L.svd(m, False, False, hermitian), -k)
-    u, s, vh = _L.svd(m, full, True, hermitian)
+    u, s, vh = _L.svd(m, full, True, hermitian, nan_kept)
     return u, _ldexp(s, -k), vh
 
 
 def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
+    """The singular value decomposition, as NumPy's. Of a matrix with at most 50 rows or 50 columns, small singular values
+    that NumPy's method loses are looked for too, and given where they are proved; above that size the result is LAPACK's."""
     return _single_out(_svd(a, full_matrices, compute_uv, hermitian), a)
 
 
-def _svd(a, full_matrices=True, compute_uv=True, hermitian=False):
+def _svd(a, full_matrices=True, compute_uv=True, hermitian=False, nan_kept=False):
     if hermitian:
         # (the matrix of the lower triangle, as NumPy's: the entries above the diagonal are not read)
         a = _np.asarray(a)
@@ -427,7 +429,7 @@ def _svd(a, full_matrices=True, compute_uv=True, hermitian=False):
     def svd_empty(m, n, dt):
         k = min(m, n)
         return [((m, m) if full_matrices else (m, k), dt), ((k,), _np.float64), ((n, n) if full_matrices else (k, n), dt)]
-    u, s, vh = _stacked(lambda m: _svd1(m, full_matrices, True, hermitian), a, empty=svd_empty)
+    u, s, vh = _stacked(lambda m: _svd1(m, full_matrices, True, hermitian, nan_kept), a, empty=svd_empty)
     return SVDResult(u, s, vh)
 
 
@@ -511,7 +513,7 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
         # an empty stack of nonempty matrices takes the ordinary path, as NumPy's)
         m, n = a.shape[-2:]
         return _np.zeros(a.shape[:-2] + (n, m), dtype=dtype)
-    u, s, vt = _svd(a, False, True, hermitian)
+    u, s, vt = _svd(a, False, True, hermitian, True)
     rt = _real_t(a)
     u, s, vt = _to(u, rt), _to(s, rt), _to(vt, rt)
     s0 = s

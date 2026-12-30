@@ -1,0 +1,42 @@
+{
+ "engine/algo-orthogonal-golub-welsch/src/ql.rs ::  :: pub(crate) const LIMIT: usize = 40; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-golub-welsch/src/ql.rs :: eigenvalues :: let mut left = limit.saturating_mul(n); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-golub-welsch/src/ql.rs :: eigenvalues :: pub(crate) fn eigenvalues(d: &mut [f64], e: &mut [f64], tiny: f64, limit: usize, stop: &mut dyn FnMut() -> bool) -> Result<(), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-golub-welsch/src/ql.rs :: known_eigenvalues_and_the_limit :: assert_eq!(eigenvalues(&mut d, &mut e, 1e-18, LIMIT, &mut || false), Ok(())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-golub-welsch/src/ql.rs :: known_eigenvalues_and_the_limit :: fn known_eigenvalues_and_the_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-golub-welsch/src/ql.rs :: known_eigenvalues_and_the_limit :: let (r, d, asked) = run(LIMIT); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-golub-welsch/src/ql.rs :: known_eigenvalues_and_the_limit :: let r = eigenvalues(&mut d, &mut e, 1e-18, limit, &mut || { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-golub-welsch/src/ql.rs :: known_eigenvalues_and_the_limit :: let run = |limit| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

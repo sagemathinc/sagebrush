@@ -1,0 +1,52 @@
+{
+ "engine/algo-nonlinear-sqp-filter/src/solver.rs ::  :: const DELTA_MAX: f64 = 1e20; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/solver.rs ::  :: pub const OBJECTIVE_LIMIT: f64 = -1e20; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/solver.rs ::  :: use crate::{Bounds, Callback, Cancel, Counts, Error, Fail, Hessian, Infeasibility, Kind, Limit, Nlp, Options, Record, Residuals, Side, Solution, Status, Warm}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/solver.rs :: count :: if self.calls.counts.iterations >= self.opt.max_iter { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/solver.rs :: count :: return Some(Status::Limit(Limit::Iterations)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/solver.rs :: enlarge :: self.radius = self.radius.max(RESET * inf(&self.p.x).max(1.0)).min(DELTA_MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/solver.rs :: optimise :: if self.p.f <= OBJECTIVE_LIMIT && self.violation() <= self.opt.tol_feas { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/solver.rs :: optimise :: return Ok(Next::End(Status::Limit(Limit::Objective))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/solver.rs :: run :: let radius = opt.delta0.unwrap_or(inf(&x).clamp(1.0, DELTA_MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-nonlinear-sqp-filter/src/solver.rs :: violation :: violations(&self.p.c, self.b.cl, self.b.cu).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

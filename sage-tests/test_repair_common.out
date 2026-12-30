@@ -1,0 +1,63 @@
+2*pi
+2*t + pi*u
+True
+cos(x)*sin(x)
+cos(x)*t + sin(x)*u
+True
+6*sin(x)
+3*t + 2*u
+True
+pi*x
+t + x*u
+True
+6*pi
+3*t + 2*u
+True
+sin(x)^2
+t + sin(x)*u
+True
+pi*x
+pi*t + x*u
+True
+(x + 1)*x
+x*t + (x + 1)*u
+True
+3*cos(x)
+3*t + cos(x)*u
+True
+(x^2 + 1)*cos(x)
+cos(x)*t + (x^2 + 1)*u
+True
+x^2
+t + x*u
+True
+6*x
+3*t + 2*u
+True
+x*sin(x)
+x*t + sin(x)*u
+True
+pi*cos(x)
+cos(x)*t + pi*u
+True
+(pi + x)*x
+x*t + (pi + x)*u
+True
+1
+-1
+True
+2
+-2
+True
+3
+-3
+True
+4
+-4
+True
+5
+-5
+True
+6
+-6
+True

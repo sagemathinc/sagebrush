@@ -123,6 +123,25 @@ window.changes = async () => {
   out.notebook = [await f.write("n.ipynb", enc.encode(notebook), null), await kind("n.ipynb"), (await w.read("/D/n.ipynb")).content.cells?.length];
   out.notOne = [await f.write("bad.ipynb", enc.encode("not one"), null), await kind("bad.ipynb")];
   out.odd = [await f.write("odd.ipynb", enc.encode('{"cells":[{"cell_type":"heading","level":9,"source":"x","metadata":{}}],"metadata":{},"nbformat":4,"nbformat_minor":5}'), null), await kind("odd.ipynb")];
+  // (which file is there, as it is: another once it's written again, or back from Trash, with the same bytes)
+  await put("v", "same");
+  const versions = [await f.version("v"), await f.version("v")];
+  await put("v", "same");
+  versions.push(await f.version("v"));
+  await f.remove("v", await sha("same"));
+  out.gone = await f.version("v");
+  await w.restore((await w.list("/Trash")).find((e) => e.trashed?.from === "/D/v").path);
+  versions.push(await f.version("v"));
+  out.versions = [await text("v"), ...versions.map((v) => versions.indexOf(v))];
+  // (…also with the folder that is synced itself; and the one it was isn't there any more to be removed)
+  await w.remove("/D"), await w.restore((await w.list("/Trash")).find((e) => e.trashed?.from === "/D").path);
+  versions.push(await f.version("v"));
+  out.folderToo = versions.indexOf(versions.at(-1));
+  out.thatOne = [await f.remove("v", await sha("same"), versions.at(-2)), await text("v"), await f.remove("v", await sha("same"), versions.at(-1)), await text("v")];
+  // (a notebook saved as it was: its entry says nothing of it)
+  const book = await f.version("n.ipynb"), { ref } = await w.stat("/D/n.ipynb"), saved = await w.mainTx("notebooks", "readonly", (st) => st.get(ref));
+  await w.mainTx("notebooks", "readwrite", (st) => st.put({ ...saved, rev: (saved.rev ?? 0) + 1 }));
+  out.saved = [(await f.version("n.ipynb")) === book, (await w.stat("/D/n.ipynb")).updated > 0];
   const others = new Set(), listed = await f.list(new Set(), others);
   out.listed = [listed.has("n.ipynb"), [...others], f.unsynced("n.ipynb"), f.unsynced("x")];
   return out;
@@ -173,6 +192,7 @@ export async function runRows({ h, cookies, serve, ok }) {
         emptied: [false, "typed"], moved: ["done", "typed"], turned: [true, "new"], written: [true, "newer"],
         like: [false, "there"], likeUnder: [false, "there"], likeRename: ["taken", "newer"], likeFull: [false, "old"], likeEmpty: [true, "new"], likeTrash: [true, true, true, true], likeBack: "/D/cafe\u0301 (2).t",
         notebook: [true, "notebook", 1], notOne: [false, null], odd: [false, null], listed: [false, ["n.ipynb"], true, false],
+        versions: ["same", 0, 0, 2, 3], gone: null, folderToo: 4, thatOne: [false, "same", true, null], saved: [false, true],
       };
       for (const k of Object.keys(want)) ok(J(got?.[k]) === J(want[k]), `row 8: a folder's change on the real workspace (${k})`, { got: got?.[k], want: want[k] });
     }

@@ -6,16 +6,18 @@
 //   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, namesAll, placesOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, VERSIONS_MAX, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
+import { AFTER_MAX, afterOf, type Again as SaidAgain, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, latestOf, namesAll, oldVersions, outWithAll, placesOf, type Rec, type Said, sinceOf, textOf, stays, THREAD_MAX, tips, topOf, trustedKeys, versioned, VERSIONS_MAX, wordIsWhole, type Went as WentThread, wordsIn } from "../../../host/src/global/records";
 import { everTheirs, wordRoom } from "../../../host/src/global/hostword";
+import { GONE, type Item, once } from "../../../host/src/global/marks";
 import { type Gate, OPEN } from "./gate";
 import { LetGo, openShares, spent, whatWent } from "../../../host/src/global/shares";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
 
 /** A record as it's kept. got: when it came; since: when there was one (records.ts), if earlier; from: the host it came from, none: made in this browser. there: some host has it
  *  (one no host has goes at a sign-out: workspace/hostlink/sign-out.ts, onlyHere). whole: one host had all of its thread at
- *  once, this one too. lived: how long this copy had lived as it was stored (records.ts, Lived). */
-export type Row = { id: string; rec: Rec; got: number; since?: number; from?: string; there?: true; whole?: true; lived?: number };
+ *  once, this one too. lived: how long this copy had lived as it was stored (records.ts, Lived).
+ *  was: another browser's word, which counted for the person's at some time while it was here (records.ts, stays). */
+export type Row = { id: string; rec: Rec; got: number; since?: number; from?: string; there?: true; whole?: true; lived?: number; was?: true };
 /** The threads that went, and what went to make room (shares.ts), which isn't taken again; each with how often that changed
  *  (-1: another tab changed something else that this one hasn't read yet, so it reads all there is when it next looks). */
 export type Went = { list: WentThread[]; rev: number };
@@ -35,10 +37,12 @@ export type Db = {
    *  those of the rows that another tab stored before, as they are. */
   put(rows: Row[], now: number, known: { gone: number; letGo: number; back: string[]; wanted: string[]; some: (of: string) => boolean; of: (of: string) => Row[] }): Promise<{ gone?: Went; letGo?: Room; had?: Row[] }>;
   /** on those that are still kept */
-  mark(marks: (Pick<Row, "id"> & Pick<Partial<Row>, "there" | "whole">)[]): Promise<void>;
+  mark(marks: (Pick<Row, "id"> & Pick<Partial<Row>, "there" | "whole" | "was">)[]): Promise<void>;
   /** How long this copy has lived is counted on, and what `goes` names, of all that's kept (`gone`: the threads that went
    *  before), goes. What there is after. */
   clear(now: number, goes: (rows: Row[], lived: number, gone: Gone) => WentThread[]): Promise<Stored & { went: number }>;
+  /** these go: a later version says what they did (records.ts, oldVersions) */
+  replaced(ids: string[]): Promise<void>;
   /** these go to make room. How the tab knows that list now */
   drop(l: [string, string[]][], known: number): Promise<number>;
   /** what each chat was told of the board (board.ts), the last 300; with a chat, that one's from now on (none: forgotten) */
@@ -64,8 +68,22 @@ export async function openCopy(o: CopyOptions) {
   const gate = o.gate ?? OPEN, now = o.now ?? Date.now, verify = o.verify ?? signedBy, most = o.most ?? COPY_MAX;
   const all = new Map<string, Kept>(), rows = new Map<string, Row>(), about = new Map<string, Kept[]>(), size = new Map<string, number>(), listeners = new Set<(ids: string[]) => void>();
   let newest = 0, top = 0, places: { rev: number; is: ReturnType<typeof placesOf> } | undefined;
-  let bytes = 0, rev = 0, keys = new Set<string>(), over = false, queue: Promise<unknown> = Promise.resolve();
+  let bytes = 0, rev = 0, keys = new Set<string>(), /** whose word is whose changed: all versions are looked at again (`tidy`) */ turned = false, over = false, queue: Promise<unknown> = Promise.resolve();
   const key = await o.signer(), { id: me, ...stored } = await o.db.load(), shares = openShares(o.share), looked = new Map<string, number>();
+  // (Till this page has heard that a browser is out, it goes on taking what that one writes. Which browser added a thing is
+  // that browser's own word, as all it signs while it's the person's.)
+  /** Rows that began to count (`was`): kept with them before any word that the browser which signed them isn't theirs. */
+  const counted: string[] = [];
+  const keepCounted = async () => { const l = counted.splice(0).filter((id) => rows.has(id)); if (l.length) try { await o.db.mark(l.map((id) => ({ id, was: true as const }))); } catch (e) { counted.push(...l); throw e; } };
+  /** something may count here that is signed by a browser that was taken out (`takeOver`) */
+  let owed = false;
+  /** the browsers that were taken out with all they added */
+  let allOut = new Set<string>();
+  /** Which browser added it: of a week of history, the one it was opened in. */
+  const addedBy = (k: Kept) => { const d = k.rec.data as { added?: string; device?: { key?: string } }; return k.rec.kind === "seen" ? d.device?.key : d.added ?? (k.rec.by as { key: string }).key; };
+  /** Whether there's something in it still. */
+  const hasAny = (k: Kept) => { const d = k.rec.data as { gone?: boolean; ids?: string[]; was?: string[]; items?: Item[] }; return k.rec.kind === "seen" ? d.items!.some((x) => x.kind !== GONE) : k.rec.kind === "order" ? d.ids!.length + (d.was?.length ?? 0) > 0 : !d.gone; };
+  const mustGo = (k: Kept) => allOut.size > 0 && versioned(k.rec.kind) && allOut.has(addedBy(k) ?? "") && hasAny(k);
   let gone = new Gone(), goneRev = 0;
   /** what went to make room (shares.ts) */
   let letGo = new LetGo(), letGoRev = 0;
@@ -86,6 +104,11 @@ export async function openCopy(o: CopyOptions) {
     if (!all.has(r.id)) { const n = bytesOf(JSON.stringify(r.rec)); size.set(r.id, n); bytes += n; }
     const k = kept(r);
     k.person = isSigned(r.rec.by) && keys.has(r.rec.by.key);
+    if (isSigned(r.rec.by) && r.rec.by.key !== key.key && stays(r.rec.kind)) {
+      if (k.person && !r.was) { r = { ...r, was: true }; counted.push(r.id); }
+      else if (!k.person && r.was) { k.person = k.left = true; owed = true; }
+    }
+    if (k.person && mustGo(k)) owed = true;
     newest = Math.max(newest, r.got); top = topOf(top, k);
     rows.set(r.id, r);
     all.set(r.id, k);
@@ -130,18 +153,41 @@ export async function openCopy(o: CopyOptions) {
   /** …stored now, all of those; or none of them is here, and what went is as it was. */
   async function store(l: Row[], again: Again) {
     try {
-      const w = await o.db.put(l, now(), { gone: goneRev, letGo: letGoRev, back: again.gone.map(([of]) => of), wanted: again.letGo.flatMap(([of]) => (letGo.some(of) ? [] : [of])), some: (of) => letGo.some(of), of: (of) => (about.get(of) ?? []).map((k) => rows.get(k.id)!) });
+      const w = await o.db.put(l.map((r) => rows.get(r.id) ?? r), now(), { gone: goneRev, letGo: letGoRev, back: again.gone.map(([of]) => of), wanted: again.letGo.flatMap(([of]) => (letGo.some(of) ? [] : [of])), some: (of) => letGo.some(of), of: (of) => (about.get(of) ?? []).map((k) => rows.get(k.id)!) });
       for (const r of w.had ?? []) hold(r);
       if (w.gone) { gone = new Gone(w.gone.list); goneRev = w.gone.rev; }
-      if (w.letGo) { letGo = new LetGo(w.letGo.list); letGoRev = w.letGo.rev; }
-    } catch (e) {
-      drops(l.map((r) => r.id));
-      for (const g of again.gone) gone.add(...g);
-      for (const x of again.letGo) letGo.add(...x);
-      settle(); tell([], false);
-      throw e;
-    }
+      if (w.letGo) { letGo = new LetGo(w.letGo.list); letGoRev = w.letGo.rev; for (const [, ids] of w.letGo.list) drops(ids); }
+    } catch (e) { notKept(l, again); throw e; }
     settle();
+  }
+  function notKept(l: Row[], again: Again) {
+    drops(l.map((r) => r.id));
+    for (const g of again.gone) gone.add(...g);
+    for (const x of again.letGo) letGo.add(...x);
+    // (what began to count by those doesn't any more)
+    const began = counted.splice(0).filter((id) => rows.has(id));
+    for (const id of began) rows.set(id, { ...rows.get(id)!, was: undefined });
+    settle();
+    for (const id of began) hold(rows.get(id)!);
+    tell([], false);
+  }
+  /** New words on browsers are held (l: all that's held and not stored yet). What counted till now is kept as that before
+   *  they say otherwise; where it can't be, they aren't held either: else this page would go by a word that is gone as it's
+   *  opened again. What begins to count by them is kept as that before the next, or as the page is opened. */
+  async function heardOf(l: Row[], again: Again) {
+    try { await keepCounted(); } catch (e) { notKept(l, again); throw e; }
+    settle();
+  }
+  /** Of what these are of, the versions that say nothing any more go from this browser, for all its tabs (one that couldn't
+   *  goes with the next); of everything, once another browser is known for the person's. Their ids. */
+  async function tidy(l: Iterable<{ rec: Rec }>): Promise<string[]> {
+    if (turned) l = [...all.values()];
+    turned = false;
+    const ids = [...new Set([...l].flatMap((k) => (versioned(k.rec.kind) ? [k.rec.of] : [])))].flatMap((of) => oldVersions(about.get(of) ?? []).map((k) => k.id));
+    if (!ids.length) return [];
+    try { await o.db.replaced(ids); } catch (e) { turned = true; console.warn("global:", e); return []; }
+    drops(ids);
+    return ids;
   }
   /** Threads in which nobody has said anything for weeks go from this browser (records.ts, threadOver), once one host has all
    *  of one: the hosts' own boards keep them. Told by what is stored, for all its tabs; this one then has what is there. */
@@ -171,22 +217,27 @@ export async function openCopy(o: CopyOptions) {
     if (afresh) goneRev = -1;
     // (what couldn't be read now is among all that's read the next time)
     const s = await o.db.since(ids, { gone: goneRev, letGo: letGoRev }).catch((e) => { goneRev = -1; throw e; }), x = over ? null : have(s, ids);
-    if (x) tell(x.news, false);
+    if (x) { await keepCounted(); tell(x.news, false); }
     if (x?.news.length) await wroteOld();
+    // (two tabs may have written of the same without having heard of each other: what one of them replaced goes here)
+    if (x) { const went = await tidy(x.news.flatMap((id) => all.get(id) ?? [])); if (went.length) { tell([], false); o.tell?.(went); } }
   });
   /** Whose word is the person's, looked at again when a browser was vouched for, or no longer. */
   function settle() {
-    const next = trustedKeys([key.key], all.values());
+    const next = trustedKeys([key.key], all.values()), out = outWithAll(next, all.values());
+    if (out.size !== allOut.size || [...out].some((x) => !allOut.has(x))) { allOut = out; owed = true; }
     if (next.size === keys.size && [...next].every((x) => keys.has(x))) return;
-    keys = next;
+    keys = next; turned = true;
     for (const r of rows.values()) hold(r);
   }
   const tell = (ids: string[], elsewhere = true) => { rev++; if (elsewhere && ids.length) o.tell?.(ids); for (const f of [...listeners]) { try { f(ids); } catch (e) { console.warn("global:", e); } } };
   have(stored);
   setBack();
   await wroteOld().catch(() => {});
+  await keepCounted().catch(() => {});
+  await tidy([...all.values()]);
 
-  const room1 = (r: Rec) => wordRoom(r, isSigned(r.by) && keys.has(r.by.key), r.kind === "host" ? everTheirs([key.key], all.values()) : keys, all.values());
+  const room1 = (r: Rec) => wordRoom(r, isSigned(r.by) && keys.has(r.by.key), r.kind === "host" || r.kind === "outside" ? everTheirs([key.key], all.values()) : keys, all.values());
   /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it; `more`: of any. */
   function full(r: Rec, with1 = 0, more = 0): { why: string; later?: true } | null {
     const count = all.size + more, room = room1(r);
@@ -230,6 +281,9 @@ export async function openCopy(o: CopyOptions) {
       if (gone.has(id)) { if (last) got.had++; else went.push([at, x]); return; }
       if (letGo.has(id)) { got.refused.push({ at, id, why: "it went from here, to make room" }); return; }
       if (isSigned(c.rec.by) && !(await verify(c.rec.by.key, c.rec.sig!, textOf(c.rec)))) { got.refused.push({ at, id, why: "its signature is wrong" }); return; }
+      // (one that a later version here has replaced)
+      const k1: Kept = { id, rec: c.rec, person: isSigned(c.rec.by) && keys.has(c.rec.by.key), since: 0 };
+      if (oldVersions([...(about.get(c.rec.of) ?? []), k1]).includes(k1)) { got.had++; return; }
       const no = hasCredential(wordsIn(c.rec)) ? { why: "it contains what looks like a credential" } : full(c.rec);
       if (no) { got.refused.push({ at, id, ...no }); return; }
       const free = (isSigned(c.rec.by) && keys.has(c.rec.by.key)) || !!room1(c.rec), over1 = () => (free ? null : shares.no(c.rec, from, bytesOf(JSON.stringify(c.rec)), tick()));
@@ -244,27 +298,29 @@ export async function openCopy(o: CopyOptions) {
     // (first what they say of other browsers: whose word the rest is hangs on that)
     const l = [...list.entries()], vouches = ([, x]: [number, unknown]) => (x as { kind?: unknown } | null)?.kind === "browser", first = l.filter(vouches);
     for (const [at, x] of first) await one(at, x);
-    if (first.length) settle();
+    if (first.length) await heardOf(add, again);
     for (const [at, x] of l) if (!vouches([at, x])) await one(at, x);
     for (const [at, x] of went) await one(at, x, true);
     if (over) throw new Error("signed out");
     if (again.gone.length || again.letGo.length) got.again = true;
     // (what couldn't be kept isn't here: it's asked for again)
     if (add.length) await store(add.filter((r) => rows.has(r.id)), again);
-    if (add.length) tell(got.took);
+    if (add.length) tell([...got.took, ...(await tidy(add))]);
+    await takeOver();
     return got;
   }
-  type Make = { kind: Rec["kind"]; of: string; data: object; by: "person" | Omit<Said, "host" | "name"> };
+  type Make = { kind: Rec["kind"]; of: string; data: object; by: "person" | Omit<Said, "host" | "name">; /** where it stands, if not after all there are (`takeOver`) */ place?: Pick<Rec, "n" | "after"> };
   /** Inside a turn: new records, each by the person (signed) or an agent of this page, kept together. One that can't be is
-   *  given back as why; `whole`: then none of them is kept. */
-  async function makeAll(list: Make[], whole = false): Promise<(Kept | { why: string })[]> {
+   *  given back as why; `whole`: then none of them is kept. `checked`: whether they could be, and none is kept. */
+  async function makeAll(list: Make[], whole = false, checked = false): Promise<(Kept | { why: string })[]> {
     const out: (Row | { why: string })[] = [], rows1: Row[] = [];
-    for (const { kind, of, data, by } of list) for (let all1 = false; !all1; ) {
-      const person = by === "person", with1 = whole || kind === "done" ? rows1.filter((r) => r.rec.of === of) : [], l: Kept[] = [...(about.get(of) ?? []), ...with1.map((r) => ({ id: r.id, rec: r.rec, person: isSigned(r.rec.by), since: r.got }))];
+    for (const { kind, of, data, by, place } of list) for (let all1 = false; !all1; ) {
+      const person = by === "person", word = kind === "host" || kind === "outside", several = kind === "done" || word, ever = word ? everTheirs([key.key], all.values()) : undefined, with1 = whole || several ? rows1.filter((r) => r.rec.of === of) : [], l: Kept[] = [...(about.get(of) ?? []), ...with1.map((r) => ({ id: r.id, rec: r.rec, person: isSigned(r.rec.by), since: r.got }))];
       // (an end that can't name all there is there is said in several: the last is the one asked for)
-      all1 = kind !== "done" || namesAll(l);
+      // (…and so is a yes to a host that more have said no to)
+      all1 = kind === "done" ? namesAll(l) : !ever || wordIsWhole(kind, data, l, ever);
       const who: Rec["by"] = by === "person" ? { key: key.key } : { host: me, name: "the browser page", ...by };
-      const rec: Rec = JSON.parse(JSON.stringify({ v: 2, kind, of, ...afterOf(kind, who, l, rows1.reduce((n, r) => Math.max(n, r.rec.n), top)), by: who, data }));
+      const rec: Rec = JSON.parse(JSON.stringify({ v: 2, kind, of, ...afterOf(kind, who, l, rows1.reduce((n, r) => Math.max(n, r.rec.n), top), ever), ...place, by: who, data }));
       if (person) rec.sig = await key.sign(textOf(rec));
       const c = check(rec), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, with1.length, rows1.length);
       if (no) { out.push({ why: no.why }); break; }
@@ -274,17 +330,57 @@ export async function openCopy(o: CopyOptions) {
     if (over) throw new Error("signed out");
     const bad = whole ? out.find((r): r is { why: string } => "why" in r) : undefined;
     if (bad) return list.map(() => bad);
-    if (rows1.length) { const again: Again = { gone: [], letGo: [] }; for (const r of rows1) holdNew(r, again); await store(rows1, again); tell(rows1.map((r) => r.id)); }
-    return out.map((r) => ("why" in r ? r : all.get(r.id)!));
+    if (checked) return [];
+    if (rows1.length) { const again: Again = { gone: [], letGo: [] }; for (const r of rows1) holdNew(r, again); if (rows1.some((r) => r.rec.kind === "browser")) await heardOf(rows1, again); await store(rows1, again); }
+    const made = out.map((r) => ("why" in r ? r : all.get(r.id)!));
+    if (rows1.length) tell([...rows1.map((r) => r.id), ...(await tidy(rows1))]);
+    return made;
   }
   async function make(kind: Rec["kind"], of: string, data: object, by: Make["by"]): Promise<Kept> {
     const [r] = await makeAll([{ kind, of, data, by }]);
     if ("why" in r) throw new Error(r.why);
     return r;
   }
+  /** Whether that browser is the person's now. */
+  const theirs = (k: string) => k === key.key || keys.has(k);
+  /** Inside a turn: what counts here and is signed by a browser that was taken out is said again by this one, as it is, so
+   *  that it counts where that browser wasn't known. (What stands in several versions still is made one, and said, by who
+   *  writes of it next.) */
+  const madeBy = (k: Kept): object => { const d = k.rec.data as { gone?: boolean; added?: string; last?: string }, by = (k.rec.by as { key: string }).key; return d.gone || k.rec.kind === "project" ? d : { ...d, added: d.added ?? by, last: d.last ?? by }; };
+  /** …in the place of the one it says again (records.ts, Again): this browser may not have heard yet of one that came after that */
+  const instead = (k: Kept, data: object): Make => { const d = k.rec.data as SaidAgain; return { kind: k.rec.kind, of: k.rec.of, data: { ...data, again: d.again ?? k.id, times: (d.times ?? 0) + 1 }, by: "person", place: { n: k.rec.n, after: [k.id, ...k.rec.after].slice(0, AFTER_MAX) } }; };
+  /** …as many in each as one record may have */
+  const inParts = (l: Item[]): Item[][] => { const out: Item[][] = [[]]; for (const x of l) { if (bytesOf(JSON.stringify([...out.at(-1)!, x])) > 44 * 1024) out.push([]); out.at(-1)!.push(x); } return out; };
+  const freePart = (of: string, l: Make[]) => { const week = of.slice(0, of.lastIndexOf("-") + 1); for (let n = 1; ; n++) if (!about.has(week + n) && !l.some((x) => x.of === week + n)) return week + n; };
+  async function takeOver(): Promise<void> {
+    if (!owed || over) return;
+    owed = false;
+    const l: Make[] = [];
+    for (const [of, all1] of about) {
+      if (!all1.some((k) => k.left || (k.person && mustGo(k)))) continue;
+      const kind = all1[0].rec.kind, own = all1.filter((k) => k.person), t = tips(own), one = latestOf(own)!;
+      if (kind === "project") l.push(...t.filter((k) => k.left).map((k) => instead(k, madeBy(k))));
+      else if (kind !== "seen") { if (mustGo(one)) l.push(instead(one, kind === "mark" ? { kind: (one.rec.data as { kind: string }).kind, to: "-", gone: true } : { ids: [] })); else if (one.left) l.push(instead(one, madeBy(one))); }
+      else if (t.some(mustGo)) {
+        // (what was removed in it stays so)
+        const d = t[0].rec.data as { device: object; items: Item[] };
+        for (const [i, items] of inParts(once(t.flatMap((k) => (k.rec.data.items as Item[]).filter((x) => x.kind === GONE)))).entries()) l.push({ kind, of: i ? freePart(of, l) : of, data: { device: d.device, items }, by: "person" });
+      } else if (t.every((k) => k.left && JSON.stringify(k.rec.data) === JSON.stringify(t[0].rec.data))) l.push({ kind, of, data: t[0].rec.data, by: "person" });
+    }
+    const no = (await makeAll(l).catch((e): { why: string }[] => [{ why: String(e) }])).find((r): r is { why: string } => "why" in r);
+    if (no) { owed = true; console.warn("global:", (no as { why: string }).why); }
+  }
   /** Every reader of what is in memory asks first. */
   const read = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { gate.askNow(); return f(...a); };
-  const first = setTimeout(() => void clear().catch(() => {}), 30_000), every = setInterval(() => void clear().catch(() => {}), CLEAR_MS);
+  const first = setTimeout(() => { void turn(takeOver).catch(() => {}); void clear().catch(() => {}); }, 30_000), every = setInterval(() => void clear().catch(() => {}), CLEAR_MS);
+  /** Inside a turn: what counts of one is said again with something of it worked out by the page itself, in its place: so
+   *  what the person did with it anywhere, before or after, counts over that. */
+  const workedOut = async (of: string, change: object): Promise<void> => {
+    const one = latestOf((about.get(of) ?? []).filter((k) => k.person));
+    if (!one) return;
+    const [r] = await makeAll([instead(one, { ...madeBy(one), ...change })]);
+    if ("why" in r) throw new Error(r.why);
+  };
   return {
     clear, /** whether it went from here, with its thread */ went: read((id: string) => gone.has(id)), /** whether that thread went: what stays of it says only that it ended */ over: read((thread: string) => gone.over(thread)),
     me, key: key.key, code: codeOf(key.key),
@@ -296,7 +392,7 @@ export async function openCopy(o: CopyOptions) {
     tick,
     /** where a note, a thread or a post ("thread post") stands among all: records.ts, placesOf */
     place: read((id: string) => { if (places?.rev !== rev) places = { rev, is: placesOf(all.values()) }; return places.is.get(id); }),
-    turn, make, makeAll,
+    turn, make, makeAll, workedOut,
     /** Records from a host (its id), and how long it has had each. */
     add: (list: unknown[], from: string, ages: readonly unknown[] = []) => turn(() => take(list, from, ages)),
     age: read((r: { id: string }) => { setBack(); const x = rows.get(r.id); return x ? Math.max(0, tick() - (x.since ?? x.got)) : 0; }),
@@ -308,6 +404,9 @@ export async function openCopy(o: CopyOptions) {
     /** what's marked on kept records (that a host has them) */
     mark: (ids: string[], what: "there" | "whole") => turn(async () => { const l = ids.filter((id) => rows.has(id)); await o.db.mark(l.map((id) => ({ id, [what]: true }))); for (const id of l) rows.set(id, { ...rows.get(id)!, [what]: true }); }),
     heard,
+    /** Those go from this browser, for all its tabs. */
+    leaveOut: (is: (r: Row) => boolean) => turn(async () => { const ids = [...rows.values()].filter(is).map((r) => r.id); if (!ids.length) return; await o.db.replaced(ids); drops(ids); tell([], false); o.tell?.(ids); }),
+    theirs,
     /** The browsers this one doesn't know whose records are here, which only the person can tell. */
     strangers: read((): { key: string; code: string; count: number; last: number }[] => {
       const by = new Map<string, { count: number; last: number }>();
@@ -315,8 +414,9 @@ export async function openCopy(o: CopyOptions) {
       for (const x of by.keys()) if ((about.get(x) ?? []).some((k) => k.person && k.rec.kind === "browser")) by.delete(x);
       return [...by].map(([key, x]) => ({ key, code: codeOf(key), ...x }));
     }),
-    /** The person says whether another browser is theirs. */
-    vouch: (key: string, mine: boolean) => turn(() => make("browser", key, { mine }, "person")),
+    /** The person says whether another browser is theirs. `all`: it isn't, and what it added goes too. (Said beside the no: a
+     *  host that doesn't know of that has the no all the same.) */
+    vouch: (key: string, mine: boolean, all = false) => turn(async () => { let k = await make("browser", key, { mine }, "person"); if (!mine && all) k = await make("browser", key, { mine, all }, "person"); await takeOver(); return k; }),
     onChange: (f: (ids: string[]) => void) => { listeners.add(f); return () => void listeners.delete(f); },
     stop: () => { over = true; clearTimeout(first); clearInterval(every); listeners.clear(); },
   };

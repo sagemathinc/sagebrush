@@ -74,3 +74,53 @@ test("a func< > recursing through $$ goes as deep as before frames: 600 calls pr
   // (its frames as before: one per call, outermost first, the error said in its body)
   assert.match(r.stdout, /g\(\n {4}n: 2\n\)\ng\(\n {4}n: 1\n\)\ng\(\n {4}n: 0\n\)\n>> g := func< n \| n eq 0 select 1 div 0 else \$\$\(n-1\) >;\n/);
 });
+
+test("printing a sequence over GF(4) looks for the field's name once, and a frame writes out only what it shows: counts, not times (#26449)", () => {
+  // (each element's name search went through all names again, 8 ms each: a refusal in a function with a sequence of
+  // 10000 entries was printed after minutes)
+  const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { tmpdir } = require("node:os");
+  const { spawnSync } = require("node:child_process");
+  const dir = mkdtempSync(join(tmpdir(), "magma-frame-part-"));
+  const f = join(dir, "frames.py");
+  writeFileSync(f, [
+    "import _magma as m",
+    "a = m._sa.GF(4, 'a').gen()",
+    "S = m.MSeq([a] * 500, m._ffwrap(a.parent()))",
+    "n = {'find': 0, 'text': 0}",
+    "def counted(k, f):",
+    "    def g(*args):",
+    "        n[k] += 1",
+    "        return f(*args)",
+    "    return g",
+    "m._find_global_name = counted('find', m._find_global_name)",
+    "m._ff_str = counted('text', m._ff_str)",
+    "text = m._sprint_str(S)",
+    "print(n, text.count(','))",
+    "for v in (S, m.MSeq([S, S]), m.MTuple([1, S]), m.MList([S, 'x'])):",
+    "    n['text'] = 0",
+    "    s = m._frame_value(v)",
+    "    print(n['text'] <= 120, len(s), s[:20])",
+    "print(m._frame_value(m.MSeq([1, 2])), m._frame_value(m.MSeq(['a'] * 90)) == '[ ' + 'a, ' * 19 + 'a...')",
+    "",
+  ].join("\n"));
+  const r = spawnSync(process.execPath, [CLI, f], { encoding: "utf8", timeout: WALL(60000) });
+  rmSync(dir, { recursive: true });
+  assert.equal(r.stdout, "{'find': 1, 'text': 500} 499\nTrue 63 [ $.1, $.1, $.1, $.1\nTrue 63 [ [ $.1, $.1, $.1, $\nTrue 63 <1, [ $.1, $.1, $.1,\nTrue 63 [* [ $.1, $.1, $.1, \n[ 1, 2 ] True\n", r.stderr);
+});
+
+test("a frame's argument is laid out as all of it is, though a matrix or a sequence comes only after what the frame shows", () => {
+  // (Codex on #26466: cut to 60 members first, the tuple lost its space and the list wrapped as text)
+  const { spawnSync } = require("node:child_process");
+  const src = `f := function(s) return 1 div 0; end function;
+f(<i eq 61 select Matrix(1,1,[2]) else i : i in [1..61]>);
+f([*i eq 61 select [1] else i eq 15 select 10^40 else 1 : i in [1..61]*]);
+`;
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.match(/^ {4}s: .*$/gm), [
+    "    s: < 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,...",
+    "    s: [* 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 100000000000000...",
+  ]);
+});

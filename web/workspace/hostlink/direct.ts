@@ -7,7 +7,7 @@
 //   - one that broke isn't noticed for many seconds, so `onquiet` is told when something was sent and nothing at all came
 //     back for a while, or the browser says that it lost the other side.
 import { isPrivate, MAX_MESSAGE, mayReach, mayUse, readSide, sdpOf, sideOf, STUN, type DirectMode, type Side } from "../../../host/src/link/direct-offer.ts";
-import { deviceKey, type DeviceKey } from "./device-key";
+import { hostKey, type DeviceKey } from "./device-key";
 import { connectHost, hello, type ConnectOptions, type HostClient, type Reply } from "./host-client";
 import type { HostRecord } from "./hosts";
 import { linkEpoch, trackLink } from "./sign-out";
@@ -142,7 +142,7 @@ export async function openDirect(r: HostRecord, over: HostClient, mode: DirectMo
   const epoch = linkEpoch(), socket = await offerDirect(over, mode);
   if (!socket) return null;
   let device: DeviceKey;
-  try { device = o.device ?? (await deviceKey()); } catch { socket.close(); return null; }
+  try { device = o.device ?? (await hostKey(r.id, true)); } catch { socket.close(); return null; }
   const c = await connectHost({ host: r.id, key: r.key, way: { direct: socket } }, { ...o, device });
   if ("failed" in c) { socket.close(); return null; }
   const client = c.client, no = (why: string) => { client.close(1000, why); return null; };

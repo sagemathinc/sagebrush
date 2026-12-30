@@ -1,0 +1,69 @@
+(1, [('nrows', 1)]) Graphics Array of size 1 x 1
+(1, [('nrows', 2)]) Graphics Array of size 2 x 1
+(1, [('nrows', 4)]) Graphics Array of size 4 x 1
+(1, [('ncols', 1)]) Graphics Array of size 1 x 1
+(1, [('ncols', 2)]) Graphics Array of size 1 x 2
+(1, [('ncols', 3)]) Graphics Array of size 1 x 3
+(1, [('ncols', 2), ('nrows', 2)]) Graphics Array of size 2 x 2
+(1, [('ncols', 4), ('nrows', 1)]) Graphics Array of size 1 x 4
+(1, [('ncols', 3), ('nrows', 3)]) Graphics Array of size 3 x 3
+(2, [('nrows', 1)]) Graphics Array of size 1 x 2
+(2, [('nrows', 2)]) Graphics Array of size 2 x 1
+(2, [('nrows', 4)]) Graphics Array of size 4 x 1
+(2, [('ncols', 1)]) Graphics Array of size 2 x 1
+(2, [('ncols', 2)]) Graphics Array of size 1 x 2
+(2, [('ncols', 3)]) Graphics Array of size 1 x 3
+(2, [('ncols', 2), ('nrows', 2)]) Graphics Array of size 2 x 2
+(2, [('ncols', 4), ('nrows', 1)]) Graphics Array of size 1 x 4
+(2, [('ncols', 3), ('nrows', 3)]) Graphics Array of size 3 x 3
+(3, [('nrows', 1)]) Graphics Array of size 1 x 3
+(3, [('nrows', 2)]) Graphics Array of size 2 x 2
+(3, [('nrows', 4)]) Graphics Array of size 4 x 1
+(3, [('ncols', 1)]) Graphics Array of size 3 x 1
+(3, [('ncols', 2)]) Graphics Array of size 2 x 2
+(3, [('ncols', 3)]) Graphics Array of size 1 x 3
+(3, [('ncols', 2), ('nrows', 2)]) Graphics Array of size 2 x 2
+(3, [('ncols', 4), ('nrows', 1)]) Graphics Array of size 1 x 4
+(3, [('ncols', 3), ('nrows', 3)]) Graphics Array of size 3 x 3
+(5, [('nrows', 1)]) Graphics Array of size 1 x 5
+(5, [('nrows', 2)]) Graphics Array of size 2 x 3
+(5, [('nrows', 4)]) Graphics Array of size 4 x 2
+(5, [('ncols', 1)]) Graphics Array of size 5 x 1
+(5, [('ncols', 2)]) Graphics Array of size 3 x 2
+(5, [('ncols', 3)]) Graphics Array of size 2 x 3
+(5, [('ncols', 2), ('nrows', 2)]) Graphics Array of size 2 x 2
+(5, [('ncols', 4), ('nrows', 1)]) Graphics Array of size 1 x 4
+(5, [('ncols', 3), ('nrows', 3)]) Graphics Array of size 3 x 3
+(6, [('nrows', 1)]) Graphics Array of size 1 x 6
+(6, [('nrows', 2)]) Graphics Array of size 2 x 3
+(6, [('nrows', 4)]) Graphics Array of size 4 x 2
+(6, [('ncols', 1)]) Graphics Array of size 6 x 1
+(6, [('ncols', 2)]) Graphics Array of size 3 x 2
+(6, [('ncols', 3)]) Graphics Array of size 2 x 3
+(6, [('ncols', 2), ('nrows', 2)]) Graphics Array of size 2 x 2
+(6, [('ncols', 4), ('nrows', 1)]) Graphics Array of size 1 x 4
+(6, [('ncols', 3), ('nrows', 3)]) Graphics Array of size 3 x 3
+('table', []) Graphics Array of size 2 x 3
+('ragged', []) TypeError array must be a list of equal-size lists of Graphics objects, not [[Graphics object consisting of 1 graphics primitive, Graphics object consisting of 1 graphics primitive], [Graphics object consisting of 1 graphics primitive]]
+('table', [('nrows', 1)]) Graphics Array of size 1 x 6
+('ragged', [('nrows', 1)]) Graphics Array of size 1 x 3
+('table', [('nrows', 3)]) Graphics Array of size 3 x 2
+('ragged', [('nrows', 3)]) Graphics Array of size 3 x 1
+('table', [('ncols', 2)]) Graphics Array of size 3 x 2
+('ragged', [('ncols', 2)]) Graphics Array of size 2 x 2
+('table', [('ncols', 4)]) Graphics Array of size 2 x 4
+('ragged', [('ncols', 4)]) Graphics Array of size 1 x 4
+('table', [('ncols', 4), ('nrows', 2)]) Graphics Array of size 2 x 4
+('ragged', [('ncols', 4), ('nrows', 2)]) Graphics Array of size 2 x 4
+('table', [('ncols', 2), ('nrows', 1)]) Graphics Array of size 1 x 2
+('ragged', [('ncols', 2), ('nrows', 1)]) Graphics Array of size 1 x 2
+empty Graphics Array of size 0 x 0
+empty table Graphics Array of size 1 x 0
+empty sized Graphics Array of size 2 x 2
+negative ValueError array sizes must be positive
+positional Graphics Array of size 2 x 2
+mixed TypeError array must be a list of equal-size lists of Graphics objects, not [[Graphics object consisting of 1 graphics primitive, Graphics object consisting of 1 graphics primitive], Graphics object consisting of 1 graphics primitive]
+tuple Graphics Array of size 1 x 2
+tuples Graphics Array of size 2 x 2
+number TypeError every element of array must be a Graphics object
+4 2 2

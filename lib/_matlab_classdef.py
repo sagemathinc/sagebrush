@@ -45,12 +45,16 @@ _STACK = []   # objects being constructed, innermost last (_m.cd_self)
 
 
 def not_one(vals, kind):
-    """the error of _m.cs_one: no value, or a list of several, which is MATLAB's error, as its comma-separated-lists page
-    words it for a brace list, not the list's first value"""
+    """the error of _m.cs_one: no value, or a list of several, never the list's first value. MathWorks' page on
+    comma-separated lists (www.mathworks.com/help/matlab/matlab_prog/comma-separated-lists.html) prints the message for a
+    brace list; the others are Sagebrush's own words"""
     if not vals:
-        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
-    raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
-               "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
+        raise _err("One value is needed here, but this {} or . index selects none.")
+    if kind == "brace":
+        raise _err("A brace '{}' indexing expression produced a comma-separated list with %d values where only a single "
+                   "value is allowed." % len(vals))
+    raise _err("One value is needed here, but this field or property has %d, one for each element of the array; index "
+               "the array first, as in s(1).name." % len(vals))
 
 
 def field_one(obj, name, ctx):
@@ -514,10 +518,6 @@ _PLAIN_BUILTINS = ("size", "numel", "length", "ndims", "isempty", "class", "isa"
 # (what reads the function, the file or the variables of the code that calls it)
 _OF_CALLER = ("nargin", "nargout", "narginchk", "nargoutchk", "mfilename", "clear", "clearvars", "exist", "load", "save", "which",
               "who", "whos")
-# (src/matlab.ts TAKES_NAME)
-_TAKES_NAME = frozenset(("feval str2func nargin nargout arrayfun structfun spfun bsxfun fzero fminbnd fminsearch integral "
-                         "integral2 integral3 quad quadl quadgk quadv quad2d dblquad triplequad ode45 ode23 ode113 ode15s "
-                         "ode23s ode23t ode23tb eigs").split())
 _BUILTIN_IN = {}
 
 
@@ -570,7 +570,7 @@ def builtin(nargout, ctx, f, args, of=None):
             if (type(a) is Obj or type(a) is ObjArr) and name in a.cls.methods:
                 raise _err("builtin('%s', ...) of an object whose class has a method %s is not supported in Sagebrush yet." % (name, name))
     names = of and of[1].get("names")
-    if names and args and _m._istext(args[0]) and name in _TAKES_NAME:
+    if names and args and _m._istext(args[0]) and name in _m._path_files().TAKES_NAME:
         # (a function's name as text is the function it is where builtin is called)
         return _m.paren_n(list(args), b, nargout, names, of[1]["own"])
     return b.call(nargout, list(args))
@@ -746,7 +746,7 @@ def get_array(arr, name, ctx, call, built=False):
             return value(p) if call else p
     if name in cd.props or name in cd.consts:
         if not arr.a:
-            raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
+            raise _err("One value is needed here, but this {} or . index selects none.")
         return get(arr.a[0], name, ctx, True, built)
     m = cd.methods.get(name)
     if m is not None:

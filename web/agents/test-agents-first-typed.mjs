@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=27 runner=bun chrome
+// ci: web-artifacts-files.1 order=27 runner=bun chrome
 // What the person does before the Agents page's script is there (the next UI: first-paint.js, page/first-paint.ts), held
 // back here as on a slow line: words typed, a chat or New chat clicked, Send. Nothing typed is lost, nor put over what
 // another tab has saved since, and it's in the chat it was typed for, the caret where it was; Send sends once. And as the
@@ -143,6 +143,19 @@ try {
     ok("FT-first-visit", (await box()) === "a first visit" && Object.values(await drafts()).includes("a first visit"), "typed in a browser with no chats yet: kept", { b: await box(), d: await drafts() });
   }
 
+  // ---- New project before the page's script arrives, in a browser with no host
+  {
+    await seed([], { "sb-ui": "next" });
+    const top = () => ev(`document.querySelector("#threads").getBoundingClientRect().top`);
+    let before;
+    await reload({ path: "/agents/?ui=next&chat&speed=20", meanwhile: async () => {
+      before = await top();
+      if (await ev(`!!document.querySelector("#new-project")?.checkVisibility()`)) await click("#new-project");
+    } });
+    ok("FT-project", before === await top() && await ev(`document.querySelectorAll("dialog.project-dlg[open]").length === 1`), "New project at first paint opens once and the chat list stays put");
+    await key("Escape", 27);
+  }
+
   // ---- New chat clicked, then typed
   {
     await seed(CHATS, { "sb-ui": "next" }); await go(URL_("gamma")); await sleep(1300);
@@ -152,6 +165,21 @@ try {
     await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("reviewtext"); }, wait: 900 });
     const now = await shown(), d = await drafts();
     ok("FT-new-click", now !== was && (await box()) === "reviewtext" && d[now] === "reviewtext" && !d[was], "New chat clicked in an empty chat, then typed: the words are the new chat's", { was, now, b: await box(), d });
+
+    // (…and a phone's own, in its header)
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await seed(CHATS, { "sb-ui": "next" }); await go(URL_("gamma")); await sleep(1300);
+    const plus = await shown();
+    await reload({ meanwhile: async () => { await click("#new-top"); await sleep(60); await type("plustext"); }, wait: 900 });
+    const then = await shown(), its = await drafts();
+    ok("FT-new-click-phone", then !== plus && (await box()) === "plustext" && its[then] === "plustext" && !its[plus], "New chat clicked in a phone's header as the page opens, then typed: the words are the new chat's", { plus, then, b: await box(), its });
+    // (at Home, where no box is in sight: a phone's +, and the list's own)
+    for (const [sel, w] of [["#home-new", 390], ["#new", 1400]]) {
+      await send("Emulation.setDeviceMetricsOverride", { width: w, height: 844, deviceScaleFactor: 1, mobile: w < 900 }); await seed(CHATS, { "sb-ui": "next" }); await go("/agents/?ui=next&home&speed=20"); await sleep(1300);
+      await reload({ path: "/agents/?ui=next&home&speed=20", meanwhile: async () => { await click(sel); await sleep(100); await type("from home"); }, wait: 1500 });
+      const at = await shown(), d2 = await drafts(), there = await ev(`({ home: document.body.classList.contains("file-main"), focus: document.querySelector("#editor").contains(document.activeElement), old: !!document.querySelector("#first-box") })`);
+      ok(`FT-new-click-home-${sel.slice(1)}`, !["alpha", "beta", "gamma"].includes(at) && (await box()) === "from home" && d2[at] === "from home" && !there.home && there.focus && !there.old, "New chat clicked at Home as the page opens, then typed: the words are the new chat's", { at, b: await box(), d2, there });
+    }
+    await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 
     // (a first visit's own chat, unused, is the new one: not a second beside it. It isn't stored before it's used, so its id
     //  is another at each load)
@@ -192,14 +220,14 @@ try {
     const ids = async () => (await ev(`[...document.querySelectorAll("#threads .thread[data-thread]")].map((e) => e.dataset.thread)`)).sort().join();
     let answer;
     const start = async () => { who = null; whoHeld = null; await fresh(); await ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(JSON.stringify([HOST]))}), localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); who = "acct-1"; whoHeld = new Promise((r) => (answer = r)); };
-    const asked = ["-…", "In this browser", "Add a host…"], named = ["On lab box", "In this browser", "Add a host…"], pick = `(([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent))).click(), true)`;
+    const asked = ["-…", "In this browser", "New project…", "Add a host…"], named = ["On lab box", "In this browser", "New project…", "Import an agent…", "Add a host…"], pick = `(([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent))).click(), true)`;
     for (const [id, more] of [["", null], ["-section", "#side-files .sec-h"]]) {
       await start(); const was = await ids(), text = `asked where${id}`;
       await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type(text); await (more ? click(more) : key("Enter", 13, 8)); }, wait: 2500 });
       const r = await rows(), n = await users(text), now = await ids();
       ok(`FT-where${id}`, r.join() === asked.join() && n === 0 && now === was, `New chat, words, ${more ? "a section folded" : "Send"}, whose the computers are not known: it asks where; no chat made, nothing sent`, { r, n, was, now });
       const here = await ev(`[...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).querySelector("span").textContent`);
-      ok(`FT-where-here${id}`, here === "An open model in this tab, while it's open", "…in this browser, only an open model: Claude and Codex there aren't offered to this account", here);
+      ok(`FT-where-here${id}`, here === "An open model, while this tab is open", "…in this browser, only an open model: Claude and Codex there aren't offered to this account", here);
       answer(); ok(`FT-where-named${id}`, await until(`document.querySelector(".new-menu b")?.textContent === "On lab box"`, 5000) && (await rows()).join() === named.join() && (await users(text)) === 0, "…each by its name once it is", await rows());
       await ev(pick);
       if (more) ok(`FT-where-picked${id}`, await until(`document.querySelector("#editor").innerText.includes(${JSON.stringify(text)})`, 5000) && (await shown()) !== "gamma" && (await users(text)) === 0, "…then the words are in the new chat's box", { b: await box(), at: await shown() });

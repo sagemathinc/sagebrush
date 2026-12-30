@@ -1,0 +1,3 @@
+`dual_annealing` (`_dual_annealing.py`) and `basinhopping` (`_basinhopping.py`) of SciPy 1.18.1's `scipy/optimize`
+(BSD-3-Clause; the first also Copyright (c) 2018 Sylvain Gubian, Yang Xiang), rewritten in Rust and Python: see the
+section SciPy.

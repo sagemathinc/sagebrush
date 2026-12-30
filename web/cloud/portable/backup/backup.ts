@@ -7,13 +7,13 @@
 //      a -journal.
 //   3. Pass 1: every file's length and sha256, into MANIFEST.json (the tar's first entry).  Pass 2: stream each file
 //      into the tar, hashing again; any change since pass 1 aborts the backup (and the upload).
-import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, lstatSync, openSync, readSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { BackupError, encrypt, newId, sealRecord, type BackupRecord, type BackupSource } from "./archive.ts";
 import { restoreMarkers } from "./markers.ts";
-import { openDatabase, readRecord } from "../disk-gate.ts";
+import { onlyItsLog, openDatabase, openToRead, readRecord } from "../disk-gate.ts";
+import { ONLY_ITS_LOG, storeCounts, storeLost, syncedCounts } from "../store-check.ts";
 import type { Store } from "./store.ts";
 import { END, header, padding, tarSize, type TarEntry } from "./tar.ts";
 
@@ -76,6 +76,7 @@ function checkpointAll(dir: string): number {
     }
   };
   for (const top of ["data", "state", "bucket"]) if (existsSync(join(dir, top))) visit(join(dir, top));
+  for (const f of found) if (onlyItsLog(f)) throw new BackupError(ONLY_ITS_LOG(f));
   for (const f of found) {
     // (through the caller's disk gate: armed before the checkpoint writes, a disk error poisons, cli.ts backup)
     const db = openDatabase(f);
@@ -163,6 +164,8 @@ export interface BackupResult {
   record: BackupRecord;
   files: number;
   databases: number;
+  /** files that the site itself has lost, or that have another size than they were stored with: missing here too */
+  without: number;
 }
 
 /** The backup itself; the caller holds the server and init locks for its whole length */
@@ -180,9 +183,21 @@ export async function runBackup(dir: string, opts: { recipient: string; macKey: 
   let migrations: string[] = [];
   const share = join(dir, "data", "share.sqlite");
   if (!existsSync(share)) throw new BackupError("no database here yet (data/share.sqlite): nothing to back up");
+  if (onlyItsLog(share)) throw new BackupError(ONLY_ITS_LOG(share));
+  // (a copy without the site's files would pass for a whole one)
+  const lost = storeLost(share, join(dir, "bucket"));
+  if (lost) throw new BackupError(`${lost}: a backup would be without them`);
+  // (some of them: the rest is worth a copy, and the command says so)
+  const counts = storeCounts(share, join(dir, "bucket"));
+  let synced: number;
+  try {
+    synced = syncedCounts(share, join(dir, "bucket")).missing;
+  } catch (e) {
+    throw new BackupError(`what people synced on an earlier release can't be read: ${(e as Error).message}`);
+  }
   const databases = checkpointAll(dir);
   {
-    const db = new Database(share, { readonly: true });
+    const db = openToRead(share);
     migrations = (db.query("SELECT name FROM portable_migrations ORDER BY name").all() as { name: string }[]).map((r) => r.name);
     db.close();
   }
@@ -198,5 +213,5 @@ export async function runBackup(dir: string, opts: { recipient: string; macKey: 
   if (put.bytes !== size) throw new BackupError(`the archive came to ${put.bytes} bytes, not the ${size} expected`);
   const record = sealRecord({ v: 1, id, created, source, bytes: put.bytes, sha256: put.sha256, drill: opts.store.drill }, opts.macKey);
   await opts.store.putRecord(id, JSON.stringify(record, null, 1) + "\n");
-  return { record, files: rows.filter((r) => r.type === "file").length, databases };
+  return { record, files: rows.filter((r) => r.type === "file").length, databases, without: counts.missing + counts.damaged + synced };
 }

@@ -299,7 +299,9 @@ def construct(x, y, j, minimal_twist):
             from sage_all import RR, parent
             x = RR if isinstance(j, float) else parent(j)
         if x is None or x is QQ or x is ZZ:
-            q = _qfrac(j)
+            # (QQ of a real number: the simplest fraction that rounds to it)
+            real = isinstance(j, float) or type(j).__name__ in ("RealNumberMP", "_RealLiteralMP")
+            q = _qfrac(QQ(j) if real else j)
             if x is ZZ and q.denominator != 1:
                 raise ValueError("First parameter must be a ring containing %s" % (j,))
             a = ec.from_j(q, minimal_twist)
@@ -368,6 +370,8 @@ def construct(x, y, j, minimal_twist):
         if any(isinstance(t, _sage_lang.RealNumber) for t in x):
             for t in x:
                 _rational_or_real(t)
+                if type(t).__name__ in ("RealNumberMP", "_RealLiteralMP") and t.parent().precision() < 53:
+                    raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (t.parent(),))
             import _sage_ec_rr
             return _sage_ec_rr.elliptic_curve(x)
         for t in x:
@@ -389,9 +393,10 @@ def construct(x, y, j, minimal_twist):
                 raise NotImplementedError("Cremona label %r: sagebrush's table has the curves of conductor < 1000; this one is not available in sagebrush yet" % x)
             raise ValueError("unknown Cremona label %r" % x)
         return EllipticCurve_rational_field(by_label[lab][0], lab)
-    import _sage_expr
-    if any(isinstance(t, _sage_expr.Expression) and t._s in ("c+", "c-") for t in x):
+    from _parents import _is_expression
+    if any(_is_expression(t) and t._s in ("c+", "c-") for t in x):
         # (Sage's curve arithmetic meets oo*0 or oo - oo)
+        import _sage_expr
         raise _sage_expr.SignError("cannot multiply infinity by zero")
     for t in x:
         _rational_or_real(t, False)

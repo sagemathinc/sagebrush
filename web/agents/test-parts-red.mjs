@@ -13,10 +13,12 @@ let bad = 0;
 const ok = (name, cond, what, got) => { if (!cond) bad++; console.log(`${cond ? "ok  " : "FAIL"} ${name}: ${what}${cond ? "" : `  got ${JSON.stringify(got)?.slice(0, 1500)}`}`); };
 const running = (pid) => { try { process.kill(pid, 0); } catch { return false; } try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return true; } };
 
-/** A suite of three parts, one check each; `middle` is what the second does instead, `end` how each ends. */
-async function run(name, { middle = 'console.log("ok   B")', end = "process.exit(0)", env = {}, args = [], stopAfter = 0, group = false, signal = "SIGTERM", settle = 200 } = {}) {
+/** A suite of three parts, one check each; `middle` is what the second does instead, `end` how each ends, `first` what
+ *  each process does before all else. */
+async function run(name, { middle = 'console.log("ok   B")', end = "process.exit(0)", env = {}, args = [], stopAfter = 0, group = false, signal = "SIGTERM", settle = 200, by = process.execPath, first = "" } = {}) {
   const file = join(dir, `${name}.mjs`), pids = join(dir, `${name}.pid`);
   writeFileSync(file, `import { spawn } from "node:child_process"; import { writeFileSync } from "node:fs";
+${first}
 const { inParts } = await import(${JSON.stringify(helper)});
 const mine = await inParts(${JSON.stringify(pathToFileURL(file).href)}, 3, 3);
 const child = (stdio, env = process.env, detached = false) => { const c = spawn("sleep", ["60"], { stdio, env, detached }); writeFileSync(${JSON.stringify(pids)}, String(c.pid)); return c; };
@@ -26,7 +28,7 @@ if (mine(2)) console.log("ok   C");
 ${end};
 `);
   const { PART, PARTS, PART_LIMIT_S, SB_TEST_PART, SB_TEST_SUITE, ...clean } = process.env, began = Date.now();
-  const p = spawn(process.execPath, [file, ...args], { env: { ...clean, ...env }, stdio: ["ignore", "pipe", "pipe"], detached: group });
+  const p = spawn(by, [file, ...args], { env: { ...clean, ...env }, stdio: ["ignore", "pipe", "pipe"], detached: group });
   let out = "";
   for (const s of [p.stdout, p.stderr]) s.on("data", (d) => { out += d; });
   if (stopAfter) setTimeout(() => (group ? process.kill(-p.pid, signal) : p.kill(signal)), stopAfter);
@@ -49,6 +51,17 @@ await Promise.all([
   // (a browser clears its environment, so the part's mark can't be read there; killed at once, and after a while)
   ...[0, 100, 1500].map((ms) => run(`unmarked${ms}`, { middle: `console.log("ok   B"); child("ignore", { PATH: process.env.PATH }); if (${ms}) await new Promise((r) => setTimeout(r, ${ms})); process.kill(process.pid, "SIGKILL")` }).then((r) => ok(`PR-killed-unmarked-${ms}`, r.code === 1 && /ended with SIGKILL/.test(r.out) && r.left === false, `…and also what doesn't carry its mark, the part killed ${ms ? `after ${ms} ms` : "at once"}`, r))),
   run("apart", { middle: 'console.log("ok   B"); child("ignore", process.env, true).unref(); process.kill(process.pid, "SIGKILL")' }).then((r) => ok("PR-killed-apart", r.code === 1 && r.left === false, "…and what began a session of its own, by the mark", r)),
+  // (…just begun, when Linux has no environment of it to read yet: so here for half a second from the first look on. In
+  //  Node, for Bun has no way to change what the helper reads)
+  run("begun", { by: "node", first: `if (process.env.PART === undefined) {
+  const { default: fs } = await import("node:fs"), real = fs.readFileSync; let seen = 0; const its = () => { try { return real(${JSON.stringify(join(dir, "begun.pid"))}, "utf8"); } catch {} };
+  fs.readFileSync = (f, ...a) => {
+    const [, pid, what] = /^\\/proc\\/(\\d+)\\/(stat|environ)$/.exec(f) ?? [], got = real(f, ...a);
+    if (!pid || pid !== its() || Date.now() - (seen ||= Date.now()) > 500) return got;
+    return what === "environ" ? "" : got.replace(/( \\d+){2}( -?\\d+)\\n$/, " 0 0$2\\n");
+  };
+  (await import("node:module")).syncBuiltinESMExports();
+}`, middle: 'console.log("ok   B"); child("ignore", process.env, true).unref(); process.kill(process.pid, "SIGKILL")' }).then((r) => ok("PR-killed-begun", r.code === 1 && /ended with SIGKILL/.test(r.out) && r.left === false, "…also when that has only just begun", r)),
   run("silent", { middle: "" }).then((r) => ok("PR-silent", r.code === 1 && /part 1 of 3: 0 checks/.test(r.out), "a part that says nothing: red", r)),
   run("skipped", { middle: "", end: 'if (mine(1)) console.log("  (nothing to do)"); if (mine(0)) console.log("ok   A2"); process.exit(0)' }).then((r) => ok("PR-silent-count", r.code === 1 && !/FAIL/.test(r.out), "a part that says nothing, the number of checks right all the same: red", r)),
   run("missing", { middle: 'console.log("ok   B"); if (mine(0) && mine(1)) console.log("ok   D")', end: 'if (mine(2)) console.log("ok   E"); process.exit(0)' }).then((r) => ok("PR-number", r.code === 1 && /FAIL \(parts\): 4 checks ran, and this suite has 3/.test(r.out), "another number of checks than the suite says: red", r)),

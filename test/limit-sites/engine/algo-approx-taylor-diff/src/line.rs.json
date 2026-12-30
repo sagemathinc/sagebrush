@@ -1,0 +1,102 @@
+{
+ "engine/algo-approx-taylor-diff/src/line.rs ::  :: pub const MAX_K: usize = 8; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs ::  :: pub max_levels: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: central_table :: (0..=if p == 0 { MAX_K / 2 + 1 } else { p + 1 } + EXTRA).map(|q| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: check :: MaxLevels, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: check :: NoiseLimit, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: check :: if self.max_levels < 4 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: check :: return Err(Error::Option(\"max_levels\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: default :: Options { scale: None, lower: f64::NEG_INFINITY, upper: f64::INFINITY, direction: Direction::Auto, rtol: 1.4901161193847656e-8, atol: 0.0, noise: 0.0, max_levels: 64 } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: derivative :: if !(1..=MAX_K).contains(&k) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: judge :: (_, Some(p)) if self.k == 1 && p.slope.is_finite() => Estimate { value: p.slope, error: 2.0 * p.slope_err, status: Status::MaxLevels, scheme, step: self.delta, nfev: 0 }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: judge :: let mut r = make(b, if good(b) { Status::Converged } else if s.done || ended { Status::NoiseLimit } else { Status::MaxLevels }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: march_once :: let rows = o.max_levels.saturating_add(o.max_levels / 2).min((top - self.bottom).max(0) as usize + 1) + LONGEST as usize + 2; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: march_once :: r.status = Status::NoiseLimit; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: march_once :: row = row.min(o.max_levels / 2); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: march_once :: while row < o.max_levels && e >= self.bottom && st.iter().any(|s| !s.done) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: reliable :: matches!(self.status, Status::Converged | Status::NoiseLimit) && self.error < f64::INFINITY #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: rescaled :: let status = if r.status == Status::Converged && !(error <= o.atol + o.rtol * value.abs()) { Status::NoiseLimit } else { r.status }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: side_table :: T[k.min(MAX_K + 1)].get_or_init(|| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: side_table :: static T: [OnceLock<Table>; MAX_K + 2] = [const { OnceLock::new() }; MAX_K + 2]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/line.rs :: value_table :: (0..=MAX_K + EXTRA).map(|q| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

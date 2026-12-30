@@ -1,0 +1,22 @@
+{
+ "lib/_magma_inplace.py :: _by_coefficients :: return F.p == 2 or F.p ** r > _m._FF_POWERS_MAX #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Not a cap: up to 2^20 elements Magma's Sort orders a field by its logarithms, above that by coefficients"
+ },
+ "lib/_magma_inplace.py :: _elements :: if n > _m._COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "The elements of a range are written out to be sorted by a function: the collection bound, before they are made"
+ },
+ "lib/_magma_inplace.py :: _field_key :: if F.q <= _m._FF_POWERS_MAX: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Not a cap: up to 2^20 elements Magma's Sort orders a field by its logarithms, above that by coefficients"
+ }
+}

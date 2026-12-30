@@ -1,0 +1,64 @@
+200
+true
+true
+0
+0
+5
+RngIntElt
+true
+
+>> Random(-1);
+         ^
+Runtime error in 'Random': Argument 1 (-1) should be >= 0
+
+
+>> x := Random(-2^70);
+              ^
+Runtime error in 'Random': Argument 1 (-1180591620717411303424) should be >= 0
+
+
+>> Random(5, 2);
+         ^
+Runtime error in 'Random': Argument 2 (2) should be >= argument 1 (5)
+
+
+>>   x := Random(5, 2);
+                ^
+Runtime error in 'Random': Argument 2 (2) should be >= argument 1 (5)
+
+
+>> Random("a");
+         ^
+Runtime error in 'Random': Bad argument types
+Argument types given: MonStgElt
+
+
+>> Random(2.5);
+         ^
+Runtime error in 'Random': Bad argument types
+Argument types given: FldReElt
+
+
+>> Random(1/2);
+         ^
+Runtime error in 'Random': Bad argument types
+Argument types given: FldRatElt
+
+
+>> Random(Integers());
+         ^
+Runtime error in 'Random': Bad argument types
+Argument types given: RngInt
+
+
+>> Random(Rationals());
+         ^
+Runtime error in 'Random': Bad argument types
+Argument types given: FldRat
+
+
+>> Random(true);
+         ^
+Runtime error in 'Random': Bad argument types
+Argument types given: BoolElt
+

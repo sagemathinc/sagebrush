@@ -82,7 +82,8 @@ if (mode === "write") {
     const kept = keepParts(fetch), n = await all(kept);
     ok(packs.length === 2 && packs.every((o) => o.bytes.length < 16 * M) && n > 2 && n <= 12, `${names.length} files of 60 folders: ${n} requests`);
     ok(await all(kept) === 0, "…again: none");
-    kept.clear();
+    // (the repository keeps the last small packs itself, till its index is read again)
+    kept.clear(); await repo.loadIndex(s.index, fetch);
     ok(await all(kept) === n, "…and once let go of, all are asked for anew");
     ok(await all(keepParts(fetch, 1 << 16)) > n, "…with little room, right as well");
     // (what is kept can't be spoilt by who was given it)
@@ -109,7 +110,8 @@ if (mode === "write") {
     const kept = keepParts(fetch), n = await all(kept);
     ok(size > 1 << 19 && n === packs.length + 1 + 8 && bytes < size + 80000, `${names.length} files, ${size} bytes in ${packs.length} packs: ${n} requests, ${bytes} bytes`);
     ok(await all(kept) === 0, "…again: none");
-    kept.clear();
+    // (the repository keeps the last small packs itself, till its index is read again)
+    kept.clear(); await repo.loadIndex(s.index, fetch);
     ok(await all(kept) === n, "…and once let go of, all are asked for anew");
     const back = async (f) => { asked = bytes = 0; for (let i = names.length; i--;) if (!same(await repo.read(head, names[i], f), text[i])) return -1; return asked; };
     const some = await back(keepParts(fetch, 1 << 22));

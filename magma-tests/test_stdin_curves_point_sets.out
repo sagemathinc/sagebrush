@@ -1,0 +1,132 @@
+6
+true
+6
+(4 : 6 : 1)
+(4 : 6 : 1)
+6
+
+>> f(1);
+    ^
+Runtime error in map application: Element is not in the codomain of the map
+
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Set of points of E with coordinates in GF(7)
+
+>> S diff {R};
+     ^
+Runtime error in 'diff': No valid universe containing all elements
+
+
+>> {R} meet S;
+       ^
+Runtime error in 'meet': No valid universe containing all elements
+
+
+>> S join {R};
+     ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> S sdiff {R};
+     ^
+Runtime error in 'sdiff': No valid universe containing all elements
+
+
+>> S eq {R};
+     ^
+Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets
+
+
+>> S notsubset {R};
+     ^
+Runtime error in 'notsubset': Arguments 1 and 2 have incompatible universal sets
+
+
+>> [E | P] cat [R];
+           ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> [E | P] eq [R];
+           ^
+Runtime error in 'eq': Incompatible sequences
+
+
+>> {@ E | P @} join {@ R @};
+               ^
+Runtime error in 'join': Arguments 1 and 2 have incompatible universes
+
+
+>> {* E | P *} eq {* R *};
+               ^
+Runtime error in 'eq': Arguments 1 and 2 have incompatible universes
+
+
+>> {E | } diff {R};
+          ^
+Runtime error in 'diff': No valid universe containing all elements
+
+true
+
+>> {P} diff {1};
+       ^
+Runtime error in 'diff': No valid universe containing all elements
+
+
+>> {P} subset {1};
+       ^
+Runtime error in 'subset': Arguments 1 and 2 have incompatible universal sets
+
+
+>> {Integers() | } join {P};
+                   ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> [P] cat [Integers() | ];
+       ^
+Runtime error in 'cat': Incompatible sequences
+
+true
+1
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Set of points of E with coordinates in GF(7)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Set of points of E with coordinates in GF(7)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Set of points of E with coordinates in GF(7)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+(0 : 1 : 0)
+6
+Set of points of E with coordinates in GF(7)
+(0 : 1 : 0)
+[ (4 : 1 : 1), (4 : 1 : 1) ]
+6
+6
+6
+11
+{}
+{}
+
+>> {P} meet {F!0};
+       ^
+Runtime error in 'meet': No valid universe containing all elements
+
+
+>> {P} eq {F!0};
+       ^
+Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets
+
+
+>> [E | P] cat [F | 0];
+           ^
+Runtime error in 'cat': Incompatible sequences
+
+{ (4 : 1 : 1) }
+{ (4 : 6 : 1) }
+{}
+{ (4 : 6 : 1) }

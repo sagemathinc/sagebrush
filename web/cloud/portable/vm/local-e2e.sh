@@ -10,8 +10,7 @@ set -uo pipefail
 ART=$1; RUN=$2; HERE=$(cd "$(dirname "$0")" && pwd)
 rm -rf "$RUN"; mkdir -p "$RUN"; chmod 755 "$RUN"
 BIN=$ART/bin/sagebrush-server; DATA=$RUN/site; STATE=$RUN/state; mkdir -m 700 "$STATE"
-free() { bun -e 'const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } }); console.log(l.port); l.stop(true)'; }
-P=$(free); F=$(free); SITE=http://site.localhost:$P
+{ read -r P; read -r F; } < <(bun "$HERE/../test/free-port.ts" 2); SITE=http://site.localhost:$P
 O=$RUN
 . "$HERE/lib.sh"
 # (the cleanup boundary, as on the VM: no trust store here (http on loopback) and no system service; the credentials it

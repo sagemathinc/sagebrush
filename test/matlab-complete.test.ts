@@ -32,7 +32,7 @@ test("MATLAB completes MATLAB's names: ra gives rand, randi, randn, randperm and
   for (const n of PYTHON) assert.ok(!m.includes(n), `${n} offered`);
   // (the word before the caret in a longer line, and the keywords)
   assert.deepEqual((await s.complete("x = 2 * ze"))[0], ["zeros"]);
-  assert.deepEqual(await s.complete("whi"), [["while"], "whi"]);
+  assert.deepEqual(await s.complete("whi"), [["while", "whitespaceBoundary", "whitespacePattern"], "whi"]);
   assert.ok((await s.complete("end"))[0].includes("end"));
   // (no Python name in any completion of a single letter: every one MATLAB's)
   for (const c of "abcdefghijklmnopqrstuvwxyz") for (const n of (await s.complete(c))[0]) assert.ok(!PYTHON.includes(n) && /^[A-Za-z]\w*$/.test(n), `${c}: ${n}`);

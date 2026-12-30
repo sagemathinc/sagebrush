@@ -63,6 +63,34 @@ const why = (r) => r.error?.data?.reason;
   cli.close();
 }
 
+// ================= what's typed and isn't shown; and an echo isn't held up
+{
+  const D = newDevice(), c = await pair(D), said = () => c.notes.filter((n) => n.method === "term.hidden" && n.params.id === "pw").map((n) => n.params.hidden);
+  const o = await c.call("term.open", { id: "pw", ...S, cwd: home }), s = screen(c, "pw");
+  const plain = await c.call("term.input", { id: "pw", data: b64("printf 'Password: '; stty -echo; read p; stty echo; echo got=$p\n"), src: "pg", from: 0 });
+  ok(plain.result.hidden === undefined && await until(() => said().length === 1) && said()[0] === true, "a program that asks for a password, its prompt written first: the page is told that typing isn't shown", said());
+  const joined = await again(D);
+  const at = await joined.call("term.attach", { id: "pw", have: 0 });
+  ok(o.result.hidden === false && at.result.hidden === true, "…a page that joins then, by the answer", [o, at]);
+  joined.close();
+  const n = 63, r = await c.call("term.input", { id: "pw", data: b64("pass\n"), src: "pg", from: Buffer.byteLength("printf 'Password: '; stty -echo; read p; stty echo; echo got=$p\n") });
+  ok(r.result.hidden === true, "…and the answer to typing says it", r);
+  ok(await until(() => said().length === 2) && said()[1] === false && await until(() => s.text().includes("got=pass")), "…and when it's over", { n, said: said() });
+  await type(c, "pw", "bash --norc --noprofile\n"); await sleep(500);
+  const back = await again(D);
+  ok((await back.call("term.attach", { id: "pw", have: 0 })).result.hidden === false, "…and a page that was away meanwhile");
+  back.close();
+  ok(said().length === 2, "a shell that edits its line, and echoes by itself, isn't taken for one", said());
+  await type(c, "pw", "\u0004"); await sleep(200);
+  await type(c, "pw", "stty -echo -icanon; cat\n"); await sleep(300); s.take();
+  const times = [];
+  for (let i = 0; i < 20; i++) { const n = c.notes.length, t0 = performance.now(); void type(c, "pw", "\n"); while (!c.notes.slice(n).some((x) => x.method === "term.data")) await new Promise((r) => setImmediate(r)); times.push(performance.now() - t0); await sleep(20); }
+  times.sort((a, b) => a - b);
+  // (a wait would hold back every one of them, by 5 ms: a busy machine only some)
+  ok(times[4] < 4, "what a program answers to a key goes out at once, not after a wait for more", times.map((x) => +x.toFixed(1)));
+  await c.call("term.close", { id: "pw" }); c.close();
+}
+
 // ================= params
 {
   const refused = async (m, p) => (await A.call(m, p)).error?.code === ERR.BAD_PARAMS;
@@ -224,7 +252,9 @@ const B2 = await again(D2);
   ok(tries.every((r) => why(r) === "gone") && tries[0].error.message === tries[3].error.message, "another browser can't attach, type or resize, and is told the same as for one that never was", tries);
   await B2.call("term.close", { id: "own" });
   const l = (await B2.call("term.list", {})).result.terminals.find((t) => t.id === "own");
-  ok(l && l.mine === false && l.device === fingerprint(keyOf(D1)) && Object.keys(l).sort().join() === "attached,device,id,kind,mine,since", "the list says it's there, whose and since when, and no more", l);
+  ok(l && l.mine === false && l.device === fingerprint(keyOf(D1)) && Object.keys(l).sort().join() === "attached,device,id,kind,mine,run,since", "the list says it's there, whose and since when, and no more", l);
+  const its = (await A.call("term.list", {})).result.terminals.find((t) => t.id === "own");
+  ok(its?.mine === true && its.folder === join(home, "proj") && its.run === l.run, "…and to its own browser, the folder", its);
   ok((await B2.call("term.end", { id: "own" })).result?.ended === false, "ending it by its id alone: not this browser's");
   const e = await B2.call("term.end", { id: "own", device: l.device });
   ok(e.result?.ended === true && await until(() => exits(A, "own").length === 1) && /in this or another browser/.test(exits(A, "own")[0].why), "…but the person may end it from another browser, and its page is told", exits(A, "own"));

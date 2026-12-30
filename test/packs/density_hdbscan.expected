@@ -1,0 +1,121 @@
+memory [1, 0, 0, 128, 129, 129]
+defaults | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 50.744669648 1723.471965795 0 []
+   cut int64 [0, -1, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, -1, 2, -1, -1, -1, 2, -1, -1, -1, -1, -1, -1, -1, -1, -1, 3, 3, 3, 3, 3, -1, 3, 3, 3, 3, 3, 3, 3, 3, 3, -1]
+every point its own | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 50.744669648 1723.471965795 0 []
+   cut int64 [7, 0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 7, 7, 9, 7, 7, 10, 10, 10, 11, 10, 10, 10, 10, 10, 10, 10, 12, 10, 10, 10, 10, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 36, 30, 31, 36, 32, 33, 34, 35, 36, 37, 38, 36, 34, 39, 40]
+brute, alpha | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 45.319780865 1610.008412976 0 []
+   cut int64 [0, 0, 0, -1, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, -1, 2, 2, -1, 2, 2, -1, -1, 2, -1, -1, 2, 3, 3, 3, 3, 3, -1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+kd_tree, alpha | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 42.384854750 1470.271722102 0 []
+   cut int64 [0, -1, -1, -1, -1, -1, 0, -1, 0, -1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, 2, -1, -1, 2, -1, -1, -1, -1, -1, -1, 3, 3, 3, 3, 3, -1, 3, 3, 3, 3, -1, 3, 3, 3, 3, -1]
+ball_tree, alpha | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 42.384854750 1470.271722102 0 []
+   cut int64 [0, -1, -1, -1, -1, -1, 0, -1, 0, -1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, 2, -1, -1, 2, -1, -1, -1, -1, -1, -1, 3, 3, 3, 3, 3, -1, 3, 3, 3, 3, -1, 3, 3, 3, 3, -1]
+manhattan | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 52.448054349 1803.886043950 0 []
+chebyshev | int64 float64 d.e.eeeeddddddddbbbbbbbbbbbbbbbbccccccccccccccccaaaaaaaaaaaaaaaa 50.386209543 1708.381016858 0 []
+infinity | int64 float64 d.e.eeeeddddddddbbbbbbbbbbbbbbbbccccccccccccccccaaaaaaaaaaaaaaaa 50.386209543 1708.381016858 0 []
+p | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 53.087447863 1832.035892905 0 []
+braycurtis | int64 float64 acdcddddaccaccacbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeffffffffffffffff 58.209389146 1812.108199749 0 []
+canberra | int64 float64 aa.bbb.ba.aa.b.aaaaaaaaaaaaaaaaacccc.c.ccccc.cc.dddddddddddddddd 51.261778847 1730.320100818 0 []
+cosine | int64 float64 abadaaaa.ddadd.bbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeecccccccccccccccc 40.662763999 1289.644995729 0 []
+correlation | int64 float64 a.aeaaaaeeeaeeedccccccccccccccccffffffffffffffffg.bgabbd.ggdadab 46.648221166 1490.865372492 0 []
+sqeuclidean | int64 float64 aaaaaaaaaaaaaaaaefe.ff.fe.e.feffbbbbbbbbbbbbbbbbddcdd.cccd.cdcd. 41.065570504 1426.972519566 0 []
+hamming | int64 float64 cccccccccccccccc.dddddddd.d.ddddb.bb.b..........aaaaa.aaaa.a.a.a 35.000000000 1159.000000000 0 []
+minkowski 1 | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 51.715982951 1785.852057005 0 []
+minkowski 1.5 | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 51.127875658 1761.779485072 0 []
+minkowski 3 | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 55.697453167 1775.507167497 0 []
+minkowski inf | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 54.478067900 1728.092780985 0 []
+minkowski 0.5 | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 49.029526308 1709.805117900 0 []
+minkowski 0.5 | algorithm="kd_tree" does not support 0 < p < 1 for the Minkowski metric. To resolve this problem either set p >= 1 or algorithm="brute".
+weights | int64 float64 aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbcccccccccccccccceedee.dddeedede. 56.493521301 1743.227678525 0 []
+a function | int64 float64 ccccccccbbbbbbbbddddddddaaaaaaaa 28.787884255 457.636026639 0 []
+leaf | int64 float64 aaa.bbabaaaaaaaa.h...h.hi.i.hihhg.gg.gf.ff.....feeced.ccce.cdcd. 37.709214281 1245.317428330 0 []
+two groups | int64 float64 aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbb 21.450099715 344.450327105 0 []
+one group | int64 float64 ................ 0.000000000 0.000000000 0 []
+one group allowed | int64 float64 a.......aaaaaaaa 9.000000000 92.000000000 0 []
+largest | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 50.939625446 1752.024124754 0 []
+epsilon | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 58.851174774 1848.473167400 0 []
+centres | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 50.469742840 1692.413804847 0 []
+   centroids_ [[8.945539855, 9.032937494], [6.377071226, 0.006958779], [-0.233867216, -0.089309245], [0.281916073, 6.85922908]]
+   medoids_ [[8.978427356, 9.377203269], [6.393567689, -0.013269471], [-0.115449704, 0.006737075], [0.514512861, 6.723136612]]
+medoids | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 50.405819930 1727.377214297 0 []
+   medoids_ [[8.978427356, 9.377203269], [6.393567689, -0.013269471], [-0.115449704, 0.006737075], [0.514512861, 6.723136612]]
+weighted medoids | int64 float64 aaaaaaaaabbbbbbbbb 13.491298422 118.236333079 0 []
+   medoids_ [[0.28, -0.55], [9.84, 9.19]]
+weighted medoids | int64 float64 aaaaaaaaabbbbbbbbb 16.669114504 138.114218975 0 []
+   medoids_ [[-0.8, 0.24], [8.91, 8.61]]
+weighted medoids | int64 float64 aaaaaaaaabbbbbbbbb 15.084715853 134.381938474 0 []
+   medoids_ [[-0.01, 1.05], [8.86, 8.75]]
+cosine of zeros | int64 float64 a.a.a.aa.b.ad..fcici.i..hch..hhh.bdededdb.e.dbdd.f..g..gff..ggg. 33.486467543 1041.712016226 0 []
+brute, numbers 0 | int64 float64 ................ 0.000000000 0.000000000 0 []
+   cut int64 [0, 0, 0, 0, 1, 1, 1, 1, 3, 3, 2, 3, 4, 4, 4, 4]
+brute, numbers 1 | int64 float64 ................ 0.000000000 0.000000000 0 []
+   cut int64 [1, 0, 1, 1, 2, 2, 2, 2, 3, 4, 3, 3, 5, 5, 5, 5]
+brute, numbers 2 | int64 float64 ................ 0.000000000 0.000000000 0 []
+   cut int64 [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 4, 4, 4, 4]
+brute, numbers 3 | int64 float64 ................ 0.000000000 0.000000000 0 []
+   cut int64 [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
+brute, numbers 4 | int64 float64 ............... 0.000000000 0.000000000 0 []
+   cut int64 [0, 0, 0, 1, 1, 1, 1, 3, 3, 2, 3, 4, 4, 4, 4]
+brute, numbers 5 | int64 float64 ............... 0.000000000 0.000000000 0 []
+   cut int64 [0, 1, 1, 2, 2, 2, 2, 3, 4, 3, 3, 5, 5, 5, 5]
+brute, numbers 6 | int64 float64 ............... 0.000000000 0.000000000 0 []
+   cut int64 [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 4, 4, 4, 4]
+brute, numbers 7 | int64 float64 ............... 0.000000000 0.000000000 0 []
+   cut int64 [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
+matrix | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 50.469742840 1692.413804847 0 []
+missing distances | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 48.459964519 1726.404984178 0 ['The minimum spanning tree contains edge weights with']
+rounded matrix | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 50.939625446 1752.024124754 0 []
+correlations | int64 float64 c.caccccaaacaaa.bbbbbbbbbbbbbbbbddddddddddddddddcccccccccccccccc 32.468322863 1090.589759756 0 []
+special rows | int32 float64 ccc?ccc!ccccccccbbbbbbbbbbbbbbbbdddddddd?dddddddaaaaaaaaaaaaaaaa 48.209448793 1650.677130345 2 []
+   cut int64 [0, 0, 0, -3, 2, 3, 0, -2, 0, 0, 0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, -3, 6, 8, 9, 6, 10, 11, 6, 12, 12, 12, 12, 12, 13, 12, 12, 12, 12, 12, 12, 12, 12, 12, 14]
+special rows, brute | int32 float64 aba?aaa!a..ae.abdhdh.h.ggdg...ggf.fcecef?.c.e.eebbbbbbbbbbbbbbbb 34.280949191 1197.688307261 2 []
+list | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 50.469742840 1692.413804847 0 []
+strided | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 50.469742840 1692.413804847 0 []
+fortran | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 50.469742840 1692.413804847 0 []
+float32 | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 50.469744985 1692.413844550 0 []
+ints | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 50.460726235 1692.095386418 0 []
+unchanged | int64 float64 ccccccccccccccccbbbbbbbbbbbbbbbbddddddddddddddddaaaaaaaaaaaaaaaa 50.744669648 1723.471965795 0 []
+True
+empty | Found array with 0 sample(s) (shape=(0, 2)) while a minimum of 1 is required by HDBSCAN.
+no columns | Found array with 0 feature(s) (shape=(64, 0)) while a minimum of 1 is required by HDBSCAN.
+one row | n_samples=1 while HDBSCAN requires more than one sample
+few | min_samples (5) must be at most the number of samples in X (4)
+two | int64 float64 .. 0.000000000 0.000000000 0 []
+one usable | n_samples=1 while HDBSCAN requires more than one sample
+none usable | min_samples (5) must be at most the number of samples in X (0)
+vector | Expected 2D array, got 1D array instead:
+cube | Found array with dim 3, while dim <= 2 is required by HDBSCAN.
+text | could not convert string to float: 'a'
+complex | Complex data not supported
+asymmetric | The precomputed distance matrix is expected to be symmetric, however its values appear to be asymmetric. Please verify that the distance matrix was constructed correctly.
+rectangle | The precomputed distance matrix is expected to be symmetric, however it has shape (9, 64). Please verify that the distance matrix was constructed correctly.
+nan in matrix | np.nan values found in precomputed-dense
+tree of a matrix | precomputed is not a valid metric for a KDTree-based algorithm. Please select a different metric.
+centres of a matrix | Cannot store centers when using a precomputed distance matrix.
+ball of cosine | cosine is not a valid metric for a BallTree-based algorithm. Please select a different metric.
+size | The 'min_cluster_size' parameter of HDBSCAN must be an int in the range [2, inf). Got 1 instead.
+size | The 'min_cluster_size' parameter of HDBSCAN must be an int in the range [2, inf). Got 5.0 instead.
+samples | The 'min_samples' parameter of HDBSCAN must be an int in the range [1, inf) or None. Got 0 instead.
+samples | min_samples (65) must be at most the number of samples in X (64)
+alpha | The 'alpha' parameter of HDBSCAN must be a float in the range (0.0, inf). Got 0 instead.
+epsilon | The 'cluster_selection_epsilon' parameter of HDBSCAN must be a float in the range [0.0, inf). Got inf instead.
+largest | The 'max_cluster_size' parameter of HDBSCAN must be None or an int in the range [1, inf). Got 0 instead.
+single | The 'allow_single_cluster' parameter of HDBSCAN must be an instance of 'bool' or an instance of 'numpy.bool'. Got 1 instead.
+ours
+True True True
+True
+merged | int64 float64 .... 0.000000000 0.000000000 0 []
+scikit-learn's order | int64 float64 abba 4.000000000 6.000000000 0 []
+True
+True True -3 True
+True True True
+diagonal | The precomputed distance matrix is expected to have zeros on its diagonal. Please verify that the distance matrix was constructed correctly.
+negative | The precomputed distance matrix has negative values. Please verify that the distance matrix was constructed correctly.
+diagonal in small units | The precomputed distance matrix is expected to have zeros on its diagonal. Please verify that the distance matrix was constructed correctly.
+asymmetric in small units | The precomputed distance matrix is expected to be symmetric, however its values appear to be asymmetric. Please verify that the distance matrix was constructed correctly.
+True
+True
+True
+HDBSCAN with metric='jaccard' is not supported; pass the matrix of distances, with metric='precomputed'
+HDBSCAN with metric='seuclidean' is not supported; pass the matrix of distances, with metric='precomputed'
+True
+3

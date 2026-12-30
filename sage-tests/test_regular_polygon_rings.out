@@ -1,0 +1,24 @@
+(A vertex at (0, -1), A vertex at (1, 0), A vertex at (-1, 0), A vertex at (0, 1)) True ((-1, -1), (1, 1)) 2 4 2
+True (0, 0) (1, 4, 4, 1) ((-1, 0), (0, -1), (0, 0), (0, 1), (1, 0)) True False
+[[-1/2, 0], [0, -1/2], [0, 1/2], [1/2, 0]] 4 True
+(A vertex at (0, -1), A vertex at (1, 0), A vertex at (-1, 0), A vertex at (0, 1)) True ((-1, -1), (1, 1)) 2 4 2
+True (0, 0) (1, 4, 4, 1) ((-1, 0), (0, -1), (0, 0), (0, 1), (1, 0)) True False
+[[-1/2, 0], [0, -1/2], [0, 1/2], [1/2, 0]] 4 True
+(A vertex at (0, -1), A vertex at (1, 0), A vertex at (-1, 0), A vertex at (0, 1)) True ((-1, -1), (1, 1)) 2 4 2
+True (0, 0) (1, 4, 4, 1) ((-1, 0), (0, -1), (0, 0), (0, 1), (1, 0)) True False
+[[-1/2, 0], [0, -1/2], [0, 1/2], [1/2, 0]] 4 True
+A 2-dimensional polyhedron in ZZ^2 defined as the convex hull of 4 vertices (A vertex at (-1, 0), A vertex at (0, -1), A vertex at (0, 1), A vertex at (1, 0)) True
+A 2-dimensional polyhedron in QQ^2 defined as the convex hull of 4 vertices (A vertex at (-1, 0), A vertex at (0, -1), A vertex at (0, 1), A vertex at (1, 0)) True
+A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 4 vertices (A vertex at (0.0, 1.0), A vertex at (1.0, 0.0), A vertex at (0.0, -1.0), A vertex at (-1.0, 0.0)) True
+A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 3 vertices Real Double Field A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 3 vertices Real Double Field
+A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 4 vertices Real Double Field A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 4 vertices Real Double Field
+A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 5 vertices Real Double Field A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 5 vertices Real Double Field
+A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 6 vertices Real Double Field A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 6 vertices Real Double Field
+A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 7 vertices Real Double Field A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 7 vertices Real Double Field
+A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 8 vertices Real Double Field A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 8 vertices Real Double Field
+A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 9 vertices Real Double Field A 2-dimensional polyhedron in RDF^2 defined as the convex hull of 9 vertices Real Double Field
+ValueError ValueError
+ValueError ValueError
+ValueError ValueError
+Real Double Field True
+ValueError

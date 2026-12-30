@@ -34,11 +34,12 @@ const HEADERS = [
 ].join("\n");
 const PAGE = "<!doctype html><html><head><title>Sagebrush</title><script>boot()</script></head><body></body></html>";
 const record = (page) => ({ sha256: createHash("sha256").update(page).digest("hex"), size: Buffer.byteLength(page), headers: { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": POLICY("'self'"), "X-Frame-Options": "SAMEORIGIN" } });
-const SW = (page) => `const VERSION = "x";\nconst DIGESTS = ${JSON.stringify({ "./": record(page), "sagebrush-app.js": { sha256: "00", size: 1 } })};\nself.addEventListener("fetch", () => {});\n`;
+const SW_PAGES = { "agents/": ["agents/agents-0123456789abcdef.js", "sagebrush-app.js"], "sagebrush-latex.js": ["sagebrush-latex-run.js", "tex-frame/"] };
+const SW = (page) => `const VERSION = "x";\nconst PAGES = ${JSON.stringify(SW_PAGES)};\nconst DIGESTS = ${JSON.stringify({ "./": record(page), "sagebrush-app.js": { sha256: "00", size: 1 } })};\nself.addEventListener("fetch", () => {});\n`;
 
 function site(extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sb-entry-site-"));
-  const files = { "index.html": PAGE, "_headers": HEADERS, "sw.js": SW(PAGE), "sagebrush-app.js": "app()", "runner/index.html": "<html><head></head></html>", "engine/0123456789abcdef0123/runner/index.html": "<html></html>", "agents/index.html": "<html>agents</html>", "s/index.html": "<html>share</html>", "s/og.png": "png", "frame/board/index.html": "<html>frame</html>", "board/index.html": "<html>board</html>", "lib/python.src.json": "{}", ...extra };
+  const files = { "index.html": PAGE, "_headers": HEADERS, "sw.js": SW(PAGE), "sagebrush-app.js": "app()", "runner/index.html": "<html><head></head></html>", "engine/0123456789abcdef0123/runner/index.html": "<html></html>", "agents/index.html": "<html>agents</html>", "tex-frame/index.html": "<html>tex</html>", "s/index.html": "<html>share</html>", "s/og.png": "png", "frame/board/index.html": "<html>frame</html>", "board/index.html": "<html>board</html>", "lib/python.src.json": "{}", ...extra };
   for (const [p, t] of Object.entries(files)) { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), t); }
   return dir;
 }
@@ -100,6 +101,7 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   const page = readFileSync(join(out, "index.html"));
   ok(page.toString().includes(ENTRY_META), "the page says it is the entry");
   const sw = readFileSync(join(out, "sw.js"), "utf8"), d = JSON.parse(/const DIGESTS = (.*);\n/.exec(sw)[1]);
+  ok(/const PAGES = (.*);\n/.exec(sw)?.[1] === '{"sagebrush-latex.js":["sagebrush-latex-run.js"]}' && !existsSync(join(out, "tex-frame")), "the service worker keeps the LaTeX editor for use offline without the page that isn't here");
   ok(d["./"].sha256 === createHash("sha256").update(page).digest("hex") && d["./"].size === page.length, "the service worker's record of the page: its new SHA-256 and size");
   ok(/frame-ancestors 'none'$/.test(d["./"].headers["Content-Security-Policy"]) && d["./"].headers["X-Frame-Options"] === "DENY" && d["./"].headers["Content-Type"] === "text/html; charset=utf-8", "…and the entry's headers (the rest kept)");
   ok(JSON.stringify(d["sagebrush-app.js"]) === JSON.stringify({ sha256: "00", size: 1 }) && sw.startsWith('const VERSION = "x";') && sw.endsWith('self.addEventListener("fetch", () => {});\n'), "…the other records (one in the short form, no headers) and the script unchanged");
@@ -168,6 +170,8 @@ for (const doc of ["lib/help.htm", "icons/logo.svg", "katex/feed.xml", "lib/page
       ok(rule(h, "/")?.headers.some((x) => /frame-ancestors 'none'/.test(x)) && rule(h, "/index.html")?.headers.some((x) => /frame-ancestors 'none'/.test(x)), "web/dist: the notebook page unframeable");
       const sw = readFileSync(join(out, "sw.js"), "utf8"), i = sw.indexOf("const DIGESTS = "), d = JSON.parse(sw.slice(i + 16, sw.indexOf(";\n", i)));
       ok(d["./"].sha256 === createHash("sha256").update(readFileSync(join(out, "index.html"))).digest("hex") && d["./"].headers["X-Frame-Options"] === "DENY", "web/dist: the service worker's record is the entry's page");
+      const lists = JSON.parse(/const PAGES = (.*);\n/.exec(sw)[1]), gone = Object.entries(lists).flatMap(([p, files]) => [...files, p]).filter((f) => !existsSync(join(out, f.endsWith("/") ? f + "index.html" : f)));
+      ok(gone.length === 0, `web/dist: every file the service worker keeps for use offline is on the entry${gone.length ? ": not " + gone.join(", ") : ""}`);
     }
     rmSync(out, { recursive: true, force: true });
   }

@@ -176,7 +176,7 @@ show(lambda: SL(2,81).is_solvable(), lambda: SL(2,23).exponent(), lambda: SL(2,5
 `), ["True True True False", "True", "NotImplementedError", "True", "True",
     "False", "NotImplementedError", "False", "NotImplementedError", "NotImplementedError", "False", "NotImplementedError",
     "False", "NotImplementedError", "False", "NotImplementedError",
-    "NotImplementedError", "6072", "NotImplementedError", "NotImplementedError", "True", "True", "TypeError", "TypeError"]);
+    "False", "6072", "102660", "True", "True", "True", "TypeError", "TypeError"]);
 });
 
 test("conjugacy classes of matrix groups are sets: equality across groups, and what is in them", () => {

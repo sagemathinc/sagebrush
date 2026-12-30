@@ -21,7 +21,7 @@ export const here = new URL(".", import.meta.url).pathname;
 // hasn't)
 export const LATEX = existsSync(join(here, "..", "dist", "sagebrush-latex.js"));
 if (process.env.AGENTS_LATEX === "1" && !LATEX) throw new Error("AGENTS_LATEX=1 but this web/dist has no sagebrush-latex.js");
-// (the pane frames the editor's own page wherever the build has it (web/agents/page.ts mountTexFrame; no host list
+// (the pane frames the editor's own page wherever the build has it (web/agents/page/place-views.ts mountPlaceTexFrame; no host list
 // since #18147), so its layout is the frame's in every build with LaTeX. The frame's sections below drive the editor
 // through a "test" build's hooks (__sbTexWs, SAGEBRUSH_LATEX_PREVIEW=test): they run where its page module has them; a
 // default build checks the frame itself, in "latex")
@@ -130,11 +130,17 @@ export const answerResumes = (running = []) => {
 // (a run as the agent's server sends it with run.context: the chat and the turn it came from, after the model's args)
 export const runIn = (path, turn_id, conversation = S.conv) => call("workspace.run_notebook", { path, timeout_s: 120, conversation, turn_id });
 /** A turn of the agent's that shows a file as an artifact (its tool wrote the file first, as the daemon's does). */
+/** The agent's file shown: a panel the person closed isn't opened by the agent, so they press the file's card. */
+export async function shownOf(path) {
+  const card = JSON.stringify(`#log [data-artifact=${JSON.stringify(path)}]`);
+  for (const t0 = Date.now(); Date.now() - t0 < 3000; await sleep(20)) if (await ev(`(() => { if (document.body.classList.contains('has-artifact')) return true; const l = document.querySelectorAll(${card}); l[l.length - 1]?.click(); return document.body.classList.contains('has-artifact'); })()`)) break;
+}
 export async function artifactTurn(path, { finish = true, turn = null } = {}) {
   const t = turn ?? `t${++S.turnN}`;
   if (!turn) event(t, { type: "turn_started" });
   const nb = /\.ipynb$/.test(path);
   event(t, { type: "artifact", id: path, kind: nb ? "notebook" : "code", lang: nb ? undefined : path.split(".").pop(), title: path.split("/").pop(), path, body: nb ? "notebook" : "" });
+  await shownOf(path);
   if (finish) event(t, { type: "turn_finished", outcome: "completed" });
   return t;
 }
@@ -357,7 +363,8 @@ export async function poke(i, text) {
 }
 export const live = (name) => [...liveWorkers.values()].filter((u) => u.includes(name)).length;
 export const tabJs = (path) => `document.querySelector('#artifacts .tab[data-tab="${path}"]')`;
-export const workerCount = () => workers.filter((u) => u.includes("sagebrush-worker.js")).length;
+/** The interpreters started: each in a runner's frame of its own (its page asked for once), or in a worker of the page. */
+export const workerCount = () => workers.filter((u) => u.includes("sagebrush-worker.js")).length + requested.filter((u) => /\/runner\/(index\.html)?([?#]|$)/.test(u)).length;
 export const loaded = (name) => requested.some((u) => new URL(u).pathname.endsWith("/" + name));
 
 /** Open the page with a pairing link, connect, and allow everything (the person's grant dialog); `run: false`: with

@@ -34,6 +34,19 @@ test("a session starts with sage_all's base only; one use of a name loads its do
   assert.deepEqual(lie.filter((m) => !BASE.includes(m)), ["_sage_crystals", "_sage_lie"], "and the modules its DEPS name");
 });
 
+test("Magma leaves modular form computations unloaded until first use", () => {
+  // Sage 10.10 for the two expansions. Importing the public names alone is cheap.
+  const result = sage(`import sys
+from _magma import *
+from sage_all import delta_qexp, EtaProduct
+before = "_sage_modforms" in sys.modules
+delta = str(delta_qexp(5))
+after = "_sage_modforms" in sys.modules
+eta = str(EtaProduct(2, {1:24, 2:-24}).qexp(4))
+${out("[before, delta, after, eta]")}`);
+  assert.deepEqual(result, [false, "q - 24*q^2 + 252*q^3 - 1472*q^4 + O(q^5)", true, "q^-1 - 24 + 276*q - 2048*q^2 + O(q^3)"]);
+});
+
 test("free modules load on first use, after ordinary matrix and vector construction", () => {
   const r = sage(`import sys
 def loaded():
@@ -165,9 +178,77 @@ ${out(`[a, b, c, d, "Sandpile" in dir(), "Graph" in dir()]`)}`);
   assert.deepEqual(r, [true, false, false, true, false, true]);
 });
 
+test("a loop over globals() goes on when a name in it is used for the first time; a name of the user's own still ends it", () => {
+  // (Sage has all its names from the start, so nothing grows there: #25031's audit)
+  const r = sage(`from _sage_lazy import session_copy
+def told(f):
+    try:
+        return f()
+    except RuntimeError as e:
+        return str(e)
+def items():
+    n = 0
+    for k, v in globals().items():
+        n += Partitions(3).cardinality() == 3
+    return n >= len(start)
+def grows():
+    for k in globals():
+        globals()["own_" + k] = 1
+def both():
+    for k in globals():
+        globals()["other_" + k] = DihedralGroup(3)
+start = list(globals())
+a = told(lambda: [callable(EllipticCurve) for k in globals() if k == "__name__"])
+b = told(items)
+c = told(lambda: [callable(Graph) for v in globals().values() if v is ZZ])
+d = told(lambda: [callable(EllipticCurve) for k in session_copy(globals()) if k == "__name__"])
+e = eval("[callable(Permutation) for k in g if k == '__name__']", dict(g=globals(), Permutation=Permutation))
+h = session_copy(globals())
+i = eval("[callable(CuspForms) for k in globals() if k == 'ZZ']", h)
+j = told(grows), told(both), "DihedralGroup" in globals()
+${out("[a, b, c, d, e, i, j]")}`);
+  const changed = "dictionary changed size during iteration";
+  assert.deepEqual(r, [[true], true, [true], [true], [true], [true], [changed, changed, true]]);
+});
+
+test("a loop over globals() goes on by the count of names loaded: one deleted, assigned or stored beside them still ends it", () => {
+  // (#25757's review; Sage 10.10 prints the same for a to g; h: the module's dict is globals(), as in Sage's shell)
+  const r = sage(`it = None; old = Graph; marker = 1
+def told(f):
+    try:
+        next(it)
+        return f()
+    except RuntimeError as e:
+        return str(e)
+del Graph
+it = iter(globals())
+a = told(lambda: (globals().__setitem__("Graph", 42), next(it))[1])
+a, Graph = a, old
+it = iter(globals()); next(it)
+del marker
+b = told(lambda: next(it)) if (Partitions, DihedralGroup) else 0
+callable(Permutation)
+c = d = e = f = g = h = 0
+it = iter(globals())
+c = told(lambda: (globals().__setitem__("0", 42), next(it))[1])
+d = all([callable(CuspForms) for k in reversed(globals())])
+e = all([callable(Sandpile) for k in reversed(globals().values())])
+f = all([callable(EllipticCurve) for k, v in reversed(globals().items())])
+def own():
+    for k in reversed(globals()):
+        globals()["owned"] = callable(SymmetricGroup)
+it = iter([0])
+g = told(own)
+import __main__
+h = [callable(__main__.DirichletGroup) for k in vars(__main__) if k == "__name__"], [callable(getattr(__main__, "Poset")) for k in __main__.__dict__ if k == "__name__"]
+${out("[a, b, c, d, e, f, g, *h]")}`);
+  const changed = "dictionary changed size during iteration";
+  assert.deepEqual(r, [changed, changed, changed, true, true, true, changed, [true], [true]]);
+});
+
 test("the library's copies of the session are sessions: an interact input box's and a board check's text use a name not loaded yet", () => {
-  // (lib/_sage_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
-  const r = sage(`from _sage_interact import input_box
+  // (lib/_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
+  const r = sage(`from _interact import input_box
 import _sb_check
 a = int(input_box(3).convert("SymmetricGroup(3).order()"))
 _sb_check.prepare("null")
@@ -248,9 +329,9 @@ test("a global name's miss is part of its line: a NameError's traceback and sys.
   assert.equal(r.stderr, 'Traceback (most recent call last):\n  File "<string>", line 8, in <module>\n  File "<string>", line 7, in f\nNameError: name \'no_such_name\' is not defined\n'.replace('line 8, in <module>\n', 'line 8, in <module>\n    f()\n').replace("line 7, in f\n", "line 7, in f\n    return no_such_name\n"));
 });
 
-test("a user's sagebrush.py beside the program: the first use of every lazily loaded name works, the user's import gets theirs", () => {
+test("a user's sagebrush.py beside the program: the first use of every lazily loaded name works, and import sagebrush gives the library's", () => {
   // (each domain loaded later imports the library's own package by its private name, _sagebrush_lib, whatever the
-  // program's folder holds: src/compile.ts libraryPackage)
+  // program's folder holds: src/compile.ts libraryPackage; outside plain Python the library comes before that folder)
   const d = realpathSync(mkdtempSync(path.join(tmpdir(), "sb-lazy-shadow-")));
   try {
     writeFileSync(path.join(d, "sagebrush.py"), "MINE = 'mine'\n");
@@ -270,7 +351,7 @@ ${out(`{"bad": bad, "mine": getattr(sagebrush, "MINE", None), "loaded": len([m f
     assert.ok(i >= 0, `no result line: ${r.status}\n${r.stdout}\n${r.stderr}`);
     const res = JSON.parse(r.stdout.slice(i + 2));
     assert.deepEqual(res.bad, []);
-    assert.equal(res.mine, "mine");
+    assert.equal(res.mine, null);
     assert.ok(res.loaded > 30, `the domains loaded: ${res.loaded}`);
   } finally {
     rmSync(d, { recursive: true, force: true });

@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=26 runner=bun chrome
+// ci: web-artifacts-files.1 order=26 runner=bun chrome
 // The Agents page's first paint (the next UI: first-paint.js, page/first-paint.ts), frame by frame, the page's script
 // held back as on a slow line. A reload shows the person's own chats and the chat they were in from the first frame,
 // never another agent's name, a demo or a greeting, and nothing in it moves as the real page takes over: the side panel,
@@ -28,6 +28,22 @@ const ok = (id, cond, msg, detail) => {
   console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 900) : ""}`);
 };
 
+// ---- what waits for this browser's files as the page starts: each is told, whatever the one before it does
+{
+  const had = globalThis.location, doc = globalThis.document, report = globalThis.reportError, told = [], said = [];
+  globalThis.location ??= { hostname: "localhost", port: "", origin: "http://localhost", search: "" };
+  globalThis.document ??= { body: { classList: { toggle() {} } } }; // (which UI it is, as that's loaded)
+  globalThis.reportError = (e) => said.push(e.message);
+  const S = await import("./page/state.ts");
+  S.filesWait.push(() => told.push(1), () => { throw new Error("one of them"); }, () => told.push(3));
+  let threw = null;
+  try { S.filesKnown(); } catch (e) { threw = e.message; }
+  ok("FP-files-known", told.join() === "1,3" && !threw && said.join() === "one of them" && S.filesWait === null, "a file that can't open as the page starts doesn't keep the others, or the page, from it", { told, threw, said });
+  globalThis.reportError = report;
+  if (!had) delete globalThis.location;
+  if (!doc) delete globalThis.document;
+}
+
 let server, H = null;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const origin = `http://127.0.0.1:${port}`;
@@ -43,7 +59,7 @@ try {
     const cdp = new WebSocket(t.webSocketDebuggerUrl);
     await socketOpen(cdp);
     let n = 0;
-    const waiting = new Map(), T = { held: [], hold: false, me: null, meWait: 0, mathWait: 0, exceptions: [] };
+    const waiting = new Map(), T = { held: [], hold: false, me: null, meWait: 0, mathWait: 0, fontWait: 0, noStyle: false, exceptions: [] };
     cdp.onmessage = async (e) => {
       const m = JSON.parse(e.data);
       if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
@@ -51,6 +67,8 @@ try {
         const { requestId, request } = m.params;
         if (/\/agents(-[0-9a-f]+)?\.js/.test(request.url)) { if (T.hold) T.held.push(requestId); else void T.send("Fetch.continueRequest", { requestId }); return; }
         if (/sagebrush-math\.js/.test(request.url)) { await sleep(T.mathWait); void T.send("Fetch.continueRequest", { requestId }); return; }
+        if (/katex\.min\.css/.test(request.url)) { if (!T.noStyle) void T.send("Fetch.continueRequest", { requestId }); return; }
+        if (/KaTeX_/.test(request.url)) { await sleep(T.fontWait); void T.send("Fetch.continueRequest", { requestId }); return; }
         if (m.params.resourceType === "Document") {
           const body = T.page(await (await fetch(request.url)).text());
           return void T.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "text/html; charset=utf-8" }], body: Buffer.from(body).toString("base64") });
@@ -75,7 +93,7 @@ try {
     await T.send("Page.enable"); await plainBox(T.send);
     await T.send("Network.enable");
     await T.send("Network.setCacheDisabled", { cacheDisabled: true });
-    await T.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }] });
+    await T.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/katex.min.css*" }, { urlPattern: "*KaTeX_*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }] });
     await T.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
     return T;
   };
@@ -88,10 +106,13 @@ try {
     const F = (window.__frames = []), box = (e) => { if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((x) => Math.round(x * 10) / 10); };
     const look = () => { requestAnimationFrame(look); if (!document.body || !document.querySelector("#first-note") || F.length > 900) return;
       const log = document.querySelector("#log"), R = log.getBoundingClientRect(), msgs = [...log.querySelectorAll(":scope > .user, :scope > .turn")].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > R.top && r.top < R.bottom; });
-      F.push({ t: Math.round(performance.now()), first: !!document.querySelector("#first-box"), words: document.body.innerText, bars: !!box(document.querySelector("#first-log")),
+      F.push({ t: Math.round(performance.now()), first: !!document.querySelector("#first-box"), who: document.querySelector("#who")?.innerText ?? "", words: document.body.innerText, bars: !!box(document.querySelector("#first-log")),
         at: { side: box(document.querySelector("nav.side")), agents: box(document.querySelector("#side-agents .sec-h")), newChat: box(document.querySelector("#new")), files: box(document.querySelector("#side-files .sec-h")), board: box(document.querySelector("#side-board")), memory: box(document.querySelector("#side-memory")), who: box(document.querySelector("#who")), menu: box(document.querySelector("#menu")), close: [document.querySelector("#chat-close")].filter((e) => e && getComputedStyle(e).visibility === "visible").map(box)[0] ?? null, top: box(document.querySelector("main > .top")), composer: box(document.querySelector(".composer")), send: box(document.querySelector("#send")), start: [...document.querySelectorAll("#home > *, #home .start > *")].map((e) => [(e.id || e.textContent).slice(0, 20), box(e)]).filter((x) => x[1]) },
         rows: [...document.querySelectorAll("#threads > *")].map((e) => [(e.querySelector(".thread, .thost-name") ?? e).textContent.replace("\\u200b", ""), ...box(e) ?? []]),
         msgs: msgs.map((e) => [e.className, e.textContent.replace(/\\s+/g, " ").slice(0, 30), ...box(e)]),
+        // (formulas shown as their TeX; where the words in the last answer's cells are)
+        tex: [...log.querySelectorAll(".math[data-tex]")].filter((e) => !e.querySelector(".katex") && box(e)).length, typeset: !!log.querySelector(".katex"),
+        cells: msgs.slice(-1).flatMap((e) => [...e.querySelectorAll("th, td")].map((x) => { const g = document.createRange(); g.selectNodeContents(x); return [x.textContent, ...box(g) ?? []]; })),
         lines: msgs.slice(-1).flatMap((e) => [...e.querySelectorAll(".msg > *")].map((x) => [x.tagName, ...box(x) ?? []])) }); };
     requestAnimationFrame(look);
     ${SHIFTS}
@@ -128,6 +149,11 @@ try {
     await sleep(wait);
     return T.ev("window.__frames");
   };
+  // (what this browser keeps of its agent's access read `late` ms late, 0: never, so that agent is tried that long; the page's
+  //  own 10 s and 30 s short)
+  const slowTried = (T, late) => T.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const T = window.setTimeout; window.setTimeout = (f, ms, ...a) => T(f, ms === 10000 ? 500 : ms === 30000 ? 5000 : ms, ...a);
+    const K = IDBObjectStore.prototype.getAllKeys; IDBObjectStore.prototype.getAllKeys = function (q, ...a) { const r = K.call(this, q, ...a); if (q?.lower !== "grant:") return r;
+      window.__asked = (window.__asked ?? 0) + 1; return { get result() { return r.result; }, get error() { return r.error; }, set onsuccess(f) { r.onsuccess = () => { if (${late}) T(f, ${late}); }; }, set onerror(f) { r.onerror = f; } }; }; }` });
   // (SHOTS=folder: pictures of the first paint and of the page after it)
   const shot = async (T, name) => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `${name}.png`), Buffer.from((await T.send("Page.captureScreenshot")).data, "base64")); };
   const uniq = (l) => [...new Set(l.map((x) => JSON.stringify(x)))].map((x) => JSON.parse(x));
@@ -135,7 +161,7 @@ try {
   // (a heading's own buttons come beside it: its place and height)
   const spot = (k) => (f) => (/^(agents|files|who)$/.test(k) ? [f.at[k]?.[0], f.at[k]?.[1], f.at[k]?.[3]] : f.at[k]);
   const WRONG = /scripted demo|What should we work on|Ask anything|Use your own|Choose an agent/;
-  const CHATS = [chatOf("alpha", "Alpha <b>chat</b>", 2), chatOf("beta", "Beta chat", 3, { fields: { pinned: true } }), chatOf("gamma", "Gamma chat", 8), chatOf("math", "Formulas", 5, { text: (j) => `Take $x_${j}^2 + \\frac{1}{2}$ in a line, then\n\n$$\\sum_{n=1}^\\infty \\frac{1}{n^2} = \\frac{\\pi^2}{6}$$\n\n${LONG}` })];
+  const CHATS = [chatOf("alpha", "Alpha <b>chat</b>", 2), chatOf("beta", "Beta chat", 3, { fields: { pinned: true } }), chatOf("gamma", "Gamma chat", 8), chatOf("math", "Formulas", 5, { text: (j) => `Take $x_${j}^2 + \\frac{1}{2}$ in a line, then\n\n$$\\sum_{n=1}^\\infty \\frac{1}{n^2} = \\frac{\\pi^2}{6}$$\n\n${LONG}\n\n| A | B |\n| :---: | ---: |\n| Wide Column | Another Wide Column |` })];
   const WIDE = { "sagebrush-files-width": "420", "sb-side-agents-h": "380" };
   const URL_ = (id) => `/agents/?chat=${id}&ui=next&speed=20`;
 
@@ -160,6 +186,51 @@ try {
     ok("FP-record", rec && rec.length < 60 * 1024 && /Question 7/.test(rec) && !/SECRET/.test(rec) && !/onerror=alert[^)]*\)[^<]*<\\/.test(rec), "the record: under 60 KB, the chat's end in it; no command, no tool's output", { n: rec?.length, m: rec?.match(/.{80}SECRET.{20}/)?.[0] });
   }
 
+  // ---- which agent it has isn't known yet: another tab hasn't answered, the one it remembers neither. None is named
+  {
+    const none = (l) => l.filter((f) => WRONG.test(f.words) || /Claude/.test(f.who)), late = (l) => l.filter((f) => !f.first).length;
+    const who = () => A.ev(`document.querySelector("#who").innerText`), frames = () => A.ev("window.__frames");
+    // (another tab, which answers when it's told to; and the page waits for it, however slow the machine is)
+    const B = await newTab(), slow = await A.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const T = window.setTimeout; window.setTimeout = (f, ms, ...a) => T(f, ms === 400 ? 30000 : ms, ...a); }` });
+    await B.go(BLANK, "true"); await A.send("Page.bringToFront"); // (a page in the background draws no frames)
+    await B.ev(`(window.__asked = 0, window.__ch = new BroadcastChannel("sb-agents-live"), window.__ch.onmessage = (e) => { if (e.data === "live?") window.__asked++; }, true)`);
+    const f1 = await reload(A, { path: URL_("gamma") }), asked = await B.ev("window.__asked"), said = await who();
+    ok("FP-unknown-tab", asked > 0 && late(f1) > 5 && !none(f1).length, "another tab may have the agent: no frame names one till it has answered", { asked, late: late(f1), said, bad: none(f1).slice(0, 1).map((f) => [f.t, f.who]) });
+    // (a narrow window's header, two rows once its buttons are there: its first one stays at the top till it's known)
+    const inNarrow = async () => { const at = (width) => A.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false }); await at(800); await sleep(200); const x = await A.ev(`getComputedStyle(document.querySelector("main > .top")).alignContent`); await at(1400); await sleep(200); return x; };
+    const waits = await inNarrow(), top = (x) => /^(flex|flow)-start$/.test(x); // (Chrome 159 says flow-start for flex-start)
+    // (a message sent meanwhile waits, and no demo answers it)
+    const turns = `document.querySelectorAll("#log > .turn, #log > .user").length`, n = await A.ev(turns);
+    if (!(await A.ev(`!!document.querySelector("#editor textarea")`))) await A.click("#editor .mb-block, #editor .mb");
+    await A.ev(`(document.querySelector("#editor textarea").focus(), true)`);
+    await A.type("Hello agent");
+    for (const type of ["keyDown", "keyUp"]) await A.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+    await sleep(500);
+    const unsent = async () => ({ n: await A.ev(turns), box: await A.ev(`document.querySelector("#editor textarea")?.value ?? document.querySelector("#editor").innerText`) }), sent = await unsent();
+    ok("FP-unknown-send", sent.n === n && sent.box.trim() === "Hello agent", "…and a message sent then stays in the box", { was: n, ...sent });
+    await B.ev(`(window.__ch.postMessage("live"), true)`);
+    ok("FP-unknown-tab-known", (await A.until(`/in another tab/.test(document.querySelector("#who").innerText)`, 5000)) && !(await frames()).some((f) => WRONG.test(f.words)), "…it has: said so, never a demo before", await who());
+    await sleep(500);
+    { const now = await unsent(); ok("FP-unknown-unsent", now.n === n && now.box.trim() === "Hello agent", "…and the message is still there, sent to nobody", { was: n, ...now }); }
+    await A.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: slow.identifier });
+    await B.close();
+    // (an agent this browser remembers, which takes the connection and answers when it's told to)
+    const socks = [], agent = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("", { status: 404 })), websocket: { open(ws) { socks.push(ws); }, message() {} } });
+    await A.go(BLANK, "true");
+    await A.ev(`(async () => { const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-workspace"); q.onsuccess = () => r(q.result); q.onerror = no; }); await new Promise((r, no) => { const tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put({ grant: { id: "g1", agent: "Claude", client: "claude-agent-sdk", folders: ["/"], write: true, run: false, expires: null }, session: "s".repeat(43), port: ${agent.port} }, "grant:first"); tx.oncomplete = r; tx.onerror = no; }); db.close(); return true; })()`);
+    const f2 = await reload(A, { path: URL_("gamma"), wait: 1500 });
+    ok("FP-unknown-agent", socks.length > 0 && late(f2) > 5 && !none(f2).length, "the agent it remembers hasn't answered: no frame names one, nor a demo", { socks: socks.length, late: late(f2), bad: none(f2).slice(0, 1).map((f) => [f.t, f.who]) });
+    for (const ws of socks) ws.close();
+    agent.stop(true);
+    ok("FP-unknown-agent-known", await A.until(`!!document.querySelector("#who").innerText.trim()`, 8000), "…it isn't there: the header says how it is", await who());
+    await A.until(`!document.body.classList.contains("first-head")`, 8000);
+    const over = await inNarrow();
+    ok("FP-unknown-narrow", top(waits) && !top(over), "a narrow window's header keeps its first row in its place till it's known, and no longer", { waits, over });
+    await seed(A, CHATS, WIDE); await A.go(URL_("gamma"), REAL); await sleep(1500);
+    await A.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-workspace"); q.onsuccess = () => { const tx = q.result.transaction("meta", "readwrite"); tx.objectStore("meta").delete("grant:first"); tx.oncomplete = () => { q.result.close(); r(true); }; }; })`);
+    await reload(A);
+  }
+
   // ---- read further up: there again
   {
     await A.ev(`(document.querySelector("#log").scrollTop = 700, true)`);
@@ -178,7 +249,17 @@ try {
     ok("FP-math", fr[0].msgs.length && s.same && (await A.ev(`!!document.querySelector("#log .katex")`)), "a chat with formulas: they take their room from the first frame", s.was);
     A.mathWait = 0;
     ok("FP-math-asked", await A.ev(`["/sagebrush-math.js", "/katex/katex.min.css"].every((p) => { const l = performance.getEntriesByType("resource").filter((e) => new URL(e.name).pathname === p); return l.length > 0 && l[0].startTime < performance.getEntriesByType("resource").find((e) => /agents-[0-9a-f]+\\.js/.test(e.name)).responseEnd; })`), "…their script and styles asked for before the page's own script is there", await A.ev(`performance.getEntriesByType("resource").map((e) => [new URL(e.name).pathname, Math.round(e.startTime), Math.round(e.responseEnd)])`));
-    ok("FP-math-raw", !fr.some((f) => /\\frac/.test(f.msgs.map((x) => x[1]).join())), "…and are never seen as TeX");
+    const raw = (l) => l.filter((f) => f.tex).map((f) => [f.t, f.tex]), rawNone = (l) => l.some((f) => f.typeset) && !raw(l).length;
+    ok("FP-math-raw", rawNone(fr), "…and are never seen as TeX", raw(fr).slice(0, 3));
+    { const c = still(fr, (f) => f.cells); ok("FP-cells", fr[0].first && fr[0].cells.length === 4 && c.same, "a table in it: each column's words at its own side from the first frame", c.was); }
+    // (their fonts come 2.9 s after they're asked for; their stylesheet neither comes nor fails)
+    for (const [id, late, what] of [["FP-math-late", { fontWait: 2900 }, "their fonts come late"], ["FP-math-no-style", { noStyle: true }, "their stylesheet doesn't come"]]) {
+      Object.assign(A, late);
+      await reload(A, { wait: 200 }); await A.until(`!!document.querySelector("#log .katex")`, 8000); await sleep(1500);
+      const l = await A.ev("window.__frames");
+      ok(id, rawNone(l), `…${what}: they're drawn all the same, and no frame has their TeX`, { raw: raw(l).slice(0, 2), n: raw(l).length, typeset: l.find((f) => f.typeset)?.t });
+      Object.assign(A, { fontWait: 0, noStyle: false });
+    }
   }
 
   // ---- an agent in this browser: the header says it from the first frame, never a demo or a choice to make
@@ -237,6 +318,42 @@ try {
     await reload(A, { meanwhile: async () => { await A.type("sent early"); for (const type of ["keyDown", "keyUp"]) await A.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 }); await sleep(60); } });
     ok("FP-sent", (await A.until(`[...document.querySelectorAll("#log .user")].filter((e) => /sent early/.test(e.textContent)).length === 1`, 6000)) && !(await A.ev(`(document.querySelector("#editor textarea")?.value ?? "").trim()`)), "a message sent before the page is there is sent once it is, once", await A.ev(`document.querySelector("#log").innerText.slice(-200)`));
     await sleep(2500);
+    // (and one sent when the page is there, but not yet known which agent it has: the other tabs asked for 4 s)
+    const asks = await A.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const T = window.setTimeout; window.setTimeout = (f, ms, ...a) => T(f, ms === 400 ? 4000 : ms, ...a); }` });
+    await reload(A, { wait: 300 });
+    await A.ev(`(document.querySelector("#editor textarea").focus(), true)`); await A.type("sent meanwhile");
+    for (const type of ["keyDown", "keyUp"]) await A.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+    const there = `[...document.querySelectorAll("#log .user")].filter((e) => /sent meanwhile/.test(e.textContent)).length`, box = `(document.querySelector("#editor textarea")?.value ?? "").trim()`;
+    await sleep(300);
+    const held = await A.ev(`[!document.querySelector("#who").innerText.trim() || document.body.classList.contains("first-head"), ${there}, ${box}]`);
+    const went = await A.until(`${there} === 1`, 8000); await sleep(800);
+    ok("FP-sent-waited", held[0] && held[1] === 0 && held[2] === "sent meanwhile" && went && (await A.ev(`[${there}, ${box}]`)).join() === "1,", "a message sent before it's known which agent there is waits, and goes by itself, once", { held, went, now: await A.ev(`[${there}, ${box}]`) });
+    await A.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: asks.identifier });
+    await sleep(2500);
+    // (and while the agent this browser remembers is still tried, after the header has stopped waiting for that)
+    const slow = async (late, words) => {
+      const s = await slowTried(A, late);
+      await reload(A, { wait: 900 });
+      await A.ev(`(document.querySelector("#editor textarea").focus(), true)`); await A.type(words);
+      for (const type of ["keyDown", "keyUp"]) await A.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+      await sleep(900);
+      const mine = `[...document.querySelectorAll("#log .user")].filter((e) => e.textContent.includes(${JSON.stringify(words)})).length`, busy = `document.querySelector("#send").getAttribute("aria-busy")`, all = `[${mine}, ${box}, ${busy}, document.querySelector("#toast:not([hidden])")?.textContent ?? ""]`;
+      const waits = await A.ev(`[!!window.__asked && !document.body.classList.contains("first-head"), ...${all}]`);
+      await shot(A, `sent-${late ? "slow" : "never"}`);
+      return { waits, mine, all, end: async () => { await A.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: s.identifier }); await sleep(2500); } };
+    };
+    const a = await slow(3500, "sent while tried"), wentA = await A.until(`${a.mine} === 1`, 8000); await sleep(800);
+    const endA = await A.ev(a.all);
+    ok("FP-sent-tried", a.waits.join("|") === "true|0|sent while tried|true|" && wentA && endA[0] === 1 && endA[1] === "" && endA[2] === null, "a message sent while the last agent is still tried waits for that, its button turning, and goes once", [a.waits, endA]);
+    await a.end();
+    // (changed while it waits: what's sent is never what the person has changed since, and that it wasn't is said)
+    const d = await slow(3500, "as first written"); await A.type(" and more"); const toldD = await A.until(`/wasn't sent: it's in the box/.test(${d.all}[3])`, 12_000), endD = await A.ev(d.all);
+    ok("FP-sent-changed", d.waits[1] === 0 && d.waits[3] === "true" && toldD && endD[0] === 0 && endD[1] === "as first written and more" && endD[2] === null, "one changed in the box while it waits: not sent, said, the words as they are now in the box", [d.waits, endD]);
+    await A.ev(`(localStorage.removeItem("sagebrush-agents-drafts-v1"), true)`); await d.end();
+    const b = await slow(0, "never sent"); const said = await A.until(`/wasn't sent: it's in the box/.test(${b.all}[3])`, 8000); await sleep(300); const endB = await A.ev(b.all);
+    ok("FP-sent-never", b.waits[1] === 0 && b.waits[3] === "true" && said && endB[0] === 0 && endB[1] === "never sent" && endB[2] === null, "…and when that never ends: not sent, said, its words still in the box", [b.waits, endB]);
+    await A.ev(`(localStorage.removeItem("sagebrush-agents-drafts-v1"), true)`);
+    await b.end();
   }
 
   // ---- another chat than the record's, Home, no record
@@ -255,7 +372,7 @@ try {
     const w = await reload(A, { path: "/agents/?ui=next" }), ws = still(w, (f) => f.at.start);
     ok("FP-home-host", w.length > 3 && w[0].at.start.some((x) => x[0] === "sb-hosts-home") && ws.same, "…with Add a host among them, where the page offers it", ws.was);
     // (a build that names this site's installer has it written into the page: web/build.ts)
-    const kept = [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }];
+    const kept = [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/katex.min.css*" }, { urlPattern: "*KaTeX_*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }];
     let built = "";
     A.page = (html) => html.replace(/(id="sb-hosts-home" data-at=")([^"]*)"/, (_, a, sites) => { built = sites; return `${a}example.org ${new URL(origin).hostname}"`; });
     await seed(A, [], {});
@@ -331,10 +448,18 @@ try {
   // ---- the first paint is the next UI's and the page then the classic one: its own box and chat, nothing over them
   {
     await A.go(URL_("gamma"), REAL); await sleep(1500);
+    const kept = await record(A);
     const { identifier } = await A.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === "sb-ui" ? (document.readyState === "loading" ? "next" : "classic") : get.call(this, k); }; }` });
     let had = false;
     await reload(A, { path: "/agents/?chat=gamma&speed=20", meanwhile: async () => { had = await A.ev(`!!document.querySelector("#first-box") && !!document.querySelector(".first-was")`); } });
     ok("FP-classic", had && await A.ev(`document.body.classList.contains("ui-classic") && document.querySelector("#side-board").hidden && document.querySelector("#side-memory").hidden && !document.querySelector("#first-box, .first-was") && !!document.querySelector("#editor .mb")?.getClientRects().length`), "the classic page after all: nothing of the first paint over it", { had, n: await A.ev(`[document.body.className, document.querySelectorAll("#log > .turn").length, !!document.querySelector("#first-box")]`) });
+    ok("FP-classic-record", (await record(A)) === null, "…and it keeps no record, which would lay the next page out as the next UI's");
+    // (Home, as the first paint laid it out, its Board row shown: the classic page has none, its chat and header are there)
+    await A.ev(`(localStorage.setItem("sb-first-paint-v1", ${JSON.stringify(JSON.stringify({ ...JSON.parse(kept), board: true }))}), true)`);
+    let home = false;
+    await reload(A, { path: "/agents/?speed=20", meanwhile: async () => { home = await A.ev(`document.body.classList.contains("file-main") && !document.querySelector("#side-board").hidden`); } });
+    const left = await A.ev(`({ body: document.body.className, board: document.querySelector("#side-board").hidden, header: !!document.querySelector("#connect").getClientRects().length, log: !!document.querySelector("#log").getClientRects().length })`);
+    ok("FP-classic-home", home && !/file-main|home-empty|board-on|first/.test(left.body) && left.board && left.header && left.log, "…nor is Home's layout left, which hides the classic page's header", { home, left });
     await A.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
 
@@ -385,7 +510,7 @@ try {
     await B.go(URL_("beta"), REAL); await sleep(1500);
     ok("FP-out-had", /Beta/.test((await record(A)) ?? ""), "(signed in, a record is kept)");
     A.hold = true;
-    await A.ev(`(document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(), window.__old = 1, true)`);
+    await A.ev(`(document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(), document.querySelector("dialog.sbacct-ask .sbacct-foot button:last-child").click(), window.__old = 1, true)`);
     await A.until(`!window.__old && !!document.querySelector("#first-note")`, 15000);
     await sleep(300);
     ok("FP-out", (await record(A)) === null && !/Beta chat|Question/.test(await A.ev("document.body.innerText")), "signed out: none of it is left, as the page comes back", (await record(A))?.slice(0, 200));
@@ -456,6 +581,25 @@ try {
     await A.go(BLANK, "true");
   }
 
+  // ---- Home, and a notebook that was open: opened again, everything comes where it stays
+  {
+    await seed(A, [], { "sb-ui": "next" });
+    await A.go("/agents/?ui=next&speed=20", REAL);
+    const REG = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser")`;
+    await A.until(`!!${REG}`);
+    const nb = JSON.stringify({ cells: Array.from({ length: 12 }, (_, i) => ({ cell_type: i % 3 ? "code" : "markdown", id: `c${i}`, metadata: {}, source: [i % 3 ? `x${i} = ${i}` : `## Part ${i}`], ...(i % 3 ? { execution_count: null, outputs: [] } : {}) })), metadata: {}, nbformat: 4, nbformat_minor: 5 });
+    await A.ev(`(async () => { for (const [p, t] of ${JSON.stringify([["/Long.ipynb", nb], ["/a.txt", "a"], ["/b.txt", "b"]])}) await ${REG}.createByPerson(p, new TextEncoder().encode(t)); return true; })()`);
+    const moved = () => A.ev(`(window.__shifts ?? []).filter((s) => s[1] > 0.0001)`), rows = `document.querySelectorAll("#side-files-body .ft-row")`;
+    await A.until(`${rows}.length >= 5`); await sleep(1500);
+    await reload(A, { path: "/agents/?ui=next&speed=20&again=1", wait: 2500 });
+    ok("FP-home-still", (await A.until(`${rows}.length >= 5`)) && !(await moved()).length && await A.ev(`document.querySelector('#home [data-home="explore3d"]').offsetHeight > 0`), "Home: its buttons, the chats and the files come where they stay", await moved());
+    ok("FP-home-bars", await A.ev(`getComputedStyle(document.querySelector("#threads")).getPropertyValue("--first-n")`) === "1", "…with one chat, one bar stands for it");
+    await A.ev(`([...${rows}].find((r) => /Long/.test(r.textContent)).click(), true)`);
+    await A.until(`document.querySelectorAll("#artifacts .cell").length === 12 && !document.querySelector(".nb-opening")`); await sleep(1500);
+    await reload(A, { path: "/agents/?ui=next&speed=20&again=2", wait: 3500 });
+    ok("FP-notebook-still", (await A.until(`document.querySelectorAll("#artifacts .cell").length === 12`)) && !(await moved()).length, "a notebook that was open: its toolbar and its cells come together, where they stay", await moved());
+  }
+
   // ---- a host's chats: how many, never whose
   {
     const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
@@ -481,6 +625,13 @@ try {
     ok("FP-host-back", /hostword one/.test(fr.at(-1).words) && /on lab box/.test(fr.at(-1).words), "…the chat then there");
     const early = await reload(A, { wait: 2500, meanwhile: async () => { await A.type("typed early"); await sleep(60); } });
     ok("FP-host-typed", early.length && /typed early/.test(await A.ev(`document.querySelector("#editor textarea")?.value ?? document.querySelector("#editor").innerText`)), "words typed meanwhile in a host's chat are in its box", await A.ev(`document.querySelector("#editor").innerText`));
+    // (a host's agent isn't this browser's: what's sent there early doesn't wait for that one)
+    await A.ev(`(localStorage.removeItem("sagebrush-agents-drafts-v1"), true)`);
+    const s = await slowTried(A, 0);
+    await reload(A, { meanwhile: async () => { await A.type("sent to the host"); for (const type of ["keyDown", "keyUp"]) await A.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 }); await sleep(60); } });
+    const gone = await A.until(`[...document.querySelectorAll("#log .user")].filter((e) => /sent to the host/.test(e.textContent)).length === 1`, 10000);
+    ok("FP-host-sent", gone && (await A.ev("!!window.__asked && !/wasn't sent/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? '')")), "a message sent early in a host's chat doesn't wait for this browser's own agent", await A.ev(`[document.querySelector("#editor").innerText, document.querySelector("#log").innerText.slice(-200)]`));
+    await A.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: s.identifier });
     A.meWait = 0;
   }
 

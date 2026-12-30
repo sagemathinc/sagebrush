@@ -345,8 +345,9 @@ test("linprog with bounds only, no constraint rows: upper-only, lower-only, free
     "[x, f, flag] = linprog(1, [], [], [], [], [], [], o); fprintf('%s %s %g\\n', mat2str(size(x)), mat2str(size(f)), flag)",
     "[x, f, flag, ~, lam] = linprog([1; -1], [], [], [], [], [0; -1], [3; 2], o); fprintf('%g ', x, f, flag, lam.lower, lam.upper); fprintf('\\n')",
     // (and MATLAB R2026b's own answers, observed 2026-11-22: upper bounds only with x2 unbounded below is -3 with
-    // x = []; a zero objective with no bounds is x = 0; an equality row with free variables can be unbounded; a
-    // tiny row within the tolerances is no obstacle)
+    // x = []; a zero objective with no bounds is x = 0; an equality row with free variables can be unbounded.
+    // The last row differs from MATLAB on purpose: -1e-13*x <= -1e-13 says x >= 1, and x = 1 is the answer here;
+    // MATLAB printed x = 0, which is off by less than its absolute ConstraintTolerance; design/matlab.md)
     "[x, f, flag] = linprog([-1; 1], [], [], [], [], [], [3; 4], o); fprintf('%s %g\\n', mat2str(size(x)), flag)",
     "[x, f, flag] = linprog(0, [], [], [], [], [], [], o); fprintf('%g %g %g\\n', x, f, flag)",
     "[x, f, flag] = linprog([2; -3], [], [], [], [], [-1; -1], [4; 5], o); fprintf('%g %g %g %g\\n', x, f, flag)",
@@ -354,5 +355,98 @@ test("linprog with bounds only, no constraint rows: upper-only, lower-only, free
     "[x, f, flag] = linprog(1, -1e-13, -1e-13, [], [], 0, 2, o); fprintf('%g %g %g\\n', x, f, flag)",
   ].join("\n"));
   assert.equal(r.status, 0, r.err);
-  assert.equal(r.out, "2 -2 1\n0 0 1\n[0 0] [0 0] -3\n0 2 -2 1 1 0 0 1 \n[0 0] -3\n0 0 1\n-1 5 -17 1\n[0 0] -3\n0 0 1\n");
+  assert.equal(r.out, "2 -2 1\n0 0 1\n[0 0] [0 0] -3\n0 2 -2 1 1 0 0 1 \n[0 0] -3\n0 0 1\n-1 5 -17 1\n[0 0] -3\n1 1 1\n");
+});
+
+test("fmincon: bounds, linear and nonlinear constraints, own gradients, multipliers and exit flags", () => {
+  // (no MATLAB run was observed: the first three are the minima that fmincon's documentation page gives for its examples, the others are
+  // worked out by hand; the multipliers satisfy grad f + A'*ineqlin + Aeq'*eqlin + J'*ineqnonlin - lower + upper = 0)
+  const r = run([
+    "o = optimoptions('fmincon', 'Display', 'off'); rosen = @(x) 100*(x(2) - x(1)^2)^2 + (1 - x(1))^2;",
+    "x = fmincon(rosen, [-1 2], [1 2], 1, [], [], [], [], [], o); fprintf('%.4f ', x); disp(size(x))",
+    "x = fmincon(rosen, [0.5 0], [1 2], 1, [2 1], 1, [], [], [], o); fprintf('%.4f %.4f\\n', x)",
+    "disc = @(x) deal((x(1) - 1/3)^2 + (x(2) - 1/3)^2 - 1/9, []);",
+    "[x, f, k] = fmincon(rosen, [1/4 1/4], [], [], [], [], [0 0.2], [0.5 0.8], disc, o); fprintf('%.4f %.4f %.4f %d\\n', x, f, k)",
+    // min x1^2 + x2^2 with x1 + x2 >= 2, x1 <= 0.5: (0.5, 1.5), multipliers 3 and 2
+    "[x, f, k, out, l, g, H] = fmincon(@(x) x(1)^2 + x(2)^2, [0; 0], [-1 -1], -2, [], [], [], [0.5; Inf], [], o);",
+    "fprintf('%.4f ', x, f, k, l.ineqlin, l.upper, l.lower, g, H, out.constrviolation); fprintf('\\n%s\\n', strjoin(fieldnames(l)', ','))",
+    "fprintf('%s\\n', strjoin(fieldnames(out)', ','))",
+    // min x1 + x2 on x1^2 + x2^2 = 2 with x1 = x2, gradients given: (-1, -1), eqnonlin 1/2
+    "o2 = optimoptions(o, 'SpecifyObjectiveGradient', true, 'SpecifyConstraintGradient', true);",
+    "[x, f, k, ~, l] = fmincon(@total, [-2 -1], [], [], [1 -1], 0, [], [], @ring, o2); fprintf('%.4f ', x, f, k, l.eqnonlin, l.eqlin); disp(' ')",
+    "[~, ~, k] = fmincon(@(x) x(1), [0; 0], [1 0; -1 0], [1; -2], [], [], [], [], [], o); disp(k)",
+    "[~, ~, k] = fmincon(@(x) -x, 1, [], [], [], [], [], [], [], o); disp(k)",
+    "[~, ~, k] = fmincon(rosen, [-1 2], [], [], [], [], [], [], [], optimset('Display', 'off', 'MaxIter', 2)); disp(k)",
+    "[x, f, k] = fmincon(@(x) x, 1, [], [], [], [], 2, 1, [], o); fprintf('%g %s %g\\n', x, mat2str(size(f)), k)",
+    // (nothing is asked outside the bounds, by the differences neither)
+    "[x, f] = fmincon(@(x) x*log(x) + 0/(x > 0), 1, [], [], [], [], 1e-3, 5, [], o); fprintf('%.4f %.4f\\n', x, f)",
+    "try, fmincon(@(x) [x; x], 1, 1, 2), catch e, disp([e.identifier e.message]), end",
+    // (a function with too few outputs is an error, and not a constraint less)
+    "own = optimoptions(o, 'SpecifyObjectiveGradient', true);",
+    "for t = {@() fmincon(@(x) sum(x.^2), [0 0], [], [], [], [], [], [], @(x) x - 1, o), @() fmincon(@(x) norm(x), [1; 1], [], [], [], [], [], [], [], own)}",
+    "  try, t{1}(), catch e, disp([e.identifier ' ' e.message]), end",
+    "end",
+    // 3 variables and 10000 constraints: the least-norm quadratic above sin(5 t) (as SciPy 1.18.1's SLSQP finds it)
+    "t = linspace(0, 1, 10000)'; [~, f, k] = fmincon(@(x) sum(x.^2), [3; 0; 0], [], [], [], [], [], [], @(x) deal(sin(5*t) - x(1) - x(2)*t - x(3)*t.^2, []), o); fprintf('%.4f %d\\n', f, k)",
+    "fmincon(@(x) (x - 1)^2, 0, 1, 2);",
+    "function [f, g] = total(x)",
+    "f = x(1) + x(2); if nargout > 1, g = [1; 1]; end",
+    "end",
+    "function [c, ceq, gc, gceq] = ring(x)",
+    "c = []; ceq = x(1)^2 + x(2)^2 - 2; if nargout > 2, gc = []; gceq = 2*x(:); end",
+    "end",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out.replaceAll("-0.0000", "0.0000"), [
+    "0.5022 0.2489      1     2", "0.4149 0.1701", "0.5000 0.2500 0.2500 1",
+    "0.5000 1.5000 2.5000 1.0000 3.0000 2.0000 0.0000 0.0000 0.0000 1.0000 3.0000 2.0000 0.0000 0.0000 2.0000 0.0000 ",
+    "eqlin,eqnonlin,ineqlin,lower,upper,ineqnonlin",
+    "iterations,funcCount,constrviolation,stepsize,algorithm,firstorderopt,cgiterations,message,bestfeasible",
+    "-1.0000 -1.0000 -2.0000 1.0000 0.5000 0.0000  ", "    -2", "    -3", "     0", "1 [0 0] -2", "0.3679 -0.3679",
+    "fmincon: the objective function must return one real number.", " Too many output arguments.", " Too many output arguments.", "0.9061 1",
+    "", "Local minimum found that satisfies the constraints.", "",
+    "Optimization completed because the objective function is non-decreasing in ",
+    "feasible directions, to within the value of the optimality tolerance,",
+    "and constraints are satisfied to within the value of the constraint tolerance.", "", "<stopping criteria details>", "",
+  ].join("\n"));
+});
+
+test("bounds: short ones are filled up with a warning, long ones refused, and contradictory ones give x0 back", () => {
+  // (by the pages: "Bound Constraints", https://www.mathworks.com/help/optim/ug/bound-constraints.html, says for every solver that fewer
+  // bounds than variables may be given, with a warning; lsqcurvefit's, lsqlin's, quadprog's and fmincon's say that x is x0 for
+  // inconsistent bounds. No page says what more bounds than variables mean. The warning's and the error's words are Sagebrush's)
+  const r = run([
+    "q = @(s) optimoptions(s, 'Display', 'off'); n = @(varargin) numel(varargin); C = eye(3); d = [5; 5; 5]; E = [];",
+    "g = {@(u) quadprog(C, -d, E, E, E, E, E, u, E, q('quadprog')), @(u) quadprog(sparse(1:100, 1:100, 1), -5*ones(100, 1), E, E, E, E, E, u, E, q('quadprog')), ...",
+    "  @(u) lsqlin(C, d, E, E, E, E, E, u, E, q('lsqlin')), @(u) fmincon(@(x) sum((x - d).^2), d, E, E, E, E, E, u, E, q('fmincon')), ...",
+    "  @(u) lsqcurvefit(@(x, t) x, d, d, d, E, u, q('lsqcurvefit')), @(u) linprog(-ones(3, 1), [0 0 1], 5, E, E, E, u, q('linprog')), ...",
+    "  @(u) intlinprog(-ones(3, 1), 1:3, [0 0 1], 5, E, E, E, u, E, q('intlinprog')), @(u) coneprog(-ones(3, 1), secondordercone(C, zeros(3, 1), zeros(3, 1), -9), E, E, E, E, E, u, q('coneprog'))};",
+    "for k = 1:numel(g)",
+    "  lastwarn(''); x = g{k}([1; 2]); [w, id] = lastwarn; fprintf('%.3f %.3f %d | %s | %s\\n', x(1), x(2), x(3) > 2.5, w, id)",
+    "  try, g{k}(ones(101, 1)), catch e, disp([e.identifier e.message]), end",
+    "end",
+    "warning('off', 'Sagebrush:optim:shortBounds'); x = g{1}(1);",
+    "[x, a, b, k] = lsqcurvefit(@(x, t) x, [3 4], [1 1], [1 1], [1 1], [0 2], q('lsqcurvefit')); disp([x numel(a) numel(b) k])",
+    "[x, a, b, k] = lsqlin(eye(2), [1; 1], E, E, E, E, [1 1], [0 2], [3 4], q('lsqlin')); disp([x' numel(a) numel(b) k])",
+    "[x, a, k] = quadprog(eye(2), [1; 1], E, E, E, E, [1 1], [0 2], [3 4], q('quadprog')); disp([x' numel(a) k])",
+    "[x, a, k] = fmincon(@(x) sum(x), [3 4], E, E, E, E, [1 1], [0 2], E, q('fmincon')); disp([x numel(a) k])",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  const rows = [3, 100, 3, 3, 3, 3, 3, 3].flatMap(n => [
+    `1.000 2.000 1 | ub has 2 elements, but there are ${n} variables: the last ${n === 3 ? "one has" : "98 have"} no upper bound. | Sagebrush:optim:shortBounds`,
+    `ub has 101 elements, but there are ${n} variables: MATLAB's documentation doesn't say what extra bounds mean.`]);
+  assert.equal(r.out, [...rows, "     3     4     0     0    -2", "     3     4     0     0    -2", "     3     4     0    -2", "     3     4     0    -2", ""].join("\n"));
+  assert.equal(r.err.split("\n").filter(Boolean).length, 8, r.err);
+});
+
+test("lsqnonneg: a large problem, by the kernel: its conditions and outputs; with MaxIter, the method in Python", () => {
+  const r = run([
+    "[j, i] = meshgrid(1:120, 1:200); C = cos(i.*j.^1.5); d = sin(3*(1:200)') + 1;",
+    "[x, rn, r, f, o, l] = lsqnonneg(C, d);",
+    "disp([all(x >= 0), any(x == 0), any(x > 0), norm(r - (d - C*x)) < 1e-12, abs(rn - r'*r) < 1e-12, max(l) < 1e-11, max(abs(l(x > 0))) < 1e-11, f])",
+    "fprintf('%s %s %d\\n', o.algorithm, o.message, o.iterations >= sum(x > 0))",
+    "[x, rn, r, f, o] = lsqnonneg(C, d, optimset('MaxIter', 3, 'Display', 'off')); disp([f, o.iterations, sum(x > 0) <= 3])",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, "     1     1     1     1     1     1     1     1\nactive-set lsqnonneg: the optimality conditions hold. 1\n     0     3     1\n");
 });

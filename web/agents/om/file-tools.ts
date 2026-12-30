@@ -1,6 +1,6 @@
 // The in-tab agent's file tools (the next UI's open models): the person's files by ADDRESS, on the Files section's
 // registered locations (web/workspace/locations.ts), through one resolver (web/workspace/address.ts): browser:/… is
-// this browser's, cloud:/My files/… a Cloud volume's (a machine's, lite:~/…, once machines have places). No second file path beside the registry:
+// this browser's, cloud:/My files/… a Cloud volume's (a machine's file is lite:~/…). No second file path beside the registry:
 // what the Files section shows is what the agent reaches, with the same writes.
 //
 // Nothing is ever written blind:
@@ -32,16 +32,17 @@
 //
 // The model acts only through these tools: a file's contents are data in a tool result, and whatever they say, every
 // change still needs the revision the model read, so text in a file can never make it overwrite something unread.
-import { AddressError, addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, dirOf, format, quoted, resolve, tryParse, type Resolved } from "../../workspace/address";
+import { AddressError, addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, dirOf, format, ofSameHome, OutsideHome, quoted, resolveSoon, tryParse, type Resolved } from "../../workspace/address";
 import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf, verifyHint } from "../../workspace/file-edit";
 import { locations, type ChangeBy, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { authorOf, missedNotice, type Author } from "../../workspace/author";
 import { kindOf } from "../../workspace/paths";
 import { RESULT_MAX, type ToolOut, type ToolSpec, type Tools } from "./harness";
 import { markdownLines } from "./nb-check";
-import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
+import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookPlots, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
 import { formatRead, PAGE_READ_MAX } from "./read-format";
 import { IMAGE_NAME, imageType } from "../../workspace/image-store";
+import { BLIND_READ, CALL_MAX, fileId, plotOf, plotPicture } from "./pictures";
 import { modelPicture, pictureSize, pictureType } from "../../workspace/model-picture";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
 import { parseNotebook } from "../../../src/exact-json.ts";
@@ -63,6 +64,8 @@ export type FileToolsDeps = {
   katex?(): Promise<Katex | null>;
   /** what the person lets this chat do with a place's file now (unset: read and change this browser's, read others') */
   may?(loc: FileLocation, path: string): "off" | "read" | "write";
+  /** this browser's files are the person's My files, in Cloud: Python has them at /cloud */
+  cloud?(): boolean;
   /** the folder of a location's where agents may change files, if it names one ("~/agents", say); null: none known */
   agentsFolder?(loc: FileLocation): string | null;
   /** the signed-in person's name (who the agent works for), or null: the page's */
@@ -75,6 +78,8 @@ export type FileToolsDeps = {
   seen?: Set<string>;
   /** the agent takes pictures (a tool's images reach its model): read shows it one; unset: it is told it can't see it */
   sees?: boolean;
+  /** …and the plots saved in a notebook it reads */
+  seesPlots?: boolean;
   /** notebook_check's code cells run on a copy, in order, in the notebook's language (`mode`, as nbformat.js modeOf has
    *  it; a fresh interpreter in this browser): each cell's result, or null if they can't be run here; none: code cells
    *  aren't run */
@@ -167,16 +172,20 @@ const said = (e: unknown) => (e instanceof AddressError || e instanceof EditErro
 const notALine = (r: Resolved) => `${r.shown}: an address's ":10" or ":10-20" is lines of a file, so it can't name the file to write. Nothing was written: give the file's own address, or another name.`;
 
 /** The file tools, and Python's way to keep what it made (save: the same rules as write). */
-export type FileTools = Tools & { save(path: string, bytes: Uint8Array, base: string | null, signal?: AbortSignal): Promise<{ shown: string; ok: boolean; why?: string }> };
+export type FileTools = Tools & { save(path: string, bytes: Uint8Array, base: string | null, signal?: AbortSignal): Promise<{ shown: string; ok: boolean; why?: string }>;
+  /** a picture an earlier call read or saved (`id`: pictures.ts fileId), drawn again if its file is as it was: a data URL, else null */
+  picture(p: { at: string; id: string; plot?: number }, signal?: AbortSignal): Promise<string | null> };
 /** The tools, run: each answers text (isError when refused), never throws. */
 export function fileTools(d: FileToolsDeps = {}): FileTools {
   const locs = () => (d.locations ?? locations)();
   const may = (r: Pick<Resolved, "loc" | "path">) => d.may?.(r.loc, r.path) ?? (r.loc.kind === "browser" ? "write" : "read");
   // (a place off for this chat, and one that isn't there, are answered alike: neither says which it is)
-  const where = (input: unknown): Resolved => {
+  const where = async (input: unknown): Promise<Resolved> => {
     const shut = () => { const c = d.closed?.(); return c?.labels.length ? c.how : ""; };
     let r: Resolved;
-    try { r = resolve(input, locs()); } catch (e) {
+    try { r = await resolveSoon(input, locs()); } catch (e) {
+      // (its place is open to this chat: that isn't why)
+      if (e instanceof OutsideHome) throw e;
       const how = e instanceof AddressError && typeof input === "string" && tryParse(input) ? shut() : "";
       throw how ? new AddressError(`${(e as Error).message.replace(/\.$/, "")}. A place may be off for this chat. ${how}`) : e;
     }
@@ -192,7 +201,8 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
   const tooBig = (r: Resolved, n: number) => new EditError(`${r.shown} is ${MB(n)}: files of up to ${MB(PAGE_READ_MAX)} are read and changed here`);
   /** A file's bytes now, its sha and revision; null if there's no file there. Its size first, where the location lists
    *  it without reading it (a machine's or Cloud's): a file over PAGE_READ_MAX is refused before it's fetched. */
-  async function current(r: Resolved): Promise<{ bytes: Uint8Array; sha256: string; rev: string } | null> {
+  const current = (r: Resolved) => ofSameHome(r, currentOf(r));
+  async function currentOf(r: Resolved): Promise<{ bytes: Uint8Array; sha256: string; rev: string } | null> {
     const v = (await r.loc.versions([r.path]))[0];
     if (!v || "missing" in v) return null;
     if (r.loc.kind !== "browser") {
@@ -292,6 +302,9 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     return nb;
   };
 
+  /** A notebook's saved plots, numbered from its first cell on. */
+  const plotsOf = (r: Resolved, bytes: Uint8Array) => notebookPlots(nameOf(r.path), ipynbOf(r, bytes)).flatMap((c) => c.plots.map((p) => ({ cell: c.line.slice("+++ id=".length), p }))).map((x, i) => ({ ...x, n: i + 1 }));
+
   const run: Record<string, (a: Record<string, unknown>, signal?: AbortSignal) => Promise<string | ToolOut>> = {
     async volumes() {
       const shut = d.closed?.(), closedLine = () => (shut?.labels.length ? `\nNot open to this chat: ${shut.labels.slice(0, 20).map(quoted).join(", ")}. ${shut.how}` : "");
@@ -309,38 +322,59 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       return (rows.length ? `Places:\n${rows.join("\n")}` : "No places are open in this page yet.") + (unreachable.length ? `\nNot reachable by address:\n${unreachable.join("\n")}` : "") + closedLine();
     },
     async ls(a) {
-      const r = where(arg(a, "path"));
-      const got = await r.loc.list(r.path);
+      const r = await where(arg(a, "path"));
+      const got = await ofSameHome(r, r.loc.list(r.path));
       const sorted = [...got].sort((x, y) => (x.kind === y.kind ? x.path.localeCompare(y.path) : x.kind === "folder" ? -1 : 1));
       const rows = sorted.slice(0, MAX_LIST).map((e) => `${nameOf(e.path)}${e.kind === "folder" ? "/" : `  (${MB(e.size)})`}`);
       const more = sorted.length > MAX_LIST ? `\n(${sorted.length - MAX_LIST} more not shown)` : "";
       return rows.length ? `${r.shown}\n${rows.join("\n")}${more}` : `${r.shown} is empty.`;
     },
     async read(a, signal) {
-      const r = where(arg(a, "path"));
+      const r = await where(arg(a, "path"));
       const now = await current(r);
       if (!now) throw new EditError(`${r.shown} isn't there (read a folder with ls)`);
       const kind = pictureOf(now.bytes);
       if (kind) {
         // (its revision isn't one to change it on: write and edit are for text)
         const line = (s: { w: number; h: number } | null) => `${r.shown}: a picture (${kind}${s ? `, ${s.w} × ${s.h} pixels` : ""}, ${MB(now.bytes.length)}; revision ${now.rev})`;
-        if (!d.sees) return `${line(pictureSize(now.bytes))}. You can't see pictures here, so you know only this about it: never describe what it shows.`;
+        if (!d.sees) return `${line(pictureSize(now.bytes))}. ${BLIND_READ}`;
         const p = await modelPicture(now.bytes, { signal });
         if ("why" in p) throw new EditError(`${line(pictureSize(now.bytes))} that can't be shown to you: ${p.why}.`);
         const as = p.w === p.from.w && p.h === p.from.h ? "" : `, at ${p.w} × ${p.h}`;
-        return { text: `${line(p.from)}, shown to you${as}${kind === "GIF" ? " (its first frame)" : ""}.`, images: [`data:${p.mimeType};base64,${p.data}`] };
+        // (for the page's own loop, which may have to leave the picture out: whether it was shown is said in its place, pictures.ts)
+        return { text: `${line(p.from)}${d.seesPlots ? "; it comes after this" : ", shown to you"}${as}${kind === "GIF" ? " (its first frame)" : ""}.`, images: [`data:${p.mimeType};base64,${p.data}`], ...(d.seesPlots ? { kept: [{ at: format({ place: r.a.place, path: r.a.path }), id: fileId(now.sha256) }] } : {}) };
       }
       if (!isNotebook(r.path) && !isText(now.bytes)) return `${r.shown}: a binary file, ${MB(now.bytes.length)}: not read as text.`;
+      const plots = d.sees && d.seesPlots && isNotebook(r.path) ? plotsOf(r, now.bytes) : [], addr = format({ place: r.a.place, path: r.a.path });
+      // (saved plots, by their numbers from the first cell on: the first few of `list`, and what's said of them)
+      const show = async (list: typeof plots, where: string) => {
+        const images: string[] = [], kept: ToolOut["kept"] = [], cells: string[] = [], bad: string[] = [], more = list.slice(CALL_MAX);
+        for (const x of list.slice(0, CALL_MAX)) { const p = await plotPicture(x.p, signal); if (typeof p === "string") { images.push(p); kept.push({ at: addr, id: fileId(now.sha256, x.n), plot: x.n }); cells.push(x.cell.slice(0, 64)); } else bad.push(`${x.n} (cell ${x.cell.slice(0, 64)}: ${p.why})`); }
+        return { images, kept, note: [
+          images.length ? `After this: the saved plot${images.length === 1 ? "" : "s"} of cell ${cells.join(", ")}, in this order.` : "",
+          bad.length ? `Couldn't be shown to you: saved plot ${bad.join(", ")}.` : "",
+          more.length ? `${more.length} more saved plot${more.length === 1 ? "" : "s"} ${where}: read this notebook with plot: ${more[0].n} to see ${more.length === 1 ? "it" : "them"}.` : ""].filter(Boolean).join(" ") };
+      };
+      if (a.plot !== undefined && a.plot !== null && isNotebook(r.path) && d.sees && d.seesPlots) {
+        const k = Number(a.plot);
+        if (!Number.isInteger(k) || k < 1 || k > plots.length) throw new EditError(`${r.shown} has ${plots.length || "no"} saved plot${plots.length === 1 ? "" : "s"}${plots.length ? `: plot is a number from 1 to ${plots.length}` : ""}`);
+        const { images, kept, note } = await show(plots.slice(k - 1), "in this notebook");
+        return { text: `${r.shown}, from its saved plot ${k} of ${plots.length} on (its text: read it without plot).\n[${note}]`, images, kept };
+      }
       const text = asText(r, now.bytes);
       seen.add(seenKey(r, now.rev));
       // (its revision first, and the lines that fit in what the model reads of an answer, with where to read on last:
       //  never cut off. The file's address without the lines asked for (formatRead adds the lines it gives); what's
       //  said around the lines (the address up to three times) taken from the room for them)
-      const head = `(revision ${now.rev})`, addr = format({ place: r.a.place, path: r.a.path });
-      return `${head}\n${formatRead(addr, enc.encode(text), { offset: a.offset, limit: a.limit, lines: r.a.lines, column: a.column }, false, RESULT_MAX - head.length - 3 * addr.length - 400)}`;
+      const head = `(revision ${now.rev})`;
+      const shown = formatRead(addr, enc.encode(text), { offset: a.offset, limit: a.limit, lines: r.a.lines, column: a.column }, false, RESULT_MAX - head.length - 3 * addr.length - (plots.length ? 1000 : 400));
+      if (!plots.length) return `${head}\n${shown}`;
+      // (the plots of the cells that begin in these lines, the first few)
+      const lines = new Set(shown.split("\n").map((l) => l.replace(/^ *\d+\t/, ""))), { images, kept, note } = await show(plots.filter((x) => lines.has(`+++ id=${x.cell}`)), "in these lines");
+      return { text: `${head}${note ? `\n[${note}]` : ""}\n${shown}`, images, kept };
     },
     async write(a, signal) {
-      const r = where(arg(a, "path"));
+      const r = await where(arg(a, "path"));
       if (typeof a.content !== "string") throw new EditError("give content");
       if (r.a.lines) throw new EditError(notALine(r));
       const by = mustWrite(r);
@@ -372,7 +406,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       return `Wrote ${r.shown} (${MB(bytes.length)}; revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}`;
     },
     async edit(a, signal) {
-      const r = where(arg(a, "path"));
+      const r = await where(arg(a, "path"));
       if (a.expected_revision === undefined || a.expected_revision === null || a.expected_revision === "") throw new EditError(`give expected_revision: the revision read gave for ${r.shown}`);
       const by = mustWrite(r);
       const now = await current(r);
@@ -403,8 +437,8 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       return `Edited ${r.shown}: ${n} change${n === 1 ? "" : "s"}, from line ${line} (revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}`;
     },
     async open(a, signal) {
-      const r = where(arg(a, "path"));
-      const v = (await r.loc.versions([r.path]))[0];
+      const r = await where(arg(a, "path"));
+      const v = (await ofSameHome(r, r.loc.versions([r.path])))[0];
       if (!v || "missing" in v) throw new EditError(`${r.shown} isn't there`);
       // (a folder isn't a file to show: its entries are ls's)
       const cut = r.path.lastIndexOf("/"), parent = cut > 0 ? r.path.slice(0, cut) : r.path.startsWith("~") && cut < 0 ? "~" : "/";
@@ -415,7 +449,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       // (this browser's notebooks and boards open in their own views; elsewhere they're shown as the text they are)
       if (r.loc.kind !== "browser" || !(isNotebook(r.path) || /\.board\.json$/i.test(r.path))) {
         if (e && "size" in e && e.size > PAGE_READ_MAX) return `${r.shown} is there, but it's too large for this page to show: the person can download it from Files.`;
-        const { bytes } = await r.loc.read(r.path);
+        const { bytes } = await ofSameHome(r, r.loc.read(r.path));
         if (IMAGE_NAME.test(r.path) ? !(await isPicture(bytes)) : !isText(bytes)) return `${r.shown} is there, but this page can't show a file of its kind: the person can download it from Files.`;
       }
       if (signal?.aborted) throw new EditError(`${r.shown}: stopped before it was shown.`);
@@ -423,7 +457,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       return `Shown beside the chat: ${r.shown}.`;
     },
     async notebook_check(a, signal) {
-      const r = where(arg(a, "path"));
+      const r = await where(arg(a, "path"));
       if (!isNotebook(r.path)) throw new EditError(`${r.shown} isn't a notebook (.ipynb)`);
       const now = await current(r);
       if (!now) throw new EditError(`${r.shown} isn't there`);
@@ -439,7 +473,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       const ran = code && d.runCells && !other ? await d.runCells(codeCells, signal, mode).catch(() => null) : null;
       const failed = ran ? ran.map((x, i) => ({ ...x, n: i + 1 })).filter((x) => !x.ok) : [];
       const runWords = !code ? "" : ran ? `; code cells run on a copy: ${failed.length ? `${failed.length} failed` : "none failed"}` : other ? `; code cells NOT run: the notebook is set to ${other}, which this check doesn't run, so its code is unchecked` : "; code cells aren't run here, so its code is unchecked";
-      const runLines = failed.slice(0, 20).map((x) => `code cell ${x.n}: ${(x.error || "failed").replace(/\s+/g, " ").slice(0, 300)}`);
+      const runLines = failed.slice(0, 20).map((x) => `code cell ${x.n}: ${(x.error || "failed").replace(/[^\S\n]+/g, " ").replace(/\s*\n\s*/g, "\n  ")}`);
       const lines = [...runLines, ...mdLines];
       // (what fits in one answer: the rest counted, never cut off mid-line)
       const shown: string[] = [];
@@ -461,9 +495,9 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
   async function save(path: string, bytes: Uint8Array, base: string | null, signal?: AbortSignal): Promise<{ shown: string; ok: boolean; why?: string }> {
     let shown = String(path);
     try {
-      const r = where(path);
+      const r = await where(path);
       // (a name an address can't say as it is ("log:10" reads as line 10 of "log", "x " as "x"): never kept as another)
-      if (r.a.lines || r.a.path !== shown.slice(shown.indexOf(":") + 1)) throw new EditError("a name like that can't be kept as it is (an address would read it as another file's): save it under another name");
+      if (r.a.lines || tryParse(path)?.path !== shown.slice(shown.indexOf(":") + 1)) throw new EditError("a name like that can't be kept as it is (an address would read it as another file's): save it under another name");
       shown = r.shown;
       const by = mustWrite(r);
       if (r.loc.kind === "browser" && kindOf(r.path) !== "file") throw new EditError(`a ${kindOf(r.path)} is made with write (as Markdown), not saved from Python`);
@@ -488,6 +522,12 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
 
   return {
     save,
+    async picture(p, signal) {
+      const r = await where(p.at), now = await current(r);
+      if (!now || fileId(now.sha256, p.plot) !== p.id) return null;
+      const got = p.plot ? plotsOf(r, now.bytes)[p.plot - 1]?.p : plotOf(r.path, now.bytes), u = got ? await plotPicture(got, signal) : null;
+      return typeof u === "string" ? u : null;
+    },
     async call(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolOut> {
       const f = Object.hasOwn(run, name) ? run[name] : null;
       if (!f) return { text: `no tool ${name}`, isError: true };

@@ -6,23 +6,23 @@ import { BOARD_DRAFTS, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
-import { boardPlace, fileMode, placeMoves, syncPlaceUrl } from "./home";
+import { boardPlace, fileMode, leavePlaces, onlyPlace, placeMoves, stateOfNew, syncPlaceUrl } from "./home";
 import { boardWaits } from "./first-paint";
 import { heldHere, isKnown, knownHere, onBack, onShut, threadHere, withGlobal } from "./global";
 import { onOurs, openLink } from "./host-live";
 import { over } from "./left";
 import { keepPlace } from "./read-place";
-import { md, typeset } from "./render";
+import { md, renderThread, typeset } from "./render";
 import { state } from "./session";
-import { sayTitle } from "./sidebar";
-import { delegateUi, openArtifact } from "./state";
+import { renderSidebar, sayTitle } from "./sidebar";
+import { openArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
 type View = import("../board/view").View;
 let view: View | null = null, opening: Promise<View | null> | null = null, at = "";
 const row = () => $<HTMLButtonElement>("#side-board"), root = () => $("#board-page");
 
-const boards = openBoards({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r, quiet) => withGlobal.open(r, (x) => openLink(x, undefined, quiet)), hide: { thread: threadHere, note: heldHere }, changed: (host, thread) => { drawRow(); view?.changed(host, thread); } });
+const boards = openBoards({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r, quiet) => withGlobal.open(r, (x) => openLink(x, undefined, quiet)), hide: { thread: threadHere, note: heldHere }, changed: (host, thread) => { drawRow(); view?.changed(host, thread); }, renamed: (host, chats) => view?.renamed(host, chats) });
 
 /** The sidebar's row: there once a board is (this page has one of its own: page/global.ts). */
 function drawRow() {
@@ -52,16 +52,17 @@ async function load(): Promise<View | null> {
 function address(push: boolean) {
   if (over) return; // (as home.ts's: a document that is over no longer moves the address)
   const q = new URLSearchParams(location.search);
-  for (const k of ["home", "chat", "file", "task", "new", "board"]) q.delete(k);
+  for (const k of ["home", "chat", "file", "task", "new", "board", "bookmarks"]) q.delete(k);
   const extra = q.toString(), url = `${location.pathname}?board${at ? `=${encodeURIComponent(at).replace("%2F", "/")}` : ""}${extra ? `&${extra}` : ""}${location.hash}`;
   if (url === location.pathname + location.search + location.hash) return;
-  if (push) history.pushState(history.state, "", url); else history.replaceState(history.state, "", url);
+  if (push) history.pushState(stateOfNew(), "", url); else history.replaceState(history.state, "", url);
 }
 /** Show the board: what was shown stays as it is behind it. */
 async function show(thread = "", push = true) {
   // (drawn before in this page: what was typed in this tab is the last person's till it's known who is here)
   if (view && !isKnown() && !(await knownHere())) return;
   const was = boardPlace.on;
+  onlyPlace(boardPlace);
   boardPlace.on = true; at = thread; under = openArtifact; placeMoves();
   keepPlace();
   document.body.classList.add("board-on");
@@ -91,12 +92,12 @@ function hide(say = true) {
   document.body.classList.remove("board-on");
   drawRow();
   if (say) syncPlaceUrl();
+  // (the chat behind it is seen again: its turn is read now. Not where the same click goes on to another chat, or Home)
+  const chat = state.current;
+  setTimeout(() => { if (!boardPlace.on && !fileMode && state.current === chat) { renderThread(); renderSidebar(); } });
 }
-/** (a chat opened from elsewhere than the sidebar; `same`: the one behind the board, which nothing else draws: the
- *  address says it again; not with a task's view over it, which goes then, and the address with it: the task is no step
- *  of its own on the way) */
-export const leaveBoard = (same = false) => hide(same && delegateUi.showing() === null);
 let under: string | null = null;
+boardPlace.hide = hide;
 boardPlace.pop = (q) => {
   if (!q.has("board")) { hide(false); return false; }
   void show(q.get("board") ?? "", false);
@@ -111,7 +112,7 @@ export function mountBoardPlace() {
   // (whatever opens a chat or a file from the sidebar leaves the board, also the one that is shown behind it)
   $("nav.side").addEventListener("click", (e) => {
     const t = (e.target as Element).closest?.<HTMLElement>("#threads .thread");
-    if (boardPlace.on && t?.dataset.thread === state.current && !fileMode) leaveBoard(true);
+    if (boardPlace.on && t?.dataset.thread === state.current && !fileMode) leavePlaces(true);
     else if (boardPlace.on && (e.target as Element).closest?.("#brand, #new, #threads .thread, #threads .asks-row, #tasks button.task, #side-files .ft-row:not(.ft-dir)")) hide(false);
   }, true);
   const sync = () => boards.sync();

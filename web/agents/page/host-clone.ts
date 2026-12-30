@@ -8,20 +8,24 @@
 //   - the person's own: Clone… in the ⋯ menu of a chat on a host.
 // Shown only where the host has cloning on. Off, or a host from before it: no card, no menu item, and nothing else of
 // the page changes.
+import { calledTag } from "../project-names";
 import { AGENT_NAMES, why, type AgentKind } from "../../workspace/hostlink/host-chats";
 import type { HostRecord } from "../../workspace/hostlink/hosts";
 import type { Reply } from "../../workspace/hostlink/host-client";
+import { headFor } from "../dialog-head";
+import { aboutChat } from "./chat-about";
 import { toast } from "./dom";
 import { hooks } from "./hooks";
 import type { HostLink } from "./host-live";
+import { stateMark } from "./host-state";
 import { state } from "./session";
 
 /** What this needs of the page's hosts (host-agents.ts). */
 export interface Cloner {
   /** a chat's host, and its name there (null: not a chat on a host, or not made there yet) */
-  of(chat: string): { record: HostRecord; link: HostLink; title: string } | null;
-  /** a model's name, as that host's chats say it */
-  model(host: string, agent: AgentKind, slug: string): string;
+  of(chat: string): { record: HostRecord; link: HostLink; title: string; agent: AgentKind } | null;
+  /** what a chat with these choices runs on there, by name ("": not known) */
+  runs(host: string, agent: AgentKind, model?: string, effort?: string): { model: string; effort: string };
   /** a mode's name there, as its program has it ("": not known) */
   mode(host: string, agent: AgentKind, id: string): string;
   /** a clone is asked for there: what shows it once it's made, if the person is still where they were then */
@@ -70,6 +74,9 @@ const folderName = (v: unknown) => {
   return `${s}"`;
 };
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
+/** A tag as the person knows it: a project by its name. */
+const isProject = (t: string) => calledTag(t) !== t, tagged = (t: string) => (isProject(t) ? `the project ${calledTag(t)}` : `the tag ${t}`), tagTick = (t: string) => (isProject(t) ? `In ${tagged(t)}` : `Tag ${t}`);
+const inWords = (l: string[]) => { const p = l.filter(isProject).map(calledTag), t = l.filter((x) => !isProject(x)); return [p.length && `in ${p.join(", ")}`, t.length && `tags ${t.join(", ")}`].filter(Boolean).join(", "); };
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const left = (o: Record<string, unknown>, known: string[], under = ""): [string, string][] => Object.keys(o).filter((k) => !known.includes(k)).map((k) => [text(under + k, 200), text(JSON.stringify(o[k]), FACT_MAX + 1)]);
 /** The host's whole request; null if it hasn't what a person must see to decide. */
@@ -96,7 +103,15 @@ export function requestOf(v: unknown): Request | null {
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const called = (p: Party) => (p.handle ? `@${p.handle}` : `"${p.title || "New chat"}"`);
-const tick = (label: string, checked: boolean, about = "") => { const box = el("input", { type: "checkbox", checked }); return { box, row: el("label", { className: "clq-tick" }, box, el("span", {}, label, ...(about ? [el("small", { textContent: about })] : []))) }; };
+/** Hebrew, Arabic and the other scripts written from right to left (the blocks Unicode's bidi rules keep for them) */
+const RTL = "\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF\\u{10800}-\\u{10FFF}\\u{1E800}-\\u{1EFFF}", RTL_WORD = `(?=[${RTL}])\\p{L}(?:(?=[${RTL}])\\p{L}|\\p{M})*`;
+const RTL_RUN = new RegExp(`(${RTL_WORD}(?: ${RTL_WORD})*|(?!\\p{M})[${RTL}]\\p{M}*)`, "u");
+/** A folder's name drawn in the order it's written: a browser moves digits and signs beside such a word to its other side,
+ *  so that an alef and a 1 look the same whichever is first. Each run of those words stands on its own, so nothing beside
+ *  it moves; the words are drawn as ever, and what's copied is the name, with nothing added */
+const place = (name: string) => el("bdi", { dir: "ltr" }, ...name.split(RTL_RUN).map((x, i) => (i % 2 ? el("bdi", {}, x) : x)));
+type Said = string | (Node | string)[];
+const tick = (label: string, checked: boolean, about: Said = "") => { const box = el("input", { type: "checkbox", checked }); return { box, row: el("label", { className: "clq-tick" }, box, el("span", {}, label, ...(about ? [el("small", {}, ...[about].flat())] : []))) }; };
 
 let A: Cloner | null = null;
 const hosts = new Map<string, Its>();
@@ -188,25 +203,25 @@ function draw(again = false) {
 
 function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
   const s = q.source, own = s.conversation === q.requester.conversation, host = A?.of(w.chat)?.record.name ?? "its host";
-  const model = s.model ? A?.model(id, s.agent, s.model) || s.model : "", tools = s.open ? list(s.open.tools) : [];
+  const runs = A?.runs(id, s.agent, s.model || undefined, s.effort || undefined), model = runs?.model || s.model || "", tools = s.open ? list(s.open.tools) : [];
   const near = q.tags.filter((t) => !q.wider.includes(t));
   // (none: said in words, or it would look like nothing to say)
   const does = (x: May) => (!x.mode ? "does everything without asking" : `may do: ${A?.mode(id, x.agent, x.mode) || x.mode}`);
   const its = s.open ? (tools.length ? `may use ${tools.join(", ")}` : "no tools") : does(s);
-  const facts = [`${AGENT_NAMES[s.agent]}${model ? `, ${model}` : ""}`, its, s.folder, near.length ? `tags ${near.join(", ")}` : q.wider.length ? "" : "no tags"].filter(Boolean);
+  const facts = [`${AGENT_NAMES[s.agent]}${model ? `, ${model}` : ""}`, its, s.folder && place(s.folder), near.length ? inWords(near) : q.wider.length ? "" : "no tags"].filter(Boolean);
   const names = (t: string) => (q.reaches[t] ?? []).map((x) => `@${x}`);
   // (what goes beyond the agent that asks: said in full, and not ticked)
-  const wide = q.wider.map((t) => { const to = names(t); return { t, ...tick(`Also the tag ${t}`, false, `${called(q.requester)} hasn't it. The clone could write to ${to.length ? to.slice(0, 12).join(", ") + (to.length > 12 ? ` and ${to.length - 12} more (all in Details),` : "") + " and " : ""}any agent given it later, and read and write the memory of ${t}.`) }; });
-  const free = q.freer ? tick(`It may do more than ${called(q.requester)}`, false, `The clone: ${its}, in ${s.folder}. ${called(q.requester)}: ${does(q.requester)}, in ${q.requester.folder}. Without this it can't be approved.`) : null;
+  const wide = q.wider.map((t) => { const to = names(t); return { t, ...tick(`Also ${tagged(t)}`, false, `${called(q.requester)} ${isProject(t) ? "isn't in it" : "hasn't it"}. The clone could write to ${to.length ? to.slice(0, 12).join(", ") + (to.length > 12 ? ` and ${to.length - 12} more (all in Details),` : "") + " and " : ""}any agent given it later, and read and write the memory of ${calledTag(t)}.`) }; });
+  const free = q.freer ? tick(`It may do more than ${called(q.requester)}`, false, [`The clone: ${its}, in `, place(s.folder), `. ${called(q.requester)}: ${does(q.requester)}, in `, place(q.requester.folder), ". Without this it can't be approved."]) : null;
   const sum = q.summary ? tick(own ? "Start it with the end of this chat" : `Also give it the end of the chat ${called(s)}`, own, own ? "" : `${called(q.requester)} asked for this. It could ask the clone about it.`) : null;
-  const tags = near.map((t) => ({ t, ...tick(`Tag ${t}`, true, names(t).length ? `writes to ${names(t).join(", ")}` : "") }));
+  const tags = near.map((t) => ({ t, ...tick(tagTick(t), true, names(t).length ? `writes to ${names(t).join(", ")}` : "") }));
   const sens = q.sensors?.length ? tick(`Copy its ${q.sensors.length === 1 ? "sensor" : `${q.sensors.length} sensors`}`, true, "Each asks for your approval again.") : null;
-  const rows: [string, string][] = [
-    ["Asked by", `${called(q.requester)}${q.requester.handle ? `, "${q.requester.title}"` : ""}, tags ${q.requester.tags.join(", ") || "none"}; ${does(q.requester)}, in ${q.requester.folder}`],
-    ["Clones", `${called(s)}${s.handle ? `, "${s.title}"` : ""}, tags ${s.tags.join(", ") || "none"}`],
-    ["Agent", AGENT_NAMES[s.agent]], ["Model", model ? `${model}${model !== s.model ? ` (${s.model})` : ""}` : "its default"], ["Thinking", s.effort || "its default"], ...(s.open ? [] : [["May do", s.mode ? `${A?.mode(id, s.agent, s.mode) || "a mode this page doesn't know"} (${s.mode})` : "everything, without asking"] as [string, string]]), ...(s.held ? [["Held back", "moved to another program, it asks there first"] as [string, string]] : []), ["Folder", s.folder],
+  const rows: [string, Said][] = [
+    ["Asked by", [`${called(q.requester)}${q.requester.handle ? `, "${q.requester.title}"` : ""}, ${inWords(q.requester.tags) || "tags none"}; ${does(q.requester)}, in `, place(q.requester.folder)]],
+    ["Clones", `${called(s)}${s.handle ? `, "${s.title}"` : ""}, ${inWords(s.tags) || "tags none"}`],
+    ["Agent", AGENT_NAMES[s.agent]], ["Model", s.model ? `${model}${model !== s.model ? ` (${s.model})` : ""}` : model ? `${model} (its default)` : "its default"], ["Thinking", s.effort || (runs?.effort ? `${runs.effort} (its default)` : "its default")], ...(s.open ? [] : [["May do", s.mode ? `${A?.mode(id, s.agent, s.mode) || "a mode this page doesn't know"} (${s.mode})` : "everything, without asking"] as [string, string]]), ...(s.held ? [["Held back", "moved to another program, it asks there first"] as [string, string]] : []), ["Folder", s.folder && [place(s.folder)]],
     ...(s.open ? Object.entries(s.open).map(([k, v]) => [`Open model: ${text(k, 40)}`, text(typeof v === "string" ? v : JSON.stringify(v), FACT_MAX)] as [string, string]) : []),
-    ...q.wider.filter((t) => names(t).length > 12).map((t) => [`Has the tag ${t}`, names(t).join(", ")] as [string, string]),
+    ...q.wider.filter((t) => names(t).length > 12).map((t) => [isProject(t) ? tagTick(t) : `Has ${tagged(t)}`, names(t).join(", ")] as [string, string]),
     ["Its handle", q.handle ? `@${q.handle}` : "none"],
     ["Sensors", q.sensors === null ? "not asked for" : q.sensors.length ? q.sensors.map((x) => `${x.title} (${x.kind}, ${x.sha.slice(0, 12)})`).join("\n") : "it has none"],
     ["Not copied", "messages, watches, open questions"],
@@ -248,11 +263,11 @@ function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
     if (h.waiting.some((x) => x.id === q.id)) { refusal(q.id, failed); } else toast(failed, 8000);
   };
   yes.onclick = (e) => void decide(e, "clone.approve"); no.onclick = (e) => void decide(e, "clone.decline");
-  const dl = el("dl", {}, ...rows.filter(([, v]) => v).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
+  const dl = el("dl", {}, ...rows.filter(([, v]) => v).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", {}, ...[v].flat())]));
   const c = el("section", { className: "clq" },
     el("p", { className: "clq-ask", textContent: `${called(q.requester)} asks to clone ${own ? "itself" : called(s)}${q.handle ? ` as @${q.handle}` : ""}` }),
     el("p", { className: "clq-why", textContent: `“${q.reason}”` }),
-    el("p", { className: "clq-facts", textContent: facts.join(" · ") }),
+    el("p", { className: "clq-facts" }, ...facts.flatMap((x, i) => (i ? [" · ", x] : [x]))),
     ...(free ? [free.row] : []), ...wide.map((x) => x.row), ...(sum && !own ? [sum.row] : []),
     // (open where there's something this page has no words for)
     el("details", { open: q.more.length > 0 }, el("summary", { textContent: "Details" }), ...tags.map((x) => x.row), ...(sum && own ? [sum.row] : []), ...(sens ? [sens.row] : []), dl),
@@ -267,15 +282,16 @@ async function clone(chat: string) {
   const p = A?.of(chat), h = p && hosts.get(p.record.id);
   if (!A || !p || !h) return;
   const host = p.record.name;
-  const d = A.dialog("host-chat-dlg", "Clone this agent"), body = el("div", { className: "hcs" });
+  const d = A.dialog("host-chat-dlg", "Clone"), body = el("div", { className: "hcs" });
+  headFor(d.querySelector("h3")!, "Clone", aboutChat(chat));
   const field = (label: string, x: HTMLInputElement) => el("label", { className: "hcs-row" }, el("span", { textContent: label }), x);
   const name = el("input", { type: "text", maxLength: 200, placeholder: `${p.title} (clone)` }), handle = el("input", { type: "text", maxLength: 41, placeholder: "the next free one", spellcheck: false });
   const sum = tick("Start it with the end of this chat", false, "Its last three exchanges, given with the first message."), sens = tick("Copy its sensors, if it has any", false, "Each asks for your approval again.");
   const note = el("p", { className: "clq-note" }), go = el("button", { type: "button", className: "primary", textContent: "Clone", disabled: true });
   note.setAttribute("role", "status");
   let tags: { t: string; box: HTMLInputElement; row: HTMLElement }[] = [];
-  body.append(field("Name", name), sum.row, sens.row);
-  d.append(el("p", { className: "muted", textContent: `A new chat on ${host} with the same agent, model and folder, and none of the messages.` }), body, note, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), go));
+  body.append(field("Title", name), sum.row, sens.row);
+  d.append(el("p", { className: "muted" }, `A new chat on ${host} (`, stateMark(h.link), ") with the same agent, model and folder, and none of the messages."), body, note, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), go));
   d.showModal();
   name.focus();
   const said = (r: Reply) => (r.error?.code === UNKNOWN_METHOD ? `update the host on ${host} to clone agents there` : r.timeout ? `${host} didn't answer in time, so it may be there: look at its chats` : text(why(r), 300));
@@ -285,8 +301,8 @@ async function clone(chat: string) {
   if (!a.result) { note.textContent = `Its tags couldn't be read: ${said(a)}.`; return; }
   const mine = (Array.isArray((a.result as any).agents) ? (a.result as any).agents : []).find((x: any) => x?.conversation === chat);
   if (mine) {
-    tags = list(mine.tags).map((t) => ({ t, ...tick(`Tag ${t}`, true) }));
-    name.closest("label")!.after(field("Handle", handle), ...tags.map((x) => x.row));
+    tags = list(mine.tags).map((t) => ({ t, ...tick(tagTick(t), true) }));
+    name.closest("label")!.after(field("Name for messages", handle), ...tags.map((x) => x.row));
   }
   go.disabled = false;
   // (its tags always named: with none shown, none, though it was given some meanwhile)

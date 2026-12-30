@@ -4,6 +4,21 @@
   "owner": "HMF engine",
   "row": "inv-37"
  },
+ "engine/hmf/src/defnew.rs ::  :: use crate::definite::{divisor_census, divisor_exponents, multiplicity, DefiniteSpace, MAX_HECKE_TERMS, MAX_TOTAL_POINTS}; #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "the import of the limits' names; it refuses nothing"
+ },
+ "engine/hmf/src/defnew.rs :: a_newspace_of_dimension_655_is_admitted :: let o = MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap(); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "a line of a unit test: the quaternion algebra called unramified; it refuses nothing"
+ },
+ "engine/hmf/src/defnew.rs :: a_nonzero_eigenvalue_at_a_square_is_refused :: let o = MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap(); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "a line of a unit test: the quaternion algebra called unramified; it refuses nothing"
+ },
  "engine/hmf/src/defnew.rs :: check_modular :: if self.cube_work.saturating_mul(count) > MAX_MODULAR_WORK { #0": {
   "class": "2+3",
   "owner": "HMF engine",
@@ -13,5 +28,23 @@
   "class": "2+3",
   "owner": "HMF engine",
   "row": "inv-37"
+ },
+ "engine/hmf/src/defnew.rs :: new :: if total_p1.saturating_mul(classes.len() as u128) > MAX_TOTAL_POINTS { #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "followup": "FU-B5-5"
+   },
+   "3": {
+    "followup": "FU-B5-5"
+   }
+  },
+  "owner": "HMF engine",
+  "reason": "the engine's fixed bounds for Hilbert modular forms (dimension, points of the divisors' spaces, norm of a prime), as before the rewriting; the refusal names the bound"
+ },
+ "engine/hmf/src/defnew.rs :: the_rest_is_the_complement :: let o = MaximalOrder::new(&QuatAlg::unramified(f).unwrap()).unwrap(); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "a line of a unit test: the quaternion algebra called unramified; it refuses nothing"
  }
 }

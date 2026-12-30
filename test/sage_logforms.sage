@@ -239,6 +239,15 @@ equal_keys(log(sqrt(2))/log(2), 1/2)
 equal_keys(exp(log(6)-log(2)-log(3)+1), e)
 zero = log(6)-log(2)-log(3)
 equal_keys(zero + I, QQbar(I))
+# One number a + b*I in SR, in QQbar and in the number fields that hold it.
+i4, j = CyclotomicField(4).gen(), QuadraticField(-1, 'j').gen()
+equal_keys(I, j)
+equal_keys(I, i4)
+equal_keys(j, QQbar(I))
+equal_keys(1/2 - 3*I, 1/2 - 3*j)
+equal_keys(1/2 - 3*i4, QQbar(1/2) - 3*QQbar(I))
+equal_keys(1/2 - 3*I, QQbar(1/2) - 3*QQbar(CyclotomicField(8).gen())^2)
+assert len({hash(v) for v in (I, -I, j, -j, i4^3, QQbar(-I))}) == 2
 equal_keys(zero + sqrt(2), sqrt(2))
 # Sage 10.10 gives (True, True, 1, 1) for I*pi and log(-1), including
 # the large multiple below. Check the same contract across reductions.

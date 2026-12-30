@@ -44,7 +44,6 @@ export const revMode = (cls, opt) => {
 };
 const natLoad = (m, num, els) => { m.setS("sb:natnum", num ? "1" : "", true); for (const nm of ["setcitestyle", "citestyle", "bibpunct", ...(els ? ["biboptions"] : [])]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
 const natLab = (m, g) => m.defineMacro("natexlab", meaning("macro", { pre: [], delims: [[]], body: m.getS("sb:natnum") ? [] : [mkChar(PMARK, 1)], long: false, prot: false }), g);
-const SAGE_MAX_CODE = 65536;   // UTF-8 bytes of one \sage / \sageplot argument (plan r4 section 8: 64 KiB per item)
 // source positions, for keeping the source and the preview in sync: each line of the main file that yields a token
 // marks its start offset ({k: "pos", at, ep}). ep is the pipeline's run (setPosEpoch): the incremental layer reuses
 // events of unchanged units, and the pipeline shifts their offsets past the edit (pipeline.mjs)
@@ -1031,68 +1030,9 @@ export class Machine extends CoreMachine {
     put(o);
   }
 
-  // SageTeX S1 (plan r4 section 3): the argument of \sage / \sageplot as raw tokens, under the S1 inline subset.
-  // -> { code } or { err, name? }. Character tokens of any category and balanced braces are allowed; a control
-  // sequence or an active character, a blank line (a \par token: the argument ran on, as "a % b}" does), the end of
-  // the input, an empty argument, or more than SAGE_MAX_CODE characters is rejected. The whole argument is consumed
-  // either way, so the rest of the document reads as TeX would read it.
-  // Read straight from a file (the usual case), the code is the argument's own source text, exactly as written between
-  // its braces, its line ends joined as TeX joins them (one space): so a backslash, a ~ or a run of spaces inside it
-  // (a Python string's '$\sin(x^2)$', '\n') is Sage's to read, never TeX's. The tokens above still decide where the
-  // argument ends, as TeX reads it; where the text and the tokens could differ (a % comment, ^^ notation, an argument
-  // that came from a macro), the subset's rules above apply instead.
-  readSageArg() {
-    const t0 = this.skipSpacesRaw();
-    if (t0 === null) return { err: "unbalanced" };
-    if (isCs(t0) || catOf(t0) !== CAT.BGROUP) { this.back(t0); return { err: "nobrace" }; }
-    // (the file the brace came from: under it, a list already read to its end, as \sageplot's look past its options
-    //  leaves one, holds nothing more)
-    let k = this.stack.length - 1;
-    while (k >= 0 && this.stack[k].kind !== "file" && this.stack[k].i >= this.stack[k].toks.length) k--;
-    const f = this.stack[k];
-    const fromFile = !!f && f.kind === "file" && f.line !== null;
-    const start = fromFile ? f.lineStart + f.li : -1;
-    let same = fromFile && f.text[start - 1] === "{";
-    let depth = 1, s = "", bytes = 0, err = null, name = null, n = 0;
-    for (;;) {
-      const t = this.nextRaw();
-      if (same && this.stack[this.stack.length - 1] !== f) same = false;
-      if (t === null) return { err: "unbalanced" };
-      this.charge(1);
-      if (++n > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
-      if (isCs(t)) {
-        const nm = this.intern.name(t);
-        if (nm === "par") { this.back(t); return { err: "par" }; }
-        if (err === null) { err = nm.startsWith("\u0001") ? "active" : "cs"; name = nm.startsWith("\u0001") ? nm.slice(1) : nm; }
-        continue;
-      }
-      const c = catOf(t);
-      if (c === CAT.BGROUP) depth++;
-      else if (c === CAT.EGROUP && --depth === 0) break;
-      if (c === PMARK) continue;
-      // (the cap is UTF-8 bytes, as everywhere; past it, nothing more is kept, and the item is refused below)
-      const cp = c === CAT.SPACE ? 32 : codeOf(t);
-      bytes += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
-      if (bytes <= SAGE_MAX_CODE) s += String.fromCodePoint(cp);
-    }
-    // (the closing brace read from the same file, right before where its reader now is: the text between the braces)
-    const end = same && this.stack[this.stack.length - 1] === f && f.line !== null ? f.lineStart + f.li - 1 : -1;
-    if (end >= 0 && end >= start && f.text[end] === "}") {
-      const raw = f.text.slice(start, end);
-      let plain = !raw.includes("^^");
-      for (let i = 0; plain && i < raw.length; i++) if (this.cat(raw.codePointAt(i)) === CAT.COMMENT) plain = false;
-      if (plain) {
-        const code = raw.replace(/[ \t]*\r?\n[ \t]*/g, " ");
-        if (utf8len(code) > SAGE_MAX_CODE) return { err: "toolong" };
-        if (code.trim() === "") return { err: "empty" };
-        return { code };
-      }
-    }
-    if (err !== null) return { err, name };
-    if (bytes > SAGE_MAX_CODE) return { err: "toolong" };
-    if (s.trim() === "") return { err: "empty" };
-    return { code: s };
-  }
+  // (a \sage's argument: sageArg, engine/sagearg.mjs, in the code results' chunk. Until that is here it is read past and
+  //  can't be run; the render asks for the chunk, and the document is read again with it)
+  readSageArg() { return this.sageArg ? this.sageArg() : (this.readArgRaw(), { err: "unread" }); }
 
   installDemoPrimitives() {
     const P = this;
@@ -1333,7 +1273,7 @@ export class Machine extends CoreMachine {
     // \appendix as LaTeX's: a book's chapters, else the sections, counted again from 0 and lettered (\Alph), whatever
     // the document's \the was; then on to the renderer
     // (LaTeX's \pagenumbering: \thepage in that form; the renderer then doesn't know the page, until the document sets it)
-    P.prim("pagenumbering", function (t) { const f = this.toks2str(this.readArgRaw()).trim(); if (this.getS("m:" + f)) this.defThe("page", "\\" + f + "{page}"); this.emit(t); });
+    P.prim("pagenumbering", function (t) { const f = this.toks2str(this.readArgRaw()).trim(); if (this.getS("m:" + f)) this.defThe("page", "\\" + f + "{page}"); this.regSet(this.counterReg("page"), 1, true); this.emit(t); });
     P.prim("appendix", function (t) {
       const c = hasChapters(this.getS("sb:cls") ?? "") ? "chapter" : "section";
       // (and the level below it, from 0 too)
@@ -1363,24 +1303,10 @@ export class Machine extends CoreMachine {
     //  again at each of these settings there, for its group: a macro that drops the letter by number, else prints it. sb:natnum
     //  the mode: the options', then the last setting's; \bibpunct's and \citestyle's outlive their group, \setcitestyle's
     //  doesn't)
-    const NAT_STYLES = /^(?:(plain|abbrv|unsrt|alpha|cospar|esa|nature)|(?:plain|abbrv|unsrt)nat|agu|named|aa|agsm|kluwer|dcu|egu|egs|anngeo|copernicus|chicago|nlinproc)$/;   // ([1]: by number)
-    // (natbib's \setcitestyle, \bibpunct and \citestyle, each [its number, its group's depth, itself: name, 1 in the document,
-    //  arguments], all in order (sb:nst), and the numbers of those whose group is still open (sb:nsl): part of what they set
-    //  outlives the group (natbib.mjs natSet). One given again in the same group, or after its group ended with none still open
-    //  given since (which may have read what it left), counts where it is last, so the list doesn't grow with the source; an argument past 1,000 characters is cut)
     for (const nm in NAT_SET) P.prim("sb@" + nm, function () {
-      const o = nm === "bibpunct" ? this.readOptRaw() : null, g = nm !== "setcitestyle", a = Array.from({ length: NAT_SET[nm] }, () => { const t = this.readArgShortRaw(); return g ? t : ungroup(t); }), bp = nm === "bibpunct", s = a.map((t) => { const r = bp ? this.toks2str(t) : ""; return (bp && !r.includes("@") ? r : this.toks2str(this.expanded(t))).slice(0, 1000); }), x = bp ? this.toks2str(a[3]).slice(0, 1000) : s[0];   // (expanded; \bibpunct's where it is used, natNow, unless a name has an @)
-      if (bp) s[3] = x;
-      let v, d = 0;   // (the mode it sets, undefined for none; null for a \citestyle natbib doesn't know, which changes nothing)
-      if (nm === "bibpunct") v = /^[ns]$/.test(x);
-      else if (nm === "citestyle") { const s = NAT_STYLES.exec(x) ?? (this.getS("sb:acm") && /^acm(?:(numeric)|authoryear)$/.exec(x)); v = s ? !!s[1] : null; }
-      else for (const o of x.replace(/\\[^]|[^]/g, (c) => { d += (c === "{") - (c === "}"); return c === "," && d > 0 ? ";" : c; }).split(",")) if (/^{?authoryear}?$/.test(o)) v = false; else if (/^{?(numbers|super)}?$/.test(o)) v = true;
-      if (v !== null) { if (v !== undefined) { this.setS("sb:natset", "1", g); this.setS("sb:natnum", v ? "1" : "", g); } if (this.getS("sb:indoc")) natLab(this); }
-      const op = JSON.stringify([nm, this.getS("sb:indoc") ? 1 : 0, o && this.toks2str(o).slice(0, 1000), ...s]), depth = this.groups.length;
-      const all = JSON.parse(this.getS("sb:nst") || "[]"), here = JSON.parse(this.getS("sb:nsl") || "[]"), id = 1 + (all.at(-1)?.[0] ?? 0);
-      const open = all.findLastIndex(([i]) => here.includes(i)), kept = all.filter(([i, d, x], k) => x !== op || (here.includes(i) ? d !== depth : k < open)).slice(-63);
-      this.setS("sb:nst", JSON.stringify([...kept, [id, depth, op]]), true);
-      this.setS("sb:nsl", JSON.stringify([...here.filter((i) => kept.some((k) => k[0] === i)), id]));
+      if (this.natSetting) return this.natSetting(nm, NAT_SET[nm], natLab, ungroup);   // (engine/natbib.mjs; until it is here, read past)
+      this.mark({ k: "natset" }); if (nm === "bibpunct") this.readOptRaw();
+      for (let k = NAT_SET[nm]; k--;) this.readArgShortRaw();
     });
     // (\bibpunct's arguments but its letter, their macros as they are at the citation, as LaTeX prints them there)
     const punctNow = (m, x) => (/^\["bibpunct".*\\/.test(x) ? JSON.stringify(JSON.parse(x).map((s, i) => (i < 2 || i === 6 || !s?.includes("\\") ? s : m.toks2str(m.expanded(m.tokenizeString(s))).slice(0, 1000)))) : x);
@@ -1631,7 +1557,6 @@ export class Machine extends CoreMachine {
       for (let k = 0; k < nargs; k++) this.readArgRaw();
       this.mark({ k: "sageunsup", name: nm });
     });
-    void PMARK;
     // (a note's [n] as a number: \footnotemark[\value{footnote}], \footnotetext[\m]; what isn't one as written)
     const INT = /^\s*[+-]?\d+\s*$/, noteNum = (m, o) => {
       if (!o) return "";
@@ -1738,7 +1663,7 @@ export class Machine extends CoreMachine {
       P.xprim(nm, function (t) {
         const v = this.nextRaw(); if (v === null) return f.call(this, t);
         if (v === this.nxTok && nm === "the") { this.back(v); this.back(this.csTok("number")); return; }
-        if (v !== this.valTok || this.mean(v) !== undefined) { this.back(v); return f.call(this, t); }
+        if (v !== this.valTok || (this.mean(v) ?? VALUE) !== VALUE) { this.back(v); return f.call(this, t); }
         const c = this.readCounterName();
         if (this.owned(c) || /^enumi{1,3}v?$/.test(c)) { this.pushArg(c); this.back(this.csTok("arabic")); return; }
         // (the document's own counter, whose register \the reads)
@@ -1783,7 +1708,7 @@ export class Machine extends CoreMachine {
           this.pushList(raw.concat(this.csTok("relax")));
           const v = this.scanInt(); this.mark({ k: "ctr", name, v, add });
           // (a note's number is the machine's too, for \footnotemark[\value{footnote}])
-          if (r >= 0 && !this.ctrNow && /^(mp)?footnote$/.test(name)) this.regSet(r, (this.regGet(r) + v) | 0, true);
+          if (r >= 0 && !this.ctrNow && /^((mp)?footnote|page)$/.test(name)) this.regSet(r, (this.regGet(r) + v) | 0, true);
           return;
         }
         this.pushList([mkChar(CAT.BGROUP, 123), ...raw, mkChar(CAT.EGROUP, 125)]);

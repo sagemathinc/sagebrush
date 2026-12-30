@@ -614,11 +614,21 @@ class IntSlider(_Widget):
         return _clip(v, self._num(self.min), self._num(self.max))
 
     def _control(self):
-        return self._any_step(_interact._Slider(self.min, self.max, self.step, self._num(self.value), label=self.description or None))
+        return self._slider(_interact._Slider, self._num(self.value))
 
-    def _any_step(self, c):
-        # (FloatSlider(step=None): any value, not only the steps')
-        return _respec(c, step="any") if self.step is None else c
+    def _slider(self, cls, value):
+        # A widget owns its value. Give the page a usable step and handle
+        # even when the widget accepts a nonpositive step or NaN.
+        step = self.step
+        if step is not None and step <= 0:
+            step = 1 if self._num is int else None
+        if self._num is float:
+            if isinstance(value, tuple):
+                value = tuple(x if x == x else end for x, end in zip(value, (self.min, self.max)))
+            elif value != value:
+                value = self.min
+        c = cls(self.min, self.max, step, value, label=self.description or None)
+        return _respec(c, step="any") if step is None else c
 
 
 class FloatSlider(IntSlider):
@@ -666,7 +676,7 @@ class IntRangeSlider(IntSlider):
         self.value = (self.value[0], v)
 
     def _control(self):
-        return self._any_step(_interact._RangeSlider(self.min, self.max, self.step, self.value, label=self.description or None))
+        return self._slider(_interact._RangeSlider, self.value)
 
 
 class FloatRangeSlider(IntRangeSlider):

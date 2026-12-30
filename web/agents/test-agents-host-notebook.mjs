@@ -217,7 +217,7 @@ try {
   const interrupt = H.kernels.interrupt;
   H.kernels.interrupt = () => new Promise(() => {});
   await ev(`(${cell("long")}.querySelector('.runb').click(), __cut(true), true)`);
-  await until(`/reconnecting/.test(${word("hnb-where")})`, 10000);
+  await until(`/reconnecting/.test(${word("hnb-link")})`, 10000);
   await sleep(2500);
   H.kernels.interrupt = interrupt;
   await ev(`__cut(false)`);
@@ -253,7 +253,7 @@ try {
   await run("ticks");
   await until(`/t3;/.test(${out("ticks")})`, 10000);
   await ev(`__cut(true)`);
-  ok("HN-drop-said", await seen(`/reconnecting to lab box/.test(${word("hnb-where")})`, 10000), "the connection dropped while a cell runs: said", await ev(word("hnb-where")));
+  ok("HN-drop-said", await seen(`/reconnecting to lab box/.test(${word("hnb-link")})`, 10000), "the connection dropped while a cell runs: said", await ev(word("hnb-link")));
   await shot("away");
   await sleep(3000);
   await ev(`__cut(false)`);
@@ -261,7 +261,7 @@ try {
   ok("HN-drop-kept", await seen(`${out("ticks")}.trim() === ${JSON.stringify(ticks)} && ${idle("ticks")}`, 40000), "…back again: all it printed is there, once", await ev(out("ticks")));
   // (run while it's away: it waits, then runs once)
   await ev(`__cut(true)`);
-  await until(`/reconnecting/.test(${word("hnb-where")})`, 10000);
+  await until(`/reconnecting/.test(${word("hnb-link")})`, 10000);
   await run("where");
   await sleep(500);
   await ev(`__cut(false)`);
@@ -319,7 +319,8 @@ try {
   await go(`${origin}/agents/?speed=20`);
   if (!(await seen(`!!${nb} && !!${cell("first")}`, 8000))) await show();
   await seen(`/idle/.test(${word("hnb-kstate")})`, 15000);
-  ok("HN-order", await seen(`${cell("z3")}.classList.contains("stale")`, 10000) && !(await isStale("after")), "a cell that would use another cell's variable now isn't up to date; one that wouldn't is", [await isStale("z3"), await isStale("after")]);
+  // (both are dimmed till it's known which cells use which: then one of them is)
+  ok("HN-order", await seen(`${cell("z3")}.classList.contains("stale") && !${cell("after")}.classList.contains("stale")`, 10000), "a cell that would use another cell's variable now isn't up to date; one that wouldn't is", [await isStale("z3"), await isStale("after")]);
   await run("z3");
   ok("HN-order-run", await seen(`${out("z3")}.trim() === "z is 2" && ${idle("z3")}`, 20000), "…and running it gives the new one's value", await ev(out("z3")));
   const bads = readFileSync(join(home, "proj", "bad.txt"), "utf8");
@@ -333,6 +334,11 @@ try {
   await run("where");
   ok("HN-here-run", await seen(`${out("where")}.trim() === "sees it: False"`, 60000), "…a cell runs here, without the host's files", await ev(out("where")));
   ok("HN-here-only", H.kernels.count() === 0, "…and nothing runs there");
+  // (what a cell writes here isn't in the host's folder: said, and where to find it; the cell then fails, without the host's files)
+  const runs0 = readFileSync(join(home, "proj", "runs.txt"), "utf8"), note = `(${cell("first")}.querySelector(":scope > .nb-written")?.textContent ?? "")`;
+  ok("HN-here-quiet", (await ev(`${nb}.querySelectorAll(".nb-written").length`)) === 0, "a cell that wrote no file, or wrote it on the host, says nothing of files");
+  await run("first");
+  ok("HN-here-written", await seen(`/^runs\.txt is only in this page, not in lab box: it's gone when the notebook is closed or the page is loaded again\. To keep files, download them from ⋯, Python's files\.$/.test(${note})`, 60000) && readFileSync(join(home, "proj", "runs.txt"), "utf8") === runs0, "…a file it writes here is only in this page: said under the cell, with how to keep it", await ev(note));
   await more("runon");
   await until(`/Runs on lab box/.test(${word("hnb-where")})`);
   await run("after");
@@ -341,6 +347,7 @@ try {
   ok("HN-there-again", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 60000) && readFileSync(join(home, "proj", "runs.txt"), "utf8") === before1 + "+", "Run on lab box: a new kernel there, which runs the cell that makes x again", [await ev(out("after")), before1, readFileSync(join(home, "proj", "runs.txt"), "utf8")]);
   await run("first");
   ok("HN-there-run", await seen(`${out("first")}.trim() === "proj only-on-the-host" && ${idle("first")}`, 20000) && H.kernels.count() === 1, "…which runs its cells", await ev(out("first")));
+  ok("HN-there-written", (await ev(`${nb}.querySelectorAll(".nb-written").length`)) === 0, "…and what it wrote is on the host: nothing says any more that it's only in this page", await ev(note));
 
   // ---- a host too old for notebooks, then one without the program: said, and run here if the person says so
   const restart = async (o, old = false) => {

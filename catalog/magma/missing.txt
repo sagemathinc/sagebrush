@@ -1,11 +1,9 @@
 aInvariants
 AssignNames
-BaseRing
 Basis
 ClassGroup
 ClassNumber
 Codomain
-CoefficientRing
 Coercion
 Conductor
 CremonaReference
@@ -13,7 +11,6 @@ CuspForms
 CuspidalSubspace
 CyclotomicField
 Decomposition
-Denominator
 DimensionCuspFormsGamma0
 DimensionNewCuspFormsGamma0
 DivisorSigma
@@ -22,7 +19,6 @@ EchelonForm
 ElementaryDivisors
 EllipticCurve
 Eltseq
-Exclude
 Format
 FourDescent
 Gamma0
@@ -31,7 +27,6 @@ HeckePolynomial
 HermiteForm
 HyperellipticCurve
 Image
-Include
 Insert
 IntegralBasis
 Inverse
@@ -68,7 +63,6 @@ NumberField
 NumberOfColumns
 NumberOfDivisors
 NumberOfRows
-Numerator
 Parent
 PrimeDivisors
 PrimesInInterval

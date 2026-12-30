@@ -1,0 +1,102 @@
+{
+ "engine/algo-text-difflib/src/lib.rs ::  :: const NONE: u32 = u32::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs ::  :: pub const MAX_LEN: usize = (1 << 31) - 2; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: blocks :: let mut stack = vec![([0, la, 0, lb], usize::MAX)]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: classes_of :: if a.len() > MAX_LEN { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: core_by_pairs :: budget: u64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: core_by_pairs :: if scratch.row > u32::MAX - advance { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: core_by_pairs :: if spent > budget { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: core_by_pairs :: let mut best_end = usize::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: core_by_pairs :: return self.core_by_pairs(a, r, bound, budget, scratch, tick); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: find_longest_match :: Ok(self.b.longest(&self.a, r, usize::MAX, &mut self.b.scratch(), &mut Ticker::new(cancel))?.0) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: get_close_matches :: if list.iter().any(|x| x.len() > MAX_LEN) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: longest :: let budget = PAIRS_PER_ELEMENT * (ahi - alo + bhi - blo) as u64 + 4096; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: longest :: let core = match self.core_by_pairs(a, r, bound, budget, scratch, tick)? { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: new :: if a.len() > MAX_LEN { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: new :: if b.len() > MAX_LEN || junk.len() > MAX_LEN { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: new :: let limit = if autojunk && b.len() >= 200 { b.len() / 100 + 1 } else { usize::MAX }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: new :: } else if (start[c + 1] - start[c]) as usize > limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: pairs_and_suffixes_agree :: let early = s.core_by_pairs(&a, r, p.size, u64::MAX, &mut scratch, &mut tick).unwrap().unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: pairs_and_suffixes_agree :: let p = s.core_by_pairs(&a, r, usize::MAX, u64::MAX, &mut scratch, &mut tick).unwrap().unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/src/lib.rs :: pairs_and_suffixes_agree :: scratch.row = u32::MAX - next(40) as u32; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ }
+}

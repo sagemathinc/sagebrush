@@ -26,6 +26,24 @@
   const raw = get(KEY), next = window.__sbNext === true;
   const F = (window.__sbFirst = { next, list: false, log: false, head: false, hosts: [], asks: null, words: new Map(), from: new Map(), chat: "", asked: null, news: false, send: null, over: false, done: false, draw() {}, rows: () => [] });
 
+  // The new notebook's temporary field, whether made here or in page/early-words.ts. Plain Enter and Tab
+  // indent as in a code cell. Don't replace a selection with spaces or let Tab move the next words elsewhere.
+  F.notebookKeys = (box) => {
+    for (const t of ["compositionstart", "compositionend"]) box.addEventListener(t, () => { box.dataset.composing = t === "compositionstart" ? "1" : ""; });
+    box.onkeydown = (e) => {
+      if (box.dataset.composing || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || !(e.key === "Tab" || (e.key === "Enter" && !e.shiftKey))) return;
+      e.preventDefault();
+      const v = box.value, p = box.selectionStart;
+      if (e.key === "Tab" && (e.shiftKey || p !== box.selectionEnd)) return;
+      const line = v.slice(v.lastIndexOf("\n", p - 1) + 1, p);
+      let indent = /^[ \t]*/.exec(line)[0];
+      if (/:\s*(#.*)?$/.test(line)) indent += "    ";
+      else if (/^\s*(return|pass|break|continue|raise)\b/.test(line) && !v.slice(box.selectionEnd).split("\n", 1)[0]) indent = indent.slice(0, -4);
+      const insert = e.key === "Tab" ? "    " : "\n" + indent;
+      if (!document.execCommand?.("insertText", false, insert)) box.setRangeText(insert, p, box.selectionEnd, "end");
+    };
+  };
+
   // ---- a script that didn't come, or broke before it took over: said, with a way on (gone again if the page starts all
   //      the same)
   const ours = (s) => /\/agents(-[0-9a-f]+)?\.js(\?|:|$)/m.test(String(s || "").split("\n").slice(0, 5).join("\n"));
@@ -46,6 +64,9 @@
     fetch(s.src, { cache: "reload" }).then(go, go);
   }
   if (!next) { F.draw = () => {}; return; }
+  // (light or dark, the site's one setting: ../workspace/theme.ts)
+  document.documentElement.classList.add("themed");
+  if (/^(light|dark)$/.test(get("sagebrush-theme"))) document.documentElement.dataset.theme = get("sagebrush-theme");
 
   // ---- the layout, from the same places the page reads it
   const S = (() => { try { const v = raw && raw.length <= MAX ? JSON.parse(raw) : null; return v && typeof v === "object" && v.v === 1 ? v : {}; } catch { return {}; } })();
@@ -59,10 +80,12 @@
   cl.add("ui-next");
   if (home) {
     const h = json("sb-home-tabs-v1"), f = q.get("file"), tabs = Array.isArray(h?.tabs) ? h.tabs.map((t) => t?.id) : [];
-    cl.add("file-main", (f && tabs.includes(f)) || (h && h.open !== null && tabs.length) ? "has-artifact" : "home-empty");
-  } else if (here && S.pane === true) cl.add("has-artifact");
+    cl.add("file-main", (f && tabs.includes(f)) || (h && h.open !== null && tabs.length && !q.has("tex") && !q.has("code")) ? "has-artifact" : "home-empty");
+  } else if (here && S.pane === true && (innerWidth > 900 || q.has("file")) && !Object.hasOwn(json("sb-pane-shut-v1") ?? {}, F.chat)) cl.add("has-artifact");
   if (here && S.full === true && S.pane === true) cl.add("fullscreen");
-  if (q.has("board")) cl.add("board-on");
+  if (q.has("board")) cl.add("board-on"); else if (q.has("bookmarks")) cl.add("marks-on");
+  /** (the board or the bookmarks lie over the chat) */
+  const over = () => cl.contains("board-on") || cl.contains("marks-on");
   if (get("sagebrush-agents-side-hidden") === "1") cl.add("side-hidden");
   function widths() {
     // (as layout.ts's compute)
@@ -76,7 +99,7 @@
 
   // ---- a node of the record: ["p", "classes", {sizes}?, ...children], or its text
   const TAGS = new Set("div span p b strong i em code pre ul ol li blockquote h1 h2 h3 h4 h5 h6 table thead tbody tr th td br hr del s sup sub kbd small button details summary".split(" "));
-  const CLASSES = new Set(("thread on trow tgroup thost thost-name tcaret tcount tnew-host thost-upd tnone tpin thread-more dot conn user sent queued note steer inline-steer bubble copy-msg remember-msg board-text tag answers turn who who-info avatar demo live msg math display code " +
+  const CLASSES = new Set(("thread on trow tgroup thost thost-name tcaret tcount tnew-host thost-upd tnone tpin tend tmore-room thread-more dot conn user sent queued note steer inline-steer bubble copy-msg remember-msg link-msg mark-msg board-text tag answers turn who who-info avatar demo live msg math display code " +
     "tool ok error running unknown other steps thinking meta ti bad told in out diff status done retried retry-row retry turn-error attention approved denied open closed expired att-title att-state artifact-card ai marker speed cost model-prep prep-line prep-text ready stopped failed " +
     "hk hb hs hn hc hp hd hf sb-chip chip-name chip-place chip-dir chip-lines first-link first-bar first-gap").split(" "));
   let left = 8000;
@@ -94,6 +117,7 @@
       if (a.o === true && e.tagName === "DETAILS") e.open = true;
       if (e.tagName === "OL" && Number.isInteger(num(a.s, 0, 1e6))) e.start = a.s;
       if (/^T[HD]$/.test(e.tagName)) for (const [k, p] of [["cs", "colSpan"], ["rs", "rowSpan"]]) if (Number.isInteger(num(a[k], 1, 100))) e[p] = a[k];
+      if (/^T[HD]$/.test(e.tagName) && ["left", "center", "right"].includes(a.al)) e.align = a.al;
       if (typeof a.i === "string" && a.i.length <= 200) e.dataset.was = a.i;
     }
     for (const k of x.slice(a ? 3 : 2)) { const n = node(k, deep + 1); if (n) e.append(n); }
@@ -111,7 +135,8 @@
   F.askRows = (n) => (n === null ? [] : [el("div", "asks-h first-host", "\u200b", bar(1)), ...Array.from({ length: Math.min(n, 20) }, (_, i) => el("div", "asks-row first-host", el("span", "", "\u200b", bar(i)), el("small", "", "\u200b", bar(i + 1))))]);
   /** Each host section of the record, whose host this browser still has. */
   const known = new Set((() => { try { const l = JSON.parse(get("sb-hosts-v1") ?? "[]"); return Array.isArray(l) ? l.map((h) => h?.id) : []; } catch { return []; } })());
-  const hostOf = (x) => (Array.isArray(x) && x[0] === "host" && typeof x[1] === "string" && known.has(x[1]) && Number.isInteger(num(x[2], 0, 1000)) ? { key: `host:${x[1]}`, n: x[2], shut: x[3] === true } : null);
+  const projects = new Set((() => { try { const l = JSON.parse(get("sb-projects-v1") ?? "[]"); return Array.isArray(l) ? l.map((p) => `project:${p?.id}`) : []; } catch { return []; } })());
+  const hostOf = (x) => (Array.isArray(x) && x[0] === "host" && typeof x[1] === "string" && (known.has(x[1]) || projects.has(x[1])) && Number.isInteger(num(x[2], 0, 1000)) ? { key: known.has(x[1]) ? `host:${x[1]}` : x[1], n: x[2], shut: x[3] === true } : null);
 
   // ---- drawn once the page's elements are there (index.html, right after them)
   F.draw = () => {
@@ -119,8 +144,11 @@
     for (const id of ["side-agents", "side-files"]) if (get(`sb-side-${id}`) === "0") { $(`#${id}`).classList.remove("open"); $(`#${id} .sec-h`).setAttribute("aria-expanded", "false"); }
     const high = pos("sb-side-agents-h");
     if (high) nav.style.setProperty("--agents-h", `${Math.round(clamp(high, 90, Math.max(120, innerHeight - 200)))}px`);
+    $("#new-project").hidden = known.size > 0;
     // (there for everybody, every host's: page/board.ts, page/memory.ts)
-    $("#side-board").hidden = $("#side-memory").hidden = false;
+    $("#side-board").hidden = $("#side-memory").hidden = $("#side-marks").hidden = false;
+    // (Settings' own row, for who isn't signed in here: page/settings.ts)
+    $("#side-settings").hidden = !!get("sagebrush-signed-in");
     // (Home as the page will have it: the 3D view's two buttons where the build says this site has it (web/build.ts), but
     //  where the page said it has none, and Add a host where the site has a host's installer, or this browser a host:
     //  page/hosts.ts)
@@ -129,6 +157,10 @@
     const add = $("#sb-hosts-home"), at = (add.dataset.at || "").split(" ");
     add.hidden = !(at.includes("*") || at.includes(location.hostname) || known.size || get("sb-hosts-preview") === "1");
     try { chats(list); } catch { list.replaceChildren(); }
+    // (none of them is known: as many bars as there are chats, one at a first visit)
+    if (!F.list) list.style.setProperty("--first-n", Math.max(1, titles.size));
+    // (its files' button in the header: page/home.ts)
+    if (here && num(S.arts, 1, 1e5)) { $("#arts-top").textContent = `☰ Artifacts (${Math.round(S.arts)})`; $("#arts-top").hidden = false; }
     if (here && S.w === innerWidth) { const t = num(S.topH, 0, 400); if (t) $("main > .top").style.minHeight = `${t}px`; }
     if (same) { try { head(); talk(log); } catch { clear(log); } }
     box();
@@ -216,17 +248,19 @@
     if (same && typeof S.ph === "string") ta.placeholder = S.ph.slice(0, 200);
     ed.append(ta);
     if (here && S.w === innerWidth) for (const [n, h] of [[ed, S.boxH], [$(".composer-wrap"), S.wrapH]]) { const v = num(h, 0, 2000); if (v) n.style.minHeight = `${v}px`; }
+    // (another chat's sizes are kept: a host's chat gets the room of its line all the same, page/first-paint.ts letUnder)
+    if (F.next && host(at)) document.body.classList.add("line-room");
     fit();
     ed.scrollTop = ed.scrollHeight;
     $(".composer").classList.toggle("has-text", !!ta.value.trim());
     ta.addEventListener("input", () => { F.words.set(at, ta.value); F.send = null; fit(); $(".composer").classList.toggle("has-text", !!ta.value.trim()); unkept(); });
     ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) { e.preventDefault(); send(); } });
     for (const t of ["compositionstart", "compositionend"]) ta.addEventListener(t, () => { F.composing = t === "compositionstart"; });
-    if (!home && !cl.contains("board-on") && document.activeElement === document.body) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    if (!home && !over() && document.activeElement === document.body) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
   }
   // (a browser that stores nothing: said at the box as the page does, and asked before it's left; that too where the storage
   //  is full. The page's own from then on: page/drafts.ts)
-  const asks = (e) => { if (!F.over && !keep()) { e.preventDefault(); e.returnValue = ""; } };
+  const asks = (e) => { if (!F.over && (!keep() || F.notebook?.value)) { e.preventDefault(); e.returnValue = ""; } };
   function unkept() {
     addEventListener("beforeunload", asks);
     let n = $("#draft-unkept");
@@ -245,12 +279,19 @@
     if (F.over || !(e.target instanceof Element)) return;
     const row = e.target.closest("#threads [data-was]"), more = e.target.closest("#threads .thread-more");
     if (more) { const of = more.closest(".trow")?.querySelector("[data-was]"); if (of) F.asked = { more: of.dataset.was }; return; }
-    const b = row ? null : e.target.closest("#new, #brand, #side-board, #side-memory, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
+    const b = row ? null : e.target.closest("#new, #new-top, #home-new, #brand, #side-board, #side-memory, #side-marks, #side-settings, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
+    if (b?.dataset.home === "notebook") {
+      const n = F.notebook ??= Object.assign(document.createElement("textarea"), { className: "vh", inputMode: "none", tabIndex: -1, ariaLabel: "New notebook", autocapitalize: "off", spellcheck: false });
+      if (!n.isConnected) { F.notebookKeys(n); root.append(n); }
+      n.focus({ preventScroll: true }); addEventListener("beforeunload", asks);
+    }
     if (b?.id === "send") return send();
+    if (b?.id === "side-settings" && b.onclick) { F.asked = null; return; } // already handled by the page
     if (b?.classList.contains("sec-h")) F.asked = { section: b.closest("section").id };
     else if (b?.dataset.home) F.asked = { home: b.dataset.home };
     else if (b) F.asked = { id: b.id };
-    if (!row && b?.id !== "new") return;
+    else if (e.target.id === "new-project" && !e.target.onclick) F.asked = { id: e.target.id };
+    if (!row && !["new", "new-top", "home-new"].includes(b?.id)) return;
     // (a new chat asked for is made whatever is clicked after it, for the words typed in it)
     if (!row) F.news = true;
     F.asked = row ? { chat: row.dataset.was } : F.asked;
@@ -258,11 +299,17 @@
     row?.classList.add("on");
     const to = row ? row.dataset.was : "";
     // (the chat shown already, or New chat again: on with what's typed)
-    const on = () => { if (!home && !cl.contains("board-on")) ta.focus({ preventScroll: true }); };
-    if (to === at) { setTimeout(on); return; }
+    // (at Home there's no box in sight: a new chat's words wait in it all the same, out of sight till the page is there)
+    const on = () => {
+      if (over() || (home && row)) return;
+      if (home && ta.parentElement !== root) { root.append(ta); ta.style.cssText = "position: fixed; top: 0; left: 0; width: 50%; opacity: 0; pointer-events: none; z-index: -1"; }
+      ta.focus({ preventScroll: true });
+    };
+    if (to === at) { if (home) on(); setTimeout(on); return; }
     at = to; F.send = null;
     ta.value = begin(); fit();
-    if (!home && !cl.contains("board-on")) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); F.head = false; setTimeout(on); on(); }
+    if (home) { on(); setTimeout(on); }
+    else if (!over()) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); F.head = false; setTimeout(on); on(); }
   }, true);
   // (left before the page was there: the words typed are the chat's draft. Where another tab has saved a newer one since,
   //  they're kept beside it, as page/drafts.ts keeps them, for whoever opens the chat next; so are a host's chat's, till

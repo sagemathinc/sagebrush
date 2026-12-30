@@ -1,0 +1,124 @@
+x^3 + 3*x^2 + 5*x + 8 | Univariate Polynomial Ring in x over Integer Ring
+x^3 + 3*x^2 + 5*x + 8 | Univariate Polynomial Ring in x over Integer Ring
+x^3 + 3*x^2 + 5*x + 8 | Univariate Polynomial Ring in x over Integer Ring
+0 | Univariate Polynomial Ring in x over Integer Ring
+7 | Univariate Polynomial Ring in x over Integer Ring
+1/8*x^3 + x + 5 | Univariate Polynomial Ring in x over Rational Field
+1/8*x^3 + x + 5 | Univariate Polynomial Ring in x over Rational Field
+1/8*x^3 + x + 5 | Univariate Polynomial Ring in x over Rational Field
+0 | Univariate Polynomial Ring in x over Rational Field
+7 | Univariate Polynomial Ring in x over Rational Field
+y^3 - 3*y^2 + 5*y + 2 | Univariate Polynomial Ring in y over Rational Field
+y^3 - 3*y^2 + 5*y + 2 | Univariate Polynomial Ring in y over Rational Field
+y^3 - 3*y^2 + 5*y + 2 | Univariate Polynomial Ring in y over Rational Field
+0 | Univariate Polynomial Ring in y over Rational Field
+7 | Univariate Polynomial Ring in y over Rational Field
+x^3 + 3*x^2 + 5*x + 8 | Sparse Univariate Polynomial Ring in x over Integer Ring
+x^3 + 3*x^2 + 5*x + 8 | Sparse Univariate Polynomial Ring in x over Integer Ring
+x^3 + 3*x^2 + 5*x + 8 | Sparse Univariate Polynomial Ring in x over Integer Ring
+0 | Sparse Univariate Polynomial Ring in x over Integer Ring
+7 | Sparse Univariate Polynomial Ring in x over Integer Ring
+1/27*x^3 + 2/3*x + 5 | Sparse Univariate Polynomial Ring in x over Rational Field
+1/27*x^3 + 2/3*x + 5 | Sparse Univariate Polynomial Ring in x over Rational Field
+1/27*x^3 + 2/3*x + 5 | Sparse Univariate Polynomial Ring in x over Rational Field
+0 | Sparse Univariate Polynomial Ring in x over Rational Field
+7 | Sparse Univariate Polynomial Ring in x over Rational Field
+0 | Univariate Polynomial Ring in x over Integer Ring
+x^2 + 1 | Univariate Polynomial Ring in x over Integer Ring
+x^3 + 3*x^2 + 5*x + 8 | Univariate Polynomial Ring in x over Rational Field
+x^3 + 3*x^2 + 5*x + 8 | Univariate Polynomial Ring in x over Rational Field
+x^3 + 3*x^2 + 5*x + 8 | Univariate Polynomial Ring in x over Rational Field
+0 | Univariate Polynomial Ring in x over Rational Field
+7 | Univariate Polynomial Ring in x over Rational Field
+1/8*x^3 + x + 5 | Univariate Polynomial Ring in x over Rational Field
+1/8*x^3 + x + 5 | Univariate Polynomial Ring in x over Rational Field
+1/8*x^3 + x + 5 | Univariate Polynomial Ring in x over Rational Field
+0 | Univariate Polynomial Ring in x over Rational Field
+7 | Univariate Polynomial Ring in x over Rational Field
+y^3 - 3*y^2 + 5*y + 2 | Univariate Polynomial Ring in y over Rational Field
+y^3 - 3*y^2 + 5*y + 2 | Univariate Polynomial Ring in y over Rational Field
+y^3 - 3*y^2 + 5*y + 2 | Univariate Polynomial Ring in y over Rational Field
+0 | Univariate Polynomial Ring in y over Rational Field
+7 | Univariate Polynomial Ring in y over Rational Field
+x^3 + 3*x^2 + 5*x + 8 | Sparse Univariate Polynomial Ring in x over Rational Field
+x^3 + 3*x^2 + 5*x + 8 | Sparse Univariate Polynomial Ring in x over Rational Field
+x^3 + 3*x^2 + 5*x + 8 | Sparse Univariate Polynomial Ring in x over Rational Field
+0 | Sparse Univariate Polynomial Ring in x over Rational Field
+7 | Sparse Univariate Polynomial Ring in x over Rational Field
+1/27*x^3 + 2/3*x + 5 | Sparse Univariate Polynomial Ring in x over Rational Field
+1/27*x^3 + 2/3*x + 5 | Sparse Univariate Polynomial Ring in x over Rational Field
+1/27*x^3 + 2/3*x + 5 | Sparse Univariate Polynomial Ring in x over Rational Field
+0 | Sparse Univariate Polynomial Ring in x over Rational Field
+7 | Sparse Univariate Polynomial Ring in x over Rational Field
+0 | Univariate Polynomial Ring in x over Rational Field
+x^2 + 1 | Univariate Polynomial Ring in x over Rational Field
+x^3 + 3*x^2 + 5*x + 8 | Univariate Polynomial Ring in x over Integer Ring
+x^3 + 3*x^2 + 5*x + 8 | Univariate Polynomial Ring in x over Integer Ring
+x^3 + 3*x^2 + 5*x + 8 | Univariate Polynomial Ring in x over Integer Ring
+0 | Univariate Polynomial Ring in x over Integer Ring
+7 | Univariate Polynomial Ring in x over Integer Ring
+1/8*x^3 + x + 5 | Univariate Polynomial Ring in x over Rational Field
+1/8*x^3 + x + 5 | Univariate Polynomial Ring in x over Rational Field
+1/8*x^3 + x + 5 | Univariate Polynomial Ring in x over Rational Field
+0 | Univariate Polynomial Ring in x over Rational Field
+7 | Univariate Polynomial Ring in x over Rational Field
+y^3 - 3*y^2 + 5*y + 2 | Univariate Polynomial Ring in y over Rational Field
+y^3 - 3*y^2 + 5*y + 2 | Univariate Polynomial Ring in y over Rational Field
+y^3 - 3*y^2 + 5*y + 2 | Univariate Polynomial Ring in y over Rational Field
+0 | Univariate Polynomial Ring in y over Rational Field
+7 | Univariate Polynomial Ring in y over Rational Field
+x^3 + 3*x^2 + 5*x + 8 | Sparse Univariate Polynomial Ring in x over Integer Ring
+x^3 + 3*x^2 + 5*x + 8 | Sparse Univariate Polynomial Ring in x over Integer Ring
+x^3 + 3*x^2 + 5*x + 8 | Sparse Univariate Polynomial Ring in x over Integer Ring
+0 | Sparse Univariate Polynomial Ring in x over Integer Ring
+7 | Sparse Univariate Polynomial Ring in x over Integer Ring
+1/27*x^3 + 2/3*x + 5 | Sparse Univariate Polynomial Ring in x over Rational Field
+1/27*x^3 + 2/3*x + 5 | Sparse Univariate Polynomial Ring in x over Rational Field
+1/27*x^3 + 2/3*x + 5 | Sparse Univariate Polynomial Ring in x over Rational Field
+0 | Sparse Univariate Polynomial Ring in x over Rational Field
+7 | Sparse Univariate Polynomial Ring in x over Rational Field
+0 | Sparse Univariate Polynomial Ring in x over Integer Ring
+x^2 + 1 | Sparse Univariate Polynomial Ring in x over Integer Ring
+x^3 + 3*x^2 + 5*x + 8 | Univariate Polynomial Ring in x over Rational Field
+x^3 + 3*x^2 + 5*x + 8 | Univariate Polynomial Ring in x over Rational Field
+x^3 + 3*x^2 + 5*x + 8 | Univariate Polynomial Ring in x over Rational Field
+0 | Univariate Polynomial Ring in x over Rational Field
+7 | Univariate Polynomial Ring in x over Rational Field
+1/8*x^3 + x + 5 | Univariate Polynomial Ring in x over Rational Field
+1/8*x^3 + x + 5 | Univariate Polynomial Ring in x over Rational Field
+1/8*x^3 + x + 5 | Univariate Polynomial Ring in x over Rational Field
+0 | Univariate Polynomial Ring in x over Rational Field
+7 | Univariate Polynomial Ring in x over Rational Field
+y^3 - 3*y^2 + 5*y + 2 | Univariate Polynomial Ring in y over Rational Field
+y^3 - 3*y^2 + 5*y + 2 | Univariate Polynomial Ring in y over Rational Field
+y^3 - 3*y^2 + 5*y + 2 | Univariate Polynomial Ring in y over Rational Field
+0 | Univariate Polynomial Ring in y over Rational Field
+7 | Univariate Polynomial Ring in y over Rational Field
+x^3 + 3*x^2 + 5*x + 8 | Sparse Univariate Polynomial Ring in x over Rational Field
+x^3 + 3*x^2 + 5*x + 8 | Sparse Univariate Polynomial Ring in x over Rational Field
+x^3 + 3*x^2 + 5*x + 8 | Sparse Univariate Polynomial Ring in x over Rational Field
+0 | Sparse Univariate Polynomial Ring in x over Rational Field
+7 | Sparse Univariate Polynomial Ring in x over Rational Field
+1/27*x^3 + 2/3*x + 5 | Sparse Univariate Polynomial Ring in x over Rational Field
+1/27*x^3 + 2/3*x + 5 | Sparse Univariate Polynomial Ring in x over Rational Field
+1/27*x^3 + 2/3*x + 5 | Sparse Univariate Polynomial Ring in x over Rational Field
+0 | Sparse Univariate Polynomial Ring in x over Rational Field
+7 | Sparse Univariate Polynomial Ring in x over Rational Field
+0 | Sparse Univariate Polynomial Ring in x over Rational Field
+x^2 + 1 | Sparse Univariate Polynomial Ring in x over Rational Field
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Univariate Polynomial Ring in x over Integer Ring
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Univariate Polynomial Ring in x over Rational Field
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Sparse Univariate Polynomial Ring in x over Integer Ring
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Sparse Univariate Polynomial Ring in x over Rational Field
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Univariate Polynomial Ring in x over Rational Field
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Univariate Polynomial Ring in x over Rational Field
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Sparse Univariate Polynomial Ring in x over Rational Field
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Sparse Univariate Polynomial Ring in x over Rational Field
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Univariate Polynomial Ring in x over Integer Ring
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Univariate Polynomial Ring in x over Rational Field
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Sparse Univariate Polynomial Ring in x over Integer Ring
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Sparse Univariate Polynomial Ring in x over Rational Field
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Univariate Polynomial Ring in x over Rational Field
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Univariate Polynomial Ring in x over Rational Field
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Sparse Univariate Polynomial Ring in x over Rational Field
+True 114783878953583951337671214641016038159873432705821431482617466182507135476103635082936320 Sparse Univariate Polynomial Ring in x over Rational Field

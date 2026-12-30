@@ -6,7 +6,7 @@
 //   bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-offline.mjs
 import { check } from "../../host/test/kit.mjs";
 import { browser } from "./a14-cases.mjs";
-import { BUILD, PAGE_HEADERS, PYTHON, SCRIPT, VERSION, build, driven, file, part, site, sleep } from "./offline-kit.mjs";
+import { BUILD, KEY, PAGE, PAGE_HEADERS, PYTHON, SCRIPT, VERSION, build, driven, file, part, site, sleep } from "./offline-kit.mjs";
 
 const { ok, done } = check("agents-offline");
 const NEXT = build(2), THIRD = build(3, { "board/examples/sagebrush.board.json": ["board/examples/sagebrush.board.json", file("board/examples/sagebrush.board.json") + "\n"] }), S = site(), { start, stop } = S;
@@ -19,7 +19,7 @@ try {
 
   // ---- opened once
   ok(await go(), "the page opens");
-  ok(await keptBy("agents/", VERSION), "that one visit is enough: it is kept", await kept("agents/"));
+  ok(await keptBy(PAGE, VERSION), "that one visit is enough: it is kept", await kept(PAGE));
   ok(await notebook() && await run("6 * 7", "42"), "a notebook opens and runs");
   await sleep(1500);
   await go("?ui=next&new");
@@ -28,8 +28,8 @@ try {
   await P.ev(`(document.querySelector("#editor textarea").focus(), true)`);
   await P.send("Input.insertText", { text: "words of mine" });
   await sleep(1500);
-  const all = part("PAGES")["agents/"];
-  ok(all.includes(SCRIPT) && (await Promise.all(all.map((f) => kept(f)))).every((v) => v === VERSION), "all of it: its script, its parts and the notebook with it", all);
+  const all = part("PAGES")[KEY];
+  ok(all.includes(SCRIPT) && all.includes("agents/bookmarks.js") && (await Promise.all(all.map((f) => kept(f)))).every((v) => v === VERSION), "all of it: its script, its parts and the notebook with it", all);
   ok(PYTHON.length === 5 && (await Promise.all(PYTHON.map((f) => keptBy(f, VERSION)))).every(Boolean), "…and what every Python cell needs", PYTHON);
 
   // ---- the server gone
@@ -38,8 +38,8 @@ try {
   ok(await go() && (await made()) === `${BUILD} ${BUILD}`, "no server, a reload: the page", await P.ev(`document.title + document.body.innerText.slice(0, 200)`));
   ok(await seen(`[...document.querySelectorAll("#threads .thread")].length > 0`) && await seen(`[...document.querySelectorAll("*")].some((e) => !e.children.length && /^Untitled.*ipynb$/.test(e.textContent) && e.getClientRects().length)`), "its chats and files");
   ok(await seen(`JSON.stringify(localStorage).includes("words of mine")`), "the words not sent yet are kept");
-  const h = await P.ev(`fetch("/agents/").then((r) => ({ csp: r.headers.get("content-security-policy"), frame: r.headers.get("x-frame-options"), coep: r.headers.get("cross-origin-embedder-policy") }))`);
-  ok(h.csp === PAGE_HEADERS["/agents/"]["Content-Security-Policy"] && /frame-ancestors 'none'/.test(h.csp) && h.frame === "DENY" && h.coep === "require-corp", "with the headers the site gives it", h);
+  const h = await P.ev(`fetch("/${PAGE}").then((r) => ({ csp: r.headers.get("content-security-policy"), frame: r.headers.get("x-frame-options"), coep: r.headers.get("cross-origin-embedder-policy") }))`);
+  ok(h.csp === PAGE_HEADERS["/" + PAGE]["Content-Security-Policy"] && /frame-ancestors 'none'/.test(h.csp) && h.frame === "DENY" && h.coep === "require-corp", "with the headers the site gives it", h);
   for (const q of ["?ui=next&home", "?ui=next&new", "index.html?ui=next"]) ok(await go(q), `…at ${q}`);
   await go("?ui=next&new");
   const at = await P.ev(`(() => { const r = document.querySelector("#editor .mb-block, #editor .mb").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
@@ -117,7 +117,7 @@ try {
   start();
   ok(await go() && (await made()) === `${NEXT.id} ${NEXT.id}`, "all of it there: the newer page");
   await update();
-  ok(await keptBy("agents/", NEXT.id) && !(await kept(SCRIPT)), "…and it is what's kept, the other gone", [await kept("agents/"), await kept(SCRIPT)]);
+  ok(await keptBy(PAGE, NEXT.id) && !(await kept(SCRIPT)), "…and it is what's kept, the other gone", [await kept(PAGE), await kept(SCRIPT)]);
   stop();
   ok(await go() && (await made()) === `${NEXT.id} ${NEXT.id}`, "without a server: the newer one, whole", await made());
   // (an open page says a newer one is there)

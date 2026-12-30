@@ -17,7 +17,7 @@ import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { DiskPoisoned, emptyLog, gate, openDatabase } from "./disk-gate";
+import { DiskPoisoned, emptyLog, gate, indexLost, openDatabase } from "./disk-gate";
 import { writeAll } from "./write-all";
 import {
   PortableR2Object,
@@ -150,9 +150,13 @@ export class PortableDiskBucket implements PortableR2Bucket {
       if (Number((this.db.query("PRAGMA query_only").get() as { query_only: number }).query_only) !== 1) throw new Error(`${dir}: query_only not in effect`);
       return;
     }
+    const lost = onDisk("look at the index", false, () => indexLost(dir));
+    if (lost) throw new Error(`${lost}. Restore the site from a backup (RUNBOOK.md)`);
     onDisk("mkdir", true, () => mkdirSync(this.data, { recursive: true }));
     this.db = openDatabase(join(dir, "index.sqlite"));
     this.db.run("PRAGMA journal_mode=WAL");
+    // (as disk-gate.ts syncNew)
+    onDisk("sync-new", true, () => fsyncDir(dir));
     this.db.run("PRAGMA synchronous=FULL");
     // (what is deleted is overwritten in the file, not left in its free pages: actor.ts)
     this.db.run("PRAGMA secure_delete=ON");
@@ -288,8 +292,9 @@ export class PortableDiskBucket implements PortableR2Bucket {
     let last: string | undefined;
     let truncated = false;
     // (keys in byte order from the cursor; a delimiter folds a key's rest into one prefix)
-    // (a development backend: the rows after the cursor, read whole, then cut at the prefix's end and the limit)
-    const rows = this.db.query(`SELECT * FROM objects WHERE key ${after === undefined ? ">=" : ">"} ? ORDER BY key`).all(from) as Row[];
+    // (without a delimiter no more rows than one page and the one that says there is another; with one, any number may
+    // fold into one prefix: all after the cursor are read, then cut at the prefix's end and the limit)
+    const rows = this.db.query(`SELECT * FROM objects WHERE key ${after === undefined ? ">=" : ">"} ? ORDER BY key LIMIT ?`).all(from, opts.delimiter ? -1 : limit + 1) as Row[];
     for (const r of rows) {
       const key = new TextDecoder().decode(r.key as unknown as Uint8Array);
       if (!key.startsWith(opts.prefix ?? "")) break;

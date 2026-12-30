@@ -15,13 +15,13 @@ import type { MdFile, MdPictures } from "./page/md-file";
 // (its colours are the page's: index.html's)
 const PAGE_CSS = `
 #editor:has(> .me) { padding-inline: 5px; margin-inline: -5px; } /* (a picture's outline and grip) */
-#editor .me, .me.doc { max-height: none; overflow: visible; --fg: var(--ink); --dim: var(--muted); --dim2: var(--muted); --line2: #d5d1c4; --shade: #0002; --mono: ui-monospace, Menlo, Consolas, monospace; --sans: inherit;
-  --hk: #7a3e9d; --hb: #1f5fa8; --hs: #3b7a3a; --hn: #a8571f; --hc: #7d7a70; --hd: #1f5fa8; --hf: #1f5fa8; }
+#editor .me, .me.doc { max-height: none; overflow: visible; --fg: var(--ink); --dim: var(--muted); --dim2: var(--muted); --line2: light-dark(#d5d1c4, #444b45); --shade: light-dark(#0002, #0006); --mono: ui-monospace, Menlo, Consolas, monospace; --sans: inherit;
+  --hk: light-dark(#7a3e9d, #d49ad6); --hb: light-dark(#1f5fa8, #7cc4dc); --hs: light-dark(#3b7a3a, #8fd3a6); --hn: light-dark(#a8571f, #e6b673); --hc: light-dark(#7d7a70, #8f988f); --hd: light-dark(#1f5fa8, #e3c26b); --hf: light-dark(#1f5fa8, #8fb5f2); }
 /* (as high as the plain box, and its words where they were in it, so nothing moves as it takes over) */
 #editor .me { padding-block: .375px; min-height: 28px; box-sizing: border-box; }
-#editor .me-c code.me-addr { background: #e1eaf8; box-shadow: 0 0 0 1px #c9d7ee; }
+#editor .me-c code.me-addr { background: light-dark(#e1eaf8, #252d39); box-shadow: 0 0 0 1px light-dark(#c9d7ee, #3f4857); }
 /* (a file: every block has the size and the room it has where it's read, so nothing moves as Edit is pressed) */
-.me.doc .me-c { line-height: inherit; } .me.doc .me-c > :is(p, ul, ol, .me-cb, .me-raw) { margin: 1em 0; }
+.me.doc .me-c { line-height: inherit; overflow-wrap: anywhere; /* (Chrome has another for what is edited, and columns as wide as their longest word) */ } .me.doc .me-c > :is(p, ul, ol, .me-cb, .me-raw) { margin: 1em 0; }
 .me.doc .me-c > .me-tb { margin: 8px 0; } .me.doc .me-tb table { margin: 0; } .me.doc .me-tb :is(th, td) { padding: 4px 10px; min-width: 0; } .me.doc .me-tb th { background: none; }
 .me.doc .me-c .me-hr { height: 2px; margin: .5em 0; } .me.doc .me-c .me-hr hr { top: 0; border: 1px inset; }
 .me.doc .me-c > .me-mb { margin: 8px 0; } .me.doc .me-mb:not(.me-on) { line-height: 0; } .me.doc .me-mb > .me-atom { line-height: 1.55; } /* (the caret's place beside it takes no line) */
@@ -198,6 +198,8 @@ export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: bool
   const focusAt = (a: number, f = a) => { const n = ed.m.T.length; ed.m.set(Math.max(0, Math.min(a, n)), Math.max(0, Math.min(f, n))); ed.focus(); };
   if (o.caret) focusAt(o.caret.a, o.caret.f);
   if (o.room) ed.makeRoom(o.room.at, o.room.on);
+  // (the @ menu, if it's open from the box this one is in place of, is this one's now)
+  if (o.caret) tell("md-moved");
   return {
     get value() { return value(); },
     set value(v: string) { set(v); },

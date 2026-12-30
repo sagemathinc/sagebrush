@@ -1,0 +1,52 @@
+True [(False, False, True, True, 2), (False, False, True, True, 2), (False, False, True, True, 2)]
+(False, False, True, True, 2)
+True [(False, False, True, True, 2), (False, False, True, True, 2), (False, False, True, True, 2)]
+(False, False, True, True, 2)
+True [(True, True, False, False, 1), (True, True, False, False, 1), (True, True, False, False, 1)]
+(True, True, False, False, 1)
+False (True, True, False, False, 1) (True, True, False, False, 1)
+False (False, False, True, True, 2) (False, False, True, True, 2)
+False (True, True, False, False, 1) True
+(True, True, False, False, 1)
+(True, True, False, False, 1)
+[(True, True, False, False, 1), (True, True, False, False, 1), (True, True, False, False, 1)]
+(False, False, True, True, 2)
+(False, False, True, True, 2)
+Modular Symbols space of dimension 2 and level 5, weight 3, character [i], sign 0, over Cyclotomic Field of order 4 and degree 2
+TypeError
+ModularSymbols 5 4 Group of Dirichlet characters modulo 5 with values in Rational Field True Rational Field
+ModularSymbols 5 6 Group of Dirichlet characters modulo 5 with values in Rational Field True Rational Field
+ModularSymbols 5 1 Group of Dirichlet characters modulo 5 with values in Rational Field True Rational Field
+ModularSymbols 5 12 Group of Dirichlet characters modulo 5 with values in Rational Field True Rational Field
+CuspForms 5 4 Group of Dirichlet characters modulo 5 with values in Rational Field True Rational Field
+CuspForms 5 6 Group of Dirichlet characters modulo 5 with values in Rational Field True Rational Field
+CuspForms 5 1 Group of Dirichlet characters modulo 5 with values in Rational Field True Rational Field
+CuspForms 5 12 Group of Dirichlet characters modulo 5 with values in Rational Field True Rational Field
+ModularForms 5 4 Group of Dirichlet characters modulo 5 with values in Rational Field True Rational Field
+ModularForms 5 6 Group of Dirichlet characters modulo 5 with values in Rational Field True Rational Field
+ModularForms 5 1 Group of Dirichlet characters modulo 5 with values in Rational Field True Rational Field
+ModularForms 5 12 Group of Dirichlet characters modulo 5 with values in Rational Field True Rational Field
+ModularSymbols 9 6 Group of Dirichlet characters modulo 9 with values in Cyclotomic Field of order 6 and degree 2 True Cyclotomic Field of order 6 and degree 2
+ModularSymbols 9 9 Group of Dirichlet characters modulo 9 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+ModularSymbols 9 3 Group of Dirichlet characters modulo 9 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+ModularSymbols 9 18 Group of Dirichlet characters modulo 9 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+CuspForms 9 6 Group of Dirichlet characters modulo 9 with values in Cyclotomic Field of order 6 and degree 2 True Cyclotomic Field of order 6 and degree 2
+CuspForms 9 9 Group of Dirichlet characters modulo 9 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+CuspForms 9 3 Group of Dirichlet characters modulo 9 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+CuspForms 9 18 Group of Dirichlet characters modulo 9 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+ModularForms 9 6 Group of Dirichlet characters modulo 9 with values in Cyclotomic Field of order 6 and degree 2 True Cyclotomic Field of order 6 and degree 2
+ModularForms 9 9 Group of Dirichlet characters modulo 9 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+ModularForms 9 3 Group of Dirichlet characters modulo 9 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+ModularForms 9 18 Group of Dirichlet characters modulo 9 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+ModularSymbols 13 12 Group of Dirichlet characters modulo 13 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+ModularSymbols 13 24 Group of Dirichlet characters modulo 13 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+ModularSymbols 13 3 Group of Dirichlet characters modulo 13 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+ModularSymbols 13 36 Group of Dirichlet characters modulo 13 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+CuspForms 13 12 Group of Dirichlet characters modulo 13 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+CuspForms 13 24 Group of Dirichlet characters modulo 13 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+CuspForms 13 3 Group of Dirichlet characters modulo 13 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+CuspForms 13 36 Group of Dirichlet characters modulo 13 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+ModularForms 13 12 Group of Dirichlet characters modulo 13 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+ModularForms 13 24 Group of Dirichlet characters modulo 13 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+ModularForms 13 3 Group of Dirichlet characters modulo 13 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2
+ModularForms 13 36 Group of Dirichlet characters modulo 13 with values in Cyclotomic Field of order 3 and degree 2 True Cyclotomic Field of order 3 and degree 2

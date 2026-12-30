@@ -19,13 +19,21 @@ const hooks: {
    * shows its prompt for that path */
   refused: (path: string, what: string, why: Refusal) => void;
   /** a rename, as one change of every path it moves (confinement phase 2: the page admits it whole or not at all);
-   * unset, each path's change goes to `changed` */
-  renamed: ((from: string, to: string, changes: [string, Uint8Array | null][]) => void) | null;
+   * unset, each path's change goes to `changed`. `dirs`: a folder's, it and those below it, from its own path on ("" is it) */
+  renamed: ((from: string, to: string, changes: [string, Uint8Array | null][], dirs: string[]) => void) | null;
   /** a change refused as outside what this document may change: the person asked while the run waits (web/worker.ts);
    * "allowed" once a new policy covering it is adopted, "denied" (asked, and not allowed: no other prompt), or
    * "unavailable" (no waiting here: the refusal goes on as `refused` says) */
   ask: ((path: string, what: string) => "allowed" | "denied" | "unavailable") | null;
-} = { write: () => {}, changed: () => {}, read: () => {}, refused: () => {}, renamed: null, ask: null };
+  /** what the code looked for and didn't find, and each folder it listed: only where this document was given no files
+   * of the page's, which then asks about them (web/worker.ts filesWithheld) */
+  looked: ((path: string) => void) | null;
+  /** whether a file not here is there all the same, asked before one is made: only where this document was given no files
+   * of the page's, so that what it can't read isn't written over */
+  unseen: ((path: string) => boolean) | null;
+  /** a folder made or removed, where the page keeps folders */
+  folder: ((path: string, present: boolean) => void) | null;
+} = { write: () => {}, changed: () => {}, read: () => {}, refused: () => {}, renamed: null, ask: null, looked: null, unseen: null, folder: null };
 export const __hooks = hooks;
 
 // What this document may change (the page's policy, web/notebook/permissions.js; confinement phase 2, write trees):
@@ -38,10 +46,21 @@ export type Refusal = "refused" | "changed";
 let allowed: (path: string) => true | Refusal = () => true;
 export function setWritable(f: (path: string) => true | Refusal) { allowed = f; }
 export const NOT_WRITABLE = "this notebook isn't allowed to change this file: allow its folder when Sagebrush asks, or in File > Permissions…, then run the cell again";
+export const UNSEEN = "a file may be here already that this notebook isn't allowed to read, so nothing was written: allow reading when Sagebrush asks, or in File > Permissions…, then run the cell again";
 export const PERMS_CHANGED = "this notebook's permissions changed while it ran: run it again";
 /** Scratch: /tmp and /$pyjs and what is below them, by path segment (/tmpfile and /tmp2 are ordinary paths). */
 export const scratch = (r: string) => r === "/tmp" || r.startsWith("/tmp/") || r === "/$pyjs" || r.startsWith("/$pyjs/");
 function mayChange(r: string, what: string) {
+  mayTouch(r, what);
+  // (its own file that another has changed since, and that it can't read: not written over with what it has)
+  if (!changedSince.has(r)) return;
+  if (hooks.unseen?.(r)) refuse(UNSEEN);
+  changedSince.delete(r);
+}
+const changedSince = new Set<string>();
+/** The file at `p`, this session's own, was changed or deleted by another since, and isn't given to it. */
+export function stale(p: string) { const r = resolve(p); if (files.has(r)) changedSince.add(r); }
+function mayTouch(r: string, what: string) {
   if (scratch(r)) return;
   const ok = allowed(r);
   if (ok === true) return;
@@ -50,8 +69,15 @@ function mayChange(r: string, what: string) {
   const asked = ok === "refused" && hooks.ask ? hooks.ask(r, what) : "unavailable";
   if (asked === "allowed" && allowed(r) === true) return;
   if (asked === "unavailable") hooks.refused(r, what, ok);
-  // (named so the runtime's open() and os calls raise PermissionError with these words, src/runtime/file-once.ts)
-  const e: any = new Error(ok === "changed" ? PERMS_CHANGED : NOT_WRITABLE);
+  refuse(ok === "changed" ? PERMS_CHANGED : NOT_WRITABLE);
+}
+/** A file not here is made at `r`: refused where one is there that this document can't read. */
+function mayMake(r: string) {
+  if (hooks.unseen && !scratch(r) && !files.has(r) && !dirs.has(r) && hooks.unseen(r)) refuse(UNSEEN);
+}
+// (named so the runtime's open() and os calls raise PermissionError with these words, src/runtime/file-once.ts)
+function refuse(words: string): never {
+  const e: any = new Error(words);
   e.name = "PermissionDenied";
   e.code = "EACCES";
   e.errno = -13;
@@ -74,13 +100,25 @@ export interface MediatedChannel {
   request(h: { op: string; args: Record<string, unknown> }, opts?: { body?: Uint8Array; max?: number }): { bytes: Uint8Array } | { json: any };
 }
 let med: { ch: MediatedChannel; cancelled: () => never } | null = null;
-/** The Terminal command's worker: its file channel, and how a Stop ends the program (KeyboardInterrupt). */
-export function mediate(ch: MediatedChannel, cancelled: () => never) {
+// (the mediated roots: null, every path but the scratch trees (a Terminal command's, a cocalc.ai project's); else only
+// these folders and what is below them, by path segment (an agent's Python in the Agents page: /cloud), every other path
+// this worker's own as without mediate())
+let medRoots: string[] | null = null;
+// (an address's place as a path's start, below those roots: "browser:/x" is "/cloud/My files/x")
+let medPlaces = new Map<string, string>();
+/** The Terminal command's worker: its file channel, and how a Stop ends the program (KeyboardInterrupt). With `roots`,
+ * only those folders (absolute, by path segment) are the page's: the rest stays this worker's own. `places` maps an
+ * address's place to its folder there ({browser: "/cloud/My files"}): open("browser:/x") then opens /cloud/My files/x. */
+export function mediate(ch: MediatedChannel, cancelled: () => never, roots?: string[], places?: Record<string, string>) {
   med = { ch, cancelled };
-  // (the scratch tree is this worker's own, and always there)
+  medRoots = roots ? roots.map((x) => resolve(x)).filter((x) => x !== "/" && !scratch(x)) : null;
+  medPlaces = new Map(Object.entries(places ?? {}).map(([p, r]): [string, string] => [p, resolve(r)]).filter(([, r]) => (medRoots ?? []).some((x) => under(r, x))));
+  // (the scratch tree is this worker's own, and always there; a root's folder is named in its parent's listing)
   if (!dirs.has("/tmp")) dirs.set("/tmp", Date.now());
+  for (const x of medRoots ?? []) ensureDirs(x + "/.");
 }
-const live = (r: string) => med !== null && !scratch(r);
+const under = (r: string, root: string) => r === root || r.startsWith(root + "/");
+const live = (r: string) => med !== null && !scratch(r) && (medRoots === null || medRoots.some((x) => under(r, x)));
 // A Terminal command's stdin: its finite bytes, then end of file (plan §2: a command whose stdin wasn't redirected gets
 // none, so input() raises EOFError at once).  Read through descriptor 0, as sys.stdin reads.
 let termStdin: Uint8Array | null = null, termStdinPos = 0;
@@ -220,6 +258,7 @@ function place(r: string, f: Entry): void {
   else if (old !== f) old.path = null;
   files.set(r, f);
   f.path = r;
+  changedSince.delete(r);
 }
 function drop(r: string): void {
   const f = files.get(r);
@@ -228,6 +267,7 @@ function drop(r: string): void {
     touch(parent(r));
   }
   files.delete(r);
+  changedSince.delete(r);
 }
 const dirs = new Map<string, number>([["/", Date.now()]]); // path -> mtime
 // (a folder's mtime when a name in it is added or removed, as POSIX's: strictly later, so two changes in one
@@ -263,11 +303,18 @@ function fail(code: string, errno: number, what: string, path: string): never {
   const e: any = new Error(`${code}: ${what} '${path}'`);
   e.code = code;
   e.errno = errno;
+  if (code === "ENOENT") hooks.looked?.(resolve(path));
   throw e;
 }
 
 export function resolve(p: string): string {
   p = String(p);
+  // (an address of a mediated place: its path)
+  if (medPlaces.size) {
+    const m = /^([a-z0-9-]{2,63}):(\/.*)?$/.exec(p);
+    const root = m ? medPlaces.get(m[1]) : undefined;
+    if (root !== undefined) p = root + (m![2] ?? "/");
+  }
   const parts = (p.startsWith("/") ? p : cwd + "/" + p).split("/");
   const out: string[] = [];
   for (const s of parts) {
@@ -277,6 +324,8 @@ export function resolve(p: string): string {
   }
   return "/" + out.join("/");
 }
+/** (no links here) */
+export const realpathSync = resolve;
 const parent = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 const bytes = (data: any): Uint8Array =>
   typeof data === "string" ? new TextEncoder().encode(data) : data instanceof Uint8Array ? data.slice() : new Uint8Array(data);
@@ -311,7 +360,7 @@ export function load(entries: [string, Uint8Array, string?][]) {
 // git blob id in place of the SHA-256 (web/gh). One without either hash isn't mounted: nothing is read unchecked.
 const HEX = (n: number) => new RegExp(`^[0-9a-f]{${n}}$`);
 export function mount(entries: [string, Remote][]) {
-  if (med !== null) throw new Error("a shared collection can't be mounted in a Terminal command");
+  if (med !== null && medRoots === null) throw new Error("a shared collection can't be mounted in a Terminal command");
   for (const [p, remote] of entries) {
     const sha256 = typeof remote.sha256 === "string" && HEX(64).test(remote.sha256) ? remote.sha256 : undefined;
     const gitSha1 = !sha256 && typeof remote.gitSha1 === "string" && HEX(40).test(remote.gitSha1) ? remote.gitSha1 : undefined;
@@ -375,6 +424,7 @@ export function put(p: string, data: Uint8Array | null, tok?: string) {
   const r = resolve(p);
   if (data === null) drop(r);
   else {
+    changedSince.delete(r);
     ensureDirs(r);
     rewrite(r, new Uint8Array(data));
     const f = files.get(r)!;
@@ -423,6 +473,7 @@ export function onceOpen(p: string, append: boolean): OpenFile {
   mayChange(r, "open");
   let f = files.get(r);
   if (f === undefined) {
+    mayMake(r);
     f = { data: new Uint8Array(0), mtime: Date.now(), path: r };
     place(r, f);
     hooks.changed(r, f.data);
@@ -518,6 +569,7 @@ export function openSync(p: string, flags: number, mode = 0o666): number {
     if (!(flags & O_CREAT)) fail("ENOENT", -2, "open", p);
     if (!dirs.has(parent(r))) fail("ENOENT", -2, "open", p);
     mayChange(r, "open");
+    mayMake(r);
     f = { data: new Uint8Array(0), mtime: Date.now(), path: r };
     if ((mode & 0o7777 & ~UMASK) !== 0o644) f.perm = mode & 0o7777 & ~UMASK;
     place(r, f);
@@ -546,7 +598,6 @@ export function holdFd(fd: number): void {
   h.held = true;
   if (h.read && !("fid" in h) && h.entry.path !== null) hooks.read(h.entry.path, h.entry.origin);
 }
-const under = (k: string, d: string) => k === d || k.startsWith(d + "/");
 // (a descriptor follows its file through a rename, and keeps its bytes when it is removed or replaced, an os.open one
 // before open() has it too, as tempfile's: the workspace files open under r, about to be removed or replaced, with their bytes; then, once they are, each a
 // file with no name)
@@ -775,8 +826,12 @@ export const existsSync = (p: string) => {
       throw e;
     }
   }
-  return files.has(r) || dirs.has(r);
+  const is = files.has(r) || dirs.has(r);
+  if (!is) hooks.looked?.(r);
+  return is;
 };
+/** os.listdir's folder (the import search lists folders too, which isn't the code's own look). */
+export function listed(p: string) { hooks.looked?.(resolve(p)); }
 // Only explicit data reads create reactive edges. In particular, the import search's existsSync,
 // readdirSync and readFileSync must never let placing a module in the workspace run a cell.
 export function existsRead(p: string) {
@@ -814,6 +869,7 @@ export function writeFileSync(p: string, data: any) {
     return;
   }
   mayChange(r, "write");
+  mayMake(r);
   setFile(r, bytes(data));
   delete files.get(r)!.origin; // (Python's bytes now, not the page's; an append keeps them: appendFileSync)
 }
@@ -824,6 +880,7 @@ export function appendFileSync(p: string, data: any) {
     return;
   }
   mayChange(r, "append");
+  mayMake(r);
   const f = files.get(r);
   const old = f ? contents(r, f) : new Uint8Array(0);
   const add = bytes(data);
@@ -847,6 +904,7 @@ export function mkdirSync(p: string, opts?: any) {
         if (todo.length) mayChange(r, "mkdir");
         if (todo.length) touch(d);
         for (const t of todo.reverse()) dirs.set(t, Date.now());
+        if (todo.length) hooks.folder?.(r, true);
         if (todo.length && opts.mode !== undefined && (opts.mode & 0o7777 & ~UMASK) !== 0o755) dirPerm.set(r, opts.mode & 0o7777 & ~UMASK);
         return;
       }
@@ -859,6 +917,7 @@ export function mkdirSync(p: string, opts?: any) {
   mayChange(r, "mkdir");
   touch(parent(r));
   dirs.set(r, Date.now());
+  hooks.folder?.(r, true);
   if (opts?.mode !== undefined && (opts.mode & 0o7777 & ~UMASK) !== 0o755) dirPerm.set(r, opts.mode & 0o7777 & ~UMASK);
 }
 export function readdirSync(p: string): string[] {
@@ -934,6 +993,7 @@ export function rmdirSync(p: string) {
     dirIno.delete(r);
     dirPerm.delete(r);
     dirAtime.delete(r);
+    hooks.folder?.(r, false);
   }
 }
 export function renameSync(a: string, b: string) {
@@ -980,6 +1040,7 @@ export function renameSync(a: string, b: string) {
   // (every path the rename moves, told as one change when the page takes renames whole: confinement phase 2)
   const batch: [string, Uint8Array | null][] = [];
   const told = (p: string, d: Uint8Array | null) => { if (hooks.renamed) batch.push([p, d]); else hooks.changed(p, d); };
+  if (ra !== rb) mayMake(rb);
   if (f) {
     // (the same entry under its new name: a file held open follows it)
     if (dirs.has(rb)) fail("EISDIR", -21, "rename", b);
@@ -990,11 +1051,15 @@ export function renameSync(a: string, b: string) {
     place(rb, f);
     f.mtime = Date.now();
     told(rb, data);
-    if (hooks.renamed) hooks.renamed(ra, rb, batch);
+    if (hooks.renamed) hooks.renamed(ra, rb, batch, []);
     return;
   }
-  if (!dirs.has(ra)) fail("ENOENT", -2, "rename", a);
-  const pre = ra + "/";
+  // (as POSIX: not into itself, nor over a file, nor over a folder with something in it)
+  if (ra === rb) return;
+  const pre = ra + "/", moved: string[] = [];
+  if (rb.startsWith(pre) || ra === "/") fail("EINVAL", -22, "rename", a);
+  if (files.has(rb)) fail("ENOTDIR", -20, "rename", b);
+  if (dirs.has(rb) && readdirSync(rb).length) fail("ENOTEMPTY", -39, "rename", b);
   for (const [k, v] of [...files]) {
     if (k.startsWith(pre)) {
       const data = contents(k, v);
@@ -1011,6 +1076,7 @@ export function renameSync(a: string, b: string) {
     if (k === ra || k.startsWith(pre)) {
       dirs.delete(k);
       dirs.set(rb + k.slice(ra.length), v);
+      moved.push(k.slice(ra.length));
       for (const meta of [dirIno, dirPerm, dirAtime]) {
         const x = meta.get(k);
         if (x !== undefined) {
@@ -1020,7 +1086,7 @@ export function renameSync(a: string, b: string) {
       }
     }
   }
-  if (hooks.renamed) hooks.renamed(ra, rb, batch);
+  if (hooks.renamed) hooks.renamed(ra, rb, batch, moved);
 }
 export function rmSync(p: string, opts?: { recursive?: boolean; force?: boolean }) {
   const r = resolve(p);
@@ -1041,4 +1107,4 @@ export function rmSync(p: string, opts?: { recursive?: boolean; force?: boolean 
   for (const f of readdirSync(r)) rmSync(r + "/" + f, opts);
   rmdirSync(r);
 }
-export default { onceOpen, onceWrite, writeSync, readSync, openSync, closeSync, fstatSync, ftruncateSync, holdFd, stampFd, seekFd, readFd, chmodSync, utimesMs, existsSync, existsRead, readData, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, statSync, unlinkSync, rmdirSync, rmSync, renameSync };
+export default { onceOpen, onceWrite, writeSync, readSync, openSync, closeSync, fstatSync, ftruncateSync, holdFd, stampFd, seekFd, readFd, chmodSync, utimesMs, existsSync, existsRead, listed, readData, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync, statSync, unlinkSync, rmdirSync, rmSync, renameSync };

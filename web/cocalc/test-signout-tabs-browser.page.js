@@ -20,8 +20,8 @@ const store = async (mode) => {
 };
 const get = async (path) => req((await store("readonly")).get(path));
 const versionOf = (f) => ({ size: f.bytes.length, mtime_ns: f.mtime, ino: 1 });
-// (`fail`: the code this tab's writes in the project end with; `slow`: ms each takes; `lag`: ms before it is told what a folder has; `writes`, `reads`: the paths it has written, and read)
-const T = { fail: null, slow: 0, lag: 0, writes: [], reads: [], bar: null, beforeLook: null, beforeClear: null, signedOut: 0 };
+// (`fail`: the code this tab's writes in the project end with; `slow`: ms each takes; `lag`: ms before it is told what a folder has; `held`: a promise that waits for; `writes`, `reads`: the paths it has written, and read)
+const T = { fail: null, slow: 0, lag: 0, held: null, writes: [], reads: [], bar: null, beforeLook: null, beforeClear: null, signedOut: 0 };
 const put = async (path, bytes, allowed) => {
   if (T.fail === "HANG") await new Promise(() => {});
   if (T.slow) await new Promise((r) => setTimeout(r, T.slow));
@@ -38,6 +38,7 @@ const files = {
   versions: (paths) => Promise.all(paths.map(async (path) => { const f = await get(path); return f ? { path, ...versionOf(f) } : { path, missing: true }; })),
   async list(dir) {
     if (T.lag) await new Promise((r) => setTimeout(r, T.lag));
+    await T.held;
     const st = await store("readonly"), keys = await req(st.getAllKeys(IDBKeyRange.bound(dir + "/", dir + "/\uffff")));
     return Promise.all(keys.map(async (k) => ({ name: k.slice(dir.length + 1), size: (await get(k)).bytes.length, isDir: false, isSymlink: false })));
   },
@@ -97,6 +98,7 @@ Object.assign(T, {
     return st;
   },
   edit(code) { const base = doc; doc = docOf(code); return p.nbHistory.record(doc, base)?.time ?? null; },
+  texts: () => p.nbHistory.versions().map((v) => p.nbHistory.valueAt(v.time).get({ type: "cell" }).map((c) => String(c.code ?? c.input)).join("|")),
   versions: () => p.nbHistory.versions().map((v) => v.time),
   kept: async () => { await p.nbHistory.store.appending; },
   async signOut() { const t0 = performance.now(); await button("Sign out of Sagebrush").onclick(); return { ms: performance.now() - t0, status: T.status(), out: T.session.lapsed }; },
@@ -121,7 +123,8 @@ Object.assign(T, {
     for (const [key] of keys) { const nb = whole ? key : key.replace(/cocalc\/[^/]*\/[^/]*:/, "cocalc:"); out[nb] = (out[nb] ?? 0) + 1; }
     return out;
   },
-  async clear() { await p.nbHistory.clear(doc); },
+  /** `code`: what this tab shows by now. */
+  async clear(code) { if (code) doc = docOf(code); await p.nbHistory.clear(doc); },
   locks: async () => (await navigator.locks.query()).held.map((l) => l.name).filter((n) => n.startsWith("sb-cocalc-history")),
 });
 globalThis.T = T;

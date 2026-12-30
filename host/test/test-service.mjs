@@ -6,6 +6,7 @@
 import { DEFAULT_NAME, PASS_ENV, expand, launchdLabel, launchdPlist, plistPath, serviceOwner, systemdQuote, systemdUnit, takeOpts, unitPath } from "../src/release/service.ts";
 import * as svc from "../src/release/service.ts";
 import { awayFrom, command, containerId, lingerText, lingering, linkText, noBusText, noUserBus, shellWord, siteText } from "../src/release/advice.ts";
+import { checkPair } from "../src/release/ask.ts";
 import { choosePort, keepPort, keptPort, portFile, portHelp, portTaken, portWhy } from "../src/link/port.ts";
 import { originOf, runOptions, siteNotAllowed } from "../src/options.ts";
 import { folderProblem, ownEntries } from "../src/release/own.ts";
@@ -139,6 +140,10 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   for (const f of ["logs/host.log", "memory/changes.json", "memory/undone.json", "messages/agents.json", "messages/rates.json", "xchat/settings.json", "watches/watches.json", "watches/budget.json", "sensors/sensors.json", `sensors/approved/s0123abcd.${"a".repeat(64)}.json`, "sensors/state/s0123abcd.json", "clones/clones.json", `clones/brief-${"a2".repeat(8)}.txt`]) writeFileSync(join(d, f), "");
   let o = ownEntries(d);
   ok(o.other.length === 0 && ["versions", "bin", "state", "chats", "memory", "messages", "xchat", "watches", "sensors", "agents", "logs", "clones", "config.json"].every((n) => o.own.includes(join(d, n))), "a host's folder: all its own", o);
+  for (const f of ["claude.yes", "codex.yes", ".claude-2.1.354.tgz.part"]) writeFileSync(join(d, "agents", f), ""); o = ownEntries(d);
+  ok(o.other.length === 0 && o.own.includes(join(d, "agents")), "…also the person's yes to an agent's program, and what has come of its download", o);
+  writeFileSync(join(d, "agents/claude.yes.txt"), "mine"); o = ownEntries(d); for (const f of ["claude.yes", "codex.yes", ".claude-2.1.354.tgz.part", "claude.yes.txt"]) rmSync(join(d, "agents", f));
+  ok(o.other.some((x) => x.path === join(d, "agents") || JSON.stringify(x).includes("claude.yes.txt")), "…but not somebody's file named like it", o);
   writeFileSync(join(d, "sensors/state/notes.txt"), "mine"); o = ownEntries(d); rmSync(join(d, "sensors/state/notes.txt"));
   ok(o.other.join() === join(d, "sensors/state") && !o.own.includes(join(d, "sensors")), "…a file of the person's among its sensors': not its own", o);
   const home = join(t, "home"), priv = join(home, ".sagebrush-host-private");
@@ -221,10 +226,20 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   ok(/^docker exec [0-9a-zA-Z]+ sagebrush-host pair --dir \/x$/.test(inDocker[0]) && /YOU@ADDRESS/.test(inDocker[1]) && inDocker.slice(1).every((t) => /run the container again/.test(t) && !/ install /.test(t) && !badCommands(t).length), "in the Docker image: commands go through docker exec, options where the container is run (there's no service to install)", inDocker);
   const at = { dir: "/h", user: "ann" }, link = "https://s.example/agents/#pair=X";
   const local = linkText({ link, relay: false, port: 23456 }, { ...at, away: null });
-  ok(local.includes(link) && /only in a browser on this computer/.test(local) && /allow it/.test(local) && !/ssh -L/.test(local), "a loopback link, at the computer: it says where it works", local);
+  ok(local.includes(link) && /only in a browser on this machine/.test(local) && /allow it/.test(local) && !/ssh -L/.test(local), "a loopback link, at the computer: it says where it works", local);
   const none = linkText({ link, relay: false, port: 23456 }, { ...at, away: "no display" });
   ok(/no display/.test(none) && none.includes("ssh -L 23456:127.0.0.1:23456 ann@ADDRESS") && /--relay=wss:/.test(none) && !badCommands(none).length, "…with no display: the port forward, or a relay", none);
   ok(!/only in a browser|ssh -L/.test(linkText({ link, relay: true, port: 23456 }, { ...at, away: "ssh" })), "a link with a relay works from anywhere: nothing to add");
+  // (a relay that doesn't bring anyone here: never handed out as a link that works anywhere)
+  const off = (o, port = 23456, away = null) => linkText({ link, relay: true, port, off: { at: "wss://r.example", why: "refuses this host: it has no relay token", token: true, down: false, ...o } }, { ...at, away });
+  const no = off({}, 23456, "ssh"), down = off({ why: "can't be reached", token: false, down: true }), full = off({ why: "refuses this host: too many hosts", token: false });
+  ok(no.includes(link) && /The relay at wss:\/\/r\.example refuses this host: it has no relay token\. The link works only in a browser on this machine\./.test(no) && /set SB_RELAY_TOKEN/.test(no) && no.includes("\n  sagebrush-host install --dir /h\n") && !badCommands(no).length, "a relay that refuses this host for want of a token: the link works only here, and how to give it one", no);
+  ok(/can't be reached\. Until it can be, the link works only in/.test(down) && !/SB_RELAY_TOKEN/.test(down) && /too many hosts\. The link works only/.test(full) && !/SB_RELAY_TOKEN/.test(full), "…one that doesn't answer, and one that refuses it otherwise: no word of a token", { down, full });
+  ok(/The link works once it can be/.test(off({ why: "can't be reached", token: false, down: true }, null)), "…with no port of its own, a relay that's down: the link works once it's back");
+  process.env.SB_HOST_CONTAINER = "1"; const inC = off({}); delete process.env.SB_HOST_CONTAINER;
+  ok(/run the container again.*SB_RELAY_TOKEN/.test(inC) && !/ install/.test(inC), "…in the Docker image: a token is given where the container is run", inC);
+  const A = { link: "https://s.example/agents/#pair=" + "A".repeat(26) + "&host=h&key=" + "k".repeat(43) + "&port=5", expires: 1, relay: true, port: 5 };
+  ok(checkPair(A).off === undefined && JSON.stringify(checkPair({ ...A, off: { at: "wss://r\u001b[31m", why: "a\nb" + "x".repeat(900), token: 1, down: true } }).off) === JSON.stringify({ at: "wss://r [31m", why: "a b" + "x".repeat(197), token: false, down: true }), "the host's word on its relay: one plain line of it, cut, before it's printed");
   const said = (out, good = true) => () => ({ ok: good, out });
   const d = tempHome("sblinger-");
   ok(lingering("ann", said("yes"), d) === true && lingering("ann", said("no"), d) === false, "lingering, as loginctl says");

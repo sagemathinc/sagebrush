@@ -1072,7 +1072,8 @@ def solve_triangular(a, b, trans=0, lower=False, unit_diagonal=False, overwrite_
         t = t.T.conj() if trans in (2, "C") else t.T
         lower = not lower
     x = b.astype(np.result_type(t.dtype, b.dtype))
-    return _reuse(b, _back(_tri_solve(t, x, lower), _single_pair(a, b)), overwrite_b)
+    single = _single(a) and _single(b) or _single_pair(a, b)
+    return _reuse(b, _back(_tri_solve(t, x, lower), single), overwrite_b)
 
 
 def _banded(ab, b, bands, lower, check_finite, overwrite_b=False):
@@ -2112,50 +2113,55 @@ def _exact_bands(R, d, e, k):
 
 
 class _Wide:
-    """matrices m 2**e, the exponents e floats beside the entries m (0, or
-    2**-60 to 2**60 in size): products whose entries are out of float64's range"""
+    """matrices whose entries are out of float64's range: m 2**e, m 0 or from
+    1/2 to 1 in size, so that the floats e tell how large the entries are; or
+    m 2**(512 level + low), m 0 or above 2**-257 and up to 2**255, level an
+    array of floats or, if all entries have the same, one.  low is 0 or 256:
+    where the sizes are cut"""
 
-    def __init__(self, m, e):
-        size = np.abs(m)
-        far = (size > 2.0 ** 60) | (size < 2.0 ** -60) & (size > 0)
-        k = 0.0
-        if far.any():
-            k = np.zeros(m.shape)
-            k[far] = np.ceil(np.log2(size[far]))
-            m = _times_power2(m, -k)
-        self.m = m
-        # (a zero: below every other entry; 2**(1e300): as good as infinite)
-        self.e = np.where(size > 0, np.clip(e + k, -1e300, 1e300), -_math.inf)
+    def __init__(self, m, e, level=None, low=0):
+        self.m, self.e, self.level, self.low = m, e, level, low
+        if level is None:
+            size = np.abs(m)
+            k = np.ceil(np.log2(np.where(size > 0, size, 1.0)))
+            self.m = _times_power2(m, -k)
+            # (a zero: below every other entry; 2**(1e300): as good as infinite)
+            self.e = np.where(size > 0, np.clip(e + k, -1e300, 1e300), -_math.inf)
 
-    def _levels(self):
-        return np.floor(np.where(self.e > -_math.inf, self.e, 0.0) / 512)
+    def tight(self):
+        return self if self.level is None else _Wide(self.m, 512.0 * self.level + self.low)
 
-    def _sorted(self, low):
-        """{p: the entries with exponents from 512 p to 512 p + 511, over 2**(512 p + 256)}"""
-        return {p: np.where((low == p) & (self.m != 0), self.m * np.exp2(np.clip(self.e - 512 * p - 256, -256.0, 256.0)), 0.0)
-                for p in set(low.ravel().tolist())}
+    def leveled(self, low, shift=None):
+        """m 2**(e + shift) in the second form"""
+        if self.level is not None and shift is None:
+            return self
+        e = np.where(self.m != 0, self.e, 0.0) if self.level is None else 512.0 * self.level + self.low
+        if shift is not None:
+            e = e + shift
+        level = np.floor((e - low) / 512 + 0.5)
+        return _leveled(self.m * np.exp2(e - low - 512 * level), level, low)
 
-    def __add__(self, other):
-        top = np.maximum(self.e, other.e)
-        top = np.where(top > -_math.inf, top, 0.0)
-        return _Wide(sum(x.m * np.exp2(np.clip(x.e - top, -1000.0, 0.0)) for x in (self, other)), top)
+    def levels(self, least):
+        """the levels above least that entries have"""
+        if type(self.level) is not float:
+            levels = set(self.level[self.m != 0].tolist())
+            if len(levels) > 1:
+                return [p for p in levels if p > least]
+            self.level = levels.pop() if levels else 0.0
+        return [self.level] if self.level > least else []
 
-    def __matmul__(self, other):
+    def part(self, p):
+        return self.m if type(self.level) is float else self.m * (self.level == p)
+
+    def times(self, other, low, least=-_math.inf):
+        """the product; what is below 2**(512 least) may be left out"""
         n = self.m.shape[0]
         if n > 8:
-            a, b = self._levels(), other._levels()
-            if len(set(a.ravel().tolist())) * len(set(b.ravel().tolist())) <= n:
-                a, b = self._sorted(a), other._sorted(b)
-                # (float64 products of the parts, whose entries are in range)
-                sums = {}
-                for p, x in a.items():
-                    for q, y in b.items():
-                        sums[p + q] = sums[p + q] + x @ y if p + q in sums else x @ y
-                total = None
-                for t in sorted(sums):
-                    x = _Wide(sums[t], 512 * t + 512)
-                    total = x if total is None else total + x
-                return total
+            self, other = self.leveled(low), other.leveled(low)
+            a, b = self.levels(least), other.levels(least)
+            if len(a) * len(b) <= n:
+                return _joined({p: self.part(p) for p in a}, {p: other.part(p) for p in b}, n, low, least)
+        self, other = self.tight(), other.tight()
         # (some rows at a time, each entry's terms at the largest one's scale)
         m, e, rows = [], [], max(1, 2 ** 17 // n ** 2)
         for i in range(0, n, rows):
@@ -2174,15 +2180,49 @@ class _Wide:
                 m.append((self.m[i:i + rows, :, None] * other.m[None] * te).sum(axis=1))
         return _Wide(np.concatenate(m), np.concatenate(e))
 
-    def set(self, i, j, m, e):
-        m, k = _math.frexp(m)
-        self.m[i, j], self.e[i, j] = m, max(-1e300, min(1e300, e + k)) if m else -_math.inf
-
     def array(self, d):
         """the entries m 2**(e + d[i] - d[j]) in float64"""
         d = np.array(d, dtype=float)
-        e = np.clip(self.e + (d[:, None] - d[None, :]), -2000.0, 2000.0)
+        e = np.clip((self.e if self.level is None else 512.0 * self.level + self.low) + (d[:, None] - d[None, :]), -2000.0, 2000.0)
         return _times_power2(self.m, e.astype(int))
+
+
+def _leveled(m, level, low):
+    """the _Wide m 2**(512 level + low), for entries m within float64's range"""
+    while True:
+        size = np.abs(m)
+        up, down = size > 2.0 ** 255, (size <= 2.0 ** -257) & (size > 0)
+        if not (up.any() or down.any()):
+            return _Wide(m, None, level, low)
+        m = m * (~(up | down) + up * 2.0 ** -512 + down * 2.0 ** 512)
+        level = level + up - down
+
+
+def _joined(a, b, n, low, least):
+    """the product of two matrices split by size: float64 products of the
+    parts, whose entries are in range, and each entry's sum from the largest
+    size that it has"""
+    sums = {}
+    for p, x in a.items():
+        for q, y in b.items():
+            t = max(-1e297, min(1e297, p + q))
+            if t >= least:
+                sums[t] = sums[t] + x @ y if t in sums else x @ y
+    if len(sums) < 2:
+        for t, x in sums.items():
+            return _leveled(x * 2.0 ** -low, t + low // 256, low)
+        return _Wide(np.zeros((n, n)), None, 0.0, low)
+    m = level = 0.0
+    for t in sorted(sums):
+        # (the entries of a sum are 0 or from 2**-600 to n 2**520: below the next two sizes nothing counts)
+        x = sums[t]
+        here = x != 0
+        for i in (1, 2):
+            if t - i in sums:
+                x = x + sums[t - i] * 2.0 ** (-512 * i)
+        there = ~here
+        m, level = m * there + x * here, level * there + t * here
+    return _leveled(m * 2.0 ** -low, level + low // 256, low)
 
 
 def _parts(A):
@@ -2234,24 +2274,43 @@ def _expm_wide(A, below):
     with np.errstate(divide="ignore"):
         size = _math.ceil(float((B.e + np.log2(np.abs(B.m))).max()))
     s = max(0, size + n.bit_length() + 1, n.bit_length() + 2 if n > 2 else 0)
-    X = _Wide(B.m, B.e - s)
+    # (Where terms of both signs can cancel, a much smaller one beside them
+    # stays only if it is in another part: the sizes are cut at 1 then.)
+    signs = ((A < 0) & ~np.eye(n, dtype=bool)).any()
+    low = 256 if signs else 0
+    X = _Wide(B.m, B.e - s).leveled(low)
     R = _Wide(np.eye(n), np.zeros((n, n)))
     for k in range(18, 0, -1):
-        P = X @ R
-        R = _add_one(P, k)
+        P = X.times(R, low)
+        R = _add_one(P.leveled(low), k)
     bands = not below
     if bands:
         diag, sup = np.diag(A).tolist(), [(float(B.m[i, i + 1]), float(B.e[i, i + 1])) for i in range(n - 1)]
-        _wide_bands(R, diag, sup, s)
+        R = _wide_bands(R.leveled(low), diag, sup, s)
     sums = _equal_sums(A)
-    signs, steady = None, np.ones((n, n), dtype=bool)
+    now, steady = None, np.ones((n, n), dtype=bool)
+    least = -_math.inf
+    if (bands or sums is not None or size <= 45) and not (signs and any(d)):
+        # (for the squarings without the scaling by d, if the sizes that count in the result are few then)
+        plain = np.abs(R.array(d))
+        norm = min(float(plain.sum(axis=0).max()), float(plain.sum(axis=1).max()))
+        if norm < _math.inf:
+            # An error of 2**x in an entry of the matrix R becomes at most n 2**s max(norm, 1)**(2**s) 2**x in the
+            # result: what is below 2**small counts for nothing there.
+            small = -1080 - 2 * n.bit_length() - s - 2.0 ** min(s, 1000) * (max(_math.log2(norm), 0.0) + n * 2.0 ** -52) if norm else 0.0
+            if small > -8000:
+                least = float(_math.floor((small - low - 256) / 512))
+                if any(d):
+                    R, d = R.leveled(low, e[:, None] - e[None, :]), [0] * n
+                    if bands:
+                        sup = [(x, 0.0) for x in np.diag(A, 1).tolist()]
     for i in range(s - 1, -1, -1):
-        R = R @ R
+        R = R.times(R, low, least)
         if i < 8:
-            last, signs = signs, np.sign(R.m)
-            steady &= last is None or signs == last
+            last, now = now, np.sign(R.m)
+            steady &= last is None or now == last
         if bands:
-            _wide_bands(R, diag, sup, i)
+            R = _wide_bands(R.leveled(low), diag, sup, i)
         elif sums is not None:
             R = _keep_wide_sums(R, sums, i, d)
     if bands or sums is not None or size <= 45:
@@ -2260,6 +2319,7 @@ def _expm_wide(A, below):
     # about noise.  What they leave certain is what overflows or underflows
     # all the same, and the blocks that are small by themselves)
     noise = n * 2.0 ** min(size - 50, 1000)
+    R = R.tight()
     top = float(R.e.max())
     e = R.e + (e[:, None] - e[None, :])
     sure = (R.m == 0) | (e + (top - R.e) + noise < -1100) | steady & (e - noise > 1100) & (R.e >= top - 40)
@@ -2273,23 +2333,33 @@ def _expm_wide(A, below):
 
 def _add_one(P, k):
     """I + P / k"""
-    m, e = P.m / k, P.e.copy()
-    for i in range(P.m.shape[0]):
+    n = P.m.shape[0]
+    m, level = P.m / k, P.level
+    i = np.arange(n)
+    if type(level) is float and level == 0 and not P.low:
+        m[i, i] += 1.0
+    else:
+        level = level + np.zeros((n, n))
         # (within float64's range: |P / k| < 1)
-        m[i, i], e[i, i] = 1.0 + (m[i, i] * 2.0 ** max(-1074.0, float(e[i, i])) if m[i, i] else 0.0), 0.0
-    return _Wide(m, e)
+        m[i, i] = (1.0 + m[i, i] * np.exp2(np.maximum(512.0 * level[i, i] + P.low, -1074.0))) * 2.0 ** -P.low
+        level[i, i] = 0.0
+    return _Wide(m, None, level, P.low)
 
 
 def _wide_bands(R, diag, sup, k):
-    """_exact_bands for a _Wide R, sup's (m, e) the superdiagonal m 2**e"""
-    scale = 2.0 ** -k
+    """a _Wide R with the bands of _exact_bands, sup's (m, e) the superdiagonal m 2**e"""
+    scale, n = 2.0 ** -k, len(diag)
     d = [x * scale for x in diag]
-    for i, x in enumerate(d):
-        R.set(i, i, *_exp2(x))
-    for i, (m, e) in enumerate(sup):
-        if m:
-            x, y = _exp_above2(d[i], d[i + 1], m)
-            R.set(i, i + 1, x, y + e - k)
+    level = R.level + np.zeros((n, n))
+    for off, values in enumerate(([_exp2(x) for x in d], [_exp_above2(d[i], d[i + 1], m) for i, (m, _) in enumerate(sup)])):
+        i = np.arange(n - off)
+        if off:
+            values = [(m, f + e - k) for (m, f), (_, e) in zip(values, sup)]
+        m, e = np.array(values).T
+        e = np.clip(e, -1e300, 1e300)
+        p = np.floor((e - R.low) / 512 + 0.5)
+        R.m[i, i + off], level[i, i + off] = m * np.exp2(e - R.low - 512 * p), p
+    return R if type(R.level) is float and (level == R.level).all() else _Wide(R.m, None, level, R.low)
 
 
 def _equal_sums(A):
@@ -2326,7 +2396,7 @@ def _keep_wide_sums(R, sums, k, d):
     """_keep_sums for a _Wide R of the matrix scaled by d"""
     plain = R.array(d)
     kept = _keep_sums(plain, sums, k) if np.isfinite(plain).all() else plain
-    return R if kept is plain else _Wide(R.m * np.where(plain != 0, kept / np.where(plain != 0, plain, 1.0), 1.0), R.e)
+    return R if kept is plain else _Wide(R.m * np.where(plain != 0, kept / np.where(plain != 0, plain, 1.0), 1.0), R.e, R.level, R.low)
 
 
 # (the largest 1-norm the degree 13 approximant is used for: Higham 2005)
@@ -2946,11 +3016,28 @@ def _matrix_function(a, evaluate):
 
 def sqrtm(A):
     """Principal square root by a triangular recurrence in a Schur basis."""
-    a = _validated(A)
+    a = _validated(A, False)
     if a.ndim < 2:
         raise LinAlgError("The input array must be at least two-dimensional")
     if a.shape[-1] != a.shape[-2]:
         raise LinAlgError("Last 2 dimensions of the array must be square")
+    if a.dtype.kind in "fc" and not np.isfinite(a).all():
+        if a.ndim > 2:
+            return _batch(sqrtm, (a, 2), wrapped="sqrtm")
+        d = np.diagonal(a)
+        if np.count_nonzero(a) != np.count_nonzero(d):
+            raise ValueError("array must not contain infs or NaNs")
+        # A diagonal matrix has the roots of its diagonal, infinite ones too.
+        # As in SciPy, a NaN there spreads over the entries whose recurrence
+        # passes it: (i, j) with a NaN among the diagonal's i to j.
+        if (d.real < 0).any():
+            d = d.astype(complex)
+        d = np.sqrt(_work(d))
+        r = np.diag(d)
+        lost = np.isnan(d)
+        seen = np.cumsum(lost)
+        r[np.triu(seen + lost[:, None] > seen[:, None], 1)] = complex(np.nan, np.nan) if d.dtype.kind == "c" else np.nan
+        return _back(r, _single(a))
     return _matrix_function(a, _triangular_root)
 
 

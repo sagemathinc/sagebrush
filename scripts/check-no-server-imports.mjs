@@ -121,6 +121,9 @@ export const CLOUD_WORD_AS_DATA = [
   { path: "web/workspace/cloud-boot.ts", text: 'URLSearchParams(o.search).get("cloud") === "mock"' },
   // (a Files location's kind, FileLocation.kind "cloud": a word shown and compared, written once; no module of web/cloud/)
   { path: "web/cloud-volume/location.ts", text: 'export const CLOUD_KIND = "cloud";' },
+  // (the folder an agent's own machine in the browser has the person's files at, written once: a path in that machine's
+  // file system; no module of web/cloud/ is loaded)
+  { path: "web/workspace/cloud-at.ts", text: 'export const CLOUD_ROOT = "/cloud";' },
 ];
 const SEGMENT = /(^|["'`\/])cloud($|["'`\/])/m;
 const CONFIG = /(^|\/)(package\.json|tsconfig[^/]*\.json|jsconfig[^/]*\.json|pnpm-workspace\.yaml)$/;

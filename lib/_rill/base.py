@@ -29,7 +29,7 @@ from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, Shortened, condition_message, stop
-from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
+from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, head_of, lgl, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -37,12 +37,14 @@ COLON_LONG = 2 ** 52
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
 
-def _vec(v):
-    """An operand as a RVector (NULL is a zero-length logical)."""
+def _vec(v, op=None):
+    """An operand as a RVector (NULL is a zero-length logical; for == and != a name is its text)."""
     if v is NULL:
         return RVector("logical", [])
     if isinstance(v, RVector):
         return v
+    if op in ("==", "!=") and isinstance(v, Sym):
+        return RVector("character", [v.name])
     raise NotSupported("this operand type")
 
 
@@ -92,7 +94,7 @@ def _recycle_check(sess, x, y, call, arith=False):
 
 def _shared(e):
     """Whether an operand, as written, is a variable's value (x, or (x)), which R's arithmetic doesn't reuse."""
-    while isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "(" and len(e.args) == 1:
+    while head_of(e) == "(" and len(e.args) == 1:
         e = e.args[0][1]
     return isinstance(e, Sym)
 
@@ -621,7 +623,7 @@ def compare(sess, call, args, op=None):
         from .dates import comparison
         return comparison(sess, call, args)
     op = op or call.fn.name
-    x, y = _vec(args[0][1]), _vec(args[1][1])
+    x, y = _vec(args[0][1], op), _vec(args[1][1], op)
     _check_attrs(x, y)
     t = max(x.type, y.type, key=RANK.get)
     _conform_arrays(x, y, call)
@@ -969,7 +971,8 @@ def print_(sess, call, args):
                 raise _print_error("'gap' must be non-negative integer", method)
     table = _is_table_class(v)
     for name, _ in args:
-        if name in ("print.gap", "na.print") and not table:
+        if name in ("print.gap", "na.print") and not table or table and "dim" not in v.attrs and (
+                name == "na.print" and None in v.data or name == "quote" and quote) and list(v.attrs["class"].data) == ["table"]:
             raise NotSupported("print(%s =) of this kind of value" % name)
     if not quote and not date and not table and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
             # (a non-character matrix whose element names are empty prints the same either way: R 4.5.3,
@@ -1487,7 +1490,9 @@ def _cat(sess, args):
             continue
         if v is not NULL:
             if not isinstance(v, RVector) or v.type == "complex":
-                raise NotSupported("cat() of this type")
+                if not isinstance(v, Sym):
+                    raise NotSupported("cat() of this type")
+                v = RVector("character", [v.name])
             if k:
                 out.append(sep)
             for i, e in enumerate(v.data):

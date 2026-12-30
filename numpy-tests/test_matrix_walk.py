@@ -30,8 +30,8 @@ SKIP = set("""info save savez savetxt load fromfile source show_config test get_
     hadamard helmert dft bmat may_share_memory shares_memory tofile dump dumps setflags resize data ctypes getfield
     setfield base device""".split())
 # The ones design/python-deviations.md lists: NumPy's type comes with a wrong value.
-DEVIATIONS = ("np.append", "np.ediff1d", "np.median", "np.nanmedian", "np.percentile", "np.quantile", "np.vdot",
-              "np.linalg.vector_norm")
+DEVIATIONS = ("np.append", "np.ediff1d", "np.median", "np.nanmedian", "np.nanpercentile", "np.nanquantile",
+              "np.percentile", "np.quantile", "np.vdot", "np.linalg.vector_norm")
 
 
 def kinds(r, depth=0):

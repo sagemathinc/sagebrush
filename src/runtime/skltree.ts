@@ -17,14 +17,17 @@
 // - everything the module holds (the committed bytes of its instances, the retired debt, the call's growth and the
 //   call's own arrays in JavaScript's memory) by a quarter of the machine's memory for the session (engine.ts
 //   moduleAllowance: 256 MiB when nothing says how much there is) and by ARRAY_LIMITS.bytes.
-// One array in a module can't be over 2 GiB (`algoArray`).  B is the lesser bound;
-// the growth charged page-rounded (with a page of the allocator's own rounding per buffer), and the heap's
-// page bound (wasmheap, skt_begin) set to exactly the pages charged, so the module can't grow past what was
-// admitted even if the estimate were short: a refusal there is the same explained MemoryError.  Free space
-// inside the committed memory is never credited.  A retired instance's memory stays charged until it is
-// collected (src/runtime/retired-debt.ts, the engine's mechanism).  A growth within the
-// bounds that the browser or the system refuses is a MemoryError too, and the instance is given up.  The copies in are
-// straight from the arrays' storage into the module's buffers.
+// One array in a module can't be over 2 GiB (`algoArray`).  B is the lesser bound.  A retired instance's memory stays
+// charged until it is collected (src/runtime/retired-debt.ts, the engine's mechanism).  A growth within the bounds that
+// the browser or the system refuses is a MemoryError too.
+//
+// The datasets are in one region of the instance's memory (engine/skltree/src/region.rs), the only thing that grows it,
+// by pages, and never by more than the bounds leave (skt_begin).  It moves its live datasets together where the bounds
+// allow no more pages, so a dataset is refused only where it, the live ones and a table entry of 24 bytes for each don't
+// fit what the bounds allow the instance: whatever was released before, a new instance would have no room for them either.
+// The one difference is the memory of the instances given up that is still charged.  A refused dataset leaves the others
+// as they were.  The copies in are straight from the arrays' storage into the module's buffers.
+// (algos.ts admits its calls by what their kernels say they need: `plan`, `pagesFor`.)
 //
 // Stop: the module's loops poll it (engine/interrupt, every 4096 elements of work), and an interrupt traps;
 // the copies in poll between chunks of 4096 elements.  A trap retires the instance and every dataset in it
@@ -35,7 +38,7 @@ import * as Obj from "./object";
 import * as O from "./ops";
 import { memoryGuard } from "./modules";
 import { areaBytes } from "./algos-modules";
-import { INTR, INTR_CTRL_C } from "./interrupt";
+import { readIntr, INTR_CTRL_C } from "./interrupt";
 import { initialMemory, moduleAllowance } from "./engine";
 import { ARRAY_LIMITS, NDArray } from "./numpy";
 import { RetiredDebt } from "./retired-debt";
@@ -56,15 +59,15 @@ interface Kernel {
 }
 
 const PAGE = 65536;
-// (the allocator's own rounding: dlmalloc may take a fresh 64 KiB segment for each buffer, and one more for the
-// table's node; charged on top of the bytes asked for)
+// (for algos.ts, whose heap may take a fresh 64 KiB segment for each buffer: charged on top of the bytes asked for)
 const SLACK_PAGES = 4;
 // The elements a copy in moves between two polls of Stop (engine/skltree's work::STRIDE).
 const STRIDE = 4096;
 // The address space of a wasm32 memory: B's own cap.
 const ADDRESS_SPACE = 2n ** 32n;
 // A memory more than this many times a new dataset's need, with no dataset live in it, is retired for a fresh
-// one (E4: one big fit doesn't pin its high-water mark for the session).
+// one (E4: one big fit doesn't pin its high-water mark for the session), unless the bounds then leave no room for a
+// dataset like the last large one: there the memory stays held.
 const FRESH_RATIO = 4;
 const WHO = "the decision-tree kernel";
 
@@ -271,7 +274,7 @@ function kernel(): Kernel {
   compiled(SKLTREE, "Sagebrush's decision trees need");
   const what = "A new decision-tree kernel instance";
   check(what, 0, BigInt(SKLTREE.start));
-  K = instance(what, SKLTREE, { interrupted: () => INTR[0] & INTR_CTRL_C }).exports as unknown as Kernel;
+  K = instance(what, SKLTREE, { interrupted: () => readIntr() & INTR_CTRL_C }).exports as unknown as Kernel;
   gen++;
   live.clear();
   return K;
@@ -289,18 +292,18 @@ function retire() {
 // (the bytes the live instance's memory was last let grow to)
 let granted = 0;
 
-/** Admit a growth of `bytes` in the live instance and bound its heap to exactly what was charged. */
-function admit(k: Kernel, what: string, bytes: bigint) {
-  const pages = pagesFor(bytes);
-  check(what, k.memory.buffer.byteLength, pages * BigInt(PAGE));
-  k.skt_begin(Number(pages));
-  granted = k.memory.buffer.byteLength + Number(pages) * PAGE;
+/** Bound the live instance's growth to the pages the bounds leave. */
+function begin(k: Kernel) {
+  const size = k.memory.buffer.byteLength, left = algoLeft(SKLTREE, size, BigInt(held));
+  const pages = left > 0n ? Number(left / BigInt(PAGE)) : 0;
+  k.skt_begin(pages);
+  granted = size + pages * PAGE;
 }
 
 /** A wasm32 address as JS gets it (an i32 result, so SIGNED: from 2 GiB on it is negative), unsigned. */
 export const at = (p: number): number => p >>> 0;
 
-/** The pages the heap's bound last refused (wasmheap::Refusal's first u32), or 0.  (Exported for the tests.) */
+/** The pages last refused (a u32 where skt_last_refusal says: wasmheap::Refusal's first), or 0.  (Exported for the tests.) */
 export function refusedPages(k: Pick<Kernel, "memory" | "skt_last_refusal">): number {
   try {
     return new Uint32Array(k.memory.buffer, at(k.skt_last_refusal()), 1)[0];
@@ -319,26 +322,23 @@ export function datasetViews(k: Pick<Kernel, "memory" | "skt_dataset_x" | "skt_d
   };
 }
 
-/** A refused growth (the heap's page bound), as the memory guard's MemoryError. */
+/** A refused growth, as the memory guard's MemoryError. */
 function refused(k: Kernel, what: string): never {
-  const need = refusedPages(k);
-  return growthRefused(what, k.memory.buffer.byteLength, need * PAGE, granted);
+  const more = refusedPages(k) * PAGE, size = k.memory.buffer.byteLength;
+  check(what, size, BigInt(more));
+  return growthRefused(what, size, more, granted);
 }
 
-/** Run `f` on the instance; a trap (Stop, a growth refused where it couldn't fail cleanly, or a bug) retires it,
- * after its last read, and is the call's KeyboardInterrupt, MemoryError or SystemError. */
-function guarded<T>(k: Kernel, what: string, f: () => T): T {
+/** Run `f` on the instance; a trap (Stop, or a bug) retires it and is the call's KeyboardInterrupt or SystemError. */
+function guarded<T>(f: () => T): T {
   try {
     return f();
   } catch (e) {
     if (!(e instanceof Error)) throw e;
     // (between a trap and retire() nothing may call an export that touches the dataset table: a trap skips Drop,
-    // so its RefCell may still be borrowed and any such call would trap again; skt_last_refusal reads only the
-    // heap's own state)
-    const need = refusedPages(k), have = k.memory.buffer.byteLength;
+    // so its RefCell may still be borrowed and any such call would trap again)
     retire();
     O.pollInterrupt();
-    if (need > 0) growthRefused(what, have, need * PAGE, granted);
     return Obj.raise(Obj.T.SystemError, `the decision-tree kernel failed: ${e.message}`);
   }
 }
@@ -381,16 +381,18 @@ function dataset(X: any, y: any, mask: any = null): any {
   const what = `A dataset of ${n} samples by ${f} features and ${o} outputs`;
   const bytes = 4n * BigInt(n) * BigInt(f) + 8n * BigInt(n) * BigInt(o) + (m ? BigInt(f) : 0n);
   // (E4: a memory more than FRESH_RATIO times what a fresh instance would hold for this dataset (its M0 and the
-  // charged growth), with nothing live in it, is retired for a fresh instance, if the invariant allows charging
-  // the old memory as debt meanwhile)
+  // growth), with nothing live in it, is retired for a fresh instance, if the bounds allow charging the
+  // old memory as debt meanwhile and also a dataset like the last large one after it)
   const freshSize = BigInt(SKLTREE.start) + pagesFor(bytes) * BigInt(PAGE);
   if (K !== null && live.size === 0 && BigInt(K.memory.buffer.byteLength) > BigInt(FRESH_RATIO) * freshSize) {
-    const d = debt.bytes();
-    if (Number.isFinite(d) && BigInt(K.memory.buffer.byteLength) + BigInt(d) + BigInt(held) + freshSize <= skltreeBound()) retire();
+    // (algoLeft counts the old memory; what a large dataset would take after it is its size again)
+    if (algoLeft(SKLTREE, 0, BigInt(held)) >= freshSize + BigInt(K.memory.buffer.byteLength)) retire();
   }
+  algoArray(what, 4n * BigInt(n) * BigInt(f));
+  algoArray(what, 8n * BigInt(n) * BigInt(o));
   const k = kernel();
-  admit(k, what, bytes);
-  const h = guarded(k, what, () => k.skt_dataset_new(n, f, o, m ? 1 : 0));
+  begin(k);
+  const h = guarded(() => k.skt_dataset_new(n, f, o, m ? 1 : 0));
   if (h < 0) {
     if (h === -2) refused(k, what);
     Obj.raise(Obj.T.SystemError, `the decision-tree kernel refused a dataset (${h})`);
@@ -400,7 +402,7 @@ function dataset(X: any, y: any, mask: any = null): any {
     copyIn(v.x, storage(x));
     copyIn(v.y, storage(yy));
     if (v.mask) copyIn(v.mask, storage(m!));
-    const r = guarded(k, what, () => k.skt_dataset_seal(h));
+    const r = guarded(() => k.skt_dataset_seal(h));
     if (r < 0) {
       const row = k.skt_detail_row(), col = k.skt_detail_col();
       if (r === -3) Obj.raise(Obj.T.ValueError, `Input X contains NaN in row ${row}, column ${col}, a column the missing-value mask says has none.`);

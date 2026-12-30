@@ -1,0 +1,57 @@
+{
+ "engine/algo-optimize-global-direct/tests/fixtures.rs :: i :: Cert { f: \"poly\", lo: [-0.5, -1.5], hi: [0.625, 2.0], f_tol: 9.5367431640625e-07, x_tol: 0.0625, max_boxes: 1000000, first: true, second: false, lower: -1.3356938920915127, upper: -1.3356933444738388, x: [0.625, -0.5626220703125], examined: 33, by: [0, 4, 13, 0], stop: \"Converged\", kept: 1, boxes: &[([0.625, -0.5626220703125], [0.625, -0.561767578125], -1.3356938920915127)], gone: &[([-0.5, 0.25], [0.625, 2.0], \"Monotone\", 1), ([0.0625, -1.5], [0.625, -0.625], \"Monotone\", 0), ([0.625, -1.5], [0.625, -0.625], \"Monotone\", 1), ([0.34375, -0.625], [0.625, 0.25], \"Monotone\", 0), ([0.625, -0.1875], [0.625, 0.25], \"Bound\", 0), ([-0.5, -1.5], [0.0625, -0.625], \"Bound\", 0)] }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/fixtures.rs :: i :: Cert { f: \"poly\", lo: [-0.5, -1.5], hi: [0.625, 2.0], f_tol: 9.5367431640625e-07, x_tol: 0.0625, max_boxes: 1000000, first: true, second: true, lower: -1.3356938920915127, upper: -1.3356933444738388, x: [0.625, -0.5626220703125], examined: 31, by: [0, 4, 11, 1], stop: \"Converged\", kept: 1, boxes: &[([0.625, -0.5626220703125], [0.625, -0.561767578125], -1.3356938920915127)], gone: &[([-0.5, -1.5], [0.625, 2.0], \"Concave\", 0), ([0.625, 0.25], [0.625, 2.0], \"Bound\", 0), ([0.625, -1.5], [0.625, -0.625], \"Monotone\", 1), ([-0.5, 0.25], [-0.5, 2.0], \"Monotone\", 1), ([0.625, -0.1875], [0.625, 0.25], \"Bound\", 0), ([-0.5, -1.5], [-0.5, -0.625], \"Bound\", 0)] }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/fixtures.rs :: i :: Cert { f: \"poly\", lo: [-0.5, -1.5], hi: [0.625, 2.0], f_tol: 9.5367431640625e-07, x_tol: 0.0625, max_boxes: 2, first: true, second: true, lower: -2.921875, upper: -0.675537109375, x: [0.625, 0.25], examined: 2, by: [0, 0, 0, 1], stop: \"Budget\", kept: 2, boxes: &[([-0.5, -1.5], [-0.5, 2.0], -2.921875), ([0.625, -1.5], [0.625, 2.0], -2.706787109375)], gone: &[([-0.5, -1.5], [0.625, 2.0], \"Concave\", 0)] }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/fixtures.rs :: i :: Cert { f: \"poly\", lo: [-2.0, -1.5], hi: [2.0, 2.0], f_tol: 0.125, x_tol: 0.25, max_boxes: 1000000, first: true, second: false, lower: -3.1081390380859375, upper: -3.0209646224975586, x: [1.28125, -0.84375], examined: 81, by: [0, 10, 27, 0], stop: \"Converged\", kept: 4, boxes: &[([-1.375, 0.25], [-1.25, 1.125], -3.1081390380859375), ([1.25, -1.0625], [1.3125, -0.84375], -3.0954275131225586), ([1.3125, -1.0625], [1.375, -0.84375], -3.092116355895996), ([1.1875, -0.84375], [1.25, -0.625], -3.0787954330444336)], gone: &[([-2.0, -1.5], [-1.5, 0.25], \"Monotone\", 0), ([1.5, 0.25], [2.0, 2.0], \"Monotone\", 0), ([1.5, -1.5], [1.75, 0.25], \"Monotone\", 0), ([1.75, -1.5], [2.0, 0.25], \"Monotone\", 0), ([1.0, 0.25], [1.5, 2.0], \"Monotone\", 1), ([-2.0, 0.25], [-1.75, 2.0], \"Monotone\", 0)] }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/fixtures.rs :: i :: Cert { f: \"poly\", lo: [-2.0, -1.5], hi: [2.0, 2.0], f_tol: 0.125, x_tol: 0.5, max_boxes: 400, first: false, second: false, lower: -4.00390625, upper: -3.0231008529663086, x: [1.28125, -0.8984375], examined: 400, by: [0, 43, 0, 0], stop: \"Budget\", kept: 158, boxes: &[([-1.125, 0.6875], [-1.0, 0.90625], -4.00390625), ([-1.0, -1.5], [0.0, 0.25], -4.0), ([-1.25, 0.03125], [-1.0, 0.25], -3.9833984375), ([1.125, -0.734375], [1.25, -0.625], -3.980224609375), ([1.625, -1.28125], [1.75, -1.0625], -3.968505859375)], gone: &[([0.0, 0.25], [1.0, 2.0], \"Bound\", 0), ([1.0, 1.125], [1.5, 2.0], \"Bound\", 0), ([-2.0, -0.625], [-1.75, -0.1875], \"Bound\", 0), ([1.75, 0.25], [2.0, 0.6875], \"Bound\", 0), ([-2.0, -1.0625], [-1.75, -0.625], \"Bound\", 0), ([-1.25, 1.5625], [-1.0, 2.0], \"Bound\", 0)] }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/fixtures.rs :: i :: Cert { f: \"poly\", lo: [-2.0, -1.5], hi: [2.0, 2.0], f_tol: 9.5367431640625e-07, x_tol: 0.0625, max_boxes: 1000000, first: true, second: false, lower: -3.0241829807279963, upper: -3.0241823301415742, x: [1.2935791015625, -0.896942138671875], examined: 187, by: [0, 11, 80, 0], stop: \"Converged\", kept: 3, boxes: &[([1.29345703125, -0.896728515625], [1.293701171875, -0.89630126953125], -3.0241829807279963), ([1.2933349609375, -0.896728515625], [1.29345703125, -0.8958740234375], -3.0241829690866746), ([1.29345703125, -0.89715576171875], [1.293701171875, -0.896728515625], -3.024182928573932)], gone: &[([-2.0, -1.5], [-1.5, 0.25], \"Monotone\", 0), ([1.5, 0.25], [2.0, 2.0], \"Monotone\", 0), ([1.5, -1.5], [1.75, 0.25], \"Monotone\", 0), ([1.75, -1.5], [2.0, 0.25], \"Monotone\", 0), ([1.0, 0.25], [1.5, 2.0], \"Monotone\", 1), ([-2.0, 0.25], [-1.75, 2.0], \"Monotone\", 0)] }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/fixtures.rs :: i :: Cert { f: \"poly\", lo: [-2.0, -1.5], hi: [2.0, 2.0], f_tol: 9.5367431640625e-07, x_tol: 0.0625, max_boxes: 25, first: true, second: false, lower: -6.875, upper: -2.9765625, x: [1.25, -1.0625], examined: 25, by: [0, 0, 8, 0], stop: \"Budget\", kept: 5, boxes: &[([-1.5, -1.5], [-1.0, 0.25], -6.875), ([-1.5, 0.25], [-1.0, 2.0], -6.69921875), ([-1.0, -1.5], [0.0, 2.0], -5.75), ([1.0, -1.5], [1.5, -0.625], -5.3515625), ([0.0, -1.5], [1.0, 2.0], -5.25)], gone: &[([-2.0, -1.5], [-1.5, 0.25], \"Monotone\", 0), ([1.5, 0.25], [2.0, 2.0], \"Monotone\", 0), ([1.5, -1.5], [1.75, 0.25], \"Monotone\", 0), ([1.75, -1.5], [2.0, 0.25], \"Monotone\", 0), ([1.0, 0.25], [1.5, 2.0], \"Monotone\", 1), ([-2.0, 0.25], [-1.75, 2.0], \"Monotone\", 0)] }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/fixtures.rs :: i :: Cert { f: \"rosen\", lo: [-2.0, -2.0], hi: [2.0, 2.0], f_tol: 9.5367431640625e-07, x_tol: 0.0625, max_boxes: 16, first: true, second: false, lower: 0.0, upper: 0.453125, x: [0.75, 0.5], examined: 16, by: [0, 4, 0, 0], stop: \"Budget\", kept: 5, boxes: &[([1.0, 0.0], [1.5, 2.0], 0.0), ([0.5, 0.0], [1.0, 1.0], 0.0), ([0.5, 1.0], [1.0, 2.0], 0.0), ([0.0, -2.0], [0.5, 0.0], 0.25), ([0.0, 0.0], [0.5, 2.0], 0.25)], gone: &[([1.5, -2.0], [2.0, 2.0], \"Bound\", 0), ([0.5, -2.0], [1.0, 0.0], \"Bound\", 0), ([1.0, -2.0], [1.5, 0.0], \"Bound\", 0), ([-2.0, -2.0], [0.0, 2.0], \"Bound\", 0)] }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/fixtures.rs :: i :: Cert { f: \"rosen\", lo: [-2.0, -2.0], hi: [2.0, 2.0], f_tol: 9.5367431640625e-07, x_tol: 0.0625, max_boxes: 50, first: true, second: false, lower: 0.0, upper: 0.00543212890625, x: [0.9375, 0.875], examined: 50, by: [0, 20, 2, 0], stop: \"Budget\", kept: 4, boxes: &[([1.0, 1.0], [1.125, 1.5], 0.0), ([0.875, 0.75], [1.0, 1.0], 0.0), ([0.875, 1.0], [1.0, 1.25], 0.0), ([1.0, 0.75], [1.125, 1.0], 0.0)], gone: &[([1.125, 1.5], [1.25, 2.0], \"Bound\", 0), ([0.5, 0.0], [0.75, 1.0], \"Bound\", 0), ([1.25, 1.0], [1.5, 2.0], \"Bound\", 0), ([0.0, -2.0], [0.5, 0.0], \"Bound\", 0), ([0.0, 0.0], [0.5, 2.0], \"Bound\", 0), ([-2.0, -2.0], [0.0, 2.0], \"Bound\", 0)] }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/fixtures.rs :: i :: Cert { f: \"steep\", lo: [-1.0, -1.0], hi: [2.0, 2.0], f_tol: 0.0009765625, x_tol: 0.0625, max_boxes: 1000000, first: true, second: false, lower: -0.4730687311239308, upper: -0.4724524912890047, x: [0.249969482421875, 0.62890625], examined: 45, by: [0, 4, 18, 0], stop: \"Converged\", kept: 1, boxes: &[([0.2498779296875, 0.62890625], [0.25006103515625, 0.640625], -0.4730687311239308)], gone: &[([0.5, -1.0], [2.0, 2.0], \"Monotone\", 0), ([-1.0, -1.0], [-0.25, 2.0], \"Bound\", 0), ([-0.25, -1.0], [0.125, 2.0], \"Monotone\", 0), ([0.3125, -1.0], [0.5, 2.0], \"Bound\", 0), ([0.125, -1.0], [0.21875, 2.0], \"Monotone\", 0), ([0.265625, -1.0], [0.3125, 2.0], \"Bound\", 0)] }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-global-direct/tests/fixtures.rs :: i :: pub f: &'static str, pub lo: [f64; 2], pub hi: [f64; 2], pub f_tol: f64, pub x_tol: f64, pub max_boxes: usize, pub first: bool, pub second: bool, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

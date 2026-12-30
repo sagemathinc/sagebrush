@@ -1,0 +1,81 @@
+('biased', True, 0.2) 5 True 5 2 [0.277778] 0.000493827 The side length measure of the hyperrectangle containing the lowest function value found is below len_tol=0.2
+('biased', True, 0.11) 5 True 9 3 [0.314815] 0.000219479 The side length measure of the hyperrectangle containing the lowest function value found is below len_tol=0.11
+('biased', True, 0.02) 5 True 15 4 [0.302469] 6.09663e-06 The side length measure of the hyperrectangle containing the lowest function value found is below len_tol=0.02
+('biased', True, 0.001) 5 True 39 7 [0.300183] 3.3452e-08 The side length measure of the hyperrectangle containing the lowest function value found is below len_tol=0.001
+('volume', True) 4 True 21 5 [0.298354] 2.70961e-06 The volume of the hyperrectangle containing the lowest function value found is below vol_tol=0.01
+('biased', False, 0.2) 5 True 5 2 [0.277778] 0.000493827 The side length measure of the hyperrectangle containing the lowest function value found is below len_tol=0.2
+('biased', False, 0.11) 5 True 5 2 [0.277778] 0.000493827 The side length measure of the hyperrectangle containing the lowest function value found is below len_tol=0.11
+('biased', False, 0.02) 5 True 9 3 [0.314815] 0.000219479 The side length measure of the hyperrectangle containing the lowest function value found is below len_tol=0.02
+('biased', False, 0.001) 5 True 29 6 [0.299726] 7.52671e-08 The side length measure of the hyperrectangle containing the lowest function value found is below len_tol=0.001
+('volume', False) 4 True 21 5 [0.298354] 2.70961e-06 The volume of the hyperrectangle containing the lowest function value found is below vol_tol=0.01
+['maxiter'] 2 False 5 2 [0.5, 0.5] 0.08 Number of iterations is larger than maxiter=1
+['maxiter'] 2 False 5 2 [0.5, 0.5] 0.08 Number of iterations is larger than maxiter=2
+['maxiter'] 2 False 11 3 [0.166667, 0.5] 0.0577778 Number of iterations is larger than maxiter=3
+['maxfun'] 1 False 11 2 [0.166667, 0.5] 0.0577778 Number of function evaluations done is larger than maxfun=1
+['maxfun', 'maxiter'] 2 False 5 2 [0.5, 0.5] 0.08 Number of iterations is larger than maxiter=2
+['len_tol', 'maxfun'] 5 True 11 2 [0.166667, 0.5] 0.0577778 The side length measure of the hyperrectangle containing the lowest function value found is below len_tol=1
+['f_min', 'maxfun'] 3 True 11 2 [0.166667, 0.5] 0.0577778 The best function value found is within a relative error=0.0001 of the (known) global optimum f_min
+['f_min', 'len_tol'] 5 True 11 2 [0.166667, 0.5] 0.0577778 The side length measure of the hyperrectangle containing the lowest function value found is below len_tol=1
+['f_min', 'vol_tol'] 4 True 11 2 [0.166667, 0.5] 0.0577778 The volume of the hyperrectangle containing the lowest function value found is below vol_tol=1
+['len_tol', 'vol_tol'] 4 True 11 2 [0.166667, 0.5] 0.0577778 The volume of the hyperrectangle containing the lowest function value found is below vol_tol=1
+['f_min'] 3 True 27 5 [0.277778, 0.277778] 0.000987654 The best function value found is within a relative error=0.0001 of the (known) global optimum f_min
+['eps', 'maxfun'] 1 False 11 2 [0.166667, 0.5] 0.0577778 Number of function evaluations done is larger than maxfun=5
+['eps', 'maxfun'] 1 False 11 2 [0.166667, 0.5] 0.0577778 Number of function evaluations done is larger than maxfun=5
+the original form cuts more at a time 1 False 23 4 [0.277778, 0.277778] 0.000987654 Number of function evaluations done is larger than maxfun=14
+the locally biased one 1 False 15 4 [0.277778, 0.277778] 0.000987654 Number of function evaluations done is larger than maxfun=14
+f_min 0 3 True 5 2 [0.277778] 0.000493827 The best function value found is within a relative error=0.001 of the (known) global optimum f_min
+f_min not met 1 False 9 4 [0.5] 1.0002 Number of function evaluations done is larger than maxfun=9
+True 5 float64 True True True
+True 5 float64 True True True
+True 5 float64 True True True
+True 5 float64 True True True
+True 5 float64 True True True
+[-2.903, -2.903] -78.332328 ['ndarray', 'float', 'int', 'bool', 'str', 'int', 'int'] ['x', 'fun', 'status', 'success', 'message', 'nfev', 'nit']
+4 True 17.5 279
+nan [0.5, 0.5] nan 1 False True
+inf [0.5, 0.5] inf 1 False True
+-inf [0.5, 0.5] -inf 1 False True
+True True
+[1.5, 0.5] -inf 1 False True
+('gives', '3') 1 False 5 2 [0.5] 3.0 Number of function evaluations done is larger than maxfun=3
+('gives', 'True') 1 False 5 2 [0.5] 1.0 Number of function evaluations done is larger than maxfun=3
+('gives', 'np.float32(2.0)') 1 False 5 2 [0.5] 2.0 Number of function evaluations done is larger than maxfun=3
+('gives', '[1.5]') 1 False 5 2 [0.5] 1.5 Number of function evaluations done is larger than maxfun=3
+('gives', 'array([[2.5]])') 1 False 5 2 [0.5] 2.5 Number of function evaluations done is larger than maxfun=3
+('gives', 'None') TypeError must be real number, not NoneType
+['maxiter'] 0 2 True set()
+['maxiter'] 4 6 True {'list'}
+['maxfun'] 7 9 True {'list'}
+['len_tol'] 3 5 True {'list'}
+['f_min', 'f_min_rtol'] 0 2 True set()
+{('ndarray', 'float64', (1,), True)} True
+func raises KeyError 'mine'
+callback raises KeyError 'mine'
+inside 1 False 39 7 [0.299268] 1.37153e-06 Number of function evaluations done is larger than maxfun=30
+1 True True True
+2 60 True
+('bounds', '[(1, 0)]') ValueError Bounds are not consistent min < max
+('bounds', '[(1, 1)]') ValueError Bounds are not consistent min < max
+('bounds', '[(0, nan)]') ValueError Bounds are not consistent min < max
+('bounds', '[(0, inf)]') ValueError Bounds must not be inf.
+('bounds', '[(None, 1)]') ValueError Bounds must not be inf.
+('bounds', 'Bounds(array([-inf]), array([inf]))') ValueError Bounds must not be inf.
+('bounds', '5') ValueError bounds must be a sequence or instance of Bounds class
+('bounds', 'None') ValueError bounds must be a sequence or instance of Bounds class
+('bounds', '[[0 1]]') ValueError bounds must be a sequence or instance of Bounds class
+('bounds', "[(1, 'a')]") ValueError could not convert string to float: 'a'
+no variable ValueError DIRECT requires at least one dimension, got 0
+{'vol_tol': -1} ValueError vol_tol must be between 0 and 1.
+{'vol_tol': 2} ValueError vol_tol must be between 0 and 1.
+{'len_tol': 1.5} ValueError len_tol must be between 0 and 1.
+{'f_min_rtol': -0.1} ValueError f_min_rtol must be between 0 and 1.
+{'maxfun': 1.5} ValueError maxfun must be of type int.
+{'maxfun': -1} ValueError maxfun must be > 0.
+{'maxiter': 2.0} ValueError maxiter must be of type int.
+{'maxiter': None} ValueError maxiter must be of type int.
+{'maxiter': -1} ValueError maxiter must be > 0.
+{'locally_biased': 1} ValueError locally_biased must be True or False.
+{'eps': 'a'} TypeError must be real number, not str
+{'eps': None} TypeError must be real number, not NoneType
+{'f_min': None} TypeError must be real number, not NoneType
+args by position TypeError direct() takes 2 positional arguments but 3 were given

@@ -14,8 +14,9 @@ split in two), so filled bands and their boundary lines agree exactly.
 import math
 
 from collections.abc import Mapping as _Mapping
-from _graphics import Line, Patches, Segments, colormap, mpl_ticks, nice_ticks, to_color
-from sage_plot import Graphics, _split, GRAPHICS_OPTIONS as _GRAPHICS_OPTIONS
+from _graphics import _mathdefault_svg, _mpl_log_format, _mpl_nonsingular, _mpl_scalar_format, _raw_float, _rich, _strfmt_labels
+from _graphics import Image, Line, Panel, Patches, Primitive, Segments, colormap, mpl_ticks, nice_ticks, to_color
+from sage_plot import Graphics, _split, _SHOW_OPTIONS, GRAPHICS_OPTIONS as _GRAPHICS_OPTIONS
 
 __all__ = ["complex_plot", "contour_plot", "density_plot", "implicit_plot", "region_plot", "plot_vector_field",
            "plot_slope_field", "colormaps", "matrix_plot"]
@@ -386,8 +387,14 @@ class Colormaps(_Mapping):
             from _cmap_data import KNOWN
             if name not in KNOWN:
                 raise KeyError("no colormap with name '%s'" % (name,))
-            from matplotlib.colors import Colormap
-            self._made[name] = Colormap(name)
+            try:
+                import matplotlib
+            except ModuleNotFoundError as e:
+                if e.name != "matplotlib":
+                    raise
+                raise ModuleNotFoundError("colormaps[%r] is a matplotlib object and matplotlib is not installed; "
+                                          "give a plot the name instead: cmap=%r" % (name, name), name="matplotlib") from None
+            self._made[name] = matplotlib.colormaps[name]
         return self._made[name]
 
     def __getattr__(self, name):
@@ -560,7 +567,8 @@ def complex_plot(f, x_range, y_range, contoured=False, tiled=False, cmap=None,
         ComplexPlot defined by a 20 x 40 data grid
     """
     from colorsys import hls_to_rgb
-    from _sage_expr import Expression, _is_symbolic_function
+    from _parents import _is_expression
+    from _sage_expr import _is_symbolic_function
     if contoured or tiled or cmap is not None:
         raise NotImplementedError("complex_plot supports the standard color wheel without contours or tiles")
     if len(x_range) != len(y_range):
@@ -577,7 +585,7 @@ def complex_plot(f, x_range, y_range, contoured=False, tiled=False, cmap=None,
     if _is_symbolic_function(f):
         f = f._expr
     from _sage_rdf import CDF
-    symbolic = isinstance(f, Expression)
+    symbolic = _is_expression(f)
     F = f._complex_callable() if symbolic else f
     rate = float(dark_rate)
 
@@ -916,19 +924,71 @@ class MatrixPlot:
         return "MatrixPlot defined by a %d x %d data grid" % (self._nrows, self._ncols)
 
 
+def _matrix_space(count, size):
+    import _capacity
+    limit = _capacity.heap_figure() // 4
+    need = int(count) * size
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("matrix plot", need, limit, "one list")
+
+
 def _matrix_rows(mat):
-    """(nrows, ncols, rows of floats) of a matrix, a 2D array or a list of lists."""
-    if callable(getattr(mat, "nrows", None)) and callable(getattr(mat, "ncols", None)):
-        nr, nc = int(mat.nrows()), int(mat.ncols())
-        return nr, nc, [[float(mat[i, j]) for j in range(nc)] for i in range(nr)]
-    try:
-        rows = [list(r) for r in mat]
-    except TypeError:
-        raise TypeError("mat must be a Matrix or a two dimensional array") from None
-    nc = len(rows[0]) if rows else 0
-    if any(len(r) != nc for r in rows):
-        raise TypeError("mat must be a Matrix or a two dimensional array")
-    return len(rows), nc, [[float(v) for v in r] for r in rows]
+    """(rows, columns, the entries row by row as floats, None), or for a
+    sparse matrix (rows, columns, None, the places of its nonzero entries).
+    An entry None, or one that a masked array hides, is NaN."""
+    from array import array
+    shape_error = "mat must be a Matrix or a two dimensional array"
+    conversion_error = "cannot convert entries to floating point numbers"
+    matrix = hasattr(mat, "nrows") and hasattr(mat, "ncols")
+    if matrix:
+        m, n = int(mat.nrows()), int(mat.ncols())
+        if getattr(mat, "is_sparse", lambda: False)():
+            entries = mat.dict()
+            _matrix_space(len(entries), 192)
+            return m, n, None, [(i, j) for (i, j), v in entries.items() if float(v)]
+    elif hasattr(mat, "shape"):
+        if len(mat.shape) != 2:
+            raise TypeError(shape_error)
+        m, n = map(int, mat.shape)
+        if hasattr(mat, "tocoo"):
+            _matrix_space(mat.nnz, 192)
+            coo = mat.tocoo()
+            return m, n, None, [(i, j) for i, j, v in zip(coo.row, coo.col, coo.data) if float(v)]
+        if getattr(getattr(mat, "dtype", None), "kind", None) == "c":
+            mat = mat.real
+    else:
+        if not isinstance(mat, (list, tuple)) or not mat:
+            raise TypeError(shape_error)
+        try:
+            m, n = len(mat), len(mat[0])
+        except TypeError:
+            raise TypeError(shape_error) from None
+    _matrix_space(m * (n + 1), 96)
+    data = array("d")
+    if matrix:
+        data.extend(_raw_float(mat[i, j]) for i in range(m) for j in range(n))
+        return m, n, data, None
+    if hasattr(mat, "tolist"):
+        # (np.matrix too, whose rows are matrices again)
+        mat = mat.tolist()
+    for row in mat:
+        try:
+            if len(row) != n:
+                raise ValueError
+            for v in row:
+                if isinstance(v, (list, tuple)):
+                    raise TypeError(shape_error)
+                if isinstance(v, complex):
+                    if v.imag:
+                        raise ValueError
+                    v = v.real
+                data.append(math.nan if v is None else _raw_float(v))
+        except (ValueError, TypeError) as e:
+            if e.args == (shape_error,):
+                raise
+            raise ValueError(conversion_error) from None
+    return m, n, data, None
 
 
 def _int_ticks(lo, hi):
@@ -940,92 +1000,748 @@ def _int_ticks(lo, hi):
     return [float(k * step) for k in range(int(math.ceil(lo / step)), int(math.floor(hi / step)) + 1)]
 
 
-def _matrix_rgba(rows, cmap, lo, hi):
-    """The named-table case of _graphics.image_rgba without NumPy."""
-    from _graphics import cmap_table
-    if not rows or not rows[0]:
-        return memoryview(bytes(4)).cast("B", (1, 1, 4))
-    if lo > hi:
-        raise ValueError("minvalue must be less than or equal to maxvalue")
-    table = cmap_table(cmap or "viridis")
-    lut = [bytes(int(v * 255) for v in rgb) + b"\xff" for rgb in table]
-    n = len(lut)
-    raw = bytearray()
-    for row in rows:
-        for v in row:
-            if not math.isfinite(v):
-                raw.extend(b"\0\0\0\0")
+class _Pixels:
+    def __init__(self, m, n, data):
+        self.shape = (m, n, 4)
+        self.data = data
+
+    def tobytes(self):
+        return bytes(self.data)
+
+
+# rewritten from public sources: matplotlib 3.11's documentation of colormaps,
+# norms, colorbars and tickers, and Sage 10.10's printed answers (the pixels
+# of cells and colorbars, tick places and labels, error messages).
+
+def _from_matplotlib(value, *names):
+    """Whether value is an instance of one of these matplotlib.colors
+    classes: matplotlib isn't loaded to find out, nor needed."""
+    import sys
+    colors = sys.modules.get("matplotlib.colors")
+    return any(isinstance(value, getattr(colors, name, ())) for name in names) if colors else False
+
+
+class _Palette:
+    """A colormap as cells read it: the name of one, a list of Sage's
+    colors, or a matplotlib Colormap object, asked only through its call and
+    its N.  size is the number of its colors."""
+
+    def __init__(self, cmap):
+        self._object = None
+        if cmap is None:
+            cmap = "viridis"
+        if isinstance(cmap, str):
+            from _graphics import cmap_table
+            table = cmap_table(cmap)
+            if table is None:
+                raise RuntimeError('Color map %s not known (type "import matplotlib; '
+                                   'list(matplotlib.colormaps.keys())" for valid names)' % cmap)
+        elif isinstance(cmap, (list, tuple)):
+            from sage_plot3d import _color_text, _rgb
+            _matrix_space(len(cmap), 160)
+            table = []
+            for c in cmap:
+                if isinstance(c, (list, tuple)) and len(c) != 3:
+                    raise ValueError("color list or tuple '%s' must have 3 entries, one for each RGB, HSV, HLS, or HSL channel"
+                                     % _color_text(c))
+                if c is None:
+                    raise TypeError("'None' must be a Color, list, tuple, or string")
+                table.append(_rgb(c))
+        elif _from_matplotlib(cmap, "Colormap"):
+            self._object, self.size = cmap, int(cmap.N)
+            return
+        else:
+            raise TypeError("cmap must be the name of a colormap, a list of colors or a matplotlib Colormap, not a %s"
+                            % type(cmap).__name__)
+        _matrix_space(len(table), 64)
+        self.size = len(table)
+        self._table = [bytes(int(float(channel) * 255) for channel in color) + b"\xff" for color in table]
+
+    def paint(self, places):
+        """RGBA bytes for each place: a float is a position in [0, 1], an
+        integer the number of a color, None no value."""
+        if self._object is not None:
+            return self._ask(places)
+        table, n = self._table, self.size
+        out = bytearray()
+        for t in places:
+            if t is None or not n:
+                out += b"\0\0\0\0"
                 continue
-            t = (v - lo) / (hi - lo) if hi > lo else 0.0
-            i = 0 if not math.isfinite(t) or t <= 0 else n - 1 if t >= 1 else int(t * n)
-            raw.extend(lut[i])
-    return memoryview(raw).cast("B", (len(rows), len(rows[0]), 4))
+            i = t if isinstance(t, int) else n if t >= 1 else int(t * n) if t > 0 else 0
+            out += table[min(max(i, 0), n - 1)]
+        return out
+
+    def _ask(self, places):
+        import numpy as np
+        good = [t for t in places if t is not None]
+        colors = np.asarray(self._object(np.array(good), bytes=True), dtype=np.uint8).tobytes() if good else b""
+        if len(good) == len(places):
+            return bytearray(colors)
+        bad = np.asarray(self._object(math.nan, bytes=True), dtype=np.uint8).tobytes()
+        out, at = bytearray(), 0
+        for t in places:
+            if t is None:
+                out += bad
+            else:
+                out += colors[at:at + 4]
+                at += 4
+        return out
+
+
+_INVALID = "Invalid vmin or vmax"
+
+
+class _Scale:
+    """How numbers become places in a colormap: linearly from lo to hi."""
+
+    def __init__(self, values, lo, hi, bar):
+        if values:
+            lo = min(values) if lo is None else lo
+            hi = max(values) if hi is None else hi
+        if lo is None or hi is None:
+            lo = hi = 0.0 if lo is None and hi is None else hi if lo is None else lo
+        if lo != lo or hi != hi:
+            raise ValueError("vmin and vmax must be numbers, not nan")
+        self.lo, self.hi = lo, hi
+        self.check(bar)
+        if bar:
+            # (a colorbar needs a range: about a single value it is widened, and
+            # the cells are read on the widened one)
+            if not (math.isfinite(lo) and math.isfinite(hi)):
+                raise ValueError("Axis limits cannot be NaN or Inf")
+            self.lo, self.hi = _mpl_nonsingular(self.lo, self.hi, 0.1)
+
+    def check(self, bar):
+        if self.lo > self.hi:
+            raise ValueError("minvalue must be less than or equal to maxvalue")
+
+    def places(self, values):
+        lo, hi = self.lo, self.hi
+        if lo == hi:
+            return [0.0] * len(values)
+        span = hi - lo
+        if math.isfinite(span):
+            return [(v - lo) / span for v in values]
+        if math.isfinite(lo) and math.isfinite(hi):
+            return [(v * 0.5 - lo * 0.5) / (hi * 0.5 - lo * 0.5) for v in values]
+        return [0.0 if hi == math.inf else 1.0] * len(values)
+
+    def along(self, values, spacing):
+        """Where values stand on a colorbar, 0 to 1."""
+        return self.places(values)
+
+    def fields(self, palette, spacing):
+        """A colorbar's fields [(start, end, place in the colormap)]."""
+        n = palette.size
+        return [(i / n, (i + 1) / n, i) for i in range(n)]
+
+    def ends(self):
+        """Places beyond the two ends of the colormap."""
+        return [-1.0, 2.0]
+
+    def ticks(self, palette, count):
+        """The colorbar's ticks, those just outside it too, and its minor ones."""
+        return mpl_ticks(self.lo, self.hi, count), []
+
+    def labels(self, ticks):
+        return _mpl_scalar_format(ticks, self.lo, self.hi)
+
+    def small_labels(self, ticks):
+        return [""] * len(ticks)
+
+
+def _log_ticks(lo, hi, count):
+    """The decades from lo to hi, every k-th so that at most about count
+    stay, and between consecutive decades their multiples as minor ticks;
+    with fewer than two of those, evenly spaced ones."""
+    a, b = math.log10(lo), math.log10(hi)
+    stride = max(0, math.floor(b + 1e-12) - math.ceil(a - 1e-12)) // count + 1
+    first, last = math.floor(a + 1e-12), math.ceil(b - 1e-12)
+    major = [10.0 ** k for k in range(first, last + 1, stride)]
+    minor = []
+    if stride == 1:
+        minor = [m * 10.0 ** k for k in range(first, last + 1) for m in range(2, 10)]
+        if sum(lo * (1 - 1e-12) <= v <= hi * (1 + 1e-12) for v in minor) < 2:
+            minor = mpl_ticks(lo, hi, 9)
+    return major, minor
+
+
+class _LogScale(_Scale):
+    """Places by the logarithm; a number that isn't above 0 has none."""
+
+    def __init__(self, values, lo, hi, bar):
+        values = [v for v in values if v > 0]
+        self.empty = not values and None in (lo, hi)
+        if self.empty and not bar:
+            return
+        if self.empty or lo is not None and not 0 < lo < math.inf or hi is not None and not 0 < hi < math.inf:
+            raise ValueError(_INVALID)
+        _Scale.__init__(self, values, lo, hi, bar)
+
+    def check(self, bar):
+        if self.lo > self.hi:
+            raise ValueError("vmin must be less or equal to vmax")
+
+    def places(self, values):
+        if self.empty:
+            return [None] * len(values)
+        a, b = math.log10(self.lo), math.log10(self.hi)
+        return [None if v <= 0 else 0.0 if a == b else (math.log10(v) - a) / (b - a) for v in values]
+
+    def ticks(self, palette, count):
+        return _log_ticks(self.lo, self.hi, count)
+
+    def labels(self, ticks):
+        return [_mathdefault_svg(s) for s in _mpl_log_format(ticks, self.lo, self.hi)], ""
+
+    def small_labels(self, ticks):
+        return self.labels(ticks)[0]
+
+
+class _NormScale(_Scale):
+    """The places a norm object gives, called as matplotlib calls it."""
+
+    def __init__(self, norm, values, bar):
+        self.norm = norm
+        if values:
+            self._first = self.places(values)  # (which sets limits the norm hasn't)
+        if not bar:
+            return
+        for name in ("SymLogNorm", "AsinhNorm"):
+            if _from_matplotlib(norm, name):
+                raise NotImplementedError("matrix_plot does not support a colorbar for %s" % name)
+        lo, hi = getattr(norm, "vmin", None), getattr(norm, "vmax", None)
+        log = _from_matplotlib(norm, "LogNorm")
+        lo, hi = 0.0 if lo is None else float(lo), 0.0 if hi is None else float(hi)
+        if log and not (0 < lo < math.inf and 0 < hi < math.inf):
+            raise ValueError(_INVALID)
+        if not (math.isfinite(lo) and math.isfinite(hi)):
+            raise ValueError("Axis limits cannot be NaN or Inf")
+        if lo > hi:
+            raise ValueError("minvalue must be less than or equal to maxvalue")
+        self.lo, self.hi = _mpl_nonsingular(lo, hi, 0.1)
+        if (self.lo, self.hi) != (lo, hi) or getattr(norm, "vmin", None) is None:
+            # (on a copy: the norm belongs to the user)
+            from copy import copy
+            self.norm = copy(norm)
+            self.norm.vmin, self.norm.vmax = self.lo, self.hi
+        if log:
+            self.ticks, self.labels, self.small_labels = (
+                getattr(_LogScale, name).__get__(self, _NormScale) for name in ("ticks", "labels", "small_labels"))
+        elif not type(norm).__module__.startswith("matplotlib"):
+            self._check_rising()
+
+    def along(self, values, spacing):
+        """Where values stand on a colorbar.  A norm that clips gives one outside the scale the place of its end: a
+        tick 10 of a bar from 12 to 48 isn't to be drawn at 12."""
+        norm = self.norm
+        if type(norm).__module__.startswith("matplotlib") and getattr(norm, "clip", False):
+            from copy import copy
+            norm = copy(norm)
+            norm.clip = False
+        slack = 0.0 if self.ticks.__func__ is _LogScale.ticks else (self.hi - self.lo) * 1e-10
+        return [None if t is None else -1.0 if v < self.lo - slack and t >= 0 else 2.0 if v > self.hi + slack and t <= 1 else t
+                for v, t in zip(values, self.places(values, norm))]
+
+    def places(self, values, norm=None):
+        np = _numpy()
+        result = (norm or self.norm)(np.array(values, dtype=float))
+        if getattr(result, "mask", None) is None:
+            result = np.asarray(result)
+        listed = result.ravel().tolist()
+        if len(listed) != len(values):
+            raise ValueError("the norm must give one number for each entry")
+        return [None if t is None or t != t else t if isinstance(t, int) and not isinstance(t, bool) else float(t)
+                for t in listed]
+
+    def _check_rising(self):
+        """Refuse a bar for a norm that falls or jumps: a place on it would
+        stand for no value or for several."""
+        grid = [self.lo + (self.hi - self.lo) * i / 256 for i in range(257)]
+        at = self.places(grid)
+        rises = None not in at and all(u <= v for u, v in zip(at, at[1:])) and abs(at[0]) < 1e-6 and abs(at[-1] - 1) < 1e-6
+        if rises:
+            jump, i = max((v - u, i) for i, (u, v) in enumerate(zip(at, at[1:])))
+            (a, b), (u, v) = grid[i:i + 2], at[i:i + 2]
+            while v - u > 1e-3 and a < (mid := a + (b - a) * 0.5) < b:
+                w = self.places([mid])[0]
+                if w is None or not u <= w <= v:
+                    break
+                a, b, u, v = (a, mid, u, w) if w - u >= v - w else (mid, b, w, v)
+            rises = v - u <= 1e-3
+        if not rises:
+            raise NotImplementedError("a colorbar needs a norm that rises from 0 to 1 without a jump")
+
+
+class _BandScale(_NormScale):
+    """A BoundaryNorm: a colorbar has a field for each of its bands."""
+
+    def __init__(self, norm, values, bar):
+        self.norm = norm
+        self.edges = [float(b) for b in norm.boundaries]
+        self.lo, self.hi = self.edges[0], self.edges[-1]
+        if bar and any(a >= b for a, b in zip(self.edges, self.edges[1:])):
+            raise NotImplementedError("a colorbar needs a BoundaryNorm whose boundaries increase")
+
+    def along(self, values, spacing):
+        edges = self.edges
+        if spacing == "proportional":
+            return [(v - self.lo) / (self.hi - self.lo) for v in values]
+        out = []
+        for v in values:
+            i = min(max(sum(1 for e in edges if e <= v) - 1, 0), len(edges) - 2)
+            out.append((i + (v - edges[i]) / (edges[i + 1] - edges[i])) / (len(edges) - 1))
+        return out
+
+    def fields(self, palette, spacing):
+        at = self.along(self.edges, spacing)
+        middles = self.places([a + (b - a) * 0.5 for a, b in zip(self.edges, self.edges[1:])])
+        return list(zip(at, at[1:], middles))
+
+    def ends(self):
+        return self.places([self.lo - 1, self.hi + 1])
+
+    def ticks(self, palette, count):
+        # (at most ten of the boundaries, among them the one nearest to 0)
+        step = max(1, -(-len(self.edges) // 10))
+        start = min(range(step), key=lambda i: min(map(abs, self.edges[i::step])))
+        return self.edges[start::step], [e for i, e in enumerate(self.edges) if (i - start) % step]
+
+
+class _PlainScale(_Scale):
+    """No norm at all (norm='value', NoNorm): the entries are the places."""
+
+    def __init__(self):
+        pass
+
+    def places(self, values):
+        return list(values)
+
+    def along(self, values, spacing):
+        return [(v - self.lo) / (self.hi - self.lo) for v in values]
+
+    def ticks(self, palette, count):
+        return [float(i) for i in range(0, palette.size, 1 + palette.size // 10)], []
+
+    def fields(self, palette, spacing):
+        self.lo, self.hi = -0.5, palette.size - 0.5
+        return _Scale.fields(self, palette, spacing)
+
+
+_NORM_NAMES = "linear", "log", "symlog", "asinh", "logit", "function", "functionlog"
+
+
+def _scale(options, data):
+    """The _Scale for a matrix's options, whose finite entries are data."""
+    norm, bar = options["norm"], bool(options["colorbar"])
+    lo, hi = (None if options[k] is None else float(options[k]) for k in ("vmin", "vmax"))
+    if norm is None or norm == "linear":
+        return _Scale(data, lo, hi, bar)
+    known = callable(norm) and hasattr(norm, "autoscale_None")
+    if isinstance(norm, str):
+        if norm == "log":
+            return _LogScale(data, lo, hi, bar)
+        if norm not in _NORM_NAMES and norm != "value":
+            raise ValueError("Invalid norm str name; the following values are supported: " + ", ".join(_NORM_NAMES))
+        if norm != "value":
+            raise NotImplementedError("matrix_plot does not support norm=%r: give 'linear', 'log' or 'value', "
+                                      "or a matplotlib norm object" % norm)
+    elif not known:
+        raise TypeError("'norm' must be an instance of matplotlib.colors.Normalize, str or None, not a %s"
+                        % type(norm).__name__)
+    if lo is not None or hi is not None:
+        raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
+                         "Please pass vmin/vmax directly to the norm when creating it.")
+    if norm == "value" or _from_matplotlib(norm, "NoNorm"):
+        return _PlainScale()
+    if _numpy() is None:
+        raise NotImplementedError("a matrix normalizer requires NumPy")
+    return (_BandScale if _from_matplotlib(norm, "BoundaryNorm") else _NormScale)(norm, data, bar)
+
+
+def _painted(palette, scale, data):
+    """RGBA bytes of the entries; one that isn't finite has the "bad" color."""
+    finite = [v for v in data if math.isfinite(v)]
+    places = scale.places(finite) if finite else []
+    if len(finite) < len(data):
+        at = iter(places)
+        places = [next(at) if math.isfinite(v) else None for v in data]
+    return palette.paint(places)
+
+
+def _matrix_rgba(rows, cmap, lo, hi):
+    m, n = len(rows), len(rows[0])
+    _matrix_space(m * n, 16)
+    data = [float(v) for row in rows for v in row]
+    return _Pixels(m, n, _painted(_Palette(cmap), _Scale([], lo, hi, False), data))
+
+
+class _Cells(Image):
+    """The matrix's picture, its colors read from the options as they are
+    when it is drawn: a norm object may have changed since."""
+
+    def __init__(self, m, n, data, options, box):
+        self._shape, self._data, self._read = (m, n), data, options
+        Image.__init__(self, None, *box, pixelated=True, first_row_y=box[2], first_col_x=box[0])
+
+    def scale(self):
+        return _scale(self._read, [v for v in self._data if math.isfinite(v)])
+
+    @property
+    def href(self):
+        from _graphics import png_url
+        m, n = self._shape
+        palette = _Palette(self._read["cmap"])
+        _matrix_space(m * n, 16)
+        scale = self.scale()
+        return png_url(_Pixels(m, n, _painted(palette, scale, self._data))) if m and n else None
+
+    @href.setter
+    def href(self, value):
+        pass
+
+    def svg(self, P):
+        return Image(self.href, self.x0, self.x1, self.y0, self.y1, **self.options).svg(P)
+
+
+def _hex_and_alpha(rgba):
+    return "#%02x%02x%02x" % tuple(rgba[:3]), ' fill-opacity="%.4g"' % (rgba[3] / 255) if rgba[3] < 255 else ""
+
+
+class _Fields(Primitive):
+    """A colorbar's colors, with the tips that stand for numbers beyond its
+    ends."""
+    kind = "colorbar"
+
+    def __init__(self, bar):
+        super().__init__(clip=False)
+        self.bar = bar
+
+    def bbox(self):
+        return 0.0, 1.0, 0.0, 1.0
+
+    def legend(self):
+        return None
+
+    def describe(self):
+        return "colorbar from %.6g to %.6g" % (self.bar.scale.lo, self.bar.scale.hi)
+
+    def svg(self, P):
+        from _graphics import _fmt, png_url
+        bar = self.bar
+        colors = bar.palette.paint([place for _, _, place in bar.fields])
+        n = len(bar.fields)
+        even = all(abs(a - i / n) < 1e-9 for i, (a, _, _) in enumerate(bar.fields))
+        runs = [(0.0, 1.0, colors)] if even else [(a, b, colors[4 * i:4 * i + 4]) for i, (a, b, _) in enumerate(bar.fields)]
+        out = []
+        for a, b, part in runs if n else []:
+            count = len(part) // 4
+            if bar.horizontal:
+                picture = Image(png_url(_Pixels(1, count, part)), a, b, 0, 1, first_col_x=a, pixelated=True)
+            else:
+                down = b"".join(part[4 * i:4 * i + 4] for i in reversed(range(count)))
+                picture = Image(png_url(_Pixels(count, 1, down)), 0, 1, a, b, first_row_y=b, pixelated=True)
+            out.append(picture.svg(P))
+        tips = bar.palette.paint(bar.scale.ends()) if bar.extend != "neither" else b""
+        for i, (end, base, tip) in enumerate((("min", 0.0, -0.05), ("max", 1.0, 1.05))):
+            if bar.extend not in ("both", end):
+                continue
+            corners = [(base, 0.0), (tip, 0.5), (base, 1.0)]
+            if bar.horizontal:
+                xy = [(P.left + t * P.w, P.top + s * P.h) for t, s in corners]
+            else:
+                xy = [(P.left + s * P.w, P.top + (1 - t) * P.h) for t, s in corners]
+            color, alpha = _hex_and_alpha(tips[4 * i:4 * i + 4])
+            out.append('<path d="M%sZ" fill="%s"%s stroke="currentColor" stroke-width="0.8"/>' % (
+                "L".join(_fmt(x) + " " + _fmt(y) for x, y in xy), color, alpha))
+        out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="currentColor" stroke-width="0.8"/>' % (
+            _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h)))
+        return "".join(out)
+
+
+_BAR_OPTIONS = {"orientation", "format", "shrink", "ticks", "extend", "spacing", "label"}
+# (what else matplotlib's Figure.colorbar documents)
+_OTHER_BAR_OPTIONS = {"alpha", "anchor", "aspect", "ax", "boundaries", "cax", "cmap", "drawedges", "extendfrac", "extendrect",
+                      "fraction", "location", "norm", "pad", "panchor", "ticklocation", "use_gridspec", "values"}
+
+
+def _one_of(name, value, allowed):
+    if value not in allowed:
+        raise ValueError("%r is not a valid value for %s; supported values are %s"
+                         % (value, name, ", ".join(map(repr, allowed))))
+    return value
+
+
+class _MatrixPanel(Panel):
+    """A matrix picture's axes: the column numbers stand above it.  (The plain
+    panel draws them there, but gives them no room.)"""
+
+    def _numbers_room(self):
+        return 1.73 * self._font("x", "tick")
+
+    def _turned_margins(self, guess, base, top, bottom, w, h):
+        o = self.options
+        if self.ticks(guess[0], guess[1], guess[4], o.get("xticks"), o.get("xticklabels"), 5):
+            self._top_room = self._numbers_room()
+        return bottom, guess
+
+    def _title_lift(self, P, xt):
+        return self._numbers_room() - 0.3 * self._font("x", "tick") if xt else 0
+
+
+class _Bar(Panel):
+    """A colorbar: 0 to 1 along its length, each number where the scale puts
+    it."""
+
+    def __init__(self, cmap, scale, norm, options):
+        for name in options:
+            if name not in _BAR_OPTIONS:
+                if name in _OTHER_BAR_OPTIONS:
+                    raise NotImplementedError("colorbar_options=dict(%s=...) is not supported" % name)
+                raise TypeError("Colorbar.__init__() got an unexpected keyword argument %r" % (name,))
+        self.palette, self.scale = _Palette(cmap), scale
+        self.horizontal = _one_of("orientation", options.get("orientation"), (None, "vertical", "horizontal")) == "horizontal"
+        spacing = _one_of("spacing", options.get("spacing", "uniform"), ("uniform", "proportional"))
+        extend = options.get("extend")
+        if extend is None:
+            extend = getattr(norm, "extend", None) or getattr(cmap, "colorbar_extend", None) or "neither"
+        self.extend = _one_of("extend", extend, ("neither", "both", "min", "max"))
+        self.shrink = float(options.get("shrink", 1))
+        if not 0 < self.shrink < math.inf:
+            raise ValueError("colorbar_options: shrink must be a positive number, not %s" % self.shrink)
+        self._wanted = options.get("ticks")
+        if self._wanted is not None:
+            try:
+                self._wanted = [float(v) for v in self._wanted]
+            except TypeError:
+                raise NotImplementedError("colorbar_options: ticks must be a list of numbers") from None
+        self._format, self._spacing = options.get("format"), spacing
+        self.fields = scale.fields(self.palette, spacing)
+        _matrix_space(len(self.fields), 512)
+        self._along = "x" if self.horizontal else "y"
+        label = options.get("label") or None
+        super().__init__([_Fields(self)], xmin=0.0, xmax=1.0, ymin=0.0, ymax=1.0, margins=0, frame=True, exact=True,
+                         clip_exact=True, **({"xlabel": label} if self.horizontal else
+                                             {"ylabel": label, "yaxis_side": "right"}))
+        self.marks, self.small, self.offset = [], [], ""
+
+    def prepare(self, length):
+        """Choose the ticks for a bar of that many pixels."""
+        size = self._font(self._along, "tick")
+        count = max(2, min(9, int(length / (size * (3 if self.horizontal else 2)))))
+        ticks, small = self.scale.ticks(self.palette, count) if self._wanted is None else (self._wanted, [])
+        self.offset = ""
+        if self._format is None:
+            labels, self.offset = self.scale.labels(ticks)
+        else:
+            labels, self.offset = self._formatted(ticks)
+        shown = lambda values, texts: [(min(max(t, 0.0), 1.0), s) for t, s in zip(self.scale.along(values, self._spacing), texts)
+                                       if t is not None and -1e-9 <= t <= 1 + 1e-9] if values else []
+        self.marks = shown(ticks, labels)
+        self.small = shown(small, self.scale.small_labels(small))
+        at = {round(t, 9) for t, _ in self.marks}
+        self.small = [(t, s) for t, s in self.small if round(t, 9) not in at]
+
+    def _formatted(self, ticks):
+        fmt = self._format
+        if isinstance(fmt, str):
+            return [_rich(s) for s in _strfmt_labels(fmt, ticks)], ""
+        if hasattr(fmt, "create_dummy_axis") and hasattr(fmt, "format_ticks"):
+            # (a matplotlib.ticker.Formatter)
+            if getattr(fmt, "axis", None) is None:
+                fmt.create_dummy_axis()
+            fmt.axis.set_view_interval(self.scale.lo, self.scale.hi)
+            return [_rich(str(s)) for s in fmt.format_ticks(ticks)], _rich(str(fmt.get_offset()))
+        if callable(fmt):
+            return [_rich(str(fmt(v, i))) for i, v in enumerate(ticks)], ""
+        raise TypeError("'formatter' must be an instance of matplotlib.ticker.Formatter, not a %s" % type(fmt).__name__)
+
+    def room(self):
+        """How many pixels the bar takes across its length."""
+        size = self._font(self._along, "tick")
+        label = self._font(self._along, "label") + 10 if self.options.get(self._along + "label") else 0
+        if self.horizontal:
+            return 36 + size * (3.2 if self.offset else 1.9) + label
+        return 42 + max((self._label_width(s, size) for _, s in self.marks + self.small if s), default=0) + label
+
+    def ticks(self, lo, hi, log, positions, labels, target, axis="x"):
+        return list(self.marks) if axis == self._along else []
+
+    @staticmethod
+    def _label_width(s, size):
+        # (estimated, as the plain panel does: 0.6 of the size a character)
+        from _graphics import _strip_tags
+        return 0.6 * size * len(_strip_tags(s))
+
+    def _more_ticks(self, P, xt, yt, frame, ax_x, ax_y, out, tick, ytick, labels, ylabels):
+        """Beside the plain panel's ticks: the small ones, 2 points long to the
+        others' 3.5, with their labels, and the offset text at the bar's end."""
+        from _graphics import _fmt
+        size = self._font(self._along, "tick")
+        bottom, right = P.top + P.h, P.left + P.w
+        text = '<text x="%s" y="%s" text-anchor="%s"%s>%s</text>'
+        for t, label in self.small:
+            if self.horizontal:
+                x = _fmt(P.left + t * P.w)
+                tick.append("M%s %sv2.3" % (x, _fmt(bottom)))
+                if label:
+                    labels.append(text % (x, _fmt(bottom + 1.43 * size), "middle", "", label))
+            else:
+                y = _fmt(P.top + (1 - t) * P.h)
+                ytick.append("M%s %sh2.3" % (_fmt(right), y))
+                if label:
+                    ylabels.append(text % (_fmt(right + 6), y, "start", ' dominant-baseline="middle"', label))
+        if self.offset and self.horizontal:
+            labels.append(text % (_fmt(right), _fmt(bottom + 2.9 * size), "end", "", self.offset))
+        elif self.offset:
+            ylabels.append(text % (_fmt(right), _fmt(P.top - 0.4 * size), "end", "", self.offset))
+        return False
+
+    def describe(self, *ranges):
+        return self.primitives[0].describe()
+
+
+def _bar_layout(bars, size, grow):
+    """The places of a picture and of its colorbars, each to the right of or
+    below what is left of the figure, and the figure's size: larger than the
+    picture's with grow, else the same."""
+    w, h = size
+    if grow:
+        # (a flat or narrow picture still gets a bar that can be read)
+        w = max(w, 340.0) if any(bar.horizontal for bar in bars) else w
+        h = max(h, 300.0) if not all(bar.horizontal for bar in bars) else h
+    rooms = []
+    for bar in bars:
+        bar.prepare(0.85 * bar.shrink * (w if bar.horizontal else h))
+        rooms.append(bar.room())
+    across = sum(r for bar, r in zip(bars, rooms) if not bar.horizontal)
+    down = sum(r for bar, r in zip(bars, rooms) if bar.horizontal)
+    W, H = (w + across, h + down) if grow else (w, h)
+    squeeze = min(1.0, 0.6 * W / across if across else 1.0, 0.6 * H / down if down else 1.0)
+    left_w, left_h, places = float(W), float(H), []
+    for bar, room in zip(bars, rooms):
+        room *= squeeze
+        k = bar.shrink
+        tips = [0.05 if bar.extend in ("both", end) else 0.0 for end in ("min", "max")]
+        if bar.horizontal:
+            left_h -= room
+            length = (left_w - 40) * k / (1 + sum(tips))
+            x = left_w / 2 - (left_w - 40) * k / 2 + tips[0] * length
+            places.append((x, left_h + 14 + 9 * (1 - k), length, 18 * k))
+        else:
+            left_w -= room
+            top = max(12.0, bar._font("y", "tick") * 1.8 if bar.offset else 0.0)
+            full = left_h - top - 12
+            length = full * k / (1 + sum(tips))
+            y = top + full * (1 - k) / 2 + tips[1] * length
+            places.append((left_w + 14 + 9 * (1 - k), y, 18 * k, length))
+    places.insert(0, (0.0, 0.0, left_w, left_h))
+    return [(x / W, y / H, a / W, b / H) for x, y, a, b in places], (W, H)
+
+
+class _MatrixPrimitive(MatrixPlot):
+    def get_minmax_data(self):
+        return dict(zip(("xmin", "xmax", "ymin", "ymax"), self.bbox()))
+
+    def svg(self, P):
+        return super().svg(P) + "".join(line.svg(P) for line in self.dividers)
+
+    def colorbar(self):
+        """The colorbars to draw beside the picture."""
+        o = self.options
+        if not o["colorbar"] or not isinstance(self._inner, _Cells):
+            return []
+        return [_Bar(o["cmap"], self._inner.scale(), o["norm"], o["colorbar_options"])]
+
+
+def _dividers(box, m, n, opts):
+    from sage_plot import line2d
+    x0, x1, y0, y1 = box
+    bounds, styles = opts["boundaries"], opts["style"]
+    if not isinstance(styles, (tuple, list)):
+        styles = (styles, styles)
+    _matrix_space(sum(map(len, bounds)), 1024)
+    for i in bounds[0]:
+        y = y0 + (y1 - y0) * float(i) / m
+        yield line2d([(x0, y), (x1, y)], **(styles[0] or {}))[0]
+    for j in bounds[1]:
+        x = x0 + (x1 - x0) * float(j) / n
+        yield line2d([(x, y0), (x, y1)], **(styles[1] or {}))[0]
 
 
 def matrix_plot(mat, xrange=None, yrange=None, **options):
-    """A matrix (or a 2D array, or a list of lists) as a picture, each entry a
-    cell colored by its value between vmin and vmax (the smallest and largest
-    entries by default) in the colormap cmap ('Greys' by default): the first
-    row at the top (flip_y=False: at the bottom), a frame with integer ticks.
-    (Sagebrush's matrices are dense: a sparse one is drawn as Sage draws a
-    dense one, every cell colored, not its nonzero entries as markers.)  xrange and yrange
-    give the picture's box; colorbar=True adds the colormap's bar.
+    """A picture of a matrix, a cell for each entry, colored by its value.
+
+    mat is a matrix, a 2-dimensional NumPy array or a list of rows. cmap is
+    the name of a colormap, a list of colors or a matplotlib Colormap; vmin
+    and vmax are the values of its first and last color (default: the least
+    and the greatest entry), or norm says how values become colors: 'log', a
+    matplotlib norm, or 'value' for entries that are already between 0 and
+    1. colorbar=True draws the scale, with colorbar_orientation= and
+    colorbar_format=. subdivisions=True draws the matrix's subdivisions,
+    flip_y=False puts the first row at the bottom. Entries None, NaN and
+    infinity have no color.
 
     EXAMPLES::
 
-        sage: M = matrix([[1, 3, 5, 1], [2, 4, 5, 6], [1, 3, 5, 7]])
-        sage: P = matrix_plot(M); P
+        sage: matrix_plot(matrix(ZZ, 2, 2, [1, 2, 3, 4]))
         Graphics object consisting of 1 graphics primitive
-        sage: P[0]
-        MatrixPlot defined by a 3 x 4 data grid
-        sage: P.get_minmax_data()
-        {'xmax': 3.5, 'xmin': -0.5, 'ymax': 2.5, 'ymin': -0.5}
-        sage: matrix_plot(M, cmap='jet', colorbar=True)
-        Graphics object consisting of 1 graphics primitive
+        sage: P = matrix_plot([[1, 10], [100, 1000]], norm='log', cmap='viridis', colorbar=True); P[0]
+        MatrixPlot defined by a 2 x 2 data grid
+
+    A signed matrix about a white middle, its colorbar below and with two
+    decimals::
+
+        sage: M = matrix(3, 3, lambda i, j: (i - j)/2)
+        sage: P = matrix_plot(M, cmap=['blue', 'white', 'red'], vmin=-1, vmax=1, colorbar=True,
+        ....:                 colorbar_orientation='horizontal', colorbar_format='%.2f')
+        sage: P.show()  # random
+
+    Nothing is hidden behind a picture drawn over it::
+
+        sage: matrix_plot(identity_matrix(3), colorbar=True) + point((1, 1), color='red', size=50)
+        Graphics object consisting of 2 graphics primitives
     """
-    from _graphics import Image, image_rgba, png_url
-    nr, nc, rows = _matrix_rows(mat)
-    opts = {"cmap": "Greys", "colorbar": False, "colorbar_options": {"orientation": "vertical", "format": None},
-            "flip_y": True, "marker": ".", "norm": None, "subdivision_options": {"boundaries": None, "style": None},
-            "subdivisions": False, "vmax": None, "vmin": None}
-    gopts = {k: options.pop(k) for k in list(options) if k in _GRAPHICS_OPTIONS}
-    opts.update(options)
-    if opts["norm"] is not None:
-        raise NotImplementedError("matrix_plot's norm option is not implemented in Sagebrush: use vmin and vmax")
-    cmap = opts["cmap"]
-    if isinstance(cmap, (list, tuple)):
-        raise NotImplementedError("matrix_plot's cmap as a list of colors is not implemented in Sagebrush: use a colormap's name")
-    bad = _unknown(cmap, (-0.5, nc - 0.5, -0.5, nr - 0.5), dict(gopts))
-    if bad is not None:
-        return bad
-    xa, xb = (float(xrange[0]), float(xrange[1])) if xrange is not None else (-0.5, nc - 0.5)
-    ya, yb = (float(yrange[0]), float(yrange[1])) if yrange is not None else (-0.5, nr - 0.5)
-    flip = bool(opts["flip_y"])
-    np = _numpy()
-    if np is None:
-        lo = float(opts["vmin"]) if opts["vmin"] is not None else min(
-            (v for row in rows for v in row if math.isfinite(v)), default=0.0)
-        hi = float(opts["vmax"]) if opts["vmax"] is not None else max(
-            (v for row in rows for v in row if math.isfinite(v)), default=1.0)
-        px = _matrix_rgba(rows, cmap, lo, hi)
+    from _graphics import Points
+    m, n, data, sparse = _matrix_rows(mat)
+    g, p = _split(options)
+    g.setdefault("axes", False)
+    g.setdefault("frame", True)
+    g.setdefault("aspect_ratio", 1)
+    g["ticks_integer"] = p.pop("ticks_integer", True)
+    g["flip_y"] = p.setdefault("flip_y", True)
+    if g["flip_y"] or "title_pos" in p:
+        g["title_pos"] = p.pop("title_pos", (0.5, 1.05))
+    for key, value in dict(cmap="Greys", colorbar=False, marker=".", norm=None,
+                           subdivisions=False, vmin=None, vmax=None).items():
+        p.setdefault(key, value)
+    cb = dict(orientation="vertical", format=None)
+    sub = dict(boundaries=None, style=None)
+    for name, values in (("colorbar", cb), ("subdivision", sub)):
+        values.update(p.pop(name + "_options", {}))
+        for option in [k for k in p if k.startswith(name + "_")]:
+            values[option[len(name) + 1:]] = p.pop(option)
+        p[name + "_options"] = values
+    for name in [k for k in p if k in _SHOW_OPTIONS and k != "flip_y"]:
+        g[name] = p.pop(name)
+    ignored = {k: p.pop(k) for k in options if k in p and k not in _MATRIX_PLOT_OPTIONS}
+    if p["subdivisions"] and sub["boundaries"] is None:
+        sub["boundaries"] = mat.get_subdivisions()
+
+    def extent(pair, count):
+        if sparse is not None or pair is None:
+            return -0.5, count - 0.5
+        return float(min(pair)), float(max(pair))
+
+    box = extent(xrange, n) + extent(yrange, m)
+    if sparse is not None:
+        inner = Points([j for i, j in sparse], [i for i, j in sparse],
+                       marker=p["marker"], size=p.get("markersize", 3), color="black")
     else:
-        F = np.array(rows, dtype=float).reshape(nr, nc)
-        finite = F[np.isfinite(F)]
-        lo = float(opts["vmin"]) if opts["vmin"] is not None else (float(finite.min()) if finite.size else 0.0)
-        hi = float(opts["vmax"]) if opts["vmax"] is not None else (float(finite.max()) if finite.size else 1.0)
-        px = image_rgba(F, cmap, lo, hi) if nr and nc else np.zeros((1, 1, 4), dtype=np.uint8)
-    # (row i at y near i, whichever way the axis runs: flip_y inverts the axis, the rows stay)
-    inner = Image(png_url(px), xa, xb, ya, yb, first_row_y=ya, first_col_x=xa,
-                  pixelated=True, what="matrix plot of a %d by %d matrix" % (nr, nc))
-    prim = MatrixPlot(nr, nc, (xa, xb, ya, yb), inner, opts)
-    if opts["colorbar"]:
-        prim._colorbar = (cmap, lo, hi)
-    unknown = {k: v for k, v in options.items() if k not in _MATRIX_PLOT_OPTIONS}
-    if unknown:
-        prim._sage_ignored = (unknown, _MATRIX_PLOT_OPTIONS)
-    gopts.setdefault("frame", True)
-    gopts.setdefault("axes", False)
-    gopts.setdefault("aspect_ratio", 1)
-    g = Graphics([prim], **gopts)
-    g._options.update({"flip_y": flip, "ticks_integer": True})
-    return g
+        inner = _Cells(m, n, data, p, box)
+    primitive = _MatrixPrimitive(m, n, box, inner, p)
+    if ignored:
+        primitive._sage_ignored = ignored, _MATRIX_PLOT_OPTIONS
+    primitive.dividers = list(_dividers(box, m, n, sub)) if p["subdivisions"] else []
+    return Graphics([primitive], **g)

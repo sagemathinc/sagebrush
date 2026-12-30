@@ -49,6 +49,11 @@
   "owner": "membership",
   "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
  },
+ "lib/_sage_nf_ideal.py :: Order.__contains__ :: sage: x = polygen(QQ, 'x'); K.<a> = NumberField(x^2 - 5); O = K.maximal_order() #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a line of a docstring example; nothing is capped"
+ },
  "lib/_sage_nf_ideal.py :: Order.__repr__ :: if not self.is_maximal(): #0": {
   "class": "none",
   "owner": "number fields",
@@ -64,10 +69,10 @@
   "owner": "Sage compatibility",
   "reason": "the word Maximal (the maximal order's name as Sage prints it), not a limit: nothing is refused"
  },
- "lib/_sage_nf_ideal.py :: Order.basis :: return self._K.integral_basis() if self.is_maximal() else list(self._basis) #0": {
+ "lib/_sage_nf_ideal.py :: Order._zbasis :: return self._K._integers_basis() if self.is_maximal() else list(self._basis) #0": {
   "class": "none",
   "owner": "number fields",
-  "reason": "Maximality is a mathematical property of the order given by its index."
+  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
  },
  "lib/_sage_nf_ideal.py :: Order.basis :: sage: NumberField(x^2 - 5, 'a').maximal_order().basis() #0": {
   "class": "none",
@@ -104,6 +109,11 @@
   "owner": "number fields",
   "reason": "The mathematical term maximal order in a docstring or example."
  },
+ "lib/_sage_nf_ideal.py :: Order.gen :: sage: O = QuadraticField(2).maximal_order(); O.gen(1), O.gen(1).parent() is O, O.ngens() #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
+ },
  "lib/_sage_nf_ideal.py :: Order.has_coerce_map_from :: sage: O = QuadraticField(-5).maximal_order() #0": {
   "class": "none",
   "owner": "number fields",
@@ -129,6 +139,56 @@
   "owner": "number fields",
   "reason": "The mathematical term maximal order in a docstring or example."
  },
+ "lib/_sage_nf_ideal.py :: _OrderElement._integers :: \"\"\"Whether self and b are integers; refuses other elements of an order that is not maximal.\"\"\" #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
+ },
+ "lib/_sage_nf_ideal.py :: _OrderElement._integers :: if not self._ring.is_maximal(): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
+ },
+ "lib/_sage_nf_ideal.py :: _OrderElement._integers :: raise NotImplementedError(\"the %s of %s and %s in %s\" % (name, self, b, self._ring)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The operation is not implemented for these elements or fields; no size is limited."
+ },
+ "lib/_sage_nf_ideal.py :: _OrderElement.divides :: sage: K.<a> = QuadraticField(2); O = K.maximal_order(); O(a).divides(O(2)), O(0).divides(0) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
+ },
+ "lib/_sage_nf_ideal.py :: _OrderElement.gcd :: raise NotImplementedError(\"a generator of the ideal (%s, %s) is not found\" % (self, b)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The operation is not implemented for these elements or fields; no size is limited."
+ },
+ "lib/_sage_nf_ideal.py :: _OrderElement.gcd :: sage: K.<a> = QuadraticField(-5); O = K.maximal_order(); O(2).gcd(O(1 + a)) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
+ },
+ "lib/_sage_nf_ideal.py :: _OrderElement.gcd :: sage: K.<a> = QuadraticField(2); O = K.maximal_order(); O(4).gcd(O(6)), gcd(O(4), 6), abs(O(a).gcd(2)) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
+ },
+ "lib/_sage_nf_ideal.py :: _OrderElement.is_unit :: sage: K.<a> = QuadraticField(2); O = K.maximal_order() #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
+ },
+ "lib/_sage_nf_ideal.py :: _OrderElement.lcm :: sage: K.<a> = QuadraticField(2); O = K.maximal_order(); O(4).lcm(6), abs(O(a).lcm(3)) # sagebrush only #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
+ },
+ "lib/_sage_nf_ideal.py :: _OrderElement.xgcd :: raise NotImplementedError(\"the extended gcd of %s and %s in %s\" % (self, b, self._ring)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The operation is not implemented for these elements or fields; no size is limited."
+ },
  "lib/_sage_nf_ideal.py :: _ResidueField.__init__ :: raise NotImplementedError(\"no residue power basis found among the integral generators\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -138,6 +198,16 @@
   "class": "none",
   "owner": "number fields",
   "reason": "The maximal order is the parent of integral representatives."
+ },
+ "lib/_sage_nf_ideal.py :: _ResidueField.has_coerce_map_from :: if isinstance(S, Order): # (the maximal order alone, as Sage) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
+ },
+ "lib/_sage_nf_ideal.py :: _ResidueField.has_coerce_map_from :: return S.number_field() is self._P._K and S.is_maximal() #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A maximal order, an example, a TypeError of the arguments or a returned value; nothing is limited."
  },
  "lib/_sage_nf_ideal.py :: _ResidueField.lift :: \"\"\"A representative of x in the maximal order. #0": {
   "class": "none",

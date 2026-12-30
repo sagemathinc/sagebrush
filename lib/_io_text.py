@@ -611,7 +611,8 @@ class _BufferedIOMixin(BufferedIOBase):  # (Sagebrush: io's BufferedIOBase)
     @_c_method("BufferedReader", 0, 1, "truncate")  # (Sagebrush: C's)
     def truncate(self, pos=None, /):
         self._checkClosed()
-        self._checkWritable()
+        if not self.writable():  # (Sagebrush: C's message)
+            raise UnsupportedOperation("truncate")
 
         # Flush the stream.  We're mixing buffered I/O with lower-level I/O,
         # and a flush may be necessary to synch both views of the current
@@ -1907,8 +1908,9 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
             if chunk is None:
                 raise BlockingIOError("Read returned None.")
             # Read everything.
-            result = (self._get_decoded_chars() +
-                      decoder.decode(chunk, final=True))
+            # (Sagebrush: decoded first, as C's: what was decoded before is still there after an error)
+            rest = decoder.decode(chunk, final=True)
+            result = self._get_decoded_chars() + rest
             if self._snapshot is not None:
                 self._set_decoded_chars('', False)
                 self._snapshot = None
@@ -1976,6 +1978,15 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         # Make the decoder if it doesn't already exist.
         if not self._decoder:
             self._get_decoder()
+
+        if size == 0 and not line:
+            # (Sagebrush: C's reads a chunk first if nothing is decoded, for no characters too)
+            while self._read_chunk():
+                if self._decoded_chars:
+                    return ""
+            self._set_decoded_chars('')
+            self._snapshot = None
+            return ""
 
         pos = endpos = None
         while True:

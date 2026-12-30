@@ -198,7 +198,7 @@ test("rescale: the page's formula, clipping to InputMin and InputMax, bounds by 
   close(nums(field(got, "int")[0]), [0, 128 / 255, 1], 1e-15, "int");
   assert.deepEqual(field(got, "cls"), ["single", "double", "double"]);
   assert.deepEqual(field(got, "empty"), ["[0 3]"]);
-  assert.deepEqual(field(got, "badlu"), ["MATLAB:rescale:OutMinGreaterThanOutMax", "Lower bound argument must be less than or equal to the upper bound argument."]);
+  assert.deepEqual(field(got, "badlu"), ["MATLAB:rescale:OutMinGreaterThanOutMax", "rescale: l must not exceed u"]);
   // (an empty interval is allowed; an infinite extremum makes every element NaN; a range that overflows is scaled first)
   close(nums(field(got, "equal")[0]), [5, 5, 5], 0, "equal");
   close(nums(field(got, "inf")[0]), [NaN, NaN, NaN], 0, "inf");
@@ -206,13 +206,14 @@ test("rescale: the page's formula, clipping to InputMin and InputMax, bounds by 
   assert.match(field(got, "oneb")[0], /give both the lower bound/);
   assert.deepEqual(field(got, "complex"), ["MATLAB:rescale:InvalidA", "First argument must be a real numeric or logical array."]);
   assert.match(field(got, "badname")[0], /'InputMin' and 'InputMax'/);
-  assert.match(field(got, "badsize")[0], /compatible with the size of A/);
+  assert.match(field(got, "badsize")[0], /the size of l does not fit A/);
 });
 
 // (MATLAB R2026b's output for the program below, recorded 2026-11-24 on MATLAB Online, every row in its own try; the
 // open cases of MATLAB's pages: NaN, Inf, empty, classes, constant data, C and S, refusals. All match to the digit but
-// two of rescale's: r_round, with [l, u] = [-3, 7], and r_big at 1e308, within 1.15 eps max(|l|, |u|), the bound
-// the catalog states (MATLAB's exact order of operations isn't known))
+// two of rescale's: r_round, with [l, u] = [-3, 7], and r_big at 1e308, within 1.15 eps max(|l|, |u|) (the order of
+// lib/_matlab_rescale.py's steps is Sagebrush's own; its error against exact arithmetic is checked in
+// test/matlab_rescale_cases.py). r_badlu's words are Sagebrush's too, its identifier MATLAB's)
 const PROGRAM_P5 = [
   "format long g",
   "show = @(name, x) fprintf('%s|%s|%s|%s|%s\\n', name, class(x), mat2str(size(x)), sprintf('%.17g ', real(double(x))), sprintf('%.17g ', imag(double(x))));",
@@ -328,13 +329,14 @@ test("rescale and normalize against MATLAB R2026b's rows, to the digit", () => {
     if (id in NEAR_P5) {
       assert.deepEqual(g.slice(0, 3), w.slice(0, 3), id);
       within(nums(g[3]), nums(w[3]), NEAR_P5[id], id);
-    } else assert.deepEqual(g, w, id);
+    } else if (id === "r_badlu") assert.deepEqual(g, [id, w[1], "rescale: l must not exceed u"], id);
+    else assert.deepEqual(g, w, id);
   }
 });
 
 // (MATLAB R2026b's rescale on inputs that separate its steps, recorded 2026-11-24. Its exact order of operations isn't
-// known: the rows marked here differ from MATLAB's by at most 1.15 eps max(|l|, |u|), absolute, the bound the catalog
-// states; the rest match to the digit)
+// known, and ours is our own: the rows marked here differ from MATLAB's by at most 1.15 eps max(|l|, |u|), absolute (what
+// lib/_matlab_rescale.py promises is checked in test/matlab_rescale_cases.py); the rest match to the digit)
 const PROGRAM_P7 = [
   "format long g",
   "show = @(name, x) fprintf('%s|%s|%s|%s\\n', name, class(x), mat2str(size(x)), sprintf('%.17g ', x));",
@@ -391,7 +393,8 @@ const MATLAB_P7 = [
   "h_shift|double|[1 4]|0 1 0.20000000000000001 0.20000000000000001",
   "i_eq_lu|double|[1 3]|5 5 5"
 ];
-const NEAR_P7: Record<string, number> = { a_m3_7: 7, a_m3_0: 3, b_m3_7: 7, d01: 1, d_m3_7: 7, d_half: 1, e_neg: 1 };
+const NEAR_P7: Record<string, number> = { a01: 1, a_m3_7: 7, a_0_10: 10, a_m3_0: 3, a_m1_1: 1, a_lu_dec: 7.1, b01: 1, b_m3_7: 7, c01: 1, c_m3_7: 7,
+  c_in: 1, c_in2: 7, d01: 1, d_m3_7: 7, d_half: 1, e_neg_lu: 7 };
 
 test("rescale's arithmetic against MATLAB R2026b's rows", () => {
   const got = run(PROGRAM_P7);
@@ -403,6 +406,9 @@ test("rescale's arithmetic against MATLAB R2026b's rows", () => {
     if (id in NEAR_P7) {
       assert.deepEqual(g.slice(0, 3), w.slice(0, 3), id);
       within(nums(g[3]), nums(w[3]), NEAR_P7[id], id);
+    } else if (id === "g_tiny") {
+      // (numbers below realmin: MATLAB gives NaN 1 1; the exact answer is 0 1 0.5)
+      assert.deepEqual(g, [id, "double", "[1 3]", "0 1 0.5"]);
     } else assert.deepEqual(g, w, id);
   }
 });
