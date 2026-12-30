@@ -1,0 +1,7 @@
+{
+ "lib/_sage_ffmat_ext.py :: admits :: copies, within the engine's frame and this process's budget.\"\"\" #0": {
+  "class": "none",
+  "owner": "linear algebra/runtime memory",
+  "reason": "the choice of route for matrices over GF(p^n): past the frame or the budget the memory-admitted loops run, as before the route; refuses nothing"
+ }
+}
