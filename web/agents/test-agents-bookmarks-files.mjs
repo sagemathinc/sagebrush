@@ -182,16 +182,38 @@ await rig("agents-bookmarks-files", async (K) => {
   await K.press("#close"); await K.open(); const after = await each(), i2 = await icons();
   ok(after.every(Boolean) && i2 === "1,3,4", "…and in a page opened anew", [after, i2, await P.ev(`[document.querySelector("#toast").textContent, ${CELLS}.map((e) => e.cell?.id + (e.classList.contains("msg-here") ? "*" : ""))]`), marks().filter((m) => /older/.test(m.to))]);
 
-  // (its file is slow to answer, and the cell is drawn only after that: the time until it's said to be gone begins with the answer)
-  await P.ev(`(() => {
-    const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${js(PLACE)}), read = l.read, e = ${CELLS}[4];
-    l.read = async (...a) => { if (/older/.test(a[0])) await new Promise((r) => setTimeout(r, 2600)); return read.apply(l, a); };
-    e.classList.remove("cell"); setTimeout(() => e.classList.add("cell"), 3400); document.querySelector("#toast").textContent = ""; return true;
+  // (a file slow to answer: `then` is done as its first answer comes. Read again `cut` ms or more after the first time, it fails)
+  const slowly = (re, then = "", cut = Infinity) => P.ev(`(() => {
+    const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${js(PLACE)}), read = l.read; let from = 0, told = false;
+    window.__answered = false; window.__fast = () => { l.read = read; };
+    l.read = async (...a) => {
+      if (!${re}.test(a[0])) return read.apply(l, a);
+      from ||= Date.now(); if (Date.now() - from > ${cut === Infinity ? "Infinity" : cut}) throw new Error("away");
+      await new Promise((r) => setTimeout(r, 2600)); const got = await read.apply(l, a);
+      if (!told) { told = true; window.__answered = true; ${then} } return got;
+    };
+    document.querySelector("#toast").textContent = ""; return true;
   })()`);
-  await K.press(ROW); await P.until(`[...document.querySelectorAll("#marks-page .k-e")].some((e) => /older/.test(e.innerText) && e.innerText.includes("total_sum"))`, 15_000);
-  await P.ev(`([...document.querySelectorAll("#marks-page .k-e")].find((e) => /older/.test(e.innerText) && e.innerText.includes("total_sum")).querySelector(".k-go").click(), true)`);
-  await seen(`${CELLS}.some((e) => e.classList.contains("msg-here")) || !!document.querySelector("#toast").textContent`, 15_000);
-  ok(await P.ev(`${CELLS}[4]?.classList.contains("msg-here") && !document.querySelector("#toast").textContent`), "a file slow to answer, its cell drawn just after: it's found, not said to be gone", await P.ev(`document.querySelector("#toast").textContent`));
+  const toast = () => P.ev(`document.querySelector("#toast").textContent`), entry = (re, words) => `[...document.querySelectorAll("#marks-page .k-e")].find((e) => ${re}.test(e.innerText) && e.innerText.includes(${js(words)}))`;
+  const press = async (re, words, before = "") => { await K.press(ROW); await P.until(`!!${entry(re, words)}`, 15_000); return async () => { await P.ev(`(() => { ${before} ${entry(re, words)}.querySelector(".k-go").click(); return true; })()`); }; };
+  const HERE = `${CELLS}[4]?.classList.contains("msg-here")`;
+  // (the cell is drawn only after the answer: the time until it's said to be gone begins with that)
+  { const go = await press("/older/", "total_sum", `window.__e.classList.remove("cell");`); await P.ev(`(window.__e = ${CELLS}[4], true)`); await slowly("/older/", `setTimeout(() => window.__e.classList.add("cell"), 800);`); await go();
+    await seen(`(window.__answered && ${HERE}) || !!document.querySelector("#toast").textContent`, 15_000);
+    ok(await P.ev(HERE) && (await toast()) === "", "a file slow to answer, its cell drawn just after: it's found, not said to be gone", await toast()); await P.ev(`(window.__fast(), true)`); await seen(`!${CELLS}.some((e) => e.classList.contains("msg-here"))`, 5000); }
+  // (the cell is shown at once by its words, which are others a moment later, as the notebook shown from before is read again)
+  { const go = await press("/older/", "total_sum", `const t = window.__e.cell.ta; t.value = "total_sum = 1"; setTimeout(() => { t.value = "grand_total = 7"; }, 300);`); await P.ev(`(window.__e = ${CELLS}[4], true)`); await slowly("/older/"); await go();
+    const early = await seen(`!window.__answered && ${HERE}`, 2000); await seen(`!!document.querySelector("#toast").textContent || window.__answered`, 15_000); await sleep(300);
+    ok(early && await P.ev(HERE) && (await toast()) === "", "shown at once, its words others before its slow file has answered: still that cell, not said to be gone", [early, await toast()]); await P.ev(`(window.__fast(), true)`); await seen(`!${CELLS}.some((e) => e.classList.contains("msg-here"))`, 5000); }
+  // (only an empty cell is left: its file is read once for all that is asked of it, and its computer is away just after)
+  await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`); writeFileSync(join(home, "hollow.ipynb"), old(["full = 1", ""]));
+  await K.press(K.row(sums)); await open("/hollow.ipynb"); await P.until(`${CELLS}.length === 2 && !!${CELLS}[0].querySelector(".mark-cell")`, 20_000);
+  await P.ev(`(${CELLS}[0].querySelector(".mark-cell").click(), true)`); await until(() => marks().some((m) => /hollow/.test(m.to)), 15_000);
+  await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`); writeFileSync(join(home, "hollow.ipynb"), old([""]));
+  await K.press(K.row(sums)); await open("/hollow.ipynb"); await P.until(`${CELLS}.length === 1 && ${CELLS}[0].cell?.ta.value === ""`, 20_000);
+  { const go = await press("/hollow/", "full = 1"); await slowly("/hollow/", "", 2550); await go();
+    ok(await seen(`/^That cell isn't in the notebook any more/.test(document.querySelector("#toast").textContent)`, 12_000), "only an empty cell left, its slow file answering just before its computer goes: said that the cell is gone", await toast()); await P.ev(`(window.__fast(), true)`); }
+  await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`);
 
   // ---- on a phone a file lies over the whole chat: the bookmark of a message in that chat shows the message all the same
   writeFileSync(join(home, "over.txt"), "Lies over the chat.\n".repeat(40));
