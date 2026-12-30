@@ -9,6 +9,41 @@
   "owner": "MATLAB front end",
   "reason": "names an outlier detection's limits, a missing string, an index's floor or a function's documented range: refuses no work"
  },
+ "lib/_matlab_numeric_more.py :: _outlier_args :: if key is None or key.lower() not in (\"thresholdfactor\", \"samplepoints\", \"maxnumoutliers\") or not args: #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a function that finds the greatest magnitude, the memory a result needs, the names of options, thresholds and errors in the data; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_numeric_more.py :: _outlier_args :: if key.lower() == \"maxnumoutliers\": #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a function that finds the greatest magnitude, the memory a result needs, the names of options, thresholds and errors in the data; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_numeric_more.py :: _outlier_args :: raise _err(\"%s: %s; Sagebrush takes 'ThresholdFactor', 'SamplePoints' and 'MaxNumOutliers'.\" % ( #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a function that finds the greatest magnitude, the memory a result needs, the names of options, thresholds and errors in the data; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_numeric_more.py :: _outlier_args :: raise _err(\"%s: MaxNumOutliers is only for the 'gesd' method.\" % name) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a function that finds the greatest magnitude, the memory a result needs, the names of options, thresholds and errors in the data; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_numeric_more.py :: _outlier_args :: raise _err(\"%s: MaxNumOutliers must be a positive integer.\" % name) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a function that finds the greatest magnitude, the memory a result needs, the names of options, thresholds and errors in the data; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_numeric_more.py :: _outliers :: def _outliers(A, axis, method, param, factor, name, need_center, points, need_limits): #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a function that finds the greatest magnitude, the memory a result needs, the names of options, thresholds and errors in the data; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_numeric_more.py :: _outliers :: if need_limits and method in (\"grubbs\", \"gesd\"): #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a function that finds the greatest magnitude, the memory a result needs, the names of options, thresholds and errors in the data; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_numeric_more.py :: _outliers :: rows = [_limits(col[max(0, i - kb):i + kf + 1], method, factor, None) for i in range(n)] #0": {
   "class": "none",
   "owner": "MATLAB front end",

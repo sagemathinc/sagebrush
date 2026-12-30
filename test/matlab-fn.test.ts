@@ -20,7 +20,7 @@ test("_matlab_fn: each function has one file, isn't also a built-in elsewhere, a
     "names = [n for v in f.TABLE.values() for n in v]",
     "print(len(names) > 0, sorted(n for n in set(names) if names.count(n) > 1), [a for a, v in f.TABLE.items() if not v])",
     "table, f.TABLE = f.TABLE, {}",
-    "import _matlab as m",
+    "import _matlab as m, _matlab_data  # (an area may import this one; loading it puts the versions for classes before its functions again)",
     "print(sorted(set(names) & set(m._B)))",
     "for a, v in table.items():",
     "    before = dict(m._B)",
