@@ -1,0 +1,131 @@
+// ci: web-hosts.1 order=69 runner=bun chrome
+// A message sent while an older turn is read in the Turns view (workspace/agent-chat/reader.ts), in headless Chromium against
+// an assembled host: that turn stays open at its place, and Down goes to the one after it; a button says where the
+// answer comes, goes there, and from there back to the same place. Sent from the newest turn, it follows, as before. So too
+// a message that waits and one that goes into the running turn, on a phone, and in a chat of this browser's own.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-turns-stay.mjs
+//   SHOTS=<a folder that is there>: pictures
+import "../own-home.mjs";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { hostPage } from "./host-page-kit.mjs";
+
+await hostPage("agents-turns-stay", { ms: 5 }, async (K) => {
+  const { ok, ev, seen, until, sleep } = K;
+  const shot = async (n) => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `${n}.png`), Buffer.from((await K.send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
+  const size = (width, height, mobile) => K.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
+  /** what is shown: the turn open, where it's scrolled to, the button's words, whether it can be pressed there */
+  const look = () => ev(`(() => { const g = document.querySelector("#turn-go"), r = g.getBoundingClientRect(), l = document.querySelector("#log"), e = document.querySelector("#to-end"), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return { pos: document.querySelector("#reader-bar").hidden ? "list" : document.querySelector("#reader-bar .rb-pos").textContent, top: Math.round(l.scrollTop), end: l.scrollHeight - l.clientHeight - l.scrollTop < 40, go: g.hidden ? "" : g.textContent, box: document.querySelector("#editor").innerText.trim(),
+      hit: g.hidden || (at === g && r.left >= 0 && r.right <= innerWidth && r.bottom <= document.querySelector(".composer").getBoundingClientRect().top + 1), h: r.height, round: e.checkVisibility(), unread: document.querySelector("#reader-bar .rb-unreadn").hidden ? "" : document.querySelector("#reader-bar .rb-unreadn").textContent }; })()`);
+  const press = (sel) => ev(`(document.querySelector(${JSON.stringify(sel)}).click(), true)`);
+  const goes = (re, ms = 10000) => seen(`(() => { const g = document.querySelector("#turn-go"); return !g.hidden && ${re}.test(g.textContent); })()`, ms);
+  const idle = async (id) => { for (let i = 0; i < 400 && H.chats.isRunning(id); i++) await sleep(50); await sleep(300); };
+  /** a turn opened from the list, scrolled to 300 */
+  const read = async (n) => {
+    if (await ev(`!document.querySelector("#reader-bar").hidden`)) await press("#reader-bar .rb-back");
+    await until(`document.querySelectorAll("#reader-list .rl-row").length >= ${n}`);
+    await ev(`(document.querySelectorAll("#reader-list .rl-row")[${n - 1}].click(), true)`);
+    await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("${n} of")`, 5000); await sleep(150);
+    await ev(`(() => { const l = document.querySelector("#log"); l.dispatchEvent(new WheelEvent("wheel")); l.scrollTop = 300; return true; })()`); await sleep(150);
+  };
+  /** the words sent to wait for the running turn's end (the send menu) */
+  const wait = async (text) => {
+    // (as K.say writes it)
+    if (!(await ev(`!!document.querySelector("#editor textarea")`))) {
+      const [x, y] = await ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await K.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      await seen(`!!document.querySelector("#editor textarea")`, 5000);
+    }
+    await ev(`(document.querySelector("#editor textarea")?.focus(), true)`); await K.send("Input.insertText", { text }); await sleep(100);
+    await press("#send-now"); await sleep(120);
+  };
+  const H = K.host("lab box");
+  await K.pair(H);
+  const id = await K.chat(H), LONG = Array.from({ length: 60 }, (_, i) => `line ${i}`).join("\n\n");
+  for (let i = 1; i <= 6; i++) { H.chats.send(id, { id: `m-${i}`, text: `turn ${i}\n\n${LONG}` }); await idle(id); }
+  await until(`document.querySelectorAll("#log .turn").length >= 6`);
+  await press('.rd-toggle [data-view="turns"]');
+
+  for (const [w, h, mobile] of [[1280, 900, false], [390, 780, true], [320, 640, true], [223, 446, true]]) {
+    await size(w, h, mobile); await sleep(300);
+    // (what was answered before is read)
+    if (await ev(`!document.querySelector("#reader-bar").hidden`)) await press("#reader-bar .rb-back"); await press("#reader-list .rl-allread"); await sleep(200);
+    const total = await (async () => { await read(3); return Number((await look()).pos.match(/of (\d+)/)[1]); })(), a = await look();
+    ok(`TS-read-${w}`, a.top === 300 && !a.go, "an older turn read, scrolled to a place in it", a);
+    await K.say("slower first answer"); const came = await goes(new RegExp(`^Answering in turn ${total + 1}$`)), b = await look();
+    ok(`TS-stays-${w}`, came && b.pos === a.pos.replace(/of \d+/, `of ${total + 1}`) && b.top === 300 && b.box === "", "a message sent: that turn stays, at its place, the box empty; a button says where the answer comes", { a, b });
+    ok(`TS-button-${w}`, b.hit && !b.round && b.h >= (mobile ? 0 : 34), "…the button is in sight over the message box, in place of the one to the chat's end", b);
+    await shot(`stays-${w}`);
+    await press("#turn-go"); await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("${total + 1} of")`, 5000); await sleep(200);
+    const c = await look(); ok(`TS-there-${w}`, c.go === "Back to turn 3" && c.end && c.hit, "pressed: at that turn, and the button goes back", c);
+    await shot(`there-${w}`);
+    await press("#turn-go"); await sleep(400);
+    const d = await look(); ok(`TS-back-${w}`, d.pos.includes("3 of") && Math.abs(d.top - 300) <= 1 && /^Answering/.test(d.go), "pressed there: back at the turn, at the same place", d);
+    await idle(id); await goes(/^Answered/); const e = await look();
+    ok(`TS-answered-${w}`, e.go === `Answered in turn ${total + 1}` && e.pos.includes("3 of") && e.top === 300 && !e.unread, "the answer there: the button says so, once, and nothing moves", e);
+    await press("#reader-bar .rb-next"); await sleep(300);
+    ok(`TS-down-${w}`, (await look()).pos.includes("4 of"), "Down goes to the turn after it", await look());
+  }
+
+  await size(1280, 900, false); await sleep(300);
+  // ---- one that waits for the running turn's end, and one that goes into it
+  {
+    await read(3); const n = Number((await look()).pos.match(/of (\d+)/)[1]);
+    H.chats.send(id, { id: "m-run", text: "slower running" }); await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("of ${n + 1}")`);
+    await K.say("a second one"); await sleep(700); const b = await look();
+    ok("TS-running", b.pos.includes("3 of") && b.top === 300 && /^(Answering|Waiting) in turn \d+$/.test(b.go), "sent while a turn runs: the turn read stays too, and the button says where", b);
+    await idle(id); await idle(id);
+    ok("TS-running-after", (await look()).pos.includes("3 of") && (await look()).top === 300, "…and once it's answered", await look());
+  }
+  // ---- two that wait, one of them opened, and one more into the running turn: the button names the turn that runs, though it's an earlier one
+  {
+    await read(3); const n = Number((await look()).pos.match(/of (\d+)/)[1]), run = n + 1, words = Math.random().toString(36).slice(2, 7);
+    H.chats.send(id, { id: `m-run-${words}`, text: "slower slower running on" }); await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("of ${run}")`);
+    await wait("first that waits"); await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("of ${run + 1}")`); await wait("second that waits"); await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("of ${run + 2}")`);
+    await press("#reader-bar .rb-back"); await sleep(150); await ev(`(document.querySelectorAll("#reader-list .rl-row")[${run}].click(), true)`); await sleep(250);
+    const a = await look(); await K.say("into the running one"); const said = await goes(new RegExp(`^Answering in turn ${run}$`), 2500);
+    ok("TS-running-earlier", a.pos.startsWith(`Turn ${run + 1} of`) && said, "sent into the running turn from one that waits after it: the button names the running turn", { a, b: await look() });
+    for (let i = 0; i < 3; i++) await idle(id);
+  }
+  // ---- from the very top of a turn: back at its top
+  {
+    await press("#reader-bar .rb-back"); await press("#reader-list .rl-allread"); await read(3); await ev(`(document.querySelector("#log").scrollTop = 0, true)`); await sleep(150);
+    await K.say("slow from the top"); await goes(/^Answering/); await press("#turn-go"); await sleep(400); const there = await look(); await press("#turn-go"); await sleep(400); const b = await look();
+    ok("TS-back-top", there.go === "Back to turn 3" && b.pos.includes("3 of") && b.top === 0, "sent from the very top of a long turn: back there, not at its end", { there, b });
+    await idle(id);
+  }
+  // ---- nothing sent (an empty box), then one from elsewhere in this chat: not taken for this tab's; nor one that comes while this tab's is on its way
+  {
+    await press("#reader-bar .rb-back"); await press("#reader-list .rl-allread"); await read(3); const n = Number((await look()).pos.match(/of (\d+)/)[1]);
+    await ev(`(document.querySelector("#editor textarea, #editor .mb")?.focus(), true)`); for (const type of ["keyDown", "keyUp"]) await K.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+    await sleep(200); H.chats.send(id, { id: "m-elsewhere", text: "slow from elsewhere" }); await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("of ${n + 1}")`); await sleep(500); const a = await look(); await idle(id); const b = await look();
+    ok("TS-elsewhere", !a.go && !b.go && a.pos.includes("3 of") && b.unread === "1 unread", "a message from elsewhere after nothing was sent here: no button, one more unread", { a, b });
+  }
+  // ---- from the newest turn, and from the list: it follows
+  {
+    const last = async () => { const p = (await look()).pos.match(/(\d+) of (\d+)/); return !!p && p[1] === p[2]; };
+    await press("#reader-bar .rb-back"); await sleep(200);
+    await ev(`([...document.querySelectorAll("#reader-list .rl-row")].at(-1).click(), true)`); await sleep(300);
+    const before = (await look()).pos; await K.say("slow from the newest"); await until(`document.querySelector("#reader-bar .rb-pos").textContent !== ${JSON.stringify(before)}`, 5000).catch(() => {}); await sleep(300);
+    const b = await look(); ok("TS-newest", (await last()) && b.pos !== before && !b.go && b.end, "sent from the newest turn: the new one is opened, with no button", { before, b });
+    await idle(id); await press("#reader-bar .rb-back"); await sleep(200);
+    await K.say("slow from the list"); await sleep(700); const c = await look(); ok("TS-list", (await last()) && !c.go, "sent from the list: the new one is opened", c);
+    await idle(id);
+  }
+  // ---- gone elsewhere from there: no way back that is out of date
+  {
+    await read(2); await K.say("slow once more"); await goes(/^Answering/); await press("#turn-go"); await sleep(300);
+    await press("#reader-bar .rb-prev"); await sleep(300); const b = await look(); ok("TS-moved", !/^Back/.test(b.go), "moved on from there: the way back is gone", b);
+    await idle(id);
+  }
+  // ---- a chat of this browser's own, with an agent in the page
+  {
+    await ev(`(localStorage.setItem("sb-reader-default", ""), true)`);
+    await K.forget(); await K.go(`${K.origin}/agents/?speed=60&ui=next&chat`); await sleep(500);
+    for (let i = 0; i < 4; i++) { await K.say(`own ${i}`); await sleep(300); await seen(`document.querySelectorAll("#log .turn").length >= ${i + 1} && !document.body.classList.contains("running")`, 8000); await sleep(1200); }
+    await press('.rd-toggle [data-view="turns"]'); await sleep(300); await read(2); const a = await look();
+    await K.say("own last"); await sleep(400); const b = await look();
+    ok("TS-own", a.pos.includes("2 of") && b.pos.includes("2 of") && b.top === a.top && /turn \d+$/.test(b.go), "in a chat of this browser's own the turn read stays too", { a, b });
+  }
+});
