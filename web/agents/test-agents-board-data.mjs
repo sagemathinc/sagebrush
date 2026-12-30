@@ -3,7 +3,7 @@
 // for as one connects and as a thread changes; a first reading that failed, asked for again by itself; a change that comes
 // while it's being read; an older host; one forgotten; what needs the person.
 //   bun web/agents/test-agents-board-data.mjs
-import { asksOf, needs, openBoards } from "./board/data.ts";
+import { asksOf, endedToday, needs, openBoards } from "./board/data.ts";
 import { answered } from "./page/answered.ts";
 import { BOARD_DRAFTS, FILE_KEPT_PREFIX, FILES_AT_KEY, FILES_MOVED, forgetKept, HOST_ANSWERED, HOST_TERMS, NOTE_DRAFTS, UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
 
@@ -34,14 +34,14 @@ const boards = openBoards({ hosts: () => hosts, link: (r) => (r.id === "a" ? a :
 boards.sync();
 ok(boards.get("a").on === false && !boards.get("a").loaded && a.said.length === 0, "a computer that isn't connected: nothing is asked");
 a.on(); await calm(20);
-ok(boards.get("a").has && boards.get("a").threads.has("t1") && a.said.length === 3, "connected: its board is read", a.said);
+ok(boards.get("a").has && boards.get("a").threads.has("t1") && a.said.length === 4, "connected: its board is read", a.said);
 
 a.said.length = 0; a.threads = [head("t1", { asks: "waits" }), head("t2")];
 a.tell("t2"); a.tell("t1"); a.tell("t2"); await calm(20);
 ok(a.said.filter((m) => m === "board.thread").length === 2 && !a.said.includes("board.list") && boards.get("a").threads.has("t2"), "threads changed: each is asked for once, never the whole list", a.said);
 ok(boards.need() === 0 && asksOf(boards.get("a").threads.get("t1")) === "waits" && asksOf(head("x", { waiting: true })) === "waits" && asksOf(head("x", { waiting: false })) === undefined && asksOf(head("x", { asks: "answered" })) === "answered", "an agent's question waits for an agent, also as an older host says it: it isn't counted as the person's");
 a.said.length = 0; for (let i = 0; i < 9; i++) a.tell(`t${i}`); await calm(20);
-ok(a.said.join() === "board.list,board.mine,board.proposals", "many at once: the board is read again instead", a.said);
+ok(a.said.join() === "board.list,board.list,board.mine,board.proposals", "many at once: the board is read again instead", a.said);
 a.threads = [head("t1", { waiting: true, state: "done" })]; a.tell("t1"); a.tell("t2"); await calm(20);
 ok(boards.get("a").threads.size === 0 && boards.need() === 0, "done: out of the list, and nothing waits", [...boards.get("a").threads.keys()]);
 ok(needs({ threads: new Map([["t", head("t", { asks: "waits" })]]), proposals: [], mine: [] }).size === 0 && [...needs({ threads: new Map(), proposals: [{ thread: head("t"), post: {} }, { thread: head("t"), post: {} }], mine: [{ thread: "u", doubt: true }, { thread: "v" }] })].map(([k, v]) => k + JSON.stringify(v)).join() === 't{"rules":2},u{"doubt":true}', "what needs the person: a rule, one in doubt; not an agent's question");
@@ -75,6 +75,26 @@ d.answer = async () => ({ error: { code: -32602, message: "refused" } });
 { const r = await two.call("d", "board.post"); ok(r.no === "refused" && !r.unsure, "one that's refused says why, and did nothing", r); }
 hosts = [d.r]; two.sync(); c.said.length = 0; c.tell("t1"); await calm(20);
 ok(!two.get("c") && c.said.length === 0 && c.link.notify.size === 0 && c.link.state.size === 0, "one that's forgotten: its board is gone, and nothing listens to it", c.said);
+
+// (threads that ended: how many today, where a host gives only the latest of them)
+{
+  const m = computer("m"), n = computer("n"), now = Date.now(), old = now - 3 * 86_400_000, over = (id, at, updated = at) => head(id, { state: "done", updated, done: { by: { conversation: "c" }, at } });
+  let page = { threads: Array.from({ length: 50 }, (_, i) => over(`d${i}`, now - i)), more: true }, lost = 0;
+  m.answer = async (name, p) => (name !== "board.list" || p.show !== "done" ? undefined : lost-- > 0 ? { timeout: true } : { result: { threads: page.threads.slice(), more: page.more } });
+  n.answer = async (name, p) => (name === "board.list" && p.show === "done" ? { result: { threads: [over("e", old)], more: false } } : undefined);
+  const b5 = openBoards({ hosts: () => [m.r, n.r], link: (r) => (r.id === "m" ? m : n).link, open: async () => false, changed: () => {} }), says = () => { const { n, some } = endedToday(b5.all()); return `${n}${some ? "+" : ""}`; };
+  b5.sync(); m.on(); n.on(); await calm(20); const s1 = says();
+  page = { threads: [over("late", old, now), ...page.threads.slice(1)], more: true }; m.off(); m.link.gen++; m.on(); await calm(20); const s2 = says();
+  page = { threads: [over("x", now), over("y", now), over("z", old)], more: true }; m.off(); m.link.gen++; m.on(); await calm(20); const s3 = says();
+  ok(s1 === "50+" && s2 === "49+" && s3 === "2", "threads that ended today: at least so many where the page of them ends today, whatever other hosts have; else all", [s1, s2, s3]);
+  waits = []; lost = 1; m.threads = [head("t1"), head("new")]; m.off(); m.link.gen++; m.on(); await sleep(15);
+  const b6 = b5.get("m"), s4 = [b6.has, b6.failed, b6.threads.has("new"), b6.ended.length, says()].join(); await sleep(200); await calm(20);
+  ok(s4 === "true,,true,3,2+" && says() === "2" && waits.filter((x) => x >= 5000).length === 1, "…only those don't come: the rest is there, with those known before, and they're asked for again", [s4, says(), waits]);
+  m.threads = Array.from({ length: 201 }, (_, i) => over(`w${i}`, now));
+  for (let i = 0; i < 201; i++) { m.tell(`w${i}`); if (i % 5 === 4) await calm(4); }
+  await calm(40); const s5 = [b6.ended.length, says()].join();
+  ok(s5 === "200,200+", "…and more than are kept end while the page is open", s5);
+}
 
 // (more posts of the person's than one answer holds)
 {

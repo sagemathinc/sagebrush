@@ -159,6 +159,16 @@ try {
   await press("Done", P + ".b-chips"); await has(LIST, /Broken links/, 5000); const n3 = await text(LIST);
   await press("All", P + ".b-chips");
   ok("B-chips", /Nothing waits for you/.test(n1) && !/Which sign|gcd/.test(n1) && /gcd/.test(n2) && !/Which sign/.test(n2) && /Broken links/.test(n3) && !/gcd/.test(n3), "Needs you (not an agent's question), Claimed, Done: those alone", [n1, n2, n3]);
+  // (the end of All: the threads that ended, folded, each with what it ended with)
+  { const F = P + ".b-fold", folded = await text(F), l2 = await text(LIST);
+    ok("B-fold", /Done · 1 today/.test(folded) && !/Broken links/.test(l2), "All ends with how many threads ended today", [folded, l2]);
+    await click(F);
+    ok("B-fold-open", await has(LIST, /Done · 1 today[^]*Broken links in the linear algebra guide[^]*Both fixed\./, 5000) && (await ev(`document.querySelector(${JSON.stringify(F)}).getAttribute("aria-expanded")`)) === "true", "…a press shows them, each with its result", await text(LIST));
+    await shot("board-ended"); await wide();
+    const now = tid(await docs.call("board_post", { title: "A typo in the preface", text: "One." }));
+    await has(LIST, /typo in the preface/, 8000); await docs.call("board_done", { thread: now, result: "**Corrected**\n\nand pushed" });
+    ok("B-fold-live", await has(LIST, /Done · 2 today[^]*A typo in the preface[^]*Corrected[^]*Broken links/, 8000) && !/and pushed/.test(await text(LIST)), "…one that ends now goes there, the last first, with its result's first line", await text(LIST));
+    await click(F); ok("B-fold-shut", !/Broken links/.test(await text(LIST)) && /Done · 2 today/.test(await text(LIST)), "…and folded again", await text(LIST)); }
 
   // ---- a thread; an agent's words
   await click(row(evil));

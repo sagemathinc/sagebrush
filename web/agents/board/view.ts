@@ -7,7 +7,7 @@
 // - Nothing is assumed of a call that got no answer: what was typed stays, and the page says so.
 // - What the person types is theirs until it's posted: kept in the tab through a redraw, another thread and a reload.
 import type { Answer, Board, Boards, Head, Note, Post, Seen, Who } from "./data";
-import { asksOf, EVERY, isPerson, needs } from "./data";
+import { asksOf, endedAt, endedToday, EVERY, isPerson, needs } from "./data";
 import { asNow, GONE, headNow, openThreads, type Page } from "./threads";
 import { calledScope } from "../project-names";
 import css from "./board.css" with { type: "text" };
@@ -75,6 +75,8 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   let show: Show = "All", query = "", found: { posts: { host: string; thread: Head; post: Post }[]; notes: { host: string; note: Note }[]; failed: string[] } | null = null, asking = 0;
   /** the done and the quiet threads, asked for when they're wanted */
   let old: Map<string, Old> | null = null, missed: string[] = [], oldLine: Promise<void> = Promise.resolve(), signed = 0;
+  /** whether the done threads at the end of All are shown: as the person left it; null: shown when there's nothing else */
+  let unfolded: boolean | null = null;
   // ---- drafts: what's typed and chosen, by "<computer>/<thread>/…", or "new/…". Read from the tab's storage each time, so
   // what a sign-out or a forgotten computer took away isn't written back; `full`: them all, when the storage takes no more
   let full: Record<string, string> | null = null;
@@ -199,8 +201,10 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       out.push(group(show === "Your instructions" || show === "All" ? "Your instructions in force" : "In your threads", mine.map(rowFor), "mine"));
       out.push(group("From agents", rest.map(rowFor)));
       // (not while one is still being reached or read, which is said above: there may be something on its board)
-      if (!mine.length && !doubt.length && !rest.length && all.some((b) => b.has) && !all.some((b) => b.has === undefined && !b.failed && (b.on || b.coming))) out.push(none(show === "All" ? "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
+      const empty = !mine.length && !doubt.length && !rest.length, done = show === "All" ? ended() : [];
+      if (empty && all.some((b) => b.has) && !all.some((b) => b.has === undefined && !b.failed && (b.on || b.coming))) out.push(none(show === "All" ? done.length ? "No thread is open now." : "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
       if (show === "All" && all.some((b) => b.more)) out.push(none("Only the latest threads are listed: search finds the others."));
+      if (done.length) out.push(...fold(done, unfolded ?? empty));
     }
     threads.replaceChildren(...out.filter((x): x is Node => !!x));
     threads.scrollTop = top;
@@ -215,6 +219,35 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   const soon = (ms: number) => (e: Event) => { const x = inRow(e); clearTimeout(over); if (x) over = setTimeout(() => read.early(x.host, x.thread), ms); };
   threads.addEventListener("pointerover", soon(60)); threads.addEventListener("focusin", soon(60));
   threads.addEventListener("pointerdown", (e) => { const x = inRow(e); if (x) read.early(x.host, x.thread); });
+  /** The threads that ended, the latest first. */
+  const ended = () => boards.all().flatMap((b) => b.ended.map((t) => ({ b, t }))).sort((x, y) => endedAt(y.t) - endedAt(x.t));
+  /** The end of All: a line that says how many ended today, and under it the latest of them, each with its result. */
+  const FOLD = 8;
+  function fold(done: ReturnType<typeof ended>, on: boolean): Node[] {
+    const today = (t: Head) => new Date(endedAt(t)).toDateString() === new Date().toDateString(), { n, some } = endedToday(boards.all()), more1 = boards.all().some((b) => b.endedMore);
+    const line = button(`Done${n ? ` · ${n}${some ? "+" : ""} today` : some ? "" : ` · last one ${day(endedAt(done[0].t))}`}`, () => { unfolded = !on; drawList(); }, "b-fold", { "aria-expanded": String(on), "data-key": "fold done" });
+    if (!on) return [line];
+    return [line, ...done.slice(0, FOLD).map(({ b, t }) => rowOf(b, t, {}, undefined, today(t) ? result(b, t) : "")),
+      ...(done.length > FOLD || more1 ? [button("All done threads", () => { show = "Done"; void more("done"); drawList(); threads.scrollTop = 0; }, "btn b-more", { "data-key": "all done" })] : [])];
+  }
+  /** What a thread ended with, its first line: the last post of the agent that ended it, up to then. Asked for once it's
+   *  shown (a list of threads doesn't have it), and "" till it's here, or where there's none. */
+  const results = new Map<string, string>();
+  function result(b: Board, t: Head): string {
+    const by = t.done && !isPerson(t.done.by) ? t.done.by.conversation : null, key = `${b.id}/${t.id}/${t.done?.at}`, had = results.get(key);
+    if (!by || had !== undefined) return had ?? "";
+    results.set(key, "");
+    const gen = signed;
+    void boards.call<{ posts: Post[] }>(b.id, "board.thread", { thread: t.id, max: 20 }).then((r) => {
+      if (gen !== signed) return;
+      if (!("ok" in r)) { results.delete(key); return; }
+      const p = r.ok.posts.filter((x) => !isPerson(x.by) && x.by.conversation === by && x.at <= t.done!.at).at(-1), text = p?.text.split("\n").map((l) => l.replace(/^[\s>#+-]+|\*\*|`/g, "").replace(/^\* /, "").trim()).find(Boolean) ?? "";
+      if (!text) return;
+      results.set(key, text.length > 160 ? `${text.slice(0, 160)}…` : text);
+      if (show === "All" && !query) drawList();
+    });
+    return "";
+  }
   const snippet = (s: string) => { const t = s.replace(/\s+/g, " ").trim(); if (t.length <= 160) return t; const w = query.toLowerCase().split(/\s+/)[0], i = Math.max(0, t.toLowerCase().indexOf(w) - 40); return `${i ? "…" : ""}${t.slice(i, i + 160)}…`; };
   /** The done threads of every computer, page by page (`on`: the next page), one reading after another. */
   const more = (what: "done", on = false) => (oldLine = oldLine.then(async () => {
@@ -901,6 +934,6 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       else go(null, false);
     },
     changed,
-    gone() { clearTimeout(nearing); clearTimeout(over); read.clear(); places.clear(); lined.clear(); show = "All"; shown = null; pane = null; cards = new Map(); old = null; missed = []; signed++; form = null; found = null; query = ""; search.value = ""; asking++; drawing++; full = null; agents.clear(); pickers.clear(); root.classList.remove("open"); main.replaceChildren(); drawList(); },
+    gone() { clearTimeout(nearing); clearTimeout(over); read.clear(); places.clear(); lined.clear(); results.clear(); unfolded = null; show = "All"; shown = null; pane = null; cards = new Map(); old = null; missed = []; signed++; form = null; found = null; query = ""; search.value = ""; asking++; drawing++; full = null; agents.clear(); pickers.clear(); root.classList.remove("open"); main.replaceChildren(); drawList(); },
   };
 }

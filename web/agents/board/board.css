@@ -52,6 +52,10 @@ body.side-hidden #board-page .toggle { display: inline-grid; }
 #board-page .asks { color: var(--muted); font-size: 12.5px; }
 #board-page .you { color: var(--wait); font-weight: 600; font-size: 12.5px; }
 #board-page .foot { display: none; }
+#board-page .b-fold { display: block; width: 100%; text-align: left; border: 0; background: none; font-size: 13px; color: var(--muted); padding: 10px 8px 6px; border-radius: 8px; }
+#board-page .b-fold:hover { color: var(--ink); }
+#board-page .b-fold::before { content: "\25B8"; display: inline-block; width: 1.2em; }
+#board-page .b-fold[aria-expanded="true"]::before { content: "\25BE"; }
 #board-page .b-more { align-self: center; display: block; margin: 8px auto; }
 
 /* beside it */
