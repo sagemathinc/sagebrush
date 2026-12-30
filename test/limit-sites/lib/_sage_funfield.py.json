@@ -1,0 +1,129 @@
+{
+ "lib/_sage_funfield.py :: EllipticCurve_function_field.__call__ :: raise NotImplementedError(\"points on elliptic curves over %s are not available in Sagebrush yet\" % self._R) #0": {
+  "class": "coverage",
+  "owner": "function fields"
+ },
+ "lib/_sage_funfield.py :: EllipticCurve_function_field.local_data :: place = self._K.maximal_order().ideal(place).place() #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: FunctionFieldIdeal :: \"\"\"A fractional ideal of a maximal order: principal, given by its generator (F9).\"\"\" #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: FunctionFieldIdeal.factor :: sage: K.<x> = FunctionField(GF(5)); F = K.maximal_order().ideal((x^2 - 1)/x).factor() #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: FunctionFieldPlace._make_residue_field :: raise NotImplementedError(\"the residue field of a place of degree %s over %s is not available in Sagebrush yet\" % (pi.degree(), k)) #0": {
+  "class": "coverage",
+  "owner": "function fields"
+ },
+ "lib/_sage_funfield.py :: FunctionFieldPlace.prime_ideal :: return FunctionFieldIdeal(MaximalOrder(self._K, self._pi is None), self.local_uniformizer()) #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: MaximalOrder :: (Ideal (1) of Maximal order of Rational function field in x over Finite Field of size 5, False) #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: MaximalOrder :: Ideal (x^2) of Maximal infinite order of Rational function field in x over Finite Field of size 5 #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: MaximalOrder :: class MaximalOrder: #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: MaximalOrder :: sage: K.<x> = FunctionField(GF(5)); O = K.maximal_order(); O.ideal(x^2 + 2, x^3), 1/x in O #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: MaximalOrder :: sage: K.maximal_order_infinite().ideal(x^2, 1/x) #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: MaximalOrder :: sage: QQx.<x> = FunctionField(QQ); P = QQx.maximal_order().ideal(x^2 + 1).place(); P, P.residue_field()[0] #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: MaximalOrder.__eq__ :: return isinstance(o, MaximalOrder) and (self._K, self._infinite) == (o._K, o._infinite) #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: MaximalOrder.__repr__ :: return \"Maximal %sorder of %s\" % (\"infinite \" if self._infinite else \"\", self._K) #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: MaximalOrder.prime_ideal :: raise AttributeError(\"the finite maximal order has many prime ideals\") #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: RationalFunctionField.__getitem__ :: raise NotImplementedError(\"polynomials over a function field, and so its extensions, are not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "function fields"
+ },
+ "lib/_sage_funfield.py :: RationalFunctionField._finite_places :: raise NotImplementedError(\"%s has infinitely many places of each degree; the place of an irreducible polynomial p is K.maximal_order().ideal(p).place()\" % self) #0": {
+  "class": "coverage",
+  "owner": "function fields"
+ },
+ "lib/_sage_funfield.py :: RationalFunctionField._finite_places :: raise NotImplementedError(\"listing places over a constant field with 2^64 or more elements is not available in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "function fields"
+ },
+ "lib/_sage_funfield.py :: RationalFunctionField._perfect :: raise NotImplementedError(\"places over %s, which isn't perfect, are not available in Sagebrush\" % self._k) #0": {
+  "class": "coverage",
+  "owner": "function fields"
+ },
+ "lib/_sage_funfield.py :: RationalFunctionField._read :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: RationalFunctionField.maximal_order :: def maximal_order(self): #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: RationalFunctionField.maximal_order :: return MaximalOrder(self, False) #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: RationalFunctionField.maximal_order_infinite :: def maximal_order_infinite(self): #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: RationalFunctionField.maximal_order_infinite :: return MaximalOrder(self, True) #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "the maximal orders, by name, or an error read as \"not an element of this field\"; refuses nothing for size"
+ },
+ "lib/_sage_funfield.py :: elliptic_curve_reductions :: curve, in the curves' order.  Uses all processors where there are threads; threads=N or SAGEBRUSH_THREADS=N limits it. #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "a line of text on threads; refuses nothing"
+ },
+ "lib/_sage_funfield.py :: elliptic_curve_reductions :: raise NotImplementedError(\"the reduction of elliptic curves over %s is not available in Sagebrush yet\" % K) #0": {
+  "class": "coverage",
+  "owner": "function fields"
+ },
+ "lib/_sage_funfield.py :: elliptic_curve_reductions :: raise NotImplementedError(\"the reduction of elliptic curves over a constant field with 2^64 or more elements is not available in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "function fields"
+ }
+}

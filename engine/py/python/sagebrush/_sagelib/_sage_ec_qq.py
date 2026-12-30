@@ -302,6 +302,8 @@ def construct(x, y, j, minimal_twist):
         import _sage_ec as ec
         if y is not None:
             raise TypeError("unexpected coefficients with j")
+        if x is None and type(j).__name__ in ("FunctionFieldElement", "FractionFieldElement"):
+            x = j.parent()
         if x is None and isinstance(j, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, float)):
             from sage_all import RR, parent
             x = RR if isinstance(j, float) else parent(j)
@@ -316,7 +318,8 @@ def construct(x, y, j, minimal_twist):
         if type(x).__name__ == "NumberField_absolute":
             from _sage_ec_nf import from_j
             return from_j(x, j)
-        if not (_is_RR(x) or isinstance(x, (_sage_ff.IntegerModRing_, _sage_ff.FiniteField_ext))):
+        if not (_is_RR(x) or type(x).__name__ in ("RationalFunctionField", "_FractionField")
+                or isinstance(x, (_sage_ff.IntegerModRing_, _sage_ff.FiniteField_ext))):
             raise NotImplementedError("j construction requires QQ, RR or a finite field")
         if isinstance(x, _sage_ff.IntegerModRing_):
             from sage_all import is_prime
@@ -375,6 +378,10 @@ def construct(x, y, j, minimal_twist):
             import _sage_ec_ff
             return _sage_ec_ff.elliptic_curve(K, x)
     if isinstance(x, (list, tuple)):
+        for t in x:
+            if type(t).__name__ in ("FunctionFieldElement", "FractionFieldElement"):
+                import _sage_ec_ff
+                return _sage_ec_ff.elliptic_curve(t.parent(), x)
         # coefficients in GF(p) or Zmod(p) (Mod(7, 11), GF(p)(3)): the curve over that ring
         for t in x:
             if isinstance(t, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)):

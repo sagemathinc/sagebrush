@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
-    "interrupt", "ledger", "par", "bigint", "ball", "arith", "mpoly", "group", "galois", "sym", "modsym", "hmf", "ap", "poly", "classgroup", "flint", "oracle", "cli", "py", "node", "web", "raster", "wasmheap", "growth-probe", "nd", "mp", "glibm", "primes", "lfun", "wire", "skltree", "fq", "ec-local", "nf",
+    "interrupt", "ledger", "par", "bigint", "ball", "arith", "mpoly", "group", "galois", "sym", "modsym", "hmf", "ap", "poly", "classgroup", "flint", "oracle", "cli", "py", "node", "web", "raster", "wasmheap", "growth-probe", "nd", "mp", "glibm", "primes", "lfun", "wire", "skltree", "fq", "ec-local", "nf", "funfield",
     # the packs' kernels and their modules, a block for each area (written by scripts/packs.mjs sync)
     "algo-host",
     # airy
@@ -117,6 +117,9 @@ members = [
     "algo-frames-fill",
     "algo-frames-fill-check",
     "algo-frames-groupby",
+    # funfield
+    "algos-funfield",
+    "algo-funfield-places",
     # glm
     "algos-glm",
     # hazards

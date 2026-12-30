@@ -1,6 +1,8 @@
 //! Finite fields F_q = F_p[t]/(g), q = p^f < 2^64, an element packed in one word as c_0 + c_1 p + ... + c_(f-1) p^(f-1)
 //!: 0 and 1 are 0 and 1, and for f = 1 the word is the residue itself.
 //! For f >= 2 and q <= 4096 a product is a look-up in tables of logarithms, made at the first product.
+pub mod poly;
+
 use sagebrush_bigint::nmod::{is_prime, Modulus};
 use std::sync::OnceLock;
 
@@ -30,6 +32,8 @@ pub struct ResidueField {
     /// p = 2: g as bits, t^f included (f <= 63)
     bits: u64,
     logs: OnceLock<Logs>,
+    /// never make `logs`
+    plain: bool,
     /// q - 1 = 2^s t with t odd, and z^t for a nonsquare z
     two_part: OnceLock<(u32, u64, Fq)>,
 }
@@ -52,7 +56,13 @@ impl ResidueField {
         let f = u32::try_from(g.len() - 1).ok()?;
         let q = p.checked_pow(f)?;
         let bits = if p == 2 { g.iter().rev().fold(0, |b, &c| b << 1 | c) } else { 0 };
-        Some(ResidueField { p, f, q, m: Modulus::new(p), g, bits, logs: OnceLock::new(), two_part: OnceLock::new() })
+        Some(ResidueField { p, f, q, m: Modulus::new(p), g, bits, logs: OnceLock::new(), plain: false, two_part: OnceLock::new() })
+    }
+
+    /// The same field, never with tables, which cost some q products: for a field that is used for fewer than some hundred
+    /// products, as the residue fields of the places of many curves are.
+    pub fn without_tables(self) -> ResidueField {
+        ResidueField { plain: true, ..self }
     }
 
     /// F_p; panics if p isn't prime.
@@ -209,7 +219,7 @@ impl ResidueField {
     /// there is one if g is irreducible.
     #[inline(always)]
     fn logs(&self) -> Option<&Logs> {
-        if self.q > TABLE_Q || self.f == 1 {
+        if self.q > TABLE_Q || self.f == 1 || self.plain {
             return None;
         }
         Some(self.logs.get_or_init(|| {

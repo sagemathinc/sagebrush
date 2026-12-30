@@ -1,0 +1,7 @@
+{
+ "engine/funfield/tests/curves.rs :: series :: let mut all = places(k, d, None, usize::MAX).0; #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "a test that asks for all places of a degree in one piece; refuses nothing"
+ }
+}

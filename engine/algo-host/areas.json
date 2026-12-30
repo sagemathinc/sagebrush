@@ -25,6 +25,7 @@
  "hulls": "hulls and polytopes",
  "triangles": "triangulations",
  "shapes": "circles, conics, skeletons, arrangements",
+ "funfield": "function fields, their places and divisors, curves over them",
  "curves": "curves, segments, spatial indices",
  "mesh": "meshes and surfaces",
  "contour": "contours, maps, alignment of points",

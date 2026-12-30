@@ -1,0 +1,25 @@
+[package]
+name = "sagebrush-funfield"
+version = "0.1.0"
+edition = "2021"
+description = "Function fields over finite fields: k(t), its places, valuations, residues and divisors (clean-room, MIT/Apache-2.0)"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "sagebrush_funfield"
+
+[features]
+# all processors (natively); without it, as in WebAssembly, one after another
+parallel = ["dep:sagebrush-par", "sagebrush-par/parallel"]
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+sagebrush-ec-local = { path = "../ec-local" }
+sagebrush-fq = { path = "../fq" }
+sagebrush-interrupt = { path = "../interrupt" }
+sagebrush-par = { path = "../par", optional = true }
+num-traits = "0.2"
+
+[lints]
+workspace = true

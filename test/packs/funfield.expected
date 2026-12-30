@@ -1,0 +1,29 @@
+2 [(Place (1/t), 'I7', 1, 7), (Place (t), 'II*', 9, 1)] [1, 0, 0, 12, 0, 0, 64]
+2 [(Place (1/t), 'I9', 1, 9), (Place (t + 1), 'I1', 1, 1), (Place (t^2 + t + 1), 'I1', 1, 1)] [1]
+2 [(Place (1/t), 'IV*', 2, 3), (Place (t), 'II', 4, 1)] [1, 0, -4]
+3 [(Place (1/t), 'III*', 2, 2), (Place (t), 'II', 3, 1)] [1, -3]
+3 [(Place (1/t), 'II*', 3, 1), (Place (t), 'I1', 1, 1)] [1]
+5 [(Place (1/t), 'III*', 2, 2), (Place (t + 2), 'I1', 1, 1), (Place (t^2 + 3*t + 4), 'I1', 1, 1)] [1, -5]
+5 [(Place (1/t), 'I4*', 2, 4), (Place (t + 2), 'I1', 1, 1), (Place (t + 3), 'I1', 1, 1)] [1]
+605 True
+Finite Field of size 2 4 0 0
+Finite Field of size 3 7 0 0
+Finite Field in a of size 2^2 11 0 0
+Finite Field in a of size 3^2 46 0 0
+Finite Field of size 2305843009213693951 3 0 0
+0 | 2*Place (1/t)
+ + 2*Place (t) | 0
+NotImplementedError: listing places over a constant field with 2^64 or more elements is not available in Sagebrush
+NotImplementedError: the reduction of elliptic curves over a constant field with 2^64 or more elements is not available in Sagebrush
+NotImplementedError: the reduction of elliptic curves over Rational function field in t over Rational Field is not available in Sagebrush yet
+NotImplementedError: places over Fraction Field of Univariate Polynomial Ring in u over Finite Field of size 3, which isn't perfect, are not available in Sagebrush
+NotImplementedError: polynomials over a function field, and so its extensions, are not available in Sagebrush yet
+NotImplementedError: points on elliptic curves over Rational function field in t over Finite Field of size 7 are not available in Sagebrush yet
+ArithmeticError: y^2 = x^3 defines a singular curve
+TypeError: unsupported operand type(s) for +: 'FunctionFieldElement' and 'IntegerMod_int'
+ValueError: the degree of a place is at least 1
+ValueError: threads must be a positive integer
+ValueError: threads must be a positive integer
+Finite Field in w of size 5^2 | Finite Field in z2 of size 5^2
+[False, True, False, False, False, False, True, True, True, True] True
+3 [(Place (1/t), 'I1*', 2, 2), (Place (t), 'IV', 3, 1)] [1, 3]

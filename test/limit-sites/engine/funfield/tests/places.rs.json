@@ -1,0 +1,7 @@
+{
+ "engine/funfield/tests/places.rs :: all_places_of_a_degree :: let (all, next) = places(k, d, None, usize::MAX); #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "a test that asks for all places of a degree in one piece; refuses nothing"
+ }
+}

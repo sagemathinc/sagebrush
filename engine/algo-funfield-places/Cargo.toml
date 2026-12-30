@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-funfield-places"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Function fields over finite fields for a kernel's module: engine/funfield, one curve after another"
+
+[lib]
+name = "funfield_places"
+
+[dependencies]
+sagebrush-funfield = { path = "../funfield" }
+
+[lints]
+workspace = true

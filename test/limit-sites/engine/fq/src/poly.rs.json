@@ -1,0 +1,17 @@
+{
+ "engine/fq/src/poly.rs :: below :: let top = u64::MAX - (u64::MAX % q + 1) % q; #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "how many products fit a machine word before a reduction, or a bound below which a random word is taken; refuses nothing"
+ },
+ "engine/fq/src/poly.rs :: new :: let large = usize::try_from(u128::MAX / square).unwrap_or(usize::MAX); #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "how many products fit a machine word before a reduction, or a bound below which a random word is taken; refuses nothing"
+ },
+ "engine/fq/src/poly.rs :: new :: let small = usize::try_from(u64::MAX as u128 / square - u128::from(square <= u64::MAX as u128)).unwrap_or(usize::MAX); #0": {
+  "class": "none",
+  "owner": "function fields",
+  "reason": "how many products fit a machine word before a reduction, or a bound below which a random word is taken; refuses nothing"
+ }
+}

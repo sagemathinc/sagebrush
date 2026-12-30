@@ -31,6 +31,9 @@ fn fields() -> Vec<ResidueField> {
     for (p, f) in [(2, 2), (2, 3), (2, 4), (2, 7), (2, 12), (3, 2), (3, 3), (3, 5), (3, 7), (3, 8), (5, 2), (5, 3), (7, 2), (13, 2), (61, 2), (67, 2), (101, 3)] {
         out.push(ResidueField::new(p, irreducible(p, f)).unwrap());
     }
+    for (p, f) in [(2, 7), (3, 3), (13, 2)] {
+        out.push(ResidueField::new(p, irreducible(p, f)).unwrap().without_tables());
+    }
     // the largest words: x^2 - c over the largest p = 3 mod 4 below 2^32 (-1 is no square there), and x^63 + x + 1, x^2 + x + 1
     out.push(ResidueField::new((1 << 32) - 5, vec![1, 0, 1]).unwrap());
     let mut g = vec![0; 64];

@@ -2284,6 +2284,16 @@ def elliptic_curve(R, ainvs, explicit=True):
         from _sage_ec_nf import EllipticCurve_number_field
         from _sage_modular import _coefficients
         return EllipticCurve_number_field(R, _coefficients(list(ainvs)))
+    if type(R).__name__ == "RationalFunctionField":
+        from _sage_funfield import EllipticCurve_function_field
+        from _sage_modular import _coefficients
+        return EllipticCurve_function_field(R, _coefficients(list(ainvs)))
+    if type(R).__name__ == "_FractionField" and type(R).__module__ == "_sage_frac" and R._R.base_ring().is_field():
+        # (k(t) as the fractions of k[t]: the same curves, their coefficients staying there)
+        from _sage_funfield import EllipticCurve_function_field, FunctionField
+        from _sage_modular import _coefficients
+        K = FunctionField(R._R.base_ring(), R._R.variable_name())
+        return EllipticCurve_function_field(K, _coefficients(list(ainvs)), R)
     if not _is_modp_ring(R):
         raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (R,))
     from _sage_modular import _coefficients

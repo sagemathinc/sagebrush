@@ -1266,6 +1266,21 @@ name = "sagebrush-algos-frames-groupby"
 version = "0.1.0"
 
 [[package]]
+name = "sagebrush-algos-funfield"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-funfield-places",
+]
+
+[[package]]
+name = "sagebrush-algos-funfield-places"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-funfield",
+]
+
+[[package]]
 name = "sagebrush-algos-glm"
 version = "0.1.0"
 dependencies = [
@@ -2462,6 +2477,19 @@ name = "sagebrush-fq"
 version = "0.1.0"
 dependencies = [
  "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-funfield"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-bigint",
+ "sagebrush-ec-local",
+ "sagebrush-fq",
+ "sagebrush-interrupt",
+ "sagebrush-par",
 ]
 
 [[package]]

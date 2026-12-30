@@ -147,6 +147,7 @@ __all__ = [
     "Hom",
     "VectorSpace",
     "FreeModule",
+    "FunctionField",
     "CombinatorialFreeModule",
     "random_matrix",
     "jacobian",

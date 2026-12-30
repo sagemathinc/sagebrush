@@ -2287,6 +2287,8 @@ forecast: nothing.
 
 frames: nothing.
 
+funfield: nothing.
+
 glm: nothing.
 
 hazards: nothing.
