@@ -67,6 +67,29 @@ const ok = (id, cond, msg, detail) => {
   S.places(() => []); S.drop();
 }
 
+// ---- an agent's name for messages: found with its @ and without, however much else has the word
+{
+  const chats = Array.from({ length: 400 }, (_, i) => ({ id: `c${i}`, title: `about claude-7, part ${i}`, updated: 1000 - i, ...(i > 390 ? { handle: `claude-${i - 391}` } : {}) }));
+  const S = hostSearch({ list: async () => [], get: async () => null }), [p] = S.places(() => [{ id: "h", name: "h", chats, open: () => undefined, away: () => false }]);
+  await p.ready();
+  const its = (r) => r.hits.filter((h) => h.field === "name").map((h) => `${h.chat} ${h.snippet.text}`).join();
+  const got = [p.here("claude-7", {}), p.names("claude-7", {}), p.here("@claude-7", {}), p.here("CLAUDE-7", { matchCase: true })].map(its);
+  ok("HS-called", got[0] === "c398 @claude-7" && got[1] === got[0] && got[2] === got[0] && got[3] === "" && p.called().get("c398") === "@claude-7" && p.called().size === 9, "an agent is found by its name for messages, also below 300 chats that have the word", got);
+  S.places(() => []); S.drop();
+}
+
+// ---- the nearest name first, however many there are; also one that is just its chat's title, and not one that nobody uses
+{
+  const chats = [...Array.from({ length: 400 }, (_, i) => ({ id: `t${i}`, title: `other ${i}`, updated: 1000 - i, handle: `fox-test-${i}`, tags: ["t"] })), { id: "fox", title: "fox", updated: 1, handle: "fox", tags: ["t"] }, { id: "own", title: "Red fox", updated: 2, handle: "red-fox" }];
+  const S = hostSearch({ list: async () => [], get: async () => null }), [p] = S.places(() => [{ id: "h", name: "h", chats, open: () => undefined, away: () => false }]);
+  await p.ready();
+  const got = ["fox", "@fox"].flatMap((q) => [p.here(q, {}), p.names(q, {})]).map((r) => [r.hits.length, r.more, ...r.hits.slice(0, 3).map((h) => h.snippet.text)].join());
+  ok("HS-called-first", got.every((x) => x === "300,true,@fox,@fox-test-0,@fox-test-1"), "of 401 names, the one called just that is found first, also where its title is the same", got);
+  const one = new Set(["fox", "own", "t399"]), its = p.names("fox", {}, one);
+  ok("HS-called-once", its.hits.map((h) => `${h.chat} ${h.field}`).join() === "fox name,t399 name,own title" && !p.called().has("fox"), "a name that is its title is listed once, and one nobody has used isn't searched", its.hits.map((h) => `${h.chat} ${h.field}`));
+  S.places(() => []); S.drop();
+}
+
 // ---- the chats never opened here, whose names only their host's messages can tell of
 {
   const id = (c) => c.repeat(16), said = { [id("a")]: "Cobalt notebook", [id("b")]: "hello\nCobalt *notebook* of the long winter, with every page of it numbered by hand", [id("c")]: "is this the Cobalt notebook?", [id("d")]: "Cobalt notebook" };
@@ -153,7 +176,7 @@ try {
   const pick = async (id) => { await until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`, 10000); await click(`#threads .thread[data-thread="${id}"]`); await until(`document.querySelector('#threads .thread[data-thread="${id}"]')?.classList.contains("on")`, 5000); await sleep(80); };
   const key = async (key, code, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
   /** The search as it is: its places' lines, and its groups as listed, each with its chat's rows and what its heading says. */
-  const search = () => ev(`({ ...window.__sbFind.search(), heads: [...document.querySelectorAll(".sb-cs-ghead")].map((h) => h.innerText.replace(/\\s+/g, " ")), rows: [...document.querySelectorAll(".sb-cs-hit")].map((h) => h.innerText.replace(/\\s+/g, " ")), now: performance.now() })`);
+  const search = () => ev(`({ ...window.__sbFind.search(), heads: [...document.querySelectorAll(".sb-cs-ghead")].map((h) => h.innerText.replace(/\\s+/g, " ")), rows: [...document.querySelectorAll(".sb-cs-results .sb-cs-hit")].map((h) => h.innerText.replace(/\\s+/g, " ")), now: performance.now() })`);
   const typed = async (words) => { await ev(`(() => { const i = document.querySelector(".sb-cs input[type=search]"); i.focus(); i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event("input")); return true; })()`); };
   const line = (s, id = ID) => s.sources.find((x) => x.id === id)?.status ?? "";
   const found = (words, more = "true") => seen(`(() => { const s = window.__sbFind.search(); return s.query === ${JSON.stringify(words)} && s.sources.length > 0 && (${more}); })()`);
@@ -224,8 +247,8 @@ try {
   const off = (await found("goalpost", `s.sources.some((x) => x.id === ${JSON.stringify(ID)} && x.hits)`), await search());
   ok("HS-kept", off.groups.length === 1 && off.groups[0].chat === SHORT && off.groups[0].source === ID && off.groups[0].hits === 2 && (await found("goalpost", `s.sources[1].status === "offline, 2 results kept here"`)), "the host stopped: a chat of its that this browser has seen is found", off);
   ok("HS-says-host", /Fleet plan/.test(off.heads[0]) && /lab box/.test(off.heads[0]), "…its result says its host", off.heads);
-  ok("HS-text", off.rows.some((r) => r.includes("<b>goalpost</b>")) && (await ev(`!document.querySelector(".sb-cs-hit b")`)), "…a snippet is text, never markup", off.rows);
-  await ev(`(document.querySelectorAll(".sb-cs-hit")[1].click(), true)`);
+  ok("HS-text", off.rows.some((r) => r.includes("<b>goalpost</b>")) && (await ev(`!document.querySelector(".sb-cs-results .sb-cs-hit b")`)), "…a snippet is text, never markup", off.rows);
+  await ev(`(document.querySelectorAll(".sb-cs-results .sb-cs-hit")[1].click(), true)`);
   ok("HS-opens-kept", await seen(`!window.__sbFind.search().open && window.__sbFind.state().thread === "${SHORT}" && window.__sbFind.state().current?.entry === "t3" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].length === 1`), "…and opens in its chat, the match marked and the sidebar search closed", await ev(`window.__sbFind.state()`));
   // Search again while offline: what's kept here. The two tool outputs are only on the host, as their rows weren't opened.
   await key("F", "KeyF", 70, 2 | 8);
@@ -300,14 +323,15 @@ try {
   await typed("plain");
   const p1 = await found("plain", `s.groups.length === 1 && s.groups[0].chat === "${PLAIN}"`);
   H.chats.set(PLAIN, { title: "Geometry lab" });
-  const p2 = await found("plain", `s.groups.length === 0 && /^searching/.test(s.sources[1].status)`), sGone = await search();
+  // (its agent is still called @plain, and is found by that)
+  const p2 = await found("plain", `s.groups.length === 1 && /searching/.test(s.sources[1].status) && [...document.querySelectorAll(".sb-cs-results .sb-cs-hit")].map((h) => h.innerText.replace(/\\s+/g, " ")).join() === "@plain name" && document.querySelector(".sb-cs-ghead").innerText.replace(/\\s+/g, " ").startsWith("@plain Geometry lab")`), sGone = await search();
   await typed("geometry shed"); await found("geometry shed");
   H.chats.set(PLAIN, { title: "Geometry shed" });
   const p3 = await found("geometry shed", `s.groups.length === 1 && s.groups[0].chat === "${PLAIN}"`);
   go3();
   const p4 = await found("geometry shed", `s.groups.length === 1 && s.sources[1].status === "older version without search, 1 result kept here"`), sNew = await search();
   delete at["chat.search"];
-  ok("HS-name-changed", p1 && p2, "a chat renamed elsewhere while its host is searching: its old name goes", sGone);
+  ok("HS-name-changed", p1 && p2, "a chat renamed elsewhere while its host is searching: its old title goes, its agent's @name stays", sGone);
   ok("HS-name-came", p3 && p4, "…and a name that comes meanwhile is listed, on a host too old to search as well", sNew);
 
   // ---- a name given here that the host then refuses: the chat is listed by it, and not once it's refused
@@ -328,7 +352,7 @@ try {
 
   // ---- a chat listed by its messages: called by its name now, and gone from the list once it's deleted
   await typed("goalpost");
-  const both = await found("goalpost", `s.groups.length === 2 && /result/.test(s.sources[1].status) && !/searching/.test(s.sources[1].status)`), head = `[...document.querySelectorAll('.sb-cs-group[data-chat="${SHORT}"] .sb-cs-ghead')].map((h) => h.firstElementChild.textContent).join()`;
+  const both = await found("goalpost", `s.groups.length === 2 && /result/.test(s.sources[1].status) && !/searching/.test(s.sources[1].status)`), head = `[...document.querySelectorAll('.sb-cs-group[data-chat="${SHORT}"] .sb-cs-ghead')].map((h) => h.querySelector(":scope > span").textContent).join()`;
   const titleWas = await ev(head), nWas = (await search()).sources[1].hits;
   H.chats.set(SHORT, { title: "Goalpost final" }); const h1 = await seen(`${head} === "Goalpost final"`, 5000);
   H.chats.set(SHORT, { title: "Review file" }); const h2 = await seen(`${head} === "Review file"`, 5000);
@@ -345,6 +369,21 @@ try {
   ok("HS-deleted-late", answered && p7 && await found("cobalt notebook", `s.sources[1].status === "0 results"`) && (await search()).groups.length === 0, "…also when the host's answer, made before that, still has it", await search());
   delete at["chat.search"];
   await typed("geometry"); await found("geometry", `s.groups.length > 0`);
+
+  // ---- agents named anew while more is found than can be listed
+  {
+    const make = (title, handle) => { const id = H.chats.create("claude", title).id; if (handle) H.messages.setAgent(id, { handle, tags: ["wood"] }); return id; };
+    for (let i = 0; i < 301; i++) make(`Fox den ${i}`);
+    const lone = make("Main work", "fox"), both = make("Fox work", "fox-alpha");
+    const rows = (id) => ev(`[...document.querySelectorAll('.sb-cs-group[data-chat="${id}"] :is(b, .sb-cs-hit)')].map((e) => e.innerText.replace(/\\s+/g, " ")).join()`), are = async (id, want) => { for (let i = 0; i < 200 && (await rows(id)) !== want; i++) await sleep(50); return rows(id); };
+    let go6; const hold6 = new Promise((r) => (go6 = r)); at["chat.search"] = () => hold6.then(() => ({ error: { code: -32601, message: "no method" } }));
+    await until(`document.querySelectorAll("#threads .thread").length > 300`); await typed("fox"); await found("fox", `s.groups.length > 200 && s.groups[0].chat === "${lone}"`);
+    const was = [await are(lone, "@fox,@fox name"), await rows(both)];
+    H.messages.setAgent(lone, { handle: "bee" }); H.messages.setAgent(both, { handle: "fox-beta" });
+    const now = [await are(lone, ""), await are(both, "@fox-beta,Fox work title")], more = await ev(`document.querySelector('.sb-cs-group[data-chat="${both}"] .sb-cs-ghead button')?.textContent ?? ""`);
+    go6(); delete at["chat.search"];
+    ok("HS-called-anew", was[0] === "@fox,@fox name" && was[1].includes("@fox-alpha name") && now[0] === "" && now[1].startsWith("@fox-beta,") && !now[1].includes("alpha"), "agents named anew while more is found than is listed: no old name stays", { was, now, more });
+  }
 
   // ---- forgotten: nothing of it is left in the results
   await key("F", "KeyF", 70, 2 | 8);

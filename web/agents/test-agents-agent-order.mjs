@@ -110,30 +110,42 @@ await rig("agents-agent-order", async (K) => {
   ok(await is(PJ, "Fay,Eve,Ada") || await is(PJ, "Fay,Ada,Eve"), "…so it still goes by the latest activity");
 
   // ---- the ⋯ of a project, and back
-  const pmenu = async (sel) => { await P.ev(`(document.querySelector('${sel} .thread-more').click(), true)`); const l = await P.ev(`[...document.querySelectorAll(".tmenu button")].map((b) => (b.getAttribute("aria-checked") === "true" ? "✓ " : "") + b.textContent)`); await key("Escape"); return l.join(); }, SORT = "Sort by latest activity";
+  const pmenu = async (sel) => { await P.ev(`(document.querySelector('${sel} .thread-more').click(), true)`); const l = await P.ev(`[...document.querySelectorAll(".tmenu button")].map((b) => (b.getAttribute("aria-checked") === "true" ? "✓ " : "") + b.textContent)`); await key("Escape"); return l.join(); }, SORT = "Sort by latest activity", NAME = "Sort by name";
   /** Its item pressed. */
   const sort = async (sel, Q = K) => { await Q.P.ev(`(document.querySelector('${sel} .thread-more').click(), true)`); await Q.item(SORT); };
-  ok((await pmenu(K.sec(S))) === `About…,Rename,✓ ${SORT}`, "AO-no-sort: a project nobody sorted: ticked in its menu", await pmenu(K.sec(S)));
+  ok((await pmenu(K.sec(S))) === `About…,Rename,✓ ${SORT},${NAME}`, "AO-no-sort: a project nobody sorted: ticked in its menu", await pmenu(K.sec(S)));
   g = await K.drag(K.row(e)); await g.over(await by(f)); await g.drop();
   const last = await P.ev(`(${K.LIST}.find((s) => s[0] === "Sagebrush") ?? []).slice(1).at(-1)`);
   await g.drop(); await away(); await works(H1, f);
   if (last === "Eve") throw new Error("Eve wasn't sorted up");
   await sleep(500);
-  ok((await pmenu(K.sec(S))) === `About…,Rename,${SORT}`, "AO-sorted: once it's sorted, no longer ticked", await pmenu(K.sec(S)));
+  ok((await pmenu(K.sec(S))) === `About…,Rename,${SORT},${NAME}`, "AO-sorted: once it's sorted, no longer ticked", await pmenu(K.sec(S)));
   await K.shot("sort-done");
   const byHand = await part(K, PJ);
   await sort(K.sec(S));
-  ok((await is(PJ, "Fay,Eve,Ada") || await is(PJ, "Fay,Ada,Eve")) && (await pmenu(K.sec(S))) === `About…,Rename,✓ ${SORT}`, "AO-back: …and it goes by the latest activity again, ticked");
+  ok((await is(PJ, "Fay,Eve,Ada") || await is(PJ, "Fay,Ada,Eve")) && (await pmenu(K.sec(S))) === `About…,Rename,✓ ${SORT},${NAME}`, "AO-back: …and it goes by the latest activity again, ticked");
   // (turned off: the order it had before, also after a reload; and once more on)
   await K.open(); await sort(K.sec(S));
-  ok(await is(PJ, byHand) && (await pmenu(K.sec(S))) === `About…,Rename,${SORT}`, "AO-off: turned off in the same menu: the order they had is back", [byHand, await part(K, PJ)]);
+  ok(await is(PJ, byHand) && (await pmenu(K.sec(S))) === `About…,Rename,${SORT},${NAME}`, "AO-off: turned off in the same menu: the order they had is back", [byHand, await part(K, PJ)]);
   await works(H1, f); await sleep(500); ok((await part(K, PJ)) === byHand, "…and stays as agents work", await part(K, PJ));
   await sort(K.sec(S)); await is(PJ, "Fay,Eve,Ada") || await is(PJ, "Fay,Ada,Eve"); await away();
   const heads = () => P.ev(`document.querySelector('${K.sec(lite)} .tcount').getBoundingClientRect().x`), x0 = await heads();
-  ok((await pmenu(K.sec(lite))) === SORT && (await pmenu(K.sec(`host:${K.idOf(H2)}`))) === `✓ ${SORT}`, "AO-host-menu: a host has a menu for it, sorted or not", [await pmenu(K.sec(lite)), await pmenu(K.sec(`host:${K.idOf(H2)}`))]);
+  ok((await pmenu(K.sec(lite))) === `${SORT},${NAME}` && (await pmenu(K.sec(`host:${K.idOf(H2)}`))) === `✓ ${SORT},${NAME}`, "AO-host-menu: a host has a menu for it, sorted or not", [await pmenu(K.sec(lite)), await pmenu(K.sec(`host:${K.idOf(H2)}`))]);
   await works(H1, d); await works(H1, c);
   await sort(K.sec(lite));
-  ok(await is(LITE, "Cai,Dot,Ben") && (await pmenu(K.sec(lite))) === `✓ ${SORT}` && (await heads()) === x0, "…back by activity, and the heading's counts stay where they are", [x0, await heads()]);
+  ok(await is(LITE, "Cai,Dot,Ben") && (await pmenu(K.sec(lite))) === `✓ ${SORT},${NAME}` && (await heads()) === x0, "…back by activity, and the heading's counts stay where they are", [x0, await heads()]);
+
+  // ---- by their names, and back to the order they had
+  {
+    const press = async (label) => { await P.ev(`(document.querySelector('${K.sec(S)} .thread-more').click(), true)`); await K.item(label); };
+    await press(SORT); const hand = await part(K, PJ); await press(NAME);
+    ok(await is(PJ, "Ada,Eve,Fay") && (await pmenu(K.sec(S))) === `About…,Rename,${SORT},✓ ${NAME}`, "AO-name: by name, ticked", [await part(K, PJ), await pmenu(K.sec(S))]);
+    await works(H1, f); await K.open(); ok(await is(PJ, "Ada,Eve,Fay"), "…it stays, as agents work and after a reload", await part(K, PJ));
+    await press(NAME); ok(await is(PJ, hand) && (await pmenu(K.sec(S))) === `About…,Rename,${SORT},${NAME}`, "…turned off: the order made by hand is back", [hand, await part(K, PJ)]);
+    await press(NAME); await is(PJ, "Ada,Eve,Fay"); await away(); g = await K.drag(K.row(f)); await g.over(await by(e)); await g.drop(); await away();
+    ok(await is(PJ, "Ada,Fay,Eve") && (await pmenu(K.sec(S))) === `About…,Rename,${SORT},${NAME}`, "AO-name-drag: one dragged: there it lands, the others stay, by hand from then on", [await part(K, PJ), await pmenu(K.sec(S))]);
+    await press(SORT); await away();
+  }
 
   // ---- two browsers
   const Q = await K.another(); await Q.size(1280, 1400); await Q.pair(H1); await Q.pair(H2);
@@ -159,6 +171,12 @@ await rig("agents-agent-order", async (K) => {
   ok(same === "Cai,Dot,Ben" && await is(LITE, "Cai,Ben,Dot", Q) && await is(LITE, "Cai,Ben,Dot"), "…pressed in a menu that was open since before the other browser did: nothing more happens, and the order isn't lost", [same, await part(Q, LITE)]);
   await Q.P.send("Page.bringToFront"); g = await Q.drag(K.row(d)); await g.over(await by(c, false, Q)); await g.drop(); await away(Q);
   ok(await is(LITE, "Dot,Cai,Ben", Q) && await is(LITE, "Dot,Cai,Ben"), "…and the other way");
+  // (by name in one: in the other too, and nothing left that the hosts wouldn't take)
+  const named = async () => { await P.ev(`(document.querySelector('${K.sec(lite)} .thread-more').click(), true)`); await K.item(NAME); };
+  await P.send("Page.bringToFront"); await named();
+  const names = await is(LITE, "Ben,Cai,Dot") && await is(LITE, "Ben,Cai,Dot", Q);
+  ok(names && await P.until(`!JSON.parse(localStorage.getItem("sb-agent-order-v1") ?? "{}").unsaved?.length`, 5000).then(() => true, () => false), "AO-name-two: by name in one browser: so in the other, and the hosts have it", [await part(Q, LITE), await P.ev(`localStorage.getItem("sb-agent-order-v1")`)]);
+  await named(); ok(await is(LITE, "Dot,Cai,Ben") && await is(LITE, "Dot,Cai,Ben", Q), "…turned off: the order made by hand, in both", await part(Q, LITE));
   // (both at once, neither knowing of the other's)
   const press = (R, id, label) => R.P.ev(`(document.querySelector('${K.row(id)}').parentElement.querySelector(".thread-more").click(), [...document.querySelectorAll(".tmenu button")].find((x) => x.textContent === ${js(label)}).click(), true)`);
   await Promise.all([press(K, b, "Move up"), press(Q, d, "Move down")]);
@@ -190,7 +208,7 @@ await rig("agents-agent-order", async (K) => {
   for (const t of ["One", "Two", "Three"]) { await P.ev(`(document.querySelector('#threads .thost[data-key="browser"] .tnew-host').click(), true)`); await P.until(`!!document.querySelector("#threads .thread.on") && !${js(mine)}.includes(document.querySelector("#threads .thread.on").dataset.thread)`); mine.push(await open1()); await pick(mine.at(-1), "Rename"); await P.until(`!!document.querySelector("input.trename")`); await P.send("Input.insertText", { text: t }); await key("Enter"); }
   await is("In this browser", "Three,Two,One");
   g = await K.drag(K.row(mine[0])); await g.over(await by(mine[2])); await g.drop(); await away();
-  ok(await is("In this browser", "One,Three,Two") && (await pmenu(`#threads .thost[data-key="browser"]`)) === "Sort by newest", "AO-own: this browser's own chats are sorted the same way");
+  ok(await is("In this browser", "One,Three,Two") && (await pmenu(`#threads .thost[data-key="browser"]`)) === `Sort by newest,${NAME}`, "AO-own: this browser's own chats are sorted the same way");
   // (one nobody sorted, turned off: it stays as it is now)
   const HOST2 = K.sec(`host:${K.idOf(H2)}`), up2 = chat(H2, "Second"); await works(H2, up); await works(H2, up2);
   const name2 = await P.ev(`${K.LIST}.find((s) => s.includes("Upgrade"))[0]`); await is(name2, "Second,Upgrade");
@@ -198,7 +216,7 @@ await rig("agents-agent-order", async (K) => {
   await K.mouse("mouseMoved", await by(up2), { buttons: 0, button: "none" }); await works(H2, up); await sleep(450);
   const shows = await part(K, name2); await sort(HOST2); await away(); await sleep(1500);
   const told = await K.said(); await works(H2, up); await sleep(1000);
-  ok(shows === "Second,Upgrade" && (await part(K, name2)) === shows && /stay in this order/.test(told) && (await pmenu(HOST2)) === SORT, "AO-freeze: turned off where nobody had sorted: it stays as it was then, and the page says so", [await part(K, name2), told]);
+  ok(shows === "Second,Upgrade" && (await part(K, name2)) === shows && /stay in this order/.test(told) && (await pmenu(HOST2)) === `${SORT},${NAME}`, "AO-freeze: turned off where nobody had sorted: it stays as it was then, and the page says so", [await part(K, name2), told]);
   await sort(HOST2); ok(await is(name2, "Upgrade,Second"), "…and back by the latest activity");
   await K.open();
   ok(await is("In this browser", "One,Three,Two") && !JSON.stringify([...H1.global.all()].map((k) => k.rec.data)).includes(mine[0]), "…after a reload too, and only here");
@@ -212,12 +230,12 @@ await rig("agents-agent-order", async (K) => {
 
   // ---- a new chat put elsewhere before anything was sent in it
   await K.press("#new"); await K.item("On lite"); await P.until(`(document.querySelector("#threads .thread.on")?.dataset.thread ?? "").startsWith("host-")`);
-  const fresh = await P.ev(`document.querySelector("#threads .thread.on").dataset.thread`), names = () => part(K, LITE);
+  const fresh = await P.ev(`document.querySelector("#threads .thread.on").dataset.thread`), listNow = () => part(K, LITE);
   await P.ev(`(document.querySelector("#editor textarea, #editor .cm-content").focus(), true)`); await P.send("Input.insertText", { text: "Zebra crossing" });
-  await press(K, fresh, "Move down"); const put = (await names()).split(",").indexOf("New chat");
+  await press(K, fresh, "Move down"); const put = (await listNow()).split(",").indexOf("New chat");
   await K.press("#send-primary");
   const sent = await until(() => H1.chats.list().find((x) => x.title === "Zebra crossing")?.id, 15_000);
-  ok(put === 1 && await seen(`!!document.querySelector('${K.row(sent)}')`) && await seen(`(${K.LIST}.find((s) => s[0] === ${js(LITE)}) ?? []).indexOf("Zebra crossing") === 2`), "AO-sent: a new chat moved down before its first message stays there once it's sent", [put, await names()]);
+  ok(put === 1 && await seen(`!!document.querySelector('${K.row(sent)}')`) && await seen(`(${K.LIST}.find((s) => s[0] === ${js(LITE)}) ?? []).indexOf("Zebra crossing") === 2`), "AO-sent: a new chat moved down before its first message stays there once it's sent", [put, await listNow()]);
 
   // ---- two parts changed while the first is still being written
   const kept = (H, part) => JSON.stringify([...H.global.all()].find((k) => k.rec.kind === "order" && k.rec.of === `or-${part}`)?.rec.data ?? null), parts = [H1, H2].map((H) => K.idOf(H)), was = parts.map((x) => kept(H1, x));

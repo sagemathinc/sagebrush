@@ -23,13 +23,14 @@ import { hostRecords } from "../../workspace/hostlink/hosts";
 import { HOST_ANSWERED, SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
 import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
 import { answered } from "./answered";
-import { arranged, byActivity, byHand, onAgentOrder, orderOf, type Place, place } from "./agent-order";
+import { arranged, byActivity, byHand, byName, namedOrder, onAgentOrder, orderOf, type Place, place } from "./agent-order";
 import { listedIn as inKnown, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
 import { openProjectPage } from "./project-page";
 import { activity, coordinatorOf, localActivity } from "./project-who";
 import { emptyProject, moveTo, newProject, projectMenu, projectWindow, retitled, sectionMenu } from "./projects";
 import { nameNews } from "../../workspace/agent-name";
+import { filterAgents } from "../../workspace/agent-filter";
 import { whoWords } from "../dialog-head";
 import { aboutChat } from "./chat-about";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
@@ -169,6 +170,15 @@ function fold(key: string) {
   catch { foldedHere = f; }
   renderSidebar();
 }
+/** What the box above the list finds them by (../../workspace/agent-filter.ts), and what it says of each. */
+export function agentsFound(typed: string): { id: string; name: string; note: string }[] {
+  const called = new Map(projectNames().map((p) => [p.id, p.name])), where = (project: string | undefined, at: string) => [project && called.get(project), at].filter(Boolean).join(" · ");
+  const all = [
+    ...(hostAgents?.hosts() ?? []).flatMap((h) => h.chats.map((c) => ({ id: c.id, name: c.handle ?? "", title: c.title || "New chat", tags: c.tags?.filter((t) => listedIn([t]) === undefined), where: where(listedIn(c.tags), h.name), last: c.updated, news: !!c.handle && nameNews(c.title, c.handle, !!c.tags?.length) }))),
+    ...state.threads.filter((t) => t.id === state.current || !nothingIn(t)).map((t) => ({ id: t.id, name: "", title: t.title, tags: [], where: where(listedHere(t), "this browser"), last: lastIn(t), news: false })),
+  ];
+  return filterAgents(all, typed).map((a) => ({ id: a.id, name: a.news ? `@${a.name}` : a.title, note: [a.news ? a.title : "", a.where].filter(Boolean).join(" · ") }));
+}
 /** A new chat in this browser, from its section's + or a project's (page.ts sets it: what ＋ New chat did before there were
  *  hosts). */
 let newHere = async (_project?: string) => false;
@@ -235,14 +245,14 @@ function projectsNow(hosts: { name: string; chats: OnHost[] }[]) {
   const its = new Map<string, { t: Thread; on?: OnHost; at: string; last: number }[]>(), add = (id: string | undefined, x: { t: Thread; on?: OnHost; at: string; last: number }) => { if (id) its.set(id, [...(its.get(id) ?? []), x]); };
   for (const h of hosts) for (const c of h.chats) add(listedIn(c.tags), { t: asThread(c), on: c, at: h.name, last: c.updated });
   for (const t of state.threads) add(listedHere(t), { t, at: "this browser", last: lastIn(t) });
-  return projectNames().filter((p) => !p.gone || its.has(p.id)).map((p) => ({ id: p.id, name: p.name, its: arranged(`project:${p.id}`, (its.get(p.id) ?? []).sort((a, b) => Number(!!b.t.pinned) - Number(!!a.t.pinned) || (b.last === a.last ? 0 : b.last - a.last)), (x) => (x.on ? { id: x.on.id, pinned: x.on.pinned, created: x.on.created } : madeHere(x.t))) }));
+  return projectNames().filter((p) => !p.gone || its.has(p.id)).map((p) => ({ id: p.id, name: p.name, its: arranged(`project:${p.id}`, (its.get(p.id) ?? []).sort((a, b) => Number(!!b.t.pinned) - Number(!!a.t.pinned) || (b.last === a.last ? 0 : b.last - a.last)), (x) => (x.on ? { id: x.on.id, pinned: x.on.pinned, created: x.on.created, name: x.on.handle || x.on.title } : madeHere(x.t))) }));
 }
 /** One of this browser's own chats, among others: it's as old as its first message. */
-const madeHere = (t: Thread) => ({ id: t.id, pinned: t.pinned, created: t.entries.map((e) => (e as { time?: number }).time).find((x) => x) ?? Infinity });
+const madeHere = (t: Thread) => ({ id: t.id, name: t.title, pinned: t.pinned, created: t.entries.map((e) => (e as { time?: number }).time).find((x) => x) ?? Infinity });
 /** A computer's chats that are in no project. */
-const onlyOn = <C extends OnHost>(h: { id: string; chats: C[] }) => arranged(`host:${h.id}`, h.chats.filter((c) => !listedIn(c.tags)), (c) => c);
+const onlyOn = <C extends OnHost>(h: { id: string; chats: C[] }) => arranged(`host:${h.id}`, h.chats.filter((c) => !listedIn(c.tags)), (c) => ({ id: c.id, pinned: c.pinned, created: c.created, name: c.handle || c.title }));
 /** This browser's own, in no project: the latest made first. */
-const ownNow = (chats: Thread[]) => (uiNext() ? arranged : <T>(_: string, l: T[]) => l)("browser", [...chats].reverse().filter((t) => !listedHere(t)), (t) => ({ id: t.id, pinned: t.pinned, created: state.threads.indexOf(t) }));
+const ownNow = (chats: Thread[]) => (uiNext() ? arranged : <T>(_: string, l: T[]) => l)("browser", [...chats].reverse().filter((t) => !listedHere(t)), (t) => ({ id: t.id, name: t.title, pinned: t.pinned, created: state.threads.indexOf(t) }));
 /** A chat with nothing in it: no message, nothing typed for it or attached, no file open beside it, and neither named nor
  *  pinned. It isn't listed (the next UI) but as the one shown; it's kept as it is. */
 const nothingIn = (t: Thread) => !t.entries.length && t.title === UNTITLED && !t.named && !t.pinned && !t.artifacts.length && !isRunning(t) && !hasDraft(t.id) && !filesOnWay(t.id, (c) => c);
@@ -429,7 +439,8 @@ export function renderSidebar() {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "asks-row" + (c.id === state.current && !fileMode ? " on" : "") + (h.linked ? "" : " off") });
       b.dataset.asks = c.id;
       const more = Math.max(0, c.questions.length - 1), sub = Object.assign(document.createElement("small"), {});
-      sub.append(agoNode(q.at), `${more ? ` · ${more} more` : ""} · ${h.name}${h.state === "on" ? "" : ` (${h.words})`} · ${c.title}`);
+      // (who asks, before what may be cut)
+      sub.append(`${c.handle && nameNews(c.title, c.handle, !!c.tags?.length) ? `@${c.handle}` : c.title} · ${h.name}${h.state === "on" ? "" : ` (${h.words})`} · `, agoNode(q.at), more ? ` · ${more} more` : "");
       b.append(Object.assign(document.createElement("span"), { textContent: q.text }), sub);
       b.title = `${q.text}\n${c.title}, on ${h.name}${h.linked ? "" : `. You can ${c.questions.length ? "answer" : "go on with it"} when ${h.name} is back.`}`;
       b.onclick = () => (q.id ? hostAgents!.answer(c.id, q.id) : hostAgents!.open(c.id));
@@ -608,6 +619,8 @@ export function sortItem(part: string, item: (label: string, f: () => void, dang
     if (!on) byActivity(part);
     else if (byHand(part, rows)) toast("The agents stay in this order now. Drag one to move it.", 5000);
   }, false, on);
+  const named = namedOrder(part);
+  item("Sort by name", () => { if (named !== namedOrder(part)) return; order = new Map(); byName(part, !named); }, false, named);
 }
 /** The sign of a project's coordinator, in words too. */
 export function leadSign(project: string): HTMLElement {
