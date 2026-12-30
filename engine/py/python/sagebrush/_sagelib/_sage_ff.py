@@ -1888,7 +1888,7 @@ def Mod(a, n, parent=None):
     if parent is not None and not isinstance(parent, IntegerModRing_):
         raise TypeError("Mod: parent must be a residue ring or prime finite field")
     R = IntegerModRing(n) if parent is None else parent
-    if isinstance(a, _sa()._Expr) and a._op()[0] in ("fun:floor", "fun:ceil"):
+    if _is_expression(a) and a._op()[0] in ("fun:floor", "fun:ceil"):
         a = int(a)  # (floor(100*imag_part(zeta(...))))
     return R(0 if a is None else a)
 
