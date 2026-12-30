@@ -185,7 +185,8 @@ await part("a turn far longer than a page", async () => {
   const page = l.end(0, 500, 4e6, undefined, brief), t0 = performance.now(), lead = await leadOf(l, page, page[0].seq, [], []), took = performance.now() - t0;
   ok(J(lead.events.map((e) => e.params.event?.type ?? e.method)) === J(["chat.message", "turn_started", "tool_call_started"]) && lead.events[2].params.event.input_left === 5000 && !lead.cut, "8,000 events into a turn: what was asked, when it began, and the tool that has run since", lead.events.map((e) => e.seq));
   ok(took < 2000, `…found in ${took.toFixed(0)} ms`);
-  let ran = 0; const tick = setInterval(() => ran++, 1); const n = await leadOf(l, page, page[0].seq, ["never there"], []); clearInterval(tick);
+  // (counted by how often other work gets its turn, not by a clock: a fast machine reads it all in some milliseconds)
+  let ran = 0, reads = true; const other = () => { ran++; if (reads) setImmediate(other); }; setImmediate(other); const n = await leadOf(l, page, page[0].seq, ["never there"], []); reads = false;
   ok(n.events.length === 3 && ran >= 5, "one looked for that isn't in the log: all of it is read, the host's other work going on", [n.events.length, ran]);
   // (hours of a turn: what it says of itself, again and again)
   const h = newLog(), hev = (event, more = {}) => h.append("turn.event", { turn_id: "h", agent: "claude", event, ...more });

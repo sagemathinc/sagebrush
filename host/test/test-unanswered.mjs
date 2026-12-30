@@ -183,19 +183,19 @@ const fail = (how) => how ? writeFileSync(join(home, "down"), how) : up();
 const over = (H, c, n) => until(() => ends(H, c).length > n && !H.chats.isRunning(c), 15_000);
 
 await part("the turn that goes on after an update fails too", async () => {
-  process.env.STUB_TAKE_MS = "1000";
   for (const how of ["dismissed", "left", "sent again"]) await withAgent("claude", "update-" + how[0], async ({ H, restart }) => {
+    // (its program never takes it before the host stops, however slow this machine is)
+    process.env.STUB_TAKE_MS = "120000";
     const c = agent(H, "reader", "claude"), words = "use spring guide";
     if (how === "left") { const w = agent(H, "writer"); await H.tools.call(w, "board_post", { title: "Flowers", scope: "group:work", text: words + " @reader" }); }
     else if (how === "dismissed") { H.chats.ask(c, [{ text: "Which guide?" }]); H.chats.answer(c, "q1", { id: "a", text: words }); }
     else say(H, c, "a", words);
     await sleep(500); H.chats.paused = "restarting"; H.chats.interruptAll(); await until(() => !H.chats.isRunning(c)); const n = ends(H, c).length;
-    fail("credit"); H = restart(); await over(H, c, n); const had = count(last(), words);
+    delete process.env.STUB_TAKE_MS; fail("credit"); H = restart(); await over(H, c, n); const had = count(lastOf(H, c), words);
     if (how === "left") H.messages.setAgent(c, { tags: ["others"] }); else if (how === "dismissed") H.chats.dismiss(c, "q1");
-    fail(); const k = ends(H, c).length; say(H, c, "b", how === "sent again" ? words : "count roses"); await over(H, c, k); const x = last();
+    fail(); const k = ends(H, c).length; say(H, c, "b", how === "sent again" ? words : "count roses"); await over(H, c, k); const x = lastOf(H, c);
     ok(had === 1 && count(x, words) === (how === "sent again" ? 1 : 0), `what the host gave again, ${how} since: ${how === "sent again" ? "once" : "not given"}`, { had, x });
   });
-  delete process.env.STUB_TAKE_MS;
 });
 await part("a Stop for what the turn that runs took along", async () => {
   for (const kind of ["claude", "codex"]) for (const how of ["credit", "overloaded"]) for (const when of ["as it runs", "before its agent has it"]) await withAgent(kind, "late-" + kind + how + when.length, async ({ H }) => {
