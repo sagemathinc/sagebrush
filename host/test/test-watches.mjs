@@ -1136,7 +1136,7 @@ await part("a wake over a restart", async () => {
   // (what the workers received: each request a stand-in handled, by the wakes named in it)
   const REQ = join(home, "kill-requests.log"), LOG = join(home, "kill-stub.log");
   Object.assign(process.env, { STUB_REQUESTS: REQ, STUB_LOG: LOG });
-  const jsonl = (f) => { try { return readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const jsonl = (f) => { try { return readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const recorded = (words) => [home, process.env.HOME].flatMap((d) => readdirSync(d, { recursive: true }).map((f) => join(d, f))).filter((f, i, l) => /rollout-[^/]*\.jsonl$/.test(f) && !f.includes("/kills/") && l.indexOf(f) === i).flatMap(jsonl).filter((l) => l.payload?.role === "user" && JSON.stringify(l.payload.content).includes(words)).length;
   const got = () => [...jsonl(REQ).map((r) => r.text), ...jsonl(LOG).filter((l) => l.turnStart).map((l) => l.turnStart.text)].map((x) => [...x.matchAll(/wake ([ABC])/g)].map((m) => m[1]).join("+")).filter(Boolean).join();
   const fresh = () => { rmSync(REQ, { force: true }); rmSync(LOG, { force: true }); };

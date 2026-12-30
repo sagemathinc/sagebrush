@@ -103,22 +103,45 @@ if (typeof document !== "undefined") document.addEventListener("click", loadRemo
 /** The same for what's said in a chat: a link to a message is one the page goes to (message-links.ts). */
 export const chatMd = (src: string): string => md(src, { links: uiNext() });
 
-// (the next UI: a press on a line that opens (a tool's row, steps, a thinking block) or on a button in a turn holds the
-//  turn as it's drawn until the release's click is done: drawn again on each piece of an answer, or as the host says how
-//  it ended, what was pressed would be gone or elsewhere by then, and nothing would come of it. As the chat list's rows, page/sidebar.ts)
+// (the next UI: a press on a line that opens (a tool's row, steps, a thinking block) or on a button in a turn holds that
+//  turn as it's drawn until the press is over: drawn again on each piece of an answer, or as the host says how it ended,
+//  what was pressed would be gone or elsewhere by then, and nothing would come of it. As the chat list's rows, page/sidebar.ts.
+//  A finger's click comes a little after it's up)
 let pressedLine: Element | null = null, turnHeld = false;
 if (typeof window !== "undefined" && uiNext()) {
-  const press = (e: Event) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-now], #log .turn button") : null; };
-  const up = () => { const was = pressedLine; if (was) setTimeout(() => { if (pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } }, 0); };
-  addEventListener("pointerdown", (e) => { if (e.button === 0) press(e); }, true);
-  addEventListener("keydown", (e) => { if (e.key === " ") press(e); }, true);
-  // (a button of a turn that would be drawn otherwise by now does what it says only if it's there still, saying the same:
-  //  "Send it to …" names another model once that was changed elsewhere, and would send it there)
+  let by: number | "key" = "key";
+  const press = (e: Event, how: typeof by) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-now], #log .turn button") : null; by = how; };
+  const over = (was = pressedLine) => { if (was && pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } };
+  const up = (ms = 0) => { const was = pressedLine; if (was) setTimeout(() => over(was), ms); };
+  addEventListener("pointerdown", (e) => { if (e.button === 0) press(e, e.pointerId); }, true);
+  addEventListener("keydown", (e) => { if (e.key === " ") press(e, "key"); }, true);
+  addEventListener("pointerup", (e) => { if (e.pointerId === by) up(e.pointerType === "touch" ? 400 : 0); }, true);
+  addEventListener("pointercancel", (e) => { if (e.pointerId === by) up(); }, true);
+  addEventListener("keyup", (e) => { if (by === "key" && e.key === " ") up(); }, true);
   addEventListener("click", (e) => {
-    if (turnHeld && pressedLine?.matches("button") && e.target instanceof Node && pressedLine.contains(e.target) && !staysAs(pressedLine)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    const b = pressedLine;
+    if (!b || !(e.target instanceof Node) || !b.contains(e.target)) return;
+    // (what only opens or folds something does so as it was drawn, and is drawn so after)
+    if (!turnHeld || !b.matches("button:not([data-now], .code-more)")) return up();
+    // (a button of a turn that's otherwise by now: the turn is drawn, and what counts is the button as it is there. Gone,
+    //  or saying something else ("Send it to …" names another model once that was changed elsewhere): nothing is done. The
+    //  click itself goes on to the one pressed: a button takes none but the person's own)
+    const focus = document.activeElement === b, now = asDrawnNow(b, over);
+    if (!now || now.disabled) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (focus) now?.focus({ preventScroll: true });
   }, true);
-  for (const t of ["pointerup", "pointercancel", "keyup"]) addEventListener(t, up, true);
-  addEventListener("blur", up); // (the window's)
+  addEventListener("blur", () => up()); // (the window's)
+}
+/** The button of a turn that is `b` once the turn is drawn as it is now (`draw`), if there's one that says the same, for the same. */
+function asDrawnNow(b: Element, draw: () => void): HTMLButtonElement | null {
+  const says = (x: Element) => JSON.stringify([x.textContent, (x as HTMLButtonElement).disabled, x.getAttribute("title"), x.getAttribute("aria-label"), Object.entries((x as HTMLElement).dataset).sort(), x.closest<HTMLElement>("[data-attention]")?.dataset.attention]);
+  const same = (n: Element) => [...n.querySelectorAll("button")].filter((x) => says(x) === mine);
+  const mine = says(b), chat = renderedThread, [id, r] = [...rendered].find(([, x]) => x.node.contains(b)) ?? [];
+  const was = r ? same(r.node) : [];
+  draw();
+  const now = id && renderedThread === chat ? same(rendered.get(id)?.node ?? document.createElement("i")) : [];
+  // (several that say the same, one of them come or gone: which is which isn't known)
+  return now.length === was.length ? now[was.indexOf(b as HTMLButtonElement)] ?? null : null;
 }
 /** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now; on
  *  what the last line says, on that. */
@@ -228,44 +251,25 @@ function inlineOf(thread: Thread): Map<string, UserEntry> {
   for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") steers.add(p.id);
   return new Map(steers.size ? thread.entries.flatMap((x) => (x.kind === "user" && steers.has(x.id) ? [[x.id, x] as const] : [])) : []);
 }
-/** An entry as it is now, drawn. */
-function entryNode(thread: Thread, entry: UserEntry | Turn): HTMLElement {
-  const eid = idOf(entry);
-  // (its pictures from this browser's files or its host's: one not read yet is drawn once it is)
-  const node = pictures.drawing(thread.id, eid, () => (entry.kind === "user" ? userNode(entry) : turnNode(thread, entry)), () => {
-    const x = rendered.get(eid);
-    if (x && renderedThread === thread.id && current().id === thread.id) { x.key = ""; renderThread(); }
-  });
-  for (const f of hooks.entryNode) f(node, thread, entry);
-  return node;
-}
-/** Whether a button of a turn held as it was drawn is in that turn as it is now, too, and says the same; or it's a retry
- *  that can still be done, in the same words, though another is offered in its place by now ("Go on"). */
-function staysAs(b: Element): boolean {
-  const thread = drawnThread(), says = (x: Element) => JSON.stringify([x.textContent, (x as HTMLButtonElement).disabled, x.getAttribute("title"), x.getAttribute("aria-label"), Object.entries((x as HTMLElement).dataset).sort()]);
-  const entry = renderedThread === thread.id ? thread.entries.find((e) => rendered.get(idOf(e))?.node.contains(b)) : undefined;
-  if (!entry) return false;
-  // (what was drawn here is let go: the turn itself is drawn anew once the press is over)
-  rendered.get(idOf(entry))!.key = "";
-  const now = [...entryNode(thread, entry).querySelectorAll("button")];
-  if (now.some((x) => says(x) === says(b))) return true;
-  const again = entry.kind === "turn" && (b as HTMLElement).dataset.retry === "same" && !now.some((x) => x.dataset.retry === "same") ? retryableOf(thread, entry) : null;
-  return !!again && (again.words ?? "Retry") === b.textContent;
-}
+const doubtKey = (d: Unsent["doubt"]) => (d?.going ? 3 : d?.again ? 2 : 1);
 /** An entry's node, drawn if it isn't as it is now, and put just after `after`. */
 function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, UserEntry>, after: Element): HTMLElement {
   const eid = idOf(entry);
   const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
   // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
   //  one never redraws it)
+  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? doubtKey(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? JSON.stringify(endedOf(thread, entry), (_k, v) => (typeof v === "function" ? 1 : v)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
   let r = rendered.get(eid), made = false;
-  // (nor is it asked meanwhile what it would say now: the button pressed does what it says)
-  const held = !!r && !!pressedLine && r.node.contains(pressedLine);
+  const held = !!r && r.key !== key && !!pressedLine && r.node.contains(pressedLine);
   if (held) turnHeld = true;
-  const key = held ? r!.key : entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? JSON.stringify(endedOf(thread, entry), (_k, v) => (typeof v === "function" ? 1 : v)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
-  if (!r || r.key !== key) {
+  if (!r || (r.key !== key && !held)) {
     made = true;
-    const node = entryNode(thread, entry);
+    // (its pictures from this browser's files or its host's: one not read yet is drawn once it is)
+    const node = pictures.drawing(thread.id, eid, () => (entry.kind === "user" ? userNode(entry) : turnNode(thread, entry)), () => {
+      const x = rendered.get(eid);
+      if (x && renderedThread === thread.id && current().id === thread.id) { x.key = ""; renderThread(); }
+    });
+    for (const f of hooks.entryNode) f(node, thread, entry);
     if (r) { keepRemotePictures(r.node, node); replaceTurn(r.node, node); }
     r = { node, key };
     rendered.set(eid, r);
@@ -382,17 +386,22 @@ function pressedOf() {
   const id = [...rendered].find(([, r]) => r.node.contains(row))?.[0];
   if (id === undefined) return null;
   const after = [...rendered].filter(([, r]) => button.compareDocumentPosition(r.node) & Node.DOCUMENT_POSITION_FOLLOWING).map(([k]) => k);
-  return { button, ids: [id, ...after], at: [...row.children].indexOf(button), words: button.textContent };
+  return { button, ids: [id, ...after], at: [...row.children].indexOf(button), words: button === row ? null : button.textContent };
 }
 /** The focus after that button is gone with what it did: the same button of that message, if it still waits, else of the
- *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. */
+ *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. Never
+ *  one that takes a message away, for another one that was pressed (Send again goes while its computer is away, and Take back
+ *  stays): then it waits on that message's row, for the next button there. */
 function focusNext({ ids, at, words }: { ids: string[]; at: number; words: string | null }) {
   // (that key, held down still, would send a draft in the message box)
   untilLetGo();
   const row = ids.map((x) => rendered.get(x)?.node.querySelector(".user .att-actions")).find((x) => x?.children.length);
   // (by its words first: another button may have come before it)
-  if (row) (([...row.children].find((b) => b.textContent === words) ?? row.children[at] ?? row.children[0]) as HTMLElement).focus();
-  else editor.focus();
+  if (!row) return editor.focus();
+  const b = [...row.children].find((b) => b.textContent === words) ?? row.children[at] ?? row.children[0];
+  if (b.textContent === words || !/^(Take back|Remove)$/.test(b.textContent ?? "")) return (b as HTMLElement).focus();
+  (row as HTMLElement).tabIndex = -1;
+  (row as HTMLElement).focus();
 }
 
 function sameReply(before: HTMLElement, after: HTMLElement) {

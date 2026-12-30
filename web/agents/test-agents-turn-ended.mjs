@@ -104,21 +104,59 @@ await rig("agents-turn-ended", async (K) => {
   const inbox = `(document.querySelector('#threads .asks-row[data-asks="${relay}"]')?.textContent ?? "")`;
   ok(await seen(`/^The provider's filter stopped it twice in a row\\. Look at its chat\\./.test(${inbox}) && document.querySelector("#threads .asks-n").textContent === "1"`), "TE-twice: twice in a row: it's among those that wait for the person", await P.ev(inbox));
   await K.shot("te-twice");
-  // ---- a button pressed as the line that says how the turn ended comes over it
+  // ---- a button or a line of a turn pressed while that turn changes: it's drawn anew once the press is over
   {
-    const id = K.chat(H1, "Pressed as it moves"), say0 = H1.transport.notify; let kept = null;
-    await P.until(row(id)); await shown(id); await P.until(`${row(id)}.classList.contains("on")`);
-    H1.transport.notify = function (m, p) { if (m === "chat.list") kept = [m, p]; else return say0.call(this, m, p); };
-    H1.chats.send(id, { id: "late", text: "do:network Late line" });
-    await P.until(`!!document.querySelector("#log [data-retry=same]") && !/Stopped:/.test(${last}.innerText)`);
-    const at = await K.at("#log [data-retry=same]");
-    await K.mouse("mousePressed", at);
-    H1.transport.notify = say0; say0.call(H1.transport, ...kept);
-    await seen(`${mark(id)} !== ""`); await new Promise((r) => setTimeout(r, 300));
-    const still = await P.ev(`!!document.elementFromPoint(${at.x}, ${at.y})?.closest("[data-retry=same]")`);
-    await K.mouse("mouseReleased", at);
-    ok(still && await until(() => texts(H1, id, "person").length === 2, 5000), "TE-press: a button pressed as its turn is about to be drawn again does what it says", { still, said: texts(H1, id, "person") });
-    ok(await seen(`/Stopped: couldn't reach the provider/.test(document.querySelector("#log .turn").innerText)`), "…and the turn is drawn after it", await P.ev(`document.querySelector("#log").innerText`));
+    let k = 0;
+    const key = (type, name, code, n, more = {}) => P.send("Input.dispatchKeyEvent", { type, key: name, code, windowsVirtualKeyCode: n, ...more });
+    const finger = (type, touchPoints) => P.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const DOWN = { mouse: (at) => K.mouse("mousePressed", at), touch: (at) => finger("touchStart", [at]), shift: async (at) => { await key("rawKeyDown", "Shift", "ShiftLeft", 16, { modifiers: 8 }); await K.mouse("mousePressed", at, { modifiers: 8 }); },
+      space: async (_at, sel) => { await P.ev(`(document.querySelector(${js(sel)}).focus({ preventScroll: true }), true)`); await key("keyDown", " ", "Space", 32, { text: " " }); } };
+    const UP = { mouse: (at) => K.mouse("mouseReleased", at), touch: () => finger("touchEnd", []), shift: (at) => K.mouse("mouseReleased", at), space: () => key("keyUp", " ", "Space", 32) };
+    const fresh = async () => { const id = K.chat(H1, `Pressed ${++k}`); await P.until(row(id)); await shown(id); await P.until(`${row(id)}.classList.contains("on")`); return id; };
+    const send = (id, text) => H1.chats.send(id, { id: `late${++k}`, text });
+    const gate = () => { const name = `gate-p${++k}`; return { name, open: () => writeFileSync(join(dirname(process.env.STUB_LOG), name), "") }; };
+    await P.ev(`(window.__copied = [], navigator.clipboard.writeText = async (t) => { window.__copied.push(t); }, true)`);
+    for (const how of ["mouse", "touch", "space", "shift"]) {
+      const id = await fresh(), g = gate(), sel = "#log .turn > .copy-msg", words = `/what comes next[^]*what comes next/.test(${last}.innerText)`;
+      send(id, `do:say-50,${g.name},say-5000 Words`);
+      await P.until(`/what comes next/.test(${last}?.innerText ?? "") && !!document.querySelector(${js(sel)})`);
+      const at = await K.at(sel); await P.ev(`(window.__copied.length = 0, true)`);
+      await K.mouse("mouseMoved", at, { button: "none", buttons: 0 });
+      await DOWN[how](at, sel); g.open(); await sleep(150);
+      if (how === "shift") await key("keyUp", "Shift", "ShiftLeft", 16);
+      await sleep(700);
+      const before = await P.ev(words); await UP[how](at);
+      const got = await seen(`window.__copied.length === 1`, 2500), after = await seen(words, 3000);
+      ok(!before && got && after, `TP-${how}: a button pressed as its turn goes on does what it says, and then the turn is drawn`, { before, got, after });
+      H1.chats.interrupt?.(id);
+    }
+    // (Retry, which is Go on once its host has said how the turn ended: nothing is sent by it)
+    for (const how of ["mouse", "touch", "space"]) {
+      const say0 = H1.transport.notify, id = await fresh(), sel = "#log [data-retry=same]"; let kept = null;
+      H1.transport.notify = function (m, p) { if (m === "chat.list") kept = [m, p]; else return say0.call(this, m, p); };
+      send(id, "do:network Late line");
+      await P.until(`!!document.querySelector(${js(sel)}) && !/Stopped:/.test(${last}.innerText)`);
+      const at = await K.at(sel); await DOWN[how](at, sel);
+      H1.transport.notify = say0; say0.call(H1.transport, ...kept);
+      await seen(`${mark(id)} !== ""`); await sleep(300);
+      const still = await P.ev(buttons); await UP[how](at);
+      const now = await seen(`${buttons} === "Go on"`, 3000); await sleep(600);
+      ok(still === "Retry" && now && texts(H1, id, "person").length === 1, `TP-gone-${how}: one that isn't there any more by then does nothing`, { still, now: await P.ev(buttons), said: texts(H1, id, "person") });
+    }
+    // (the line that says what it's at, its turn over by then)
+    for (const what of ["run", "think"]) {
+      const id = await fresh(), sel = "#log [data-now]";
+      send(id, `do:${what}-1200 Live`); await P.until(`!!document.querySelector(${js(sel)})`);
+      const at = await K.at(sel); await DOWN.mouse(at); await until(() => !H1.chats.isRunning(id), 5000); await sleep(400); await UP.mouse(at);
+      ok(await seen(`!${last}.querySelector("[data-now]") && !!${last}.querySelector("details[open]")`, 3000), `TP-live-${what}: the line of a running step opens it, also when the turn has ended meanwhile`, await P.ev(`${last}.innerHTML.slice(0, 900)`));
+    }
+    // (another turn meanwhile: this one is as it was, and so is where the keyboard is)
+    const id = await fresh(), more = "#log .turn .code-more", focus = `document.activeElement?.textContent ?? ""`;
+    await say(H1, id, `Code\n\`\`\`\n${Array.from({ length: 24 }, (_, i) => `line ${i}`).join("\n")}\n\`\`\``);
+    await P.until(`!!document.querySelector(${js(more)})`); await P.ev(`(document.querySelector(${js(more)}).click(), true)`);
+    await DOWN.space(null, more); await say(H1, id, "Another"); await sleep(300); await UP.space();
+    const folded = await seen(`/^Show all/.test(${focus})`, 2000); await DOWN.space(null, more); await UP.space();
+    ok(folded && await seen(`${focus} === "Show less"`, 2000), "TP-focus: another turn meanwhile leaves the keyboard where it is", await P.ev(focus));
   }
   // ---- a host that isn't connected; the person's own Stop
   await say(H2, far, "do:network Fetch them"); ok(await seen(`${mark(far)} === "Stopped: couldn't reach the provider"`), "TE-kinds: another reason, in its words", await P.ev(mark(far)));

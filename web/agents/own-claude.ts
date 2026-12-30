@@ -1,8 +1,6 @@
-// "Use your own Claude" (#1604): the command the help box shows, for the site the page is on. The release's one-liner
-// (its tarball, named in the page's HTML) is enough where the agent trusts the page's origin by default; anywhere else
-// (a DEV or preview site, a local server) the agent must be told the page's origin, or it refuses the page.
-/** The origins sagebrush-agent trusts without --origin (its DEFAULT_ORIGINS). */
-export const AGENT_DEFAULT_ORIGINS: readonly string[] = ["https://sagebrush.space", "https://agents.sagebrush.cloud"];
+// The plain command prints a link to production. On any other site, name the page's origin
+// so the agent prints a link back to the page where the person copied the command.
+export const AGENT_DEFAULT_ORIGINS: readonly string[] = ["https://sagebrush.space"];
 
 /** `base` (the release's npx line) for a page at `origin`: as it is on a default origin; with `--origin <origin>`
  * on any other http(s) origin, as the URL parser gives it back (an IPv6 literal's included), as one shell word

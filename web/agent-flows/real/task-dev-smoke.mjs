@@ -3,7 +3,7 @@
 // prints, Connect, Allow, turn tasks on, type the task in the message box and start it as a task; the proposal arrives;
 // review it; Ask for changes; round 2; Merge; the saved notebook has both changes. Timed at each step.
 //
-//   AGENT="npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-<ver>.tgz" [CHROME=chromium] \
+//   AGENT="npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v<ver>/sagebrush-agent-<ver>.tgz" [CHROME=chromium] \
 //     [ORIGIN=https://dev.sagebrush.space] node task-dev-smoke.mjs
 //
 // STEP_MS: how long each round may take; BUDGET_MS: the whole run's deadline. The Claude Code sign-in is the
