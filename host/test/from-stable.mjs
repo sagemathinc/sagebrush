@@ -159,7 +159,8 @@ function files(when) {
 
 /** A tool of the agent in chat `id`, called as its program would. */
 async function tool(id, name, args) {
-  const f = walk(home).filter((x) => x.endsWith("mcp.json") && x.includes(id)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+  // (a host keeps it in the home it runs with: an installed one's is the system's, not this trial's)
+  const f = walk(join(env.HOME, ".sagebrush-host-private")).filter((x) => x.endsWith("mcp.json") && x.includes(id)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
   if (!f) throw new Error(`${name}: no mcp.json`);
   const s = Object.values(JSON.parse(readFileSync(f, "utf8")).mcpServers)[0], p = spawnTracked(s.command, s.args ?? [], { env: { ...env, ...s.env }, stdio: ["pipe", "pipe", "ignore"] }), got = new Map();
   let buf = "";
