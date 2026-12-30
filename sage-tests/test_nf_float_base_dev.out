@@ -20,3 +20,4 @@ float(nan) ** K(0), L(0) -> 1.0, 1.0
 float(nan) ** K(1/2), L(1/2) -> NaN + NaN*I, NaN + NaN*I
 float(nan) ** K(2), L(2) -> NaN + NaN*I, NaN + NaN*I
 float(nan) ** i, i - 1 -> NaN + NaN*I, NaN + NaN*I
+CDF(0)^CDF(-2), CDF(oo)^CDF(0), CDF(oo)^CDF(2), CDF(NaN)^CDF(0) -> [+infinity + NaN*I, 1.0, +infinity, 1.0]
