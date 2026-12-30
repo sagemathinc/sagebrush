@@ -1,0 +1,12 @@
+{
+ "engine/algo-mathieu-mathieu/tests/values.rs :: limits :: assert_eq!((MAX_ORDER, MAX_Q, MIN_RADIAL_Q, MAX_COEFFICIENTS), (1 << 26, 2f64.powi(49), 1e-250, 1 << 25)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-mathieu/tests/values.rs :: limits :: fn limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

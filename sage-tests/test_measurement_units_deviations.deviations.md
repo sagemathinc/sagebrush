@@ -67,10 +67,16 @@ its source in lib/_units/table.py; Sage's are values of 1998 to 2006, or decimal
 | 0 in K | `KeyError: 1` | `ValueError: cannot convert: 0 doesn't say of which temperature scale it is` | the same |
 | sqrt((x + 1) acre) in foot | `ValueError: Incompatible units` | `foot*(66*sqrt(10)*sqrt(x + 1))` | the dimension is a length |
 | 20 K in C^2/K | `KeyError: 'celsius^2/kelvin'` | `ValueError: cannot convert` | a compound of celsius |
+| C (K + 1) - C K | `ValueError: cannot convert` | `ValueError: cannot convert` | two scales in one expression are refused |
 | 20 C in 2 K | `KeyError: '2*kelvin'` | `146.575000000000*(2*kelvin)` | a multiple of a scale is a target too |
 | foot in 0 | `ZeroDivisionError: symbolic division by zero` | `ValueError: cannot convert to 0` | refused in words |
 | foot^x in (2 m)^x | `(2*meter)^x*((381/1250)^x/2^x)` | `(2*meter)^x*(2^(-x)*(381/1250)^x)` | the same value |
 | (x + 1)^2 foot in inch | `(12*x^2 + 24*x + 12)*inch` | `inch*(12*x^2 + 24*x + 12)` | the order of the two factors is ours |
+| dozen^x foot in inch | `(12*12^x)*inch` | `inch*(12*12^x)` | a dozen is 12; the order of the two factors is ours |
+| dozen^foot m in foot | `ValueError: Incompatible units` | `ValueError: Incompatible units` | a length is no exponent |
+| dalton^x in amu^x | `amu^x` | `amu^x` | two names of one unit |
+| acre^x in (foot^2)^x | `(foot^2)^x*((316160658/78125)^x/(145161/1562500)^x)` | `43560^x*(foot^2)^x` | the same value: an acre is 43560 square feet |
+| (dalton/amu + foot) s | `1/1250*(381*meter + 1250.00000000000)*second` | `(381/1250*meter + 1)*second` | the dalton cancels exactly, also inside a product |
 | a copy of 0 C | `(0, 0)` | `(0, 273.150000000000*kelvin)` | a copy keeps the scale |
 | a deep copy of [0 C, 20 C] | `[0, 293.150000000000*kelvin]` | `[273.150000000000*kelvin, 293.150000000000*kelvin]` | the same |
 | 0 C out of a pickle | `0` | `273.150000000000*kelvin` | the same |
@@ -83,6 +89,9 @@ its source in lib/_units/table.py; Sage's are values of 1998 to 2006, or decimal
 | foot^2.0 | `0.0929030400000000*meter^2.00000000000000` | `0.0929030400000000*meter^2` | the same; a whole exponent is written whole |
 | foot^0.5 in m^0.5 | `0.552086949673690*sqrt(meter)` | `0.552086949673690*meter^0.500000000000000` | a decimal exponent makes the whole answer a decimal |
 | foot^x foot^0.5 | `(sqrt(meter)*meter^x)*(0.552086949673690*(381/1250)^x)` | `(381/1250)^(x + 0.500000000000000)*meter^(x + 0.500000000000000)` | the same value, one power |
+| foot^0.5 + 3 minute | `180*second + 0.552086949673690*sqrt(meter)` | `180*second + 0.552086949673690*meter^0.500000000000000` | in a sum of different kinds each term is a quantity of its own: 3 minutes stay exact |
+| foot^0.7567 inch^0.2433 | `0.166513774531764*meter^1.00000000000000` | `0.166513774531764*meter` | 0.7567 + 0.2433 is 1 |
+| foot^0.7567 inch^0.2433/m | `0.166513774531764`, or `0.166513774531764*meter^(2.77555756156289e-17)`, depending on what ran before | `0.166513774531764` | the same: nothing is left of the meter |
 | cal^(1/3) cal^0.5 in btu^(1/3) J^0.5 | `(btu^(1/3)*sqrt(joule))*((3.12578950464645e-7)*(52752792631/50)^(2/3))` | `0.323949038990156*(btu^(1/3)*joule^0.500000000000000)` | the same value: a decimal exponent makes the whole answer a decimal |
 | foot^0.1 foot^0.2 in m^0.3 | `ValueError: Incompatible units` | `0.700171596200376*meter^0.300000000000000` | the exponents' sum is the double 0.30000000000000004: decimal exponents are equal to 1e-14 |
 | foot^1.1/foot in m^0.1 | `ValueError: Incompatible units` | `0.887976548649697*meter^0.100000000000000` | the same |

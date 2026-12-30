@@ -133,6 +133,36 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const tl = D.turn("c6", "t8", "limit me", l.emit, { id: "acct-2", configDir: join(home, "acct2") });
   ok((await within(tl.done)) === "error" && tl.limited === true && limits.some(([acc, info]) => acc === "acct-2" && info.status === "rejected"), "a rate limit: the turn is marked limited, and the pool hears it for that account", limits);
   ok(logLines().filter((x) => x.argv).at(-1).env.CLAUDE_CONFIG_DIR === join(home, "acct2"), "an account's own config folder: CLAUDE_CONFIG_DIR");
+  // (how much of the subscription is used: its answer to get_usage as a turn ends, in percent and with ISO times)
+  process.env.STUB_RATE_LIMITS = JSON.stringify({ five_hour: null, seven_day: { utilization: 37, resets_at: "2027-01-15T08:00:00+00:00" }, seven_day_opus: { utilization: 100, resets_at: "2027-01-15T08:00:00+00:00" } });
+  limits.length = 0;
+  const usedDone = await within(D.turn("c-used", "t-used", "hello", collect().emit, { id: "used", configDir: join(home, "acct-used") }).done);
+  for (let i = 0; i < 250 && !limits.length; i++) await sleep(20);
+  ok(usedDone === "completed" && JSON.stringify(limits) === JSON.stringify([["used", { rateLimitType: "seven_day", utilization: 0.37, resetsAt: Date.parse("2027-01-15T08:00:00Z") / 1000 }]]), "as a turn ends, how much of the subscription is used is asked for and told: the windows it says, with no status", limits);
+  delete process.env.STUB_RATE_LIMITS;
+  {
+    const asked = [], q = D.query; D.query = (_me, r) => asked.push(r.subtype);
+    const proc = (waits, configDir) => ({ paid: "plan", account: { id: "x", configDir }, asks: { waited: () => waits } }), a = proc(true, "/one"), b = proc(false, "/one");
+    D.askLimits(a); const waiting = asked.length; a.asks = b.asks; D.askLimits(a); D.askLimits(b); const of = asked.length; D.askLimits(proc(false, "/two")); D.askLimits({ ...proc(false, "/three"), paid: "key" }); D.query = q;
+    ok(waiting === 0 && of === 1, "…not while a person's answer is awaited, and at most once a minute for a sign-in, whichever chats use it", [waiting, of]);
+    ok(asked.join() === "get_usage,get_usage", "…another sign-in by itself, and never of a key", asked);
+    // (a session that goes on is asked what it had used: with a key, nothing of the answer is a subscription's)
+    const RATE = JSON.stringify({ five_hour: { utilization: 12, resets_at: "2027-01-15T08:00:00+00:00" }, seven_day: null }), resumed = async (n, key) => {
+      const its = { id: `00000000-0000-4000-b000-${String(n).padStart(12, "0")}`, started: false }, at = { id: "x", configDir: join(home, `resumed-${n}`) };
+      const mk = () => new ClaudeDriver({ cwd, bin: () => join(STUBS, "claude"), privateDir: priv, mcp: () => "{}", system: "stub", session: () => its, started() { its.started = true; }, onRateLimit: (account, info) => limits.push([account, info]) });
+      process.env.STUB_RATE_LIMITS = RATE; if (key) process.env.ANTHROPIC_API_KEY = "x";
+      const first = mk(); let second;
+      try {
+        await within(first.turn("c", "t1", "hello", collect().emit, at).done); first.stopAll(); await sleep(300); limits.length = 0; second = mk();
+        const how = await within(second.turn("c", "t2", "hello", collect().emit, at).done); await sleep(400);
+        return [how, logLines().filter((x) => x.argv).at(-1).argv.includes("--resume"), limits.length].join();
+      } finally { delete process.env.STUB_RATE_LIMITS; delete process.env.ANTHROPIC_API_KEY; first.stopAll(); second?.stopAll(); }
+    };
+    const [plan, key] = [await resumed(1, false), await resumed(2, true)];
+    ok(plan === "completed,true,1" && key === "completed,true,0", "a chat that goes on in a new process: asked once, not again as its turn ends; with a key nothing is taken from the answer", [plan, key]);
+    limits.length = 0; D.limits(b, undefined); D.limits(b, { rate_limits: { five_hour: { utilization: "x", resets_at: "never" } } });
+    ok(!limits.length, "…and an answer with nothing usable in it says nothing", limits);
+  }
   const th = collect();
   await within(D.turn("c7", "t9", "think first", th.emit).done);
   ok(th.ev.some((e) => e.type === "thinking_delta" && e.text === "stub thinking"), "thinking: a thinking_delta");

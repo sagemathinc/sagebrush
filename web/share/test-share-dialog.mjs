@@ -733,7 +733,10 @@ try {
   if (part("1")) {
     await ev(HOLD);
     await openDialog({ wait: false });
-    ok(/^Finding the files this notebook uses: \d+ parsed, \d+ checked…$/.test(await status()), `while analyzing: parsed and checked (${await status()})`);
+    // (said a moment after the dialog opens: waited for, and read once)
+    let says = "";
+    for (let i = 0; i < 100 && !/^Finding .* \d+ parsed/.test(says = await status()); i++) await sleep(50);
+    ok(/^Finding the files this notebook uses: \d+ parsed, \d+ checked…$/.test(says), `while analyzing: parsed and checked (${says})`);
     await clickRow("c.html");
     await ev("window.sagebrush.shareTest.onRead = () => Promise.reject(new Error('gone'))");
     await ev("document.querySelector('#shareupload').click()");

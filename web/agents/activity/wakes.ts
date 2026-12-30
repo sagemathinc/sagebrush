@@ -105,6 +105,7 @@ function sourceWords(h: Host, items: Map<string, Item>, s: string): string {
   const { what, id, version } = parts(s), i = items.get(id), said = (x: Item) => cut(wakeWords(x, h.name), 110);
   if (id === "jobs") return what === "end" ? "A command that ended" : what === "quiet" ? "A command that still ran, and had printed nothing for hours" : "A command that ended, or was quiet for hours";
   if (id === "board") return "A post on the message board";
+  if (id === "turns") return "The end of another agent's turn";
   if (/^w[0-9a-f]{8}$/.test(id)) return i ? said(i) : "A watch that has ended";
   if (!/^s[0-9a-f]{8}$/.test(id)) return "Something else";
   const kind = what === "script" ? "A script" : what === "time" ? "A scheduled prompt" : "A script or a scheduled prompt";

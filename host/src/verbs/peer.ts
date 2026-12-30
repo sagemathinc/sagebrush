@@ -8,9 +8,14 @@
 //                                              own (messages/messages.ts receive: who it's from is that host's word; which host,
 //                                              this one's). after: the id of the one before it that should wait here still; is: which agent it's for, as
 //                                              this one listed it: no other of that name gets it; group: it's for those in the one group that `tags` has, also when it waits here
-//   peer.became {messages: [{id, to}]}      -> {states: [{state, ago?} | null]}   …and what became of those it brought
-import { type Became, MAX_TEXT, type Messages } from "../messages/messages.ts";
+//   peer.became {messages: [{id, to}]}      -> {states: [{state, ago?, ends?} | null]}   …and what became of those it brought
+//   peer.ended {ends: [{turn, at, kind, ids, ...}]} -> {}      …and that host says how the turns ended that had messages from here
+//                                              (messages/ends.ts EndReport): "ends" in an answer above says that it will
+//                                              (a kind it has that this one doesn't know is "unknown")
+import { MAX_TEXT, type Messages } from "../messages/messages.ts";
 import type { Peers } from "../peers/peers.ts";
+import type { EndReport, Ends } from "../messages/ends.ts";
+import { isEndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 import { ERR } from "../protocol.ts";
 import { type CallContext, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 
@@ -19,7 +24,7 @@ const listOf = <T>(raw: unknown, what: string, one: (x: unknown) => T): T[] => {
 const tagsOf = (raw: unknown) => listOf(raw, "tags", (t) => { if (typeof t !== "string" || !/^[0-9a-f]{32}$/.test(t)) throw new VerbError(ERR.BAD_PARAMS, "tags: as hashes"); return t; });
 const maybe = (o: Record<string, unknown>, k: string) => (o[k] === undefined ? {} : { [k]: str(o, k, { max: 40 }) });
 
-export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Messages }) {
+export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Messages; ends: Ends }) {
   const from = (ctx: CallContext) => { const h = w.peers.host(ctx.peer.id); if (!h) throw new VerbError(ERR.NOT_ALLOWED, "that host doesn't work with this one"); return h.id; };
   t.register({ name: "peer.list", params: () => ({}), handler: () => w.peers.list() });
   t.register({
@@ -31,13 +36,22 @@ export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Mes
   t.register({
     name: "peer.message",
     peers: ["host"],
-    params: (raw) => { const o = obj(raw); return { id: str(o, "id", { max: 40 }), from: str(o, "from", { max: 40 }), tags: tagsOf(o.tags), to: str(o, "to", { max: 40 }), text: str(o, "text", { max: MAX_TEXT }), ...maybe(o, "is"), ...maybe(o, "after"), ...(o.group === true ? { group: true as const } : {}), ...(Number.isFinite(o.left) ? { left: Math.max(0, o.left as number) } : {}) } as { id: string; from: string; tags: string[]; to: string; is?: string; group?: true; text: string; after?: string; left?: number }; },
+    params: (raw) => { const o = obj(raw); return { id: str(o, "id", { max: 40 }), from: str(o, "from", { max: 40 }), tags: tagsOf(o.tags), to: str(o, "to", { max: 40 }), text: str(o, "text", { max: MAX_TEXT }), ...maybe(o, "is"), ...maybe(o, "by"), ...maybe(o, "after"), ...(o.group === true ? { group: true as const } : {}), ...(Number.isFinite(o.left) ? { left: Math.max(0, o.left as number) } : {}) } as { id: string; from: string; tags: string[]; to: string; is?: string; group?: true; text: string; after?: string; left?: number }; },
     handler: (p, ctx) => w.messages.receive(from(ctx), p),
   });
   t.register({
     name: "peer.became",
     peers: ["host"],
     params: (raw) => ({ messages: listOf(obj(raw).messages, "messages", (x) => { const o = obj(x); return { id: str(o, "id", { max: 40 }), to: str(o, "to", { max: 40 }) }; }) }),
-    handler: (p, ctx): { states: (Became | null)[] } => { const h = from(ctx); return { states: p.messages.map((m) => w.messages.became(h, m)) }; },
+    handler: (p, ctx): { states: ReturnType<Messages["became"]>[] } => { const h = from(ctx); return { states: p.messages.map((m) => w.messages.became(h, m)) }; },
+  });
+  t.register({
+    name: "peer.ended",
+    peers: ["host"],
+    params: (raw) => ({ ends: listOf(obj(raw).ends, "ends", (x) => {
+      const o = obj(x), num = (k: string) => (Number.isFinite(o[k]) && (o[k] as number) >= 0 && (o[k] as number) <= 8e15 ? { [k]: o[k] } : {}), yes = (k: string) => (o[k] === true ? { [k]: true } : {}), ids = (k: string) => listOf(o[k], k, (id) => { if (typeof id !== "string" || id.length > 40) throw new VerbError(ERR.BAD_PARAMS, `${k}: ids`); return id; });
+      return { turn: str(o, "turn", { max: 120 }), kind: o.kind === null ? null : isEndKind(o.kind) ? o.kind : "unknown", at: 0, ...num("at"), ...num("steps"), ...num("again"), ...yes("never"), ...yes("waits"), ...yes("asks"), ...yes("stuck"), ...yes("unsure"), ...(typeof o.says === "string" ? { says: o.says.slice(0, 1000) } : {}), ids: ids("ids"), ...(o.answered === undefined ? {} : { answered: ids("answered") }) } as EndReport;
+    }) }),
+    handler: (p, ctx) => { w.ends.receive(from(ctx), p.ends); return {}; },
   });
 }

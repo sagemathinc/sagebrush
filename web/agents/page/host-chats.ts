@@ -153,23 +153,61 @@ export async function openHostChats(id: string) {
   const draftKey = (conv: string) => `${record!.id}:${conv}`;
 
   const summary = (): ChatSummary | undefined => (shown ? l?.chats.chats.find((c) => c.id === shown) : undefined);
+  // (the chats' list, a chat's head and its messages are made anew as they're drawn. With a finger, the mouse or the space bar
+  //  down on a button or a line that folds out there, that part alone waits till it's let go and its click is done: one made
+  //  anew meanwhile would never get the click. All else, Stop, Send and the question shown, goes on as it is. A finger's
+  //  click comes a little after it's up)
+  let pressed: { by: number | "key"; part: HTMLElement } | null = null, held = false;
+  const waits = (part: HTMLElement) => pressed?.part === part && (held = true);
+  const over = new AbortController(), heard = { capture: true, signal: over.signal };
+  // (this press only: the same button may be pressed again by the time it's called)
+  const letGo = (was = pressed) => { if (!was || pressed !== was) return; pressed = null; if (held) { held = false; redraw(); } };
+  const press = (e: Event, by: number | "key") => {
+    const b = e.target instanceof Element ? e.target.closest("button, summary") : null, part = b && [list, head, log].find((x) => x.contains(b));
+    letGo();
+    if (part) pressed = { by, part };
+  };
+  const up = (by: number | "key", ms = 0) => { const was = pressed; if (was?.by === by) setTimeout(() => letGo(was), ms); };
+  d.addEventListener("pointerdown", (e) => { if (e.button === 0) press(e, e.pointerId); }, heard);
+  d.addEventListener("keydown", (e) => { if (e.key === " " && !e.repeat) press(e, "key"); }, heard);
+  // (what the click does is drawn at once)
+  d.addEventListener("click", () => letGo(), heard);
+  addEventListener("pointerup", (e) => up(e.pointerId, e.pointerType === "touch" ? 400 : 0), heard);
+  addEventListener("keyup", (e) => { if (e.key === " ") up("key"); }, heard);
+  for (const t of ["pointercancel", "contextmenu", "dragend"]) addEventListener(t, () => letGo(), heard);
+  addEventListener("blur", (e) => { if (e.target === window) letGo(); }, heard);
   function draw() {
     if (!l) return;
     box();
     const problem = shown ? l.chats.problem(shown) : undefined;
     state.textContent = l.client ? problem ?? "" : link.away ? `${record!.name} is ${link.away}…` : l.down ? `Not connected: ${whyAway(record!.name, l.down)}` : "Connecting…";
     state.classList.toggle("hc-down", !l.client);
-    const chats = [...l.chats.chats].sort((a, b) => b.updated - a.updated);
+    if (!waits(list)) drawList();
+    drawChat();
+  }
+  function drawList() {
+    const chats = [...l!.chats.chats].sort((a, b) => b.updated - a.updated);
     list.innerHTML = chats.length
       ? chats.map((c) => `<button type="button" role="listitem" class="hc-item${c.id === shown ? " on" : ""}" data-id="${esc(c.id)}"><b>${esc(c.title || "New chat")}</b><small class="muted">${esc(AGENT_NAMES[c.agent] ?? c.agent)} · ${esc(when(c.updated))}${c.running ? " · working" : ""}${c.asking ? " · needs you" : ""}</small></button>`).join("")
       : `<p class="muted small">No chats on this host yet.</p>`;
     for (const b of list.querySelectorAll<HTMLButtonElement>(".hc-item")) b.onclick = () => show(b.dataset.id!);
-    drawChat();
   }
   function drawChat() {
     const c = summary(), t = shown ? l?.chats.thread(shown) : undefined;
     q<HTMLFormElement>(".hc-compose").hidden = !c;
     if (!c || !t) { head.innerHTML = `<p class="muted">Pick a chat, or start one.</p>`; log.replaceChildren(); ask.hidden = true; return; }
+    if (!waits(head)) drawHead(c);
+    if (!waits(log)) drawLog(c, t);
+    // (the host says whether a turn runs; while it can't be asked, the thread's last turn)
+    const running = l!.client ? !!c.running : t.entries.some((e) => e.kind === "turn" && e.state === "running");
+    // (its questions that have ids are answered one at a time, the first one asked first; whole, once the host has said it)
+    const first = l!.chats.waiting(c.id)[0], asking = first ? wholeOf(c.id, first) : l!.chats.asking(c.id);
+    ask.hidden = !asking;
+    if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class="muted">${first && running && !steer.checked ? "Your next message waits for the next turn and doesn't answer this: to answer now, tick “Steer into the running turn”." : "Your next message answers it."}</small>`;
+    q<HTMLElement>(".hc-stop").hidden = !running;
+    q<HTMLElement>(".hc-steer-l").hidden = !running;
+  }
+  function drawHead(c: ChatSummary) {
     const m = l!.models;
     const models = c.agent === "claude" ? m?.claude.models ?? [] : m?.codex.models ?? [];
     // (Claude's default is said by its version: the first)
@@ -212,6 +250,8 @@ export async function openHostChats(id: string) {
       const err = await l!.chats.remove(c.id);
       if (err) toast(err, 4000); else { shown = null; draw(); }
     };
+  }
+  function drawLog(c: ChatSummary, t: Thread) {
     const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
     const hooks = { answer: () => {}, openArtifact: (aid: string) => openArtifact(t, aid), md: (s: string) => md(s), said: mine, dontGoOn: (x: Turn) => (l!.chats.mayGoOn(c.id, x) ? async () => { const no = (await ensure()) ? await l!.chats.dontGoOn(c.id, x.turn_id) : null; if (no) toast(`Not stopped: ${no}.`, 4000); draw(); } : null) };
     // (a steer shown inside the turn it went into isn't shown again on its own)
@@ -221,14 +261,6 @@ export async function openHostChats(id: string) {
     log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => { if (e.kind !== "user") return turnNode(t, e, hooks); const n = userNode(e as UserEntry, mine, e.doubt ? { doubt: doubtOf(e) } : {}); n.dataset.mid = e.id; return n; }));
     if (had) focusAgain(had);
     if (stick) log.scrollTop = log.scrollHeight;
-    // (the host says whether a turn runs; while it can't be asked, the thread's last turn)
-    const running = l!.client ? !!c.running : t.entries.some((e) => e.kind === "turn" && e.state === "running");
-    // (its questions that have ids are answered one at a time, the first one asked first; whole, once the host has said it)
-    const first = l!.chats.waiting(c.id)[0], asking = first ? wholeOf(c.id, first) : l!.chats.asking(c.id);
-    ask.hidden = !asking;
-    if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class="muted">${first && running && !steer.checked ? "Your next message waits for the next turn and doesn't answer this: to answer now, tick “Steer into the running turn”." : "Your next message answers it."}</small>`;
-    q<HTMLElement>(".hc-stop").hidden = !running;
-    q<HTMLElement>(".hc-steer-l").hidden = !running;
   }
   const BACK = "Take back";
   /** The focus among a message's buttons, which are drawn anew: whose, and whether on Take back. */
@@ -301,7 +333,7 @@ export async function openHostChats(id: string) {
   }
 
   q<HTMLButtonElement>(".hc-close").onclick = () => d.close();
-  d.addEventListener("close", () => { closed = true; });
+  d.addEventListener("close", () => { closed = true; over.abort(); });
   const fresh = q<HTMLButtonElement>(".hc-create");
   fresh.onclick = async () => {
     fresh.disabled = true; // (pressed twice: the one chat)

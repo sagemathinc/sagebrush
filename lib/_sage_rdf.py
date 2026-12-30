@@ -1499,10 +1499,9 @@ def _no_generalized(args, kwds):
     # A v = lambda B v (Sage: LAPACK's generalized problem) is refused rather
     # than B ignored: eigenmatrix_right(B) gave the eigenvalues of A alone;
     # the refusal in _sage_matrix_more, loaded on first use
-    other = args[0] if args else kwds.get("other")
-    if other is not None:
-        import _sage_matrix_more
-        _sage_matrix_more.refuse_generalized_numeric()
+    if (args and args[0] is not None) or any(kwds.get(k) is not None for k in ("other", "B", "b")):
+        from _sage_matrix_more import refuse_generalized_numeric
+        refuse_generalized_numeric()
 
 
 def _eigenvalues(M, *args, **kwds):
@@ -1722,74 +1721,101 @@ def _is_positive_definite(M):
         return False
 
 
-def _reflector_dot(x, v):
-    # (a plain dot product: LAPACK builds differ in their summation order,
-    # so the last bits of a QR are not reproducible across machines anyway)
-    return math.fsum(a * b for a, b in zip(x, v))
+def _shifted(z, e):
+    """z*2^e, exact unless it leaves the doubles; OverflowError when it is too large."""
+    if type(z) is complex:
+        return complex(math.ldexp(z.real, e), math.ldexp(z.imag, e))
+    return math.ldexp(z, e)
 
 
-def _real_qr(M):
-    """Unblocked Householder QR (Golub and Van Loan, Matrix Computations).
-    Use the LAPACK convention H = I - tau v v^T with v[0] = 1 and
-    identity reflectors for columns already zero below the diagonal."""
-    from _sage_ffmat import FFMatrix
-    m, n = M.dimensions()
-    R = [[float(x) for x in row] for row in M._rows]
-    Q = [[float(i == j) for j in range(m)] for i in range(m)]
-    reflectors = []
+def _exponent(x):
+    """e with 2^(e-1) <= max |entry| < 2^e, for real and imaginary parts; 0 for zeros."""
+    return math.frexp(max(max(abs(z.real), abs(z.imag)) for z in x))[1]
 
-    def apply(B, width, k, v, tau):
-        for j in range(k + 1, width):
-            d = _reflector_dot([B[i][j] for i in range(k, m)], v)
-            scale = -tau * d
-            for i in range(k, m):
-                B[i][j] += v[i-k] * scale
 
+def _householder_qr(a, n):
+    """(Q, R), lists of rows, with Q R = a for the m x n rows a of finite
+    floats or complex numbers: Householder reflections I - tau v v^* (Golub
+    and Van Loan 5.1, 5.2), the diagonal of R with the sign opposite to the
+    entry it replaces, no reflection where the column is already 0 below, the
+    conventions of LAPACK and so of Sage's printed answers.  Each column, and
+    the part of it that a reflection comes from, is scaled by a power of 2, so
+    that no square leaves the doubles."""
+    m = len(a)
+    scales = [_exponent([r[j] for r in a]) for j in range(n)]
+    a = [[_shifted(z, -e) for z, e in zip(r, scales)] for r in a]
+    reflections = []
     for k in range(min(m, n)):
-        a = R[k][k]
-        tail = [R[i][k] for i in range(k + 1, m)]
-        # A power of two keeps the reflector unchanged. Scale before
-        # taking the norm so even the smallest subnormal retains its
-        # direction, and neither a - beta nor its reciprocal overflows.
-        peak = max(map(abs, tail), default=0.0)
-        if not peak:
-            for i in range(k + 1, m):
-                Q[i][k] = -0.0 * R[i][k]
+        x = [a[i][k] for i in range(k, m)]
+        if not x[0].imag and not any(x[1:]):
+            reflections.append((k, 0.0, None))
             continue
-        exponent = math.frexp(max(abs(a), peak))[1]
-        a = math.ldexp(a, -exponent)
-        tail = [math.ldexp(t, -exponent) for t in tail]
-        norm = math.hypot(*tail)
-        hi, lo = max(abs(a), norm), min(abs(a), norm)
-        ratio = lo / hi
-        beta = -math.copysign(hi * math.sqrt(1.0 + ratio * ratio), a)
-        tau = (beta - a) / beta
-        inv = 1.0 / (a - beta)
-        v = [1.0] + [t * inv for t in tail]
-        R[k][k] = math.ldexp(beta, exponent)
-        for i in range(k + 1, m):
-            R[i][k] = 0.0
-        reflectors.append((k, v, tau))
-        apply(R, n, k, v, tau)
-    for k, v, tau in reversed(reflectors):
-        apply(Q, m, k, v, tau)
-        Q[k][k] = 1.0 - tau
-        for i in range(k + 1, m):
-            Q[i][k] = -tau * v[i-k]
-    return FFMatrix(RDF, Q, m), FFMatrix(RDF, R, n)
+        s = _exponent(x)
+        x = [_shifted(z, -s) for z in x]
+        beta = -math.copysign(math.sqrt(math.fsum([z.real * z.real + z.imag * z.imag for z in x])), x[0].real)
+        tau, d = (beta - x[0]) / beta, x[0] - beta
+        v = [(i + k, z / d) for i, z in enumerate(x) if i and z]
+        reflections.append((k, tau, v))
+        for i, _ in v:
+            a[i][k] = 0.0
+        a[k][k] = _shifted(beta, s)
+        _reflect(a, k, k + 1, tau.conjugate(), v)
+    q = [[float(i == j) for j in range(m)] for i in range(m)]
+    for k, tau, v in reversed(reflections):
+        if v is not None:
+            _reflect(q, k, k, tau, v)
+        elif type(a[0][0]) is float:
+            for i in range(k + 1, m):
+                q[i][k] = -0.0  # (-tau v_i, as LAPACK writes the column)
+    try:
+        return q, [[_shifted(z, e) for z, e in zip(r, scales)] for r in a]
+    except OverflowError:
+        raise OverflowError("QR factors exceed the double precision range") from None
+
+
+def _reflect(a, k, j, tau, v):
+    """The rows a from column j on become (I - tau v v^*) a, v = 1 in row k
+    and as listed below it."""
+    w = a[k][j:]
+    for i, z in v:
+        z = z.conjugate()
+        w = [p + z * q for p, q in zip(w, a[i][j:])]
+    w = [tau * p for p in w]
+    a[k][j:] = [p - q for p, q in zip(a[k][j:], w)]
+    for i, z in v:
+        a[i][j:] = [p - z * q for p, q in zip(a[i][j:], w)]
 
 
 def _QR(M):
-    if M._base is RDF:
-        from _sage_ffmat import _admit_size
-        from _sage_matrix import _allocation_allowance, _SLOT_BYTES
-        m, n = M.dimensions()
-        _admit_size(RDF, m, m + n)
-        if m * (m + n) * min(m, n) <= _allocation_allowance() // _SLOT_BYTES:
-            return _real_qr(M)
-    np = _np()
-    q, r = np.linalg.qr(_array(M), mode="complete")
-    return _from_array(M._base, q), _from_array(M._base, r)
+    """(Q, R) with M = Q R, Q orthogonal (unitary) and R upper triangular, both
+    immutable.
+
+    EXAMPLES::
+
+        sage: Q, R = matrix(RDF, [[3, 1], [4, 2]]).QR(); R  # abs tol 1e-14
+        [-5.0 -2.2]
+        [ 0.0  0.4]
+        sage: matrix(RDF, [[1.e308], [1.e308]]).QR()[1][0, 0]
+        -1.4142135623730951e+308
+        sage: Q, R = matrix(CDF, [[I, 1], [1, 2]]).QR(); (Q*R - matrix(CDF, [[I, 1], [1, 2]])).norm() < 1e-14
+        True
+    """
+    from _sage_ffmat import FFMatrix, _admit_size, identity_matrix
+    m, n = M.dimensions()
+    R = M._base
+    _admit_size(R, m, m)
+    _admit_size(R, m, n)
+    if not m or not n:
+        return identity_matrix(R, m), M.__copy__()
+    number = complex if _is_complex_base(R) else float
+    a = [[number(x) for x in row] for row in M._rows]
+    if any(not cmath.isfinite(x) for row in a for x in row):
+        raise ValueError("array must not contain infs or NaNs")
+    q, r = _householder_qr(a, n)
+    Q, T = FFMatrix(R, q, m), FFMatrix(R, r, n)
+    Q.set_immutable()
+    T.set_immutable()
+    return Q, T
 
 
 def _largest_singular_value(rows):
