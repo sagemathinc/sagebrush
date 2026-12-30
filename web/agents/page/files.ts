@@ -623,6 +623,12 @@ export async function open3d(path: string, kind: "folder" | "notebook") {
 /** A moved file's view: what it hasn't written goes to the one opened for it now; this browser's own views keep what a refused
  *  save left as a copy (their dispose). */
 const letGo = async (h: Host, place: string, path: string) => { await (h.handOver ? h.handOver(place, path) : h.dispose?.()); };
+/** `h` takes no keys while its file is renamed or moved, and says so over what it shows. */
+function still(h: Host, on: boolean) {
+  h.el.inert = on;
+  h.el.querySelector(":scope > .pane-still")?.remove();
+  if (on) h.el.append(Object.assign(document.createElement("div"), { className: "pane-still", textContent: "Being moved…" }));
+}
 /** What has a file or folder open that was moved, in a chat (or Home): its tabs go with it. True: one did. `shut`: a copy
  *  of the chat that nothing is open of. `only`: the tab of this view alone. `stays`: whether a view goes on as it is, finding
  *  its file by itself, and only its tab goes along. */
@@ -632,7 +638,9 @@ export function following(from: TreeAddr, to: TreeAddr, only?: Host, elsewhere =
     let changed = false;
     for (const art of [...t.artifacts]) {
       if (!t.artifacts.includes(art) || !art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
-      const now = to.path + art.path.slice(from.path.length), was = art.id, choice = tabKey(art);
+      // (what is typed in one goes on in a copy beside the file: its tab is the copy's then, never the moved file's)
+      const mine = shut ? undefined : hosts.get(hostKey(t.id, art.id)), aside = from.place === to.place ? mine?.beside?.() : null;
+      const now = aside && !under(aside) ? aside : to.path + (aside ?? art.path).slice(from.path.length), was = art.id, choice = tabKey(art), ext = art.path.split(".").pop();
       if (only && hosts.get(hostKey(t.id, was)) !== only) continue;
       // (in another place, or named as another kind of file (.txt to .md): the tab that file has there)
       const next = placeArtifact(to.place, now);
@@ -643,13 +651,13 @@ export function following(from: TreeAddr, to: TreeAddr, only?: Host, elsewhere =
       const k = hostKey(t.id, was), h = shut ? undefined : hosts.get(k);
       // (a view goes along as it is, where it can: somebody may be about to type in it. Else one with work in progress handles
       //  the move itself, and so does the LaTeX editor, which any other name closes: it writes first (renamedElsewhere))
-      if (elsewhere && h && (there || !h.goesAlong?.()) && (h.unsaved?.() || goesOn(h) || (h.follow && !/\.tex$/i.test(now)))) continue;
+      if (elsewhere && h && (there ? !h.typing?.() : !h.goesAlong?.()) && (h.unsaved?.() || goesOn(h) || (h.follow && !/\.tex$/i.test(now)))) continue;
       // (a tab of an earlier file of that name)
       const old = t.artifacts.find((x) => x.id === id && x !== art), shutTab = (x: string) => closedOf(t).has(x);
       if (old) {
         const o = shut ? undefined : hosts.get(hostKey(t.id, id));
         // (something of the person's is in it: both stay as they are)
-        if (o && (o.unsaved?.() || goesOn(o))) { if (h) { h.el.inert = false; h.stay?.(); } continue; }
+        if (o && (o.unsaved?.() || goesOn(o))) { if (h) { still(h, false); h.stay?.(); } continue; }
         // (one tab for the file: the moved one, unless it's closed and the other isn't)
         const out = shutTab(was) && !shutTab(id) && !h ? art : old;
         t.artifacts = t.artifacts.filter((x) => x !== out);
@@ -659,10 +667,11 @@ export function following(from: TreeAddr, to: TreeAddr, only?: Host, elsewhere =
         if (o) { hosts.delete(o.key); o.el.remove(); void o.dispose?.(); }
       }
       // (a notebook with a kernel goes on as it is, under its new name)
-      if (h && from.place === to.place && !there && (h.moved?.(now) || stays?.(h, art))) { hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
-      else if (h) { hosts.delete(k); h.el.remove(); void letGo(h, to.place, now); }
+      // (…and so does a text the person is typing in, whatever kind its new name says it is: it's opened as that the next time)
+      if (h && from.place === to.place && (!there ? h.moved?.(now) || stays?.(h, art) : h.typing?.() && there.kind !== "notebook" && there.kind !== "board" && h.moved?.(now))) { hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); still(h, false); }
+      else if (h) { hosts.delete(k); void letGo(h, to.place, now); h.el.remove(); } // (its caret is known while it is on the page)
       if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id, ...(its ? { body: art.body } : {}) }); }
-      else if (next.lang && next.path!.split(".").pop() !== art.path.split(".").pop()) art.lang = next.lang;
+      else if (next.lang && next.path!.split(".").pop() !== ext) art.lang = next.lang;
       art.id = id; art.path = now; art.title = now.split("/").pop() || now;
       if (Array.isArray(t.closed)) t.closed = t.closed.map((x) => (x === was ? id : x));
       if (!shut && openArtifact === was && paneOf() === t) setOpenArtifact(id);
@@ -697,15 +706,16 @@ const byId = (_h: Host, a: Artifact) => a.kind === "board";
 let tellTabs = (_from: TreeAddr, _to: TreeAddr) => {}; // (once the tree is there: mountFilesTree)
 /** This browser's file or folder `from` is about to be moved, not in Files by the person, who may be typing in it (what was made
  *  before signing in, into its folder: workspace/my-files-first.ts). What can be typed in goes on as it is, and each tab of it
- *  has its new path. Called with where it is by then, or null: it wasn't moved. */
-export function goingAlong(from: string): (to: string | null) => void {
+ *  has its new path. Called with where it is by then, or null: it wasn't moved. `held`: once no save of it is on its way; false:
+ *  one still is, so it isn't to be moved now. */
+export function goingAlong(from: string): ((to: string | null) => void) & { held: Promise<boolean> } {
   const open = () => [...hosts.entries()].filter(([key, h]) => { const f = h.along && fileOfHost(key); return !!f && f.place === "browser" && !!f.path && (f.path === from || f.path.startsWith(from + "/")); }).map(([, h]) => h);
   const were = open();
-  for (const h of were) h.along!();
-  return (to) => {
+  const held = Promise.all(were.map((h) => h.along!())).then((l) => !l.includes(false));
+  const then = (to: string | null) => {
     if (to === null) { for (const h of were) h.stay?.(); return; }
     // (one opened meanwhile too)
-    for (const h of open()) h.along!();
+    for (const h of open()) void h.along!();
     const [a, b] = [from, to].map((path) => ({ place: "browser", path })), follow = following(a, b, undefined, false, byId);
     // (this browser's other tabs too: one that has it open would save its tab again where the file was)
     tellTabs(a, b);
@@ -719,6 +729,7 @@ export function goingAlong(from: string): (to: string | null) => void {
     setHeadKey("");
     renderArtifacts();
   };
+  return Object.assign(then, { held });
 }
 
 /** The Files tree in `container`, over this browser's workspace and the other registered locations. */
@@ -845,9 +856,14 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       const open = [...hosts.entries()].filter(([key]) => { const f = fileOfHost(key); return f?.place === a.place && under(f.path); });
       const pathThen = (key: string) => (to.place === a.place ? to.path + fileOfHost(key)!.path!.slice(a.path.length) : undefined);
       // (nothing typed in it from here till it's moved: it would go to the file as it was, left behind)
-      const back = () => { for (const [, h] of open) { h.el.inert = false; h.stay?.(); } };
-      for (const [, h] of open) h.el.inert = true;
-      try { await Promise.all(open.map(([key, h]) => (h.settle ? h.settle(pathThen(key)) : h.flush?.().catch(() => {})))); } catch (e) { back(); throw e; }
+      const back = () => { for (const [, h] of open) { still(h, false); h.stay?.(); } };
+      //  A text goes on being typed in: what's typed so far is written, and what comes after waits in it till the file is where it goes
+      const settled = async ([key, h]: [string, Host]) => {
+        if (!h.typing) { still(h, true); return h.settle ? h.settle(pathThen(key)) : h.flush?.().catch(() => {}); }
+        await Promise.race([h.flush!().catch(() => {}), new Promise((ok) => setTimeout(ok, 10_000))]);
+        if ((await h.along!()) === false) throw new Error(`${fileOfHost(key)?.path?.split("/").pop() ?? "The file"} is still being saved. Try again in a moment.`);
+      };
+      try { await Promise.all(open.map(settled)); } catch (e) { back(); throw e; }
       return back;
     },
     // (a file or folder moved or renamed, within a place or to another one: each tab of it, or of what's in it, follows it:

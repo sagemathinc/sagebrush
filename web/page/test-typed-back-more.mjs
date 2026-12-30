@@ -4,7 +4,7 @@
 // a page on plain http, a notebook's cell undone or made Markdown while its save is on its way, an earlier text dropped or
 // typed on from. In headless Chrome on the built pages, and the keeper itself with stores of its own.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/page/test-typed-back-more.mjs
-// (ONLY=name,along,gone,asked,again,random,full,bom,ends,plain,cells,drop,away,old,units: some of them)
+// (ONLY=saved,stay,over,moving,still,name,along,gone,asked,again,random,full,bom,ends,plain,cells,drop,away,old,units: some of them)
 import { check } from "../../host/test/kit.mjs";
 import { sleep, J, B, origin, plainOrigin, W, KEPT, seen, row, FIELD, TEXT, EDIT, PANE, A, read, write, kept, until, open, typeIn2, HOW, go, end } from "./typed-back-kit.mjs";
 import { backIn, keepCells } from "./cells-kept.ts";
@@ -12,6 +12,7 @@ import { backIn, keepCells } from "./cells-kept.ts";
 const { ok, done } = check("typed-back-more"), only = process.env.ONLY?.split(","), on = (id) => !only || only.includes(id);
 let n = 0;
 const make = async (ext, text = "first") => { const f = `/m${++n}${ext}`; await write(f, text); await A.until(`!!${row(f)}`, 15_000); return f; };
+const LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const raw = (f) => A.ev(`${W}.read(${J(f)}).then((r) => [...r.content], () => null)`), bytes = (t) => [...new TextEncoder().encode(t)];
 const close = async (...l) => { for (const P of l) await P.send("Page.close").catch(() => {}); };
 const edit = async (P, page) => {
@@ -33,6 +34,337 @@ const refuse = (P, page, no) => P.ev(page
 const inTab = (P, f) => P.ev(`Object.keys(sessionStorage).filter((k) => k.includes(${J(f)})).length`);
 
 try {
+  // ---- "Saved" is said only once the file has what is typed: whatever else changes while it's on its way
+  if (on("saved")) for (const ext of [".txt", ".py", ".md"]) for (const what of ["it is renamed", "another file is written"]) {
+    const f = await make(ext, "abc"), other = `/other${n}.txt`, to = f.replace("/m", "/saved"), P = await B.tab();
+    await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000); await edit(P, false);
+    // (each write a second late; what's said meanwhile, as it's painted)
+    await P.ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), w = l.writeIfUnchanged; window.landed = "abc"; window.early = []; window.typedNow = false;
+      l.writeIfUnchanged = async function (p, b, ...a) { await new Promise((r) => setTimeout(r, 1000)); const x = await w.call(this, p, b, ...a); if ("ok" in x) window.landed = new TextDecoder().decode(b).trim(); return x; };
+      const look = () => { const s = [...document.querySelectorAll("#artifacts .saved")].find((x) => x.offsetParent)?.textContent ?? ""; if (window.typedNow && /^Saved/.test(s) && window.landed !== "mine") window.early.push(s); requestAnimationFrame(look); }; look(); return 1; })()`);
+    await type(P, false, "mine"); await P.ev("(window.typedNow = true, 1)");
+    await A.ev(what === "it is renamed" ? `${W}.rename(${J(f)}, ${J(to)}).then(() => 1)` : `${W}.putFile(${J(other)}, new TextEncoder().encode("x")).then(() => 1)`);
+    const at = what === "it is renamed" ? to : f, its = await until(async () => (await read(at)).trim() === "mine"), said = await seen(P, `/^Saved/.test([...document.querySelectorAll("#artifacts .saved")].find((x) => x.offsetParent)?.textContent ?? "")`, 5000);
+    const early = await P.ev("[...new Set(window.early)]");
+    ok(its && said && !early.length, `a ${ext} beside a chat, typed in as ${what} in another tab: "Saved" is said once the file has it, and not before`, { its, said, early, now: await read(at) });
+    await close(P);
+  }
+  // (what stands in the editor and never came to the document: taken with the next change of anything, not called saved)
+  if (on("saved")) {
+    const f = await make(".py", "abc"), P = await B.tab();
+    await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000); await edit(P, false);
+    await P.ev(`(${FIELD(false)}.value = "abc and more", 1)`);
+    await write(`/other${n}.txt`, "x");
+    const its = await until(async () => (await read(f)) === "abc and more"), text = await P.ev(TEXT(false));
+    ok(its && text === "abc and more", "a .py beside a chat whose editor has more than its document: that is saved too, and stays", { its, text, now: await read(f) });
+    await close(P);
+  }
+
+  // ---- what is typed can't be kept in this browser (too long, or it has no room, or refuses): said while it's on its way to
+  //  the file, and leaving asks until the file has it
+  if (on("stay")) for (const [ext, what] of [[".txt", "too long"], [".py", "no room"], [".md", "no room"], [".py", "refused"]]) {
+    const long = what === "too long" ? "b".repeat(600 << 10) + "\n" : "", f = await make(ext, long + "abc"), P = await B.tab();
+    const said = `([...document.querySelectorAll("#artifacts .saved")].find((x) => x.offsetParent)?.textContent ?? "")`, asks = `(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`;
+    await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000); await edit(P, false);
+    if (what !== "too long") await P.ev(`(() => { const s = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k.includes(${J(f)})) throw new DOMException("no", ${J(what === "no room" ? "QuotaExceededError" : "SecurityError")}); return s.call(this, k, v); }; return 1; })()`);
+    // (no write is answered till it's let)
+    await P.ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), w = l.writeIfUnchanged, wait = new Promise((r) => { window.let = r; }); l.writeIfUnchanged = async function (...a) { await wait; return w.apply(this, a); }; return 1; })()`);
+    await type(P, false, "d", true);
+    const first = await P.ev(asks), told = await seen(P, `/^Saving… Keep this page open$/.test(${said})`);
+    await type(P, false, "e", true);
+    const still = await P.ev(said), holds = await P.ev(asks);
+    await P.ev("(window.let(), 1)");
+    const its = await until(async () => (await read(f)).trim().endsWith("abcde")), after = await seen(P, `${said} === "Saved"`), free = !(await P.ev(asks));
+    ok(first && told && still === "Saving… Keep this page open" && holds && its && after && free, `a ${ext} beside a chat whose text can't be kept in this browser (${what}): said while it's typed, leaving asks until the file has it`, { first, told, still, holds, its, after, free });
+    await close(P);
+  }
+
+  // ---- a write of it is on its way as its file is moved by this page (what was made before signing in, into its folder), and the
+  //  text read for the move is from before it: what is typed stays in the editor, and is in the file where it is now
+  if (on("over")) for (const ext of [".py", ".txt", ".md"]) {
+    const f = await make(ext, "abc"), to = f.replace("/m", "/gone along "), P = await B.tab();
+    await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000); await edit(P, false);
+    await P.ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), w = l.writeIfUnchanged, r = l.read; let land, answer; const lands = new Promise((ok) => { land = ok; }), answers = new Promise((ok) => { answer = ok; });
+      window.over = { began: false, read: false, land, answer, less: [] };
+      const look = () => { const t = ${TEXT(false)}; if (window.over.read && !/typed/.test(t)) window.over.less.push(t); requestAnimationFrame(look); }; look();
+      l.writeIfUnchanged = async function (...a) { l.writeIfUnchanged = w; window.over.began = true; await lands; return w.apply(this, a); };
+      window.over.arm = () => { l.read = async function (...a) { l.read = r; const x = await r.apply(this, a); window.over.read = true; await answers; return x; }; };
+      return 1; })()`);
+    await type(P, false, " typed", true);
+    const began = await seen(P, "window.over.began");
+    const waits = await P.ev(`(async () => { window.back = window.__pageFiles.moving(${J(f)}); window.over.arm(); return Promise.race([window.back.held ?? "not asked", new Promise((r) => setTimeout(r, 500, "waits"))]); })()`);
+    await P.ev(`${W}.rename(${J(f)}, ${J(to)}).then(() => (window.back(${J(to)}), 1))`);
+    const had = await seen(P, "window.over.read", 3000);
+    await P.ev("(window.over.land(), 1)"); await until(async () => /typed/.test(await read(to)));
+    // (and the next word typed just as that read is answered)
+    await P.ev("new Promise((r) => setTimeout(r, 150)).then(() => (window.over.answer(), new Promise((r) => setTimeout(r, 20)))).then(() => 1)"); await type(P, false, " on", true);
+    const its = await until(async () => (await read(to)).trim() === "abc typed on"), less = await P.ev("[...new Set(window.over.less)]");
+    const text = await P.ev(TEXT(false)), said = await seen(P, `/^Saved/.test([...document.querySelectorAll("#artifacts .saved")].find((x) => x.offsetParent)?.textContent ?? "")`), now = await read(to);
+    const names = await A.ev(`${W}.list("/").then((l) => l.map((e) => e.path).filter((p) => p.includes(${J(to.slice(1, -ext.length))})))`);
+    ok(began && had && waits === "waits" && its && !less.length && /abc typed on/.test(text) && said && names.length === 1, `a ${ext} moved while a write of it is on its way: the move is told to wait; made all the same, what is typed stays, and is in the file`, { began, had, waits, its, less, text, now, said, names });
+    await close(P);
+  }
+  // (another file has its name by then, so what is typed is in a copy beside it; and that other one is moved: the tab stays the copy's)
+  if (on("over")) {
+    const f = await make(".py", "total = 1"), to = f.replace("/m", "/other moved "), P = await B.tab();
+    await open(P, f, false); await P.until(`/total = 1/.test(${TEXT(false)})`, 15_000); await edit(P, false);
+    await type(P, false, "total = 2");
+    // (what is said from here on: "Saved" only with where)
+    await P.ev(`(() => { window.bare = []; const look = () => { const s = [...document.querySelectorAll("#artifacts .saved")].find((x) => x.offsetParent)?.textContent ?? ""; if (/^Saved/.test(s) && !s.includes("(copy)")) window.bare.push(s); requestAnimationFrame(look); }; look(); return 1; })()`);
+    await write(f, "theirs");
+    const copy = f.replace(".py", " (copy).py"), beside = await until(async () => (await read(copy)) === "total = 2");
+    const told = await P.ev(`document.body.innerText.includes(${J(copy.slice(1))})`);
+    await P.ev(`(async () => { const back = window.__pageFiles.moving(${J(f)}); await back.held; await ${W}.rename(${J(f)}, ${J(to)}); back(${J(to)}); return 1; })()`);
+    await sleep(500); await type(P, false, " on", true);
+    const its = await until(async () => (await read(copy)) === "total = 2 on"), theirs = await read(to), head = await P.ev(`(${PANE})?.querySelector(".place-name")?.textContent ?? ""`), bare = await P.ev("[...new Set(window.bare)]");
+    ok(beside && told && its && theirs === "theirs" && head === copy.slice(1) && !bare.length, "what is typed went on in a copy, and the file it was beside is moved: said where it is, never only \"Saved\", and the tab has the name of the file that is written", { bare, beside, told, its, theirs, head, copy });
+    await close(P);
+  }
+
+  // ---- typed key by key before, while and after its file is renamed: the same field takes every key, and all of them are in the
+  //  file under its new name. Renamed in Files here, or in another tab; as another kind of file too; and the page loaded again
+  //  before any of it could be saved
+  if (on("moving")) for (const [ext, then, where, left] of [[".py", ".py", "here"], [".txt", ".txt", "here"], [".md", ".md", "here"], [".txt", ".md", "here"], [".py", ".py", "in another tab"], [".md", ".md", "in another tab"], [".txt", ".md", "in another tab"], [".py", ".py", "here", true], [".py", ".py", "in another tab", true]]) {
+    const f = await make(ext), to = f.replace("/m", "/then ").replace(ext, then), P = await B.tab(), all = "first" + LETTERS;
+    await open(P, f, false); await P.until(`/first/.test(${TEXT(false)})`, 15_000); await edit(P, false);
+    // (a rename that takes a while, and, to be left, writes that take longer than the page lives)
+    await P.ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), r = l.rename, w = l.writeIfUnchanged, wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      window.renamed = false; let slow = ${where !== "here"}; l.rename = async function (...a) { slow = true; await wait(700); const x = await r.apply(this, a); await wait(300); window.renamed = true; return x; };
+      if (${!!left}) l.writeIfUnchanged = async function (...a) { if (slow) await wait(60_000); return w.apply(this, a); };
+      return 1; })()`);
+    const keys = async (from, till) => { for (const c of LETTERS.slice(from, till)) { await P.send("Input.insertText", { text: c }); await sleep(40); } };
+    const caret = () => P.ev(`(() => { const e = ${FIELD(false)}; e.focus(); if (e.setSelectionRange) e.setSelectionRange(e.value.length, e.value.length); else { const w = document.createTreeWalker(e, 4); let last = null; while (w.nextNode()) if (w.currentNode.data.trim()) last = w.currentNode; getSelection().collapse(last, last.data.length); } window.field = e; return 1; })()`);
+    await P.send("Page.bringToFront"); await caret(); await keys(0, 8);
+    if (where === "here") {
+      await P.ev(`(${row(f)}.focus(), 1)`);
+      await P.send("Input.dispatchKeyEvent", { type: "keyDown", key: "F2", code: "F2", windowsVirtualKeyCode: 113 }); await P.send("Input.dispatchKeyEvent", { type: "keyUp", key: "F2", code: "F2", windowsVirtualKeyCode: 113 });
+      await P.until(`!!document.querySelector("#side-files-body input.ft-input")`, 5000); await sleep(50);
+      await P.ev(`(() => { const i = document.querySelector("#side-files-body input.ft-input"); i.focus(); i.select(); return 1; })()`);
+      await P.send("Input.insertText", { text: to.slice(1) });
+      await P.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }); await P.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+      await caret();
+    } else void A.ev(`new Promise((r) => setTimeout(r, 300)).then(() => ${W}.rename(${J(f)}, ${J(to)})).then(() => 1)`);
+    await keys(8, 48);
+    const moved = await until(async () => !/^ERR/.test(await read(to))), same = await P.ev(`${FIELD(false)} === window.field && (window.field === document.activeElement || window.field.contains(document.activeElement))`);
+    await keys(48, LETTERS.length);
+    const shown = await P.ev(TEXT(false));
+    if (left) {
+      if (where === "here") await seen(P, "window.renamed");
+      await HOW["a reload"](P); await P.until(`!!window.__pageFiles?.w && !!${row(to)}`, 30_000); await P.ev(`(${row(to)}.click(), 1)`);
+    }
+    const its = await until(async () => (await read(to)).trim() === all), head = await seen(P, `(${PANE})?.querySelector(".place-name")?.textContent === ${J(to.slice(1))}`) ? to.slice(1) : await P.ev(`(${PANE})?.querySelector(".place-name")?.textContent ?? ""`), names = await A.ev(`${W}.list("/").then((l) => l.map((e) => e.path).filter((p) => p === ${J(f)} || p.includes("(copy)") && p.includes(${J(to.slice(1, -then.length))})))`);
+    ok(moved && same && shown.trim() === all && its && head === to.slice(1) && !names.length, `a ${ext} renamed ${where}${then === ext ? "" : ` to a ${then}`} while it is typed in${left ? ", and the page loaded again before it is saved" : ""}: the field stays and takes every key, and all of them are in the file under its new name`, { moved, same, shown, its, now: await read(to), head, names });
+    await close(P);
+  }
+
+  // (…and moved to another place: the view opened there has the text and the caret at once, and takes the next key)
+  if (on("moving")) for (const ext of [".py", ".md"]) {
+    const f = await make(ext), P = await B.tab(), all = "first" + LETTERS;
+    await open(P, f, false); await P.until(`/first/.test(${TEXT(false)})`, 15_000); await edit(P, false);
+    await P.ev(`(() => {
+      const enc = new TextEncoder(), dec = new TextDecoder(), files = new Map(), subs = new Set(), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)); let gen = 1;
+      const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(t))), (x) => x.toString(16).padStart(2, "0")).join(""), tell = () => { for (const f of [...subs]) f(); };
+      const none = () => { throw Object.assign(new Error("no such file"), { code: "missing" }); }, entry = (p) => ({ path: p, kind: "file", size: files.get(p).t.length, mtime_ms: 0, version: String(files.get(p).v) });
+      window.far = files;
+      const loc = {
+        id: "machine:far", label: "Far machine", kind: "machine", caps: {}, writable: () => true, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
+        async list(d) { return d === "/" ? [...files.keys()].map(entry) : []; },
+        async read(p) { await wait(600); const f = files.get(p) ?? none(); return { bytes: enc.encode(f.t), version: String(f.v), sha256: await sha(f.t) }; },
+        async versions(l) { return l.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
+        async writeIfUnchanged(p, b, base) { const f = files.get(p); if (!f) return { missing: true }; const now = await sha(f.t); if (now !== base) return { conflict: true, current: { version: String(f.v), sha256: now } }; f.t = dec.decode(b); f.v = ++gen; tell(); return { ok: true, version: String(f.v), sha256: await sha(f.t) }; },
+        async create(p, b) { await wait(700); if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { t: dec.decode(b), v: ++gen }); tell(); return entry(p); },
+        async rename() { throw new Error("no"); }, async trash() { throw new Error("no"); }, async mkdir() { throw new Error("no"); }, async unlink(p) { files.delete(p); },
+      };
+      const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; R.registered.set(loc.id, loc); for (const f of [...R.watchers]) f(); return 1; })()`);
+    const far = `[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === "machine:far")`;
+    const shows = await seen(P, `!!${far}`);
+    const keys = async (from, till) => { for (const c of LETTERS.slice(from, till)) { await P.send("Input.insertText", { text: c }); await sleep(40); } };
+    const caret = () => P.ev(`(() => { const e = ${FIELD(false)}; e.focus(); if (e.setSelectionRange) e.setSelectionRange(e.value.length, e.value.length); else { const w = document.createTreeWalker(e, 4); let last = null; while (w.nextNode()) if (w.currentNode.data.trim()) last = w.currentNode; getSelection().collapse(last, last.data.length); } return 1; })()`);
+    const ctrl = async (key, code, windowsVirtualKeyCode) => { for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode, modifiers: 2 }); };
+    await P.send("Page.bringToFront"); await caret(); await keys(0, 8);
+    await P.ev(`(${row(f)}.focus(), 1)`); await ctrl("x", "KeyX", 88); await P.ev(`(${far}?.focus(), 1)`); await ctrl("v", "KeyV", 86); await caret();
+    await keys(8, LETTERS.length);
+    const there = `window.far.get(${J(f)})?.t.trim()`, its = await seen(P, `${there} === ${J(all)}`, 12_000), shown = (await P.ev(TEXT(false))).trim(), said = await P.ev(`document.querySelector("#artifacts").innerText.slice(0, 300)`);
+    ok(shows && its && shown === all, `a ${ext} moved to another place while it is typed in: every key is in the file there`, { shows, its, now: await P.ev(`${there} ?? null`), here: await read(f), shown, said });
+    await close(P);
+  }
+
+  // ---- a view that is opened anew for its file's new name (LaTeX, a notebook, a whiteboard): typed key by key, without a pause, as
+  //  the file is renamed: it says that it's being moved in the very step in which it takes no more keys, and every key before that is
+  //  in the file. And a whiteboard that isn't saved in time: its file stays where it is, and the next key goes in
+  const VIEWS = {
+    ".tex": { put: (f) => write(f, "\\documentclass{article}\n\\begin{document}\n\\end{document}\nfirst"), field: (h) => `${h}?.querySelector("iframe")?.contentDocument?.querySelector(".tex-src")` },
+    ".ipynb": { put: (f) => A.ev(`${W}.create(${J(f)}, { content: { name: "n", mode: "python", cells: [{ id: "c1", code: "first" }] } }).then(() => 1)`), field: (h) => `[...(${h}?.querySelectorAll(".cell :is(textarea, .cm-content)") ?? [])].find((e) => e.getClientRects().length)` },
+    ".board.json": { put: (f) => A.ev(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").createByPerson(${J(f)}, new TextEncoder().encode(JSON.stringify({ format: "sagebrush-board", version: 1, title: "Untitled board", nodes: [{ id: "a", type: "text", x: 0, y: 0, width: 260, height: 90, text: "first" }], edges: [] }))).then(() => 1)`), field: (h) => `((e) => (e?.isContentEditable || e?.tagName === "TEXTAREA" ? e : null))(${h}?.querySelector("iframe")?.contentDocument?.activeElement)` },
+  };
+  const textOf = (f) => A.ev(`${W}.read(${J(f)}).then((r) => (r.content instanceof Uint8Array ? new TextDecoder().decode(r.content) : typeof r.content === "string" ? r.content : JSON.stringify(r.content)), (e) => "ERR " + e.message)`);
+  /** how many of the letters, from the first, are in the file, one after another */
+  const had = (t) => { let k = LETTERS.length; while (k && !t.includes(LETTERS.slice(0, k))) k--; return k; };
+  const twice = async (P) => { // (the board's note, pressed twice: written in)
+    const [x, y] = await P.ev(`(() => { const f = (${PANE}).querySelector("iframe"), r = f.contentWindow.board.clientRect("a"), b = f.getBoundingClientRect(); return [b.left + r.left + 40, b.top + r.top + 16]; })()`);
+    for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount });
+  };
+  const intoView = async (P, ext, f, chat = false) => { // (`chat`: beside a chat, not in Home)
+    if (chat) {
+      await go(P, "/agents/?ui=next&chat", `!!window.__pageFiles?.w`); await P.until(`!!${row(f)}`, 15_000); await P.ev(`(${row(f)}.click(), 1)`);
+      await P.until(`(${PANE})?.textContent.includes(${J(f.slice(1))})`, 15_000);
+    } else await open(P, f, false);
+    await P.send("Page.bringToFront");
+    if (ext === ".board.json") {
+      const w = `(${PANE})?.querySelector("iframe")?.contentWindow`;
+      await P.until(`!!${w}?.board?.clientRect?.("a") && ${w}.document.documentElement.dataset.asks === "may-close" && !(${PANE}).querySelector(".frame-opening")`, 40_000);
+      await P.ev(`(${w}.sagebrush.board.editing(true), ${w}.board.focus(["a"], true), ${w}.board.render(), 1)`); await sleep(300);
+      for (let i = 0; i < 8; i++) { await twice(P); if (await seen(P, `!!${VIEWS[ext].field(`(${PANE})`)}`, 1500)) break; }
+      if (!(await P.ev(`!!${VIEWS[ext].field(`(${PANE})`)}`))) throw new Error("the note doesn't open: " + await P.ev(`(() => { const h = ${PANE}, i = h.querySelector("iframe"), r = i.contentWindow.board.clientRect("a"), b = i.getBoundingClientRect(), x = b.left + r.left + 40, y = b.top + r.top + 16, on = document.elementFromPoint(x, y), at = i.contentDocument.elementFromPoint(r.left + 40, r.top + 16); return JSON.stringify({ x, y, r: [r.left, r.top], b: [b.left, b.top, b.width, b.height], win: [innerWidth, innerHeight], on: on?.outerHTML.slice(0, 200), at: at?.outerHTML.slice(0, 200), active: i.contentDocument.activeElement?.outerHTML.slice(0, 200), focus: [document.hasFocus(), i.contentDocument.hasFocus()] }); })()`));
+    }
+    await P.until(`!!${VIEWS[ext].field(`(${PANE})`)}`, 40_000);
+    if (ext === ".tex") await P.until(`/first/.test(${VIEWS[ext].field(`(${PANE})`)}.value) && !(${PANE}).querySelector(".frame-opening")`, 40_000);
+    await P.until(`(() => { const e = ${VIEWS[ext].field(`(${PANE})`)}; if (e !== window.same) { window.same = e; window.since = performance.now(); } return !!e && performance.now() - window.since > 1000; })()`, 20_000);
+    await P.ev(`(window.pane = ${PANE}, window.told = false, new MutationObserver(() => { if (window.pane.querySelector(":scope > .pane-still")) window.told = true; }).observe(window.pane, { childList: true }), 1)`);
+  };
+  const LOCKED = `(!window.pane.isConnected || window.pane.inert)`;
+  /** the person's press into the editor, and the caret put at its end */
+  const intoField = async (P, ext) => {
+    const F = VIEWS[ext].field("window.pane");
+    if (ext === ".board.json") { if (!(await P.ev(`!!${F}`))) for (let i = 0; i < 5; i++) { await twice(P); if (await seen(P, `!!${F} || ${LOCKED}`, 1000)) break; } }
+    else {
+      const at = await P.ev(`(() => { const e = ${F}, r = e.getBoundingClientRect(), w = e.ownerDocument.defaultView.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 }; return { x: w.left + r.left + Math.min(60, r.width / 2), y: w.top + r.top + Math.min(12, r.height / 2) }; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+    }
+    for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "End", code: "End", windowsVirtualKeyCode: 35, modifiers: 2 });
+  };
+  const HAS = (ext, t) => `((e) => (e?.value ?? e?.innerText ?? "").includes(${J(t)}))(${VIEWS[ext].field("window.pane")})`;
+  const renameHere = async (P, f, to, ext) => { // (its name typed in Files; the press back into the field ends that, and the rename begins)
+    await P.ev(`(${row(f)}.focus(), 1)`);
+    for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "F2", code: "F2", windowsVirtualKeyCode: 113 });
+    await P.until(`!!document.querySelector("#side-files-body input.ft-input")`, 5000); await sleep(50);
+    await P.ev(`(() => { const i = document.querySelector("#side-files-body input.ft-input"); i.focus(); i.select(); return 1; })()`);
+    await P.send("Input.insertText", { text: to.slice(1) });
+    await intoField(P, ext);
+  };
+  if (on("still")) for (const ext of Object.keys(VIEWS).filter((e) => !process.env.STILL || process.env.STILL === e)) for (const where of ["here", "in another tab", "in Files in another tab"]) for (const round of [1, 2, 3]) {
+    const f = `/m${++n}${ext}`, to = f.replace("/m", "/then "), chat = where === "in Files in another tab" && round !== 2;
+    await VIEWS[ext].put(f); await A.until(`!!${row(f)}`, 15_000); const P = await B.tab();
+    await intoView(P, ext, f, chat); await intoField(P, ext);
+    const slow = `(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), r = l.rename; l.rename = async function (...a) { await new Promise((ok) => setTimeout(ok, 500)); return r.apply(this, a); }; return 1; })()`;
+    const FRAME = `(window.pane.querySelector("iframe")?.contentWindow ?? {})`; if (ext !== ".ipynb") await P.ev(`(${FRAME}.same = 1)`);
+    let before = 0, sent = 0;
+    const key = async (c) => { await P.send("Input.insertText", { text: c }); sent++; if (!(await P.ev(LOCKED))) before = sent; };
+    for (const c of LETTERS.slice(0, 6)) await key(c);
+    const typed = await seen(P, HAS(ext, LETTERS.slice(0, 6)), 3000);
+    if (where === "in Files in another tab") {
+      await A.ev(`(${row(f)}.focus(), 1)`);
+      for (const type of ["keyDown", "keyUp"]) await A.send("Input.dispatchKeyEvent", { type, key: "F2", code: "F2", windowsVirtualKeyCode: 113 });
+      await A.until(`!!document.querySelector("#side-files-body input.ft-input")`, 5000);
+      await A.ev(`((i) => { i.focus(); i.value = ${J(to.slice(1))}; i.dispatchEvent(new Event("input", { bubbles: true })); setTimeout(() => i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })), ${40 * round}); return 1; })(document.querySelector("#side-files-body input.ft-input"))`);
+    } else if (where === "here") { await P.ev(slow); await renameHere(P, f, to, ext); } else void A.ev(`new Promise((r) => setTimeout(r, ${40 * round})).then(() => ${W}.rename(${J(f)}, ${J(to)})).then(() => 1)`);
+    while (sent < LETTERS.length && sent === before) await key(LETTERS[sent]);
+    // (what is written in a note on a board goes into the file as the note is left)
+    if (ext === ".board.json" && sent === before) for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    const locked = sent > before, there = await until(async () => !/^ERR/.test(await textOf(to))), its = await until(async () => had(await textOf(to)) >= before), text = await textOf(to), told = await P.ev("window.told");
+    const head = await seen(P, `(${PANE})?.querySelector(".place-name")?.textContent === ${J(to.slice(1))}`), free = await seen(P, `!(${PANE}).inert && !(${PANE}).querySelector(".pane-still")`);
+    // (renamed in another tab, the frame is the very same, and nothing is taken away under the person's hands)
+    const same = where === "here" || (!locked && (ext === ".ipynb" || (await P.ev(`window.pane.isConnected && ${FRAME}.same === 1`))));
+    ok(typed && there && its && same && (!locked || told) && (head || ext === ".board.json") && free && /first/.test(text), `a ${ext}${chat ? " beside a chat," : ""} renamed ${where} while it is typed in, ${round}: every key is in the file, up to the one before "Being moved…" stands`, { typed, there, before, sent, had: had(text), locked, told, same, head, free, now: text.slice(-300) });
+    await close(P);
+  }
+  // (renamed elsewhere just as it's about to be saved, the save waiting for its turn after the rename, by the held lock and never by
+  //  luck: what was written is in its file, and another made with its earlier name meanwhile stays as it was made)
+  const HOLD = `new Promise((held) => void navigator.locks.request("sagebrush-workspace", () => new Promise((r) => { window.letGo = r; held(1); })))`;
+  /** how many wait for that lock: the first tab's own, and the others' */
+  const queued = (own) => A.ev(`navigator.locks.query().then((q) => { const me = q.held.find((l) => l.name === "sagebrush-workspace")?.clientId; return q.pending.filter((l) => l.name === "sagebrush-workspace" && (l.clientId === me) === ${own}).length; })`);
+  const leaveNote = async (P) => { for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); };
+  const ANOTHER = { ".tex": `new TextEncoder().encode("Another")`, ".ipynb": `{ name: "Another", mode: "python", cells: [{ id: "z1", code: "Another" }] }`, ".board.json": `{ format: "sagebrush-board", version: 1, title: "Another", nodes: [], edges: [] }` };
+  if (on("still")) for (const ext of Object.keys(VIEWS).filter((e) => !process.env.STILL || process.env.STILL === e)) for (const other of [false, true]) {
+    const f = `/m${++n}${ext}`, to = f.replace("/m", "/then ");
+    await VIEWS[ext].put(f); await A.until(`!!${row(f)}`, 15_000); const P = await B.tab();
+    await intoView(P, ext, f); await intoField(P, ext); await sleep(800);
+    await A.ev(HOLD);
+    await A.ev(`(window.did = ${W}.rename(${J(f)}, ${J(to)}).then(() => 1), 1)`); const asked = [await until(async () => (await queued(true)) >= 1)];
+    if (other) { await A.ev(`(window.made = ${W}.create(${J(f)}, { content: ${ANOTHER[ext]} }).then(() => 1, (e) => String(e)), 1)`); asked.push(await until(async () => (await queued(true)) >= 2)); }
+    const none = await queued(false);
+    await P.send("Input.insertText", { text: LETTERS }); asked.push(await seen(P, HAS(ext, LETTERS), 3000));
+    if (ext === ".board.json") await leaveNote(P);
+    asked.push(await until(async () => (await queued(false)) > none));
+    await A.ev("(window.letGo(), window.did)"); const made = other ? await A.ev("window.made") : 1;
+    const its = await until(async () => had(await textOf(to)) === LETTERS.length), theirs = other ? await textOf(f) : null, all = await A.ev(`${W}.list("/").then((l) => l.map((e) => e.path).filter((p) => p.includes(${J(f.slice(2, -ext.length))})))`);
+    ok(asked.every(Boolean) && made === 1 && its && (!other || (/Another/.test(theirs) && !/abc/.test(theirs))), `a ${ext} renamed in another tab as what was written in it is about to be saved${other ? ", and another made with its name" : ""}: it's in its file${other ? ", and the other is as it was made" : ""}`, { asked, none, made, its, theirs: theirs?.slice(0, 300), now: (await textOf(to)).slice(-300), all, page: await P.ev(`((h) => (h?.innerText ?? "") + "\\n" + (h?.querySelector("iframe")?.contentDocument?.body?.innerText ?? ""))(${PANE}).slice(0, 700)`) });
+    await close(P);
+  }
+  // (renamed elsewhere, nothing unsaved on it: the board goes on as it is, the very same page, and what is written on it next is in its file)
+  if (on("still") && (!process.env.STILL || process.env.STILL === ".board.json")) {
+    const ext = ".board.json", f = `/m${++n}${ext}`, to = f.replace("/m", "/then "), w = `window.pane.querySelector("iframe").contentWindow`;
+    await VIEWS[ext].put(f); await A.until(`!!${row(f)}`, 15_000); const P = await B.tab();
+    await intoView(P, ext, f); await intoField(P, ext); await P.ev(`(${w}.same = 1)`);
+    await A.ev(`${W}.rename(${J(f)}, ${J(to)}).then(() => 1)`);
+    const went = await seen(P, `!!${row(to)} && !${row(f)}`), same = await P.ev(`window.pane.isConnected && !window.pane.hidden && ${w}.same === 1`);
+    await P.send("Input.insertText", { text: LETTERS }); await seen(P, HAS(ext, LETTERS), 3000); await leaveNote(P);
+    const its = await until(async () => had(await textOf(to)) === LETTERS.length);
+    ok(went && same && its && /^ERR/.test(await textOf(f)), "a whiteboard renamed in another tab: it goes on as it is, and what is written on it next is in its file", { went, same, its, now: (await textOf(to)).slice(-300) });
+    await close(P);
+  }
+  // (a save that fails, for whatever reason: said there, and tried again by itself till it's kept)
+  if (on("still")) for (const ext of [".tex", ".board.json"].filter((e) => !process.env.STILL || process.env.STILL === e)) {
+    const f = `/m${++n}${ext}`, bar = `((d) => (${J(ext)} === ".tex" ? /Not saved: [^\\n]*/.exec(d.body.innerText)?.[0] : d.getElementById("sbb-unsaved")?.textContent) ?? "")(window.pane.querySelector("iframe").contentDocument)`;
+    await VIEWS[ext].put(f); await A.until(`!!${row(f)}`, 15_000); const P = await B.tab();
+    await intoView(P, ext, f); await intoField(P, ext);
+    await P.ev(`((w) => { const S = w.IDBObjectStore.prototype, put = S.put; S.put = () => { throw new w.DOMException("full", "QuotaExceededError"); }; window.mend = () => { S.put = put; }; return 1; })(${ext === ".tex" ? "window" : `window.pane.querySelector("iframe").contentWindow`})`);
+    await P.send("Input.insertText", { text: LETTERS }); await seen(P, HAS(ext, LETTERS), 3000); if (ext === ".board.json") await leaveNote(P);
+    const said = await seen(P, ext === ".tex" ? `${bar} !== ""` : `${bar} === "Your last changes aren't saved yet. Trying again…"`), not = !(await textOf(f)).includes(LETTERS.slice(0, 6));
+    await P.ev("(window.mend(), 1)");
+    const its = await until(async () => had(await textOf(f)) === LETTERS.length), unsaid = await seen(P, `${bar} === ""`);
+    ok(said && not && its && unsaid, `a ${ext} whose save fails says so, and is saved by itself once it can be, with no other change to it`, { said, not, its, unsaid, bar: await P.ev(bar), log: await P.ev(`window.pane.querySelector("iframe").contentWindow.sagebrush?.saveLog?.().map((x) => x.what).join()`) });
+    await close(P);
+  }
+  // (put in the Trash elsewhere at that moment: no other board is made of it, and what was written on it is kept in this browser)
+  if (on("still") && (!process.env.STILL || process.env.STILL === ".board.json")) {
+    const ext = ".board.json", f = `/m${++n}${ext}`, name = f.slice(1, -ext.length), saves = `(window.pane.querySelector("iframe").contentWindow.sagebrush.saveLog())`;
+    await VIEWS[ext].put(f); await A.until(`!!${row(f)}`, 15_000); const P = await B.tab();
+    await intoView(P, ext, f); await intoField(P, ext);
+    await P.send("Input.insertText", { text: LETTERS }); await seen(P, HAS(ext, LETTERS), 3000);
+    await A.ev(`new Promise((held) => void navigator.locks.request("sagebrush-workspace", () => new Promise((r) => { window.letGo = r; held(1); })))`);
+    const waiting = (k) => until(() => A.ev(`(async () => (await navigator.locks.query()).pending.filter((l) => l.name === "sagebrush-workspace").length >= ${k})()`));
+    await A.ev(`(window.did = ${W}.remove(${J(f)}).then(() => 1, (e) => String(e)), 1)`); const asked = [await waiting(1)];
+    for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    asked.push(await seen(P, `${saves}.some((x) => x.what === "save")`), await waiting(2));
+    const did = await A.ev("(window.letGo(), window.did)"); await sleep(1500);
+    const all = await A.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path).filter((p) => p.includes(${J(name)}) || /changed elsewhere/.test(p)))`), words = await A.ev(`Object.keys(localStorage).some((k) => localStorage.getItem(k).includes(${J(LETTERS)}))`), quiet = await until(() => A.ev(`(async () => !(await navigator.locks.query()).pending.some((l) => l.name === "sagebrush-workspace"))()`));
+    const bar = `(window.pane.querySelector("iframe")?.contentDocument.getElementById("sbb-unsaved")?.textContent ?? "")`, said = await seen(P, `/^This board isn't in your files now, so your last changes aren't saved/.test(${bar})`);
+    await A.ev(`${W}.restore(${J("/Trash" + f)}).then(() => 1)`); const back = await until(async () => had(await textOf(f)) === LETTERS.length, 40_000);
+    ok(asked.every(Boolean) && did === 1 && !all.length && words && quiet && said && back, "a whiteboard put in the Trash in another tab as what was written on it is about to be saved: no other is made of it, what was written is kept in this browser, and the board says it isn't saved; put back, it's saved by itself", { asked, did, all, words, quiet, said, back, bar: await P.ev(bar), page: await P.ev("document.body.innerText.slice(0, 300)") });
+    await close(P);
+  }
+  if (on("still") && (!process.env.STILL || process.env.STILL === ".board.json")) {
+    const ext = ".board.json", f = `/m${++n}${ext}`, to = f.replace("/m", "/then ");
+    await VIEWS[ext].put(f); await A.until(`!!${row(f)}`, 15_000); const P = await B.tab();
+    await intoView(P, ext, f); await intoField(P, ext);
+    await P.ev(`(addEventListener("message", (e) => { if (e.data?.t === "may-close") e.stopImmediatePropagation(); }), 1)`);
+    await P.send("Input.insertText", { text: LETTERS.slice(0, 6) }); await seen(P, HAS(ext, LETTERS.slice(0, 6)), 3000); await renameHere(P, f, to, ext);
+    const told = await seen(P, "window.told"), said = await seen(P, `document.body.innerText.includes(${J(`${f.slice(1)} is still being saved. Try again in a moment.`)})`, 14_000), free = await seen(P, "!window.pane.inert && window.pane.isConnected && !window.pane.querySelector(':scope > .pane-still')");
+    const stays = !/^ERR/.test(await textOf(f)) && /^ERR/.test(await textOf(to)), named = await P.ev(`[(${PANE})?.querySelector(".place-name")?.textContent, !!${row(f)}, !!${row(to)}]`);
+    await intoField(P, ext); await P.send("Input.insertText", { text: LETTERS.slice(6, 12) });
+    for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    const its = await until(async () => had(await textOf(f)) >= 12);
+    ok(told && said && free && stays && J(named) === J([f.slice(1), true, false]) && its, "a whiteboard that isn't saved in time: its file isn't renamed, that is said, and it is written on as before", { told, said, free, stays, named, now: (await textOf(f)).slice(-300) });
+    await close(P);
+  }
+
+  // ---- what was typed last went into a copy beside the file: said again when the file is opened, by whatever name, till it's seen to
+  if (on("moving")) for (const [which, words] of [["latest", "Your latest typing"], ["other", "Other typing of yours"]]) {
+    const f = await make(".py", "theirs"), copy = f.replace(".py", " (copy).py"), to = f.replace("/m", "/later ");
+    await write(copy, "theirs and more"); await A.until(`!!${row(copy)}`, 15_000);
+    await A.ev(`Promise.all([${J(f)}, ${J(copy)}].map((p) => ${W}.stat(p))).then(([a, b]) => (localStorage.setItem("sb-text-copies", JSON.stringify([[a.fid, b.fid, ${J(which)}]])), ${W}.rename(${J(f)}, ${J(to)}))).then(() => 1)`);
+    const P = await B.tab(), BAR = `(document.querySelector(".pane-bar:not([hidden])")?.innerText ?? "")`;
+    await open(P, to, false);
+    const said = await seen(P, `${BAR}.includes(${J(`${words} is in ${copy.slice(1)}.`)})`);
+    await HOW["a reload"](P); await P.until(`!!window.__pageFiles?.w`, 30_000);
+    const again = await seen(P, `${BAR}.includes(${J(copy.slice(1))})`, 15_000);
+    await P.ev(`([...document.querySelectorAll(".pane-bar:not([hidden]) button")].find((b) => b.textContent.trim() === "Open")?.click(), 1)`);
+    const opened = await seen(P, `(${PANE})?.querySelector(".place-name")?.textContent === ${J(copy.slice(1))} && /and more/.test(${TEXT(false)})`), done = await A.ev(`localStorage.getItem("sb-text-copies")`);
+    ok(said && again && opened && done === "[]", `a file whose ${which === "latest" ? "last typed" : "earlier"} text went into a copy, renamed since: it says so with a link when it's opened, and after a reload`, { said, again, opened, done });
+    await close(P);
+  }
+
   // ---- the file renamed elsewhere as something is being typed in it, and another made with its name and text: what's typed goes to its file
   if (on("name")) for (const ext of [".txt", ".md"]) for (const how of ["composed", "typed"]) for (const again of [true, false]) {
     const f = await make(ext, "abc"), to = f.replace("/m", "/moved"), P = await B.tab();
