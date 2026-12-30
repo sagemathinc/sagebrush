@@ -1,0 +1,47 @@
+{
+ "engine/algo-wigner-wigner/tests/identities.rs :: biedenharn_elliott :: let (Some(p), Some(q), Some(s)) = (r.both(a, d, b, c, max), r.both(c, f, d, e, max), r.both(e, a, f, b, max)) else { continue }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/identities.rs :: biedenharn_elliott :: let [a, b, c, d, e, f] = [0; 6].map(|_| r.range(0, max)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/identities.rs :: biedenharn_elliott :: let max = if count < 970 { 10 } else { 40 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/identities.rs :: six_j_orthogonality :: let [a, b, _, d, e, f] = r.six(max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/identities.rs :: six_j_orthogonality :: let g = r.both(a, e, d, b, 2 * max).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/identities.rs :: six_j_orthogonality :: let max = if k < 970 { 14 } else { 60 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/identities.rs :: three_j_orthogonality :: let (a, b) = (r.range(0, max), r.range(0, max)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/identities.rs :: three_j_orthogonality :: let (c, d) = (r.side(a, b, 2 * max).unwrap(), r.side(a, b, 2 * max).unwrap()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-wigner-wigner/tests/identities.rs :: three_j_orthogonality :: let max = if k < 950 { 14 } else { 80 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

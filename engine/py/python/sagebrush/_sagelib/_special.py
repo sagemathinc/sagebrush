@@ -2472,10 +2472,11 @@ def _w_branch_coeffs():
 def _lambertw_upper(z, k):
     """W_k(z) for Im z >= +0"""
     d = abs(z + 1 / _math.e)
-    if (k == 0 and d <= 1) or (k == -1 and d <= 0.3):
+    if (k == 0 and d <= 0.8) or (k == -1 and d <= 0.3):
         # (about the branch point -1/e: p = +-sqrt(2 (e z + 1)), + for W_0
         # and - for W_-1 in the upper half plane (W_-1's start only within
-        # 0.3, beyond which it can lead to another branch); for |p| < 0.2
+        # 0.3, W_0's within 0.8, beyond which it can lead to another branch,
+        # W_0's from 0.96 on, at -1.31 + 0.28i); for |p| < 0.2
         # the series itself to p^24, since Halley's residual loses accuracy
         # there)
         p = _cmath.sqrt(2 * _e_z_plus_1(z))
@@ -2524,7 +2525,34 @@ def _lambertw_upper(z, k):
     return w
 
 
-def _lambertw1(z, k):
+def _w_doubtful(z, k, w):
+    """whether a part of w, the iteration's W_k(z), may be far off though w is right in norm: a real part that nearly
+    cancels, an imaginary part so small that what the start had there still shows (it must be Im z W'(Re z) then), or
+    a branch whose 2 pi k has lost log z's digits"""
+    u, v = w.real, w.imag
+    if abs(k) >= 1e14 or abs(u) < 1e-3 * min(1.0, abs(v)) and (z.real != 0 or abs(v) > 0.1):
+        return True
+    if z.imag == 0 or abs(v) >= 1e-12 * abs(u):
+        return False
+    if z.real == 0 or u == -1:
+        return True
+    t = z.imag / z.real * (u / (1 + u))
+    return not abs(v - t) <= 1e-13 * abs(t)
+
+
+def _w_rounded(points, ws):
+    """ws, the values W_k(z) at the points (z, k), or where they can be had the correctly rounded ones of a kernel
+    (engine/algo-special-lambertw)"""
+    try:
+        from _packs.special_lambertw import doubles
+        return [w if x != x else x for w, x in zip(ws, doubles(points))]
+    except (ImportError, MemoryError, RuntimeError):
+        # (without the kernels: right in norm, as SciPy's)
+        return ws
+
+
+def _lambertw1(z, k, later=None):
+    """W_k(z); with a list `later`, a doubtful value's point is added to it, else the value is made certain here"""
     if isinstance(k, complex) or k != _math.floor(k):
         raise ValueError("lambert_w: k must be an integer")
     k = int(k)
@@ -2546,6 +2574,15 @@ def _lambertw1(z, k):
         w = _lambertw_upper(complex(zc.real, -zc.imag), -k).conjugate()
     else:
         w = _lambertw_upper(complex(zc.real, 0.0) if zc.imag == 0 else zc, k)
+    if w.imag and zc.imag == 0 and (k == 0 and zc.real > -1 / _math.e or k == -1 and -1 / _math.e < zc.real < 0) and not (
+            _signbit(zc.imag) and k and not real_in):
+        # (a real value; log z's pi i leaves some 1e-16 i where z is tiny)
+        w = complex(w.real, 0.0)
+    if _w_doubtful(zc, k, w) and not (real_in and w.imag == 0) and -1 << 63 <= k < 1 << 63:
+        if later is None:
+            w, = _w_rounded([(zc, k)], [w])
+        else:
+            later.append((zc, k))
     if real_in and w.imag == 0 and ((k == 0 and z >= -1 / _math.e) or (k == -1 and -1 / _math.e <= z < 0)):
         return w.real
     return w
@@ -2566,7 +2603,8 @@ def lambert_w(z, k=0):
     A float for real z where W_k is real, else complex.  PoleError at
     z = 0 for k != 0.  Largest relative error found against mpmath: 9e-16,
     for every branch tried (|k| <= 10^6, 1e-300 <= |z| <= 1e300, next to
-    the branch point and the cuts)"""
+    the branch point and the cuts); a part that is far smaller than the
+    other, and a branch beyond 10^14, come correctly rounded from a kernel"""
     return _elementwise(_modulus_within("lambert_w", _lambertw1, 0), z, k)
 
 

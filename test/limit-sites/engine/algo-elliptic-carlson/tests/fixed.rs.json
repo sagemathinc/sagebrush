@@ -1,0 +1,22 @@
+{
+ "engine/algo-elliptic-carlson/tests/fixed.rs :: double_double_functions :: let far = a.clone().fold(f64::INFINITY, f64::min) < 2f64.powi(-300) * a.fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/tests/fixed.rs :: limits_of_the_input :: assert_eq!(ball::PREC_MAX, (1 << 31) - 2); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/tests/fixed.rs :: limits_of_the_input :: fn limits_of_the_input() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/tests/fixed.rs :: limits_of_the_input :: for prec in [0, 1, ball::PREC_MAX + 1, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

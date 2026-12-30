@@ -1,0 +1,2 @@
+The argument checks, messages and weight functions of `scipy.special`'s `legendre`, `jacobi`, `chebyt`, ... and of their `orthopoly1d`, in
+`lib/_packs/polynomials_orthopoly.py`, follow SciPy 1.18.1's `scipy/special/_orthogonal.py` (BSD 3-Clause). The Rust code adapts none of it.

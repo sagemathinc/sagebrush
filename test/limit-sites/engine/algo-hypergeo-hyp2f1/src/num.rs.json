@@ -1,0 +1,7 @@
+{
+ "engine/algo-hypergeo-hyp2f1/src/num.rs :: rounding_to_doubles :: assert_eq!((n(t - 1, 971), n(2 * t - 1, 970), n(4 * t - 3, 969)), (f64::MAX, f64::INFINITY, f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

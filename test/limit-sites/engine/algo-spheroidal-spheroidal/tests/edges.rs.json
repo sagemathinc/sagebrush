@@ -1,0 +1,57 @@
+{
+ "engine/algo-spheroidal-spheroidal/tests/edges.rs :: errors :: (Error::Modes, \"modes must satisfy 0 <= m <= n\"), (Error::TooLarge, \"n or c is too large\"), (Error::Domain, \"argument outside the domain\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/tests/edges.rs :: errors :: (Error::NotCharacteristic, \"not the characteristic value of this mode\"), (Error::NoConvergence, \"precision limit reached\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/tests/edges.rs :: errors :: assert!(4.0 * l * l < 9.2e18 && N_MAX as f64 == C_MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/tests/edges.rs :: errors :: assert!(matches!(Spheroidal::new(kind, 0, N_MAX + 1, f64::NAN), Err(Error::TooLarge))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/tests/edges.rs :: errors :: assert_eq!((cv(0, N_MAX + 1, 1.0), seq(0, N_MAX + 1, 1.0)), (Err(Error::TooLarge), Err(Error::TooLarge))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/tests/edges.rs :: errors :: assert_eq!(f(0, N_MAX + 1, f64::NAN, 1.0), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/tests/edges.rs :: errors :: for (m, n) in [(-1, 1), (2, 1), (i64::MIN, i64::MAX), (0, -1)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/tests/edges.rs :: errors :: for (n, c) in [(N_MAX + 1, 1.0), (i64::MAX, 1.0), (3, C_MAX + 1.0), (3, 1e300), (3, INF), (3, -INF)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/tests/edges.rs :: errors :: let l = 2.0 * (N_MAX as f64).hypot(2.0 * C_MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/tests/edges.rs :: limits :: fn limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/tests/edges.rs :: limits :: let r = pro_rad1(0, 0, 1000.0, f64::MAX).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

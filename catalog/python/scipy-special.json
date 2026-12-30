@@ -8,13 +8,18 @@
       {
         "code": "from scipy.special import hyp1f1\nfloat(hyp1f1(-1, -2, 1))",
         "expected": "1.5\n"
+      },
+      {
+        "code": "from scipy.special import hyp1f1\ncomplex(hyp1f1(-1, 2, 2j))",
+        "expected": "(1-1j)\n"
       }
     ],
     "differs": [
-      "Real arguments only. Complex arguments, out=, where= and dtype= are not supported.",
-      "An element whose accurate value would need too much work raises NotImplementedError naming it. That happens for some parameters or x in the hundreds and up, and for some smaller than 1e-100.",
+      "out=, where= and dtype= are not supported.",
+      "For parameters in the thousands and up one element can take seconds or longer; Stop ends it. An element beyond the range of the arithmetic raises NotImplementedError naming it (a complex x above about 1e18 that isn't near an axis).",
       "At infinite arguments the value is the limit, or nan without one. SciPy gives inf for hyp1f1(-1, 2, inf), where the limit is -inf, and does not return for hyp1f1(0.5, 2, inf).",
-      "hyp1f1(0, b, x) is 1 also for b = 0, -1, -2, ..., where SciPy gives inf."
+      "hyp1f1(0, b, x) is 1 also for b = 0, -1, -2, ..., where SciPy gives inf; so is the finite sum for a complex x: hyp1f1(-1, -2, 1j) is 1+0.5j (SciPy: inf).",
+      "Values for a complex x are right to 2e-16 of their size. SciPy's are off by more than 1e-8 at some points with |x| above about 25, and can be wrong altogether: hyp1f1(1.93, -1.88, -125.5-109.5j) is 0.000122-0.000819j, SciPy gives -0.0047-0.00003j."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -31,8 +36,8 @@
       }
     ],
     "differs": [
-      "Real arguments only. Complex arguments, out=, where= and dtype= are not supported.",
-      "An element whose accurate value would need too much work raises NotImplementedError naming it. That happens for some parameters or x in the hundreds and up, and for some smaller than 1e-100.",
+      "out=, where= and dtype= are not supported.",
+      "For parameters in the thousands and up one element can take seconds or longer; Stop ends it.",
       "The largest relative error measured is 5e-13. SciPy's exceed 1e-8 for 1.7% of the points with |a|, |b| < 10 and 0 < x < 30: hyperu(0.5, 0, 1) is 0.68092059030, SciPy gives 0.68092061211.",
       "At x = 0 and at infinite arguments the value is the limit, or nan without one: hyperu(-3, 2, 0) is -24 (SciPy: inf) and hyperu(0.5, 2, inf) is 0 (SciPy: nan)."
     ],
@@ -2597,6 +2602,1611 @@
       "The keywords casting, order, dtype and signature are not supported."
     ],
     "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.hyp0f1",
+    "kind": "function",
+    "signature": "(v, z)",
+    "summary": "The confluent hypergeometric limit function 0F1(; v; z).",
+    "examples": [
+      {
+        "code": "from scipy.special import hyp0f1\nround(float(hyp0f1(1.5, 1)), 12)",
+        "expected": "1.813430203924\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "Values are right to 2e-16 (complex: of their size). SciPy gives nan for many v above about 1000 and z < 0, as hyp0f1(1000.5, -3000), which is 0.0496.",
+      "Where the value is above the largest double the result is inf with its sign: hyp0f1(1, 1e6) is inf, SciPy gives 0. At z = inf and -inf it is the limit, or nan without one; SciPy gives nan.",
+      "For v in the thousands and up one element can take seconds or longer; Stop ends it. An element beyond the range of the arithmetic raises NotImplementedError naming it (a complex z above about 1e36 that isn't near the real axis).",
+      "An array takes about ten times as long as SciPy's: 0.06 s for 10000 real elements."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.hyp2f1",
+    "kind": "function",
+    "signature": "(a, b, c, x)",
+    "summary": "Gauss's hypergeometric function 2F1(a, b; c; x), for real or complex x.",
+    "doc": "a, b and c are real. A complex x beyond 1 on the real axis lies on the cut, and the sign of its zero imaginary part chooses the side; a real x > 1 gives inf unless the function is rational.",
+    "examples": [
+      {
+        "code": "from scipy.special import hyp2f1\nfloat(hyp2f1(1, 1, 1, 0.5))",
+        "expected": "2.0\n"
+      },
+      {
+        "code": "from scipy.special import hyp2f1\ncomplex(hyp2f1(1, 2, 2, 0.5+0.5j))",
+        "expected": "(1+1j)\n"
+      }
+    ],
+    "differs": [
+      "Complex a, b or c raise TypeError, as in SciPy. out=, where= and dtype= are not supported.",
+      "A complex x gives each part to within one unit in its last place. SciPy is far off at some: hyp2f1(0.5, 0.5, 1, 0.5-0.8j) is 0.9987457-0.2562786j, SciPy gives 1.0522673-0.2630668j.",
+      "A hard value (parameters in the hundreds and up) may take seconds or much longer; it has no limit but Stop and memory. One that needs more precision or terms than the arithmetic has raises NotImplementedError naming it.",
+      "At a complex infinity and at c = x = 0 the value is the limit where there is one: hyp2f1(1, 2, 3, complex('-inf')) is 0 (SciPy: nan)."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.sici",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The sine and cosine integrals Si(x) and Ci(x), of a real or complex x.",
+    "doc": "A pair of arrays (or scalars). $\\mathrm{Si}(x) = \\int_0^x \\sin t/t\\,dt$ and $\\mathrm{Ci}(x) = \\gamma + \\ln x + \\int_0^x (\\cos t - 1)/t\\,dt$; for real x < 0 the second is Ci(|x|).",
+    "examples": [
+      {
+        "code": "from scipy.special import sici\nsi, ci = sici(np.array([1.0, 10.0]))\nprint(si, ci)",
+        "expected": "[0.94608307 1.65834759] [ 0.33740392 -0.04545643]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "Ci keeps its relative accuracy next to its zeros, where SciPy's is absolute. sici(-inf)[1] is 0, the limit (SciPy: nan), and sici(-0.0)[0] is -0.0.",
+      "Of a complex x a part that overflows, or an infinite argument with a limit, has its value where SciPy gives nan."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.shichi",
+      "scipy.special.exp1",
+      "scipy.special.expi"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.shichi",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The hyperbolic sine and cosine integrals Shi(x) and Chi(x), of a real or complex x.",
+    "doc": "A pair of arrays (or scalars). $\\mathrm{Shi}(x) = \\int_0^x \\sinh t/t\\,dt$ and $\\mathrm{Chi}(x) = \\gamma + \\ln x + \\int_0^x (\\cosh t - 1)/t\\,dt$; for real x < 0 the second is Chi(|x|).",
+    "examples": [
+      {
+        "code": "from scipy.special import shichi\nshi, chi = shichi(np.array([1.0, 3.0]))\nprint(shi, chi)",
+        "expected": "[1.05725088 4.97344048] [0.83786694 4.96039209]\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "Finite up to x = 717.05, where the values leave the doubles; SciPy gives inf from 710.48 on. shichi(-0.0)[0] is -0.0.",
+      "Of a complex x a part that overflows, or an infinite argument with a limit, has its value where SciPy gives nan; next to the real axis from |x| = 25 or so on SciPy's imaginary parts are off by a multiple of pi."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.sici",
+      "scipy.special.exp1",
+      "scipy.special.expi"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.factorial2",
+    "kind": "function",
+    "signature": "(n, exact=False, extend='zero')",
+    "summary": "The double factorial n (n - 2) (n - 4) ... .",
+    "examples": [
+      {
+        "code": "from scipy.special import factorial2\nfactorial2([7, 8], exact=True).tolist()",
+        "expected": "[105, 384]\n"
+      }
+    ],
+    "differs": [
+      "A real value is the exact one rounded once; SciPy's last digits can differ."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.factorialk",
+    "kind": "function",
+    "signature": "(n, k, exact=False, extend='zero')",
+    "summary": "The multifactorial of order k, n (n - k) (n - 2 k) ... .",
+    "examples": [
+      {
+        "code": "from scipy.special import factorialk\nfactorialk(17, 4, exact=True)",
+        "expected": "9945\n"
+      }
+    ],
+    "differs": [
+      "A real value is the exact one rounded once; SciPy's last digits can differ.",
+      "With extend='complex' an order k between 0 and 2**-20 raises NotImplementedError.",
+      "With exact=True and k of a small NumPy integer type SciPy's result can overflow: factorialk([26], np.int8(4), exact=True) is 17297280 here."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.stirling2",
+    "kind": "function",
+    "signature": "(N, K, *, exact=False)",
+    "summary": "The Stirling numbers of the second kind: the partitions of N things into K blocks.",
+    "examples": [
+      {
+        "code": "from scipy.special import stirling2\nstirling2([5, 60], [3, 59], exact=True).tolist()",
+        "expected": "[25, 1770]\n"
+      }
+    ],
+    "differs": [
+      "Without exact=True the value is the integer rounded once. SciPy approximates it for N > 50: stirling2(60, 59) is 1770.0 here, SciPy gives 1770.0005.",
+      "With exact=True empty arguments give an empty array, where SciPy raises ValueError."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.bernoulli",
+    "kind": "function",
+    "signature": "(n)",
+    "summary": "The Bernoulli numbers B0 to Bn, with B1 = -1/2.",
+    "examples": [
+      {
+        "code": "from scipy.special import bernoulli\nbernoulli(4)[1:3].round(6).tolist()",
+        "expected": "[-0.5, 0.166667]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.euler",
+    "kind": "function",
+    "signature": "(n)",
+    "summary": "The Euler numbers E0 to En.",
+    "examples": [
+      {
+        "code": "from scipy.special import euler\neuler(6).tolist()",
+        "expected": "[1.0, 0.0, -1.0, 0.0, 5.0, 0.0, -61.0]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pro_cv",
+    "kind": "function",
+    "signature": "(m, n, c, out=None)",
+    "summary": "Characteristic value of the prolate spheroidal wave function of mode m, n and parameter c.",
+    "examples": [
+      {
+        "code": "from scipy import special\nfloat(special.pro_cv(0, 1, 1))",
+        "expected": "2.593084579977144\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.pro_cv_seq",
+      "scipy.special.pro_ang1"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pro_cv_seq",
+    "kind": "function",
+    "signature": "(m, n, c)",
+    "summary": "Characteristic values of the prolate spheroidal wave functions of modes (m, m), ..., (m, n).",
+    "examples": [
+      {
+        "code": "from scipy import special\nspecial.pro_cv_seq(0, 3, 1).round(6).tolist()",
+        "expected": "[0.319, 2.593085, 6.533472, 12.514462]\n"
+      }
+    ],
+    "differs": [
+      "n - m may be larger than 198, which SciPy refuses.",
+      "A negative m raises ValueError; SciPy gives numbers that are no characteristic values.",
+      "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.pro_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pro_ang1",
+    "kind": "function",
+    "signature": "(m, n, c, x, out=None)",
+    "summary": "The prolate spheroidal angular function of the first kind and its derivative with respect to x, for |x| <= 1.",
+    "examples": [
+      {
+        "code": "from scipy import special\n[round(float(v), 10) for v in special.pro_ang1(0, 1, 1, 0.5)]",
+        "expected": "[0.4877531776, 0.9269534809]\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "At x = 1 and -1 the result is the limit (the slope is infinite for m = 1), where SciPy gives nan.",
+      "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.pro_cv",
+      "scipy.special.pro_ang1_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pro_ang1_cv",
+    "kind": "function",
+    "signature": "(m, n, c, cv, x, out=None)",
+    "summary": "The function pro_ang1 for a characteristic value cv that was computed before.",
+    "examples": [
+      {
+        "code": "from scipy import special\ncv = special.pro_cv(0, 1, 1)\n[round(float(v), 10) for v in special.pro_ang1_cv(0, 1, 1, cv, 0.5)]",
+        "expected": "[0.4877531776, 0.9269534809]\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "At x = 1 and -1 the result is the limit (the slope is infinite for m = 1), where SciPy gives nan.",
+      "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.pro_ang1",
+      "scipy.special.pro_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pro_rad1",
+    "kind": "function",
+    "signature": "(m, n, c, x, out=None)",
+    "summary": "The prolate spheroidal radial function of the first kind and its derivative with respect to x, for x >= 1.",
+    "examples": [
+      {
+        "code": "from scipy import special\n[round(float(v), 10) for v in special.pro_rad1(0, 1, 1, 1.5)]",
+        "expected": "[0.413820545, 0.1446254951]\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "At x = 1 and at infinity the result is the limit, where SciPy gives nan.",
+      "A negative c gives nan.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.pro_cv",
+      "scipy.special.pro_rad1_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pro_rad1_cv",
+    "kind": "function",
+    "signature": "(m, n, c, cv, x, out=None)",
+    "summary": "The function pro_rad1 for a characteristic value cv that was computed before.",
+    "examples": [
+      {
+        "code": "from scipy import special\ncv = special.pro_cv(0, 1, 1)\n[round(float(v), 10) for v in special.pro_rad1_cv(0, 1, 1, cv, 1.5)]",
+        "expected": "[0.413820545, 0.1446254951]\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "At x = 1 and at infinity the result is the limit, where SciPy gives nan.",
+      "A negative c gives nan.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.pro_rad1",
+      "scipy.special.pro_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pro_rad2",
+    "kind": "function",
+    "signature": "(m, n, c, x, out=None)",
+    "summary": "The prolate spheroidal radial function of the second kind and its derivative with respect to x, for x >= 1.",
+    "examples": [
+      {
+        "code": "from scipy import special\n[round(float(v), 10) for v in special.pro_rad2(0, 1, 1, 1.5)]",
+        "expected": "[-0.9531662645, 1.6000845416]\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "At x = 1 and at infinity the result is the limit, where SciPy gives nan. The second kind of c = 0 is -inf with slope inf; SciPy gives -1e300 and 0.",
+      "A negative c gives nan.",
+      "SciPy's values are often wrong without a sign of it: pro_rad2(1, 2, 1, 1.5) is -2.02962800321, SciPy gives -1.835.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.pro_cv",
+      "scipy.special.pro_rad2_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.pro_rad2_cv",
+    "kind": "function",
+    "signature": "(m, n, c, cv, x, out=None)",
+    "summary": "The function pro_rad2 for a characteristic value cv that was computed before.",
+    "examples": [
+      {
+        "code": "from scipy import special\ncv = special.pro_cv(0, 1, 1)\n[round(float(v), 10) for v in special.pro_rad2_cv(0, 1, 1, cv, 1.5)]",
+        "expected": "[-0.9531662645, 1.6000845416]\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "At x = 1 and at infinity the result is the limit, where SciPy gives nan. The second kind of c = 0 is -inf with slope inf; SciPy gives -1e300 and 0.",
+      "A negative c gives nan.",
+      "SciPy's values are often wrong without a sign of it: pro_rad2(1, 2, 1, 1.5) is -2.02962800321, SciPy gives -1.835.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.pro_rad2",
+      "scipy.special.pro_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.obl_cv",
+    "kind": "function",
+    "signature": "(m, n, c, out=None)",
+    "summary": "Characteristic value of the oblate spheroidal wave function of mode m, n and parameter c.",
+    "examples": [
+      {
+        "code": "from scipy import special\nfloat(special.obl_cv(0, 1, 1))",
+        "expected": "1.3932063104484191\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.obl_cv_seq",
+      "scipy.special.obl_ang1"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.obl_cv_seq",
+    "kind": "function",
+    "signature": "(m, n, c)",
+    "summary": "Characteristic values of the oblate spheroidal wave functions of modes (m, m), ..., (m, n).",
+    "examples": [
+      {
+        "code": "from scipy import special\nspecial.obl_cv_seq(0, 3, 1).round(6).tolist()",
+        "expected": "[-0.348602, 1.393206, 5.4868, 11.492121]\n"
+      }
+    ],
+    "differs": [
+      "n - m may be larger than 198, which SciPy refuses.",
+      "A negative m raises ValueError; SciPy gives numbers that are no characteristic values.",
+      "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.obl_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.obl_ang1",
+    "kind": "function",
+    "signature": "(m, n, c, x, out=None)",
+    "summary": "The oblate spheroidal angular function of the first kind and its derivative with respect to x, for |x| <= 1.",
+    "examples": [
+      {
+        "code": "from scipy import special\n[round(float(v), 10) for v in special.obl_ang1(0, 1, 1, 0.5)]",
+        "expected": "[0.5127556416, 1.0769923985]\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "At x = 1 and -1 the result is the limit (the slope is infinite for m = 1), where SciPy gives nan.",
+      "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.obl_cv",
+      "scipy.special.obl_ang1_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.obl_ang1_cv",
+    "kind": "function",
+    "signature": "(m, n, c, cv, x, out=None)",
+    "summary": "The function obl_ang1 for a characteristic value cv that was computed before.",
+    "examples": [
+      {
+        "code": "from scipy import special\ncv = special.obl_cv(0, 1, 1)\n[round(float(v), 10) for v in special.obl_ang1_cv(0, 1, 1, cv, 0.5)]",
+        "expected": "[0.5127556416, 1.0769923985]\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "At x = 1 and -1 the result is the limit (the slope is infinite for m = 1), where SciPy gives nan.",
+      "c and -c give the same value. SciPy gives that of c = 0 for a negative c.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.obl_ang1",
+      "scipy.special.obl_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.obl_rad1",
+    "kind": "function",
+    "signature": "(m, n, c, x, out=None)",
+    "summary": "The oblate spheroidal radial function of the first kind and its derivative with respect to x, for x >= 0.",
+    "examples": [
+      {
+        "code": "from scipy import special\n[round(float(v), 10) for v in special.obl_rad1(0, 1, 1, 0.5)]",
+        "expected": "[0.156228854, 0.296541036]\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "At infinity the result is the limit 0, where SciPy gives nan.",
+      "A negative c gives nan.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.obl_cv",
+      "scipy.special.obl_rad1_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.obl_rad1_cv",
+    "kind": "function",
+    "signature": "(m, n, c, cv, x, out=None)",
+    "summary": "The function obl_rad1 for a characteristic value cv that was computed before.",
+    "examples": [
+      {
+        "code": "from scipy import special\ncv = special.obl_cv(0, 1, 1)\n[round(float(v), 10) for v in special.obl_rad1_cv(0, 1, 1, cv, 0.5)]",
+        "expected": "[0.156228854, 0.296541036]\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "At infinity the result is the limit 0, where SciPy gives nan.",
+      "A negative c gives nan.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.obl_rad1",
+      "scipy.special.obl_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.obl_rad2",
+    "kind": "function",
+    "signature": "(m, n, c, x, out=None)",
+    "summary": "The oblate spheroidal radial function of the second kind and its derivative with respect to x, for x >= 0.",
+    "examples": [
+      {
+        "code": "from scipy import special\n[round(float(v), 10) for v in special.obl_rad2(0, 1, 1, 0.5)]",
+        "expected": "[-1.6460028179, 1.9963829418]\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "At infinity the result is the limit 0, where SciPy gives nan. The second kind of c = 0 is -inf with slope inf; SciPy gives -1e300 and 0.",
+      "A negative c gives nan.",
+      "SciPy's values are often wrong without a sign of it: obl_rad2(0, 0, 1, 1) is -0.234387272910, SciPy gives about -2.6e-321. For n <= 40 and c <= 30 nearly half of them are off by more than 0.1%.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.obl_cv",
+      "scipy.special.obl_rad2_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.obl_rad2_cv",
+    "kind": "function",
+    "signature": "(m, n, c, cv, x, out=None)",
+    "summary": "The function obl_rad2 for a characteristic value cv that was computed before.",
+    "examples": [
+      {
+        "code": "from scipy import special\ncv = special.obl_cv(0, 1, 1)\n[round(float(v), 10) for v in special.obl_rad2_cv(0, 1, 1, cv, 0.5)]",
+        "expected": "[-1.6460028179, 1.9963829418]\n"
+      }
+    ],
+    "differs": [
+      "Every value is the double nearest to the exact one, also for n - m > 198, where SciPy gives nan. A nan or infinite c gives nan, and so does a mode that isn't one (integers 0 <= m <= n); SciPy may crash there.",
+      "At infinity the result is the limit 0, where SciPy gives nan. The second kind of c = 0 is -inf with slope inf; SciPy gives -1e300 and 0.",
+      "A negative c gives nan.",
+      "SciPy's values are often wrong without a sign of it: obl_rad2(0, 0, 1, 1) is -0.234387272910, SciPy gives about -2.6e-321. For n <= 40 and c <= 30 nearly half of them are off by more than 0.1%.",
+      "The keyword arguments casting, order, dtype and signature raise NotImplementedError. out= and where= work.",
+      "cv is checked: the result is that of the exact characteristic value, and nan if cv is farther from it than 1e-6 (1 + n(n+1) + c^2). SciPy computes with any cv.",
+      "For n or c in the thousands and up a call can take seconds or much longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.obl_rad2",
+      "scipy.special.obl_cv"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.legendre_p",
+    "kind": "function",
+    "signature": "(n, z, *, diff_n=0)",
+    "summary": "Legendre polynomials P_n(z), with derivatives up to order diff_n (0, 1 or 2).",
+    "doc": "The result has shape `(diff_n + 1, ...)`: the derivatives are on the first axis, which is there for `diff_n=0` too. `n` and `z` broadcast; `n` has an integer type.",
+    "examples": [
+      {
+        "code": "from scipy.special import legendre_p\nlegendre_p(3, 0.5, diff_n=1).round(12).tolist()",
+        "expected": "[-0.4375, 0.375]\n"
+      }
+    ],
+    "differs": [
+      "At infinite and very large arguments the value is the limit, or an infinity with its sign, where SciPy gives nan.",
+      "Degrees and orders above 16777215 raise NotImplementedError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.legendre_p_all",
+      "scipy.special.assoc_legendre_p"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.legendre_p_all",
+    "kind": "function",
+    "signature": "(n, z, *, diff_n=0)",
+    "summary": "The Legendre polynomials of all degrees up to n at z, with derivatives.",
+    "doc": "The result has shape `(diff_n + 1, n + 1, ...)`.",
+    "examples": [
+      {
+        "code": "from scipy.special import legendre_p_all\nlegendre_p_all(3, 0.5)[0].tolist()",
+        "expected": "[1.0, 0.5, -0.125, -0.4375]\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. SciPy also takes a complex one.",
+      "Rounded once from about 100 bits, so the last digits can differ from SciPy's.",
+      "At infinite and very large arguments the value is the limit, or an infinity with its sign, where SciPy gives nan.",
+      "Degrees and orders above 16777215 raise NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.legendre_p"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.assoc_legendre_p",
+    "kind": "function",
+    "signature": "(n, m, z, *, branch_cut=2, norm=False, diff_n=0)",
+    "summary": "Associated Legendre functions P_n^m(z) of integer degree and order, with derivatives.",
+    "doc": "`branch_cut=2` is for $|z| \\le 1$, with the phase $(-1)^m$; `branch_cut=3` for $z \\ge 1$, without it. Elsewhere an order other than 0 gives nan. `norm=True` multiplies by $\\sqrt{(2n+1)(n-m)!/(2(n+m)!)}$. The derivatives are on the first axis; `|m| > n` gives 0.",
+    "examples": [
+      {
+        "code": "from scipy.special import assoc_legendre_p\nassoc_legendre_p(2, 2, [0.0, 0.5], diff_n=1).tolist()",
+        "expected": "[[3.0, 2.25], [0.0, -3.0]]\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. SciPy also takes a complex one.",
+      "At z = 1 and -1 the second derivatives (with norm=True the first ones too) are the one-sided limits, where SciPy's have a wrong sign, size or normalization: assoc_legendre_p(3, 2, -1, diff_n=2) ends with 90, SciPy gives -90.",
+      "At infinite and very large arguments the value is the limit, or an infinity with its sign, where SciPy gives nan.",
+      "Degrees and orders above 16777215 raise NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.assoc_legendre_p_all",
+      "scipy.special.lpmv",
+      "scipy.special.sph_harm_y"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.assoc_legendre_p_all",
+    "kind": "function",
+    "signature": "(n, m, z, *, branch_cut=2, norm=False, diff_n=0)",
+    "summary": "P_j^k(z) for all degrees j up to n and orders |k| up to m, with derivatives.",
+    "doc": "The result has shape `(diff_n + 1, n + 1, 2*m + 1, ...)`. The orders are 0, 1, ..., m, -m, ..., -1, so that `result[d, j, k]` works for negative k. The options are those of `assoc_legendre_p`.",
+    "examples": [
+      {
+        "code": "from scipy.special import assoc_legendre_p_all\nassoc_legendre_p_all(2, 2, 0.5)[0, 2].round(12).tolist()",
+        "expected": "[-0.125, -1.299038105677, 2.25, 0.09375, 0.216506350946]\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. SciPy also takes a complex one.",
+      "Rounded once from about 100 bits, so the last digits can differ from SciPy's.",
+      "At z = 1 and -1 the second derivatives (with norm=True the first ones too) are the one-sided limits, where SciPy's have a wrong sign, size or normalization: assoc_legendre_p(3, 2, -1, diff_n=2) ends with 90, SciPy gives -90.",
+      "At infinite and very large arguments the value is the limit, or an infinity with its sign, where SciPy gives nan.",
+      "Degrees and orders above 16777215 raise NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.assoc_legendre_p"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.lpmv",
+    "kind": "function",
+    "signature": "(m, v, x)",
+    "summary": "The associated Legendre function P_v^m(x), the order first.",
+    "doc": "`v` and `m` are whole numbers. For $|x| > 1$ and an order other than 0 the value is nan.",
+    "examples": [
+      {
+        "code": "from scipy.special import lpmv\nfloat(lpmv(2, 2, 0.5).round(12))",
+        "expected": "2.25\n"
+      }
+    ],
+    "differs": [
+      "A degree or order that isn't whole raises NotImplementedError.",
+      "m < -v gives the function's value where SciPy gives nan. Values too large for a double are infinities, not nan."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.assoc_legendre_p"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.lqmn",
+    "kind": "function",
+    "signature": "(m, n, z)",
+    "summary": "Legendre functions of the second kind Q_j^k(z) and their derivatives, all k <= m and j <= n.",
+    "doc": "Two arrays of shape `(m + 1, n + 1, ...)`, by order and degree: the values and the first derivatives.",
+    "examples": [
+      {
+        "code": "from scipy.special import lqmn\nq, dq = lqmn(1, 2, 1.5)\nq[0].round(12).tolist()",
+        "expected": "[0.804718956217, 0.207078434326, 0.063566999124]\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. SciPy also takes a complex one.",
+      "At z = 1 and -1 the results are infinities with their sign, the limits from inside the interval. SciPy gives 1e300 for all of them.",
+      "Right also at large |z| and for z < -1, where SciPy loses digits or gives nan: lqn(5, -1000) and lqmn(1, 1, -1.05) are examples.",
+      "Degrees and orders above 16777215 raise NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.lqn"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.lqn",
+    "kind": "function",
+    "signature": "(n, z)",
+    "summary": "Legendre functions of the second kind Q_0(z), ..., Q_n(z) and their derivatives.",
+    "doc": "Two arrays of shape `(n + 1, ...)`: the values and the first derivatives.",
+    "examples": [
+      {
+        "code": "from scipy.special import lqn\nq, dq = lqn(1, 0.5)\nq.round(12).tolist()",
+        "expected": "[0.549306144334, -0.725346927833]\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. SciPy also takes a complex one.",
+      "At z = 1 and -1 the results are infinities with their sign, the limits from inside the interval. SciPy gives 1e300 for all of them.",
+      "Right also at large |z| and for z < -1, where SciPy loses digits or gives nan: lqn(5, -1000) and lqmn(1, 1, -1.05) are examples.",
+      "Degrees and orders above 16777215 raise NotImplementedError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.lqmn"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_legendre",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "Value of the Legendre polynomial P_n at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_legendre\nfloat(eval_legendre(3, 0.25))",
+        "expected": "-0.3359375\n"
+      }
+    ],
+    "differs": [
+      "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "At x = -1 and a degree that isn't whole the value is -inf or inf by the limit (SciPy: always inf), and nan at x < -1.",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.legendre"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.legendre",
+    "kind": "function",
+    "signature": "(n, monic=False)",
+    "summary": "The Legendre polynomial P_n as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import legendre\nlegendre(3).coeffs.round(12).tolist()",
+        "expected": "[2.5, 0.0, -1.5, 0.0]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_legendre"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_chebyt",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "Value of the Chebyshev polynomial of the first kind T_n at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_chebyt\nfloat(eval_chebyt(3, 0.5))",
+        "expected": "-1.0\n"
+      }
+    ],
+    "differs": [
+      "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.chebyt"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.chebyt",
+    "kind": "function",
+    "signature": "(n, monic=False)",
+    "summary": "The Chebyshev polynomial of the first kind T_n as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import chebyt\nchebyt(3).coeffs.round(12).tolist()",
+        "expected": "[4.0, 0.0, -3.0, 0.0]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_chebyt"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_chebyu",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "Value of the Chebyshev polynomial of the second kind U_n at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_chebyu\nfloat(eval_chebyu(3, 0.5))",
+        "expected": "-1.0\n"
+      }
+    ],
+    "differs": [
+      "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.chebyu"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.chebyu",
+    "kind": "function",
+    "signature": "(n, monic=False)",
+    "summary": "The Chebyshev polynomial of the second kind U_n as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import chebyu\nchebyu(3).coeffs.round(12).tolist()",
+        "expected": "[8.0, 0.0, -4.0, 0.0]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_chebyu"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_chebyc",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "Value of the Chebyshev polynomial C_n on [-2, 2], 2 T_n(x/2) at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_chebyc\nfloat(eval_chebyc(3, 0.5))",
+        "expected": "-1.375\n"
+      }
+    ],
+    "differs": [
+      "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.chebyc"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.chebyc",
+    "kind": "function",
+    "signature": "(n, monic=False)",
+    "summary": "The Chebyshev polynomial C_n on [-2, 2], 2 T_n(x/2) as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import chebyc\nchebyc(3).coeffs.round(12).tolist()",
+        "expected": "[1.0, 0.0, -3.0, 0.0]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_chebyc"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_chebys",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "Value of the Chebyshev polynomial S_n on [-2, 2], U_n(x/2) at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_chebys\nfloat(eval_chebys(3, 0.5))",
+        "expected": "-0.875\n"
+      }
+    ],
+    "differs": [
+      "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.chebys"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.chebys",
+    "kind": "function",
+    "signature": "(n, monic=False)",
+    "summary": "The Chebyshev polynomial S_n on [-2, 2], U_n(x/2) as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import chebys\nchebys(3).coeffs.round(12).tolist()",
+        "expected": "[1.0, 0.0, -2.0, 0.0]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_chebys"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_sh_legendre",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "Value of the shifted Legendre polynomial on [0, 1], P_n(2x-1) at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_sh_legendre\nfloat(eval_sh_legendre(2, 0.25))",
+        "expected": "-0.125\n"
+      }
+    ],
+    "differs": [
+      "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "At x = -1 and a degree that isn't whole the value is -inf or inf by the limit (SciPy: always inf), and nan at x < -1.",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.sh_legendre"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.sh_legendre",
+    "kind": "function",
+    "signature": "(n, monic=False)",
+    "summary": "The shifted Legendre polynomial on [0, 1], P_n(2x-1) as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import sh_legendre\nsh_legendre(2).coeffs.round(12).tolist()",
+        "expected": "[6.0, -6.0, 1.0]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_sh_legendre"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_sh_chebyt",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "Value of the shifted Chebyshev polynomial of the first kind on [0, 1], T_n(2x-1) at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_sh_chebyt\nfloat(eval_sh_chebyt(2, 0.25))",
+        "expected": "-0.5\n"
+      }
+    ],
+    "differs": [
+      "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.sh_chebyt"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.sh_chebyt",
+    "kind": "function",
+    "signature": "(n, monic=False)",
+    "summary": "The shifted Chebyshev polynomial of the first kind on [0, 1], T_n(2x-1) as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import sh_chebyt\nsh_chebyt(2).coeffs.round(12).tolist()",
+        "expected": "[8.0, -8.0, 1.0]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_sh_chebyt"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_sh_chebyu",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "Value of the shifted Chebyshev polynomial of the second kind on [0, 1], U_n(2x-1) at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_sh_chebyu\nfloat(eval_sh_chebyu(3, 0.25))",
+        "expected": "1.0\n"
+      }
+    ],
+    "differs": [
+      "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.sh_chebyu"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.sh_chebyu",
+    "kind": "function",
+    "signature": "(n, monic=False)",
+    "summary": "The shifted Chebyshev polynomial of the second kind on [0, 1], U_n(2x-1) as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import sh_chebyu\nsh_chebyu(3).coeffs.round(12).tolist()",
+        "expected": "[64.0, -96.0, 40.0, -4.0]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_sh_chebyu"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_jacobi",
+    "kind": "function",
+    "signature": "(n, alpha, beta, x)",
+    "summary": "Value of the Jacobi polynomial P_n^(alpha, beta) at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_jacobi\nfloat(eval_jacobi(2, 1, 1, 0.5))",
+        "expected": "0.1875\n"
+      }
+    ],
+    "differs": [
+      "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "At parameters at or below -1 and at negative degrees the value is the polynomial's or the limit (SciPy: mostly nan).",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.jacobi"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.jacobi",
+    "kind": "function",
+    "signature": "(n, alpha, beta, monic=False)",
+    "summary": "The Jacobi polynomial P_n^(alpha, beta) as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import jacobi\njacobi(2, 1, 1).coeffs.round(12).tolist()",
+        "expected": "[3.75, 0.0, -0.75]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_jacobi"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_sh_jacobi",
+    "kind": "function",
+    "signature": "(n, p, q, x)",
+    "summary": "Value of the shifted Jacobi polynomial G_n^(p, q) on [0, 1] at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_sh_jacobi\nfloat(eval_sh_jacobi(1, 2, 1, 0.25))",
+        "expected": "-0.08333333333333333\n"
+      }
+    ],
+    "differs": [
+      "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "At parameters at or below -1 and at negative degrees the value is the polynomial's or the limit (SciPy: mostly nan).",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.sh_jacobi"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.sh_jacobi",
+    "kind": "function",
+    "signature": "(n, p, q, monic=False)",
+    "summary": "The shifted Jacobi polynomial G_n^(p, q) on [0, 1] as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import sh_jacobi\nsh_jacobi(1, 2, 1).coeffs.round(12).tolist()",
+        "expected": "[1.0, -0.333333333333]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_sh_jacobi"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_gegenbauer",
+    "kind": "function",
+    "signature": "(n, alpha, x)",
+    "summary": "Value of the Gegenbauer (ultraspherical) polynomial C_n^(alpha) at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_gegenbauer\nfloat(eval_gegenbauer(2, 1, 0.5))",
+        "expected": "0.0\n"
+      }
+    ],
+    "differs": [
+      "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "eval_gegenbauer(0, 0, x) is 1 (SciPy: 0). At a negative whole degree given as a float it is the limit in the degree (SciPy: 0 or nan).",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.gegenbauer"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.gegenbauer",
+    "kind": "function",
+    "signature": "(n, alpha, monic=False)",
+    "summary": "The Gegenbauer (ultraspherical) polynomial C_n^(alpha) as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import gegenbauer\ngegenbauer(2, 1).coeffs.round(12).tolist()",
+        "expected": "[4.0, 0.0, -1.0]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_gegenbauer"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_laguerre",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "Value of the Laguerre polynomial L_n at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_laguerre\nfloat(eval_laguerre(2, 1))",
+        "expected": "-0.5\n"
+      }
+    ],
+    "differs": [
+      "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.laguerre"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.laguerre",
+    "kind": "function",
+    "signature": "(n, monic=False)",
+    "summary": "The Laguerre polynomial L_n as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import laguerre\nlaguerre(2).coeffs.round(12).tolist()",
+        "expected": "[0.5, -2.0, 1.0]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_laguerre"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_genlaguerre",
+    "kind": "function",
+    "signature": "(n, alpha, x)",
+    "summary": "Value of the generalized Laguerre polynomial L_n^(alpha) at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_genlaguerre\nfloat(eval_genlaguerre(2, 1, 1))",
+        "expected": "0.5\n"
+      }
+    ],
+    "differs": [
+      "An element raises NotImplementedError only for a degree above 2^53, or a complex x with a degree that is negative or not whole. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "A degree that isn't whole and is in the thousands, or large parameters, can take seconds or much longer, and so can a whole degree above 8388608; Stop ends it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.genlaguerre"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.genlaguerre",
+    "kind": "function",
+    "signature": "(n, alpha, monic=False)",
+    "summary": "The generalized Laguerre polynomial L_n^(alpha) as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import genlaguerre\ngenlaguerre(2, 1).coeffs.round(12).tolist()",
+        "expected": "[0.5, -3.0, 3.0]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_genlaguerre"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_hermite",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "Value of the physicists' Hermite polynomial H_n at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_hermite\nfloat(eval_hermite(3, 0.25))",
+        "expected": "-2.875\n"
+      }
+    ],
+    "differs": [
+      "Whole degrees and real x only, as in SciPy. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "A whole degree above 8388608 can take hours; Stop ends it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.hermite"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.hermite",
+    "kind": "function",
+    "signature": "(n, monic=False)",
+    "summary": "The physicists' Hermite polynomial H_n as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import hermite\nhermite(3).coeffs.round(12).tolist()",
+        "expected": "[8.0, 0.0, -12.0, 0.0]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_hermite"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.eval_hermitenorm",
+    "kind": "function",
+    "signature": "(n, x)",
+    "summary": "Value of the probabilists' Hermite polynomial He_n at x.",
+    "examples": [
+      {
+        "code": "from scipy.special import eval_hermitenorm\nfloat(eval_hermitenorm(3, 0.5))",
+        "expected": "-1.375\n"
+      }
+    ],
+    "differs": [
+      "Whole degrees and real x only, as in SciPy. out=, where= and dtype= are not supported.",
+      "Values are nearly always the nearest double, also next to zeros and for large degrees, where SciPy loses digits. At infinite x the value is the limit (SciPy: mostly nan).",
+      "A whole degree above 8388608 can take hours; Stop ends it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.hermitenorm"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.hermitenorm",
+    "kind": "function",
+    "signature": "(n, monic=False)",
+    "summary": "The probabilists' Hermite polynomial He_n as a polynomial object.",
+    "examples": [
+      {
+        "code": "from scipy.special import hermitenorm\nhermitenorm(3).coeffs.round(12).tolist()",
+        "expected": "[1.0, 0.0, -3.0, 0.0]\n"
+      }
+    ],
+    "differs": [
+      "Each coefficient is the exact one, rounded once; SciPy computes them from the roots, with large errors from about degree 30 on.",
+      "normcoef is the positive square root of the weight's integral of the square, also at degree 0 (SciPy: 1 for some families).",
+      "A degree in the thousands can take seconds or longer; Stop ends it."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.special.eval_hermitenorm"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.wofz",
+    "kind": "function",
+    "signature": "(z)",
+    "summary": "The Faddeeva function w(z) = exp(-z^2) erfc(-iz).",
+    "doc": "Real or complex z, number or array; the result is complex. Each of the two parts is accurate to about half a unit in its last place, also where it is much smaller than the other part or close to a zero of the function.",
+    "examples": [
+      {
+        "code": "from scipy.special import wofz\ncomplex(wofz(1 + 1j)).real",
+        "expected": "0.3047442052569126\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "SciPy loses digits near the diagonals below the real axis for large |z| and near the zeros of w: the real part of wofz(-889832.882943695 - 889832.8829441682j) is wrong there from the 4th digit on.",
+      "Where a part is beyond the doubles it is the infinity of its sign, where SciPy sometimes gives nan."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.dawsn",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Dawson's integral exp(-x^2) times the integral of exp(t^2) from 0 to x.",
+    "doc": "Real or complex x, number or array. Each part of the result is accurate to about half a unit in its last place.",
+    "examples": [
+      {
+        "code": "from scipy.special import dawsn\nfloat(dawsn(1))",
+        "expected": "0.5380795069127684\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "At complex x SciPy loses digits near the diagonals for large |x|, and gives nan for some parts that are beyond the doubles; here these are the infinity of their sign.",
+      "dawsn(x + inf*1j) for x != 0 has no limit and is nan + nan*1j; SciPy gives nan + inf*1j."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.voigt_profile",
+    "kind": "function",
+    "signature": "(x, sigma, gamma)",
+    "summary": "The Voigt density: a normal density of deviation sigma convolved with a Cauchy density of half width gamma.",
+    "doc": "Real arguments, numbers or arrays that broadcast together. sigma = 0 gives the Cauchy density, gamma = 0 the normal one; with both 0 the value is inf at x = 0 and 0 elsewhere. The result is accurate to about half a unit in the last place.",
+    "examples": [
+      {
+        "code": "from scipy.special import voigt_profile\nfloat(voigt_profile(0, 1, 1))",
+        "expected": "0.2087092805203677\n"
+      }
+    ],
+    "differs": [
+      "out=, where= and dtype= are not supported.",
+      "A negative sigma or gamma gives nan. SciPy gives a number, which is no density."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.elliprc",
+    "kind": "function",
+    "signature": "(x, y, out=None)",
+    "summary": "Carlson's degenerate elliptic integral RC(x, y) = RF(x, y, y).",
+    "doc": "For real y < 0 it is the Cauchy principal value.",
+    "examples": [
+      {
+        "code": "from scipy.special import elliprc\nfloat(elliprc(0, 0.25))",
+        "expected": "3.141592653589793\n"
+      }
+    ],
+    "differs": [
+      "A nan argument always gives nan; SciPy has 0 or inf for some, such as elliprc(inf, nan).",
+      "elliprc(inf, y) with y < 0 is 0, the limit; SciPy has nan.",
+      "The options casting=, order= and signature= raise NotImplementedError.",
+      "A finite value is within 0.51 units in the last place. For arguments of 1e-300 or less or 1e300 or more SciPy has some infinities, zeros, nans and wrong values where this has the value.",
+      "Complex arguments take about a millisecond an element."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.elliprd",
+      "scipy.special.elliprf",
+      "scipy.special.elliprg",
+      "scipy.special.elliprj"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.elliprd",
+    "kind": "function",
+    "signature": "(x, y, z, out=None)",
+    "summary": "Carlson's elliptic integral of the second kind RD(x, y, z) = RJ(x, y, z, z).",
+    "doc": "x and y may be exchanged; z is the special argument.",
+    "examples": [
+      {
+        "code": "from scipy.special import elliprd\nfloat(elliprd(1, 1, 4))",
+        "expected": "0.26034599630094635\n"
+      }
+    ],
+    "differs": [
+      "The options casting=, order= and signature= raise NotImplementedError.",
+      "A finite value is within 0.51 units in the last place. For arguments of 1e-300 or less or 1e300 or more SciPy has some infinities, zeros, nans and wrong values where this has the value.",
+      "Complex arguments take about a millisecond an element."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.elliprc",
+      "scipy.special.elliprf",
+      "scipy.special.elliprg",
+      "scipy.special.elliprj"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.elliprf",
+    "kind": "function",
+    "signature": "(x, y, z, out=None)",
+    "summary": "Carlson's symmetric elliptic integral of the first kind RF(x, y, z).",
+    "doc": "Real arguments must be nonnegative, at most one of them 0; complex ones off the negative real axis.",
+    "examples": [
+      {
+        "code": "from scipy.special import elliprf\nfloat(elliprf(1, 2, 3))",
+        "expected": "0.7269459354689082\n"
+      }
+    ],
+    "differs": [
+      "The options casting=, order= and signature= raise NotImplementedError.",
+      "A finite value is within 0.51 units in the last place. For arguments of 1e-300 or less or 1e300 or more SciPy has some infinities, zeros, nans and wrong values where this has the value.",
+      "Complex arguments take about a millisecond an element."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.elliprc",
+      "scipy.special.elliprd",
+      "scipy.special.elliprg",
+      "scipy.special.elliprj"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.elliprg",
+    "kind": "function",
+    "signature": "(x, y, z, out=None)",
+    "summary": "Carlson's symmetric elliptic integral of the second kind RG(x, y, z).",
+    "doc": "Real arguments must be nonnegative; complex ones off the negative real axis.",
+    "examples": [
+      {
+        "code": "from scipy.special import elliprg\nfloat(elliprg(0, 0, 16))",
+        "expected": "2.0\n"
+      }
+    ],
+    "differs": [
+      "A complex call with one 0 and an argument on the negative real axis raises NotImplementedError.",
+      "The options casting=, order= and signature= raise NotImplementedError.",
+      "A finite value is within 0.51 units in the last place. For arguments of 1e-300 or less or 1e300 or more SciPy has some infinities, zeros, nans and wrong values where this has the value.",
+      "Complex arguments take about a millisecond an element."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.elliprc",
+      "scipy.special.elliprd",
+      "scipy.special.elliprf",
+      "scipy.special.elliprj"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.special.elliprj",
+    "kind": "function",
+    "signature": "(x, y, z, p, out=None)",
+    "summary": "Carlson's symmetric elliptic integral of the third kind RJ(x, y, z, p).",
+    "doc": "For real p < 0 it is the Cauchy principal value. Complex arguments outside Carlson's conditions give nan.",
+    "examples": [
+      {
+        "code": "from scipy.special import elliprj\nfloat(elliprj(1, 1, 1, 1))",
+        "expected": "1.0\n"
+      }
+    ],
+    "differs": [
+      "A nan argument always gives nan; SciPy has 0 or inf for some, such as elliprj(1, inf, 2, nan).",
+      "Complex arguments have a value wherever Carlson's conditions hold, and two zeros give inf; SciPy has nan for some, such as elliprj(0j, 1, 1, 1j).",
+      "The options casting=, order= and signature= raise NotImplementedError.",
+      "A finite value is within 0.51 units in the last place. For arguments of 1e-300 or less or 1e300 or more SciPy has some infinities, zeros, nans and wrong values where this has the value.",
+      "Complex arguments take about a millisecond an element."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.special.elliprc",
+      "scipy.special.elliprd",
+      "scipy.special.elliprf",
+      "scipy.special.elliprg"
+    ],
     "upstream_version": "SciPy 1.18.1"
   }
 ]

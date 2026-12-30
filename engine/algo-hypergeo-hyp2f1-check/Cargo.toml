@@ -1,0 +1,16 @@
+[package]
+name = "sagebrush-algos-hypergeo-hyp2f1-check"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "hyp2f1_check"
+
+[dev-dependencies]
+spf_hyp2f1 = { path = "../algo-hypergeo-hyp2f1", package = "sagebrush-algos-hypergeo-hyp2f1" }
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

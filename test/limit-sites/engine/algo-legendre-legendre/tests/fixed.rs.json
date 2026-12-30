@@ -1,0 +1,22 @@
+{
+ "engine/algo-legendre-legendre/tests/fixed.rs :: limits_of_the_sizes :: assert_eq!(N_MAX, 16_777_215); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-legendre-legendre/tests/fixed.rs :: limits_of_the_sizes :: assert_eq!(p(Branch::Auto, N_MAX, 0, 1.0, Norm::None), Ok([1.0, (n * (n + 1) / 2) as f64, ((n - 1) * n * (n + 1) * (n + 2) / 8) as f64])); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-legendre-legendre/tests/fixed.rs :: limits_of_the_sizes :: fn limits_of_the_sizes() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-legendre-legendre/tests/fixed.rs :: limits_of_the_sizes :: let n = N_MAX as i128; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
