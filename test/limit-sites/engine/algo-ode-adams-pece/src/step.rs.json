@@ -1,0 +1,57 @@
+{
+ "engine/algo-ode-adams-pece/src/step.rs ::  :: pub kmax: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/step.rs ::  :: use crate::formula::{step_coefficients, Piece, MAX_ORDER, MOULTON}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/step.rs :: attempt :: if k_new < k || k == self.kmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/step.rs :: attempt :: let mut back = [0.0; MAX_ORDER + 1]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/step.rs :: attempt :: self.x.truncate(MAX_ORDER + 1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/step.rs :: attempt :: } else if k < ns && k < self.kmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/step.rs :: new :: n, rtol, atol, norm, kmax, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/step.rs :: new :: phi: vec![0.0; n * (kmax + 2)], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/step.rs :: new :: pub fn new(t0: f64, y0: &[f64], rtol: f64, atol: Vec<f64>, norm: Norm, kmax: usize) -> Stepper { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/step.rs :: new :: star: vec![0.0; n * (kmax + 1)], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/step.rs :: size :: Norm::Max => e.fold(0.0, |a, b| if b <= a { a } else { b }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

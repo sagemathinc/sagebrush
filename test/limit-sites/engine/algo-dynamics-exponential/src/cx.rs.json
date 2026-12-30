@@ -1,0 +1,17 @@
+{
+ "engine/algo-dynamics-exponential/src/cx.rs :: check_size :: if p > MAX_ELEMENTS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/cx.rs :: div :: const BIG: f64 = f64::MAX / 4.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/cx.rs :: fmt :: pub const MAX_ELEMENTS: usize = isize::MAX as usize / 8; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

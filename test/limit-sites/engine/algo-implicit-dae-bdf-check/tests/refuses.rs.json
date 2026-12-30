@@ -1,0 +1,17 @@
+{
+ "engine/algo-implicit-dae-bdf-check/tests/refuses.rs :: run :: trajectory(&mut f, &Claim { start: (0.0, &[y0; 2], &[-y0; 2]), end, points: &p, rtol: 1e-3, atol: &[1e-6; 2], norm: Norm::Max, limit: 1.0 }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf-check/tests/refuses.rs :: the_limits_are_sharp :: fn the_limits_are_sharp() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf-check/tests/refuses.rs :: the_limits_are_sharp :: let at = |limit: f64| trajectory(&mut |_, y, p| vec![p[0] + y[0], y[1] - y[0] + 6e-3], &Claim { start: (0.0, &[1.0; 2], &[-1.0; 2]), end: 1.0, points: &p, rtol: 1e-3, atol: &[1e-6; 2], norm: Norm::Max, limit }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

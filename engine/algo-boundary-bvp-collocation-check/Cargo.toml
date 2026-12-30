@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-boundary-bvp-collocation-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent certificate for a C1 piecewise cubic solution of a boundary-value problem"
+
+[lib]
+name = "bvp_check"
+
+[lints]
+workspace = true

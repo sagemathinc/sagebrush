@@ -1,0 +1,4 @@
+The coefficients and the interpolant of Rodas5P from OrdinaryDiffEq.jl's `rosenbrock_tableaus.jl` and
+`rosenbrock_interpolants.jl` (MIT); the increments of the difference Jacobian after `num_jac` of SciPy 1.18.1's
+`scipy/integrate/_ivp/common.py` (BSD 3-Clause); the double-shift QR iteration after `dlahqr` of LAPACK 3.12.0
+(modified BSD). The licences are beside the source: `LICENSE-ORDINARYDIFFEQ.txt`, `LICENSE-SCIPY.txt`, `LICENSE-LAPACK.txt`.

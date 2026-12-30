@@ -1,0 +1,12 @@
+{
+ "engine/algos-ode/src/adams_pece.rs :: go_on :: max_step: given(most), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-ode/src/adams_pece.rs :: go_on :: norm: if whole != 0.0 { Norm::Whole } else { Norm::Max }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

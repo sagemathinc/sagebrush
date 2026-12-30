@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+nu_ode_exponential = { path = "../algo-dynamics-exponential", package = "sagebrush-algos-dynamics-exponential" }
 
 [lints]
 workspace = true

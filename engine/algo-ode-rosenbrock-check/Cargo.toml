@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-ode-rosenbrock-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent checks for ode-rosenbrock: order conditions in 77-digit fixed point, and every step recomputed in the k form"
+
+[lib]
+name = "rosenbrock_check"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

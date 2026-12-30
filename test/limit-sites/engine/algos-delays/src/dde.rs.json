@@ -1,0 +1,27 @@
+{
+ "engine/algos-delays/src/dde.rs :: pairs :: Status::MaxSteps | Status::MemoryLimit => return Err(HOST), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-delays/src/dde.rs :: pairs :: let [n, t0, tf, rtol, norm, max_step, initial_step, room, max_breaks, root, phi_end, steps, rejected, failed, sweeps, f_calls, g_calls, history_calls, raised, watched] = #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-delays/src/dde.rs :: pairs :: max_breaks: max_breaks as usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-delays/src/dde.rs :: pairs :: max_step: given(max_step), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-delays/src/dde.rs :: pairs :: norm: if norm == 1.0 { Norm::Two } else { Norm::Max }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

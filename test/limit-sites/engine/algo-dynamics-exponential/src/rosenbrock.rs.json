@@ -1,0 +1,47 @@
+{
+ "engine/algo-dynamics-exponential/src/rosenbrock.rs ::  :: pub max_step: f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/rosenbrock.rs ::  :: pub max_steps: u64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/rosenbrock.rs :: default :: AdaptiveOptions { rtol: 1e-4, atol: vec![1e-7], first_step: None, max_step: f64::INFINITY, max_steps: u64::MAX, cancel: None } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/rosenbrock.rs :: integrate_rosenbrock :: .min(opt.max_step); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/rosenbrock.rs :: integrate_rosenbrock :: h = h.max(64.0 * f64::EPSILON * t0.abs()).min(opt.max_step); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/rosenbrock.rs :: integrate_rosenbrock :: h = if cut && hs < h && q >= 1.0 { h.max(hs * q) } else { hs * q }.min(opt.max_step); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/rosenbrock.rs :: integrate_rosenbrock :: if !(opt.max_step > 0.0) || opt.first_step.is_some_and(|h| !positive(h)) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/rosenbrock.rs :: integrate_rosenbrock :: if sol.accepted + sol.rejected >= opt.max_steps { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/rosenbrock.rs :: integrate_rosenbrock :: let tol = tol.clamp(f64::MIN_POSITIVE, f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

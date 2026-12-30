@@ -1,17 +1,22 @@
-"""MATLAB's stiff ODE solvers, for lib/_matlab.py: ode15s and ode23s.  Both are written from the paper MATLAB's
+"""MATLAB's stiff ODE solvers, for lib/_matlab.py: ode15s, ode23s and ode23tb.  The first two are written from the paper MATLAB's
 documentation cites for them, L. F. Shampine and M. W. Reichelt, "The MATLAB ODE suite", SIAM J. Sci. Comput. 18
 (1997):
 
 - ode23s is the modified Rosenbrock triple of section 3, d = 1/(2 + sqrt(2)), e32 = 6 + sqrt(2): a second-order
   formula with a third-order error estimate and the continuous extension the paper gives, a W-method with the
-  Jacobian (from the Jacobian option, or by forward differences) evaluated at the start of every step;
+  Jacobian (from the Jacobian option, or by forward differences) evaluated at the start of every step.  Its steps are
+  the kernel's (engine/algo-ode-rosenbrock, lib/_packs/ode_rosenbrock.py), which also keeps a step from passing over an
+  exponential growth that its ends show; the steps in Python below are for a singular mass matrix, and where the kernel can't be had;
 - ode15s is the variable-order (1 to MaxOrder, 5 by default) numerical differentiation formulas of section 2, kappa
   = (-0.1850, -1/9, -0.0823, -0.0415, 0) (the backward differentiation formulas with BDF 'on'), in backward
   differences with quasi-constant steps (the differences rescaled when the step changes), the implicit equation
   solved by a simplified Newton iteration that keeps its Jacobian while it converges.
 
-A constant mass matrix M (M y' = f(t, y)) is allowed for both, singular too (an index-1 differential-algebraic
-equation from consistent initial values).  The step size and order selection, the error norm (each component
+ode23tb is lib/_packs/ode_sdirk.py's, a kernel, ode15i lib/_packs/implicit_dae_bdf.py's and decic lib/_packs/implicit_consistent_ic.py's; here are their
+arguments and outputs.
+
+A constant mass matrix M (M y' = f(t, y)) is allowed for all, singular too (an index-1 differential-algebraic
+equation; from a y0 that isn't consistent, a consistent one near it is computed).  The step size and order selection, the error norm (each component
 against max(RelTol*|y|, AbsTol), as the odeset page documents for the other solvers) and the starting step are
 this module's: its steps and statistics differ from MATLAB's while its solutions agree to the tolerances.
 Loaded lazily (the matlab-more chunk); the interface (tspan, outputs, Events, the solution structure for deval) is
@@ -37,6 +42,9 @@ _GAMMA = [0.0] + [sum(1.0 / i for i in range(1, k + 1)) for k in range(1, 7)]
 
 def interp(solver, step, s):
     """the solution and its derivative at the fractions s of a step (an array), from what the step kept"""
+    if solver == "ode23tb":
+        from _packs import ode_sdirk
+        return ode_sdirk.interp(step, s)
     s = np.asarray(s, dtype=float)
     if solver == "ode23s":
         # (the paper's continuous extension: y0 + h (s(1-s)/(1-2d) k1 + s(s-2d)/(1-2d) k2))
@@ -103,7 +111,7 @@ def _solve(solver, nargout, args):
     _ode._checked_options(solver, opts)
     _ode._finite_start(solver, y0)
     o = lambda name: _ode._opt(opts, name)  # noqa: E731
-    for name in ("NonNegative", "MvPattern", "InitialSlope", "OutputFcn", "Vectorized", "JPattern"):
+    for name in ("NonNegative", "MvPattern", "InitialSlope", "OutputFcn", "Vectorized", "JPattern") + (("MinStep",) if solver == "ode23tb" else ()):
         if o(name) is not None:
             raise _err("%s: the %s option is not supported in Sagebrush." % (solver, name))
     if o("MStateDependence") is not None and _text(o("MStateDependence")).lower() != "none":
@@ -161,8 +169,10 @@ def _solve(solver, nargout, args):
                 raise _err("%s: the Jacobian must be %d by %d." % (solver, n, n))
             return J
         J = np.zeros((n, n))
+        # (AbsTol/RelTol stands for the size of a y_j near 0; AbsTol Inf says nothing of it: the size of the largest, or 1)
+        most = max(1.0, float(np.max(np.abs(y)))) if n else 1.0
         for j in range(n):
-            hj = _math.sqrt(_EPS) * max(abs(y[j]), atol[j] / rtol if rtol > 0 else 1.0, 1e-8)
+            hj = _math.sqrt(_EPS) * max(abs(y[j]), most if atol[j] == _math.inf else atol[j] / rtol if rtol > 0 else 1.0, 1e-8)
             yj = y.copy()
             yj[j] += hj
             J[:, j] = (fun(t, yj) - fy) / (yj[j] - y[j])
@@ -176,36 +186,41 @@ def _solve(solver, nargout, args):
     def wnorm(e, ya, yb):
         return float(np.max(np.abs(e) / np.maximum(rtol * np.maximum(np.abs(ya), np.abs(yb)), atol))) if n else 0.0
 
-    # (the starting step: from the slope's size, as for the explicit solvers, then capped)
-    fy0 = fun(t0, y0)
-    if np.all(M == np.eye(n)):
-        yp0 = fy0
-    else:
-        yp0 = np.linalg.lstsq(M, fy0, rcond=None)[0]
-    scale = atol + np.abs(y0) * rtol
-    rate = float(np.max(np.abs(yp0) / scale)) if n else 0.0
-    h = min(maxstep, span, (rtol ** (1.0 / 3.0)) / rate if rate > 0 else span * 0.01)
-    if o("InitialStep") is not None:
-        h = min(h, float(_m._scalar(o("InitialStep"))))
     unit = min(1.0, max(abs(t0), abs(tf)))
-    h = max(h, _smallest(t0, unit))
-    stepper = _Rosenbrock(fun, jac, M, wnorm) if solver == "ode23s" else _NDF(fun, jac, M, wnorm, maxorder, bdf, n)
-    stepper.unit = unit
-    stepper.start(t0, y0, fy0, yp0, h * direction)
 
-    tout, yout = [t0], [y0.copy()]
-    steps_x, steps_y, steps_data = [t0], [y0.copy()], []
+    def begin(y0):
+        # (the starting step: from the slope's size, as for the explicit solvers, then capped)
+        fy0 = fun(t0, y0)
+        if np.all(M == np.eye(n)):
+            yp0 = fy0
+        else:
+            yp0 = np.linalg.lstsq(M, fy0, rcond=None)[0]
+        scale = atol + np.abs(y0) * rtol
+        rate = float(np.max(np.abs(yp0) / scale)) if n else 0.0
+        h = min(maxstep, span, (rtol ** (1.0 / 3.0)) / rate if rate > 0 else span * 0.01)
+        if o("InitialStep") is not None:
+            h = min(h, float(_m._scalar(o("InitialStep"))))
+        h = max(h, _smallest(t0, unit))
+        stepper = _Rosenbrock(fun, jac, M, wnorm) if solver == "ode23s" else _NDF(fun, jac, M, wnorm, maxorder, bdf, n)
+        stepper.unit = unit
+        stepper.start(t0, y0, fy0, yp0, h * direction)
+        return stepper
+
     te, ye, ie = [], [], []
     k_out = 1 if len(tspan) > 2 else None
-    ev_prev = evfun(t0, y0)[0] if events is not None else None
-    t, y = t0, y0.copy()
-    while direction * (tf - t) > 0:
-        res = stepper.step(tf, maxstep, direction)
-        if res is None:
-            _m.warning_("%s: at t = %g the step size fell below its minimum, so the tolerances cannot be met; the "
-                        "solution so far is returned." % (solver, t))
-            break
-        tn, ynew, data = res
+
+    def origin(y0):
+        # (the outputs start here)
+        nonlocal tout, yout, steps_x, steps_y, steps_data, ev_prev
+        tout, yout = [t0], [y0.copy()]
+        steps_x, steps_y, steps_data = [t0], [y0.copy()], []
+        ev_prev = evfun(t0, y0)[0] if events is not None else None
+
+    tout = yout = steps_x = steps_y = steps_data = ev_prev = None
+
+    def took(t, y, tn, ynew, data):
+        """a step from t to tn: its events and output; True after a terminal event"""
+        nonlocal ev_prev, k_out
         hs = tn - t
         steps_data.append(data)
         stop_at = None
@@ -253,9 +268,49 @@ def _solve(solver, nargout, args):
             yout.append(y_end)
         steps_x.append(t_end)
         steps_y.append(y_end.copy())
-        if stop_at is not None:
-            break
-        t, y = tn, ynew
+        return stop_at is not None
+
+    given = None if jopt is None else lambda t, y: jac(t, y, None)
+    stepper = None
+    if solver == "ode23tb":
+        origin(y0)
+        stepper = _implicit_steps(fun, given, took, origin, t0, tf, y0, rtol, atol, maxstep, None if Mv is None else M, o)
+        if stepper.jac is None:
+            njac[0] += stepper.npds
+    elif solver == "ode23s" and n:
+        origin(y0)
+        stepper = _kernel_steps(fun, given, took, t0, tf, y0, rtol, atol, M, o, njac)
+    if stepper is None:
+        stepper = begin(y0)
+        first = None
+        if Mv is not None and n:
+            # (algebraic equations, with a singular M: when no first step is possible, y0 is a guess, as the page on solving
+            # differential-algebraic equations says, and a consistent start near it is tried)
+            first = stepper.step(tf, maxstep, direction)
+            if first is None:
+                y1 = _consistent_start(fun, given and jac, M, t0, y0, atol, rtol)
+                if y1 is not None:
+                    y0, before, tout = y1, stepper, None
+                    stepper = begin(y0)
+                    for count in ("nfailed", "nlu", "nsolve"):
+                        setattr(stepper, count, getattr(stepper, count) + getattr(before, count))
+                    first = stepper.step(tf, maxstep, direction)
+            first = first,
+        if tout is None:
+            origin(y0)
+        stepper.short = False
+        t, y = t0, y0.copy()
+        while direction * (tf - t) > 0:
+            res, first = first[0] if first else stepper.step(tf, maxstep, direction), None
+            if res is None:
+                stepper.short = True
+                break
+            if took(t, y, *res):
+                break
+            t, y = res[:2]
+    if stepper.short:
+        _m.warning_("%s: at t = %g the step size fell below its minimum, so the tolerances cannot be met; the "
+                    "solution so far is returned." % (solver, steps_x[-1]))
     if stats_on:
         _m._write("%d successful steps\n%d failed attempts\n%d function evaluations\n%d partial derivatives\n"
                   "%d LU decompositions\n%d solutions of linear systems\n"
@@ -286,6 +341,91 @@ def _solve(solver, nargout, args):
         out += [_m._unmat(np.array(te).reshape((-1, 1))), _m._unmat(np.array(ye).reshape((-1, n)) if ye else np.zeros((0, n))),
                 _m._unmat(np.array(ie, dtype=float).reshape((-1, 1)))]
     return out[:nargout]
+
+
+class _Counts:
+    """what the kernel's steps leave of a stepper: its counts, and whether they became too short"""
+
+
+def _kernel_steps(fun, jac, took, t0, tf, y0, rtol, atol, M, o, njac):
+    """ode23s's steps by the kernel (lib/_packs/ode_rosenbrock.py), or None where _Rosenbrock below takes them: with a singular mass
+    matrix, and without the kernel's file (no connection) or room for it"""
+    mass = None if np.array_equal(M, np.eye(y0.size)) else M
+    try:
+        from _packs import ode_rosenbrock as _side
+        _side.ready(y0.size, mass, jac)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
+    amounts = []
+
+    def each(t, y, t1, y1, data):
+        amounts.append(y1)
+        return took(t, y, t1, y1, data)
+
+    got = _side.run(fun, jac, each, t0, tf, y0, rtol, atol, mass,
+                    None if o("MaxStep") is None else float(_m._scalar(o("MaxStep"))),
+                    None if o("InitialStep") is None else float(_m._scalar(o("InitialStep"))),
+                    lambda: _m.warning_("ode23s: the Jacobian doesn't agree with the function at the start; finite "
+                                        "differences are used instead."))
+    if got is None:
+        return None
+    c = _Counts()
+    c.short, c.nsteps, c.nfailed, njac[0], c.nlu, c.nsolve, doubt = got
+    if doubt:
+        # (the kernel can't exclude that it stepped over a slow growth, which matters if there was one)
+        size = np.abs(np.array([y0] + amounts))
+        low = np.logical_or.accumulate((size > 0) & (size < atol), axis=0)
+        if np.any(low[:-1] & (size[1:] > 10 * atol)):
+            _m.warning_("ode23s: a component grew out of an amount below AbsTol, and its size and sign can be wrong: "
+                        "compare with an AbsTol of a hundredth of that amount, and give the Jacobian.", note=True)
+    return c
+
+
+def _implicit_steps(fun, given, took, origin, t0, tf, y0, rtol, atol, maxstep, mass, o):
+    """ode23tb's steps, all by the kernel (lib/_packs/ode_sdirk.py)"""
+    from _packs import ode_sdirk as _side
+    first = float(_m._scalar(o("InitialStep"))) if o("InitialStep") is not None else None
+    if given is not None and y0.size and _side.contradicts(fun, given, mass, t0, tf, y0, rtol, atol):
+        _m.warning_("ode23tb: the Jacobian doesn't agree with the function at the start; finite differences are used instead.")
+        given = None
+
+    def go(y0):
+        t, y = t0, y0.copy()
+
+        def each(tn, ynew, data):
+            nonlocal t, y
+            if took(t, y, tn, ynew, data):
+                return True
+            t, y = tn, ynew
+            return False
+        stepper = _side.Solver("ode23tb", fun, given, mass, rtol, atol)
+        return stepper, stepper.run(t0, tf, y0, first, maxstep, each)
+
+    stepper, why = go(y0)
+    if why == "start":
+        # (y0 is a guess: a consistent start near it)
+        y1 = _consistent_start(fun, given and (lambda t, y, fy: given(t, y)), mass, t0, y0, atol, rtol)
+        if y1 is not None:
+            origin(y1)
+            stepper, why = go(y1)
+    if why == "index":
+        raise _err("ode23tb: the algebraic equations do not determine the components without a derivative (an index of 2 or "
+                   "more), which this method can't solve.")
+    if why == "start":
+        raise _err("ode23tb: y0 does not satisfy the algebraic equations of the system with the singular mass matrix, "
+                   "and no y0 near it that does was found.")
+    stepper.short = why == "small"
+    return stepper
+
+
+def _consistent_start(fun, jac, M, t0, y0, atol, rtol):
+    """y0 with its algebraic components changed so that M y' = fun(t0, y) can start, or None (lib/_packs/implicit_consistent_ic.py)"""
+    try:
+        from _packs import implicit_consistent_ic as _side
+        return _side.start(fun, jac, M, t0, y0, atol, rtol)
+    except ImportError:
+        # (without a connection: the solver's own warning, as if there were no such start)
+        return None
 
 
 def _to_end(t, h, tf, direction, maxstep, unit):
@@ -512,7 +652,11 @@ def ode15s_(nargout, *args):
     differential-algebraic system) by the variable-order numerical differentiation formulas of Shampine and
     Reichelt (BDF 'on' for the backward differentiation formulas, MaxOrder up to 5). Options: RelTol, AbsTol,
     InitialStep, MaxStep, Refine (1 by default), Stats, Events, Jacobian (a matrix or a function of t and y), Mass
-    (a constant matrix), MaxOrder and BDF."""
+    (a constant matrix), MaxOrder and BDF.  A component that starts far below AbsTol and
+    grows can end wrong in size, time or sign, without a warning: lower AbsTol for such a component, below the smallest amount
+    that matters.
+    With a singular Mass from whose y0 no step is possible, a y0 near it with the same Mass*y0 that satisfies the algebraic
+    equations is taken."""
     return _solve("ode15s", nargout, list(args))
 
 
@@ -520,8 +664,51 @@ def ode15s_(nargout, *args):
 def ode23s_(nargout, *args):
     """[t, y] = ode23s(odefun, tspan, y0, options), with Events and sol as ode15s: a stiff system by the modified
     Rosenbrock triple of Shampine and Reichelt (second order, with a third-order error estimate and its
-    continuous extension). Options as ode15s's but MaxOrder and BDF."""
+    continuous extension). Options as ode15s's but MaxOrder and BDF. A Jacobian that contradicts the function at the
+    start is not used (a wrong one can hold the solution still): a warning, and finite differences.
+    An exponential growth is followed at its rate to about 10 percent, also from a start far below AbsTol. What falls far
+    below AbsTol on the way and grows again can still lose its sign, and growing oscillations from there, or slow growth
+    beside very fast reactions, can be missed: take an AbsTol below the smallest amount that matters."""
     return _solve("ode23s", nargout, list(args))
+
+
+@_bi("ode23tb")
+def ode23tb_(nargout, *args):
+    """[t, y] = ode23tb(odefun, tspan, y0, options), with Events and sol as ode15s: a stiff system by TR-BDF2, an implicit
+    Runge-Kutta formula of a trapezoidal and a BDF2 stage (second order, with a third-order error estimate and cubic
+    interpolation), for crude tolerances.  Options as ode15s's but MaxOrder and BDF.  A Jacobian that contradicts the function
+    at the start is not used, as with ode23s.  With a singular Mass matrix y0
+    is a guess: a start near it, with the same Mass*y0, that satisfies the algebraic equations is taken.
+    A component that starts far below AbsTol and
+    grows can end wrong in size, time or sign, without a warning: lower AbsTol for such a component, below the smallest amount
+    that matters."""
+    return _solve("ode23tb", nargout, list(args))
+
+
+@_bi("ode15i")
+def ode15i_(nargout, *args):
+    """[t, y] = ode15i(odefun, tspan, y0, yp0, options), [t, y, te, ye, ie] with Events, sol = ode15i(...) for deval: a
+    fully implicit system f(t, y, y') = 0, of ordinary differential equations or differential-algebraic of index 1, from
+    consistent initial values y0 and yp0, by the backward differentiation formulas of order 1 to 5. Initial values that
+    are not consistent, and systems of index 2 or more, are refused. Options: RelTol, AbsTol, NormControl, InitialStep, MaxStep,
+    MinStep, MaxOrder, Refine (1 by default), Stats, Events, OutputFcn, OutputSel and Jacobian ({dfdy, dfdyp} or a function
+    [dfdy, dfdyp] = J(t, y, yp), either of them []). JPattern and Vectorized are taken and change nothing.
+    A component that starts far below AbsTol and
+    grows can end wrong in size, time or sign, without a warning: lower AbsTol for such a component, below the smallest amount
+    that matters."""
+    from _packs import implicit_dae_bdf
+    return implicit_dae_bdf.solve(nargout, list(args))
+
+
+@_bi("decic")
+def decic_(nargout, *args):
+    """[y0_new, yp0_new, resnrm] = decic(odefun, t0, y0, fixed_y0, yp0, fixed_yp0, options): consistent initial
+    conditions near the guesses y0 and yp0 for a fully implicit system, odefun(t0, y0_new, yp0_new) = 0. Each result has the class of its guess. fixed_y0 and
+    fixed_yp0: 1 for each component that must stay as it is, at most length(y0) in all, or []. Options: RelTol
+    (1e-3), AbsTol (1e-6) and Jacobian ({dfdy, dfdyp} or a function that returns both; [] for one that isn't known).
+    resnrm is the norm of odefun at the values returned. If it stays large, that is an error unless resnrm is asked for. For ode15s or ode23s: odefun = @(t, y, yp) M*yp - f(t, y)."""
+    from _packs import implicit_consistent_ic as _side
+    return _side.decic(nargout, args)
 
 
 _m._lazy_loaded(__name__)
