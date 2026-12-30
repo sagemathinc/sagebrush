@@ -4,7 +4,8 @@
 // the runner (the correctness review's CORR-CAP-4): a run or a question sent
 // before is answered as not run, saying so, and never posted to the plain
 // worker; what isn't code (files) is given to it; what is asked after that,
-// as the person runs it again, runs there.  Once the runner's page is there
+// as the person runs it again, runs there.  With handOver (the Agents page)
+// what waited is given to it whole, and runs there once.  Once the runner's page is there
 // no fallback is made: an error before its interpreter's first word is said
 // and what waits answered as not run, and one that says nothing is waited
 // for.  Through WorkerKernel too: the run's sink is told, nothing waits for
@@ -35,12 +36,12 @@ const everyTimer = async () => { for (let i = 0; i < 5; i++) { fire(); await set
 const { RunnerWorker, NOT_RUN } = await import("./runner-worker.js");
 
 /** A RunnerWorker with a fallback whose worker records what it is given. */
-function make() {
+function make(o = {}) {
   timers = [];
   listeners.clear();
   const plain = [];
   let made = 0;
-  const w = new RunnerWorker("runner/", { fallback: () => { made++; return { postMessage: (m) => plain.push(m), terminate() {} }; } });
+  const w = new RunnerWorker("runner/", { fallback: () => { made++; return { postMessage: (m) => plain.push(m), terminate() {} }; }, ...o });
   const said = [];
   w.onmessage = (e) => said.push(e.data);
   const errors = [];
@@ -67,6 +68,27 @@ for (const loads of [false, true]) {
   check(t.said.some((d) => d.id === 2 && d.skipped), "…the queued question answered as skipped");
   t.w.postMessage(run(3));
   check(t.plain.some((m) => m.id === 3 && m.code), "…a run asked for after that, as the person runs it again, runs in it");
+}
+
+// 1a. the same with handOver: what waited, a run and a question too, goes to the fallback as it was, once and in its order,
+// and is answered there; but only where the frame's page can't be had
+for (const loads of [false, true]) {
+  reach = loads;
+  const t = make({ handOver: true }), all = [{ files: [["/data.csv", "x"]] }, run(1), { id: 2, complete: "pri" }];
+  for (const m of all) t.w.postMessage(m);
+  if (loads) await t.frame.load();
+  check(t.made() === 0 && !t.plain.length, "handOver: nothing runs before the frame is given up");
+  fire();
+  await settle();
+  check(t.made() === 1 && JSON.stringify(t.plain) === JSON.stringify(all) && !t.said.length, `handOver, ${loads ? "an error page loaded" : "nothing loaded"}: what waited goes to the fallback once, in its order: ` + JSON.stringify(t.plain));
+}
+for (const there of [(t) => hello(), (t) => t.port.onmessage({ data: { runnerReady: 1 } })]) {
+  const t = make({ handOver: true });
+  t.w.postMessage(run(1));
+  there(t);
+  t.port.onmessage({ data: { runnerError: "the worker could not start" } });
+  await everyTimer();
+  check(t.made() === 0 && t.said.some((d) => d.id === 1 && d.notRun), "handOver, the runner's page there and its interpreter failing: said, no fallback");
 }
 
 // 1b. slow, or refused by something in the browser: the frame hasn't loaded, but its page can be had: waited for, and
@@ -194,9 +216,27 @@ for (const answered of [true, false]) {
   reach = true;
 }
 
+// 7. the same with handOver: the run that waits for the kernel's own start runs in the fallback once the start is done, once
+{
+  const { WorkerKernel } = await import("./worker-kernel.js");
+  reach = false;
+  let t, started, skipped = null;
+  const k = new WorkerKernel({ createWorker: () => (t = make({ handOver: true })).w, onStart: () => new Promise((r) => (started = r)) });
+  k.start();
+  k.execute("print('RAN')", { mode: "python" }, { out() {}, start() {}, done() {}, stopped() {}, skipped: (info) => (skipped = info) });
+  fire(5000);
+  await settle();
+  check(t.made() === 1 && !skipped && !t.plain.some((m) => m.code), "handOver: a run held for the kernel's start still waits for it");
+  started();
+  await settle();
+  check(!skipped && JSON.stringify(t.plain.filter((m) => m.id !== undefined).map((m) => m.code)) === JSON.stringify(["print('RAN')"]), "…and then runs in the fallback, once");
+  k.close();
+  reach = true;
+}
+
 globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear;
 if (fails.length) {
   console.error(`FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  "));
   process.exit(1);
 }
-console.log(`ok: the runner's fallback runs nothing by itself, ${checks} checks`);
+console.log(`ok: the runner's fallback, ${checks} checks`);

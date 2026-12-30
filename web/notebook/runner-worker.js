@@ -22,12 +22,14 @@
 // its first word is said, and what waited is answered as not run (fail).
 // A page running someone else's code (a shared collection) gives a fallback
 // that runs nothing.
-// Nothing asked of the runner runs in the fallback by itself: what was
-// waiting for it (a run, a question) is answered as not run, saying so, and
+// Nothing asked of the runner runs in the fallback by itself, without
+// `handOver`: what was waiting for it (a run, a question) is answered as not run, saying so, and
 // only what is asked after that, as the person runs it again, runs there
 // (the correctness review's CORR-CAP-4).  What isn't code (the files, the libraries) is
-// given to it as it was to the runner.  A fallback that asks the person before
-// it runs anything (its `asks`: notebook/page-kernel.ts) is given the runs too.
+// given to it as it was to the runner.  With `handOver`, what waited goes to
+// the fallback as it was, a run too: the frame, whose page was never there, was
+// given none of it, and the page's fallback decides whose code runs there and
+// what is asked first (notebook/page-kernel.ts).
 
 /** What a run waiting for the runner is told when the runner is given up. */
 export const NOT_RUN = "This code wasn't run: the sandboxed runner didn't start, and code doesn't run outside it by itself. Run it again to run it in this page's own interpreter.\n";
@@ -174,14 +176,14 @@ export function parsePkgsetIndex(bytes) {
 export class RunnerWorker {
   /**
    * @param {string} src the runner page's URL
-   * @param {{name?: string, fallback?: () => any, files?: Record<string, ArrayBuffer>, notRun?: string}} [o]
+   * @param {{name?: string, fallback?: () => any, handOver?: boolean, files?: Record<string, ArrayBuffer>, notRun?: string}} [o]
    *   the worker's name (TimeTravel replay's parameters); a plain worker to use
-   *   if the frame's page can't be had; or, with src null, the engine's files
+   *   if the frame's page can't be had, and whether what waited runs there; or, with src null, the engine's files
    *   themselves (sagebrush-worker.js, sagebrush-engine.wasm and the
    *   library's chunks, lib/...), for files mode; and what a run that isn't
    *   run says (NOT_RUN or notStarted unless given)
    */
-  constructor(src, { name = "", fallback, files, notRun } = {}) {
+  constructor(src, { name = "", fallback, handOver = false, files, notRun } = {}) {
     this.onmessage = null;
     this.onerror = null;
     // (called with what a run is told, as the frame is given up for the fallback and before anything is answered:
@@ -220,15 +222,15 @@ export class RunnerWorker {
       const w = (this.inner = fallback());
       w.onmessage = (e) => this.onmessage?.(e);
       w.onerror = (e) => this.onerror?.(e);
-      // (what isn't code given to it; what is, answered as not run: it runs there only as it is
-      // asked again)
+      // (what isn't code given to it; what is, too with handOver, else answered as not run: it runs there only as it
+      // is asked again)
       const held = [];
       for (const m of this.queue) {
-        if (!w.asks && m && typeof m === "object" && m.id !== undefined) held.push(m);
+        if (!handOver && m && typeof m === "object" && m.id !== undefined) held.push(m);
         else w.postMessage(m);
       }
       this.queue = [];
-      if (!w.asks) this.ongiveup?.(this.why);
+      if (!handOver) this.ongiveup?.(this.why);
       for (const m of held) this.refuse(m);
     };
     // a frame that hasn't loaded: slow, or (WebKit and Firefox, whose frame has no load event then) its page couldn't be

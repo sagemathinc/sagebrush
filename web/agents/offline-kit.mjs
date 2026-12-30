@@ -82,23 +82,10 @@ export function driven(P, S) {
   const go = async (q = "?ui=next", at = "/" + PAGE) => { await P.ev(`(window.__left = true)`); await P.send("Page.navigate", { url: S.origin + at + q }); return seen(`!window.__left && ${at === "/" + PAGE ? up : `document.readyState === "complete"`}`); };
   // (a new notebook's first cell, with nothing in it: the notebook open before may be there still, beside it)
   const cell = `[...document.querySelectorAll(".cell")].find((c) => /^\\[1\\]/.test(c.innerText.trim()) && c.getClientRects().length && c.querySelector("textarea")?.value === "")?.querySelector("textarea")`;
-  const NOT_RUN = "This code wasn't run: the sandboxed runner didn't start";
-  const press = async () => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 }); };
-  const shows = (text) => `[...document.querySelectorAll(".cell")].some((c) => c.innerText.includes(${JSON.stringify(text)}))`;
   const run = async (code, want) => {
     await P.ev(`(() => { const t = ${cell}; t.focus(); t.value = ${JSON.stringify(code)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
-    await press();
-    await seen(`${shows(want)} || ${shows(NOT_RUN)}`, 30_000);
-    return P.ev(shows(want));
-  };
-  /** The same without a server, where the interpreter's sandbox can't be had: a run asked for before the page knows that isn't
-   * run, and the cell says so and to run it again (design/runner.md); run again as it says, it runs in the page's own. */
-  const runOffline = async (code, want) => {
-    if (await run(code, want)) return true;
-    if (!(await P.ev(shows(NOT_RUN)))) return false;
-    await P.ev(`(() => { const t = [...document.querySelectorAll(".cell textarea")].find((t) => t.value === ${JSON.stringify(code)} && t.getClientRects().length); t.focus(); return true; })()`);
-    await press();
-    return seen(`${shows(want)} && !${shows(NOT_RUN)}`, 30_000);
+    for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+    return seen(`[...document.querySelectorAll(".cell")].some((c) => c.innerText.includes(${JSON.stringify(want)}))`, 30_000);
   };
   // (looked for and pressed in one go: Home may be drawn again meanwhile)
   const home = async (what) => { await go("?ui=next&home"); return seen(`(() => { const e = document.querySelector('#home [data-home="${what}"]'); e?.click(); return !!e; })()`); };
@@ -114,5 +101,5 @@ export function driven(P, S) {
   // (another build asked for, and what came of it over: it's there, or given up)
   const over = `navigator.serviceWorker.getRegistration().then((r) => !r.installing && !r.waiting && r.active?.state === "activated")`;
   const update = async () => { await P.ev(`navigator.serviceWorker.getRegistration().then((r) => r.update()).then(() => true, (e) => e.message)`); await seen(over, 60_000); };
-  return { seen, go, run, runOffline, home, shut, notebook, kept, keptIn, keptBy, made, cells, update };
+  return { seen, go, run, home, shut, notebook, kept, keptIn, keptBy, made, cells, update };
 }
