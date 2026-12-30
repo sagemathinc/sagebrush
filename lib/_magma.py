@@ -18354,10 +18354,13 @@ def _integers_basis(F):
     # The rows are on powers of the integral model generator, which
     # can be a multiple of the defining root for a non-monic polynomial.
     basis = [F._from_model([_Fraction(c, d["den"]) for c in r]) for r in _lower_hnf(d["basis"])]
-    if F.degree() == 2 and basis[1]._c[0] and not F._quadratic and not (F._f[1] and basis[1]._c[1] == _Fraction(1, 2)):
-        # (checked against Magma 2.18-5: (a - 1)/2 for x^2 - 5, a is [1, 2]; but (a + 1)/2 in QuadraticField(5),
-        # a is [-1, 2], and for a polynomial with an x term, x^2 + 2*x - 4)
-        basis[1] = basis[1] - 1
+    if F.degree() == 2 and basis[1]._c[0] and not F._quadratic:
+        # (Magma 2.18-5's, on 394 of 395 polynomials tried, not 7*x^2 + 3*x + 9: (a + t)/m with 0 < t < m, and
+        # (a + t)/m - 1 for m a power of 2, (a - 1)/2 for x^2 - 5; but t = 1 stays where the polynomial has an x term,
+        # (a + 1)/2 for x^2 + 2*x - 4, and in QuadraticField(5))
+        m = basis[1]._c[1].denominator
+        if not m & m - 1 and (m * basis[1]._c[0] > 1 or not F._zf[1]):
+            basis[1] = basis[1] - 1
     return basis
 
 

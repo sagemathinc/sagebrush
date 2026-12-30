@@ -406,3 +406,47 @@ ${fieldType}
 `, field);
   }
 });
+
+test("the integral basis of a quadratic field is Magma's, also with a denominator of 3, 4 or 6", () => {
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: [
+    "P<x>:=PolynomialRing(Integers());",
+    "K<a> := NumberField(x^2-45); IntegralBasis(K); Eltseq(MaximalOrder(K)!a);",
+    "K<a> := NumberField(x^2+2*x-17); IntegralBasis(K); Eltseq(MaximalOrder(K)!a);",
+    "K<a> := NumberField(x^2+x+7); IntegralBasis(K); Eltseq(MaximalOrder(K)!a);",
+    "K<a> := NumberField(x^2-20); IntegralBasis(K); Eltseq(MaximalOrder(K)!a);",
+    "K<a> := NumberField(4*x^2+4*x-11); IntegralBasis(K);",
+    "K<a> := NumberField(x^2+6*x-11); IntegralBasis(K); Eltseq(MaximalOrder(K)!a);",
+  ].join("\n") + "\n", encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.stdout, [
+    "[",
+    "    1,",
+    "    1/6*(a + 3)",
+    "]",
+    "[ -3, 6 ]",
+    "[",
+    "    1,",
+    "    1/3*(a + 1)",
+    "]",
+    "[ -1, 3 ]",
+    "[",
+    "    1,",
+    "    1/3*(a + 2)",
+    "]",
+    "[ -2, 3 ]",
+    "[",
+    "    1,",
+    "    1/4*(a - 2)",
+    "]",
+    "[ 2, 4 ]",
+    "[",
+    "    1,",
+    "    1/2*(2*a + 1)",
+    "]",
+    "[",
+    "    1,",
+    "    1/4*(a + 1)",
+    "]",
+    "[ -1, 4 ]",
+    "",
+  ].join("\n"));
+});
