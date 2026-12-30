@@ -31,7 +31,7 @@
 import { SyncError, same } from "../sync-protocol/protocol.ts";
 import * as E from "../workspace/e2e/core/index.mjs";
 import { e2eCore } from "../workspace/e2e/core-ready.ts";
-import { EPOCH_ID, SEALED_VOLUME_KEY, VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_GENERATION, volumeKeyPutMessage } from "../workspace/e2e/volume-key.mjs";
+import { EPOCH_ID, KEYED_VOLUME_ID, SEALED_VOLUME_KEY, VOLUME_KEY_ALG, VOLUME_KEY_GENERATION, volumeKeyPutMessage } from "../workspace/e2e/volume-key.mjs";
 import { CLOUD_CHALLENGE, cloudTokenMessage } from "../workspace/e2e/cloud-token.mjs";
 import { CLI_CHALLENGE, cliTokenMessage } from "../workspace/e2e/cli-token.mjs";
 import { CLI_ACCESS, cliAccessHash } from "../workspace/e2e/cli-join.mjs";
@@ -131,7 +131,7 @@ export const E2E_SCHEMA = [
 ];
 
 /** The entries that need a sign-in confirmed recently: the first, and each that changes who opens the account's files. */
-const FRESH_OPS = new Set(["genesis", "add", "remove", "replace-recovery", "recover", "reset"]);
+const FRESH_OPS = new Set(["genesis", "add", "remove", "epoch", "replace-recovery", "recover", "reset"]);
 
 /** The tables a sync-data purge keeps (the account's identity); the mailbox isn't one of them. */
 export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_cli_used", "e2e_volumes_gone", "e2e_times", "e2e_record"]);
@@ -166,7 +166,7 @@ export const e2eAud = (dev: boolean) => (dev ? "https://dev.sagebrush.space" : "
 type Sql = { exec(q: string, ...b: unknown[]): { toArray(): unknown[] } };
 type Row = Record<string, ArrayBuffer | string | number | null>;
 type Ctx = { aud: string; account: string };
-type State = { seq: number; head: string; base: number; generation: string; epoch: { n: number; keyring: { hash: string } | null }; devices: Map<string, { removed: number | null }> };
+type State = { seq: number; head: string; base: number; generation: string; epoch: { n: number; seq: number; keyring: { hash: string } | null }; recovery: { seq: number }; devices: Map<string, { removed: number | null }> };
 
 const b64 = (b: Uint8Array) => {
   let s = "";
@@ -312,6 +312,8 @@ export class E2EStore {
     }
     if (FRESH_OPS.has(op) && a.fresh !== true) throw new SyncError("forbidden", "changing the account's devices or its recovery code needs a recent sign-in", { reason: FRESH_AUTH });
     if (op === "reset") charge.verified?.();
+    // (the one epoch that a replaced recovery code asks for goes on into the reserve too)
+    else if (op === "epoch" && before && before.recovery.seq > before.epoch.seq) {}
     // (past the ordinary bound, only a verified removal or recovery goes on, into the reserve; a reset at any length)
     else if (this.kept() + 1 > this.bounds.entries && op !== "remove" && op !== "recover") throw new SyncError("limit", "the key chain is at its length bound: only removing a device, recovering or a reset goes on", { max: this.bounds.entries });
     if ([...next.devices.values()].filter((d) => d.removed === null).length > E2E.devices) throw new SyncError("limit", "too many devices", { max: E2E.devices });
@@ -581,7 +583,7 @@ export class E2EStore {
    * chain's current epoch; the rows of the epochs before it stay as they are.
    */
   async volumeKeyPut(vid: unknown, b: Record<string, unknown>): Promise<{ vid: string; key_gen: number; recipient_kind: string; recipient_id: string; generation: string; seq: number; stored: "new" | "same" }> {
-    if (typeof vid !== "string" || !VOLUME_ID.test(vid)) throw new SyncError("invalid", "a volume id is 26 lowercase base32 characters");
+    if (typeof vid !== "string" || !KEYED_VOLUME_ID.test(vid)) throw new SyncError("invalid", "a volume id is 26 lowercase base32 characters, or a host copy's");
     const { key_gen: keyGen, recipient_kind: recipientKind, recipient_id: recipientId, alg, commitment, signer } = b;
     if (keyGen !== VOLUME_KEY_GENERATION) throw new SyncError("invalid", `the only key generation is ${VOLUME_KEY_GENERATION}`);
     if (recipientKind !== "account-epoch") throw new SyncError("invalid", "the only recipient kind is account-epoch");
@@ -641,7 +643,7 @@ export class E2EStore {
 
   /** A volume's wrapped keys, in the order they were stored (none: an empty list). */
   volumeKeys(vid: unknown): { vid: string; keys: { key_gen: number; recipient_kind: string; recipient_id: string; alg: number; commitment: string; sealed: string; signer: string; sig: string; generation: string; seq: number }[] } {
-    if (typeof vid !== "string" || !VOLUME_ID.test(vid)) throw new SyncError("invalid", "a volume id is 26 lowercase base32 characters");
+    if (typeof vid !== "string" || !KEYED_VOLUME_ID.test(vid)) throw new SyncError("invalid", "a volume id is 26 lowercase base32 characters, or a host copy's");
     if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_volume_wraps'").toArray().length === 0) return { vid, keys: [] };
     const rows = this.sql.exec("SELECT key_gen, recipient_kind, recipient_id, alg, commitment, sealed, signer, sig, generation, seq FROM e2e_volume_wraps WHERE vid = ? ORDER BY key_gen, seq, recipient_kind, recipient_id", vid).toArray() as Row[];
     return { vid, keys: rows.map((r) => ({

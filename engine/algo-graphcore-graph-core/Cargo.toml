@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-graphcore-graph-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Finite graphs on 0..n-1: builders, operations and a byte encoding (clean-room)"
+
+[lib]
+name = "graph_core"
+
+[lints]
+workspace = true

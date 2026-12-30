@@ -803,9 +803,9 @@ try {
     ok(/@out-o wasn't sent it: @out-o shares no tag with you/.test(r2) && had(out, "see above") === 0, "naming one it may not write to: that agent isn't told, and the author is", r2);
     // (the limits of messages)
     { const word = (i) => String.fromCharCode(97 + (i % 26)).repeat(3 + i), l = [];
-      for (let i = 0; i < 26; i++) l.push(await tool(ann, "send_message", { to: "dee-d", text: word(i) }));
+      for (let i = 0; i < 38; i++) l.push(await tool(ann, "send_message", { to: "bob-b", text: word(i) }));
       for (let i = 0; i < 6; i++) l.push(await tool(ann, "board_reply", { thread: th, text: `ping ${word(i)} @bob-b` }));
-      ok(l.slice(0, 26).every((x) => /Delivered/.test(x)) && /got it as a message/.test(l[26]) && /@bob-b wasn't sent it: more than 30 messages in a minute/.test(l.at(-1)) && had(bob, "ping") < 6, "agents that name each other over and over are stopped where messages are: one count for both", l.slice(-6)); }
+      ok(l.slice(0, 38).every((x) => /Delivered/.test(x)) && /For @bob-b it's held: more than 40 messages to @bob-b in a minute, so it waits its turn/.test(l.at(-1)) && had(bob, "ping") < 6, "agents that name each other over and over: what's over the limit of messages waits its turn, one count for both", l.slice(-6)); }
     for (const c of [ann, bob, cy, dee]) await idle(c);
 
     // (held while the person holds messages; and one that never goes)

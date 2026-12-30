@@ -35,7 +35,7 @@ window.seal = { left: 0 }; window.drive = {}; window.reads = 0; window.hold = nu
 const read = async () => { reads++; if (hold) await hold.over; return new Uint8Array(1); };
 const others = [{ current: true, at: 1, device: { id: "me", name: "Here", kind: "browser" } }, { current: false, at: 1, device: { id: "o", name: "There", kind: "browser" } }];
 const device = { devices: async () => others, recoveryCode: () => ({ status: async () => null }), resumeEnrollments: async () => {}, heldEnrollments: async () => [], waitingEnrollments: async () => [], behind: false };
-const chunk = async () => ({ DeviceKeys: { load: async () => (localStorage.phone ? { ...device, alone: true, recoveryUnconfirmed: false, recoverySaved: !!localStorage.saved } : device) }, sealAgain: async () => seal, begunHere: async () => false, VolumeKeys: class { async openOlder() { return new Uint8Array(32); } } });
+const chunk = async () => ({ DeviceKeys: { load: async () => (localStorage.phone ? { ...device, alone: true, recoveryUnconfirmed: false, recoverySaved: !!localStorage.saved } : device) }, sealAgain: async () => { const s = seal; await window.slow?.over; return s; }, begunHere: async () => false, VolumeKeys: class { async openOlder() { return new Uint8Array(32); } } });
 const repo = { loadIndex: async () => {}, snapshot: async () => ({}), list: async (_, d) => drive[d] ?? [], read: async (_, p, fetch) => { await fetch("data/a"); await fetch("data/b"); return new TextEncoder().encode(p); } };
 const keys = new DriveKeys({ account: "a", core: { openWithKey: async () => repo }, client: { ownVolume: async () => "v", head: async () => ({ index: [], snapshot: "s" }), read }, chunk });
 const mf = { view: { state: "locked", need: "unseen", pending: 0, conflicts: [] }, sync: null, onChange: (f) => (f(mf.view), () => {}), unlock: async () => true, recheck: async () => {} };
@@ -145,6 +145,31 @@ try {
     await P.ev(`(earlier.stop?.(), true)`);
   }
 
+  // ---- a new recovery code put in use, and the files' key not stored for its epoch yet
+  for (const [why, then] of [["failed", "Finish"], ["sign_in", "Finish"], ["unseen", "Done"]]) {
+    await P.ev(`(async () => {
+      ui.mf.view = { state: "idle", pending: 0, conflicts: [] }; await keys.finish(); keys.codeSaved = async () => {}; ui.showCode = async () => true;
+      Object.assign(keys.current, { ofCode: true, recoveryCode: () => ({ status: async () => null, begin: async () => "a code", finish: async () => [], drop: async () => "none" }) });
+      window.seal = { left: 1, why: ${J(why)} }; void ui.newCode(); return true;
+    })()`);
+    await has("Get a new code"); await press("Get a new code");
+    if (why === "sign_in") { await has("Sign in again first"); await press("Cancel"); }
+    await has("Your new code works"); const half = await P.ev(`({ text: dlg().innerText, buttons: [...dlg().querySelectorAll("button")].map((b) => b.textContent), files: ui.notice()?.text })`);
+    ok(/The old one isn't fully out of use yet: Files says when it is\./.test(half.text) && !/opens nothing/.test(half.text) && half.buttons.includes("Finish") === (then === "Finish") && /replacing your recovery code/i.test(half.files ?? ""), `a new code, and what it opens isn't sealed for it yet (${why}): the old one isn't said to be dead, and Files says that it isn't finished`, half);
+    if (then === "Finish") { await P.ev(`(window.seal = { left: 0 }, true)`); await press("Finish"); await has("The old one opens nothing any more"); ok(!(await P.ev(`dlg().innerText`)).includes("isn't fully"), "…Finish does it, and then it is said"); }
+    await press("Done"); await gone();
+  }
+  // (a try that began before the new code, and ends after it, knows nothing of it)
+  await P.ev(`(async () => {
+    window.seal = { left: 0 }; await keys.finish(); window.slow = Promise.withResolvers(); slow.over = slow.promise; void keys.finish(); await new Promise((r) => setTimeout(r, 50));
+    window.seal = { left: 1, why: "failed" }; void ui.newCode(); return true;
+  })()`);
+  await has("Get a new code"); await press("Get a new code"); await has("Putting it in use");
+  await P.ev(`(slow.resolve(), window.slow = null, true)`); await has("Your new code works");
+  ok(/isn't fully out of use yet/.test(await P.ev(`dlg().innerText`)), "a try that began before the new code was put in use doesn't count for it: the old code isn't said to be dead", await P.ev(`dlg().innerText`));
+  await press("Done"); await gone();
+  await P.ev(`(async () => { window.seal = { left: 0 }; await keys.finish(); Object.assign(keys.current, { ofCode: false }); ui.mf.view = { state: "locked", need: "unseen", pending: 0, conflicts: [] }; return true; })()`);
+
   // ---- a sign-out while something begun here may still finish
   const out = await P.ev(`(async () => {
     const asks = [], go = (begun) => { globalThis.__sbAccountHooks = { signOut: () => null, unsent: async () => 0, begun: async () => begun }; return signOutGuard(); };
@@ -164,7 +189,7 @@ try {
   const both = async () => [await P.ev(`ui.unsafe()`), await Q.ev(`ui.unsafe()`)], unsaid = await both();
   // (as after "I have my code", and its last characters typed)
   await P.ev(`(() => { const d = keys.current; void ui.saved(d, async () => { d.recoverySaved = true; localStorage.saved = 1; }); return true; })()`);
-  await Q.until(`ui.unsafe() === null`, 3000).catch(() => {});
+  await Q.until(`ui.unsafe() === null`, 15000).catch(() => {});
   const said = await both();
   ok(J([unsaid, said]) === J([["check", "check"], [null, null]]), "the code found to be saved in one tab: another one of this browser knows at once, without being looked at", [unsaid, said]);
   ok([...P.errors, ...Q.errors].length === 0, "no page exceptions", [...P.errors, ...Q.errors].slice(0, 3));

@@ -7,6 +7,7 @@ import json
 import math
 import os
 import numpy as np
+import scipy
 import scipy.stats as st
 from _check import check
 
@@ -69,6 +70,11 @@ for name, shapes in SHAPES.items():
     for shp in shapes:
         for m in ("pdf", "logpdf", "cdf", "logcdf", "sf", "logsf"):
             for x in X:
+                # (the density at inf is 0, where SciPy's formulas make nan of inf - inf: design/python-deviations.md)
+                ours = scipy.__version__.endswith("sagebrush")
+                if x == math.inf and "pdf" in m and name in ("chi2", "f") and min(shp) > 0 and not ours:
+                    out("%s.%s(%r, *%r)" % (name, m, x, shp), lambda: np.float64(0.0 if m == "pdf" else -math.inf))
+                    continue
                 out("%s.%s(%r, *%r)" % (name, m, x, shp), lambda: getattr(d, m)(x, *shp))
         for m in ("ppf", "isf"):
             for q in Q:

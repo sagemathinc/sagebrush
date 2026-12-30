@@ -45,7 +45,7 @@ NotImplementedError
 NotImplementedError
 NotImplementedError
 NotImplementedError
-NotImplementedError
+Elliptic Curve defined by y^2 = x^3 + x + 2 over Number Field in a with defining polynomial x^2 + 1 with a = 1*I
 ${"NotImplementedError\n".repeat(6)}False False False [True, True, True, True] [Integer Ring, Rational Field, Finite Field of size 5, Real Field with 53 bits of precision, Ring of integers modulo 15] Finite Field of size 5
 [False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False]
 ${"NotImplementedError\n".repeat(3)}0

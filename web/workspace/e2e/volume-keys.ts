@@ -6,10 +6,10 @@
 // - Opening writes nothing to the server. A key sealed only for an epoch that is over is `current: false`: the caller
 //   stores it again, which needs a sign-in confirmed recently, so it is the caller's moment to choose.
 // - Every failure throws. None of them means "this volume is empty".
-import { DeviceKeysError, sameOrigin, type EpochReader, type Transport } from "./device-keys.ts";
+import { DeviceKeysError, sameOrigin, type DeviceKeys, type EpochReader, type Transport } from "./device-keys.ts";
 import { openVolumeKey, storeVolumeKey, VolumeKeyError, type FirstSeen, type VolumeKeyRow, type VolumeKeyServer } from "./volume-wrap.ts";
 import { firstSeen } from "./volume-seen.ts";
-import { EPOCH_ID, VOLUME_ID } from "./volume-key.mjs";
+import { EPOCH_ID, HOST_VOLUME_ID, KEYED_VOLUME_ID, VOLUME_ID } from "./volume-key.mjs";
 
 const API = "/api/sync/v1/e2e/volume-key";
 /** reads of the chain before giving up on one that keeps moving */
@@ -31,9 +31,13 @@ export class VolumeKeys {
   readonly #keys: EpochReader;
   readonly #seen: FirstSeen;
   readonly #server: VolumeKeyServer;
+  readonly #kind: RegExp;
 
-  constructor(keys: EpochReader, t: Transport = sameOrigin) {
+  /** `kind`: whose keys these are, those of volumes the person's browsers write to (VOLUME_ID) or of hosts' copies
+   *  (HOST_VOLUME_ID). Which volume is asked for is often the server's word, so one of the other kind is refused. */
+  constructor(keys: EpochReader, t: Transport = sameOrigin, kind: RegExp = VOLUME_ID) {
     this.#keys = keys;
+    this.#kind = kind;
     this.#seen = firstSeen(keys.account);
     this.#server = {
       put: async (vid, body) => {
@@ -58,6 +62,7 @@ export class VolumeKeys {
    * device does, one that has never opened this volume can't. The caller clears `mk` when done.
    */
   async open(vid: string): Promise<{ mk: Uint8Array; current: boolean }> {
+    this.#own(vid);
     return this.#onChain(async (currentEpoch, generation) => {
       const rows = await this.#server.rows(vid);
       // (the newest epoch it is sealed for: this device may have been away for several)
@@ -81,6 +86,7 @@ export class VolumeKeys {
    * a browser that has opened the volume finishes the removal. `finished` (the error's code): one has; `open` it.
    */
   async openOlder(vid: string): Promise<Uint8Array> {
+    this.#own(vid);
     return this.#onChain(async (currentEpoch) => {
       const rows = await this.#server.rows(vid);
       const sealed = rows.filter((r) => r.recipient_kind === "account-epoch" && EPOCH_ID.test(r.recipient_id)).map((r) => Number(r.recipient_id));
@@ -99,6 +105,7 @@ export class VolumeKeys {
    * that key may be written with. `fresh_auth_required` (the error's code): sign in again first.
    */
   async store(vid: string, mk: Uint8Array): Promise<Uint8Array> {
+    this.#own(vid);
     // (copied before anything is awaited: a caller that clears its key meanwhile would have a key of zeros stored, for good. Not
     // slice(): a Node Buffer's shares its memory)
     if (!(mk instanceof Uint8Array)) throw new VolumeKeyError("bad_input", "a volume key is a Uint8Array");
@@ -121,6 +128,8 @@ export class VolumeKeys {
       });
     } finally { own.fill(0); }
   }
+
+  #own(vid: string) { if (typeof vid !== "string" || !this.#kind.test(vid)) throw new VolumeKeyError("bad_input", "not the name of such a volume"); }
 
   /**
    * The first keys seen, for an answer that began under this chain. Keeping one is the last step before a key is given
@@ -163,6 +172,11 @@ export class VolumeKeys {
   }
 }
 
+const codeOf = (e: unknown) => (e as { code?: unknown } | null)?.code, whyOf = (e: unknown) => (e as { why?: unknown } | null)?.why;
+const wantsSignIn = (e: unknown) => codeOf(e) === "sign_in" || codeOf(e) === "fresh_auth_required";
+/** a volume deleted meanwhile; and one whose key no browser can open */
+const GONE = new Set<unknown>(["deleted", "missing"]), NEVER = new Set<unknown>(["wont_open", "wrong_key"]);
+
 /** The account's volumes with a key in its chain, and the newest epoch each is sealed for, by the server's word: one that
  *  leaves a volume out only keeps it from being sealed again. */
 async function sealedVolumes(t: Transport): Promise<{ vid: string; epoch: number }[]> {
@@ -170,8 +184,11 @@ async function sealedVolumes(t: Transport): Promise<{ vid: string; epoch: number
   // (a site without storage volumes)
   if (r.status === 404) return [];
   if (r.status !== 200 || !Array.isArray(r.json.volumes)) return failed(r, "the volumes' keys couldn't be listed");
-  return (r.json.volumes as { vid: string; epoch: number }[]).filter((v) => typeof v?.vid === "string" && VOLUME_ID.test(v.vid) && Number.isSafeInteger(v.epoch));
+  return (r.json.volumes as { vid: string; epoch: number }[]).filter((v) => typeof v?.vid === "string" && KEYED_VOLUME_ID.test(v.vid) && Number.isSafeInteger(v.epoch));
 }
+
+/** The keys of whichever kind of volume `vid` is. */
+const keysOf = (keys: EpochReader, t: Transport) => { const own = new VolumeKeys(keys, t), hosts = new VolumeKeys(keys, t, HOST_VOLUME_ID); return (vid: string) => (HOST_VOLUME_ID.test(vid) ? hosts : own); };
 
 /** Whether a volume didn't open because a removal wasn't finished: a browser that has opened it before must do that. */
 export const waitsForRemoval = (e: unknown): boolean => e instanceof VolumeKeyError && (e.why === "older_epoch_unseen" || e.why === "no_row_for_epoch");
@@ -180,41 +197,51 @@ export const waitsForRemoval = (e: unknown): boolean => e instanceof VolumeKeyEr
  *  from then on. Throws if one doesn't open; `leave`: but for one that waits for a removal (the person was told that it opens
  *  to look and copy only, until a browser that has opened it finishes that). */
 export async function openAll(keys: EpochReader, t: Transport = sameOrigin, leave = false): Promise<void> {
-  const volumes = new VolumeKeys(keys, t);
+  const volumes = keysOf(keys, t);
   for (const { vid } of await sealedVolumes(t)) {
-    try { (await volumes.open(vid)).mk.fill(0); } catch (e) { if (!leave || !waitsForRemoval(e)) throw e; }
+    try { (await volumes(vid).open(vid)).mk.fill(0); } catch (e) { if (!leave || !waitsForRemoval(e)) throw e; }
   }
 }
 
-/** The volumes whose key isn't sealed for the current epoch: a removal or a recovery that isn't finished. Read from the
- *  chain and the stored rows alone, so any of the account's devices sees it, whenever it looks. */
-export async function unfinished(keys: EpochReader, t: Transport = sameOrigin): Promise<string[]> {
+type Sealer = EpochReader & Partial<Pick<DeviceKeys, "codeUnfinished" | "ofCode" | "finishCode">>;
+/** The volumes whose key isn't sealed for the current epoch: a removal or a recovery that isn't finished; and all of them
+ *  while a replaced recovery code's epoch hasn't begun. Read from the chain and the stored rows alone, so any of the
+ *  account's devices sees it, whenever it looks. */
+export async function unfinished(keys: Sealer, t: Transport = sameOrigin): Promise<string[]> {
   const { currentEpoch } = await keys.chain(true);
-  return (await sealedVolumes(t)).filter((v) => v.epoch < currentEpoch).map((v) => v.vid);
+  return (await sealedVolumes(t)).filter((v) => keys.codeUnfinished || v.epoch < currentEpoch).map((v) => v.vid);
 }
 
 /**
  * Finish what `unfinished` lists: each volume's key, opened from the epoch it is sealed for, stored for the current one.
- * To call after every removal and recovery, and whenever a device finds one unfinished. `left`: how many still aren't, and
+ * A replaced recovery code's epoch is begun first, but only once each key has opened here, so that this browser can seal it.
+ * To call after every removal, recovery and new recovery code, and whenever a device finds one unfinished. `left`: how many still aren't, and
  * `why` the last wasn't: `sign_in` (confirm the sign-in), `unseen` (this browser never opened the volume: one that has
  * must do it), or `failed` (try again).
  */
-export async function sealAgain(keys: EpochReader, t: Transport = sameOrigin): Promise<{ left: number; why?: "sign_in" | "unseen" | "failed"; error?: unknown }> {
+export async function sealAgain(keys: Sealer, t: Transport = sameOrigin): Promise<{ left: number; why?: "sign_in" | "unseen" | "failed"; error?: unknown }> {
   let vids: string[];
   try { vids = await unfinished(keys, t); } catch (error) { return { left: 1, why: "failed", error }; }
-  const volumes = new VolumeKeys(keys, t), out: Awaited<ReturnType<typeof sealAgain>> = { left: 0 };
+  const volumes = keysOf(keys, t), out: Awaited<ReturnType<typeof sealAgain>> = { left: 0 };
+  const why = (e: { code?: string; why?: string }) => (wantsSignIn(e) ? "sign_in" : e.why === "older_epoch_unseen" ? "unseen" : "failed");
+  if (keys.codeUnfinished) try {
+    for (const vid of vids) try { (await volumes(vid).open(vid)).mk.fill(0); } catch (e) {
+      // (a host's folder that this browser never opened doesn't hold the epoch up: it's left for one that has, as after a removal)
+      if (!(HOST_VOLUME_ID.test(vid) && waitsForRemoval(e)) && !NEVER.has(whyOf(e)) && !GONE.has(codeOf(e))) throw e;
+    }
+    await keys.finishCode!();
+  } catch (error) { return { left: Math.max(1, vids.length), why: why(error as object), error }; }
   for (const vid of vids) {
     let mk: Uint8Array | null = null;
     try {
-      const o = await volumes.open(vid);
+      const o = await volumes(vid).open(vid);
       mk = o.mk;
-      if (!o.current) (await volumes.store(vid, mk)).fill(0);
+      if (!o.current) (await volumes(vid).store(vid, mk)).fill(0);
     } catch (error) {
-      const e = error as { code?: string; why?: string };
       // (deleted meanwhile: nothing to seal)
-      if (e.code === "deleted" || e.code === "missing") continue;
+      if (GONE.has(codeOf(error))) continue;
       out.left++;
-      out.why = e.code === "fresh_auth_required" ? "sign_in" : e.why === "older_epoch_unseen" ? "unseen" : "failed";
+      out.why = why(error as object);
       out.error = error;
     } finally { mk?.fill(0); }
   }

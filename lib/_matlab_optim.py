@@ -8,7 +8,8 @@ fmincon, lsqcurvefit, lsqlin, quadprog, linprog, intlinprog, coneprog and second
 - fmincon: a filter SQP method, by the kernel that lib/_packs/nonlinear_sqp_filter.py calls (no MATLAB run was observed for this
   one: its flags and fields are the documentation's);
 - lsqcurvefit: the Levenberg-Marquardt method (Marquardt, J. SIAM 11, 1963), its steps projected onto the bounds;
-- lsqlin: an active set method for bounds (lib/_packs/bounded_nnls_bvls.py);
+- lsqlin: active set methods, for bounds (lib/_packs/bounded_nnls_bvls.py) and for general linear constraints
+  (lib/_packs/linmod_constrained_ls.py);
 - linprog: the two-phase simplex method with Bland's rule (Dantzig; Bland, Math. Oper. Res. 2, 1977), the
   Lagrange multipliers from the final basis; where these don't prove the answer, the same method on integers; larger
   problems go to the kernels' dual simplex method (lib/_packs/linprog_dual_simplex.py);
@@ -969,11 +970,10 @@ def _fill_bound(b, n, default, what):
 @_bi("lsqlin")
 def lsqlin_(nargout, C, d, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, x0=None, options=None):
     """[x, resnorm, residual, exitflag, output, lambda] = lsqlin(C, d, A, b, Aeq, beq, lb, ub, x0, options): x
-    minimizing norm(C*x - d) subject to lb <= x <= ub, with resnorm = norm(C*x - d)^2, residual = C*x - d and the
-    Lagrange multipliers lambda (lower, upper, eqlin, ineqlin). A, b, Aeq and beq must be empty: general linear
-    constraints aren't supported. x is the minimizer to rounding, with the active bounds met exactly, whatever the
-    tolerances, and x0 isn't needed. exitflag 1: optimal; 0: the MaxIterations given; -2: a lower bound above an
-    upper one; -8: rounding hides whether x is optimal."""
+    minimizing norm(C*x - d) subject to A*x <= b, Aeq*x = beq and lb <= x <= ub, with resnorm = norm(C*x - d)^2,
+    residual = C*x - d and the Lagrange multipliers lambda (lower, upper, eqlin, ineqlin). x is the minimizer to
+    rounding, whatever the tolerances, and x0 isn't needed. exitflag 1: optimal; 0: the MaxIterations given; -2: no
+    point satisfies the constraints; -8: rounding hides whether x is optimal."""
     from _packs import bounded_nnls_bvls as _bounded
     return _bounded.lsqlin(nargout, C, d, (A, b, Aeq, beq), lb, ub, x0, options)
 

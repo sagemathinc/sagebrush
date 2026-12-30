@@ -1,0 +1,22 @@
+{
+ "engine/algos-graphcore/src/operations.rs :: built :: let (n, m) = (n.min(u32::MAX as f64) as u32, (len / 2.0).min(u32::MAX as f64) as u32); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-graphcore/src/operations.rs :: code :: Error::Limit { .. } | Error::Alloc => MEMORY, #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-graphcore/src/operations.rs :: graph :: if n > graph_core::MAX_VERTICES as f64 { #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-graphcore/src/operations.rs :: run :: Err(Error::Limit { needed, .. }) if needed > most => { #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ }
+}

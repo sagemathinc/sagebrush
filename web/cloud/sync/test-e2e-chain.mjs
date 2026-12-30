@@ -50,6 +50,7 @@ const P = "e2e2e2e2-0003-4e2e-8e2e-e2e2e2e2e203"; // a sync-data purge, then an 
 const M = "e2e2e2e2-0004-4e2e-8e2e-e2e2e2e2e204"; // the mailbox
 const R = "e2e2e2e2-0005-4e2e-8e2e-e2e2e2e2e205"; // read-only
 const C = "e2e2e2e2-0006-4e2e-8e2e-e2e2e2e2e206"; // the length bound
+const C2 = "e2e2e2e2-0021-4e2e-8e2e-e2e2e2e2e221"; // …and a new recovery code
 const U = "e2e2e2e2-0007-4e2e-8e2e-e2e2e2e2e207"; // UTF-8 pages
 const X = "e2e2e2e2-0008-4e2e-8e2e-e2e2e2e2e208"; // a reset at the hard bound
 const Y = "e2e2e2e2-0009-4e2e-8e2e-e2e2e2e2e209"; // a corrupted checkpoint hash
@@ -72,7 +73,7 @@ const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOK
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } } });
-const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G, W1, W2].join(",");
+const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G, W1, W2, C2].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
     { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
@@ -164,6 +165,20 @@ function account(id) {
     const entry = await E.sealEntry(by.signer, { ...draft, pop: { enc: b64(ch.enc), mac: b64(mac) } }, by.sign, { device: nd.sign });
     const n = state.epoch.n;
     return { ...(await W.pack(state, entry, by, [{ kind: "device", id: nd.id }], W.secrets.get(n), n)), nd };
+  };
+  /** The next epoch by itself. */
+  W.next = async (state, by) => {
+    const ep = await W.epoch(state);
+    const entry = await E.sealEntry(by.signer, E.nextBody(state, ctx, "epoch", { epoch: ep.epoch }), by.sign);
+    return { ...(await W.pack(state, entry, by, [...W.devices.map((d) => ({ kind: "device", id: d.id })), { kind: "recovery", id: ctx.account }], ep.S, ep.n, ep.ring)), ep };
+  };
+  /** A new recovery code. */
+  W.replace = async (state, by) => {
+    const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
+    const draft = E.nextBody(state, ctx, "replace-recovery", { recovery: { sign: b64(rk.sign.raw), kem: b64(rk.kem.publicRaw) }, pop: null }), pre = await E.preEntryHash(draft);
+    const ch = await E.challenge(hpke, rk.kem.publicRaw, pre), mac = await E.respond(hpke, rk.kem, ch.enc, pre);
+    const entry = await E.sealEntry(by.signer, { ...draft, pop: { enc: b64(ch.enc), mac: b64(mac) } }, by.sign, { recovery: rk.sign });
+    return { ...(await W.pack(state, entry, by, [{ kind: "recovery", id: ctx.account }], W.secrets.get(state.epoch.n), state.epoch.n)), rk };
   };
   W.remove = async (state, by, gone) => {
     const ep = await W.epoch(state);
@@ -393,6 +408,21 @@ await section("the length bound keeps room for removal and recovery", async () =
   const rm3 = await W.remove(st, rc.nd, extra[2]);
   const hard = await answer(await post(s, C, "/api/sync/v1/e2e/chain", rm3.body));
   ok(hard.status === 413 && hard.max === 7, "past the reserve, nothing goes in, not even a removal: " + hard.status);
+});
+
+await section("at the length bound, a new recovery code's epoch still goes in, once", async () => {
+  const s = await enabled(C2), W = account(C2), chain = "/api/sync/v1/e2e/chain";
+  ok((await get(s, C2, chain)).status === 200, "(the store is made)");
+  await seam(C2, { bounds: { entries: 2, reserve: 3 } });
+  const g = await W.genesis();
+  ok((await post(s, C2, chain, g.body)).status === 201, "(genesis)");
+  const rp = await W.replace(g.next, g.d);
+  ok((await post(s, C2, chain, rp.body)).status === 201, "(the code replaced: the ordinary range is full)");
+  const one = await W.next(rp.next, g.d);
+  ok((await post(s, C2, chain, one.body)).status === 201, "the epoch it asks for goes in, into the reserve");
+  W.secrets.set(one.ep.n, one.ep.S);
+  const r = await answer(await post(s, C2, chain, (await W.next(one.next, g.d)).body));
+  ok(r.status === 413 && r.max === 2, "and another, which nothing asks for, doesn't: " + r.status);
 });
 
 await section("pages are bounded in UTF-8 bytes", async () => {
@@ -794,7 +824,10 @@ await section("beginning the chain, and changing its devices or recovery code, n
   const rp = await W.pack(state, rep, by, [{ kind: "recovery", id: W.ctx.account }], rm.ep.S, rm.ep.n);
   await needs("replacing the recovery code", rp.body);
   W.rk = rk2;
-  const rec = await W.recover(rp.next);
+  const nx = await W.next(rp.next, by);
+  await needs("beginning the next epoch", nx.body);
+  W.secrets.set(nx.ep.n, nx.ep.S);
+  const rec = await W.recover(nx.next);
   await needs("recovering", rec.body);
   W.rk = rec.rk2;
   W.secrets.set(rec.ep.n, rec.ep.S);

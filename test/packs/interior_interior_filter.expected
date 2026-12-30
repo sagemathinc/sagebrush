@@ -139,3 +139,15 @@ a new entry, x0 on the edge True [0.846, -1.812] (1, 2) True True
 a new entry, then a full matrix True [1.4, 0.6] (1, 2) True True
 a new entry, the Hessian only True [1.256, 0.256] (1, 2) True True
 a new entry, the Hessian only, from outside True [1.256, 0.256] (1, 2) True True
+Hessian 2-point -inf False True [0.5, 0.5]
+Hessian 2-point -inf True True [0.5, 0.5]
+Hessian 2-point 1.0 False True [0.5, 0.5]
+Hessian 2-point 1.0 True True [0.5, 0.5]
+Hessian 3-point -inf False True [0.5, 0.5]
+Hessian 3-point -inf True True [0.5, 0.5]
+Hessian 3-point 1.0 False True [0.5, 0.5]
+Hessian 3-point 1.0 True True [0.5, 0.5]
+Hessian cs -inf False True [0.5, 0.5]
+Hessian cs -inf True True [0.5, 0.5]
+Hessian cs 1.0 False True [0.5, 0.5]
+Hessian cs 1.0 True True [0.5, 0.5]

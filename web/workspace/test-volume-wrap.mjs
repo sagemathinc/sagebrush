@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { deriveEpochKeys } from "./e2e/keys.ts";
 import { openVolumeKey as openAt, storeVolumeKey, volumeKeyCommitment, volumeKeyContext, volumeKeyPut } from "./e2e/volume-wrap.ts";
+import { openHostSecret } from "./e2e/host-secret.ts";
 import { SEALED_VOLUME_KEY, volumeKeyPutMessage } from "./e2e/volume-key.mjs";
 import { b64, unb64, verifyStrict } from "./e2e/core/sealed-prims.mjs";
 import { keyFromSeed } from "./fleet/core/ed25519.mjs";
@@ -145,6 +146,20 @@ const otherRow = { ...rowOf(c0), sealed: b64(await wrapKey(k0.wrap, volumeKeyCon
   const far = async (n) => why(async () => put(await deriveEpochKeys(un(c0.epochSecret), c0.account, n), other, firstSeen()));
   ok(await far(1e15) === "bad_input" && await far(1e15 - 1) === "opened", "an epoch of 16 digits, which the server refuses, is refused here too");
   ok(await why(() => openVolumeKey({ keys: { ...k0, n: 7 }, vid, rows: [rowOf(c0)], seen: firstSeen() })) !== "opened", "a copy of an epoch's keys naming another epoch is refused");
+}
+{
+  // a host's saved copy (e2e/host-secret.ts): the same row, under a name of its own kind
+  const hv = "v_" + "a".repeat(22), mk = crypto.getRandomValues(new Uint8Array(64)), seen = firstSeen();
+  const b = await volumeKeyPut({ keys: k0, vid: hv, mk, seen, chainGeneration: V.put.input.chainGeneration, signer });
+  const row = { ...b, sealed: b.sealed };
+  ok(hex(await openVolumeKey({ keys: k0, vid: hv, rows: [row], seen: firstSeen() })) === hex(mk), "a host's copy: sealed and opened as the others");
+  ok(await why(() => openVolumeKey({ keys: k0, vid, rows: [row], seen: firstSeen() })) !== "opened" && await why(() => openVolumeKey({ keys: k0, vid: "v_" + "b".repeat(22), rows: [row], seen: firstSeen() })) !== "opened", "never under another name, of either kind");
+}
+{
+  // …and one that the site's first code for these sealed: accounts have such rows
+  const x = JSON.parse(readFileSync(new URL("./e2e/vectors/host-secret.json", import.meta.url), "utf8")), keys = await deriveEpochKeys(un(x.epochSecret), x.account, x.epoch);
+  const got = await openVolumeKey({ keys, vid: x.volume, rows: [x.row], seen: firstSeen() }).then((k) => openHostSecret(k, x.host)).catch((e) => e.why ?? String(e));
+  ok(got === x.password, "a host's copy sealed by the first code that did so opens", got);
 }
 console.log(failures ? `${failures} of ${count} failed` : `all ${count} checks passed`);
 process.exit(failures ? 1 : 0);

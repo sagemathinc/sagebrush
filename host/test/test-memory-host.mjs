@@ -125,13 +125,18 @@ try {
     const g3 = await say(c9, "g3", "hello");
     ok(g3.includes("[The person's memory: the notes there are") && g3.includes("Releases use two keys") && !(await say(c9, "g4", "hello")).includes("[The person's"), "the conversation given to another agent: that one gets the index too, once", g3.slice(0, 200));
     // (Codex lost its thread: the message that finds out carries it all again, for the new one)
-    const before = await say(cc, "j4", "the quokka harness");
-    process.kill(readFileSync(process.env.STUB_LOG, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((l) => l.env?.SB_CHAT === cc).at(-1).pid);
+    // (looked for only in what isn't quoted: the end of the chat goes with it, each line after a >. In a conversation of its
+    //  own: the stand-in compacts at "please compact", also where that's quoted)
+    const cl = (await client.call("chat.create", { agent: "codex", title: "cl" })).result.conversation.id;
+    await say(cl, "j0", "hello");
+    const before = await say(cl, "j4", "the quokka harness");
+    process.kill(readFileSync(process.env.STUB_LOG, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((l) => l.env?.SB_CHAT === cl).at(-1).pid);
     await Bun.sleep(300);
     process.env.STUB_NO_RESUME = "1";
-    const lost = await say(cc, "j5", "the quokka harness still"), then = await say(cc, "j6", "and the quokka harness");
+    const lost = await say(cl, "j5", "the quokka harness still"), then = await say(cl, "j6", "and the quokka harness");
+    const own = lost.split("\n").filter((l) => !l.startsWith(">")).join("\n");
     delete process.env.STUB_NO_RESUME;
-    ok(!before.includes("[The person's") && ["[The person's memory: the notes there are", "Releases use two keys", "[Memory that may be relevant", "the quokka harness still"].every((x) => lost.split(x).length === 2) && !/\[The person's|\[Memory that/.test(then), "Codex lost its thread: the new one's first message has the standing notes, the index and the matching notes, once", [before, lost, then]);
+    ok(!before.includes("[The person's") && ["[The person's memory: the notes there are", "Releases use two keys", "[Memory that may be relevant", "the quokka harness still"].every((x) => own.split(x).length === 2) && !/\[The person's|\[Memory that/.test(then), "Codex lost its thread: the new one's first message has the standing notes, the index and the matching notes, once", [before, lost, then]);
     ok((await H.tools.call(cc, "memory_index", {})).text.includes(id) && (await H.tools.call(cc, "memory_index", { kind: "nope" })).isError && H.tools.uses("memory_index").join() === "memory", "memory_index: the notes as they are now");
   }
   ok(replies.length >= 2 && !replies.at(-1).includes("[Memory that may be relevant"), "the same note isn't given again in that conversation", replies.at(-1)?.slice(0, 200));
