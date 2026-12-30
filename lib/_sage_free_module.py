@@ -827,6 +827,8 @@ def FreeModule(base, rank, **kwds):
             return VectorSpace_QQ(rank)
         if _ffmat()._nf_ring(base):
             return VectorSpace(base, rank)
+        if type(base).__name__ == "MPolynomialRing_":
+            return _ambient(base, _vector_dim(rank))
     raise NotImplementedError("FreeModule over %r with options %s is not available in sagebrush yet" % (base, sorted(kwds)))
 
 
@@ -1448,6 +1450,14 @@ class _AmbientOther:
 
     def __hash__(self):
         return hash((self._R, self._n))
+
+
+def _ambient(R, n, known=True):
+    """The space of the vectors with n entries in R: a PolynomialModule for polynomials in several variables."""
+    if known and type(R).__name__ == "MPolynomialRing_":
+        from _sage_poly_modules import PolynomialModule
+        return PolynomialModule(R, n)
+    return _AmbientOther(R, n, known)
 
 
 def _space_elements(*args, **kwds):

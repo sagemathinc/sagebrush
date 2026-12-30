@@ -1865,7 +1865,7 @@ class Vector(_FixedLength, _ToNumPy):
         """
         if self._space is not None:
             return self._space
-        from _sage_free_module import _AmbientZZ, _AmbientOther, VectorSpace_QQ
+        from _sage_free_module import _AmbientZZ, _ambient, VectorSpace_QQ
         sa = _sa()
         R = self.base_ring()
         if R is sa.ZZ:
@@ -1875,7 +1875,7 @@ class Vector(_FixedLength, _ToNumPy):
         if type(R).__name__ == "SeriesRing_" and not R._laurent:
             return SeriesModule(R, len(self))
         # (SR also stands for a ring that isn't recorded)
-        return _AmbientOther(R, len(self), not _is_sr(R) or self._ring is not None or any(type(x).__name__ == "Expression" for x in self))
+        return _ambient(R, len(self), not _is_sr(R) or self._ring is not None or any(type(x).__name__ == "Expression" for x in self))
 
     def degree(self):
         """The number of entries.
@@ -7618,8 +7618,8 @@ class _CallableVector(SymbolicFunction, Vector):
         return self._ring_of_calls()
 
     def parent(self):
-        from _sage_free_module import _AmbientOther
-        return _AmbientOther(self.base_ring(), len(self))
+        from _sage_free_module import _ambient
+        return _ambient(self.base_ring(), len(self))
 
     def diff(self, *args):
         n = args[0] if len(args) == 1 and isinstance(args[0], int) else 0 if args else 1

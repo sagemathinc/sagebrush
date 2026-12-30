@@ -1,0 +1,10 @@
+{
+ "lib/_sage_poly_modules.py :: _ready :: raise NotImplementedError(\"%s in the local term order %s is not available in sagebrush yet\" % (what, R._order._given)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_poly_modules.py :: _ready :: raise NotImplementedError(\"%s over %r is not available in sagebrush yet: its coefficients are rounded\" % (what, R._base)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ }
+}

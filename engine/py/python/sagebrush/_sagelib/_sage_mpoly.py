@@ -800,6 +800,16 @@ class MPolynomialRing_(_ParentMethods):
         """
         return _polynomial_member(self, x)
 
+    def __pow__(self, n):
+        """R^n, the free module of rank n.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; R^2
+            Ambient free module of rank 2 over the integral domain Multivariate Polynomial Ring in x, y over Rational Field
+        """
+        return _sa().FreeModule(self, n)
+
     def _inverse(self, c):
         """The constant 1/c, for a raw coefficient c that is not 0; Sage's
         TypeError for a non-unit of Z/nZ."""
@@ -9266,6 +9276,53 @@ class MPolynomialIdeal:
             cur = step
             n += 1
 
+
+    def syzygy_module(self):
+        """A matrix whose rows generate the relations a_1 g_1 + a_2 g_2 + .. = 0
+        of the generators g_1, g_2, .. (design/polynomial-modules.md).
+
+        EXAMPLES::
+
+            sage: R.<x,y,z> = QQ[]; I = R.ideal(x^2 - y, x*y - z, y^2 - x*z)
+            sage: S = I.syzygy_module(); S * vector(I.gens())
+            (0, 0)
+            sage: R.ideal(x).syzygy_module()
+            [0]
+        """
+        from _sage_poly_modules import syzygy_matrix
+        return syzygy_matrix([[g] for g in self._gens], 1, self._ring)
+
+    def free_resolution(self, algorithm="heuristic", name="S", graded=False, **kwds):
+        """A finite free resolution of the ring modulo the ideal, the minimal
+        one if the ideal is homogeneous.
+
+        EXAMPLES::
+
+            sage: R.<x,y,z> = QQ[]
+            sage: F = R.ideal(x*y, y*z, z*x).free_resolution(); F
+            S^1 <-- S^3 <-- S^2 <-- 0
+            sage: F.matrix(1) * F.matrix(2)
+            [0 0]
+            sage: R.ideal(x*y - 1, z^2 - x).free_resolution()
+            S^1 <-- S^2 <-- S^1 <-- 0
+        """
+        from _sage_poly_modules import free_resolution
+        return free_resolution([[g] for g in self._gens], 1, self._ring, algorithm, name, graded, **kwds)
+
+    def graded_free_resolution(self, shifts=None, degrees=None, algorithm="heuristic", name="S"):
+        """The minimal graded free resolution of the ring modulo a homogeneous
+        ideal; degrees: the degrees of the variables.
+
+        EXAMPLES::
+
+            sage: R.<x,y,z> = QQ[]
+            sage: R.ideal(x, y^2, z^2).graded_free_resolution()
+            S(0) <-- S(-1)⊕S(-2)⊕S(-2) <-- S(-3)⊕S(-3)⊕S(-4) <-- S(-5) <-- 0
+            sage: R.ideal(x^2 - y).graded_free_resolution(degrees=[1, 2, 1])
+            S(0) <-- S(-2) <-- 0
+        """
+        from _sage_poly_modules import graded_free_resolution
+        return graded_free_resolution([[g] for g in self._gens], 1, self._ring, shifts, degrees, algorithm, name)
 
     def triangular_decomposition(self, algorithm=None):
         """Triangular lex systems covering the zero-dimensional variety.
