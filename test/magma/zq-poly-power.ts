@@ -2,8 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { test, assert, CLI, WALL } from "./_shared";
 
-// (a session takes 3 s on an idle machine and was cut off at 5 on a busy one; the refusals are told by their words)
-function session(rows: string[], heap = 2048, timeout = 15000) {
+function session(rows: string[], heap = 2048, timeout = 5000) {
   const input = ["R<x> := PolynomialRing(Integers());", ...rows, '"continued";', ""].join("\n");
   const r = spawnSync(process.execPath, [`--max-old-space-size=${heap}`, CLI, "--magma"],
     { input, encoding: "utf8", timeout: WALL(timeout) });
