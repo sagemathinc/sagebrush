@@ -67,6 +67,31 @@ out['marked'] = [len(line([(i, i * i % 97) for i in range(3000)], marker='o')._s
   assert.ok(o.many[1] < 1.2 * o.many[0], String(o.many));
 });
 
+test("the light of a dense curve is made in one pass over its points, and stays beside the curve", () => {
+  const o = run(`
+import types, _sage_light as L
+n = 6000
+q = [(400 * i / n, 200 + 150 * math.sin((40 * i / n) ** 2)) for i in range(n)]
+steps = [0]
+def hypot(*a):
+    steps[0] += 1
+    return math.hypot(*a)
+L.math = types.SimpleNamespace(**{k: getattr(math, k) for k in dir(math) if k[0] != '_'})
+L.math.hypot = hypot
+d = L._coarse('M' + 'L'.join('%r %r' % p for p in q))
+L.math = math
+k = [tuple(map(float, p.split())) for p in d[1:].split('L')]
+def off(p, a, b):
+    u, v = b[0] - a[0], b[1] - a[1]
+    t = min(1, max(0, ((p[0] - a[0]) * u + (p[1] - a[1]) * v) / (u * u + v * v)))
+    return math.hypot(p[0] - a[0] - t * u, p[1] - a[1] - t * v)
+out['steps'], out['kept'] = steps[0] / n, len(k)
+out['off'] = max(min(off(p, a, b) for a, b in zip(k, k[1:])) for p in q[::7])
+out['few'] = [L._coarse(d) for d in ('M1 2', 'M1 2L1 2', 'M0 0L1 1L2 2L3 3M5 5L9 5L5 5L9 5')]`);
+  assert.ok(o.steps < 3 && o.kept < 1000 && o.off < 0.5, JSON.stringify(o));
+  assert.deepEqual(o.few, ["M1 2", "M1 2L1 2", "M0 0L3 3M5 5L9 5L5 5L9 5"]);
+});
+
 test("a PNG and a PDF have the ground and the light too", () => {
   const o = run(`
 import os, tempfile

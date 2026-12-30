@@ -47,26 +47,36 @@ _MOST = 400000
 
 
 def _coarse(d, near=.35):
-    """A path's points, without those that lie within `near` pixels of the line through their neighbours kept: a soft light
-    needs no more (Douglas and Peucker's rule)."""
+    """A path's points, without those that lie within about `near` pixels of the line through their neighbours kept: a soft
+    light needs no more. One pass, however many there are: from the last point kept, the directions that pass within `near`
+    of each point since; the line goes on while the next point is in one of them, and doesn't turn back."""
+    hypot, atan2, asin = math.hypot, math.atan2, math.asin
     out = []
     for piece in d.split("M")[1:]:
         q = [tuple(map(float, p.split())) for p in piece.split("L")]
-        keep, todo = {0, len(q) - 1}, [(0, len(q) - 1)]
-        while todo:
-            i, j = todo.pop()
-            (x, y), (u, v) = q[i], q[j]
-            n, far, at = math.hypot(u - x, v - y), near, None
-            for k in range(i + 1, j):
-                a, b = q[k][0] - x, q[k][1] - y
-                t = min(1.0, max(0.0, (a * (u - x) + b * (v - y)) / (n * n))) if n else 0.0
-                e = math.hypot(a - t * (u - x), b - t * (v - y))
-                if e > far:
-                    far, at = e, k
-            if at is not None:
-                keep.add(at)
-                todo += [(i, at), (at, j)]
-        out.append("M" + "L".join("%.4g %.4g" % q[k] for k in sorted(keep)))
+        keep = [q[0]]
+        (x, y), far, lo, hi, last = q[0], 0.0, None, None, q[0]
+        for p in q[1:]:
+            a, b = p[0] - x, p[1] - y
+            n = hypot(a, b)
+            if lo is not None:
+                t = atan2(b * c - a * s, a * c + b * s)  # (the angle from the first direction, (c, s))
+                if n < far - near or not lo <= t <= hi:
+                    keep.append(last)
+                    x, y = last
+                    a, b, far, lo = p[0] - x, p[1] - y, 0.0, None
+                    n = hypot(a, b)
+            if n > near:
+                w = asin(near / n)
+                if lo is None:
+                    c, s, lo, hi = a / n, b / n, -w, w
+                else:
+                    lo, hi = max(lo, t - w), min(hi, t + w)
+                far = max(far, n)
+            last = p
+        if len(q) > 1:
+            keep.append(last)
+        out.append("M" + "L".join("%.4g %.4g" % p for p in keep))
     return "".join(out)
 
 
