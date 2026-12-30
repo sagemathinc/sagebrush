@@ -110,7 +110,7 @@
   #threads .tnew-host { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; line-height: 20px; width: 26px; padding: 0; cursor: pointer; }
   #threads .tnew-host:hover { background: light-dark(#e8e5db, #2c302d); }
   #threads .thost-upd { flex: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 7px; cursor: pointer; } #threads .thost-upd:hover { color: var(--ink); text-decoration: underline; }
-  /* (the next UI: one way to begin a chat stands out, "+ New chat". A section's own "+", and "+ Host", are quiet: the first
+  /* (the next UI: one way to begin a chat stands out, "+ New chat". A section's own "+", and "Connect a computer", are quiet: the first
      is there under the pointer or the keyboard, and always on a touch screen) */
   body.ui-next #threads .tnew-host { border-color: transparent; background: transparent; color: var(--muted); } body.ui-next #threads .tnew-host:is(:hover, :focus-visible) { background: light-dark(#e8e5db, #2c302d); color: var(--ink); }
   @media (hover: hover) and (pointer: fine) { body.ui-next #threads .thost:not(:hover, :focus-within) .tnew-host { opacity: 0; } }
@@ -432,6 +432,8 @@
   /* (in line with the box under it, and where it was as its scrollbar comes) */
   body.ui-next #log { scrollbar-gutter: stable both-edges; }
   .msg, .doc { overflow-wrap: anywhere; }
+  /* (each piece of Markdown is drawn between its own top and bottom) */
+  :where(.msg, .user .bubble, .doc, .hc-doc, .host-md, .host-nb-md, .ask-q, .ask-q > .board-text) { display: flow-root; overflow-y: clip; }
   .msg table { display: block; overflow-x: auto; max-width: 100%; }
   #log > * { max-width: 760px; margin-left: auto; margin-right: auto; }
   #empty { max-width: 640px; margin: 10vh auto 0; text-align: center; color: var(--muted); }
@@ -510,7 +512,8 @@
   .diff .del { background: light-dark(#fbe7e3, #372623); color: light-dark(#8a2a1a, #f79b89); }
   .diff .note { white-space: normal; color: light-dark(#6b6458, #a5a9a6); font-style: italic; padding: 4px 10px; }
 
-  .attention { border: 1px solid light-dark(#e5b567, #714f0d); background: light-dark(#fff8ea, #222522); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+  .attention { border: 1px solid light-dark(#e5b567, #714f0d); background: light-dark(#fff8ea, #222522); border-radius: 10px; padding: 10px 12px; margin: 8px 0; position: relative; z-index: 1; }
+  #log, #task-view, .hc-log { isolation: isolate; }
   .attention.approved { border-color: light-dark(#b9d7b5, #3c5039); background: light-dark(#f2f8f0, #222720); }
   .attention.denied { border-color: light-dark(#e2b9b0, #654a44); background: light-dark(#fbf1ee, #2d2422); }
   .att-title { font-weight: 600; }
@@ -964,14 +967,15 @@
      isn't a box at all, the heading laid out as before) */
   nav.side .sec-hrow { display: contents; }
   body.ui-next nav.side .sec-hrow { display: flex; align-items: center; gap: 2px; flex: none; } body.ui-next nav.side .sec-hrow .sec-h { flex: 1; }
-  /* (hosts, behind the preview switch (page/hosts.ts): "+ Host" beside the Files heading; the dialog's command) */
+  /* (hosts, behind the preview switch (page/hosts.ts): "Connect a computer" beside the Files heading; the dialog's command) */
   .sb-hosts-plus { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; font: inherit; font-size: 12.5px; padding: 3px 9px; margin-right: 6px; cursor: pointer; }
   .sb-hosts-plus:hover { border-color: currentColor; }
   .sb-hosts-cmd { display: flex; align-items: center; gap: 8px; } .sb-hosts-cmd code { flex: 1; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; overflow-wrap: anywhere; user-select: all; }
   /* (a relay token for a host (page/relay-tokens.ts): made in the row that asks for it, in the same room, on one line) */
   .sb-relay-row { display: flex; align-items: center; gap: 8px; height: 36px; } .sb-relay-row code { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: all; }
   .sb-relay-msg { margin: 2px 0 12px; min-height: 1.4em; } .sb-relay-tokens { margin: 10px 0; } .sb-relay-tokens summary { cursor: pointer; color: var(--muted); }
-  .sb-hosts-add { position: relative; display: flow-root; } .sb-hosts-room { visibility: hidden; } .sb-hosts-wait { position: absolute; margin: 0; }
+  .sb-hosts-add { position: relative; display: flow-root; min-height: var(--installer-height, 0); } .sb-hosts-room { visibility: hidden; } .sb-hosts-wait { position: absolute; margin: 0; }
+  @media (max-width: 480px) { .sb-hosts-add:has(> .sb-hosts-signin) { min-height: 0; } }
   .sb-hosts-closed, .sb-hosts-msg { overflow-wrap: anywhere; }
   .sb-hosts-signin button { margin-left: 4px; border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 13px; padding: 4px 11px; cursor: pointer; }
   .sb-relay-list { max-height: 30vh; overflow-y: auto; } .sb-relay-one { display: flex; align-items: center; gap: 8px; min-height: 34px; } .sb-relay-one > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .sb-relay-acts { display: flex; gap: 6px; flex: none; }
@@ -1226,9 +1230,10 @@
   .code-more:hover { background: var(--code); }
   .copy-code[hidden] { display: none; }
   .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .retry-row button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  .turn-afresh { margin-top: 6px; font-size: 14px; } .turn-afresh p { margin: 0 0 6px; } .turn-afresh label { display: block; margin: 6px 0 0; font-size: 13px; } .turn-afresh small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; } .turn-afresh details { margin-top: 6px; } .turn-afresh summary { color: var(--muted); font-size: 13px; cursor: pointer; width: fit-content; } .turn-afresh details[open] summary { margin-bottom: 6px; }
+  :is(.retry-row, .turn-afresh) button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
   .retry-row a.credit-link { font-size: 13px; padding: 4px 6px; align-self: center; color: inherit; } .hcs-key a { color: inherit; }
-  .retry-row button.retry:hover { border-color: light-dark(#b5b0a0, #606461); }
+  :is(.retry-row, .turn-afresh) button.retry:hover { border-color: light-dark(#b5b0a0, #606461); }
   .status.retried { color: var(--muted); }
   .avatar[data-agent="open"] { color: inherit; font-size: 14px; }
   .pi-mark { vertical-align: -0.12em; }
@@ -1268,7 +1273,7 @@
     .place-head > .place-copy::before { content: "\29C9"; } .place-head > .place-reload::before { content: "\21BB"; } .place-head > .md-plain::before { content: "M\2193"; } .place-head > .host-dl:enabled::before { content: "\2913"; }
     .place-head > .place-name { min-width: 2.5em; } .place-head > .saved { min-width: 3em; }
   }
-  @container sb-place-head (max-width: 340px) { .place-head > button { padding-inline: 4px; } .place-head > .place-where { margin-left: -6px; } }
+  @container sb-place-head (max-width: 340px) { .place-head > button { padding-inline: 4px; } .place-head > .place-where { margin-left: -6px; } .place-head > .place-name { min-width: 0; } } /* (the name, which its tab has too, gives way before a button) */
   /* (a text: its head stays as it's scrolled, View and Edit and how it is always at hand) */
   .pane-host:not([hidden]):has(> .place-head + .file-body > :is(.doc, .code-view, .place-view)) { display: flex; flex-direction: column; overflow: hidden; }
   .pane-host:has(> .place-head + .file-body > :is(.doc, .code-view, .place-view)) > .place-head { flex: none; padding-bottom: 6px; }
@@ -1292,7 +1297,7 @@
   .host-file { padding: 12px 18px; } .host-file .host-md { padding: 0 12px; }
   .host-file .host-nb-cell { margin: 10px 0; } .host-file .host-nb-in { font-size: 11px; color: var(--muted); font-family: monospace; }
   .host-file .host-nb-out pre.out { margin: 4px 0; padding: 6px 8px; background: transparent; border-left: 2px solid var(--line); white-space: pre-wrap; } .host-file pre.out.err { color: var(--bad, #b42318); }
-  .host-file .host-nb-img, .host-file .host-img { max-width: 100%; display: block; margin: 6px 0; } .host-file .host-nb-md { margin: 10px 0; }
+  .host-file .host-nb-img, .host-file .host-img { max-width: 100%; display: block; margin: 6px 0; } .host-file .host-nb-md { margin: 1em 0; } .host-file .host-nb-md > :first-child { margin-top: 0; } .host-file .host-nb-md > :last-child { margin-bottom: 0; }
   .place-body.too-large > :not(.place-over) { display: none !important; }
   .host-pdf { display: flex; gap: 10px; align-items: center; } .host-pdf p { margin: 0; }
   /* (tabs: a preview tab (a single click in Files) in italics, the next one replaces it; dragged into another order) */
@@ -1681,7 +1686,7 @@
     <h2><span>Sagebrush</span> · Math ecosystems, rewritten to run anywhere</h2>
     <p class="ltag">A lightweight, open-source rewrite of the most-used parts of Python, LaTeX, Magma, MATLAB, R and Mathematica-style symbolic math, with research mathematics at its core. Built for AI agents and the people they work with.</p>
     <nav class="links" aria-label="Site"><a href="/blog/">Blog</a><a href="/articles/">How it is built</a><a href="https://github.com/sagemathinc/sagebrush">Source on GitHub</a><a href="/llms.txt">llms.txt (for agents)</a></nav>
-    <div class="start" role="group" aria-label="Start"><button class="primary" type="button" data-home="notebook" title="A new Jupyter notebook (.ipynb)">New notebook</button><button type="button" data-home="latex" title="A new LaTeX document (.tex)">New LaTeX document</button><button type="button" data-home="board" title="A new whiteboard (.board.json)">New whiteboard</button><button type="button" data-home="space" title="A new whitespace, a board in 3D (.space.json)" hidden>New whitespace (3D)</button><button type="button" data-home="chat">New agent</button><button type="button" data-home="examples">Examples…</button><button id="sb-hosts-home" type="button" title="Use Claude Code or Codex on a machine of yours from here" hidden>Add a host</button></div>
+    <div class="start" role="group" aria-label="Start"><button class="primary" type="button" data-home="notebook" title="A new Jupyter notebook (.ipynb)">New notebook</button><button type="button" data-home="latex" title="A new LaTeX document (.tex)">New LaTeX document</button><button type="button" data-home="board" title="A new whiteboard (.board.json)">New whiteboard</button><button type="button" data-home="space" title="A new whitespace, a board in 3D (.space.json)" hidden>New whitespace (3D)</button><button type="button" data-home="chat">New agent</button><button type="button" data-home="examples">Examples…</button><button id="sb-hosts-home" type="button" title="Use Claude Code or Codex on a machine of yours from here" hidden>Connect a computer</button></div>
     <!-- (the 3D view, where this page offers it (first-paint.js and page/home.ts unhide it): your files as a space to walk or fly through) -->
     <button type="button" class="explore3d" data-home="explore3d" hidden><b>Explore in 3D</b><span>Your files and notebooks as a 3D space: walk through them, enter a notebook and see its cells laid out by what each one uses</span></button>
     <p id="home-open" hidden></p>

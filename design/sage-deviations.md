@@ -858,6 +858,8 @@ Sage 10.10's answer is wrong, and Sagebrush keeps the right one.
 | `(2*y + 1) + (3*Y + 1)`, the same rings | `2.0*x + 3.0*y + 2.0` | `5.0*y + 2.0` |
 | `1/2/w`, `w` in `ZZ[t]/(t^2 - 1)` | `ValueError: could not complete rational reconstruction` | `1/2*w` |
 | `w + 1/2`, `w` in `ZZ[t]/(t^2 + 1)` | the same `ValueError` | `w + 1/2` |
+| `vector([w])*A`, `A*vector([w])`, `vector(QQ, [1])*matrix([[w]])`, `matrix([[w]])*vector(QQ, [1])`, `A = matrix(QQ, [[1]])`, `w` in `ZZ[t]/(t^2)` | the same `ValueError` | `(w)` over `QQ[t]/(t^2)`, the ring of `w + 1/2` |
+| `A*E`, `E.transpose()*A`, `E = matrix(w.parent(), 1, 0)`, the same `A` and `w` | the same `ValueError` (and `E + matrix(QQ, 1, 0)` is over `QQ[t]/(t^2)`) | the matrix without entries over `QQ[t]/(t^2)` |
 | `g.subs(GF(7)(0))`, `g = u^2 + 3*u + 5` in `ZZ[u]` | `u^2 + 3*u + 5` | `5` in `GF(7)` |
 | `(u^2 + 3*v + 1)^3` in `(Z/6)[u,v]` | `u^6 + 3*u^4*v + 3*u^4 + 3*u^2*v^20*u^2*v + ...` | the same without the terms `0*...` |
 | `a*x < (a + 1)*x`, `(a + 1)*x < a*x` in `GF(9)[x,y]` or `QQ(sqrt(2))[x,y]` | `True`, `True` | `True`, `False` |
@@ -2008,6 +2010,92 @@ Python before Python reads it, so the text it prints is the rewritten one. Sageb
 | `print(f"{1_000.5=}")` | `RealNumber('1_000.5')=1000.50000000000` | `1_000.5=1000.50000000000` |
 
 Pinned by `test/sage-deviations.test.ts`.
+
+## Every entry of a matrix or vector is in its ring, or it is refused
+
+`matrix(R, rows)`, `vector(R, entries)`, `change_ring` and an assignment convert an entry in one way. What Sagebrush does
+differently, by reasons, with the inputs, is in `sage-tests/test_matrix_entries.deviations.md`. Three points of principle:
+
+| Input | Sage 10.10 | Sagebrush | Why Sagebrush's is right |
+|---|---|---|---|
+| `matrix(RR, [[AA(2).sqrt()]])` | `1.41421356237309` | `1.41421356237310` | It is the nearest number of `RR`. |
+| `matrix(QQ[['t']], [[GF(7)(3)]])` | holds `3` | `TypeError` | There is no map from `GF(7)` to `QQ`; `QQ` itself takes the residue's lift, as in Sage. |
+| `matrix([[q, 7], [0, 1]]).is_invertible()`, `q` = i in `ZZ['z'].quotient(z^2 + 1)` | `NotImplementedError` | `True` | The determinant i is a unit. |
+| `matrix(RIF, [[1]])*pi`, `matrix(RIF, [[1]]) + matrix([[pi]])` | over `SR` | over `RIF` | An interval stays one, as in `RIF(1)*pi`; no digit is lost, since the interval holds the number. With a variable, `matrix(RIF, [[1]])*x`, the refusal of `RIF(1)*x`. |
+
+Pinned by `sage-tests/test_matrix_entries.sage` and the examples in `lib/_sage_matrix_sr.py`.
+
+## Matrices over Qp and Zp: what the precision decides
+
+An entry that is 0 only to its precision, such as `O(5^6)`, may be 0 or not. `K` is `Qp(5, 6)`.
+
+| Input | Sage 10.10 | Sagebrush | Why Sagebrush's is right |
+|---|---|---|---|
+| `matrix(QQ, 3, range(1, 10)).change_ring(K).rank()`, `pivots()`, `is_invertible()`, `right_kernel()` | `2`, `(0, 1)`, `False`, a line | `NotImplementedError` | The determinant is `O(5^6)`: the matrix may be invertible. |
+| `matrix(K, [[1, K(0, 6)], [0, 1]]).inverse()[0, 1]` | `0` | `O(5^6)` | It isn't known to be 0. |
+| `matrix(ZZ, [[1, 2], [3, 4]])/Zp(5)(5)` | `RuntimeError` | a matrix over `Qp` | `1/5` is in `Qp`. |
+
+An inverse over `Zp` can have more digits in Sage than the entries determine: row `p Z 13` of
+`sage-tests/test_matrix_entries_ops.sage`, whose deviations file has the reasons and all other differences between two rings.
+
+## Matrices over two rings that are equal, and spaces with one span
+
+`A == B` is True when some ring has both rings' elements and the entries agree there, and False when no ring does, as in Sage. Two
+spaces are equal when they have the same span. Sage's answers for vectors over larger rings, and the pairs that Sagebrush refuses,
+are in `sage-tests/test_matrix_entries_meet.deviations.md`.
+
+| Input | Sage 10.10 | Sagebrush | Why Sagebrush's is right |
+|---|---|---|---|
+| `A = matrix(RIF, [[1, 2], [3, 4]]); A.row_space() == (2*A).row_space()` | `False` | `True` | Both are the whole plane: the determinant isn't 0. |
+| `A = matrix(RIF, [[3, 1]]); A.row_space() == A.row_space()` | `False` | `True` | The two have the same basis, `(1, 0.3333333333333334?)`. |
+| `matrix([[QQ[['t']].gen(), 1]]).row_space()` | the module of `(t, 1)` | `NotImplementedError` | Only spaces over a field are computed yet. |
+
+Pinned by `sage-tests/test_matrix_entries_meet.sage` and `test_matrix_entries_constants.sage`.
+
+## Matrices beside each other are over the ring where their two rings meet
+
+`A.augment(B)` and `A.stack(B)` give a matrix over the ring where the two base rings meet, the ring of a sum of two
+entries. That is the rule in Sage's reference manual for both methods. Sage 10.10 follows it in `stack` and `block_matrix`; its `augment`
+keeps the ring of `A` when `A` is over ZZ or GF(2), and converts the entries of `B` into it: residues become integers,
+1/3 becomes 1 in GF(2), 1/2 and `a` in GF(4) are refused. Over GF(4), GF(8), ... it refuses a `B` over ZZ or GF(2) and reduces a vector over QQ.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `matrix(ZZ, [[1]]).augment(matrix(QQ, [[1/2]]))` | `TypeError` | `[  1 1/2]` |
+| `matrix(ZZ, [[3]]).augment(matrix(GF(2), [[1]])).base_ring()` | `Integer Ring` | `Finite Field of size 2` |
+| `matrix(ZZ, 2, 1, [2, 3]).augment(vector(GF(5), [3, 2])).det()` | `-5` | `0` |
+| `matrix(GF(2), [[1]]).augment(matrix(QQ, [[1/3]]))` | `[1 1]` | `TypeError` |
+| `matrix(GF(2), [[1]]).augment(matrix(GF(5), [[3]]))` | `[1 1]` | `TypeError` |
+| `matrix(GF(2), [[1]]).augment(matrix(F, [[a]]))`, `a` the generator of `F = GF(4)` | `ValueError` | `[1 a]` |
+| `matrix(F, [[a]]).augment(matrix(ZZ, [[3]]))`, `a` the generator of `F = GF(4)` | `TypeError` | `[a 1]` |
+| `matrix(F, [[a]]).augment(vector(QQ, [1/3]))`, `a` the generator of `F = GF(4)` | `[a 1]` | `TypeError` |
+| `matrix(ZZ, [[2^53 + 3]]).stack(matrix(RDF, [[0]]))[0, 0]`, `a` the generator of `F = GF(4)` | `9007199254740994.0` | `9007199254740996.0` |
+| `matrix(RR, [[1]]).augment(matrix(AA, [[AA(2).sqrt()]]))` | `[1.00000000000000 1.41421356237309]` | `[1.00000000000000 1.41421356237310]` |
+| `matrix(AA, [[AA(2).sqrt()]]).augment(matrix(QuadraticField(-1, 'i'), [[1]])).base_ring()` | `TypeError` | `Algebraic Field` |
+| `matrix(SR, 0, 1).stack(matrix(GF(5), 0, 1)).base_ring()` | `Symbolic Ring` | `TypeError` |
+| `matrix(QQ, [[1/2]]).stack(matrix([[1/GF(5)['x'].gen()]]))[0, 0]` | `3` | `TypeError` |
+| `matrix([[ZZ['z'].quotient(ZZ['z'].gen()^2 + 1, 'q').gen()]]).stack(matrix([[GF(5)['z'].quotient(GF(5)['z'].gen()^2 + 1, 'q').gen()]])).base_ring()` | `Univariate Quotient Polynomial Ring in q over Integer Ring with modulus z^2 + 1` | `Univariate Quotient Polynomial Ring in q over Finite Field of size 5 with modulus z^2 + 1` |
+| `matrix([[1/ZZ['x'].gen()]]).stack(matrix([[QQ[['x']].gen()]])).list()` | `TypeError` | `[x^-1, x]` |
+
+A sum of numbers from the two rings decides in the same way: QQ and GF(5) have no common ring, so there is no matrix of both.
+An integer or an algebraic number goes to the nearest number of RR or RDF. For `matrix(SR, 0, 1)` and residues Sage refuses every matrix that has
+entries, and Sagebrush the empty ones too.
+
+All pairs that differ are in `sage-tests/test_matrix_joins.deviations.md`, `test_matrix_join_basic.deviations.md` and
+`test_matrix_join_rings.deviations.md`. Pinned by "matrices side by side are over the ring where their two rings meet, as one below the other" in
+`test/sage-deviations.test.ts`.
+
+A matrix with functions `f(x) = a*x`, `k(t) = t^3` among its entries, typed in or joined, holds functions of the arguments that the sum of its entries
+has. Sage does the same where one function has all the arguments of the others, and in every sum and vector; else its matrix has no arguments,
+or those of one function, by the order of the entries.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `matrix([[f, k]])` | `[a*x t^3]` | `[(t, x) \|--> a*x (t, x) \|--> t^3]` |
+| `matrix([[f, k, f]])` | `[x \|--> a*x x \|--> t^3 x \|--> a*x]` | `[(t, x) \|--> a*x (t, x) \|--> t^3 (t, x) \|--> a*x]` |
+| `matrix([[f], [1]]).augment(matrix([[1], [k]])).det()(3, 5)` | `TypeError` | `135*a - 1` |
+
+Pinned by "a matrix of functions has the arguments of all of them" in `test/sage-deviations.test.ts`.
 
 ## p-adic zeros keep their precision
 

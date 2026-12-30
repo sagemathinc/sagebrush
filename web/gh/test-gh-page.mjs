@@ -146,6 +146,15 @@ try {
   ok(await ev(`document.querySelector("#meta a").href`) === `https://github.com/o/math-notebooks/tree/${C}/examples/notebooks`, "the banner links to the folder on GitHub, at the commit");
   const items = await ev(`[...document.querySelectorAll("#files li")].map((l) => l.firstElementChild.textContent)`);
   ok(JSON.stringify(items) === JSON.stringify(["../", "data/", "NOTES.txt", "README.md", "count-zeros.ipynb", "plot.png", "zeta_zeros_1000.txt"]), "the folder's files, a link up, no download links (GitHub's own are a click away)", items);
+  // (a text cell and the README each stay in their own box: something larger than it is cut at its edges, and a picture at its side counts in its height)
+  const inBox = (sel) => ev(`(() => { const box = document.querySelector(${JSON.stringify(sel)}); if (!box) return null; const c = getComputedStyle(box), out = { overflow: c.overflow, contain: c.contain };
+    const put = (css) => { const d = box.appendChild(document.createElement("div")); d.style.cssText = css; return d; };
+    const large = put("position:absolute;width:3000px;height:3000px"); box.scrollIntoView({ block: "center" }); const r = box.getBoundingClientRect(), at = (x, y) => large.contains(document.elementFromPoint(x, y)), x = r.left + r.width / 2;
+    out.cut = !at(x, r.bottom + 6) && !at(r.right + 6, r.bottom - 6); large.remove();
+    const side = put("float:right;width:40px;height:300px"); out.side = side.getBoundingClientRect().bottom <= box.getBoundingClientRect().bottom + 1; side.remove(); return out; })()`);
+  const boxed = (o) => !!o && o.cut && o.side && o.contain === "paint" && o.overflow === "auto hidden";
+  const readmeBox = await inBox("#readme");
+  ok(boxed(readmeBox), "the README stays in its own box, a picture at its side in it", readmeBox);
   const links = await ev(`[...document.querySelectorAll("#readme a")].map((a) => a.getAttribute("href"))`);
   ok(links.includes("/gh/o/math-notebooks/blob/main/examples/notebooks/01-primes-as-atoms.ipynb") && links.includes("/gh/o/math-notebooks/blob/main/examples/notebooks/NOTES.txt") && links.includes("https://sagebrush.space"), "the README's relative links go to /gh/ pages at the same ref; its absolute ones stay", links.slice(0, 3));
   // (the README's pictures, a relative one and another site's: none fetched on opening the folder, each a button that
@@ -364,6 +373,8 @@ try {
   await caret(0, 8); await key("ArrowDown", "ArrowDown", 40); await send("Input.insertText", { text: "#" });
   const down = await code();
   ok(down[0] === "print(1)" && down[1].startsWith("#y0 = 0"), "the arrow key from the cell above goes into folded code, shown first", down.slice(0, 2));
+  const cellBox = await inBox("#nb .cell.markdown .mdout");
+  ok(boxed(cellBox), "a text cell stays in its own box, a picture at its side in it", cellBox);
   // (Markdown being written: all of its line can be touched)
   await ev(`(() => { const c = document.querySelectorAll("#nb .cell")[2]; c.scrollIntoView({ block: "center" }); c.querySelector(".mdout").focus(); return 1; })()`);
   await key("Enter", "Enter", 13);

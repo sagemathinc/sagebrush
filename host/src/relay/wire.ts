@@ -34,6 +34,15 @@ export const acceptText = (origin: string, pipe: string) => `sb-relay/1 accept $
 /** What an agent outside signs to be let in as a client, by its key and with no token (docs/outside.md): bound to the relay,
  *  the host it asks for and the fresh nonce of this one connection. */
 export const connectText = (origin: string, host: string, nonce: string) => `sb-relay/1 connect ${origin} ${host} ${nonce}`;
+/** What a host signs that reaches another host as a client, by its token with its key named beside it: bound to the relay, the
+ *  host it dials and the fresh nonce of this one connection. The word after the version is this text's alone, as in each of
+ *  the others, and an origin has no space in it: so no signature made for one of them is good for another. */
+export const reachText = (origin: string, host: string, nonce: string) => `sb-relay/1 reach ${origin} ${host} ${nonce}`;
+/** What a client may send between a connect that names its key ("key", beside its token) and the signature it's asked for, in
+ *  bytes and in messages: held for the pipe. That is one message of 96 bytes,
+ *  always: the channel's first (Noise IK: a key of 32, a sealed key of 48, a tag of 16), and no other can be made before the
+ *  host has answered it (channel.mjs), so requests wait on the client's side, however many. It needn't wait for the challenge, so it can speak to a relay that asks for none. */
+export const UNSIGNED_BYTES = 1024, UNSIGNED_FRAMES = 4;
 /** What it signs for the link it shows the person: that this key asks to be let in at this relay, until then (ms). Without
  *  it nobody can put a key they only saw under an account of theirs. */
 export const joinText = (origin: string, until: number) => `sb-relay/1 join ${origin} ${until}`;

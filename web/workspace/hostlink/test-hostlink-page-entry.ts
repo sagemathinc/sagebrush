@@ -221,7 +221,7 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     const put = IDBObjectStore.prototype.put, open = indexedDB.open;
     let heard = 0, at = 0;
     const hear = () => { if (!heard) { heard = 1; at = performance.now(); (window as any).o.hear(); } };
-    if (when === "write") IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: any[]) { const r = (put as any).apply(this, a); hear(); return r; } as typeof put;
+    if (when === "write") IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: any[]) { const r = (put as any).apply(this, a); if (!String(a[1]).startsWith("try:")) hear(); return r; } as typeof put;
     else indexedDB.open = function (this: IDBFactory, ...a: any[]) { const r = (open as any).apply(indexedDB, a); hear(); return r; } as typeof open;
     const cache = chatCache();
     const chat = (id: string) => ({ thread: { id, entries: [], artifacts: [] } as any, last: 1, turnSeq: 0 });

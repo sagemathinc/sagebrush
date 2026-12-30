@@ -18,6 +18,18 @@ n=0 bad=0
 ok() { n=$((n+1)); if [ "$1" = 0 ]; then echo "ok   $2"; else bad=$((bad+1)); echo "FAIL $2"; tail -n 12 "$W/out" | grep -vi password; fi; }
 # (for each file the script of its own number; a file elsewhere, or none, the older one's)
 run() { local s; s=$(own "$OLD"); [[ "$*" != *"$(name "$NEW")"* ]] || s=$(own "$NEW"); sudo bash "$s" "$@" > "$W/out" 2>&1; }
+# (sudo stops itself as well when what it runs is stopped, and nobody else wakes it: it, and the second one it may have made)
+wake() { sudo kill -CONT "$1" $(pgrep -P "$1" -x sudo) 2> /dev/null; }
+tree() { local c; echo "$1"; for c in $(pgrep -P "$1"); do tree "$c"; done; }
+# PID [SECONDS]: what this background command ended with.  After 5 minutes it's killed, with all it began: 99, and the output
+# says so
+ends() {
+  local t=${2:-300}
+  for _ in $(seq "$t"); do [ -d "/proc/$1" ] || { wait "$1"; return; }; wake "$1"; sleep 1; done
+  [ -d "/proc/$1" ] || { wait "$1"; return; }
+  t=$(tree "$1"); { echo "it hadn't ended after ${2:-300} seconds:"; ps -o pid,ppid,stat,args -p "$(echo $t | tr ' ' ,)" | cut -c1-200; } >> "$W/out"
+  sudo kill -KILL $t 2> /dev/null; return 99
+}
 untouched() { [ ! -e /opt/sagebrush ] && [ ! -e /var/lib/sagebrush ] && [ ! -e /etc/systemd/system/sagebrush.service ] && ! id sagebrush > /dev/null 2>&1 && ! compgen -G '/opt/.sagebrush*' > /dev/null && ! sudo grep -qs sagebrush /etc/caddy/Caddyfile; }
 refuses() { local why=$1 re=$2; shift 2; ! run "$@" && grep -qE "$re" "$W/out" && untouched; ok $? "refused, nothing changed: $why"; }
 status() { curl -s -o /dev/null -w '%{http_code}' -k --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1$2"; }
@@ -106,24 +118,108 @@ keeps() { local why=$1 re=$2 was; shift 2; was=$(state); ! run "$@" && grep -qE 
 # through the upgrades that fail and the one that works)
 printf '\nthird.test {\n\ttls internal\n\trespond "SECRET-1234"\n}\n' | sudo tee -a /etc/caddy/Caddyfile > /dev/null; sudo chgrp caddy /etc/caddy/Caddyfile; sudo chmod 0640 /etc/caddy/Caddyfile; sudo chmod 0600 $UNIT
 sudo -u nobody bash -c 'n=0; while [ ! -e "$1" ]; do n=$((n+1)); grep -ls SECRET-1234 /etc/caddy/* /etc/caddy/.s* /opt/.sagebrush-install.*/{adapted,caddy.log,own/adapted,keep/Caddyfile}; done; echo "looked $n times"' - "$W.end" > "$W/seen" 2>&1 &
+LOOKS=$!
 o=$(changed "$OLD" "$W/other" 'echo changed >> RUNBOOK.md')
 keeps "other contents under a number it has" "other files under the same number" --download "$o"; rm -r "$W/other"
 b=$(changed "$NEW" "$W/broken" 'echo changed >> RUNBOOK.md')
 keeps "a release its own check refuses" "check found a problem" --download "$b"; rm -r "$W/broken"
 b=$(changed "$NEW" "$W/dead" 'mv bin/sagebrush-server bin/real; printf "#!/bin/bash\n[ \$1 != serve ] || exit 1\n[ \$1 != check ] || exit 0\nexec \"\${0%%/*}/real\" \"\$@\"\n" > bin/sagebrush-server; chmod 755 bin/sagebrush-server')
 was=$(state); ! run --download "$b" && grep -q "runs $(name "$OLD") again" "$W/out"; r=$?; sudo rm -r "$S/releases/$(name "$NEW")"; [ $r = 0 ] && as_was "$was"; ok $? "the site goes on as it was: a release that doesn't start"; rm -r "$W/dead"
-cat > "$W/stub" <<'U'
+# (a release that changes the databases it is given and removes a stored file; what it does then, by the folder it is given)
+migrates() { cat <<U
 #!/bin/bash
-# a release that changes the database, and then doesn't start
-case $1 in
+case \$1 in
   check) exit 0 ;;
-  serve) python3 -c 'import sqlite3; c = sqlite3.connect("/var/lib/sagebrush/site/data/share.sqlite"); c.execute("INSERT OR IGNORE INTO portable_migrations VALUES (\"share/9999-newer.sql\", 0)"); c.commit()'; exit 1 ;;
-  *) exec "${0%/*}/real" "$@" ;;
+  serve) python3 -c 'import os, sqlite3, sys
+d = sys.argv[1]; c = sqlite3.connect(d + "/data/share.sqlite"); c.execute("INSERT OR IGNORE INTO portable_migrations VALUES (\"share/9999-newer.sql\", 0)"); c.commit(); c.close()
+os.path.exists(d + "/data/kept") and os.remove(d + "/data/kept")' "\$3"
+    case \$3 in */site) $2 ;; *) $1 ;; esac ;;
 esac
+exec "\${0%/*}/real" "\$@"
 U
-b=$(changed "$NEW" "$W/dead" "mv bin/sagebrush-server bin/real; install -m 755 $W/stub bin/sagebrush-server")
-grep -q "own check" "$W/out"; r=$?; ! run --download "$b" && [ $r != 0 ] && grep -q "runs $(name "$OLD") again" "$W/out" && grep -q "own check finds a problem.*restore your backup: RUNBOOK.md, section 12" "$W/out" && grep -q "FAIL.*9999-newer" "$W/out" && answers sage.test / 200; ok $? "…one that changed the database first: the release before runs, and the person is told to restore the backup (not said before)"
-sudo rm -r "$S/releases/$(name "$NEW")" "$W/dead"; sudo -u sagebrush python3 -c 'import sqlite3; c = sqlite3.connect("/var/lib/sagebrush/site/data/share.sqlite"); c.execute("DELETE FROM portable_migrations WHERE name LIKE \"%9999%\""); c.commit()'
+}
+newer() { sudo python3 -c 'import sqlite3, sys; sys.exit(not sqlite3.connect("file:'$D'/data/share.sqlite?mode=ro", uri=True).execute("SELECT 1 FROM portable_migrations WHERE name LIKE \"%9999%\"").fetchone())'; }
+left() { sudo sh -c "ls -d $(dirname $D)/.upgrade-*" > /dev/null 2>&1; }
+dead() { rm -rf "$W/dead"; migrates "$1" "$2" > "$W/stub"; b=$(changed "$NEW" "$W/dead" "mv bin/sagebrush-server bin/real; install -m 755 $W/stub bin/sagebrush-server"); }
+forget() { sudo rm -rf "$S/releases/$(name "$NEW")"; }
+sudo -u sagebrush sh -c "echo a stored file > $D/data/kept"; I=$(sudo stat -c %i $D/data/kept)
+stored() { [ "$(sudo cat $D/data/kept)" = "a stored file" ] && [ "$(sudo stat -c %i $D/data/kept)" = "$I" ]; }
+# (and that tries to read the site itself, and to write it, by its path)
+dead "cat $D/config.json > /dev/null && echo SAW-THE-SITE; echo stray > $D/data/stray; exit 1" "exit 1"; was=$(state); ! run --download "$b" && grep -q "doesn't work with this site" "$W/out" && ! grep -q "restore your backup" "$W/out" && ! grep -q SAW-THE-SITE "$W/out" && ! sudo test -e $D/data/stray; r=$?; forget
+[ $r = 0 ] && as_was "$was" && ! newer && stored && ! left; ok $? "the site goes on as it was: a release that changes the database and doesn't start, tried on a copy only; it can't write the site itself, or read it"
+# (it works on the copy and not on the site: the release before goes on if it knows the databases, and nothing is taken back)
+unmarked() { sudo systemctl stop sagebrush; sudo -u sagebrush python3 -c 'import sqlite3; c = sqlite3.connect("/var/lib/sagebrush/site/data/share.sqlite"); c.execute("DELETE FROM portable_migrations WHERE name LIKE \"%9999%\""); c.commit()'; }
+before() { forget; sudo ln -sfn "$S/releases/$(name "$OLD")" $S/current; sudo sed -i 's/ --previous [^ ]*//' $UNIT; sudo systemctl daemon-reload; sudo systemctl reset-failed sagebrush; sudo systemctl restart sagebrush; sleep 3; }
+rm -rf "$W/dead"; printf '#!/bin/bash\n[ "$1" != serve ] || [[ "$3" != */site ]] || exit 1\nexec "${0%%/*}/real" "$@"\n' > "$W/stub"; b=$(changed "$NEW" "$W/dead" "mv bin/sagebrush-server bin/real; install -m 755 $W/stub bin/sagebrush-server; python3 -I - <<'P'
+import hashlib, json, os
+m = json.load(open('MANIFEST.json'))
+for f in ('bin/sagebrush-server', 'bin/real'): m['files'][f] = {'sha256': hashlib.sha256(open(f, 'rb').read()).hexdigest(), 'size': os.path.getsize(f)}
+json.dump(m, open('MANIFEST.json', 'w'))
+P")
+was=$(state); ! run --download "$b" && grep -q "It works" "$W/out" && grep -q "runs $(name "$OLD") again" "$W/out"; r=$?; forget; [ $r = 0 ] && answers sage.test / 200 && [ "$was" = "$(state)" ] && stored && ! left; ok $? "…one that works on the copy and doesn't start on the site: the release before goes on"
+# (…that starts there and never answers: 3 minutes.  Its program is a file of the release, as a server's is)
+sed -i 's/ || exit 1$/ || exec "${0%\/*}\/quiet" 3600/' "$W/stub"; b=$(changed "$b" "$W/hangs" "install -m 755 $W/stub bin/sagebrush-server; install -m 755 /usr/bin/sleep bin/quiet; python3 -I - <<'P'
+import hashlib, json, os
+m = json.load(open('MANIFEST.json'))
+for f in ('bin/sagebrush-server', 'bin/quiet'): m['files'][f] = {'sha256': hashlib.sha256(open(f, 'rb').read()).hexdigest(), 'size': os.path.getsize(f)}
+json.dump(m, open('MANIFEST.json', 'w'))
+P")
+was=$(state); ! run --download "$b" && grep -q "It works" "$W/out" && [ "$(grep -c "No answer for 3 minutes" "$W/out")" = 1 ] && grep -q "runs $(name "$OLD") again" "$W/out"; r=$?; forget; rm -r "$W/hangs"; [ $r = 0 ] && answers sage.test / 200 && [ "$was" = "$(state)" ] && stored && ! left; ok $? "…one that works on the copy and never answers on the site: waited for once, then the release before goes on"
+# (…that never answers, ignores the stop and is killed, its record "armed": the first time only, or each time.  A program of
+# the release's own, that holds the server's lock as a server does; it compares nothing itself, the real ones after it do.
+# That takes a disk that can be compared, ext4 or XFS: RUNBOOK.md, section 13)
+sudo -u sagebrush $S/current/bin/sagebrush-server check --data $D > "$W/out" 2>&1; grep -q "note this disk can be compared" "$W/out"; ok $? "(this machine's disk can be compared, which the next rows need)"
+held() { cat <<'P'
+import json, os, signal, sqlite3, sys, time
+d = sys.argv[1]; signal.signal(signal.SIGTERM, signal.SIG_IGN)
+l = sqlite3.connect(d + "/server.lock", isolation_level=None); l.execute("BEGIN IMMEDIATE")
+r = {"state": "armed", "boot_id": open("/proc/sys/kernel/random/boot_id").read().strip(), "at": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()), "up": float(open("/proc/uptime").read().split()[0])}
+with open(d + "/state/disk-state.json.tmp", "w") as f: f.write(json.dumps(r) + "\n"); f.flush(); os.fsync(f.fileno())
+os.replace(d + "/state/disk-state.json.tmp", d + "/state/disk-state.json")
+open(d + "/state/held-once", "w").close()
+while True: time.sleep(60)
+P
+}
+back() { for _ in $(seq 120); do answers sage.test / 200 && return; sleep 1; done; return 1; }
+for once in 1 ''; do
+  rm -rf "$W/dead"; held > "$W/held.py"
+  printf '#!/bin/bash\nif [ "$1" = serve ] && [[ "$3" = */site ]] && { [ -z "%s" ] || [ ! -e "$3/state/held-once" ]; }; then exec "${0%%/*}/python" -I "${0%%/*}/held.py" "$3"; fi\nexec "${0%%/*}/real" "$@"\n' "$once" > "$W/stub"
+  b=$(changed "$NEW" "$W/dead" "mv bin/sagebrush-server bin/real; install -m 755 $W/stub bin/sagebrush-server; install -m 755 $(readlink -f /usr/bin/python3) bin/python; install -m 644 $W/held.py bin/held.py; python3 -I - <<'P'
+import hashlib, json, os
+m = json.load(open('MANIFEST.json'))
+for f in ('bin/sagebrush-server', 'bin/real', 'bin/python', 'bin/held.py'): m['files'][f] = {'sha256': hashlib.sha256(open(f, 'rb').read()).hexdigest(), 'size': os.path.getsize(f)}
+json.dump(m, open('MANIFEST.json', 'w'))
+P")
+  ! run --download "$b" && grep -q "FAIL the disk-state record: armed" "$W/out" && ! grep -q "runs $(name "$OLD") again" "$W/out"; r=$?
+  if [ -n "$once" ]; then [ $r = 0 ] && grep -q "The site runs $(name "$NEW")" "$W/out" && answers sage.test / 200 && stored; ok $? "one that never answers and had to be killed: it is started again, compares its files with the disk, and serves"
+  else [ $r = 0 ] && grep -q "its record of the disk stayed" "$W/out" && stored; ok $? "…and one that does so each time: it says what to do, and nothing is taken back"; fi
+  sudo rm -f $D/state/held-once; before; back && stored; ok $? "…then the release before, put back by hand, serves"
+done
+rm -r "$W/dead" "$W/held.py"
+# (…that is 4 minutes at work on the copy's databases before it listens: it's waited for)
+dead "python3 -c 'import os, time
+f = os.open(\"/dev/zero\", os.O_RDONLY)
+for _ in range(24): os.read(f, 2 << 20); time.sleep(10)'" "exit 1"; ! run --download "$b" && grep -q "It works" "$W/out" && ! grep -q "No answer for" "$W/out"; r=$?; unmarked; before; [ $r = 0 ] && answers sage.test / 200; ok $? "a release at work on the copy for 4 minutes before it answers: waited for"
+sudo -u sagebrush sh -c "echo a stored file > $D/data/kept"; I=$(sudo stat -c %i $D/data/kept)
+# (…that changed the databases there and then takes 4 minutes, quietly: the release before can't go on, so it's waited for)
+dead ":" "sleep 240"; run --download "$b" && grep -q "so the new one gets half an hour" "$W/out" && newer && answers sage.test / 200 && [ "$(readlink -f $S/current)" = "$S/releases/$(name "$NEW")" ] && ! left; ok $? "one that changed the databases on the site and answers after 4 minutes: it stays"
+unmarked; before; sudo -u sagebrush sh -c "echo a stored file > $D/data/kept"; I=$(sudo stat -c %i $D/data/kept)
+dead ":" "exit 1"; ! run --download "$b" && grep -q "It works" "$W/out" && grep -q "can't go on with the databases" "$W/out" && grep -q "FAIL.*9999-newer" "$W/out" && newer && ! left; ok $? "…and that changed the databases there: nothing is taken back, and it says so"
+unmarked; before; sudo -u sagebrush sh -c "echo a stored file > $D/data/kept"; I=$(sudo stat -c %i $D/data/kept)
+# (the machine stops while the copy is tried: the script and the try are killed, and the service starts as after a boot)
+installer() { pgrep -o -f "^bash .*$(basename "$(own "$NEW")") --download"; }
+acc() { sudo -u sagebrush $S/current/bin/sagebrush-server admin --data $D "$@"; }
+gone_again() { acc delete "$1" --confirm "$1" > /dev/null; }
+trying() { for _ in $(seq 240); do systemctl is-active -q sagebrush-try && return; sleep 0.5; done; return 1; }
+again() { sudo rm -rf /opt/.sagebrush-install.*; sudo bash "$(own "$NEW")" --download "$OLD" > "$W/out" 2>&1; }
+dead "sleep 600" "exit 1"; was=$(state)
+sudo bash "$(own "$NEW")" --download "$b" > "$W/out" 2>&1 & RUN=$!
+trying; r=$?; sleep 2; answers sage.test / 200 && left && acc create during@example.org > /dev/null || r=1; ok $r "while the copy is tried the site is there, and an account is made"
+sudo kill -KILL "$(installer)"; sudo systemctl kill -s KILL sagebrush-try; sudo systemctl stop sagebrush-try 2> /dev/null; ends $RUN; how=$?; sudo systemctl restart sagebrush; sleep 3; forget
+[ $how != 99 ] && as_was "$was" && ! newer && stored && acc list | grep -q during@example.org; ok $? "…the machine stopped then: the release before, and the account, are there"
+sudo systemctl stop sagebrush; again && ! left && stored && answers sage.test / 200 && acc list | grep -q during@example.org; ok $? "…and the next run removes the copy, no stored file, and starts a site that was off"
+gone_again during@example.org
+sudo rm $D/data/kept; rm -r "$W/dead"
 # (the site answers and the files don't, so Caddy's new files are put back too; the Caddyfile is a link)
 cat > "$W/stub" <<'U'
 #!/bin/bash
@@ -132,15 +228,89 @@ case $1 in
   serve) exec python3 -c 'import http.server as h
 class A(h.BaseHTTPRequestHandler):
     def do_GET(s): s.send_response(200); s.end_headers()
-h.HTTPServer(("127.0.0.1", 8787), A).serve_forever()' ;;
+import json, sys
+h.HTTPServer(("127.0.0.1", int(json.load(open(sys.argv[1] + "/config.json"))["listen"].split(":")[1])), A).serve_forever()' "$3" ;;
   *) exec "${0%/*}/real" "$@" ;;
 esac
 U
 b=$(changed "$NEW" "$W/half" "mv bin/sagebrush-server bin/real; install -m 755 $W/stub bin/sagebrush-server")
 sudo mv /etc/caddy/Caddyfile /etc/caddy/Caddyfile.e2e; sudo ln -s Caddyfile.e2e /etc/caddy/Caddyfile
-was=$(state); ! run --download "$b" --cert "$W/own.crt" --key "$W/own.key" && grep -q "NOT UP" "$W/out" && grep -q "Putting Caddy's files from before back" "$W/out"; r=$?; sudo rm -r "$S/releases/$(name "$NEW")" "$W/half"
+was=$(state); ! run --download "$b" --cert "$W/own.crt" --key "$W/own.key" && grep -q "doesn't answer for both names" "$W/out" && grep -q "No answer for 3 minutes" "$W/out"; r=$?; sudo rm -r "$S/releases/$(name "$NEW")" "$W/half"
 [ $r = 0 ] && as_was "$was" && [ "$(readlink /etc/caddy/Caddyfile)" = Caddyfile.e2e ]; ok $? "the site goes on as it was: a release that answers for the site and not for the files, with a new certificate; the Caddyfile still a link"
 sudo mv -T /etc/caddy/Caddyfile.e2e /etc/caddy/Caddyfile
+# (the same, but only once it's open: in the network of its own, where it's tried, it's the real one)
+sed -i 's|^  serve) |  serve) [ "$(grep -c : /proc/net/dev)" != 1 ] \|\| exec "${0%/*}/real" "$@"; |' "$W/stub"
+b=$(changed "$NEW" "$W/half" "mv bin/sagebrush-server bin/real; install -m 755 $W/stub bin/sagebrush-server")
+C=$(sudo sh -c 'sha256sum /etc/caddy/*'); ! run --download "$b" --cert "$W/own.crt" --key "$W/own.key" && grep -q "NOT UP" "$W/out" && grep -q "only Caddy's files are put back" "$W/out" && ! grep -q "Putting the release before back" "$W/out" && [ "$C" = "$(sudo sh -c 'sha256sum /etc/caddy/*')" ] && [ "$(readlink -f $S/current)" = "$S/releases/$(name "$NEW")" ] && ! left; ok $? "a release that is open and isn't reached over HTTPS stays, and Caddy's files from before are back"
+run --download "$OLD" && answers sage.test / 200 && [ "$(readlink -f $S/current)" = "$S/releases/$(name "$OLD")" ]; ok $? "…and the release before installs again over it"
+rm -r "$W/half"
+before
+# (an account made during the try, and one as soon as the new release answers for the site, the script then interrupted)
+sudo bash "$(own "$NEW")" --download "$NEW" > "$W/out" 2>&1 & RUN=$!
+trying; r=$?; P=$(installer); sudo kill -STOP "$P"; acc create during@example.org > /dev/null || r=1; sudo kill -CONT "$P"; wake $RUN
+serving() { sudo readlink "/proc/$(systemctl show -p MainPID --value sagebrush)/exe" | grep -q "/$(name "$NEW")/"; }
+for _ in $(seq 6000); do serving && break; done; sudo kill -STOP "$P"; up=1; for _ in $(seq 60); do answers sage.test / 200 && { up=0; break; }; sleep 1; done
+[ $up = 0 ] && serving && acc create saver@example.org > /dev/null || r=1; sudo kill -TERM "$P"; sudo kill -CONT "$P"; ends $RUN; how=$?; [ $how != 0 ] && [ $how != 99 ] && ! grep -q "It runs" "$W/out" || r=1
+[ $r = 0 ] && serving && answers sage.test / 200 && [ "$(acc list | grep -cE '^(during|saver)@')" = 2 ] && ! left; ok $? "accounts made during the try and as the new release opens, the script interrupted then: both are there, and the new release stays"
+gone_again during@example.org; gone_again saver@example.org; again && answers sage.test / 200; ok $? "…and the release before installs again over it, once more"
+before
+# (what a person's terminal does: MODE OUTPUT COMMAND...  "stop": Ctrl-Z while the copy is tried, then fg, and the
+# window is closed once the prompt is back; "close": it's closed, or the connection lost, while the copy is tried; "last": at the last lines)
+cat > "$W/terminal" <<'P'
+import glob, os, pty, re, select, shlex, subprocess, sys, time
+mode, out, *cmd = sys.argv[1:]; seen = b""
+pid, fd = pty.fork()
+if pid == 0: os.environ["LC_ALL"] = "C"; os.execvp("bash", ["bash", "--norc", "--noprofile", "-i"])
+def until(what, secs):
+    global seen
+    end, start = time.time() + secs, len(seen)
+    while time.time() < end:
+        if re.search(what, seen[start:]): return
+        if select.select([fd], [], [], 1)[0]:
+            try: seen += os.read(fd, 65536)
+            except OSError: break
+            open(out, "wb").write(seen)
+    open(out, "ab").write(b"\nnot seen in the terminal: " + what + b"\n"); os.kill(pid, 9); sys.exit(1)
+os.write(fd, shlex.join(cmd).encode() + b"\n"); until(rb"Trying the new release on the copy", 600); time.sleep(0.3)
+if mode == "stop":
+    os.write(fd, b"\x1a"); until(rb"Stopped", 60)
+    states = [l.split()[0] for l in subprocess.run(["ps", "-eo", "stat,args"], capture_output=True, text=True).stdout.splitlines() if re.match(r"\S+\s+bash \S+ --download ", l)]
+    if not states or any(x[0] != "T" for x in states): open(out, "ab").write(b"\nthe installer isn't stopped: " + repr(states).encode() + b"\n"); sys.exit(1)
+    time.sleep(3); os.write(fd, b"fg\n"); until(rb"(?s)Sagebrush \(\S+\) runs at.*bash-[\d.]+\$ ", 900)
+if mode == "last":
+    until(rb"Sagebrush \(\S+\) runs at", 900); there = glob.glob("/opt/.sagebrush-install.*"); os.close(fd)
+    if there: open(out, "ab").write(b"\nstill there at the last lines: " + repr(there).encode() + b"\n"); sys.exit(1)
+    sys.exit(0)
+os.close(fd)
+P
+over() { for _ in $(seq 300); do [ -n "$(installer)" ] || return 0; sleep 1; done; echo "the installer still runs after 5 minutes" >> "$W/out"; sudo kill -KILL "$(installer)"; return 1; }
+# (each part of the rows below is looked at, and one that isn't so says which it was: WHAT COMMAND...)
+r=0; so() { "${@:2}" || { echo "not so: $1" | tee -a "$W/out"; r=1; }; }
+no_rest() { local f; f=$(sudo sh -c "ls -d /opt/.sagebrush-install.* /etc/caddy/.sagebrush-try.* $(dirname $D)/.upgrade-*" 2> /dev/null); [ -z "$f" ] && return
+  # (what lies there and who may read it, names only; and whether it was only late, which is a failure too)
+  { echo "left:"; sudo find $f -maxdepth 3 -printf '%M %u:%g %s %p\n' | head -60; sleep 10; echo "10 seconds later: $(sudo ls -d $f 2> /dev/null | tr '\n' ' ')"; } | tee -a "$W/out"; return 1; }
+same_state() { local now; now=$(state); [ "$1" = "$now" ] || { diff <(echo "$1") <(echo "$now") >> "$W/out"; return 1; }; }
+all_as_was() { so "the files and the release are as before" same_state "$1"; so "the site answers" answers sage.test / 200; so "the other site answers" as_was "$1"; so "nothing is left" no_rest; }
+was=$(state); python3 "$W/terminal" close "$W/out" sudo bash "$(own "$NEW")" --download "$NEW"; r=$?; so "the terminal's part ended well ($r)" [ $r = 0 ]; so "the installer ended" over; forget
+all_as_was "$was"; ok $r "the terminal closed while the copy is tried: the site goes on as it was, and nothing is left"
+python3 "$W/terminal" stop "$W/out" sudo bash "$(own "$NEW")" --download "$NEW"; r=$?; so "the terminal's part ended well ($r)" [ $r = 0 ]; so "the installer ended" over
+so "the new release runs" serving; so "the site answers" answers sage.test / 200; so "nothing is left" no_rest; ok $r "Ctrl-Z while the copy is tried, and fg: the upgrade goes on to its end"
+again; before
+python3 "$W/terminal" last "$W/out" sudo bash "$(own "$NEW")" --download "$NEW"; r=$?; so "nothing is there at the last lines ($r)" [ $r = 0 ]; so "the installer ended" over
+so "the new release runs" serving; so "the site answers" answers sage.test / 200; so "nothing is left" no_rest; ok $r "the terminal closed at the last lines: the new release runs, and nothing is left"
+# (what a run that was killed may leave; and an admin's own, by names like these)
+mine="/opt/.sagebrush-install.backup /etc/caddy/.sagebrush-try.backup"; sudo mkdir $mine; sudo touch /etc/caddy/.sagebrush-try.mycopy; mine="$mine /etc/caddy/.sagebrush-try.mycopy"
+killed=/opt/.sagebrush-install.Killed; sudo install -d -m 0711 $killed; sudo install -d -m 0700 $killed/own $killed/agent-host.old
+sudo cp /etc/caddy/Caddyfile $killed/own/; sudo install -m 0640 /etc/caddy/Caddyfile /etc/caddy/.sagebrush-try.Killed
+printf '%s\n' $killed /etc/caddy/.sagebrush-try.Killed | sudo tee $killed/made > /dev/null
+r=0; so "no agent host is served, so that is the only copy" [ ! -e $S/agent-host ]; so "it installs again" run --download "$NEW"; so "the only copy stays" sudo test -d $killed/agent-host.old; so "and is told" grep -q "^Kept: $killed" "$W/out"
+sudo rmdir $killed/agent-host.old; so "it installs once more" run --download "$NEW"; so "the admin's own stay" sudo ls -d $mine; sudo rm -d $mine; so "nothing is left" no_rest; ok $r "what a killed run left in /opt and /etc/caddy is removed by the next one, but not the only copy of the agent host's files"
+again; before
+# (its output goes to a program that ends, as with "| tee" and a lost connection, just before a release that works on the copy only)
+b=$(changed "$NEW" "$W/dead" 'mv bin/sagebrush-server bin/real; printf "#!/bin/bash\n[ \$1 != check ] || exit 0\ncase \$1\$3 in serve*/site) exit 1 ;; esac\nexec \"\${0%%/*}/real\" \"\$@\"\n" > bin/sagebrush-server; chmod 755 bin/sagebrush-server')
+was=$(state); { sudo bash "$(own "$NEW")" --download "$b" 2>&1 | sed '/^It works/q' > "$W/out"; } & ends $!; how=$?; forget
+r=0; so "the installer ended by itself, and not well ($how)" [ $how != 99 -a $how != 0 ]; so "the copy worked" grep -q "^It works" "$W/out"; all_as_was "$was"; ok $r "nobody reads its output any more, and the new release doesn't start: the release before is put back all the same"; rm -r "$W/dead"
+before
 sudo mv $UNIT /etc/sagebrush-e2e.service; sudo ln -s /etc/sagebrush-e2e.service $UNIT
 keeps "a service file that's a link" "is a link, to /etc/sagebrush-e2e.service" --download "$NEW" && [ -L $UNIT ]; ok $? "…which is still a link"
 sudo mv -T /etc/sagebrush-e2e.service $UNIT; sudo chmod 0666 $UNIT; run --download "$OLD" && [ "$(sudo stat -c '%F %a %U' $UNIT)" = "regular file 644 root" ]; ok $? "a service file all could write: after a run, only root can"
@@ -156,10 +326,12 @@ sudo cp -a $D/config.json "$W/config"; sudo python3 -c 'import json,sys; p=sys.a
 sudo python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); open(sys.argv[2],"w").write(json.dumps(c))' "$W/config" $D/config.json
 for _ in 1 2 3 4 5 6 7; do sudo systemctl restart sagebrush; done 2> /dev/null
 
-B=$(sudo sha256sum $D/config.json)
+B=$(sudo sha256sum $D/config.json); sudo -u sagebrush sh -c "head -c 100000 /dev/urandom > $D/data/kept"
+sums() { sudo find $D/data $D/bucket -type f ! -name '*.sqlite*' -exec sha256sum {} + | sort; }; K=$(sums)
 run --download "$NEW" && grep -q "the newer script" "$W/out"; ok $? "a newer download, by its own script (the config on one line, the service restarted too often just before)"
 answers sage.test / 200 && [ "$(readlink -f $S/current)" = "$S/releases/$(name "$NEW")" ] && sudo grep -q -- "--previous $S/releases/$(name "$OLD")\$" $UNIT; ok $? "…the site runs it, and keeps the release before for open tabs"
-touch "$W.end"; wait $!; rm "$W.end"; [ "$(grep -vc '^looked' "$W/seen")" = 0 ] && [ "$(sed -n 's/^looked \([0-9]*\) times/\1/p' "$W/seen")" -gt 50 ] && [ "$(sudo stat -c %a /etc/caddy/Caddyfile $UNIT | tr '\n' ' ')" = "640 600 " ]; ok $? "…what a private Caddyfile holds was never in reach of another user, during these upgrades or after, and it and the service file stay private"
+[ -n "$K" ] && [ "$K" = "$(sums)" ]; ok $? "…and every stored file has the bytes it had before the try"; sudo rm $D/data/kept
+touch "$W.end"; ends $LOOKS; how=$?; rm "$W.end"; [ $how != 99 ] && [ "$(grep -vc '^looked' "$W/seen")" = 0 ] && [ "$(sed -n 's/^looked \([0-9]*\) times/\1/p' "$W/seen")" -gt 50 ] && [ "$(sudo stat -c %a /etc/caddy/Caddyfile $UNIT | tr '\n' ' ')" = "640 600 " ]; ok $? "…what a private Caddyfile holds was never in reach of another user, during these upgrades or after, and it and the service file stay private"
 [ "$B" = "$(sudo sha256sum $D/config.json)" ] && sudo grep -q "tls internal" /etc/caddy/sagebrush.caddy; ok $? "…its settings and certificate as they were"
 [ "$(curl -sk --resolve other.test:443:127.0.0.1 https://other.test/)" = "another site" ] && [ "$(sudo grep -c "^import .*sagebrush.caddy" /etc/caddy/Caddyfile)" = 1 ]; ok $? "…another site of this Caddy still answers"
 run --download "$NEW" && sudo grep -q -- "--previous $S/releases/$(name "$OLD")\$" $UNIT; ok $? "the newer one again: the release before is still kept"

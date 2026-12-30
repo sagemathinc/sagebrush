@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { browser } from "./a14-cases.mjs";
 import { pairingUrl } from "../../host/src/link/pair-link.ts";
 import { Beats } from "../../host/src/beat.ts";
+import { chatId, synthChat } from "../../host/test/synth-chats.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { check, tempHome, until } from "../../host/test/kit.mjs";
@@ -254,7 +255,7 @@ try {
   const setUp = async () => {
     await P.ev(`(() => { if (!window.dials) { const W = window.WebSocket; window.dials = 0; window.WebSocket = class extends W { constructor(...a) { super(...a); window.dials++; } }; } return true; })()`);
     await P.ev(`(t.open(${JSON.stringify(id)}), true)`);
-    if (!(await seen(P, `document.querySelectorAll(".hc-item").length === 2 && document.querySelector(".hc-state").textContent === ""`))) throw new Error("the window didn't open: " + await P.ev(`document.querySelector("dialog.sb-hostchats")?.innerText.slice(0, 600) ?? "none: " + document.body.innerText.slice(0, 300)`));
+    if (!(await seen(P, `document.querySelectorAll("dialog.sb-hostchats").length === 1 && document.querySelectorAll(".hc-item").length >= 2 && document.querySelector(".hc-state").textContent === ""`))) throw new Error("the window didn't open: " + await P.ev(`document.querySelector("dialog.sb-hostchats")?.innerText.slice(0, 600) ?? "none: " + document.body.innerText.slice(0, 300)`));
     await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => !/Codex/.test(b.textContent)).click(), true)`);
     await P.until(`!!document.querySelector(".hc-log .artifact-card")`, 10_000);
     await click(P, ".hc-log .artifact-card");
@@ -281,12 +282,25 @@ try {
   await P.until(`document.querySelectorAll(".hc-item").length === 2`, 10_000);
   await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => !/Codex/.test(b.textContent)).click(), true)`);
   ok(await seen(P, `/after restart/.test(document.querySelector(".hc-log").textContent)`, 10_000) && await P.ev(`document.querySelector(".hc-text").value === ""`), "F-3: paired again, its window works, without the words of before");
+  // ---- a long chat: the host gives its end first; this window shows all of it, and an output as its row is opened
+  await click(P, ".hc-close");
+  const LONG = chatId(77);
+  await H.stop();
+  synthChat(join(hostOpts.dir, "chats"), { id: LONG, title: "Long one", turns: 400, say: (i) => (i === 2 ? { output: `${"x ".repeat(2000)} the end of it` } : {}) });
+  H = startHost({ ...hostOpts, port });
+  await P.ev(`(t.open(${JSON.stringify(id)}), true)`);
+  await P.until(`document.querySelectorAll(".hc-item").length === 3`, 15_000);
+  await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => /Long one/.test(b.textContent)).click(), true)`);
+  ok(await seen(P, `(() => { const l = [...document.querySelectorAll(".hc-log .msg")].map((m) => /^Answer (\\d+):/.exec(m.textContent)?.[1]).filter(Boolean).map(Number); return l.length === 400 && l.every((n, i) => n === i + 1); })()`, 20_000), "L-long: a long chat is here from its beginning", await P.ev(`[document.querySelectorAll(".hc-log .msg").length, document.querySelector(".hc-state").textContent]`));
+  await P.ev(`(() => { const t = [...document.querySelectorAll(".hc-log .turn")].find((t) => t.textContent.includes("Answer 2:")); for (const d of t.querySelectorAll("details")) d.open = true; return true; })()`);
+  ok(await seen(P, `(() => { const p = [...document.querySelectorAll(".hc-log pre")].find((x) => /the end of it/.test(x.textContent)); return !!p && p.closest("details").open; })()`, 5000), "…and a tool's output comes as its row is opened, which stays open");
+  await P.ev(`([...document.querySelectorAll(".hc-item")].find((b) => !/Codex|Long one/.test(b.textContent)).click(), true)`);
   await click(P, ".hc-close");
   await setUp();
   await Q.ev(`t.signOut().then(() => true)`);
   ok(await seen(P, left, 5000), "X-1: signed out in another tab: the window here goes, with the chat, its document and the words not sent", await P.ev(`document.body.innerText.slice(0, 300)`));
   const x = await press();
-  ok(x.dialed === 0 && said() === 0 && H.chats.list().length === chats0 && !x.dbs.includes("sagebrush-host-device-v1"), "X-2: …and Send or New chat pressed as it goes opens no connection and makes no new key", { ...x, said: said() });
+  ok(x.dialed === 0 && said() === 0 && H.chats.list().length === chats0 + 1 && !x.dbs.includes("sagebrush-host-device-v1"), "X-2: …and Send or New chat pressed as it goes opens no connection and makes no new key", { ...x, said: said() });
 } finally {
   await B.close();
   H.stop();
