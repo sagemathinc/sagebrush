@@ -345,6 +345,9 @@ export async function depsWith(rels, files, dir) {
 // the next Run starts a new runner (the sandbox again, never anything else).
 export const SANDBOX_FAILED = "Sage couldn't start in the sandbox; reload and try again";
 export const SANDBOX_START_MS = 60_000;
+/** Why Run can't start the sandbox with no network: its page is always fetched (a service worker doesn't serve a sandboxed
+ * frame, design/runner.md). A session started before goes on without one. */
+export const NO_NETWORK = "Not run: Sage can't start without a network connection. Connect, then press Run again";
 /** The engine's parts for Run: the hosting page's own kernel and runner classes (index.html's, where it runs code in
  * the runner: `classes` {WorkerKernel, RunnerWorker}), the runner page beside it at `base`, with no fallback. */
 export function sandboxEngine(classes, base) {
@@ -352,20 +355,25 @@ export function sandboxEngine(classes, base) {
     // (or how to load them, `load`: the editor's own page, frame.ts, which fetches them at the first Run)
     module: async () => (classes.load ? classes.load() : classes),
     worker: (mod) => new mod.RunnerWorker(new URL("runner/", base).href, {}),
+    // (whether the sandbox's page can be fetched: any answer counts, an error page too; HEAD, which web/sw.js leaves alone)
+    reachable: () => fetch(new URL("runner/", base), { method: "HEAD", cache: "no-store" }).then(() => true, () => false),
   };
 }
 /** Why Run can't run here: a page without the runner (the desktop app; a browser the site doesn't run the runner in). */
 export const NO_SANDBOX = "Run needs the sandbox Sagebrush runs code in, which this browser doesn't have here: open the file in Chrome or Edge on sagebrush.space";
+const NET_AGAIN_MS = 700;
 /** A Sage session, started once on the first call and kept; a start that fails is forgotten (the next call starts
- * again). `eng`: sandboxEngine(classes, base). Resolves to the kernel, ready; rejects with SANDBOX_FAILED.
+ * again). `eng`: sandboxEngine(classes, base). Resolves to the kernel, ready; rejects with SANDBOX_FAILED, or, as soon as
+ * two requests (NET_AGAIN_MS apart) have found no network, with NO_NETWORK.
  * `mount` (a share page's: [path, {url, sha256, size}][], the shared files its code may read): given to each worker
  * this session starts, after it is told it may change no file. get.dispose() ends the session for good (the correctness review, the hardening review:
  * dispose wins over a start at every step): a kernel started is stopped, one starting is stopped at once and never
  * returned, an engine still loading makes none, and every call after it rejects, never returning a kernel. */
 export function sessionOf(eng, startMs = SANDBOX_START_MS, mount = null) {
+  const noNetwork = async () => !!eng.reachable && !(await eng.reachable()) && (await new Promise((r) => setTimeout(r, NET_AGAIN_MS)), !(await eng.reachable()));
   let start = null, starting = null, stopWait = null;
   const get = () => (get.disposed ? Promise.reject(new Error(SANDBOX_FAILED)) : (start ??= (async () => {
-    const mod = await eng.module();
+    const mod = await eng.module().catch(async (e) => { throw (await noNetwork()) ? new Error(NO_NETWORK) : e; });
     // (ended while the engine loaded: nothing made)
     if (get.disposed) throw new Error(SANDBOX_FAILED);
     // (first, before anything runs: the document's code changes no file (the correctness review's LATEX-RUN-2), the page writing the
@@ -381,6 +389,8 @@ export function sessionOf(eng, startMs = SANDBOX_START_MS, mount = null) {
     const k = new mod.WorkerKernel({ createWorker: () => eng.worker(mod), onStart });
     starting = k;
     k.start();
+    let none = false;
+    const net = noNetwork().then((no) => { none = no; });
     const ok = await new Promise((res) => {
       if (k.ready) return res(true);
       const offs = [];
@@ -388,10 +398,17 @@ export function sessionOf(eng, startMs = SANDBOX_START_MS, mount = null) {
       const t = setTimeout(() => done(false), startMs);
       // (dispose() settles the wait at once: the kernel ended then, not at the deadline)
       stopWait = () => done(false);
-      offs.push(k.on("ready", () => done(true)), k.on("status", (s) => { if (/^error/.test(String(s))) done(false); }));
+      let over = false;
+      offs.push(() => { over = true; }, k.on("ready", () => done(true)), k.on("status", (s) => { if (/^error/.test(String(s))) done(false); }));
+      void net.then(() => { if (none && !over) done(false); });
     });
     starting = null;
-    if (!ok || get.disposed) { end(k); throw new Error(SANDBOX_FAILED); }
+    if (!ok || get.disposed) {
+      end(k);
+      // (a file of the sandbox's that failed first: whether that is the network is known a moment later)
+      if (!get.disposed) await Promise.race([net, new Promise((r) => setTimeout(r, 2 * NET_AGAIN_MS))]);
+      throw new Error(none ? NO_NETWORK : SANDBOX_FAILED);
+    }
     get.kernel = k;
     return k;
   })().catch((e) => { start = null; throw e; })));
