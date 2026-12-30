@@ -172,7 +172,13 @@ export function checkSent(x: unknown): SentAll {
   if (a.ok !== true) return { ok: false, error: plain(a.error, 2000) || "no reason given" };
   return { ok: true, sent: (Array.isArray(a.sent) ? a.sent : bad("list")).map(map).map((s: Record<string, unknown>) => ({ name: plain(s.name, 40), is: s.is === "sent" || s.is === "held" || s.is === "failed" ? s.is : bad("outcome"), ...(s.why === undefined ? {} : { why: plain(s.why, 300) }) })) };
 }
-const CHECKS = { agentfile: checkFile, agents: checkAgents, send: checkSent, browsers: checkBrowsers, remove: checkRemoved, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
+/** What's chosen for the subscriptions there. */
+export function checkSubscriptions(x: unknown): { ok: true; move: boolean; ask: boolean } | { ok: false; error: string } {
+  const a = map(x);
+  if (a.ok !== true) return { ok: false, error: plain(a.error) || "it couldn't be done" };
+  return typeof a.move === "boolean" && typeof a.ask === "boolean" ? { ok: true, move: a.move, ask: a.ask } : bad("choice");
+}
+const CHECKS = { subscriptions: checkSubscriptions, agentfile: checkFile, agents: checkAgents, send: checkSent, browsers: checkBrowsers, remove: checkRemoved, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };
 
 /** The host running on `dir`, asked; null: none answers there, or not as one would. */

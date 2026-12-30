@@ -1,0 +1,32 @@
+{
+ "engine/algo-linmod-constrained-ls/src/tests.rs :: no_limit_on_changes_but_the_callers :: assert!(all.iterations > 3 && all.status != crate::Status::NotConverged(crate::Reason::Cap)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/tests.rs :: no_limit_on_changes_but_the_callers :: assert_eq!((less.status, less.iterations), (crate::Status::NotConverged(crate::Reason::Cap), all.iterations - 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/tests.rs :: no_limit_on_changes_but_the_callers :: fn no_limit_on_changes_but_the_callers() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/tests.rs :: no_limit_on_changes_but_the_callers :: let ask = |max_changes| crate::solve(&q, &Options { stats: false, max_changes }, &|| false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/tests.rs :: powers_of_two :: assert_eq!([5e-324, 1e-323, f64::MIN_POSITIVE, 0.75, -1.0, f64::MAX].map(ilogb), [-1074, -1073, -1022, -1, 0, 1023]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/tests.rs :: the_test_of_a_certificate :: assert_eq!(certificate(&s, &y, &Ground::Exact(vec![0.0])).unwrap().unwrap().radius, f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ }
+}

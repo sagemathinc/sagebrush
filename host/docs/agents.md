@@ -74,6 +74,16 @@ minute, so a host killed outright loses little of it; the last one counts, never
   An optional random `identity` lets a paired browser ask this host for the display text known then via
   `accounts.who`. The host keeps that text privately in accounts.json: past a sign-out, until the last sign-in
   that had it is removed. It never goes into the chat log. Older turns have no selection to show.
+  Before each turn the host picks one (`src/pool.ts`): a new conversation gets the one whose week has most to lose an
+  hour until its reset, with room in its 5 hours. It stays there while there's room, for a switch loses the prompt
+  cache. If the person turned that on (`accounts.choice {move: true}`, or `sagebrush-host subscriptions move on`; off at first), it also moves of itself while there's
+  room, to one whose week has 3 times as much to lose, or 1.2 times once it was idle for an hour, and never while
+  something its agent began still runs, nor when its sign-in was chosen as it was made. The chat says when it moved, and
+  why; a chat made into a file leaves that line out. How much each Claude subscription is used is asked of Claude Code,
+  without a turn (in half a second as measured; one that takes 30 is ended. It's its `get_usage`, an experimental question of Anthropic's SDK that may change; any other answer is "not
+  known"): as the host starts, after a sign-in, every 10 minutes while agents work, and hourly that day; never the same
+  account twice within 10 minutes. `{ask: false}` turns that off, and the host goes by what turns report.
+  The two are kept in subscriptions.json.
   Which sign-in a conversation is on is kept in chat-accounts.json, so after a restart of the host it goes on with
   the same one.
 - `models`: per model, and per who used it (`by: "subagent"` for a subagent, `from` for an open model's provider): the
@@ -220,6 +230,15 @@ a working folder longer than Claude Code keeps in a project folder's name, that 
 own; the host notes it beside its copy (`<copy>.project`), so a new account's transcript goes to the same place. Claude
 Code also looks for a session by the folder it runs in, so a conversation that goes on in another folder has its newest
 transcript put there first.
+
+**Claude Code removes transcripts** older than `cleanupPeriodDays` (30, where no settings say another number) as one of its
+sessions begins. The host starts it with 3650, unless the person's own settings, or the folder's, have a number: that one
+stays. Codex removes none by itself.
+
+**Where the program has no session any more, and there's no copy it goes on with**, the conversation goes on in a new one
+(`Chats.lost`): in the same turn, the message goes to that session after the end of the chat, quoted, and a notice in the
+chat says so. What its agent went back from (`chat.back`) is left out of that, for good. `chat.given` is noted again for
+the new session, so a host killed in between still finds out whether its agent had the message. The host's copy of the old session is put aside in the chat's `agent/lost-…` folder.
 
 ## What other users can see
 

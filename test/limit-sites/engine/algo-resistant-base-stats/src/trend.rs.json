@@ -1,0 +1,12 @@
+{
+ "engine/algo-resistant-base-stats/src/trend.rs ::  :: use crate::dd::{exponent, ldexp, max_abs}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a function that finds the greatest magnitude, the memory a result needs, the names of options, thresholds and errors in the data; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-resistant-base-stats/src/trend.rs :: detrend :: let top = max_abs(x); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a function that finds the greatest magnitude, the memory a result needs, the names of options, thresholds and errors in the data; no cap of Sagebrush's on what a person computes"
+ }
+}

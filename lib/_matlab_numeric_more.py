@@ -747,6 +747,8 @@ def _var_weighted(x, w, args, sq):
 # (c = -1/(sqrt(2) erfcinv(3/2)), which makes the median absolute deviation of normal data its standard deviation)
 _MAD_SCALE = 1.482602218505602
 _OUTLIER_FACTOR = {"median": 3.0, "mean": 3.0, "quartiles": 1.5, "movmedian": 3.0, "movmean": 3.0}
+# (a moving method's windows hold at least this many elements in all: by the packs' kernel)
+_OUTLIER_CELLS = 20_000
 
 
 def _median_col(v):
@@ -806,19 +808,17 @@ def _bounds_of(v, method, factor, pct):
 
 
 def _outlier_args(args, name):
-    """(axis or None, method, window or percentiles, factor)"""
-    args, axis = list(args), None
+    """(axis or None, method, window, percentiles or most outliers, factor, sample points or None)"""
+    args, axis, points = list(args), None, None
     method, param = "median", None
     if args and not _istext(args[0]):
         axis = _axis_arg(args.pop(0))
     elif args and _text(args[0]).lower() not in ("thresholdfactor", "samplepoints", "datavariables", "maxnumoutliers",
                                                   "outputformat"):
         method = _text(args.pop(0)).lower()
-        if method in ("grubbs", "gesd"):
-            raise _err("%s: the '%s' method is not supported in Sagebrush." % (name, method))
-        if method not in ("median", "mean", "quartiles", "percentiles", "movmedian", "movmean"):
-            raise _err("%s: the method must be 'median', 'mean', 'quartiles', 'percentiles', 'movmedian' or "
-                       "'movmean' in Sagebrush." % name)
+        if method not in ("median", "mean", "quartiles", "grubbs", "gesd", "percentiles", "movmedian", "movmean"):
+            raise _err("%s: the method must be 'median', 'mean', 'quartiles', 'grubbs', 'gesd', 'percentiles', 'movmedian' or "
+                       "'movmean'." % name)
         if method in ("percentiles", "movmedian", "movmean"):
             if not args or _istext(args[0]):
                 raise _err("%s: the '%s' method needs %s." % (name, method, "the percentiles, [lower upper]"
@@ -829,12 +829,24 @@ def _outlier_args(args, name):
     factor = None
     while args:
         key = _text(args.pop(0)) if _istext(args[0]) else None
-        if key is None or key.lower() != "thresholdfactor" or not args:
-            raise _err("%s: %s; Sagebrush takes 'ThresholdFactor'." % (
+        if key is None or key.lower() not in ("thresholdfactor", "samplepoints", "maxnumoutliers") or not args:
+            raise _err("%s: %s; Sagebrush takes 'ThresholdFactor', 'SamplePoints' and 'MaxNumOutliers'." % (
                 name, "'%s' is not supported" % key if key else "options must be name-value pairs"))
         v = args.pop(0)
+        if key.lower() == "samplepoints":
+            points = v
+            continue
+        if key.lower() == "maxnumoutliers":
+            if method != "gesd":
+                raise _err("%s: MaxNumOutliers is only for the 'gesd' method." % name)
+            if not _m._isinstance_num(v) or not 1 <= _scalar(v) < _math.inf or _scalar(v) != _math.floor(_scalar(v)):
+                raise _err("%s: MaxNumOutliers must be a positive integer." % name)
+            param = _scalar(v)
+            continue
         if not _m._isinstance_num(v) or not 0 <= _scalar(v) < _math.inf:
             raise _err("%s: ThresholdFactor must be a nonnegative scalar." % name)
+        if method in ("grubbs", "gesd") and _scalar(v) > 1:
+            raise _err("%s: ThresholdFactor must be between 0 and 1 for the '%s' method." % (name, method))
         if method == "percentiles":
             raise _err("%s: ThresholdFactor is not supported with 'percentiles'." % name)
         factor = float(_scalar(v))
@@ -843,10 +855,10 @@ def _outlier_args(args, name):
         if P.size != 2 or P.dtype.kind == "c" or not 0 <= P[0] < P[1] <= 100:
             raise _err("%s: the percentiles must be two increasing values between 0 and 100." % name)
         param = [float(P[0]), float(P[1])]
-    return axis, method, param, _OUTLIER_FACTOR.get(method) if factor is None else factor
+    return axis, method, param, _OUTLIER_FACTOR.get(method) if factor is None else factor, points
 
 
-def _outliers(A, axis, method, param, factor, name, need_center):
+def _outliers(A, axis, method, param, factor, name, need_center, points, need_limits):
     """(TF, L, U, C) in MATLAB's axis order"""
     from _matlab_data import _to_front, _from_front, _window
     cls = _floating(A, name)
@@ -854,17 +866,26 @@ def _outliers(A, axis, method, param, factor, name, need_center):
         raise _err("%s: the data must be real and full." % name)
     if need_center and method in ("quartiles", "percentiles"):
         raise _err("%s: the center value C of the '%s' method is not supported in Sagebrush." % (name, method))
+    if need_limits and method in ("grubbs", "gesd"):
+        raise _err("%s: the thresholds and the center of the '%s' method are not supported in Sagebrush: MATLAB's page doesn't say how "
+                   "it forms them." % (name, method))
     M = np.transpose(_m._farr(A)).astype(np.float64)
     axis = _first_axis(M.shape) if axis is None else axis
     F, how = _to_front(M, axis)
     n, R = F.shape
     moving = method in ("movmedian", "movmean")
-    if moving:
+    if moving and points is None:
         kb, kf = _window(param)
         if np.any(np.isnan(F)):
             raise _err("%s: '%s' of data with NaN is not supported in Sagebrush." % (name, method))
-        if F.size * min(kb + kf + 1, max(n, 1)) > 20_000_000:
-            raise _err("%s: '%s' with this window is not supported in Sagebrush: too much work." % (name, method))
+    if points is not None or method in ("grubbs", "gesd") or moving and F.size * min(kb + kf + 1, max(n, 1)) >= _OUTLIER_CELLS:
+        from _matlab_fn.data_outliers import detect
+        out = detect(F, method, param, factor, name, points)
+        if cls == "single" and method not in ("grubbs", "gesd"):
+            out[1:] = [o.astype(np.float32).astype(np.float64) for o in out[1:]]
+            with np.errstate(invalid="ignore"):
+                out[0] = (F < out[1]) | (F > out[2])
+        return [_from_front(x, how) for x in out], cls
     out = [np.zeros((n if moving else 1, R)) for _ in range(3)]
     for c in range(R):
         col = F[:, c]
@@ -887,9 +908,10 @@ def isoutlier_(nargout, A, *args):
     """[TF, L, U, C] = isoutlier(A), isoutlier(A, method), isoutlier(A, 'percentiles', [lo hi]), isoutlier(A,
     movmethod, window), with dim and 'ThresholdFactor': which elements are outside the limits L and U: 3 scaled median
     absolute deviations from the median (the default), 3 standard deviations from the mean, 1.5 interquartile ranges
-    beyond the quartiles, the percentiles, or the moving forms of the first two. NaN is left out."""
-    axis, method, param, factor = _outlier_args(args, "isoutlier")
-    out, cls = _outliers(A, axis, method, param, factor, "isoutlier", nargout > 3)
+    beyond the quartiles, the percentiles, or the moving forms of the first two; or by Grubbs' or the generalized ESD test
+    ('grubbs', 'gesd'). NaN is left out."""
+    axis, method, param, factor, points = _outlier_args(args, "isoutlier")
+    out, cls = _outliers(A, axis, method, param, factor, "isoutlier", nargout > 3, points, nargout > 1)
     return _outputs([_back(out[0], "logical")] + [_back(x, cls) for x in out[1:]], nargout)
 
 
@@ -912,7 +934,7 @@ def rmoutliers_(nargout, A, *args):
                 least = _scalar(v)
         else:
             keep.append(a)
-    axis, method, param, factor = _outlier_args(keep, "rmoutliers")
+    axis, method, param, factor, points = _outlier_args(keep, "rmoutliers")
     d = _m._dims(A)
     if len(d) > 2:
         raise _err("rmoutliers: the data must be a vector or matrix.")
@@ -932,7 +954,7 @@ def rmoutliers_(nargout, A, *args):
         _floating(A, "rmoutliers")
         out, cls = [np.transpose(_arr(loc)).astype(bool)], _m.class_(A)
     else:
-        out, cls = _outliers(A, 1 if row else 0, method, param, factor, "rmoutliers", nargout > 5)
+        out, cls = _outliers(A, 1 if row else 0, method, param, factor, "rmoutliers", nargout > 5, points, nargout > 3)
     gone = np.sum(out[0], axis=1 - rm, keepdims=True) >= least
     stay = np.nonzero(~gone.reshape(-1))[0]
     M = np.transpose(_m._farr(A))

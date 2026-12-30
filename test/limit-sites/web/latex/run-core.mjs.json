@@ -136,5 +136,13 @@
   "class": "none",
   "owner": "the LaTeX editor's Run",
   "reason": "matched text that refuses nothing: the words for a result that didn't arrive"
+ },
+ "web/latex/run-core.mjs :: warmUp :: await runIn(k, driver(samples(items)), MAX_RESULT); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the LaTeX editor's Run",
+  "reason": "Present's start: a Run of small items of our own that loads what the document's need; its output is held to a Run's bound (MAX_RESULT), protecting the page, and is thrown away"
  }
 }

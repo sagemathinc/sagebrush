@@ -1,0 +1,92 @@
+{
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: ids_outside_the_range :: for v in [g.vertex_count(), g.vertex_count() + 1, MAX_VERTICES, NONE - 1, NONE] { #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: size_limits :: assert_eq!(make(MAX_VERTICES + 1), Error::TooManyVertices { n: 1 << 31 }); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: size_limits :: assert_eq!(make(MAX_VERTICES), Error::Limit { needed: 12 * u64::from(MAX_VERTICES) + 8, limit: 0 }); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: size_limits :: fn size_limits() { #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: size_limits :: let limited = |r: Result<Graph, Error>| assert!(matches!(r, Err(Error::Limit { .. })), \"{r:?}\"); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: size_limits :: let missing = MAX_EDGES as usize - new; #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: size_limits :: limited(complement(&dir(46341, &[]), &none)); // 46341 * 46340 #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: size_limits :: limited(complement(&und(65536, &[]), &none)); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: size_limits :: limited(join(&a, &b, &none)); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: size_limits :: limited(join(&with(missing), &other, &none)); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: size_limits :: limited(line_graph(&star(65536), &none)); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: size_limits :: limited(product(&a, &b, Product::Tensor, &none)); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: weights_and_colors :: assert_eq!((j.weights().unwrap(), j.colors().unwrap()), (&[0.0, inf, 1.0, 1.0, 1.0, 1.0][..], &[7, 8, u32::MAX, 0][..])); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: weights_and_colors :: assert_eq!((p.edges(), p.weights().unwrap(), p.colors().unwrap()), (&[(0, 2), (0, 1)][..], &[0.0, inf][..], &[8, u32::MAX, 7][..])); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: weights_and_colors :: assert_eq!((s.graph.edges(), &s.edges[..], s.graph.weights().unwrap(), s.graph.colors().unwrap()), (&[(0, 1)][..], &[1][..], &[inf][..], &[u32::MAX, 8][..])); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: weights_and_colors :: let g = Graph::from_edges(3, false, &[(0, 1), (1, 2)], Some(&[-0.0, inf]), Some(&[7, 8, u32::MAX]), &free()).unwrap(); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: wire_bytes :: assert_eq!(decode(big, &free()).unwrap_err(), Error::Limit { needed, limit: GIB }); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/hand.rs :: wire_bytes :: let needed = 12 * u64::from(MAX_VERTICES) + 8; #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ }
+}

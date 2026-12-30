@@ -54,7 +54,7 @@ const loadDocComments = (): Promise<typeof import("./comments-doc")> => import(d
 // (an agent on this computer, paired with the page: agent.ts, a chunk of its own, /sagebrush-latex-agent.js; mounted
 // once per page, as the editor switches files in place)
 const agentUrl = new URL("sagebrush-latex-agent.js", import.meta.url).href;
-// (the presenter, present.ts: a chunk of its own, /sagebrush-latex-present.js; a failed fetch is tried again by a URL of its own)
+// (the presenter, present.ts: a chunk of its own, /sagebrush-latex-present.js, fetched once a document has slides; a failed fetch is tried again by a URL of its own)
 const presentUrl = new URL("sagebrush-latex-present.js", import.meta.url).href;
 let presentMod: Promise<typeof import("./present")> | null = null, presentTries = 0;
 const loadPresent = () => (presentMod ??= (import(presentTries++ ? `${presentUrl}?try=${presentTries}` : presentUrl) as Promise<typeof import("./present")>).catch((e) => { presentMod = null; throw e; }));
@@ -853,13 +853,24 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (the slide to start at: the first one whose bottom is in the preview's view)
   const frameInView = () => { const top = right.getBoundingClientRect().top; const k = slidesNow().findIndex((s) => s.getBoundingClientRect().bottom > top + 8); return k < 0 ? 1 : k + 1; };
   let presenting: { stop(): void; at(): { frame: number; step: number }; go(frame: number, step?: number): void; running(on: boolean): void } | null = null;
-  presentBtn.onclick = () => void loadPresent().then((m) => {
+  // (Present starts the Sage session of a document with code, running none of it, and has what a Run fetches here: the
+  //  first Shift+Enter doesn't wait for it, and runs without a network too. Not of one whose code runs on its host: only
+  //  a Run starts anything there, and none is started here in its place)
+  const sessionHere = (rc: typeof import("./run-core.mjs")) => (sageSession ??= rc.sessionOf(rc.sandboxEngine(host.sandbox!, new URL(".", import.meta.url))));
+  const startSage = () => {
+    if (there?.on || !host.sandbox || !hasCode(E.lastCheck())) return;
+    const items = (E.lastCheck()?.sage ?? []) as any[];
+    if (items.some((x) => /\binteract\b/.test(x.code))) void loadInteract().catch(() => {});
+    void loadRun().then((rc) => (live() && !there?.on ? rc.warmUp(sessionHere(rc), items) : null)).catch(() => {});
+  };
+  presentBtn.onclick = () => (startSage(), void loadPresent().then((m) => {
     if (!live() || presenting) return;
     presenting = m.present({ slides: slidesNow, onRendered: E.onRendered, onRun: () => { runKey(false); }, onStop: () => { if (running) runBtn.click(); }, onShow: (st: HTMLElement) => { if (st.querySelector(".sageinteract")) void loadInteract().then((m) => { if (live()) m.live(st, sageSession as any, liveFid === host.fid ? liveIds : new Set()); }, () => {}); }, start: frameInView(), onExit: () => { presenting = null; presentBtn.focus(); } });
     // (a Run already under way as the presentation starts: the count says so at once)
     if (running) presenting.running(true);
-  }, () => say("Couldn't load the presenter. Check the network, then click Present to try again."));
-  E.onRendered(() => { presentBtn.hidden = slidesNow().length === 0; });
+  }, () => say("Couldn't load the presenter. Check the network, then click Present to try again.")));
+  let presentAsked = false;
+  E.onRendered(() => { presentBtn.hidden = slidesNow().length === 0; if (!presentBtn.hidden && !presentAsked) { presentAsked = true; void loadPresent().catch(() => {}); } });
   // (one wait for the chunk per page at most: renders while it comes add none, and once it comes the preview as it is
   //  then is coloured; the correctness review's SEC on #1009)
   let hlWait = false;
@@ -930,7 +941,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (!live() || running) return;
     if (onHost && !still()) { say(rc.CHANGED); return; }
     if (!onHost && !host.sandbox) { say(host.app ?? rc.NO_SANDBOX); return; }
-    const session: any = (sageSession ??= onHost ? rc.sessionThere(there!) : rc.sessionOf(rc.sandboxEngine(host.sandbox!, new URL(".", import.meta.url))));
+    const session: any = onHost ? (sageSession ??= rc.sessionThere(there!)) : sessionHere(rc);
     const c = onHost ? shown : E.lastCheck();
     if (!c) { say(BEHIND); return; }
     const items = (Array.isArray(c.sage) ? c.sage : []) as any[];
