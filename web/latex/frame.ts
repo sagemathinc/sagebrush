@@ -20,5 +20,5 @@ if (fid && /^[0-9a-f]{16}$/.test(fid) && parent !== window) {
   void fetch(WORKER).then((r) => r.arrayBuffer()).catch(() => {});
   // (Run's interpreter classes, as index.html's texSandbox has them where the page runs code in the runner: fetched at
   //  the first Run)
-  void mountPlaceTex(root, fid, globalThis.crossOriginIsolated === true && RUNNER_BROWSER ? { load: () => import(SANDBOX) } : null);
+  void mountPlaceTex(root, fid, globalThis.crossOriginIsolated === true && RUNNER_BROWSER ? { load: () => import(SANDBOX) } : null, () => import(SANDBOX));
 }

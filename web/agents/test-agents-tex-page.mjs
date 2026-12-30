@@ -2,7 +2,7 @@
 // The LaTeX editor's own page (/tex-frame/, web/latex/frame.ts) for a .tex of a paired host, in headless Chromium with the
 // assembled host (host/src/main.ts): one is kept ready, out of sight and out of reach of the keyboard, once a host is paired
 // (none before); the next .tex opened is shown in that very page, moved to the pane as it is, and another is made after it.
-// What is typed there is written on the host, and Run runs its Sage code, whose classes are fetched only then. Nothing of
+// What is typed there is written on the host, and Run, in this browser, runs its Sage code, whose classes are fetched only then. Nothing of
 // the notebook page is loaded for it. A reference followed in the preview, and Back, leave the document open. In a browser that can't move a loaded frame (no moveBefore) none is kept, and a
 // .tex opens in a page of its own. A preview of the site has the page too. The page does nothing by itself, outside a page that has a file for it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-tex-page.mjs
@@ -130,6 +130,8 @@ try {
   ok("TP-second", await seen(`${named("two.tex")} && /The second/.test(${src}?.value ?? "") && ${page}.__kept === 2`, 20000), "the next .tex in the next page");
   const run = `${page}.document.querySelector('.tex-head .tex-run')`;
   await until(`${run}?.hidden === false`, 20000);
+  // (in this browser: on the host, test-agents-host-tex.mjs)
+  await press(`${page}.document.querySelector('.tex-head .tex-where')`);
   await press(run);
   ok("TP-run", await seen(`${page}.document.querySelector('.tex-preview')?.textContent.replace(/[\\s,\u2009]/g, "").includes("1180591620717411303424and4711")`, 90000), "Run runs its Sage code, which reads a file beside it on the host, and the preview has the results", await ev(`[${page}.document.querySelector('.tex-status')?.textContent, ${page}.document.querySelector('.tex-preview')?.textContent.slice(0, 200)]`));
   ok("TP-run-lazy", (await fetched(`/sagebrush-latex-sandbox/`)).length === 1, "…with the classes fetched for it, once");

@@ -58,7 +58,12 @@ const b64 = (s) => {
  * function shows at the defaults, its printing and what it show()s (a plot as its SVG, anything else as text), bounded.
  * The script is that host only while it runs: the runtime's own host and display are put back after it, a Stop
  * included (the loop's finally). */
+// (`dir` true: the folder the interpreter was started in (a host's, sessionThere), with links followed, as it was before
+//  any of the document's code ran. Each result is numbered then (unbroken), and each module comes with its bytes' hash,
+//  null for one written since the Run began: which bytes were imported isn't known (depsThere). What's under
+//  site-packages is an installed package, not a helper beside the .tex)
 export function driver(items, dir = null) {
+  if (dir === true) items = items.map((it, i) => ({ ...it, i }));
   return `import json as _sx_json, io as _sx_io, sys as _sx_sys, traceback as _sx_tb, base64 as _sx_b64
 from sagebrush.preparse import preparse as _sx_pp
 try:
@@ -77,6 +82,15 @@ _sx_os = __import__("os")
 _sx_il = __import__("importlib")
 _sx_rx = __import__("re")
 _sx_d = _sx_json.loads(_sx_b64.b64decode("${b64(JSON.stringify(dir))}").decode("utf-8"))
+_sx_th = _sx_d is True
+if _sx_th:
+  try:
+    _sx_home
+  except NameError:
+    _sx_home = _sx_os.getcwd()
+  _sx_d = _sx_home
+  _sx_hl = __import__("hashlib")
+  _sx_t0 = __import__("time").time()
 try:
   _sx_prev
 except NameError:
@@ -87,6 +101,8 @@ def _sx_under(f, d):
     return False
   d = _sx_os.path.normpath(d)
   f = _sx_os.path.normpath(f)
+  if _sx_th and "/site-packages/" in f:
+    return False
   return f == d or f.startswith(d + "/") if d != "/" else f.startswith("/")
 for _sx_p in [p for p in (_sx_prev, _sx_d) if p is not None]:
   for _sx_n in [n for n, m in list(_sx_sys.modules.items()) if _sx_under(getattr(m, "__file__", None), _sx_p) or any(_sx_under(q, _sx_p) for q in list(getattr(m, "__path__", None) or []))]:
@@ -104,6 +120,18 @@ if _sx_d is not None:
     _sx_sys.path.append(_sx_d)
     _sx_added = _sx_d
 _sx_il.invalidate_caches()
+_sx_hs = {}
+def _sx_sha(p):
+  f = _sx_os.path.join(_sx_d, p)
+  try:
+    if _sx_os.stat(f).st_mtime >= _sx_t0:
+      return None
+    if p not in _sx_hs:
+      with _sx_io.open(f, "rb") as b:
+        _sx_hs[p] = _sx_hl.sha256(b.read()).hexdigest()
+    return _sx_hs[p]
+  except Exception:
+    return None
 def _sx_deps_line():
   if _sx_d is None:
     return
@@ -112,7 +140,7 @@ def _sx_deps_line():
     _sx_f = getattr(_sx_m, "__file__", None)
     if _sx_under(_sx_f, _sx_d):
       _sx_dl.add(_sx_os.path.normpath(_sx_f)[len(_sx_d.rstrip("/")) + 1:])
-  print("\\x1eSBTXD" + _sx_json.dumps(sorted(_sx_dl)))
+  print("\\x1eSBTXD" + _sx_json.dumps([[p, _sx_sha(p)] for p in sorted(_sx_dl)] if _sx_th else sorted(_sx_dl)))
 import builtins as _sx_bi
 try:
   _sx_h0
@@ -206,6 +234,8 @@ try:
       _sx_x = 1
     if _sx_ia:
       _sx_r["interacts"] = [{"spec": x["spec"], "out": x["out"], "shows": x["shows"]} for x in _sx_ia]
+    if _sx_th:
+      _sx_r["i"] = _sx_it["i"]
     _sx_deps_line()
     print("\\x1eSBTX" + _sx_json.dumps(_sx_r))
     if _sx_x:
@@ -328,6 +358,31 @@ export function parseDeps(out) {
   if (!Array.isArray(got) || got.length > DEPS_MAX || !got.every(safeRel)) return null;
   return got;
 }
+/** Of a Run on a host: every module a result of it used, with their hashes, as it printed them before that result
+ * ([[rel, sha256]]); "incomplete" if a result has no such list of its own, or one of a list isn't known, isn't one the
+ * results file can name, or came with two hashes. */
+export function depsThere(out) {
+  const all = new Map();
+  let list = null;
+  for (const line of String(out).split("\n")) {
+    if (line.startsWith(DEPS_MARK)) { try { list = JSON.parse(line.slice(DEPS_MARK.length)); } catch { list = null; } }
+    else if (line.startsWith(MARK)) {
+      if (!Array.isArray(list)) return "incomplete";
+      for (const d of list) {
+        if (!Array.isArray(d) || !safeRel(d[0]) || !/^[0-9a-f]{64}$/.test(d[1]) || (all.get(d[0]) ?? d[1]) !== d[1]) return "incomplete";
+        all.set(d[0], d[1]);
+      }
+      list = null;
+    }
+  }
+  return all.size > DEPS_MAX ? "incomplete" : [...all];
+}
+/** Of a Run on a host: its results up to the first that didn't arrive (one too large, or lost while the connection was
+ * down), so that none is taken for another's. */
+export const unbroken = (got) => { const k = got.findIndex((g, i) => g.i !== i); return k < 0 ? got : got.slice(0, k); };
+/** What's said of a Run on a host that isn't what was pressed any more. */
+export const CHANGED = "Not run: the document changed after you pressed Run; press Run again";
+const LOST = "its result didn't arrive (too large, or lost while the connection was down); press Run again";
 /** Those modules with their hashes, from the bytes the session was given (`files`, the folder's snapshot, `dir` its
  * folder: the exact input of the Run): [[rel, sha256]], the results file's `deps`; "incomplete" if `rels` is null or
  * one of them wasn't in the snapshot (a file the session had otherwise: not trusted). */
@@ -431,6 +486,26 @@ export function sessionOf(eng, startMs = SANDBOX_START_MS, mount = null) {
   return get;
 }
 
+/** The session of a document whose code runs on its host (`there`, there.ts), as sessionOf's: nothing is given to it (it
+ * runs in the document's own folder), and it's not waited for: the first Run starts it, however long the person takes to
+ * be asked, or the host to be reached. A Stop it doesn't obey is timed by the page around, from the host's answer. */
+export function sessionThere(there) {
+  let start = null;
+  const get = () => (get.disposed ? Promise.reject(new Error("this session has ended")) : (start ??= there.module().then((mod) => {
+    if (get.disposed) throw new Error("this session has ended");
+    const k = new mod.WorkerKernel({ createWorker: () => { const w = there.worker(); w.onended = (m) => { if (k.worker === w) k.restart("\n" + m.trim() + "\n"); }; return w; } });
+    k.interrupt = () => { if (k.pending.size) k.worker?.interrupt(k.nextId - 1); };
+    k.start();
+    return (get.kernel = k);
+  }).catch((e) => { start = null; throw e; })));
+  get.kernel = null;
+  get.disposed = false;
+  get.dispose = () => { get.disposed = true; get.kernel?.close(); get.kernel = null; };
+  let turn = Promise.resolve();
+  get.serial = (fn) => { const r = turn.then(fn, fn); turn = r.catch(() => {}); return r; };
+  return get;
+}
+
 /** The files of the .tex's folder (`texPath`'s, recursively) that the document's `codes` name, and those its named .py
  * and .sage files name in turn (William's H2: a folder of many files, the code using none of them, runs): each module
  * imported (m.py, or a package m/ and its .py files) and each quoted string that is the path of a file there; with
@@ -484,12 +559,13 @@ export function putFolder(k, files, s) {
   s.snapshot = files;
 }
 /** The session's script run in kernel `k`: what it printed (bounded by `max`) and why it ended early, if it did. */
+const STOPPED_RUN = "the run was stopped";
 export const runIn = (k, code, max) => new Promise((resolve) => {
   let out = "";
   k.execute(code, { mode: "sage" }, {
     start() {}, display() {}, interact() {}, clear() {}, input(_p, reply) { reply(null); },
     out(t, isErr) { if (!isErr && out.length < max) out += t; },
-    done(_ms, o) { resolve({ out, stopped: o?.interrupted ? "the run was stopped" : out.length >= max ? "the results are too large" : o?.error ? "the session stopped with an error" : "" }); },
+    done(_ms, o) { resolve({ out, stopped: o?.interrupted ? STOPPED_RUN : out.length >= max ? "the results are too large" : o?.error ? "the session stopped with an error" : "" }); },
     stopped(m) { resolve({ out, stopped: String(m || "the session stopped").trim().slice(0, 300) }); },
     skipped() { resolve({ out, stopped: "the session didn't run it" }); },
   });
@@ -528,7 +604,9 @@ export async function warmUp(session, items) {
 /** -> { ok: true, states, ms } | { stale: true } | { msg } (why nothing was written). `o`: { items (the worker's
  * check items), session (sessionOf), exec (runIn), ws, fid (the .tex's), current () => boolean, signal, max, now,
  * folder? () => folderFiles(...), store?, serial? (the session: sessionOf's get, and its get.serial), stop? (this Run's
- * own Stop: waiting, it runs nothing; running, its script is interrupted and what ran is written) } */
+ * own Stop: waiting, it runs nothing; running, its script is interrupted and what ran is written), there? (it runs on the
+ * document's host, sessionThere: in its folder there, so none is read), still? (whether that's still what was pressed:
+ * asked last before the script is sent) } */
 export async function runAndSave(o) {
   if (unread(o.items)) return { msg: UNREAD };
   const stale = () => !o.current() || !!o.signal?.aborted;
@@ -540,7 +618,7 @@ export async function runAndSave(o) {
   const k = await o.session();
   if (stale()) return { stale: true };
   // (the .tex still in the folder that was read: moved meanwhile, nothing runs)
-  const ran = await scriptRun(o, k, f ? f.dir : null, f && (async () => {
+  const ran = await scriptRun(o, k, o.there ? true : f ? f.dir : null, f && (async () => {
     const at = await o.ws.pathOfFile(o.fid);
     if (stale()) return null;
     if (o.stop?.aborted) return { stoppedBefore: true };
@@ -548,14 +626,17 @@ export async function runAndSave(o) {
     putFolder(k, f.files, o.store);
   }));
   if (!ran || stale()) return { stale: true };
+  if (ran.changed) return { msg: CHANGED };
   if (ran.moved) return { msg: "Not run: the .tex was moved meanwhile; press Run again" };
   // (a distinct mark: runIn's own `stopped` is why a Run that ran ended early, its results still written (the correctness review))
   if (ran.stoppedBefore === true) return { msg: "Stopped before it ran" };
+  // (it never ran there, the person's no say, or it ended before its first result: said, and what was saved stays)
+  if (o.there && ran.stopped && ran.stopped !== STOPPED_RUN && !parseOutput(ran.out).length) return { msg: /^(Not run|Stopped)/.test(ran.stopped) ? ran.stopped : "Not run: " + ran.stopped };
   const states = await statesAfter(o, ran);
   if (!states) return { stale: true };
   const { out } = ran;
   // (no results printed at all: nothing ran, nothing to record)
-  const deps = !f ? [] : parseOutput(out).length ? await depsWith(parseDeps(out), f.files, f.dir) : [];
+  const deps = o.there ? (parseOutput(out).length ? depsThere(out) : []) : !f ? [] : parseOutput(out).length ? await depsWith(parseDeps(out), f.files, f.dir) : [];
   if (stale()) return { stale: true };
   const bytes = new TextEncoder().encode(resultsText(states, deps));
   if (bytes.length > o.max) return { msg: "Not saved: the results are too large" };
@@ -618,6 +699,8 @@ function scriptRun(o, k, dir, before) {
       if (stale()) return null;
       if (o.stop?.aborted) return { stoppedBefore: true };
     }
+    // (on a host: only what was pressed, `still` the text shown, is sent)
+    if (o.still && !o.still()) return { changed: true };
     // (this Run cancelled (its page gone) or stopped (its Stop) while its script runs: that script interrupted, only
     //  it: the next Run's hasn't started. Stopped, what ran is still written, as before)
     const cancel = () => k.interrupt?.();
@@ -636,7 +719,8 @@ function scriptRun(o, k, dir, before) {
  * session returned one, so a document without any never fetches it (the hardening review's SIZE design for the Beamer plan's
  * PR 3); not there, none kept. */
 async function statesAfter(o, ran) {
-  const got = parseOutput(ran.out);
+  const all = parseOutput(ran.out), got = o.there ? unbroken(all) : all;
+  if (o.there && !ran.stopped && got.length < runnable(o.items).length && got.at(-1)?.s !== "error") ran = { ...ran, stopped: LOST };
   let ia = null;
   if (o.interacts && got.some((g) => Array.isArray(g.interacts) && g.interacts.length)) { try { ia = (await o.interacts()).interactsOf; } catch {} }
   if (!o.current() || o.signal?.aborted) return null;

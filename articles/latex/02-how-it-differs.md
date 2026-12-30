@@ -116,6 +116,11 @@ both, in a display `\[...\]` too.
 - `\sage{…}`, `\sageplot{…}`, `sageblock` and `sagesilent` run when you
   press **Run** (or Shift+Enter, also while presenting): in document
   order, in one Sage session in the browser. Nothing runs without that.
+- A `.tex` on one of your own hosts runs its code there, in the
+  document's folder, with that host's files and as you, as a notebook
+  there does. It says **Runs on NAME**; click that to run it in the
+  browser instead. Its widgets are live until the page is loaded again:
+  then press Run again.
 - If an item fails, the items after it don't run, and each says so.
   Here that includes the PythonTeX code after it, since both run in one
   document order. Real SageTeX and PythonTeX run separately, so a

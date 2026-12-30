@@ -30,7 +30,7 @@ export interface PresentOpts {
   fullscreen?: boolean;
   onExit?: () => void;
 }
-export interface Presenter { at: () => { frame: number; step: number; frames: number; steps: number }; go: (frame: number, step?: number) => void; next: () => void; prev: () => void; stop: () => void; running: (on: boolean) => void; el: HTMLElement }
+export interface Presenter { at: () => { frame: number; step: number; frames: number; steps: number }; go: (frame: number, step?: number) => void; next: () => void; prev: () => void; stop: () => void; /** whether a Run is under way, and what's to be known of it (it failed, its host is out of reach), beside the count */ running: (on: boolean, note?: string) => void; el: HTMLElement }
 
 const CSS = `
 .tex-page.tex-present { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; background: #000; overflow: hidden; }
@@ -52,7 +52,8 @@ export function present(o: PresentOpts): Presenter {
   document.body.appendChild(root);
   let frame = Math.max(1, o.start ?? 1), step = Math.max(1, o.step ?? 1), typed = "", stopped = false, busy = false, at = "";
   // (the count: the slide and its step, and while a Run is under way, that S stops it (board's words))
-  const counted = () => { count.textContent = at + (busy ? " · running… (S stops)" : ""); };
+  let note = "";
+  const counted = () => { count.textContent = at + (busy ? " · running… (S stops)" : "") + (note ? ` · ${note}` : ""); };
 
   const fit = () => {
     const s = stage.firstElementChild as HTMLElement | null;
@@ -127,5 +128,5 @@ export function present(o: PresentOpts): Presenter {
   show();
   root.focus();
   if (o.fullscreen !== false) void root.requestFullscreen?.().catch(() => {});
-  return { at: () => { const all = o.slides(); return { frame, step, frames: all.length, steps: all[frame - 1] ? stepsOf(all[frame - 1]) : 1 }; }, go, next, prev, stop, running: (on: boolean) => { busy = on; counted(); }, el: root };
+  return { at: () => { const all = o.slides(); return { frame, step, frames: all.length, steps: all[frame - 1] ? stepsOf(all[frame - 1]) : 1 }; }, go, next, prev, stop, running: (on: boolean, words = "") => { busy = on; note = words.slice(0, 200); counted(); }, el: root };
 }
