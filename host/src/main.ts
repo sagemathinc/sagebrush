@@ -123,6 +123,7 @@ import { ERR } from "./protocol.ts";
 import { VerbTable } from "./verbs.ts";
 import { isFree, ModelStore, SWITCH_OF } from "./agents/openmodel/models.ts";
 import { openTools, toolSpecs } from "./agents/openmodel/tools.ts";
+import { MAX_STEPS } from "./agents/openmodel/driver.ts";
 import type { PiSpec } from "./agents/openmodel/pi.ts";
 import type { ModelEntry } from "./agents/openmodel/models.ts";
 import { openClones, type Clones } from "./clones/clones.ts";
@@ -577,7 +578,7 @@ export function startHost(o: HostOptions) {
     registerAgentFileVerbs(verbs, agentFiles);
     fromProgram = openFromProgram({ chats, messages, watches, known: knownSecrets, log });
     makeAgents = openMakeAgents({ chats, messages, accounts, known: knownSecrets, log });
-    registerModelVerbs(verbs, { models, strict: hostStrict, log });
+    registerModelVerbs(verbs, { models, maxSteps: o.openModels?.maxSteps ?? MAX_STEPS, strict: hostStrict, log });
     if (o.release) {
       const r = o.release, ch = chats, from = r.updateUrl;
       if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), installed: () => { try { return readConfig(o.dir).service?.version; } catch { return undefined; } }, onStatus: () => transport?.notify("host.status", admin?.status()) });

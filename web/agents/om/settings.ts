@@ -8,6 +8,13 @@
 import { focusBack } from "../../workspace/focus-back";
 import type { KeyInfo } from "./core-backends";
 
+/** What is said of a temperature and a step limit, for a model in the page and one on a host. */
+export const TEMPERATURE_NOTE = "0 gives the steadiest answers; higher ones vary more. A model that thinks does so best at its own.";
+export const STEPS_NOTE = "The most model steps in one turn before it must answer. Unlimited: until it answers, you press Stop, or your key's limit is reached.";
+/** The choices of each, with one chosen already that isn't among them. 0 steps: no limit. */
+export const temperatureRows = (n?: number) => [...new Set([0, 0.3, 0.7, 1, ...(n === undefined ? [] : [n])])].sort((a, b) => a - b).map((x) => ({ v: String(x), t: String(x) }));
+export const stepRows = (n: number) => [...new Set([12, 24, 50, 100, 200, 500, n])].filter((x) => x).sort((a, b) => a - b).concat(0).map((x) => ({ v: String(x), t: x ? String(x) : "Unlimited" }));
+
 const DAY = 86_400_000;
 /** The line's warnings (nothing for the defaults: training not allowed, a key with time and credit left). */
 export function lineWarnings(o: { keyInfo?: KeyInfo | null; allowCollection?: boolean; now?: number }): string[] {

@@ -184,6 +184,18 @@ try {
   await row("Model", big); await button("Cancel"); await closed();
   ok("ML-cancel", H.models.get(meta().model)?.model === "tiny/agent-1b" && await lineIs("/Agent 1B/"), "Cancel changes nothing", [meta().model, await line()]);
 
+  // ---- the chat's own temperature and limit of steps
+  await openMenu(); await item("Model settings…"); await until(`!!document.querySelector('${D} [data-k="Max steps"]')`, 5000).catch(() => {});
+  const t0 = await row("Temperature"), s0 = await row("Max steps");
+  ok("ML-own-rows", t0?.value === "0" && t0.all === "0,0.3,0.7,1" && s0?.value === "50" && s0.all === "12,24,50,100,200,500,Unlimited", "Temperature and Max steps, as the host has them", [t0, s0]);
+  await row("Temperature", "0.7"); await row("Max steps", "12"); await shot("settings"); await shot("settings-phone", 390, 800, true); await wide(); await button("Cancel"); await closed();
+  ok("ML-own-cancel", meta().temperature === undefined && meta().maxSteps === undefined, "Cancel changes neither", meta());
+  await openMenu(); await item("Model settings…"); await until(`!!document.querySelector('${D} [data-k="Model"]')`, 5000); await row("Temperature", "0.7"); await row("Max steps", "12"); await button("Save"); await closed();
+  ok("ML-own-save", meta().temperature === 0.7 && meta().maxSteps === 12 && await lineIs("/temp 0\\.7 · 12 steps/") && meta(claude).maxSteps === undefined, "Save: this chat's own, and the line says so", [meta(), await line()]);
+  const own = await turn(chat, "And cousins?"); ok("ML-own-turn", own[0]?.temperature === 0.7, "its next turn has that temperature", own[0]?.temperature);
+  await openMenu(); await item("Model settings…"); await until(`!!document.querySelector('${D} [data-k="Model"]')`, 5000); await row("Max steps", "0"); await button("Save"); await closed();
+  ok("ML-own-unlimited", meta().maxSteps === 0 && await lineIs("/∞ steps/"), "Unlimited", [meta().maxSteps, await line()]);
+
   // ---- Claude's and Codex's line there, and a new chat's
   const others = [];
   for (const [id, re] of [[claude, "/^(Opus|Sonnet|Fable|Haiku|Claude)/"], [codex, "/./"]]) {
@@ -195,13 +207,13 @@ try {
   await openMenu(); await item("Agent and model…"); ok("ML-claude-rows", await seen(`!!document.querySelector('${D} [data-k="Thinking"]')`, 5000), "its last row opens the same window"); await button("Cancel"); await closed();
   // (offered what was used last there: here Claude Code)
   await ev(`(localStorage.setItem("sb-host-chat-choice-v1", '{"${H.transport.keys.id}":{"agent":"claude"}}'), document.querySelector('#threads .tnew-host[title="New chat on lab box"]').click(), true)`); await until(`!document.querySelector("#log .turn")`, 5000); await sleep(300);
-  await openMenu(); await item("Agent and model…"); await until(`!!document.querySelector('${D} [data-k="Agent"]')`, 5000); await row("Agent", "open"); await row("Model", small); await button("Save"); await closed();
+  await openMenu(); await item("Agent and model…"); await until(`!!document.querySelector('${D} [data-k="Agent"]')`, 5000); await row("Agent", "open"); await row("Model", small); await row("Max steps", "24"); await button("Save"); await closed();
   await openMenu(); await item("Big 9B"); await lineIs("/^Big 9B/");
-  ok("ML-new", (await line()) === "Big 9B", "a new chat, before its first message: chosen for it", await line());
+  ok("ML-new", (await line()) === "Big 9B · 24 steps", "a new chat, before its first message: chosen for it", await line());
   await ev(`document.querySelector("#editor .mb-block, #editor textarea").focus()`).catch(() => {}); await press(`document.querySelector("#editor .mb")`); await send("Input.insertText", { text: "Hello there" }); await sleep(200); await press(`document.querySelector("#send")`);
   await until(`!!document.querySelector("#log .turn")`, 10000); await sleep(500);
   const made = H.chats.list().find((c) => ![chat, claude, codex].includes(c.id));
-  ok("ML-new-made", made?.model === big, "…and its host has it with the first message", made);
+  ok("ML-new-made", made?.model === big && made.maxSteps === 24, "…and its host has it with the first message", made);
 
   // ---- the menu is its chat's: another chat shown, or its agent changed elsewhere, and it's gone
   const lag = (ms) => ev(`(window.lag = ${ms}, true)`), settled = async (f) => { for (let i = 0; i < 100 && !f(); i++) await sleep(50); await sleep(300); };

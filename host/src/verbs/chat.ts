@@ -86,9 +86,10 @@
 //                                                             The chat has another by now: an error, and they wait on)
 //   chat.folder {folder}                                    -> {folder}   (a folder an agent that may not do everything
 //                                                             could work in, "~/proj": its whole path, or why not)
-//   chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?, install?} -> {conversation}   (install: as chat.create, with agent; from: the mode
+//   chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, temperature?, maxSteps?, agent?, install?} -> {conversation}   (install: as chat.create, with agent; from: the mode
 //                                                             it had as the person chose: refused if it's another by
-//                                                             now; folder: as chat.folder, "" the host's own again; a Claude conversation's model: kept as
+//                                                             now; folder: as chat.folder, "" the host's own again; temperature (0 to 2) and
+//                                                             maxSteps (0: no limit): an open model's, "" for none of its own; a Claude conversation's model: kept as
 //                                                             its line's exact id, "opus" or an older id as its line's)
 //   chat.clear {conversation, stop?}                       -> {cleared}   (its agent starts afresh at the next message;
 //                                                             the log stays, with a chat.cleared event; stop: a running
@@ -165,6 +166,8 @@ const keyOf = (o: Record<string, unknown>) => {
   return k;
 };
 /** The person's yes to installing the agent's program on this host: they saw its size. */
+/** A number, or "" for none. */
+const numOr = (o: Record<string, unknown>, k: string): number | "" | undefined => { const v = o[k]; if (v !== undefined && v !== "" && typeof v !== "number") throw new VerbError(ERR.BAD_PARAMS, `${k}: a number, or "" for none`); return v as number | "" | undefined; };
 const yesTo = (o: Record<string, unknown>) => { if (o.install !== undefined && typeof o.install !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "install: true or false"); return o.install === true; };
 const plain = (f: () => unknown) => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
@@ -329,6 +332,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
         mode: o.mode === undefined ? undefined : str(o, "mode", { max: 64 }),
         from: o.from === undefined ? undefined : str(o, "from", { max: 64 }),
         folder: o.folder === undefined ? undefined : str(o, "folder", { max: 1024 }),
+        temperature: numOr(o, "temperature"), maxSteps: numOr(o, "maxSteps"),
         agent: o.agent === undefined ? undefined : agentOf(o.agent),
       };
     },

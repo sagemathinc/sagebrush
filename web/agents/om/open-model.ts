@@ -49,7 +49,7 @@ import { estimatedOpen, keepOpenPrices, openPriceIn, openPriceOf, type OpenPrice
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { allowTraining, everyKey, keepKey, mayTrain, offered, onKept, sender, takesKey, theirKey, type Sender } from "./kept-for";
 import { onWhose, whoseNow } from "../../workspace/signed-in";
-import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
+import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, STEPS_NOTE, TEMPERATURE_NOTE, tick, type Section } from "./settings";
 
 /** The step cap: a chat that never chose one gets DEFAULT_STEPS (50 since Dec 20; was 12: a chat that chose 12 or 40
  *  keeps it); 0 is unlimited (William, Dec 20: "it's my money, and i'm running this in my browser watching it"): until
@@ -987,8 +987,8 @@ export function openModels(d: OMDeps) {
       { title: "Model", cls: "om-set-model", body: [row(Object.assign(document.createElement("span"), { className: "om-set-val", textContent: labelOf(m) }), chg),
         ...(m.provider === "endpoint" ? [tick("om-sees", "It sees pictures", !!m.sees, (v) => { m.sees = v; kept(); }), note("On: the pictures in your messages, and the plots it makes, are sent to it.")] : seesOf(m) === null ? [] : [note(seesOf(m) ? "It sees pictures: those in your messages, and the plots it makes." : "It can't see pictures.")])] },
       ...(think ? [{ title: "Thinking", cls: "om-set-think", body: [row(think), note("How much it thinks before each step. More is better for mathematics, slower, and costs more: it's paid as output.")] }] : []),
-      { title: "Temperature", body: [row(temp), note("0 gives the steadiest answers; higher ones vary more. A model that thinks does so best at its own.")] },
-      { title: "Max steps", body: [row(steps), note("The most model steps in one turn before it must answer. Unlimited: until it answers, you press Stop, or your key's limit is reached.")] },
+      { title: "Temperature", body: [row(temp), note(TEMPERATURE_NOTE)] },
+      { title: "Max steps", body: [row(steps), note(STEPS_NOTE)] },
       { title: "Web search", cls: "om-set-web", body: or && m.tools !== false
         ? [tick("om-web", "Let the model search the web", webOn(m), (v) => { m.web = v; setWebPref(v); kept(); }),
           note(`OpenRouter's search (about $0.007 a search, from your key), at most ${WEB_TURN_MAX} a turn; each shown in the chat with its pages. Off: to save money, for privacy, or to benchmark the model alone.`)]

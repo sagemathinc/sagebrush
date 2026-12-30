@@ -64,7 +64,7 @@ import { sayAsks, sayWhileReading } from "./say";
 import { uiNext } from "./ui-flag";
 import { bare, modeWords, mountApprovals, neverAsks, showNoAsk, syncApprovals, syncUse, useOf } from "./host-may";
 import { codexDefault, defaultLevel, modelsFrom, type Row, rowOf, rows, runsOn } from "./runs-on";
-import { drawLine, lineMenu, lineMenuStays, lineOf } from "../om/settings";
+import { drawLine, lineMenu, lineMenuStays, lineOf, stepRows, STEPS_NOTE, temperatureRows, TEMPERATURE_NOTE } from "../om/settings";
 import { importAgent, mountAgentFiles } from "./agent-file-menu";
 import { type Cloner, cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { clearDialog } from "../chat-clear";
@@ -84,7 +84,7 @@ const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, D
 const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
 const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-type Choice = { agent: AgentKind; model?: string; effort?: string; /** what it may do (none: its agent's default), and the folder it works in then (none: the host's) */ mode?: string; folder?: string; /** the mode chosen for its last agent, this one having none: that agent's again, and for another, one that asks */ kept?: { agent: AgentKind; mode: string }; /** chosen though its program isn't on the host, with what installing it downloads said */ install?: true };
+type Choice = { agent: AgentKind; model?: string; effort?: string; /** an open model's (none: as its host has them) */ temperature?: number; maxSteps?: number; /** what it may do (none: its agent's default), and the folder it works in then (none: the host's) */ mode?: string; folder?: string; /** the mode chosen for its last agent, this one having none: that agent's again, and for another, one that asks */ kept?: { agent: AgentKind; mode: string }; /** chosen though its program isn't on the host, with what installing it downloads said */ install?: true };
 type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Models | null; /** its open models (null: not known, or it has none to offer) */ open: OpenModels | null; /** it has said so */ opens?: true; call: Call; forgotten: AbortController; gen: number; catching: Promise<void> | null; asking: Promise<void> | null; again?: boolean; /** it said its models by itself since it was asked */ said?: boolean; /** the header keeps the room of a model and level it hasn't said yet, till then (`none`: it didn't in time) */ room?: ReturnType<typeof setTimeout>; none?: boolean; listed: boolean; /** …on the connection there is now */ heard?: boolean; known: Set<string>; doubted: Map<string, ChatSummary | null>; off: () => void };
 /** a new chat, until its first message has made it on its host. `key`: its own name for it, so asked twice (an answer
  *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
@@ -1462,14 +1462,14 @@ async function first(d: Draft, text: string) {
     if (drafts.get(was) !== d) return lost();
     if ("failed" in made) return undo(made.failed);
     // (one made before may have taken an earlier choice, its answer lost: then all of it is said, defaults too)
-    const { agent, model, effort, mode, folder, kept, install } = d.choice, again = d.made !== undefined;
+    const { agent, model, effort, temperature, maxSteps, mode, folder, kept, install } = d.choice, again = d.made !== undefined;
     d.made = made.id;
     if (kept) {
       const e = await l.chats.set(made.id, { agent: kept.agent, mode: kept.mode, folder: folder ?? "" });
       if (drafts.get(was) !== d) return lost();
       if (e) return undo(e);
     }
-    const change = { ...(again || (kept ?? made).agent !== agent ? { agent, ...(install ? { install } : {}) } : {}), ...(again || model ? { model: model ?? "" } : {}), ...(again || effort ? { effort: effort ?? "" } : {}), ...(mode || (again && !kept && l.chats.modes[agent]) ? { mode: mode ?? "" } : {}), ...(folder || (again && l.chats.folder !== undefined) ? { folder: folder ?? "" } : {}), ...(d.named && made.title !== t.title ? { title: t.title } : {}) };
+    const change: Parameters<HostChats["set"]>[1] = { ...(again || (kept ?? made).agent !== agent ? { agent, ...(install ? { install } : {}) } : {}), ...(again || model ? { model: model ?? "" } : {}), ...(again || effort ? { effort: effort ?? "" } : {}), ...(again || temperature !== undefined ? { temperature: temperature ?? "" } : {}), ...(again || maxSteps !== undefined ? { maxSteps: maxSteps ?? "" } : {}), ...(mode || (again && !kept && l.chats.modes[agent]) ? { mode: mode ?? "" } : {}), ...(folder || (again && l.chats.folder !== undefined) ? { folder: folder ?? "" } : {}), ...(d.named && made.title !== t.title ? { title: t.title } : {}) };
     if (Object.keys(change).length) {
       const e = await l.chats.set(made.id, change);
       if (drafts.get(was) !== d) return lost();
@@ -1612,13 +1612,15 @@ function insteadOf(id: string, turn: Turn): { name: string; size?: number } | nu
  *  one that asks, which the host gives it too (first()). */
 const modeIn = (l: Live | undefined, c: { agent: AgentKind; mode?: string; kept?: Choice["kept"] } | undefined) => c?.mode ?? (c?.kept && l?.chats.modes[c.agent]?.careful);
 
+/** An open model's temperature in a chat: the one chosen, else its own while it thinks (undefined), else 0. */
+const temperatureIn = (l: Live, c: Choice) => c.temperature ?? ((c.effort || levelOf(l, "open", c.model) || "none") !== "none" ? undefined : 0);
 /** A chat's agent, model and thinking level: before its first message, or at its next turn; and what its open model may do
  *  there. Nothing is changed before Save. `no`: what went wrong just before, said in it; `may`: ticked before it. */
 function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
   const id = nowId(chat);
   const dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id);
   if (!l) return;
-  const s = summaryOf(id), now: Choice = dr ? dr.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort, mode: s?.mode };
+  const s = summaryOf(id), now: Choice = dr ? dr.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort, temperature: s?.temperature, maxSteps: s?.maxSteps, mode: s?.mode };
   const c = { ...(begun ?? now) }, d = dialog("host-chat-dlg", "Agent and model"), body = el("div", { className: "hcs" });
   headFor(d.querySelector("h3")!, "Agent and model", aboutChat(id));
   // (what it may do is its agent's: a chat kept from the default stays so, whatever agent it's given)
@@ -1660,6 +1662,10 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
       pick("Agent", agents.map((a) => ({ v: a, t: [AGENT_NAMES[a], a === "open" ? "" : lackWords(standing(l, { agent: a }), true)].filter(Boolean).join(" · ") })), c.agent, (v) => { c.agent = v as AgentKind; modeFor(c.agent); c.model = v === "open" ? l.open?.models[0]?.id : undefined; c.effort = undefined; }),
       ...(offered.length ? [pick("Model", its, c.agent !== "codex" ? c.model ?? normal : rowOf(c.model, normal), (v) => { c.model = v || undefined; if (c.effort && l.models && !effortsOf(l, c.agent, v).includes(c.effort)) c.effort = undefined; })] : open ? [] : [still("Model", its)]),
       ...(eff.length ? [pick("Thinking", rows(eff.map((e) => ({ v: e, t: e })), level ? { v: level, t: level } : undefined, "Default"), rowOf(c.effort, level), (v) => { c.effort = v || undefined; })] : open ? [] : [still("Thinking", [{ v: "", t: unsaid ? "Default" : "None to choose" }])]),
+      ...(open && l.open?.maxSteps !== undefined ? [
+        pick("Temperature", [...(eff.some((e) => e !== "none") ? [{ v: "", t: "The model's own" }] : []), ...temperatureRows(c.temperature)], String(temperatureIn(l, c) ?? ""), (v) => { c.temperature = v ? Number(v) : undefined; }), el("p", { className: "muted small hcs-note", textContent: TEMPERATURE_NOTE }),
+        pick("Max steps", stepRows(c.maxSteps ?? l.open.maxSteps), String(c.maxSteps ?? l.open.maxSteps), (v) => { c.maxSteps = Number(v); }), el("p", { className: "muted small hcs-note", textContent: STEPS_NOTE }),
+      ] : []),
       ...(open && l.open ? modelPart({ call: l.call, host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, may, tick: (k, on, at) => { may = { ...may, [k]: on }; no = ""; draw(at); }, done, add: (other) => void add(other), asked: credit?.id === c.model ? credit?.asked : undefined }) : []),
       ...(signedAs(l, c.agent) ? [el("p", { className: "muted small hcs-who", textContent: `Runs as ${signedAs(l, c.agent)}.` })] : toSignIn(l, c.agent) ? [el("p", { className: "small hcs-who" }, `${AGENT_NAMES[c.agent]} isn't signed in on ${l.record.name}. `, el("button", { type: "button", textContent: "Sign in", onclick: () => { d.close(); hooks.hostSignIn?.(l.record, toSignIn(l, c.agent)!, () => {}); } }))] : []),
       ...(size ? [el("p", { className: "muted small hcs-size", textContent: `${AGENT_NAMES[c.agent]} isn't on ${l.record.name} yet. Your first message to it installs it: a download of ${megabytes(size)}.` })] : []),
@@ -1742,7 +1748,7 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
       if (l.chats.changes(id)) void chooseNow(id, c.agent, () => ({ model: c.model, effort: c.effort }));
       chooseDraft(dr, { ...c, install: install || undefined }); keepChoice(dr.host, c); d.close(); redraw(); return;
     }
-    const change = { ...(c.agent !== now.agent || install ? { agent: c.agent, ...(install ? { install } : {}) } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}) };
+    const change: Parameters<HostChats["set"]>[1] = { ...(c.agent !== now.agent || install ? { agent: c.agent, ...(install ? { install } : {}) } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}), ...(c.temperature !== now.temperature ? { temperature: c.temperature ?? "" } : {}), ...(c.maxSteps !== now.maxSteps ? { maxSteps: c.maxSteps ?? "" } : {}) };
     // (a model still being added was chosen before this: then all that is shown here is said)
     if (Object.keys(change).length) { ok.disabled = body.inert = true; const all = l.chats.changes(nowId(id)) ? { ...change, model: c.model ?? "", effort: c.effort ?? "" } : change, e = await l.chats.choose(nowId(id), async () => ((await ensure(l)) ? l.chats.set(nowId(id), all) : "")); if (e !== null) { ok.disabled = body.inert = false; if (e) say(e); return; } keepChoice(l.record.id, c); }
     d.close(); redraw();
@@ -1800,7 +1806,7 @@ async function chooseNow(chat: string, agent: AgentKind, what: (l: Live, c: Choi
     const s = summaryOf(id);
     if (!s) return "the chat isn't there any more";
     if (s.agent !== agent) return "its agent changed: choose again";
-    const has: Choice = { agent, model: s.model, effort: s.effort }, w = await what(l, has);
+    const has: Choice = { agent, model: s.model, effort: s.effort, temperature: s.temperature, maxSteps: s.maxSteps }, w = await what(l, has);
     if (typeof w === "string") return w;
     const change = Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v ?? ""]).filter(([k, v]) => v !== (has[k as "model" | "effort"] ?? "")));
     const no = Object.keys(change).length ? await l.chats.set(id, change) : null;
@@ -1853,7 +1859,9 @@ function drawLineOf(chat: string) {
   if (!l || (!dr && !s)) { const box = $("#agent-opts"); if (box.querySelector(":scope > .om-line") && !lineOf(box, chat)) { box.replaceChildren(); box.hidden = true; } return; }
   const c: Choice = dr ? dr.choice : { ...s! }, on = runsThere(l, c, id), open = c.agent === "open";
   const name = open && !l.open?.models.some((m) => m.id === c.model) ? (l.open ? "Choose a model" : "Open model") : on.model || "Default model";
-  const line = drawLine($("#agent-opts"), { chat, label: name, bits: [open ? c.effort || levelOf(l, "open", c.model) || "" : on.effort], warns: [], menu: true }, () => lineMenuOf(chat));
+  // (a temperature and a step limit are said where the person chose them)
+  const its = open ? [c.temperature !== undefined ? `temp ${c.temperature}` : "", c.maxSteps === undefined ? "" : c.maxSteps ? `${c.maxSteps} steps` : "∞ steps"] : [];
+  const line = drawLine($("#agent-opts"), { chat, label: name, bits: [open ? c.effort || levelOf(l, "open", c.model) || "" : on.effort, ...its], warns: [], menu: true }, () => lineMenuOf(chat));
   // (till the host is heard, as it was: the line doesn't move when it is)
   const modes = l.chats.modes[c.agent];
   showNoAsk(line, chat, modes ? neverAsks(modes, modeIn(l, c)) : !dr && !!(s as Listed).noAsk, () => hostAgents.use(chat));

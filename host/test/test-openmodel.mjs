@@ -1781,6 +1781,42 @@ H.stop();
 });
 
 // ================= the host's end cuts a turn off before its session is written
+await part("temperature and steps", async () => {
+  const opts = { dir: join(home, "steps"), name: "steps", work, port: 0, origins: [], site: "https://sagebrush.space", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: () => {} };
+  let S = startHost(opts);
+  mkdirSync(work, { recursive: true });
+  const sm = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY }), p = S.pairingLink();
+  const { client } = await pairedClient({ url: `ws://127.0.0.1:${S.transport.loopbackPort}/sagebrush`, hostId: S.transport.keys.id, hostKey: S.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code });
+  const [a, b] = ["a", "b"].map((t) => { const { id } = S.chats.create("open", t); S.chats.set(id, { model: sm.id }); return id; }), set = (o) => client.call("chat.set", { conversation: a, ...o });
+  // (a model that lists a folder of its own each time, and never answers by itself)
+  let n = 0; const more = () => ({ call: { name: "ls", args: { path: "./".repeat(1 + (++n % 5)) } } });
+  const turn = async (id, text) => { const L = S.chats.get(id), was = finished(L).length, n0 = seen.length; S.chats.send(id, { id: `s${++n}`, text }); await until(() => finished(L).length > was, 60_000); return seen.slice(n0).filter((r) => r.body?.messages); };
+  const words = (id) => events(S.chats.get(id)).filter((e) => e.type === "text_delta").map((e) => e.text).join("");
+  script = more;
+  const list = (await client.call("models.list", {})).result, r = await set({ temperature: 0.7, maxSteps: 3 }), three = await turn(a, "count the primes");
+  ok(list.maxSteps === 50 && r.result?.conversation?.maxSteps === 3 && r.result.conversation.temperature === 0.7 && three.length === 3 && three.every((x) => x.body.temperature === 0.7) && words(a).endsWith("_I stopped after 3 steps without an answer._"), "a temperature and a step limit chosen for a conversation: its next turn has both", { max: list.maxSteps, r, n: three.length, words: words(a).slice(-200) });
+  script = () => ({ text: "ok" });
+  const other = await turn(b, "hi");
+  ok(other[0].body.temperature === 0 && S.chats.get(b).meta.maxSteps === undefined, "another conversation has the host's own", other[0].body.temperature);
+  for (const bad of [{ temperature: "1" }, { temperature: 3 }, { temperature: -1 }, { maxSteps: 1.5 }, { maxSteps: -1 }, { maxSteps: "50" }]) {
+    const no = await client.call("chat.set", { conversation: b, title: "changed", ...bad });
+    ok(/temperature: a number|maxSteps: a (whole )?number/.test(no.error?.message ?? "") && S.chats.get(b).meta.title === "b", `chat.set ${JSON.stringify(bad)}: refused, nothing changed`, no);
+  }
+  // (on another agent and back, and after a restart)
+  S.chats.set(a, { agent: "claude" }); S.chats.set(a, { agent: "open" });
+  S.stop(); S = startHost(opts); script = more;
+  const later = await turn(a, "go on");
+  ok(later.length === 3 && later[0].body.temperature === 0.7, "kept with the conversation, whatever agent it was on between, and over a restart", later.length);
+  // (no limit: more than the host's own, until it answers)
+  S.chats.set(a, { maxSteps: 0 }); let left = 60; script = () => (left-- ? more() : { text: "Done at last." });
+  const all = await turn(a, "to the end");
+  ok(all.length === 61 && words(a).endsWith("Done at last."), "0 steps: no limit, until it answers", all.length);
+  const { id: c } = S.chats.create("open", "c"); S.chats.set(c, { like: S.chats.get(a).meta, model: sm.id });
+  ok(S.chats.get(c).meta.temperature === 0.7 && S.chats.get(c).meta.maxSteps === 0, "a clone has them too", S.chats.get(c).meta);
+  S.chats.set(a, { temperature: "", maxSteps: "" }); script = () => ({ text: "ok" }); const none = await turn(a, "and now");
+  ok(none[0].body.temperature === 0 && !("temperature" in S.chats.get(a).meta) && !("maxSteps" in S.chats.get(a).meta), "neither chosen any more: the host's own again");
+  S.stop();
+});
 await part("a turn that the host's end cuts off", async () => {
   const opts = { name: "ends", work, origins: [], site: "https://sagebrush.space", port: 0, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: () => {} };
   for (const how of ["an update now", "killed", "killed in a call", "killed, by the steps a host before this one kept"]) {

@@ -47,17 +47,20 @@ export type OpenModelOptions = {
   hostName: string;
   /** whether this model is strict now (its own choice, and the host's) */
   strict(m: ModelEntry): boolean;
-  /** the step cap (0: none; the loop's repeat and failure guards still end a run that spins) */
+  /** the step cap of a conversation that has none of its own (default MAX_STEPS; 0: none; the loop's repeat and failure guards still end a run that spins) */
   maxSteps?: number;
   /** every other secret to keep out of what is shown (the host's own) */
   secrets?: () => string[];
-  /** the conversation's choices: `model` is its open model's id (models.ts), `effort` its thinking level (facts.ts) */
-  opts(chat: string): { model?: string; effort?: string };
+  /** the conversation's choices: `model` is its open model's id (models.ts), `effort` its thinking level (facts.ts);
+   *  `temperature` (none: the model's own while it thinks, else 0) and `maxSteps`, the most steps of a turn (0: no limit; none: the host's) */
+  opts(chat: string): { model?: string; effort?: string; temperature?: number; maxSteps?: number };
   /** a PiSpec for an entry (tests give a stand-in's); default piOpenAI */
   spec?: (m: ModelEntry, web: () => boolean) => PiSpec;
   log?: (s: string) => void;
 };
 
+/** The most model steps of a turn where the person chose no other. */
+export const MAX_STEPS = 50;
 /** How long the turns of a model the catalogue hasn't told of wait for it, from when it's asked. */
 const FACTS_WAIT = 5000;
 const waitFor = (p: Promise<unknown>, ms: number, signal: AbortSignal) => new Promise<void>((done) => {
@@ -384,7 +387,7 @@ export class OpenModelDriver {
     };
   }
 
-  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], { model: modelId, effort }: { model?: string; effort?: string } = {}, handing?: (text: string) => string): Promise<void> {
+  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], { model: modelId, effort, temperature, maxSteps = this.o.maxSteps ?? MAX_STEPS }: { model?: string; effort?: string; temperature?: number; maxSteps?: number } = {}, handing?: (text: string) => string): Promise<void> {
     // (steers taken into the next request: the model has them once it answers that one. The person's words that begin it are as
     //  any message of theirs, but beside another agent's they say whose they are)
     let went: Steer[] = [];
@@ -555,9 +558,9 @@ export class OpenModelDriver {
       for (;;) {
         runs++;
         const r = await runAgentPi(spec, tools, text, {
-          maxSteps: this.o.maxSteps ?? 50, maxTokens: m.provider === "openrouter" ? replyRoom(m.facts, ROOM) : ROOM_OWN,
+          maxSteps, maxTokens: m.provider === "openrouter" ? replyRoom(m.facts, ROOM) : ROOM_OWN,
           // (a model that thinks has its own: with none, the makers of several warn, it goes in circles)
-          ...(thinking && thinking.level !== "none" ? {} : { temperature: 0 }), signal: t.ac.signal, system, specs,
+          ...(temperature !== undefined ? { temperature } : thinking && thinking.level !== "none" ? {} : { temperature: 0 }), signal: t.ac.signal, system, specs,
           ...(session ? { session } : {}),
           steer: () => take(),
           onMessage: (m) => {
@@ -621,8 +624,7 @@ export class OpenModelDriver {
           return t.end("error", code, why);
         }
         if (r.answer === null) {
-          const cap = this.o.maxSteps ?? 50;
-          const note = r.stop === "stuck" ? `_I stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}._` : r.stop === "cap" && cap > 0 && r.turns >= cap ? `_I stopped after ${cap} steps without an answer._` : "_The model gave no answer._";
+          const note = r.stop === "stuck" ? `_I stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}._` : r.stop === "cap" && maxSteps > 0 && r.turns >= maxSteps ? `_I stopped after ${maxSteps} steps without an answer._` : "_The model gave no answer._";
           say(`om${runs}-end-${turnId.slice(-6)}`, note);
           flush();
         }

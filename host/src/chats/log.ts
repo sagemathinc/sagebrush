@@ -27,6 +27,9 @@ export type ChatMeta = {
   thread?: string;
   /** the person's choices for it: a model, a thinking level */
   model?: string; effort?: string;
+  /** an open model's: its temperature, and the most steps of a turn (0: no limit); none: as the host has them. They stay
+   *  with the conversation, whichever agent it's on */
+  temperature?: number; maxSteps?: number;
   /** what its agent may do without asking (agents/modes.ts); none: everything, as its program's default here */
   mode?: string;
   /** the folder the person chose for it to work in while it's on such a mode (agents/folder.ts); none: the host's */
@@ -69,6 +72,7 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.thread === undefined || (typeof m.thread === "string" && THREAD_RE.test(m.thread)))
   && (m.model === undefined || (typeof m.model === "string" && OPT_RE.test(m.model)))
   && (m.effort === undefined || (typeof m.effort === "string" && OPT_RE.test(m.effort)))
+  && (m.temperature === undefined || validTemperature(m.temperature)) && (m.maxSteps === undefined || validSteps(m.maxSteps))
   && (m.mode === undefined || (typeof m.mode === "string" && OPT_RE.test(m.mode)))
   && (m.others === undefined || (typeof m.others === "object" && m.others !== null && Object.entries(m.others).every(([a, c]: [string, any]) => (CHAT_AGENTS as readonly string[]).includes(a) && !!c && typeof c === "object"
     && [c.model, c.effort, c.mode].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))
@@ -95,6 +99,8 @@ export function readMeta(path: string): ChatMeta | null {
   return readState(path, v === 2 ? CHAT_META_HELD : CHAT_META);
 }
 export const validOption = (s: string) => OPT_RE.test(s);
+export const validTemperature = (n: unknown): n is number => typeof n === "number" && n >= 0 && n <= 2;
+export const validSteps = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
 /** What no event says of what waits: the turn that waits for its program (`turn`), with the model and thinking level it
  *  started with; the turn whose agent wasn't signed in, and is by now, but no turn could begin yet (`go`); the turn an update

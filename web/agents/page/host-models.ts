@@ -16,8 +16,9 @@ export type HostModel = {
   /** its thinking levels, the least first, and the one that runs when none is chosen (none: it has none, or its host doesn't say) */
   levels?: string[]; level?: string;
 };
-/** `keyOf`: a new model there can use the key of one it has. */
-export type OpenModels = { models: HostModel[]; strict: boolean; keyOf?: boolean };
+/** `keyOf`: a new model there can use the key of one it has. `maxSteps`: the most steps of a turn (0: no limit) of a chat that
+ *  has none of its own; not said by a host whose chats can't have one, nor a temperature. */
+export type OpenModels = { models: HostModel[]; strict: boolean; keyOf?: boolean; maxSteps?: number };
 type Reply = { result?: unknown; error?: { code: number; message: string } };
 export type Call = (method: string, params?: unknown) => Promise<Reply>;
 
@@ -26,7 +27,7 @@ const why = (r: Reply, host: string) => (r.error ? (r.error.code === -32601 ? `$
  *  the one whose key it asks about first (what's left on it). */
 export async function readModels(call: Call, fresh?: string): Promise<OpenModels | null | undefined> {
   const r = await call("models.list", fresh ? { fresh } : {}), v = r.result as Partial<OpenModels> | undefined;
-  return r.error?.code === -32601 ? null : v && Array.isArray(v.models) ? { models: v.models, strict: v.strict === true, ...(v.keyOf === true ? { keyOf: true } : {}) } : undefined;
+  return r.error?.code === -32601 ? null : v && Array.isArray(v.models) ? { models: v.models, strict: v.strict === true, ...(v.keyOf === true ? { keyOf: true } : {}), ...(typeof v.maxSteps === "number" ? { maxSteps: v.maxSteps } : {}) } : undefined;
 }
 /** Which key a model has: as its host says (`keyAs`); one from before that, by all it shows of it, so that none is left out. */
 const keyIs = (m: HostModel) => m.keyAs ?? JSON.stringify([m.key, m.keyInfo?.label, m.keyInfo?.limit, m.keyInfo?.remaining, m.keyInfo?.expires]);
