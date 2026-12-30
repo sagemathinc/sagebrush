@@ -4,7 +4,7 @@
 // Escape closes it, and the keyboard is back where it was opened from. SHOTS=dir keeps a picture of each.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-dialogs.mjs
 import "../own-home.mjs";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,7 +26,7 @@ try {
   process.env.STUB_LOG = join(home, "stub.log");
   const dir = join(home, ".sagebrush-host"), HC = chatId(1);
   synthChat(join(dir, "chats"), { id: HC, title: "On the host", turns: 2, at: Date.now() - 86_400_000 });
-  H = startHost({ dir, name: "lab box", home, work: join(home, "work"), origins: [site], site, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, port: 0 });
+  H = startHost({ dir, name: "lab box", home, work: join(home, "work"), origins: [site], site, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.1.37", keys: { active: "", recovery: "" }, channel: "dev", service: false }, log: () => {}, port: 0 });
   B = await browser();
   const P = await B.tab(), seen = async (f, ms = 5000) => { try { await P.until(f, ms); return true; } catch { return false; } };
   // (signed in, as the site would say)
@@ -90,6 +90,30 @@ try {
   await check("DG-may", "What it may do…", [[$("#attach-add")], [item("#plus-menu", "/What it may/")]], "#attach-add", { words: 130 });
   await check("DG-mic", "the microphone's question", [[$("#mic")]], "#mic", { main: 1, words: 25 });
   await check("DG-account", "Account…", [[$(ACC)], [item(".sbacct-menu", "/^Account/")]], ACC, { main: 1 });
+  // ---- About: which version this page, the site and each host are
+  {
+    const about = [[$(ACC)], [item(".sbacct-menu", "/^About/")]], rows = `[...document.querySelectorAll("#about-rows > *")].map((r) => r.innerText.replace(/\\s+/g, " ").trim())`, again = item("dialog[open]", "/^Reload$/");
+    await check("DG-about", "About…", about, ACC, { words: 60 });
+    const names = await (async () => { await press($(ACC)); const l = await P.ev(`[...document.querySelectorAll(".sbacct-menu button")].map((b) => b.textContent.trim())`); await P.key("Escape"); return l; })();
+    ok("DG-about-place", /^About/.test(names.at(-2)) && /^Sign out/.test(names.at(-1)), "…the last in the menu before Sign out", names);
+    for (const [q] of about) await press(q);
+    const host = await seen(`/^lab box host \\d+\\.\\d+\\.\\d+/.test(${rows}.at(-1))`), l = await P.ev(rows), made = JSON.parse(execFileSync("cat", [join(here, "..", "dist", "agents", "build.json")], { encoding: "utf8" }));
+    ok("DG-about-says", host && l.length === 3 && (made.commit ? l[0].startsWith(`Page ${made.commit.slice(0, 8)}`) && /, .*\d{4}/.test(l[0]) : l[0] === "Page not known") && l[1] === "Site the same version" && !(await P.ev(`!!${again}`)), "this page's commit and its time, the site's, and each host's version; no Reload where they are the same", { l, made });
+    await P.ev(`(window.__copied = "", navigator.clipboard.writeText = async (t) => { window.__copied = t; }, true)`); await press(item("dialog[open]", "/^Copy$/"));
+    ok("DG-about-copy", (await P.ev("window.__copied")).split("\n").length === 3 && /^Page: /.test(await P.ev("window.__copied")) && /\nlab box: host \d/.test(await P.ev("window.__copied")), "Copy: all of it as text", await P.ev("window.__copied"));
+    await P.key("Escape");
+    await P.ev(`(() => { const f = window.fetch; window.fetch = (u, o) => (String(u?.url ?? u).endsWith("/build.json") ? Promise.resolve(Response.json({ build: "0123456789abcdef", commit: "${"ab".repeat(20)}", at: "2027-01-02T20:00:00.000Z" })) : f(u, o)); return true; })()`);
+    for (const [w, h] of [[1500, 900], [390, 780], [223, 446]]) {
+      await P.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: w < 500 }); await sleep(200);
+      if (w < 900) await P.ev(`(document.querySelector("#menu")?.click(), true)`); await sleep(300);
+      for (const [q] of about) await press(q);
+      const newer = await seen(`/^Site abababab, /.test(${rows}[1]) && !!${again}`), fits = await P.ev(`(() => { const d = document.querySelector("dialog[open]"), r = d.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && d.scrollWidth <= d.clientWidth + 1; })()`);
+      ok(`DG-about-newer-${w}`, newer && fits, "a newer one on the site: which, with Reload beside it, inside the window", { l: await P.ev(rows), fits });
+      if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `about-${w}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+      await P.ev(`(document.querySelectorAll("dialog[open]").forEach((d) => d.close()), document.body.classList.remove("nav-open"), true)`);
+    }
+    await P.send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(200);
+  }
   await check("DG-out", "Sign out", [[$(ACC)], [item(".sbacct-menu", "/^Sign out/")]], ACC, { main: 1 });
   ok("DG-out-stays", await P.ev(`!!${$(ACC)} && !!${row}`), "…and nobody is signed out by it");
 

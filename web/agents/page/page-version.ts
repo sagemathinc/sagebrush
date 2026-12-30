@@ -8,6 +8,22 @@
 //   progress).
 // - window.__sbPageBuild is this page's id, so tests can prove which build they are running.
 declare const __SB_PAGE_BUILD__: string | undefined;
+/** The commit a build is made from: its id, its time, and whether the files were changed since. JSON; "" where the build didn't know. */
+declare const __SB_PAGE_FROM__: string | undefined;
+export type From = { commit: string; at: string; changed?: boolean } | null;
+export function fromOf(x: unknown): From {
+  const o = x as { commit?: unknown; at?: unknown; changed?: unknown } | null;
+  return o && typeof o === "object" && typeof o.commit === "string" && /^[0-9a-f]{40}$/.test(o.commit) && typeof o.at === "string" && !Number.isNaN(Date.parse(o.at)) ? { commit: o.commit, at: o.at, ...(o.changed === true ? { changed: true } : {}) } : null;
+}
+/** …this page's. (about.ts) */
+export function pageFrom(): From { try { return fromOf(JSON.parse(typeof __SB_PAGE_FROM__ === "string" ? __SB_PAGE_FROM__ : "")); } catch { return null; } }
+/** What the site has now: its page's build and what that is made from. null: it can't be read. */
+export async function readFrom(): Promise<{ build: string; from: From } | null> {
+  try {
+    const r = await fetch(new URL("build.json", import.meta.url), { cache: "no-store" }), j = r.ok ? await r.json() : null;
+    return typeof j?.build === "string" && j.build ? { build: j.build, from: fromOf(j) } : null;
+  } catch { return null; }
+}
 
 const BUILD: string | null = typeof __SB_PAGE_BUILD__ === "string" ? __SB_PAGE_BUILD__ : null;
 const NOTE = "A newer version of this page is ready: reload to use it";
