@@ -1,0 +1,17 @@
+{
+ "engine/algo-special-faddeeva/src/lib.rs :: precisions :: (q <= slow::MAX_PREC).then_some(q) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-faddeeva/src/lib.rs :: round :: if !(r <= f64::MAX) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-faddeeva/src/lib.rs :: unknown_stays_unknown :: assert!(!p.is_zero() && !known(p) && !(p.m.r <= f64::MAX) && p.sign() == 0, \"{v:?} {p:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

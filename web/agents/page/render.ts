@@ -29,7 +29,7 @@ import { revealEntry } from "./search-turns";
 import { uiNext } from "./ui-flag";
 import { chatMacros, chatTex, chatTexts, typesetChat, type MathModule } from "../chat-macros";
 import { stoppedHere } from "./stopped";
-import { otherKey, refusedNow, retryTurn, retryableOf } from "./chat-polish";
+import { otherKey, refusedNow, retryTurn, retryableOf, type Drawn } from "./chat-polish";
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -234,13 +234,15 @@ function inlineOf(thread: Thread): Map<string, UserEntry> {
   return new Map(steers.size ? thread.entries.flatMap((x) => (x.kind === "user" && steers.has(x.id) ? [[x.id, x] as const] : [])) : []);
 }
 const doubtKey = (d: Unsent["doubt"]) => (d?.going ? 3 : d?.again ? 2 : 1);
+// Redraw when Go on disappears on clearing context. JSON alone drops the callback.
+const buttonKey = (buttons: unknown) => JSON.stringify(buttons, (_k, v) => (typeof v === "function" ? 1 : v));
 /** An entry's node, drawn if it isn't as it is now, and put just after `after`. */
 function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, UserEntry>, after: Element): HTMLElement {
   const eid = idOf(entry);
   const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
   // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
   //  one never redraws it)
-  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? doubtKey(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([!!entry.above, uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? JSON.stringify(endedOf(thread, entry), (_k, v) => (typeof v === "function" ? 1 : v)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
+  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? doubtKey(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([!!entry.above, uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? buttonKey(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? buttonKey(endedOf(thread, entry)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
   let r = rendered.get(eid), made = false;
   const held = !!r && r.key !== key && !!pressedLine && r.node.contains(pressedLine);
   if (held) turnHeld = true;
@@ -536,7 +538,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ended: (t: Turn) => endedOf(thread, t),
     ...(!turn.outcome && hostAgents?.lost(thread.id) ? { lost: hostAgents.lost(thread.id)! } : {}),
-    ...(uiNext() ? { next: true, redraw: (t: Turn) => drawTurnAnew(t.turn_id), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
+    ...(uiNext() ? { next: true, redraw: (t: Turn) => drawTurnAnew(t.turn_id), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean, drawn?: unknown) => void retryTurn(thread, t, other, false, drawn as Drawn | undefined) } : {}),
     ...(linuxClaude && !hostAgents?.has(thread.id) && !session.inOtherTab(thread, turn) ? { linux: { terminal: () => linuxClaude?.openTerminal(), again: (t: Turn) => { if (session.inOtherTab(thread, t)) return; void session.stopThen(thread, () => void retryTurn(thread, t, false, true)); linuxClaude?.giveUp(thread.id); } } } : {}),
     ...(uiNext() && ofItsKey(thread, turn) ? { newKey: (t: Turn) => { if (hostAgents?.has(thread.id)) hostAgents.newKey(thread.id, t)?.(); else if (refusedNow(thread.id, t)) void otherKey(thread); } } : {}),
     ...(hostAgents?.has(thread.id) && hooks.hostSignIn ? { signIn: (t: Turn) => hostAgents!.signIn(thread.id, t.error!.signIn!) } : {}),

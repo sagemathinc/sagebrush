@@ -1151,8 +1151,9 @@ export class HostChats {
   }
 
   /** A turn whose agent's program couldn't be installed, tried again. (false: it was already, or there's nothing to.) `install`: as for a new
-   *  one, where another agent was chosen since. */
-  async retry(conversation: string, turn: string, install = false): Promise<boolean | { failed: string }> { const r = await this.change(conversation, "chat.retry", { turn, ...(install ? { install } : {}) }, { till: "known" }), x = r.result as { retried?: unknown } | undefined; return x ? x.retried === true : { failed: why(r) }; }
+   *  one, where another agent was chosen since. `to`: whose its messages will be, as the person read it: the host sends them to
+   *  no other. */
+  async retry(conversation: string, turn: string, install = false, to?: { agent: string; model?: string }): Promise<boolean | { failed: string }> { const r = await this.change(conversation, "chat.retry", { turn, ...(install ? { install } : {}), ...to }, { till: "known" }), x = r.result as { retried?: unknown } | undefined; return x ? x.retried === true : { failed: why(r) }; }
   /** Stop. `turn`: the one the person saw running as they pressed (a later one goes on); none: whatever runs. */
   async interrupt(conversation: string, turn?: string, of?: Place): Promise<string | null> { const r = await this.change(conversation, "chat.interrupt", turn ? { turn } : {}, { of, till: turn ? "gone" : "known", must: !of }); return r.result ? null : why(r); }
   /** Whether a conversation's agent would still be told to go on with this turn: its last, cut off, and not by the person;
@@ -1262,7 +1263,7 @@ export class HostChats {
       case "chat.message": {
         if (typeof p.id !== "string" || typeof p.text !== "string") break;
         // (the host's own, a wake: a line across the chat, never a message of the person's)
-        if (p.author === "host" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wokenBy(p.text, !!p.fresh), mode: "note", time: e.t, marker: "woken", ...(p.fresh ? { fresh: true as const } : {}) });
+        if (p.author === "host" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wokenBy(p.text, !!p.fresh, p.steer === true), mode: "note", time: e.t, marker: "woken", ...(p.fresh ? { fresh: true as const } : {}) });
         if (p.author !== "person") break;
         // (a steer with no turn running started one: it's an ordinary message; one into a running turn waits for the
         //  agent's receipt)
@@ -1275,7 +1276,7 @@ export class HostChats {
         if (steer) entry.receipt = "steering";
         // (one that begins a turn names it)
         else if (typeof p.turn_id === "string") entry.ran = p.turn_id;
-        if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) entry.answers = t.asked?.[p.answers]?.text ?? (c.from ? "an earlier question" : p.answers);
+        if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) { entry.answers = t.asked?.[p.answers]?.text ?? (c.from ? "an earlier question" : p.answers); entry.question = p.answers; }
         // (an answer that never reached the agent, sent again: here now, not where it was)
         const was = user(p.id);
         if (was) {
@@ -1301,12 +1302,14 @@ export class HostChats {
           break;
         }
         const u = user(p.id);
-        if (!u || u.marker) break;
+        if (!u || (u.marker && (u.marker !== "woken" || p.state !== "delivered"))) break;
         if (p.state === "delivered") {
-          u.mode = "steer"; u.receipt = "delivered"; delete u.settled;
-          if (typeof p.turn_id === "string") u.in_turn = p.turn_id;
-          // (it went into the running turn: shown there, where it went in, before what the agent says after it)
-          const turn = runningTurn(t);
+          // (a wake goes in at the same place as guidance, but stays a line across the chat)
+          if (!u.marker) {
+            u.mode = "steer"; u.receipt = "delivered"; delete u.settled;
+            if (typeof p.turn_id === "string") u.in_turn = p.turn_id;
+          }
+          const turn = runningTurn(t, "agent");
           if (turn && !turn.parts.some((x) => x.kind === "steer" && x.id === u.id)) turn.parts.push({ kind: "steer", id: u.id });
         } else if (p.state === "queued") {
           delete u.in_turn;
@@ -1335,7 +1338,11 @@ export class HostChats {
         if (typeof p.text === "string" && p.text.trim()) t.entries.push({ kind: "user", id: `notice-${e.seq}`, text: p.text, mode: "note", time: e.t, marker: "notice" });
         break;
       // (dismissed, or taken back: one asked without an id is no longer open either)
-      case "chat.dismiss": c.asking = undefined; break;
+      case "chat.dismiss":
+        c.asking = undefined;
+        // (an answer that no turn's agent had isn't to be given any more: its question is closed)
+        for (const x of t.entries) if (x.kind === "user" && x.question !== undefined && x.question === p.question) x.closed = true;
+        break;
       case "chat.ask":
         if (typeof p.text !== "string") break;
         // (a question with an id stays open until the host's list says it isn't; here, only what was asked and where)
@@ -1376,6 +1383,10 @@ export class HostChats {
           turn.agent = (kind && AGENT_NAMES[kind]) || "the host's agent";
         }
         if (ev.type === "turn_finished") {
+          if (turn && ev.kind === "limit" && turn.outcome !== "completed") {
+            const at = ev.limitReset;
+            turn.limitReset = typeof at === "number" && at > 0 && at < 8e15 ? at : null;
+          }
           const end = ev.ended as { by?: unknown; why?: unknown } | undefined;
           if (turn && turn.outcome !== "completed" && turn.cut?.by !== "person" && (end?.by === "person" || end?.by === "host" || end?.by === "program" || end?.by === "nobody")) turn.cut = { by: end.by, ...(typeof end.why === "string" ? { why: end.why } : {}) };
           for (const x of t.entries) {
@@ -1392,14 +1403,14 @@ export class HostChats {
 
 const jobTitle = (q: string) => { try { return `“${String(JSON.parse(q)).slice(0, 80)}”`; } catch { return "a job"; } };
 /** What a wake says, in one line: each watch's or sensor's own words start a line (what they quote never does: it's
- *  indented, or in quotes on the same line). fresh: a new session answers it, not the chat's agent. */
-export function wokenBy(text: string, fresh = false): string {
+ *  indented, or in quotes on the same line). fresh: a new session answers it, not the chat's agent; into: it went into the turn that agent ran. */
+export function wokenBy(text: string, fresh = false, into = false): string {
   const again = /^\[From this host \(Sagebrush\): your last turn was cut short at [\d: -]+ UTC: ([^.\n]*)\./.exec(text)?.[1];
   if (again) return `Went on by itself, after its turn was cut short: ${again}`;
   if (text.startsWith("[after the host's update]")) return "Went on after the host's update";
-  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [], lines = text.split("\n");
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [], news: string[] = [], lines = text.split("\n");
   for (const [i, l] of lines.entries()) {
-    const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l), j = /^\[job j[0-9a-f]{8} ("(?:[^"\\]|\\.)*")[^\]]*\] (.*?)(?:: exit 0)?(?:\. Its output: .*)?$/.exec(l);
+    const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")(?:; this may have reached you already)?\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l), j = /^\[job j[0-9a-f]{8} ("(?:[^"\\]|\\.)*")[^\]]*\] (.*?)(?:: exit 0)?(?:\. Its output: .*)?$/.exec(l);
     if (s) {
       let title = "a sensor";
       try { title = `“${cut(String(JSON.parse(s[1])), 100)}”`; } catch {}
@@ -1407,8 +1418,13 @@ export function wokenBy(text: string, fresh = false): string {
     } else if (w) said.push(cut(w[1], 160));
     else if (j) said.push(cut(`${jobTitle(j[1])} ${j[2].replace(/\b(the person|you) ended it\b/, (_, by) => (by === "you" ? "its agent ended it" : "you ended it"))}`, 160)); // (written to the agent; read by the person)
     else if (l.startsWith("[the message board] ")) said.push("your post on the board");
+    // (the host's word on another agent's turn: host/src/messages/ends.ts)
+    const e = /^\[(?:turn ended|not begun|can't be reached|can't be told)(?:; this may have reached you already)?\] (.*)$/.exec(l)?.[1];
+    if (e) { const m = /^(@\S+'s turn was cut short: [^.]*|@\S+ couldn't begin: [^.]*|@\S+ finished its turn without an answer|@\S+ never got|@\S+ hasn't begun)/.exec(e)?.[1]; news.push(cut(!m ? "news of a message it sent" : /(got|begun)$/.test(m) ? `${m}${m.endsWith("begun") ? " on" : ""} its message` : m, 160)); }
   }
-  return !said.length ? "Woken by its computer" : `${fresh ? "New session for" : "Woken by"} ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
+  if (!said.length && news.length) return `Its computer told it${into ? " while it worked" : ""}: ${news[0]}${news.length > 1 ? `, and ${news.length - 1} more` : ""}`;
+  said.push(...news);
+  return !said.length ? (into ? "Its computer told it something while it worked" : "Woken by its computer") : `${into ? "Came in while it worked:" : fresh ? "New session for" : "Woken by"} ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
 }
 const begunIn = (events: readonly LogEvent[]) => new Set(events.map((e) => (e.method === "turn.event" && (e.params.event as { type?: unknown } | undefined)?.type === "turn_started" ? e.params.turn_id : "")));
 /** Words whose message began before what's here, too long ago to be among what that's about: it begins with them, and says so. */

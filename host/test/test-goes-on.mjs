@@ -122,6 +122,65 @@ await part("an unanswered request after a turn that can't be tried again", async
     H.stop();
   }
 });
+await part("a wake that waits for a sign-in, wake-ups paused", async () => {
+  for (const by of ["sign-in", "command", "person"]) for (const restart of [false, true]) {
+    const boot = () => start(`wake-${by}-${restart}`), mine = `the heron ${by} ${restart} came`;
+    let H = boot();
+    const c = agent(H, "marsh"); person(H, c, "hello"); await ended(H, c, 1);
+    writeFileSync(process.env.STUB_OUT, ""); H.watches.wakeSaved(c, `[watch w0000000a, still armed] ${mine}`, "heron"); await ended(H, c, 2); rmSync(process.env.STUB_OUT);
+    const before = told().length, now = () => told().slice(before), n = () => now().filter((t) => t.includes(mine)).length;
+    H.watches.setPaused(true);
+    if (restart) { H.stop(); H = boot(); }
+    H.chats.signedIn("claude"); await sleep(300);
+    if (by !== "sign-in") { person(H, c, by === "command" ? "/compact" : "count the reeds"); await ended(H, c, 3); await sleep(300); }
+    const held = now();
+    if (restart && by !== "sign-in") { H.stop(); H = boot(); await sleep(300); }
+    const still = n() === 0;
+    H.watches.setPaused(false); await until(() => n() && !H.chats.isRunning(c), 8000); await sleep(200);
+    ok(held.length === (by === "sign-in" ? 0 : 1) && still && n() === 1, `it starts nothing till they aren't, and comes once then: ${by}${restart ? ", restarted" : ""}`, [held, still, now(), log(H, c).slice(-12).map((e) => e.params)]);
+    H.stop();
+  }
+});
+await part("a message sent while a wake finds its agent signed out, wake-ups paused", async () => {
+  const hold = process.env.STUB_OUT + ".hold";
+  for (const kind of ["claude", "codex"]) for (const by of ["person", "agent"]) for (const restart of [false, true]) {
+    const name = `behind-${kind}-${by}-${restart}`, boot = () => start(name), heron = `the heron ${name} came`, reeds = `count the reeds ${name}`;
+    let H = boot();
+    const c = agent(H, "marsh", kind), friend = agent(H, "friend"); person(H, c, "hello"); await ended(H, c, 1);
+    writeFileSync(hold, ""); writeFileSync(process.env.STUB_OUT, "");
+    H.watches.wakeSaved(c, `[watch w0000000a, still armed] ${heron}`, "heron"); await until(() => told().some((t) => t.includes(heron)));
+    H.watches.setPaused(true); if (by === "person") person(H, c, reeds); else await send(H, friend, "marsh", reeds);
+    rmSync(hold); await ended(H, c, 2);
+    if (restart) { H.stop(); H = boot(); }
+    const before = told().length, n = (x) => told().slice(before).filter((t) => t.includes(x)).length;
+    rmSync(process.env.STUB_OUT); H.chats.signedIn(kind); await until(() => n(reeds) && !H.chats.isRunning(c), 5000); await sleep(200);
+    const held = [n(reeds), n(heron)];
+    H.watches.setPaused(false); await until(() => n(heron) && !H.chats.isRunning(c), 8000); await sleep(200);
+    ok(held.join() === "1,0" && n(reeds) === 1 && n(heron) === 1, `it runs at the sign-in, the wake once the pause ends, each once: ${kind}, ${by}${restart ? ", restarted" : ""}`, [held, told().slice(before)]);
+    H.stop();
+  }
+});
+await part("a sign-in after a day, wake-ups paused, a message behind the wake", async () => {
+  const hold = process.env.STUB_OUT + ".hold", clock = Date.now, hour = 3_600_000;
+  // (hours from the wake to the message, and from the wake to the sign-in; what still runs then)
+  for (const kind of ["claude", "codex"]) for (const [sent, signed, runs] of [[0, 25, "0,0"], [0, 23, "1,1"], [10, 25, "1,0"]]) {
+    const name = `day-${kind}-${sent}-${signed}`, heron = `the heron ${name} came`, reeds = `count the reeds ${name}`;
+    const H = start(name), c = agent(H, "marsh", kind); person(H, c, "hello"); await ended(H, c, 1);
+    try {
+      writeFileSync(hold, ""); writeFileSync(process.env.STUB_OUT, "");
+      H.watches.wakeSaved(c, `[watch w0000000a, still armed] ${heron}`, "heron"); await until(() => told().some((t) => t.includes(heron)));
+      H.watches.setPaused(true);
+      Date.now = () => clock() + sent * hour; person(H, c, reeds);
+      rmSync(hold); await ended(H, c, 2);
+      const before = told().length, n = (x) => told().slice(before).filter((t) => t.includes(x)).length;
+      Date.now = () => clock() + signed * hour; rmSync(process.env.STUB_OUT); H.chats.signedIn(kind);
+      await sleep(700); await until(() => !H.chats.isRunning(c)); const held = n(heron);
+      H.watches.setPaused(false); await sleep(700); await until(() => !H.chats.isRunning(c));
+      const late = log(H, c).filter((e) => e.method === "chat.receipt" && e.params.reason === "late").length;
+      ok(`${n(reeds)},${n(heron)}` === runs && !held && late === 2 - n(reeds) - n(heron), `what is over a day old is dropped, the rest runs: ${kind}, sent after ${sent} h, signed in after ${signed} h`, [late, held, told().slice(before)]);
+    } finally { Date.now = clock; rmSync(hold, { force: true }); rmSync(process.env.STUB_OUT, { force: true }); H.stop(); }
+  }
+});
 await part("a sign-in after a day", async () => {
   const boot = () => start("day", { waits: [500] });
   let H = boot();
@@ -821,7 +880,7 @@ await part("what ends it", async () => {
   all.clear = await cut(H, "clear", "sort the cellar"); await H.chats.clear(all.clear); ok(!H.chats.goesOnAt(all.clear), "a cleared chat");
   await sleep(2200);
   ok(Object.values(all).every((c) => !again(H, c).length) && [all.stop, all.any, all.clear].every((c) => ends(H, c).length === 1), "none of these goes on by itself after that", Object.fromEntries(Object.entries(all).map(([k, c]) => [k, again(H, c).length])));
-  person(H, all.stop, "hi"); await ended(H, all.stop, 2); ok(/the person stopped your last turn/.test(told().at(-1)) && !/was cut short/.test(told().at(-1)), "…and its next turn isn't told to take that up", told().at(-1));
+  person(H, all.stop, "hi, attic"); await ended(H, all.stop, 2); const hi = told().findLast((x) => x.includes("hi, attic")) ?? ""; ok(/the person stopped your last turn/.test(hi) && !/was cut short/.test(hi), "…and its next turn isn't told to take that up", hi);
   // ---- Stop, just as it goes on
   const s = await cut(H, "just", "do:gate-j"); await until(() => H.chats.isRunning(s) && told().at(-1).includes("do:gate-j") && again(H, s).length, 5000); await sleep(200);
   ok(H.chats.interrupt(s, ends(H, s)[0].turn), "Don't go on, pressed just as it does"); await ended(H, s, 2); open("j"); await sleep(300);
@@ -859,7 +918,8 @@ await part("the host killed before the agent had what came next", async () => {
     l.append = (method, ...r) => { const x = append.call(l, method, ...r); if (method === "chat.given" && !copied) { copied = true; cpSync(join(home, dir), join(home, `${dir}-after`), { recursive: true }); } return x; };
     if (next === "person") person(R, c, more);
     await until(() => copied, 10_000); await sleep(100); R.stop(); rmSync(deaf);
-    const S = start(`${dir}-after`, { waits: [300] }), at = told().length;
+    // (counted before that host starts: its agent may be told as it does)
+    const at = told().length, S = start(`${dir}-after`, { waits: [300] });
     await until(() => told().slice(at).some((x) => x.includes(`> ${task}`)), 5000); await sleep(500); await until(() => !S.chats.isRunning(c), 5000);
     const got = told().slice(at);
     ok(copied && got.filter((x) => x.includes(`> ${task}`)).length === 1 && (next !== "person" || got.filter((x) => x.includes(more)).length === 1), `${next}: what was cut short is still gone on with, once`, got.map((x) => x.slice(0, 400)));

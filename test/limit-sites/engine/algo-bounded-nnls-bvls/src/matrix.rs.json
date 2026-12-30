@@ -1,0 +1,17 @@
+{
+ "engine/algo-bounded-nnls-bvls/src/matrix.rs ::  :: pub const MAX_ABS: f64 = 1e140; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/src/matrix.rs :: new :: if src.iter().any(|v| v.abs() > MAX_ABS) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/src/matrix.rs :: new :: let mut seen = vec![usize::MAX; rows]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

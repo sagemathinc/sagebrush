@@ -31,7 +31,7 @@ if (process.argv[2]) {
   for (const d of ["work", "accounts", "store"]) mkdirSync(join(dir, d), { recursive: true });
   const models = new ModelStore(join(dir, "store"), { openRouterBase: process.env.OR }), m1 = open ? models.list()[0]?.id ?? models.add({ provider: "openrouter", model: "a/b", name: "A", key: "sk-or-v1-0123456789abcdef0123" }).id : "";
   const C = new Chats({
-    dir: join(dir, "chats"), alone, contextNote: (_m, c) => `\n(open beside: ${c.file})`, onEvent: () => {}, account: () => ({ id: "default", configDir: acc }),
+    dir: join(dir, "chats"), alone, contextNote: (_m, c) => `\n(open beside: ${c.file})`, onEvent: () => {}, account: () => ({ id: "default", configDir: acc }), saysUnsure: () => mode === "hears",
     claude: { cwd: join(dir, "work"), bin: () => join(STUBS, "claude"), privateDir: join(dir, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", configDirs: () => [acc], onProcess: running.onProcess },
     codex: { cwd: join(dir, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [acc], onProcess: running.onProcess },
     open: { models, tools: () => ({ tools: { call: async () => ({ text: "", isError: false }) }, specs: [] }), standing: "stub", hostName: "h", strict: () => true },
@@ -193,6 +193,10 @@ for (const [agent, who] of [["claude", "person"], ["claude", "agent"], ["claude"
   const x = await one(agent, who, "kill", INTO.includes(who) ? "written" : "taken", lost, ["again", "again"]), [a, b] = x.r;
   ok(x.n <= 1 && x.r.every((r) => who === "wake" || r.now === "unsure") && doubts(a) === 1 && doubts(b) === 1 && b.states.filter((s) => s === "possibly_delivered").length === 1, `${agent}: ${WHO[who]} ${INTO.includes(who) ? "written to its agent" : "its agent took"}, whose record can't be read: it isn't given again, and the person is told so, once, also over another start`, x);
   if (who === "agent" || who === "told") ok(b.notes.length === 1 && /may not have been read/.test(b.notes[0]), "…and the agent that sent it", b.notes);
+});
+at(async () => {
+  const x = await one("claude", "agent", "kill", "taken", lost, ["hears", "hears"]), [a, b] = x.r;
+  ok(b.now === "unsure" && doubts(a) === 1 && doubts(b) === 1 && !b.notes.length, "…who isn't told it twice, where it hears of its messages' ends (messages/ends.ts)", b);
 });
 // (a program that a killed host left and that couldn't be ended may take it yet)
 at(async () => {

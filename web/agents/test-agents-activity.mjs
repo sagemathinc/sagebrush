@@ -495,13 +495,13 @@ try {
   await seen(`!!document.querySelector('#threads [data-thread="${idle.id}"] .dot')`);
   mkdirSync(join(home, "work", "some", "folder"), { recursive: true }); writeFileSync(join(home, "work", "some", "folder", "log-0"), "one\ntwo\n"); H.watches.tick();
   await opened();
-  const CAME = "2 new lines came. The agent sees them when this turn ends.";
+  const CAME = "2 new lines came. The agent gets them within a minute.";
   await seen(`document.querySelector("#wakes-list .wl-note")?.textContent.startsWith("2 ")`);
   const wait = [await note(), await alarm(), H.watches.held().map((x) => x.reason)];
-  ok("A-wakes-turn", wait[0]?.words === CAME && !wait[0].holds && wait[0].plain && !wait[1][3] && wait[1][4] === usual && wait[1][0] === "11" && !/held|paused/.test(wait[1][1]) && wait[2].join() === "busy", "new lines that wait for the turn that runs: said so, with no warning's colour, sign or count", wait);
+  ok("A-wakes-turn", wait[0]?.words === CAME && !wait[0].holds && wait[0].plain && !wait[1][3] && wait[1][4] === usual && wait[1][0] === "11" && !/held|paused/.test(wait[1][1]) && wait[2].join() === "busy", "new lines that go into the running turn: said so, with no warning's colour, sign or count", wait);
   await both("wakes-turn");
   await mouse("#wakes-list .wl-more");
-  ok("A-wakes-turn-window", await seen(`[...document.querySelectorAll("dialog.win .act-none")].some((e) => e.textContent === "2 new lines came. “idle” sees them when this turn ends.") && !document.querySelector("dialog.win .holds")`, 3000), "…the same in Activity, as plainly", await text(D));
+  ok("A-wakes-turn-window", await seen(`[...document.querySelectorAll("dialog.win .act-none")].some((e) => e.textContent === "2 new lines came. “idle” gets them within a minute.") && !document.querySelector("dialog.win .holds")`, 3000), "…the same in Activity, as plainly", await text(D));
   await shut();
   for (let i = 0; i < 400 && (H.chats.isRunning(idle.id) || H.watches.held().length); i++) await sleep(50);
   ok("A-wakes-turn-over", !H.watches.held().length && await seen(`!/came/.test(document.querySelector("#chat-activity").title)`), "…the turn over: it has them, and nothing is said any more", await alarm());
