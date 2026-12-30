@@ -14,6 +14,7 @@ import { uiNext } from "./ui-flag";
 import { zoneHere } from "../../workspace/person-time";
 import { over } from "./left";
 import { fileMode } from "./home";
+import { noticed } from "./notices";
 import { closedElsewhere } from "./pane";
 import { chatStoreNow, keepsNothing, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
@@ -140,6 +141,7 @@ export const session = new ChatSession({
         );
       }
     }
+    if (d.type === "attention" || d.type === "turn_finished") noticed();
     if (thread.id === state.current) schedule();
     // (another chat's agent asks, or was answered: its row in the list says so)
     else if (d.type === "attention") renderSidebar();

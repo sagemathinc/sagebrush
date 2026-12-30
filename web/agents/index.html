@@ -176,6 +176,10 @@
   #ask-drawer .ask-sash:hover, #ask-drawer .ask-sash:focus-visible { background: light-dark(#0001, rgba(255,255,255,.09)); outline: none; }
   #ask-drawer .ask-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 6px 14px; flex: none; }
   #ask-drawer .grow { flex: 1; }
+  #ask-drawer .ask-list:has(+ .ask-desk) { flex: 0 1 auto; }
+  #ask-drawer .ask-desk { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 14px 8px; color: var(--muted); font-size: 12.5px; }
+  #ask-drawer .ask-desk button { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; padding: 3px 4px; border-radius: 6px; }
+  #ask-drawer .ask-tell { text-decoration: underline; text-underline-offset: 2px; }
   #ask-drawer .ask-x { border: 0; background: none; cursor: pointer; font-size: 15px; color: var(--muted); padding: 4px 8px; border-radius: 6px; }
   #ask-drawer .ask-x:hover { background: light-dark(#e2ded2, #303431); color: var(--ink); }
   #ask-drawer .ask-list { overflow-y: auto; flex: 1; min-height: 0; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 12px; }
