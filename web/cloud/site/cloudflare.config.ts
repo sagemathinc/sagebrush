@@ -192,6 +192,9 @@ export default defineConfig({
               LINUX_ORIGIN: bindings.text("https://linux-dev.sagebrush.space"),
               LINUX_ASSET_HMAC: bindings.secret(),
               LINUX_OLD_CLEANUP: bindings.text("1"),
+              // payments (web/cloud/billing/server.ts): Stripe's test mode only.  Off while STRIPE_KEY isn't there, a secret
+              // set by hand
+              STRIPE_MODE: bindings.text("test"),
             }
           : {
               // (sign-in with WorkOS, sharing, and sync for SYNC_ACCOUNTS only; no dev sign-in, no test accounts, no
