@@ -160,7 +160,7 @@ their times here, measured before CI's jobs were regrouped on Nov 22 2026 (`ci.y
 | `web-browser` (board, notebook, latex) | the notebook's and the boards' browser suites | 40.6 min |
 | `conformance` (Node, Deno, Bun) | the catalog's examples and coverage | 1.5 min |
 | `modes` (Sage in two halves; the other groups) | the Sage, Magma and MATLAB, numeric and other modes | 7.3 min |
-| `engine-rust` | `cargo test` over the engine's workspace | 5.6 min |
+| `engine-rust` (2 parts since Dec 30 2026) | `cargo test` over the engine's workspace | 5.6 min |
 | `engine-unsafe-sweep` | the unsafe boundary's compiler sweep | 0.4 min |
 | `engine-wasm` | a fresh WebAssembly engine, built and smoke-tested | 1.3 min |
 | `engine-modes` (Sage in three parts; Magma, MATLAB) | Sage, calculus, Magma and MATLAB on it | 4.2 min |

@@ -71,7 +71,11 @@ export const DURATIONS = (() => {
 //  suites, 13 and 8 minutes, from hosted-sync and hosted-ui, and my-files on Dec 30 six from lti-b,
 //  whose median was 16 minutes by then: both by their suites' times that day.  The short tier's parts: the long tier has one more)
 // (web-runner: master's run of Dec 30 2026, 06:40, three suites at a time and 108 s of setup in each part)
+// (engine-rust: each part builds the whole workspace again, so its setup is far more than a sixth of the job: 378 s of build
+//  without a cache, then 332 and 186 s of tests for the long tier, measured on a build machine on Dec 30 2026, and about 60 s of
+//  other setup, as the jobs above have.  setup: the seconds that each part repeats, where that is more than a sixth)
 export const SPLITS = {
+  "engine-rust": { since: "2026-12-31", timeout_minutes: 35, whole: 956, setup: 438, parts: { 1: 770, 2: 624 } },
   "engine-modes": { since: "2026-12-28T06:30", timeout_minutes: 35, runs: 3, whole: 3998, parts: { "sage-1": 1081, "sage-2": 1081, "sage-3": 1081, "magma, matlab": 802 } },
   "language-node": { since: "2026-12-28T06:30", timeout_minutes: 30, runs: 3, whole: 3924, parts: { 1: 996, 2: 996, 3: 996, 4: 996 } },
   "web-artifacts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1060, parts: { 1: 633, 2: 594 } },
