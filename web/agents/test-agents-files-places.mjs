@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { rig, sleep, until } from "./two-hosts-kit.mjs";
 
 await rig("agents-files-places", async (K) => {
-  const { ok, P, H1, H2, seen } = K, js = JSON.stringify;
+  const { ok, P, H1, H2, origin, seen } = K, js = JSON.stringify;
   const home = dirname(H1.dir ?? dirname(process.env.STUB_LOG) + "/x");
   mkdirSync(join(home, "sub")); writeFileSync(join(home, "sub", "note.txt"), "a note\n");
   await K.pair(H1); await K.pair(H2);
@@ -23,6 +23,20 @@ await rig("agents-files-places", async (K) => {
   const LINE = `(() => { const e = document.querySelector("#side-files-body .ft-above, #side-files-body .ft-below"); return e ? (e.classList.contains("ft-above") ? "above " : "below ") + e.querySelector(".ft-name").textContent : ""; })()`;
   await P.until(`document.querySelectorAll("#side-files-body .ft-place").length === 3`, 20_000);
   ok(await inFiles("big-server", "lite", "This browser") && await inAgents("On big-server", "On lite", "In this browser"), "(both lists: the hosts by name, then this browser)", [await files(), await agents()]);
+
+  // ---- The computer of the chat at hand goes first in Files alone, without moving the hosts in Agents.
+  const chat = K.chat(H1, "On the smaller computer"), other = K.chat(H2, "On the larger computer");
+  const show = async (id) => {
+    const row = `document.querySelector('#threads .thread[data-thread="${id}"]')`;
+    await P.until(`!!${row}`); await P.ev(`(${row}.click(), true)`); await P.until(`${row}?.classList.contains("on")`);
+  };
+  await show(chat);
+  ok(await inFiles("lite", "big-server", "This browser") && await inAgents("On big-server", "On lite", "In this browser"), "FP-chat: the chat's computer first in Files alone", await files());
+  await show(other);
+  const switched = await inFiles("big-server", "lite", "This browser");
+  await show(chat);
+  ok(switched && await inFiles("lite", "big-server", "This browser"), "FP-other: another chat and back, each computer first in turn", await files());
+  await P.ev(`(document.querySelector("#brand").click(), true)`); await P.until(`document.body.classList.contains("file-main")`);
 
   // ---- the click
   const box = (key, part) => P.ev(`(() => { const e = document.querySelector(${js(place(key))} + ${js(part ? ` ${part}` : "")}), r = (e.scrollIntoView({ block: "nearest" }), e.getBoundingClientRect()); return { x: r.left + ${part ? "r.width / 2" : "1"}, y: r.top + r.height / 2 }; })()`);
@@ -70,6 +84,9 @@ await rig("agents-files-places", async (K) => {
   ok(await inAgents("On big-server", "On lite", "In this browser") && await inFiles("This browser", "big-server", "lite"), "FP-agents: …and moved in Agents, in Files, this browser's files still at the top", [await agents(), await files()]);
   await K.open();
   ok(await inFiles("This browser", "big-server", "lite"), "FP-kept: kept: the page opened again", await files());
+  await show(other); await show(chat);
+  ok(await inFiles("This browser", "big-server", "lite"), "FP-chat-kept: opening both chats after a drag keeps the order chosen in Files", await files());
+  await P.ev(`(document.querySelector("#brand").click(), true)`); await P.until(`document.body.classList.contains("file-main")`);
 
   // (nothing can be kept, this browser's room is full: it's moved all the same)
   await P.ev(`(() => { const put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === "sb-side-order") throw new DOMException("Full", "QuotaExceededError"); return put.call(this, k, v); }; window.room = () => { Storage.prototype.setItem = put; }; return true; })()`);
@@ -142,4 +159,21 @@ await rig("agents-files-places", async (K) => {
     return row?.height > 0 && row.top >= list.top - 1 && row.bottom <= list.bottom + 1;
   })()`;
   ok(end.away.length === 1 && end.away[0] === 0 && Math.abs(end.tall - tall) < 3 && endLine === "below This browser" && await seen(`${FILES} === "big-server,This browser,lite" && ${dropped}`, 5000), "FP-far: a host with 360 files shown, dragged to the end of the list: it's put there", [tall, end, endLine, await files(), await P.ev(Y)]);
+
+  // ---- the page loaded again with the files of one computer scrolled down, then a chat on the other: its files in sight
+  const IN_SIGHT = `(() => { const v = ${SC}.getBoundingClientRect(); return [...new Set([...document.querySelectorAll("#side-files-body .ft-row[data-place]")].filter((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.top < v.bottom - 2 && b.bottom > v.top + 2; }).map((e) => e.dataset.place))].join(); })()`;
+  const M = (key) => key.replace("host:", "machine:"), top = () => P.ev(`${SC}.scrollTop`);
+  await P.send("Page.navigate", { url: `${origin}/agents/no-such-page` }); await P.until(`location.pathname === "/agents/no-such-page" && document.readyState === "complete"`);
+  await P.ev(`(localStorage.removeItem("sb-side-order"), ["sb-files-open-v1", "sb-files-seen-v1"].forEach((x) => localStorage.removeItem(x)), sessionStorage.removeItem("sb-files-at-v1"), true)`);
+  await P.navigate(`${origin}/agents/?chat=${chat}`); await P.until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${js(chat)}`, 20_000);
+  // (a long list draws only what's near the view: the first place says whose are first)
+  await P.until(`${FILES}.startsWith("lite") && ${SC}.scrollHeight > 700 * 20`, 30_000); await sleep(500);
+  await P.ev(`(${SC}.scrollTop = 1100, true)`); await sleep(300);
+  await P.navigate(`${origin}/agents/?chat=${chat}`); await P.until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${js(chat)} && ${SC}.scrollTop > 0`, 20_000);
+  await P.until(`${SC}.scrollHeight > 700 * 20`, 30_000); await sleep(500);
+  const again = [await top(), await P.ev(IN_SIGHT)];
+  ok(Math.abs(again[0] - 1100) < 30 && again[1] === M(L), "FP-reload: the page loaded again: Files where it was scrolled to", again);
+  await show(other); await sleep(2000);
+  const went = [await files(), await top(), await P.ev(IN_SIGHT)];
+  ok(went[0].startsWith("big-server") && went[1] === 0 && went[2] === M(G), "FP-reload-other: …then a chat on the other computer: that one's files are what's in sight", went);
 });

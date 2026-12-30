@@ -5,6 +5,8 @@
 // (another system's font), in headless Chrome.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-phone-new.mjs
 //   SHOTS=<a folder that is there>: pictures
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { rig, sleep } from "./projects-kit.mjs";
 
 await rig("agents-phone-new", async (K) => {
@@ -136,6 +138,27 @@ await rig("agents-phone-new", async (K) => {
   await P.send("Input.insertText", { text: "a draft here" }); await sleep(500); await tap("#new-top"); await sleep(1500); const c1 = await P.ev(NOW);
   await P.send("Input.insertText", { text: "another here" }); await sleep(500); await toHome(); await tap("#home-new"); await sleep(1500); const c2 = await P.ev(NOW);
   ok(c0.where === "browser" && isNew(c1, ["plain", "undated", "lengthy", c0.chat], "browser") && isNew(c2, ["plain", "undated", "lengthy", c0.chat, c1.chat], "browser"), `ST-plus-typed-browser: a new chat of this browser typed in, not sent, after something was said on the computer: the next one is here, from it and from Home  ${js([c0, c1, c2])}`);
+
+  // (a text file over a chat with nothing typed: the + brings that chat into sight. Then a browser with no messages of its
+  //  own: "In this browser" chosen, words typed and not sent, and something answered on the computer meanwhile: the next
+  //  one is here too)
+  const TEXT = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => /over-a-chat\\.txt$/.test(r.dataset.path ?? ""))`;
+  writeFileSync(join(K.home, "over-a-chat.txt"), "some words\n");
+  await K.size(390, 844, true); await load(talk); await tap("#new-top"); await sleep(1200);
+  await K.size(1400, 900); await P.until(`!!${TEXT}`, 20_000); await P.ev(`(${TEXT}.click(), true)`); await P.until(`document.body.classList.contains("has-artifact")`, 20_000); await sleep(1200); await K.size(390, 844, true); await sleep(400);
+  const under = !(await P.ev(IN_SIGHT)); await tap("#pane-new"); await sleep(1200);
+  const t1 = [await P.ev(NOW), await P.ev(IN_SIGHT)]; await K.shot("phone-plus-text-file");
+  ok(under && t1[0].where === lite && t1[0].empty && t1[0].box && t1[1], `ST-plus-text-file: a text file over a chat not written in yet: the + brings one into sight, the cursor in its box  ${js([under, t1])}`);
+  const only = async () => {
+    await P.send("Page.navigate", { url: `${origin}/agents/no-such-page` }); await P.until(`location.pathname === "/agents/no-such-page" && document.readyState === "complete"`);
+    await P.ev(`(localStorage.removeItem("sagebrush-agents-preview-v1"), localStorage.removeItem("sagebrush-agents-drafts-v1"), localStorage.removeItem("sb-home-tabs-v1"), true)`);
+    await K.size(1400, 900); await load(notes); await click("#new"); await K.item("In this browser"); await sleep(1200); await K.size(390, 844, true); await sleep(300);
+    await P.send("Input.insertText", { text: "unsent" }); await sleep(500); return P.ev(NOW);
+  };
+  const u0 = await only(); await tap("#new-top"); await sleep(1200); const u1 = await P.ev(NOW);
+  ok(u0.where === "browser" && isNew(u1, [u0.chat], "browser"), `ST-plus-unsent: no messages in this browser, one typed and not sent: the next chat is here too  ${js([u0, u1])}`);
+  const u2 = await only(); await say(relay, "while they type"); await sleep(1500); await tap("#new-top"); await sleep(1200); const u3 = await P.ev(NOW);
+  ok(u2.where === "browser" && isNew(u3, [u2.chat], "browser"), `ST-plus-unsent-later: …and with an answer on the computer since  ${js([u2, u3])}`);
 
   // ---- with two computers it's asked where, as the list's own does; pressed again it's closed
   await K.size(390, 844, true); await letters("");

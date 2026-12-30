@@ -42,7 +42,7 @@ import { openVersions } from "./host-versions";
 import { downloadAll } from "./download-all";
 import { agoWords } from "../../workspace/copied";
 import { hostRecords } from "../../workspace/hostlink/hosts";
-import { bySideOrder, moveSection, onSideOrder } from "./side-order";
+import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
 import { openMyFiles } from "./my-files-window";
 import { openGallery } from "../../examples/open";
 import { spaceOffered } from "../../workspace/space-gate";
@@ -790,7 +790,9 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   //  name, as Agents has them, this browser's files last, whichever was known first: the same order after a reload)
   const MACHINE = "machine:", keyOf = (id: string) => (id.startsWith(MACHINE) ? `host:${id.slice(MACHINE.length)}` : `files:${id}`);
   const rank = (l: FileLocation) => l.kind === "machine" ? 0 : l.id === "browser" ? 2 : 1;
-  const inOrder = () => locations().sort((a, b) => bySideOrder(keyOf(a.id), keyOf(b.id)) || rank(a) - rank(b) || (a.kind === "machine" ? a.label.localeCompare(b.label) : 0));
+  // Put the chat's computer first just while looking at this chat. Only a drag changes the saved order.
+  let first = "", chat = "", computer: string | undefined;
+  const inOrder = () => locations().sort((a, b) => Number(b.id === first) - Number(a.id === first) || bySideOrder(keyOf(a.id), keyOf(b.id)) || rank(a) - rank(b) || (a.kind === "machine" ? a.label.localeCompare(b.label) : 0));
   // (this browser's files, where My files is on: "My files", its status line; the same files, the same place id, so
   //  every address and open file stays as it was: this browser's storage is My files' copy, never a place of its own.
   //  Offline it stays usable (local first): only its line says offline)
@@ -804,7 +806,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
   tree = createFiles({
     places,
-    arrange: (place, to) => moveSection(keyOf(place), keyOf(to), inOrder().map((l) => keyOf(l.id))),
+    arrange: (place, to) => moveSection(keyOf(place), keyOf(to), inOrder().map((l) => keyOf(l.id)), first ? keyOf(first) : undefined),
     about: (place) => {
       const id = place.startsWith(MACHINE) ? place.slice(MACHINE.length) : "";
       if (id) return hostAgents && hostRecords().some((r) => r.id === id) ? { hint: "Click for this host's page", open: () => hostAgents!.panel(id) } : null;
@@ -914,7 +916,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   const lines = () => locations().map(comes).join();
   let said = lines();
   onTried.add(() => { if (said !== (said = lines())) tree?.redraw(); });
-  onSideOrder(() => tree?.redraw());
+  onSideOrder(() => { first = ""; tree?.redraw(); });
   onDrive.add(() => tree?.redraw());
   // (My files: its line, and its notice at the top of Files)
   onMyFiles(() => { tree?.redraw(); myFilesNotice(); });
@@ -922,7 +924,23 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   tree.refresh();
   // (the pane's file changed: the highlight follows)
   let shownKey = "";
-  hooks.paneShown.push((a) => { const f = fileOf(a); const key = f ? `${f.place}\u0000${f.path}` : ""; if (key !== shownKey) { shownKey = key; tree?.redraw(); } });
+  hooks.paneShown.push((a) => {
+    const id = paneOf().id, host = hostAgents?.computer(id);
+    if (chat !== id || host !== computer) {
+      // (another chat gone to, not the one the page was loaded with: its files in sight, not where the list was before)
+      const gone = chat !== "" && chat !== id;
+      chat = id; computer = host;
+      // A saved order belongs to the person, including after a reload or a draft's first send.
+      const place = host && !sideOrder().some((k) => k.startsWith("host:") || k.startsWith("files:")) ? MACHINE + host : "";
+      if (first !== place) {
+        first = place;
+        if (first) { if (gone) tree?.toTop(); else box.scrollTop = 0; }
+        tree?.redraw();
+      }
+    }
+    const f = fileOf(a), key = f ? `${f.place}\u0000${f.path}` : "";
+    if (key !== shownKey) { shownKey = key; tree?.redraw(); }
+  });
 }
 
 // ---- My files' notice at the top of Files (page/my-files.ts): the files that were only in this browser before it became

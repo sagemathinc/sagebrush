@@ -228,8 +228,23 @@ export function mountSideToggle() {
   const show = (byKey: boolean) => {
     const was = document.activeElement;
     if (hidden()) set(false);
+    // (somebody waits for the person: that is at the list's top, and the list may stand at the chat shown. On a phone on
+    //  its side what stands above it goes out of sight, if there's no room for both)
+    const asks = document.querySelector("#threads .asks-h");
+    if (asks) {
+      const list = $("#threads"), all = $("#side-agents .sec-b"), first = document.querySelector("#threads .asks-row") ?? asks;
+      list.scrollTop = all.scrollTop = 0;
+      const box = all.getBoundingClientRect(), row = first.getBoundingClientRect();
+      // (its heading too, where that fits)
+      if (row.bottom > box.bottom) all.scrollTop = Math.max(asks.getBoundingClientRect().top - box.top, row.bottom - box.bottom);
+    }
     if (!overlay()) return;
     is.add("nav-open");
+    // On a short phone the whole list may still be scrolled down to Files.
+    const shared = $("#side-list"), first = $("#threads .asks-row") ?? $("#threads .asks-h");
+    if (first?.offsetHeight && shared?.clientHeight) {
+      shared.scrollTop = Math.max(0, shared.scrollTop + first.getBoundingClientRect().bottom - shared.getBoundingClientRect().bottom);
+    }
     if (byKey) { from = was instanceof HTMLElement && was !== document.body && !nav.contains(was) ? was : null; $("#sidetoggle").focus(); }
   };
   if (homeSide) homeSide.onclick = (e) => show(e.detail === 0);
