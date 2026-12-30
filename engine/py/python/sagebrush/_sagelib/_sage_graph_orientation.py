@@ -125,6 +125,7 @@ def _root_bits(e, nodes):
         sage: nodes = {}; _root_bits(sin(pi/9)*cos(pi/7), nodes), nodes
         ((2, 2), {'circle': 252})
     """
+    from _parents import _is_expression
     from _sage_expr import Expression, _atom, _ball_signs
 
     def plus(x, y):
@@ -148,7 +149,7 @@ def _root_bits(e, nodes):
             total = plus((total[0] + root[0], total[1] + root[1]), fraction(*x))
         return total
 
-    if not isinstance(e, Expression):
+    if not _is_expression(e):
         return element(e)
     s = e._s
     if _atom(s) is not None:
@@ -783,13 +784,14 @@ class _Signs:
 
     def form(self, w):
         """A weight as such a sum."""
+        from _parents import _is_expression
         from _sage_expr import Expression, _atom, _exact_values
         try:
             w = _Frac(*_ratio(w))
             return {None: w} if w else {}
         except TypeError:
             pass
-        if not isinstance(w, Expression):
+        if not _is_expression(w):
             if w._gen is None:
                 return self.form(w._q())
             QQ = _sa().QQ
