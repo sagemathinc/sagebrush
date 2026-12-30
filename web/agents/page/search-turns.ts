@@ -118,7 +118,7 @@ function start({ headerTools }: PageSlots) {
       if (t && t !== document.body && !t.closest("main")) return false;
       return !document.querySelector("dialog[open]");
     },
-    focusBack: () => editor.focus(),
+    focusBack: () => editor.resume(),
     going: () => { letGo(); hostAgents?.past.elseNow(); },
   });
   reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !overPlace(), save: keepReader, before: earlierTurns, redraw: () => renderThread(), going: letGo });

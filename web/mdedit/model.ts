@@ -72,6 +72,15 @@ export class Model {
     if (best < 0) best = this.cs(L);
     return best;
   }
+  // From a bullet, number or checkbox go to the words on that line,
+  // even when the end of the preceding item is nearer in the source.
+  afterListPrefix(p: number) {
+    const end = this.lineEnd(p), last = this.leafAt(end);
+    // A list marker can precede only the first cell of a table row.
+    const leaf = last.type === "cell" ? last.parent.kids[0] : last;
+    if (this.item(leaf)) for (const [start] of leaf.segs) if (p < start && start <= end) return start;
+    return p;
+  }
   set(a, f = a) { this.a = this.snap(a); this.f = a === f ? this.a : this.snap(f); this.pend = this.slot = this.born = this.rule = null; }
 
   // a line deletion has emptied, in the middle or at the end of a paragraph: Markdown has no such line, so it becomes an
@@ -699,11 +708,11 @@ export class Model {
   /* ---- styles ---- */
 
   // what is selected in each leaf, spaces at the ends left out
-  spans() {
+  spans(includeCode = false) {
     const o = [];
     for (let i = this.leafAt(this.lo).leaf; i <= this.leafAt(this.hi).leaf; i++) {
       const L = this.leaves[i];
-      if (!texty(L)) continue;
+      if (!texty(L) && !(includeCode && L.type === "code")) continue;
       let s = Math.max(this.lo, this.cs(L)), e = Math.min(this.hi, this.ce(L));
       while (s < e && /\s/.test(this.T[s])) s++;
       while (e > s && /\s/.test(this.T[e - 1])) e--;
@@ -713,8 +722,22 @@ export class Model {
   }
   has(tag) {
     if (this.a === this.f) { const on = this.marksAt(this.a).some((m) => m.tag === tag), w = this.pend?.at === this.a && (this.pend.wrap?.includes(TAGS[tag]) || this.pend.close?.includes(TAGS[tag])); return on || !!w; }
-    const sp = this.spans();
-    return sp.length > 0 && sp.every(([L, s, e]) => this.runs(L).filter((r) => r.k !== "nl" && r.e > s && r.s < e && !(r.k === "t" && !this.T.slice(Math.max(s, r.s), Math.min(e, r.e)).trim())).every((r) => r.marks.some((m) => m.tag === tag)));
+    return this.allMarked(tag, this.spans(true));
+  }
+  // The menu counts code blocks as unmarked. A toggle only considers the spans it can change.
+  allMarked(tag, spans) {
+    // In source view a selection can cover just the delimiters of a mark.
+    let seen = false;
+    for (const [L, s, e] of spans) {
+      if (L.type === "code") return false;
+      for (const r of this.runs(L)) {
+        if (r.k === "nl" || r.e <= s || r.s >= e) continue;
+        if (r.k === "t" && !this.T.slice(Math.max(s, r.s), Math.min(e, r.e)).trim()) continue;
+        if (!r.marks.some((m) => m.tag === tag)) return false;
+        seen = true;
+      }
+    }
+    return seen;
   }
   toggle(tag) {
     this.fill();
@@ -735,7 +758,7 @@ export class Model {
       if (p === m.os) { this.a = this.f = m.s; return; }
       return this.cut([[m.s, m.os, ""], [m.cs, m.e, ""]]); // (in the middle of a bold word: the word plain)
     }
-    this.wrap(tag, d, this.has(tag));
+    this.wrap(tag, d, this.allMarked(tag, this.spans()));
   }
   // what is selected put in a mark that starts with d, or taken out of the marks of that kind
   wrap(tag, d, off) {

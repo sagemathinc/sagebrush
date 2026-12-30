@@ -82,6 +82,95 @@ try {
     ok(plain && (await until(P, into, 3000)), "…and into the box that's there before the editor is", { plain, at: await P.ev(`document.activeElement.outerHTML.slice(0, 200)`) });
   }
 
+  // Hold the editor download. In source view even a list marker can be selected.
+  for (const [source, find] of [[false, true], [true, true], [true, false]]) {
+    if (source) await P.ev(`(localStorage.setItem("sagebrush-md-source", "1"), true)`);
+    let held = false;
+    const T = await B.tab();
+    const paused = (m) => { if (m.sessionId === T.sessionId && m.method === "Fetch.requestPaused") held = true; };
+    B.handlers.add(paused);
+    await T.send("Fetch.enable", { patterns: [{ urlPattern: "*md-editor.js*" }] });
+    id = await begin(T);
+    await wake(T); await type(T, source ? "- hello" : "first second");
+    await T.ev(`(document.querySelector("#editor textarea").setSelectionRange(0, ${source ? 2 : 5}), true)`);
+    if (find) await press(T, "f", CTRL, "KeyF", 70);
+    for (let i = 0; !held && i < 100; i++) await sleep(20);
+    await T.send("Fetch.disable");
+    B.handlers.delete(paused);
+    const loaded = await until(T, `!!document.querySelector("#editor ${source ? ".me-rawt" : ".me-c"}")`);
+    const finding = await T.ev(`document.activeElement.matches(".sb-find input")`);
+    if (find) await press(T, "Escape");
+    await type(T, "X");
+    const text = await draft(T, id);
+    ok(held && loaded && finding === find && text === (source ? "Xhello" : "X second"),
+      `selection while ${source ? "source" : "rich text"} loads${find ? " with Find open" : ""}`, { held, loaded, finding, text });
+    await B.send("Target.closeTarget", { targetId: T.targetId });
+  }
+  await P.ev(`(localStorage.removeItem("sagebrush-md-source"), true)`);
+
+  // Find borrows the focus from the draft. Replacing the selection afterwards must edit the same words.
+  for (const mode of ["the plain box", "rich text", "Markdown source"]) {
+    const source = mode === "Markdown source";
+    id = await begin(P, mode === "the plain box" ? "?ui=next&editor=plain&speed=20" : undefined);
+    if (mode !== "the plain box") { await wake(P); await until(P, `!!document.querySelector("#editor .me")`); }
+    if (source) await click(P, "#md-plain");
+    await type(P, "first second");
+    await press(P, "Home");
+    await press(P, "ArrowRight", CTRL | SHIFT, "ArrowRight", 39);
+    await press(P, "f", CTRL, "KeyF", 70);
+    const found = await P.ev(`document.activeElement.matches(".sb-find input")`);
+    await press(P, "Escape");
+    await type(P, "new");
+    const after = await draft(P, id);
+    ok(found && after === "new second", `Find then Escape keeps the selection in ${mode}`, { found, after });
+    if (mode === "the plain box") {
+      id = await fresh(P);
+      await type(P, "First.\n\nSecond.");
+      await press(P, "ArrowLeft"); await press(P, "ArrowUp", SHIFT, "ArrowUp", 38);
+      await press(P, "f", CTRL, "KeyF", 70);
+      const finding = await P.ev(`document.activeElement.matches(".sb-find input")`);
+      await press(P, "Escape"); await type(P, "X");
+      const text = await draft(P, id);
+      ok(finding && text === "First.\nX.", "Find keeps a selection starting inside the paragraph break", text);
+      id = await fresh(P);
+      await type(P, "- one\n- two");
+      await press(P, "ArrowLeft");
+      for (let i = 0; i < 3; i++) await press(P, "ArrowLeft", SHIFT);
+      await press(P, "f", CTRL, "KeyF", 70);
+      const listFind = await P.ev(`document.activeElement.matches(".sb-find input")`);
+      await press(P, "Escape"); await type(P, "X");
+      const list = await draft(P, id);
+      ok(listFind && list === "- one\n-Xo", "Find keeps the draft in one field while editing a list marker", list);
+    }
+    if (!source) {
+      id = await fresh(P);
+      const plain = mode === "the plain box";
+      if (plain) {
+        await type(P, "first"); await press(P, "Enter"); await type(P, "second");
+        await press(P, "a", CTRL, "KeyA", 65);
+      } else {
+        await type(P, "> hello"); await press(P, "ArrowDown");
+      }
+      await press(P, "f", CTRL, "KeyF", 70);
+      const finding = await P.ev(`document.activeElement.matches(".sb-find input")`);
+      await press(P, "Escape"); await type(P, "X");
+      const text = await draft(P, id);
+      ok(finding && text === (plain ? "X" : "> hello\n\nX"), plain ? "Find keeps both selected paragraphs" : "Find keeps the caret below a quote", text);
+    }
+    if (source) {
+      await press(P, "End");
+      await press(P, "ArrowLeft", CTRL | SHIFT);
+      await press(P, "f", CTRL, "KeyF", 70);
+      await type(P, "xyz");
+      await press(P, "Escape");
+      await press(P, "ArrowLeft", SHIFT);
+      await type(P, "draft");
+      const extended = await draft(P, id);
+      ok(extended === "newdraft", "Escape preserves the moving end of a backward source selection", { extended });
+    }
+    if (source) await click(P, "#md-plain");
+  }
+
   // ---- Enter is a new line; a list goes on
   id = await fresh(P);
   await type(P, "- one"); await press(P, "Enter"); await type(P, "two");

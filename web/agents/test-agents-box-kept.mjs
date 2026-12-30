@@ -12,11 +12,27 @@ import { browser } from "./a14-cases.mjs";
 import { withHostLine } from "./host-line.mjs";
 import { plainBox } from "./plain-box.mjs";
 import { startServe } from "../test-port.mjs";
+import { movedRange } from "../workspace/agent-chat/kept-range.ts";
 
 const { ok, done } = check("agents-box-kept"), okay = ok;
 const ROUNDS = +(process.argv[2] ?? 60), SEED = +(process.argv[3] ?? 1);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = JSON.stringify, FIELD = `document.querySelector("#editor textarea")`;
+// ---- a selection kept while the text around it changes
+for (const [what, r, was, now, at, gone, want] of [
+  ["words come before it", { a: 4, f: 9 }, "new draft", "old\n\nnew draft", 0, 0, { a: 9, f: 14 }],
+  ["…selected backwards", { a: 9, f: 4 }, "new draft", "old\n\nnew draft", 0, 0, { a: 14, f: 9 }],
+  ["words come after it", { a: 0, f: 3 }, "new draft", "new draft\n\nold", 9, 0, { a: 0, f: 3 }],
+  ["…right where it ends", { a: 4, f: 9 }, "new draft", "new draft\n\nold", 9, 0, { a: 4, f: 9 }],
+  ["…and where it begins", { a: 4, f: 9 }, "new draft", "new X draft", 4, 0, { a: 6, f: 11 }],
+  ["words go before it", { a: 9, f: 14 }, "old\n\nnew draft", "new draft", 0, 5, { a: 4, f: 9 }],
+  ["a part of it goes", { a: 0, f: 6 }, "old\n\nnew draft", "new draft", 0, 5, { a: 0, f: 0 }],
+  ["words come into it", { a: 0, f: 9 }, "new draft", "new X draft", 4, 0, { a: 6, f: 6 }],
+  ["a caret at the end, words after it", { a: 9, f: 9 }, "new draft", "new draft\n\nold", 9, 0, { a: 9, f: 9 }],
+  ["a caret at the start, words before it", { a: 0, f: 0 }, "new draft", "old\n\nnew draft", 0, 0, { a: 5, f: 5 }],
+  ["another text than that", { a: 4, f: 9 }, "new draft", "something else", 0, 0, null],
+]) { const got = movedRange(r, was, now, at, gone); okay(J(got) === J(want), `a selection kept: ${what}`, got); }
+
 /** a person's keys in a tab */
 const hands = (P) => {
   const CODES = { Enter: 13, Home: 36, ArrowLeft: 37, ArrowRight: 39, End: 35, Backspace: 8 };
@@ -631,6 +647,36 @@ for (const md of [false, true]) await withHostLine(async (T) => {
   await mark(P); await refuse(1); const stays = await same(P); await H.type("X");
   const x1 = await box(), h1 = await sentAs();
   ok(pressed === "go" && stays && x1.trim() === "X\n\nhello" && h1 === "X\n\nhello", "a message that came back pressed and selected as the next comes: typing replaces that one, and both are sent as they are", [pressed, stays, x1, h1]);
+  // (Find has the keyboard as a message comes back above the draft: closed, the same words are selected)
+  await away("old words"); await write(); await H.type("new draft");
+  await H.key("ArrowLeft", 10); await H.key("f", 2);
+  const finding = await P.ev(`document.activeElement.matches(".sb-find input")`);
+  await refuse(1);
+  const stayed = await P.ev(`document.activeElement.matches(".sb-find input")`);
+  for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await H.type("X");
+  const afterFind = await box();
+  ok(finding && stayed && afterFind === "old words\n\nnew X", "a message back while Find is open: closed, what was selected in the draft still is", { finding, stayed, afterFind });
+  await empty();
+  // (…and as a file's line comes below a draft that begins with an empty line, which the plain box then leaves out)
+  await write();
+  for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  // (the draft as it's kept: what the box shows of a block nobody writes in isn't its Markdown)
+  const raw = async () => { await sleep(450); await T.run(1000); return P.ev(`(JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}")[${J(c)}] ?? null)`); };
+  await H.type("new draft"); const typedIn = await raw();
+  if (md) { await H.key("Home"); for (let i = 0; i < 3; i++) await H.key("ArrowRight", 8); }
+  else await P.ev(`(${FIELD}.setSelectionRange(${FIELD}.value.indexOf("new"), ${FIELD}.value.indexOf("new") + 3), true)`);
+  await H.key("f", 2);
+  await P.ev(`(() => { const d = new DataTransfer(); d.items.add(new File(["a"], "small.csv", { type: "text/csv" })); const to = document.querySelector("#log"); for (const t of ["dragenter", "dragover", "drop"]) to.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: d })); return true; })()`);
+  let withFile = ""; for (const t = Date.now(); !/small.*\.csv/.test(withFile) && Date.now() - t < 10_000; await sleep(50)) withFile = await raw() ?? "";
+  const inFind = await P.ev(`document.activeElement.matches(".sb-find input")`);
+  for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await H.type("X"); const withX = await raw();
+  await H.key("z", 2, ["undo"]); const undone = await raw();
+  // (what was selected replaced, or nothing)
+  const right = [withFile.replace("new draft", "X draft"), ...Array.from({ length: withFile.length + 1 }, (_, i) => withFile.slice(0, i) + "X" + withFile.slice(i))].includes(withX);
+  ok((md || /^\n/.test(typedIn)) && inFind && /new draft/.test(withFile) && /\.csv/.test(withFile) && right && undone === withFile, "a file's line comes while Find is open: what's typed then replaces only what was selected, and Ctrl+Z takes it back", { inFind, typedIn, withFile, withX, undone });
+  await empty();
   // (a real press in the box once a message is back: the empty line below it, the message, the box's middle, its lower edge)
   const lost = [];
   for (const [what, place, want] of [

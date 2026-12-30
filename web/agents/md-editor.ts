@@ -9,7 +9,7 @@ import css from "../mdedit/editor.css" with { type: "text" };
 import { keepSource, mdSource } from "../mdedit/option";
 import { placesIn } from "../workspace/text-place";
 import type { AtField } from "./at-menu";
-import type { MessageBox } from "../workspace/agent-chat/composer";
+import type { BoxParts, MessageBox } from "../workspace/agent-chat/composer";
 import type { MdFile, MdPictures } from "./page/md-file";
 
 // (its colours are the page's: index.html's)
@@ -108,7 +108,7 @@ export function openFile(text: string, o: { label: string; scroller: HTMLElement
   };
 }
 export type Parts = {
-  value: string; caret: { a: number; f: number } | null; placeholder: string;
+  value: string; caret: BoxParts["caret"]; placeholder: string;
   /** an empty paragraph there is to write in, no part of the text: where it is, and whether the caret is in it */
   room?: { at: number; on: boolean } | null;
   /** the chat whose text this is, and what a chat is called now (one made on a computer meanwhile has another name) */
@@ -195,8 +195,14 @@ export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: bool
   // (a press in the strip above or below the text is in the box too: the caret stays, or comes back)
   ed.el.addEventListener("mousedown", (e) => { if (e.target === ed.el) { e.preventDefault(); ed.focus(); } });
   if (o.source) ed.setRaw(true);
-  const focusAt = (a: number, f = a) => { const n = ed.m.T.length; ed.m.set(Math.max(0, Math.min(a, n)), Math.max(0, Math.min(f, n))); ed.focus(); };
-  if (o.caret) focusAt(o.caret.a, o.caret.f);
+  const focusAt = (a: number, f = a, away = false) => {
+    // Source can select the markers too. Only the rich view needs a nearby place to write.
+    const m = ed.m, bound = (p: number) => Math.max(0, Math.min(p, m.T.length));
+    if (ed.ta) { m.a = bound(a); m.f = bound(f); }
+    else m.set(a, f);
+    if (!away) ed.focus();
+  };
+  if (o.caret) focusAt(o.caret.a, o.caret.f, o.caret.away);
   if (o.room) ed.makeRoom(o.room.at, o.room.on);
   // (the @ menu, if it's open from the box this one is in place of, is this one's now)
   if (o.caret) tell("md-moved");
@@ -211,7 +217,7 @@ export function open(at: HTMLElement, o: Parts): MessageBox & { source(on?: bool
       macros();
     },
     get field() { return ed.ta ?? (ed.focused ? ed.c : null); },
-    focus: () => ed.focus("end"), focusAt,
+    focus: () => ed.focus("end"), resume: () => ed.focus(), focusAt,
     setPlaceholder(t: string) { ed.o.placeholder = t; ed.c.dataset.ph = t; if (ed.ta) ed.ta.placeholder = t; },
     addFiles(files: File[]) { void ed.pasted({ files, getData: () => "" }); ed.focus(); },
     source(on?: boolean) { if (on !== undefined) { ed.setRaw(on); ed.focus(); } return !!ed.ta; },

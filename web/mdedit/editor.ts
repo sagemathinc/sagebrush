@@ -166,7 +166,7 @@ export class Editor {
     this.was = { v, T, all: ["\r\n", "\r"].find((e) => T.replaceAll("\n", e) === v) ?? null };
     return T;
   }
-  load(v: string) { this.stop(); this.room = null; this.spots.clear(); this.pasteBar(null); this.undos = []; this.redos = []; v = this.ends(v); this.m.T = v; this.m.a = this.m.f = v.length; this.m.pend = this.m.slot = this.m.born = this.m.rule = null; this.m.norm(); this.draw(); this.menu(null); }
+  load(v: string) { this.stop(); this.listPlace = undefined; this.room = null; this.spots.clear(); this.pasteBar(null); this.undos = []; this.redos = []; v = this.ends(v); this.m.T = v; this.m.a = this.m.f = v.length; this.m.pend = this.m.slot = this.m.born = this.m.rule = null; this.m.norm(); this.draw(); this.menu(null); }
   /** Puts Markdown in place of the selection, as a paste does; `own`: in a paragraph of its own (a picture, never in a
    *  heading, nor after a backslash that would undo it). */
   insert(text: string, own = false) {
@@ -287,7 +287,7 @@ export class Editor {
   restore(s) { this.load(String(s.text ?? "")); this.m.set(s.a ?? 0, s.f ?? s.a ?? 0); this.undos = Array.isArray(s.undo) ? s.undo.map((u) => ({ ...u })) : []; this.draw(); this.setRaw(!!s.raw); if (this.ta) { const at = (p) => Math.max(0, Math.min(this.m.T.length, p ?? 0)); this.m.a = at(s.a); this.m.f = at(s.f ?? s.a); this.ta.setSelectionRange(this.m.lo, this.m.hi, this.m.f < this.m.a ? "backward" : "forward"); } }
   focus(at?: "start" | "end") {
     if (at === "end") this.m.set(this.m.T.length); else if (at === "start") this.m.set(0);
-    if (this.ta) { this.ta.focus({ preventScroll: true }); this.ta.setSelectionRange(this.m.lo, this.m.hi); }
+    if (this.ta) { this.ta.focus({ preventScroll: true }); this.ta.setSelectionRange(this.m.lo, this.m.hi, this.m.f < this.m.a ? "backward" : "forward"); }
     else { this.c.focus({ preventScroll: true }); this.opens(); this.select(); this.show(); this.o.onSelect?.(this); }
   }
 
@@ -297,6 +297,7 @@ export class Editor {
     const r = op(m);
     if (!this.ta) m.norm(); // (in the source the caret can be anywhere)
     if (m.T !== T) {
+      this.listPlace = undefined;
       m.slot = null;
       const [s, e0, e1] = span(T, m.T);
       const u = { s, del: T.slice(s, e0), ins: m.T.slice(s, e1), a, f, a1: m.a, f1: m.f, kind, t: Date.now() }, p = this.undos[this.undos.length - 1];
@@ -707,6 +708,10 @@ export class Editor {
     this.o.onEdge?.(d);
   }
   marked() { // pictures and formulas inside the selection, drawn as selected
+    // Once the rich selection moves, going back to the same word should
+    // put us at that word, not in a previously selected list marker.
+    const place = this.listPlace;
+    if (place && (place.anchor !== this.m.a || place.focus !== this.m.f)) this.listPlace = undefined;
     const { lo, hi } = this.m, was = this.sel ?? [], now = [];
     if (lo !== hi) for (let i = this.m.leafAt(lo).leaf; i <= this.m.leafAt(hi).leaf; i++) {
       const L = this.m.leaves[i];
@@ -795,7 +800,7 @@ export class Editor {
     const on = (n, f) => c.addEventListener(n, (e) => { if (!own(e)) f(e); });
     this.el.addEventListener("scroll", () => this.preview(), { passive: true });
     c.addEventListener("focus", () => { this.focused = true; this.el.classList.add("me-on"); if (!this.down) { this.opens(); this.select(); } this.o.onFocus?.(this); });
-    c.addEventListener("blur", () => { this.focused = this.leave = false; this.el.classList.remove("me-on"); this.over(); this.menu(null); this.m.pend = this.m.slot = null; if (this.last?.open >= 0 && this.last.el.isConnected) this.leaf(this.last); this.marked(); });
+    c.addEventListener("blur", () => { this.focused = this.leave = false; this.el.classList.remove("me-on"); this.over(); this.menu(null); this.m.pend = null; this.slotLine(); if (this.last?.open >= 0 && this.last.el.isConnected) this.leaf(this.last); this.marked(); });
     const signal = (this.gone = new AbortController()).signal;
     document.addEventListener("selectionchange", () => this.read(), { signal });
     c.addEventListener("mousedown", (e) => { if ((e.target as Element).closest?.(".me-pv")) e.preventDefault(); });
@@ -1171,11 +1176,19 @@ export class Editor {
     const line = lo < end ? this.lineTop(lo) : null;
     return line !== null && line >= y ? [lo, line, true] : t >= y ? [end, t, false] : [end, this.lineTop(end) ?? t, true];
   }
+  // A list marker has no caret of its own in the rich view. Remember the exact
+  // source offsets for a round trip without a change of text or selection.
+  private listPlace?: { text: string; a: number; f: number; anchor: number; focus: number };
   turn(on) {
     const m = this.m, had = this.focused || document.activeElement === this.ta;
     if (this.comp) { (this.ta ?? this.c).blur(); this.stop(); } // (what an input method has so far goes into the text first)
     m.slot = null; this.menu(null);
     if (on) {
+      const place = this.listPlace;
+      this.listPlace = undefined;
+      if (place && place.text === m.T && place.anchor === m.a && place.focus === m.f) {
+        m.a = place.a; m.f = place.f;
+      }
       const ta = (this.ta = h("textarea", "me-rawt")), hl = (this.hl = h("pre", "me-rawh")), w = (this.w = h("div", "me-raww", hl, ta));
       ta.spellcheck = false; ta.rows = 1; ta.setAttribute("aria-label", "Markdown source"); ta.placeholder = this.o.placeholder ?? "";
       const keep = () => this.readRaw();
@@ -1232,7 +1245,11 @@ export class Editor {
       colours({ map: [], hl: this.hl._hl }, null);
       this.ta = this.hl = null;
       this.el.replaceChildren(this.c, this.gap);
+      const { a, f } = m;
+      m.a = m.afterListPrefix(a); m.f = a === f ? m.a : m.afterListPrefix(f);
+      const moved = a !== m.a || f !== m.f;
       m.norm();
+      if (moved) this.listPlace = { text: m.T, a, f, anchor: m.a, focus: m.f };
       this.fresh(); this.draw(); // (a picture may have come meanwhile)
       if (had) this.focus();
     }
