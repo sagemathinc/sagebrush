@@ -191,5 +191,12 @@ check(kinds(dec) === J([["markdown", "Notes"], ["code", "x = 1"]]) && dec.metada
 check(J(scriptFile("r")) === J({ ext: ".R", type: "text/plain" }), `an R notebook downloads as .R, text/plain: ${J(scriptFile("r"))}`);
 check(J(scriptFile("python")) === J({ ext: ".py", type: "text/x-python" }) && J(scriptFile("sage")) === J({ ext: ".sage", type: "text/x-python" }) && J(scriptFile("matlab")) === J({ ext: ".m", type: "text/plain" }), "the other modes' files as before");
 
+// Very many empty lines: the time grows with their number and no faster (the processor's time, so that a busy computer doesn't matter)
+for (const [name, start, code] of [["e.py", "x = 1", "x = 1"], ["e.sage", "x = 1", "x = 1"], ["e.R", "x <- 1", "x <- 1"], ["e.m", "x = 1", "x = 1"], ["e.py", "# %% [markdown]\n# Notes", "Notes"], ["e.py", "\n\n", ""]]) {
+  const lines = "\n".repeat(500_000), t = process.cpuUsage(), d = fromFile(name, `${start}${lines}${code ? "# end" : "y = 2"}\n\n`, "python"), c = process.cpuUsage(t), ms = (c.user + c.system) / 1000;
+  const want = code === "Notes" ? "Notes" + lines + "end" : code ? code + lines + "# end" : "y = 2";
+  check(ms < 2000 && d.cells.length === 1 && d.cells[0].code === want, `${name}, ${J(start)}, 500,000 empty lines and an end: opened as written, in ${Math.round(ms)} ms`);
+}
+
 console.log(fails.length ? `FAIL ${fails.length} of ${checks}:\n  ` + fails.join("\n  ") : `ok: script files, ${checks} checks`);
 if (fails.length) process.exit(1);

@@ -172,7 +172,13 @@ export function fromFile(name, text, mode = "python") {
     } else cur.code += (cur.type ? unescape(line.replace(comment, "")) : line) + "\n";
   }
   cells.push(cur);
-  for (const c of cells) { c.code = c.code.replace(/\n+$/, "").replace(/^\n+/, ""); c.id = cellId(); }
+  // (its last line ends counted from the end: /\n+$/ begins again at every line end of a long run that isn't the end)
+  for (const c of cells) {
+    let end = c.code.length;
+    while (end && c.code[end - 1] === "\n") end--;
+    c.code = c.code.slice(0, end).replace(/^\n+/, "");
+    c.id = cellId();
+  }
   const kept = cells.filter((c, i) => c.code || c.marked || i === 0);
   for (const c of kept) delete c.marked;
   return { name: base, mode: lang, cells: kept, ...(Object.keys(jupytext).length ? { metadata: { jupytext } } : {}) };
