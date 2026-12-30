@@ -858,6 +858,8 @@ Sage 10.10's answer is wrong, and Sagebrush keeps the right one.
 | `(2*y + 1) + (3*Y + 1)`, the same rings | `2.0*x + 3.0*y + 2.0` | `5.0*y + 2.0` |
 | `1/2/w`, `w` in `ZZ[t]/(t^2 - 1)` | `ValueError: could not complete rational reconstruction` | `1/2*w` |
 | `w + 1/2`, `w` in `ZZ[t]/(t^2 + 1)` | the same `ValueError` | `w + 1/2` |
+| `vector([w])*A`, `A*vector([w])`, `vector(QQ, [1])*matrix([[w]])`, `matrix([[w]])*vector(QQ, [1])`, `A = matrix(QQ, [[1]])`, `w` in `ZZ[t]/(t^2)` | the same `ValueError` | `(w)` over `QQ[t]/(t^2)`, the ring of `w + 1/2` |
+| `A*E`, `E.transpose()*A`, `E = matrix(w.parent(), 1, 0)`, the same `A` and `w` | the same `ValueError` (and `E + matrix(QQ, 1, 0)` is over `QQ[t]/(t^2)`) | the matrix without entries over `QQ[t]/(t^2)` |
 | `g.subs(GF(7)(0))`, `g = u^2 + 3*u + 5` in `ZZ[u]` | `u^2 + 3*u + 5` | `5` in `GF(7)` |
 | `(u^2 + 3*v + 1)^3` in `(Z/6)[u,v]` | `u^6 + 3*u^4*v + 3*u^4 + 3*u^2*v^20*u^2*v + ...` | the same without the terms `0*...` |
 | `a*x < (a + 1)*x`, `(a + 1)*x < a*x` in `GF(9)[x,y]` or `QQ(sqrt(2))[x,y]` | `True`, `True` | `True`, `False` |
