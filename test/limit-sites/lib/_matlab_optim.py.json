@@ -339,7 +339,7 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the message at the limit that MATLAB's own options MaxIterations and MaxFunctionEvaluations set (exit flag 0), or for a lower bound above its upper bound; not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: fminunc_.lower :: while count.n < maxfev and k >= 0.99 * xtol and k * size * slope > 1000 * _EPS * abs(fx): #0": {
+ "lib/_matlab_optim.py :: fminunc_.lower :: while count.n < maxfev and k >= 0.99 * xtol and k * size * slope > 1000 * count.eps * abs(fx): #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the user's documented MaxFunctionEvaluations and StepTolerance, not a limit on a computation"

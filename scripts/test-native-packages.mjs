@@ -48,6 +48,12 @@ assert.match(why(nativeChoice(io({ resolve: () => null }))), /^@sagemathinc\/sag
 assert.ok(nativeChoice(io({ glibc: () => "2.17" })).env.SAGEBRUSH_ADDON); n++;
 assert.ok(nativeChoice(io({ glibc: () => "2.17", pins: () => ({ "linux-x64-gnu": { sha256: SHA } }) })).env.SAGEBRUSH_ADDON); n++;
 assert.match(why(nativeChoice(io({ glibc: () => "2.16", pins: () => ({ "linux-x64-gnu": { sha256: SHA } }) }))), /it needs glibc 2\.17 or newer, and this system has 2\.16/); n++;
+// the one package each platform asks for, by its whole name
+for (const [on, plat] of Object.entries(PLATFORMS)) {
+  const asked = [], [platform, arch] = on.split("-");
+  nativeChoice(io({ platform, arch, pins: () => ({ [plat]: { sha256: SHA } }), resolve: (name) => { asked.push(name); return null; } }));
+  assert.deepEqual(asked, [`@sagemathinc/sagebrush-native-${plat}`]); n++;
+}
 // macOS: no glibc check
 assert.ok(nativeChoice(io({ platform: "darwin", arch: "arm64", glibc: () => null, pins: () => ({ "darwin-arm64": { sha256: SHA } }),
   resolve: (name) => (name === "@sagemathinc/sagebrush-native-darwin-arm64" ? "/x" : null) })).env.SAGEBRUSH_ADDON); n++;

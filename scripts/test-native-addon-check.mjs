@@ -120,7 +120,7 @@ eq(wf.jobs.program.strategy.matrix.include.map((m) => m.target).sort(), ["aarch6
         writeFileSync(join(t, "parts", `native-addon-${p}`, `SHA256SUMS.${p}`), `${sum(p)}  ${p}/sagebrush.node\n`);
       }
       change(join(t, "parts"));
-      const r = spawnSync("bash", ["-e", "-c", script], { cwd: t, encoding: "utf8", env: { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: join(t, "summary") } });
+      const r = spawnSync("bash", ["-e", "-c", script], { cwd: t, encoding: "utf8", env: { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: join(t, "summary"), GITHUB_OUTPUT: join(t, "output") } });
       return r.status === 0 ? readFileSync(join(t, "native", "SHA256SUMS"), "utf8") : null;
     } finally { rmSync(t, { recursive: true, force: true }); }
   };

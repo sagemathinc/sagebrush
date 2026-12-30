@@ -19,7 +19,7 @@ const HELD = `(async () => { const none = { ids: [], sign: "" }; if (!(await ind
 /** The chat list: each section's name and its chats. */
 const LIST = `(() => { const out = []; for (const e of document.querySelectorAll("#threads > *")) { if (e.matches(".thost")) out.push([e.querySelector(".thost-name").textContent]); else if (e.matches(".trow")) out.at(-1)?.push(e.querySelector(".tname").textContent); } return out; })()`;
 
-await follow("hosts-follow-before", 3, async ({ h, load, tab, pair, shot, text, now, title, has, seen, press, type, gone, saved, look, keepCode, approve, said }) => {
+await follow("hosts-follow-before", 3, async ({ h, load, away, tab, pair, shot, text, now, title, has, seen, press, type, gone, saved, look, keepCode, approve, said }) => {
   const RECORD = /^\/api\/sync\/v1\/e2e\/record/;
   const earlier = (on) => { build(on && OLD); for (const o of origins) o.refuse(on && !OLD ? (_m, url) => RECORD.test(url) : null); };
   earlier(true);
@@ -92,7 +92,7 @@ await follow("hosts-follow-before", 3, async ({ h, load, tab, pair, shot, text, 
   await sleep(4000);
   ok(await none(c) && J(await devices()) === J(both), "c: the digits typed were others: no host, and neither lets it in", [await c.ev(KEPT), await text(a), await devices()]);
   for (const P of [a, c]) if (await text(P)) await P.ev(`([...${DLG}.querySelectorAll("button")].at(-1).click(), true)`);
-  await c.send("Page.navigate", { url: "about:blank" });
+  await away(c);
 
   // ---- the sign-in runs out, and comes back
   origins[1].session(""); await load(b, 1, undefined, `document.querySelector("#acctslot .sbacct-in")`);

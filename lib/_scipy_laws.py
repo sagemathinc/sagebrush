@@ -180,7 +180,7 @@ def _strip(a, h):
 def _power_ppf(q, c):
     # z with Phi(-z)^c = 1 - q, by whichever of Phi(-z) and Phi(z) is the smaller
     u = np.log1p(-q) / c
-    return np.where(u < -0.6931471805599453, -_sc.ndtri(np.exp(u)), _sc.ndtri(-np.expm1(u)))
+    return np.where(u < -0.6931471805599453, -_norm_ppf_log(u), _sc.ndtri(-np.expm1(u)))
 
 
 def _power_line(c, s):
@@ -195,7 +195,13 @@ def _power_line(c, s):
 
 def _power_gap(a, b, c):
     # b^c - a^c, 0 <= a <= b, also where they are close
-    return _where(a > 0, (a, b, c), lambda a, b, c: a ** c * np.expm1(c * np.log1p((b - a) / a)), lambda a, b, c: b ** c)
+    def f(a, b, c):
+        A, B = a ** c, b ** c
+        close = _where(a > 0, (a, b, c), lambda a, b, c: np.expm1(c * np.log1p((b - a) / a)), lambda a, b, c: 0 * b)
+        apart = (B > 2 * A) | (A == 0)
+        return np.where(a == b, 0., np.where(apart | (A == np.inf), B, A * close) - np.where(apart, A, 0.))
+    with np.errstate(all="ignore"):
+        return f(*np.broadcast_arrays(a, b, c))
 
 
 class alpha_gen(rv_continuous):
@@ -489,7 +495,8 @@ class exponweib_gen(rv_continuous):
         negxc = -x ** c
         exm1c = -np.expm1(negxc)
         logp = np.log(a) + np.log(c) + _sc.xlogy(a - 1.0, exm1c) + negxc + _sc.xlogy(c - 1.0, x)
-        return logp
+        # (near 0 the density is a c x^(a c - 1))
+        return np.where(x == 0, _sc.xlogy(a * c - 1.0, 0.0) + np.log(a * c), logp)
 
     def _cdf(self, x, a, c):
         exm1c = -np.expm1(-x ** c)
@@ -639,7 +646,8 @@ class genhalflogistic_gen(rv_continuous):
     # own:
     def _pdf(self, x, c):
         y = np.log1p(-c * x) / c
-        return 2 * np.exp(y * (1 - c)) / (1 + np.exp(y)) ** 2
+        # (y is -inf at 1/c, the end of the support)
+        return 2 * np.exp(np.where(c == 1, 0., y * (1 - c))) / (1 + np.exp(y)) ** 2
 
     def _cdf(self, x, c):
         return np.tanh(-np.log1p(-c * x) / c / 2)
@@ -965,27 +973,35 @@ johnsonsu = johnsonsu_gen(name='johnsonsu')
 
 
 class kappa3_gen(rv_continuous):
+    # own: the cdf is x (a + x^a)^(-1/a) = (1 + a x^-a)^(-1/a), the power taken in logs, where it can't overflow
+    def _logpdf(self, x, a):
+        with np.errstate(divide="ignore"):
+            return np.log(a) - (1 / a + 1) * np.logaddexp(np.log(a), a * np.log(x))
+
     def _pdf(self, x, a):
-        return a * (a + x ** a) ** (-1.0 / a - 1)
+        return np.exp(self._logpdf(x, a))
+
+    def _logcdf(self, x, a):
+        with np.errstate(divide="ignore"):
+            return -_softplus(np.log(a) - a * np.log(x)) / a
 
     def _cdf(self, x, a):
-        return x * (a + x ** a) ** (-1.0 / a)
+        # (the plain formula where x^a doesn't overflow)
+        with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+            t = a + x ** a
+            return np.where(t < 1e300, x * t ** (-1. / a), np.exp(self._logcdf(x, a)))
 
     def _sf(self, x, a):
-        x, a = np.broadcast_arrays(x, a)
-        sf = super()._sf(x, a)
-        cutoff = 0.01
-        i = sf < cutoff
-        sf2 = -np.expm1(_sc.xlog1py(-1.0 / a[i], a[i] * x[i] ** (-a[i])))
-        i2 = sf2 > cutoff
-        sf2[i2] = sf[i][i2]
-        sf[i] = sf2
-        return sf
+        return -np.expm1(self._logcdf(x, a))
+
+    def _logsf(self, x, a):
+        # (far out, where a x^-a may be below the floats, its logarithm less log(a))
+        with np.errstate(divide="ignore"):
+            d = np.log(a) - a * np.log(x)
+            return np.where(d < -40, d - np.log(a), _log1mexp(self._logcdf(x, a)))
 
     def _isf(self, q, a):
-        lg = _sc.xlog1py(-a, -q)
-        denom = np.expm1(lg)
-        return (a / denom) ** (1.0 / a)
+        return np.exp((np.log(a) - _logexpm1(-a * np.log1p(-q))) / a)
 
     def _stats(self, a):
         outputs = [None if np.any(i < a) else np.nan for i in range(1, 5)]
@@ -1046,14 +1062,18 @@ class kappa4_gen(rv_continuous):
                       1.0 - h*(1.0 - k*x)**(1.0/k))**(1.0/h-1.0)
                logpdf = ...
             """
-            return _sc.xlog1py(1.0 / k - 1.0, -k * x) + _sc.xlog1py(1.0 / h - 1.0, np.maximum(-h * (1.0 - k * x) ** (1.0 / k), -1.0))
+            out = _sc.xlog1py(1.0 / k - 1.0, -k * x) + _sc.xlog1py(1.0 / h - 1.0, np.maximum(-h * (1.0 - k * x) ** (1.0 / k), -1.0))
+            # (h, k < 0, at 1/k, the end of the support: near it the pdf is (-h)**(1.0/h - 1.0)*(1.0 - k*x)**(1.0/(h*k) - 1.0))
+            low = (h < 0) & (k < 0) & (1.0 - k * x == 0)
+            return np.where(low, _sc.xlogy(1.0 / h - 1.0, np.abs(h)) + _sc.xlogy(1.0 / np.where(low, h * k, 1.0) - 1.0, 0.0), out)
 
         def f1(x, h, k):
             """pdf = (1.0 - k*x)**(1.0/k - 1.0)*np.exp(-(
                       1.0 - k*x)**(1.0/k))
                logpdf = ...
             """
-            return _sc.xlog1py(1.0 / k - 1.0, -k * x) - (1.0 - k * x) ** (1.0 / k)
+            out = _sc.xlog1py(1.0 / k - 1.0, -k * x) - (1.0 - k * x) ** (1.0 / k)
+            return np.where((k < 0) & (1.0 - k * x == 0), -np.inf, out)
 
         def f2(x, h, k):
             """pdf = np.exp(-x)*(1.0 - h*np.exp(-x))**(1.0/h - 1.0)
@@ -1876,46 +1896,88 @@ class truncweibull_min_gen(rv_continuous):
         return (a, b)
 
     def _munp(self, n, c, a, b):
-        gamma_fun = _sc.gamma(n / c + 1.0) * (_sc.gammainc(n / c + 1.0, pow(b, c)) - _sc.gammainc(n / c + 1.0, pow(a, c)))
-        denum = np.exp(-pow(a, c)) - np.exp(-pow(b, c))
-        return gamma_fun / denum
+        # (x^c is y, exponential between A and B: the integral of y^(n/c) e^-y over that of e^-y, for B < 1 both as series
+        # in B over b^n; above, by the incomplete gamma function from the end where it is small)
+        with np.errstate(under="ignore", over="ignore"):
+            A, B = a ** c, b ** c
+        if np.any((B >= 1) & ((A > 500) | (_power_gap(a, b, c) < 1e-3 * B))):
+            raise NotImplementedError("the moments of truncweibull_min where the interval is narrow or a^c is above 500")
+
+        def series(c, a, b, B):
+            r = np.where(a > 0, -_log_ratio(np.where(a > 0, a, b), b), -np.inf) * c
+            top, low = 0., 0.
+            for i in range(20):
+                t = (-B) ** i / _math.factorial(i)
+                top = top + t * -np.expm1((n / c + 1 + i) * r) / (n / c + 1 + i)
+                low = low + t * -np.expm1((1 + i) * r) / (1 + i)
+            return b ** n * top / low
+
+        def gammas(c, a, b, A, B):
+            s = n / c + 1
+            part = np.where(A > s, _sc.gammaincc(s, A) - _sc.gammaincc(s, B), _sc.gammainc(s, B) - _sc.gammainc(s, A))
+            return _sc.gamma(s) * part / (np.exp(-A) * -np.expm1(A - B))
+        return np.where(B < 1, _where(B < 1, (c, a, b, B), series, lambda c, a, b, B: 0 * b),
+                        _where(B < 1, (c, a, b, A, B), lambda c, a, b, A, B: 0 * b, gammas))
 
     def _fitstart(self, data):
         return _fit_start(self, data, (1, 0, 1))
 
     # own:
-    # (x^c is exponential between A = a^c and B = b^c)
+    # (x^c is exponential between A = a^c and B = b^c; where B is so small that e^-B is 1, it is uniform between them, and all
+    # is in the logarithms of a^c, x^c and b^c, which are far from any underflow)
     def _pdf(self, x, c, a, b):
         return np.exp(self._logpdf(x, c, a, b))
 
     def _logpdf(self, x, c, a, b):
-        return np.log(c) + _sc.xlogy(c - 1, x) + (a ** c - x ** c) - _log1mexp(a ** c - b ** c)
+        return np.log(c) + _sc.xlogy(c - 1, x) - _power_gap(a, x, c) - self._log_mass(a, b, c, b)
 
     def _cdf(self, x, c, a, b):
         return np.exp(self._logcdf(x, c, a, b))
 
     def _logcdf(self, x, c, a, b):
-        return _log1mexp(-_power_gap(a, x, c)) - _log1mexp(a ** c - b ** c)
+        return self._log_mass(a, x, c, b) - self._log_mass(a, b, c, b)
 
     def _sf(self, x, c, a, b):
         return np.exp(self._logsf(x, c, a, b))
 
     def _logsf(self, x, c, a, b):
-        return -_power_gap(a, x, c) + _log1mexp(-_power_gap(x, b, c)) - _log1mexp(a ** c - b ** c)
+        return -_power_gap(a, x, c) + self._log_mass(x, b, c, b) - self._log_mass(a, b, c, b)
+
+    def _tiny(self, c, b):
+        with np.errstate(under="ignore"):
+            return b ** c < 1e-17
+
+    def _log_mass(self, a, x, c, b):
+        # log(1 - e^-(x^c - a^c))
+        def small(a, x, c):
+            with np.errstate(divide="ignore"):
+                return c * np.log(x) + np.where(a > 0, _log1mexp(-c * _log_ratio(np.where(a > 0, a, x), x)), 0.)
+        return _where(self._tiny(c, b), (a, x, c), small, lambda a, x, c: _log1mexp(-_power_gap(a, x, c)))
+
+    def _between(self, p, q, c, a, b):
+        # (p a^c + q b^c)^(1/c)
+        with np.errstate(divide="ignore"):
+            return np.clip(b * np.exp(np.logaddexp(np.log(p) + c * np.where(a > 0, -_log_ratio(np.where(a > 0, a, b), b), -np.inf), np.log(q)) / c), a, b)
 
     def _ppf(self, q, c, a, b):
-        return self._from(a, -np.log1p(q * np.expm1(a ** c - b ** c)), c, a, b)
+        return _where(self._tiny(c, b), (q, c, a, b), lambda q, c, a, b: self._between(1 - q, q, c, a, b),
+                      lambda q, c, a, b: self._from(a, -np.log1p(q * np.expm1(-_power_gap(a, b, c))), c, a, b))
 
     def _isf(self, q, c, a, b):
+        return _where(self._tiny(c, b), (q, c, a, b), lambda q, c, a, b: self._between(q, 1 - q, c, a, b), self._isf_wide)
+
+    def _isf_wide(self, q, c, a, b):
         # (from the nearer end, as a^c + s, or b^c - t)
-        A, B = a ** c, b ** c
-        s = -np.log(q + (1 - q) * np.exp(A - B))
-        t = np.log1p(q * np.expm1(np.minimum(B - A, 700.)))
+        d = _power_gap(a, b, c)
+        s = np.where(d < 1, -np.log1p((1 - q) * np.expm1(-d)), -np.log(q + (1 - q) * np.exp(-d)))
+        t = np.where(d < 700, np.log1p(q * np.expm1(np.minimum(d, 700.))), np.logaddexp(np.log1p(-q), np.log(q) + d))
         return np.where(s < t, self._from(a, s, c, a, b), self._from(b, -t, c, a, b))
 
     def _from(self, x, s, c, a, b):
         # (x^c + s)^(1/c)
-        return np.clip(_where(x > 0, (x, s, c), lambda x, s, c: x * np.exp(np.log1p(np.maximum(s / x ** c, -1.)) / c), lambda x, s, c: np.maximum(s, 0.) ** (1 / c)), a, b)
+        with np.errstate(all="ignore"):
+            return np.clip(_where(x ** c > np.abs(s) / 2, (x, s, c), lambda x, s, c: x * np.exp(np.log1p(np.maximum(s / x ** c, -1.)) / c),
+                                  lambda x, s, c: np.maximum(x ** c + s, 0.) ** (1 / c)), a, b)
 
 truncweibull_min = truncweibull_min_gen(name='truncweibull_min')
 
