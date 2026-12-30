@@ -325,7 +325,6 @@ fn balls_with_a_vanishing_term() {
 
 #[test]
 fn limits_errors_and_cancel() {
-    assert_eq!((MIN_PREC, MAX_PREC, MAX_PREC_OMEGA), (53, 4064, 99_992));
     let never = &mut || false;
     // zeros, infinities and their signs
     assert_eq!(wright_bessel(1.0, 0.0, 0.0, never), Ok(0.0));
@@ -341,8 +340,14 @@ fn limits_errors_and_cancel() {
     assert_eq!(wright_bessel_ball(-1.0, 1.0, 1.0, 60, never).unwrap_err(), Error::Negative);
     assert_eq!(log_wright_bessel_ball(1.0, 1.0, -1.0, 60, never).unwrap_err(), Error::Negative);
     assert_eq!(log_wright_bessel_ball(1.0, 0.0, 0.0, 60, never).unwrap_err(), Error::Range);
-    assert_eq!(wright_bessel_ball(1.0, 1.0, 1.0, 4065, never).unwrap_err(), Error::Precision);
-    assert_eq!(wright_omega_ball(0.0, 1.0, 52, never).unwrap_err(), Error::Precision);
+    // (the ends themselves are accepted: they get as far as the first question)
+    for (p, e) in [(MIN_PREC - 1, Error::Precision), (MIN_PREC, Error::Cancelled), (MAX_PREC, Error::Cancelled), (MAX_PREC + 1, Error::Precision)] {
+        assert_eq!(wright_bessel_ball(1.0, 1.0, 1.0, p, &mut || true).unwrap_err(), e, "{p}");
+        assert_eq!(log_wright_bessel_ball(1.0, 1.0, 1.0, p, &mut || true).unwrap_err(), e, "{p}");
+    }
+    for (p, e) in [(MIN_PREC - 1, Error::Precision), (MIN_PREC, Error::Cancelled), (MAX_PREC_OMEGA, Error::Cancelled), (MAX_PREC_OMEGA + 1, Error::Precision)] {
+        assert_eq!(wright_omega_ball(0.0, 1.0, p, &mut || true).unwrap_err(), e, "{p}");
+    }
     assert_eq!(wright_omega_ball(f64::INFINITY, 1.0, 60, never).unwrap_err(), Error::NotFinite);
     assert!(wright_omega_ball(-(2f64.powi(35)), 1.0, 60, never).is_ok());
     assert_eq!(wright_omega_ball(-(2f64.powi(35)) * 1.01, 1.0, 60, never).unwrap_err(), Error::Range);

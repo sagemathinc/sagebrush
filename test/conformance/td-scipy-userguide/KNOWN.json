@@ -2,18 +2,6 @@
   "format": 1,
   "validated_base": "171b6294b4710cefcfddde178ea1d84e8e671223",
   "cases": {
-    "special-sici": {
-      "reason": "Missing scipy.special.sici.",
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "module 'scipy.special' has no attribute 'sici': scipy.special.sici is not in Sagebrush yet (to find what is: sagebrush --search sici --mode python, or the search box)",
-          "phase": "expression"
-        },
-        "id": "special-sici",
-        "warnings": []
-      }
-    },
     "integrate-gaussian-wide": {
       "reason": "The same value; SciPy's error estimate is 0.0, since its running sum of the panels' errors loses all those below 1e-16 of the first one. The kernel adds the last panels' errors anew: 4e-203, twice the value.",
       "observed": {

@@ -1,0 +1,18 @@
+# written by scripts/packs.mjs sync
+[package]
+name = "sagebrush-algos-polynomials"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Sagebrush's kernels for orthogonal polynomials: a wasm32 module of its own, loaded at the first call"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# (wasm32 only: elsewhere the crate is empty)
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+algohost = { path = "../algo-host" }
+spf_orthopoly = { path = "../algo-polynomials-orthopoly", package = "sagebrush-algos-polynomials-orthopoly" }
+
+[lints]
+workspace = true

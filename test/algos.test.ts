@@ -265,9 +265,11 @@ from scipy import optimize, differentiate, interpolate, special as sc
 import numpy as np
 from scipy.interpolate import *
 from scipy import stats
+from sympy.physics.wigner import wigner_3j
 import _matlab as M
 print(interp1d([0, 1], [0, 2])(0.5), hasattr(__import__("scipy.interpolate").interpolate, "KroghInterpolator"))
 print(round(float(CubicSpline([0, 1, 2, 3], [0, 1, 8, 27])(1.5)), 6))
+print([round(float(v), 12) for v in (sc.eval_legendre(3, 0.5), *sc.eval_chebyt([2, 3], 0.5), sc.eval_laguerre(2, 1.0), sc.eval_hermite(3, 1.0), sc.eval_jacobi(1, 0.5, 0.5, 0.5))])
 print(pdist([[0, 0], [3, 4]]).tolist(), cdist([[0]], [[3]], "sqeuclidean").tolist())
 Z = [[0.0, 1.0, 3.0, 2.0], [2.0, 3.0, 4.0, 3.0]]
 x = [float(i) for i in range(2100)]
@@ -296,13 +298,16 @@ for f in (lambda: hierarchy.linkage([[0.0], [3.0]]), lambda: differential_evolut
           lambda: optimize.milp([1.0]), lambda: optimize.minimize(lambda x: x[0] ** 2, [1.0], method="SLSQP"), lambda: optimize.isotonic_regression([1.0, 2.0]),
           lambda: optimize.minimize(lambda x: x[0] ** 2, [1.0], method="trust-constr"), lambda: optimize.nnls([[1.0]], [1.0]),
           lambda: stats.wasserstein_distance([0, 1, 3], [5, 6, 8]), lambda: M._B["quadprog"].call(1, [1.0, -1.0]),
-          lambda: M._B["coneprog"].call(1, [1.0, M._B["secondordercone"].call(1, [1.0, 0.0, 0.0, -1.0])]), lambda: M._B["lsqlin"].call(1, [1.0, 1.0])):
+          lambda: M._B["coneprog"].call(1, [1.0, M._B["secondordercone"].call(1, [1.0, 0.0, 0.0, -1.0])]), lambda: M._B["lsqlin"].call(1, [1.0, 1.0]),
+          lambda: sc.eval_chebyu(3, 0.5), lambda: sc.legendre(3), lambda: sc.hyp0f1(1.5, 2.0), lambda: sc.hyp1f1(1, 2, 1j), lambda: sc.hyp2f1(1, 2, 3, 1j),
+          lambda: sc.sici(1.0), lambda: sc.stirling2(3, 2), lambda: sc.pro_cv(0, 1, 1.0), lambda: sc.lqn(2, 0.5), lambda: sc.wofz(1.0),
+          lambda: sc.elliprf(1.0, 2.0, 3.0), lambda: wigner_3j(1, 1, 2, 0, 0, 0)):
     try:
         f()
     except ImportError:
         print("ImportError")
 `], { encoding: "utf8" });
-  assert.equal(got, "1.0 True\n3.375\n[5.0] [[9.0]]\n[1.5, 45000.0, 45000.0] [0.0, 1.0]\nMatch(a=1, b=0, size=14999)\nTrue True 3 (2, 3) 3\n[0.071749, 0.646764, 0.41271, 0.119938, 0.765198, 0.937608, 0.697505, 0.435398, 7.015587, 0.693147, 0.63662, 0.693147, 3.103043]\n" + "ImportError\n".repeat(54));
+  assert.equal(got, "1.0 True\n3.375\n[-0.4375, -0.5, -1.0, -0.5, -4.0, 0.75]\n[5.0] [[9.0]]\n[1.5, 45000.0, 45000.0] [0.0, 1.0]\nMatch(a=1, b=0, size=14999)\nTrue True 3 (2, 3) 3\n[0.071749, 0.646764, 0.41271, 0.119938, 0.765198, 0.937608, 0.697505, 0.435398, 7.015587, 0.693147, 0.63662, 0.693147, 3.103043]\n" + "ImportError\n".repeat(66));
 });
 
 // (from 100 points on their kernels are asked, but what the loops in Python can do needs none)
@@ -402,6 +407,7 @@ test("Stop answers within a second on inputs above the kernels' former size caps
   try {
     run(`
 import sys
+from scipy import special
 def stops(name, f):
     for ms in (1, 300, 1500):
         sys.after(ms)
@@ -422,6 +428,8 @@ while len(level) > 1:
     level = up + level[len(level) // 2 * 2:]
 Y = rng.random(n * (n - 1) // 2)
 stops("leaf order", lambda: hierarchy.optimal_leaf_ordering(Z, Y))
+# a series of large parameters, which has no limit but Stop
+stops("hyp2f1", lambda: special.hyp2f1(1e5, 2.28, 30, 0.5))
 # a round of k-means of 1.2 * 10**11 multiplications (the cap was 10**11)
 X = rng.random((60000, 100))
 stops("k-means", lambda: kmeans.fit(X, X[:20000]))

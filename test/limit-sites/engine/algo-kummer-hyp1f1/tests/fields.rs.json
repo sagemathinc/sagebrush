@@ -1,0 +1,52 @@
+{
+ "engine/algo-kummer-hyp1f1/tests/fields.rs ::  :: const SCALED: Options = Options { max_steps: 200_000, max_bits: 12_000, scaled: true, stop: None }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/tests/fields.rs :: both_exponentials_of_the_expansion :: let o = Options { max_steps: 5, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/tests/fields.rs :: larger_options_go_further :: assert!(e.status == Status::Failed && !e.limited, \"{e:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/tests/fields.rs :: larger_options_go_further :: assert!(e.status == status && !e.limited && e.exp == k && (e.mant - m).abs() < 1.2e-16, \"{e:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/tests/fields.rs :: larger_options_go_further :: assert!(hyperu_with(-3000.0, 2.5, 0.0, &Options { max_steps: 100, ..more }).limited); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/tests/fields.rs :: larger_options_go_further :: assert!(matches!(e.status, Status::Failed | Status::Inaccurate) && e.limited, \"{e:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/tests/fields.rs :: larger_options_go_further :: let more = Options { max_steps: 800_000, max_bits: 24_000, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/tests/fields.rs :: options_are_heeded :: assert_eq!((d.max_steps, d.max_bits, d.scaled), (200_000, 12_000, false)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/tests/fields.rs :: options_are_heeded :: let m = |max_bits| hyp1f1_with(-2000.5, 3.25, 40.0, &Options { max_bits, ..d }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/tests/fields.rs :: options_are_heeded :: let o = Options { max_steps: 40, ..d }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

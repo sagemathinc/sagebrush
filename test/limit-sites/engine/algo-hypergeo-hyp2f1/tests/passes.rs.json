@@ -1,0 +1,22 @@
+{
+ "engine/algo-hypergeo-hyp2f1/tests/passes.rs :: limits_grow_to_the_arithmetics_own :: assert_eq!((first.max_terms, first.max_bits, first.max_work), (200_000, 32_768, 120_000_000)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hypergeo-hyp2f1/tests/passes.rs :: limits_grow_to_the_arithmetics_own :: assert_eq!((last.max_terms, last.max_bits, last.max_work), (1 << 53, 1 << 24, u64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hypergeo-hyp2f1/tests/passes.rs :: limits_grow_to_the_arithmetics_own :: assert_eq!((two.max_terms, two.max_bits, two.max_work), (12_800_000, 1 << 21, 7_680_000_000)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hypergeo-hyp2f1/tests/passes.rs :: limits_grow_to_the_arithmetics_own :: fn limits_grow_to_the_arithmetics_own() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

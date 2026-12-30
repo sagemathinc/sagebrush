@@ -1,0 +1,17 @@
+{
+ "engine/algo-legendre-legendre/tests/values.rs :: degrees_orders_errors :: assert_eq!(p(AUTO, N_MAX + 1, 0, x, N), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-legendre-legendre/tests/values.rs :: degrees_orders_errors :: assert_eq!(p_all(AUTO, N_MAX, N_MAX, 0.5, N).err(), Some(Error::Memory)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-legendre-legendre/tests/values.rs :: degrees_orders_errors :: assert_eq!(q_all(AUTO, N_MAX, N_MAX, 0.5).err(), Some(Error::Memory)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
