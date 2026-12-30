@@ -394,20 +394,20 @@
   "owner": "matlab",
   "reason": "names and MATLAB's MaxIterations option; nothing refused"
  },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: FunctionTolerance; 0: the limits. fun is never called outside the bounds; residuals that are Inf or NaN at the start #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
  "lib/_matlab_optim.py :: lsqcurvefit_ :: J0 = _fd_jacobian(R, x, r0, count, lo, hi, yv, limit=maxfev) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the user's documented MaxFunctionEvaluations, or a least or largest of numbers, not a limit on a computation"
  },
- "lib/_matlab_optim.py :: lsqcurvefit_ :: best = fit(start, r0, J0, damping(J0), maxit, maxfev) #0": {
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: best = fit(start, r0, J0, damping(J0), maxit, maxfev) if defined else (start, r0, J0, float(r0 @ r0), 0, 2, 0.0) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
- },
- "lib/_matlab_optim.py :: lsqcurvefit_ :: limits.\"\"\" #0": {
-  "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
  },
  "lib/_matlab_optim.py :: lsqcurvefit_ :: maxit, maxfev = _num(d, \"MaxIterations\"), _num(d, \"MaxFunctionEvaluations\", n) #0": {
   "class": "none",
@@ -419,7 +419,7 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the evaluations or iterations left to lsqcurvefit's further fits, MATLAB's own MaxFunctionEvaluations or MaxIterations: a default for each fit, one the user set for all; not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: lsqcurvefit_ :: msg = {1: _LOCAL_MIN, 2: _LSQ_STEP, 3: _LSQ_POSSIBLE, 0: _AT_LIMIT % \"lsqcurvefit\"}[flag] #0": {
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: msg = {1: _LOCAL_MIN, 2: _LSQ_STEP % solver, 3: _LSQ_POSSIBLE % solver, 0: _AT_LIMIT % solver}[flag] #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the message at the limit that MATLAB's own options MaxIterations and MaxFunctionEvaluations set (exit flag 0), or for a lower bound above its upper bound; not a limit Sagebrush adds"
@@ -498,6 +498,36 @@
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "lib/_matlab_optim.py :: matchpairs_ :: costUnmatched for each row and column left over have the least sum (with goal 'max' the greatest). A pair is worth #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for its size: the census matches 'max' in the name of matchpairs' goal 'max'"
+ },
+ "lib/_matlab_optim.py :: matchpairs_ :: if word not in (\"min\", \"max\"): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for its size: the census matches 'max' in the name of matchpairs' goal 'max'"
+ },
+ "lib/_matlab_optim.py :: matchpairs_ :: most = word == \"max\" #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for its size: the census matches 'max' in the name of matchpairs' goal 'max'"
+ },
+ "lib/_matlab_optim.py :: matchpairs_ :: raise _err(\"matchpairs: Cost must not contain %s with goal '%s': the total would be infinite.\" % ((\"Inf\", \"max\") if most else (\"-Inf\", \"min\"))) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for its size: the census matches 'max' in the name of matchpairs' goal 'max'"
+ },
+ "lib/_matlab_optim.py :: matchpairs_ :: raise _err(\"matchpairs: goal must be 'min' or 'max'.\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for its size: the census matches 'max' in the name of matchpairs' goal 'max'"
+ },
+ "lib/_matlab_optim.py :: matchpairs_ :: rows, cols = linear_sum_assignment(np.maximum(C, apart) if most else np.minimum(C, apart), most) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing for its size: the census matches 'max' in the name of matchpairs' goal 'max'"
  },
  "lib/_matlab_optim.py :: optimoptions_ :: MaxFunEvals, GradObj, Jacobian) are accepted for the current ones\"\"\" #0": {
   "class": "none",

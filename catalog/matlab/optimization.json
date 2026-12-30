@@ -96,7 +96,7 @@
     "kind": "function",
     "signature": "x = lsqcurvefit(fun, x0, xdata, ydata)\nx = lsqcurvefit(fun, x0, xdata, ydata, lb, ub)\nx = lsqcurvefit(fun, x0, xdata, ydata, lb, ub, options)\n[x, resnorm, residual, exitflag, output, lambda, jacobian] = lsqcurvefit(___)",
     "summary": "Fits the coefficients of a nonlinear model to data by least squares, within bounds.",
-    "doc": "Minimizes $\\sum (\\mathrm{fun}(x, \\mathrm{xdata}) - \\mathrm{ydata})^2$ over x with lb <= x <= ub, by the Levenberg-Marquardt method with its steps projected onto the bounds (a variable a bound holds stays there). exitflag 1 means the gradient is small, 3 that the sum of squares stopped changing (FunctionTolerance), 2 that the step is below StepTolerance. A model whose value does not have ydata's size is the error `optimlib:lsqcurvefit:YdataSizeMismatchFunVal`, as MATLAB's.",
+    "doc": "Minimizes $\\sum (\\mathrm{fun}(x, \\mathrm{xdata}) - \\mathrm{ydata})^2$ over x with lb <= x <= ub, by the Levenberg-Marquardt method with its steps projected onto the bounds (a variable a bound holds stays there). exitflag 1 means the gradient is small, 3 that the sum of squares stopped changing (FunctionTolerance), 2 that the step is below StepTolerance, or that the Jacobian at x is Inf or NaN (the message says which). A model whose value does not have ydata's size is the error `optimlib:lsqcurvefit:YdataSizeMismatchFunVal`, as MATLAB's. The function is never called outside the bounds. A start where it is Inf or NaN is an error.",
     "examples": [
       {
         "code": "xd = (0:0.5:4)'; yd = 3*exp(-0.7*xd) + 0.5;\nc = lsqcurvefit(@(c, x) c(1)*exp(-c(2)*x) + c(3), [1 1 0], xd, yd, [], [], optimoptions('lsqcurvefit', 'Display', 'off'));\nround(c * 1e6) / 1e6",
@@ -105,15 +105,71 @@
     ],
     "differs": [
       "MATLAB's 'trust-region-reflective' and 'levenberg-marquardt' algorithms are not reproduced step for step: the fit agrees within the tolerances, the iterates do not (with bounds, Sagebrush may reach a slightly smaller sum of squares).",
-      "Linear constraints (R2023a and later), Display 'iter', and output and plot functions are not supported."
+      "Linear constraints (R2023a and later), Display 'iter', and output and plot functions are not supported.",
+      "For a variable with equal bounds the Jacobian's column and the multipliers are NaN, with a warning, unless SpecifyObjectiveGradient is set: no difference can be taken within the bounds, and MATLAB's page doesn't say what it returns there.",
+      "MATLAB's page doesn't say what happens when the function is Inf or NaN at x0: here it is an error."
     ],
     "status": "partial",
     "see_also": [
       "polyfit",
       "fminsearch",
+      "optimoptions",
+      "lsqnonlin"
+    ],
+    "upstream": "Optimization Toolbox",
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "lsqnonlin",
+    "kind": "function",
+    "signature": "x = lsqnonlin(fun, x0)\nx = lsqnonlin(fun, x0, lb, ub)\nx = lsqnonlin(fun, x0, lb, ub, options)\n[x, resnorm, residual, exitflag, output, lambda, jacobian] = lsqnonlin(___)",
+    "summary": "Solves nonlinear least-squares problems, within bounds.",
+    "doc": "Minimizes $\\sum \\mathrm{fun}(x)^2$ over x with lb <= x <= ub, where fun returns the vector of residuals, not their sum of squares. The method and the exit flags are those of `lsqcurvefit`. It is a local minimum: another start may find a lower one. The function is never called outside the bounds. A start where it is Inf or NaN is an error.",
+    "examples": [
+      {
+        "code": "r = @(x) [x(1)*x(2) - 6; x(1) - x(2) - 1];\nx = lsqnonlin(r, [1 4], [], [], optimoptions('lsqnonlin', 'Display', 'off'));\nround(x * 1e6) / 1e6",
+        "expected": "\nans =\n\n     3     2\n\n"
+      }
+    ],
+    "differs": [
+      "MATLAB's 'trust-region-reflective' and 'levenberg-marquardt' algorithms are not reproduced step for step: the solution agrees within the tolerances, the iterates do not.",
+      "Linear and nonlinear constraints (R2023a and later), a problem structure, Display 'iter', and output and plot functions are not supported.",
+      "For a variable with equal bounds the Jacobian's column and the multipliers are NaN, with a warning, unless SpecifyObjectiveGradient is set: no difference can be taken within the bounds, and MATLAB's page doesn't say what it returns there.",
+      "MATLAB's page doesn't say what happens when the function is Inf or NaN at x0: here it is an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "lsqcurvefit",
+      "fsolve",
       "optimoptions"
     ],
     "upstream": "Optimization Toolbox",
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "matchpairs",
+    "kind": "function",
+    "signature": "M = matchpairs(Cost, costUnmatched)\nM = matchpairs(Cost, costUnmatched, goal)\n[M, uR, uC] = matchpairs(___)",
+    "summary": "Pairs rows with columns at the least total cost (the linear assignment problem).",
+    "doc": "Each row of M is a pair [row column], in the order of the columns; uR and uC are the rows and columns left over. The total is the sum of the pairs' costs, plus costUnmatched for each row and each column left over, so a pair is made only where it costs less than 2*costUnmatched, and a cost of Inf forbids a pair. With goal 'max' the total is made as large as possible: a pair is made only where it is worth more than 2*costUnmatched, and -Inf forbids it.",
+    "examples": [
+      {
+        "code": "cost = [5 1 7 6; 2 3 8 4; 9 6 2 7];\n[M, uR, uC] = matchpairs(cost, 3)",
+        "expected": "\nM =\n\n     2     1\n     1     2\n     3     3\n\n\nuR =\n\n  0×1 empty double column vector\n\n\nuC =\n\n     4\n\n"
+      }
+    ],
+    "differs": [
+      "Where several assignments are equally good, MATLAB's page doesn't say which it returns: this one may differ. A pair that costs exactly 2*costUnmatched is left out.",
+      "A sparse cost matrix, NaN, and an infinite costUnmatched are refused: MATLAB's page doesn't say what they mean."
+    ],
+    "status": "partial",
+    "see_also": [
+      "intlinprog"
+    ],
     "tags": [
       "optimization"
     ]

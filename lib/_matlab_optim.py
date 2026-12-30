@@ -1,5 +1,6 @@
 """MATLAB's Optimization Toolbox solvers most used in teaching, for lib/_matlab.py: optimoptions, fsolve, fminunc,
-fmincon, lsqcurvefit, lsqlin, quadprog, linprog, intlinprog, coneprog and secondordercone.  Each is written from its documentation page and a published method:
+fmincon, lsqcurvefit, lsqnonlin, lsqlin, quadprog, linprog, intlinprog, coneprog and secondordercone;
+and matchpairs.  Each is written from its documentation page and a published method:
 
 - fsolve: Powell's dogleg trust-region method on the sum of squares of F (Nocedal and Wright, Numerical
   Optimization, 2nd ed., section 4.1), the Jacobian by forward differences;
@@ -7,7 +8,7 @@ fmincon, lsqcurvefit, lsqlin, quadprog, linprog, intlinprog, coneprog and second
   Wright, algorithms 3.5, 3.6 and 6.1), the gradient by forward differences unless the function supplies it;
 - fmincon: a filter SQP method, by the kernel that lib/_packs/nonlinear_sqp_filter.py calls (no MATLAB run was observed for this
   one: its flags and fields are the documentation's);
-- lsqcurvefit: the Levenberg-Marquardt method (Marquardt, J. SIAM 11, 1963), its steps projected onto the bounds;
+- lsqcurvefit and lsqnonlin: the Levenberg-Marquardt method (Marquardt, J. SIAM 11, 1963), its steps projected onto the bounds;
 - lsqlin: active set methods, for bounds (lib/_packs/bounded_nnls_bvls.py) and for general linear constraints
   (lib/_packs/linmod_constrained_ls.py);
 - linprog: the two-phase simplex method with Bland's rule (Dantzig; Bland, Math. Oper. Res. 2, 1977), the
@@ -16,7 +17,8 @@ fmincon, lsqcurvefit, lsqlin, quadprog, linprog, intlinprog, coneprog and second
 - intlinprog: branch and bound (lib/_packs/mip_mip_branch_bound.py);
 - quadprog: an active-set method, an interior point method for sparse and large problems (lib/_packs/quadprog_active_set.py,
   quadprog_ipm.py);
-- coneprog: an interior point method (lib/_packs/cones_socp_ipm.py).
+- coneprog: an interior point method (lib/_packs/cones_socp_ipm.py);
+- matchpairs: an assignment problem, by scipy.optimize.linear_sum_assignment.
 
 Texts have one of three origins.  A documentation page shows them; or, for optimoptions, fsolve, fminunc, lsqcurvefit
 and linprog, a row of the observed MATLAB R2026b run in test/matlab-optim.test.ts has them (exit flags, the output
@@ -68,6 +70,8 @@ _SOLVER_OPTIONS = {
     "quadprog": {"Algorithm": "interior-point-convex", "ConstraintTolerance": 1e-8, "Display": "final",
                  "LinearSolver": "auto", "MaxIterations": 200.0, "OptimalityTolerance": 1e-8, "StepTolerance": 1e-12},
 }
+
+_SOLVER_OPTIONS["lsqnonlin"] = _SOLVER_OPTIONS["lsqcurvefit"]
 
 # (the older names optimset uses, as the optimoptions page maps them)
 _ALIASES = {"tolfun": "FunctionTolerance", "tolx": "StepTolerance", "maxiter": "MaxIterations",
@@ -255,8 +259,8 @@ def _start(x0, solver):
 
 
 def _shaped(z, shape):
-    r, c = shape
-    return _out(np.asarray(z, dtype=np.float64).reshape((c, r)).T)
+    """the elements z, column by column as _start and _flat give them, as an array of the size shape (of any dimensions)"""
+    return _out(np.asarray(z, dtype=np.float64).reshape(shape[::-1]).T)
 
 
 def _flat(v, what):
@@ -285,7 +289,8 @@ class _Counter:
 def _fd_jacobian(F, x, f0, count, lo=None, hi=None, base=None, fine=False, limit=_math.inf):
     """forward differences: column j from x + h_j e_j, h_j = sqrt(eps) max(|x_j|, 1), eps that of F's values
     (count.eps), with x_j's sign, or the other one
-    where that point is outside the bounds lo and hi and the other is not. Where the rounding of the values (of F + base
+    where that point is outside the bounds lo and hi and the other is not; where both are outside, to the farther bound.
+    F is never called outside the bounds: with lo_j = hi_j column j is 0, which only says that x_j can't move. Where the rounding of the values (of F + base
     and base, for an F that subtracts base) is over 0.1 (fine: 1e-7) of the column, as for the constant term of a line
     through data near 1e8, once more with a longer step (fine: up to three times), if the limit of evaluations allows
     it. A value of the longer step counts only where it is within the rounding of the shorter one's: there it is the
@@ -303,17 +308,21 @@ def _fd_jacobian(F, x, f0, count, lo=None, hi=None, base=None, fine=False, limit
     def column(j, h):
         xj = x.copy()
         xj[j] += h
+        if lo is not None:
+            xj[j] = min(max(xj[j], lo[j]), hi[j])
         h = float(xj[j] - x[j])
         count.n += 1
         return (F(xj) - f0) / h, h
 
     for j in range(x.size):
+        if lo is not None and lo[j] == hi[j]:
+            continue
         if known is not None:
             c, h = fine[:, j], known[1][j]
         else:
             h = _math.sqrt(eps) * max(abs(x[j]), 1.0) * (1.0 if x[j] >= 0 else -1.0)
-            if not inside(j, h) and inside(j, -h):
-                h = -h
+            if not inside(j, h):
+                h = -h if inside(j, -h) else max(hi[j] - x[j], lo[j] - x[j], key=abs)
             c, h = column(j, h)
         steps[j] = h
         noise = eps * size / abs(h)
@@ -711,28 +720,35 @@ def fmincon_(nargout, fun, x0=None, A=None, b=None, Aeq=None, beq=None, lb=None,
 
 # ------------------------------------------------------------------ lsqcurvefit
 
-_LSQ_POSSIBLE = ("\nLocal minimum possible.\n\nlsqcurvefit stopped because the final change in the sum of squares "
+_LSQ_POSSIBLE = ("\nLocal minimum possible.\n\n%s stopped because the final change in the sum of squares "
                  "relative to \nits initial value is less than the value of the function tolerance.\n\n"
                  "<stopping criteria details>\n")
-_LSQ_STEP = ("\nLocal minimum possible.\n\nlsqcurvefit stopped because the relative size of the current step is less than\n"
+_LSQ_STEP = ("\nLocal minimum possible.\n\n%s stopped because the relative size of the current step is less than\n"
              "the value of the step size tolerance.\n\n<stopping criteria details>\n")
+# (no page shows the text for this; that it is exit flag 2, the page of lsqnonlin says)
+_LSQ_UNDEFINED = "\n%s stopped because the Jacobian at x is undefined: a derivative there is Inf or NaN.\n\n"
 _LSQ_CROSSED = "\nNo feasible point found.\n\nA lower bound exceeds its upper bound: x is x0, as it was given.\n\n"
 
 
 @_bi("lsqcurvefit")
-def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None):
+def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None, *, solver="lsqcurvefit"):
     """[x, resnorm, residual, exitflag, output, lambda, jacobian] = lsqcurvefit(fun, x0, xdata, ydata, lb, ub,
     options): the coefficients x minimizing sum((fun(x, xdata) - ydata).^2), within the bounds lb <= x <= ub, by
     the Levenberg-Marquardt method with its steps projected onto the bounds; the Jacobian by forward differences
     unless SpecifyObjectiveGradient is set. exitflag 1: the gradient is below OptimalityTolerance; 2: the step is
-    below StepTolerance; 3: the change in the sum of squares relative to it is below FunctionTolerance; 0: the
-    limits."""
-    f = _fun(fun, "lsqcurvefit")
-    x, shape = _start(x0, "lsqcurvefit")
-    d = _options(options, "lsqcurvefit")
+    below StepTolerance, or a derivative at x is Inf or NaN; 3: the change in the sum of squares relative to it is below
+    FunctionTolerance; 0: the limits.  fun is never called outside the bounds; residuals that are Inf or NaN at the start
+    are an error, later such a point is not taken.  output.firstorderopt is the largest |v.*g|, g the gradient 2*J'*residual
+    and v the distance to the bound that -g points to, 1 without one.  For a variable whose bounds are equal no difference
+    can be taken: its column of the Jacobian, and its multipliers, are NaN, with a warning.  With solver="lsqnonlin" fun(x) returns the residuals themselves, and there are no xdata and ydata."""
+    f = _fun(fun, solver)
+    x, shape = _start(x0, solver)
+    d = _options(options, solver)
     display = _display(d)
     n = x.size
-    yv, yshape = _flat(ydata, "YDATA")
+    data = [xdata] if solver == "lsqcurvefit" else []
+    # (without ydata: zeros, of the size fun's first value has)
+    yv, yshape = _flat(ydata, "YDATA") if data else (0.0, None)
     lo = _bound(lb, n, -np.inf, "lb")
     hi = _bound(ub, n, np.inf, "ub")
     if np.any(lo > hi):
@@ -746,33 +762,40 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
                _struct([("lower", none), ("upper", none)]), none]
         return out[:nargout] if nargout > 1 else out[0]
     start = x = np.minimum(np.maximum(x, lo), hi)
+    fixed = lo == hi
     ftol, xtol, otol = _num(d, "FunctionTolerance"), _num(d, "StepTolerance"), _num(d, "OptimalityTolerance")
     maxit, maxfev = _num(d, "MaxIterations"), _num(d, "MaxFunctionEvaluations", n)
     jac = _flag(d, "SpecifyObjectiveGradient")
     count = _Counter()
 
-    def R(z):
-        r = count.seen(_m._call(f, [_shaped(z, shape), xdata], 1))
+    def residuals(r):
+        nonlocal yv, yshape
+        count.seen(r)
         v, s = _flat(r, "FUN")
+        if not v.size and not data:
+            raise _err("lsqnonlin: FUN must return at least one residual.")
+        if yshape is None:
+            yv, yshape = np.zeros(v.size), s
         if s != yshape:
+            if not data:
+                raise _err("lsqnonlin: the size of FUN's value changed during the search.")
             raise _err("Function value and YDATA sizes are not equal.", "optimlib:lsqcurvefit:YdataSizeMismatchFunVal")
         return v - yv
+
+    def R(z):
+        return residuals(_m._call(f, [_shaped(z, shape), *data], 1))
 
     def evaluate(z):
         """the residuals, and the Jacobian when fun returns it too"""
         count.n += 1
         if jac:
-            rr = _m._call(f, [_shaped(z, shape), xdata], 2)
-            v, s = _flat(count.seen(rr[0]), "FUN")
-            if s != yshape:
-                raise _err("Function value and YDATA sizes are not equal.",
-                           "optimlib:lsqcurvefit:YdataSizeMismatchFunVal")
-            return v - yv, _md(rr[1]).astype(np.float64)
+            rr = _m._call(f, [_shaped(z, shape), *data], 2)
+            return residuals(rr[0]), _md(rr[1]).astype(np.float64)
         return R(z), None
 
     def held(x, g):
-        """which variables are at a bound that the gradient g pushes them against"""
-        return ((x <= lo) & (g > 0)) | ((x >= hi) & (g < 0))
+        """the variables that stay: fixed ones, and those at a bound that the gradient g pushes them against"""
+        return fixed | ((x <= lo) & (g > 0)) | ((x >= hi) & (g < 0))
 
     def scaled(J):
         d = np.sqrt(np.sum(J * J, axis=0))
@@ -815,7 +838,7 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
             if fo <= otol * fo0 * _SQRT_EPS:
                 # (the first gradient can be huge, as for exp(c*t) from a c that is too large: small against it says little,
                 # so this is asked at every such point)
-                if settled(J[:, ~held(x, g)] if close else J, r, rn, close):
+                if settled(J[:, ~(held(x, g) if close else fixed)], r, rn, close):
                     return x, r, J, rn, it, 1, step
                 if not close:
                     close, mu = True, 1e-20
@@ -864,6 +887,8 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
             x, r, J = xn, rnew, Jn
             old, rn = rn, rnn
             it += 1
+            if not np.all(np.isfinite(J)):
+                return x, r, J, rn, it, 2, step
             g = J.T @ r
             if np.any(free == held(x, g)):
                 # (a variable reached its bound, or may leave it now: this small step says nothing about the next one)
@@ -889,6 +914,10 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
                 return x, r, J, rn, it, 1 if float(np.max(np.abs(g))) <= otol * fo0 else 2, step
 
     r0, J0 = evaluate(x)
+    if not np.all(np.isfinite(r0)):
+        raise _err("%s: %s at the initial point%s, so there is nothing to start from. Choose another x0."
+                   % (solver, "fun - ydata is Inf or NaN" if data else "fun returns Inf or NaN",
+                      " (x0, moved within the bounds)" if np.any(start != _start(x0, solver)[0]) else ""))
     if J0 is None:
         J0 = _fd_jacobian(R, x, r0, count, lo, hi, yv, limit=maxfev)
     # (the damping multiplies diag(J'*J) in the step.  The first fit starts it at 1e-3 of that diagonal's largest entry.
@@ -899,10 +928,11 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
     def damping(J):
         return 1e-3 * max(float(np.max(np.diag(J.T @ J))) if n else 1.0, 1e-12)
 
-    first = otol * max(1.0, float(np.max(np.abs(J0.T @ r0)))) if n else otol
-    best = fit(start, r0, J0, damping(J0), maxit, maxfev)
+    defined = bool(np.all(np.isfinite(J0)))
+    first = otol * max(1.0, float(np.max(np.abs(J0.T @ r0)))) if n and defined else otol
+    best = fit(start, r0, J0, damping(J0), maxit, maxfev) if defined else (start, r0, J0, float(r0 @ r0), 0, 2, 0.0)
     it = best[4]
-    if damping(J0) > 1.0 and best[3] > 0:
+    if defined and damping(J0) > 1.0 and best[3] > 0 and np.all(np.isfinite(best[2])):
         for again in (True, False):
             if not again and best[5] != 0:
                 break
@@ -925,7 +955,9 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
                     other = other[:5] + (1,) + other[6:]
                 best = other
     x, r, J, rn, _it, flag, step = best
-    msg = {1: _LOCAL_MIN, 2: _LSQ_STEP, 3: _LSQ_POSSIBLE, 0: _AT_LIMIT % "lsqcurvefit"}[flag]
+    msg = {1: _LOCAL_MIN, 2: _LSQ_STEP % solver, 3: _LSQ_POSSIBLE % solver, 0: _AT_LIMIT % solver}[flag]
+    if not np.all(np.isfinite(J)):
+        msg = _LSQ_UNDEFINED % solver
     _say(display, msg)
     xo = _shaped(x, shape)
     if nargout <= 1:
@@ -933,14 +965,43 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
     gfinal = J.T @ r
     lam_lo = np.where((x <= lo) & (gfinal > 0), 2 * gfinal, 0.0)
     lam_hi = np.where((x >= hi) & (gfinal < 0), -2 * gfinal, 0.0)
+    away = np.where(gfinal > 0, x - lo, hi - x)
+    optimality = np.abs(2 * gfinal) * np.where(np.isfinite(away), away, 1.0)
+    optimality[fixed] = 0.0
+    if not jac and np.any(fixed):
+        J = np.where(fixed, np.nan, J)
+        lam_lo[fixed] = lam_hi[fixed] = np.nan
+        if nargout > 5:
+            _m.warning_("%s: x(%s) can't move, as its bounds are equal, so no difference can be taken: its column of the Jacobian and its "
+                        "multipliers are NaN. With SpecifyObjectiveGradient, fun gives them itself."
+                        % (solver, "), x(".join(str(j + 1) for j in np.flatnonzero(fixed))), "Sagebrush:optim:fixedVariable")
     out = [xo, rn, _shaped(r, yshape), float(flag),
-           _struct([("firstorderopt", float(np.max(np.abs(2 * gfinal))) if n else 0.0), ("iterations", float(it)),
+           _struct([("firstorderopt", float(np.max(optimality)) if n else 0.0), ("iterations", float(it)),
                     ("funcCount", float(count.n)), ("cgiterations", 0.0), ("algorithm", Char("trust-region-reflective")),
                     ("stepsize", step), ("message", Char(msg.strip("\n"))), ("bestfeasible", _empty()),
                     ("constrviolation", _empty())]),
            _struct([("lower", _out(lam_lo.reshape((-1, 1)))), ("upper", _out(lam_hi.reshape((-1, 1))))]),
            _out(J)]
     return out[:nargout]
+
+
+# Independent: from MathWorks' public documentation page, over lsqcurvefit's solver above
+@_bi("lsqnonlin")
+def lsqnonlin_(nargout, fun, x0=None, lb=None, ub=None, *rest):
+    """[x, resnorm, residual, exitflag, output, lambda, jacobian] = lsqnonlin(fun, x0, lb, ub, options): x minimizing
+    sum(fun(x).^2), where fun returns the residuals (not their sum of squares), within lb <= x <= ub, as lsqcurvefit
+    does it. The form with linear and nonlinear constraints, lsqnonlin(fun, x0, lb, ub, A, b, Aeq, beq, nonlcon,
+    options), only where these are all []."""
+    if x0 is None:
+        if _m.class_(fun) == "struct":
+            raise _err("lsqnonlin: a problem structure is not supported in Sagebrush: give fun, x0, lb, ub and options one by one.")
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
+    if len(rest) > 6:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+    options = rest[0] if len(rest) == 1 else rest[5] if len(rest) == 6 else None
+    if len(rest) > 1 and any(_m._iscallable(v) or _istext(v) or _m._numel(v) for v in rest[:5]):
+        raise _err("lsqnonlin: linear and nonlinear constraints are not supported in Sagebrush (fmincon takes them).")
+    return lsqcurvefit_(nargout, fun, x0, None, None, lb, ub, options, solver="lsqnonlin")
 
 
 def _bound(v, n, default, what):
@@ -1022,6 +1083,57 @@ def _vecarg(v, n, what):
     if b.size != n:
         raise _err("linprog: %s must have an element for each row of %s (%d), not %d." % (what, "A" if what == "b" else "Aeq", n, b.size))
     return b
+
+
+# Independent: from MathWorks' public documentation page; the docstring derives the method
+@_bi("matchpairs")
+def matchpairs_(nargout, Cost, costUnmatched=None, goal=None):
+    """[M, uR, uC] = matchpairs(Cost, costUnmatched, goal): rows and columns of Cost paired so that the costs of the pairs and
+    costUnmatched for each row and column left over have the least sum (with goal 'max' the greatest).  A pair is worth
+    making when its cost is below 2*costUnmatched, what its row and column cost alone.  So the best complete assignment
+    for min(Cost, 2*costUnmatched), less the pairs at that value, is the answer: every partial one can be completed with
+    pairs that cost no more than that.  The page leaves open what to do with a pair exactly there (left out
+    here), and which of several best answers is given."""
+    if costUnmatched is None:
+        raise _err("matchpairs: Not enough input arguments: costUnmatched is needed.")
+    if type(Cost) is _m.Sparse or type(costUnmatched) is _m.Sparse:
+        raise _err("matchpairs: a sparse matrix is not supported: its documentation doesn't say whether an entry that isn't stored costs 0 "
+                   "or can't be matched. Use full(Cost), with Inf where a pair is not allowed.")
+    for v, what in ((Cost, "Cost"), (costUnmatched, "costUnmatched")):
+        if _m.class_(v) not in ("single", "double") or np.iscomplexobj(_md(v)):
+            raise _err("matchpairs: %s must be a real matrix of class single or double." % what)
+    C, cu = np.asarray(_md(Cost)), np.asarray(_md(costUnmatched))
+    if C.ndim != 2:
+        raise _err("matchpairs: Cost must be a matrix.")
+    if cu.size != 1:
+        raise _err("matchpairs: costUnmatched must be a scalar.")
+    most = False
+    if goal is not None:
+        word = _text(goal).lower() if _istext(goal) else ""
+        if word not in ("min", "max"):
+            raise _err("matchpairs: goal must be 'min' or 'max'.")
+        most = word == "max"
+    C, apart = C.astype(np.float64), 2.0 * float(cu.reshape(-1)[0])
+    if np.isnan(C).any() or not _math.isfinite(apart):
+        raise _err("matchpairs: Cost must not contain NaN, and 2*costUnmatched must be finite.")
+    if (C == (np.inf if most else -np.inf)).any():
+        raise _err("matchpairs: Cost must not contain %s with goal '%s': the total would be infinite." % (("Inf", "max") if most else ("-Inf", "min")))
+    from scipy.optimize import linear_sum_assignment
+    m, n = C.shape
+    rows, cols = linear_sum_assignment(np.maximum(C, apart) if most else np.minimum(C, apart), most)
+    worth = C[rows, cols] > apart if most else C[rows, cols] < apart
+    rows, cols = rows[worth], cols[worth]
+    order = np.argsort(cols)
+    rows, cols = rows[order], cols[order]
+    out = [np.column_stack((rows + 1.0, cols + 1.0))]
+    for size, used in ((m, rows), (n, cols)):
+        free = np.ones(size, dtype=bool)
+        free[used] = False
+        out.append((np.flatnonzero(free) + 1.0).reshape(-1, 1))
+    return [_out(a) for a in out][:nargout] if nargout > 1 else _out(out[0])
+
+
+matchpairs_._takes_sparse = True  # (to refuse them)
 
 
 @_bi("linprog")

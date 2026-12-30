@@ -323,9 +323,10 @@ test("lsqcurvefit: an S-curve and a decay on a baseline are fitted, not replaced
       "max(abs(x - [100 2 5 500])) < 1e-5 && k == 1"],
     ["[x,rn] = lsqcurvefit(f, [1000 2 7 0], T, f([1000 1 4 5000],T), [], [], o);", "max(abs(x - [1000 1 4 5000])) < 1e-3"],
     ["g = @(b,t) b(1)*exp(-b(2)*t)+b(3); [x,rn] = lsqcurvefit(g, [1000 .5 7500], T, g([1000 .5 5000],T), [], [], o);", "max(abs(x - [1000 .5 5000])) < 1e-3"],
-    // (every output is of the point returned, here with a bound that holds b(4) = 400)
-    ["[x,rn,r,k,u,l,J] = lsqcurvefit(f, [100 1 4 0], T, f([100 2 5 500],T), [0 0 0 0], [1e3 9 9 400], o);",
-      "x(4) == 400 && isequal(r, f(x,T)-f([100 2 5 500],T)) && abs(rn - sum(r.^2)) <= 1e-12*rn && l.upper(4) > 0 && all(l.lower == 0) && abs(l.upper(4) + 2*J(:,4)'*r(:)) <= 1e-9*l.upper(4) && max(abs(J(:,1) - (f(x+[1 0 0 0],T)-f(x,T))')) < 1e-5 && u.firstorderopt == max(abs(2*J'*r(:)))"],
+    // (every output is of the point returned, here with a bound that holds b(4) = 400; firstorderopt has each derivative times
+    // the distance to the bound it points to, so that one, -4.4, counts 0)
+    ["[x,rn,r,k,u,l,J] = lsqcurvefit(f, [100 1 4 0], T, f([100 2 5 500],T), [0 0 0 0], [1e3 9 9 400], o); G = 2*J'*r(:); V = (G>0).*x' + (G<0).*([1e3 9 9 400]-x)';",
+      "x(4) == 400 && isequal(r, f(x,T)-f([100 2 5 500],T)) && abs(rn - sum(r.^2)) <= 1e-12*rn && l.upper(4) > 0 && all(l.lower == 0) && abs(l.upper(4) + 2*J(:,4)'*r(:)) <= 1e-9*l.upper(4) && max(abs(J(:,1) - (f(x+[1 0 0 0],T)-f(x,T))')) < 1e-5 && u.firstorderopt < 1 && abs(u.firstorderopt - max(abs(G.*V))) <= 1e-12"],
   ]);
 });
 
