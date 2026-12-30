@@ -89,7 +89,7 @@ export function signInCard(agent: string, give: (code: string) => string) {
     /** The program asks again. With a link of its own since, the button's is an old one: it's gone, and the terminal has the new. */
     again(how: "again" | "new link") {
       link.hidden ||= how === "new link";
-      open(link.hidden ? "That code didn't fit. There is a new link in the terminal below: open it, and paste the code from there." : `That code didn't fit. Copy all of it from ${site}, and paste it again.`);
+      open(link.hidden ? "It asks for a code again. There is a new link in the terminal below: open it, and paste the code from there." : `It asks for a code again. Copy all of it from ${site}, and paste it again.`);
     },
   };
 }

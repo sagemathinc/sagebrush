@@ -252,10 +252,10 @@ try {
     // (a program that asks again in the same run)
     writeFileSync(join(home, "twice"), "");
     await give("made-up-wrong-0123456789#made-up");
-    ok("HS-card-twice", await seen(`/^That code didn't fit/.test(${hint})`, 5000) && await ev(`!${field}.disabled && ${field}.value === "" && !!${card}.querySelector("a:not([hidden])")`) && begun() === 1, "refused, and asked again in the same run: the field is open and empty, and the link still there", await ev(`${card}?.outerHTML`));
+    ok("HS-card-twice", await seen(`/^It asks for a code again\\. Copy all of it/.test(${hint})`, 5000) && await ev(`!${field}.disabled && ${field}.value === "" && !!${card}.querySelector("a:not([hidden])")`) && begun() === 1, "refused, and asked again in the same run: the field is open and empty, and the link still there", await ev(`${card}?.outerHTML`));
     writeFileSync(join(home, "anew"), "");
     await give("made-up-older-0123456789#made-up");
-    ok("HS-card-anew", await seen(`/There is a new link in the terminal/.test(${hint})`, 5000) && await ev(`!${field}.disabled && ${card}.querySelector("a").offsetParent === null`), "…with a new link: the button of the old one is gone, and it says where the new one is", await ev(hint));
+    ok("HS-card-anew", await seen(`/^It asks for a code again\\. There is a new link in the terminal/.test(${hint})`, 5000) && await ev(`!${field}.disabled && ${card}.querySelector("a").offsetParent === null`), "…with a new link: the button of the old one is gone, and it says where the new one is", await ev(hint));
     writeFileSync(join(home, "silent"), "");
     await give("made-up-slow-0123456789#made-up");
     const shut = await seen(`${hint} === "Signing in…" && ${field}.disabled`, 3000);
