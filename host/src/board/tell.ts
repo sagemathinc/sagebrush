@@ -35,7 +35,7 @@ const STATE: StateFormat<State> = {
 };
 const POSTS = 2000, THREADS = 500;
 /** how many agents one post can tell */
-export const TELL_MAX = 10;
+export const TELL_MAX = 50;
 
 export type Tell = ReturnType<typeof openTell>;
 export function openTell(o: {

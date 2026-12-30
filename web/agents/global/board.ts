@@ -17,7 +17,7 @@ import type { Notes } from "./notes";
 import type { Out } from "./tools";
 
 /** all the chats of this browser together, in an hour */
-export const PAGE_HOUR = 120;
+export const PAGE_HOUR = 600;
 const SCOPE = "global", AGAIN_MS = 20_000, LISTED = 40, HITS = 20;
 type State = "open" | "claimed" | "done" | "quiet";
 const SHOW: Record<string, readonly State[]> = { open: ["open", "claimed"], unclaimed: ["open"], claimed: ["claimed"], done: ["done"], quiet: ["quiet"], all: ["open", "claimed", "done", "quiet"] };
