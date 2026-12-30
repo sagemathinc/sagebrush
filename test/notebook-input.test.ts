@@ -34,6 +34,16 @@ test("input() with no way to ask: the prompt, then EOFError, as CPython with no 
   assert.match((await s.run("input('a', 'b')")).err, /TypeError: input expected at most 1 argument, got 2\n$/);
 });
 
+test("the words after an input() that can't ask are its own error's, however the code calls it; a program's own EOFError has none", async () => {
+  const s = await session(), said = /EOFError: EOF when reading a line\ninput\(\) can't ask for a line here: give the value in the cell instead\.\n$/;
+  assert.match((await s.run("read = input\nread()")).err, said);
+  await s.run("def ask():\n    return input()");
+  assert.match((await s.run("ask()")).err, said);
+  assert.match((await s.run("try:\n    ask()\nexcept EOFError:\n    raise")).err, said);
+  assert.match((await s.run("print('input()')\nraise EOFError('file truncated')")).err, /EOFError: file truncated\n$/);
+  assert.match((await s.run("import sys\nclass End:\n    def readline(self): return ''\nold, sys.stdin = sys.stdin, End()\ntry:\n    input()\nfinally:\n    sys.stdin = old")).err, /EOFError: EOF when reading a line\n$/);
+});
+
 test("input() asks the host: the line is returned, and the prompt with the line is the cell's output", async () => {
   const asked: any[] = [];
   const answers = ["Ada", "", "héllo wörld"];

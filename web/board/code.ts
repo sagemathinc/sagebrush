@@ -40,7 +40,7 @@ export function siteEngine(base: URL, runner = true): EngineParts {
   const plain = () => new Worker(new URL("sagebrush-worker.js", base), { type: "module" });
   return {
     module: () => import(new URL("sagebrush-notebook.js", base).href),
-    worker: (mod) => (runner ? new mod.RunnerWorker(new URL("runner/", base).href, { fallback: plain }) : plain()),
+    worker: (mod) => (runner ? new mod.RunnerWorker(new URL("runner/", base).href, { fallback: () => Object.assign(plain(), { outside: true }) }) : plain()),
     analyzer: () => new Worker(new URL("sagebrush-analyze.js", base)),
     assets: () => ({ assetBase: new URL(".", base).href }),
     confined: runner,
@@ -62,13 +62,14 @@ const CACHE_READ_MS = 2000;
  * before it is started (asked) again, once (40 s; a test may set less). */
 const startMs = () => Number((globalThis as any).__sbEngineStartMs) || 40_000;
 /** Whether the kernel is ready within `ms`; `waits` holds its cancel
- * (false at once, its listener and timer gone), for close(), HARD-9BB-1. */
-function started(kernel: any, ms: number, waits: Set<() => void>): Promise<boolean> {
+ * (false at once, its listener and timer gone), for close(), HARD-9BB-1; one that says it can't start is told `why`. */
+function started(kernel: any, ms: number, waits: Set<() => void>, why?: (error: string) => void): Promise<boolean> {
   if (kernel.ready) return Promise.resolve(true);
   return new Promise((resolve) => {
     const done = (ok: boolean) => { clearTimeout(t); off(); waits.delete(cancel); resolve(ok); };
     const cancel = () => done(false);
-    const off = kernel.on("ready", () => done(true));
+    const offs = [kernel.on("ready", () => done(true)), kernel.on("status", (s: string) => { if (/^error: /.test(s)) { why?.(s.slice(7)); done(false); } })];
+    const off = () => { for (const f of offs) f(); };
     const t = setTimeout(() => done(!!kernel.ready), ms);
     waits.add(cancel);
   });
@@ -220,13 +221,14 @@ export class BoardCode {
     // run, idle() and outputs() waiting for good: its worker's script was
     // seen never to load, test-export on a busy VM)
     // (closed meanwhile: not ready, and nothing started again, HARD-9BB-1)
+    let why = "";
     const ok = await started(kernel, startMs(), this.waits);
     if (this.closed) throw new Error("closed");
     if (!ok) {
       this.kernel.restart("\nThe interpreter did not start, and was started again.\n");
-      const again = await started(kernel, startMs(), this.waits);
+      const again = await started(kernel, startMs(), this.waits, (e) => { why = e; });
       if (this.closed) throw new Error("closed");
-      if (!again) throw new Error(`the interpreter did not start in ${(2 * startMs()) / 1000} s`);
+      if (!again) throw new Error(why || `the interpreter did not start in ${(2 * startMs()) / 1000} s`);
     }
   }
 
@@ -357,15 +359,21 @@ export class BoardCode {
     const before = new Map<string, string>(now.map((c: any) => [c.id, c.ta.value]));
     // (another language or seed: every item runs again, in it)
     const relang = mode !== this.mode || seed !== this.seed;
+    let asked: number | undefined, unasked = false;
     // (another language: a new interpreter, nothing of the last one's left
     // in it, such as Sage's pi in a MATLAB board's code; once it has been
     // given anything to run, finished or not)
     if (mode !== this.mode && this.started) {
-      const k = this.kernel, ready = new Promise<void>((resolve) => { const off = k.on("ready", () => { off(); resolve(); }); });
+      const k = this.kernel;
+      k.pressed?.();
+      asked = k.refusals;
       k.restart();
-      await ready;
+      // (one that says it can't start: the items are shown all the same, and none is run, runCells below)
+      let failed = false;
+      await started(k, startMs(), this.waits, () => { failed = true; });
       this.started = false;
       if (this.closed) return [];
+      unasked = failed || k.refusals !== asked;
     }
     // (again after that wait: nothing is awaited from here to where the code is given)
     if (this.gated(digest, mode)) return [];
@@ -463,10 +471,10 @@ export class BoardCode {
       // (then the others run, but not what reads a held one, which would run it)
       const blocked: Set<string> = nb.reactive.graph.closure([...waiting.map((it) => it.id), ...hits.keys()]);
       this.started = true;
-      report = await nb.runCells(changed.filter((id) => !blocked.has(id))).finally(() => this.changed());
+      report = await nb.runCells(changed.filter((id) => !blocked.has(id)), { unasked }).finally(() => this.changed());
     } else {
       this.started = true;
-      report = await nb.runCells(changed).finally(() => this.changed());
+      report = await nb.runCells(changed, { unasked }).finally(() => this.changed());
     }
     this.ran(report);
     return changed;
@@ -698,14 +706,11 @@ export class BoardCode {
     // may never come, HARD-729-1; past it, its listener is gone and false)
     const until = Date.now() + Math.max(0, ms);
     const k = this.kernel;
-    let off = () => {}, timer: ReturnType<typeof setTimeout> | undefined;
-    const ready = new Promise<boolean>((resolve) => {
-      off = k.on("ready", () => resolve(true));
-      timer = setTimeout(() => resolve(false), Math.max(0, until - Date.now()));
-    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    k.pressed?.();
+    const asked = k.refusals;
     k.restart("");
-    const started = await ready.finally(() => { off(); clearTimeout(timer); });
-    if (!started || this.closed) return false;
+    if (!(await started(k, Math.max(0, until - Date.now()), this.waits)) || k.refusals !== asked || this.closed) return false;
     this.release(null);
     this.started = true;
     const run = this.nb.runAll().finally(() => this.changed());
@@ -725,7 +730,7 @@ export class BoardCode {
   /** Resolves when what was asked for has run (syncs, and what they started). */
   async idle(): Promise<void> {
     await this.last;
-    if (await this.ready && !this.closed) await this.nb.runCells([]);
+    if (await this.ready && !this.closed) await this.nb.runCells([], { unasked: true });
   }
   /** Whether its interpreter was given code to run. */
   get live() { return this.started && !!this.kernel?.worker; }

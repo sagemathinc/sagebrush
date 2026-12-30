@@ -97,6 +97,9 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   button.stop { color: var(--err); }
+  /* (what Stop does where it restarts Python, stop-guard.js: on the button where nothing shows its title) */
+  button.stop small { display: none; font-size: 11px; line-height: 1; }
+  @media (hover: none) { button.stop small { display: block; } }
   button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
   /* (after the name: it takes what room there is, so the toolbar below never moves) */
   #status { color: var(--muted); font-size: 12px; flex: 1 1 0; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -116,6 +119,10 @@
      cells; the rest of the tools in ⋯ (and its More tools row); everything else on the landing view */
   header #nbline { flex: 1 1 auto; min-width: 0; margin: 0; }
   header #status { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  /* (runner-pill.js: under the status, out of the flow: nothing moves for it) */
+  #nbline { position: relative; }
+  .runner-plain { position: absolute; right: 0; top: calc(50% + 8px); font-size: 11px; line-height: 1.1; white-space: nowrap; }
+  @media (max-width: 640px) { html:not(.phone) .runner-plain { top: 100%; } }
   #homelink { text-decoration: none; }
   /* (a select as tall as the buttons beside it, in the same font: decided Nov 2) */
   .bar > select { align-self: stretch; }
@@ -479,6 +486,7 @@
   html.phone .bar .sp, html.phone .bar #autorun { display: none; }
   html.phone .bar button, html.phone .bar select { flex: none; padding: 8px 12px; font-size: 15px; }
   html.phone .bar #runall, html.phone .bar #stop { flex: 1 0 auto; }
+  html.phone .bar #stop:has(small) { padding-block: 2px; } html.phone .bar #stop small { display: block; }
   /* (File and ⋯ always in view; what doesn't fit scrolls: the stale-cells button last) */
   html.phone .bar #add { order: 1; } html.phone .bar #filebtn { order: 2; } html.phone .bar #morebtn { order: 3; }
   html.phone .bar #agentbtn { display: none; }
@@ -880,11 +888,13 @@ import { fallbackFiles } from "./notebook/fallback-files.js";
 import { FALLBACK_MODES, FALLBACK_TITLES, OCTAVE_UNAVAILABLE, fallbackMenus, isFallbackMode, routeNotebookKernel, restartFallbacks } from "./notebook/fallback-kernel.js";
 import "./notebook/octave-names.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
-import { RunnerWorker } from "./notebook/runner-worker.js";
+import { RunnerWorker, outsideFrame } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
 import { RUNNER_BROWSER } from "./notebook/runner-browser.js";
 import { createRunnerPill } from "./notebook/runner-pill.js";
-const runnerPill = createRunnerPill({ mount: document.getElementById("nbline") });
+import { consoleHost } from "./console-host.ts";
+import { stopWords } from "./notebook/stop-guard.js";
+const runnerPill = createRunnerPill({ mount: document.getElementById("nbline"), before: document.getElementById("status") });
 // Python runs in the runner, an opaque-origin sandboxed frame (design/runner.md),
 // where the page is cross-origin isolated (the runner hands files to the
 // interpreter through a SharedArrayBuffer) and not the desktop app's (whose
@@ -893,8 +903,10 @@ const runnerPill = createRunnerPill({ mount: document.getElementById("nbline") }
 // In every browser (notebook/runner-browser.js): Chromium and Firefox start its worker from a blob:; WebKit (Safari,
 // and iOS browsers built on it) from a data: (runner/index.html; design/runner.md, How 2)
 const RUNNER = !(new URLSearchParams(location.search).get("runner") === "0" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) && globalThis.crossOriginIsolated === true && RUNNER_BROWSER && !tauri();
-// (set once a runner in this page gives up: the interpreters made after it don't wait for one again)
+// (set once a runner in this page gives up, its page not to be had: the interpreters made after it don't wait for one
+// again, until the browser is online again)
 let runnerGaveUp = false;
+addEventListener("online", () => { runnerGaveUp = false; });
 import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSentDb, idb, getBlob, putBlob, bytesHash, setSaveGate, FENCE, onHistoryRefused, LOCK_WAIT, deleteNotebookRecord } from "./notebook/stores.js";
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG)
 onHistoryRefused((m) => showBusyNotice(m));
@@ -1112,6 +1124,8 @@ let db = null, replaying = false;
 let replayEnded = null, docSwitch = null, docSyncNeedsReload = false;
 const MAX_KERNELS = 4;
 const kernels = new Map(); // notebook id -> {kernel, journal, used, started}
+// (what a notebook couldn't ask about while another was shown, by its id: said once it is shown again)
+const unasked = new Map();
 // (what each document's code may do here: change files, reach the network; the one host record, permissions.js)
 const perms = createPermissions();
 // ---- Confinement phase 2: what a document's code may change (its write trees: perms.writeTrees). Design: PACKET-r3,
@@ -1238,6 +1252,39 @@ function makeKernel(owner) {
   };
   // (inside a cocalc.ai project: each worker's file channel onto the project's files, S10; web/project/notebook-files.ts)
   const projectAt = new Map(); // worker -> its channel
+  // (whether worker `w`, given a project's files, may run code: at once where it shares memory; elsewhere once it has said
+  //  that it reaches none of them (projectFilesOn), which an older one (its file is fetched apart from this page's) never
+  //  says: that one's answer to a question asked after them tells, and nothing runs in it, as its files would be its own;
+  //  no answer at all, PROJECT_ASK_MS after it is ready, and nothing runs either. A Stop or a restart meanwhile ends what
+  //  waits, and the new interpreter is asked itself)
+  const PROJECT_ASK = "project", PROJECT_ASK_MS = 10000, projectAsked = new WeakMap(); // worker -> what its answers go to
+  const projectMayRun = (w) => new Promise((go, no) => {
+    let silent = false, asked = false, timer = 0;
+    const refuse = (why) => { end(); no(Object.assign(new Error("Reload the page: " + why), { whole: true })); };
+    const look = () => {
+      if (w !== k.worker) return end();
+      if (!k.ready) return;
+      if (!k.stopRestarts) return end(), go();
+      if (silent) return refuse("Python here is an older version and can't reach this project's files.");
+      timer ||= setTimeout(() => w === k.worker && refuse("Python here didn't say whether it can reach this project's files."), PROJECT_ASK_MS);
+    };
+    // (one whose start failed meanwhile is said by the kernel, and nothing waits here for it)
+    const offs = [k.on("ready", look), k.on("unready", () => { end(); no(new Error("it did not start")); })];
+    const end = () => { for (const off of offs) off(); clearTimeout(timer); };
+    projectAsked.set(w, (m) => {
+      // (not an answer: a frame given up, whose waiting runs are answered as not run, and the page's own interpreter in its
+      //  place is asked the same; or an interpreter that couldn't start, which says so of each run itself)
+      if (m.more === undefined) {
+        if (!w.inner || asked) return end(), go();
+        asked = true;
+        return w.postMessage({ id: PROJECT_ASK, check: "" });
+      }
+      silent = true;
+      look();
+    });
+    w.postMessage({ id: PROJECT_ASK, check: "" });
+    look();
+  });
   const inProject = (f) => (f === "/" ? "the project" : `${f} in the project`);
   // (each worker's writes not in the project yet: while any are, leaving the page asks first, as for a notebook's saves)
   const pendingAt = new Map();
@@ -1253,15 +1300,16 @@ function makeKernel(owner) {
       // (a document whose code can't change files never gets a plain worker, as the no-mutation review cleared)
       // (what the interpreter being made may change: `on`, a plain worker may run it; `scoped` only in the sandboxed
       // runner, never in a plain worker (no fallback to one); `off`, as before)
-      // (where there's no sandbox (the app has none; WebKit can't run it; it didn't start, or this page can't start it:
-      // not cross-origin isolated, ?runner=0 on the tests' loopback), the notebook runs anyway, whatever it may change:
+      // (where there's no sandbox (the app has none; its page can't be had, offline; or this page can't start it: not
+      // cross-origin isolated, ?runner=0 on the tests' loopback), the notebook runs anyway, whatever it may change; one
+      // that is there but whose interpreter can't start is said, and nothing runs (runner-worker.js fail):
       // in the app, the engine subprocess's interpreter where the app has one, else this page's own worker
       // (web/notebook/native-worker.js); its ceiling (onStart's fsWrite) and admit() hold its writes as the runner's)
       const own = () => new Worker("sagebrush-worker.js", { type: "module", name });
       const plain = () => (TAURI ? new NativeWorker(TAURI.core, { name, fallback: own }) : own());
       // (a sandbox this page has given up on isn't waited for again: the next interpreter, after a grant or a restart,
       // is what its fallback would have been, without first holding a run for it)
-      return LOCAL ? new RemoteWorker() : RUNNER && !runnerGaveUp ? new RunnerWorker("runner/", { name, fallback: () => ((runnerGaveUp = true), plain()) }) : plain();
+      return LOCAL ? new RemoteWorker() : RUNNER && !runnerGaveUp ? new RunnerWorker("runner/", { name, fallback: () => ((runnerGaveUp = true), outsideFrame(plain())) }) : runnerGaveUp ? outsideFrame(plain()) : plain();
     },
     // the browser's files (and, in the app, the notebook's folder) for Python's open()
     // (a resumed session: the files it had, from the journal)
@@ -1269,6 +1317,8 @@ function makeKernel(owner) {
       gens.set(w, ++gen);
       // (a prompt open for the interpreter this one replaces is closed unanswered: PROMPT934-3)
       if (owner !== null && fbReq?.doc === owner) filesBar(false);
+      // (whether it reaches a project's files: each interpreter's own to say)
+      k.projectAway = false;
       // ("Allow once", before the ceiling: a scope that took effect in an earlier interpreter ends now)
       if (owner !== null) {
         const once = perms.onceScopes(owner, "write");
@@ -1357,6 +1407,7 @@ function makeKernel(owner) {
             box.append(item);
           },
         }));
+        await projectMayRun(w);
         return;
       }
       const old = await j?.replayFiles();
@@ -1366,6 +1417,13 @@ function makeKernel(owner) {
       await j?.filesSent([...diskFiles, ...(sent ?? [])]);
     },
     onMessage: (m, sender) => {
+      // (whether this interpreter reaches the project's files: where it can't, the page says so before anything runs)
+      if (m.projectFilesOn !== undefined) {
+        if (sender === k.worker) { k.projectAway = m.projectFilesOn === false; runnerPill.refresh(); }
+        projectAsked.get(sender)?.(m);
+        return true;
+      }
+      if (m.id === PROJECT_ASK) return projectAsked.get(sender)?.(m), true;
       // (a worker's file request onto a cocalc.ai project's files: served by its channel; from a worker without one,
       // dropped)
       if (m.fileReq !== undefined || m.fileTaken !== undefined) {
@@ -1389,11 +1447,19 @@ function makeKernel(owner) {
       // this generation's ceiling (widenFor). `live`, asked now and again before anything is granted or widened: still
       // that run's open request (no Stop, not over), this document's current interpreter, and the epoch the request was
       // made at still this page's (a permission change since: no). Anything else is answered no at once)
+      // (one that can't be asked about, another notebook being shown: refused, and nothing after its run is run; but not where
+      // Don't allow was said before)
+      const away = (w, path) => owner !== null && owner !== current.id && w === k.worker && fsCanon(path) && !/^\/(tmp|\$pyjs)(\/|$)/.test(path);
       if (m.fsAsk !== undefined) {
         const a = m.fsAsk, sender_ = sender, g = gens.get(sender);
         let settled = false;
-        const reply = (policy) => { if (settled) return; settled = true; k.answerAsk(m, sender_, policy); };
+        const reply = (policy, declined) => { if (settled) return; settled = true; k.answerAsk(m, sender_, policy, declined); };
         const live = () => owner !== null && owner === current.id && sender_ === k.worker && g === gen && a.epoch === epoch && k.askLive(m);
+        if (away(sender_, a.path) && a.epoch === epoch && k.askLive(m)) {
+          if (perms.deniedWrite(owner, a.path)) reply(null), unasked.set(owner, notLet(a.path));
+          else reply(null, notAsked(owner, a.path));
+          return true;
+        }
         if (!live() || !fsCanon(a.path) || /^\/(tmp|\$pyjs)(\/|$)/.test(a.path)) { reply(null); return true; }
         // (the tests' switch: refused at once, the prompt saying to run again, as where the run can't wait)
         if (!ASK_WAIT) { reply(null); filesPrompt(owner, g, a.path, false, a.what); return true; }
@@ -1403,7 +1469,11 @@ function makeKernel(owner) {
       // (a change the interpreter refused: the prompt for that path, for the document shown)
       if (m.fsRefused !== undefined) {
         // (a refusal the interpreter reports: a prompt only for a canonical path of this document's current interpreter)
-        if (owner !== null && owner === current.id && sender === k.worker && fsCanon(m.fsRefused)) filesPrompt(owner, gens.get(sender), m.fsRefused, m.why === "changed", m.what);
+        if (sender === k.worker && fsCanon(m.fsRefused)) k.fileRefused(m.fsRefused);
+        if (m.what !== undefined && away(sender, m.fsRefused)) {
+          if (perms.deniedWrite(owner, m.fsRefused)) unasked.set(owner, notLet(m.fsRefused)); else k.endRuns(notAsked(owner, m.fsRefused));
+        }
+        else if (owner !== null && owner === current.id && sender === k.worker && fsCanon(m.fsRefused)) filesPrompt(owner, gens.get(sender), m.fsRefused, m.why === "changed", m.what);
         return true;
       }
       if (m.fsChanged === undefined && m.fsRename === undefined) return false;
@@ -1478,7 +1548,9 @@ function makeKernel(owner) {
   }
   // (This browser's interpreter speaks on the status line only while it is where code runs: with a machine of the fleet
   //  chosen, the machine's state is said there, and a "ready" from this interpreter would say the opposite)
-  k.on("status", (text) => { if (k === kernel && !kernelPick.value.startsWith("host:")) statusEl.textContent = text; });
+  k.on("status", (text) => { if (k === kernel && !kernelPick.value.startsWith("host:")) statusEl.textContent = text.startsWith("ready") ? unasked.get(owner) ?? text : text; });
+  // (what it couldn't ask about, said on return (useKernel), stays till the next run there)
+  k.on("execute", () => { if (owner === current.id) unasked.delete(owner); });
   // (a Stop, by any route (WorkerKernel.interrupt): this document's open prompt closes unanswered: PROMPT934-3)
   k.on("interrupt", () => { if (owner !== null && fbReq?.doc === owner) filesBar(false); });
   // (… and a project file request it stopped changes nothing in the project; a cell's start sees the project as it is)
@@ -1501,6 +1573,7 @@ function makeKernel(owner) {
       reproducible: () => !REACTIVE && (current.id !== owner || nb.meta.reproducible !== false),
     });
   }
+  k.on("ready", () => { if (k === kernel) stopWords($("#stop"), k); });
   const stopRunnerInfo = LOCAL || TAURI ? () => {} : runnerPill.watch(k, w => w instanceof RunnerWorker && !w.inner);
   // (a change of the document's permissions: a narrowing reaches this interpreter at once (its epoch, stored before the
   // policy is posted; or a restart where that isn't possible: no shared memory, a change of the kind of interpreter, the
@@ -1606,6 +1679,11 @@ function useKernel(id) {
   nb.setKernel(kernel, { stale: false });
   startKernel(e);
   if (e.started && kernel.ready) statusEl.textContent = `ready (sagebrush ${kernel.version})`;
+  // (one that couldn't start, as when it was restarted while its notebook wasn't shown (notebookPkgset): tried again)
+  else if (e.started && kernel.startError) kernel.retryStart();
+  else if (e.started && kernel.unready) statusEl.textContent = `error: ${kernel.unready}`;
+  // (what it couldn't ask about while another was shown)
+  if (unasked.has(id)) statusEl.textContent = unasked.get(id);
   return e;
 }
 // Writes to the computer's files, in one order for each file, whoever makes them: a notebook's saves, and what Python
@@ -2334,12 +2412,16 @@ async function resumeFrom(srcId, at) {
   await open(await storeForNew(id, { ...meta, id, name, mode: doc.mode, cells: doc.cells }), id);
   return { plan, version: v.index + 1 };
 }
+// (nothing is computed again where the interpreter can't start: said, the cells as they are)
+const sayNotStarted = (k) => { statusEl.textContent = `not computed again: ${k.unready ?? k.refusal.trim()}`; };
 async function replayResumed({ plan, version }) {
+  // (its interpreter was made for this: a start refused since then is this one's)
+  const asked = 0;
   // The reactive notebook: the session is a function of the document, so a
   // version is resumed by recomputing its cells (with their per-cell seeds),
   // after putting back the files as they were then: no journal of runs needed.
   if (nb.reactiveOn) {
-    if (!kernel.ready) await new Promise((r) => { const off = kernel.on("ready", () => { off(); r(); }); });
+    if (!(await kernel.whenReady(asked))) return void sayNotStarted(kernel);
     await recompute(plan, `version ${version}`);
     return;
   }
@@ -2348,7 +2430,7 @@ async function replayResumed({ plan, version }) {
     return;
   }
   if (!plan.session || !plan.runs) { statusEl.textContent = `Version ${version}: no code had run then.`; return; }
-  if (!kernel.ready) await new Promise((r) => { const off = kernel.on("ready", () => { off(); r(); }); });
+  if (!(await kernel.whenReady(asked))) return void sayNotStarted(kernel);
   const report = await recreating(() => journal.replay(plan, ({ done, total, left }) => {
     statusEl.textContent = `recreating the session of version ${version}: run ${Math.min(done + 1, total)} of ${total} · ${fmtEstimate(left)} left`;
   }));
@@ -2390,13 +2472,14 @@ $("#ttrevert").onclick = async () => {
 // every cell in graph order (per-cell seeds: the same random numbers).
 async function recompute(plan, what) {
   if (!kernel) return null;
-  const ready = new Promise((r) => { const off = kernel.on("ready", () => { off(); r(); }); });
+  kernel.pressed();
+  const asked = kernel.refusals;
   kernel.restart();
   // (and the fallback runtimes of the interpreter the notebook runs on (a remote one too): a version recomputes from
   //  nothing)
   restartFallbacks(nb.kernel);
   restartFallbacks(kernel);
-  await ready;
+  if (!(await kernel.whenReady(asked))) { sayNotStarted(kernel); return null; }
   let missing = [];
   const report = await recreating(async () => {
     if (plan?.events?.some((e) => e.file)) missing = (await journal.replay({ ...plan, events: plan.events.filter((e) => e.file) })).diverged.map((d) => d.reason);
@@ -2484,36 +2567,13 @@ async function toggleConsole(show = consoleEl.hidden) {
   consoleNb = createNotebook(document.createElement("div"), { kernel: consoleKernel });
   consoleKernel.start();
   // (in the notebook's language; its pictures and controls drawn by consoleNb)
-  const kernel = consoleKernel, nb = { get mode() { return window.sagebrush.notebook.mode; }, get output() { return consoleNb.output; } };
-  // (exit(), quit() or Ctrl+D at an empty prompt: this session ends and a new one starts, its pictures gone too)
-  const renew = () => new Promise((r) => {
-    const box = $("#cplot");
-    nb.output.forget(box);
-    box.replaceChildren();
-    box.hidden = true;
-    const off = kernel.on("ready", () => { off(); r(); });
-    kernel.restart("");
+  const session = consoleHost({
+    kernel: consoleKernel, mode: () => window.sagebrush.notebook.mode, output: () => consoleNb.output, plot: $("#cplot"), pictures: consolePictures,
+    status: (t) => { statusEl.textContent = t; }, announce,
   });
-  consoleUi = openConsole($("#term"), {
-    // Pictures (and @interact controls) from the console go to the panel beside it.
-    run: (src, out) => new Promise((resolve) => kernel.execute(src, { mode: nb.mode, repl: true }, {
-      start() {}, out, done: (ms, info) => (info?.exited ? renew().then(() => resolve(true)) : resolve()),
-      display(b) { const box = consolePictures(); box.replaceChildren(); nb.output.display(box, b); out(`[${b["text/plain"] ?? "picture"}: shown on the right]\n`, false); },
-      interact(spec) { const box = consolePictures(); nb.output.forget(box); box.replaceChildren(); nb.output.interact(box, spec); out("[controls shown on the right]\n", false); },
-      clear() {},
-      stopped(message) { out("\n" + message.trim() + "\n", true); resolve(); },
-      skipped() { resolve(); },
-    })),
-    end: renew,
-    more: (src) => kernel.ask({ check: src }, nb.mode, false).then((m) => !!m.more),
-    complete: (line) => kernel.ask({ complete: line }, nb.mode, {}).then((m) => [m.matches ?? [], m.prefix ?? ""]),
-    interrupt: () => kernel.interrupt(),
-    sage: isSage,
-    version: () => kernel.version,
-    announce,
-  });
-  if (!consoleKernel.ready) await new Promise((r) => { const off = consoleKernel.on("ready", () => { off(); r(); }); });
-  statusEl.textContent = `console ready (sagebrush ${consoleKernel.version}): a scratchpad with its own interpreter`;
+  consoleUi = openConsole($("#term"), session);
+  const why = await session.started();
+  if (why) consoleUi.say(why);
 }
 function consolePictures() {
   const box = $("#cplot");
@@ -2656,6 +2716,7 @@ const showBusy = () => {
   const switching = runallBtn.hidden !== busy;
   runallBtn.hidden = busy;
   stopBtn.hidden = !busy;
+  stopWords(stopBtn, kernel); // (where Stop would restart Python, it says so first)
   // Run all is wider than Stop. Fit it before a reader can see the toolbar wrap and the cells jump.
   if (switching) fitBar?.();
 };
@@ -2950,7 +3011,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   if (current.id !== id || current.kind !== kind) inputNotAppliedCount = 0;
   current = { id, kind };
   unshown = store.initial && madeNow.has(store.initial) ? { id, initial: store.initial } : unshown?.id === id ? unshown : null;
-  if (fbReq && fbReq.doc !== id) filesBar(false); // (another document shown: its prompt closed unanswered)
+  if (fbReq && fbReq.doc !== id) { if (fbReq.ask) notAsked(fbReq.doc, fbReq.path); filesBar(false, true); } // (another document shown: its prompt closed unanswered)
   perms.provenance(id, how);
   filesBar(false);
   filesShown();
@@ -3098,11 +3159,12 @@ const filesBarEl = $("#filesbar");
 // (the prompt's request, while it is open: its document, interpreter generation, target, the folder it offers and the
 // document's trees when it opened; an answer counts only for that same request, still current)
 let fbReq = null, fbSeq = 0;
-function filesBar(on) {
+// (`declined`: the person closed it unanswered, so nothing after the run that asked is run)
+function filesBar(on, declined = false) {
   if (on) return; // (a refusal without a path: nothing more to say than the refusal itself)
   // (a change waiting on this prompt, not answered by one of its buttons: no. Every way the prompt closes comes here:
   // Esc, OK, another notebook shown, a new interpreter, a Stop, any change of the permissions)
-  if (fbReq?.ask && !fbReq.ask.claimed) { fbReq.ask.claimed = true; fbReq.ask.reply(null); }
+  if (fbReq?.ask && !fbReq.ask.claimed) { fbReq.ask.claimed = true; if (declined) fbReq.ask.decline(); else fbReq.ask.reply(null); }
   fbReq = null;
   if (filesBarEl.open) filesBarEl.close();
   filesBarEl.hidden = true;
@@ -3110,8 +3172,8 @@ function filesBar(on) {
 // (OK, Esc (the dialog's cancel), or the browser closing it: closed unanswered; a queued close event from an earlier
 // close is ignored once the prompt is open again)
 $("#fbok").addEventListener("click", () => filesBar(false));
-filesBarEl.addEventListener("cancel", (e) => { e.preventDefault(); filesBar(false); });
-filesBarEl.addEventListener("close", () => { if (!filesBarEl.open && !filesBarEl.hidden) filesBar(false); });
+filesBarEl.addEventListener("cancel", (e) => { e.preventDefault(); filesBar(false, true); });
+filesBarEl.addEventListener("close", () => { if (!filesBarEl.open && !filesBarEl.hidden) filesBar(false, true); });
 // (where the workspace is, said in the prompt: in the app, its folder on disk (disk.rs disk_where), read once; in a
 // browser, this browser's own storage)
 let wsFolder = null;
@@ -3146,6 +3208,17 @@ const FS_DOING = {
   mkdir: ["create the folder", "create it"], unlink: ["delete", "delete it"], rmdir: ["delete the folder", "delete it"],
   rename: ["move or rename", "make the change"],
 };
+// (what is said beside the cells that a refused change ends: WorkerKernel.endRuns)
+const notAllowed = (name, asked) => `not run: the change to ${name} ${asked ? "wasn't allowed" : "isn't allowed yet"}`;
+// (a change nobody could be asked about, as another notebook was shown: said once its own is again (useKernel), and beside
+// its cells that aren't run)
+const cutName = (t) => (t.length > 120 ? "…" + t.slice(-119) : t);
+const notLet = (path) => { const i = path.lastIndexOf("/"); return `The change to ${cutName(path.slice(i + 1))} wasn't made: you didn't allow this notebook to change files in ${cutName(path.slice(0, i))}. File > Permissions… changes that.`; };
+function notAsked(doc, path) {
+  const name = cutName(path.slice(path.lastIndexOf("/") + 1));
+  unasked.set(doc, `The change to ${name} wasn't made: another notebook was shown, so you couldn't be asked`);
+  return `not run: the change to ${name} wasn't made, as you couldn't be asked`;
+}
 // (`ask`: the change waits on this prompt (web/worker.ts fsAsk): {key, live(), reply(policy | null), widen(folder, once),
 // grant(f): f, the Allow's own grant, made without ending this request}; answered
 // once, by an Allow there (the policy widenFor gives) or no, and the change then goes ahead or is refused in that run.
@@ -3165,19 +3238,24 @@ function filesPrompt(doc, generation, path, changed, what, ask = null, where = w
     // (the dialog itself takes the focus, not a button: an Enter meant for the cell answers nothing)
     filesBarEl.focus();
   };
-  const name = path.slice(path.lastIndexOf("/") + 1);
+  const name = path.slice(path.lastIndexOf("/") + 1), why = notAllowed(shown(name), !!ask);
+  // (a run that can't wait here was refused already: it ends as the prompt comes, before the cells after it. One refused
+  // only as it was to be kept, later, names no `what`: the run that made it may be over, and none ends)
+  const end = () => { if (ask) ask.reply(null, why); else if (what !== undefined) kernels.get(doc)?.kernel.endRuns?.(why); };
   // (allowed now, but not for this interpreter: a widening waits for the next Run, which restarts it)
   if (changed || now.some((t) => coversW(t, path))) {
     // (allowed already, but not in this interpreter: that widening waits for the next Run, as every other)
-    ask?.reply(null);
+    end();
     fbReq = { open: false };
     return say(changed ? "This notebook's permissions changed while it ran. Run the cell again." : `This change to ${shown(name)} is allowed now. Run the cell again to ${done} (the notebook's variables are cleared).`, ["fbok"]);
   }
-  if (perms.deniedWrite(doc, path)) { ask?.reply(null); return; } // (Don't allow: silent for the rest of the session)
+  // (Don't allow was pressed for its folder: not asked again for the rest of the session, and as any other error; but said)
+  if (perms.deniedWrite(doc, path)) { ask?.reply(null); if (what !== undefined) statusEl.textContent = notLet(path); return; }
   // (the app's grants set aside while its permissions file can't be read: refused, saying why, nothing to allow)
-  if (perms.suspended()) { ask?.reply(null); fbReq = { open: false }; return say(perms.suspended(), ["fbok"]); }
-  const req = { open: true, id: ++fbSeq, doc, generation, path, folder, trees: now.join("\n"), rev: revOf(doc), armedAt: performance.now() + FB_ARM, pressed: null, ask: ask ? { ...ask, claimed: false } : null };
+  if (perms.suspended()) { end(); fbReq = { open: false }; return say(perms.suspended(), ["fbok"]); }
+  const req = { open: true, id: ++fbSeq, doc, generation, path, folder, trees: now.join("\n"), rev: revOf(doc), armedAt: performance.now() + FB_ARM, pressed: null, ask: ask ? { ...ask, claimed: false, why, decline() { ask.reply(null, this.why); if (doc === current.id) statusEl.textContent = `Not allowed: ${shown(name)} stays as it is, and nothing after this cell is run`; } } : null };
   fbReq = req;
+  if (!ask) end();
   if (folder === "/") return say(`This notebook is trying to ${doing} ${shown(name)} at the top of ${where("/")}. To allow that, use File > Permissions…`, ["fbperms", "fbdeny"]);
   $("#fballow").textContent = `Allow in ${shown(folder)}`;
   // (waiting: an Allow lets this run go on; refused already: the cell runs again to make the change)
@@ -3214,7 +3292,7 @@ for (const id of ["fballow", "fbonce", "fbdeny", "fbperms"]) {
     req.pressed = null;
     if (!fbCurrent(req)) { filesBar(false); return; }
     req.open = false;
-    if (id === "fbperms") { filesBar(false); showPerms(); return; }
+    if (id === "fbperms") { filesBar(false, true); showPerms(); return; }
     // (a waiting change: this press answers it, after the grant is made; the grant's own change of the permissions
     // closes the prompt without answering it no)
     const ask = req.ask;
@@ -3228,7 +3306,8 @@ for (const id of ["fballow", "fbonce", "fbdeny", "fbperms"]) {
     if (ask) {
       // (still this request's interpreter and generation, its permissions as just given: widened, and answered with that)
       const pol = ok && id !== "fbdeny" && fbCurrentAfterGrant(req) ? ask.widen(req.folder, id === "fbonce") : null;
-      ask.reply(pol);
+      if (id === "fbdeny") ask.decline();
+      else ask.reply(pol, ask.why);
       if (!ok) statusEl.textContent = "This browser couldn't keep that choice";
       else if (id !== "fbdeny" && !pol) statusEl.textContent = `Allowed in ${req.folder}: run the cell again to make the change`;
       return;
@@ -5842,8 +5921,10 @@ const tools = [
       const last = cells().at(-1);
       const cell = last && last.type === "code" && last.ta.value.trim() === "" ? last : nb.addCell("");
       nb.setInput(cell, code, ENTRY_WRITES && "WebMCP");
-      await nb.run(cell);
-      const r = await result(cell.out);
+      // (not run at all, as where Python can't start: said, and never the output it still shows from before)
+      const had = cell.out.childNodes.length > 0, begun = cell.begun, asked = kernel?.refusals;
+      const did = await nb.run(cell);
+      const r = had && cell.begun === begun ? { isError: true, content: [{ type: "text", text: (kernel?.refusedSince?.(asked) ?? did?.note ?? did?.unstarted)?.trim() || "not run" }] } : await result(cell.out);
       if (note) r.content.unshift({ type: "text", text: note });
       return r;
     },
@@ -5871,7 +5952,7 @@ const tools = [
   },
   {
     name: "edit_notebook",
-    description: "Change several cells at once and then run once: set cells' code (by id), insert cells, delete cells. In the reactive notebook every cell affected reruns, in dependency order, and the result says which ran, which are left stale (too slow for the time budget, or manual), which failed, which did not run because a cell they depend on failed, and which have errors (a redefinition the engine could not safely page-scope, or a cycle; an ordinary Python or Sage name defined again in a later cell is not an error: each cell reads the nearest earlier definition, or the first definition if all are later). Cell ids come from notebook_graph or read_notebook.",
+    description: "Change several cells at once and then run once: set cells' code (by id), insert cells, delete cells. In the reactive notebook every cell affected reruns, in dependency order, and the result says which ran, which are left stale (too slow for the time budget, or manual), which failed, which did not run because a cell they depend on failed, and which have errors (a redefinition the engine could not safely page-scope, or a cycle; an ordinary Python or Sage name defined again in a later cell is not an error: each cell reads the nearest earlier definition, or the first definition if all are later). notRun: the changed cells that weren't run at all, as after a Stop or a file change the person didn't allow, with the reason; what they show is from before. Cell ids come from notebook_graph or read_notebook.",
     inputSchema: {
       type: "object",
       properties: {
@@ -5898,12 +5979,12 @@ const tools = [
   },
   {
     name: "verify_notebook",
-    description: "Recompute the whole notebook from scratch in a fresh interpreter and report the cells whose output differs from what was shown before. Use it before telling a person the notebook is done: a difference means an output depended on hidden state (a mutation from another cell, the order things were run in, unseeded randomness, the clock).",
+    description: "Recompute the whole notebook from scratch in a fresh interpreter and report the cells whose output differs from what was shown before. Use it before telling a person the notebook is done: a difference means an output depended on hidden state (a mutation from another cell, the order things were run in, unseeded randomness, the clock). notRun: the cells that weren't run, so not compared.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
       if (octaveRefusal(nb.mode)) return refusedRun();
       const r = await nb.verify();
-      return { content: [{ type: "text", text: JSON.stringify({ same: r.same.length, changed: r.changed, report: r.report, ...promptNumbers() }) }] };
+      return { content: [{ type: "text", text: JSON.stringify(r.unstarted ? { notRun: r.unstarted } : { same: r.same.length, changed: r.changed, report: r.report, ...(r.notRun ? { notRun: r.notRun, reason: r.reason } : {}), ...promptNumbers() }) }] };
     },
   },
   {
@@ -6667,10 +6748,16 @@ function agentPageRun(ref, path, gone) {
       const images = { count: 0, bytes: 0 };
       const c = here() ? nb.cells().find((x) => x.id === id && x.type === "code") : null;
       if (!c) return { status: "stopped", images };
+      const k = kernel, asked = k.refusals, begun = c.begun;
+      // (a file change the person didn't allow, or a start refused: nothing after this cell is run, though it may end well)
+      const ended = () => { const ends = (k.refusedSince?.(asked) ?? r.note ?? r.unstarted)?.trim().replace(/^This code wasn't run/, "not run"); return ends ? { ends } : {}; };
+      k.refusedFiles = [];
       // (this cell alone: in a reactive notebook its descendants aren't rerun, as each runs here in its turn)
       const ran = await nb.runCells([id], { budget: 0 });
       const r = Array.isArray(ran) ? ran[0] : ran;
       if (!here() || !r) return { status: "stopped", images };
+      // (its run never began: why, and never the output it still shows from before)
+      if (c.begun === begun) return { status: "stopped", images, ...ended() };
       for (const o of nb.snapshot().cells.find((x) => x.id === id)?.outputs ?? []) {
         if (o.output_type === "stream") out.add(text(o.text));
         else if (o.output_type === "error") out.add(text(o.traceback?.join?.("\n")) || `${o.ename}: ${o.evalue}\n`);
@@ -6685,7 +6772,7 @@ function agentPageRun(ref, path, gone) {
       const has = (k) => Array.isArray(r[k]) && r[k].includes(id);
       const stopped = r.stopped || r.interrupted || has("stale") || has("cancelled") || (Array.isArray(r.ran) && !r.ran.includes(id) && !has("failed"));
       const failed = r.ok === false || has("failed") || c.el.classList.contains("error");
-      return { status: stopped ? "stopped" : failed ? "error" : "ok", images };
+      return { status: stopped ? "stopped" : failed ? "error" : "ok", images, ...ended(), refused: k.refusedFiles };
     },
     // (saved only if the workspace's copy now has what is shown: the notebook's save can end in a refusal it only says
     //  (a quarantine, no storage), so its end alone is no proof)

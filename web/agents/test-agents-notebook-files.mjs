@@ -44,6 +44,9 @@ try {
   const begin = (i) => P.ev(`(${cell(i)}.querySelector(".runb").click(), true)`);
   const idle = (ms = 60000) => P.until(`!${ART}.querySelector(".cell.running, .cell.queued")`, ms);
   const out = (i) => P.ev(`${cell(i)}.querySelector(".out")?.innerText.trim() ?? ""`);
+  const why = (i) => P.ev(`(() => { const t = ${cell(i)}.querySelector(".time"); return [t.textContent, t.title]; })()`);
+  // (not run, as the frame can't start: said beside the output it has)
+  const refused = async (i) => { const [t, title] = await why(i); return t === "not run" && /can't start the sealed frame/.test(title) && !!(await out(i)); };
   const run = async (i) => { await begin(i); await sleep(60); await idle(); return out(i); };
   /** a real press of a question's button, as a mouse makes it */
   const press = async (label, wait = 650) => {
@@ -217,7 +220,7 @@ try {
   const un = await ask();
   ok("NF-unsafe", /can't run "theirs\.ipynb" safely/.test(un ?? "") && !(await P.ev(`window.__workers.some((u) => /sagebrush-worker/.test(u))`)), "no frame: one from elsewhere is asked about, not run in the page", un);
   await press("Don't run it"); await idle();
-  ok("NF-unsafe-no", !(await P.ev(`window.__workers.some((u) => /sagebrush-worker/.test(u))`)) && /can't start the sealed frame/.test(await out(1)), "…no: it isn't, and it says why", await out(1));
+  ok("NF-unsafe-no", !(await P.ev(`window.__workers.some((u) => /sagebrush-worker/.test(u))`)) && (await refused(1)), "…no: it isn't, its output kept, and it says why", [await out(1), await why(1)]);
   await open("/proj/synced.ipynb", 2);
   await begin(0);
   const un2 = await ask();
@@ -227,7 +230,7 @@ try {
   const own = await run(4);
   ok("NF-own", own === "changed outside", "the person's own runs all the same", own);
 
-  // ---- where the frame can't be had, as without a network: the first run finds that out, and isn't lost
+  // ---- where the frame can't be had, as without a network: the first run finds that out
   B.handlers.add((m) => { if (m.method === "Fetch.requestPaused" && m.sessionId === P.sessionId) void P.send("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "InternetDisconnected" }); });
   await P.send("Fetch.enable", { patterns: [{ urlPattern: "*/runner/*" }] });
   await go();
@@ -236,11 +239,12 @@ try {
   const off = await ask();
   ok("NF-away", /can't run "theirs\.ipynb" safely/.test(off ?? "") && !(await P.ev(`window.__workers.some((u) => /sagebrush-worker/.test(u))`)), "the frame can't be had: one from elsewhere is asked about at its first run, and hasn't run", off);
   await press("Don't run it"); await idle();
-  ok("NF-away-no", !(await P.ev(`window.__workers.some((u) => /sagebrush-worker/.test(u))`)) && /can't start the sealed frame/.test(await out(1)), "…no: it isn't", await out(1));
+  ok("NF-away-no", !(await P.ev(`window.__workers.some((u) => /sagebrush-worker/.test(u))`)) && (await refused(1)), "…no: it isn't, its output kept", [await out(1), await why(1)]);
   await go();
   await open("/proj/mine.ipynb", 7);
-  const away = await run(4);
-  ok("NF-away-own", away === "changed outside", "the person's own runs at its first run, once", away);
+  const time = () => P.ev(`${cell(4)}.querySelector(".time").textContent`);
+  const first = [await run(4), await time()];
+  ok("NF-away-own", first[0] === "changed outside" && first[1] !== "not run" && (await P.ev(`window.__workers.filter((u) => /sagebrush-worker/.test(u)).length`)) === 1, "the person's own runs at its first run, once", first);
   await P.send("Fetch.disable");
   await P.ev(`(dispatchEvent(new Event("online")), true)`);
   await open("/proj/theirs.ipynb", 4);

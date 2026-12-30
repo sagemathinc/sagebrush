@@ -139,7 +139,7 @@ try {
     k.start();
     const run = (code) => new Promise((res) => {
       let out = "";
-      k.execute(code, { mode: "python" }, { start() {}, out(t) { out += t; }, display() {}, interact() {}, clear() {}, done() { res(out); }, stopped(m) { res("stopped: " + m); }, skipped() { res("skipped"); } });
+      k.execute(code, { mode: "python" }, { start() {}, out(t) { out += t; }, display() {}, interact() {}, clear() {}, done() { res(out); }, stopped(m) { res("stopped: " + m); }, skipped(info) { res(info?.note ?? "skipped"); } });
     });
     const a = await run("import _sage_ffsub\\nprint(_sage_ffsub.WORK)");
     k.restart();
@@ -163,7 +163,7 @@ try {
       k.start();
       const got = await new Promise((res) => {
         let text = "";
-        k.execute("import _sage_ffsub\\nprint('MARKER', _sage_ffsub.WORK)", { mode: "python" }, { start() {}, out(t) { text += t; }, display() {}, interact() {}, clear() {}, done() { res(text); }, stopped(m) { res("stopped: " + m); }, skipped() { res("skipped"); } });
+        k.execute("import _sage_ffsub\\nprint('MARKER', _sage_ffsub.WORK)", { mode: "python" }, { start() {}, out(t) { text += t; }, display() {}, interact() {}, clear() {}, done() { res(text); }, stopped(m) { res("stopped: " + m); }, skipped(info) { res(info?.note ?? "skipped"); } });
       });
       k.close();
       out.push([label, got, status]);

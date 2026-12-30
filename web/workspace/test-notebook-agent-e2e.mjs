@@ -336,7 +336,7 @@ try {
     "print('tries:', r)",
   ].join("\n");
   const BANG = "!touch /agent-bang.txt", BASH = "%%bash\ntouch /agent-bash.txt";
-  ok(!!(await make("Tries to write", [TRY, BANG, BASH])).ok, "the agent creates a notebook whose code tries to change files");
+  ok(!!(await make("Tries to write", [BANG, BASH, TRY])).ok, "the agent creates a notebook whose code tries to change files");
   ok(await until(`${shownIs("Tries to write")} && ${outOf(TRY)}.includes("tries:")`, 30000), "it opens and runs by itself", await ev(outOf(TRY)).catch(() => null));
   await until(`${outOf(BASH)} !== "null" && ${outOf(BASH)} !== "[]"`, 15000);
   await sleep(3000);

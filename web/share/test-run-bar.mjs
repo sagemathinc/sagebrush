@@ -183,11 +183,13 @@ async function heldAcrossUndo(P, path, label, atEnd = false) {
   const undone = await grantsEdit(P, "(w) => w.filter((t) => t !== '/unrelated')");
   await sleep(300);
   const held = await release(P);
-  await P.until("/refused|wrote|restarted/.test(document.querySelector('.cell .out')?.textContent ?? '')", 20000).catch(() => {});
+  // (at the end its start is held too: to the page the cell never began, so its output stays, as one of the interpreter before)
+  const stale = "document.querySelector('.cell').classList.contains('stale')";
+  await P.until(atEnd ? stale : "/refused|wrote/.test(document.querySelector('.cell .out')?.textContent ?? '')", 20000).catch(() => {});
   await sleep(500);
-  const st = { ...(await state(P)), opened: await P.ev("window.__opened") };
+  const st = { ...(await state(P)), opened: await P.ev("window.__opened"), stale: await P.ev(stale) };
   const wrote = await P.ev(`${W}.stat(${JSON.stringify(path)}).then((e) => !!e, () => false)`);
-  ok(held === (atEnd ? "interpreter replaced" : "held") && granted.includes('"/unrelated"') && !undone.includes('"/unrelated"') && st.opened === 0 && !st.prompt && (atEnd ? /restarted/ : /refused PermissionError/).test(st.outs[0]) && !wrote, `${label}. an ask held in delivery while an unrelated folder is granted and taken away again: on arrival answered no, no prompt ever opened, the run refused, nothing written: ` + J({ held, opened: st.opened, prompt: st.prompt, out: st.outs[0], wrote }));
+  ok(held === (atEnd ? "interpreter replaced" : "held") && granted.includes('"/unrelated"') && !undone.includes('"/unrelated"') && st.opened === 0 && !st.prompt && st.stale === atEnd && (atEnd || /refused PermissionError/.test(st.outs[0])) && !wrote, `${label}. an ask held in delivery while an unrelated folder is granted and taken away again: on arrival answered no, no prompt ever opened, the run refused, nothing written: ` + J({ held, opened: st.opened, prompt: st.prompt, stale: st.stale, out: st.outs[0], wrote }));
 }
 async function revokedStaysAway(P, A, B, label, kept) {
   const q = JSON.stringify;

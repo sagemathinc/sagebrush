@@ -356,7 +356,7 @@ function runSage(code) {
     let out = "", err = "";
     kernel.execute(code, { mode: "sage" }, {
       start() {}, out(t, isErr) { if (isErr) err += t; else out += t; }, display(b) { if (b["text/plain"]) out += b["text/plain"] + "\n"; },
-      interact() {}, clear() {}, done() { resolve({ out, err }); }, stopped(m) { resolve({ out, err: err + m }); }, skipped() { resolve({ out, err: "skipped" }); },
+      interact() {}, clear() {}, done() { resolve({ out, err }); }, stopped(m) { resolve({ out, err: err + m }); }, skipped(info) { resolve({ out, err: info?.note ?? "skipped" }); },
     });
   });
 }
@@ -369,7 +369,7 @@ function figureBundles(code) {
     const bundles = []; let err = "";
     kernel.execute(code, { mode: "sage" }, {
       start() {}, out(t, isErr) { if (isErr) err += t; }, display(b) { bundles.push(b); },
-      interact() {}, clear() {}, done() { resolve({ bundles, err }); }, stopped(m) { resolve({ bundles, err: err + m }); }, skipped() { resolve({ bundles, err: "skipped" }); },
+      interact() {}, clear() {}, done() { resolve({ bundles, err }); }, stopped(m) { resolve({ bundles, err: err + m }); }, skipped(info) { resolve({ bundles, err: info?.note ?? "skipped" }); },
     });
   }));
   return figCache.get(code);

@@ -49,6 +49,8 @@ try {
   ok(await go(), "…on a phone's screen");
   await P.send("Emulation.clearDeviceMetricsOverride");
   ok(await notebook() && await run("6 * 7000", "42000"), "a new notebook opens, and runs", await cells());
+  // (its first run is pressed before the page can know that the sandbox isn't to be had: that one press is enough, and it runs once)
+  ok(await go() && await notebook() && await run(`n = globals().get("n", 0) + 1; print("time", n)`, "time 1") && !(await sleep(4000), await P.ev(`/wasn't run|time 2/.test([...document.querySelectorAll(".cell")].map((c) => c.innerText).join())`)), "…Run pressed at once, one time: it waits, and runs once", await cells());
   ok(!errors().length, "nothing of the page went wrong", P.errors);
 
   // ---- a page not opened yet says so; once opened, it's there too
