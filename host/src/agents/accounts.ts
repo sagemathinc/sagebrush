@@ -285,6 +285,14 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       const kept = isFree(mine) && usable(mine!) ? mine : undefined, next = "next" in p && isFree(p.next) ? p.next : undefined;
       return on(spec(k, "id" in p && isFree(p.id) ? p.id : kept ?? next ?? free[0].id)!);
     },
+    /** Whether a new conversation may begin on this sign-in: throws why not. */
+    mayBegin(agent: AgentKind, id: string) {
+      const s = find(agent, id);
+      if (folderOf(s) === "replaced" || known.get(kid(s))?.signedIn === false) refuse(`"${id}" isn't signed in on this host`);
+    },
+    /** A new conversation begins on this one, and stays on it as any does on its own: until it's limited, say, or the host
+     *  starts again. */
+    beginOn(agent: AgentKind, chat: string, id: string) { this.mayBegin(agent, id); current.set(`${agent}/${chat}`, id); },
     /** What the program said of a subscription's windows (as it says it, any time). */
     report(agent: AgentKind, id: string, info: unknown) {
       for (const x of together(agent, id)) saving(`${agent}/${x}`, () => poolOf(agent).report(x, info));
