@@ -4,8 +4,8 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 // round(x, n) at ties: a single is read as the decimal it shows (#16716), and x*10^n is a tie only within roundoff of
-// a half (#16714); norm(S, 'fro') of a sparse matrix with an Inf (#16567). The expected values: round's page, and the
-// nearest multiple of 10^-n by exact arithmetic.
+// a half (#16714); norm(S, 'fro') of a sparse matrix with an Inf (#16567). The expected values: the nearest
+// multiple of 10^-n by exact arithmetic, a tie within roundoff away from zero.
 const cli = join(__dirname, "..", "src", "cli.js");
 
 function checks(rows: string[]) {
@@ -17,13 +17,13 @@ function checks(rows: string[]) {
 
 test("round of singles: ties as written, away from zero (#16716)", () => {
   checks([
-    "isequal(round(single(2.05), 1), single(2.1)) && isa(round(single(2.05), 1), 'single')",
-    "isequal(round(single(2.05), 2, 'significant'), single(2.1))",
-    "isequal(round(single([2.05 1.05 1.15 .35 -2.05]), 1), single([2.1 1.1 1.2 0.4 -2.1]))",
+    "isequal(round(single(4.35), 1), single(4.4)) && isa(round(single(4.35), 1), 'single')",
+    "isequal(round(single(4.35), 2, 'significant'), single(4.4))",
+    "isequal(round(single([4.35 1.05 1.15 .35 -4.35]), 1), single([4.4 1.1 1.2 0.4 -4.4]))",
     "isequal(round(single([1.04 1.06 1234.5 3.14159 1.5e-7 0]), 1), single([1 1.1 1234.5 3.1 0 0]))",
     "isequaln(round(single([NaN Inf -Inf]), 1), single([NaN Inf -Inf]))",
     "isequal(round(single([155 145]), -1), single([160 150])) && isequal(round(single(123456.789), 2), single(123456.789))",
-    "isequal(round(single(3.14159), 3, 'significant'), single(3.14)) && isequal(round(single(2.05 + 1.15i), 1), single(2.1 + 1.2i))",
+    "isequal(round(single(3.14159), 3, 'significant'), single(3.14)) && isequal(round(single(4.35 + 1.15i), 1), single(4.4 + 1.2i))",
   ]);
 });
 
@@ -31,7 +31,7 @@ test("round to 15 and 16 digits gives the nearest multiple; ties of a few digits
   checks([
     "round(3/13, 16) == 0.2307692307692308 && round(3/13, 16, 'significant') == 0.2307692307692308",
     "round(5/6, 15) == 0.833333333333333 && round(7/11, 15) == 0.636363636363636",
-    "isequal(round(1.015:5.015, 2), [1.02 2.02 3.02 4.02 5.02]) && isequal(round([2.05 2.05-eps(2.05) 112.05-110], 1), [2.1 2 2])",
+    "isequal(round(3.065:7.065, 2), [3.07 4.07 5.07 6.07 7.07]) && isequal(round([4.35 4.35-eps(4.35) 104.35-100], 1), [4.4 4.3 4.3])",
   ]);
   // every k/d with d <= 60 at 15 and 16 digits, against exact integer arithmetic
   const rows: string[] = [], want: string[] = [];
