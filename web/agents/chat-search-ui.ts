@@ -12,6 +12,7 @@
 //     listed says how many more it has on its own line, and another goes below. A result opens its chat at its place.
 // Snippets are plain text (textContent), never Markdown or HTML.
 import type { Thread } from "../workspace/agent-chat/events";
+import { byRank } from "../workspace/agent-name";
 import { isNamed } from "../workspace/agent-chat/title";
 import { untilLetGo } from "../workspace/agent-chat/held-key";
 import { fieldsOf, matcher, searchThread, snippet, type Field, type FieldRef, type Hit, type SearchField, type SearchOptions } from "../workspace/agent-chat/search";
@@ -659,9 +660,6 @@ export function searchFields(chats: Iterable<{ id: string; title: string; fields
 export const titleField = (text: string): ChatField => ({ kind: "title", field: "title", text, entry: "", time: 0 });
 /** …and its agent's name for messages, as it's written: @relay-tests */
 export const nameField = (handle: string): ChatField => ({ kind: "title", field: "name", text: `@${handle}`, entry: "", time: 0 });
-/** How near a name is to what was typed, with an @ or without: 3 just that, 2 begins so, 1 has it. */
-export const nameRank = (name: string, query: string) => { const q = query.trim().replace(/^@/, "").toLowerCase(), n = name.toLowerCase(); return n === q ? 3 : n.startsWith(q) ? 2 : 1; };
-export const byRank = (query: string) => (a: string, b: string) => nameRank(b, query) - nameRank(a, query) || a.localeCompare(b, "en", { numeric: true });
 function* localFields(t: Thread): Generator<ChatField> {
   yield* fieldsOf(t);
   // A title the page made would repeat a message. Include the person's own, even before the first message.

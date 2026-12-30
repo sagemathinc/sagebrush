@@ -11,8 +11,8 @@ import { madeTitles, titlesFrom } from "../../workspace/agent-chat/title";
 import type { Thread } from "../../workspace/agent-chat/events";
 import type { chatCache } from "../../workspace/hostlink/chat-cache";
 import type { Reply } from "../../workspace/hostlink/host-client";
-import { nameBeside, nameNews, nameUsed } from "../../workspace/agent-name";
-import { byRank, nameField, searchFields, titleField, type ChatHit, type SearchPlace } from "../chat-search-ui";
+import { byRank, nameBeside, nameNews, nameUsed } from "../../workspace/agent-name";
+import { nameField, searchFields, titleField, type ChatHit, type SearchPlace } from "../chat-search-ui";
 
 export const BODY_MAX = 4_000, KEEP_MAX = 60_000_000;
 const LET_GO_MS = 120_000;
