@@ -979,7 +979,7 @@ export class HostChats {
       delete p.at;
       // (another page may send it again from there: then what that one knows of it counts)
       p.boxed = true;
-      this.on.shared?.failed?.({ conversation, id, text: p.text, sent: p.sent });
+      this.on.shared?.failed?.({ of: p.of, conversation, id, text: p.text, sent: p.sent });
       this.trim((x) => x.at === undefined && !x.taken);
       this.unshow(p);
       return { failed: held || why(r), id };
