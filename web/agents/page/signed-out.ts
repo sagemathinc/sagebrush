@@ -32,6 +32,7 @@ import { hasHostLinks, letGoOfHosts, onNotAdmitted, ourHosts } from "./host-live
 import { draftOf, editor } from "./state";
 import { session, state } from "./session";
 import { uiNext } from "./ui-flag";
+import { texFiles, texGoes } from "../../workspace/hostlink/tex-kept";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 /** Which chat and answers this tab had words in as the page noticed, and whose they are: for the notice, which reads the
@@ -110,7 +111,7 @@ function closeAll(link = false) {
 
 const its = (id: string) => isHostChat(id) || isNewHostChat(id);
 /** What the person wrote for the computers and hasn't sent or saved, in words for a question; "" none. */
-const unsent = (): string => { const l = unsentSaid(); return l && `\n\nThis goes too, not sent or saved yet: ${l}.`; };
+const unsent = (tex: number | null): string => { const l = unsentSaid(), t = texGoes(tex); return `${l && `\n\nThis goes too, not sent or saved yet: ${l}.`}${t && `\n\n${t}`}`; };
 /** What was typed a moment ago is kept now, as the rest of it is; and which of it was on this tab's screen. */
 function keepTyped() {
   flushDrafts(); flush();
@@ -119,11 +120,11 @@ function keepTyped() {
 }
 async function remove(b: HTMLButtonElement) {
   b.disabled = true;
-  const here = await onlyHere(), notes = here === false ? "" : here ? "\n\nSome bookmarks, notes or board posts are only in this browser: none of your computers has them yet. They are deleted too." : "\n\nThis browser can't tell now whether your computers have all your bookmarks, notes and board posts. Any that are only here are deleted too.";
+  const [here, tex] = await Promise.all([onlyHere(), texFiles()]), notes = here === false ? "" : here ? "\n\nSome bookmarks, notes or board posts are only in this browser: none of your computers has them yet. They are deleted too." : "\n\nThis browser can't tell now whether your computers have all your bookmarks, notes and board posts. Any that are only here are deleted too.";
   b.disabled = false;
   if (!b.isConnected || !hidden()) return;
   const alone = !paired(), what = here === false ? "Each of them is on a computer of yours too, and stays there." : here ? "Some of them are only in this browser: none of your computers has them. They are deleted for good." : "This browser can't tell now whether your computers have all of them. Any that are only here are deleted for good.";
-  if (!confirm(alone ? `Remove your bookmarks, notes and board posts from this browser? ${what}${unsent()}` : `Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${notes}${unsent()}`)) return;
+  if (!confirm(alone ? `Remove your bookmarks, notes and board posts from this browser? ${what}${unsent(tex)}` : `Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${notes}${unsent(tex)}`)) return;
   b.disabled = true; b.textContent = "Removing…";
   await forgetHosts();
   text.set([]);

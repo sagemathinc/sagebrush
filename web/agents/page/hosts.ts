@@ -30,6 +30,7 @@ import { chooseNext, uiNext } from "./ui-flag";
 import { hostAgents } from "./state";
 import { leftSaid } from "./kept-files";
 import { icon } from "../../workspace/icons";
+import { forgetTex, texFiles, texGoes } from "../../workspace/hostlink/tex-kept";
 
 declare const __SB_RELAYS__: string[] | undefined;
 declare const __SB_RELAY_SELF_HOSTS__: string[] | undefined;
@@ -96,7 +97,7 @@ export async function forget(h: HostRecord): Promise<boolean> {
   const r = await forgetHost(h, { relays, token: hostLinkAuth.token }).finally(() => byHand.delete(h.id));
   // (what this browser kept of its chats and its files too, whichever UI this is and whichever showed them)
   let gone = true;
-  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id, false, (k) => its.has(k), true); forgetSent(h.id); gone = await keepListed(); void hostFiles().keepOnly(new Set(hostRecords().map((x) => x.id))); }
+  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id, false, (k) => its.has(k), true); forgetSent(h.id); void forgetTex(`machine:${h.id}`); gone = await keepListed(); void hostFiles().keepOnly(new Set(hostRecords().map((x) => x.id))); }
   // (signed out, or somebody else's page by now: its name isn't for them)
   if (linkEpoch() !== at) return false;
   const said = r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`;
@@ -150,7 +151,7 @@ function hostsList(d: HTMLDialogElement) {
       const id = (b.closest("[data-id]") as HTMLElement).dataset.id!;
       const h = list.find((x) => x.id === id) as HostRecord;
       // (text typed in its files that isn't there yet would go too: asked first)
-      const left = leftSaid(id);
+      const tex = texGoes(await texFiles(`machine:${id}`)), left = leftSaid(id) + (tex && ` ${tex}`);
       if (left && !confirm(`Forget ${h.name} in this browser?${left}`)) return;
       b.disabled = true; b.textContent = "Forgetting…";
       if (await forget(h)) hostsList(d);

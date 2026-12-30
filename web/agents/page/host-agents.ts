@@ -78,6 +78,7 @@ import { hostState, stateMark, whenGone } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostPast } from "./host-past";
 import { leftSaid } from "./kept-files";
+import { texFiles, texGoes } from "../../workspace/hostlink/tex-kept";
 
 type Pinned = Record<string, true>;
 const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, DRAFT = HOST_DRAFT;
@@ -1875,7 +1876,8 @@ function panel(id: string, view?: HostAt) {
   openHostPage(dialog("host-page-dlg", l.record.name), { link: l.link, chats: () => l.chats.chats, words: () => words(l), state: () => stateOf(l), create: () => void create(id), terminal: () => openHostShell(l.record), forget: (d) => void forget(l, d) }, view);
 }
 async function forget(l: Live, d: HTMLDialogElement) {
-  if (!confirm(`Forget ${l.record.name} in this browser? Its chats and files stay on it; to reach it again, pair it with a new link from it.${leftSaid(l.record.id)}`)) return;
+  const tex = texGoes(await texFiles(`machine:${l.record.id}`));
+  if (!confirm(`Forget ${l.record.name} in this browser? Its chats and files stay on it; to reach it again, pair it with a new link from it.${leftSaid(l.record.id)}${tex && ` ${tex}`}`)) return;
   d.close();
   await forgetIt(l.record);
   sync();
