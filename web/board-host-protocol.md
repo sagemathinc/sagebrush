@@ -423,6 +423,12 @@ The host grants editing in the `board` message it posts with the port:
   says nothing of what is written, and nothing is answered.
 - `{ sagebrush: "settled", version: 1, id, ok }`: the answer to the host's
   `settle` with that `id` (below).
+- `{ sagebrush: "typing", version: 1, text }`: only to a host whose `board`
+  message said `typing: true`. What the user is typing in an open note, which
+  is no edit until they leave the note: a text of the frame's own, sent when
+  it changes, at most four times a second, for the host to keep where the
+  frame can't (it has no storage). `null` once the edits that came of it are
+  answered, or there is nothing typed. Nothing is answered.
 
 ### Host to frame
 
@@ -496,6 +502,15 @@ host sent on this channel, which need not be an edit's own `base`.
     otherwise. It keeps a limit of its own (about nine seconds), since an
     older frame doesn't know the message and never answers. On no answer, or
     `ok: false`, it doesn't take the user's work as saved.
+
+- `{ sagebrush: "typed", version: 1, text }`: the last `typing` text of a
+  page that is gone (it was closed, reloaded, or it crashed), as it was. The
+  host sends it once, after the `board` message that says `typing: true`, or
+  whenever it has read it. The frame opens the note again with what was typed
+  in it, not an edit yet; where it can't (the note was deleted meanwhile, or
+  is on another page), it makes the edit. A field changed elsewhere meanwhile
+  is joined with it as for a note being written. The host gives it only to
+  whom it was typed by, and forgets it at `typing` with `null`.
 
 **Every edit is answered exactly once:** by its `saved`, by its `refused`,
 or by an entry in a `replace`'s `answered`, never more than one of these.
@@ -1134,7 +1149,7 @@ function openChannel(me) {
   editing offers no Edit.
   CoCalc's host side (step 2, which saves edits made in the card to the
   file) is built apart, with `editState`.
-- `settle`, `settled`, `writing`, `shown`, `engineGet`, `enginePart` and
+- `settle`, `settled`, `writing`, `typing`, `typed`, `shown`, `engineGet`, `enginePart` and
   `?pane=1`: built in the frame (web/board/page.ts, web/board/engine.ts)
   and used by the Agents page for a board on one of the user's hosts
   (web/agents/page/place-board.ts).

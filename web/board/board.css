@@ -368,7 +368,15 @@
 @media (max-width: 600px) { [data-sbb=tt] { flex-wrap: wrap; } [data-sbb=ttslider] { flex-basis: 100%; } [data-sbb=ttwhen] { flex: 1; } }
 [data-sbb=say] { flex: 1; max-height: 30vh; overflow: auto; }
 /* on a phone, the caption is a line until it is tapped */
-@media (max-width: 600px) { [data-sbb=say]:not(.open) { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; } [data-sbb=say]:not(.open) p { display: inline; } }
+@media (max-width: 600px) { [data-sbb=say]:not(.open, :has(.sbb-waits)) { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; } [data-sbb=say]:not(.open, :has(.sbb-waits)) p { display: inline; } }
+/* what was typed and waits to be saved: whole, in a box that scrolls */
+[data-sbb=say]:has(.sbb-waits) { min-width: 0; overflow: visible; max-height: none; }
+.sbb-waits { max-height: min(24vh, 180px); overflow: auto; box-sizing: border-box; border: 1px solid var(--board-popover-border); border-radius: 6px; padding: 4px 8px; }
+.sbb-waits > div { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sbb-waits > pre { margin: 0; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre; tab-size: 4; }
+.sbb-waits > b { display: block; font-size: 12px; }
+.sbb-waits > * + * { margin-top: 8px; }
+.sbb-waits > b + pre { margin-top: 2px; }
 [data-sbb=say] p { margin: 0 0 4px; }
 [data-sbb=say] p:last-child { margin: 0; }
 [data-sbb=say] code { font-size: 12px; background: var(--board-code-inline-bg); padding: 0 3px; border-radius: 3px; }
