@@ -41,7 +41,8 @@
 //   "poison …"  …and it's refused, as "do:filter" is, and so is each message after it, as long as the session has it
 // It goes back as 2.1.354 does: --resume S --resume-session-at M --fork-session --session-id T begins T with S as far as the
 // message M (each reply has a uuid, in the transcript too), as the first message comes; no M there: an error, and it ends.
-// STUB_NO_BACK=1: it knows no such option.
+// STUB_NO_BACK=1: it knows no such option; odd: it ends with words nobody has seen; silent: it prints a line that
+// isn't JSON, and ends as if all were well.
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
 // A run that is only asked how much is used (--no-session-persistence) goes to $STUB_LOG.limits instead.
@@ -85,6 +86,8 @@ if (session && config) {
   // (as 2.1.354 does: a result, the same words on its error output, and it ends. STUB_NO_SESSION: that session, though its file is there; STUB_NO_SESSION_MS: after that long)
   const at = opt("--resume-session-at"), source = at === undefined ? transcript : join(dirname(transcript), `${opt("--resume")}.jsonl`);
   if (at !== undefined && process.env.STUB_NO_BACK === "1") { process.stderr.write("error: unknown option '--resume-session-at'\n"); process.exit(1); }
+  if (at !== undefined && process.env.STUB_NO_BACK === "odd") { process.stderr.write("TypeError: undefined is not a session\n    at fork (cli.js:1:1)\n"); process.exit(7); }
+  if (at !== undefined && process.env.STUB_NO_BACK === "silent") { process.stdout.write("Session forked.\n"); process.exit(0); }
   if (at !== undefined && existsSync(source)) {
     const l = readFileSync(source, "utf8").trim().split("\n"), i = l.findIndex((x) => JSON.parse(x).uuid === at);
     if (i < 0) { const no = `No message found with message.uuid of: ${at}`; out({ type: "result", subtype: "error_during_execution", is_error: true, session_id: session, errors: [no] }); process.stderr.write(`${no}\n`); process.exit(1); }
@@ -209,9 +212,11 @@ async function handle(x) {
       process.stderr.write(`${no}\n`); process.exit(1);
     } else if (x === "die") { process.stderr.write("stub: out of cheese\n"); process.exit(5); }
     else {
-      const [words, more, error] = ends[x] ?? [`API Error: ${x.slice(7)} Internal server error`, { api_error_status: Number(x.slice(7)) }, "server_error"];
+      // (it may have become busy while it waited at a gate)
+      const is = x === "filter" && down && existsSync(down) ? "overloaded" : x;
+      const [words, more, error] = ends[is] ?? [`API Error: ${x.slice(7)} Internal server error`, { api_error_status: Number(x.slice(7)) }, "server_error"];
       out({ type: "assistant", message: { id, model: "<synthetic>", content: [{ type: "text", text: words }] }, error });
-      result({ type: "result", subtype: "success", is_error: x !== "filter", result: words, ...more });
+      result({ type: "result", subtype: "success", is_error: is !== "filter", result: words, ...more });
       return;
     }
   }
