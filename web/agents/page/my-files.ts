@@ -131,7 +131,7 @@ export function setAccount(id: string | null, mail = "") {
 /** The workspace opened (page.ts). */
 export function workspaceOpened() {
   // (this browser's files, for the tests: an address of this machine only)
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) (globalThis as { __pageFiles?: unknown }).__pageFiles = { w: workspace };
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) (globalThis as { __pageFiles?: unknown }).__pageFiles = { w: workspace, moving: goingAlong };
   maybeStart();
 }
 

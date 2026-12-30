@@ -1,0 +1,12 @@
+{
+ "engine/algo-airy-fresnel-check/src/lib.rs :: part :: let ulp = (value.abs().to_bits() + 1).min(f64::MAX.to_bits()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-fresnel-check/src/lib.rs :: part :: let ulp = if ulp == value.abs().to_bits() { f64::MAX - f64::from_bits(ulp - 1) } else { f64::from_bits(ulp) - value.abs() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

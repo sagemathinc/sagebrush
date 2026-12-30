@@ -21,6 +21,7 @@
     "web/agents/chats-early.js",
     "web/agents/old-address.js",
     "web/agents/first-paint.js",
+    "web/agents/connect/copy.js",
     "web/agents/md-editor.ts",
     "web/agents/om/chunk.ts",
     "web/agents/om/webllm/worker.ts",

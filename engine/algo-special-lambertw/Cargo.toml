@@ -1,0 +1,19 @@
+[package]
+name = "sagebrush-algos-special-lambertw"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Lambert W on every branch: proved balls at any precision, and correctly rounded doubles"
+
+[lib]
+name = "lambertw"
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+sagebrush-bigint = { path = "../bigint" }
+
+[dev-dependencies]
+lambertw_check = { path = "../algo-special-lambertw-check", package = "sagebrush-algos-special-lambertw-check" }
+
+[lints]
+workspace = true
