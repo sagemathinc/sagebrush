@@ -11,8 +11,10 @@
 .mb > .mb-item:has(+ .mb-item) > :is(ul, ol) { margin-bottom: 0; }
 .mb > .mb-item + .mb-item > :is(ul, ol) { margin-top: 0; }
 .mb > .mb-item.mb-edit:has(+ .mb-item) { margin-bottom: 0; }
+/* (code being written lies over the space around it, by its ``` lines: a press on what is above or below it is that one's) */
+.mb > :has(+ .mb-fenced), .mb > .mb-fenced + * { position: relative; z-index: 1; }
 /* the block being written */
-.mb-edit { position: relative; }
+.mb-edit { position: relative; display: flow-root; } /* (its margins its own, not one with the field's: fitHeight) */
 .mb-edit > pre { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; font: inherit; color: inherit; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; pointer-events: none; }
 .mb-edit > textarea { position: relative; display: block; box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; font: inherit; color: transparent; caret-color: var(--fg, #1d2330); white-space: pre-wrap; overflow-wrap: anywhere; }
 .mb-edit > textarea::placeholder { color: var(--muted, #8a8f99); }
