@@ -38,8 +38,10 @@ function stand(files = {}, o = {}) {
       if (L.fail) { const e = L.fail; throw e; }
       const x = f.get(p);
       if (!x) return { missing: true };
-      const now = await sha(x.bytes);
+      const v = x.v, now = await sha(x.bytes);
       if (now !== base) return { conflict: true, current: { version: String(x.v), sha256: now } };
+      // (moved, or written by another, while that was read: refused, as a real one does)
+      if (f.get(p) !== x || x.v !== v) { const y = f.get(p); return y ? { conflict: true, current: { version: String(y.v), sha256: await sha(y.bytes) } } : { missing: true }; }
       x.bytes = bytes.slice(); x.v = ++gen;
       L.writes.push(dec.decode(bytes));
       tell();
@@ -1267,6 +1269,34 @@ for (const theirs of [false, true]) {
     await until(() => L.now("/b/a.txt") === "one, theirs\n\ntwo, mine\n" && o.d.state().kind === "clean", 1000);
     ok(left === 0 && L.now("/b/a.txt") === "one, theirs\n\ntwo, mine\n" && L.now("/a.txt") === other && !L.creates.length && o.d.state().kind === "clean", `beside: moved right after answer ${nth} to where it is${other ? ", another file put at its name" : ""}: what was typed is in it, and in no copy`, { left, there: L.now("/b/a.txt"), made: o.made, st: o.d.state() });
     o.d.dispose();
+  }
+  // (moved again once it was found at its new place, right before it's asked about or read there: some of these have to see that)
+  for (const other of [null, "another\n"]) {
+    let twice = 0;
+    for (const nth of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      start({ "/a.txt": "one\n\ntwo\n" });
+      const o = beside(L, "/a.txt", [], (b, m, t) => joinTexts("/a.txt", b, m, t));
+      await o.d.ready();
+      const versions = L.versions, read = L.read;
+      let left = nth, to = "/a.txt";
+      const move = async (path) => { const from = to; to = path; await L.moveNow(from, path, false); };
+      const again = async (p) => { if (p === "/b/a.txt" && to === p) { twice++; await move("/c/a.txt"); } };
+      L.read = async (p, ...x) => { await again(p); return read(p, ...x); };
+      L.versions = async (ps) => {
+        await again(ps[0]);
+        const r = await versions(ps);
+        if (ps[0] === "/a.txt" && left && !--left) { await move("/b/a.txt"); if (other) { L.quiet = true; await L.theirs("/a.txt", other); L.quiet = false; } }
+        return r;
+      };
+      o.d.edit("one\n\ntwo, mine\n"); await L.theirs("/a.txt", "one, theirs\n\ntwo\n");
+      await until(() => left === 0 || o.d.state().kind === "clean"); if (!left) await sleep(20);
+      L.poke(); void o.d.save();
+      const want = "one, theirs\n\ntwo, mine\n";
+      await until(() => L.now(to) === want && o.d.state().kind === "clean", 1000);
+      ok(to !== "/a.txt" && L.now(to) === want && (to === "/b/a.txt" || L.now("/b/a.txt") === null) && L.now("/a.txt") === other && !L.creates.length && o.d.state().kind === "clean", `beside: moved right after answer ${nth}${other ? ", another file put at its name" : ""}, and again before it is read there: what was typed is in it, and in no copy`, { left, to, there: L.now(to), made: o.made, st: o.d.state() });
+      o.d.dispose();
+    }
+    ok(twice > 0, `beside: …and there was such a second move${other ? ", with another file at its name" : ""}`, twice);
   }
   // (typed on while the copy is made)
   start({ "/a.txt": "one\n" });
