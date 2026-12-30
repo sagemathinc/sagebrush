@@ -87,7 +87,8 @@ function runner() {
   const html = readFileSync(join(ROOT, "web/runner/index.html"), "utf8");
   const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1];
   let onWindow: any;
-  const parent = {};
+  const toParent: any[] = [];
+  const parent = { postMessage: (m: any) => toParent.push(m) };
   const toPage: any[] = [];
   const port: any = { postMessage: (m: any) => toPage.push(m), onmessage: null };
   let worker: any;
@@ -100,6 +101,7 @@ function runner() {
   }
   const URLs = { createObjectURL: () => "blob:x" };
   new Function("addEventListener", "parent", "URL", "Blob", "Worker", script)((t: string, f: any) => t === "message" && (onWindow = f), parent, URLs, class {}, FakeWorker);
+  assert.deepEqual(toParent, [{ sagebrushRunnerHere: 1 }], "the frame's page says it is there before it is sent anything");
   onWindow({ source: parent, data: { sagebrushRunner: 1, script: "", base: "/" }, ports: [port] });
   assert.ok(worker, "the runner started its worker");
   const buffer = () => new SharedArrayBuffer(8 + 64);

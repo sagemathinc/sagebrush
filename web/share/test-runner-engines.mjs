@@ -185,12 +185,20 @@ try {
   const LINE = "Running without the sandbox (offline)", STARTING = "Python is starting…";
   const openShared = async (p) => { await p.goto(`${dev.site}/s/${id}`); await p.waitForFunction(() => !!window.shared && !!document.querySelector("#nb .cell"), null, { timeout: 60000 }); };
   const openOwn = async (p) => { await newOwn(p); await write(p, "print(6 * 7)"); };
-  const row = async (name, routes, f, opts) => {
+  const row = (name, routes, f, opts) => async () => {
     if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
     const { ctx, p } = await fresh(routes, opts);
     try { await f(p, ctx); } catch (e) { ok(false, `${name}: ${String(e?.message ?? e).slice(0, 300)}`); } finally { await ctx.close(); }
   };
   const FAILS = 'port.postMessage({ runnerError: "no shared memory" });';
+  // A shared notebook shows its saved output even while Python is starting. Wait for the refusal and the end of
+  // the run together, with the same outer limit as a shared run above. Include the last state on a timeout.
+  const refused = (s) => !s.waits && s.out === "saved" && s.status.startsWith("Sagebrush's sandbox didn't start in this browser");
+  const sharedRefusal = async (p) => {
+    const start = Date.now();
+    const s = await until(p, refused, 60000);
+    return { ...s, elapsedMs: Date.now() - start };
+  };
   const rows = [];
   for (const [what, open] of [["a person's own notebook", openOwn], ["a shared notebook", openShared]]) {
     const mine = open === openOwn;
@@ -205,11 +213,11 @@ try {
     for (const [which, old] of [["", false], [", from a runner page of an older build", true]]) rows.push(row(`${what}, a runner that fails${which}`, [[RUNNER, stub(FAILS, old)]], async (p) => {
       await open(p);
       await press(p);
-      const s = await until(p, (s) => !s.waits && (mine ? s.out !== "" : /didn't start/.test(s.status)), 20000);
+      const s = mine ? await until(p, (s) => !s.waits && s.out !== "", 20000) : await sharedRefusal(p);
       await wait(4000);
       const later = await shows(p);
       ok(!plainWorker(p) && !later.plain && !later.ready && later.line === "", `${what}, a runner that says its interpreter can't start${which}: no plain worker: ${J(later)}`);
-      ok(mine ? /couldn't start in its sandbox \(no shared memory\)/.test(s.status) && /^This code wasn't run: Python couldn't start in its sandbox \(no shared memory\)/.test(s.out) : s.status.startsWith("Sagebrush's sandbox didn't start in this browser") && !/workspace/.test(s.status) && s.out === "saved", `...${mine ? "the error on the page and at the cell" : "said, the saved output kept"}: ${J(s)}`);
+      ok(mine ? /couldn't start in its sandbox \(no shared memory\)/.test(s.status) && /^This code wasn't run: Python couldn't start in its sandbox \(no shared memory\)/.test(s.out) : refused(s) && !/workspace/.test(s.status), `...${mine ? "the error on the page and at the cell" : "said, the saved output kept"}: ${J(s)}`);
       if (mine) return;
       await press(p);
       await wait(1000);
@@ -229,8 +237,8 @@ try {
       await open(p);
       if (!mine) {
         await press(p);
-        const s = await until(p, (s) => /didn't start/.test(s.status), 20000);
-        return ok(!plainWorker(p) && s.status.startsWith("Sagebrush's sandbox didn't start in this browser") && s.out === "saved", `${what}, a runner page that ${why}: nothing runs, said, the saved output kept: ${J(s)}`);
+        const s = await sharedRefusal(p);
+        return ok(!plainWorker(p) && refused(s), `${what}, a runner page that ${why}: nothing runs, said, the saved output kept: ${J(s)}`);
       }
       await until(p, (s) => s.ready, 30000);
       await press(p);
@@ -298,7 +306,7 @@ try {
     return String(x?.outputs?.[x.ids[0]] ?? "").trim();
   });
   // (after the others, by itself: a Stop has 2 s to interrupt, and a dozen interpreters starting at once can take them)
-  const stopRow = () => row("Stop's words, and input()", [], async (p) => {
+  const stopRow = row("Stop's words, and input()", [], async (p) => {
     await openOwn(p);
     await until(p, (s) => s.ready, 60000);
     const can = await shares(p);
@@ -829,7 +837,11 @@ try {
     const back = await until(p, (s) => s.ready && !s.plain, 40000);
     ok(back.ready && !back.plain && back.line === "", `...and online again, a restart is sealed, the line gone: ${J(back)}`);
   }, { serviceWorkers: "allow" }));
-  await Promise.all(rows);
+  // Opening all the profiles at once in Firefox can take the whole navigation timeout.
+  // Each slot starts another row only after the previous context closes.
+  const pending = rows.values();
+  const runRows = async () => { for (const run of pending) await run(); };
+  await Promise.all(Array.from({ length: ENGINE === "firefox" ? 6 : rows.length }, runRows));
   await stopRow();
 } catch (e) {
   failures++;

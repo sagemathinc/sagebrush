@@ -31,7 +31,7 @@ const kept1 = async (D) => {
 const works = async (D, id) => {
   D.S.stop();
   const page = await D.go(), made = await D.made();
-  const ran = await D.notebook() && await D.run("6 * 7", "42");
+  const ran = await D.notebook() && await D.runOffline("6 * 7", "42");
   return [page && made === `${id} ${id}` && ran, { made, ran, cells: await D.cells() }];
 };
 

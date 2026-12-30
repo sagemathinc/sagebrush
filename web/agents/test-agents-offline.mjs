@@ -14,7 +14,7 @@ const NEXT = build(2), THIRD = build(3, { "board/examples/sagebrush.board.json":
 const B = await browser({});
 try {
   const P = await B.tab();
-  const { seen, go, run, notebook, kept, keptBy, made, cells, update } = driven(P, S);
+  const { seen, go, run, runOffline, notebook, kept, keptBy, made, cells, update } = driven(P, S);
   const errors = () => P.errors.splice(0);
 
   // ---- opened once
@@ -48,7 +48,7 @@ try {
   await P.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   ok(await go(), "…on a phone's screen");
   await P.send("Emulation.clearDeviceMetricsOverride");
-  ok(await notebook() && await run("6 * 7000", "42000"), "a new notebook opens, and runs", await cells());
+  ok(await notebook() && await runOffline("6 * 7000", "42000"), "a new notebook opens, and runs", await cells());
   ok(!errors().length, "nothing of the page went wrong", P.errors);
 
   // ---- a page not opened yet says so; once opened, it's there too
