@@ -382,6 +382,15 @@ try {
 
   // ---- the host dead in the middle of a reply (its log as it was then, as kill -9 or a power cut leaves it), and back
   const last = `[...document.querySelectorAll("#log .turn")].at(-1)`, retry = `${last}?.querySelector("button[data-retry]")`, CUT = "The host stopped while this ran, so the reply was cut off.";
+  // (first, the page loaded again while a turn runs that says nothing: it's at work still. Seen from the page's first moment on)
+  { const words = "do:gate-quiet quiet work", told = () => existsSync(join(home, "stub.log.told")) && readFileSync(join(home, "stub.log.told"), "utf8").includes(words);
+    await say(words); await until(`!document.querySelector("#stop").hidden && /Working/.test(${last}.innerText)`); for (let i = 0; i < 400 && !told(); i++) await sleep(50); await sleep(1500);
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__cut = 0; new MutationObserver(() => { if (document.querySelector("#log")?.innerText.includes(${JSON.stringify(CUT)})) window.__cut++; }).observe(document, { childList: true, subtree: true, characterData: true });` });
+    await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`); await until(`!!document.querySelector("#threads .thost .conn.on") && !!${last}`, 25000);
+    const works = await seen(`!document.querySelector("#stop").hidden && /Working/.test(${last}.innerText)`, 5000); await sleep(500);
+    ok("HC-quiet", works && await ev("window.__cut === 0"), "the page loaded again while a quiet turn runs: it's at work, and never said to be cut off", [await ev("window.__cut"), await ev(`${last}.innerText`)]);
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); writeFileSync(join(home, "gate-quiet"), "");
+    ok("HC-quiet-ends", await seen(`document.querySelector("#stop").hidden && /quiet work/.test(${last}.innerText)`, 15000), "…and its answer comes", await ev(`${last}.innerText`)); }
   const upTo = await ev(`document.querySelectorAll("#log .turn").length`);
   // (held before its first word, till the host has stopped, however slow the machine; and stopped once the agent has the message)
   const words = "do:gate-cut cut off", got = () => existsSync(join(home, "stub.log.told")) && readFileSync(join(home, "stub.log.told"), "utf8").includes(words);
