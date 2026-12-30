@@ -25,7 +25,7 @@ import { IMAGE_NAME } from "../../workspace/image-store";
 import { atStart, cameBack, joined, placeOf, type Came } from "../../workspace/hostlink/came-back";
 import { asKept, behind, claim, fates, keepAsked, keepFailed, keepLeft, keepStay, sentHere, shareFate, staying, writer, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
 import { mergeReader, type ReaderState } from "../../workspace/agent-chat/reader-model";
-import { dropMarks, leaveMarks, leftFiles, moveLeft, takeMarks, type LeftMarks } from "./host-reader";
+import { dropMarks, leaveMarks, leftFiles, moveLeft, recordedMarks, recordMarks, takeMarks, type LeftMarks } from "./host-reader";
 import { byHand, forgetKept, forgetSeen, forgetSent, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, signingOut, isHostChat, isNewHostChat, linkEpoch, newHostChat, waitApart, onceSeen } from "../../workspace/hostlink/sign-out";
 import { $, esc, toast } from "./dom";
 import { finish } from "../moves";
@@ -655,7 +655,7 @@ async function letGo(l: Live, ids: string[]) {
   for (const c of ids) l.doubted.delete(c);
   if (!sure.length) return;
   for (const c of sure) { movePane(c); dropDraft(c); forgetAnswers(c, true); cache.drop(l.record.id, c); }
-  unpin(...sure);
+  unpin(...sure); for (const id of sure) recordMarks(id, undefined);
   const lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), k = lists[l.record.id];
   if (Array.isArray(k)) { lists[l.record.id] = k.filter((c) => !sure.includes(c?.id)); writeJson(LISTS, lists); }
 }
@@ -864,11 +864,17 @@ function keepNow() {
     if (l && k && now.has(l.record.id) && now.get(l.record.id) === l.record.paired) cache.leave(l.record.id, id, k, filesIn(l.chats.thread(id) ?? k.thread).files);
   }
 }
+/** The marks the record by chat has, in a chat whose copy here hasn't said its own. */
+function withRecorded(id: string, ...ts: Thread[]) {
+  const r = marksKept.has(id) ? undefined : recordedMarks(id);
+  if (r) for (const t of new Set(ts)) setMarks(t, mergeReader({}, t.reader ?? {}, r));
+}
 async function store(l: Live, id: string) {
   const k = toKeep(l, id);
   if (!k) return;
   const t = l.chats.thread(id) ?? k.thread;
   filesLeft(l.record.id, id, t);
+  withRecorded(id, t, k.thread);
   setMarks(k.thread, takeMarks(l.record.id, id, k.thread.reader));
   const mine = k.thread.reader ?? {}, f = filesIn(t), now = await cache.put(l.record.id, id, k, marksKept.get(id) ?? {}, f.files), o = openIn(t);
   if (now) { o.kept = f.mine; if (o.left === f.left) o.left = undefined; }
@@ -877,7 +883,9 @@ async function store(l: Live, id: string) {
 /** Marked by the person: in this browser's copy at once, or with the chat if there's none yet. */
 function mark(l: Live, id: string) {
   inTurn(id, async () => {
-    const mine = l.chats.thread(id)?.reader ?? {}, now = await cache.mark(l.record.id, id, mine, marksKept.get(id) ?? {});
+    const t = l.chats.thread(id);
+    if (t) withRecorded(id, t);
+    const mine = t?.reader ?? {}, now = await cache.mark(l.record.id, id, mine, marksKept.get(id) ?? {});
     if (now) marked(l, id, mine, now); else keep(l, id);
   });
 }
@@ -885,6 +893,7 @@ function marked(l: Live, id: string, mine: ReaderState, now: ReaderState | null)
   const t = l.chats.thread(id);
   if (!now || !t || live.get(l.record.id) !== l) return;
   marksKept.set(id, now);
+  recordMarks(id, now);
   // (what another tab marked: here too)
   const r = mergeReader(mine, t.reader ?? {}, now);
   if (sameMarks(r, t.reader)) return;
@@ -1070,6 +1079,8 @@ async function loadIt(l: Live, id: string) {
       placed(l, k.thread);
       const late = !!l.chats.lastOf(id);
       marksKept.set(id, k.thread.reader ?? {});
+      // (the record by chat, where it has the chat, is the later of the two)
+      setMarks(k.thread, recordedMarks(id) ?? k.thread.reader);
       // (what a page that went had opened or closed meanwhile, too)
       const left = leftFiles(l.record.id, id), files = left ? merge(left, k.files) : k.files;
       if (left) Object.assign(k.thread, filesBy(k.thread, files));
@@ -1093,6 +1104,7 @@ async function loadIt(l: Live, id: string) {
   const t = await l.chats.open(id);
   // (this browser had no copy of it)
   if (filesLeft(l.record.id, id, t)) keep(l, id);
+  withRecorded(id, t);
   setMarks(t, takeMarks(l.record.id, id, t.reader));
   if (up && id === state.current) { renderAll(); if (!past.thread()) placeCame(id); }
 }
@@ -2201,7 +2213,7 @@ const hostAgents: import("./state").HostAgents = {
       try {
         const e = await l.chats.remove(id);
         if (e) { toast(e, 4000); if (was) renderAll(); return; } // (still there: its files opened again)
-        cache.drop(l.record.id, id); movePane(id); takeMarks(l.record.id, id, undefined); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id);
+        cache.drop(l.record.id, id); movePane(id); takeMarks(l.record.id, id, undefined); recordMarks(id, undefined); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id);
         if (state.current === id) goOn(id); else redraw();
         void coordinatorAfter(id, null).then((x) => { if (x.said) toast(x.said, 6000); });
       } finally { deleting.delete(id); }

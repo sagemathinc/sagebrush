@@ -4,7 +4,7 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { mergeReader, type ReaderState } from "../../workspace/agent-chat/reader-model";
 import { merge, movedIn, type FileMark } from "../../workspace/hostlink/open-files";
-import { HOST_READER, notOthers, withWhose } from "../../workspace/hostlink/sign-out";
+import { HOST_READER, HOST_READS, notOthers, withWhose } from "../../workspace/hostlink/sign-out";
 
 /** `base`: the marks as `page` last read or kept them; `mine`: as it left them; `files`: those open beside the chat, if not kept yet */
 export type LeftMarks = { host: string; chat: string; page: string; base: ReaderState; mine: ReaderState; files?: FileMark[] };
@@ -36,3 +36,23 @@ export function moveLeft(f: (t: Thread) => boolean) {
 }
 /** A page that goes on after all (shown again from the browser's memory) has its own. */
 export function dropMarks(page: string) { const all = read(), rest = all.filter((x) => x.page !== page); if (rest.length < all.length) write(rest); }
+
+// The record by chat (HOST_READS), which some pages of the site read the marks from and write them to: while it's there, it has
+// what's kept here too, so a chat's marks are the same whichever of the pages is opened next.
+const RECORDED = 200;
+type Recorded = Record<string, ReaderState>;
+const recorded = (): Recorded | null => { try { const v = JSON.parse(localStorage.getItem(HOST_READS) ?? "null"); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch { return null; } };
+/** A chat's marks as the record has them; undefined: it has none. */
+export function recordedMarks(chat: string): ReaderState | undefined {
+  const all = recorded();
+  return all && Object.hasOwn(all, chat) && all[chat] ? mergeReader({}, all[chat], {}) : undefined;
+}
+/** A chat's marks as they're kept now, there too (undefined: the chat goes). */
+export function recordMarks(chat: string, now: ReaderState | undefined) {
+  const all = recorded();
+  if (!all || (!now && !Object.hasOwn(all, chat))) return;
+  const { [chat]: was, ...rest } = all, { v: _v, w: _w, o: _o, u: _u, s: _s, ...more } = was ?? {};
+  const put = (r: Recorded) => localStorage.setItem(HOST_READS, JSON.stringify(Object.fromEntries(Object.entries(r).slice(-RECORDED))));
+  // (no room: without the chat's, which would be older than those kept with it)
+  try { put(now ? { ...rest, [chat]: { ...more, ...now } } : rest); } catch { try { put(rest); } catch {} }
+}
