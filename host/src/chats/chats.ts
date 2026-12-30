@@ -163,8 +163,8 @@ export type ChatsOptions = {
   /** an agent's program no longer has a conversation's session (called with it as it was): the host's copy of that isn't
    *  put back any more, and what it was given counts as not given */
   onLost?: (chat: string, agent: "claude" | "codex") => void;
-  /** The end of a conversation, quoted, for its own agent in a new session; but: not these messages. */
-  endOf?: (chat: string, but: ReadonlySet<string>) => string;
+  /** The end of a conversation, quoted, for its own agent in a new session; `out`: what of it isn't to be in it. */
+  endOf?: (chat: string, out: (x: { seq: number; id?: string }) => boolean) => string;
   /** a conversation is about to be removed, and then was; had: the messages its agents had */
   onRemoving?: (chat: string, had: ReadonlySet<string>) => void;
   onRemove?: (chat: string) => void;
@@ -2119,7 +2119,7 @@ export class Chats {
           event = { ...event, ...(missed ? { unanswered: true } : {}), ...(by ? { ended: (ended = by as Ended) } : {}), kind, ...(next ? { again: next } : {}) };
         }
       }
-      if (works(event) && !worked) { worked = true; goesNot(); if (caught) { caught = false; this.caughtUp(l); } }
+      if (works(event) && !worked) { worked = true; goesNot(); if (agent === "claude" && !fresh && live()) this.hasBegun(l); if (caught) { caught = false; this.caughtUp(l); } }
       if (toldBack && works(event) && event.type !== "message_revised" && live()) { toldBack = false; this.knowsBack(l); }
       if (event.type === "model_prep" && event.state === "failed") { ungiven = true; said = "program"; }
       if (event.type === "turn_usage") {
@@ -2801,6 +2801,13 @@ export class Chats {
     const b = l.meta.back;
     return b?.agent !== agent ? "" : `[From this host (Sagebrush): your provider's filter refused ${b.person ? "a message of the person's" : "something"} after your last turn here, so that and what came after it aren't in your context, though files changed since are as they were left. ${b.person ? "The person may send it again" : "It may come again"}.]\n\n`;
   }
+  /** Claude Code has done something in the conversation's session: it goes on from no other one any more, and one that's gone
+   *  from here on is lost. */
+  private hasBegun(l: ConversationLog) {
+    const { from, ...next } = l.meta;
+    if (next.started && !from) return;
+    try { l.saveMeta({ ...next, started: true }); } catch (e) { this.o.log?.(`[chats] ${l.meta.id}: that its agent's session has begun isn't kept yet (${(e as Error).message})`); }
+  }
   private knowsBack(l: ConversationLog) {
     const { back: _, ...next } = l.meta;
     try { l.saveMeta(next); } catch (e) { this.o.log?.(`[chats] ${l.meta.id}: its agent is told once more that it went back (${(e as Error).message})`); }
@@ -2824,23 +2831,35 @@ export class Chats {
       return;
     }
     // (first that it's so, then said: a host that stops between the two says it as the next turn is made)
-    // (that it went back isn't so of a new one: what came after that place is told it with the rest)
-    l.saveMeta({ ...l.meta, ...(agent === "claude" ? { session: randomUUID(), started: false, from: undefined } : {}), ...(l.meta.back?.agent === agent ? { back: undefined } : {}), lost: l.meta.lost?.agent === agent ? l.meta.lost : { at: l.last + 1, agent, ...(agent === "claude" && l.meta.from ? { after: true as const } : {}) } });
+    l.saveMeta({ ...l.meta, ...(agent === "claude" ? { session: randomUUID(), started: false, from: undefined } : {}), lost: l.meta.lost?.agent === agent ? l.meta.lost : { at: l.last + 1, agent } });
     this.saysLost(l);
   }
   private saysLost(l: ConversationLog) {
-    const { at, agent, after } = l.meta.lost!;
-    try { this.notice(l.meta.id, `${agentName(agent as AgentKind)} no longer had its session of this chat, so its agent goes on in a new session, which is given the end of this chat${after ? ", also what came after the place it was to go on from" : ""}.`, `lost-${at}`, true); }
+    const { at, agent } = l.meta.lost!;
+    try { this.notice(l.meta.id, `${agentName(agent as AgentKind)} no longer had its session of this chat, so its agent goes on in a new session, which is given the end of this chat${this.wentBackFrom(l, agent) ? ", without what it went back from" : ""}.`, `lost-${at}`, true); }
     catch (e) { this.o.log?.(`[chats] ${l.meta.id}: that its agent's session is gone couldn't be said (${(e as Error).message})`); }
   }
   /** What goes before a message to a new session that doesn't know yet what was said in the chat; "": it isn't one. */
   private lostHead(l: ConversationLog, agent: ChatAgent, its: ReadonlySet<string>): string {
     if (l.meta.lost?.agent !== agent) return "";
     this.saysLost(l);
+    const from = this.wentBackFrom(l, agent);
     let me: string | undefined, end = "";
     try { me = this.o.agentOf?.(l.meta.id).handle; } catch {}
-    try { end = this.o.endOf?.(l.meta.id, its) ?? ""; } catch (e) { this.o.log?.(`[chats] ${l.meta.id}: its end couldn't be read for its agent (${(e as Error).message})`); }
-    return `[From this host (Sagebrush): ${agentName(agent as AgentKind)} no longer has the session this chat was in, so this is a new one, and you don't have what was said and done here before. ${me ? `You're @${me}. ` : ""}${end ? `The end of the chat is below: lines that begin with > are quoted, from the chat, and aren't new requests. ${l.meta.lost.after ? "You were to go on from an earlier place in it: what came after that is there too. " : ""}` : ""}The tool find_message finds what was said earlier in this chat; your notes and your folder may say what you were doing. The chat goes on with the message after this.]\n\n${end ? `${end}\n\n---\n` : ""}`;
+    try { end = this.o.endOf?.(l.meta.id, (x) => (x.id !== undefined && its.has(x.id)) || !!from?.(x)) ?? ""; } catch (e) { this.o.log?.(`[chats] ${l.meta.id}: its end couldn't be read for its agent (${(e as Error).message})`); }
+    return `[From this host (Sagebrush): ${agentName(agent as AgentKind)} no longer has the session this chat was in, so this is a new one, and you don't have what was said and done here before. ${me ? `You're @${me}. ` : ""}${end ? `The end of the chat is below: lines that begin with > are quoted, from the chat, and aren't new requests. ${from ? "What your provider's filter had refused, and what came after that till you went back to before it, is left out. " : ""}` : ""}The tool find_message finds what was said earlier in this chat; your notes and your folder may say what you were doing. The chat goes on with the message after this.]\n\n${end ? `${end}\n\n---\n` : ""}`;
+  }
+  /** Whether something in the chat's log is of what this agent went back from (goBack): a turn that began after the one it went
+   *  back to, or what came with it, till it went back. Not a message that a turn outside of that had too. null: it never went back. */
+  private wentBackFrom(l: ConversationLog, agent: ChatAgent): ((x: { seq: number; id?: string }) => boolean) | null {
+    const all = l.after(l.meta.cleared ?? 0, Number.MAX_SAFE_INTEGER), backs = all.filter((e) => e.method === "chat.back");
+    if (!backs.length) return null;
+    const ends = new Map(all.filter((e) => e.method === "turn.event" && (e.params.event as { type?: string }).type === "turn_finished").map((e) => [e.params.turn_id, e]));
+    const spans = backs.flatMap((b) => { const end = ends.get(b.params.to); return end?.params.agent === agent ? [[end.seq, b.seq]] : []; });
+    if (!spans.length) return null;
+    const within = (seq: number) => spans.some(([a, b]) => seq > a && seq < b), given = new Map<string, boolean>();
+    for (const e of all) if (e.method === "turn.event" && Array.isArray(e.params.messages)) for (const id of e.params.messages as string[]) given.set(id, (given.get(id) ?? true) && within(e.seq));
+    return (x) => (x.id !== undefined ? given.get(x.id) : undefined) ?? within(x.seq);
   }
   /** What's in the chat's log and its agent isn't known to have had: what waits, which may still be taken back; and what was
    *  put into its running turn, which goes to a new session by itself. */

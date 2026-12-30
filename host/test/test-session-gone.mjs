@@ -224,9 +224,39 @@ await part("a session that goes on from an earlier place of another one, and has
     const x = await begun(d); put(d, x.c, from(x));
     H = start(d); const e = await say(H, x.c, "where are the leeks?"), t = told().at(-1);
     ok(e.outcome === "completed" && notices(H, x.c).length === 1 && /beans in bed two/.test(t) && count(t, "where are the leeks?") === 1, `${what}: a new one, given the end of the chat`, [e, notices(H, x.c), t]);
-    ok(/also what came after the place/.test(notices(H, x.c)[0]) && /what came after that is there too/.test(t), "…and both the person and its agent are told that what came later is in it", [notices(H, x.c), t]);
     H.stop();
   }
+});
+
+// (a refused message, "poison …": the stand-ins refuse each message after it while their session has it, quoted too)
+for (const kind of ["claude", "codex"]) for (const when of ["right after", "a good turn later"]) await part(`${kind}: it went back from what was refused, and its session is gone ${when}`, async () => {
+  const later = when !== "right after", d = `back-${kind}-${later ? 2 : 1}`;
+  let H = start(d); const { id: c } = H.chats.create(kind, "The greenhouse");
+  await say(H, c, "the tomatoes are in bed four"); await say(H, c, "poison one"); await say(H, c, "and what of the slugs");
+  const stopped = H.chats.list().find((x) => x.id === c).stopped, did = await H.chats.backTo(c, stopped?.turn);
+  ok(did && log(H, c).some((e) => e.method === "chat.back"), "it goes back to before both", stopped);
+  if (later) await say(H, c, "count the hens");
+  for (const again of [false, true]) {
+    H.stop(); lose(d, c); H = start(d);
+    const e = await say(H, c, `where are the tomatoes, ${again}?`), t = told().at(-1);
+    ok(e.outcome === "completed" && /> the tomatoes are in bed four/.test(t) && !/poison|slugs/.test(t) && /count the hens/.test(t) === later && (!again || /tomatoes, false/.test(t)), `${again ? "gone again" : "the host started again"}: the new session has the end of the chat, all but what it went back from`, [e, t]);
+    ok(/is left out/.test(t) && /without what it went back from/.test(notices(H, c).at(-1)) && notices(H, c).length === (again ? 2 : 1), "…and it and the person are told that this is left out", [notices(H, c), t]);
+  }
+  ok(log(H, c).some((e) => e.method === "chat.message" && e.params.text === "poison one") && (await say(H, c, "thanks")).outcome === "completed", "the chat still shows it, and goes on");
+  H.stop();
+});
+
+await part("it went back, worked, and was stopped: the session it did that in is gone, the one before is there", async () => {
+  let H = start("back-cut"); const { id: c } = H.chats.create("claude", "The greenhouse");
+  await say(H, c, "the tomatoes are in bed four"); await say(H, c, "poison one");
+  ok(await H.chats.backTo(c, H.chats.list().find((x) => x.id === c).stopped?.turn), "it goes back");
+  const k = ends(H, c).length; H.chats.send(c, { id: `p${++n}`, text: "cutoff" });
+  await until(() => log(H, c).some((e) => e.method === "turn.event" && e.params.event.type === "text_delta" && e.seq > log(H, c).find((x) => x.method === "chat.back").seq), 15_000); H.chats.interrupt(c); await until(() => ends(H, c).length > k, 15_000);
+  const its = session(H, c); H.stop();
+  const l = files(join(CLAUDE, "projects")); for (const f of l) if (f.includes(its)) rmSync(f); rmSync(join(home, "back-cut", "chats", c, "agent"), { recursive: true, force: true });
+  H = start("back-cut"); const e = await say(H, c, "where are the tomatoes?"), t = told().at(-1);
+  ok(files(join(CLAUDE, "projects")).length > 1 && e.outcome === "completed" && notices(H, c).filter((x) => /new session/.test(x)).length === 1 && /> cutoff/.test(t) && !/poison/.test(t), "it doesn't go on from the old one as if nothing had been done since: a new one has the end of the chat", [l, notices(H, c), t]);
+  H.stop();
 });
 
 for (const how of ["nosession", "nosession-quiet"]) await part(`the same words after it has worked${how === "nosession" ? "" : ", in its error output alone"}`, async () => {

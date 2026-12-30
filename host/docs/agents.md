@@ -237,8 +237,8 @@ stays. Codex removes none by itself.
 
 **Where the program has no session any more, and there's no copy it goes on with**, the conversation goes on in a new one
 (`Chats.lost`): in the same turn, the message goes to that session after the end of the chat, quoted, and a notice in the
-chat says so. `chat.given` is noted again for the new session, so a host killed in between still finds out whether its
-agent had the message. The host's copy of the old session is put aside in the chat's `agent/lost-…` folder.
+chat says so. What its agent went back from (`chat.back`) is left out of that, for good. `chat.given` is noted again for
+the new session, so a host killed in between still finds out whether its agent had the message. The host's copy of the old session is put aside in the chat's `agent/lost-…` folder.
 
 ## What other users can see
 

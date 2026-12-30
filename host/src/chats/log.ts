@@ -59,7 +59,7 @@ export type ChatMeta = {
   put?: string;
   /** its program no longer had its session, and it goes on in a new one that hasn't been given the end of the chat yet: where
    *  in its log that was, and which agent's (Chats.lost) */
-  lost?: { at: number; agent: ChatAgent; /** it was to go on from an earlier place, and is given what came after that too */ after?: true };
+  lost?: { at: number; agent: ChatAgent; };
 };
 /** Somewhere in an agent's own record: of which session, and what stands there (each driver's own). */
 export type Spot = { in: string; id: string };
@@ -112,7 +112,7 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.zone === undefined || (typeof m.zone === "string" && m.zone.length <= 100))
   && (m.held === undefined || m.held === true)
   && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
-  && (m.lost === undefined || (!!m.lost && Number.isSafeInteger(m.lost.at) && m.lost.at > 0 && CHAT_AGENTS.includes(m.lost.agent) && (m.lost.after === undefined || m.lost.after === true)))
+  && (m.lost === undefined || (!!m.lost && Number.isSafeInteger(m.lost.at) && m.lost.at > 0 && CHAT_AGENTS.includes(m.lost.agent)))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {
