@@ -137,7 +137,7 @@ jobs:
     env:
       PROD_MESSAGE: cloud-prod run ${{ github.run_id }} attempt ${{ github.run_attempt }}
       # (the one commit whose deploy may go past cf's refusal, after our own comparison is equal; empty: none, ever)
-      PAST_STRICT_ONCE: "e5704aeea9c08f826e59759deb093612f5d1c234"
+      PAST_STRICT_ONCE: ""
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

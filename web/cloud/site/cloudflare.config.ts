@@ -107,7 +107,7 @@ export default defineConfig({
               SYNC_DOC: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncDoc" }),
               // (the databaseSize probe's own namespace, DEV only: web/cloud/sync/dev-probe.ts, plan-sync-dev-dbsize-probe r3)
               SYNC_DOC_PROBE: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncDocProbe" }),
-              // cloud volumes (plans/cloud-drive-interfaces.md, DEV only: web/cloud/sync/cloud-route.ts and volume.ts): the
+              // cloud volumes (plans/cloud-drive-interfaces.md; web/cloud/sync/cloud-route.ts and volume.ts): the
               // volumes' bucket (a lifecycle rule on up/ expires abandoned pushes after 2 days), their Durable Object, the
               // route's flag, and A2's R2 parent token (bucket-scoped, Object Read & Write, sagebrush-cloud-dev only; its
               // values set on the Worker by hand, never in the deploy's secrets file or this repository) for presigned
@@ -192,6 +192,9 @@ export default defineConfig({
               LINUX_ORIGIN: bindings.text("https://linux-dev.sagebrush.space"),
               LINUX_ASSET_HMAC: bindings.secret(),
               LINUX_OLD_CLEANUP: bindings.text("1"),
+              // payments (web/cloud/billing/server.ts): Stripe's test mode only.  Off while STRIPE_KEY isn't there, a secret
+              // set by hand
+              STRIPE_MODE: bindings.text("test"),
             }
           : {
               // (sign-in with WorkOS, sharing, and sync for SYNC_ACCOUNTS only; no dev sign-in, no test accounts, no
@@ -236,6 +239,19 @@ export default defineConfig({
               // a plan gets sync: one on SYNC_EMAILS or on an active class's list (interim-plan.ts); every other one is
               // told "Sync isn't available yet", as before.  SYNC_ACCOUNTS still admits by id.)
               SYNC_ADMIT: bindings.text("all"),
+              // My files (cloud volumes with the key chain; web/cloud/sync/my-files-on.ts): for the accounts in
+              // CLOUD_ACCOUNTS only, and nobody while that is unset.  The bucket (its lifecycle rule on up/ as DEV's) and
+              // the volumes' objects are production's own.  Four values are set on the Worker by hand, together, and are
+              // no part of this file: CLOUD_ACCOUNTS (account ids, comma-separated), and the bucket's token,
+              // R2_ACCOUNT_ID, R2_PARENT_ACCESS_KEY_ID and R2_PARENT_SECRET_ACCESS_KEY (sagebrush-cloud alone, Object
+              // Read & Write).  They aren't declared here, as a deploy refuses a declared secret that has no value; one
+              // set by hand stays on the Worker through deploys.  DEV's switch for the notebook page's own encrypted
+              // sync isn't bound here: My files replaces that sync for an account in the list, whose own is closed; one
+              // that already has something there keeps that sync, and can't begin My files yet
+              CLOUD_BUCKET: bindings.r2({ name: "sagebrush-cloud" }),
+              CLOUD_BUCKET_NAME: bindings.text("sagebrush-cloud"),
+              SYNC_VOLUME: bindings.durableObject({ worker: "sagebrush-site", exportName: "SyncVolume" }),
+              CLOUD_VOLUMES: bindings.text("1"),
               // (the notebook page's own sync, after an account's plan stops including it: the data stays, read-only, and no
               // clock deletes it ("1" would: ../../sync/env.ts lapsedDeletes).  Off until William says otherwise)
               SYNC_LAPSED_DELETES: bindings.text("0"),
@@ -275,11 +291,12 @@ export default defineConfig({
               HOST_RELAY_ACCOUNTS_PRIVATE: bindings.secret(),
             }),
       },
-      // (sync's two classes, the remotes' two and the host relay's on both; the probe's and the cloud volumes' on dev only)
+      // (sync's two classes, the cloud volumes', the remotes' two and the host relay's on both; the probe's on dev only)
       exports: {
         SyncAccount: exports.durableObject({ storage: "sqlite" }),
         SyncDoc: exports.durableObject({ storage: "sqlite" }),
-        ...(dev ? { SyncDocProbe: exports.durableObject({ storage: "sqlite" }), SyncVolume: exports.durableObject({ storage: "sqlite" }) } : {}),
+        ...(dev ? { SyncDocProbe: exports.durableObject({ storage: "sqlite" }) } : {}),
+        SyncVolume: exports.durableObject({ storage: "sqlite" }),
         RemoteRelay: exports.durableObject({ storage: "sqlite" }),
         RemoteAccount: exports.durableObject({ storage: "sqlite" }),
         HostRelay: exports.durableObject({ storage: "sqlite" }),

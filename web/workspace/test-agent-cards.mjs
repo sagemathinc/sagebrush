@@ -153,7 +153,7 @@ const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 // ---- the card as the chat shows it (the reducer and the view): its words from its action, one card per id
 {
-  globalThis.document ??= { createElement: () => ({ innerHTML: "", querySelectorAll: () => [], set className(_) {}, set textContent(_) {} }) };
+  globalThis.document ??= { createElement: () => ({ innerHTML: "", querySelector: () => null, querySelectorAll: () => [], set className(_) {}, set textContent(_) {} }) };
   const p = { state: "granted", hello: { child: "ch" }, sent: [], notify(m, q) { this.sent.push(q); return true; } };
   const cards = new PermissionCards({ current: () => p, gate: digestGate, charge: DIGEST_CHARGE });
   const a = newThread("conv", "A"), b = newThread("other", "B");
@@ -268,7 +268,7 @@ const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 // ---- a card's own token: an old card's click never answers a newer card under the same id, however the id came back
 {
-  globalThis.document ??= { createElement: () => ({ innerHTML: "", querySelectorAll: () => [], set className(_) {}, set textContent(_) {} }) };
+  globalThis.document ??= { createElement: () => ({ innerHTML: "", querySelector: () => null, querySelectorAll: () => [], set className(_) {}, set textContent(_) {} }) };
   const mk = () => ({ state: "granted", hello: { child: "ch" }, sent: [], notify(m, q) { this.sent.push(q); return true; } });
   let p = mk();
   let hold = null;
@@ -281,7 +281,7 @@ const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
   const turnOf = () => t.entries.find((x) => x.kind === "turn");
   const render = (approve) => {
     const shown = globalThis.document, buttons = [];
-    globalThis.document = { createElement: () => { const el = { innerHTML: "", set className(_) {}, set textContent(_) {}, querySelectorAll: (sel) => {
+    globalThis.document = { createElement: () => { const el = { innerHTML: "", set className(_) {}, set textContent(_) {}, querySelector: () => null, querySelectorAll: (sel) => {
       const m = sel === "[data-approve]" ? /data-attention="([^"]*)" data-instance="([^"]*)"/.exec(el.innerHTML) : null;
       if (m) buttons.push({ dataset: { approve }, closest: () => ({ dataset: { attention: m[1], instance: m[2] } }) });
       return m ? buttons : [];
