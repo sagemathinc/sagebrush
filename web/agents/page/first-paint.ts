@@ -10,10 +10,12 @@
 import { FIRST_PAINT_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { $, toast } from "./dom";
 import { forNew, newDraft, onHosts, takeNew, typedBefore } from "./drafts";
+import { earlyWords } from "./early-words";
 import { space3dHere } from "./files";
 import { fileBehind, fileMode } from "./home";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
+import { whenGone } from "./host-state";
 import { over } from "./left";
 import { lastOpen, renderArtifacts } from "./pane";
 import { placeAt, toPlace } from "./read-place";
@@ -26,6 +28,7 @@ import { uiNext } from "./ui-flag";
 /** What first-paint.js leaves on the window. */
 type First = {
   next: boolean; list: boolean; log: boolean; head: boolean; math?: Promise<unknown>; over: boolean; /** the page has started */ done?: boolean; composing?: boolean; box?: HTMLTextAreaElement; chat: string;
+  notebook?: HTMLTextAreaElement;
   /** the scroll it drew the chat's end at (none: it was read further up) */
   end?: number;
   /** the words typed, by chat ("": a new one's) */
@@ -139,10 +142,18 @@ function place() {
 let fresh = "", landed = "";
 const known = new Set<string>(), began = Date.now();
 const isNew = (id: string) => (isNewHostChat(id) ? parseInt(id.split("-")[1], 36) >= began : !known.has(id) && !isHostChat(id));
-/** The chat shown is the new one asked for: it was there, and nobody has used it (page.ts newInBrowser). */
-export const takenAsNew = () => { known.delete(state.current); };
+/** The chat made, or an unused one shown in its place, as the person asked for a new one: the words are its own, and no other's. */
+let answer = "";
+export const takenAsNew = (id: string) => { if (fresh) { answer = id; setTimeout(land); } };
+/** It wasn't made: nobody chose where, or it couldn't be shown. The words wait for the next new one, in its box: a Send
+ *  pressed before was for this one, so they go from there only as the person sends them. */
+export function noneTaken() {
+  if (!fresh) return;
+  answer = "";
+  if (F?.send && !F.send.chat) { F.send = null; toast("Your message wasn't sent: it will be in the box of your next new chat.", 8000); }
+}
 function land() {
-  if (!fresh || over || !isNew(state.current) || current().entries.length || draftOf !== state.current) return;
+  if (!fresh || over || (answer ? state.current !== answer : !isNew(state.current)) || current().entries.length || draftOf !== state.current) return;
   const words = fresh;
   fresh = ""; landed = state.current;
   newDraft(landed, words);
@@ -151,13 +162,22 @@ function land() {
   soLong();
 }
 hooks.threadRender.push(() => { if (fresh) setTimeout(land); });
+/** Home's button may have been pressed before this script arrived. Keep the same field, selection and input method. */
+export function notebookWords() {
+  const box = F?.notebook;
+  if (F) delete F.notebook;
+  return earlyWords("New notebook", box);
+}
 async function act(focused: boolean) {
   const a = F!.asked;
   F!.asked = null;
+  if (F!.notebook && a?.home !== "notebook") notebookWords().lost();
   const press = (sel: string) => document.querySelector<HTMLElement>(sel)?.click(), row = (id: string) => `#threads .thread[data-thread="${CSS.escape(id)}"]`;
+  // (it may ask where: closed with nothing chosen, there's no such chat)
+  const pressNew = (sel: string) => { press(sel); const m = document.querySelector<HTMLElement>(".new-menu"); if (m) whenGone(m, () => { if (!m.dataset.chosen) noneTaken(); }); };
   // (New chat, and something else after it: the new one first, if there are words for it)
   if (F!.news && !isNewButton(a?.id) && (fresh || !a?.chat)) {
-    press("#new");
+    pressNew("#new");
     if (a?.chat) {
       for (let i = 0; i < 80 && fresh && !document.querySelector(".new-menu"); i++) await new Promise((r) => setTimeout(r, 25));
       // (it asks on which computer, and another chat was clicked since: it isn't made)
@@ -174,7 +194,7 @@ async function act(focused: boolean) {
   } else if (a.more) document.querySelector(row(a.more))?.closest(".trow")?.querySelector<HTMLElement>(".thread-more")?.click();
   else if (a.section) press(`#${CSS.escape(a.section)} .sec-h`);
   else if (a.home) press(`#home [data-home="${CSS.escape(a.home)}"]`);
-  else if (a.id) press(`#${CSS.escape(a.id)}`);
+  else if (a.id) (isNewButton(a.id) ? pressNew : press)(`#${CSS.escape(a.id)}`);
 }
 /** Send pressed before the page was there: the message sent as it was, by the page's own button, once its chat is shown
  *  and its agents are known; given up a few seconds after (its words stay in the box, changed there since, say), and said. */

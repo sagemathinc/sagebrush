@@ -188,6 +188,14 @@ await rig("agents-project-window", async (K) => {
     ok(await P.ev(`${it}.querySelector(".pp-naming input").value === "relay-tests" && ${it}.getBoundingClientRect().height === ${rowHigh}`), "PW-name: an agent's name can be changed in its row, which stays as high");
     await nameIn("tries");
     ok(await seen(`/@tries already there/.test(${it}.querySelector(".pp-naming small")?.textContent ?? "")`), "PW-name-taken: one another there has: said in the row, and it stays open", await P.ev(`${it}.innerText`));
+    // (why a name can't be is longest for one another agent had: on a phone too, all of it is in sight)
+    {
+      const old = K.chat(H1, "An older one"); H1.messages.setAgent(old, { handle: "alpine-notes-and-tests", tags: [S] }); H1.messages.setAgent(old, { handle: "old-one" });
+      await K.size(390, 800, true); await nameIn("alpine-notes-and-tests"); await seen(`/use a new one/.test(${it}.querySelector(".pp-naming small")?.textContent ?? "")`);
+      const x = await P.ev(`(() => { const s = ${it}.querySelector(".pp-naming small"), i = ${it}, n = i.nextElementSibling, r = document.createRange(); r.selectNodeContents(s); const w = r.getBoundingClientRect(), b = i.getBoundingClientRect(); return { says: s.textContent, whole: s.scrollWidth <= s.clientWidth && s.scrollHeight <= s.clientHeight && w.right <= b.right && w.bottom <= b.bottom, apart: !n || n.getBoundingClientRect().top >= b.bottom - 1 }; })()`);
+      ok(/another agent's there[^]*use a new one$/.test(x.says) && x.whole && x.apart, "PW-name-why: why a name is refused can be read to its end at 390 px, over no other row", x);
+      await K.shot("a13-name-why"); await K.size(1400, 900); H1.messages.setAgent(old, { tags: [] });
+    }
     await nameIn("relay");
     ok(await seen(`!${it}.querySelector(".pp-naming") && / @relay/.test(${it}.querySelector(".pp-as").textContent)`) && H1.messages.directory().find((a) => a.conversation === relay).handle === "relay", "PW-name-saved: it's so on its computer, and in the row", await rows());
     await P.ev(`(${D}.close(), true)`);

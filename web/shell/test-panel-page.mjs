@@ -1133,7 +1133,58 @@ try {
   await rowKey("Escape"); await rowKey("Left arrow"); await rowKey("Tab"); await pause(200);
   const rowKept = await evaluate(`document.activeElement === ${TA}`);
   check(rowTab && !rowOut.ta && !rowOut.inDock && rowKept, `phone layout: the row's Tab stays, its Esc then Tab leaves the Terminal, Esc, ←, Tab stays: ${JSON.stringify({ rowTab, rowOut, rowKept })}`);
+  check(await evaluate(`!document.querySelector('.sb-term-keys [data-key="Paste"]')`), "phone layout with a mouse: no Paste");
   await evaluate(`(document.documentElement.classList.remove("phone"), 1)`);
+  // (a touch screen: Paste's field, web/term/test-touch-paste.mjs; several lines are at the prompt to be edited, till Enter)
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await evaluate(`(document.querySelector("#termendbtn").click(), document.querySelector("#termbtn").click(), 1)`);
+  check(!!(await until(`!!document.querySelector('.sb-term-keys [data-key="Paste"]') && !!${T}?.term && !document.querySelector(".sb-term-loading") && document.activeElement === ${TA}`, 30000)), "a touch screen: the Terminal has Paste");
+  // (the browser refuses the clipboard: the field)
+  await evaluate(`(Object.defineProperty(navigator, "clipboard", { value: { readText: async () => { throw new DOMException("no", "NotAllowedError"); } }, configurable: true }), 1)`);
+  const pasted = async (t) => { await rowKey("Paste"); return evaluate(`(() => { const d = new DataTransfer(), f = document.querySelector(".term-paste textarea"); d.setData("text/plain", ${JSON.stringify(t)}); f.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); return { line: ${T}.editor.buf, field: !!document.querySelector(".term-paste"), ta: document.activeElement === ${TA}, running: !!${T}.running }; })()`); };
+  const p2 = await pasted("echo tp-one\r\necho tp-two\r\n");
+  check(p2.line === "echo tp-one\necho tp-two" && !p2.field && p2.ta && !p2.running, `a touch screen: what is pasted is at the prompt, once, not run: ${JSON.stringify(p2)}`);
+  await rowKey("Enter");
+  check(!!(await until(`/tp-one\\s*\\n\\s*tp-two/.test([...Array(${T}.term.buffer.active.length)].map((_, i) => ${T}.term.buffer.active.getLine(i)?.translateToString(true)).filter((l) => /^tp-/.test(l)).join("\\n"))`, 20000)), "a touch screen: the row's Enter runs it");
+  await evaluate(`(navigator.clipboard.readText = async () => "echo tp-press\\necho tp-more\\n", 1)`);
+  await rowKey("Paste"); await pause(100);
+  const p3 = await evaluate(`({ line: ${T}.editor.buf, field: !!document.querySelector(".term-paste"), running: !!${T}.running })`);
+  check(p3.line === "echo tp-press\necho tp-more" && !p3.field && !p3.running, `a touch screen: one press puts the clipboard's lines at the prompt, not run: ${JSON.stringify(p3)}`);
+  // (Esc, a paste, Tab: Tab completes, as after a paste by the keyboard; it doesn't leave)
+  await rowKey("Control+C"); await evaluate(`(navigator.clipboard.readText = async () => "ech", 1)`);
+  await rowKey("Escape"); await rowKey("Paste"); await pause(100); await rowKey("Tab"); await pause(300);
+  const p4 = await evaluate(`({ line: ${T}.editor.buf, ta: document.activeElement === ${TA} })`);
+  check(p4.line === "echo " && p4.ta, `a touch screen: Esc, Paste, then Tab completes what was pasted: ${JSON.stringify(p4)}`);
+  // (longer than the Terminal takes: it says so, and the text stays)
+  await rowKey("Control+C"); await evaluate(`(navigator.clipboard.readText = async () => "x".repeat(1048577), 1)`);
+  await rowKey("Paste"); await pause(500);
+  const sendIt = `[...document.querySelectorAll(".term-paste button")].find((b) => /^Send/.test(b.textContent))`;
+  const long = `({ line: ${T}.editor.buf.length, field: document.querySelector(".term-paste textarea")?.value.length, on: document.activeElement === document.querySelector(".term-paste textarea"), note: document.querySelector(".sb-term-note").textContent })`;
+  const p5 = await evaluate(long);
+  await evaluate(`(${sendIt}?.click(), 1)`); await pause(300);
+  const p6 = await evaluate(long);
+  check([p5, p6].every((x) => x.line === 0 && x.field === 1048577 && x.on && /^Not pasted: it's longer/.test(x.note)), `a touch screen: a paste longer than the Terminal takes stays in the field, also with Send, and it says why: ${JSON.stringify([p5, p6])}`);
+  await evaluate(`([...document.querySelectorAll(".term-paste button")].find((b) => b.textContent === "Cancel")?.click(), 1)`);
+  // (a command ends while its field is being written in: the keyboard stays there, and Enter sends the text, run by nobody)
+  await evaluate(`(navigator.clipboard.readText = async () => "", ${TA}.focus(), 1)`);
+  await send("Input.insertText", { text: "while true; do :; done" }); await rowKey("Enter");
+  const ran = await until(`!!${T}.running`, 5000);
+  await rowKey("Paste"); await pause(100); await send("Input.insertText", { text: "abc" });
+  // (stopped as its Stop button does it, without a tap that would move the keyboard)
+  const during = await evaluate(`(() => { const on = !!${T}.running; ${T}.stop(); return on; })()`);
+  await until(`!${T}.running`, 15000); await pause(400);
+  const p7 = await evaluate(`({ field: document.querySelector(".term-paste textarea")?.value, on: document.activeElement === document.querySelector(".term-paste textarea"), line: ${T}.editor.buf })`);
+  await send("Input.insertText", { text: "d" });
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await pause(300);
+  const p8 = await evaluate(`({ line: ${T}.editor.buf, field: !!document.querySelector(".term-paste"), ta: document.activeElement === ${TA}, running: !!${T}.running })`);
+  check(!!ran && during && p7.field === "abc" && p7.on && p7.line === "" && p8.line === "abcd" && !p8.field && p8.ta && !p8.running, `a touch screen: a command ends while Paste's field is written in: the keyboard stays there, and Enter puts all of it at the prompt: ${JSON.stringify([ran, during, p7, p8])}`);
+  await rowKey("Control+C");
+  await evaluate(`(navigator.clipboard.readText = async () => "", 1)`);
+  await rowKey("Paste"); await pause(100);
+  const gone2 = await evaluate(`(() => { const f = document.querySelector(".term-paste textarea"); f.value = "secret"; document.querySelector(".sb-term-hide").click(); return f.value === "" && !document.querySelector(".term-paste"); })()`);
+  check(gone2, "a touch screen: the Terminal closed, the field is emptied and gone");
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   // ---- the board page's dock (TP-5): ⋯ ▸ Terminal there too, placed as on the notebook page, with ps listing the board
   await evaluate(`document.querySelector("#termendbtn, [data-sbb=termend]")?.click()`);
   await send("Page.navigate", { url: url + "board/?new=python" });

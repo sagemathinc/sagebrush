@@ -423,13 +423,15 @@ await part("steers after failure", async () => {
       const order = (s) => s?.match(/First correction\.|Second correction\.|Ordinary message\./g)?.join(" ");
       const expected = "First correction. Second correction. Ordinary message.";
       const next = requests[failed + (retry ? 2 : 1)];
-      ok(sent.join() === "delivered,delivered" && requests[1]?.includes("First correction.") && !requests[1].includes("Second correction.") &&
+      const right = sent.join() === "delivered,delivered" && requests[1]?.includes("First correction.") && !requests[1].includes("Second correction.") &&
         (!twice || finished(log())[1]?.outcome === "error") &&
         end === "error" && read.join() === (retry ? "early" : "") && order(next) === expected && order(requests.at(-1)) === expected &&
         (how !== "arguments" || next.includes(TEXT_CALL_NUDGE)) &&
-        finished(log()).at(-1)?.outcome === "completed" && events(log()).filter((e) => e.type === "tool_call_started").length === (retry ? 2 : 1),
-        `${name}: both corrections go first, once, and only an answer counts as read`,
-        { sent, end, read, failed, order: requests.map(order) });
+        finished(log()).at(-1)?.outcome === "completed" && events(log()).filter((e) => e.type === "tool_call_started").length === (retry ? 2 : 1);
+      ok(right, `${name}: both corrections go first, once, and only an answer counts as read`, { sent, end, read, failed, order: requests.map(order) });
+      // (this row was red once in CI for a reason nobody could tell: what became of each message, and which turn had it, a line each)
+      if (!right) for (const e of log().after(0, 100_000)) if (e.method !== "turn.event" || ["turn_started", "turn_finished"].includes(e.params.event.type))
+        console.log(["    ", e.t, e.method, e.params.id ?? e.params.event?.type, e.params.state ?? e.params.event?.outcome, e.params.messages?.join("+")].filter(Boolean).join(" "));
     }
     // The host stopped before the model got the first message. An ordinary
     // message queued before two corrections must still come after them.
