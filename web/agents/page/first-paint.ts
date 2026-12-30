@@ -12,7 +12,7 @@ import { $, toast } from "./dom";
 import { forNew, newDraft, onHosts, takeNew, typedBefore } from "./drafts";
 import { earlyWords } from "./early-words";
 import { space3dHere } from "./files";
-import { fileBehind, fileMode } from "./home";
+import { fileBehind, fileMode, showChat } from "./home";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
 import { whenGone } from "./host-state";
@@ -21,7 +21,7 @@ import { lastOpen, renderArtifacts } from "./pane";
 import { placeAt, toPlace } from "./read-place";
 import { drawAbove, loadMath, mathNow, renderComposer, renderThread, renderedNode, scrollToEnd } from "./render";
 import { current, isRunning, live, state } from "./session";
-import { renderSidebar } from "./sidebar";
+import { recentForPaint, renderSidebar } from "./sidebar";
 import { delegateUi, draftOf, editor, hostAgents, linuxClaude, linuxOf, openArtifact, pageAgent, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -187,7 +187,9 @@ async function act(focused: boolean) {
   }
   if (!a) return;
   if (a.chat) {
-    press(row(a.chat));
+    // A chat chosen on Home may be inside a folded project.
+    if (fileMode && state.threads.some((t) => t.id === a.chat)) void showChat(a.chat);
+    else press(row(a.chat));
     // (shown once the one before it is left: the caret then where it was)
     const c = a.chat;
     if (focused) void (async () => { for (let i = 0; i < 120 && draftOf !== c; i++) await new Promise((r) => setTimeout(r, 25)); if (draftOf === c && (document.activeElement === document.body || $("#editor").contains(document.activeElement))) place(); })();
@@ -446,7 +448,7 @@ function chatShape(above: number) {
 function headShape() {
   const who = $("#who"), id = state.current;
   if (!who.querySelector(".conn.on") || !(live() || linuxOf(id) || pageAgent?.label(id))) return null;
-  return { name: [...who.childNodes].filter((n) => n.nodeType === 3).map((n) => (n as Text).data).join("").trim(), where: who.querySelector("small")?.textContent ?? "" };
+  return { name: who.querySelector(".who-agent")?.textContent?.trim() ?? "", where: who.querySelector("small")?.textContent ?? "" };
 }
 
 let ready = false, stopped = false, /** in the browser's back/forward cache, or shown again from it: a newer page may have kept its own since */ cached = over, timer = 0, wrote = 0, ids: string[] = [];
@@ -461,7 +463,7 @@ function write() {
     // (whose the hosts are isn't known yet: the record stays as it was; or there's none)
     if (!rows) return;
     const id = state.current, theirs = !!hostAgents?.has(id) || isHostChat(id) || isNewHostChat(id), chat = !fileMode && !is("board-on") && !is("marks-on");
-    const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, listTop: off ? was.listTop : Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
+    const rec: Record<string, unknown> = { v: 1, w: innerWidth, recent: recentForPaint, ...rows, listTop: off ? was.listTop : Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
     if (chat) {
       const h = (e: HTMLElement) => round(e.getBoundingClientRect().height);
       Object.assign(rec, { chat: id, pane: is("has-artifact") || (fileBehind() && openArtifact !== null), arts: $("#arts-top").hidden ? 0 : current().artifacts.length, full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });

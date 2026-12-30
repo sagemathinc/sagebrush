@@ -206,6 +206,33 @@ await rig("agents-project-drag", async (K) => {
   await finger("touchEnd"); await P.ev(`(document.querySelector(".tmenu")?.remove(), true)`);
   await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
 
+  // ---- on a short phone, the chats and Files scroll together
+  await K.size(844, 390);
+  await K.press("#menu"); await sleep(400);
+  const shared = 'document.querySelector("#side-list")', sharedY = shared + ".scrollTop";
+  d = await K.drag(K.row(kernel));
+  const short = await P.ev(`(() => { const r = ${shared}.getBoundingClientRect(); return { x: Math.round(r.left + 80), top: r.top, bottom: r.bottom }; })()`);
+  const start = await P.ev(sharedY);
+  await d.over({ x: short.x, y: Math.round(short.bottom - 5) });
+  const scrolled = await seen(`${sharedY} > ${start + 100}`, 3000);
+  await d.over({ x: short.x, y: Math.round((short.top + short.bottom) / 2) }); await sleep(100);
+  const then = await P.ev(sharedY);
+  await d.wheel(120); await sleep(300);
+  ok(scrolled && await P.ev(sharedY) === then + 120, "PD-short-drag: at 844 by 390 the edge and wheel scroll the whole list during a drag", [start, then, await P.ev(sharedY)]);
+  await d.escape(); await d.drop();
+  await K.mouse("mouseMoved", { x: 700, y: 100 }, { buttons: 0 });
+  await P.ev(`(${sharedY} = 700, true)`); await sleep(200);
+  const anchor = await P.ev(`(() => { const t = [...document.querySelectorAll("#threads .thread")].find((e) => e.getBoundingClientRect().top > 100); return [t.dataset.thread, t.getBoundingClientRect().top]; })()`);
+  const topOf = () => P.ev(`document.querySelector('${K.row(anchor[0])}').getBoundingClientRect().top`);
+  await H1.tools.call(kernel, "ask_person", { questions: [{ title: "Branch", question: "Which branch?", options: [{ label: "main" }, { label: "next" }] }] });
+  await P.until('!!document.querySelector("#threads .asks-row")');
+  const during = await topOf();
+  for (const q of H1.chats.openQuestions(kernel)) H1.chats.dismiss(kernel, q.id);
+  await P.until('!document.querySelector("#threads .asks-row")');
+  const after = await topOf();
+  ok(Math.abs(during - anchor[1]) < 1 && Math.abs(after - anchor[1]) < 1, "PD-short-wait: at 844 by 390 the chats in sight stay put as a question comes and goes", [anchor, during, after]);
+  await K.press("#sidetoggle"); await K.size(1280, 900);
+
   // ---- its computer can't be reached
   await K.stop(H2);
   await P.until(`!!document.querySelector('${K.sec(`host:${K.idOf(H2)}`)} .conn:not(.on)')`, 30_000);
