@@ -20,6 +20,7 @@
 //     person can close them, or choose "now". Only under a service (SB_HOST_SERVICE, set by the units service.ts writes, and
 //     by the Docker entrypoint): without one, nothing would start the host again.
 import type { AgentFiles } from "../agentfile/files.ts";
+import type { MakeAgents } from "../agents/make-agents.ts";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, rmdirSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -71,6 +72,8 @@ export type AdminOptions = {
   service?: boolean;
   /** agents as files (agentfile/files.ts) */
   agentFiles?: () => AgentFiles | null;
+  /** agents made from a list (agents/make-agents.ts) */
+  makeAgents?: () => MakeAgents | null;
   /** the status changed (an upgrade started, cancelled, waiting for fewer turns) */
   onStatus?: (s: ReturnType<Admin["status"]>) => void;
   /** before the restart (the transport closed, the agents stopped) */
@@ -232,7 +235,8 @@ export function startAdmin(o: AdminOptions) {
       if (req.method !== "POST" || !path.startsWith("/admin/")) return new Response("not found", { status: 404 });
       if (!authorized(req.headers.get("authorization"))) return new Response("forbidden", { status: 403 });
       let body: any = {};
-      try { const t = await req.text(); body = t.length > 4096 ? {} : t ? JSON.parse(t) : {}; } catch {}
+      // (a list of agents has their first messages in it)
+      try { const t = await req.text(); body = t.length > 4096 && path !== "/admin/agents" ? {} : t ? JSON.parse(t) : {}; } catch {}
       // (started and turns: for an install over this host; a host without them is from before it could be asked to restart)
       if (path === "/admin/status") return Response.json({ ...status(), started, ...(o.port?.() ? { port: o.port() } : {}), ...(o.waiting ? { waiting: o.waiting } : {}) });
       if (path === "/admin/pair") {
@@ -255,6 +259,12 @@ export function startAdmin(o: AdminOptions) {
         const f = o.agentFiles?.();
         if (!f) return new Response("not up yet", { status: 503 });
         try { return Response.json({ ok: true, ...(body.take ? { taken: await f.take(String(body.take), body.how) } : { made: await f.make(f.find(String(body.make)), { other: body.other === true, context: body.context === true }, String(body.out)) }) }); }
+        catch (e) { return Response.json({ ok: false, error: (e as Error)?.message ?? String(e) }); }
+      }
+      if (path === "/admin/agents") {
+        const m = o.makeAgents?.();
+        if (!m) return new Response("not up yet", { status: 503 });
+        try { return Response.json(body?.list === true ? { ok: true, list: m.list() } : await m.make(body?.make, body?.dry === true)); }
         catch (e) { return Response.json({ ok: false, error: (e as Error)?.message ?? String(e) }); }
       }
       if (path === "/admin/restart") return Response.json(upgrade({ when: body?.when, install: String(body?.to ?? "") }));
