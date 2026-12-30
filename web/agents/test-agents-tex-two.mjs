@@ -33,6 +33,8 @@ try {
   const type = (n, add, then = "") => P.ev(`(async () => { const t = ${SRC(n)}, i = t.value.indexOf("{document}\\n") + 11; t.focus(); t.setSelectionRange(i, i); ${D(n)}.execCommand("insertText", false, ${J(add)}); ${then} return true; })()`);
 
   await agents(P);
+  // (each .tex with its source beside it, as if chosen: it is typed in)
+  await P.ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
   for (const n of ["one.tex", "two.tex", "three.tex"]) {
     const p = "/" + n, row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.path === ${J(p)})`;
     await P.send("Page.bringToFront");

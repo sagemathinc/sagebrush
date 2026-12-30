@@ -81,6 +81,9 @@ const hlUrl = new URL("sagebrush-latex-hl.js", import.meta.url).href;
 let hlMod: Promise<typeof import("./hl") | null> | null = null;
 // (where you were in the file: view.ts, its own chunk, /sagebrush-latex-view.js (design/view-state.md))
 const viewUrl = new URL("sagebrush-latex-view.js", import.meta.url).href;
+// (the preview's links followed: reader.ts, its own chunk, /sagebrush-latex-reader.js; until it is there, or without it, the
+//  browser follows them itself)
+const readerUrl = new URL("sagebrush-latex-reader.js", import.meta.url).href;
 let interactMod: Promise<typeof import("./interact")> | null = null, interactTries = 0;
 const loadInteract = () => (interactMod ??= (import(interactTries++ ? `${interactUrl}?try=${interactTries}` : interactUrl) as Promise<typeof import("./interact")>).catch((e) => { interactMod = null; throw e; }));
 const loadRun = () => (runMod ??= (import(runTries++ ? `${runUrl}?try=${runTries}` : runUrl) as Promise<typeof import("./run-core.mjs")>).catch((e) => { runMod = null; throw e; }));
@@ -141,9 +144,9 @@ type Host = {
   /** Embedded, with its File menu (a file of another place, a Cloud volume's or a machine's, in the Agents page's pane:
    *  place-ws.ts): the menu `fileMenu` draws, under its button, as on this page */
   embedMenu?: boolean;
-  /** Embedded: the pane's side of it (boot.ts, so none of it weighs on this page): the view it asks for, what to ask before
+  /** Embedded: the pane's side of it (boot.ts, so none of it weighs on this page): what to ask before
    *  leaving another place's document that isn't saved, and its messages, given what answers them */
-  pane?: { view?: View; leave?: string; listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions, saved: () => Promise<boolean>): void };
+  pane?: { leave?: string; listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions, saved: () => Promise<boolean>): void };
   /** The site's address before its own paths: "" on the site, sagebrush.space's in the app (docs-link.ts siteHref) */
   site?: string;
   /** Embedded in the Agents page's pane (boot.ts, ?embed=1, a frame of this site's only): no Files, home, title, File
@@ -159,10 +162,11 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""):
 };
 const enc = new TextEncoder();
 // The page's views (the toggle's buttons, in order) and each file's, kept in this browser: one record, the last
-// VIEWS_KEPT files' (the oldest dropped first), a file's view moved to the end each time it is set
+// VIEWS_KEPT files' (the oldest dropped first), a file's view moved to the end each time it is set; and LAST_VIEW, the view
+// last chosen, whatever the file (set with each, so never the oldest)
 type View = "source" | "both" | "pdf";
 const VIEWS: [View, string, string][] = [["source", "Source", "Show the source only"], ["both", "Both", "Show the source and the document side by side"], ["pdf", "PDF", "Show the document only"]];
-const VIEW_KEY = "sagebrush-tex-view", VIEWS_KEPT = 200;
+const VIEW_KEY = "sagebrush-tex-view", VIEWS_KEPT = 200, LAST_VIEW = "last";
 const viewsKept = (): Record<string, View> => { try { const m = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}"); return m && typeof m === "object" && !Array.isArray(m) ? m : {}; } catch { return {}; } };
 const keptViewOf = (fid: string): View | null => { const v = viewsKept()[fid]; return VIEWS.some(([x]) => x === v) ? v : null; };
 const keepView = (fid: string, v: View) => {
@@ -172,6 +176,8 @@ const keepView = (fid: string, v: View) => {
   for (const k of ks.slice(0, Math.max(0, ks.length - VIEWS_KEPT))) delete m[k];
   try { localStorage.setItem(VIEW_KEY, JSON.stringify(m)); } catch {}
 };
+/** A document with nothing to show yet: no text, or nothing but comments between \begin{document} and \end{document}. */
+const nothingIn = (t: string) => t.length < 2 ** 14 && !t.replace(/^[^]*?\\begin\{document\}/, "").replace(/\\end\{document\}[^]*$/, "").replace(/(^|[^\\])%.*/g, "$1").trim();
 
 // ---- a published document, opened read only (?tex-doc=, boot.ts: the articles' links): doc.ts, a chunk of its own
 // (/sagebrush-latex-doc.js), fetched only for such a link; it's given the editor's pieces from here, so they aren't
@@ -543,6 +549,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     });
     return true;
   };
+  let inDoc: ReturnType<typeof import("./reader").links> | null = null;
+  const decodeHash = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } };
   // Back and Forward among those entries: the same question first; declined, the history is taken back to the entry
   // shown and the editor, its text unsaved, stays as it is
   // (the shown entry again, as a new one after this: when going back to it isn't possible or didn't land on it)
@@ -605,6 +613,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       // (this file's own entries: a fragment's new entry, unnumbered, is the one after the shown one)
       if (typeof st?.sbTex !== "number" || typeof st?.sbTexId !== "string") history.replaceState({ ...(st ?? {}), sbTex: shownAt + 1, sbTexId: entryId() }, "");
       noteShown();
+      // (among a file's own entries, a link followed in it: the preview where it was then, or at the link's place)
+      const at = history.state.sbTexPlace;
+      if (Array.isArray(at)) inDoc?.goPlace(at as [number, number]); else if (location.hash) inDoc?.jump(decodeHash());
       return;
     }
     void leaveOk().then((ok) => {
@@ -756,6 +767,12 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     // (an edit: its draft durable now, its write scheduled (autosave.ts); the last message is stale)
     onEdit: () => { edits++; saver?.edited(); if (!saving) say(""); },
   });
+  // (a link in the document followed: an entry of its own, so that Back goes back to where it was, the contents)
+  void (import(readerUrl) as Promise<typeof import("./reader")>).then((m) => { if (live()) inDoc = m.links(E, (id) => {
+    history.replaceState({ ...(history.state ?? {}), sbTexPlace: inDoc?.place() ?? null }, "");
+    history.pushState({ sbTex: shownAt + 1, sbTexId: entryId() }, "", "#" + encodeURIComponent(id));
+    noteShown();
+  }, life.signal); }, () => {});
   const { src, gate, request } = E;
   textNow = () => src.value;
   // (where you were, put back once view.ts is here; until then a scroll, key, click or touch, or a target in the URL,
@@ -1078,13 +1095,14 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   src.addEventListener("keydown", flushKey);
   document.addEventListener("keydown", (ev) => { if (ev.target !== src) flushKey(ev); }, on);
   // The view: the source, both side by side, or the document alone (PDF), one click each, remembered for this file in
-  // this browser (keptViewOf/keepView). With none kept, both on a wide page, and on a narrow one (700 px or less) the source,
-  // as before: there is no room for both there, so Both isn't offered (CSS: a kept "both" shows the document)
+  // this browser (keptViewOf/keepView). A file with none kept opens in the view last chosen for any file, and before any
+  // choice as the document alone. One with nothing in it yet has nothing to read: its source beside the document, or alone
+  // where there is no room for both (Both isn't offered there: CSS) or where the source was the last choice
   const setView = (v: View) => { page.dataset.view = v; for (const b of viewBtns) b.setAttribute("aria-pressed", String(b.dataset.view === v)); };
-  // (embedded, the pane's own record for the file, and the document alone until the person chooses: William, Nov 18)
-  const viewKey = host.embed ? "pane:" + host.fid : host.fid;
-  setView(keptViewOf(viewKey) ?? (host.embed ? host.pane?.view ?? "pdf" : matchMedia("(max-width: 700px)").matches ? "source" : "both"));
-  for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; setView(v); keepView(viewKey, v); };
+  // (embedded, the pane's own record for the file)
+  const viewKey = host.embed ? "pane:" + host.fid : host.fid, last = keptViewOf(LAST_VIEW);
+  setView(keptViewOf(viewKey) ?? (!nothingIn(opened.text) ? last ?? "pdf" : last === "source" || matchMedia(`(max-width: ${host.embed ? 520 : 700}px)`).matches ? "source" : "both"));
+  for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; setView(v); keepView(viewKey, v); keepView(LAST_VIEW, v); };
   leaveWords = host.pane?.leave;
   // (saved: in the file itself, a draft of it doesn't count)
   host.pane?.listen(leaveOk, () => current?.hold(false), on, async () => { await current?.settle().catch(() => {}); return !isDirty(); });
@@ -1436,7 +1454,7 @@ export const PRINT_CSS = `
   html.tex-print body { background: #fff !important; }
   html.tex-print .tex-page { position: static !important; display: block !important; inset: auto !important; left: 0 !important; background: #fff !important; z-index: auto; }
   html.tex-print .tex-page > :not(.tex-main), html.tex-print .tex-left, html.tex-print .tex-right > :not(.tex-preview), html.tex-print .tex-filemenu { display: none !important; }
-  html.tex-print .tex-main, html.tex-print .tex-right { display: block !important; overflow: visible !important; background: none !important; padding: 0 !important; border: 0 !important; }
+  html.tex-print .tex-page .tex-main, html.tex-print .tex-page .tex-right { display: block !important; overflow: visible !important; background: none !important; padding: 0 !important; border: 0 !important; }
   html.tex-print .tex-page .page { max-width: none !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; zoom: 1 !important; }
   html.tex-print .tex-preview .pc { content-visibility: visible !important; contain-intrinsic-size: none !important; }
   html.tex-print .tex-preview .ch.sync-flash { outline: none !important; }

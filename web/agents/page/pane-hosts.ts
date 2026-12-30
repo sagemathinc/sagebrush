@@ -239,7 +239,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     if (!head.classList.contains("place-head")) { head.className = "file-path"; head.append(a.path); }
     body.className = "file-body";
     h.el.replaceChildren(head, body);
-    // (as a place's .tex: the source and the PDF side by side, the place mode's File menu; the file by its own id. One the
+    // (as a place's .tex: with the place mode's File menu; the file by its own id. One the
     //  connected agent made (created, or built) runs once by itself: the editor asks the pairing, workspace/agent-made-tex.ts)
     const ws = workspace, path = a.path, loc = locations().find((l) => l.id === "browser") ?? browserLocation(ws, "This browser");
     const f = mountPlaceTexFrame(body, { loc, path, address: placeAddress(loc, path) ?? path, edited: () => pinHost(h, a), ws, renamed: (from, to) => renamedElsewhere(h, from, to) });
