@@ -227,11 +227,11 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // measured on the shipped build of the merge with master, after #28016 and #28022, + 64 each
 // Dec 30 2026, Present readies the talk, Sage and what the talk's code imports (#28017), in Run's code: 191,274 / 70,057
 // measured on the shipped build of the merge with master, after #28041, + 64 each
-// Dec 30 2026, a host's document runs its code on that host, in the page module and in Run's code: 195,445 / 71,561
+// Dec 30 2026, a host's document runs its code on that host, in the page module and in Run's code: 195,572 / 71,611
 // measured on the shipped build of the merge with master 0338cce6, + 64 each
-// Dec 30 2026, whose rights a host's document has, said by one tab for all: 195,822 / 71,689 measured on the shipped build
+// Dec 30 2026, whose rights a host's document has, said by one tab for all: 195,949 / 71,739 measured on the shipped build
 // of the merge with it, + 64 each
-const AGG_RAW = 195886, AGG_GZIP = 71753;
+const AGG_RAW = 196013, AGG_GZIP = 71803;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

@@ -11,6 +11,8 @@
 //   - with no network, a Run says so within seconds, not after its minute to start.
 //   - the presenter is fetched before Present is pressed; Present starts Sage's sandbox and runs none of the code; the network gone
 //     then, the first Shift+Enter still runs it.
+//   - in one page, a document of this browser and those of two hosts, opened one after the other, by Run and by Present:
+//     each one's code goes to its own place.
 //   bun web/build.ts && python3 web/serve.py 8765 &  CHROME=google-chrome node web/latex/test-latex-present-run.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -226,6 +228,59 @@ try {
   // a reload: the results file shows the same
   check(await openIt(), "(reloaded)");
   check(await until(`${slide("Three")}?.querySelector(".sagestale")?.title === ${JSON.stringify(KEPT.failed)}`, 20000) && JSON.stringify(await kept("Three")) === JSON.stringify(failed), "after a reload, the same: the value kept, saying why", await kept("Three"));
+
+  // documents of several places opened in one page, one after the other: a session is only used for the place it was made for.
+  // (the hosts are stand-ins that write down what they're given to run, and answer with no results; the files are in memory)
+  const places = async () => {
+    const M = await import("/sagebrush-latex.js"), root = document.querySelector(".tex-page").parentElement, given = (window.__given = []), files = new Map();
+    const entry = (path, f) => ({ path, kind: "file", ref: path, size: f.bytes.length, created: 1, updated: f.rev, rev: f.rev, fid: f.fid });
+    const put = (path, bytes, fid) => { const f = { bytes, rev: (files.get(path)?.rev ?? 0) + 1, fid: files.get(path)?.fid ?? fid ?? path }; files.set(path, f); return entry(path, f); };
+    const ws = {
+      agentGrants: async () => ({}), list: async () => [...files].map(([p, f]) => entry(p, f)), watch: () => () => {}, identity: { workspace: "test:places" },
+      pathOfFile: async (fid) => { const at = [...files].find(([, f]) => f.fid === fid); return at ? { ok: true, path: at[0], entry: entry(...at) } : { ok: false, why: "missing" }; },
+      stat: async (p) => (files.has(p) ? entry(p, files.get(p)) : undefined),
+      readUpTo: async (p) => { const f = files.get(p); if (!f) throw Object.assign(new Error("missing"), { code: "missing" }); return { entry: entry(p, f), content: f.bytes }; },
+      write: async (p, bytes) => put(p, bytes), createByPerson: async (p, o) => put(p, o.content),
+    };
+    class K {
+      constructor(o) { this.o = o; this.pending = new Map(); this.nextId = 1; this.generation = 0; }
+      start() { this.generation++; this.worker = this.o.createWorker(); }
+      restart() {}
+      close() {}
+      execute(code, _o, cb) { this.nextId++; this.worker.postMessage({ code }); setTimeout(() => cb.done(0, {}), 50); }
+    }
+    const host = (label) => ({ label, on: true, said: true, tell: null, choose() {}, tellSaid() {}, pressed() {}, cut: async () => false, module: async () => ({ WorkerKernel: K }), worker: () => ({ postMessage() { given.push(label); }, interrupt() {}, terminate() {} }) });
+    const docs = { browser: [1, null], "host A": [2, host("host A")], "host B": [3, host("host B")] };
+    for (const [n] of Object.values(docs)) put(`/place-${n}.tex`, new TextEncoder().encode(["\\documentclass{beamer}", "\\begin{document}", `\\begin{frame}{Place${n}}`, `Value \\sage{${n}000+234}`, "\\end{frame}", "\\end{document}", ""].join("\n")), "00000000000000a" + n);
+    window.__openAt = async (place) => {
+      const [n, there] = docs[place], fid = "00000000000000a" + n;
+      history.replaceState(null, "", "/?tex=" + fid);
+      await M.mount(root, { ws, fid, back() {}, sandbox: { load: () => import("/sagebrush-latex-sandbox.js") }, there, site: "" });
+      return true;
+    };
+    return true;
+  };
+  await ev(`(${places})()`);
+  const N = { browser: 1, "host A": 2, "host B": 3 };
+  let before = null;
+  for (const [place, by] of [["browser", "Run"], ["host A", "Run"], ["browser", "Run"], ["host B", "Run"], ["host A", "Run"], ["browser", "Present"], ["host A", "Present"], ["browser", "Present"], ["host B", "Present"], ["host A", "Present"]]) {
+    await ev(`(window.__given.length = 0, window.__openAt(${JSON.stringify(place)}))`);
+    const open = await until(`document.querySelectorAll(".tex-page").length === 1 && document.querySelector(".tex-src")?.value.includes("Place${N[place]}") && !!document.querySelector(".tex-preview .slide") && document.querySelector(".tex-run")?.textContent === "Run"`, 20000);
+    // (what an earlier Run said, gone: only a new one says it again)
+    await ev(`document.querySelector(".tex-status").textContent = "", true`);
+    if (by === "Present") {
+      await ev(`document.querySelector(".tex-present-btn").click(), true`);
+      await until(`!!document.querySelector(".tex-present .tp-stage .slide")`, 15000);
+      await sleep(1000);
+    }
+    const early = (await ev(`window.__given.length`));
+    if (by === "Present") await shiftEnter(); else await ev(`document.querySelector(".tex-run").click(), true`);
+    await ran(60000);
+    const got = { open, early, given: await ev(`window.__given.join()`), said: await status(), shown: await ev(`document.querySelector(".tex-preview").textContent.replace(/[\\s,\u2009]/g, "")`) };
+    check(open && early === 0 && (place === "browser" ? got.given === "" && /^Ran 1 .* s$/.test(got.said) && got.shown.includes("1234") : got.given === place && got.said.includes(" on " + place)), `in one page, ${by}, ${place === "browser" ? "a document of this browser" : "one of " + place}${before ? " after one of " + before.replace("browser", "this browser") : ""}: its code goes there and nowhere else`, got);
+    if (by === "Present") { await key("Escape", "Escape", 27); await until(`!document.querySelector(".tex-present")`, 5000); }
+    before = place;
+  }
   check(errors.length === 0, "no page errors", errors);
   code = fails.length ? 1 : 0;
 } catch (e) {
