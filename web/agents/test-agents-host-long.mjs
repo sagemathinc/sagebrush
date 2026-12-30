@@ -10,11 +10,12 @@ import { VerbTable } from "../../host/src/verbs.ts";
 import { chatId, filler, synthChat, turnEvents } from "../../host/test/synth-chats.mjs";
 import { hostPage } from "./host-page-kit.mjs";
 
-const J = JSON.stringify, LONG = chatId(1), BIG = chatId(2), OLD = chatId(3), FEW = chatId(4), SMALL = chatId(9), TURNS = 900;
+const J = JSON.stringify, LONG = chatId(1), BIG = chatId(2), OLD = chatId(3), FEW = chatId(4), FIND = chatId(5), SMALL = chatId(9), TURNS = 900;
 await hostPage("host-long", { ms: 0 }, async (K) => {
   const { ok, ev, seen, until, send, sleep, home, origin, go } = K, dir = join(home, ".lab-box"), chats = join(dir, "chats");
   const say = (i) => (i === 3 ? { person: "Question 3: the first aardvark" } : i === 5 ? { person: "Question 5: write $\\newcommand{\\zed}{\\mathbb{Z}}\\zed$ from now on" } : i === 898 ? { agent: "Answer 898: so $\\zed/2$ it is" } : i === 870 ? { output: `${filler(1, 400)} a capybara deep in the output` } : i === 895 ? { output: `${filler(2, 400)} the end of it` } : i % 10 === 5 ? { agent: `Answer ${i}: $$\\begin{pmatrix} a & b \\\\ c & d \\\\ e & f \\end{pmatrix}$$ and ${filler(i, 30)}` } : {});
   synthChat(chats, { id: LONG, title: "Long one", turns: TURNS, say, at: Date.now() - 3e6 });
+  synthChat(chats, { id: FIND, title: "To look in", turns: TURNS, say, at: Date.now() - 7e6 });
   // (one turn of thousands of steps)
   const steps = () => { const all = turnEvents(4, { person: "Question 4: do all of it, please", agent: "Answer 4: all done", calls: 3000 }); return all; };
   synthChat(chats, { id: BIG, title: "Big turn", turns: 4, events: (i) => (i === 4 ? steps() : turnEvents(i)), at: Date.now() - 4e6 });
@@ -114,10 +115,13 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   // ---- find: early in it, and in an output that isn't here
   const find = async (q) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "f", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 2 }); await until(`!!document.querySelector(".sb-find input")?.getClientRects().length`, 4000); await ev(`(() => { const i = document.querySelector(".sb-find input"); i.focus(); i.value = ${J(q)}; i.dispatchEvent(new Event("input")); return true; })()`); };
   const marked = `[...(CSS.highlights?.get("sb-find-cur") ?? [])].map((r) => r.toString()).join()`;
+  await pick(FIND); await until(`/Answer ${TURNS}:/.test(${log}.textContent)`, 8000);
+  const n4 = calls.length;
   await find("aardvark");
   ok("LO-find", await seen(`${marked} === "aardvark" && document.querySelector(".sb-find-count").textContent === "1 of 1"`, 8000), "find in the chat reaches its beginning, which isn't loaded", await ev(`({ m: ${marked}, c: document.querySelector(".sb-find-count")?.textContent })`));
   await find("capybara");
   ok("LO-find-output", await seen(`${marked} === "capybara"`, 8000), "…and a word in a tool's output that isn't here", await ev(`({ m: ${marked}, c: document.querySelector(".sb-find-count")?.textContent, past: window.__sbFind?.past?.() })`));
+  ok("LO-find-all", !calls.slice(n4).some(([m, p]) => m === "chat.search" && ["aardvark", "capybara"].includes(p.query)) && (await answers())[0] === 1, "…all of the chat is here for it: nothing depends on how far its host has read its chats", (await answers()).slice(0, 2));
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await ev(`(document.querySelector("#past-jump button")?.getClientRects().length && document.querySelector("#past-jump button").click(), true)`);
 
@@ -238,11 +242,11 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   await find("aardvark");
   const off = await seen(`${found} === "None here"`, 8000);
   again();
-  const counted = off && await seen(`${found} === "1 found"`, 45000), n10 = calls.filter(([m]) => m === "chat.search").length;
+  const counted = off && await seen(`${found} === "1 found"`, 45000), n10 = asked(LONG).length;
   // (the arrow: the one there is isn't shown yet)
   const arrow = await ev(`(() => { const b = document.querySelector('button[title="Next match (Enter)"]'), on = !b.disabled; b.click(); return [b.textContent, on]; })()`);
   ok("LO-back-find", counted && arrow[1] && await seen(`${found} === "1 of 1" && ${marked} === "aardvark"`, 15000), "…and find, still open, looks in the whole chat, however soon that is", { off, counted, arrow, found: await ev(found) });
   await sleep(2500);
-  ok("LO-back-once", calls.filter(([m]) => m === "chat.search").length === n10, "…and isn't asked again after that", calls.filter(([m]) => m === "chat.search").length - n10);
+  ok("LO-back-once", asked(LONG).length === n10, "…and isn't asked again after that", asked(LONG).slice(n10));
   VerbTable.prototype.call = call0;
 });

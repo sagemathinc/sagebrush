@@ -101,11 +101,11 @@ try {
   const key = async (key, code, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
   const past = () => ev(`window.__sbFind.past()`), find = () => ev(`({ ...window.__sbFind.state(), label: document.querySelector(".sb-find-count")?.textContent, marked: [...(CSS.highlights?.get("sb-find-cur") ?? [])].map((r) => r.toString()), y: (() => { const r = [...(CSS.highlights?.get("sb-find-cur") ?? [])][0]?.getBoundingClientRect(), l = document.querySelector("#log").getBoundingClientRect(); return r && r.top >= l.top && r.bottom <= l.bottom; })() })`);
   /** Search chats for words and press one result. */
-  const openHit = async (q, k = 0) => {
+  const openHit = async (q, k = 0, words = "") => {
     await key("F", "KeyF", 70, 2 | 8);
     await ev(`(() => { const i = document.querySelector(".sb-cs input[type=search]"); i.focus(); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event("input")); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
     await until(`window.__sbFind.search().query === ${JSON.stringify(q)} && document.querySelectorAll(".sb-cs-hit").length > ${k}`, 10000);
-    await ev(`(document.querySelectorAll(".sb-cs-hit")[${k}].click(), true)`);
+    await ev(`((${JSON.stringify(words)} ? [...document.querySelectorAll(".sb-cs-hit")].find((h) => h.textContent.includes(${JSON.stringify(words)})) : document.querySelectorAll(".sb-cs-hit")[${k}]).click(), true)`);
   };
   /** The answers drawn (their numbers), in order. */
   const answers = () => ev(`[...document.querySelectorAll("#log .msg")].map((m) => Number(/^Answer (\\d+):/.exec(m.textContent)?.[1])).filter(Boolean)`);
@@ -261,8 +261,8 @@ try {
   for (const k of [0, 1]) { await openHit("walrus", k); await until(`!!window.__sbFind.state().current && window.__sbFind.state().query === "walrus"`, 8000); await sleep(300); keys.push((await find()).current.key); }
   ok("HP-two-tools", [...keys].sort().join() === "c1000_0,c1000_1", "two tool calls of a turn with the same words: each result opens its own", keys);
   const parts = [];
-  for (const k of [0, 1]) { await openHit("numbat", k); await until(`window.__sbFind.state().current?.entry === "t1300" && window.__sbFind.state().query === "numbat" && /^\\d of 2$/.test(document.querySelector(".sb-find-count").textContent)`, 8000).catch(notYet); await sleep(300); const f = await find(); parts.push([f.current?.part, f.label, f.marked.join()]); }
-  parts.sort((a, b) => a[0] - b[0]);
+  // (each by its own words: what this browser keeps and what the host finds come in another order)
+  for (const words of ["Answer 1300: a numbat", "another numbat"]) { await openHit("numbat", 1, words); await until(`window.__sbFind.state().current?.entry === "t1300" && window.__sbFind.state().query === "numbat" && document.querySelector(".sb-find-count").textContent === "${parts.length + 1} of 2"`, 8000).catch(notYet); await sleep(300); const f = await find(); parts.push([f.current?.part, f.label, f.marked.join()]); }
   ok("HP-steered", parts[0][0] < parts[1][0] && parts[0][1] === "1 of 2" && parts[1][1] === "2 of 2" && parts.every((p) => p[2] === "numbat"), "a message the person steered into, with the word on both sides: each result opens its own side", parts);
   at["chat.search"] = async (raw) => { delete at["chat.search"]; const c = lastCall, r = await call0.call(c.table, "chat.search", raw, c.ctx); return { result: { ...r.result, hits: r.result.hits.filter((h) => h.entry === "t300").map((h) => ({ ...h, key: "gone" })) } }; };
   await openHit("pangolin", 0);

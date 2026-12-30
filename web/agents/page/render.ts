@@ -68,11 +68,14 @@ export function typeset(el: Element, thread?: Thread) {
   loadMath().then((m) => m.typeset(el, { still: true })).catch(() => {});
 }
 
-let boxKey: string | null = null;
+let boxKey: string | null = null, boxLast: [box: () => Element | null, draft: () => string] | null = null;
+/** …once more: what the chat defines has come. */
+export const typesetBoxAgain = () => { if (boxLast) typesetBox(boxLast[0], null, boxLast[1]); };
 /** Math in the message box (`box`), typeset as it will be in the chat once sent: with the chat's macros and the ones the
  *  draft defines itself. `el`: the formula just drawn; null: the draft or the chat is another now. The box's other
  *  formulas are typeset again when what's defined has changed. */
 export function typesetBox(box: () => Element | null, el: Element | null, draft: () => string) {
+  boxLast = [box, draft];
   if (!(el ?? box())?.querySelector(".math[data-tex]")) return;
   loadMath().then((m) => {
     const macros = chatMacros([...(hostAgents?.defines(current().id) ?? []), ...chatTexts(current()), draft()], typeof m.defines === "function" ? m.defines : undefined);

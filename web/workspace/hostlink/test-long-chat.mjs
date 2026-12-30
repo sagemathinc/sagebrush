@@ -139,6 +139,7 @@ async function run(seed) {
   steps.push("all of it"); goOn(next.length, true);
   const no = await P.whole(id); if (no) wrong.push(["whole", no]);
   await still();
+  if (R.p(0.5)) { steps.push("with all its tools gave"); const no = await P.complete(id); if (no) wrong.push(["complete", no]); if (P.thread(id).entries.some((e) => Object.values(e.tools ?? {}).some((t) => t.left))) wrong.push(["left out still"]); }
   for (const e of P.thread(id).entries) for (const t of Object.values(e.tools ?? {})) if (t.left) for (const s of [t.left.in, t.left.out ?? t.left.diff]) if (s) await P.fill(id, s);
   for (const a of P.thread(id).artifacts) if (a.left) await P.fill(id, a.left);
   if (P.thread(id).artifacts.some((a) => a.left)) wrong.push(["a file's text"]);

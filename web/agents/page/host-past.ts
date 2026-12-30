@@ -64,6 +64,8 @@ export interface PastGlue {
   thread(chat: string): Thread | null;
   /** what was left out of an event, put there: null, or why not */
   fill(chat: string, seq: number): Promise<string | null>;
+  /** all of the live chat, with all that was left out of it: null once it's here, or why not */
+  full(chat: string): Promise<string | null>;
   /** whether it's been begun to load */
   begun(chat: string): boolean;
   /** it loaded: into `blank` where it's not begun */
@@ -103,11 +105,11 @@ export function hostPast(g: PastGlue) {
   const lastOf = (chat: string) => g.about(chat)?.last ?? 0;
 
   /** The log's events after `after`, `n` of them or to its end; or why not. */
-  async function read(chat: string, after: number, n: number): Promise<{ events: LogEvent[]; last: number } | string> {
+  async function read(chat: string, after: number, n: number, brief = false): Promise<{ events: LogEvent[]; last: number } | string> {
     const events: LogEvent[] = [];
     let last = 0, max = 500;
     while (events.length < n) {
-      const at = after + events.length, r = await g.call(chat, "chat.events", { conversation: chat, after: at, max: Math.min(max, n - events.length) });
+      const at = after + events.length, r = await g.call(chat, "chat.events", { conversation: chat, after: at, max: Math.min(max, n - events.length), ...(brief ? { brief } : {}) });
       // (too big for the connection: fewer at a time)
       if (r.error?.code === INTERNAL && max > 1) { max = Math.max(1, Math.floor(max / 8)); continue; }
       const res = r.result as { events?: unknown[]; last?: number } | undefined;
@@ -128,15 +130,15 @@ export function hostPast(g: PastGlue) {
     const v = { chat, events: r.events, from: after, to: after + r.events.length, last: Math.max(r.last, lastOf(chat)) };
     return { ...v, thread: fold(v), blank: newThread(chat, g.about(chat)?.title ?? ""), latest: false, busy: {}, failed: null };
   };
-  /** The events around one, with all of what begins there. */
-  const around = async (chat: string, seq: number): Promise<View | string> => {
+  /** The events around one, with all of what begins there (`brief`: without what tools gave). */
+  const around = async (chat: string, seq: number, brief = false): Promise<View | string> => {
     let after = Math.max(0, seq - 1 - BEFORE);
-    const r = await read(chat, after, seq - 1 - after + AFTER);
+    const r = await read(chat, after, seq - 1 - after + AFTER, brief);
     if (typeof r === "string") return r;
     let size = sizeOf(r.events);
     // (words after a steer: from their message's beginning, however far above)
     while (size < RESULT_MAX && after > 0 && after + r.events.length >= seq && !begun(r.events, seq)) {
-      const n = Math.min(after, 4000, Math.max(MORE, r.events.length)), m = await read(chat, after - n, n);
+      const n = Math.min(after, 4000, Math.max(MORE, r.events.length)), m = await read(chat, after - n, n, brief);
       if (typeof m === "string") return m;
       if (m.events.length !== n) break;
       r.events = [...m.events, ...r.events]; after -= n;
@@ -144,7 +146,7 @@ export function hostPast(g: PastGlue) {
     }
     for (; size < RESULT_MAX && after + r.events.length < r.last && !ended(r.events, seq); ) {
       // (more at a time the longer it is)
-      const m = await read(chat, after + r.events.length, Math.min(4000, Math.max(MORE, r.events.length)));
+      const m = await read(chat, after + r.events.length, Math.min(4000, Math.max(MORE, r.events.length)), brief);
       if (typeof m === "string") return m;
       if (!m.events.length) break;
       for (const e of m.events) r.events.push(e);
@@ -397,24 +399,35 @@ export function hostPast(g: PastGlue) {
     if (above.firstChild!.textContent !== t) above.firstChild!.textContent = t;
   }
 
+  /** The words of the message that begins at an event, whole: each part of one a steer split. */
+  async function message(chat: string, seq: number): Promise<string[]> {
+    const v = await around(chat, seq, true), e = typeof v === "string" ? undefined : v.events.find((x) => x.seq === seq), id = e && String(of(e)?.message ?? e.params.id);
+    if (typeof v === "string" || !id) throw new Error(typeof v === "string" ? v : "it isn't there any more");
+    return v.thread.entries.flatMap((x) => (x.kind === "user" ? (x.id === id ? [x.text] : []) : x.parts.flatMap((p) => (p.kind === "message" && p.id === id ? [p.text] : []))));
+  }
+
   /** The row a match is in, whose input or output isn't here: that put there, and drawn. False: it can't be shown. */
-  async function filled(chat: string, hit: FarHit | undefined): Promise<boolean> {
-    if (!hit || hit.field === "text" || shown()) return true;
+  async function filled(chat: string, hit: Pick<FarHit, "entry" | "field" | "key"> | undefined): Promise<boolean> {
+    if (!hit || hit.field === "text" || (state.current === chat && shown())) return true;
     const its = g.thread(chat)?.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === hit.entry), left = its && Object.hasOwn(its.tools, hit.key) ? its.tools[hit.key].left : undefined;
     if (!left) return true;
     const no = (await Promise.all([left.in, left.out].map((s) => (s ? g.fill(chat, s) : null)))).find((x) => x);
     if (state.current !== chat) return false;
-    if (no) toast(`Couldn't load what that tool gave: ${no}`, 4000); else drawTurnAnew(hit.entry);
+    if (no) toast(`Couldn't load what that tool gave: ${no}`, 4000); else if (!shown()) drawTurnAnew(hit.entry);
     return !no;
   }
   /** Whether the live chat has one of its events, and what begins there to its end. */
   const hereLive = (chat: string, seq: number) => { const p = g.part(chat); return g.whole(chat) && (!p || (seq > p.from && begun(p.events as LogEvent[], seq))); };
   /** what its host found last in a chat's tools: which row each is in */
   let found = { chat: "", rows: new Map<number, FarHit>() };
-  /** For find in this chat: the whole chat, searched by its host, where not all of its words are here. */
+  /** For find in this chat: what loads all of the live chat, where not all of its words are here. */
+  const lacking = (): { there(): boolean; load(): Promise<string | null> } | null => {
+    const chat = state.current, left = () => !!g.thread(chat)?.entries.some((x) => x.kind === "turn" && Object.values(x.tools).some((t) => t.left?.in || t.left?.out));
+    return !shown() && (g.part(chat) || left()) ? { there: () => g.there(chat), load: () => g.full(chat) } : null;
+  };
+  /** …and of one looked at far back, the whole chat, searched by its host. */
   const whole = (): WholeChat | null => {
-    const chat = state.current, left = () => !!g.thread(chat)?.entries.some((x) => x.kind === "turn" && Object.values(x.tools).some((t) => t.left));
-    const v = shown() ?? (g.part(chat) || left() ? { chat } : null);
+    const v = shown();
     if (!v) return null;
     return {
       there: () => g.there(v.chat),
@@ -460,14 +473,14 @@ export function hostPast(g: PastGlue) {
   return {
     /** Ready to show a chat at one of its events: with only what's around it, unless the chat is here that far, or nearly
      *  all of it is. Shown by show(), as that chat becomes the one shown. Or why not. */
-    async open(chat: string, seq: number): Promise<{ show(): void } | string> {
+    async open(chat: string, seq: number, hit?: Pick<FarHit, "entry" | "field" | "key">): Promise<{ show(): void } | string> {
       elseNow();
       const live = { show: () => { if (view?.chat === chat) view = null; } };
       const v = shown();
       if (v?.chat === chat && seq > v.from && seq <= v.to && begun(v.events, seq) && ended(v.events, seq)) return { show: () => { view = v; } };
       const have = await g.have(chat);
       // (0: it's in what's here, or in what this browser keeps)
-      if (!seq || hereLive(chat, seq) || (!g.part(chat) && have.last >= seq && have.from < seq)) return live;
+      if (!seq || hereLive(chat, seq) || (!g.part(chat) && have.last >= seq && have.from < seq)) { await filled(chat, hit); return live; }
       const n = await around(chat, seq);
       if (typeof n === "string") return n;
       return { show() { if (view?.chat === chat) n.blank = view.blank; view = n; setTimeout(look, 300); } };
@@ -480,7 +493,7 @@ export function hostPast(g: PastGlue) {
     blank: (chat: string): Thread | null => (view?.chat === chat && !g.begun(chat) ? view.blank : null),
     /** the thread shown in place of the chat's, or null */
     thread: (): Thread | null => { const v = shown(); return v ? drawnOf(v) : null; },
-    whole, look, put, elseNow,
+    whole, lacking, message, look, put, elseNow,
     /** A chat's event, as its host says it. */
     event(e: unknown) {
       const v = view;
