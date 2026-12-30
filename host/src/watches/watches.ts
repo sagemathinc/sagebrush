@@ -79,11 +79,11 @@ type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; 
    *  can't know whether it had the answer */
   asked?: Record<string, Held[]> };
 type Sent = { id: string; lines: Held[]; lost?: number };
-/** What may go into a running turn: what a watch says, a reminder too, and what its sender says may. (What went into one already has a turn of its own.) */
-const joins = (h: Held) => (!!h.into || !!h.job || !!h.from) && !h.fresh && !h.again;
-/** Of what's held, what goes into a running turn now: nothing goes past an earlier line of the same watch, sensor or job that waits. */
+/** What may go into a running turn: what a watch says, a reminder too, a program's message, and what its sender says may. (What went into one already has a turn of its own.) */
+const joins = (h: Held) => (!!h.into || !!h.job || !!h.from || sourceOf(h) === "programs") && !h.fresh && !h.again;
+/** Of what's held, what goes into a running turn now: nothing goes past an earlier line of the same watch, sensor, job or program that waits. */
 const goInto = (all: Held[], may: (h: Held) => boolean): Held[] => {
-  const waits = new Set<string>(), of = (h: Held) => h.from?.watch ?? /^\[(?:watch|sensor|job) (\w+)/.exec(h.line)?.[1] ?? h.key;
+  const waits = new Set<string>(), of = (h: Held) => { const m = /^\[(?:(?:watch|sensor|job) (\w+)|program ("[^"\n]*"))/.exec(h.line); return h.from?.watch ?? m?.[1] ?? m?.[2] ?? h.key; };
   return all.filter((h) => { if (!waits.has(of(h)) && joins(h) && may(h)) return true; waits.add(of(h)); return false; });
 };
 const MORE = "\n(More of it waits here: it comes to you next, or when you call watches again.)";
@@ -462,6 +462,14 @@ export function openWatches(o: WatchesOptions) {
     return text;
   }
   /** Whether one with this key is held, or was delivered (as far back as those are kept). */
+  /** What became of the one with this key: it waits here; it was given to its agent, which may not have read it; its agent
+   *  had it. null: none is known. */
+  function fateOf(chat: string, key: string): "waits" | "given" | "read" | null {
+    if (st.sent?.[chat] || st.sending[chat]) settle();
+    if (st.held[chat]?.some((h) => h.key === key)) return "waits";
+    if (st.sent?.[chat]?.lines.some((h) => h.key === key)) return "given";
+    return st.taken?.some((x) => x.key === key) ? "read" : null;
+  }
   const hasWake = (chat: string, key: string) => !!st.held[chat]?.some((h) => h.key === key) || !!st.taken?.some((x) => x.key === key);
   function hold(chat: string, lines: Held[]) {
     const all = [...(st.held[chat] ?? []), ...lines];
@@ -1018,7 +1026,7 @@ export function openWatches(o: WatchesOptions) {
       }));
       return [...mine, ...sources.flatMap((f) => { try { return f(); } catch { return []; } })];
     },
-    wake, wakeSaved, hasWake, shown, news, readOn,
+    wake, wakeSaved, hasWake, fateOf, shown, news, readOn,
     /** Whether that wake is on its way: not when the person paused them, or a provider refuses the conversation's messages. */
     waking: (chat: string, key: string) => !st.paused && !!st.held[chat]?.some((h) => h.key === key) && o.waits?.(chat) !== "refused",
     isPaused: () => st.paused,

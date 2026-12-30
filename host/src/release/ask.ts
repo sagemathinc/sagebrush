@@ -13,7 +13,7 @@
 //   - An answer: its numbers are numbers in range, its versions versions, its link an http(s) link of the shape
 //     link/pair-link.ts makes, and its texts are cut to a length with no control characters in them.
 import type { AgentLine, Made as MadeAgent } from "../agents/make-agents.ts";
-import type { SentAll } from "../messages/from-program.ts";
+import type { Sent, SentAll } from "../messages/from-program.ts";
 import type { TakenIn } from "../agentfile/files.ts";
 import type { Made } from "../agentfile/make.ts";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, type Stats } from "node:fs";
@@ -166,11 +166,13 @@ export function checkAgents(x: unknown): AgentsAnswer {
     ...(a.list === undefined ? {} : { list: rows(a.list).map((c) => ({ conversation: plain(c.conversation, 16), name: plain(c.name, 40), title: plain(c.title, 200), on: plain(c.on, 40), model: plain(c.model, 64), folder: plain(c.folder, 1024), tags: (Array.isArray(c.tags) ? c.tags : []).map((t: unknown) => plain(t, 40)), state: one(c.state, ["working", "asking", "waiting", "idle"] as const, "state") })) }),
   };
 }
+// (`sent`: what a host from before 0.1.35 says of each it wrote down, whatever it still waits for)
+const isOf = (x: unknown): Sent["is"] | null => (x === "sent" ? "waiting" : ["waiting", "held", "given", "read", "failed", "unknown"].includes(x as string) ? (x as Sent["is"]) : null);
 /** A program's message to agents here (messages/from-program.ts). */
 export function checkSent(x: unknown): SentAll {
   const a = map(x);
   if (a.ok !== true) return { ok: false, error: plain(a.error, 2000) || "no reason given" };
-  return { ok: true, sent: (Array.isArray(a.sent) ? a.sent : bad("list")).map(map).map((s: Record<string, unknown>) => ({ name: plain(s.name, 40), is: s.is === "sent" || s.is === "held" || s.is === "failed" ? s.is : bad("outcome"), ...(s.why === undefined ? {} : { why: plain(s.why, 300) }) })) };
+  return { ok: true, sent: (Array.isArray(a.sent) ? a.sent : bad("list")).map(map).map((s: Record<string, unknown>) => ({ name: plain(s.name, 40), is: isOf(s.is) ?? bad("outcome"), ...(s.why === undefined ? {} : { why: plain(s.why, 300) }) })) };
 }
 const CHECKS = { agentfile: checkFile, agents: checkAgents, send: checkSent, browsers: checkBrowsers, remove: checkRemoved, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };
