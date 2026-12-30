@@ -18454,11 +18454,15 @@ def _integers_basis(F):
     # can be a multiple of the defining root for a non-monic polynomial.
     basis = [F._from_model([_Fraction(c, d["den"]) for c in r]) for r in _lower_hnf(d["basis"])]
     if F.degree() == 2 and basis[1]._c[0] and not F._quadratic:
-        # (Magma 2.18-5's, on 394 of 395 polynomials tried, not 7*x^2 + 3*x + 9: (a + t)/m with 0 < t < m, and
-        # (a + t)/m - 1 for m a power of 2, (a - 1)/2 for x^2 - 5; but t = 1 stays where the polynomial has an x term,
-        # (a + 1)/2 for x^2 + 2*x - 4, and in QuadraticField(5))
-        m = basis[1]._c[1].denominator
-        if not m & m - 1 and (m * basis[1]._c[0] > 1 or not F._zf[1]):
+        # (Magma 2.18-5's second element, found from its answers for 12,955 polynomials p*x^2 + b*x + c, all of which
+        # this gives: with N the common denominator of its coordinates c0, c1 on 1 and the root a, c0 is in [0, 1),
+        # but from (q - N)/N to (q - 1)/N where N is a power of a prime q, (a - 2)/4 for x^2 - 20 and (a - 4)/9 for
+        # x^2 + x + 61; with no x term and N a power of 2 it is negative, (a - 1)/2 for x^2 - 5. QuadraticField(5)
+        # has (a + 1)/2.)
+        c0, c1 = (_Fraction(c) for c in F._to_user(basis[1]._c))
+        N = c0.denominator * c1.denominator // _math.gcd(c0.denominator, c1.denominator)
+        q = _sa.factor(N)
+        if len(q) == 1 and (c0 * N >= q[0][0] or q[0][0] == 2 and not F._zf[1]):
             basis[1] = basis[1] - 1
     return basis
 
