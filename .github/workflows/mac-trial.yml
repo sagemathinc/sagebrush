@@ -1,0 +1,15 @@
+name: mac-trial
+on:
+  push:
+    branches: [mac-trial-1230b]
+permissions: {}
+jobs:
+  trial:
+    strategy: { fail-fast: false, matrix: { os: [macos-latest, macos-15] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: bash trial.sh 2>&1 | tee trial-${{ matrix.os }}.txt
