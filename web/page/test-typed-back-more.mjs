@@ -345,6 +345,17 @@ try {
   /** its saves held from here on: `land`, once they've landed */
   const hold = (P, land) => P.ev(`(() => { const s = ${NBK}.store, orig = s.save.bind(s); s.save = async (...a) => { if (${land}) { await orig(...a); window.__landed = (window.__landed ?? 0) + 1; } await new Promise(() => {}); }; return true; })()`);
   const cell = async (P, code, type) => P.ev(`${NBK}.applyEdits({ set: [{ id: "c1", code: ${J(code)}${type ? `, type: ${J(type)}` : ""} }] }, { run: false }).then(() => 1)`);
+  // (the only cell deleted by D D, or cut by X: what comes next is a command still, not a letter in the empty cell there is then)
+  if (on("cells")) for (const [how, ks, want] of [["deleted by D D, and Z", "ddz", ["abc"]], ["cut by X, and V", "xv", ["", "abc"]]]) {
+    const f = `/k${++n}.ipynb`, ref = await A.ev(`${W}.create(${J(f)}, { content: { name: "n", mode: "python", cells: [{ id: "c1", code: "abc" }] } }).then((e) => e.ref)`), P = await B.tab();
+    await show(P, ref); await P.send("Page.bringToFront");
+    await P.ev(`(document.querySelector("#cells .cell textarea").focus(), 1)`);
+    for (const k of ["Escape", ...ks]) { const e = { key: k, windowsVirtualKeyCode: k === "Escape" ? 27 : k.toUpperCase().charCodeAt(0) }; await P.send("Input.dispatchKeyEvent", { type: k === "Escape" ? "rawKeyDown" : "keyDown", ...(k === "Escape" ? {} : { text: k }), ...e }); await P.send("Input.dispatchKeyEvent", { type: "keyUp", ...e }); }
+    const now = await P.ev(CELLS);
+    await sleep(1200); const its = (await cellsOf(f)).map((c) => c[1]);
+    ok(J([now, its]) === J([want, want]), `a notebook's only cell ${how}: it's back${want.length > 1 ? ", below the empty one" : ""}`, { now: await P.ev(CELLS), its: await cellsOf(f) });
+    await close(P);
+  }
   if (on("cells")) for (const wait of [100, 1200]) {
     const [f, ref] = await makeNb(); let P = await B.tab();
     await show(P, ref); await hold(P, true); await cell(P, "xyz");
@@ -364,6 +375,35 @@ try {
     await show(P, ref);
     const back = await until(async () => J(await cellsOf(f)) === J([["markdown", "My notes"], ["code", "second"]]));
     ok(back, "a code cell made Markdown and written in, and the tab closed before it's saved: it's back as Markdown", { now: await cellsOf(f), here: await P.ev(CELLS) });
+    await close(P);
+  }
+  // (by its keys: Shift+M joins a cell with the one below, D D deletes one)
+  if (on("cells")) for (const [how, ks, end, picture] of [["merged with the one below", [["M", 8]], ["abc\nsecond"]], ["deleted", [["d"], ["d"]], ["second"]], ["merged with the one below, which has a picture,", [["M", 8]], null, true]]) {
+    const [f, ref] = await makeNb(); let P = await B.tab();
+    if (picture) await A.ev(`${W}.read(${J(f)}).then(async (r) => { await ${W}.write(${J(f)}, { ...r.content, cells: r.content.cells.map((c) => ({ ...c, type: "markdown", ...(c.id === "c2" ? { attachments: { "a.png": { "image/png": "iVBORw0KGgo=" } } } : {}) })) }, { base: r.rev }); return 1; })`);
+    await show(P, ref); await P.send("Page.bringToFront"); await hold(P, false);
+    await P.ev(`(() => { const c = document.querySelector("#cells .cell"); (c.classList.contains("rendered") ? c : c.querySelector("textarea")).focus(); return 1; })()`);
+    if (!picture) { await P.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", windowsVirtualKeyCode: 27 }); await P.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", windowsVirtualKeyCode: 27 }); }
+    for (const [k, modifiers = 0] of ks) { const e = { key: k, code: "Key" + k.toUpperCase(), windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0), modifiers }; await P.send("Input.dispatchKeyEvent", { type: "keyDown", text: k, ...e }); await P.send("Input.dispatchKeyEvent", { type: "keyUp", ...e }); }
+    const did = await P.ev(CELLS);
+    P = await HOW["the tab closed"](P);
+    await show(P, ref);
+    const back = await until(async () => J((await cellsOf(f)).map((c) => c[1])) === J(end ?? [...did, "second"]));
+    ok(back && did.length === 1 && (await until(async () => !(await keptNb(ref)).length)), `a notebook's cell ${how} by its keys, and the tab closed before that's saved: ${picture ? "its text is back, and the cell with the picture stays" : "it's so when it's opened again"}`, { did, now: await cellsOf(f), here: await P.ev(CELLS), kept: await keptNb(ref) });
+    await close(P);
+  }
+
+  // (an earlier text, not the last one typed, with a deleted cell, of a page that ends only as this one waits for it: offered, and no cell goes by itself)
+  if (on("cells")) for (const yes of [true, false]) {
+    const [f, ref] = await makeNb(), P = await B.tab(), id = `late-${n}`, t = { cells: [{ id: "c1", code: "abc typed" }], was: [{ id: "c1", code: "abc" }, { id: "c2", code: "second" }], gone: ["c2"] };
+    await A.ev(`(localStorage.setItem(${J(KEPT)} + JSON.stringify(["browser", ${J(`notebook:${ref}`)}, ${J(id)}]), JSON.stringify({ text: ${J(J(t))}, base: null, as: "notebook", old: 1, at: Date.now() - 1000 })), 1)`);
+    // (its lock, seen as held for two seconds from the first look: longer than one wait for it, shorter than two)
+    await P.send("Page.enable"); await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const l = navigator.locks, q = l?.query.bind(l); let since = 0; if (l) l.query = async () => { const r = await q(); since ||= performance.now(); return performance.now() - since < 2000 ? { ...r, held: [...(r.held ?? []), { name: "sb-file-kept-${id}", mode: "exclusive" }] } : r; }; })()` });
+    await show(P, ref);
+    const asked = await P.until(`document.querySelectorAll(".cells-kept button").length === 2`, 15_000).then(() => true, () => false), before = await P.ev(CELLS), stored = (await cellsOf(f)).map((c) => c[1]);
+    if (asked) await P.ev(`(document.querySelectorAll(".cells-kept button")[${yes ? 0 : 1}].click(), 1)`);
+    const want = J([yes ? "abc typed" : "abc", "second"]), done = await until(async () => J(await P.ev(CELLS)) === want && J((await cellsOf(f)).map((c) => c[1])) === want && !(await keptNb(ref)).length);
+    ok(asked && J(before) === J(["abc", "second"]) && J(stored) === J(before) && done, `a notebook's earlier text, its page a while in ending: offered, not put in by itself; ${yes ? "put back" : "dropped"}, and the cell deleted then stays`, { asked, before, stored, now: await P.ev(CELLS), its: await cellsOf(f), kept: await keptNb(ref) });
     await close(P);
   }
 
@@ -425,13 +465,15 @@ try {
     ok(backIn({ cells: was, was, sent: [c("a", "9")] }, was) === null && backIn({ cells: was, was, sent: [c("a", "9")] }, [c("a", "8"), c("b", "2")]) === null, "cells: …nothing where it never landed, nor over a change of another's");
     ok(J(backIn({ cells: [c("a", "1", "markdown"), c("b", "2")], was }, was)) === J({ set: [c("a", "1", "markdown")], insert: [] }), "cells: a cell made Markdown is made so again");
     ok(J(backIn({ cells: was, was: [c("a", "x", "markdown"), c("b", "2")] }, [c("a", "x", "markdown"), c("b", "2")])) === J({ set: [c("a", "1", "code")], insert: [] }), "cells: …and one made code, code");
+    ok(J(backIn({ cells: [c("a", "1\n2")], was, gone: ["b"] }, was)) === J({ set: [c("a", "1\n2")], insert: [], remove: ["b"] }), "cells: a cell merged into the one above goes, as its text comes back there");
+    ok(J(backIn({ cells: [c("a", "1")], was, gone: ["b"] }, [c("a", "1"), c("b", "9")])) === "null" && backIn({ cells: [c("a", "1")], was, gone: ["b"] }, [c("a", "1")]) === null, "cells: …one deleted here and changed elsewhere since stays, and one gone already asks for nothing");
     // (a notebook component that shows one notebook after another)
     const hears = new Map(), nb = { cells: () => [], savedCells: null, on(e, f) { hears.set(e, (hears.get(e) ?? new Set()).add(f)); return () => hears.get(e).delete(f); }, applyEdits: async () => {} };
     const count = () => [...hears.values()].reduce((k, s) => k + s.size, 0), one = () => keepCells(nb, { ref: String(++n), name: () => "x", shown: () => true, back() {}, ask() {} });
     let k = one(); const first = count();
     for (let i = 0; i < 10; i++) { const next = one(); k.end(i % 2 === 0); k = next; }
     const last = count(); k.end(true);
-    ok(first === 3 && last === 3 && count() === 0, "cells: a notebook left is listened to no more, however many are shown after another", [first, last, count()]);
+    ok(first === 4 && last === 4 && count() === 0, "cells: a notebook left is listened to no more, however many are shown after another", [first, last, count()]);
 
     // (the keeper, in a page of its own: an account's file, its text too long for the browser's store)
     const store = () => Object.defineProperties({}, Object.fromEntries(Object.entries({ getItem(k) { return Object.hasOwn(this, k) ? this[k] : null; }, setItem(k, v) { this[k] = String(v); }, removeItem(k) { delete this[k]; } }).map(([k, value]) => [k, { value }])));
@@ -451,6 +493,17 @@ try {
       ok(left.length === 1 && J(backIn(left[0], of("B"))) === J({ set: of(last), insert: [] }), `cells: A, B and ${last} typed, each with its save, the first answered and the second landed as the page went: it's ${last}`, left);
       N.savedCells = of(last); on.saved("saved", {}); m.flush();
       ok(!all(), "cells: …and nothing is kept once the last is answered", all());
+      K.end(true);
+    }
+    // (a cell deleted here goes again; one of another tab's that's saved and was never shown here isn't taken for such)
+    for (const shown of [true, false, "later"]) {
+      let cells = [c("a", "1"), ...(shown === true ? [c("b", "2")] : [])];
+      const on = {}, N = { cells: () => cells.map((x) => ({ id: x.id, type: "code", ta: { value: x.code } })), savedCells: was, on(e, f) { on[e] = f; return () => delete on[e]; }, applyEdits: async () => {} };
+      const ref = `gone${shown}`, K = keepCells(N, { ref, name: () => "x", shown: () => true, back() {}, ask() {} }); await sleep(20);
+      if (shown === "later") { cells = [c("a", "1"), c("b", "2")]; on.remote?.({}); } // (another tab's, put in here)
+      cells = [c("a", "1")]; on.dirty(); m.flush();
+      const left = Object.keys(localStorage).filter((k) => k.startsWith(KEPT) && k.includes(ref)).map((k) => backIn(JSON.parse(JSON.parse(localStorage.getItem(k)).text), was));
+      ok(J(left) === J(shown ? [{ set: [], insert: [], remove: ["b"] }] : []), shown ? `cells: a cell ${shown === true ? "" : "that came from another tab and is "}deleted here is kept as one that goes` : "cells: …and one never shown here, another tab's, isn't", left);
       K.end(true);
     }
     localStorage.setItem("sagebrush-myfiles-bound", "an account"); // (signed-in.ts)
