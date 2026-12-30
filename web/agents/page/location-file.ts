@@ -665,7 +665,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const gone = () => { letGo = true; off(); onUnkept.delete(bar); put(null); unsavedDocs.delete(unsaved); guardLeave(); };
     // (a notebook's host: the pane asks it whether a cell runs before it closes, and interrupts it if the person says)
     h.nb = {
-      el: box, ready: nb.ready, isRunning: nb.isRunning, kernel: nb.kernel, stopKernel: nb.stopKernel, interrupt: nb.interrupt, flush: nb.flush, release: nb.release, dispose: nb.dispose, download: nb.download, copyText: nb.text,
+      el: box, ready: nb.ready, shut: nb.shut, isRunning: nb.isRunning, kernel: nb.kernel, stopKernel: nb.stopKernel, interrupt: nb.interrupt, flush: nb.flush, release: nb.release, dispose: nb.dispose, download: nb.download, copyText: nb.text,
       hidden: (on: boolean) => { h.el.hidden = on; if (on) for (const p of document.querySelectorAll<HTMLElement>(".sbnb-pop:not(dialog)")) p.hidden = true; },
       edit: async () => ({ ok: false, code: "busy", why: "a notebook of another place isn't edited by cell here" }),
       runCreated: () => false, canRun: () => false, pageRun: () => { throw new Error("not here"); },

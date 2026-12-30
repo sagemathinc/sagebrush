@@ -359,6 +359,28 @@ test("web-tests shards partition a target exactly once, in stable plan order", (
     assert.equal(cli(dir, "plan", "web", "--shard", bad).status, 2, bad);
 });
 
+test("web-runner's shards: every suite in exactly one, dealt by time, a new or renamed suite too", async () => {
+  const root = join(__dirname, "..", ".."), W = await import(script);
+  const plan = (...more: string[]) => {
+    const r = spawnSync(process.execPath, [script, "plan", "web-runner", ...more, "--json"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 26 });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout).map((x: { command: string }) => x.command) as string[];
+  };
+  const all = plan(), halves = [plan("--shard", "1/2"), plan("--shard", "2/2")];
+  assert.deepEqual(halves.flat().sort(), [...all].sort());
+  assert.deepEqual(plan("--shard", "1/1"), all);
+  const { other, suites } = W.SECONDS["web-runner"];
+  const time = (l: string[]) => l.reduce((n, c) => n + (suites[/\S+\.mjs/.exec(c)![0]] ?? other), 0);
+  assert.ok(Math.abs(time(halves[0]) - time(halves[1])) < 0.05 * time(all), `${halves.map(time)}`);
+  // (made up: two long suites apart, whatever their order, and names no time is known of)
+  const long = Object.entries(suites as Record<string, number>).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([file]) => ({ file, solo: false }));
+  const runs = [...long, ...["web/test-new.mjs", "web/test-renamed.mjs", "constructor"].map((file) => ({ file, solo: false }))];
+  const two = ["1/2", "2/2"].map((k) => W.shard(runs, k, "web-runner"));
+  assert.deepEqual(two.map((l) => l.filter((r: any) => long.includes(r)).length), [1, 1]);
+  assert.deepEqual(new Set(two.flat()), new Set(runs));
+  assert.equal(two.flat().length, runs.length);
+});
+
 test("web-tests check: a target run in shards has each shard once, and a step's matrix part is one the job has", () => {
   const files = { "web/test-1.mjs": suite("// ci: web"), "web/test-2.mjs": suite("// ci: web") };
   const problems = (text: string) => {

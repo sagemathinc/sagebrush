@@ -150,7 +150,7 @@
     // (Settings' own row, for who isn't signed in here: page/settings.ts)
     $("#side-settings").hidden = !!get("sagebrush-signed-in");
     // (Home as the page will have it: the 3D view's two buttons where the build says this site has it (web/build.ts), but
-    //  where the page said it has none, and Add a host where the site has a host's installer, or this browser a host:
+    //  where the page said it has none, and Connect a computer where the site has a host's installer, or this browser a host:
     //  page/hosts.ts)
     const space = ($("#home").dataset["3d"] || "").split(" ");
     if ((space.includes("*") || space.includes(location.hostname)) && !S.flat && !window.__SAGEBRUSH_LOCAL__ && window.__SB_DESKTOP_APP__ !== true) for (const b of document.querySelectorAll('#home [data-home="space"], #home [data-home="explore3d"]')) b.hidden = false;

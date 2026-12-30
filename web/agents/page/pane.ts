@@ -136,6 +136,8 @@ const leftAt = new WeakMap<Host, number>();
 // (a host runs four at once for one page: the one shown, and three behind, those that run a cell among them)
 const MAX_IDLE = 4, MAX_ON_HOST = 3;
 let again = 0;
+/** files whose text is asked of their host (`why` empty), or didn't come: by the number of the event that has it */
+const noText = new Map<string, { at: number; why: string }>();
 const ownerOf = (k: string) => k.slice(0, k.indexOf("\u0000"));
 // (a chat made on its host since has another id there)
 const threadOf = (id: string): Thread | undefined => (id === FILES.id ? FILES : session.chat(id) ?? session.chat(hostAgents?.nowId(id) ?? id) ?? undefined);
@@ -743,7 +745,14 @@ export function renderArtifacts(liveOnly = false) {
   // this artifact's host: mounted once; the others of this thread hidden (kept)
   const key = hostKey(thread.id, a.id);
   let h = hosts.get(key);
-  const staticBody = closedHere(a) ? "closed here" : a.path && workspace ? "" : a.body;
+  // (its text isn't here: its host has it)
+  const away = !!a.left && !a.path, not = away ? noText.get(`${thread.id}/${a.left}`) : undefined, words = not?.why ? `This file's text couldn't be loaded: ${not.why}` : "Loading…";
+  if (away && !(not && (!not.why || Date.now() - not.at < 3000))) {
+    const seq = a.left!, id = thread.id, k = `${id}/${seq}`;
+    noText.set(k, { at: Date.now(), why: "" });
+    void (hostAgents?.fill(id, seq) ?? Promise.resolve("that chat is no longer here")).then((why) => { if (why === null) noText.delete(k); else noText.set(k, { at: Date.now(), why }); if (current().id === id) renderArtifacts(); });
+  }
+  const staticBody = closedHere(a) ? "closed here" : a.path && workspace ? "" : away ? words : a.body;
   if (h && !h.nb && !h.dispose && h.body !== staticBody) {
     h.el.remove();
     hosts.delete(key);
@@ -757,7 +766,7 @@ export function renderArtifacts(liveOnly = false) {
     hosts.set(key, h);
     // (the next UI: a preview tab is kept once the person works in it)
     if (uiNext()) pinOnUse(key, a.id, el);
-    mountHost(thread.id, a, h);
+    mountHost(thread.id, away ? { ...a, kind: "markdown", body: words } : a, h);
   }
   for (const x of hosts.values()) {
     const show = x === h;

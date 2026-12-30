@@ -60,7 +60,9 @@
   "_sage_rdf": 65,
   "_sage_series": 47,
   "_sage_series_poly": 9,
-  "_sage_graph": 75,
+  "_sage_graph": 60,
+  "_sage_graph_generators": 19,
+  "_sage_graph_orientation": 0,
   "_sage_sandpile": 108,
   "_sage_lie": 227,
   "_sage_crystals": 123,
@@ -113,5 +115,7 @@
   "_sage_modsym_split": 0,
   "_sage_order": 0,
   "_sage_parts": 3,
-  "_sage_series_coerce": 19
+  "_sage_series_coerce": 19,
+  "_sage_join": 74,
+  "_sage_entries": 10
 }

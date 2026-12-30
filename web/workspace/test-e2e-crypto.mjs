@@ -184,6 +184,35 @@ try {
     const fo = await P.ev(`e2e.checkFloor(${flagOnly}).then((r) => ({ ...r }))`);
     ok(fo.ok === false && J(fo.missing) === J(["x25519", "ed25519"]), "F-3: private keys marked extractable fail the floor even when an export of them fails", fo);
     ok(ai.ok === false && J(ai.missing) === J(["aesGcm"]), "F-3: an AES-GCM that passes the known answer but opens a changed AAD fails the floor (the refusal is checked on its own)", ai);
+    // (a browser that refuses a right signature of an empty message, and checks every other: nothing here signs an empty one)
+    const noEmpty = fake(`if (k === "verify") return async (a, key, sig, d) => d.byteLength > 0 && s.verify(a, key, sig, d);`);
+    const ne = await P.ev(`e2e.checkFloor(${noEmpty}).then((r) => ({ ...r }))`);
+    ok(ne.ok === true, "F-4: an Ed25519 that is wrong only about an empty message passes the floor", ne);
+    const takesAll = await P.ev(`e2e.checkFloor(${fake(`if (k === "verify") return async () => true;`)}).then((r) => ({ ...r }))`);
+    ok(takesAll.ok === false && J(takesAll.missing) === J(["ed25519"]), "F-4: one that accepts a changed signature fails it", takesAll);
+    // (both kinds of key are stored, read back and used, in a database that is gone after)
+    const left = `indexedDB.databases().then((l) => l.map((d) => d.name).filter((n) => n.startsWith("sagebrush-e2e-try")))`;
+    ok(J(await P.ev(left)) === "[]", "F-5: nothing of the floor's own keys stays in IndexedDB", await P.ev(left));
+    const losing = (alg, as) => `(async () => {
+      const real = IDBObjectStore.prototype.get, result = Object.getOwnPropertyDescriptor(IDBRequest.prototype, "result");
+      IDBObjectStore.prototype.get = function (k) { const r = real.call(this, k); Object.defineProperty(r, "result", { get() { const v = result.get.call(r); return v?.privateKey?.algorithm.name === ${J(alg)} ? (${as})(v) : v; } }); return r; };
+      try { return { ...(await e2e.checkFloor()), left: await ${left} }; } finally { IDBObjectStore.prototype.get = real; }
+    })()`;
+    for (const [alg, name] of [["X25519", "x25519Stored"], ["Ed25519", "ed25519Stored"]]) {
+      const gone = await P.ev(losing(alg, "() => null")), half = await P.ev(losing(alg, "(v) => ({ publicKey: v.publicKey, privateKey: null })")), wrong = await P.ev(losing(alg, `(v) => ({ publicKey: v.publicKey, privateKey: v.publicKey })`));
+      ok([gone, half, wrong].every((r) => r.ok === false && J(r.missing) === J([name]) && J(r.left) === "[]"), `F-5: ${alg} keys that come back from IndexedDB as null, by half, or of no use fail the floor as ${name}, and nothing stays there`, { gone, half, wrong });
+    }
+    const shut = await P.ev(`(async () => { const real = IDBFactory.prototype.open; IDBFactory.prototype.open = () => { throw new DOMException("SecurityError"); }; try { return { ...(await e2e.checkFloor()) }; } finally { IDBFactory.prototype.open = real; } })()`);
+    ok(shut.ok === false && J(shut.missing) === J(["ed25519Stored", "x25519Stored"]), "F-5: a browser with no IndexedDB to keep them in fails the floor", shut);
+    const held = await P.ev(`(async () => {
+      const real = IDBFactory.prototype.deleteDatabase; let other;
+      IDBFactory.prototype.deleteDatabase = function (n) { const r = indexedDB.open(n); r.onsuccess = () => { other = r.result; }; return real.call(this, n); };
+      try { const r = await Promise.race([e2e.checkFloor(), new Promise((ok) => setTimeout(() => ok({ ok: "waits" }), 5000))]); other?.close(); return { ...r, held: !!other }; } finally { IDBFactory.prototype.deleteDatabase = real; }
+    })()`);
+    ok(held.ok === true && held.held, "F-5: its database open elsewhere as it is to go: not waited for", held);
+    ok(await P.until(`${left}.then((l) => l.length === 0)`, 5000).then(() => true, () => false), "F-5: …and it goes once that closes");
+    const early = await P.ev(`(async () => { const real = IDBFactory.prototype.open; let opened = 0; IDBFactory.prototype.open = function (...a) { opened++; return real.apply(this, a); }; try { return { ...(await e2e.checkFloor(${fakes.hmac})), opened }; } finally { IDBFactory.prototype.open = real; } })()`);
+    ok(early.ok === false && early.opened === 0, "F-5: a browser that fails another test stores nothing", early);
     const nw = await P.ev(`e2e.checkFloor({}).then((r) => ({ ...r }))`);
     ok(nw.ok === false && J(nw.missing) === J(["webcrypto"]), "F-2: no WebCrypto at all (an insecure origin) fails the floor", nw);
   }
