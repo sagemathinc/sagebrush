@@ -20,8 +20,11 @@
 //! - Without the `parallel` feature (WebAssembly) the rayon-style entries are
 //!   sequential; `thread_scope` uses the standard library's threads.
 
-use sagebrush_interrupt::{Session, SessionGuard};
+use sagebrush_interrupt::{Interrupted, Session, SessionGuard};
 use sagebrush_ledger::{refresh_if_owner, Context, ContextGuard};
+use std::panic::{catch_unwind, panic_any, resume_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::Arc;
 
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
@@ -209,22 +212,31 @@ where
 /// context of the thread spawning it, captured at the spawn.  When that
 /// context is exclusive a spawn runs its closure now, on this thread (a
 /// panic then propagates at once, as in sequential code).
-#[derive(Clone, Copy)]
+///
+/// A Stop seen in a spawned thread is a Stop of the whole scope: it comes out
+/// of [`Handle::join`] and of [`thread_scope`] as [`Interrupted`] itself.  (The
+/// standard library's scope puts its own panic, "a scoped thread panicked", in
+/// place of a thread's, and a Stop would look like an error in the engine.)
+/// Any other panic is treated as the standard library does.
+#[derive(Clone)]
 pub struct ThreadScope<'scope, 'env: 'scope> {
     inner: Option<&'scope std::thread::Scope<'scope, 'env>>,
+    /// a spawned thread has ended at a Stop
+    stopped: Arc<AtomicBool>,
 }
 
 /// A spawned closure's result.
 pub enum Handle<'scope, T> {
-    Thread(std::thread::ScopedJoinHandle<'scope, T>),
+    Thread(std::thread::ScopedJoinHandle<'scope, Result<T, Interrupted>>),
     Done(T),
 }
 
 impl<T> Handle<'_, T> {
-    /// Its result (Err: the thread panicked), as `ScopedJoinHandle::join`.
+    /// Its result (Err: the thread panicked), as `ScopedJoinHandle::join`;
+    /// if the thread ended at a Stop, this thread stops here too.
     pub fn join(self) -> std::thread::Result<T> {
         match self {
-            Handle::Thread(h) => h.join(),
+            Handle::Thread(h) => h.join().map(|r| r.unwrap_or_else(|stop| panic_any(stop))),
             Handle::Done(t) => Ok(t),
         }
     }
@@ -238,10 +250,20 @@ impl<'scope> ThreadScope<'scope, '_> {
     {
         let h = handoff();
         match (self.inner, h.ctx.exclusive) {
-            (Some(s), false) => Handle::Thread(s.spawn(move || {
-                let _g = h.enter();
-                f()
-            })),
+            (Some(s), false) => {
+                let stopped = self.stopped.clone();
+                Handle::Thread(s.spawn(move || {
+                    let _g = h.enter();
+                    // (the closure and what it borrows are given up at a Stop, as when the panic goes on)
+                    catch_unwind(AssertUnwindSafe(f)).map_err(|p| match p.downcast::<Interrupted>() {
+                        Ok(stop) => {
+                            stopped.store(true, Relaxed);
+                            *stop
+                        }
+                        Err(p) => resume_unwind(p),
+                    })
+                }))
+            }
             _ => {
                 let _g = h.enter();
                 Handle::Done(f())
@@ -250,15 +272,22 @@ impl<'scope> ThreadScope<'scope, '_> {
     }
 }
 
-/// `std::thread::scope`, wrapped (see [`ThreadScope`]); f runs here.
+/// `std::thread::scope`, wrapped (see [`ThreadScope`]); f runs here.  When a
+/// spawned thread has ended at a Stop, so does this, once all have ended.
 pub fn thread_scope<'env, F, T>(f: F) -> T
 where
     F: for<'scope> FnOnce(ThreadScope<'scope, 'env>) -> T,
 {
     if handoff().ctx.exclusive {
-        return f(ThreadScope { inner: None });
+        return f(ThreadScope { inner: None, stopped: Arc::default() });
     }
-    std::thread::scope(|s| f(ThreadScope { inner: Some(s) }))
+    let stopped = Arc::<AtomicBool>::default();
+    let r = std::thread::scope(|s| f(ThreadScope { inner: Some(s), stopped: stopped.clone() }));
+    // (the scope has joined the threads: what they stored is seen)
+    if stopped.load(Relaxed) {
+        panic_any(Interrupted)
+    }
+    r
 }
 
 /// f on a pool of `threads` threads (0: rayon's default), under this thread's

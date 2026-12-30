@@ -99,6 +99,46 @@ fn a_sessions_stop_ends_the_work_in_the_workers() {
             }
         });
     });
+    // no handle is joined; and one is, by a caller that expects a result
+    stopped("thread_scope, not joined", |w| {
+        thread_scope(|s| {
+            for _ in 0..3 {
+                s.spawn(|| w.piece());
+            }
+        })
+    });
+    stopped("thread_scope, unwrap", |w| {
+        thread_scope(|s| {
+            let hs: Vec<_> = (0..3).map(|_| s.spawn(|| w.piece())).collect();
+            hs.into_iter().for_each(|h| h.join().unwrap());
+        })
+    });
+}
+
+/// An error in a thread isn't taken for a Stop, not even beside one.
+#[test]
+fn a_panic_in_a_scoped_thread_stays_one() {
+    let said = |f: &(dyn Fn() + Sync)| {
+        let p = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = catch(f);
+        })).expect_err("no panic came out");
+        p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap()
+    };
+    assert_eq!(said(&|| thread_scope(|s| drop(s.spawn(|| panic!("mine"))))), "a scoped thread panicked");
+    let flag = Arc::new(AtomicBool::new(false));
+    let both = || {
+        with_session_stop(flag.clone(), || {
+            flag.store(true, SeqCst);
+            thread_scope(|s| {
+                s.spawn(check);
+                s.spawn(|| panic!("mine"));
+            })
+        })
+    };
+    assert_eq!(said(&both), "a scoped thread panicked");
+    // and a caller that joins has the thread's own panic, as from the standard library
+    let own = thread_scope(|s| s.spawn(|| panic!("mine")).join().unwrap_err());
+    assert_eq!(own.downcast_ref::<&str>(), Some(&"mine"));
 }
 
 /// The same entries on rayon's shared pool, straight from the caller's
