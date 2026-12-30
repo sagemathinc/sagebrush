@@ -2584,6 +2584,25 @@ export class Workspace {
     });
   }
 
+  /** The document `ref` (a notebook's or board's id), if it is in Trash, taken out again (web/page/deleted-here.ts). Where it was, or beside what has its name now; out of a folder deleted with it, whose other
+   * files stay in Trash. Where it is then; undefined if no entry names it. */
+  async takeOut(kind: "notebook" | "board", ref: string): Promise<string | undefined> {
+    const at = await this.pathOf(kind, ref);
+    if (!at || !within(at, TRASH)) return at;
+    return this.lockedFor(at, async () => {
+      const p = await this.pathOf(kind, ref);
+      if (!p || !within(p, TRASH)) return p;
+      const e = await this.mustStat(p), top = e.trashed ? e : await this.mustStat(p.split("/", 3).join("/"));
+      if (!top.trashed) throw new WorkspaceError("invalid", `${p} isn't in Trash`);
+      const from = top.trashed.from + p.slice(top.path.length), folder = parentOf(from);
+      const taken = new Set((await this.list(folder).catch(() => [] as Entry[])).map((x) => x.path.normalize("NFC"))); // (as in remove)
+      const [base, ext] = splitExt(nameOf(from));
+      const dest = taken.has(from.normalize("NFC")) ? freePath(folder, base, ext, (x) => taken.has(x.normalize("NFC"))) : from;
+      if (!dest) throw new WorkspaceError("limit", `no free name in ${folder}`);
+      return (e.trashed ? await this.move(p, dest, "restore", null) : await this.move(p, dest, "rename"))[0].path;
+    });
+  }
+
   /** Changes made from here or in another tab of this browser: `f({ops})`; returns how to stop. */
   watch(f: (c: Change) => void): () => void {
     this.subs.add(f);

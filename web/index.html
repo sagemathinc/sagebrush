@@ -138,6 +138,10 @@
   #unsaved { margin-top: 6px; font-size: 13px; color: var(--err); white-space: pre-line; overflow-wrap: anywhere; }
   #copybar, .cells-kept { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); }
   #copybar[hidden] { display: none; }
+  /* (the notebook's file deleted, page/deleted-here.ts: a row of the page under the toolbar, and in sight there as the page scrolls) */
+  #sb-deleted { margin: 0 0 10px; position: sticky; top: calc(var(--bar-h, 0px) + var(--writerbar-h, 0px)); z-index: 8; }
+  #sb-deleted span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+  #sb-deleted button { flex: none; }
   #copybar span, .cells-kept span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
   #writerbar, #octave-refused { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); position: sticky; top: var(--bar-h, 0px); z-index: 8; }
   #nbname { field-sizing: content; font: 600 16px system-ui, sans-serif; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; min-width: 8em; max-width: 100%; }
@@ -489,6 +493,7 @@
      left showing over it) */
   html.overpage .bar[aria-label="Notebook"] { display: none !important; }
   html.phone #writerbar, html.phone #octave-refused, html.phone #timetravel .tthead { top: 0; }
+  html.phone #sb-deleted { top: var(--writerbar-h, 0px); }
   html.phone .bar button, html.phone .bar select { padding: 8px 10px; }
   /* (over the early-alpha notice, whose z-index is 2147483000; its script's name isn't written here,
      as scripts/build-cli.mjs takes the notice out of the CLI's page by that name) */
@@ -943,6 +948,7 @@ import { pageSession } from "./page/session.ts";
 import { writerHandover, inputNotApplied } from "./page/handover.ts";
 import { keepTyped, typedKept, written } from "./page/typed-kept.ts";
 import { keepCells } from "./page/cells-kept.ts";
+import { followDeleted } from "./page/deleted-here.ts";
 import { noteOffline, tellWaiting } from "./keep-offline.ts";
 import { preloadSoon, preloadStop, preloadState, latexExtra, importTops, pkgIntent, pkgIndex, preloadBytes, PKG_LIMITS } from "./preload.ts";
 // The page's session functions (TimeTravel's history start, the takeover, DEV's switch: web/page/session.ts), given the
@@ -6937,6 +6943,28 @@ wsFilesBtn.onclick = toggleFiles;
 // (the File menu drawn once the workspace is open, or isn't: what needs it, enabled or not)
 drawFileMenu();
 wsReady.then(() => drawFileMenu());
+// (its file deleted while it is shown: said, with the way back (web/page/deleted-here.ts))
+if (!LOCAL) void wsReady.then((w) => {
+  if (!w) return;
+  const id = () => (current.kind === "browser" && nb.store?.id === current.id ? current.id : null);
+  const look = followDeleted(w, () => id() && {
+    kind: "notebook", ref: id(), name: docName(),
+    keep: async () => {
+      const s = nb.store, { name, mode } = nb.snapshot();
+      s.gone = false;
+      // (by the notebook's own save, which knows the revision that is typed over)
+      const store = async () => { if (await s.loadRecord()) return; await nb.saveAgain(); if (!(await s.loadRecord())) throw new Error("another tab has it open, and saves it: press Keep it there"); };
+      await store();
+      await wsAdoptNotebook(s.id, name, mode);
+      await store();
+    },
+    kept: async () => !!(await nb.store.loadRecord()),
+  }, (text) => { statusEl.textContent = text; }, (bar) => { $('.bar[aria-label="Notebook"]').after(bar); }, (is) => { if (nb.store) nb.store.gone = !is; savedEl.textContent = is ? "saved in this browser" : "not saved"; });
+  nb.on("attached", () => void look());
+  // (what the person writes in it after that is saved, and makes it a file again)
+  nb.on("saved", () => { if (document.getElementById("sb-deleted")) void look(true); });
+  void look();
+});
 $("#installbtn").onclick = () => installPrompt?.prompt();
 wsReady.then(async (w) => {
   // (no workspace: no files to show, so the space kept for them before the page drew goes)
