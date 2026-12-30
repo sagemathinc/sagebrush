@@ -350,7 +350,7 @@ def empty_product_ring(A, B):
 
 def without_entries(A, B, op, m, n):
     """The m x n matrix A op B, m or n 0, where A or B has no entries and
-    is over a ring that only entries tell otherwise (its _base): over the
+    is over a ring that only entries tell otherwise: over the
     ring where both meet; None for any other A and B.  B may be a number too,
     for * and /.
 
@@ -358,6 +358,8 @@ def without_entries(A, B, op, m, n):
 
         sage: T = QQ[['t']]; B = matrix(T, 1, 0); Z = matrix(ZZ, 1, 0); I = matrix(ZZ, [[1]])
         sage: {M.base_ring() for M in (B + Z, Z + B, B - Z, Z - B, I*B, B.transpose()*I, B/2, B*(1/2), T.gen()*Z)} == {T}
+        True
+        sage: M = matrix([[T.gen()]]); {A.base_ring() for A in (M*Z, Z.transpose()*M, M*B, B.transpose()*M)} == {T}
         True
         sage: (matrix(ZZ[['t']], 0, 1) - matrix(QQ, 0, 1)).base_ring()
         Power Series Ring in t over Rational Field

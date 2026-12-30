@@ -3451,8 +3451,8 @@ class Matrix(_ToNumPy):
     def _empty(self, other, op, n):
         """self op other, with n columns, when it has no entries and self or
         other, a matrix or a scalar, is over a ring of series, of classes, ...
-        that no entry tells; else None."""
-        if self.nrows() and n or not (_takes_entries(self._base) or (_takes_entries(other._base) if isinstance(other, Matrix) else _kind_of(other) == 2)):
+        that its entries don't tell; else None."""
+        if self.nrows() and n or not (_takes_entries(self.base_ring()) or (_takes_entries(other.base_ring()) if isinstance(other, Matrix) else _kind_of(other) == 2)):
             return None
         return _entries().without_entries(self, other, op, self.nrows(), n)
 
