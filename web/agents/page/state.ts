@@ -168,9 +168,11 @@ export type HostAgents = {
   readonly placesChanged: Set<() => void>;
   /** a chat looked at far back, with only a part of it loaded (host-past.ts) */
   readonly past: {
-    open(chat: string, seq: number): Promise<{ show(): void } | string>;
+    open(chat: string, seq: number, hit?: { entry: string; field: import("../../workspace/agent-chat/search").Field; key: string }): Promise<{ show(): void } | string>;
     thread(): import("../../workspace/agent-chat/events").Thread | null;
     whole(): import("../chat-search-ui").WholeChat | null;
+    /** what loads the rest of the chat shown, when not all of its words are here */
+    lacking(): import("../chat-search-ui").Lacking | null;
     state(): { chat: string; from: number; to: number; last: number; latest: boolean; shown: boolean } | null;
   };
   /** the chat list's sections: each host's chats (`row` draws one; `all`: also the empty ones, which it doesn't list), and

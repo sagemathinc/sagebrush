@@ -154,7 +154,7 @@ const TURN_OVER = "the turn it was for has ended";
 /** A conversation as this browser keeps it: its thread, and the last event in it. */
 export type KeptChat = { thread: Thread; last: number; turnSeq: number; /** its messages say which turn they ran in (UserEntry.ran): not in one kept by a page from before they did */ named?: boolean;
   /** only a part of it is here: what came after event `from`, and that part's events, with those before it that it's about (chat.events' lead) */ from?: number; events?: LogEvent[]; lead?: LogEvent[] };
-type Conv = { /** as in KeptChat; from: 0 or none: it's here from its beginning */ from?: number; events?: LogEvent[]; lead?: LogEvent[]; /** its agent's files were asked for */ files?: true; /** more of it is on its way */ up?: Promise<string | null>; named?: boolean; naming?: boolean; resting?: boolean; thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
+type Conv = { /** as in KeptChat; from: 0 or none: it's here from its beginning */ from?: number; events?: LogEvent[]; lead?: LogEvent[]; /** its agent's files were asked for; true: and are here */ files?: boolean; /** more of it is on its way; all of it */ up?: Promise<string | null>; wholly?: Promise<string | null>; /** …with what was left out of it */ filling?: Promise<string | null>; named?: boolean; naming?: boolean; resting?: boolean; thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
 
 const EVENTS_PAGE = 500;
 /** Why a chat couldn't all be read, without saying that it couldn't. */
@@ -601,6 +601,10 @@ export class HostChats {
   /** All of one: what's before is read, a piece after the other, and put there at once. Null: it's here; else why not (what
    *  came before that is here then, and the next try goes on from it). */
   async whole(conversation: string, put = (f: () => void) => f()): Promise<string | null> {
+    const c = this.convs.get(conversation);
+    return c ? (c.wholly ??= this.wholeNow(conversation, put).finally(() => { c.wholly = undefined; })) : null;
+  }
+  private async wholeNow(conversation: string, put: (f: () => void) => void): Promise<string | null> {
     await this.catchUp(conversation);
     for (let c; (c = this.convs.get(conversation))?.from; ) {
       if (c.problem) return c.problem;
@@ -625,6 +629,29 @@ export class HostChats {
     this.on.change?.(conversation);
     return this.convs.get(conversation)?.problem ?? null;
   }
+  /** …with all that went into its tools and came out. Null: it's here; else why not. */
+  async complete(conversation: string, put = (f: () => void) => f()): Promise<string | null> {
+    const no = await this.whole(conversation, put), c = this.convs.get(conversation);
+    if (no !== null || !c) return no;
+    return (c.filling ??= this.fillAll(c).finally(() => { c.filling = undefined; }));
+  }
+  private async fillAll(c: Conv): Promise<string | null> {
+    const left = new Set<number>();
+    for (const x of c.thread.entries) if (x.kind === "turn") for (const t of Object.values(x.tools)) for (const seq of [t.left?.in, t.left?.out]) if (seq) left.add(seq);
+    if (!left.size) return null;
+    let no: string | null = null, at = 0;
+    for (const seq of [...left].sort((a, b) => a - b)) {
+      if (seq <= at) continue;
+      const r = await this.page({ ...c }, { after: seq - 1, max: EVENTS_PAGE });
+      if (this.convs.get(c.thread.id) !== c) return null;
+      if (r?.events[0]?.seq !== seq) { no = "its host didn't give what its tools gave"; break; }
+      for (const e of r.events) { at = e.seq; if (left.has(e.seq)) fillIn(c.thread, e); }
+    }
+    this.on.change?.(c.thread.id);
+    return no;
+  }
+  /** Whether its agent's files are still to be listed: not all of them are here. */
+  listing(conversation: string): boolean { const c = this.convs.get(conversation); return !!c?.from && !c.files; }
   /** …on a host that doesn't give an end, by itself: then its messages in doubt are known too. */
   private async rest(conversation: string, c: Conv) {
     if (c.resting) return;
@@ -637,15 +664,15 @@ export class HostChats {
   }
   /** Its agent's files, where only its end is here. */
   private async listFiles(c: Conv) {
-    if (c.files) return;
-    c.files = true;
+    if (c.files !== undefined) return;
+    c.files = false;
     const r = await this.client.call("chat.files", { conversation: c.thread.id }), l = (r.result as { files?: unknown } | undefined)?.files;
     if (!Array.isArray(l)) { delete c.files; return; }
-    if (!c.from || !c.files) return;
+    if (!c.from || c.files === undefined) return;
+    c.files = true;
     // (one that came after what's here comes with its event, which shows it in its turn)
     const had = new Set(c.thread.artifacts.map((a) => a.id)), more = foldEvents(c.thread.id, "", "claude", l.filter(isEvent).filter((e) => e.seq <= c.last), true).artifacts.filter((a) => !had.has(a.id));
-    if (!more.length) return;
-    c.thread.artifacts = [...more, ...c.thread.artifacts];
+    if (more.length) c.thread.artifacts = [...more, ...c.thread.artifacts];
     this.on.change?.(c.thread.id);
   }
   /** An event whole, whose tool's input or output was left out: put in its place where the chat has it. Null, or why not. */
@@ -1332,8 +1359,9 @@ export class HostChats {
         // (one taken for unfinished that goes on after all)
         const back = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id && x.cut?.by === "nobody" && x.error?.code === "host_stopped");
         if (back) { delete back.outcome; delete back.error; delete back.finished; back.state = "running"; delete back.cut; }
-        // (its number in the log, so that what's drawn of it has the same key once more of the chat is here before it)
-        c.turnSeq = Math.max(c.turnSeq + 1, e.seq);
+        // (its number in the log: what was left out of it is asked for by that, and what's drawn of it has the same key once
+        //  more of the chat is here before it)
+        c.turnSeq = e.seq;
         t.applied_seq = c.turnSeq - 1;
         apply(t, { ...ev, seq: c.turnSeq, turn_id: p.turn_id } as Parameters<typeof apply>[1], e.t);
         const turn = t.entries.findLast((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id);

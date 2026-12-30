@@ -70,7 +70,7 @@ async function openHit(hit: OpenHit, closeSearch: () => void) {
   const mine = ++pressed, there = async () => (h.source === "browser" ? state.threads.some((x) => x.id === h.chat) : !!(await hostAgents?.isOn(h.source, h.chat)));
   const lost = () => toast(h.source === "browser" ? "That chat isn't in this browser any more." : "That chat isn't on that host any more.", 4000), was = state.current;
   if (!(await there())) { lost(); return; }
-  const at = h.source !== "browser" && h.seq !== undefined ? await hostAgents!.past.open(h.chat, h.seq) : null;
+  const at = h.source !== "browser" && h.seq !== undefined ? await hostAgents!.past.open(h.chat, h.seq, h.field === "title" ? undefined : { entry: h.entry, field: h.field, key: h.key ?? "" }) : null;
   // (nor once the person has gone to another chat meanwhile)
   if (mine !== pressed || state.current !== was) return;
   if (!(await there())) { lost(); return; }
@@ -105,6 +105,7 @@ function start({ headerTools }: PageSlots) {
     header: $(".top"), actions: headerTools, log: $("#log"),
     thread: shown,
     whole: () => (taskShown() ? null : hostAgents?.past.whole() ?? null),
+    lacking: () => (taskShown() ? null : hostAgents?.past.lacking() ?? null),
     reading: () => !hostAgents?.past.thread() && !!hostAgents?.reading(current().id),
     missing: () => toast("That match isn't shown in this chat.", 4000),
     node: renderedNode,
