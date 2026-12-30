@@ -2428,6 +2428,62 @@ test("Run stale, waited: a stale cell another program rewrote isn't run, nor its
   assert.deepEqual((await old.r.run([...old.r.stale], { stale: true })).ran, ["c1", "c2"]);
 });
 
+test("Run stale leaves cells that never ran: submitted as they are now, not run, nor what needs one, which says so", async () => {
+  for (const stale of [true, false]) {
+    // (each stale: a saved notebook opened)
+    let nb = await shared(["a = 1", "print(a)", "print(3)"]);
+    let rep = await nb.r.run(["c0", "c1", "c2"], { budget: Infinity, stale, leave: ["c0"] });
+    assert.deepEqual([rep.ran, [...nb.r.stale].sort()], [["c2"], ["c0", "c1"]]);
+    assert.match(nb.note("c1")!, /^not run: cell 1, which it needs, never ran$/);
+    assert.equal(nb.note("c0"), undefined);
+    // (run by the person then: what needs it too)
+    assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0", "c1"]);
+    // a descendant that never ran isn't brought in
+    nb = await shared(["a = 1", "print(a)"]);
+    assert.deepEqual((await nb.r.run(["c0", "c1"], { budget: Infinity, stale, leave: ["c1"] })).ran, ["c0"]);
+    // erased since it ran: its old text isn't run, and its name is gone
+    nb = await shared(["a = 1", "print(a)"]);
+    await nb.r.runAll();
+    nb.write(0, "", false);
+    nb.r.restarted();
+    nb.globals.clear();
+    rep = await nb.r.run(["c0", "c1"], { budget: Infinity, stale, leave: ["c0"] });
+    assert.deepEqual([rep.ran, rep.failed, nb.globals.has("a"), nb.r.submitted("c0")], [["c1"], ["c1"], false, ""]);
+    // typed and never submitted (`pending`): what needs it says so too
+    nb = await shared(["print(a)"]);
+    nb.r.host.cells().unshift({ id: "new", code: "a = 2" });
+    rep = await nb.r.run(["c0"], { budget: Infinity, stale, pending: ["new"], leave: ["new"] });
+    assert.deepEqual([rep.ran, nb.r.submitted("new")], [[], "a = 2"]);
+    assert.match(nb.note("c0")!, /^not run: cell 1, which it needs, never ran$/);
+    assert.deepEqual((await nb.r.run(["c0"])).ran, ["new", "c0"]);
+  }
+});
+
+test("Run stale and a cell typed since that never ran and changes an object in place: what reads the object waits for it, as in the notebook opened again", async () => {
+  for (const change of ["a.append(3)", "a[0] = 5", "a.x.append(3)", "del a[0]", "b = [4]\na.append(b)"]) for (const at of [1, 2]) {
+    const nb = await shared(["a = [1]", "print(sum(a))"]);
+    await nb.r.runAll();
+    nb.r.restarted();
+    nb.globals.clear();
+    nb.write(0, "a = [2]", false);
+    nb.insert(at, { id: "new", code: change });
+    const rep = await nb.r.run(["c0", "c1"], { budget: Infinity, stale: true, pending: ["new"], leave: ["new"] });
+    const again = await shared(["a = [2]", ...(at === 1 ? [change, "print(sum(a))"] : ["print(sum(a))", change])]), reader = at === 1 ? "c2" : "c1";
+    const rep2 = await again.r.run(["c0", "c1", "c2"], { budget: Infinity, stale: true, leave: [at === 1 ? "c1" : "c2"] });
+    assert.deepEqual([rep.ran, rep2.ran, nb.r.stale.has("c1"), again.r.stale.has(reader)], [["c0"], ["c0"], true, true], change);
+    assert.equal(nb.note("c1"), `not run: cell ${at + 1}, which it needs, never ran`);
+    assert.equal(again.note(reader), nb.note("c1"));
+    // (run by the person then: what reads it too)
+    assert.deepEqual((await nb.r.run(["new"])).ran.slice(-1), ["c1"], change);
+  }
+  // one that only reads it, or changes another object, holds nothing up, and isn't submitted
+  for (const code of ["c = a", "z.append(3)"]) {
+    const nb = await shared(["a = [1]", "print(sum(a))"]);
+    nb.insert(1, { id: "new", code });
+    assert.deepEqual([(await nb.r.run(["c0", "c1"], { budget: Infinity, stale: true, pending: ["new"], leave: ["new"] })).ran, nb.r.submitted("new")], [["c0", "c1"], undefined], code);
+  }
+});
+
 test("a cell that would run because the Run brings along what it needs: not run with a text another program wrote meanwhile", async () => {
   // (c1 is pressed; c0, never run, runs before it, and so c2 and c3 after it)
   const make = () => shared(["x = 1", "print(x)", "y = x + 1", "print(y)", "print(x, 0)"]);

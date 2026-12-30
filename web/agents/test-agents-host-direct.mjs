@@ -9,13 +9,10 @@ import "../own-home.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { hostPage } from "./host-page-kit.mjs";
 
-// (when the page last came in over the relay)
-let relayAt = 0;
+// (each time the page came in over the relay)
+const hellos = [];
 const register = VerbTable.prototype.register;
-VerbTable.prototype.register = function (v) { register.call(this, v.name !== "hello" ? v : { ...v, handler: (p, c) => { if (c.conn.via === "relay") relayAt = performance.now(); return v.handler(p, c); } }); };
-/** The page dials the relay and waits a second and a half for it before it says that the host doesn't answer (host-live.ts
- *  SAY_MS; 4 seconds where the way broke). On a machine so busy that the relay takes about as long, it's right to say it. */
-const SAYS_MS = 1200;
+VerbTable.prototype.register = function (v) { register.call(this, v.name !== "hello" ? v : { ...v, handler: (p, c) => { if (c.conn.via === "relay") hellos.push(Date.now()); return v.handler(p, c); } }); };
 
 await hostPage("host-direct page", { ms: 100 }, async (K) => {
   const { ok, ev, seen, way, sleep, far, said } = K;
@@ -26,19 +23,28 @@ await hostPage("host-direct page", { ms: 100 }, async (K) => {
    *  is the direct one then */
   const counts = async (n, ms = 5000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(20)) if (T.connections() === n && T.direct.size === n && far.size === 0) return true; return false; };
   const byRelay = async (ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (far.size > 0) return true; return false; };
-  /** the next time the page dials the relay: how long till the host hears it there (0: it doesn't) */
-  const dialed = async () => { const end = performance.now() + 30_000; let t = 0; while (relayAt <= t || !t) { await sleep(10); if (!t && far.size) t = performance.now(); if (performance.now() > end) return 0; } return relayAt - t; };
+  /** The page says that the host doesn't answer once it has waited a second and a half for the relay (host-live.ts SAY_MS).
+   *  On a busy machine the relay can take that long, and then it's right to say it. So: when it dialed the relay, by its own
+   *  clock (that way's sockets, from now on, and when each brought something); and whether each time it said so, it had
+   *  waited, and the host's answer to its hello hadn't come (but for the moment it takes to read that). */
+  const dials = () => ev(`(() => { window.dials = []; const W = WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); if (!String(a[0]).includes(":${far.port}/")) return; const d = { at: Date.now(), got: [] }; window.dials.push(d); this.addEventListener("message", () => { if (d.got.length < 30) d.got.push(Date.now()); }); } }; return true; })()`);
+  const saidRightly = async () => {
+    const { at, dials } = await ev(`({ at: window.awayAt, dials: window.dials })`);
+    return at.every((t) => { const d = dials.findLast((d) => d.at <= t), came = hellos.find((h) => h >= d?.at), answer = d?.got.find((g) => g >= came); return t - d?.at >= 1000 && !(t - answer > 150); });
+  };
+  const when = () => ev(`[window.away, window.awayAt, window.dials]`);
   const online = () => ev(`(window.dispatchEvent(new Event("online")), true)`);
   ok("HD-paired", await K.pair(H), "paired through the relay");
   const id = await K.chat(H);
-  await K.listen();
+  await K.listen(); await dials();
   const first = K.talk(H, id, "one", 60, 50);
   ok("HD-direct", await isDirect() && await counts(1), "the page goes over to a direct connection, and the relay's is closed", [T.direct.size, far.size, T.connections()]);
   await first;
   const one = await K.heard("one", 60);
   ok("HD-moved", one.ok && await K.quiet(), "…in the middle of a chat: none of it lost or doubled, and nothing said about it", [one.got, await ev(`window.away`)]);
-  const w = await way(/^straight over the network, encrypted end to end, \d+ ms there and back$/);
-  ok("HD-window", w.ok && Number(/(\d+) ms/.exec(w.text)[1]) < 200 && /straight to the host/.test(w.title), "the host's own window says so, under Details, and how much nearer that is than the relay", w);
+  // (nearer than the relay, which is 200 ms; a busy machine may need a few more questions to show it)
+  const w = await way(/^straight over the network, encrypted end to end, 1?\d{1,2} ms there and back$/, 30_000);
+  ok("HD-window", w.ok && /straight to the host/.test(w.title), "the host's own window says so, under Details, and how much nearer that is than the relay", w);
 
   // ---- much at once, both ways
   const words = Array.from({ length: 9000 }, (_, i) => `w${i}`).join(" ");
@@ -52,12 +58,11 @@ await hostPage("host-direct page", { ms: 100 }, async (K) => {
   await sleep(700);
   const pid = T.direct.pid;
   process.kill(pid, "SIGSTOP");
-  const t0 = performance.now(), relay = dialed(), typed = K.say("typed as it broke");
+  const t0 = performance.now(), typed = K.say("typed as it broke");
   ok("HD-cut", await byRelay() && performance.now() - t0 < 6000, "nothing comes through any more: the relay takes over in seconds", performance.now() - t0);
   await Promise.all([second, typed]);
   const two = await K.heard("two", 60);
-  const took = await relay;
-  ok("HD-kept", two.ok && (await K.quiet() || took > SAYS_MS), "…with nothing of the chat lost or doubled, and the page never says that the host is away", [two.got, await ev(`window.away`), took]);
+  ok("HD-kept", two.ok && await saidRightly(), "…with nothing of the chat lost or doubled, and the page never says that the host is away, but where the relay takes long", [two.got, await when(), hellos]);
   const kept = await K.once(H, id, "typed as it broke");
   ok("HD-typed", kept.ok, "…and what was sent as it broke is there, once", kept.at);
   process.kill(pid, "SIGKILL");
@@ -77,10 +82,9 @@ await hostPage("host-direct page", { ms: 100 }, async (K) => {
   const third = K.talk(H, id, "three", 60, 50);
   await sleep(500);
   process.kill(T.direct.pid, "SIGKILL");
-  const again = dialed();
   await third;
-  const three = await K.heard("three", 60), late = await again;
-  ok("HD-died", three.ok && (await K.quiet() || late > SAYS_MS), "the host's process for it dies in the middle of a chat: the relay again, nothing lost", [three.got, await ev(`window.away`), late]);
+  const three = await K.heard("three", 60);
+  ok("HD-died", three.ok && await saidRightly(), "the host's process for it dies in the middle of a chat: the relay again, nothing lost", [three.got, await when(), hellos]);
   await sleep(500);
   await online();
   ok("HD-third", await isDirect(), "…and direct again", [T.direct.size, far.size]);

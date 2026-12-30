@@ -321,7 +321,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // (the agent's logo: Claude's and Codex's ✳; the next UI's open model in this tab, Pi's mark (its agent loop))
   const kind = /^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : h.next && inTab ? "open" : "";
   if (h.next) parts.unshift(answersWhich(thread, turn));
-  div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${beside}${tag ? " " + tag : ""}</div>${under}${parts.join("")}${status}${retryLine}`;
+  div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${beside}${tag ? " " + tag : ""}</div>${under}${turn.above ? `<div class="status above">Earlier steps of this turn load as you scroll up.</div>` : ""}${parts.join("")}${status}${retryLine}`;
   if (h.lost && !turn.outcome) div.classList.add("lost");
   if (h.next) keepDetails(div, scope);
   if (h.next && going) keepNow(div, turn, scope, now, h);
@@ -440,7 +440,7 @@ function keepNow(div: HTMLElement, turn: Turn, scope: string, now: string[], h: 
 /** Whether a call left something the person should see without opening anything: a file it changed or kept (the words are
  *  the agents' own for it: host/src/agents/tools.ts, web/agents/om). */
 const CHANGES = /^(?:wrote|edited|copied|moved|trashed|write|edit|multiedit|notebookedit|copy|move|trash|diff|image)$/i;
-const leaves = (t: ToolCall) => !!t.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
+const leaves = (t: ToolCall) => !!t.diff || !!t.left?.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
 /** A length of time, in short: "0.9 s", "2 min 5 s". */
 const secs = (ms: number) => (ms < 59_950 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(Math.round(ms / 1000) / 60)} min ${Math.round(ms / 1000) % 60} s`);
 /** The next UI: calls one after the other, with any thinking before, between and after them, made one quiet line in
@@ -558,8 +558,9 @@ export function toolHtml(t: ToolCall, next = false, part?: number, byPerson = fa
   const meta = [stopped ? "stopped" : t.status !== "running" && t.status !== "ok" ? cls(t.status, TOOL_STATUSES) : "", count(t.duration_ms) !== undefined ? `${(count(t.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
   // (what it ran (a Python call's code), then what came back; its leading blank lines dropped: a model's code may start
   //  with some, and a pre's first newline is lost anyway)
-  const input = ran?.trim() ? `<pre class="in">${esc(ran.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
-  const body = input + (t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(asText(t.output))}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
+  // (what isn't here is asked for as the row is opened (page/left-out.ts); the first letters of a long code are for its line)
+  const input = t.left?.in ? "" : ran?.trim() ? `<pre class="in">${esc(ran.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
+  const body = input + (t.left ? `<p class="left-out" data-call="${esc(String(t.call))}" data-seqs="${[t.left.in, t.left.out].filter(Boolean).join()}">Loading…</p>` : t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(asText(t.output))}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
   // (the classic view: open while it runs, so its output streams in view; closed once it's done)
   return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${next ? ` data-k="tool:${esc(String(t.call))}"` : ""}${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" && !next ? " open" : ""}><summary>${state}${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
 }

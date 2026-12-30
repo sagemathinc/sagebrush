@@ -693,6 +693,8 @@ if (prFast) {
   // the changed suites in place of its own list, scripts/changed-suites.mjs.  A new suite's first run was a train's)
   outputs.web_runner = changedRuns(files, headers, suiteRoot).length > 0;
 }
+// (web-runner's shards: two, or one for a fast pull request's changed suites)
+outputs.web_runner_shards = JSON.stringify(prFast ? ["1/1"] : ["1/2", "2/2"]);
 // (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job
 // and web-artifacts-files, which has the other half of its suites since Dec 27 2026, light or not; elsewhere it follows the full tier, as before)
 outputs.latex_budget = event === "pull_request" && !prFast && matches(latexBudgetPaths);

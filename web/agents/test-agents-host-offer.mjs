@@ -89,6 +89,17 @@ try {
   ok(await seen(`${buttons} === "Send it to Large One|Another model…" && /“first question” and 1 more wait here\\. Large One gets them once you say so, or with your next message\\./.test(${log})`) && asked.length === 0, "HO-says: another one chosen: which messages go where, and when; and nothing went yet", [await P.ev(log), await P.ev(buttons), asked.length]);
   await shot(P, "offer-wide-3-says"); await size(P, 390, 844, true); await shot(P, "offer-phone-3-says");
   ok(await P.ev(`(() => { const r = [...document.querySelectorAll("#log .turn:last-of-type .retry")].map((b) => b.getBoundingClientRect()); return r.length === 2 && r.every((x) => x.left >= 0 && x.right <= innerWidth); })()`), "HO-phone: both buttons whole on a phone"); await size(P, 1280, 900);
+  // (pressed, and before it's let go the chat's model is another, chosen in another browser: that one gets nothing by it)
+  for (const how of ["mouse", "finger"]) { const id = await P.ev(`document.querySelector("#threads .thread.on").dataset.thread`), sel = `#log .turn:last-of-type [data-retry="same"]`;
+    await P.ev(`(document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: "center" }), true)`); await sleep(200);
+    const at = await P.ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const press = (down) => how === "mouse" ? P.send("Input.dispatchMouseEvent", { type: down ? "mousePressed" : "mouseReleased", ...at, button: "left", clickCount: 1 }) : P.send("Input.dispatchTouchEvent", { type: down ? "touchStart" : "touchEnd", touchPoints: down ? [at] : [] });
+    await press(true); H.chats.set(id, { model: A.id });
+    const heard = await seen(`${who}.includes("Small One")`); await sleep(400);
+    const held = await P.ev(buttons); await press(false);
+    const now = await seen(`${buttons} === "Send it to Small One|Another model…"`); await sleep(1000);
+    ok(heard && held === "Send it to Large One|Another model…" && now && asked.length === 0, `HO-held-${how}: the model changed elsewhere while the button is pressed: nothing is sent to one it didn't name`, [heard, held, await P.ev(buttons), asked.length]);
+    H.chats.set(id, { model: Z.id }); await seen(`${buttons} === "Send it to Large One|Another model…"`); }
   // (its host's list of models comes after the page has drawn that)
   { const list = H.models.list, chat = await P.ev(`new URLSearchParams(location.search).get("chat")`); H.models.list = () => { throw new Error("not yet"); };
     await P.navigate(`${site}/agents/?speed=20&n=late${chat ? `&chat=${chat}` : ""}`); const early = await seen(`${buttons} === "Send it to Open model|Another model…"`);

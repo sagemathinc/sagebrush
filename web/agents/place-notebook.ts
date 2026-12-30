@@ -28,7 +28,10 @@ let asks = 0;
 type Released = { ok: true } | { ok: false; why: string };
 
 export type PlaceNotebook = {
+  /** Settles when the notebook is shown, or being closed before that. */
   ready: Promise<void>;
+  /** Closed, or being closed: nothing typed in it now would be saved. */
+  shut(): boolean;
   doc: LocationDoc;
   /** Closing: saved first (at most a few seconds), what isn't written kept as a copy beside it; else it stays. */
   release(): Promise<Released>;
@@ -168,6 +171,8 @@ export function mountPlaceNotebook(o: {
   let onHost = !!host && !runsHere(host, o.path), took: Taken | null = null;
   // (the cells its kernel there ran without an error, and what each ran: kept for a page that takes it back)
   let ran = new Map<string, string>();
+  // (…and every cell that has run, whatever became of it or its text since: what it showed is out of date, not missing)
+  const hadRun = new Set<string>();
   // (…and those whose run ended on this page, however it ended)
   const endedHere = new Set<string>();
   if (host) void stopThere(host);
@@ -404,7 +409,9 @@ export function mountPlaceNotebook(o: {
     o.edited?.(dirty);
   }
 
-  const ready = (async () => {
+  let closed = () => {};
+  const ended = new Promise<void>((r) => { closed = r; });
+  const shown = (async () => {
     let text = await firstText;
     mod = await notebookModule();
     if (!alive) return;
@@ -473,7 +480,7 @@ export function mountPlaceNotebook(o: {
     const resultMark = (c: any) => textMark("", made.resultKey(c));
     const saveRan = () => {
       const w = k.worker, code = new Set(comp?.cells().filter((c: any) => c.type === "code").map((c: any) => c.id));
-      if (alive && w instanceof HostKernelWorker) w.setRan(new Map([...ran].filter(([id]) => code.has(id) && !k.reactive?.stale?.has(id))));
+      if (alive && w instanceof HostKernelWorker) w.setRan(new Map([...hadRun].filter((id) => code.has(id)).map((id) => [id, (!k.reactive?.stale?.has(id) && ran.get(id)) || "-"])));
     };
     // (run here, what its code writes is in this page alone (⋯, Python's files), not beside the notebook: said under the
     //  cell, outside what is saved. A file it has deleted or renamed since isn't there to name)
@@ -520,6 +527,7 @@ export function mountPlaceNotebook(o: {
         ran.delete(cell); saveRan();
         sink.done = (ms: number, info: any) => {
           endedHere.add(cell);
+          hadRun.add(cell);
           const result = done.call(sink, ms, info);
           if (w === k.worker && c && !info?.error && k.ran.has(cell)) ran.set(cell, `${mark} ${resultMark(c)}`);
           return result;
@@ -587,7 +595,9 @@ export function mountPlaceNotebook(o: {
     //  same now)
     const back0 = onHost ? await takeBack(host!, o.path) : null;
     if (!alive) { back0?.release(); return; }
+    k.hadRun = hadRun;
     if (back0) {
+      for (const id of [...Object.keys(back0.ran ?? {}), ...(back0.runs ?? []).map((r) => r.cell)]) hadRun.add(id);
       ran = new Map(Object.entries(back0.ran ?? {}).filter(([id, m]) => (d.cells ?? []).some((c: any) => c.id === id && (c.type ?? "code") === "code" && sameText(m, d.mode ?? "python", String(c.code ?? "")) && m.split(" ")[2] === resultMark(c))));
       k.ran = new Set(ran.keys());
       k.ranAs = (id: string, mode: string, sent: string) => sameSent(ran.get(id), mode, sent) || (ran.delete(id), false);
@@ -661,11 +671,14 @@ export function mountPlaceNotebook(o: {
     // (the file changed while all this loaded)
     if (pending !== null) { const t = pending; pending = null; theirs(t); }
   })();
+  // (closed while its file is still being read, or isn't a notebook yet: whoever waits for it hears so)
+  const ready = Promise.race([shown, ended]);
   ready.catch((e) => { if (alive) { chrome.saved(""); chrome.warn(`Couldn't open it: ${String((e as Error)?.message ?? e)}`); } });
 
   const dispose = async () => {
     if (!alive) return;
     alive = false;
+    closed();
     ask?.close();
     watch.disconnect();
     removeEventListener("pagehide", leave);
@@ -692,10 +705,12 @@ export function mountPlaceNotebook(o: {
   };
   const me: PlaceNotebook = {
     ready,
+    shut: () => !alive || closing,
     doc,
     async release() {
       if (!alive) return { ok: true };
       closing = true;
+      closed();
       if (comp) {
         comp.flush();
         await Promise.race([Promise.resolve(comp.saved()).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
