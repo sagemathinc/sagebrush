@@ -1347,8 +1347,8 @@
   #side-board, #side-memory, #side-marks { display: flex; align-items: center; gap: 7px; width: 100%; flex: none; border: 0; background: none; text-align: left; border-radius: 7px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; cursor: pointer; }
   #side-list { display: contents; }
   /* A short phone has room for one scrolling list. Keep the brand and account in reach.
-     Search takes the column for its own results as usual. */
-  @media (max-width: 900px) and (max-height: 599.98px) {
+     Search takes the column for its own results as usual. (A wide phone on its side has the list beside the chat.) */
+  @media (max-width: 900px) and (max-height: 599.98px), (pointer: coarse) and (max-height: 599.98px) {
     body.ui-next nav.side #side-list:not(:has(.sb-cs:not([hidden]))) {
       display: flex; flex-direction: column; gap: inherit; flex: 1; overflow: auto; overscroll-behavior: contain;
       & > * { flex: none; }

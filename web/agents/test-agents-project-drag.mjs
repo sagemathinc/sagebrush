@@ -5,6 +5,8 @@
 // stays as it is under the pointer, and scrolls near its edges, over what is above and below it, and by the wheel, while
 // nothing else on the page scrolls. By touch, a finger that moves scrolls the list and one that stays opens the chat's menu.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-project-drag.mjs
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { rig, sleep, until } from "./projects-kit.mjs";
 
 await rig("agents-project-drag", async (K) => {
@@ -232,6 +234,29 @@ await rig("agents-project-drag", async (K) => {
   const after = await topOf();
   ok(Math.abs(during - anchor[1]) < 1 && Math.abs(after - anchor[1]) < 1, "PD-short-wait: at 844 by 390 the chats in sight stay put as a question comes and goes", [anchor, during, after]);
   await K.press("#sidetoggle"); await K.size(1280, 900);
+
+  // ---- …and after a reload in the middle of Files, the list opened: who waits is in sight, and stays there as Files fills in
+  mkdirSync(join(K.home, "eighty")); for (let i = 0; i < 80; i++) writeFileSync(join(K.home, "eighty", `e${String(i).padStart(2, "0")}.txt`), "x");
+  const fileRow = (end) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => (r.dataset.path ?? "").endsWith(${JSON.stringify(end)}))`;
+  await P.until(`!!${fileRow("/eighty")}`, 20_000); await P.ev(`(${fileRow("/eighty")}.click(), true)`); await P.until(`!!${fileRow("/eighty/e79.txt")}`, 20_000);
+  for (const [w, h] of [[320, 568], [844, 390]]) {
+    await K.size(w, h); await K.press("#menu"); await sleep(400);
+    await H1.tools.call(kernel, "ask_person", { questions: [{ title: "Branch", question: "Which branch?", options: [{ label: "main" }, { label: "next" }] }] });
+    await P.until('!!document.querySelector("#threads .asks-row")');
+    await P.ev(`(${fileRow("/eighty/e60.txt")}.scrollIntoView({ block: "start" }), true)`); await sleep(300);
+    const deep = await P.ev(sharedY);
+    await K.open(); await P.until(`!!document.querySelector("#threads .asks-row") && !!${fileRow("/eighty/e79.txt")}`, 20_000); await sleep(500);
+    const again = await P.ev(sharedY);
+    await K.press("#menu"); await sleep(400);
+    const ASKS = `(() => { const q = document.querySelector("#threads .asks-row").getBoundingClientRect(), r = ${shared}.getBoundingClientRect(); return [q.top >= r.top - 1 && q.bottom <= r.bottom + 1, Math.round(q.top), Math.round(q.bottom)]; })()`, a0 = await P.ev(ASKS);
+    writeFileSync(join(K.home, "eighty", `new-${w}.txt`), "x");
+    const came = await seen(`!!${fileRow(`/eighty/new-${w}.txt`)}`, 20_000); await sleep(400);
+    const a1 = await P.ev(ASKS);
+    ok(deep > 500 && again > 500 && a0[0] && came && a1[0], `PD-short-back-${w}: at ${w} by ${h}, a reload in the middle of Files, then the list opened: the question that waits is in sight, also once a file is added`, [deep, again, a0, came, a1]);
+    for (const q of H1.chats.openQuestions(kernel)) H1.chats.dismiss(kernel, q.id);
+    await P.until('!document.querySelector("#threads .asks-row")'); await K.press("#sidetoggle");
+  }
+  await K.size(1280, 900);
 
   // ---- its computer can't be reached
   await K.stop(H2);

@@ -2466,6 +2466,8 @@ export function createFiles(hooks: TreeHooks) {
 
   return {
     mount, refresh, placeOf, placeNames, search, download,
+    /** The list stays where it is now, wherever a reload was to bring it back to */
+    stay() { back = null; },
     /** A notice at the top of Files (null: none) */
     notice(n: HTMLElement | null) { noticeSlot.replaceChildren(...(n ? [n] : [])); },
     /** Files and folders copied into a place's folder (made if it isn't there), by reading and writing: how many. */

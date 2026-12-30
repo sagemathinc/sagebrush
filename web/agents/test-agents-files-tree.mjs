@@ -515,8 +515,12 @@ try {
   await until(`!!${placeRow()}`, 5000);
 
   // Turn a wide window into a short phone, then back again with the same large folder open.
-  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
-  await ev(`(document.querySelector("#menu").click(), true)`); await sleep(400);
+  // (the widest ones on their side have the list beside the chat)
+  for (const [w, h] of [[320, 568], [915, 360], [932, 375]]) {
+  await send("Emulation.setTouchEmulationEnabled", { enabled: w > 900 });
+  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true }); await sleep(300);
+  if (w <= 900) await ev(`(document.querySelector("#menu").click(), true)`);
+  await sleep(400);
   const shared = await ev(`(() => {
     const files = document.querySelector("#side-files-body .ft-scroll");
     for (let p = files.parentElement; p; p = p.parentElement) {
@@ -528,7 +532,10 @@ try {
     return false;
   })()`);
   if (shared) await until(`!!${row("/many/f419.txt")}`, 5000);
-  ok("FT-short", shared && await ev(`document.querySelectorAll("#side-files-body .ft-row").length < 300 && ${row("/many/f419.txt")}.getBoundingClientRect().bottom <= innerHeight`), "at 320 by 568 the chat list scrolls with Files to the last file, still drawing only the rows in view");
+  ok("FT-short", shared && await ev(`document.querySelectorAll("#side-files-body .ft-row").length < 300 && ${row("/many/f419.txt")}.getBoundingClientRect().bottom <= innerHeight && (() => { const e = ${row("/many/f419.txt")}, r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`), `at ${w} by ${h} the chat list scrolls with Files to the last file, under a finger there, still drawing only the rows in view`);
+  await ev(`(document.body.classList.remove("nav-open"), document.querySelector("#side-list").scrollTop = 0, true)`);
+  }
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
   await until(`!!${placeRow()}`, 5000);
 
