@@ -20,7 +20,7 @@
 //    command line; SB_CLAUDE and
 //    SB_CODEX name the programs to run, if not the host's own pinned copies or the PATH's)
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
@@ -248,6 +248,14 @@ export function startHost(o: HostOptions) {
   const chatsDir = join(o.dir, "chats");
   // (the program's own record of a conversation, kept in the conversation's folder: written whole, then renamed in)
   const keptDir = (chat: string) => join(chatsDir, chat, "agent");
+  /** The host's copies of what its program had of a chat. */
+  const CLAUDE_KEPT = ["claude-transcript.jsonl"], CODEX_KEPT = ["codex-rollout.jsonl", "codex-rollout.rel"];
+  const putAside = (chat: string, why: string, its: string[], more: object = {}) => {
+    const m = chats!.get(chat)!.meta, aside = join(keptDir(chat), `${why}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+    mkdirSync(aside, { recursive: true, mode: 0o700 });
+    writeFileSync(join(aside, "session.json"), JSON.stringify({ agent: m.agent, session: m.session, ...(m.thread ? { thread: m.thread } : {}), ...more }), { mode: 0o600 });
+    for (const f of its) if (existsSync(join(keptDir(chat), f))) renameSync(join(keptDir(chat), f), join(aside, f));
+  };
   const keep = (chat: string, from: string, name: string) => {
     const d = keptDir(chat);
     mkdirSync(d, { recursive: true, mode: 0o700 });
@@ -393,6 +401,7 @@ export function startHost(o: HostOptions) {
       },
       account: (meta) => accounts.account(meta),
       limitReset: (meta) => accounts.limitReset(meta), freeAt: (meta) => accounts.freeAt(meta), wakesPaused: () => !!watches?.isPaused(), goesOn: o.goesOn,
+      endOf: (id, but) => xchat?.digest(id, 12, but) ?? "",
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta),
       onEvent: (e) => { if (e.method === "chat.receipt" && e.params.state === "read") watches?.readOn(String(e.params.conversation)); transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
@@ -404,8 +413,14 @@ export function startHost(o: HostOptions) {
       augment, standing: (meta) => (meta.agent === "codex" ? codexStanding(notesFor(meta.id)) : ""),
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); coordination.started(meta.id, ok); },
-      onClear: (chat) => { for (const f of ["claude-transcript.jsonl", "codex-rollout.jsonl", "codex-rollout.rel", "openmodel-session.json", "openmodel-steps.jsonl"]) rmSync(join(keptDir(chat), f), { force: true }); clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
       onBack: (chat) => compacted(chat),
+      // (a copy its program can't go on with isn't put back any more; it's put aside, for the chat may have no other)
+      onLost: (chat, agent) => {
+        compacted(chat);
+        const its = agent === "claude" ? CLAUDE_KEPT : CODEX_KEPT;
+        if (its.some((f) => existsSync(join(keptDir(chat), f)))) putAside(chat, "lost", its);
+      },
+      onClear: (chat) => { for (const f of [...CLAUDE_KEPT, ...CODEX_KEPT, "openmodel-session.json", "openmodel-steps.jsonl"]) rmSync(join(keptDir(chat), f), { force: true }); clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
       onRemoving: (chat, had) => messages?.keepHad(chat, had),
       onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); tell.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); coordination.forget(chat); givenTo.delete(chat); clones?.forget(chat); imports?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); jobs?.forget(chat); sensors?.forget(chat); },
       log,
