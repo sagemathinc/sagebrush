@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort } from "./test-port.mjs";
 import { allowFiles } from "./test-allow.mjs";
+import { toBlank } from "./test-deadline.mjs";
 const url = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 const profile = mkdtempSync(join(tmpdir(), "sb-notebook-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -327,7 +328,7 @@ try {
   await shareToAddress();
   await until("location.hash.includes('z=')");
   const link = await ev("location.href");
-  await send("Page.navigate", { url: "about:blank" });
+  await toBlank(send);
   await send("Page.navigate", { url: link });
   await ready();
   await until("document.querySelector('#nbname').value === 'Shared notebook'");
@@ -425,7 +426,7 @@ try {
   await shareToAddress();
   await until("location.hash.includes('m=matlab')");
   const mlink = await ev("location.href");
-  await send("Page.navigate", { url: "about:blank" });
+  await toBlank(send);
   await send("Page.navigate", { url: mlink });
   await ready();
   await until("document.querySelector('#nbname').value === 'Shared notebook'");

@@ -15,6 +15,7 @@ import { inParts } from "./test-parts.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { startHost } from "../../host/src/main.ts";
 import { plainBox } from "./plain-box.mjs";
+import { toBlank } from "../test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -113,7 +114,7 @@ try {
   };
   // (a tab that stays, on another page of the site, to look at the storage from)
   const K = await tab(null);
-  const pair = async (T, X) => { await T.send("Page.navigate", { url: "about:blank" }); await T.send("Page.navigate", { url: `${origin}/agents/?speed=20#${X.transport.pairing().query}` }); await T.until(`!!document.querySelector("dialog[open] .sb-yes")`); await T.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`); await T.until(`[...document.querySelectorAll("#threads .thost")].some((h) => h.textContent.includes(${JSON.stringify(X === H ? "lab box" : "other box")}) && h.querySelector(".conn.on"))`); await sleep(500); };
+  const pair = async (T, X) => { await toBlank(T.send); await T.send("Page.navigate", { url: `${origin}/agents/?speed=20#${X.transport.pairing().query}` }); await T.until(`!!document.querySelector("dialog[open] .sb-yes")`); await T.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`); await T.until(`[...document.querySelectorAll("#threads .thost")].some((h) => h.textContent.includes(${JSON.stringify(X === H ? "lab box" : "other box")}) && h.querySelector(".conn.on"))`); await sleep(500); };
   {
     const T = await tab(null);
     await T.send("Page.navigate", { url: `${origin}/agents/?setup=1` }); await T.until(`!!document.querySelector("#editor .mb")`);

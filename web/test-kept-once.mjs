@@ -18,6 +18,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort, freePort } from "./test-port.mjs";
+import { toBlank } from "./test-deadline.mjs";
 
 const J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const here = new URL(".", import.meta.url).pathname, DIST = process.env.SB_DIST ?? join(here, "dist");
@@ -118,7 +119,7 @@ ws.onmessage = (e) => {
 };
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(`${expression.slice(0, 200)}: ${J(r.exceptionDetails).slice(0, 800)}`); return r.result?.value; };
 const until = async (f, ms = 30000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) if (await (typeof f === "string" ? ev(f).catch(() => false) : f())) return true; return false; };
-const reload = async () => { await send("Page.navigate", { url: "about:blank" }); await send("Page.navigate", { url }); if (!(await until("!!window.sagebrush?.notebook?.cells && document.querySelector('#status')?.textContent.startsWith('ready')", 90000))) throw new Error("the page didn't start"); };
+const reload = async () => { await toBlank(send); await send("Page.navigate", { url }); if (!(await until("!!window.sagebrush?.notebook?.cells && document.querySelector('#status')?.textContent.startsWith('ready')", 90000))) throw new Error("the page didn't start"); };
 // (offline: the server gone, as a service worker's fetches don't follow the page's emulation, and navigator.onLine false)
 const offline = async (v) => {
   down = v;
@@ -426,7 +427,7 @@ const older = (files) => ev(`(async () => { const c = await caches.open("sagebru
 {
   const PAGES = { "agents/": `!!document.querySelector("#editor .mb") && document.body.classList.contains("ui-next")`, "board/": `!!document.querySelector("canvas, svg, .board, #board")` };
   // (from /agents/ straight to /board/: by way of about:blank the browser now and then never sends the request)
-  const open = async (p) => { if (p === "agents/") await send("Page.navigate", { url: "about:blank" }); await send("Page.navigate", { url: url + p + (p === "agents/" ? "?ui=next" : "") }); return until(`location.pathname === ${J("/" + p)} && document.readyState === "complete" && (${PAGES[p]})`, 30000); };
+  const open = async (p) => { if (p === "agents/") await toBlank(send); await send("Page.navigate", { url: url + p + (p === "agents/" ? "?ui=next" : "") }); return until(`location.pathname === ${J("/" + p)} && document.readyState === "complete" && (${PAGES[p]})`, 30000); };
   const theirs = PAGE_FILES.map(digest);
   for (const p of Object.keys(PAGES)) ok((await open(p)) && (await until(`(async () => { for (const k of await caches.keys()) if (k.startsWith("sagebrush-") && (await (await caches.open(k)).match(${J("/" + p)}))) return true; return false; })()`, 60000)), `/${p} opens online, and is kept`);
   await offline(true);

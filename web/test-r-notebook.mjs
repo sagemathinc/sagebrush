@@ -13,6 +13,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort } from "./test-port.mjs";
+import { toBlank } from "./test-deadline.mjs";
 const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 let port = Number(process.env.CDP_PORT) || 0;
 const profile = mkdtempSync(join(tmpdir(), "sb-r-notebook-"));
@@ -81,7 +82,7 @@ try {
   await ev("document.querySelector('#sharelink').click()");
   ok(await until("/[#&]m=r&/.test(location.hash)"), "an R notebook's share link says m=r: " + J(await ev("location.hash.slice(0, 40)")));
   const link = await ev("location.href");
-  await send("Page.navigate", { url: "about:blank" });
+  await toBlank(send);
   await send("Page.navigate", { url: link });
   ok(await until("window.sagebrush && sagebrush.kernel?.ready && document.querySelector('#nbname')?.value === 'Shared notebook'", 90000), "the share link opens");
   ok((await ev("sagebrush.notebook.mode")) === "r" && (await ev("document.querySelector('#mode').value")) === "r", "…as an R notebook");
