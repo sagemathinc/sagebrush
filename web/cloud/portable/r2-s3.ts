@@ -16,7 +16,8 @@
 // - a list never includes metadata (R2's `include` option isn't provided), nor checksums.
 //
 // An object's `checksums.sha256` is what its put was given, kept as user metadata of its own (SHA_META), as not every
-// service keeps S3's own checksums; it isn't among the object's customMetadata.
+// service keeps S3's own checksums; it isn't among the object's customMetadata.  A custom key of that name is stored
+// under another (ownKey), and an entry there that isn't in this adapter's form is the custom one of an object put before.
 
 import { createHash, createHmac } from "node:crypto";
 import {
@@ -42,7 +43,11 @@ export interface S3Config {
   secretAccessKey: string;
 }
 
-const SHA_META = "x-amz-meta-sagebrush-sha256";
+const META = "x-amz-meta-", SHA_KEY = "sagebrush-checked-sha256", SHA_META = META + SHA_KEY;
+const shaOf = (v: string | null) => /^sha256:([0-9a-f]{64})$/.exec(v ?? "")?.[1];
+/** A custom metadata key as it is stored: SHA_KEY, and what it is stored as, with one "-own" more; and back. */
+const ownKey = (k: string) => (new RegExp(`^${SHA_KEY}(-own)*$`).test(k) ? k + "-own" : k);
+const keyOf = (k: string) => (new RegExp(`^${SHA_KEY}(-own)+$`).test(k) ? k.slice(0, -4) : k);
 const EMPTY_SHA = createHash("sha256").update("").digest("hex");
 const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 const encPath = (p: string) => p.split("/").map(enc).join("/");
@@ -142,11 +147,10 @@ export class PortableS3Bucket implements PortableR2Bucket {
     if (h.get("cache-control")) http.cacheControl = h.get("cache-control")!;
     const custom: Record<string, string> = {};
     h.forEach((v, k) => {
-      if (k.startsWith("x-amz-meta-") && k !== SHA_META) custom[k.slice(11)] = v;
+      if (k.startsWith(META) && !(k === SHA_META && shaOf(v))) custom[keyOf(k.slice(META.length))] = v;
     });
     const uploaded = h.get("last-modified") ? new Date(h.get("last-modified")!) : new Date();
-    const sha = h.get(SHA_META) ?? "";
-    return new PortableR2Object(key, size, unquote(h.get("etag")), uploaded, http, custom, range, /^[0-9a-f]{64}$/.test(sha) ? sha : undefined);
+    return new PortableR2Object(key, size, unquote(h.get("etag")), uploaded, http, custom, range, shaOf(h.get(SHA_META)));
   }
 
   private conditions(c: R2Conditional | undefined, write: boolean): Record<string, string> {
@@ -173,8 +177,8 @@ export class PortableS3Bucket implements PortableR2Bucket {
     if (m.contentDisposition) headers["content-disposition"] = m.contentDisposition;
     if (m.contentEncoding) headers["content-encoding"] = m.contentEncoding;
     if (m.cacheControl) headers["cache-control"] = m.cacheControl;
-    for (const [k, v] of Object.entries(opts.customMetadata ?? {})) headers[`x-amz-meta-${k.toLowerCase()}`] = v;
-    if (opts.sha256 !== undefined) headers[SHA_META] = actual;
+    for (const [k, v] of Object.entries(opts.customMetadata ?? {})) headers[META + ownKey(k.toLowerCase())] = v;
+    if (opts.sha256 !== undefined) headers[SHA_META] = `sha256:${actual}`;
     const r = await this.request("PUT", key, { headers, body: bytes, payloadHash: actual });
     if (r.status === 412) return void (await r.arrayBuffer()) ?? null;
     if (!r.ok) return this.fail(r);
