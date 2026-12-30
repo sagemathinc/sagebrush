@@ -44,22 +44,24 @@ test("round(x, n): an exact multiple of 10^-n is unchanged", () => {
   assert.deepEqual(out, ["0.375", "1125899906842623.5", "4503599627370497", "1e+308", "0.10000000000000001", "1"]);
 });
 
-test("round(x, n): ties as round's page shows them, on the decimal value, half away from zero (Codex round 1 on #16547)", () => {
+test("round(x, n): ties within roundoff, on the decimal value, half away from zero (Codex round 1 on #16547)", () => {
+  // (by exact fractions: every element of 0.835:0.41:2.065 is a double below its tie, the second and third by one unit of x*100; 3.5e-31
+  // is below 35e-32; 5.85 - eps(5.85) and 67.85 - 62 are two and eight units of x*10 below 58.5, so no ties)
   const out = lines(run([
-    "fprintf('%.17g ', round(1.015:5.015, 2)); fprintf('\\n');",
-    "fprintf('%.17g ', round(-(1.015:5.015), 2)); fprintf('\\n');",
-    "fprintf('%.17g ', round(1.5e-35, 35), round(-1.5e-35, 35), round(1.5e-35, 1, 'significant'), round(-1.5e-35, 1, 'significant')); fprintf('\\n');",
-    "fprintf('%.17g ', round(2.05, 1), round(2.05 - eps(2.05), 1), round(112.05 - 110, 1), round(2.5, 0), round(-2.5, 0), round(0.125, 2), round(-0.125, 2)); fprintf('\\n');",
-    "z = round(complex(1.015, -2.015), 2); fprintf('%.17g %.17g\\n', real(z), imag(z));",
-    "z = round(complex(-1.5e-35, 2.015), 35); fprintf('%.17g %.17g\\n', real(z), imag(z));",
+    "fprintf('%.17g ', round(0.835:0.41:2.065, 2)); fprintf('\\n');",
+    "fprintf('%.17g ', round(-(0.835:0.41:2.065), 2)); fprintf('\\n');",
+    "fprintf('%.17g ', round(3.5e-31, 31), round(-3.5e-31, 31), round(3.5e-31, 1, 'significant'), round(-3.5e-31, 1, 'significant')); fprintf('\\n');",
+    "fprintf('%.17g ', round(5.85, 1), round(5.85 - eps(5.85), 1), round(67.85 - 62, 1), round(2.5, 0), round(-2.5, 0), round(0.125, 2), round(-0.125, 2)); fprintf('\\n');",
+    "z = round(complex(0.835, -1.245), 2); fprintf('%.17g %.17g\\n', real(z), imag(z));",
+    "z = round(complex(-3.5e-31, 1.245), 31); fprintf('%.17g %.17g\\n', real(z), imag(z));",
   ].join("\n")));
   assert.deepEqual(out, [
-    "1.02 2.02 3.02 4.0199999999999996 5.0199999999999996",
-    "-1.02 -2.02 -3.02 -4.0199999999999996 -5.0199999999999996",
-    "2e-35 -2e-35 2e-35 -2e-35",
-    "2.1000000000000001 2 2 3 -3 0.13 -0.13",
-    "1.02 -2.02",
-    "-2e-35 2.0150000000000001",
+    "0.83999999999999997 1.25 1.6599999999999999 2.0699999999999998",
+    "-0.83999999999999997 -1.25 -1.6599999999999999 -2.0699999999999998",
+    "4.0000000000000003e-31 -4.0000000000000003e-31 4.0000000000000003e-31 -4.0000000000000003e-31",
+    "5.9000000000000004 5.7999999999999998 5.7999999999999998 3 -3 0.13 -0.13",
+    "0.83999999999999997 -1.25",
+    "-4.0000000000000003e-31 1.2450000000000001",
   ]);
 });
 

@@ -83,25 +83,25 @@ test("sinpi's tiny arguments round once, subnormal results included", () => {
     "20c921fb54442d1a 000483420abbe987 002921fb54442d18 0000000000000003 \n");
 });
 
-test("num2hex, bsxfun and compose as their pages show them", () => {
+test("num2hex, bsxfun and compose: IEEE 754's bits, a row against a column, and each row of values in the format", () => {
   const r = run([
-    "disp(num2hex([1 -2.5])), disp(num2hex(single(1)))",
+    "disp(num2hex([3 -0.75])), disp(num2hex(single(6)))",
     // (MATLAB's NaN has its sign bit set; an empty input is 0-by-16, 0-by-8 for a single)
     "disp(num2hex(NaN)), disp(num2hex(single(NaN))), disp([size(num2hex([])) size(num2hex(single([])))])",
     "c = compose('%d', []); disp(class(c)), disp(size(c))",
-    "disp(bsxfun(@minus, [1 2 3], [1; 2]))",
+    "disp(bsxfun(@minus, [4 9 1], [2; 5]))",
     "try, bsxfun(@plus, [1 2], [1 2 3]), catch e, disp(e.identifier), end",
-    "disp(compose(\"%.8f\", pi))",
-    "s = compose(\"%d.^2 = %d\", (1:5)', ((1:5).^2)'); disp(size(s)), disp(s(1)), disp(s(5))",
-    "s = compose(\"The time is %d:%d\", [8 15 9 30; 10 20 11 50]); disp(size(s)), disp(s(1, 2))",
-    "s = compose(\"Check-in time %d:%d; Check-out time %d:%d\", [12 27; 11 16]); disp(s(1))",
-    "c = compose('%d apples', [1 2]); disp(class(c)), disp(c{2})",
+    "disp(compose(\"%.7f\", exp(1)))",
+    "s = compose(\"cube of %d: %d\", (2:4)', ((2:4).^3)'); disp(size(s)), disp(s(1)), disp(s(3))",
+    "s = compose(\"pair %d/%d\", [3 14 15 92; 6 53 5 8]); disp(size(s)), disp(s(1, 2))",
+    "s = compose(\"%d left, %d right, then %d left, %d right\", [5 21; 13 8]); disp(s(1))",
+    "c = compose('%d stones', [4 7]); disp(class(c)), disp(c{2})",
   ].join("\n"));
   assert.equal(r.status, 0, r.err);
-  assert.equal(r.out, "3ff0000000000000\nc004000000000000\n3f800000\nfff8000000000000\nffc00000\n     0    16     0     8\ncell\n     0     0\n" +
-    "     0     1     2\n    -1     0     1\n" +
-    "MATLAB:bsxfun:arrayDimensionsMustMatch\n3.14159265\n     5     1\n1.^2 = 1\n5.^2 = 25\n     2     2\nThe time is 9:30\n" +
-    "Check-in time 12:27; Check-out time %d:%d\ncell\n2 apples\n");
+  assert.equal(r.out, "4008000000000000\nbfe8000000000000\n40c00000\nfff8000000000000\nffc00000\n     0    16     0     8\ncell\n     0     0\n" +
+    "     2     7    -1\n    -1     4    -4\n" +
+    "MATLAB:bsxfun:arrayDimensionsMustMatch\n2.7182818\n     3     1\ncube of 2: 8\ncube of 4: 64\n     2     2\npair 15/92\n" +
+    "5 left, 21 right, then %d left, %d right\ncell\n7 stones\n");
 });
 
 test("readmatrix: header lines and the delimiter found, empty and non-numeric fields NaN, short rows padded", () => {
@@ -131,13 +131,13 @@ test("fread and fwrite: binary in column order, precisions, rounding and saturat
     "f = fopen('be.bin'); disp(fread(f, 2, 'uint8')'), fclose(f);",
     "f = fopen('t.txt', 'w'); fprintf(f, 'h\\xe9llo\\nworld\\n'); fclose(f);",
     "f = fopen('t.txt'); disp(fgetl(f)), s = fread(f, '*char')'; fclose(f); disp(double(s))",
-    // (a matrix and a char matrix in column order: the page's magic(3) round trip, and the bytes themselves)
-    "f = fopen('m.bin', 'w'); fwrite(f, magic(3), 'double'); fclose(f); f = fopen('m.bin'); disp(fread(f, [3 3], 'double')), fclose(f);",
+    // (a matrix and a char matrix in column order: a 3 by 3 round trip, and the bytes themselves)
+    "f = fopen('m.bin', 'w'); fwrite(f, [2 7 1; 8 0 6; 5 3 9], 'double'); fclose(f); f = fopen('m.bin'); disp(fread(f, [3 3], 'double')), fclose(f);",
     "f = fopen('o.bin', 'w'); fwrite(f, [1 2; 3 4]); fwrite(f, ['ab'; 'cd']); fclose(f); f = fopen('o.bin'); disp(fread(f)'), fclose(f);",
   ].join("\n"));
   assert.equal(r.status, 0, r.err);
   assert.equal(r.out, "     3\n     1     2     3   255     0     3\n     2    14    27\nuint8\n     1     2\nhéllo\n" +
-    "   119   111   114   108   100    10\n     8     1     6\n     3     5     7\n     4     9     2\n" +
+    "   119   111   114   108   100    10\n     2     7     1\n     8     0     6\n     5     3     9\n" +
     "     1     3     2     4    97    99    98   100\n");
   assert.equal(readFileSync(join(r.dir, "t.txt"), "utf8"), "héllo\nworld\n");
 });
@@ -153,7 +153,7 @@ test("containers.Map: keys in order, lookup and assignment, a handle shared by i
     "try, m('nope'), catch e, disp(e.identifier), end",
     "try, m(3), catch e, disp(e.identifier), end",
     "q = containers.Map('KeyType', 'double', 'ValueType', 'any'); q(3) = 'three'; q(1) = [1 2 3]; disp(cell2mat(keys(q))), disp(q(1))",
-    // (Count is uint64, as containers.Map's page shows it)
+    // (Count is uint64, as documented)
     "e = containers.Map(); disp([isempty(e), e.Count]), disp(e.KeyType)",
     "w = containers.Map([10 20], [1.5 2.5]); disp(w.ValueType), disp(w(20))",
     // (Count-by-1 to size, numel 1; disp with its header; removing a key that is not there is no error)

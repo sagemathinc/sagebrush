@@ -7480,7 +7480,7 @@ def _sincosd(A):
     """sind and cosd of a real array: the angle reduced exactly in degrees (fmod by 360, then
     to the nearest multiple of 90 and a remainder of at most 45) before it is converted to
     radians, so a quarter turn's multiples are exact zeros and nearby angles keep their
-    digits (cotd(180 - eps(180)) is -2.0159e15); -0 results are 0"""
+    digits (cotd(360 - eps(360)) is -1.0080e15); -0 results are 0"""
     if A.dtype.kind == "c":
         raise _err("Complex arguments to sind, cosd and the other degree functions are not supported in Sagebrush.")
     r = np.array(A, dtype=np.float64)
@@ -7757,9 +7757,9 @@ def _round_shortest(x, k, significant, single=False):
         return 0.0 * x  # (|x| below a tenth of 10^-k)
     m = (c + 5 * 10 ** (shift - 1)) // 10 ** shift
     if abs(k) <= 22:
-        # (round's page: a tie is x*10^k "within roundoff error" of a half-integer; its
-        # 1.015:5.015 has 2.0149999999999997, whose x*100 is one unit in the last place below
-        # 201.5, rounded to 2.02; 2.05 - eps(2.05), two units below 20.5, rounds to 2.  From 2^42 one unit of x*10^k
+        # (round's page: a tie is x*10^k within roundoff of a half-integer.  So 0.835 + 0.41 =
+        # 1.2449999999999999, whose x*100 is one unit in the last place below 124.5, gives 1.25;
+        # 5.85 - eps(5.85), two units below 58.5, gives 5.8.  From 2^42 one unit of x*10^k
         # is 1/2048 and more, no roundoff of a tie: round(3/13, 16) has 2307692307692307.8 there, #16714.  A single's
         # x*10^k is a single, whose units are 1/1024 from 2^13)
         a = abs(x) * 10.0 ** k if k >= 0 else abs(x) / 10.0 ** -k
@@ -7779,14 +7779,13 @@ def _round_digits(A, d, significant, single=False):
     10^-k (k = d, or d - e with e x's decade, 10^(e-1) <= |x| < 10^e), half away from zero.
 
     The x rounded is x's shortest decimal representation, not its exact binary value, and a
-    tie is "within roundoff error": round's page rounds round(1.015:5.015, 2) to [1.02 2.02
-    3.02 4.02 5.02], although every element is a double below its tie (1.015 is
-    1.01499999999999990230..., the colon's second element 2.0149999999999997), says a tie is
-    a fractional part of 0.5 "within roundoff error" in decimal, and rounds 2.05 (the double
-    below 2.05) to 2.1; so 1.015, 4.015 and 5.015 are ties as written, and 2.0149999999999997
-    one whose x*100 is one unit in the last place from 201.5.  Likewise round(1.5e-35, 35) is
-    2e-35 though 1.5e-35 is not exactly 1.5*10^-35.  The page's 2.05 - eps(2.05) (x*10 two
-    units below 20.5) and 112.05 - 110 = 2.049999999999997 round to 2: no ties.
+    tie is meant within roundoff, as round's page says.  So round(0.835:0.41:2.065, 2) is [0.84 1.25
+    1.66 2.07], although every element is a double below its tie: 0.835 is
+    0.83499999999999996447..., a tie as written, and the colon's second element,
+    1.2449999999999999, is one whose x*100 is one unit in the last place from 124.5.  round(5.85,
+    1) is 5.9 for the double below 5.85, and round(3.5e-31, 31) is 4e-31 though 3.5e-31 is not
+    exactly 3.5*10^-31.  5.85 - eps(5.85) (x*10 two units below 58.5) and 67.85 - 62 =
+    5.849999999999994 round to 5.8: no ties.
 
     Three paths, the decimal rule on each (vectorized where it can be):
     - all of x's digits fit (k >= 17 - floor(log10|x|): repr has at most 17 significant
@@ -7797,7 +7796,7 @@ def _round_digits(A, d, significant, single=False):
     - the rest (ties, large or tiny scales, and, for 'significant', |x| within 1e-12 of a power
       of ten, where log10's decade may be off): one at a time, _round_shortest.
 
-    A single x is read as its own shortest decimal, 2.05 and not the double 2.0499999523162842 (#16716), always one at
+    A single x is read as its own shortest decimal, 5.85 and not the double 5.849999904632568 (#16716), always one at
     a time but where |s| is further from a tie than x's own rounding moves it."""
     A = np.asarray(A, dtype=np.float64)
     if single:
