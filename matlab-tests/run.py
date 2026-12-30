@@ -78,11 +78,15 @@ def one(f):
     return f, kind, open(path).read(), run(["node", CLI, "--matlab", f])
 
 
-# test: [(line, MATLAB's line, Sagebrush's, why)]
+# test: [(line, the reference's line, Sagebrush's, why)]
 KNOWN = {
     "test_display_formats.m": [
         (1974, "   3fd3333333333333", "   3fd3333333333334",
          "element 4 of 0:0.1:0.5 is 0.3 in MATLAB's output and 0 + 3*0.1 here (lib/_matlab_colon.py: Sagebrush's own rule)")],
+    # expint(1) = 0.219383934395520273677...: Octave's double is 2.3e-16 off, ours is the nearest one
+    "test_doc_examples.m": [
+        (261, "double 1x1 0.21938393439552051", "double 1x1 0.21938393439552029",
+         "expint(1) is the double nearest to the true value here (0.219383934395520273677); Octave's is 2.3e-16 above it")],
 }
 
 

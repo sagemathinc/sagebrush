@@ -709,8 +709,9 @@ statement (the driver's loop, `lsoda`, `stoda` and their helpers), which
 `odeint` runs by default.
 
 `lib/scipy/special.py` follows SciPy 1.18's `scipy/special`: the argument
-handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
-(`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
+handling of `comb`, `perm`, `factorial`, `factorial2`, `factorialk` and
+`stirling2` (with `lib/_packs/combinatorial_combinatorial_float.py`) and the formula of
+`polygamma` (`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
 and the formulas of `log_ndtr` (`_faddeeva.cxx`); its ufuncs' type
 resolution, poles and domains follow SciPy's behaviour. Its integer-degree
 polynomial evaluators, Gauss quadrature conventions and spherical Bessel
@@ -1292,6 +1293,10 @@ remainder of the exact values rounded to 53 bits).
 
 `lib/sympy`'s sums, products and powers with `oo` and `-oo` follow SymPy 1.14.0's `Infinity` (`sympy/core/numbers.py`),
 `Add.flatten` (`sympy/core/add.py`), `Mul.flatten` (`sympy/core/mul.py`) and `Pow` (`sympy/core/power.py`).
+
+Examples of the documentation of SymPy 1.14.0's `sympy.physics.wigner` are used in the docstrings of
+`lib/sympy/physics/wigner.py`, in `catalog/python/sympy.json`, `test/packs/wigner_wigner.py` and
+`engine/algo-wigner-wigner/tests/fixed.rs`; the code there is Sagebrush's own.
 
 ```
 Copyright (c) 2006-2023 SymPy Development Team
@@ -2251,6 +2256,8 @@ cluster:
 - `engine/algo-kmeans`: scikit-learn's k-means: see the section scikit-learn.
 - `engine/algo-linkage`: SciPy's `scipy.cluster.hierarchy`, a function of scikit-learn and CPython's `heapq`: see the sections SciPy, scikit-learn and CPython.
 
+combinatorial: nothing.
+
 cones: nothing.
 
 contour: nothing.
@@ -2300,9 +2307,13 @@ eigen: nothing.
 
 eigs: nothing.
 
+elliptic: nothing.
+
 ensemble: nothing.
 
 errors: nothing.
+
+expint: nothing.
 
 factors: nothing.
 
@@ -2347,11 +2358,15 @@ kernels: nothing.
 
 krylov: nothing.
 
+kummer: nothing.
+
 latent: nothing.
 
 layout: nothing.
 
 leastsq: nothing.
+
+legendre: nothing.
 
 linear: nothing.
 
@@ -2458,6 +2473,10 @@ polyfit:
 
 polygons: nothing.
 
+polynomials:
+- `engine/algo-polynomials-orthopoly`: The argument checks, messages and weight functions of `scipy.special`'s `legendre`, `jacobi`, `chebyt`, ... and of their `orthopoly1d`, in
+  `lib/_packs/polynomials_orthopoly.py`, follow SciPy 1.18.1's `scipy/special/_orthogonal.py` (BSD 3-Clause). The Rust code adapts none of it.
+
 power: nothing.
 
 quadprog:
@@ -2544,6 +2563,8 @@ spectra: nothing.
 
 spectrum: nothing.
 
+spheroidal: nothing.
+
 statespace: nothing.
 
 survey: nothing.
@@ -2573,6 +2594,8 @@ volatility: nothing.
 wavelets: nothing.
 
 waves: nothing.
+
+wigner: nothing.
 
 windows: nothing.
 

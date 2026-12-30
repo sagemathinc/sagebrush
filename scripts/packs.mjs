@@ -20,6 +20,9 @@ import { areas, kernels } from "./packs-areas.mjs";
 import { PACKS_NOTICES } from "./packs-notices.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+// (a table's lines: its header may be indented or have a comment; the words of a list, in either kind of quotes)
+const tables = (toml, name) => [...toml.matchAll(new RegExp(`^[ \\t]*\\[${name}\\][ \\t]*(?:#.*)?\\n((?:(?![ \\t]*\\[).*\\n?)*)`, "gm"))].map((m) => m[1]).join("\n");
+const words = (t) => [...(t ?? "").matchAll(/"([^"]+)"|'([^']+)'/g)].map((m) => m[1] ?? m[2]);
 const field = (toml, key) => new RegExp(`^${key} = "([^"]*)"`, "m").exec(toml)?.[1];
 
 /** The packs: folder, package, library's name, area, whether it is a check crate. */
@@ -111,27 +114,35 @@ and, for the projects named, in their sections here. (Written by \`scripts/packs
   return out;
 }
 
-/** The crates of engine/ that a crate is built on, itself among them (by the manifests' paths; its tests' too), each with
- *  its features that are on: an optional dependency counts where a feature brings it in (engine/nd's threads: none does). */
-function builtOn(dir, at, wanted = ["default"], seen = new Map()) {
-  if (!existsSync(join(at, "engine", dir, "Cargo.toml"))) return seen;
-  const on = seen.get(dir) ?? new Set(), more = wanted.filter((f) => !on.has(f));
-  if (seen.has(dir) && !more.length) return seen;
-  seen.set(dir, on);
-  const toml = readFileSync(join(at, "engine", dir, "Cargo.toml"), "utf8"), words = (t) => [...(t ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-  const table = /^\[features\]\n((?:(?!\[).*\n?)*)/m.exec(toml)?.[1].replace(/#.*/g, "") ?? "";
-  const features = Object.fromEntries([...table.matchAll(/^"?([\w-]+)"?\s*=\s*\[([^\]]*)\]/gm)].map((m) => [m[1], words(m[2])]));
-  for (const queue = [...more]; queue.length;) {
+/** The features that are on in a manifest where these are asked for: they, and what its [features] says they bring. */
+function turnedOn(toml, wanted) {
+  const table = tables(toml, "features").replace(/#.*/g, ""), on = new Set();
+  const features = Object.fromEntries([...table.matchAll(/^[ \t]*["']?([\w-]+)["']?\s*=\s*\[([^\]]*)\]/gm)].map((m) => [m[1], words(m[2])]));
+  for (const queue = [...wanted]; queue.length;) {
     const f = queue.pop();
     if (on.has(f)) continue;
     on.add(f);
     queue.push(...(features[f] ?? []));
   }
-  for (const m of toml.matchAll(/^[ \t]*"?([\w-]+)"?.*path\s*=\s*"\.\.\/([^"/]+)".*$/gm)) {
+  return on;
+}
+
+/** The features asked of a dependency by its line, and by the features that are on beside it ("x/feature"). */
+const askedOf = (key, line, on) => ["default", ...words(/\bfeatures\s*=\s*\[([^\]]*)\]/.exec(line)?.[1]), ...[...on].flatMap((f) => new RegExp(`^${key}\\??/(.+)$`).exec(f)?.[1] ?? [])];
+
+/** The crates of engine/ that a crate is built on, itself among them (by the manifests' paths; with `tests`, its tests' too),
+ *  each with its features that are on: an optional dependency counts where a feature brings it in (engine/nd's threads:
+ *  none does). */
+function builtOn(dir, at, wanted = ["default"], tests = true, seen = new Map()) {
+  if (!existsSync(join(at, "engine", dir, "Cargo.toml"))) return seen;
+  const had = seen.get(dir) ?? new Set();
+  if (seen.has(dir) && wanted.every((f) => had.has(f))) return seen;
+  const toml = readFileSync(join(at, "engine", dir, "Cargo.toml"), "utf8"), on = turnedOn(toml, [...had, ...wanted]);
+  seen.set(dir, on);
+  for (const m of (tests ? toml : toml.replace(tables(toml, "dev-dependencies"), "")).matchAll(/^[ \t]*["']?([\w-]+)["']?.*path\s*=\s*"\.\.\/([^"/]+)".*$/gm)) {
     // (a feature names it: "dep:x", "x", or "x/feature", which also asks for a feature of its own)
-    const asked = [...on].flatMap((f) => new RegExp(`^${m[1]}\\??/(.+)$`).exec(f)?.[1] ?? []);
     const is = !/optional\s*=\s*true/.test(m[0]) || [...on].some((f) => f === m[1] || f === `dep:${m[1]}` || f.startsWith(`${m[1]}/`));
-    if (is) builtOn(m[2], at, ["default", ...words(/\bfeatures\s*=\s*\[([^\]]*)\]/.exec(m[0])?.[1]), ...asked], seen);
+    if (is) builtOn(m[2], at, askedOf(m[1], m[0], on), tests, seen);
   }
   return seen;
 }
@@ -144,14 +155,17 @@ export function problems(at = root) {
     const toml = readFileSync(join(at, "engine", p.dir, "Cargo.toml"), "utf8"), has = (f) => existsSync(join(at, "engine", p.dir, f));
     // (std, other packs, engine crates that don't reach the ledger and what engine/bigint gives numbers' traits; its tests,
     // and its check crate, whatever the engine has)
-    for (const [, dev, lines] of toml.matchAll(/^\[(dev-)?dependencies\]\n((?:(?!\[).*\n?)*)/gm)) for (const line of lines.split("\n").filter((l) => /^[A-Za-z]/.test(l))) {
+    // (what a kernel's module is built on, with the features that the pack turns on in it, by the line or by its own [features])
+    const on = turnedOn(toml, ["default"]);
+    for (const dev of [false, true]) for (const line of tables(toml, dev ? "dev-dependencies" : "dependencies").split("\n").map((l) => l.trim()).filter((l) => /^["'A-Za-z]/.test(l))) {
       const to = /path = "\.\.\/([^"/]+)"/.exec(line)?.[1], bads = (why) => bad.push(`engine/${p.dir}/Cargo.toml: ${line}: ${why}`);
-      if (/^num-(traits|integer) = "/.test(line) || names.has(to)) continue;
+      if (/^num-(traits|integer) = "/.test(line)) continue;
+      const under = dev || p.check || to === undefined ? new Map() : builtOn(to, at, askedOf(/^["']?([\w-]+)/.exec(line)?.[1], line, on), false);
       if (to === undefined || !existsSync(join(at, "engine", to, "Cargo.toml"))) bads("neither a pack nor a crate of the engine");
       else if (to === "nd" && !line.includes('features = ["library"]')) bads('needs features = ["library"] (without the exports and the panic handler of engine/nd\'s own module)');
-      else if (!dev && !p.check && builtOn(to, at).has("ledger")) bads("a kernel's module has no ledger, so a pack can't be built on this crate");
+      else if (under.has("ledger")) bads("a kernel's module has no ledger, so a pack can't be built on this crate");
       // (engine/mp: it has a module's exports, and an import that the page doesn't give these modules)
-      else if (!dev && !p.check && builtOn(to, at).has("mp")) bads("it belongs to a module of its own, so a pack can't be built on it");
+      else if (under.has("mp")) bads("it belongs to a module of its own, so a pack can't be built on it");
     }
     // (every other way to write a table too, [dependencies.x] among them, so that the lines above see each dependency)
     for (const [, t] of toml.matchAll(/^[ \t]*\[(.*)$/gm)) if (!/^(package|lib|dependencies|dev-dependencies|features|lints|package\.metadata\.sagebrush)\]\s*(#.*)?$/.test(t))
@@ -210,10 +224,12 @@ function tidy(dirs) {
 function add(pack, area, name) {
   if (!Object.hasOwn(areas(), area)) throw new Error(`no area ${area} in engine/algo-host/areas.json`);
   if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name) || name.endsWith("-check")) throw new Error(`${name}: lower-case words with dashes`);
-  const dir = `algo-${area}-${name}`, to = join(root, "engine", dir), pkg = `sagebrush-algos-${area}-${name}`;
-  if (existsSync(to)) throw new Error(`engine/${dir} is there already`);
+  const dir = `algo-${area}-${name}`, to = join(root, "engine", dir), checked = to + "-check", pkg = `sagebrush-algos-${area}-${name}`;
+  for (const d of [to, checked]) if (existsSync(d)) throw new Error(`${relative(root, d)} is there already`);
   const libName = (toml) => (field((/^\[lib\]/m.test(toml) ? toml.slice(toml.search(/^\[lib\]/m)).split(/\n\[/)[0] : ""), "name") ?? field(toml.slice(toml.search(/^\[package\]/m)), "name")).replaceAll("-", "_");
   const hasCheck = existsSync(join(pack, "check/Cargo.toml")) && existsSync(join(pack, "check/src/lib.rs"));
+  // (only src and tests are copied)
+  if (!existsSync(join(pack, "src/lib.rs"))) throw new Error(`${pack}: its library is not src/lib.rs`);
   const manifest = (toml, name, lib) => {
     // [package] and [lib] as they are but for the package's name; its check crate beside it; the workspace's lints
     const every = toml.split(/^(?=\[)/m), kept = (t) => /^\[(package|lib|dependencies|dev-dependencies|features)\]/.test(t);
@@ -239,18 +255,25 @@ function add(pack, area, name) {
   const own = readdirSync(pack), toml = readFileSync(join(pack, "Cargo.toml"), "utf8");
   for (const t of [toml, hasCheck ? readFileSync(join(pack, "check/Cargo.toml"), "utf8") : ""])
     if (/^[ \t]*license-file\b/m.test(t)) throw new Error(`${pack}: its Cargo.toml has license-file; name the license, license = "...", and put its text beside it as LICENSE-...`);
-  mkdirSync(to);
-  writeFileSync(join(to, "Cargo.toml"), manifest(toml, pkg, libName(toml)));
-  copy(pack, to, ["src", "tests", "SPEC.md", "PROVENANCE.md", ...own.filter((f) => /^LICENSE/.test(f))]);
+  // (both manifests before the first folder: a pack that is refused, here or below, leaves nothing behind)
+  const checkToml = hasCheck && readFileSync(join(pack, "check/Cargo.toml"), "utf8");
+  const mine = manifest(toml, pkg, libName(toml)), its = hasCheck && manifest(checkToml, `${pkg}-check`, libName(checkToml));
   const left = own.filter((f) => !["src", "tests", "SPEC.md", "PROVENANCE.md", "Cargo.toml", ...(hasCheck ? ["check"] : [])].includes(f) && !/^LICENSE/.test(f));
-  if (hasCheck) {
-    const c = readFileSync(join(pack, "check/Cargo.toml"), "utf8");
-    mkdirSync(to + "-check");
-    writeFileSync(join(to + "-check", "Cargo.toml"), manifest(c, `${pkg}-check`, libName(c)));
-    copy(join(pack, "check"), to + "-check", ["src", "tests"]);
-    left.push(...readdirSync(join(pack, "check")).filter((f) => !["src", "tests", "Cargo.toml"].includes(f)).map((f) => "check/" + f));
+  try {
+    mkdirSync(to);
+    writeFileSync(join(to, "Cargo.toml"), mine);
+    copy(pack, to, ["src", "tests", "SPEC.md", "PROVENANCE.md", ...own.filter((f) => /^LICENSE/.test(f))]);
+    if (hasCheck) {
+      mkdirSync(checked);
+      writeFileSync(join(checked, "Cargo.toml"), its);
+      copy(join(pack, "check"), checked, ["src", "tests"]);
+      left.push(...readdirSync(join(pack, "check")).filter((f) => !["src", "tests", "Cargo.toml"].includes(f)).map((f) => "check/" + f));
+    }
+    tidy({ [to]: pack, ...(hasCheck ? { [checked]: join(pack, "check") } : {}) });
+  } catch (e) {
+    for (const d of [to, checked]) rmSync(d, { recursive: true, force: true });
+    throw e;
   }
-  tidy({ [to]: pack, ...(hasCheck ? { [to + "-check"]: join(pack, "check") } : {}) });
   console.log(`engine/${dir}: the crate \`${libName(toml)}\`. Left out: ${left.join(", ")}`);
   const rust = readdirSync(join(to, "src"), { recursive: true }).filter((f) => f.endsWith(".rs"));
   for (const f of rust) for (const [i, l] of readFileSync(join(to, "src", f), "utf8").split("\n").entries()) if (/\b(const|static) \w*(MAX|LIMIT|CAP)\w*\b|\bunsafe\b/.test(l)) console.log(`  look at src/${f}:${i + 1}: ${l.trim().slice(0, 140)}`);

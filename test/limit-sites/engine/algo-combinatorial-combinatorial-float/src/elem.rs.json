@@ -1,0 +1,17 @@
+{
+ "engine/algo-combinatorial-combinatorial-float/src/elem.rs :: elementary :: l1.near(&ball(ln1p(t)), &ball(t).add(&Ball::one(), u64::MAX).log(1600).unwrap()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-combinatorial-combinatorial-float/src/elem.rs :: gammas_at :: let l = lg(u).add(&lg(v), P).sub(&lgamma(&ball(u).add(&ball(v), u64::MAX), P).unwrap(), P); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-combinatorial-combinatorial-float/src/elem.rs :: gammas_at :: let l = lgamma(&ball(u).add(&ball(v), u64::MAX), P).unwrap().sub(&lg(u), P); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

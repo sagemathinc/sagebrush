@@ -201,6 +201,13 @@ assert sp.poch(0, -1e5) == 0 and sp.poch(-1e5, 1e5) == inf and sp.poch(inf, -3) 
 for n in (3, 3.0, 5.0):
     assert sp.eval_legendre(n, inf) == inf and sp.eval_legendre(n, -inf) == -inf
 assert sp.eval_legendre(2, -inf) == inf and sp.eval_legendre(2.0, -inf) == inf and sp.eval_legendre(-3.0, -inf) == inf
+assert sp.eval_chebyt(3, inf) == inf and sp.eval_chebyu(3, -inf) == -inf and sp.eval_laguerre(1.0, inf) == -inf and sp.eval_hermite(5, inf) == inf
+assert sp.eval_legendre(2.5, -1) == -inf and np.isnan(sp.eval_legendre(2.5, -1.5)) and sp.eval_gegenbauer(0, 0, 0.3) == 1
+near(sp.eval_gegenbauer(2.5, -0.5, 0.3), 0.29114988610671955)
+near(sp.eval_jacobi(-3, 0, 0, 0.3), -0.365)
+assert sp.legendre(50).coeffs[-2] == 0 and sp.hermite(20).coeffs[-2] == 0 and sp.sh_chebyt(0).limits == (0, 1)
+near(sp.gegenbauer(1, -0.3).normcoef, 1.2696217447590368)
+near(sp.chebyu(0).normcoef, 1.2533141373155003)
 for x, y, re in ((1e-310, 27, 4499169.622955824), (1e-310, 30, 8.26968128796497e80), (1e-200, 27, 4.4991696229558376e116)):
     v, w, u = complex(sp.erf(complex(x, y))), complex(sp.erfc(complex(x, y))), complex(sp.erfi(complex(y, x)))
     near(v.real, re)

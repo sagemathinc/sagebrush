@@ -1,6 +1,10 @@
 """scipy.special for Sagebrush: SciPy's names and conventions over lib/_special.py,
 the special functions MATLAB, Sage and this module share.
 
+Nothing here limits how long a call may take. A few can take seconds, minutes or longer, and Stop ends them: hyp0f1, hyp1f1,
+hyperu and hyp2f1 for parameters in the thousands and up, the eval_* functions for large degrees that aren't whole, the
+orthopoly1d objects of degrees in the thousands, and the spheroidal functions for n or c in the thousands and up.
+
 For the SciPy 1.18 ufuncs:
 - Its result type is SciPy's loop for the arguments: the first of float32,
   float64, complex64 and complex128 (the complex ones only where SciPy has
@@ -15,7 +19,11 @@ For the SciPy 1.18 ufuncs:
 - Where SciPy has a value that Sagebrush doesn't compute (a complex Airy
   argument, say), it raises NotImplementedError, never a guess.
 
-Real zeta uses a native loop, and the real Bessel functions J, Y, I and K the
+Real zeta uses a native loop. The orthogonal polynomials (eval_* and the
+orthopoly1d objects) come from the kernel of lib/_packs/polynomials_orthopoly.py,
+short calls from exact integers here, the same values; exp1, expi, expn, sici and shichi from those of
+engine/algo-expint-expint, finite up to the ends of the doubles, where SciPy's
+overflow or underflow early (its SPEC.md lists the differences); the real Bessel functions J, Y, I and K the
 kernel of engine/algo-bessel-bessel-int (lib/_packs/bessel_bessel_int.py): at
 most 1.5 units in the last place off, next to zeros of J, Y and I 2**-58 of the
 function's size.  Where SciPy 1.18.1 has a wrong value they have the right one
@@ -30,7 +38,7 @@ the last digit where SciPy loses some.  Without its files (no connection)
 real arguments take the port, with SciPy's errors.
 
 Ported from SciPy 1.18 (BSD 3-Clause, see NOTICE.md): comb, perm and
-factorial's argument handling and polygamma's formula
+the factorials' argument handling and polygamma's formula
 (scipy/special/_basic.py), logsumexp, softmax and log_softmax
 (scipy/special/_logsumexp.py) and log_ndtr's formulas (_faddeeva.cxx); and
 from xsf, SciPy's special-function library (BSD 3-Clause, see NOTICE.md):
@@ -42,6 +50,7 @@ polynomial (include/xsf/orthogonal_eval.h, eval_legendre_l) and ndtri
 
 import math as _math
 import cmath as _cmath
+import sys as _sys
 
 import numpy as np
 
@@ -84,7 +93,15 @@ __all__ = [
            "cosdg", "tandg", "cotdg", "sinc", "diric", "owens_t", "sph_harm_y_all", "sph_legendre_p",
            "sph_legendre_p_all", "mathieu_a", "mathieu_b", "mathieu_cem", "mathieu_sem", "mathieu_even_coef",
            "mathieu_odd_coef", "mathieu_modcem1", "mathieu_modcem2", "mathieu_modsem1", "mathieu_modsem2",
-           "wrightomega", "wright_bessel", "log_wright_bessel"]
+           "wrightomega", "wright_bessel", "log_wright_bessel", "hyp0f1", "sici", "shichi", "factorial2",
+           "factorialk", "stirling2", "bernoulli", "euler", "pro_cv", "pro_cv_seq", "pro_ang1", "pro_ang1_cv",
+           "pro_rad1", "pro_rad1_cv", "pro_rad2", "pro_rad2_cv", "obl_cv", "obl_cv_seq", "obl_ang1", "obl_ang1_cv",
+           "obl_rad1", "obl_rad1_cv", "obl_rad2", "obl_rad2_cv", "legendre_p_all", "assoc_legendre_p_all", "lqmn",
+           "lqn", "eval_chebyu", "eval_chebyc", "eval_chebys", "eval_sh_legendre", "eval_sh_chebyt", "eval_sh_chebyu",
+           "eval_sh_jacobi", "eval_gegenbauer", "eval_genlaguerre", "eval_hermitenorm", "legendre", "chebyt",
+           "chebyu", "chebyc", "chebys", "jacobi", "laguerre", "genlaguerre", "hermite", "hermitenorm", "gegenbauer",
+           "sh_legendre", "sh_chebyt", "sh_chebyu", "sh_jacobi", "wofz", "dawsn", "voigt_profile", "elliprc",
+           "elliprd", "elliprf", "elliprg", "elliprj"]
 
 _NAN = float("nan")
 # (the most terms a variable-work path sums for one value: the Hurwitz zeta's
@@ -102,6 +119,9 @@ _SQRT2 = 1.4142135623730951
 def _as_result(values, dtype):
     # (a value past float32's range is infinite without a word, as in C)
     return np.array(values, dtype=dtype)
+
+
+_DOUBLES = (float, np.float64)
 
 
 def _weak(a):
@@ -190,17 +210,26 @@ def _admit(name, work, cols):
 
 
 def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex_output=False,
-           finish=None, label=None, bessel=False, pack=None, whole=None):
+           finish=None, label=None, bessel=False, pack=None, whole=None,
+           every=None, quick=None, degree=False):
     """A SciPy-like ufunc from scalar functions real(*floats) and cplx(*complexes);
     work(*floats) -> (terms, reason) declares a real loop's variable work.
     bessel: the order is real, and the complex loop takes the whole arrays, cplx(order, z); with real None it is the only loop.
     label, when given, is the public name its errors use (the ufunc's own name is SciPy's internal one).
     pack(c, *arrays), when given, is the whole real loop c by a kernel, or None to leave it to real, which also stands in
     where the kernels' code can't be had (a page without a connection); real is None where there is no such substitute.
-    whole(*columns), when given, takes the flat float64 or complex128 columns and gives the nout results so, or None."""
+    whole(*columns), when given, takes the flat float64 or complex128 columns and gives the nout results so, or None.
+    every(c, arrays, the same broadcast), when given, is asked first for a loop c, real or complex: the values, an array or
+    with nout > 1 a list of them, or None to leave them to the others.
+    quick(arguments), when given, is asked before all: the results for plain numbers, or None.
+    degree: the first argument is a polynomial's degree."""
     shown = label or name
 
     def f(*args, **kw):
+        if quick is not None and not kw and len(args) == nin:
+            r = quick(args)
+            if r is not None:
+                return r
         subok = np._check_subok(kw.pop("subok", True))
         if kw:
             raise NotImplementedError("scipy.special.%s: keyword arguments (%s) are not supported in Sagebrush" % (shown, ", ".join(sorted(kw))))
@@ -210,17 +239,22 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
             raise TypeError("%s() takes from %d to %d positional arguments but %d %s given"
                             % (shown, nin, nin + nout, len(args), "was" if len(args) == 1 else "were"))
         if integer and name != "expn":
-            if name != "eval_hermite" and np.asarray(args[-1]).dtype.kind == "c":
-                raise NotImplementedError("scipy.special.%s: complex polynomial argument" % shown)
             if not np.can_cast(np.asarray(args[0]).dtype, "l", "safe"):
-                if name == "eval_hermite" or np.asarray(args[0]).dtype.kind not in "fu":
-                    raise _unsupported(name)
-                raise NotImplementedError("scipy.special.%s: non-integer degree dtype" % shown)
-        confluent = shown in ("hyp1f1", "hyperu")
-        c, arrs = _loop(shown, args, confluent or cplx is not None, real=1 if bessel else 0,
-                        whole=integer or name in ("eval_legendre", "yn", "kn"))
-        if confluent and c in "FD":
-            raise NotImplementedError("scipy.special.%s: complex arguments are not in Sagebrush yet" % shown)
+                raise _unsupported(name)
+        if degree:
+            # (Python integers are C longs in a degree, and floats elsewhere)
+            if type(args[0]) is int and not -2 ** 63 <= args[0] < 2 ** 63:
+                raise OverflowError("Python int too large to convert to C long")
+            args = (args[0], *(float(a) if type(a) is int and abs(a) >= 2 ** 63 else a for a in args[1:]))
+            if any(np.asarray(a).dtype.kind == "c" for a in args[:-1]):
+                raise _unsupported(name)
+        confluent = shown in ("hyp0f1", "hyp1f1", "hyperu")
+        # (the complex loops of these and of the polynomials have real parameters)
+        c, arrs = _loop(shown, args, confluent and shown != "hyperu" or cplx is not None,
+                        real=1 if bessel else nin - 1 if confluent or degree else 0, whole=integer or degree or name in ("yn", "kn"))
+        if degree and np.can_cast(np.asarray(args[0]).dtype, "l", "safe"):
+            # (a C long in SciPy's loop: two degrees above 2^53 can be the same double)
+            arrs[0] = np.asarray(args[0])
         kernel = pack is not None and c in "fd"
         # (shapes that broadcast whatever they are: a kernel's call needs no more of them)
         plain = kernel and (nin == 1 or nin == 2 and (arrs[0].shape == arrs[1].shape or not arrs[0].shape or not arrs[1].shape))
@@ -243,8 +277,13 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
             b = np.broadcast_arrays(*arrs)
         shape = b[0].shape
         # Account for broadcast columns and tuple outputs before flattening.
-        if nout > 1 or integer or complex_output or work is not None:
+        if nout > 1 or integer or complex_output or work is not None or every is not None:
             _admit_work(b[0].size * (nin + nout + 1) * 16, "scipy.special." + shown)
+        if every is not None:
+            got = every(c, arrs, b)
+            if got is not None:
+                got = [np._ufunc_result(f, args, v.reshape(shape), subok, index=j) for j, v in enumerate(got if nout > 1 else (got,))]
+                return tuple(got) if nout > 1 else got[0]
         if shown == "zeta" and c in "fd":
             # (wrapped as every ufunc's result: an operand's __array_wrap__, a scalar for a 0-d one)
             return np._ufunc_result(f, args, _zeta_vector(b, c), subok, index=0)
@@ -252,10 +291,11 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
             from _numpy import _confluent
             _admit_work(b[0].size * (nin + 2) * 16, "scipy.special." + shown)
             cols = [a.ravel() for a in b]
-            result = _confluent(shown, *cols)
+            result = 0 if shown == "hyp0f1" or c in "FD" else _confluent(shown, *cols)
             if type(result) is int:
-                raise NotImplementedError("scipy.special.%s(%r, %r, %r): an accurate value needs more work than one element may take"
-                                          % (shown, *(float(v[result]) for v in cols)))
+                # (that kernel doesn't have the function, or refuses an element)
+                from _packs import kummer_hyp1f1
+                result = kummer_hyp1f1.values(shown, cols)
             return np._ufunc_result(f, args, result.reshape(shape), subok, index=0)
         is_c = c in "FD"
         if bessel and (is_c or real is None):
@@ -323,6 +363,21 @@ def _guard(name, fn, pole=None, domain=None, nan_pole=None):
             return _NAN
 
     return g
+
+
+def _zeta_kernel(name, asked):
+    """every= of a ufunc of one argument over the kernels of engine/algo-zeta-zeta-polylog, for the arrays that asked(x)
+    says; None for the others and without the kernels (offline, in a downloaded board), where the scalar functions here go on"""
+    def every(c, arrays, b):
+        x = b[0]
+        if x.size == 0 or not asked(x):
+            return None
+        try:
+            from _packs import zeta_zeta_polylog as _side
+            return getattr(_side, name)(x.astype("D" if c in "FD" else "d")).astype(c)
+        except (ImportError, RuntimeError):
+            return None
+    return every
 
 
 def _is_nonpos_int(x):
@@ -482,6 +537,13 @@ def _zeta_vector(arrays, dtype):
         raise NotImplementedError("scipy.special.zeta: real arguments require the native kernel")
     values = _zeta_array(cols[0], cols[1] if len(cols) == 2 else None)
     if values is None:
+        # More terms at negative q than this loop takes: a kernel does without them.
+        try:
+            from _packs import zeta_zeta_polylog as _side
+            values = _side.scipy_zeta(*cols, _zeta_array)
+        except (ImportError, RuntimeError):
+            pass
+    if values is None:
         # Reproduce the original per-value or aggregate refusal before
         # any element starts. The native scan may stop at the first excess.
         _admit("zeta", _hurwitz_work, [a.tolist() for a in cols])
@@ -530,7 +592,10 @@ def zeta(x, q=None, out=None):
 # (zeta(x) - 1, real x only, as SciPy's loops; nan at -inf)
 # (below 1/2 zeta itself, whose native kernel is closer than _special's)
 zetac = _ufunc("zetac", 1, _guard("zetac", lambda x: _NAN if x == -_INF else _zeta_real(x) - 1.0 if x < 0.5 else _S._zetac1(x),
-                                  pole=lambda x: _INF))
+                                  pole=lambda x: _INF),
+               # (loading the kernel takes as long as some 2000 values here; below -18 this function has zeros, next to which
+               # zeta(x) - 1 has no right digit)
+               every=_zeta_kernel("zetac", lambda x: x.size >= 2000 or any(v < -18 for v in x.ravel().tolist())))
 
 
 def _gamma_sign(x):
@@ -652,10 +717,47 @@ def _erfi_real(x):
     return x if _math.isinf(x) else float(_S.erfi(x))
 
 
-erf = _ufunc("erf", 1, _guard("erf", lambda x: float(_S.erf(x))), _guard("erf", _on_axis(lambda x: float(_S.erf(x)), _S.erf, _ERF_IM)))
-erfc = _ufunc("erfc", 1, _guard("erfc", lambda x: float(_S.erfc(x))), _guard("erfc", _on_axis(lambda x: float(_S.erfc(x)), _S.erfc, _ERFC_IM)))
-erfcx = _ufunc("erfcx", 1, _guard("erfcx", _erfcx_real), _guard("erfcx", _on_axis(_erfcx_real, _S.erfcx, _ERFCX_IM)))
-erfi = _ufunc("erfi", 1, _guard("erfi", _erfi_real), _guard("erfi", _on_axis(_erfi_real, _S.erfi, _ERFI_IM)))
+def _faddeeva(name, asked=None):
+    """every= of a ufunc over the kernels of engine/algo-special-faddeeva, for the loops and columns that asked(loop, *columns)
+    says; without asked there is nothing else that has the function"""
+    def every(c, arrays, b):
+        cols = [x.astype(c).ravel() for x in b]
+        if asked is not None and not asked(c, *cols):
+            return None
+        try:
+            from _packs import special_faddeeva as _side
+        except ImportError:
+            if asked is None:
+                raise
+            return None
+        got = _side.values(name, cols)
+        return got[0].astype(c) if len(got) == 1 else [v.astype(c) for v in got]
+    return every
+
+
+def _if_complex(loop, z):
+    return loop in "FD"
+
+
+def _if_long(loop, x):
+    # (the scalar functions are as good for real x, and loading the kernel takes as long as some hundred of their values)
+    return loop in "FD" or x.size >= 500
+
+
+erf = _ufunc("erf", 1, _guard("erf", lambda x: float(_S.erf(x))), _guard("erf", _on_axis(lambda x: float(_S.erf(x)), _S.erf, _ERF_IM)), every=_faddeeva("erf", _if_complex))
+erfc = _ufunc("erfc", 1, _guard("erfc", lambda x: float(_S.erfc(x))), _guard("erfc", _on_axis(lambda x: float(_S.erfc(x)), _S.erfc, _ERFC_IM)), every=_faddeeva("erfc", _if_complex))
+erfcx = _ufunc("erfcx", 1, _guard("erfcx", _erfcx_real), _guard("erfcx", _on_axis(_erfcx_real, _S.erfcx, _ERFCX_IM)), every=_faddeeva("erfcx", _if_long))
+erfi = _ufunc("erfi", 1, _guard("erfi", _erfi_real), _guard("erfi", _on_axis(_erfi_real, _S.erfi, _ERFI_IM)), every=_faddeeva("erfi", _if_long))
+
+
+def _wofz(c, arrays, b):
+    # (complex values for a real argument too)
+    return _faddeeva("wofz")(c.upper(), arrays, b)
+
+
+wofz = _ufunc("wofz", 1, None, True, every=_wofz)
+dawsn = _ufunc("dawsn", 1, None, True, every=_faddeeva("dawsn"))
+voigt_profile = _ufunc("voigt_profile", 3, None, every=_faddeeva("voigt_profile"))
 erfinv = _ufunc("erfinv", 1, _guard("erfinv", lambda y: 0.0 if y == 0 else float(_S.erfinv(y)), domain=lambda y: -1 <= y <= 1))
 erfcinv = _ufunc("erfcinv", 1, _guard("erfcinv", lambda q: -0.0 if q == 1 else float(_S.erfcinv(q)), domain=lambda q: 0 <= q <= 2))
 
@@ -829,8 +931,34 @@ def _exp1_real(x):
     return float(_S.exp_integral_e1(x).real) if isinstance(_S.exp_integral_e1(x), complex) else float(_S.exp_integral_e1(x))
 
 
+def _expint(name, nin=1, old="fdFD"):
+    """every= and quick= of a ufunc over the kernels of engine/algo-expint-expint; old: the loops, by their first letters, for
+    which the scalar functions here stand in where the kernels can't be had (no connection)"""
+    def every(c, arrays, b):
+        try:
+            from _packs import expint_expint as _side
+        except ImportError:
+            if c not in old:
+                raise
+            return None
+        got = [v.astype(c, copy=False) for v in _side.ufunc(name, [a.astype(c).ravel() for a in b])]
+        return got if len(got) > 1 else got[0]
+
+    def quick(args):
+        # (single numbers of the 'd' loop: what every() comes to)
+        if len(args) != nin or not all(type(a) in _DOUBLES or type(a) is int and -2**53 <= a <= 2**53 for a in args):
+            return None
+        try:
+            from _packs import expint_expint as _side
+        except ImportError:
+            return None
+        got = _side.ufunc(name, [np.array([a], dtype=np.float64) for a in args])
+        return got[0][0] if len(got) == 1 else tuple([v[0] for v in got])
+    return {"every": every, "quick": quick}
+
+
 exp1 = _ufunc("exp1", 1, _guard("exp1", _exp1_real, pole=lambda x: _INF),
-              _guard("exp1", lambda z: complex(_INF, 0) if z == 0 else complex(_S.exp_integral_e1(z))))
+              _guard("exp1", lambda z: complex(_INF, 0) if z == 0 else complex(_S.exp_integral_e1(z))), **_expint("exp1"))
 
 
 def _expi(x):
@@ -843,13 +971,17 @@ def _expi(x):
     return float(_S.exp_integral_ei(x))
 
 
-expi = _ufunc("expi", 1, _guard("expi", _expi, pole=lambda x: -_INF))
+expi = _ufunc("expi", 1, _guard("expi", _expi, pole=lambda x: -_INF), True, **_expint("expi", old="fd"))
+sici = _ufunc("sici", 1, None, True, nout=2, **_expint("sici", old=""))
+shichi = _ufunc("shichi", 1, None, True, nout=2, **_expint("shichi", old=""))
 
 
 def lambertw(z, k=0, tol=1e-8):
     """lambertw(z, k=0, tol=1e-8): the branch k of the Lambert W function,
     always complex, as SciPy's (tol is accepted; the result is accurate to
-    double precision)."""
+    double precision, each part of it too, where SciPy's far smaller part
+    can have no right digit, and next to -1/e, where SciPy's has half of
+    its digits)."""
     z, tol = np.asarray(z), np.asarray(tol)
     if z.dtype.kind not in "biufc" or tol.dtype.kind not in "biuf":
         raise TypeError("ufunc '_lambertw' not supported for the input types, and the inputs could not be safely "
@@ -858,8 +990,11 @@ def lambertw(z, k=0, tol=1e-8):
     ks = np.asarray(k)
     ks = np.asarray([int(v) for v in ks.ravel().tolist()], dtype="l").reshape(ks.shape)
     dt = "F" if z.dtype.char == "F" and np.can_cast(tol.dtype, "f") else "D"
-    zs, ks, _ = np.broadcast_arrays(z, ks, tol)
-    out = []
+    try:
+        zs, ks, _ = np.broadcast_arrays(z, ks, tol)
+    except ValueError:
+        raise ValueError("operands could not be broadcast together with shapes %s %s %s " % (z.shape, ks.shape, tol.shape)) from None
+    out, later, at = [], [], []  # (later: the points a kernel makes certain together, _special._w_rounded; at: their places)
     for zv, kv in zip(zs.astype("D").ravel().tolist(), ks.ravel().tolist()):
         zv = complex(zv)
         if zv != zv or zv == 0 and kv == 0:
@@ -877,11 +1012,25 @@ def lambertw(z, k=0, tol=1e-8):
             # (SciPy's: W_-1's real value on (-1/e, 0) for a zero imaginary part of either sign)
             zv = zv.real
         try:
-            out.append(complex(_S.lambert_w(zv, int(kv))))
+            if isinstance(zv, complex) and _S._cabs(zv) == _INF:
+                # (an infinite imaginary part has no value, as in SciPy; a modulus beyond the doubles has one)
+                if not _math.isinf(zv.imag):
+                    later.append((zv, kv))
+                out.append(complex(_NAN, _NAN))
+            else:
+                out.append(complex(_S._lambertw1(zv, kv, later)))
         except _S.NotCovered as e:
             raise NotImplementedError("scipy.special.lambertw(%r, %r): %s" % (zv, kv, e)) from None
         except (ValueError, OverflowError, ZeroDivisionError):
             out.append(complex(_NAN, _NAN))
+        if len(later) > len(at):
+            at.append(len(out) - 1)
+    if later:
+        for i, p, w in zip(at, later, _S._w_rounded(later, [out[i] for i in at])):
+            if w != w:
+                raise NotImplementedError("scipy.special.lambertw(%r, %r): Sagebrush covers complex arguments whose modulus is "
+                                          "within the doubles" % p)
+            out[i] = w
     res = np.array(out, dtype=dt).reshape(zs.shape)
     return res[()] if zs.shape == () else res
 
@@ -915,7 +1064,8 @@ def _spence_real(x):
     return float(v.real) if isinstance(v, complex) else float(v)
 
 
-spence = _ufunc("spence", 1, _guard("spence", _spence_real), _guard("spence", lambda z: complex(_S.dilog(1 - z))))
+spence = _ufunc("spence", 1, _guard("spence", _spence_real), _guard("spence", lambda z: complex(_S.dilog(1 - z))),
+                every=_zeta_kernel("spence", lambda x: True))
 
 
 # ------------------------------------------------------------------ elliptic integrals, Bessel and Legendre functions
@@ -1056,7 +1206,7 @@ def fresnels_zeros(nt):
 
 
 ellipj = _ufunc("ellipj", 2, _K.ellipj, nout=4)
-expn = _ufunc("expn", 2, _K.expn, integer=True)
+expn = _ufunc("expn", 2, _K.expn, integer=True, **_expint("expn", 2, "fd"))
 
 
 def _bessel_work(v, x):
@@ -1194,6 +1344,23 @@ berp_zeros, beip_zeros, kerp_zeros, keip_zeros = map(_kelvin_zeros, ("berp_zeros
 kelvin_zeros = _kelvin_zeros("kelvin_zeros")
 ellipkinc = _ufunc("ellipkinc", 2, _guard("ellipkinc", lambda phi, m: _K.incomplete(phi, m, False)))
 ellipeinc = _ufunc("ellipeinc", 2, _guard("ellipeinc", lambda phi, m: _K.incomplete(phi, m, True)))
+
+
+def _carlson(name, nin, doc):
+    def f(*args, **kw):
+        from _packs import elliptic_carlson
+        return elliptic_carlson.evaluate(f, nin, args, kw)
+
+    f.__name__ = f.__qualname__ = name
+    f.__doc__ = doc
+    return f
+
+
+elliprc = _carlson("elliprc", 2, "elliprc(x, y, out=None): Carlson's degenerate elliptic integral RC(x, y) = RF(x, y, y); for real y < 0 its principal value.")
+elliprd = _carlson("elliprd", 3, "elliprd(x, y, z, out=None): Carlson's elliptic integral of the second kind RD(x, y, z) = RJ(x, y, z, z).")
+elliprf = _carlson("elliprf", 3, "elliprf(x, y, z, out=None): Carlson's symmetric elliptic integral of the first kind RF(x, y, z).")
+elliprg = _carlson("elliprg", 3, "elliprg(x, y, z, out=None): Carlson's symmetric elliptic integral of the second kind RG(x, y, z).")
+elliprj = _carlson("elliprj", 4, "elliprj(x, y, z, p, out=None): Carlson's symmetric elliptic integral of the third kind RJ(x, y, z, p); for real p < 0 its principal value.")
 
 
 def _jv(v, x):
@@ -1596,9 +1763,45 @@ def _lpmv(m, v, x):
         v = -v - 1
     if m == 0 and abs(x) > 1:
         # (a polynomial, at every x; by abs(x), where no two terms of the recurrence cancel, past the doubles too)
-        r = _legendre(v, abs(x))
+        r = _recurrence("legendre", int(v), abs(x), 10 ** 4)
+        if r is None:
+            r = _legendre(v, abs(x))
         return -r if x < 0 and v % 2 == 1 else r
-    return float(_S.assoc_legendre_p(int(v), int(m), x))
+    if abs(m) <= v <= 300:
+        return _ferrers_exact(int(v), int(m), x, False)
+    return float(_S.assoc_legendre_p(int(v), int(m), x)) + 0.0  # (a zero is 0.0, as the kernel's)
+
+
+def _legendre_side():
+    """The Legendre functions' kernels, or None where there is no connection to load them (Python loops then do what they can)."""
+    try:
+        from _packs import legendre_legendre
+    except ImportError:
+        return None
+    return legendre_legendre
+
+
+def _lpmv_vector(m, v, x):
+    # (about 0.3 us (degree + 5)^2 a value in Python: up to 20 ms, less than the kernel takes to load. By the numbers alone,
+    # so that a call's last digits never depend on what was called before.)
+    if sum((abs(n) + 5) ** 2 for n in v if abs(n) < 1e9) <= 60000:
+        return None
+    side = _legendre_side()
+    return None if side is None else side.ferrers(m, v, x)
+
+
+def _lpmv_every(c, arrays, b):
+    cols = [a.astype("d").ravel().tolist() for a in b]
+    known = _lpmv_vector(*cols)
+    if known is None:
+        return None
+    # (what the kernel leaves out, one by one)
+    rest = [i for i, v in enumerate(known) if v is None]
+    _admit("lpmv", _lpmv_work, [[col[i] for i in rest] for col in cols])
+    for i in rest:
+        _work_started[0] += 1
+        known[i] = _lpmv_real(*[col[i] for col in cols])
+    return np.array(known, dtype=c)
 
 
 def _legendre_work(n, x):
@@ -1613,27 +1816,19 @@ def _legendre_work(n, x):
     return (n if n >= 2 else 0), "a degree above %d (its recurrence's work)" % _WORK_MAX
 
 
-_legendre_real = _guard("eval_legendre", _legendre)
-# (P_0 = P_-1 = 1 at every x, a NaN too, and P_n(1) = 1 for every n, as SciPy's)
-eval_legendre = _ufunc("eval_legendre", 2, lambda n, x: 1.0 if x == 1 or n in (0, -1) else _legendre_real(n, x), work=_legendre_work)
-lpmv = _ufunc("lpmv", 3, _guard("lpmv", _lpmv),
-              work=lambda m, v, x: _legendre_work(v, x) if m == 0 and abs(x) > 1 else (0, ""))
+def _lpmv_work(m, v, x):
+    return _legendre_work(v, x) if m == 0 and abs(x) > 1 else (0, "")
 
 
-# Integer loops of scipy.special.orthogonal_eval. The order of the
-# recurrence operations matters near roots and for signed zeros.
+_lpmv_real = _guard("lpmv", _lpmv)
+lpmv = _ufunc("lpmv", 3, _lpmv_real, work=_lpmv_work, every=_lpmv_every)
+
+
 def _poly_work(n, *args):
     return abs(int(n)), "degree exceeds recurrence work budget"
 
 
-def _chebyt(n, x):
-    a, b = -1.0, 0.0
-    for _ in range(abs(int(n)) + 1):
-        previous = a
-        a, b = b, (2 * x) * b - a
-    return (b - previous) / 2
-
-
+# (SciPy's recurrences, for the rules' weights)
 def _hermite(n, x):
     if n < 0 or x != x:
         return _NAN
@@ -1644,18 +1839,6 @@ def _hermite(n, x):
     if n == 0:
         return 1.0
     return (t if n == 1 else t * b - a) * (2.0 ** (n / 2))
-
-
-def _laguerre(n, x):
-    if x != x:
-        return _NAN
-    if n <= 0:
-        return 1.0 if n == 0 else 0.0
-    d, p = -x, 1 - x
-    for k in range(1, int(n)):
-        d = -x / (k + 1) * p + (k / (k + 1)) * d
-        p += d
-    return p
 
 
 def _jacobi(n, alpha, beta, x):
@@ -1684,19 +1867,256 @@ def _jacobi(n, alpha, beta, x):
     return _binom(n + alpha, n) * p
 
 
-def _integer_eval(name, nin, fn):
-    def loop(*args):
+# The polynomials of a whole degree at a float, exactly in integers and rounded once: the kernel's values, for short calls and
+# where the kernel can't be loaded; None where they take more than `most` microseconds, about.  x is X / 2^s; b and a are the
+# values of two neighbouring degrees k and k - 1 times 2^(k s), and k! too for Legendre's and Laguerre's.
+def _parts(x):
+    """X and s"""
+    X, D = x.as_integer_ratio()
+    return X, D.bit_length() - 1
+
+
+def _recurrence(family, n, x, most):
+    if x != x:
+        return 1.0 if n in (0, -1) and family == "legendre" else _NAN
+    if n < 0:
+        if family in ("hermite", "laguerre"):
+            return _NAN if family == "hermite" else 0.0
+        n = -n if family == "chebyt" else -1 - n
+    if n == 0 or x == 1 and family == "legendre":
+        return 1.0
+    if _math.isinf(x):
+        return -_INF if n % 2 and (x < 0) != (family == "laguerre") else _INF
+    X, s = _parts(x)
+    if n + 4e-5 * n * n * (X.bit_length() + s) > most:
+        return None
+    d, below = 2 * s, 1 << n * s
+    if family == "legendre":
+        a, b = 1, X
+        for k in range(1, n):
+            a, b = b, (2 * k + 1) * X * b - (k * k * a << d)
+        below *= _math.factorial(n)
+    elif family == "laguerre":
+        D = 1 << s
+        a, b = 1, D - X
+        for k in range(1, n):
+            a, b = b, ((2 * k + 1) * D - X) * b - (k * k * a << d)
+        below *= _math.factorial(n)
+    else:
+        T, a, b = 2 * X, 1, X if family == "chebyt" else 2 * X
+        for k in range(1, n):
+            a, b = b, T * b - ((a if family == "chebyt" else 2 * k * a) << d)
+    if b == 0:
+        # (SciPy's sign of an odd polynomial's zero at 0, by the slope there)
+        return 0.0 if x != 0 or family == "legendre" and n > 1 else x if n % 4 == 1 else -x
+    return _quotient(b, below)
+
+
+def _quotient(a, b):
+    try:
+        return a / b
+    except OverflowError:
+        return _INF if a > 0 else -_INF
+
+
+def _jacobi_exact(n, alpha, beta, x, most):
+    if n == 0:
+        return 1.0
+    if n < 0 or not _math.isfinite(alpha) or not _math.isfinite(beta) or _math.isinf(x):
+        return None if n < 0 or x == x and alpha == alpha and beta == beta else _NAN
+    if x != x:
+        return _NAN
+    got = _jacobi_ratio(n, alpha, beta, x, most)
+    return got and _quotient(*got)
+
+
+def _jacobi_ratio(n, alpha, beta, x, most):
+    """The numerator and denominator of the sum over k of C(n, k) (n + alpha + beta + 1)_k (alpha + k + 1)_(n-k) ((x - 1) / 2)^k / n!
+    (DLMF 18.5.7)"""
+    X, s = _parts(x)
+    (A, r), (B, t) = _parts(alpha), _parts(beta)
+    e = max(r, t)
+    A, B, u = A << e - r, B << e - t, X - (1 << s)
+    if 3 * n + 1e-4 * n * n * (A.bit_length() + B.bit_length() + e + u.bit_length() + s) > most:
+        return None
+    total = term = 1
+    for k in range(1, n + 1):
+        term = term * (n + 1 - k) * ((n + k << e) + A + B) * u // k
+        total = (total * ((k << e) + A) << s + 1) + term
+    return total, _math.factorial(n) << n * (e + s + 1)
+
+
+def _legendre_ratio(n, k, x):
+    """The numerator and denominator of the k-th derivative of P_n at x, (n + k)! / (2^k n!) P_(n-k)^(k, k)(x) (DLMF 18.9.15)"""
+    if k > n:
+        return 0, 1
+    a, b = _jacobi_ratio(n - k, k, k, x, _INF)
+    return a * _math.perm(n + k, k), b << k
+
+
+def _legendre_exact(n, x, diff):
+    """P_n(x) and its derivatives up to the order `diff`"""
+    return [_recurrence("legendre", n, x, _INF)] + [_quotient(*_legendre_ratio(n, k, x)) for k in range(1, diff + 1)]
+
+
+def _ferrers_exact(n, m, x, norm):
+    """P_n^m(x) for |m| <= n and |x| <= 1, rounded once from its square"""
+    l = abs(m)
+    a, b = _legendre_ratio(n, l, x)
+    if a == 0 or l and abs(x) == 1:
+        return 0.0  # (as the kernel; not 0.0 * a, for a may be beyond the doubles)
+    X, s = _parts(x)
+    low = a < 0
+    a, b = a * a * ((1 << 2 * s) - X * X) ** l, b * b << 2 * s * l
+    c = _math.perm(n + l, 2 * l)  # ((n + l)! / (n - l)!)
+    if norm:
+        a, b = a * (2 * n + 1), 2 * b * c
+    elif m < 0:
+        b *= c * c
+    # (67 bits of the root and one that says whether more follow)
+    t = 67 - (a.bit_length() - b.bit_length()) // 2
+    a, b = (a << 2 * t, b) if t > 0 else (a, b << -2 * t)
+    q, rest = divmod(a, b)
+    r = _math.isqrt(q)
+    r = 2 * r + (1 if rest or r * r != q else 0)
+    v = _quotient(r, 1 << t + 1) if t >= 0 else _quotient(r << -t, 2)
+    return -v if low != (m > 0 and m % 2 == 1) else v
+
+
+# How long the integers may take before the kernel is asked, in microseconds: for an array, a few of the kernel's calls (the first
+# loads its module, 80 ms); for one value less, as such calls come in loops.
+_POLY_SMALL, _POLY_ONE = 4000, 500
+
+
+def _polynomial(name, nin, loop=None, whole=False):
+    """The ufunc name(n, ..., x) of an orthogonal polynomial, by the kernel (lib/_packs/polynomials_orthopoly.py).
+    loop: the integers above, for whole degrees and a real x, for short calls and where the kernel can't be loaded.
+    whole: whole degrees and a real x only, as SciPy."""
+
+    def quick(args):
+        # one value of plain numbers
+        if type(args[0]) is not int or any(type(a) not in (int, float) for a in args) or abs(args[0]) > 10000:
+            return None
         try:
-            return fn(*args)
-        except (OverflowError, ZeroDivisionError, _S.NotCovered):
-            raise NotImplementedError("scipy.special.%s: overflowing polynomial normalization" % name) from None
-    return _ufunc(name, nin, loop, work=_poly_work, integer=True)
+            r = loop(args[0], *map(float, args[1:]), _POLY_ONE)
+        except OverflowError:  # (an integer beyond the doubles)
+            return None
+        return None if r is None else np.float64(r)
+
+    def by_loop(c, columns, most, one):
+        # the values, or None if the loop has them not, or needs more than `most`, or `one` for a value
+        n = columns[0]
+        if name == "eval_laguerre" and n.dtype.kind == "f" and np.any(n < 0):
+            return None  # (0 is SciPy's value for an integer below 0 alone)
+        if loop is None or c in "FD" or n.size * 5 > most or not np.all(np.isfinite(n) & (n == np.floor(n))):
+            return None
+        out, one = [], min(one, most / max(n.size, 1))
+        for k, *vals in zip(n.ravel().tolist(), *[a.astype(c).ravel().tolist() for a in columns[1:]]):
+            r = loop(int(k), *vals, one)
+            if r is None:
+                return None
+            out.append(r)
+        return np.array(out, dtype=c).reshape(n.shape)
+
+    def every(c, arrays, columns):
+        got = by_loop(c, columns, _POLY_SMALL, _POLY_ONE)
+        if got is not None:
+            return got
+        try:
+            from _packs import polynomials_orthopoly as _side
+            return _side.evaluate(name[5:], c, arrays, columns)
+        except NotImplementedError:
+            raise
+        except (ImportError, MemoryError, RuntimeError):
+            got = by_loop(c, columns, 10 ** 7, 10 ** 6)
+            if got is None:
+                raise
+            return got
+
+    return _ufunc(name, nin, None, None if whole else True, integer=whole, every=every, quick=loop and quick, degree=True)
 
 
-eval_chebyt = _integer_eval("eval_chebyt", 2, _chebyt)
-eval_hermite = _integer_eval("eval_hermite", 2, _hermite)
-eval_laguerre = _integer_eval("eval_laguerre", 2, _laguerre)
-eval_jacobi = _integer_eval("eval_jacobi", 4, _jacobi)
+# (P_0 = P_-1 = 1 at every x, a NaN too, and P_n(1) = 1 for every n, as SciPy's)
+eval_legendre = _polynomial("eval_legendre", 2, lambda *a: _recurrence("legendre", *a))
+eval_chebyt = _polynomial("eval_chebyt", 2, lambda *a: _recurrence("chebyt", *a))
+eval_chebyu = _polynomial("eval_chebyu", 2)
+eval_chebyc = _polynomial("eval_chebyc", 2)
+eval_chebys = _polynomial("eval_chebys", 2)
+eval_sh_legendre = _polynomial("eval_sh_legendre", 2)
+eval_sh_chebyt = _polynomial("eval_sh_chebyt", 2)
+eval_sh_chebyu = _polynomial("eval_sh_chebyu", 2)
+eval_jacobi = _polynomial("eval_jacobi", 4, _jacobi_exact)
+eval_sh_jacobi = _polynomial("eval_sh_jacobi", 4)
+eval_gegenbauer = _polynomial("eval_gegenbauer", 3)
+eval_laguerre = _polynomial("eval_laguerre", 2, lambda *a: _recurrence("laguerre", *a))
+eval_genlaguerre = _polynomial("eval_genlaguerre", 3)
+eval_hermite = _polynomial("eval_hermite", 2, lambda *a: _recurrence("hermite", *a), whole=True)
+eval_hermitenorm = _polynomial("eval_hermitenorm", 2, whole=True)
+
+
+def _orthopoly1d(family, n, parameters, monic):
+    from _packs import polynomials_orthopoly as _side
+    return _side.polynomial(family, n, parameters, monic)
+
+
+def legendre(n, monic=False):
+    return _orthopoly1d("legendre", n, (), monic)
+
+
+def chebyt(n, monic=False):
+    return _orthopoly1d("chebyt", n, (), monic)
+
+
+def chebyu(n, monic=False):
+    return _orthopoly1d("chebyu", n, (), monic)
+
+
+def chebyc(n, monic=False):
+    return _orthopoly1d("chebyc", n, (), monic)
+
+
+def chebys(n, monic=False):
+    return _orthopoly1d("chebys", n, (), monic)
+
+
+def jacobi(n, alpha, beta, monic=False):
+    return _orthopoly1d("jacobi", n, (alpha, beta), monic)
+
+
+def laguerre(n, monic=False):
+    return _orthopoly1d("laguerre", n, (), monic)
+
+
+def genlaguerre(n, alpha, monic=False):
+    return _orthopoly1d("genlaguerre", n, (alpha,), monic)
+
+
+def hermite(n, monic=False):
+    return _orthopoly1d("hermite", n, (), monic)
+
+
+def hermitenorm(n, monic=False):
+    return _orthopoly1d("hermitenorm", n, (), monic)
+
+
+def gegenbauer(n, alpha, monic=False):
+    return _orthopoly1d("gegenbauer", n, (alpha,), monic)
+
+
+def sh_legendre(n, monic=False):
+    return _orthopoly1d("sh_legendre", n, (), monic)
+
+
+def sh_chebyt(n, monic=False):
+    return _orthopoly1d("sh_chebyt", n, (), monic)
+
+
+def sh_chebyu(n, monic=False):
+    return _orthopoly1d("sh_chebyu", n, (), monic)
+
+
+def sh_jacobi(n, p, q, monic=False):
+    return _orthopoly1d("sh_jacobi", n, (p, q), monic)
 
 
 # SciPy 1.18's generalized Legendre ufuncs. Degree and order have their
@@ -1775,9 +2195,30 @@ def _associated(n, m, arg, norm, spherical):
     return 0.0 + b if n >= l + 2 else b
 
 
-def _legendre_family(name, inputs, diff, norm=False):
+def _norm(norm, diff):
+    if norm is False or norm is True:
+        return norm
+    # (SciPy looks it up among its loops, by (norm, diff_n))
+    if {True: True, False: True}.get(norm) is None:
+        raise KeyError((norm, int(diff)))
+    return bool(norm)
+
+
+def _within(a, bound):
+    if a.size == 1:
+        return abs(a.item()) <= bound
+    return bool(np.all(np.abs(a) <= bound))
+
+
+def _largest_square(a):
+    return float(np.max(a.astype("d") ** 2)) if a.size else 0.0
+
+
+def _legendre_family(name, inputs, diff, norm=False, branch_cut=2):
     plain = name == "legendre_p"
     spherical = name == "sph_harm_y"
+    if spherical and type(diff) is float and diff.is_integer():
+        diff = int(diff)  # (sph_harm_y alone takes diff_n=1.0)
     if not isinstance(diff, (int, np.integer)) or diff < 0:
         suffix = ", received: %s." % diff if plain else ""
         raise ValueError("diff_n must be a non-negative integer" + suffix)
@@ -1786,8 +2227,8 @@ def _legendre_family(name, inputs, diff, norm=False):
         if plain:
             raise NotImplementedError(msg)
         raise ValueError(msg)
-    if diff and not plain:
-        raise NotImplementedError("scipy.special.%s: diff_n=%s" % (name, diff))
+    diff = int(diff)
+    norm = _norm(norm, diff)
     arrs = [np.asarray(x) for x in inputs]
     first = 1 if plain else 2
     if not all(np.can_cast(a.dtype, "l", "safe") for a in arrs[:first]):
@@ -1795,16 +2236,46 @@ def _legendre_family(name, inputs, diff, norm=False):
     args = arrs[first:]
     if name == "assoc_legendre_p" and args[0].dtype.kind == "c":
         raise NotImplementedError("scipy.special.assoc_legendre_p: complex argument")
-    if any(a.dtype.kind not in "biuf" for a in args):
+    if any(a.dtype.kind not in "biuf" or not np.can_cast(a.dtype, "d", "safe") for a in args):
         raise _unsupported(name)
+    if name == "assoc_legendre_p":
+        cut = np.asarray(branch_cut)
+        if not np.can_cast(cut.dtype, "l", "safe"):
+            raise _unsupported(name)
+        if cut.ndim or cut.item() == 3:
+            arrs.append(cut == 3)
     try:
         arrays = np.broadcast_arrays(*arrs)
     except ValueError:
-        raise NotImplementedError("scipy.special.%s: incompatible broadcast shapes" % name) from None
+        if name == "assoc_legendre_p" and len(arrs) == 3:
+            arrs.append(cut)
+        # (SciPy's message: the derivatives' axes are appended to every argument that has any)
+        extra = ("newaxis", "newaxis") if spherical else ("newaxis",)
+        shown = " ".join("(%s)->(%s)" % (",".join(map(str, a.shape)) + ("," if a.ndim == 1 else ""),
+                                         ",".join(map(str, a.shape + extra)) if a.ndim else "") for a in arrs)
+        raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: %s  and "
+                         "requested shape (%s)" % (shown, ",".join([str(diff + 1)] * len(extra)))) from None
     shape = arrays[0].shape
     single = all(np.can_cast(a.dtype, "f", "safe") for a in args)
-    if single and arrays[0].size:
-        raise NotImplementedError("scipy.special.%s: single precision recurrence" % name)
+    # What Python can do: values, and legendre_p's derivatives. It does so where that takes less time than loading the kernel, and
+    # where its recurrences are safe from overflow; by the numbers alone, so that a call's last digits never depend on what was
+    # called before.
+    size = arrays[0].size
+    able = (plain or not diff) and not (single and size) and (len(arrs) == 3 or name != "assoc_legendre_p")
+    exact = not spherical and _within(arrs[0], 50) and all(_within(a, 1e5) for a in args)
+    small = able and exact and size * (diff + 1) <= 2000 and size * (diff + 1) * (10 + _largest_square(arrs[0]) / 20) <= 5000
+    side = None if small or spherical else _legendre_side()  # (sph_harm_y asks its own kernel before it comes here)
+    if side is None and not able and not spherical:
+        from _packs import legendre_legendre as side  # (its ImportError says what is missing)
+    if spherical and diff:
+        raise NotImplementedError("scipy.special.sph_harm_y: the derivatives are its kernel's alone")
+    if side is not None:
+        zero = np.zeros(shape)
+        n, *more = arrays
+        m = zero if plain else more.pop(0)
+        x = more.pop(0)
+        other = more[0] if more else None
+        return side.points(name, n, m, x, other, norm, diff, single)
     _admit_work(arrays[0].size * (len(arrays) + diff + 2) * 16, "scipy.special." + name)
     cols = [a.ravel().tolist() for a in arrays]
     _admit(name, _poly_work, cols)
@@ -1812,13 +2283,15 @@ def _legendre_family(name, inputs, diff, norm=False):
     for values in zip(*cols):
         n = int(values[0])
         if plain:
-            out.append(_legendre_values(n, float(values[1]), diff))
+            out.append((_legendre_exact if exact and n >= 0 else _legendre_values)(n, float(values[1]), diff))
             continue
         if spherical and n < 0:
             out.append(0j)
             continue
         m = int(values[1])
-        p = _associated(n, m, float(values[2]), norm, spherical)
+        p = _ferrers_exact(n, m, float(values[2]), norm) if exact and abs(m) <= n and abs(values[2]) <= 1 else 0.0
+        if not p:  # (a zero's sign is the recurrence's)
+            p = _associated(n, m, float(values[2]), norm or spherical, spherical)
         if spherical:
             angle = m * float(values[3])
             if not _math.isfinite(angle):
@@ -1833,13 +2306,20 @@ def _legendre_family(name, inputs, diff, norm=False):
 
 
 def legendre_p(n, z, *, diff_n=0):
+    """The Legendre polynomials P_n(z), with diff_n derivatives on the first axis."""
+    if type(n) is int and type(z) is float and type(diff_n) is int and diff_n == 0 <= n <= 50 and abs(z) <= 1e5:
+        return np.array([_recurrence("legendre", n, z, _INF)])  # (as _legendre_family, without the arrays)
     return _legendre_family("legendre_p", (n, z), diff_n)
 
 
 def assoc_legendre_p(n, m, z, *, branch_cut=2, norm=False, diff_n=0):
-    if not np.isscalar(branch_cut) or branch_cut != 2:
-        raise NotImplementedError("scipy.special.assoc_legendre_p: only branch_cut=2 is supported")
-    return _legendre_family("assoc_legendre_p", (n, m, z), diff_n, norm)
+    """The associated Legendre functions P_n^m(z) of real z, with diff_n derivatives on the first axis."""
+    if type(n) is type(m) is type(branch_cut) is type(diff_n) is int and type(z) is float and type(norm) is bool \
+            and branch_cut == 2 and diff_n == 0 and abs(m) <= n <= 50 and abs(z) <= 1:
+        p = _ferrers_exact(n, m, z, norm)
+        if p:
+            return np.array([p])
+    return _legendre_family("assoc_legendre_p", (n, m, z), diff_n, norm, branch_cut)
 
 
 def _harmonics_kernel(name):
@@ -1867,11 +2347,36 @@ def _few_harmonics(n, m, theta, phi, diff_n):
 
 
 def sph_harm_y(n, m, theta, phi, *, diff_n=0):
+    """The spherical harmonics Y_n^m, theta the polar angle: the values, or a tuple of values, gradients and Hessians."""
     if _few_harmonics(n, m, theta, phi, diff_n):
-        return _legendre_family("sph_harm_y", (n, m, theta, phi), 0, True)
+        return _legendre_family("sph_harm_y", (n, m, theta, phi), 0)
     # (without the kernel: what the recurrence covers)
     return _from_kernel(lambda: _harmonics_kernel("sph_harm_y")(n, m, theta, phi, diff_n),
-                        lambda: _legendre_family("sph_harm_y", (n, m, theta, phi), diff_n, True))
+                        lambda: _legendre_family("sph_harm_y", (n, m, theta, phi), diff_n))
+
+
+def legendre_p_all(n, z, *, diff_n=0):
+    """legendre_p for all degrees up to n: an array of shape (diff_n + 1, n + 1, ...)."""
+    from _packs import legendre_legendre as _side
+    return _side.legendre_p_all(n, z, diff_n)
+
+
+def assoc_legendre_p_all(n, m, z, *, branch_cut=2, norm=False, diff_n=0):
+    """assoc_legendre_p for all degrees up to n and orders 0, 1, ..., m, -m, ..., -1: (diff_n + 1, n + 1, 2 m + 1, ...)."""
+    from _packs import legendre_legendre as _side
+    return _side.assoc_legendre_p_all(n, m, z, branch_cut, norm, diff_n)
+
+
+def lqmn(m, n, z):
+    """The Legendre functions of the second kind Q_j^k(z) and their derivatives, two arrays of shape (m + 1, n + 1, ...)."""
+    from _packs import legendre_legendre as _side
+    return _side.lqmn(m, n, z)
+
+
+def lqn(n, z):
+    """The Legendre functions of the second kind Q_0(z), ..., Q_n(z) and their derivatives, two arrays of shape (n + 1, ...)."""
+    from _packs import legendre_legendre as _side
+    return _side.lqn(n, z)
 
 
 def sph_harm_y_all(n, m, theta, phi, *, diff_n=0):
@@ -2303,7 +2808,114 @@ def _binom(n, k):
     return 1 / (n + 1) / b
 
 
-binom = _ufunc("binom", 2, _guard("binom", _binom))
+# A value of these functions for whole arguments is an integer, computed exactly here and rounded once.  Any other value
+# is the kernel's (engine/algo-combinatorial-combinatorial-float), rounded once too, and so are the whole ones of long arrays:
+# the same numbers, sooner.  Without the kernel (no connection) SciPy's formulas remain for what isn't whole.
+_BINOM, _REPETITION, _PERM, _MULTIFACTORIAL, _EXTENDED = range(5)
+
+
+def _kernel(function, x, y):
+    side = _sys.modules.get("_packs.combinatorial_combinatorial_float")
+    if side is None:
+        from _packs import combinatorial_combinatorial_float as side
+    return side.values(function, x, y)
+
+
+def _by_value(function, x, y, kind, exact, formula):
+    """the values for float64 arrays x and y (one row each), in the type `kind`: exact(n, k) for whole numbers,
+    formula(n, k) for others without a kernel"""
+    pairs = None
+    # (so many whole values take Python as long as the kernel, which has to be loaded once)
+    if x.size <= (100 if "_packs.combinatorial_combinatorial_float" in _sys.modules else 2000):
+        pairs = list(zip(x.tolist(), y.tolist()))
+        if all([n.is_integer() and k.is_integer() for n, k in pairs]):
+            return np.array([exact(int(n), int(k)) for n, k in pairs], dtype=kind)
+    try:
+        v = _kernel(function, x, y)
+        return v if kind == "d" else v.astype(kind)
+    except (ImportError, RuntimeError):
+        return np.array([exact(int(n), int(k)) if n.is_integer() and k.is_integer() else formula(n, k)
+                         for n, k in pairs or zip(x.tolist(), y.tolist())], dtype=kind)
+
+
+def _rounded(n):
+    try:
+        return float(n)
+    except OverflowError:
+        return _INF
+
+
+def _binom_whole(n, k):
+    if n < 0:
+        return _NAN
+    if k < 0 or k > n:
+        return 0.0
+    j = min(k, n - k)
+    # (at least (n / j)^j, so past the doubles: not computed)
+    if j >= 1024 or j * (n.bit_length() - 1 - j.bit_length()) >= 1024:
+        return _INF
+    return _rounded(_math.comb(n, j))
+
+
+def _repetition_whole(n, k):
+    return _binom_whole(n + k - 1, k)
+
+
+def _perm_whole(n, k):
+    return 0.0 if not 0 <= k <= n else _INF if k > 170 else _rounded(_math.perm(n, k))
+
+
+def _multifactorial_whole(n, k):
+    """n (n - k) (n - 2 k) ... over the positive factors; 0 for n < 0"""
+    if n <= 0:
+        return float(n == 0)
+    if (n - 1) // k >= 170:
+        return _INF  # (at least 171!)
+    return _rounded(_math.prod(range(n, 0, -k)))
+
+
+_binom_formula = _guard("binom", _binom)
+
+
+def _binom_values(n, k, kind):
+    if n.size <= 30:  # (whole numbers, few: at once)
+        pairs = list(zip(n.tolist(), k.tolist()))
+        if all([x.is_integer() and y.is_integer() for x, y in pairs]):
+            v = [_binom_whole(int(x), int(y)) for x, y in pairs]
+            if 0.0 not in v:
+                return np.array(v, dtype=kind)
+    v = _by_value(_BINOM, n, k, kind, _binom_whole, _binom_formula)
+    if n.size <= 30 and 0.0 not in v.tolist() and all([_math.isfinite(x) and _math.isfinite(y) for x, y in pairs]):
+        return v
+    # (at an infinite argument SciPy's value, and a zero with SciPy's sign)
+    endless = ~(np.isfinite(n) & np.isfinite(k))
+    for i in np.flatnonzero(endless | (v == 0)).tolist():
+        try:
+            old = _binom_formula(float(n[i]), float(k[i]))
+        except NotImplementedError:  # (at some infinite ones, where v is the limit)
+            continue
+        if endless[i] or old == 0:
+            v[i] = old
+    return v
+
+
+def _binom_every(c, arrays, b):
+    return _binom_values(*[x.astype("d").ravel() for x in b], c)
+
+
+binom = _ufunc("binom", 2, _binom_formula, every=_binom_every)
+
+
+def _binom_value(n, k):
+    if n.is_integer() and k.is_integer():
+        return _binom_whole(int(n), int(k))
+    return _by_value(_BINOM, np.array([n]), np.array([k]), "d", _binom_whole, _binom_formula)[0]
+
+
+def _count(function, loop, N, k, exact, formula):
+    """comb or perm of arrays: in the type `loop` has, a NumPy scalar for two numbers"""
+    n, k = np.broadcast_arrays(N, k)
+    return _by_value(function, n.astype("d").ravel(), k.astype("d").ravel(), loop, exact, formula).reshape(n.shape)[()]
 
 
 # (the exact integer-order product's size, in bits of its numerator, run where it is at most this: about 50 ms)
@@ -2505,7 +3117,9 @@ def comb(N, k, *, exact=False, repetition=False):
             # (0 for integers with a negative one, as with exact=True. binom
             # is nan at some of them. A fractional N has its own value.)
             zero = ((N < 0) | (k < 0)) & (N == np.floor(N)) & (k == np.floor(k)) & np.isfinite(N) & np.isfinite(k)
-            vals = binom(N + k - 1, k)
+            # (N + k - 1 for its type alone: the kernel takes N and k, so nothing is rounded or overflows)
+            kind = _loop("binom", (N.ravel()[:0] + k.ravel()[:0] - 1, k), False)[0]
+            vals = _count(_REPETITION, kind, N, k, _repetition_whole, lambda n, m: binom._real(n + m - 1, m))
             if isinstance(vals, np.ndarray):
                 vals[cond] = 1.0
                 vals[zero] = 0.0
@@ -2521,7 +3135,10 @@ def comb(N, k, *, exact=False, repetition=False):
         raise ValueError("Non-integer `N` and `k` with `exact=True` is not supported.")
     k, N = np.asarray(k), np.asarray(N)
     cond = (k <= N) & (N >= 0) & (k >= 0)
-    vals = binom(N, k)
+    kind = _loop("binom", (N, k), False)[0]
+    if not isinstance(cond, np.ndarray):
+        return np.dtype(kind).type(_binom_value(float(N), float(k))) if cond else np.float64(0)
+    vals = _count(_BINOM, kind, np.where(cond, N, 0), np.where(cond, k, 0), _binom_whole, _binom_formula)
     if isinstance(vals, np.ndarray):
         vals[~cond] = 0
     elif not cond:
@@ -2542,13 +3159,11 @@ def perm(N, k, exact=False):
             raise ValueError("Non-integer `N` and `k` with `exact=True` is not supported.")
         if (k > N) or (N < 0) or (k < 0):
             return 0
-        val = 1
-        for i in range(floor_N - floor_k + 1, floor_N + 1):
-            val *= i
-        return val
+        return _math.perm(floor_N, floor_k)
     k, N = np.asarray(k), np.asarray(N)
     cond = (k <= N) & (N >= 0) & (k >= 0)
-    vals = poch(N - k + 1, k)
+    kind = _loop("poch", (N.ravel()[:0] - k.ravel()[:0] + 1, k), False)[0]
+    vals = _count(_PERM, kind, N, k, _perm_whole, lambda n, m: poch._real(n - m + 1, m))
     if isinstance(vals, np.ndarray):
         vals[~cond] = 0
     elif not cond:
@@ -2556,36 +3171,210 @@ def perm(N, k, exact=False):
     return vals
 
 
-def factorial(n, exact=False, extend="zero"):
-    """factorial(n, exact=False, extend='zero'): n!, as SciPy's: gamma(n + 1)
-    for real n, 0 for negative n; with exact, Python ints for integer n.
-    (extend='complex' is not supported in Sagebrush.)"""
+def _kind(dtype):
+    """'i', 'f' or 'c', the letters of a number's type; anything else, bool too, isn't one here"""
+    k = np.dtype(dtype).kind
+    return "i" if k in "iu" else k if k in "fc" else ""
+
+
+def _scalar_kind(x):
+    if isinstance(x, np.generic):
+        return _kind(x.dtype)
+    return {int: "i", float: "f", complex: "c"}.get(type(x), "")
+
+
+def _multifactorial_exact(n, k):
+    """n!, n!! ... of an array of integers as integers: int64, or Python's where they pass it (as SciPy, for k > 9 too)"""
+    values = n.ravel().tolist()
+    distinct = set(values)
+    known, last = {}, {}
+    if k == 1 and max(distinct) < 200:  # (sooner one by one)
+        known, distinct = {v: _math.factorial(v) if v > 0 else int(v == 0) for v in distinct}, ()
+    for v in sorted(distinct):
+        if v < 2:
+            known[v] = int(v >= 0)
+            continue
+        # (from the value before it that is a multiple of k below)
+        lane = v % k
+        before, p = last.get(lane, (lane, max(lane, 1)))
+        p *= _math.prod(range(before + k, v + 1, k))
+        known[v], last[lane] = p, (v, p)
+    large = k > 9 or max(known.values()) > 2 ** 63 - 1
+    return np.array([known[v] for v in values], dtype=object if large else np.int64).reshape(n.shape)
+
+
+_FACTORIALS = []
+
+
+def _factorials(x):
+    """x! for whole numbers x, in int64 or float64; 0 below 0"""
+    if not _FACTORIALS:
+        _FACTORIALS.append(np.array([0.0] + [float(_math.factorial(i)) for i in range(171)] + [_INF]))
+    return _FACTORIALS[0][(np.maximum(np.minimum(x, 171), -1) + 1).astype(np.int64)]
+
+
+def _factorial(x):
+    """gamma(x + 1) for a float x, 0 below 0"""
+    return float(_multifactorial_whole(int(x), 1)) if x.is_integer() else 0.0 if x < 0 else gamma._real(x + 1.0)
+
+
+def _multifactorial(n, k):
+    """n!, n!! ... for an array of real numbers (whole ones for k > 1), 0 below 0: float64"""
+    whole = n.dtype.kind in "iu"
+    if k == 1:
+        if whole:
+            # (171 is beyond an int8)
+            n = n if n.dtype.itemsize == 1 else np.minimum(n, 171)
+            return np.asarray(_factorials(n.astype(np.int64))).reshape(n.shape)
+        x = n.astype(np.float64)
+        if x.size <= 30:  # (sooner one by one)
+            return np.array([_factorial(v) for v in x.ravel().tolist()], dtype=np.float64).reshape(n.shape)
+        rest = x != np.floor(x)
+        if rest.all():
+            v = gamma(x + 1.0)
+            v[x < 0] = 0.0
+            return v
+        v = np.asarray(gamma(x + 1.0) if rest.any() else x)
+        v = np.where(rest, np.where(x < 0, 0.0, v), _factorials(np.where(rest, 0.0, x)))
+        return v.reshape(n.shape)
+    flat = n.ravel()
+    if k > 2 ** 53 or flat.max() > 2 ** 53:
+        # (not all of them are doubles)
+        return np.array([_multifactorial_whole(v, k) for v in flat.tolist()], dtype=np.float64).reshape(n.shape)
+    x = flat.astype(np.float64)
+    return _by_value(_MULTIFACTORIAL, x, np.full(x.size, float(k)), "d", _multifactorial_whole, None).reshape(n.shape)
+
+
+def _multifactorial_extended(n, k, scalar):
+    """k^((n - 1) / k) gamma(n / k + 1) / gamma(1 / k + 1), SciPy's extension of the multifactorial, for an array"""
+    def gamma1(x):
+        r = np.asarray(gamma(x + 1))
+        return r if r.dtype.kind == "c" else np.where(x == -1, r.dtype.type(_NAN), r)
+
+    if k == 1:
+        r = gamma1(n)
+        if r.dtype.kind != "c":
+            whole = (n >= 0) & (n == np.floor(n))
+            r = np.where(whole, _factorials(np.where(whole, n, 0.0).astype(np.float64)), r).astype(r.dtype)
+        return r
+    if n.dtype.kind == "c" or isinstance(k, (complex, np.complexfloating)) or k < 0:
+        z = n / k
+        cplx = complex if k.imag or k.real < 0 else None
+        with np.errstate(all="ignore"):
+            low = 1 / k + 1
+            pole = not low.imag and _is_nonpos_int(low.real)
+            scale = (0.0 if pole else 1 / gamma(low)) / np.power(k, 1 / k, dtype=cplx)
+            return np.power(k, z, dtype=cplx) * gamma1(z) * scale
+    x = n.ravel()
+    kind = np.float64 if scalar and not isinstance(k, np.float32) else (x[:0] / k).dtype
+    return _kernel(_EXTENDED, x.astype(np.float64), np.full(x.size, float(k))).astype(kind).reshape(n.shape)
+
+
+def _factorialx(name, n, k, exact, extend):
+    """factorial, factorial2 and factorialk: SciPy's checks, messages and types"""
     if extend not in ("zero", "complex"):
         raise ValueError(f"argument `extend` must be either 'zero' or 'complex', received: {extend}")
-    if extend == "complex":
+    if exact and extend == "complex":
+        raise ValueError("Incompatible options: `exact=True` and `extend='complex'`")
+    unsupported = "Unsupported data type for {} in {}: {}\nPermitted data types are integers"
+    unsupported += (" and floating point numbers, as well as complex numbers if `extend='complex' is passed." if name == "factorial" else
+                    ", as well as floating point numbers and complex numbers if `extend='complex' is passed.")
+    opt_in = ("In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this "
+              "changes the result for all negative arguments (which by default return 0).")
+    if name == "factorial2":
+        opt_in += (" Additionally, it will rescale the values of the double factorial at even integers by a factor of "
+                   "sqrt(2/pi).")
+    elif name == "factorialk":
+        opt_in += " Additionally, it will perturb the values of the multifactorial at most positive integers `n`."
+        kind = _scalar_kind(k)
+        if not kind:
+            raise ValueError(unsupported.format("`k`", name, type(k)))
+        if kind != "i" and extend != "complex":
+            raise ValueError(opt_in)
+        if extend == "zero" and k < 1:
+            raise ValueError(f"For `extend='zero'`, k must be a positive integer, received: {k}")
+        if k == 0:
+            raise ValueError("Parameter k cannot be zero!")
+        if kind == "i":
+            k = int(k)
+    needs_complex = "c" if name == "factorial" else "fc"
+    integers_only = "`exact=True` only supports integers, cannot use data type {}"
+
+    if np.ndim(n) == 0 and not isinstance(n, np.ndarray):
+        kind = _scalar_kind(n)
+        if not kind and n is not None:
+            raise ValueError(unsupported.format("`n`", name, type(n)))
+        if kind and kind in needs_complex and extend != "complex":
+            raise ValueError(opt_in)
+        if n is None or n != n:
+            return np.complex128(complex(_NAN, _NAN)) if kind == "c" else np.float64(_NAN)
+        if extend == "zero" and n < 0:
+            return 0 if exact else np.float64(0)
+        if n == 0 or n == 1:
+            return 1 if exact else np.float64(1)
         if exact:
-            raise ValueError("Incompatible options: `exact=True` and `extend='complex'`")
-        raise NotImplementedError("scipy.special.factorial: extend='complex' is not supported in Sagebrush")
+            if kind != "i":
+                raise ValueError(integers_only.format(type(n)))
+            return _math.factorial(int(n)) if k == 1 else _math.prod(range(int(n), 0, -k))
+        if extend == "complex":
+            return _multifactorial_extended(np.asarray(n if kind != "i" else float(n) if type(n) is int else n), k, True)[()]
+        v = _multifactorial_whole(int(n), k) if kind == "i" else _factorial(float(n))
+        # (the type gamma(n + 1) has)
+        small = k == 1 and isinstance(n, np.generic) and _loop("gamma", (np.zeros(1, n.dtype) + 1,), False)[0] == "f"
+        return np.float32(v) if small else np.float64(v)
+
+    n = np.asarray(n)
+    kind = _kind(n.dtype)
+    if not kind:
+        raise ValueError(unsupported.format("`n`", name, n.dtype))
+    if kind in needs_complex and extend != "complex":
+        raise ValueError(opt_in)
+    if exact and kind == "f":
+        raise ValueError(integers_only.format(n.dtype))
+    if n.size == 0:
+        return n
     if exact:
-        a = np.asarray(n)
-        if a.ndim == 0:
-            v = a[()]
-            if v != v:
-                return np.float64(_NAN)
-            if a.dtype.kind not in "biu":
-                raise ValueError("`exact=True` only supports integers, cannot use data type %s" % type(n))
-            v = int(v)
-            return 0 if v < 0 else _math.factorial(v)
-        if a.dtype.kind not in "biu":
-            raise ValueError("`exact=True` only supports integers, cannot use data type %s" % a.dtype)
-        flat = [0 if int(v) < 0 else _math.factorial(int(v)) for v in a.ravel().tolist()]
-        return np.array(flat, dtype=object if any(v > 2 ** 63 - 1 for v in flat) else np.int64).reshape(a.shape)
-    a = np.asarray(n)
-    res = gamma(a + 1.0)
-    if isinstance(res, np.ndarray):
-        res[a < 0] = 0
-        return res
-    return res.dtype.type(0) if a < 0 else res
+        return _multifactorial_exact(n, k)
+    return np.asarray(_multifactorial(n, k) if extend == "zero" else _multifactorial_extended(n, k, False))
+
+
+def factorial(n, exact=False, extend="zero"):
+    """factorial(n, exact=False, extend='zero'): n!, as SciPy's: gamma(n + 1) for real n and 0 for negative n; with
+    extend='complex' gamma(n + 1) for negative and complex n too; with exact, Python ints for integer n."""
+    return _factorialx("factorial", n, 1, exact, extend)
+
+
+def factorial2(n, exact=False, extend="zero"):
+    """factorial2(n, exact=False, extend='zero'): the double factorial n (n - 2) (n - 4) ... of integers, as SciPy's; with
+    extend='complex' its extension to real and complex n, which differs at even n by the factor sqrt(2 / pi).
+    A real value is the exact one rounded once."""
+    return _factorialx("factorial2", n, 2, exact, extend)
+
+
+def factorialk(n, k, exact=False, extend="zero"):
+    """factorialk(n, k, exact=False, extend='zero'): the multifactorial n (n - k) (n - 2 k) ... of integers, as SciPy's; with
+    extend='complex' its extension to real and complex n and k, which differs from it unless n % k is 1.
+    A real value is the exact one rounded once.  A real k below 2**-20 is not supported."""
+    return _factorialx("factorialk", n, k, exact, extend)
+
+
+def stirling2(N, K, *, exact=False):
+    """stirling2(N, K, *, exact=False): the Stirling numbers of the second kind, the partitions of N things into K blocks.
+    With exact Python ints, else the integers rounded once (SciPy approximates them for N > 50)."""
+    from _packs import combinatorial_combinatorial_float
+    return combinatorial_combinatorial_float.stirling2(N, K, exact)
+
+
+def bernoulli(n):
+    """bernoulli(n): the Bernoulli numbers B0 to Bn, B1 = -1/2."""
+    from _packs import combinatorial_combinatorial_float
+    return combinatorial_combinatorial_float.sequence(0, n)
+
+
+def euler(n):
+    """euler(n): the Euler numbers E0 to En."""
+    from _packs import combinatorial_combinatorial_float
+    return combinatorial_combinatorial_float.sequence(1, n)
 
 
 # ------------------------------------------------------------------ elementary functions
@@ -3200,7 +3989,9 @@ def log_softmax(x, axis=None):
     return tmp - out
 
 
-# Both scalar and array calls take the native real loop.
+# Real hyp1f1 and hyperu take the native loop, scalars and arrays; hyp0f1, complex arguments and what that loop refuses
+# go to the kernel behind lib/_packs/kummer_hyp1f1.py.
+hyp0f1 = _ufunc("hyp0f1", 2, None)
 hyp1f1 = _ufunc("hyp1f1", 3, None)
 hyperu = _ufunc("hyperu", 3, None)
 
@@ -3217,17 +4008,27 @@ def _hyp2f1_values(cols):
     if _hyp2f1_array is None:
         raise NotImplementedError("scipy.special.hyp2f1 needs Sagebrush's numpy")
     y = _hyp2f1_array(*cols)
-    if isinstance(y, int):
-        raise NotImplementedError("scipy.special.hyp2f1(%s): a value that needs more work or precision than "
-                                  "the kernel allows is not in Sagebrush yet" % ", ".join(repr(float(a[y])) for a in cols))
+    if isinstance(y, int):  # (the row this kernel gives up on: the packs' has no limit on the work)
+        from _packs import hypergeo_hyp2f1
+        y, bad = hypergeo_hyp2f1.real(cols, _hyp2f1_array, y)
+        if bad is not None:
+            raise _hyp2f1_refused(cols, bad)
     return y
+
+
+def _hyp2f1_refused(cols, i):
+    return NotImplementedError("scipy.special.hyp2f1(%s): a value that needs more precision or terms than "
+                               "the kernel's arithmetic has is not in Sagebrush yet" % ", ".join(repr(a[i].item()) for a in cols))
 
 
 def hyp2f1(*args, **kw):
     """hyp2f1(a, b, c, x): Gauss's hypergeometric function 2F1(a, b; c; x)
-    for real arguments, with SciPy's values at the special points.  (Sagebrush
-    evaluates it by its own kernel, src/runtime/hyp2f1.ts: where SciPy loses
-    digits the two differ, and a value it can't certify is refused.)"""
+    for real a, b, c and real or complex x, with SciPy's values at the special
+    points.  On the cut, a complex x with x.real > 1, the sign of the zero
+    x.imag chooses the side.  (Sagebrush evaluates it by its own kernels,
+    src/runtime/hyp2f1.ts and engine/algo-hypergeo-hyp2f1: where SciPy loses
+    digits the two differ, and a value they can't certify is refused.  A hard
+    one may take long; Stop ends it.)"""
     if kw:
         raise NotImplementedError("scipy.special.hyp2f1: keyword arguments (%s) are not supported in Sagebrush" % ", ".join(sorted(kw)))
     if len(args) == 5:
@@ -3238,8 +4039,6 @@ def hyp2f1(*args, **kw):
         # (weak Python numbers: the d loop on one row)
         return _hyp2f1_values([np.array([x], dtype="d") for x in args])[0]
     dtype, arrs = _loop("hyp2f1", args, True, real=3)
-    if dtype in "FD":
-        raise NotImplementedError("scipy.special.hyp2f1: a complex x is not in Sagebrush yet")
     try:
         cols = np.broadcast_arrays(*arrs)
     except ValueError:
@@ -3248,6 +4047,15 @@ def hyp2f1(*args, **kw):
     shape = cols[0].shape
     # (the broadcast columns, their casts and the result)
     _admit_work(cols[0].size * 6 * 16, "scipy.special.hyp2f1")
+    if dtype in "FD":
+        from _packs import hypergeo_hyp2f1
+        cols = [a.astype(t).ravel() for a, t in zip(cols, "dddD")]
+        y, bad = hypergeo_hyp2f1.values(*cols[:3], cols[3].real.copy(), cols[3].imag.copy())
+        if bad is not None:
+            raise _hyp2f1_refused(cols, bad)
+        with np.errstate(all="ignore"):
+            y = y.astype(dtype).reshape(shape)
+        return np._ufunc_result(hyp2f1, args, y, True, index=0)
     # (astype copies: the kernel takes no part of a larger array, as ravel() of a slice is)
     cols = [a.astype(dtype).ravel() for a in cols]
     y = _hyp2f1_values(cols).reshape(shape)
@@ -3338,6 +4146,69 @@ def mathieu_odd_coef(m, q):
     """The Fourier coefficients of se_m(x, q), of sin 2x, sin 4x, .. or sin x, sin 3x, ..: as many as mathieu_even_coef's."""
     from _packs import mathieu_mathieu as _side
     return _side.coefficients("mathieu_odd_coef", m, q)
+
+
+# ------------------------------------------------------------------ spheroidal wave functions
+
+def _spheroidal(name, doc):
+    def f(*args, **kw):
+        from _packs import spheroidal_spheroidal as _side
+        return _side.ufunc(f, args, kw, _loop)
+
+    f.__name__ = f.__qualname__ = name
+    f.__doc__ = doc
+    return f
+
+
+_SPHEROIDAL = """%s
+
+%s spheroidal %s, for integers 0 <= m <= n and real c%s.
+
+Every value is the double nearest to the exact one, for any size of n and c
+that memory allows.  Where SciPy's differ, SciPy's have few or no right
+digits (obl_rad2 often); SciPy gives NaN for n - m > 198 and at the ends of
+the interval of x, where these are the limits.  c and -c give the same
+characteristic value and angular function; a radial function of c < 0 is NaN.%s"""
+_GIVEN = """
+
+cv is the characteristic value, as %s_cv(m, n, c) gives it.  The result is
+that of the exact one; NaN if cv isn't close to it (within
+1e-6 (1 + n(n+1) + c^2)), where SciPy computes with whatever it is given."""
+
+
+def _spheroidal_doc(name, args, kind, what, where, given=""):
+    return _SPHEROIDAL % ("%s(%s)" % (name, args), kind, what, where, given)
+
+
+_ANGULAR = "angular function of the first kind and its derivative"
+_SPHEROIDAL_RADIAL = "radial function of the %s kind and its derivative"
+
+pro_cv = _spheroidal("pro_cv", _spheroidal_doc("pro_cv", "m, n, c", "Prolate", "characteristic value", ""))
+obl_cv = _spheroidal("obl_cv", _spheroidal_doc("obl_cv", "m, n, c", "Oblate", "characteristic value", ""))
+pro_ang1 = _spheroidal("pro_ang1", _spheroidal_doc("pro_ang1", "m, n, c, x", "Prolate", _ANGULAR, ", |x| <= 1"))
+obl_ang1 = _spheroidal("obl_ang1", _spheroidal_doc("obl_ang1", "m, n, c, x", "Oblate", _ANGULAR, ", |x| <= 1"))
+pro_rad1 = _spheroidal("pro_rad1", _spheroidal_doc("pro_rad1", "m, n, c, x", "Prolate", _SPHEROIDAL_RADIAL % "first", ", x >= 1"))
+obl_rad1 = _spheroidal("obl_rad1", _spheroidal_doc("obl_rad1", "m, n, c, x", "Oblate", _SPHEROIDAL_RADIAL % "first", ", x >= 0"))
+pro_rad2 = _spheroidal("pro_rad2", _spheroidal_doc("pro_rad2", "m, n, c, x", "Prolate", _SPHEROIDAL_RADIAL % "second", ", x >= 1"))
+obl_rad2 = _spheroidal("obl_rad2", _spheroidal_doc("obl_rad2", "m, n, c, x", "Oblate", _SPHEROIDAL_RADIAL % "second", ", x >= 0"))
+pro_ang1_cv = _spheroidal("pro_ang1_cv", _spheroidal_doc("pro_ang1_cv", "m, n, c, cv, x", "Prolate", _ANGULAR, ", |x| <= 1", _GIVEN % "pro"))
+obl_ang1_cv = _spheroidal("obl_ang1_cv", _spheroidal_doc("obl_ang1_cv", "m, n, c, cv, x", "Oblate", _ANGULAR, ", |x| <= 1", _GIVEN % "obl"))
+pro_rad1_cv = _spheroidal("pro_rad1_cv", _spheroidal_doc("pro_rad1_cv", "m, n, c, cv, x", "Prolate", _SPHEROIDAL_RADIAL % "first", ", x >= 1", _GIVEN % "pro"))
+obl_rad1_cv = _spheroidal("obl_rad1_cv", _spheroidal_doc("obl_rad1_cv", "m, n, c, cv, x", "Oblate", _SPHEROIDAL_RADIAL % "first", ", x >= 0", _GIVEN % "obl"))
+pro_rad2_cv = _spheroidal("pro_rad2_cv", _spheroidal_doc("pro_rad2_cv", "m, n, c, cv, x", "Prolate", _SPHEROIDAL_RADIAL % "second", ", x >= 1", _GIVEN % "pro"))
+obl_rad2_cv = _spheroidal("obl_rad2_cv", _spheroidal_doc("obl_rad2_cv", "m, n, c, cv, x", "Oblate", _SPHEROIDAL_RADIAL % "second", ", x >= 0", _GIVEN % "obl"))
+
+
+def pro_cv_seq(m, n, c):
+    """Characteristic values of the prolate spheroidal wave functions of modes (m, m), (m, m+1), ..., (m, n)."""
+    from _packs import spheroidal_spheroidal as _side
+    return _side.sequence(False, m, n, c)
+
+
+def obl_cv_seq(m, n, c):
+    """Characteristic values of the oblate spheroidal wave functions of modes (m, m), (m, m+1), ..., (m, n)."""
+    from _packs import spheroidal_spheroidal as _side
+    return _side.sequence(True, m, n, c)
 
 
 try:
