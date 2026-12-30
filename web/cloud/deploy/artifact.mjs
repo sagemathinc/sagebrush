@@ -4,15 +4,17 @@
 //   verifyArtifact(root, { cloud, core, runId }) -> MANIFEST (throws on any mismatch)
 // Layout under root: dev/ and prod/ (cf build's Build Output for each mode, .cloudflare/output), files-prod/ (the
 // files Worker's, PROD only), engine/<id>/ (the engine web/build.ts made), keys-dev/ (the keys Worker's DEV Build
-// Output, only when the commit has web/cloud/keys and its build passed), RELEASE.json (the served release, the compat
+// Output, only when the commit has web/cloud/keys and its build passed), one folder for each Worker that only the site can
+// reach (prod-settings.mjs WORKERS, `inner`; PROD only) when the commit has it, RELEASE.json (the served release, the compat
 // gate's input), and MANIFEST.json, which lists every
 // other file with its size and sha256.  Every path is relative, under one of those roots, a regular file, with no
 // symlink, no "." or ".." part, no control character, and no executable bit.
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { WORKERS } from "./prod-settings.mjs";
 
-export const ROOTS = ["dev", "prod", "files-prod", "engine", "keys-dev"];
+export const ROOTS = ["dev", "prod", "files-prod", "engine", "keys-dev", ...WORKERS.filter((w) => w.inner).map((w) => w.out)];
 /** The keys Worker in the artifact (MANIFEST's `keys`): "built" (keys-dev/ holds its DEV Build Output), "absent" (the
  * commit has no web/cloud/keys), or "build failed" (it has, and its build failed: no keys-dev/; the site's build goes
  * on).  A MANIFEST without the field is "absent", as every artifact made before the keys Worker was. */

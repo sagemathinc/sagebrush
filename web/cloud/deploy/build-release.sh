@@ -6,7 +6,7 @@
 # at the commit to deploy, M; out-dir: new, the artifact's root.  (A pull request's selfhost build gets its own commit's
 # n the same way, from its first-parent line through master; it is never deployed.)
 # The artifact (web/cloud/deploy/artifact.mjs): dev/output and prod/output (cf build's Build Output for each mode),
-# files-prod/output (the files Worker's, for PROD), engine/<id>/ (the engine), RELEASE.json, STAMP.json, MANIFEST.json.
+# files-prod/output (the files Worker's, for PROD), pay-prod/output (the payments Worker's, for PROD, when the commit has it), engine/<id>/ (the engine), RELEASE.json, STAMP.json, MANIFEST.json.
 # Its one change to cf build's output: `domains` removed from dev/'s worker.config.json (stripDomains), recorded with
 # both hashes.  When the commit has web/cloud/keys, also keys-dev/output (the keys Worker's DEV Build Output,
 # build-keys.sh), with its own domains removed the same way (stripKeysDomains); its build failing never fails this one
@@ -77,6 +77,9 @@ node web/cloud/deploy/release-id.mjs append "$BID" "$SB_RELEASE" "$SHA" || die "
 node web/cloud/deploy/release-id.mjs verify "$BID" "$SB_RELEASE" "$SHA" || die "$BID's served release, read back, isn't the one appended"
 (cd web/cloud/site && npm ci --silent)
 (cd web/cloud/files && npm ci --silent)
+# (and the Workers that only the site can reach, prod-settings.mjs WORKERS, `inner`: each when this commit has its folder)
+INNER=$(node -e 'import("./web/cloud/deploy/prod-settings.mjs").then((m) => console.log(m.WORKERS.filter((w) => w.inner && require("fs").existsSync(w.dir)).map((w) => `${w.dir}:${w.out}`).join(" ")))') || die "the list of Workers can't be read"
+for w in $INNER; do (cd "${w%%:*}" && npm ci --silent --ignore-scripts); done
 [ "$(git status --porcelain --untracked-files=no)" = "$status_before" ] || die "the build changed tracked files: $(git status --porcelain --untracked-files=no | head -5)"
 # --- the registry the Worker bundles (force-reload: the sync server refuses a release it doesn't list): the frozen
 # n1..n63 then every master commit from the anchor to M, so each release a deploy ever served stays registered.  The one
@@ -116,6 +119,10 @@ cfbuild web/cloud/site
 mkdir -p "$OUT/prod" && cp -a web/cloud/site/.cloudflare/output "$OUT/prod/output"
 cfbuild web/cloud/files
 mkdir -p "$OUT/files-prod" && cp -a web/cloud/files/.cloudflare/output "$OUT/files-prod/output"
+for w in $INNER; do
+  cfbuild "${w%%:*}"
+  mkdir -p "$OUT/${w#*:}" && cp -a "${w%%:*}/.cloudflare/output" "$OUT/${w#*:}/output"
+done
 mkdir -p "$OUT/engine" && cp -a "web/dist/engine/$E" "$OUT/engine/$E"
 
 # --- the keys Worker (DEV only), when the commit has web/cloud/keys: after the site's builds, in a process of its own

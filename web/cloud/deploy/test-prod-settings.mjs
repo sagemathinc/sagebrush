@@ -10,22 +10,22 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CF, MAY, SOURCES, WORKERS, compare, observed, ours, pastStrict, read, run } from "./prod-settings.mjs";
+import { addressless, CF, MAY, SOURCES, WORKERS, compare, observed, ours, pastStrict, read, run } from "./prod-settings.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const S = "sagebrush-site", F = "sagebrush-files", M = "a".repeat(40), V = (c) => `${c.repeat(8)}-1111-2222-3333-${c.repeat(12)}`, PLANT = "planted-value-7f3e";
+const S = "sagebrush-site", F = "sagebrush-files", P = "sagebrush-pay", M = "a".repeat(40), V = (c) => `${c.repeat(8)}-1111-2222-3333-${c.repeat(12)}`, PLANT = "planted-value-7f3e";
 const sum = (s) => createHash("sha256").update(s).digest("hex");
-const config = (name) => name === "sagebrush-files" ? { name, compatibilityDate: "2026-10-01", domains: ["files.example"], env: { B: { type: "r2", name: "bucket" }, K: { type: "secret" } }, manifest: {} } : {
+const config = (name) => name === P ? { name, compatibilityDate: "2026-10-01", workersDev: false, previewUrls: false, exports: {}, env: { D: { type: "d1", name: "db", id: "db-id" }, O: { type: "durable-object", worker: name, exportName: "Till" } }, manifest: {} } : name === "sagebrush-files" ? { name, compatibilityDate: "2026-10-01", domains: ["files.example"], env: { B: { type: "r2", name: "bucket" }, K: { type: "secret" } }, manifest: {} } : {
   name, compatibilityDate: "2026-10-01", assets: {}, domains: ["site.example"], triggers: [{ type: "scheduled", schedule: "17 3 * * *" }], exports: {}, manifest: {},
   env: { ASSETS: { type: "assets" }, B: { type: "r2", name: "bucket" }, T: { type: "text", value: "plain" }, D: { type: "d1", name: "db", id: "db-id" }, L: { type: "rate-limit", namespace: "42", simple: { limit: 10, period: 60 } },
     O: { type: "durable-object", worker: name, exportName: "Doc" }, SECRET_ONE: { type: "secret" }, SECRET_TWO: { type: "secret" } } };
 /** Cloudflare as it answers when PROD's settings are ours, for one Worker; edit changes the answers. */
 function cloud(name, edit = () => {}) {
-  const c = config(name), kinds = { assets: () => ({ type: "assets" }), r2: (b) => ({ type: "r2_bucket", bucket_name: b.name }), text: (b) => ({ type: "plain_text", text: b.value }), d1: (b) => ({ type: "d1", id: b.id }), secret: () => ({ type: "secret_text" }),
+  const c = config(name), kinds = { assets: () => ({ type: "assets" }), r2: (b) => ({ type: "r2_bucket", bucket_name: b.name }), text: (b) => ({ type: "plain_text", text: b.value }), d1: (b) => ({ type: "d1", id: b.id }), secret: () => ({ type: "secret_text" }), worker: (b) => ({ type: "service", service: b.worker, environment: "production", ...(b.exportName ? { entrypoint: b.exportName } : {}) }),
     "rate-limit": (b) => ({ type: "ratelimit", namespace_id: b.namespace, simple: b.simple }), "durable-object": (b) => ({ type: "durable_object_namespace", class_name: b.exportName, namespace_id: "x" }) };
   const a = {
     service: { default_environment: { environment: "production", script: { last_deployed_from: "dash" } } }, bindings: Object.entries(c.env).map(([n, b]) => ({ name: n, ...kinds[b.type](b) })), routes: [],
-    domains: c.domains.map((hostname) => ({ hostname, zone_name: "example", enabled: true, previews_enabled: false })), subdomain: { enabled: false, previews_enabled: false }, meta: { script: { compatibility_date: c.compatibilityDate, compatibility_flags: [], observability: { enabled: false } } },
+    domains: (c.domains ?? []).map((hostname) => ({ hostname, zone_name: "example", enabled: true, previews_enabled: false })), subdomain: { enabled: false, previews_enabled: false }, meta: { script: { compatibility_date: c.compatibilityDate, compatibility_flags: [], observability: { enabled: false } } },
     schedules: { schedules: (c.triggers ?? []).map((t) => ({ cron: t.schedule })) }, deployments: { deployments: [{ versions: [{ version_id: V(name === "sagebrush-site" ? "a" : "b"), percentage: 100 }] }, { versions: [{ version_id: V("0"), percentage: 100 }] }] },
   };
   edit(a);
@@ -46,10 +46,12 @@ const FAKE = "x;" + CF.from + ";y", cf = { ...CF, before: sum(FAKE), after: sum(
 /** Every file of a folder with its sum. */
 const files = (d) => readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).sort().map((f) => `${f.slice(d.length)} ${sum(readFileSync(f))}`);
 /** One run of the check on made-up folders (a `before` is preceded by `look` on the same: the same words and end, nothing written): what it says, its error, and whether each Worker's cf goes past its refusal. */
-async function go(phase, edits = {}, { env = {}, seen = [], file = FAKE, art = () => {}, answers, was = { [S]: V("c"), [F]: V("d") }, broken = false, look = phase === "before", ...more } = {}) {
+async function go(phase, edits = {}, { env = {}, seen = [], file = FAKE, art = () => {}, answers, was = { [S]: V("c"), [F]: V("d") }, broken = false, look = phase === "before", pay = false, ...more } = {}) {
   const d = mkdtempSync(join(tmpdir(), "settings-")), said = [];
+  // (`pay`: a commit that has the payments Worker)
+  const those = WORKERS.filter((w) => pay || !w.inner); if (pay && phase === "after" && was) was = { [P]: V("e"), ...was };
   try {
-    for (const w of WORKERS) {
+    for (const w of those) {
       const c = config(w.name); art(c);
       mkdirSync(join(d, "rel", w.out, "output/v0/workers/default"), { recursive: true }); writeFileSync(join(d, "rel", w.out, "output/v0/workers/default/worker.config.json"), JSON.stringify(c));
       mkdirSync(dirname(join(d, w.dir, cf.file)), { recursive: true }); writeFileSync(join(d, w.dir, cf.file), file);
@@ -57,7 +59,7 @@ async function go(phase, edits = {}, { env = {}, seen = [], file = FAKE, art = (
     const note = join(d, "prod-settings-live.json");
     if (phase === "after" && was) writeFileSync(note, typeof was === "string" ? was : JSON.stringify(was));
     if (broken) writeFileSync(join(d, "rel/prod/output/v0/workers/default/worker.config.json"), `{"${PLANT}`);
-    const all = answers ?? Object.fromEntries(WORKERS.map((w) => [w.name, cloud(w.name, edits[w.name])]));
+    const all = answers ?? Object.fromEntries(those.map((w) => [w.name, cloud(w.name, edits[w.name])]));
     const one = async (phase, seen, said) => { let error = "";
     try { await run(phase, join(d, "rel"), { ...more, root: d, cf, say: (l) => said.push(l), wait: async () => {}, fetchImpl: server(all, seen), env: { RUNNER_TEMP: d, COMMIT: M, PAST_STRICT_ONCE: M, CLOUDFLARE_API_TOKEN: "made-up-token", CLOUDFLARE_ACCOUNT_ID: "c".repeat(32), ...env } }); } catch (e) { error = e.message; }
     return error; };
@@ -67,7 +69,7 @@ async function go(phase, edits = {}, { env = {}, seen = [], file = FAKE, art = (
     }
     const error = await one(phase, seen, said);
     if (look) assert.deepEqual(said.look, [error, said.filter((l) => !l.endsWith("cf goes past its refusal, in this run only"))], "look and before say the same");
-    const past = WORKERS.map((w) => readFileSync(join(d, w.dir, cf.file), "utf8") !== file), text = said.join("\n") + "\n" + error;
+    const past = those.map((w) => readFileSync(join(d, w.dir, cf.file), "utf8") !== file), text = said.join("\n") + "\n" + error;
     assert.ok(!text.includes(PLANT) && !text.includes("made-up-token"), `a value was said: ${text}`);
     return { said, error, past, text, note: existsSync(note) ? readFileSync(note, "utf8") : "" };
   } finally { rmSync(d, { recursive: true, force: true }); }
@@ -93,7 +95,7 @@ test("only for the commit named: empty, missing, short, or another commit reads 
     const seen = [], r = await go("before", {}, { env, seen }); assert.match(r.error, /cf's refusal stands/); assert.deepEqual([r.past, seen.length], [[false, false], 0]);
   }
 });
-const SITE_ONLY = ["STRIPE_KEY", "STRIPE_SECRETS", "STRIPE_REFUND_KEY", "DAILY_HEARTBEAT"];
+const SITE_ONLY = ["STRIPE_SECRETS", "DAILY_HEARTBEAT"], PAY_ONLY = ["STRIPE_KEY", "STRIPE_REFUND_KEY"];
 /** SITE_LICENCE_DOMAINS there, though our settings don't declare it */
 const more = (name, x, n = 1) => ({ [name]: (a) => { for (let k = 0; k < n; k++) a.bindings.push({ name: "SITE_LICENCE_DOMAINS", ...x }); } });
 test("a secret that may be there or not: equal with it on both Workers, on one, on none, and said which; never its value", async () => {
@@ -106,7 +108,7 @@ test("a secret that may be there or not: equal with it on both Workers, on one, 
   const art = (c) => { c.env.SITE_LICENCE_DOMAINS = { type: "secret" }; };
   assert.equal((await go("before", { ...more(S, x), ...more(F, x) }, { art })).error, "");
   const r = await go("before", more(S, x), { art }); assert.match(r.text, /sagebrush-files: SITE_LICENCE_DOMAINS \(secret_text\): not there/); assert.deepEqual(r.past, [false, false]);
-  assert.deepEqual([...MAY], [["SITE_LICENCE_DOMAINS", [S, F]], ...SITE_ONLY.map((n) => [n, [S]])], "the reviewed names");
+  assert.deepEqual([...MAY], [["SITE_LICENCE_DOMAINS", [S, F]], ...SITE_ONLY.map((n) => [n, [S]]), ...PAY_ONLY.map((n) => [n, [P]])], "the reviewed names");
 });
 for (const name of SITE_ONLY) test(`${name}, which the site alone may have: there or not is equal; on the files Worker, or as plain text, it stops; declared, it must be there`, async () => {
   const on = (w, type = "secret_text") => ({ [w]: (a) => a.bindings.push({ name, type, text: PLANT }) }), art = (c) => { if (c.name === S) c.env[name] = { type: "secret" }; };
@@ -118,6 +120,42 @@ for (const name of SITE_ONLY) test(`${name}, which the site alone may have: ther
     const d = await go(phase, on(S), { art }); assert.equal(d.error, ""); assert.ok(!d.text.includes(`${name}, which may`)); assert.match(d.text, /sagebrush-site: \d+ bindings.*every secret ours declares is there: 3/);
     const m = await go(phase, {}, { art }); assert.ok(m.said.includes(`${S}: ${name} (secret_text): not there`)); assert.notEqual(m.error, "");
   }
+});
+for (const name of PAY_ONLY) test(`${name}, which the payments Worker alone may have: there or not is equal; on the site or the files Worker it stops`, async () => {
+  const on = (w, type = "secret_text") => ({ [w]: (a) => a.bindings.push({ name, type, text: PLANT }) });
+  for (const phase of ["before", "after"]) {
+    for (const pay of [true, false]) for (const w of [S, F]) {
+      const r = await go(phase, on(w), { pay });
+      assert.notEqual(r.error, ""); assert.ok(r.text.includes(`${w}: 1 of kind secret_text there that ours doesn't name`), r.text); assert.ok(!r.text.includes(PLANT));
+    }
+    for (const [edits, word] of [[on(P), "there"], [{}, "not there"]]) { const r = await go(phase, edits, { pay: true }); assert.equal(r.error, "", r.text); assert.deepEqual(r.said.filter((l) => l.includes(name)), [`${P}: ${name}, which may be there or not: ${word}`]); }
+    const r = await go(phase, on(P, "plain_text"), { pay: true }); assert.ok(r.said.includes(`${P}: ${name}: plain_text there, secret_text in ours`)); assert.notEqual(r.error, "");
+  }
+});
+test("a commit with the payments Worker: read and compared as the others, its live version noted; without it, it isn't asked for", async () => {
+  const seen = [], r = await go("before", {}, { pay: true, seen });
+  assert.equal(r.error, "", r.text); assert.deepEqual(r.past, [true, true, true]); assert.equal(seen.length, 24); assert.deepEqual(Object.keys(JSON.parse(r.note)), [P, S, F]);
+  const none = []; await go("before", {}, { seen: none }); assert.ok(!none.some((l) => l.includes(P)));
+  assert.match((await go("after", {}, { pay: true, was: { [P]: null, [S]: V("c"), [F]: V("d") } })).error, /aren't all known/);
+  // (not there yet at Cloudflare: its first deploy isn't one that goes past anything)
+  const first = await go("before", { [P]: (a) => { a.service = 404; } }, { pay: true }); assert.match(first.error, /sagebrush-pay: its service can't be read \(404\)/); assert.deepEqual(first.past, [false, false, false]);
+});
+test("the payments Worker has no address: a workers.dev name, a preview address, a domain or a route there, or in ours, stops", async () => {
+  for (const [edit, word] of [[(a) => { a.subdomain.enabled = true; }, /workers.dev address: on/], [(a) => { a.subdomain.previews_enabled = true; }, /preview addresses: on/],
+    [(a) => { a.domains = [{ hostname: PLANT, enabled: true, previews_enabled: false }]; }, /domains: differ/], [(a) => { a.routes = [{ pattern: PLANT }]; }, /routes: 1 there/]])
+    for (const phase of ["before", "after"]) { const r = await go(phase, { [P]: edit }, { pay: true }); assert.match(r.text, word); assert.notEqual(r.error, ""); }
+  const w = WORKERS.find((x) => x.name === P), c = config(P);
+  addressless(c, w);
+  for (const x of [{ workersDev: true }, { workersDev: undefined }, { previewUrls: true }, { previewUrls: undefined }, { domains: ["pay.example"] }, { routes: ["pay.example/*"] }, { assets: { a: 1 } }, { assets: {} }, { env: { ASSETS: { type: "assets" } } }, { name: S }]) {
+    assert.throws(() => addressless({ ...c, ...x }, w), /sagebrush-pay: /, JSON.stringify(x));
+    const seen = [], r = await go("before", {}, { pay: true, seen, art: (y) => { if (y.name === P) Object.assign(y, x); } }); assert.notEqual(r.error, ""); assert.equal(seen.length, 0, JSON.stringify(x));
+  }
+});
+test("the site's binding to it: the same Worker and entrypoint, or it stops", async () => {
+  const art = (c) => { if (c.name === S) c.env.PAY = { type: "worker", worker: P, exportName: "Pay" }; }, there = (x = {}) => site((a) => a.bindings.push({ name: "PAY", type: "service", service: P, environment: "production", entrypoint: "Pay", ...x }));
+  assert.equal((await go("before", there(), { pay: true, art })).error, "");
+  for (const x of [{ service: S }, { entrypoint: "Till" }, { entrypoint: undefined }, { environment: "other" }]) { const r = await go("before", there(x), { pay: true, art }); assert.match(r.text, /PAY \(service\): differs/); assert.notEqual(r.error, ""); }
+  assert.match((await go("before", {}, { pay: true, art })).text, /PAY \(service\): not there/);
 });
 const DIFFERS = {
   "a secret saved as plain text": [bind("SECRET_ONE", { type: "plain_text", text: PLANT }), /SECRET_ONE: plain_text there, secret_text in ours/],
@@ -185,7 +223,7 @@ test("a version id is a string: a list with one id in it is none, before and aft
   const list = (a) => { a.deployments.deployments[0].versions[0].version_id = [V("a")]; };
   assert.match((await go("before", site(list))).error, /nothing was deployed/);
   const r = await go("after", site(list), { was: { [S]: V("a"), [F]: V("d") } }); assert.match(r.text, /isn't one alone/); assert.match(r.error, /or it isn't live/);
-  assert.match((await go("after", {}, { was: { [S]: [V("a")], [F]: V("d") } })).error, /the versions live before the deploy aren't both known/);
+  assert.match((await go("after", {}, { was: { [S]: [V("a")], [F]: V("d") } })).error, /the versions live before the deploy aren't all known/);
 });
 test("after: without both versions from before it fails", async () => {
   for (const was of [null, "", `{"${PLANT}`, "null", {}, { [S]: V("c") }, { [S]: V("c"), [F]: PLANT }]) { const seen = [], r = await go("after", {}, { was, seen }); assert.match(r.error, /the versions live before the deploy/); assert.equal(seen.length, 0); }
@@ -210,11 +248,12 @@ test("observability as cf fills it in", () => { assert.deepEqual(observed(undefi
 const wf = readFileSync(join(ROOT, ".github/workflows/cloud-prod.yml"), "utf8"), lines = wf.split("\n");
 const script = (name) => { const at = lines.findIndex((l) => l.startsWith(`      - name: ${name}`)), from = lines.indexOf("        run: |", at) + 1; assert.ok(at > 0 && from > at); return lines.slice(from, lines.findIndex((l, i) => i > from && /^ {6}- /.test(l))).map((l) => l.replace(/^ {10}/, "")).join("\n"); };
 const step = script("deploy the PROD site and files Workers"), lookStep = script("PROD's settings read and compared");
-function runStep({ once, commit = M, look = 0, before = 0, after = 0, deploy = 0, files = 0, change = false, text = step }) {
+function runStep({ once, commit = M, look = 0, before = 0, after = 0, deploy = 0, files = 0, change = false, text = step, pay = false, made = pay }) {
   const d = mkdtempSync(join(tmpdir(), "step-")), calls = join(d, "calls");
   try {
     for (const p of ["bin", "tmp/release/prod/output", "tmp/release/files-prod/output", "web/cloud/site", "web/cloud/files", ".workflow/web/cloud/deploy"]) mkdirSync(join(d, p), { recursive: true });
-    for (const w of ["site", "files"]) writeFileSync(join(d, `web/cloud/${w}/cloudflare.config.ts`), "export default {}");
+    if (pay) mkdirSync(join(d, "web/cloud/pay"), { recursive: true }); if (made) mkdirSync(join(d, "tmp/release/pay-prod/output"), { recursive: true });
+    for (const w of ["site", "files", ...(pay ? ["pay"] : [])]) writeFileSync(join(d, `web/cloud/${w}/cloudflare.config.ts`), "export default {}");
     mkdirSync(join(d, "web/cloud/deploy"), { recursive: true }); copyFileSync(join(ROOT, "web/cloud/deploy/scan-log.mjs"), join(d, "web/cloud/deploy/scan-log.mjs"));
     copyFileSync(join(ROOT, "web/cloud/deploy/prod-settings.mjs"), join(d, ".workflow/web/cloud/deploy/prod-settings.mjs"));
     if (change) writeFileSync(join(d, ".workflow/web/cloud/deploy/prod-settings.mjs"), "// another\n");
@@ -242,6 +281,16 @@ test("the step: a check that stops, or another file, deploys nothing; a deploy t
   r = runStep({ once: M, files: 9, after: 1 }); assert.equal(r.rc, 9);
   r = runStep({ once: "", files: 9 }); assert.deepEqual([r.rc, r.calls], [9, PLAIN]);
   r = runStep({ once: M, after: 1 }); assert.equal(r.rc, 1); assert.equal(r.step, "cf-deploy-settings-after", "a step begun with cf-deploy: PROD may run the new version");
+});
+test("the step, with the payments Worker: it goes first; one whose output isn't in the artifact, or whose folder isn't in the commit, stops before anything is deployed", () => {
+  let r = runStep({ once: "", pay: true }); assert.deepEqual([r.rc, r.calls], [0, ["deploy pay", ...PLAIN]], r.out);
+  r = runStep({ once: M, pay: true }); assert.deepEqual([r.rc, r.calls], [0, ["settings before", "deploy pay", ...PLAIN, "settings after pay site files"]], r.out); assert.ok(!r.out.includes(PLANT));
+  r = runStep({ once: "", pay: true, made: false }); assert.notEqual(r.rc, 0); assert.deepEqual([r.calls, r.step], [[], "cf-deploy-pay"]);
+  r = runStep({ once: "", pay: true, deploy: 7 }); assert.deepEqual([r.rc, r.calls], [7, ["deploy pay"]]);
+});
+test("the workflow's two loops name the Workers as WORKERS does, in its order", () => {
+  assert.ok(step.includes(`for w in ${WORKERS.map((w) => `${w.dir.slice("web/cloud/".length)}:${w.out}`).join(" ")}; do`)); for (const w of WORKERS) assert.equal(w.dir, `web/cloud/${w.short}`);
+  assert.ok(wf.includes(`          for w in ${WORKERS.filter((w) => w.inner).map((w) => w.short).join(" ")}; do [ ! -d "web/cloud/$w" ] || (cd "web/cloud/$w" && npm ci --ignore-scripts); done\n`));
 });
 test("the look's step: reads only for the commit named, runs nothing else; a stop, or another file, fails the job and says that nothing was changed", () => {
   for (const once of ["", "b".repeat(40)]) { const r = runStep({ once, text: lookStep }); assert.deepEqual([r.rc, r.calls, r.step], [0, [], ""]); }

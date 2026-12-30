@@ -5,20 +5,24 @@
 // equal is cf let past its refusal, in the runner's own copy, for this run.
 //   node prod-settings.mjs look <artifact-dir>     the same as `before`, and stops on the same, but writes nothing: before PROD's
 //     database migrations, so that a stop comes while nothing has changed; `before` reads everything again
-//   node prod-settings.mjs before <artifact-dir>   both Workers read and equal, or it stops and nothing is deployed; says each
+//   node prod-settings.mjs before <artifact-dir>   the Workers read and equal, or it stops and nothing is deployed; says each
 //     one's last change (Cloudflare's own word) and the version live now, the way back; a Worker whose last change came from
 //     the dashboard gets its cf copy changed in one place
-//   node prod-settings.mjs after <artifact-dir> [site] [files]    after the deploys (the ones that succeeded are named): each
+//   node prod-settings.mjs after <artifact-dir> [pay] [site] [files]    after the deploys (the ones that succeeded are named): each
 //     must have another live version than `before` wrote down, so an old answer never counts, and be equal still, or it fails
 //     loudly; one not named is only said to have its old version, or another
 // Said are only fixed words, names that stand in our own files, kinds and version ids: never a value, nor a name we don't know.
 // Anything it can't read, or doesn't know, stops it.  It writes nothing to Cloudflare.
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** In the order they're deployed.  `inner`: only the site can reach it, by a service binding: no domain, no route, no workers.dev
+ * name, no preview address (`addressless`).  A commit that hasn't its folder has none, and nothing here asks for it.  Its name and
+ * folder stand here, in MAY, in its own cloudflare.config.ts and the site's, and in cloud-prod.yml's two loops, nowhere else. */
 export const WORKERS = [
+  { short: "pay", name: "sagebrush-pay", out: "pay-prod", dir: "web/cloud/pay", inner: true },
   { short: "site", name: "sagebrush-site", out: "prod", dir: "web/cloud/site" },
   { short: "files", name: "sagebrush-files", out: "files-prod", dir: "web/cloud/files" },
 ];
@@ -26,8 +30,26 @@ export const WORKERS = [
  * may be unset, since a deploy refuses a declared secret without a value; cf's deploy keeps it.  There, it must be a secret. */
 export const MAY = new Map([
   ["SITE_LICENCE_DOMAINS", ["sagebrush-site", "sagebrush-files"]],
-  ...["STRIPE_KEY", "STRIPE_SECRETS", "STRIPE_REFUND_KEY", "DAILY_HEARTBEAT"].map((name) => [name, ["sagebrush-site"]]),
+  ...["STRIPE_SECRETS", "DAILY_HEARTBEAT"].map((name) => [name, ["sagebrush-site"]]),
+  ...["STRIPE_KEY", "STRIPE_REFUND_KEY"].map((name) => [name, ["sagebrush-pay"]]),
 ]);
+/** What an inner Worker's settings must say, or it would have an address: a field left out is cf's default, which is on. */
+export function addressless(config, worker) {
+  if (config?.name !== worker.name) throw new Stop(`${worker.name}: the artifact's settings are another Worker's`);
+  if (config.workersDev !== false || config.previewUrls !== false) throw new Stop(`${worker.name}: its settings don't turn off both its workers.dev name and its preview addresses`);
+  for (const k of ["domains", "routes"]) if (!empty(config[k])) throw new Stop(`${worker.name}: its settings have ${k}, and only the site may reach it`);
+  if (config.assets !== undefined || Object.values(config.env ?? {}).some((b) => b?.type === "assets")) throw new Stop(`${worker.name}: its settings have static files, which would be served`);
+}
+/** The same of its whole Build Output (…/output): settings without an address, and beside them only its bundle, no static files. */
+export function innerOutput(output, worker) {
+  const at = join(output, "v0/workers/default");
+  let names, config;
+  try { names = readdirSync(at).sort(); config = JSON.parse(readFileSync(join(at, "worker.config.json"), "utf8")); } catch { throw new Stop(`${worker.name}: its Build Output can't be read`); }
+  if (!same(names, ["bundle", "worker.config.json"]) || !same(readdirSync(join(output, "v0/workers")), ["default"])) throw new Stop(`${worker.name}: its Build Output holds more than its bundle and its settings`);
+  addressless(config, worker);
+}
+/** Whether this commit has the Worker: always, but for an inner one with neither a folder in the checkout nor an output in the artifact. */
+export const has = (worker, root, artifact) => !worker.inner || existsSync(join(root, worker.dir)) || existsSync(join(artifact, worker.out));
 const may = (name, worker) => MAY.get(name)?.includes(worker.name) === true;
 export const KINDS = new Set("ai analytics_engine assets browser d1 dispatch_namespace durable_object_namespace hyperdrive images inherit json kv_namespace mtls_certificate pipelines plain_text queue r2_bucket ratelimit secret_key secret_text secrets_store_secret send_email service vectorize version_metadata workflow".split(" "));
 /** A stop in our own words; any other error is only said to have happened. */
@@ -43,7 +65,7 @@ const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "obj
 const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
 // ---- ours: the artifact's worker.config.json
-const TOP = new Set(["name", "compatibilityDate", "compatibilityFlags", "assets", "domains", "triggers", "env", "exports", "manifest"]);
+const TOP = new Set(["name", "workersDev", "previewUrls", "compatibilityDate", "compatibilityFlags", "assets", "domains", "triggers", "env", "exports", "manifest"]);
 const BINDING = {
   assets: () => ["assets", {}],
   text: (b) => ["plain_text", { text: b.value }],
@@ -52,10 +74,13 @@ const BINDING = {
   d1: (b) => ["d1", { id: b.id }],
   "rate-limit": (b) => ["ratelimit", { namespace_id: String(b.namespace), limit: b.simple?.limit, period: b.simple?.period }],
   "durable-object": (b) => ["durable_object_namespace", { class_name: b.exportName, script_name: b.worker }],
+  worker: (b) => ["service", { service: b.worker, entrypoint: b.exportName ?? "default" }],
 };
 export function ours(config, worker) {
   if (config?.name !== worker.name) throw new Stop(`${worker.name}: the artifact's settings are another Worker's`);
   for (const k of Object.keys(config)) if (!TOP.has(k)) throw new Stop(`${worker.name}: our settings have ${k}, which this check doesn't know`);
+  for (const k of ["workersDev", "previewUrls"]) if (config[k] !== undefined && config[k] !== false) throw new Stop(`${worker.name}: our settings turn ${k} on`);
+  if (worker.inner) addressless(config, worker);
   const bindings = new Map();
   for (const [name, b] of Object.entries(config.env ?? {})) {
     if (!Object.hasOwn(BINDING, b?.type)) throw new Stop(`${worker.name}: our ${name} is of a type this check doesn't know`);
@@ -64,8 +89,8 @@ export function ours(config, worker) {
     bindings.set(name, { type, fields });
   }
   const crons = (config.triggers ?? []).map((t) => { if (t?.type !== "scheduled" || typeof t.schedule !== "string") throw new Stop(`${worker.name}: a trigger this check doesn't know`); return t.schedule; });
-  if (!config.domains?.length || !config.compatibilityDate) throw new Stop(`${worker.name}: our settings name no domain or no compatibility date`);
-  return { bindings, crons: crons.sort(), domains: [...config.domains].sort(), date: config.compatibilityDate, flags: [...(config.compatibilityFlags ?? [])].sort() };
+  if ((!worker.inner && !config.domains?.length) || !config.compatibilityDate) throw new Stop(`${worker.name}: our settings name no domain or no compatibility date`);
+  return { bindings, crons: crons.sort(), domains: [...(config.domains ?? [])].sort(), date: config.compatibilityDate, flags: [...(config.compatibilityFlags ?? [])].sort() };
 }
 
 // ---- theirs: Cloudflare's answers, the reads cf makes for its own comparison, and the deployments
@@ -76,6 +101,7 @@ const THEIRS = {
   d1: (b) => ({ id: b.id ?? b.database_id }),
   ratelimit: (b) => ({ namespace_id: String(b.namespace_id), limit: b.simple?.limit, period: b.simple?.period }),
   durable_object_namespace: (b, w) => ({ class_name: b.class_name, script_name: b.script_name ?? w.name }),
+  service: (b) => ({ service: b.service, entrypoint: b.entrypoint ?? "default", ...(empty(b.environment) || b.environment === "production" ? {} : { environment: true }) }),
 };
 export const observed = (o) => {   // (observability with Cloudflare's defaults filled in, as cf does it)
   const on = o?.enabled === true, fill = (e, d) => { for (const [k, v] of Object.entries(d)) if (e[k] === undefined) e[k] = v; else if (v && typeof v === "object" && e[k] && typeof e[k] === "object") fill(e[k], v); return e; };
@@ -158,13 +184,13 @@ export function pastStrict(dir, cf = CF) {
 const LIVE = "prod-settings-live.json";   // (in RUNNER_TEMP: the version ids `before` found live)
 export async function run(phase, artifact, { deployed = WORKERS.map((w) => w.short), env = process.env, root = ".", say = console.log, wait = (ms) => new Promise((r) => setTimeout(r, ms)), cf = CF, ...how } = {}) {
   const once = env.PAST_STRICT_ONCE, before = phase !== "after";
-  if (!["look", "before", "after"].includes(phase) || !artifact || deployed.some((d) => !WORKERS.some((w) => w.short === d))) throw new Stop("usage: prod-settings.mjs look|before <artifact-dir> | after <artifact-dir> [site] [files]");
+  if (!["look", "before", "after"].includes(phase) || !artifact || deployed.some((d) => !WORKERS.some((w) => w.short === d))) throw new Stop("usage: prod-settings.mjs look|before <artifact-dir> | after <artifact-dir> [pay] [site] [files]");
   if (!SHA.test(once ?? "") || once !== env.COMMIT) throw new Stop("PAST_STRICT_ONCE isn't the commit deployed: cf's refusal stands");
   if (!env.RUNNER_TEMP) throw new Stop("RUNNER_TEMP is missing");
   const note = join(env.RUNNER_TEMP, LIVE), json = (f, what) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { throw new Stop(`${what} can't be read`); } };
-  const all = WORKERS.map((w) => ({ w, want: ours(json(join(artifact, w.out, "output/v0/workers/default/worker.config.json"), `${w.name}: the artifact's settings`), w) }));
+  const ofIt = WORKERS.filter((w) => has(w, root, artifact)), all = ofIt.map((w) => ({ w, want: ours(json(join(artifact, w.out, "output/v0/workers/default/worker.config.json"), `${w.name}: the artifact's settings`), w) }));
   const was = before ? {} : json(note, "the versions live before the deploy");
-  if (!before && WORKERS.some((w) => !versionId(was?.[w.name]))) throw new Stop("the versions live before the deploy aren't both known");
+  if (!before && ofIt.some((w) => !versionId(was?.[w.name]))) throw new Stop("the versions live before the deploy aren't all known");
   const look = () => Promise.all(all.map(async ({ w, want }) => {
     const got = await read(w, { token: env.CLOUDFLARE_API_TOKEN, account: env.CLOUDFLARE_ACCOUNT_ID, ...how }), here = before || deployed.includes(w.short), wrong = here ? compare(want, got, w) : [];
     if (!got.live) wrong.push("the version live now isn't one alone at 100 %");
