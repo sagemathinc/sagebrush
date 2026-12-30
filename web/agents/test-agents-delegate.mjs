@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
+import { RUNS_FROM } from "./delegate.ts";
 import { delegateHost } from "./test-delegate-host.mjs";
 import { startHost } from "../../host/src/main.ts";
 
@@ -35,7 +36,8 @@ const site = `http://127.0.0.1:${sitePort}`;
 
 // (an agent of 0.8.13 or later, which takes a note with Resume; and a session as sagebrush-agent gives one, 43
 //  characters, so the page keeps it for a return: the #1622 rows)
-const H = delegateHost({ version: "0.8.13", session: "S".repeat(43) });
+// (it says that it runs a task's code, but it's an older one: not offered)
+const H = delegateHost({ version: "0.8.13", features: ["delegate.1", "chat.resume", "delegate.run"], session: "S".repeat(43) });
 const nb = JSON.stringify({ cells: [{ cell_type: "code", id: "c1", metadata: {}, source: ["1+1"], outputs: [] }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
 const A = await H.addTask({ title: "Factor the polynomial", base: { "work/a.ipynb": nb, "work/notes.txt": "one\n" }, proposal: { "work/a.ipynb": nb.replace("1+1", "2+2"), "work/notes.txt": "one\ntwo\n" } });
 const B = await H.addTask({ title: "Plot it" });
@@ -328,7 +330,7 @@ try {
   ok(buttons.join() === "8px solid,8px solid", "the dialog's buttons: the page's own look", buttons);
   const sheet = await P.ev(`(() => { const d = document.querySelector('dialog.sheet[open]'), r = d.querySelector('#delegate-run'); return { editors: d.querySelectorAll('textarea').length, title: d.querySelector('h3').textContent, about: d.querySelector('.about').textContent, task: d.querySelector('#delegate-task').textContent, folded: !d.querySelector('details.options').open, runOff: r.disabled && !r.checked, runNote: r.closest('.field').querySelector('small').textContent, threadRuns: !!document.querySelector('.sbag-bar .chip')?.title.includes('may run code'), where: d.textContent.includes('This computer'), submit: d.querySelector('button[type=submit]').textContent }; })()`);
   ok(sheet.editors === 0 && sheet.title === "Run this as a task?" && /in the background/.test(sheet.about) && /Your files don't change until you merge/.test(sheet.about) && sheet.task === "    Tidy these notes\nand number the sections." && sheet.submit === "Run in background", "the dialog: no editor, says it runs in the background and comes back as a proposal, shows the whole task; Run in background", sheet);
-  ok(sheet.folded && sheet.where && sheet.threadRuns && sheet.runOff && sheet.runNote === "Running code in a delegated task isn't available yet.", "the options folded: Where (this computer) and May run code, off and disabled while running code in a task isn't available (#1612)", sheet);
+  ok(sheet.folded && sheet.where && sheet.threadRuns && sheet.runOff && sheet.runNote === "Running code in a task needs the newest agent. Stop yours where it runs, then start it again with the newest command.", "the options folded: Where (this computer) and May run code, off and disabled for an older agent, with how to update it", sheet);
   ok((await P.ev(`!document.querySelector('dialog.sheet[open] .runs-here') && !document.querySelector('dialog.sheet[open]').textContent.includes('It may run code')`)), "an agent that can't run a task's code: nothing says it may");
   await P.ev(`document.querySelector('dialog.sheet[open] button[type=submit]').click()`);
   await sleep(200);
@@ -418,6 +420,22 @@ try {
     ok(unread.length === 0 && (await askedNow()).join("|") === "TURN|Use B instead.|TURN", "a note sent before the task's history was read: after the turn it stopped, before the next", { unread, now: await askedNow() });
     H.emit(F.task, { type: "turn_finished", outcome: "completed" });
     H.emit(F.task, { type: "task_status", status: "interrupted", reason: "stopped by the person", code: "stopped" });
+    await P.until(`document.querySelector('#task-view .task-head .chip')?.textContent !== 'Working'`, 5000);
+    await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
+  }
+
+  // (a task that may run code, begun before, on this older agent: a note to it is refused before the task is stopped)
+  {
+    const C = await H.addTask({ title: "Runs code", run: true }), n = H.got.length;
+    await P.until(`!!document.querySelector('#tasks .task[data-task="${C.task}"]')`, 10000);
+    await P.ev(`document.querySelector('#tasks .task[data-task="${C.task}"]').click()`);
+    await P.until(`document.querySelector('#task-view h2')?.textContent === 'Runs code' && !document.querySelector('#delegate-steer').hidden`, 5000);
+    await P.ev(`document.querySelector('#delegate-steer').click()`);
+    await P.ev(`(() => { const t = document.querySelector('#delegate-steer-note'); t.value = 'Use C instead.'; t.dispatchEvent(new Event('input')); document.querySelector('#task-view .steer-form .primary').click(); })()`);
+    await P.until(`!!document.querySelector('#task-view .steer .msg')?.textContent`, 5000).catch(() => {});
+    const said = await steerUi(), kept = await P.ev(`document.querySelector('#delegate-steer-note').value`);
+    ok(said.msg === "Running code in a task needs the newest agent." && said.chip === "Working" && kept === "Use C instead." && !H.got.slice(n).some((m) => m.method === "tasks.stop" || m.method === "tasks.resume"), "a note to a task that may run code, on an older agent: refused in words, the task not stopped, the note kept", { said, kept });
+    H.emit(C.task, { type: "task_status", status: "interrupted", reason: "stopped by the person", code: "stopped" });
     await P.until(`document.querySelector('#task-view .task-head .chip')?.textContent !== 'Working'`, 5000);
     await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
   }
@@ -767,9 +785,9 @@ try {
   ok((await P.ev(`document.querySelector('#tasks').getBoundingClientRect().height`)) === 0, "off: no room kept beside the chats for the tasks not shown");
   ok(order.join() === "revoke,revoke,off" && u.tasks === null && !u.view && u.log, "off: the chosen tasks closed, then the host told (no delegate); no tasks shown, back to the chats", { order, u });
   ok([...H.tasks.values()].filter((t) => running.includes(t.title)).every((t) => t.status === "closed"), "the ticked tasks are closed at the host");
-  // ---- an agent that runs a task's code (delegate.run, 0.8.13 on Linux): May run code offered, and ticked by default
+  // ---- an agent that runs a task's code (delegate.run, from RUNS_FROM on): May run code offered, and ticked by default
   //      where the thread may run code (#1612's ruling)
-  H.features = [...H.features, "delegate.run"];
+  H.version = RUNS_FROM.join(".");
   // (a choice kept by an earlier version under this agent's claimed client and name: never used, and deleted)
   await P.ev(`localStorage.setItem('sb-delegate-wanted-v1:claude-code:Claude Code', '1')`);
   await P.navigate(`${site}/agents/?ui=classic&pair=123-456&port=${H.port}`);
