@@ -788,7 +788,8 @@ class betanbinom_gen(_Law):
     def _entropy(self, n, a, b):
         def logs(k, n, a, b):
             return -np.log(n + k) - _sc.betaln(n, k + 1) + _sc.betaln(a + n, b + k) - _sc.betaln(a, b)
-        return powers_entropy(logs, (n, a, b), 0, a + b, a) if n else 0.
+        # (the chances are the same with n and b exchanged: k d/dk of their logarithm is at most the smaller one, and a and it below 0)
+        return powers_entropy(logs, (n, a, b), 0, a + min(n, b) + 1, a) if n else 0.
 
     def _rvs(self, n, a, b, size=None, random_state=None):
         p = _each(size, lambda a, b: _draw_gamma_pair(a, b, random_state), a, b)

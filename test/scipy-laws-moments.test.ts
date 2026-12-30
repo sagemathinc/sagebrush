@@ -139,10 +139,24 @@ check([("st.truncpareto.fit(x)", [.143342701630378, 9895.299601301236, 1.1993632
 `), "5 []\n");
 });
 
-test("kappa3's cdf to the last digit where the plain formula holds", () => {
-  // (x (a + x^a)^(-1/a): x/sqrt(2 + x^2) at a = 2, x/(1 + x) at a = 1; and 1 far out, where x^a is beyond the floats)
+test("kappa3's cdf and pdf to the last digit where the plain formulas hold", () => {
+  // (x (a + x^a)^(-1/a) and a (a + x^a)^(-1/a - 1): x/(1 + x) and 1/(1 + x)^2 at a = 1; 1 far out, where x^a is beyond the floats; and
+  //  the others by mpmath at 60 digits)
   assert.equal(py(`
 import scipy.stats as st
-print(st.kappa3.cdf([.5, 1e200, 0., 1e300], [2., 2., 2., 400.]).tolist() == [1 / 3, 1., 0., 1.], st.kappa3.cdf([.5, 3.], 1.).tolist() == [1 / 3, .75], abs(st.kappa3.cdf(3., .01) / .373732610482271624 - 1) < 1e-12)
-`), "True True True\n");
+K = st.kappa3
+print(K.cdf([.5, 1e200, 0., 1e300], [2., 2., 2., 400.]).tolist() == [1 / 3, 1., 0., 1.], K.cdf([.5, 3.], 1.).tolist() == [1 / 3, .75], K.pdf([1., 3., 0.], 1.).tolist() == [.25, .0625, 1.])
+print([bool(abs(v / w - 1) < 1e-13) for v, w in ((K.cdf(3., .01), .37373261048227163184), (K.pdf(3., .01), .0012200963757199689176), (K.cdf(.5, 1e-12), .36787944117137126672), (K.pdf(.5, 1e-12), 7.3575888234251676375e-13),
+       (K.cdf(2., 1e-4), .36792333256194807131), (K.pdf(1e60, 4.), 4e-300), (K.cdf(1.01, 300.), .99076768040574243767), (K.pdf(1.01, 300.), .92025654728413553508),
+       (K.cdf(1e-320, .001), .12404428870321149378), (K.cdf(3., 1e-6), .36788002926775900671), (K.cdf(3., 1e-10), .36787944123025198113), (K.cdf(3., 1e-17), .36787944117144232748), (K.pdf(3., 1e-17), 1.2262648039048078203e-18),
+       (K.cdf(.5, .0099), .36718096708568766867), (K.cdf(.5, .0101), .36716695859464363928), (K.pdf(.5, .0099), .0072479946177600653263), (K.pdf(.5, .0101), .0073936772158190029585))])
+`), "True True True\n[" + Array(17).fill("True").join(", ") + "]\n");
+});
+
+test("betanbinom's entropy with a small a and a large b", () => {
+  // (by mpmath at 40 digits: 1500 terms or more one by one, the rest by the Euler-Maclaurin formula; the chances are the same with n and b exchanged)
+  assert.equal(py(check + `
+check([("st.betanbinom.entropy(5, [2., 2., 3., 3.], [1e3, 1e4, 1e5, 1e6])", [9.32372371058737732, 11.6258596484397979, 13.2684989241309625, 15.5710750173285047]),
+       ("st.betanbinom.entropy([10000, 3], [2., 1e4], [5., 1e6])", [11.6258596484397979, 6.45791506811546381]), ("st.betanbinom.entropy(1000000, 1e3, 1e3)", 12.1278942922281217)], 1e-9)
+`), "3 []\n");
 });

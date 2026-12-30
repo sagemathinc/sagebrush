@@ -10,6 +10,7 @@ import scipy.special as _sc
 from scipy.stats import rv_continuous, gamma, cauchy, chi2, norm, _gamma_gen as gamma_gen
 _EULER = 0.5772156649015329
 _ZETA3 = 1.2020569031595942
+_MEAN_LOG, _MEAN_LOG_LOG = 0.596347362323194074, -0.897309993998158188  # (the means of log(1 + E) and log(log(1 + E)), E exponential: mpmath)
 _XMIN = 2.2250738585072014e-308
 _LOGXMIN = _math.log(_XMIN)
 _SQRT_2_OVER_PI = 0.7978845608028654
@@ -25,10 +26,6 @@ _norm_isf = lambda q: -_sc.ndtri(q)
 
 def _pow1pm1(x, y):
     return np.expm1(_sc.xlog1py(y, x))
-
-
-def _log_diff(p, q):
-    return p + np.log(-np.expm1(q - p))
 
 
 def _lognorm_logpdf(x, s):
@@ -223,6 +220,9 @@ class alpha_gen(rv_continuous):
         return [np.inf] * 2 + [np.nan] * 2
 
     # own:
+    def _munp(self, n, a):
+        return np.where(n > 0, np.inf, np.ones(np.shape(a)))
+
     def _sf(self, x, a):
         return _strip(a, 1 / x) / _sc.ndtr(a)
 
@@ -301,22 +301,8 @@ class bradford_gen(rv_continuous):
     def _ppf(self, q, c):
         return np.expm1(q * np.log1p(c)) / c
 
-    def _stats(self, c, moments='mv'):
-        k = np.log(1.0 + c)
-        mu = (c - k) / (c * k)
-        mu2 = ((c + 2.0) * k - 2.0 * c) / (2 * c * k * k)
-        g1 = None
-        g2 = None
-        if 's' in moments:
-            g1 = np.sqrt(2) * (12 * c * c - 9 * c * k * (c + 2) + 2 * k * k * (c * (c + 3) + 3))
-            g1 /= np.sqrt(c * (c * (k - 2) + 2 * k)) * (3 * c * (k - 2) + 6 * k)
-        if 'k' in moments:
-            g2 = c ** 3 * (k - 3) * (k * (3 * k - 16) + 24) + 12 * k * c * c * (k - 4) * (k - 3) + 6 * c * k * k * (3 * k - 14) + 12 * k ** 3
-            g2 /= 3 * c * (c * (k - 2) + 2 * k) ** 2
-        return (mu, mu2, g1, g2)
-
     def _entropy(self, c):
-        k = np.log(1 + c)
+        k = np.log1p(c)
         return k / 2.0 - np.log(c / k)
 
     # own:
@@ -330,25 +316,13 @@ bradford = bradford_gen(a=0.0, b=1.0, name='bradford')
 
 
 class burr_gen(rv_continuous):
-    def _stats(self, c, d):
-        nc = np.arange(1, 5).reshape(4, 1) / c
-        e1, e2, e3, e4 = _sc.beta(d + nc, 1.0 - nc) * d
-        mu = np.where(c > 1.0, e1, np.nan)
-        mu2_if_c = e2 - mu ** 2
-        mu2 = np.where(c > 2.0, mu2_if_c, np.nan)
-        g1 = _where(c > 3.0, (e1, e2, e3, mu2_if_c), lambda e1, e2, e3, mu2_if_c: (e3 - 3 * e2 * e1 + 2 * e1 ** 3) / np.sqrt(mu2_if_c ** 3), fill_value=np.nan)
-        g2 = _where(c > 4.0, (e1, e2, e3, e4, mu2_if_c), lambda e1, e2, e3, e4, mu2_if_c: (e4 - 4 * e3 * e1 + 6 * e2 * e1 ** 2 - 3 * e1 ** 4) / mu2_if_c ** 2 - 3, fill_value=np.nan)
-        if np.ndim(c) == 0:
-            return (mu.item(), mu2.item(), g1.item(), g2.item())
-        return (mu, mu2, g1, g2)
-
     def _munp(self, n, c, d):
 
         def __munp(n, c, d):
             nc = 1.0 * n / c
             return d * _sc.beta(1.0 - nc, d + nc)
         n, c, d = (np.asarray(n), np.asarray(c), np.asarray(d))
-        return _where((c > n) & (n == n) & (d == d), (n, c, d), __munp, fill_value=np.nan)
+        return _where(c > n, (n, c, d), __munp, fill_value=np.inf)
 
     # own:
     def _cdf(self, x, c, d):
@@ -395,7 +369,7 @@ class burr12_gen(rv_continuous):
         def moment_if_exists(n, c, d):
             nc = 1.0 * n / c
             return d * _sc.beta(1.0 + nc, d - nc)
-        return _where(c * d > n, (n, c, d), moment_if_exists, fill_value=np.nan)
+        return _where(c * d > n, (n, c, d), moment_if_exists, fill_value=np.inf)
 
     # own:
     def _logcdf(self, x, c, d):
@@ -484,6 +458,10 @@ class exponpow_gen(rv_continuous):
     def _ppf(self, q, b):
         return pow(np.log1p(-np.log1p(-q)), 1.0 / b)
 
+    def _entropy(self, b):
+        # (x^b = log(1 + E), E exponential: the numbers are the means of log(x^b) and of x^b)
+        return -np.log(b) - (1 - 1 / b) * _MEAN_LOG_LOG + (1 - _MEAN_LOG)
+
 exponpow = exponpow_gen(a=0.0, name='exponpow')
 
 
@@ -503,15 +481,22 @@ class exponweib_gen(rv_continuous):
         return exm1c ** a
 
     def _sf(self, x, a, c):
-        return -_pow1pm1(-np.exp(-x ** c), a)
+        # (1 - (1 - e^-x^c)^a, by the smaller of e^-x^c and its complement)
+        t = x ** c
+        with np.errstate(divide="ignore"):
+            return np.where(t < 0.6931471805599453, -np.expm1(a * np.log(-np.expm1(-t))), -_pow1pm1(-np.exp(-t), a))
 
     def _isf(self, p, a, c):
-        return (-np.log(-_pow1pm1(-p, 1 / a))) ** (1 / c)
+        return self._upper(np.log1p(-p) / a, c)
 
     # own:
     def _ppf(self, q, a, c):
-        u = np.log(q) / a
-        return np.exp(np.where(u < -37, u, np.log(-np.log1p(-np.exp(u)))) / c)
+        return self._upper(np.log(q) / a, c)
+
+    def _upper(self, u, c):
+        # x with log(1 - e^-x^c) = u
+        with np.errstate(divide="ignore"):
+            return np.exp(np.where(u < -37, u, np.log(-np.where(u > -0.6931471805599453, np.log(-np.expm1(u)), np.log1p(-np.exp(u))))) / c)
 
 exponweib = exponweib_gen(a=0.0, name='exponweib')
 
@@ -589,9 +574,6 @@ class fisk_gen(burr_gen):
 
     def _munp(self, n, c):
         return burr._munp(n, c, 1.0)
-
-    def _stats(self, c):
-        return burr._stats(c, 1.0)
 
     def _entropy(self, c):
         return 2 - np.log(c)
@@ -921,6 +903,19 @@ class johnsonsb_gen(rv_continuous):
     def _isf(self, q, a, b):
         return _sc.expit(1.0 / b * (_norm_isf(q) - a))
 
+    def _entropy(self, a, b):
+        # (x = 1/(1 + e^-y), y = (z - a)/b, z normal: the normal law's entropy - log(b) + E log(x (1 - x)), by the trapezoidal
+        # rule; for small b that mean is -E|y| less what the bend at y = 0 adds)
+        def one(a, b):
+            if b < 1e-3:
+                mean = 2 * _norm_pdf(a) + a * _sc.erf(a / np.sqrt(2))
+                return -mean / b - _norm_pdf(a) * b * np.pi ** 2 / 3
+            h = min(0.25, b / 2)
+            z = h * np.arange(-_math.ceil(39 / h), _math.ceil(39 / h) + 1)
+            y = np.abs(z - a) / b
+            return -h * np.sum(_norm_pdf(z) * (y + 2 * np.log1p(np.exp(-y))))
+        return norm._entropy() - np.log(b) + np.vectorize(one, otypes=[float])(a, b)
+
 johnsonsb = johnsonsb_gen(a=0.0, b=1.0, name='johnsonsb')
 
 
@@ -978,18 +973,21 @@ class kappa3_gen(rv_continuous):
         with np.errstate(divide="ignore"):
             return np.log(a) - (1 / a + 1) * np.logaddexp(np.log(a), a * np.log(x))
 
+    def _plain(self, x, a, extra, factor, logs):
+        # factor (a + x^a)^(-1/a - extra), as long as x^a doesn't overflow and a isn't so small that 1/a costs digits
+        with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+            t = a + x ** a
+            return np.where((a >= 0.01) & (t < 1e300), factor * t ** (-1.0 / a - extra), np.exp(logs(x, a)))
+
     def _pdf(self, x, a):
-        return np.exp(self._logpdf(x, a))
+        return self._plain(x, a, 1, a, self._logpdf)
 
     def _logcdf(self, x, a):
         with np.errstate(divide="ignore"):
             return -_softplus(np.log(a) - a * np.log(x)) / a
 
     def _cdf(self, x, a):
-        # (the plain formula where x^a doesn't overflow)
-        with np.errstate(over="ignore", under="ignore", invalid="ignore"):
-            t = a + x ** a
-            return np.where(t < 1e300, x * t ** (-1. / a), np.exp(self._logcdf(x, a)))
+        return self._plain(x, a, 0, x, self._logcdf)
 
     def _sf(self, x, a):
         return -np.expm1(self._logcdf(x, a))
@@ -1003,17 +1001,21 @@ class kappa3_gen(rv_continuous):
     def _isf(self, q, a):
         return np.exp((np.log(a) - _logexpm1(-a * np.log1p(-q))) / a)
 
-    def _stats(self, a):
-        outputs = [None if np.any(i < a) else np.nan for i in range(1, 5)]
-        return outputs[:]
-
     # own:
     def _ppf(self, q, a):
         return q * (a / -np.expm1(a * np.log(q))) ** (1 / a)
 
     def _munp(self, n, a):
         # (F(x)^a = x^a/(a + x^a) has the beta law with 1/a and 1)
-        return _where(n < a, (a,), lambda a: a ** (n / a - 1) * _sc.beta((n + 1) / a, 1 - n / a), fill_value=np.nan)
+        return _where(n < a, (a,), lambda a: a ** (n / a - 1) * _sc.beta((n + 1) / a, 1 - n / a), fill_value=np.inf)
+
+    def _entropy(self, a):
+        # -log f = -log a + (1 + 1/a) (log a - log(1 - W)) with W = F^a of the beta law (1/a, 1), whose mean of -log(1 - W) is psi(1 + 1/a) + Euler's
+        # constant; that sum by its power series (the values of zeta) where 1/a is small
+        e = 1 / np.asarray(a, dtype=float)
+        zetas = [_sc.zeta(k) for k in (2., 3., 4., 5., 6.)]
+        series = e * (zetas[0] - e * (zetas[1] - e * (zetas[2] - e * (zetas[3] - e * zetas[4]))))
+        return e * np.log(a) + (1 + e) * np.where(e < 0.002, series, _sc.digamma(1 + e) + np.euler_gamma)
 
 kappa3 = kappa3_gen(a=0.0, name='kappa3')
 
@@ -1117,6 +1119,14 @@ class kappa4_gen(rv_continuous):
         h, k = np.broadcast_arrays(np.asarray(h, dtype=float), k)
         return np.array([one(float(a), float(b)) for a, b in zip(h.ravel(), k.ravel())], dtype=float).reshape(h.shape)
 
+    def _entropy(self, h, k):
+        # the density is y^(1 - k) F^(1 - h) with y = (1 - F^h)/h and F uniform on (0, 1): the mean of log F is -1, that of log |1 - F^h| is
+        # -(psi(1 + 1/|h|) + Euler's constant), plus |h| for h < 0
+        g = np.abs(h)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            y = np.where(h < 0, g, 0.) - np.where(g < 1e-8, g / 2, np.log(g) + _sc.digamma(1 + 1 / g)) - np.euler_gamma
+        return 1 - h - (1 - k) * y
+
     def _logy(self, x, k):
         return _where(k != 0, (x, k), lambda x, k: np.log1p(np.maximum(-k * x, -1)) / k, lambda x, k: -x)
 
@@ -1135,7 +1145,7 @@ class kappa4_gen(rv_continuous):
         return _log1mexp(self._logcdf(x, h, k))
 
     def _inverse(self, logq, h, k):
-        u = _select([h > 0, h < 0, h == 0], [lambda v, h: _log1mexp(h * v) - np.log(h), lambda v, h: np.log(np.expm1(h * v) / -h),
+        u = _select([h > 0, h < 0, h == 0], [lambda v, h: _log1mexp(h * v) - np.log(h), lambda v, h: _logexpm1(h * v) - np.log(-h),
                                              lambda v, h: np.log(-v)], [logq, h])
         return self._x(u, k)
 
@@ -1293,12 +1303,12 @@ class reciprocal_gen(rv_continuous):
     def _munp(self, n, a, b):
         if n == 0:
             return 1.0
-        t1 = 1 / (np.log(b) - np.log(a)) / n
-        t2 = np.real(np.exp(_log_diff(n * np.log(b), n * np.log(a))))
-        return t1 * t2
+        t = n * _log_ratio(a, b)
+        with np.errstate(over="ignore"):
+            return b ** n * -np.expm1(-t) / t
 
     def _entropy(self, a, b):
-        return 0.5 * (np.log(a) + np.log(b)) + np.log(np.log(b) - np.log(a))
+        return 0.5 * (np.log(a) + np.log(b)) + np.log(_log_ratio(a, b))
     fit_note = '        `loguniform`/`reciprocal` is over-parameterized. `fit` automatically\n         fixes `scale` to 1 unless `fscale` is provided by the user.\n\n'
 
     def fit(self, data, *args, **kwds):
@@ -1636,6 +1646,10 @@ class rdist_gen(rv_continuous):
     def _isf(self, q, c):
         return -self._ppf(q, c)
 
+    def _entropy(self, c):
+        # (X^2 has the beta law of 1/2 and c/2)
+        return _sc.betaln(0.5, c / 2) - (c / 2 - 1) * (_sc.digamma(c / 2) - _sc.digamma(c / 2 + 0.5))
+
 rdist = rdist_gen(a=-1.0, b=1.0, name='rdist')
 
 
@@ -1701,6 +1715,10 @@ class skewcauchy_gen(rv_continuous):
 
     def _isf(self, q, a):
         return -self._ppf(q, -a)
+
+    def _entropy(self, a):
+        # (each side is a half of the Cauchy law, widened)
+        return np.log(4 * np.pi) + 0 * a
 
 skewcauchy = skewcauchy_gen(name='skewcauchy')
 
@@ -1799,17 +1817,9 @@ class truncexpon_gen(rv_continuous):
     def _ppf(self, q, b):
         return -np.log1p(q * np.expm1(-b))
 
-    def _munp(self, n, b):
-        if n == 1:
-            return (1 - (b + 1) * np.exp(-b)) / -np.expm1(-b)
-        elif n == 2:
-            return 2 * (1 - 0.5 * (b * b + 2 * b + 2) * np.exp(-b)) / -np.expm1(-b)
-        else:
-            return super()._munp(n, b)
-
     def _entropy(self, b):
-        eB = np.exp(b)
-        return np.log(eB - 1) + (1 + eB * (b - 1.0)) / (1.0 - eB)
+        with np.errstate(over="ignore"):
+            return np.log(-np.expm1(-b)) + 1 - b / np.expm1(b)
 
     # own:
     def _sf(self, x, b):
@@ -1838,13 +1848,25 @@ class truncpareto_gen(rv_continuous):
         return np.log(x ** (-b) - 1 / c ** b) - np.log1p(-1 / c ** b)
 
     def _entropy(self, b, c):
-        return -(np.log(b / (1 - 1 / c ** b)) + (b + 1) * (np.log(c) / (c ** b - 1) - 1 / b))
+        # (E log X = L (1/t - 1/(e^t - 1)), L = log c, t = b L)
+        L = np.log(c)
+        t = b * L
+        near = np.abs(t) < 0.03
+        s = np.where(near, 1., t)
+        with np.errstate(over="ignore"):
+            g = np.where(near, 0.5 - t / 12 + t ** 3 / 720 - t ** 5 / 30240, 1 / s - 1 / np.expm1(s))
+        return -np.log(b / -np.expm1(-t)) + (b + 1) * L * g
 
     def _munp(self, n, b, c):
-        if (n == b).all():
-            return b * np.log(c) / (1 - 1 / c ** b)
-        else:
-            return b / (b - n) * (c ** b - c ** n) / (c ** b - 1)
+        # (b/(1 - c^-b) times the integral of x^(n - b - 1), each by its logarithm)
+        L = np.log(c)
+
+        def grown(t):
+            # log((e^t - 1)/t)
+            a = np.where(t == 0, 1., np.abs(t))
+            return np.where(t == 0, 0., np.maximum(t, 0.) + np.log(-np.expm1(-a) / a))
+        with np.errstate(over="ignore"):
+            return np.exp(grown((n - b) * L) - grown(-b * L))
 
     def fit(self, data, *args, **kwds):
         return _fit(self, data, args, kwds)
@@ -1894,30 +1916,6 @@ class truncweibull_min_gen(rv_continuous):
 
     def _get_support(self, c, a, b):
         return (a, b)
-
-    def _munp(self, n, c, a, b):
-        # (x^c is y, exponential between A and B: the integral of y^(n/c) e^-y over that of e^-y, for B < 1 both as series
-        # in B over b^n; above, by the incomplete gamma function from the end where it is small)
-        with np.errstate(under="ignore", over="ignore"):
-            A, B = a ** c, b ** c
-        if np.any((B >= 1) & ((A > 500) | (_power_gap(a, b, c) < 1e-3 * B))):
-            raise NotImplementedError("the moments of truncweibull_min where the interval is narrow or a^c is above 500")
-
-        def series(c, a, b, B):
-            r = np.where(a > 0, -_log_ratio(np.where(a > 0, a, b), b), -np.inf) * c
-            top, low = 0., 0.
-            for i in range(20):
-                t = (-B) ** i / _math.factorial(i)
-                top = top + t * -np.expm1((n / c + 1 + i) * r) / (n / c + 1 + i)
-                low = low + t * -np.expm1((1 + i) * r) / (1 + i)
-            return b ** n * top / low
-
-        def gammas(c, a, b, A, B):
-            s = n / c + 1
-            part = np.where(A > s, _sc.gammaincc(s, A) - _sc.gammaincc(s, B), _sc.gammainc(s, B) - _sc.gammainc(s, A))
-            return _sc.gamma(s) * part / (np.exp(-A) * -np.expm1(A - B))
-        return np.where(B < 1, _where(B < 1, (c, a, b, B), series, lambda c, a, b, B: 0 * b),
-                        _where(B < 1, (c, a, b, A, B), lambda c, a, b, A, B: 0 * b, gammas))
 
     def _fitstart(self, data):
         return _fit_start(self, data, (1, 0, 1))
@@ -2400,7 +2398,9 @@ class foldnorm_gen(rv_continuous):
         g2 = c2 * (c2 + 6.0) + 3 + 8.0 * expfac * mu
         g2 += (2.0 * (c2 - 3.0) - 3.0 * mu ** 2) * mu ** 2
         g2 = g2 / mu2 ** 2.0 - 3.0
-        return (mu, mu2, g1, g2)
+        # (far out it is the normal law about c)
+        far = c > 9.5
+        return tuple(np.where(far, a, b) for a, b in ((c, mu), (1., mu2), (0., g1), (0., g2)))
 
     # own:
     def _cdf(self, x, c):
@@ -2523,5 +2523,8 @@ class betaprime_gen(rv_continuous):
         w = _sc.betaincinv(b, a, q)
         v = _sc.betainccinv(a, b, q)
         return np.where(w < 0.5, (1 - w) / w, v / (1 - v))
+
+    def _entropy(self, a, b):
+        return _sc.betaln(a, b) - (a - 1) * (_sc.digamma(a) - _sc.digamma(b)) + (a + b) * (_sc.digamma(a + b) - _sc.digamma(b))
 
 betaprime = betaprime_gen(a=0.0, name='betaprime')

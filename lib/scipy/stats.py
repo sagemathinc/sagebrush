@@ -165,6 +165,10 @@ class _Dist:
     _frozen_methods = ("cdf", "logcdf", "sf", "logsf", "ppf", "isf", "mean", "var", "std", "median",
                        "entropy", "support", "stats", "interval", "rvs", "moment")
 
+    def _breaks(self, *args):
+        # where the density isn't smooth, for integrals over it
+        return []
+
     def _configure(self, name, shapes, badvalue, seed):
         # The original generators already declare shape names as class tuples
         # and have vectorized stats implementations with their own edge cases.
@@ -475,9 +479,11 @@ class rv_continuous(_Dist):
 
     def _munp(self, n, *args):
         from scipy.integrate import quad
-        from _scipy_rv import map_scalar
+        from _scipy_rv import map_scalar, raw_moment
 
         def raw(*params):
+            if self._ours:
+                return raw_moment(self, n, params)
             if self.moment_type == 0:
                 a, b = self._support(*params)
                 return quad(lambda x: x**n * self.pdf(x, *params), a, b)[0]
@@ -486,6 +492,9 @@ class rv_continuous(_Dist):
         return map_scalar(raw, *args) if args else raw()
 
     def _entropy(self, *args):
+        if self._ours:
+            from _scipy_rv import entropy_by_quantiles
+            return entropy_by_quantiles(self, args)
         from scipy.integrate import quad
         a, b = self._support(*args)
         return quad(lambda x: _sc.entr(self._pdf(x, *args)), a, b)[0]
@@ -2444,9 +2453,13 @@ class _truncnorm_gen(rv_continuous):
         return fit_start(self, data, (np.min(data), np.max(data)))
 
     def _entropy(self, a, b):
-        z = _sc.ndtr(b) - _sc.ndtr(a)
-        return (np.log(np.sqrt(2*np.pi*np.e) * z)
-                + (a*norm._pdf(a) - b*norm._pdf(b)) / (2*z))
+        # (log z cancels against the ends' a^2/2 far out in a tail)
+        near = max(a, -b, 0.)
+        if near > 3000:
+            raise NotImplementedError("the entropy of truncnorm for these shapes isn't found to enough digits")
+        z = float(_normal_logmass(np.array([float(a)]), np.array([float(b)]))[0])
+        ends = [v * np.exp(norm._logpdf(v) - z) if np.isfinite(v) else 0. for v in (a, b)]
+        return _LOG_SQRT_2PI + 0.5 + z + (ends[0] - ends[1]) / 2
 
     def _stats(self, a, b, moments="mvsk"):
         # Boundary terms in the first two moments, including infinite limits.
@@ -2673,6 +2686,10 @@ class _KSTwo(rv_continuous):
     def _support(self, n):
         # (a frozen distribution gives its shapes as they were given)
         return 0.5/(np.asanyarray(n) if hasattr(n, "__iter__") else n), 1.
+
+    def _breaks(self, *args):
+        # the density is a polynomial between multiples of 1/(2n), the first ones the roughest
+        return [j / (2. * float(args[0])) for j in range(1, 41)] if args else []
 
     def _cdf(self, z, *args):
         return _py("_ks_dist")("cdf", z, *args)

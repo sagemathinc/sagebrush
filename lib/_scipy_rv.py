@@ -47,9 +47,221 @@ def map_scalar(func, *args):
     return out
 
 
+# Means over a law by its own quantiles (own choice): E g(X) = the integral of g(Q(q)) dq, each half with q = e^-u/2, u > 0, from the
+# side where q is the small tail, so that nothing depends on where the law lies or how wide it is; by the double exponential
+# rule u = exp(t - e^-t) with the step halved until the sums agree.  Below q = e^-_FAR/2 the quantiles aren't asked.
+_FAR = 700.
+_QUANTILE_RULES = []
+
+
+def _quantile_rule(level):
+    while len(_QUANTILE_RULES) <= level:
+        h = 2.**-(len(_QUANTILE_RULES) + 2)
+        t = np.arange(-4.5, 6.6, h) if not _QUANTILE_RULES else np.arange(-4.5 + h, 6.6, 2 * h)
+        u = np.exp(t - np.exp(-t))
+        t, u = t[u < _FAR], u[u < _FAR]
+        _QUANTILE_RULES.append((u, np.exp(-u) / 2, np.exp(-u) / 2 * u * (1 + np.exp(-t))))
+    return _QUANTILE_RULES[level]
+
+
+def _refuse(dist, what):
+    return NotImplementedError("%s of %s for these shapes isn't found to enough digits" % (what, dist.name))
+
+
+def _over_quantiles(dist, g, args, what, size=None):
+    """[lower half, upper half] of E g(X); size bounds the terms that the error is measured by."""
+    halves, sizes = [0., 0.], [0., 0.]
+    with np.errstate(all="ignore"):
+        for level in range(7):
+            u, q, w = _quantile_rule(level)
+            h = 2.**-(level + 2)
+            shp = [np.full(q.shape, a) for a in args]
+            before = list(halves)
+            for i, inverse in enumerate((dist._ppf, dist._isf)):
+                v = np.broadcast_to(np.asarray(g(np.asarray(inverse(q, *shp), dtype=float)), dtype=float), q.shape)
+                bad = ~np.isfinite(v)
+                if np.any(bad & (w > 1e-17)):
+                    raise _refuse(dist, what)
+                v = np.where(bad, 0., v) * w
+                halves[i] = halves[i] / 2 + h * np.sum(v)
+                sizes[i] = sizes[i] / 2 + h * np.sum(np.abs(v))
+            scale = sum(sizes) if size is None else max(sum(sizes), size)
+            if level > 1 and all(abs(a - b) <= 1e-12 * scale for a, b in zip(halves, before)):
+                return halves
+    if all(abs(a - b) <= 1e-9 * scale for a, b in zip(halves, before)):
+        return halves
+    raise _refuse(dist, what)
+
+
+def _power_of_tail(dist, inverse, args, what):
+    """r if the quantiles go like q^-r far out, 0 if they stay bounded or grow slower than every power there."""
+    u = np.linspace(0., _FAR, 141)[1:]
+    with np.errstate(all="ignore"):
+        x = np.abs(np.asarray(inverse(np.exp(-u) / 2, *[np.full(u.shape, a) for a in args]), dtype=float))
+        ok = np.isfinite(x) & (x < 1e300)
+        k = len(u) if np.all(ok) else int(np.argmin(ok))
+        if k < 9:
+            return np.inf
+        x, u = np.log(x[:k]), u[:k]
+        a, b, c = x[k - 1], x[k - 1 - (k - 1) // 4], x[k - 1 - 2 * ((k - 1) // 4)]
+        d = u[k - 1] - u[k - 1 - (k - 1) // 4]
+        near, far = (b - c) / d, (a - b) / d
+    if not far > 1e-13:
+        return 0.
+    # (a power's slope stays; that of the logs of e^u's roots and logs falls like 1/u at least)
+    return far if abs(far - near) < 1e-3 * far else 0.
+
+
+def _checked_quad(dist, g, args, what):
+    """E g(X) by quad over the pieces between some quantiles, believed only if the density's own integral there is 1."""
+    from scipy.integrate import quad
+    lo, hi = dist._support(*args)
+    shp = [np.full(9, a) for a in args]
+    one = [a[:1] for a in shp]    # (some densities take only arrays)
+    with np.errstate(all="ignore"):
+        q = np.array([1e-12, 1e-6, 1e-3, .05, .3])
+        x = np.concatenate([np.asarray(dist._ppf(q, *[a[:5] for a in shp])), np.asarray(dist._isf(q, *[a[:5] for a in shp]))])
+        cuts = [float(v) for v in sorted(set(x.tolist() + dist._breaks(*args))) if lo < v < hi and np.isfinite(v)]
+        total = mass = error = 0.
+        for a, b in zip([lo] + cuts, cuts + [hi]):
+            for i, f in enumerate((lambda x: dist._pdf(x, *one), lambda x: g(x, *one) * dist._pdf(x, *one))):
+                v, e, *_ = quad(lambda x: float(np.nan_to_num(f(np.array([x])), nan=0., posinf=0., neginf=0.)[0]), a, b, epsabs=1e-12, epsrel=1e-11, limit=100, full_output=1)
+                if i:
+                    total += v
+                else:
+                    mass += v
+                error += e
+    if not (abs(mass - 1) < 1e-9 and error < 1e-9 * max(1., abs(total))):
+        raise _refuse(dist, what)
+    return total
+
+
+def raw_moment(dist, n, args):
+    """E X^n: inf, -inf or nan where a tail makes it so."""
+    n = int(n)
+    if n == 0:
+        return 1.
+    try:
+        return _raw_moment(dist, n, args)
+    except NotImplementedError:
+        if not all(map(np.isfinite, dist._support(*args))):
+            raise
+    return _checked_quad(dist, lambda x, *_: x**n, args, "the moment of order %d" % n)
+
+
+def _raw_moment(dist, n, args):
+    what = "the moment of order %d" % n
+    ends = [n * _power_of_tail(dist, inverse, args, what) for inverse in (dist._ppf, dist._isf)]
+    endless = [r >= 1 - 1e-9 for r in ends]
+    if any(e and np.isfinite(end) for e, end in zip(endless, dist._support(*args))):
+        raise _refuse(dist, what)
+    if any(endless):
+        low = (-np.inf if n % 2 else np.inf) if endless[0] else 0.
+        return low + (np.inf if endless[1] else 0.)
+    if max(ends) > 0.95:
+        raise _refuse(dist, what)
+    _far_enough(dist, lambda x: n * np.log(np.abs(x)), args, what)
+    return sum(_over_quantiles(dist, lambda x: x**n, args, what))
+
+
+def _far_enough(dist, logs, args, what):
+    # what lies beyond the last quantiles must be small beside the whole
+    u = np.linspace(0., _FAR, 201)[1:]
+    with np.errstate(all="ignore"):
+        shp = [np.full(u.shape, a) for a in args]
+        for inverse in (dist._ppf, dist._isf):
+            v = logs(np.asarray(inverse(np.exp(-u) / 2, *shp), dtype=float)) - u
+            v = np.where(v == v, v, -np.inf)
+            if not v[-1] < np.max(v) - 30 and np.max(v) > -np.inf:
+                raise _refuse(dist, what)
+
+
+def central_moments(dist, args, count=4, mean=None):
+    """(mean, variance, skewness, excess kurtosis) where they exist, the first count of them, about the mean, so that
+    nothing cancels; mean, if it is known already."""
+    first = raw_moment(dist, 1, args) if mean is None else float(mean)
+    if not np.isfinite(first):
+        return first, np.inf if first == first else np.nan, np.nan, np.nan
+    out = [first]
+    ends = [_power_of_tail(dist, inverse, args, "the moments") for inverse in (dist._ppf, dist._isf)]
+    # (the mean once more, as a correction, about itself)
+    first = out[0] = first + sum(_over_quantiles(dist, lambda x: x - first, args, "the mean"))
+    second = np.nan
+    for n in range(2, count + 1):
+        r = n * max(ends)
+        if r >= 1 - 1e-9:
+            out.append(np.inf if n == 2 else np.nan)
+            continue
+        what = ("the variance", "the skewness", "the kurtosis")[n - 2]
+        if r > 0.95:
+            raise _refuse(dist, what)
+        _far_enough(dist, lambda x: n * np.log(np.abs(x - first)), args, what)
+        c = sum(_over_quantiles(dist, lambda x: (x - first)**n, args, what))
+        if n == 2:
+            second = c
+        out.append(c if n == 2 else c / second**1.5 if n == 3 else c / second**2 - 3)
+    return tuple(out) + (np.nan,) * (4 - len(out))
+
+
+def mean_surprise(dist, args):
+    """The entropy, -E log f(X)."""
+    return -sum(_over_quantiles(dist, lambda x: dist._logpdf(x, *[np.full(np.shape(x), a) for a in args]), args, "the entropy", 1.))
+
+
+def entropy_by_quantiles(dist, args):
+    try:
+        return mean_surprise(dist, args)
+    except (NotImplementedError, ZeroDivisionError):
+        return _checked_quad(dist, lambda x, *shp: -dist._logpdf(x, *shp), args, "the entropy")
+
+
+def _own_raw_moments(dist):
+    from scipy.stats import rv_continuous
+    return type(dist)._munp is not rv_continuous._munp
+
+
+def _by_central(dist, args, known, want, mean=None):
+    # the statistics that are wanted and that _stats leaves out, by central_moments
+    out = [None if a is None else np.array(np.broadcast_arrays(np.asarray(a, dtype=float), *args)[0]) for a in known]
+    rows = np.broadcast_arrays(*args) if args else []
+    shape = rows[0].shape if args else ()
+    found = np.empty((4,) + shape)
+    for i in np.ndindex(shape):
+        found[(slice(None),) + i] = central_moments(dist, tuple(r[i] for r in rows), max(want) + 1, None if mean is None else mean[i])
+    return tuple(found[i] if i in want else a for i, a in enumerate(out))
+
+
 def complete_stats(dist, args, moments):
     """Fill only requested, missing statistics from raw moments."""
     m, v, s, k = dist._summary(moments, args)
+    if dist._ours and not dist.discrete:
+        want = [i for i, a in enumerate((m, v, s, k)) if a is None and "mvsk"[i] in moments]
+        if want and not _own_raw_moments(dist):
+            return _by_central(dist, args, (m, v, s, k), want)
+        if want:
+            out = _from_raw(dist, args, moments, m, v, s, k)
+            # (the mean stands; what the others lose by the raw moments: a unit in the last place of m^2 against v, and so on)
+            want = [i for i in want if i]
+            if not want:
+                return out
+            with np.errstate(all="ignore"):
+                mean = np.asarray(out[0] if out[0] is not None else dist._munp(1, *args), dtype=float)
+                far = np.abs(np.square(mean) / np.asarray(out[1] if out[1] is not None else dist._munp(2, *args) - mean * mean, dtype=float))
+                lost = far * far > 1e4 if max(want) > 1 else far > 1e4
+                lost = lost | (~np.isfinite(far) & np.isfinite(np.asarray(dist._munp(max(want) + 1, *args), dtype=float)))
+            if not np.any(lost):
+                return out
+            rows = np.broadcast_arrays(lost, mean, *args)
+            at = rows[0]
+            better = _by_central(dist, [r[at] for r in rows[2:]], (None,) * 4, want, rows[1][at])
+            out = [None if a is None else np.array(np.broadcast_to(np.asarray(a, dtype=float), at.shape)) for a in out]
+            for i in want:
+                out[i][at] = better[i]
+            return tuple(out)
+    return _from_raw(dist, args, moments, m, v, s, k)
+
+
+def _from_raw(dist, args, moments, m, v, s, k):
     need_k = "k" in moments and k is None
     need_s = "s" in moments and s is None
     need_v = "v" in moments and v is None
@@ -155,7 +367,7 @@ def powers_entropy(logp, args, start, power, r):
     """The entropy of a law on start, start + 1, ... with the chances exp(logp(k)), smooth as k^power is and in the end like
     k^(-1 - r): the first terms one by one, the rest as their integral, in log k, by the midpoint rule with its first correction.
     Both loops end by counting: the first at n, the second at u = 600."""
-    n = max(5000, 400 * math.ceil(power))
+    n = max(5000, 60 * math.ceil(power))    # (the next correction is below 6e-9 times the last term)
     total, first, size = 0., start, 512
     while first <= n:
         w = logp(np.arange(float(first), min(first + size, n + 1)), *args)
