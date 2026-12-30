@@ -38,4 +38,6 @@ else
   mkdir -p "$(dirname "$out")"
 fi
 cp "$lib" "$out"
+# (Apple's linker signs by itself only for arm64: here both are signed ad hoc, before anybody takes the file's sha256)
+case "$#:${1-}" in 2:darwin-*) codesign --sign - --force "$out" ;; esac
 echo "built $out"

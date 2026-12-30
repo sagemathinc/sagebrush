@@ -108,13 +108,22 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: native-addon-*
-          merge-multiple: true
-          path: native
+          path: parts
+      # (each artifact in a folder of its own, with its two files and nothing else)
       - name: one SHA256SUMS for the four
         run: |
+          export LC_ALL=C
+          mkdir native
+          for p in linux-x64-gnu linux-arm64-gnu darwin-arm64 darwin-x64; do
+            d=parts/native-addon-$p
+            got=$(cd "$d" && find . ! -type d -printf '%y %p\n' | sort)
+            [ "$got" = "f ./SHA256SUMS.$p"$'\n'"f ./$p/sagebrush.node" ] || { echo "$d has other files than its two: $got"; exit 1; }
+            [[ "$(cat "$d/SHA256SUMS.$p")" =~ ^[0-9a-f]{64}\ \ $p/sagebrush\.node$ ]] || { echo "SHA256SUMS.$p has more in it than its own line"; exit 1; }
+            mkdir "native/$p"
+            cp "$d/$p/sagebrush.node" "native/$p/sagebrush.node"
+            cat "$d/SHA256SUMS.$p" >> native/SHA256SUMS
+          done
           cd native
-          cat SHA256SUMS.linux-x64-gnu SHA256SUMS.linux-arm64-gnu SHA256SUMS.darwin-arm64 SHA256SUMS.darwin-x64 > SHA256SUMS
-          rm SHA256SUMS.*
           sha256sum --strict -c SHA256SUMS
           { echo '```'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

@@ -5,7 +5,9 @@
 //   node scripts/test-native-addon-check.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FLOOR, PLATFORMS, elfProblems, machoProblems, newer, sumOf } from "./native-addon-check.mjs";
@@ -101,6 +103,35 @@ const platforms = (job) => wf.jobs[job].strategy.matrix.include.map((m) => m.pla
 eq([...platforms("linux"), ...platforms("mac")].sort(), Object.keys(PLATFORMS).sort(), "each platform built");
 eq(platforms("start").sort(), Object.keys(PLATFORMS).sort(), "each platform started");
 eq([wf.jobs.start.needs, wf.jobs.collect.needs], [["linux", "mac"], "start"], "handed over only once all have started");
+
+// what `collect` takes, run as it is on made-up artifacts: each with its two files, and nothing else
+{
+  const script = wf.jobs.collect.steps.find((s) => s.run).run, names = Object.keys(PLATFORMS), sum = (t) => createHash("sha256").update(t).digest("hex");
+  eq(wf.jobs.collect.steps[0].with, { pattern: "native-addon-*", path: "parts" }, "each artifact in a folder of its own");
+  const collect = (change = () => {}) => {
+    const t = mkdtempSync(join(tmpdir(), "native-addons-"));
+    try {
+      for (const p of names) {
+        mkdirSync(join(t, "parts", `native-addon-${p}`, p), { recursive: true });
+        writeFileSync(join(t, "parts", `native-addon-${p}`, p, "sagebrush.node"), p);
+        writeFileSync(join(t, "parts", `native-addon-${p}`, `SHA256SUMS.${p}`), `${sum(p)}  ${p}/sagebrush.node\n`);
+      }
+      change(join(t, "parts"));
+      const r = spawnSync("bash", ["-e", "-c", script], { cwd: t, encoding: "utf8", env: { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: join(t, "summary") } });
+      return r.status === 0 ? readFileSync(join(t, "native", "SHA256SUMS"), "utf8") : null;
+    } finally { rmSync(t, { recursive: true, force: true }); }
+  };
+  const mac = "native-addon-darwin-x64", linux = "native-addon-linux-x64-gnu";
+  eq(collect()?.split("\n").filter(Boolean).sort(), names.map((p) => `${sum(p)}  ${p}/sagebrush.node`).sort(), "the four, and their sums");
+  for (const [why, change] of [
+    ["a file more", (d) => writeFileSync(join(d, linux, "x"), "x")],
+    ["another platform's file", (d) => { mkdirSync(join(d, linux, "darwin-x64")); writeFileSync(join(d, linux, "darwin-x64", "sagebrush.node"), "other"); }],
+    ["a link in place of the file, to the same bytes", (d) => { rmSync(join(d, mac, "darwin-x64", "sagebrush.node")); writeFileSync(join(d, "..", "real"), "darwin-x64"); symlinkSync(join(d, "..", "real"), join(d, mac, "darwin-x64", "sagebrush.node")); }],
+    ["another file than its sum's", (d) => writeFileSync(join(d, mac, "darwin-x64", "sagebrush.node"), "other")],
+    ["a sum for another platform too", (d) => writeFileSync(join(d, mac, "SHA256SUMS.darwin-x64"), `${sum("darwin-x64")}  darwin-x64/sagebrush.node\n${sum("linux-x64-gnu")}  linux-x64-gnu/sagebrush.node\n`)],
+    ["one missing", (d) => rmSync(join(d, mac), { recursive: true })],
+  ]) eq(collect(change), null, `collect: ${why}, refused`);
+}
 
 // release.yml: calls it with read only and no secret, and checks the sums before anything is built from the addons
 const release = yaml(".github/workflows/release.yml");
