@@ -2166,6 +2166,9 @@ const NO_ITEMS: any[] = [];
 export class ListIter {
   i = 0;
   constructor(public a: any[]) {}
+  get ended(): boolean {
+    return this.a === NO_ITEMS;
+  }
   $next(): any {
     const a = this.a;
     if (this.i < a.length) return a[this.i++];

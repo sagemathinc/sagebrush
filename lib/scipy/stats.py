@@ -133,7 +133,8 @@ class rv_frozen:
         return names.union(self.dist._frozen_methods)
 
     def __getattr__(self, name):
-        if name not in self.dist._frozen_methods:
+        # (asked before its state is there, as pickle and copy make one)
+        if name == "dist" or name not in self.dist._frozen_methods:
             raise AttributeError(name)
         method = getattr(self.dist, name)
         if name in ("pdf", "logpdf", "pmf", "logpmf", "cdf", "logcdf", "sf", "logsf", "ppf", "isf"):

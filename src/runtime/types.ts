@@ -8,7 +8,7 @@ import {
   type Hash, checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
   classSet, classDelete, firstAddedName,
-  isinstance, attrName, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
+  isinstance, attrName, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, neverMade, fullTypeName, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, setDictClearedOf, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, isNumericKey, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, instanceDictMade, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, NS_LAZY, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords, adoptInstanceDict, dictDeleteEntry, strBucket,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
@@ -6753,6 +6753,23 @@ T.GenericAlias = genericAliasType;
       : [new PyBytes(self.a.slice(0, self.n))];
     return tuple([typeOf(self), tuple(args), state]);
   };
+  for (const cls of [T.range, T.slice]) {
+    method(cls, "__reduce__", (r: any) => tuple([cls, tuple(["start", "stop", "step"].map((name) => getattr(r, name)))]));
+  }
+  // (a list's or a tuple's iterator: iter() of the whole of it, then the place reached; at its end, of an empty one)
+  for (const cls of [typeOf(new O.ListIter([])), typeOf(new O.TupleIter([]))]) {
+    const ofTuple = cls.$name === "tuple_iterator", empty = () => (ofTuple ? tuple([]) : []);
+    method(cls, "__reduce__", (it: O.ListIter) => {
+      const iter = getattr(hooks.importModule("builtins"), "iter");
+      return it.ended ? tuple([iter, tuple([empty()])]) : tuple([iter, tuple([it.a]), it.i]);
+    });
+    method(cls, "__setstate__", (it: O.ListIter, state: any) => {
+      const i = Number(O.index(state)), n = it.a.length;
+      // (below 0: a tuple's begins, a list's has ended, as CPython's)
+      if (!it.ended) it.i = i >= 0 ? Math.min(i, n) : ofTuple ? 0 : n;
+      return null;
+    });
+  }
   method(T.bytearray, "__reduce__", (self: PyByteArray) => reduceBytearray(self, 2));
   // (the protocol is a C int there, as CPython's argument clinic "i")
   method(T.bytearray, "__reduce_ex__", (self: PyByteArray, proto: any = 0) => {
@@ -6763,7 +6780,7 @@ T.GenericAlias = genericAliasType;
 
   const reduceNewobj = (self: any) => {
     const cls = typeOf(self);
-    if (cls.$ctor === null && cls.$module === "builtins" && lookupType(cls, "__getnewargs__") === undefined && lookupType(cls, "__getnewargs_ex__") === undefined) raise(T.TypeError, `cannot pickle '${cls.$name}' object`);
+    if (cls.$ctor === null && (cls.$module === "builtins" || neverMade(cls)) && lookupType(cls, "__getnewargs__") === undefined && lookupType(cls, "__getnewargs_ex__") === undefined) raise(T.TypeError, `cannot pickle '${fullTypeName(self)}' object`);
     let args: any[] = [];
     let kwargs: PyDict | null = null;
     const isTuple = (value: any): value is any[] => Array.isArray(value) && (value as any).$t === true;
