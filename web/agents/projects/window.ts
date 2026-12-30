@@ -12,7 +12,7 @@ export type Parts = Pick<typeof import("../page/project-who"), "activity" | "loc
   hosts: () => typeof import("../page/state")["hostAgents"];
   /** this browser's own chats, and whether one works */
   threads: () => Thread[]; isRunning: (t: Thread) => boolean;
-  /** told as the chat list is drawn, till what it gives is called */
+  /** told as the chat list is drawn, and as what can wake an agent changes, till what it gives is called */
   onList: (f: () => void) => () => void;
 };
 
@@ -28,7 +28,7 @@ export function openWindow(id: string, P: Parts) {
   const rows = new Map<string, { box: HTMLElement; el: HTMLElement; now: HTMLElement; line: HTMLElement; name: HTMLElement; as: HTMLElement; at: HTMLElement; said: string; called: string }>();
   /** One agent's line: its chat's name, what others call it, its computer, and how it is. A press shows its chat. */
   function row(a: Agent, lead?: string) {
-    const off = a.host.state !== "on", info = activity(a, off);
+    const off = a.host.state !== "on", info = activity(a, off, a.chat);
     let r = rows.get(a.chat);
     if (!r) {
       const name = el("span", { className: "pp-name" }), as = el("span", { className: "pp-as" }), at = el("span", { className: "pp-at" }), now = el("span", { className: "pp-now" });
@@ -56,9 +56,10 @@ export function openWindow(id: string, P: Parts) {
     r.said = kind;
     r.el.title = info.tip;
     r.el.dataset.question = info.question ?? "";
-    const dot = !off && (a.waiting || a.running) ? el("span", { className: a.waiting ? "pp-ask" : "dot" }) : null;
+    const dot = info.stopped ? el("span", { className: "pp-stop" }) : !off && (a.waiting || a.running) ? el("span", { className: a.waiting ? "pp-ask" : "dot" }) : null;
     r.now.replaceChildren(" ", ...(dot ? [dot] : []), info.status);
     put(r.line, info.line && " " + info.line);
+    r.line.classList.toggle("holds", info.holds);
   }
   /** Its name for messages, changed in its own row, which is as high as it was. */
   function naming(chat: string) {

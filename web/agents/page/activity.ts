@@ -195,7 +195,7 @@ let due = false;
 function changed() {
   if (due || !side) return;
   due = true;
-  queueMicrotask(() => { due = false; draw(); view?.changed(); });
+  queueMicrotask(() => { due = false; draw(); view?.changed(); for (const f of hooks.wakes) f(); });
 }
 
 const icon = (d: string) => {
@@ -222,6 +222,7 @@ if (typeof window !== "undefined" && uiNext()) {
   review.onclick = () => chat(true);
   hooks.composerExtras.push((composer) => { $("#row-gap", composer).before(mine); composer.before(strip); });
   hooks.start.push(() => { $("#side-agents .sec-h").after(side); sync(); });
+  hooks.wakesWait = (id) => { const a = hostAgents?.about(id), h = a && activity.get(a.host); return h?.on && !h.stale ? wakes(h, id).wait : null; };
   hooks.sideRender.push(changed);
   hooks.threadRender.push(changed);
   // (Stop ends the turn, not what it left running: said, with a way to end that too)

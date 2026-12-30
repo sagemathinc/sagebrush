@@ -209,6 +209,36 @@ await rig("agents-project-window", async (K) => {
     H1.chats.set(relay, { title: "Relay suites" });
   }
 
+  // ---- wake-ups that haven't reached an agent: one that comes as it works is an ordinary thing; what the person paused is
+  // said as what holds it, in the left list's words too. A turn that failed: that, and what it was told
+  await name(S); await seen(`!!${one(relay)}`);
+  H1.chats.send(relay, { id: "count", text: "slower Count" });
+  await seen(`/ running/.test(${text(relay)})`, 5000);
+  H1.watches.add(relay, { kind: "time", in_minutes: 0, note: "Look" }); H1.watches.tick();
+  const lineOf = () => P.ev(`(() => { const r = ${one(relay)}, e = r.querySelector(".pp-line"), side = document.querySelector('#threads .thread[data-thread="${relay}"]'), words = e.textContent.trim(); side.onfocus(); return { status: r.querySelector(".pp-now").textContent.trim(), words, holds: getComputedStyle(e).color !== getComputedStyle(r.querySelector(".pp-at")).color, red: !!r.querySelector(".pp-stop"), tip: side.title.split("\\n").includes(words) }; })()`);
+  await seen(`/update came/.test(${text(relay)})`, 4000);
+  const calm = await lineOf();
+  ok(/^1 update came\. .+ gets it within a minute\.$/.test(calm.words) && !calm.holds && calm.tip, "PW-wait: what comes during a turn is said calmly", calm);
+  H1.watches.setPaused(true); await seen(`/are paused/.test(${text(relay)})`, 4000);
+  const held = await lineOf();
+  ok(held.words === "Wake-ups are paused on lite. 1 update waits until you resume." && held.holds && held.tip, "PW-held: paused by the person: said as what holds it", held);
+  await K.shot("held-light"); await K.dark(true); await K.shot("held-dark"); await K.dark(false);
+  // (it goes on, and the page asks what waits, but gets no answer: not known, so nothing is said of it)
+  const call = VerbTable.prototype.call; let asked = 0;
+  VerbTable.prototype.call = async function (name, ...a) { if (name === "sensor.list") { asked++; return { error: { code: -32000, message: "busy just now" } }; } return call.call(this, name, ...a); };
+  H1.watches.setPaused(false); await until(() => asked, 5000);
+  ok(await seen(`!/resume/.test(${text(relay)})`, 3000), "PW-unsure: whether anything waits isn't known any more: what was said of it goes", [asked, await lineOf()]);
+  VerbTable.prototype.call = call;
+  await until(() => !H1.watches.held().length && !H1.chats.isRunning(relay), 20_000);
+  H1.chats.send(relay, { id: "fails", text: "fail now" });
+  await seen(`/Stopped: /.test(${text(relay)})`, 8000);
+  const cut = await lineOf();
+  ok(/^Stopped: an error, just now$/.test(cut.status) && cut.words === "“stub failure”" && cut.red && cut.tip, "PW-stopped: its last turn failed: that, when, and what it was told", cut);
+  await K.shot("stopped-light"); await K.dark(true); await K.shot("stopped-dark"); await K.dark(false);
+  H1.chats.send(relay, { id: "well", text: "Go on" });
+  ok(await seen(`/ idle, last active/.test(${text(relay)}) && !${one(relay)}.querySelector(".pp-stop")`, 8000), "PW-well: a turn that ends well takes its place", await rows());
+  await P.ev(`(${D}.close(), true)`);
+
   // ---- an agent's line is the way to its chat; one that isn't connected says so
   await name(S); await are(["x"], 300);
   await P.ev(`(${D}.querySelector('.pp-row[data-agent="${relay}"]').click(), true)`);

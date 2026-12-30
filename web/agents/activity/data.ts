@@ -39,6 +39,8 @@ export type Host = {
   has?: boolean;
   failed?: string;
   items: Item[]; proposals: Proposal[]; held: Kept[]; paused: boolean; budget: Budget | null;
+  /** items, held and paused are from before it was asked last, or before it connected again */
+  stale?: boolean;
   /** those that run now */
   jobs: Job[];
   /** when each wake of the last 24 hours was, as the computer said it (wakes.ts reads it; an older host doesn't say) */
@@ -70,15 +72,16 @@ export function openActivity(o: Computers & { changed: () => void }) {
       const [list, wait, jobs] = await Promise.all([c.call("sensor.list", {}), c.call("sensor.pending", {}), c.call("job.list", {})]);
       if (all.get(id) !== m) return;
       if (list.error?.code === NO_METHOD) { Object.assign(m.h, { has: false, failed: undefined, items: [], proposals: [], held: [], paused: false, budget: null, jobs: [], wakes: undefined }); return; }
-      const why = [list, wait].map((x) => x.error?.message ?? (x.closed || x.timeout ? "no answer" : "")).find(Boolean);
-      // (still connected, and it didn't answer: asked again, less and less often; what it last said stays)
+      const [noList, noWait] = [list, wait].map((x) => x.error?.message ?? (x.closed || x.timeout ? "no answer" : "")), why = noList || noWait;
+      const l = list.result as { items: Item[]; paused: boolean; held?: Kept[]; budget: Budget; wakes?: unknown };
+      if (noList) m.h.stale = true; else Object.assign(m.h, { stale: false, items: l.items, paused: l.paused, held: l.held ?? [], budget: l.budget, wakes: l.wakes });
+      // (still connected, and one of them wasn't answered: asked again, less and less often; what it last said of that stays)
       if (why) { m.h.failed = why; m.retry = setTimeout(() => void load(id), Math.min(60_000, 2500 * 2 ** ++m.tries)); return; }
-      const l = list.result as { items: Item[]; paused: boolean; held: Kept[]; budget: Budget; wakes?: unknown };
       // (a computer too old for them has none; one that didn't say now: as it last said, and asked again)
       const js = (jobs.result as { jobs?: unknown } | undefined)?.jobs, old = jobs.error?.code === NO_METHOD, no = old ? "" : jobs.error?.message ?? (jobs.closed || jobs.timeout ? "no answer" : "");
       if (Array.isArray(js)) m.h.jobs = (js as Job[]).filter((j) => typeof j?.id === "string" && typeof j.conversation === "string" && typeof j.title === "string" && Number.isFinite(j.started)); else if (old) m.h.jobs = [];
       if (no) m.retry = setTimeout(() => void load(id), Math.min(60_000, 2500 * 2 ** ++m.tries)); else m.tries = 0;
-      Object.assign(m.h, { has: true, failed: no || undefined, items: l.items, paused: l.paused, held: l.held, budget: l.budget, wakes: l.wakes, proposals: (wait.result as { proposals: Proposal[] }).proposals });
+      Object.assign(m.h, { has: true, failed: no || undefined, proposals: (wait.result as { proposals: Proposal[] }).proposals });
     })().finally(() => {
       m.asking = undefined;
       if (all.get(id) !== m) return;
@@ -94,7 +97,7 @@ export function openActivity(o: Computers & { changed: () => void }) {
       const was = all.get(r.id), link = o.link(r);
       if (was) { was.h.name = r.name; continue; }
       const m: Mine = { h: { id: r.id, name: r.name, on: !!link.client, get coming() { return comingWords(link); }, items: [], proposals: [], held: [], paused: false, budget: null, jobs: [] }, gen: -1, tries: 0, again: false, link, off: () => {} };
-      const state = () => { m.h.on = !!link.client; if (!m.h.on) { m.h.failed = link.down; clearTimeout(m.retry); } else if (link.gen !== m.gen) { m.gen = link.gen; m.h.failed = undefined; m.tries = 0; void load(r.id); } o.changed(); };
+      const state = () => { m.h.on = !!link.client; if (!m.h.on) { m.h.failed = link.down; clearTimeout(m.retry); } else if (link.gen !== m.gen) { m.gen = link.gen; m.h.stale = true; m.h.failed = undefined; m.tries = 0; void load(r.id); } o.changed(); };
       // (several changes at once are asked for together, a moment later)
       const notify = (method: string) => { if (method === "sensor.changed" || method === "job.changed") m.soon ??= setTimeout(() => { m.soon = undefined; void load(r.id); }, 250); };
       // (as it's tried for the first time, and as that ends: `state` isn't told of one that fails)

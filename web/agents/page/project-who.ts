@@ -2,25 +2,31 @@
 // That itself is the hosts' to say (host/src/messages/messages.ts): both have a name, both are in the project, and they are
 // on one computer or on two that work together.
 import type { Thread } from "../../workspace/agent-chat/events";
+import type { EndKind } from "../../workspace/agent-chat/turn-end";
 import { calledTag, projectNames } from "../project-names";
+import { hooks } from "./hooks";
 import { linkOf, ourHosts } from "./host-live";
 import { ago } from "./questions";
 import { hostAgents } from "./state";
+import { stoppedHere, stopWords } from "./stopped";
 
-export type Activity = { running: boolean; waiting: boolean; updated: number; questions: { id?: string; text: string }[] };
+export type Activity = { running: boolean; waiting: boolean; updated: number; questions: { id?: string; text: string }[]; /** how its last turn ended, if not well */ stopped?: { kind: EndKind; says: string; at: number; again?: number } | null };
 
 export function localActivity(t: Thread, running: boolean): Activity {
   const turn = t.entries.findLast((e) => e.kind === "turn");
   const asks = turn && !turn.outcome && !turn.away ? Object.values(turn.attention ?? {}).filter((a) => a.state === "open") : [];
-  return { running, waiting: !!asks.length, questions: asks.map((a) => ({ text: a.title })), updated: (running ? turn?.started : turn?.finished) ?? 0 };
+  return { running, stopped: running ? null : stoppedHere(t), waiting: !!asks.length, questions: asks.map((a) => ({ text: a.title })), updated: (running ? turn?.started : turn?.finished) ?? 0 };
 }
 
-/** How an agent is, in a word or two, and what it asks the person, if it does. */
-export function activity(a: Activity, off: boolean) {
+/** How an agent is, in a word or two, and a line on it: what it asks the person, what it was told as it stopped, or what
+ *  its host (`chat`: whose agent) says of wake-ups that haven't reached it. `holds`: something holds those. */
+export function activity(a: Activity, off: boolean, chat = "") {
+  const past = (at: number) => { const t = ago(at); return t === "just now" ? t : `${t} ago`; };
   const q = a.questions.find((x) => x.id) ?? a.questions[0];
-  const last = Number.isFinite(a.updated) && a.updated > 0 ? ago(a.updated) : "", when = last ? `, last active ${last}${last === "just now" ? "" : " ago"}` : "";
-  const status = off ? "offline" + when : a.waiting ? "waiting for you" : a.running ? "running" : last ? "idle" + when : "not started", line = !off && a.waiting ? q?.text ?? "" : "";
-  return { status, line, question: !off && a.waiting ? q?.id : undefined, tip: [status, line].filter(Boolean).join("\n") };
+  const last = Number.isFinite(a.updated) && a.updated > 0 ? past(a.updated) : "", when = last && `, last active ${last}`;
+  const stop = off || a.waiting || a.running ? null : a.stopped, wait = off || a.waiting || stop?.says || !chat ? null : hooks.wakesWait(chat);
+  const status = off ? "offline" + when : a.waiting ? "waiting for you" : a.running ? "running" : stop ? stopWords(stop, stop.at > 0 ? `, ${past(stop.at)}` : "") : last ? "idle" + when : "not started", line = off ? "" : a.waiting ? q?.text ?? "" : stop?.says ? `“${stop.says}”` : wait?.words ?? "";
+  return { status, line, holds: !!wait?.holds, stopped: !!stop, question: !off && a.waiting ? q?.id : undefined, tip: [status, line].filter(Boolean).join("\n") };
 }
 
 export type Agent = Activity & { chat: string; title: string; handle?: string; host: { id: string; name: string; state: "on" | "wait" | "off" } };

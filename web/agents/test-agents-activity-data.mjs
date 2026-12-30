@@ -43,6 +43,18 @@ a.items = [item("s1", "c1"), item("w1", "c1", { source: "watch", state: "ended: 
 a.on(); await sleep(20);
 ok(act.get("a").has && act.waiting() === 1 && a.said.join() === "sensor.list,sensor.pending,job.list", "connected: its lists are read", a.said);
 {
+  // (each of the two answers by itself: what one says counts while the other doesn't come)
+  const held = [{ conversation: "c1", n: 1 }], list = (paused, held) => ({ result: { items: a.items, paused, held, budget: { limit: 50, used: 1, daily: null, formula: "" } } }), now = () => { const h = act.get("a"); return [h.paused, h.held.length, !!h.stale, h.proposals.length, !!h.failed]; };
+  let its = { "sensor.list": list(true, held) }; a.answer = async (m) => its[m];
+  await act.load("a"); const first = now();
+  its = { "sensor.list": list(false, []), "sensor.pending": { timeout: true } }; await act.load("a"); const resumed = now();
+  ok(first.join() === "true,1,false,1,false" && resumed.join() === "false,0,false,1,true", "what waits is as the computer says now, also while its proposals don't come", [first, resumed]);
+  its = { "sensor.list": { timeout: true } }; await act.load("a"); const old = now();
+  its = { "sensor.list": list(false, undefined) }; await act.load("a");
+  ok(old.join() === "false,0,true,1,true" && now().join() === "false,0,false,1,false", "its list doesn't come: known as from before, till it does", [old, now()]);
+  a.answer = null; a.said.length = 0; await act.load("a");
+}
+{
   // (the jobs' answer fails while the others come; an old host; and what's asked while an answer is on its way)
   const J = { id: "j1", conversation: "c1", title: "build", command: "make", started: 1, last: "", heard: 1, quiet: false }, jobs = () => act.get("a").jobs.map((j) => j.id).join();
   let its = { result: { jobs: [J] } }; a.answer = async (m) => (m === "job.list" ? its : undefined);
