@@ -467,6 +467,15 @@ def met(a, o, op, left, R):
         [True, True, True, True, True, True, True, True, True]
         sage: (M*vector(AA, [1, 2])).base_ring()
         Real Interval Field with 53 bits of precision
+        sage: K = QuadraticField(2, 's'); v = vector(K, [K.gen(), 1]); w = vector(RIF, [1, 1/3])
+        sage: v + w, w + v
+        ((2.414213562373095?, 1.333333333333334?), (2.414213562373095?, 1.333333333333334?))
+        sage: v - w, w - v
+        ((0.414213562373095?, 0.6666666666666667?), (-0.414213562373095?, -0.6666666666666667?))
+        sage: v*w, w*v, v.dot_product(w), w.dot_product(v)
+        (1.747546895706429?, 1.747546895706429?, 1.747546895706429?, 1.747546895706429?)
+        sage: {x.base_ring() for x in (v + w, w - v)} == {RIF}
+        True
     """
     ff = _sm._ffmat()
     rings = [x.base_ring() if isinstance(x, (_sm.Matrix, _sm.Vector)) or _sm._is_ffvector(x) or getattr(x, "_is_ffmatrix", False) else ff._scalar_parent(x) for x in (a, o)]

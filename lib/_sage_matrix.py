@@ -6712,8 +6712,12 @@ def _over_one(f, op, left=False):
             import _sage_padic
             return _sage_padic.vector_times(self, o)
         if op in _ARITHMETIC and ((R := _apart_ring(self)) is not None or (R := _apart_ring(o)) is not None):
+            kind = type(self)
             self, o = _entries().met(self, o, op, left, R)
             args = (o, *args[1:])
+            if type(self) is not kind:
+                # (a vector over a number field, in the intervals by now: their own method)
+                return getattr(self, f.__name__)(*args, **kw)
         if _polynomials_ring(self) is None and type(o).__name__ not in _POLYNOMIALS and not (
                 (isinstance(o, (Vector, Matrix)) or _is_ffvector(o) or getattr(o, "_is_ffmatrix", False)) and _polynomials_ring(o) is not None):
             return f(self, *args, **kw)
