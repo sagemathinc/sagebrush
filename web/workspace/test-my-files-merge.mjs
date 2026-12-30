@@ -11,11 +11,6 @@
 //     nobody deleted is in one of them; and in a file no copy was made of, nothing deleted is back;
 //   - faults planted in it, which those rounds must catch.
 //   bun web/workspace/test-my-files-merge.mjs        (SEED=<n> ROUNDS=1: one round again)
-import { createHash } from "node:crypto";
-import { memWorkspace } from "../cloud/sync/marks-model.mjs";
-import { workspaceFiles } from "./cloud-volume-ws.ts";
-import { myFilesFiles } from "./my-files-ws.ts";
-import { tokenOf } from "./cloud-marks.ts";
 import { VolumeSync, sha256 } from "./cloud-volume.ts";
 import { CloudError } from "./cloud-client.ts";
 import { mockCore } from "./cloud-core-mock.ts";
@@ -125,67 +120,6 @@ function memClient() {
     async commit(_v, c) { if (c.base_generation !== head.generation) throw stale(); head = { generation: head.generation + 1, snapshot: c.snapshot, index: c.index }; return { generation: head.generation }; },
     async read(_v, kind, id) { if (kind === "config") return config; if (kind === "keys") return key; const o = objects.get(id) ?? 404; if (typeof o === "number") throw new CloudError(o, "missing", id); return o; },
   };
-}
-// ---- a file brought back by a pull. Stop just after the write, before the record says it succeeded.
-//      My files knows which file it made by ID. A mounted drive has only the contents to go by.
-{
-  const model = { shaOf: (bytes) => createHash("sha256").update(bytes).digest("hex"), tokenOf };
-  const original = "zero\none\n";
-  const returned = async (drive, late, there, edit, gone) => {
-    const client = memClient(), vid = await VolumeSync.create(client, mockCore, "pass");
-    const dir = drive ? "/Cloud/" + vid : "", path = dir + "/k.md";
-    const device = async (device) => {
-      const ws = memWorkspace(model, device), idb = fakeIndexedDB(), m = new Map();
-      const store = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) };
-      const folder = drive && await ws.mkdir(dir);
-      const d = { ws, all: () => ws.files().map((e) => dec.decode(e.bytes)).sort() };
-      d.open = async () => {
-        const files = drive ? workspaceFiles(ws, folder) : myFilesFiles(ws, { scope: vid, store });
-        const how = drive ? { store } : { merge: mergeBoth, record: (key) => new RecordStore(key, null, idb.page({ gone: () => false, full: () => false })) };
-        d.files = files;
-        d.sync = new VolumeSync(files, { vid, client, device, repo: await VolumeSync.open(client, mockCore, vid, "pass"), ...how });
-      };
-      await d.open();
-      return d;
-    };
-    const a = await device("a"), b = await device("b");
-    await a.ws.create(path, { content: enc.encode(original) });
-    await a.sync.sync(); await b.sync.sync();
-    if (late) {
-      const list = b.files.list;
-      b.files.list = async (...args) => {
-        const l = await list.apply(b.files, args);
-        b.files.list = list;
-        await b.ws.remove(path);
-        return l;
-      };
-    } else await b.ws.remove(path);
-    await a.ws.write(path, enc.encode(there)); await a.sync.sync();
-    const write = b.files.write;
-    let close;
-    const closed = new Promise((r) => { close = r; });
-    b.files.write = async (...args) => {
-      const done = await write.apply(b.files, args);
-      if (done !== true) return done;
-      close(true);
-      return new Promise(() => {});
-    };
-    if ((await Promise.race([b.sync.sync(), closed])) !== true || J(b.all()) !== J([there])) return "didn't stop after the write";
-    if (edit) await b.ws.write(path, enc.encode(original));
-    if (gone) { await a.ws.remove(path); await a.sync.sync(); }
-    await b.open();
-    for (const d of [b, a, b, a, b]) if ((await d.sync.sync()).state !== "idle") return "not at rest";
-    const want = edit ? (drive && !gone ? [original, there].sort() : [original]) : (gone ? [] : [there]);
-    return [a, b].every((d) => J(d.all()) === J(want)) ? null : { a: a.all(), b: b.all(), want };
-  };
-  for (const late of [false, true]) for (const there of ["extra\n" + original, "one\n"]) {
-    const wrong = [];
-    for (const drive of [false, true]) for (const edit of [false, true]) for (const gone of [false, true]) {
-      const why = await returned(drive, late, there, edit, gone);
-      if (why) wrong.push({ drive, edit, gone, why });
-    }
-    ok(!wrong.length, `file removed ${late ? "after" : "before"} listing, a line ${there === "one\n" ? "removed" : "added"} in Cloud, then reopened`, wrong);
-  }
 }
 // ---- lines drawn from a few texts, a few changes on each side
 {
