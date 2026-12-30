@@ -243,7 +243,8 @@ try {
         const moved = await p.evaluate(() => {
           const line = document.querySelector(".runner-plain"), at = () => [...document.querySelectorAll("header *, .bar, .bar *, .cell")].filter((e) => e !== line && e.id !== "status").map((e) => { const r = e.getBoundingClientRect(); return [e.id || e.className || e.tagName, r.x, r.y, r.width, r.height].join(" "); });
           const box = line.getBoundingClientRect(), shown = at();
-          const seen = [box.y + 1, box.bottom - 1].every((y) => document.elementFromPoint(box.x + box.width / 2, y) === line);
+          // Keep the lower hit test clear of WebKit's rounding at fractional line heights.
+          const seen = [box.y + 1, box.bottom - 2].every((y) => document.elementFromPoint(box.x + box.width / 2, y) === line);
           line.hidden = true;
           const hidden = at();
           line.hidden = false;
