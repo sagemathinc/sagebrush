@@ -179,10 +179,12 @@ export function madeAt(c: Created, p: { mayRunCreated(c: Created): boolean }): M
   const turn = runningTurn(thread, "agent");
   // (a chat that isn't the one shown, or no turn running: no pane to open it in, so it isn't run; the person in another
   //  artifact, or the panel closed by them: the pane stays so (board's BA12-1), so it isn't shown, nor run)
-  if (!turn || !workspace || paneShut(thread.id) || paneShowsOther(c.path)) return null;
+  // (one read on a phone, touched or not: that stays too, and the notebook waits under Artifacts)
+  const reads = readsFile() && openArtifact !== c.path;
+  if (!turn || !workspace || paneShut(thread.id) || (!reads && paneShowsOther(c.path))) return null;
   if (!thread.artifacts.some((a) => a.id === c.path && a.kind === "notebook")) session.emit(thread, turn.turn_id, { type: "artifact", id: c.path, kind: "notebook", title: c.path.split("/").pop()!, path: c.path, body: "notebook" });
-  // (the person reads another file on a phone: it waits under Artifacts, and what isn't shown isn't run)
-  if (readsFile() && openArtifact !== c.path) { renderArtifacts(); return null; }
+  // (what isn't shown isn't run)
+  if (reads) { renderArtifacts(); return null; }
   // (shown now, at its creation, as the agent's own artifact shows it; nothing later switches the pane to it)
   setOpenArtifact(c.path);
   renderArtifacts();
