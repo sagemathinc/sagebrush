@@ -1,7 +1,7 @@
 //! Simulated annealing, SPEC.md section 6.
 use crate::math::{exp, ln, pow};
 use crate::{
-    check_bounds, check_start, cma::unstarted, key, note, reflect, summary, Batch, Cancel, DrawSource, Draws, Error,
+    check_bounds, check_start, cma::unstarted, key, median, note, reflect, summary, Batch, Cancel, DrawSource, Draws, Error,
     Evaluator, Limits, Meter, Progress, Row, Solution, Stop, Table, BLOCK, MAX_CELLS, WIDE,
 };
 
@@ -44,7 +44,7 @@ pub struct SaOptions {
     pub temperature: Option<f64>,
     /// Accepted moves between re-annealings; 0: never.
     pub reanneal: u64,
-    /// `None`: 500 n.
+    /// `None`: 500 n; `usize::MAX`: no limit.
     pub stall: Option<usize>,
     pub tol: f64,
     pub limits: Limits,
@@ -72,8 +72,23 @@ struct Chain {
     best_x: Vec<f64>,
     best: f64,
     k: Vec<f64>,
+    /// The acceptance temperature of index 1.
+    t0: f64,
     k_accept: f64,
     accepted: u64,
+}
+
+impl Chain {
+    /// Back to the best point, if it is above that.  The acceptance temperature is then at most the height it was at, and
+    /// at most `most` times what it was; its index stays.
+    fn back(&mut self, schedule: Schedule, most: f64) {
+        if self.f > self.best {
+            let hot = schedule.temperature(self.t0, self.k_accept);
+            self.t0 *= ((self.f - self.best) / hot).min(most);
+            self.f = self.best;
+            self.x.copy_from_slice(&self.best_x);
+        }
+    }
 }
 
 struct Space<'a> {
@@ -187,22 +202,25 @@ pub fn minimize_sa(
                 stops.push(Stop::DrawsExhausted);
             } else {
                 eval.run(&points, &mut values);
-                let up: Vec<f64> = values.iter().map(|v| v - f0).filter(|d| *d > 0.0 && d.is_finite()).collect();
-                let mean = up.iter().map(|d| d / up.len() as f64).sum::<f64>() / ln(1.25);
-                if mean > 0.0 {
-                    temperature = mean.min(f64::MAX);
+                let mut up: Vec<f64> = values.iter().map(|v| v - f0).filter(|d| *d > 0.0 && d.is_finite()).collect();
+                if !up.is_empty() {
+                    // (not their mean: Cauchy steps have none, and one long step would set the temperature)
+                    temperature = (median(&mut up) / ln(1.25)).min(f64::MAX);
                 }
             }
         }
     }
 
+    // the best of the points so far: a chain from x0 could go on improving far above a lucky one of the 20, as if stalled
+    let (from, f0) = (eval.best_x.clone(), key(eval.best_f));
     let mut state: Vec<Chain> = (0..chains)
         .map(|_| Chain {
-            x: x0.to_vec(),
+            x: from.clone(),
             f: f0,
-            best_x: x0.to_vec(),
+            best_x: from.clone(),
             best: f0,
             k: vec![1.0; n],
+            t0: temperature,
             k_accept: 1.0,
             accepted: 0,
         })
@@ -252,7 +270,7 @@ pub fn minimize_sa(
             best: eval.best_f,
             gen_best,
             gen_median,
-            spread: schedule.temperature(temperature, state[0].k_accept),
+            spread: schedule.temperature(state[0].t0, state[0].k_accept),
             aux: state[0].k.iter().map(|&k| schedule.temperature(step0, k)).fold(0.0, f64::max),
         });
         for (c, chain) in state.iter_mut().enumerate() {
@@ -261,7 +279,7 @@ pub fn minimize_sa(
                 break;
             };
             let new = key(values[c]);
-            let hot = schedule.temperature(temperature, chain.k_accept);
+            let hot = schedule.temperature(chain.t0, chain.k_accept);
             let accept = if new.is_finite() {
                 !chain.f.is_finite() || new <= chain.f || u < exp(-(new - chain.f) / hot)
             } else {
@@ -327,8 +345,19 @@ pub fn minimize_sa(
                     *k = schedule.index(step0, new);
                 }
             }
+            chain.back(schedule, 1.0);
         }
         stalled = progress.stalled(eval.best_f);
+        if stalled {
+            // a chain that is still above its best point has not settled: colder from there, and the count begins anew
+            for chain in state.iter_mut().filter(|c| c.f - c.best > options.tol * c.best.abs().max(1.0)) {
+                chain.back(schedule, 0.5);
+                stalled = false;
+            }
+            if !stalled {
+                progress.restart();
+            }
+        }
     }
     let (table, table_truncated) = table.finish();
     let mut solution = Solution {

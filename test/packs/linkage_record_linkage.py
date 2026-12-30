@@ -152,6 +152,13 @@ for f in (lambda: R.pairs({"a": [1], "b": [1, 2]}, block=R.Full()), lambda: R.pa
           lambda: R.greedy([1], [0], [1.0]), lambda: R.clusters([0], [5], [1.0], 3), lambda: R.evaluate([0], [1], [1], ([0, 0], [1, 1])), lambda: R.jaro(["a"], ["b", "c"]), lambda: R.jaro(1, "a"), lambda: R.jaro([1], "a")):
     no(f)
 
+# dates are whole days: midnight is one, any other time of day is refused, in a column of any kind that holds dates
+day, dawn, night = datetime.date(2024, 5, 1), datetime.datetime(2024, 5, 1), datetime.datetime(2024, 5, 1, 20, 30)
+print(R.random_agreement([day, dawn]), [x.tolist() for x in R.pairs({"d": [day, None, dawn]}, block=R.Exact("d"))])
+for f in (lambda: R.random_agreement([dawn, night]), lambda: R.pairs({"seen": [night, night]}, block=R.Exact("seen")), lambda: R.pairs({"d": [day]}, {"d": [datetime.datetime(2024, 5, 1, 0, 0, 0, 1)]}, block=R.Exact("d")),
+          lambda: R.compare({"d": [dawn, night]}, block=R.Full(), fields={"d": R.date_levels(1)})):
+    no(f)
+
 # scipy.sparse.csgraph.connected_components without its kernel (no connection, say): the same, only slower
 from scipy.sparse import csr_matrix
 def gone(*_):

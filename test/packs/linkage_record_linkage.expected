@@ -103,5 +103,10 @@ ValueError a pair is given twice
 ValueError the lists of texts must have the same length
 TypeError 'int' object is not iterable
 TypeError expected texts
+1 [[0], [2]]
+ValueError column '' has a time of day, 2024-05-01 20:30:00, and dates are compared by whole days: give the day alone, as a date, or the time as text
+ValueError column 'seen' has a time of day, 2024-05-01 20:30:00, and dates are compared by whole days: give the day alone, as a date, or the time as text
+ValueError column 'd' has a time of day, 2024-05-01 00:00:00.000001, and dates are compared by whole days: give the day alone, as a date, or the time as text
+ValueError column 'd' has a time of day, 2024-05-01 20:30:00, and dates are compared by whole days: give the day alone, as a date, or the time as text
 components 120000 True
 components 120000 True

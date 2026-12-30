@@ -24,7 +24,7 @@
 | D. B. Thomas, W. Luk, P. H. W. Leong, J. D. Villasenor, *Gaussian Random Number Generators*, ACM Comput. Surv. 39 (2007) art. 11, Alg. 3 | normals |
 | S. Finck, N. Hansen, R. Ros, A. Auger, *Real-Parameter Black-Box Optimization Benchmarking 2010: Presentation of the Noiseless Functions*, report 2009/20, version of February 18, 2019 | `examples/bbob.rs`, `check/check_bbob.py` |
 
-Our own choices, not from a paper: the inward step of both mutations on a bound, the automatic acceptance temperature, `1/sqrt(rank)` in the stochastic uniform selection (as the entry's rank scaling is commonly defined), Stall, all population defaults of PSO/GA/SA, the symmetric root, the ranges that `Cma::new` accepts, and the smaller units (powers of two) in which wide boxes and the penalty are computed.
+Our own choices, not from a paper: the inward step of both mutations on a bound, the automatic acceptance temperature, how it is lowered at a re-annealing and at a stall (SPEC.md section 6), `1/sqrt(rank)` in the stochastic uniform selection (as the entry's rank scaling is commonly defined), Stall, all population defaults of PSO/GA/SA, the symmetric root, the ranges that `Cma::new` accepts, and the smaller units (powers of two) in which wide boxes and the penalty are computed.
 
 ## Permissively licensed code
 - `sym_eig`, `ql` in `src/eig.rs`: adapted from `dsytd2.f` (UPLO = 'L') and `dsteqr.f` (the QL branch), LAPACK 3.3.1 (netlib.org), BSD-3-Clause: `LICENSE-LAPACK.txt` is the file LICENSE of lapack-3.3.1.tgz.
@@ -36,7 +36,7 @@ SciPy 1.18.1 (`differential_evolution`, `dual_annealing`) and NumPy 2.5.1 were r
 BLX-alpha returned summaries that quote Optuna (MIT) and R manual pages; nothing was taken from them.
 
 ## Tables of constants
-None. `tests/fixed/mod.rs` is written by `check/fixed.py`. The two knapsack instances of the tests are not from the literature: they come from the pack's own seeded generator (weights, then values, 10 + `index(90)`; capacity half the total weight, rounded down), the one with 10 items (also in `bench knapsack`) from seed 9000, the one with 8 items from seed 5022. `check/fixed.py` generates them a second time and finds the optima, 354 and 262, by enumeration; so do the tests. An instance from the literature that stood here before was removed.
+None. `tests/fixed/mod.rs` is written by `check/fixed.py`; the runs of annealing in it (`SA_*`) by another program in 40 digits, written from SPEC.md sections 1, 2 and 6 alone, which with the mean increase and without `back` gave the former values of all nine to 1e-15. The two knapsack instances of the tests are not from the literature: they come from the pack's own seeded generator (weights, then values, 10 + `index(90)`; capacity half the total weight, rounded down), the one with 10 items (also in `bench knapsack`) from seed 9000, the one with 8 items from seed 5022. `check/fixed.py` generates them a second time and finds the optima, 354 and 262, by enumeration; so do the tests. An instance from the literature that stood here before was removed.
 
 ## Documentation read for MERGE.md
 Only defaults and calling conventions were compared, nothing was taken into the code: the docstrings of SciPy 1.18.1 (`differential_evolution`, `dual_annealing`, `linalg.eigh`); the MathWorks pages `ga`, `particleswarm`, `simulannealbnd` and the option pages of the three; the R manual page of `optim` (method "SANN").

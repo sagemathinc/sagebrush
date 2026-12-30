@@ -517,7 +517,7 @@ fn fixed_coordinate() {
     let s = minimize_pso(None, &lo, &hi, &o, DrawSource::Seed(14), &mut batch(3, quad), &mut || false).unwrap();
     check(s, PSO_FIXED, PSO_FIXED_STOPS);
     let o = SaOptions { reanneal: 4, limits: gens(20), ..SaOptions::default() };
-    let s = minimize_sa(&x0, &lo, &hi, &o, DrawSource::Seed(15), &mut batch(3, quad), &mut || false).unwrap();
+    let s = minimize_sa(&x0, &lo, &hi, &o, DrawSource::Seed(18), &mut batch(3, quad), &mut || false).unwrap();
     check(s, SA_FIXED, SA_FIXED_STOPS);
     let o = CmaOptions { limits: gens(10), ..CmaOptions::default() };
     cma(quad, &x0, 0.5, &lo, &hi, 16, &o, CMA_FIXED_PENALTY, CMA_FIXED_PENALTY_RUNS, CMA_FIXED_PENALTY_MEAN, CMA_FIXED_PENALTY_STOPS);

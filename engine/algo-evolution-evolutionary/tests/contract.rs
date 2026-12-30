@@ -475,6 +475,40 @@ fn sizes_have_no_limit() {
     assert_eq!(minimize_pso(None, &[0.0], &[1.0], &o, seed(1), f, &mut never).unwrap().stops, [Stop::Stall, Stop::MaxGenerations]);
 }
 
+/// Annealing with the defaults (`tol` in the unit of f) from many seeds: no run is far off, whatever the unit of f or a constant in it.  (With the mean
+/// of the first increases as the temperature 1 run in 2 ended above 0.1 on the round bowl from (1, 1), by Stall.)
+#[test]
+fn annealing_settles() {
+    let bowl = |x: &[f64]| x.iter().map(|v| v * v).sum::<f64>();
+    let cone = |x: &[f64]| x.iter().map(|v| v.abs()).sum::<f64>();
+    let steep = |x: &[f64]| x.iter().map(|v| v.powi(4)).sum::<f64>();
+    let skew = |x: &[f64]| x.iter().enumerate().map(|(i, v)| (1.0 + 4.0 * i as f64) * (v - 0.3).powi(2)).sum::<f64>();
+    let shapes: [(&str, &dyn Fn(&[f64]) -> f64, f64); 4] = [("bowl", &bowl, 1e-5), ("cone", &cone, 1e-3), ("steep", &steep, 1e-5), ("skew", &skew, 1e-5)];
+    for (name, shape, most) in shapes {
+        for (n, start, unit, chains) in [(1, 1.0, 1f64, 1), (2, 1.0, 1.0, 1), (2, 30.0, 1.0, 1), (2, 1.0, 1e6, 1), (2, 1.0, 1e-6, 1), (2, 1.0, 1.0, 3)] {
+            let x0 = vec![start; n];
+            let first = shape(&x0);
+            for s in 0..60 {
+                let tol = 1e-6 * unit.min(1.0);
+                let o = SaOptions { chains, tol, limits: Limits { max_evals: Some(3000 * (n * chains) as u64), ..Limits::default() }, ..SaOptions::default() };
+                let mut f = batch(n, |x| unit * shape(x) - 7.0 * unit);
+                let r = minimize_sa(&x0, &vec![-INF; n], &vec![INF; n], &o, seed(s), &mut f, &mut never).unwrap();
+                let off = r.f / unit + 7.0;
+                assert!(off <= most * first, "{name}, {n} variables from {start}, unit {unit}, {chains} chains, seed {s}: {off:e}, {:?}", r.stops);
+            }
+        }
+    }
+    // a run without a limit ends by itself: a chain that is above its best point is cooled until it stays there
+    for schedule in [Schedule::Fast, Schedule::Boltzmann] {
+        let limits = Limits { max_evals: Some(u64::MAX), ..Limits::default() };
+        for reanneal in [0, 100] {
+            let o = SaOptions { schedule, reanneal, stall: Some(50), temperature: Some(1e9), limits: limits.clone(), ..SaOptions::default() };
+            let r = minimize_sa(&[1.0; 2], &[-5.0; 2], &[5.0; 2], &o, seed(1), &mut batch(2, bowl), &mut never).unwrap();
+            assert_eq!(r.stops, [Stop::Stall], "{schedule:?} {reanneal}");
+        }
+    }
+}
+
 /// The trial points of a polish step or a re-annealing come in blocks when they are many: every coordinate has its turn,
 /// the best of all blocks wins, and `cancel` is asked between two of them.
 #[test]

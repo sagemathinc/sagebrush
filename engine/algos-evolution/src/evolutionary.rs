@@ -75,7 +75,8 @@ impl Common {
         (some(e).unwrap_or(evals) / each + 1.0).min(some(g).unwrap_or(generations))
     }
 
-    /// What every method needs beside its own arrays: the history of the best values for `stall`, the table (as it grows,
+    /// What every method needs beside its own arrays: the history of the best values for `stall` (none if the run can't be
+    /// that long; a `stall` that `usize` can't hold is then `usize::MAX`, no limit, and one that a run can reach is refused here), the table (as it grows,
     /// or complete with its result), the points of a block of the polish (with a constraint, those that satisfy it once
     /// more) and some vectors of n.  `points`: the numbers of the largest array the method itself gives its function.
     fn need(&self, work: f64, points: f64, n: f64, stall: f64, generations: f64, copies: f64) -> Need {

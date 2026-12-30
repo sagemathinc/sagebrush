@@ -348,7 +348,8 @@ pub(crate) fn median(v: &mut [f64]) -> f64 {
 pub(crate) struct Progress {
     span: usize,
     tol: f64,
-    /// Whether the run can last longer than `span`: if not, nothing is kept.
+    /// Whether the run can last longer than `span`: if not, nothing is kept, nor for `usize::MAX`, which is no limit (a run
+    /// can have more generations than a 32-bit `usize` counts).
     used: bool,
     bests: std::collections::VecDeque<f64>,
 }
@@ -362,7 +363,12 @@ impl Progress {
         if tol.is_nan() {
             return Err(Error::BadOption("tol"));
         }
-        Ok(Progress { span, tol, used: (span as u64) < most, bests: Default::default() })
+        Ok(Progress { span, tol, used: span != usize::MAX && (span as u64) < most, bests: Default::default() })
+    }
+
+    /// Forgets the generations so far.
+    pub(crate) fn restart(&mut self) {
+        self.bests.clear();
     }
 
     /// Adds the best of a generation; true if it is within tol of the one `span` generations ago.

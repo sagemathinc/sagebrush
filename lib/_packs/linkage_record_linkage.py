@@ -1,7 +1,7 @@
 """Duplicate and matching records, over the kernels of engine/algo-linkage-record-linkage (its SPEC.md has the definitions).
 
 A table is a dictionary of columns of equal length, or a pandas DataFrame.  A column holds texts, numbers or dates; None,
-NaN and NaT are missing.  With one table the pairs are its duplicates, i < j; with two, i is a row of the first and j of
+NaN and NaT are missing.  Dates are whole days: one with a time of day other than midnight is refused.  With one table the pairs are its duplicates, i < j; with two, i is a row of the first and j of
 the second, and the columns that are used have the same names in both.  Rows count from 0.
 
     people = {"name": ["PETROVA", "PETORVA", "LINDEN"], "zip": ["20301", "20301", "74002"]}
@@ -169,12 +169,29 @@ def _missing(x):
     return x is None or type(x).__name__ in ("NAType", "NaTType") or x != x
 
 
-def _dates(values):
+def _with_time(name, d):
+    return ValueError(f"column {name!r} has a time of day, {d}, and dates are compared by whole days: give the day "
+                      "alone, as a date, or the time as text")
+
+
+def _days(d, name):
+    """NumPy's dates, one or an array, in days"""
+    days = d.astype("datetime64[D]")
+    # (NaT differs from itself)
+    late = (days != d) & (d == d)
+    if late.any():
+        raise _with_time(name, d[late][0] if d.ndim else d)
+    return days.tolist()
+
+
+def _dates(values, name):
     out = []
     for d in values:
         if d is None:
             out.append(0)
         elif isinstance(d, datetime.date):
+            if isinstance(d, datetime.datetime) and d.time() != datetime.time():
+                raise _with_time(name, d)
             out.append(d.year * 512 + d.month * 32 + d.day)
         else:
             raise ValueError("dates must be in the years 1 to 9999")
@@ -201,7 +218,7 @@ def _column(values, name):
         if values.dtype.kind in "biuf":
             return _NUMBER, _exact_floats(values)
         if values.dtype.kind == "M":
-            return _DATE, _dates(values.astype("datetime64[D]").tolist())
+            return _DATE, _dates(_days(values, name), name)
         if values.dtype.kind not in "UO":
             raise TypeError(f"column {name!r} must hold texts, numbers or dates, not {values.dtype}")
         values = values.tolist()
@@ -217,10 +234,13 @@ def _column(values, name):
                 raise ValueError("whole numbers beyond 2**53 must be given as text: as float64, different ones could be equal")
         return _NUMBER, np.array([np.nan if x is None else float(x) for x in values], dtype=np.float64)
     # (NumPy's own dates by their name: Sagebrush's NumPy hasn't the type; pandas' Timestamp is no datetime here)
-    values = [x.astype("datetime64[D]").tolist() if type(x).__name__ == "datetime64" else
+    for x in values:
+        if getattr(x, "nanosecond", 0):  # (a Timestamp's, which a datetime hasn't)
+            raise _with_time(name, x)
+    values = [_days(x, name) if type(x).__name__ == "datetime64" else
               x.to_pydatetime() if hasattr(x, "to_pydatetime") else x for x in values]
     if all(x is None or isinstance(x, datetime.date) for x in values):
-        return _DATE, _dates(values)
+        return _DATE, _dates(values, name)
     raise TypeError(f"column {name!r} must hold texts, numbers or dates, one kind only")
 
 

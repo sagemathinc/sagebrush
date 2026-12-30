@@ -114,7 +114,7 @@
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "engine/algo-evolution-evolutionary/src/sa.rs :: minimize_sa :: temperature = mean.min(f64::MAX); #0": {
+ "engine/algo-evolution-evolutionary/src/sa.rs :: minimize_sa :: temperature = (median(&mut up) / ln(1.25)).min(f64::MAX); #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"

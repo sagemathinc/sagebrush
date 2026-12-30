@@ -88,6 +88,21 @@ row("a swarm of 70000:", evo.particle_swarm(flat, sides, rng=1, swarm=70000, max
 row("120000 variables:", evo.cma(flat, np.zeros(120000), 1, rng=1, population=4, maxiter=1, vectorized=True).nfev == 5)
 row("a table without a limit:", len(evo.annealing(flat, [0.0], rng=1, history=10 ** 9, stall=np.inf, maxiter=2000, vectorized=True).history) == 2000)
 
+row("annealing finds the bottom of a round bowl, with every default:", all(evo.annealing(lambda X: (X ** 2).sum(axis=0), [1, 1], rng=k, vectorized=True).fun < 1e-5 for k in range(60)))
+
+
+def ends(calls):
+    """a function whose value is 1, and 0 from that call on"""
+    seen = []
+    return lambda X: np.full(X.shape[1], float(seen.append(1) or len(seen) < calls))
+
+
+# (stall=inf keeps nothing, however long the run)
+r = evo.annealing(ends(140000), [0.0], rng=1, reanneal=0, stall=np.inf, maxfun=np.inf, target=0, vectorized=True)
+row("annealing without a limit on stall:", r.stops == ["Target"] and r.nit == 139998)
+r = evo.particle_swarm(ends(140000), [(0, 1)], rng=1, swarm=2, stall=np.inf, maxiter=np.inf, maxfun=np.inf, target=0, vectorized=True)
+row("a swarm without one:", r.stops == ["Target"] and r.nit == 140000)
+
 
 # a call that the memory's bound lets start is never refused halfway: at the least bound that does, restarts and all
 class Started(Exception):

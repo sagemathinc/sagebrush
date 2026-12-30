@@ -363,10 +363,13 @@ def annealing(func, x0, bounds=None, args=(), *, chains=1, scale=None, step_temp
               schedule="fast", stall=None, tol=1e-6, maxiter=None, maxfun=None, target=None, polish=False, rng=None,
               vectorized=False, history=0):
     """Minimize by simulated annealing from x0; bounds may be infinite or left out.  schedule: 'fast' (temperature T0/k,
-    Cauchy steps) or 'boltzmann' (T0 ln 2/ln(k + 1), Gaussian steps); scale: the unit of a step in each variable, by default
-    half the width of the box, or max(1, |x0|); step_temperature: the first step's length in these units; temperature: T0
-    of the acceptance, by default measured at 20 points; reanneal: the accepted steps between two re-annealings (0: none);
-    chains: independent ones.  It ends as particle_swarm does, with stall 500 n.  maxfun: 3000 n."""
+    Cauchy steps) or 'boltzmann' (T0 ln 2/ln(k + 1), Gaussian steps, which hardly shrink: it ends near a minimum, not at
+    it); scale: the unit of a step in each variable, by default half the width of the box, or max(1, |x0|);
+    step_temperature: the first step's length in these units; temperature: T0 of the acceptance, by default measured at 20
+    points, and the best of them is then the start; reanneal: the accepted steps between two re-annealings (0: none),
+    where a chain goes back to its best point and the temperatures are adapted; chains: independent ones.  It ends as
+    particle_swarm does, with stall 500 n, if each chain is also within tol of its best value: one that isn't goes on from
+    its best point at half the temperature or less.  maxfun: 3000 n."""
     x0 = _doubles("x0", x0, None)
     n = x0.size
     lo, hi = _box(bounds, n, False)

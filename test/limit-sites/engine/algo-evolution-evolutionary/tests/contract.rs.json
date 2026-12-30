@@ -54,6 +54,21 @@
   "owner": "the packs' kernels",
   "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: annealing_settles :: let limits = Limits { max_evals: Some(u64::MAX), ..Limits::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: annealing_settles :: let o = SaOptions { chains, tol, limits: Limits { max_evals: Some(3000 * (n * chains) as u64), ..Limits::default() }, ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/contract.rs :: annealing_settles :: let o = SaOptions { schedule, reanneal, stall: Some(50), temperature: Some(1e9), limits: limits.clone(), ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
  "engine/algo-evolution-evolutionary/tests/contract.rs :: cancel_and_polish :: assert_eq!(s.stops, [Stop::MaxGenerations, Stop::Cancelled]); #0": {
   "class": "none",
   "owner": "the packs' kernels",
