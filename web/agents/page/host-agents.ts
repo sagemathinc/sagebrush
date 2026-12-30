@@ -50,7 +50,7 @@ import { forget as forgetIt, openHostsDialog } from "./hosts";
 import { chatMade, closedOf, hostKey, lastOpen, mayEndThread, mayLeaveThread, moveHost, uncoverChat } from "./pane";
 import { submit as sendNow } from "./send";
 import { forgetPlace, placeCame, toPlace } from "./read-place";
-import { copyText, renderAll, renderComposer, inEnd, renderThread, sayUnread, schedule, scrollToEnd, typeset } from "./render";
+import { copyText, renderAll, renderComposer, inEnd, renderThread, sayUnread, schedule, scrollToEnd, typeset, typesetBoxAgain } from "./render";
 import { current, save, session, state } from "./session";
 import { afterReload, before, draftsPending, dropDraft, dropOwnEarly, earlyDrafts, hasDraft, holdNew, left as closed, notOpened, openedDraft, page, putDraft, readDrafts, setUnlisted, setUnsent, addUnsent, changeUnsent, showDraft, typedAt, unsentIn, wordsKept } from "./drafts";
 import { listPlace, renderSidebar } from "./sidebar";
@@ -959,10 +959,10 @@ function waitForPane(t: Thread) {
   firstPane = !fileMode && !overPlace() && delegateUi?.showing() == null && isHostChat(t.id) && !t.artifacts.length && openArtifact === null && !hostOf(t.id)?.chats.lastOf(t.id)
     ? { chat: t.id, place: placeMoves(), pane: paneChanges } : null;
 }
-function firstFiles(t: Thread) {
+function firstFiles(t: Thread, off = false) {
   const wanted = firstPane;
-  // (its files of before what's here of it are on their way)
-  if (wanted?.chat !== t.id || hostOf(t.id)?.chats.listing(t.id)) return;
+  // (its files of before what's here of it are on their way, unless its host can't be reached (`off`))
+  if (wanted?.chat !== t.id || (!off && hostOf(t.id)?.chats.listing(t.id))) return;
   firstPane = null;
   if (t.id === state.current && !fileMode && !overPlace() && wanted.place === placeMoves() && wanted.pane === paneChanges) setOpenArtifact(lastOpen(t));
 }
@@ -1016,21 +1016,22 @@ function defines(id: string): string[] {
   defs.set(id, mine);
   const again = (ms: number) => void setTimeout(() => { if (defs.get(id) !== mine) return; mine.from = 0; if (id === state.current) defines(id); }, ms);
   void (async () => {
-    const at = new Set<number>();
+    // (which part of its message each is in, as a steer splits it)
+    const at = new Map<number, number>();
     let all = true;
     for (const query of DEFINES) {
       const r = await callerOf(l.link).call("chat.search", { conversation: id, query, matchCase: true, wholeWord: false }), a = r.result as { hits?: unknown; reading?: unknown } | undefined;
       // (asked again a while later: a search the person began took its place, or the host can't now)
       if (!Array.isArray(a?.hits)) { again(10_000); return; }
       if (a.reading) all = false;
-      for (const h of a.hits) if (h?.field === "text" && Number.isSafeInteger(h.seq) && h.seq <= from) at.add(h.seq);
+      for (const h of a.hits) if (h?.field === "text" && Number.isSafeInteger(h.seq) && h.seq <= from) at.set(h.seq, Number.isSafeInteger(h.piece) ? h.piece : 0);
     }
     if (at.size > DEFS_MAX) { void more(id); return; }
-    // (whole, however long: a definition may be anywhere in one; a part of one that a steer split is the same message)
-    const read = await Promise.all([...at].sort((a, b) => a - b).map((seq) => past.message(id, seq))), its = new Set<string>();
+    // (whole, however long: a definition may be anywhere in one. In the order they were said: the last one counts)
+    const texts = await Promise.all([...at].sort((a, b) => a[0] - b[0]).map(async ([seq, piece]) => { const l = await past.message(id, seq); return l[piece] ?? l.join("\n\n"); }));
     if (defs.get(id) !== mine) return;
-    mine.texts = read.flatMap((m) => (its.has(m.id) ? [] : (its.add(m.id), m.texts)));
-    if (id === state.current && at.size) typeset($("#log"), current());
+    mine.texts = texts;
+    if (id === state.current && at.size) { typeset($("#log"), current()); typesetBoxAgain(); }
     // (its host hasn't read all of its chats yet, since it started: there may be more)
     if (!all) again(3000);
   })().catch(() => again(10_000));
@@ -1085,7 +1086,7 @@ async function loadIt(l: Live, id: string) {
   }
   // (drawn by the page: a click on it has asked already (show))
   read.add(id);
-  if ((l.link.refused && !l.link.opening) || !(await openLink(l.record, l.link, true))) { redraw(); return; }
+  if ((l.link.refused && !l.link.opening) || !(await openLink(l.record, l.link, true))) { if (id === state.current && current().artifacts.length) firstFiles(current(), true); redraw(); return; }
   await catchUp(l);
   const t = await l.chats.open(id);
   // (this browser had no copy of it)

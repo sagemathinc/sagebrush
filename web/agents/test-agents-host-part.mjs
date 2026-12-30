@@ -21,6 +21,8 @@ await hostPage("host-part", { ms: 0 }, async (K) => {
   const SIZES = [10, 350, 450, 2000];
   const DEF = SIZES.map((size) => made(`Defined after ${size}`, { turns: 900, events: (i) => (i === 5 ? inPieces(5, size, "\n\nwrite $\\newcommand{\\zed}{\\mathbb{Z}}\\zed$ from now on") : turnEvents(i, i === 898 ? { agent: "Answer 898: so $\\zed/2$ it is" } : {})) }));
   const AGAIN = made("Defined again", { say: (i) => (i === 2 ? { person: "Question 2: $\\newcommand{\\xyztest}{A}\\xyztest$" } : i === 3 ? { agent: "Answer 3: rather $\\renewcommand{\\xyztest}{Z}\\xyztest$" } : i === T ? { agent: `Answer ${T}: so $\\xyztest$ it is` } : {}) });
+  const STEER = made("Defined on both sides of a steer", { say: (i) => (i === 3 ? { agent: "Answer 3: $\\newcommand{\\xyztest}{A}\\xyztest$", steer: ["$\\renewcommand{\\xyztest}{B}\\xyztest$", " $\\renewcommand{\\xyztest}{C}\\xyztest$"] } : i === T ? { agent: `Answer ${T}: so $\\xyztest$ it is` } : {}) });
+  const DRAFT = made("Defined for the box only", { say: (i) => (i === 2 ? { person: "Question 2: $\\newcommand{\\xyztest}{Y}\\xyztest$" } : {}) });
   const ECHO = made("Three of them", { turns: 1, say: () => ({ calls: 1, person: "Question 1: an echoterm", output: `${filler(1, 60)} echoterm ${filler(2, 20)}`, agent: "Answer 1: the echoterm" }) });
   const SOLE = made("One in an output", { say: (i) => (i === T - 1 ? { calls: 1, output: `${filler(1, 90)} soleword ${filler(2, 90)}` } : {}) });
   const PIECES = made("In small pieces", { turns: 1, events: () => { const all = turnEvents(1, { calls: 1, output: `${filler(3, 80)} the end of it` }), end = all.pop(), call = all.splice(2, 2); return [...all.slice(0, 3), ...Array.from({ length: 4000 }, (_, j) => ev1(1, { type: "text_delta", message: "m1", revision: 1, text: `${j ? "" : "Answer 1: "}w${j} ` })), ...call, end]; } });
@@ -28,13 +30,18 @@ await hostPage("host-part", { ms: 0 }, async (K) => {
   synthChat(chats, { id: SMALL, title: "Small one", turns: 1, at: Date.now() });
   const calls = [], call0 = VerbTable.prototype.call;
   // (`reading`: its host is still reading its chats, and finds nothing yet)
-  let reading = false;
+  // (`slow`: what's defined in the chat is searched for a while)
+  let reading = false, slow = false;
   VerbTable.prototype.call = async function (name, raw, ctx) {
     calls.push([name, raw]);
+    if (slow && name === "chat.search" && /^\\/.test(raw?.query ?? "")) await sleep(2500);
     const r = await call0.call(this, name, raw, ctx);
     return reading && name === "chat.search" && r.result ? { result: { ...r.result, hits: [], reading: { done: 1, total: 4 } } } : r;
   };
-  await K.pair(K.host("lab box", { origins: [] }));
+  // (the new editor in the box, which these pages have off)
+  await ev(`(localStorage.setItem("sagebrush-md-editor", "1"), true)`);
+  const H = K.host("lab box", { origins: [] });
+  await K.pair(H);
   const log = `document.querySelector("#log")`;
   const pick = async (id) => { await until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`); await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`); await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${id}" && /Answer \\d+:/.test(${log}.textContent)`, 8000); };
   const math = (i) => `[...document.querySelectorAll("#log .msg")].find((x) => x.textContent.startsWith("Answer ${i}:"))?.querySelector(".math")`;
@@ -53,6 +60,16 @@ await hostPage("host-part", { ms: 0 }, async (K) => {
   }
   await pick(AGAIN);
   ok("PA-again", await seen(`/<mi>Z</.test((${math(T)})?.innerHTML ?? "")`, 8000), "one defined in a question and again in a reply: the last definition", await ev(`(${math(T)})?.innerHTML?.slice(0, 300)`));
+
+  await pick(STEER);
+  ok("PA-steer", await seen(`/<mi>C</.test((${math(T)})?.innerHTML ?? "")`, 8000), "defined in a reply, in the steer that splits it and after that: the last one", await ev(`(${math(T)})?.innerHTML?.slice(0, 300)`));
+  // (the box has its formula before the definition has come)
+  slow = true;
+  await pick(DRAFT); await sleep(300); await ev(`(() => { const e = document.querySelector("#editor textarea, #editor .mb-block"); for (const t of ["pointerdown", "pointerup"]) e?.dispatchEvent(new PointerEvent(t, { bubbles: true })); return true; })()`);
+  await until(`!!document.querySelector("#editor .me-c")`, 10000); await ev(`(document.querySelector("#editor .me-c").focus(), true)`);
+  await send("Input.insertText", { text: "so $\\xyztest$ then" }); await sleep(300);
+  const early = await ev(`[...document.querySelectorAll("#editor .katex")].some((x) => /<mi>Y</.test(x.innerHTML))`); slow = false;
+  ok("PA-draft", !early && await seen(`[...document.querySelectorAll("#editor .katex")].some((x) => /<mi>Y</.test(x.innerHTML))`, 10000), "a formula in the box, written before its macro's definition has come from the host: drawn with it then", [early, await ev(`document.querySelector("#editor")?.innerHTML.slice(0, 500)`)]);
 
   // ---- find, its host having read none of its chats
   reading = true;
@@ -86,5 +103,13 @@ await hostPage("host-part", { ms: 0 }, async (K) => {
   await seen(`document.querySelectorAll(".sb-cs-hit").length > 0`, 8000);
   await ev(`(document.querySelector(".sb-cs-hit")?.click(), true)`);
   ok("PA-search", await seen(`window.__sbFind.state().thread === "${SOLE}" && ${now}[0] === "1 of 1" && ${now}[1] === "soleword"`, 10000), "a result of Search chats in a tool's output that isn't here: its row opened, the match marked", await ev(now));
+
+  // ---- its host off, the page loaded anew: what's kept of the chat shows its file
+  const file = `/step one of it/.test(document.querySelector("#artifacts")?.textContent ?? "") && !!document.querySelector("#artifacts").getClientRects().length`;
+  await pick(FILE); const had = await seen(file, 6000); await sleep(1500);
+  await H.stop();
+  await ev(`(location.reload(), true)`); await sleep(500);
+  await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${FILE}" && /Answer \\d+:/.test(${log}.textContent)`, 15000);
+  ok("PA-file-off", had && await seen(file, 15000), "a long chat kept here, its host off: the file made at its beginning is beside it", await ev(`[document.querySelector("#artifacts")?.textContent.slice(0, 200), document.querySelector("#artifacts")?.getClientRects().length]`));
   VerbTable.prototype.call = call0;
 });

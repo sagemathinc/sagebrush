@@ -380,10 +380,10 @@ export function hostPast(g: PastGlue) {
   }
 
   /** The words of the message that begins at an event, whole: each part of one a steer split. */
-  async function message(chat: string, seq: number): Promise<{ id: string; texts: string[] }> {
+  async function message(chat: string, seq: number): Promise<string[]> {
     const v = await around(chat, seq, true), e = typeof v === "string" ? undefined : v.events.find((x) => x.seq === seq), id = e && String(of(e)?.message ?? e.params.id);
     if (typeof v === "string" || !id) throw new Error(typeof v === "string" ? v : "it isn't there any more");
-    return { id, texts: v.thread.entries.flatMap((x) => (x.kind === "user" ? (x.id === id ? [x.text] : []) : x.parts.flatMap((p) => (p.kind === "message" && p.id === id ? [p.text] : [])))) };
+    return v.thread.entries.flatMap((x) => (x.kind === "user" ? (x.id === id ? [x.text] : []) : x.parts.flatMap((p) => (p.kind === "message" && p.id === id ? [p.text] : []))));
   }
 
   /** The row a match is in, whose input or output isn't here: that put there, and drawn. False: it can't be shown. */
