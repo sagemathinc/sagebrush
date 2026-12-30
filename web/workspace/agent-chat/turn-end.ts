@@ -99,10 +99,12 @@ export const hereEnd = (code: string, words = ""): EndKind => (code === "connect
 
 /** An open model's: the code of the error, and its words (web/agents/om/words.ts). */
 export function openEnd(code: string, words = ""): EndKind {
-  if (code === "credit_limit" || code === "credit" || code === "credit_busy") return "credit";
+  if (code === "credit_limit" || code === "no_credits" || code === "credit" || code === "credit_busy") return "credit";
   if (code === "key_refused") return "signin";
   if (code === "free_rate_limited") return "overloaded";
   if (code === "no_provider" || code === "batch_only") return "unknown";
-  const own = byWords(words);
-  return own === "filter" || own === "credit" || own === "full" ? own : byStatus(/ HTTP (\d{3})\. Tried /.exec(words)?.[1]) ?? own ?? "unknown";
+  const own = byWords(words), status = /^[^]* HTTP (\d{3})\. Tried \d/.exec(words)?.[1];
+  if (own === "filter" || own === "credit" || own === "full") return own;
+  // (a 401 that isn't the person's key refused: a provider's behind OpenRouter. It's over there, whatever its words are)
+  return status === "401" ? "unknown" : byStatus(status) ?? own ?? "unknown";
 }

@@ -29,7 +29,7 @@ const ok = (id, cond, msg, detail) => {
 
 // ---- the stand-in: OpenRouter's API at /api/v1, answered as OpenRouter answers a browser (CORS)
 const seen = [], notes = [];
-let left = 1.5, refuse = "", listLate = 0, goOn = null;
+let left = 1.5, refuse = "", listLate = 0, goOn = null, /** (what is asked of a key meanwhile is answered once this is over, with what was left before) */ gate = null;
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, http-referer, x-title, x-stainless-arch, x-stainless-lang, x-stainless-os, x-stainless-package-version, x-stainless-retry-count, x-stainless-runtime, x-stainless-runtime-version, x-stainless-timeout", "access-control-allow-methods": "GET, POST, OPTIONS" };
 const CATALOGUE = { data: [
   { id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 },
@@ -46,7 +46,7 @@ const stub = createServer((req, res) => {
     seen.push({ method: req.method, url, auth: req.headers.authorization ?? "", body });
     if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
     if (url === "/api/v1/models") { const list = JSON.stringify(CATALOGUE), ms = listLate; listLate = 0; res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }); res.flushHeaders(); await sleep(ms); return res.end(list); }
-    if (url === "/api/v1/key") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: { limit: 2, limit_remaining: left, usage: 0.5 } })); }
+    if (url === "/api/v1/key") { const now = gate ? 1.5 : left; await gate; res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: { limit: 2, limit_remaining: now, usage: 0.5 } })); }
     if (!/^\/(?:api|a|c)\/v1\/chat\/completions$/.test(url) || req.method !== "POST") { res.writeHead(404, CORS); return res.end(); }
     const j = JSON.parse(body || "{}");
     const users = (j.messages ?? []).filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join("")));
@@ -157,6 +157,31 @@ try {
   ok("CP-settings", await soon(`/\\$0(\\.00)? left/.test(document.querySelector('.om-keyinfo')?.textContent ?? "")`) && /\$0\.00 left/.test(await line()), "...and its settings", [await ev(`document.querySelector('.om-keyinfo')?.textContent`), await line()]);
   await ev(`(document.querySelector('.om-set-x').click(), true)`);
   await soon(`!document.querySelector('.om-keyinfo') && document.activeElement?.classList.contains('om-line')`);
+
+  // ---- an answer about the key that comes after a later one
+  {
+    const asked = () => seen.filter((x) => x.url === "/api/v1/key" && x.method === "GET").length, n = asked(); let free;
+    gate = new Promise((r) => (free = r)); await say("CREDIT", `${over} && /credit limit is used up/.test(${last}.innerText)`); const first = asked() - n; gate = null;
+    left = 0.75; await say("HALFWAY", `${over} && /half of an answer/.test(${last}.innerText)`);
+    const later = await soon(`/\\$0\\.75 left/.test(document.querySelector('#agent-opts .om-line').textContent)`);
+    await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await soon(`/\\$0\\.75 left/.test(document.querySelector('.om-keyinfo')?.textContent ?? "")`);
+    free(); await sleep(600);
+    const both = [await ev(`document.querySelector('.om-keyinfo')?.textContent`), await line()];
+    ok("CP-late-credit", first === 1 && later && both.every((x) => /\$0\.75 left/.test(x)), "an earlier answer about the key that comes last changes neither the line nor the open settings", [first, later, ...both]);
+    await ev(`(document.querySelector('.om-set-x').click(), true)`); await soon(`!document.querySelector('.om-keyinfo') && document.activeElement?.classList.contains('om-line')`);
+  }
+
+  // ---- settings changed while two answers about the key are on their way: neither brings back what was
+  {
+    await ev(`(document.querySelector('.om-set-x')?.click(), true)`); await soon(`!document.querySelector('.om-keyinfo')`);
+    let free1, free2; gate = new Promise((r) => (free1 = r)); await say("CREDIT", `${over} && /credit limit is used up/.test(${last}.innerText)`);
+    gate = new Promise((r) => (free2 = r)); left = 0.5; await say("HALFWAY", `${over} && /half of an answer/.test(${last}.innerText)`);
+    await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await soon(`!!document.querySelector('.om-temp')`);
+    await ev(`(() => { const s = document.querySelector('.om-temp'); s.value = '0.7'; s.dispatchEvent(new Event('change')); document.querySelector('.om-set-x').click(); return true; })()`);
+    const before = await line(); gate = null; free1(); await sleep(300); free2();
+    const came = await soon(`/\\$1\\.50 left/.test(document.querySelector('#agent-opts .om-line').textContent)`); await sleep(300);
+    ok("CP-late-settings", came && /temp 0\.7/.test(before) && /temp 0\.7/.test(await line()), "the temperature chosen meanwhile stays on the line as they come", [before, await line()]);
+  }
 
   // ---- the credit ends in the middle of a reply
   left = 1.25; await say("HALFWAY", `${over} && /half of an answer/.test(${last}.innerText)`);
