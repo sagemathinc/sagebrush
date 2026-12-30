@@ -25,6 +25,9 @@ await rig("agents-agent-filter", async (K) => {
   await seen(`(() => { const b = [...document.querySelectorAll('.sb-cs-group[data-chat="${other}"] .sb-cs-ghead button')].find((b) => /more/.test(b.textContent)); b?.click(); return !!b; })()`, 8000);
   ok(await seen(`[...document.querySelectorAll(".sb-cs-results .sb-cs-hit")].some((x) => /the word 26 is/.test(x.textContent))`, 8000), "AF-words: the words in chats stay below", await P.ev(`document.querySelector(".sb-cs").innerText`));
   await K.shot("filter-26");
+  const none = await P.ev(`(() => { const i = document.querySelector(".sb-cs input"), n = () => document.querySelectorAll(".sb-cs-results .sb-cs-hit").length, had = n(); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); return { had, left: n(), list: ${listed} }; })()`);
+  ok(none.had > 0 && none.left === 0 && none.list, "AF-cleared: the words cleared: the results go in the same moment as the list is back", none);
+  await P.ev(`(document.querySelector(".sb-cs input").focus(), true)`); await type("26"); await sleep(300);
   await P.ev(`(document.querySelector(".sb-cs input").focus(), true)`);
   await key("Enter", "Enter", "\r");
   ok((await shown(ids[26])) && await P.ev(`${listed} && !(${open})`), "AF-enter: Enter: claude-26 is shown, and the list is back", await P.ev(`document.querySelector("#threads .thread.on")?.textContent`));

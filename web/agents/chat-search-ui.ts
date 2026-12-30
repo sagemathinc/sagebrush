@@ -908,7 +908,8 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
 
   let typing: ReturnType<typeof setTimeout> | undefined;
   // (the words as they were, changed and back: what was found stays, a result being pressed too)
-  input.oninput = () => { drawAgents(); listed(!input.value.trim()); clearTimeout(typing); typing = setTimeout(now, 150); };
+  // (none left: the results go at once, as the list is there again)
+  input.oninput = () => { drawAgents(); const none = !input.value.trim(); listed(none); clearTimeout(typing); if (none) now(); else typing = setTimeout(now, 150); };
   input.onkeydown = (e) => {
     // (never the Enter or the arrows of an input method choosing a word)
     if (e.isComposing) return;
