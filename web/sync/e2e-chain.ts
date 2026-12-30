@@ -31,7 +31,7 @@
 import { SyncError, same } from "../sync-protocol/protocol.ts";
 import * as E from "../workspace/e2e/core/index.mjs";
 import { e2eCore } from "../workspace/e2e/core-ready.ts";
-import { EPOCH_ID, SEALED_VOLUME_KEY, VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_GENERATION, volumeKeyPutMessage } from "../workspace/e2e/volume-key.mjs";
+import { EPOCH_ID, KEYED_VOLUME_ID, SEALED_VOLUME_KEY, VOLUME_KEY_ALG, VOLUME_KEY_GENERATION, volumeKeyPutMessage } from "../workspace/e2e/volume-key.mjs";
 import { CLOUD_CHALLENGE, cloudTokenMessage } from "../workspace/e2e/cloud-token.mjs";
 import { CLI_CHALLENGE, cliTokenMessage } from "../workspace/e2e/cli-token.mjs";
 import { CLI_ACCESS, cliAccessHash } from "../workspace/e2e/cli-join.mjs";
@@ -581,7 +581,7 @@ export class E2EStore {
    * chain's current epoch; the rows of the epochs before it stay as they are.
    */
   async volumeKeyPut(vid: unknown, b: Record<string, unknown>): Promise<{ vid: string; key_gen: number; recipient_kind: string; recipient_id: string; generation: string; seq: number; stored: "new" | "same" }> {
-    if (typeof vid !== "string" || !VOLUME_ID.test(vid)) throw new SyncError("invalid", "a volume id is 26 lowercase base32 characters");
+    if (typeof vid !== "string" || !KEYED_VOLUME_ID.test(vid)) throw new SyncError("invalid", "a volume id is 26 lowercase base32 characters, or a host copy's");
     const { key_gen: keyGen, recipient_kind: recipientKind, recipient_id: recipientId, alg, commitment, signer } = b;
     if (keyGen !== VOLUME_KEY_GENERATION) throw new SyncError("invalid", `the only key generation is ${VOLUME_KEY_GENERATION}`);
     if (recipientKind !== "account-epoch") throw new SyncError("invalid", "the only recipient kind is account-epoch");
@@ -641,7 +641,7 @@ export class E2EStore {
 
   /** A volume's wrapped keys, in the order they were stored (none: an empty list). */
   volumeKeys(vid: unknown): { vid: string; keys: { key_gen: number; recipient_kind: string; recipient_id: string; alg: number; commitment: string; sealed: string; signer: string; sig: string; generation: string; seq: number }[] } {
-    if (typeof vid !== "string" || !VOLUME_ID.test(vid)) throw new SyncError("invalid", "a volume id is 26 lowercase base32 characters");
+    if (typeof vid !== "string" || !KEYED_VOLUME_ID.test(vid)) throw new SyncError("invalid", "a volume id is 26 lowercase base32 characters, or a host copy's");
     if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_volume_wraps'").toArray().length === 0) return { vid, keys: [] };
     const rows = this.sql.exec("SELECT key_gen, recipient_kind, recipient_id, alg, commitment, sealed, signer, sig, generation, seq FROM e2e_volume_wraps WHERE vid = ? ORDER BY key_gen, seq, recipient_kind, recipient_id", vid).toArray() as Row[];
     return { vid, keys: rows.map((r) => ({

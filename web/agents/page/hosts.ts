@@ -12,7 +12,7 @@ import { signInUrl } from "../../share-client/upload";
 import { knowOwner } from "../../workspace/account";
 import { SIGNED_IN_EVENT, SIGNED_IN_KEY, signedInHere } from "../../workspace/signed-in";
 import { askNote } from "../../workspace/hostlink/loopback";
-import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
+import { cantPair, forgetHost, hostRecords, HOSTS_CHANGED, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { installLine } from "../../workspace/hostlink/install-line";
 import { asYou } from "../../workspace/hostlink/deployment";
@@ -23,7 +23,10 @@ import { asWhom, HOSTS_INVITATION, invitation, whileThem } from "./by-invitation
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 import { commandLine, RELEASE, tokenRoom } from "./host-install";
+import { setAlone } from "../../workspace/hostlink/account-local";
+import { accountHosts, onAccountHosts } from "./host-follow";
 import { linkOf } from "./host-live";
+import { forgotSaid, type HostSaid } from "../../workspace/hostlink/drop-at";
 import { justPaired, sayApart } from "./global";
 import { versionLine } from "./host-update";
 import { chooseNext, uiNext } from "./ui-flag";
@@ -79,6 +82,42 @@ function dialog(): HTMLDialogElement {
   return d;
 }
 
+/** A forgotten host may still accept the person's browsers: in red, with what to type on that computer, until it's closed. */
+function stillThere(said: HostSaid, more: string) {
+  const d = dialog(), row = Object.assign(document.createElement("div"), { className: "row" });
+  d.setAttribute("aria-label", "Remove your browsers on the host");
+  const done = Object.assign(document.createElement("button"), { type: "button", className: "primary", textContent: "Done", autofocus: true, onclick: () => d.close() });
+  row.append(done);
+  d.append(Object.assign(document.createElement("p"), { className: "bad", textContent: said.text }), Object.assign(document.createElement("pre"), { textContent: said.run }), ...(more ? [Object.assign(document.createElement("p"), { textContent: more })] : []), row);
+  // (signed out in any tab: the host's name goes at once)
+  const gone = () => d.close();
+  window.addEventListener(HOSTS_FORGOTTEN, gone);
+  d.addEventListener("close", () => window.removeEventListener(HOSTS_FORGOTTEN, gone));
+  d.showModal();
+}
+
+const inAccount = (id: string) => !!accountHosts()?.list?.hosts.some((h) => h.id === id);
+/** What forgetting a host means, as a question: of the account's, in every browser of the person's. */
+export const forgetAsks = (h: HostRecord) => `Forget ${h.name} in ${inAccount(h.id) ? "all your browsers" : "this browser"}? Its chats and files stay on it; to reach it again, pair it with a new link from it.${leftSaid(h.id)}`;
+/** What there is to say of a host and the person's other browsers, and what they can do about it. */
+function aboutOthers(h: HostRecord): { text: string; keep?: true } | null {
+  const F = accountHosts();
+  if (!F) return null;
+  if (F.alone().includes(h.id)) return { text: "Only in this browser: it was paired while you were signed out.", keep: true };
+  if (F.left.includes(h.id)) return { text: FULL };
+  if (F.otherKey.includes(h.id)) return { text: "Your other browsers know it by another key. If you installed it anew, forget it, then open a new link from it." };
+  if (F.older.has(h.id)) return linkOf(h).refused ? null : { text: "It needs an update before your other browsers can use it." };
+  const by = F.adder(h.id);
+  return by ? { text: `Added in ${by}` } : null;
+}
+const APART = " Your other hosts may still work with it: turn that off in its window in another browser.";
+const FULL = "Your account keeps 40 hosts. This one stays in this browser only. Forget one to keep it.";
+// (said as it happens, once for each; once every module is here: this one and host-follow.ts need each other)
+queueMicrotask(() => {
+  const said = new Set<string>();
+  onAccountHosts(() => { for (const id of accountHosts()?.left ?? []) if (!said.has(id)) { said.add(id); toast(FULL, 8000); } });
+});
+
 /** Told of a host forgotten by the person, once it is. */
 export const onForgot = new Set<(h: HostRecord) => void>();
 /** Forget a host, and say how it went. False, and nothing said, when a sign-out came meanwhile: that host went with the
@@ -93,6 +132,17 @@ export async function forget(h: HostRecord): Promise<boolean> {
   // (which chats were its, before their list goes)
   const its = new Set(chatsKept(h.id));
   byHand.add(h.id);
+  if (inAccount(h.id)) {
+    const went = (await accountHosts()!.forget([h.id]).finally(() => byHand.delete(h.id))).get(h.id) ?? "away";
+    if (linkEpoch() !== at) return false;
+    const kept = !(await keepListed());
+    if (linkEpoch() !== at) return false;
+    for (const f of onForgot) f(h);
+    const more = `${kept ? " The copies of its chats here go when the Agents page is next opened." : ""}${apart ? "" : APART}`;
+    const said = forgotSaid(h.name, went);
+    if (said.run) stillThere(said, more.trim()); else toast(said.text + more, more ? 8000 : 4000);
+    return true;
+  }
   const r = await forgetHost(h, { relays, token: hostLinkAuth.token }).finally(() => byHand.delete(h.id));
   // (what this browser kept of its chats and its files too, whichever UI this is and whichever showed them)
   let gone = true;
@@ -100,7 +150,7 @@ export async function forget(h: HostRecord): Promise<boolean> {
   // (signed out, or somebody else's page by now: its name isn't for them)
   if (linkEpoch() !== at) return false;
   const said = r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`;
-  const more = `${gone ? "" : " The copies of its chats here go when the Agents page is next opened."}${apart ? "" : " Your other hosts may still work with it: turn that off in its window in another browser."}`;
+  const more = `${gone ? "" : " The copies of its chats here go when the Agents page is next opened."}${apart ? "" : APART}`;
   toast(said + more, more ? 8000 : 4000);
   if (!hostRecords().some((x) => x.id === h.id)) for (const f of onForgot) f(h);
   return true;
@@ -108,6 +158,7 @@ export async function forget(h: HostRecord): Promise<boolean> {
 
 /** A hosts window's way to say anew how a host is added. */
 const addingTo = new WeakMap<HTMLDialogElement, () => void>();
+const others = (h: HostRecord) => { const o = aboutOthers(h); return o ? `<br><small class="muted sb-host-others">${esc(o.text)}${o.keep ? ` <button type="button" class="sb-keep">Keep it in your account</button>` : ""}</small>` : ""; };
 function hostsList(d: HTMLDialogElement) {
   const box = d.querySelector(".sb-hosts-list") as HTMLElement | null;
   if (!box) return;
@@ -136,8 +187,9 @@ function hostsList(d: HTMLDialogElement) {
     }
   }
   box.innerHTML = list.length
-    ? list.map((h) => `<div class="arts-item" data-id="${esc(h.id)}"><span class="sb-host-ic"></span><span><b>${esc(h.name)}</b><br><small class="muted">${esc(reachedBy(h))}</small></span><span class="sb-host-acts"><button type="button" class="sb-chats">${hostAgents ? "Open" : "Chats"}</button> <button type="button" class="sb-forget">Forget</button></span></div>`).join("")
+    ? list.map((h) => `<div class="arts-item" data-id="${esc(h.id)}"><span class="sb-host-ic"></span><span><b>${esc(h.name)}</b><br><small class="muted">${esc(reachedBy(h))}</small>${others(h)}</span><span class="sb-host-acts"><button type="button" class="sb-chats">${hostAgents ? "Open" : "Chats"}</button> <button type="button" class="sb-forget">Forget</button></span></div>`).join("")
     : "";
+  for (const b of box.querySelectorAll<HTMLButtonElement>(".sb-keep")) b.onclick = () => { accountHosts()?.keep((b.closest("[data-id]") as HTMLElement).dataset.id!); hostsList(d); };
   // (each one's version, once it has said it: a host that isn't connected isn't dialed for that)
   for (const h of list) box.querySelector(`[data-id="${CSS.escape(h.id)}"] small`)?.after(versionLine(linkOf(h), d));
   for (const e of box.querySelectorAll(".sb-host-ic")) e.append(icon("computer"));
@@ -150,8 +202,7 @@ function hostsList(d: HTMLDialogElement) {
       const id = (b.closest("[data-id]") as HTMLElement).dataset.id!;
       const h = list.find((x) => x.id === id) as HostRecord;
       // (text typed in its files that isn't there yet would go too: asked first)
-      const left = leftSaid(id);
-      if (left && !confirm(`Forget ${h.name} in this browser?${left}`)) return;
+      if ((inAccount(h.id) || leftSaid(h.id)) && !confirm(forgetAsks(h))) return;
       b.disabled = true; b.textContent = "Forgetting…";
       if (await forget(h)) hostsList(d);
     };
@@ -191,7 +242,7 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   const tag = (name: string, text: string) => Object.assign(document.createElement(name), { textContent: text });
   const own = ownRelay(location);
   // (hosts are paired browser by browser: in another one of the person's, nothing has to be installed again)
-  const already = () => p("sb-hosts-already", tag("b", "Already installed?"), " Run ", tag("code", "~/.sagebrush-host/bin/current pair"), " on that computer and follow the instructions in the terminal. Without a relay, open the link on that same computer unless you forward the port.");
+  const already = () => p("sb-hosts-already", tag("b", "Already installed?"), ...(accountHosts() ? [" One that another of your browsers uses comes here by itself once Sagebrush is open there. Else run "] : [" Run "]), tag("code", "~/.sagebrush-host/bin/current pair"), " on that computer and follow the instructions in the terminal. Without a relay, open the link on that same computer unless you forward the port.");
   const parts = (relay: string | undefined, t: { make: HTMLElement; list: HTMLElement } | null) => !RELEASE
     ? [p("", "Computers can't be added from this site yet: it doesn't offer the installer."), already(), ...(t ? [t.make, t.list] : [])]
     // (before the line: what a host installed by it lets its agents do)
@@ -234,6 +285,10 @@ export function openHostsDialog() {
   const d = dialog();
   d.innerHTML = `<h3></h3><p class="sb-hosts-what"></p><div class="arts-list sb-hosts-list"></div><div class="sb-hosts-add"></div><div class="row"><button type="button" class="sb-close">Close</button></div>`;
   (d.querySelector(".sb-close") as HTMLButtonElement).onclick = () => d.close();
+  const off = onAccountHosts(() => { const now = list(); if (now !== was) { was = now; hostsList(d); } });
+  const list = () => JSON.stringify(hostRecords().map((h) => [h.id, h.name, aboutOthers(h)]));
+  let was = list();
+  d.addEventListener("close", off, { once: true });
   // (a sign-out, or somebody else signed in, in this tab or another: what's here was for the last person)
   let stop = new AbortController();
   // (`as`: who was signed in when that was said)
@@ -328,7 +383,7 @@ function askToPair(link: Pairing) {
   yes.onclick = async () => {
     yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = ""; advice = false;
     let r: Awaited<ReturnType<typeof pairFromLink>>;
-    let relays: readonly string[] | null = null;
+    let relays: readonly string[] | null = null, out = false;
     // (another tab said who is signed in while the site was asked for its relays, and the link is still this person's:
     //  asked again whose it is, a few times)
     for (let i = 0; i < 3 && !relays; i++) {
@@ -338,6 +393,7 @@ function askToPair(link: Pairing) {
       if (whose === "out" && hostsHidden()) { msg.textContent = "You are signed out, and this browser is paired with an account's computers. Sign in first, or remove their chats from this browser (at the top of the page). Then open the link again."; yes.disabled = false; yes.textContent = "Try again"; return; }
       // (the site has named another account once, and not said more: it isn't certain whose this would be)
       if (whose === "none" && inDoubt()) { msg.textContent = "The site gave no clear answer about who is signed in here. Try again in a moment."; yes.disabled = false; yes.textContent = "Try again"; return; }
+      out = whose === "out";
       const settled = whose === "out" ? await ownerLeft() : whose !== "unsure";
       if (dropped || stop.signal.aborted) return;
       if (!settled) break;
@@ -356,6 +412,8 @@ function askToPair(link: Pairing) {
     const uninvited = r.ok === false && ours && r.message.includes("not admitted: sign in") && (await import("./relay-tokens").then((m) => m.notInvited(), () => false)) && signedInHere() !== "";
     if (dropped || stop.signal.aborted) return;
     if (r.ok === false) { if (uninvited) msg.replaceChildren(r.message.replace("not admitted: sign in", "not admitted"), " ", whileThem(Object.assign(document.createElement("span"), { textContent: invitation(HOSTS_INVITATION) }))); else msg.textContent = r.message; yes.disabled = false; yes.textContent = "Try again"; return; }
+    // (nobody's in particular: it joins the account of whoever signs in here only at their word)
+    setAlone(r.record, out);
     d.close();
     justPaired(r.record);
     if (!uiNext() && !preview()) return pairedInClassic(r.record.name);
@@ -423,7 +481,7 @@ function entry(id: string, at: Element | null, text: string, title: string, cls 
   // (Home's is in the page's markup, first-paint.js: it holds its place from the start)
   if (there) b.hidden = false; else at.append(b);
 }
-hooks.headerRender.push(() => {
+const ways = () => {
   // (a chat with no agent of the person's: the way to one, in the header's popover)
   const row = document.querySelector("#who-info .who-connect");
   if (row && hostsOffered() && !row.querySelector(".who-host")) {
@@ -445,7 +503,10 @@ hooks.headerRender.push(() => {
   if (!hostsOffered()) return;
   if (!uiNext()) return entry("sb-hosts-btn", document.querySelector(".top .top-actions"), "Hosts", "The hosts this browser is paired with", "ghost");
   entry("sb-hosts-btn", document.querySelector("#side-files .sec-hrow"), "Connect a computer", "Connect a computer or manage your connections", "sb-hosts-plus");
-});
+};
+hooks.headerRender.push(ways);
+// (a first host that comes from the account's list, with nothing done here)
+if (typeof window !== "undefined") window.addEventListener(HOSTS_CHANGED, ways);
 
 // (copies that couldn't be deleted as their host was forgotten go at the page's next start: here in the classic UI, by
 //  host-agents.ts in the next one, which reads them)

@@ -20,6 +20,7 @@
 // Without either of the last two the routes are 404 and what was being removed goes on being removed.
 // Nothing here logs a grant, a credential or a volume.
 import { ID_RE } from "../../../host/src/relay/wire.ts";
+import { accountHash } from "../../sync-protocol/protocol.ts";
 import { isLive, sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
 import { hmac, sha256hex, sigV4 } from "../store/auth.ts";
 import { b64uDecode, b64uEncode, xmlEsc, xmlUnesc } from "../store/backend.ts";
@@ -34,6 +35,8 @@ export interface HostDriveEnv extends ShareEnv {
   DRIVE_BYTES?: string;
   /** new volumes an account may make: 5 a minute */
   DRIVE_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
+  /** the accounts' objects (web/cloud/sync), where what opens a copy is kept, sealed under the account's key chain */
+  SYNC_ACCOUNT?: { idFromName(n: string): unknown; get(id: any): unknown };
   /** a self-hosted site's own rule for who may use it, asked each time (web/cloud/portable) */
   DRIVE_SELF?: { allows(account: string): boolean };
 }
@@ -180,6 +183,7 @@ async function end(env: HostDriveEnv, account: string, host: string, del: boolea
   let done = true;
   for (const v of volumes) {
     await settle(env, v);
+    if (del) await keysGone(env, account, v);
     if (del && !(await empty(env, v, Math.max(0, till - Date.now())))) done = false;
   }
   return json(del ? { done } : { ok: true });
@@ -188,6 +192,19 @@ async function end(env: HostDriveEnv, account: string, host: string, del: boolea
 async function volumeOf(env: HostDriveEnv, account: string, host: string | null): Promise<string | null> {
   if (!host || !ID_RE.test(host)) return null;
   return (await env.SHARE_DB!.prepare("SELECT volume FROM host_drives WHERE account_id = ?1 AND host = ?2 AND deleting IS NULL").bind(account, host).first<{ volume: string }>())?.volume ?? null;
+}
+
+/** Whether a volume is a copy of one of the account's hosts, and isn't being deleted. */
+export async function ownsHostCopy(env: HostDriveEnv, account: string, volume: string): Promise<boolean> {
+  if (!bound(env)) return false;
+  return !!(await env.SHARE_DB!.prepare("SELECT 1 AS x FROM host_drives WHERE volume = ?1 AND account_id = ?2 AND deleting IS NULL").bind(volume, account).first());
+}
+/** A copy is being deleted: what opens it, sealed under the account's key chain, goes, and none is taken for it any more
+ *  (web/cloud/sync/account.ts volumeGone). Asked again until it's done: the copy's row stays till then. */
+async function keysGone(env: HostDriveEnv, account: string, volume: string): Promise<void> {
+  if (!env.SYNC_ACCOUNT || !account) return;
+  // (an account without a key chain has nothing there, and gets nothing made)
+  try { await (env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + (await accountHash(account)))) as { volumeGone(a: { vid: string }): Promise<void> }).volumeGone({ vid: volume }); } catch { throw new StoreDown("keys"); }
 }
 
 async function list(env: HostDriveEnv, account: string): Promise<Response> {
@@ -319,6 +336,7 @@ async function empty(env: HostDriveEnv, volume: string, ms: number): Promise<boo
     if (!l.ok) { await l.body?.cancel(); throw new StoreDown("list"); }
     const found = listed(await l.text());
     if (!found.length && still) {
+      await keysGone(env, (await env.SHARE_DB!.prepare("SELECT account_id FROM host_drives WHERE volume = ?1").bind(volume).first<{ account_id: string }>())?.account_id ?? "", volume);
       await env.SHARE_DB!.prepare("DELETE FROM host_drives WHERE volume = ?1 AND deleting IS NOT NULL").bind(volume).run();
       return true;
     }

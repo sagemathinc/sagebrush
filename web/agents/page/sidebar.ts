@@ -254,17 +254,29 @@ const waiting = () => (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter(
 function asksNow() {
   const l = waiting(), had = asksDrawn.split(",");
   document.body.classList.toggle("asks-wait", l.some((x) => x.h.linked)); // (nothing can be answered on a host that is offline)
-  return Date.now() < overUntil && document.querySelector("#threads .thread") ? l.filter((x) => had.includes(x.c.id)) : l;
+  if (Date.now() < overUntil && document.querySelector("#threads .thread")) return l.filter((x) => had.includes(x.c.id));
+  // (over the page: one whose row is there has its ? on that; one whose row comes only now is let in)
+  return openOver() ? l.filter((x) => had.includes(x.c.id) || !(order.has(x.c.id) || order.has(`${x.c.id} pinned`))) : l;
+}
+/** The list lies over the page, in a narrow window or on a phone: its rows stay where they are until it's shut. */
+const openOver = () => { const is = document.body.classList; return is.contains("nav-open") && (matchMedia("(max-width: 900px)").matches || is.contains("side-collapsed")); };
+{
+  let was = false, timer = 0;
+  // (drawn anew once it has slid away)
+  new MutationObserver(() => { const on = document.body.classList.contains("nav-open"); if (was && !on) { clearTimeout(timer); timer = window.setTimeout(renderSidebar, 300); } was = on; }).observe(document.body, { attributeFilter: ["class"] });
 }
 /** The agents that wait, as the list last had them; and until when the pointer, over the list, keeps more of them out. */
 let asksDrawn = "", overUntil = 0, overTimer = 0;
-/** The chats as the list last had them, each with whether it's pinned: while the mouse is over it they keep that order. */
+/** The chats as the list last had them, each with whether it's pinned: while the mouse is over it, or it's open over the page, they keep that order. */
 let order = new Map<string, number>();
 const placeOf = (t: { id: string; pinned?: boolean }) => t.id + (t.pinned ? " pinned" : "");
 /** (Not of a part the person sorted: nothing but their own hand moves anything there.) */
 function calm<T extends { id: string; pinned?: boolean }>(part: string, l: T[]): T[] {
-  if (orderOf(part) || Date.now() >= overUntil || !l.every((t) => order.has(placeOf(t)))) return l;
-  return [...l].sort((a, b) => order.get(placeOf(a))! - order.get(placeOf(b))!);
+  const over = openOver(), fresh = l.filter((t) => !order.has(placeOf(t))).length;
+  if (orderOf(part) || (Date.now() >= overUntil && !over)) return l;
+  // (over the page a new chat or two come above the others, which stay; a host's whole list isn't that)
+  if (fresh && !(over && fresh * 2 <= l.length)) return l;
+  return [...l].sort((a, b) => (order.get(placeOf(a)) ?? -1) - (order.get(placeOf(b)) ?? -1));
 }
 /** The mouse goes over the list: what would move its rows under it waits until it's gone, or still for a moment. */
 function overList(e: PointerEvent) {
@@ -310,13 +322,13 @@ export function renderSidebar() {
   if (blank.length) list.append(...blankAsks());
   if (!hosts.length && !blank.length && !groups.length) mine();
   else {
-    const none = () => list.append(Object.assign(document.createElement("div"), { className: "tnone", textContent: "No chats yet" }));
+    const none = (text = "No chats yet") => list.append(Object.assign(document.createElement("div"), { className: "tnone", textContent: text }));
     const shut = folded(), sections = [
       ...blank.map((h) => ({ key: h.key, blank: h.n, name: "", title: "", dot: "", update: undefined as string | undefined, count: h.n, name2: "", open() {}, add: (): unknown => null, body() {} })),
       ...groups.map((g) => ({ key: `project:${g.id}`, blank: -1, name: g.name, title: `${g.name}: a project. Click for its agents and what it gives them; drag to move it.`, dot: "", update: undefined, count: g.its.length, name2: g.name, open: () => openProjectPage(g.id), add: () => { const at = [...list.querySelectorAll<HTMLElement>(".thost")].find((x) => x.dataset.key === `project:${g.id}`)!; if (!newChatMenu(at, () => newHere(g.id), g.id)) newHere(g.id); },
         body: () => { calm(`project:${g.id}`, g.its.map((x) => ({ ...x, id: x.t.id, pinned: x.t.pinned }))).forEach((x) => row(x.t, x.on, x.t.id === leads.get(g.id) ? g.name : "", x.on ? (hosts.length > 1 || g.its.some((y) => !y.on) ? x.at : "") : hosts.length ? "this browser" : "")); if (!g.its.length) none(); } })),
       ...hosts.map((h) => ({ ...h, all: h.chats.length, chats: onlyOn(h) })).map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
-        body: () => { calm(`host:${h.id}`, h.chats).forEach((c) => row(asThread(c), c)); if (!h.all) none(); } })),
+        body: () => { calm(`host:${h.id}`, h.chats).forEach((c) => row(asThread(c), c)); if (!h.all) none(h.none); } })),
       { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!state.threads.length) none(); } },
     ];
     // (one not dragged yet: a project above the others, anything else below)
@@ -417,7 +429,8 @@ export function renderSidebar() {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "asks-row" + (c.id === state.current && !fileMode ? " on" : "") + (h.linked ? "" : " off") });
       b.dataset.asks = c.id;
       const more = Math.max(0, c.questions.length - 1), sub = Object.assign(document.createElement("small"), {});
-      sub.append(agoNode(q.at), `${more ? ` · ${more} more` : ""} · ${h.name}${h.state === "on" ? "" : ` (${h.words})`} · ${c.title}`);
+      // (who asks, before what may be cut)
+      sub.append(`${c.handle && nameNews(c.title, c.handle, !!c.tags?.length) ? `@${c.handle}` : c.title} · ${h.name}${h.state === "on" ? "" : ` (${h.words})`} · `, agoNode(q.at), more ? ` · ${more} more` : "");
       b.append(Object.assign(document.createElement("span"), { textContent: q.text }), sub);
       b.title = `${q.text}\n${c.title}, on ${h.name}${h.linked ? "" : `. You can ${c.questions.length ? "answer" : "go on with it"} when ${h.name} is back.`}`;
       b.onclick = () => (q.id ? hostAgents!.answer(c.id, q.id) : hostAgents!.open(c.id));

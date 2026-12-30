@@ -98,14 +98,14 @@ export function writeSent(l: KeptSent[]) {
 }
 const put = (all: KeptSent[]): boolean => { try { if (all.length) localStorage.setItem(HOST_SENT, JSON.stringify(all)); else localStorage.removeItem(HOST_SENT); return true; } catch { return false; } };
 /** What a page still has (`mine`) as another account's sign-in takes the hosts from it: kept for its own account, each that
- *  says whose it is (false: one without an answer doesn't). What is written already of one that's over, or taken back,
+ *  says whose it is ("whose": one without an answer doesn't; "room": the storage has none for them). What is written already of one that's over, or taken back,
  *  stands. */
-export function keepLeft(mine: KeptSent[]): boolean {
+export function keepLeft(mine: KeptSent[]): "" | "whose" | "room" {
   let l: KeptSent[] = [];
   try { const v = JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]"); if (Array.isArray(v)) l = v; } catch {}
   const was = new Map(l.map((x) => [x?.id, x])), its = mine.filter((x) => { const k = was.get(x.id); return !!x.of && (!k || (!k.done && !k.taken && x.doubt !== undefined)); }), ids = new Set(its.map((x) => x.id));
-  if (its.length) { const all = [...l.filter((x) => !ids.has(x?.id)), ...its]; if (!put(all)) put(all.filter((x) => !x.done)); }
-  return mine.every((x) => !!x.of || x.doubt === undefined);
+  if (its.length) { const all = [...l.filter((x) => !ids.has(x?.id)), ...its]; if (!put(all) && !put(all.filter((x) => !x.done))) return "room"; }
+  return mine.every((x) => !!x.of || x.doubt === undefined) ? "" : "whose";
 }
 const fate = (x: KeptSent | undefined): Fate | undefined => x?.done ?? (x?.taken ? "taken" : undefined);
 /** What became of one, as far as any page has written. */
