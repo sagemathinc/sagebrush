@@ -98,7 +98,7 @@ function runtime(): { version: string; engine: string | null; build: string | nu
   }
   // (the engine: this CLI, by its entry file's SHA-256, first 20 hex digits; a release's CLI is one file)
   let engine: string | null = null;
-  try { engine = "cli-" + createHash("sha256").update(readFileSync(require.main?.filename ?? process.argv[1])).digest("hex").slice(0, 20); } catch {}
+  try { engine = "cli-" + createHash("sha256").update(readFileSync((globalThis as any).__SAGEBRUSH_PARTS__ ? join((globalThis as any).__SAGEBRUSH_PARTS__, "pyjs.js") : require.main?.filename ?? process.argv[1])).digest("hex").slice(0, 20); } catch {}
   return { version: g.__SAGEBRUSH_VERSION__ ?? "dev", engine, build: g.__SAGEBRUSH_BUILD_ID__ ?? null, commit };
 }
 

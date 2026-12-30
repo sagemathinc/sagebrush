@@ -109,6 +109,8 @@ interface StartOptions {
   startupMs?: number;
   ports?: number[];
   kernel?: (conn: string) => string[];
+  /** the program that takes them (Node) */
+  exe?: string;
 }
 
 async function startOnce(args: string[], env: Record<string, string>, cwd: string | undefined, opts: StartOptions) {
@@ -118,7 +120,7 @@ async function startOnce(args: string[], env: Record<string, string>, cwd: strin
   writeFileSync(conn, JSON.stringify({ transport: "tcp", ip: "127.0.0.1", key: "", signature_scheme: "hmac-sha256",
     shell_port: ports[0], iopub_port: ports[1], stdin_port: ports[2], control_port: ports[3], hb_port: ports[4] }));
   const argv = opts.kernel?.(conn) ?? [join(DIST, "src", "cli.js"), "--jupyter-kernel", conn, "--mode", "python", ...args];
-  const k = spawn(process.execPath, argv,
+  const k = spawn(opts.exe ?? process.execPath, argv,
     { env: { ...process.env, SAGEBRUSH_NO_COMPILE_CACHE: "1", ...env }, stdio: ["ignore", "ignore", "pipe"], cwd });
   const out = { stderr: "" };
   k.stderr!.on("data", (d: Buffer) => (out.stderr += d));

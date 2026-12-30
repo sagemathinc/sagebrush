@@ -3,7 +3,7 @@
 //
 //   node scripts/build-cli.mjs           build/cli/pyjs.cjs (run with node or bun)
 //   node scripts/build-cli.mjs --sea     + build/cli/pyjs-node   (Node single executable)
-//   node scripts/build-cli.mjs --bun     + build/cli/pyjs-bun    (bun build --compile)
+//   node scripts/build-cli.mjs --bun     + build/cli/pyjs-bun    (bun build --compile; --target=<triple>, also several, cross-compiles)
 //   node scripts/build-cli.mjs --deno    + build/cli/pyjs-deno   (deno compile; --target=<triple> cross-compiles)
 //   node scripts/build-cli.mjs --sandbox + build/cli/pyjs-sandbox (deno compile with no permissions:
 //                                          no files, env, network or subprocesses; programs on stdin)
@@ -11,8 +11,9 @@
 // The bundle is made by Bun (fast TypeScript bundler); the Python files in
 // lib/ become globalThis.__PYJS_LIB__ (see libDir() in src/compile.ts).
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { licenceFiles } from "./licence-files.mjs";
@@ -242,12 +243,54 @@ if (process.argv.includes("--sea")) {
   console.log(`node SEA: ${join(out, "pyjs-node")} (${(statSync(join(out, "pyjs-node")).size / 1e6).toFixed(1)} MB)`);
 }
 
-// 3b. Bun single-file executable.
+// 3b. Bun single-file executable: --target=<triple> (Rust's names, as the released files') cross-compiles. In it, as
+// files beside its entry (scripts/bun-entry.cjs and bun-parts.cjs, then the launcher): the bundle and `sagebrush latex`'s module, each
+// with its bytecode, the packs, the page's sidecar, and the library compiled ahead (scripts/lib-ahead.mjs).
 if (process.argv.includes("--bun")) {
-  writeFileSync(join(out, "algos-inline.gen.js"), algosInline);
-  writeFileSync(join(out, "entry-one.ts"), `import "./algos-inline.gen.js";\nimport "./entry";\n`);
-  run("bun", ["build", join(out, "entry-one.ts"), "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", "--minify", "--bytecode", "--outfile", join(out, "pyjs-bun")]);
-  console.log(`bun executable: ${join(out, "pyjs-bun")} (${(statSync(join(out, "pyjs-bun")).size / 1e6).toFixed(1)} MB)`);
+  // (a processor without AVX2, on x64: Bun's baseline builds)
+  const TARGETS = { "x86_64-unknown-linux-gnu": "bun-linux-x64-baseline", "aarch64-unknown-linux-gnu": "bun-linux-arm64", "x86_64-apple-darwin": "bun-darwin-x64-baseline", "aarch64-apple-darwin": "bun-darwin-arm64", "x86_64-pc-windows-msvc": "bun-windows-x64-baseline" };
+  const triples = process.argv.filter((a) => a.startsWith("--target=")).map((a) => a.slice(9));
+  for (const t of triples) if (!Object.hasOwn(TARGETS, t)) throw new Error(`build-cli: no such target: ${t} (${Object.keys(TARGETS).join(", ")})`);
+  const NATIVE_NAMES = { "x86_64-unknown-linux-gnu": "linux-x64-gnu", "aarch64-unknown-linux-gnu": "linux-arm64-gnu", "x86_64-apple-darwin": "darwin-x64", "aarch64-apple-darwin": "darwin-arm64" };
+  const hostTriple = `${process.arch === "arm64" ? "aarch64" : "x86_64"}-${process.platform === "darwin" ? "apple-darwin" : "unknown-linux-gnu"}`;
+  const { AHEAD_FILE, libAhead } = await import("./lib-ahead.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "sagebrush-bun-"));
+  writeFileSync(join(dir, AHEAD_FILE), await libAhead(root, buildId));
+  copyFileSync(join(root, "packages", "sagebrush", "dist", SIDE_FILE), join(dir, SIDE_FILE));
+  copyFileSync(join(out, "sagebrush-latex.cjs"), join(dir, "sagebrush-latex.cjs"));
+  copyFileSync(join(out, packs.file), join(dir, packs.file));
+  copyFileSync(join(root, "packages", "sagebrush", "bin", "sagebrush.cjs"), join(dir, "sagebrush.cjs"));
+  // (--addon=TRIPLE=FILE, or --addon=FILE for this computer's: the native engine for a target, engine/node, pinned here)
+  const addons = Object.fromEntries(process.argv.filter((a) => a.startsWith("--addon=")).map((a) => a.slice(8)).map((a) => {
+    const t = Object.keys(TARGETS).find((t) => a.startsWith(t + "="));
+    return [t ?? "", resolve(t ? a.slice(t.length + 1) : a)];
+  }));
+  const said = { PROGRAM: "sagebrush", SOURCE: commit ?? `of version ${version}`, BUILD: [
+    "pnpm install --frozen-lockfile && node scripts/wasm-fetch.mjs && pnpm run build",
+    "node scripts/build-cli.mjs && SAGEBRUSH_AGENTS=1 bun web/build.ts",
+    ...(addons[""] || triples.length ? ["sh engine/node/build.sh"] : []),
+    `node scripts/build-cli.mjs --bun${addons[""] || triples.length ? " --addon=engine/node/sagebrush.node" : ""}`,
+  ].map((l) => "    " + l).join("\n") };
+  // (and beside it, for the release's files)
+  const bunNotices = readFileSync(join(root, "packages", "sagebrush", "BUN-NOTICES.txt"), "utf8").replace(/\{\{(PROGRAM|SOURCE|BUILD)\}\}/g, (_, k) => said[k]);
+  for (const f of [join(dir, "bun-notices.bin"), join(out, "BUN-NOTICES.txt")]) writeFileSync(f, bunNotices);
+  const entry = readFileSync(join(root, "scripts", "bun-entry.cjs"), "utf8"), partsText = readFileSync(join(root, "scripts", "bun-parts.cjs"), "utf8"), bundleText = readFileSync(bundle, "utf8");
+  for (const t of triples.length ? triples : [null]) {
+    const addon = addons[t ?? ""] ? readFileSync(addons[t ?? ""]) : null;
+    if (addon) writeFileSync(join(dir, "sagebrush.node"), addon);
+    // (the engine's sha256 stands in the program itself: src/runtime/native-load.ts)
+    const platform = NATIVE_NAMES[t ?? hostTriple], pin = addon ? { [platform]: { sha256: createHash("sha256").update(addon).digest("hex"), size: addon.length } } : {};
+    if (addon && !platform) throw new Error(`build-cli: no native engine is made for ${t ?? hostTriple}`);
+    const own = partsText.replace("__SAGEBRUSH_ADDON_PIN__ = {}", () => `__SAGEBRUSH_ADDON_PIN__ = ${JSON.stringify(pin)}`);
+    writeFileSync(join(dir, "entry.cjs"), entry.replace("//PARTS\n", () => own));
+    writeFileSync(join(dir, "pyjs.cjs"), own + bundleText.replace(/^#!.*\n/, ""));
+    const exe = join(out, "pyjs-bun" + (t ? "-" + t : "") + (t?.includes("windows") ? ".exe" : ""));
+    // (it reads no settings from the folder it starts in)
+    run("bun", ["build", "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", ...(t ? [`--target=${TARGETS[t]}`] : []), "--bytecode", "--format=cjs", "--asset-naming=[name].[ext]",
+      "entry.cjs", "pyjs.cjs", "sagebrush-latex.cjs", packs.file, SIDE_FILE, AHEAD_FILE, "bun-notices.bin", ...(addon ? ["sagebrush.node"] : []), "--outfile", exe], { cwd: dir });
+    console.log(`bun executable: ${exe} (${(statSync(exe).size / 1e6).toFixed(1)} MB)`);
+  }
+  rmSync(dir, { recursive: true, force: true });
 }
 
 // 3c. Deno single-file executable (same V8 as Node; cross-compiles with

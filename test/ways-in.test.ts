@@ -4,7 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as http from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { startKernel } from "./kernel-harness";
 
 // Every documented way of starting Sagebrush on a computer, and which engine ran. The ways are read from the documents'
@@ -73,7 +73,7 @@ const WAYS: Way[] = [
     assert.ok(loaded.includes("native") && !loaded.includes(`wasm ${engineSize()}`), loaded.join());
   } },
   { name: "--search", line: /^sagebrush --search /, row: () => assert.match(npx("--search", "class group"), /class_group/) },
-  { name: "notebook", line: /^sagebrush notebook\b/, row: async () => assert.equal(await inNotebook(launcher()), SAID) },
+  { name: "notebook", line: /^sagebrush notebook\b/, row: async () => assert.equal(await inNotebook([process.execPath, launcher()]), SAID) },
   { name: "board", line: /^sagebrush board (check|open) /, row: () => {
     // (`board open` runs a board's code in the browser; `board run` here)
     const board = file("a.board.json", JSON.stringify({ format: "sagebrush-board", version: 1, title: "T", nodes: [{ id: "a", x: 0, y: 0, w: 300, code: ASK }] }));
@@ -137,9 +137,28 @@ test("ways in: without its platform's package the launcher says so, and no kerne
   assert.deepEqual(JSON.parse(readFileSync(join(prefix, "share", "jupyter", "kernels", "sagebrush", "kernel.json"), "utf8")).env, { SAGEBRUSH_ENGINE: "wasm" });
 });
 
+// The program for a computer without Node (scripts/build-cli.mjs --bun --addon=…): one file, with its engine in it.
+const PROGRAM = process.env.SAGEBRUSH_PROGRAM ? resolve(process.env.SAGEBRUSH_PROGRAM) : "";
+const program = (...args: string[]) => run([PROGRAM, ...args]);
+const PROGRAMS: [name: string, row: () => void | Promise<void>][] = [
+  ["a prompt", () => assert.ok(run([PROGRAM, "-i"], ASK).includes(SAID))],
+  ["a file", () => { says(program(file("p.py", ASK))); says(program(file("p.sage", ASK))); }],
+  ["standard input", () => says(run([PROGRAM], ASK))],
+  ["-c, with --sage and without", () => { says(program("-c", ASK)); says(program("--sage", "-c", ASK)); }],
+  ["notebook", async () => assert.equal(await inNotebook([PROGRAM]), SAID)],
+  ["a Jupyter kernel", async () => {
+    const prefix = join(base, "jupyter-program");
+    program("--install-jupyter-kernel", "--prefix", prefix, "--mode", "all");
+    // (its engine is in it: nothing for the kernel to be told)
+    assert.deepEqual(JSON.parse(readFileSync(join(prefix, "share", "jupyter", "kernels", "sagebrush", "kernel.json"), "utf8")).env, {});
+    await kernelsIn(prefix, PROGRAM);
+  }],
+];
+for (const [name, row] of PROGRAMS) test(`ways in: the one-file program, ${name}, runs on the native engine`, { skip: !PROGRAM && "SAGEBRUSH_PROGRAM isn't set", timeout: 300_000 }, row);
+
 /** What a notebook's session answers to ASK, from `sagebrush notebook`. */
-async function inNotebook(at: string): Promise<string> {
-  const p = spawn(process.execPath, [at, "notebook", base, "--no-browser", "--port", String(20000 + Math.floor(Math.random() * 20000))], { cwd: base, env: env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] });
+async function inNotebook(cmd: string[]): Promise<string> {
+  const p = spawn(cmd[0], [...cmd.slice(1), "notebook", base, "--no-browser", "--port", String(20000 + Math.floor(Math.random() * 20000))], { cwd: base, env: env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] });
   try {
     const [port, token] = await new Promise<string[]>((res, rej) => {
       let out = "";
@@ -177,11 +196,15 @@ async function inKernel(node: string[]): Promise<void> {
   const { dir, launcher } = install("for-a-kernel"), prefix = join(base, "jupyter");
   run([...node, launcher, "--install-jupyter-kernel", "--prefix", prefix, "--mode", "all"]);
   rmSync(dir, { recursive: true });
+  await kernelsIn(prefix, process.execPath);
+}
+/** The kernels installed there answer on the native engine, each started by `exe`. */
+async function kernelsIn(prefix: string, exe: string): Promise<void> {
   for (const mode of ["python", "sage"]) {
     const spec = JSON.parse(readFileSync(join(prefix, "share", "jupyter", "kernels", mode === "sage" ? "sagebrush" : `sagebrush-${mode}`, "kernel.json"), "utf8"));
-    assert.equal(spec.argv[0], process.execPath);
+    assert.equal(spec.argv[0], exe);
     const clean = Object.fromEntries(Object.keys(process.env).filter((k) => k.startsWith("SAGEBRUSH_")).map((k) => [k, ""]));
-    const k = await startKernel([], { ...clean, ...spec.env }, base, { kernel: (conn) => spec.argv.slice(1).map((a: string) => (a === "{connection_file}" ? conn : a)) });
+    const k = await startKernel([], { ...clean, ...spec.env }, base, { exe, kernel: (conn) => spec.argv.slice(1).map((a: string) => (a === "{connection_file}" ? conn : a)) });
     try {
       const out = (await k.outputs(ASK)).filter((m) => m.msg_type === "stream").map((m) => m.content.text).join("");
       assert.equal(out.trim(), SAID, `${mode}: ${out}${k.out.stderr}`);

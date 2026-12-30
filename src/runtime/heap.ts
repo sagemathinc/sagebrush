@@ -132,13 +132,15 @@ function nodeOptionsWords(s: string): string[] {
 // conversion of a big int made micropython's int_big_div time out there)
 let cached = 0;
 /** The memory the host gives this interpreter, in bytes, where it says so: the desktop app's engine does
- * (app/engine/thread.mjs, its heap's old generation exactly: all of the computer's memory); null elsewhere. */
+ * (app/engine/thread.mjs, its heap's old generation exactly: all of the computer's memory), and the executable
+ * (scripts/bun-parts.cjs); null elsewhere. */
 export function hostMemory(g: any = globalThis): number | null {
   const n = g.__SAGEBRUSH_MEMORY__;
   return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : null;
 }
 /** Whether this interpreter runs on the person's own computer, with no browser tab's limits: in the desktop app's
- * engine (hostMemory) or in the CLI, on Node itself (not Bun or Deno, whose runs here are the conformance tests'). */
+ * engine or the executable (hostMemory), or in the CLI on Node (not on Bun or Deno themselves, whose runs here are
+ * the conformance tests'). */
 export function nativeHost(g: any = globalThis): boolean {
   if (hostMemory(g) !== null) return true;
   const p = g.process;
@@ -171,7 +173,8 @@ function readHeapLimit(): number {
 }
 
 // The heap in use now, in bytes, where the host says: Node's used_heap_size
-// (not Bun's or Deno's, which report another engine's), a browser's
+// (not Bun's or Deno's, which report another engine's; in the executable that
+// Bun makes, its memoryUsage().heapUsed, a few microseconds), a browser's
 // usedJSHeapSize (coarse: Chromium buckets it unless started with precise
 // memory info); null where it cannot say.
 function readUsedHeap(): number | null {
@@ -182,7 +185,7 @@ function readUsedHeap(): number | null {
       const n = p.getBuiltinModule?.("node:v8")?.getHeapStatistics?.().used_heap_size;
       return typeof n === "number" && n >= 0 ? n : null;
     }
-    const n = g.performance?.memory?.usedJSHeapSize;
+    const n = p?.versions?.bun && hostMemory() !== null ? p.memoryUsage().heapUsed : g.performance?.memory?.usedJSHeapSize;
     return typeof n === "number" && n >= 0 ? n : null;
   } catch {
     return null;
@@ -190,7 +193,13 @@ function readUsedHeap(): number | null {
 }
 
 /** What admitHeap reads, replaceable by tests (test/admit-heap.test.ts): the heap in use, and one full collection. */
-export const heapProbe = { used: readUsedHeap, collect: fullGc };
+export const heapProbe = { used: readUsedHeap, collect: () => fullGc() || bunGc() };
+function bunGc(): boolean {
+  const g: any = globalThis;
+  if (hostMemory() === null || typeof g.Bun?.gc !== "function") return false;
+  g.Bun.gc(true);
+  return true;
+}
 
 // A large request is at least this part of the limit: only those read the
 // host's figures (Bun's statistics cost about 12 ms a call), and where the

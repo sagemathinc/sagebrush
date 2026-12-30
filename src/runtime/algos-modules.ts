@@ -13,7 +13,9 @@ const builtin = (name: string): any => (globalThis as any).process?.getBuiltinMo
 
 /** `length` bytes at `at` of the file beside the bundle's real path (never the working directory), or null. */
 function beside(file: string, at: number, length: number): Uint8Array | null {
-  const fs = builtin("fs"), path = builtin("path"), { workerData } = builtin("worker_threads");
+  const fs = builtin("fs"), path = builtin("path"), { workerData } = builtin("worker_threads"), parts: string | undefined = (globalThis as any).__SAGEBRUSH_PARTS__;
+  // (in the executable, whose files are read whole: scripts/bun-parts.cjs)
+  if (parts !== undefined) return fs.readFileSync(path.join(parts, file)).subarray(at, at + length);
   const dirs: string[] = [];
   try {
     const d = path.dirname(fs.realpathSync(workerData?.sagebrushCli?.entry ?? process.argv[1]));

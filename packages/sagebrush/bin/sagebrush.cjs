@@ -66,7 +66,8 @@ if (require("node:worker_threads").isMainThread && !process.versions.bun && !pro
   if (child.signal) process.kill(process.pid, child.signal);
   process.exit(child.status ?? 1);
 }
-try {
+// (not in the executable: it is compiled already, and the cache would be a folder left in the temporary one)
+if (globalThis.__SAGEBRUSH_PARTS__ === undefined) try {
   require("node:module").enableCompileCache?.();
 } catch {}
 // The native engine, where its platform package is installed and the system qualifies (bin/native-choice.cjs): the
@@ -82,7 +83,9 @@ if (require("node:worker_threads").isMainThread) {
 }
 const { join } = require("node:path");
 const { existsSync, openSync, readSync, closeSync } = require("node:fs");
-const bundle = [join(__dirname, "..", "dist", "sagebrush.cjs"), join(__dirname, "pyjs.cjs")].find((f) => existsSync(f));
+// (in the executable, its entry says where: scripts/bun-parts.cjs)
+const parts = globalThis.__SAGEBRUSH_PARTS__;
+const bundle = parts ? join(parts, "pyjs.js") : [join(__dirname, "..", "dist", "sagebrush.cjs"), join(__dirname, "pyjs.cjs")].find((f) => existsSync(f));
 const argv = process.argv.slice(2);
 
 // `sagebrush host ...`: the agent host, a program of its own (sagebrush-host: host/ in the repository), found beside
@@ -238,7 +241,7 @@ if (!runsProgram(argv)) {
   // (the worker turns on the compile cache before it loads the bundle, as
   // this thread does: a Worker started on the file itself compiles it anew
   // every time, about 160 ms)
-  const boot = `try { require("node:module").enableCompileCache?.(); } catch {}\nrequire(${JSON.stringify(bundle)});`;
+  const boot = `${globalThis.__SAGEBRUSH_PARTS__ === undefined ? "" : "if (0) "}try { require("node:module").enableCompileCache?.(); } catch {}\nrequire(${JSON.stringify(bundle)});`;
   // (stdout and stderr: true, so that this thread never opens its own
   // process.stdout, which would make the shared descriptor non-blocking: the
   // worker writes to fds 1 and 2 itself, cliWorker in src/cli.ts)

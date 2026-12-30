@@ -1144,7 +1144,10 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
       process.stdout.write(enginesText(argv[1] === "--json", VERSION));
       return;
     } else if (a === "--licenses") {
-      const files: [string, string][] = (globalThis as any).__SAGEBRUSH_NOTICES__ ?? [];
+      const parts: string | undefined = (globalThis as any).__SAGEBRUSH_PARTS__;
+      const files: [string, string][] = [...((globalThis as any).__SAGEBRUSH_NOTICES__ ?? []),
+        // (the executable has Bun in it)
+        ...(parts ? [["BUN-NOTICES.txt", readFileSync(join(parts, "bun-notices.bin"), "utf8")] as [string, string]] : [])];
       process.stdout.write(licencesText(files));
       if (!files.length) process.stdout.write("(see LICENSE-MIT, LICENSE-APACHE and packages/sagebrush/THIRD-PARTY-NOTICES.txt in the repository)\n");
       return;
@@ -1483,7 +1486,10 @@ else if (workerData?.sagebrushLiveFetch) import("./live-data-node").then((m) => 
  * npm launcher loaded in a worker (the launcher says which: a worker's own main module and argv are none of them), or
  * this process's main module, or its script. Null if there is none. */
 function cliEntry(): string | null {
-  try { return realpathSync(workerData?.sagebrushCli?.entry ?? require.main?.filename ?? process.argv[1]); } catch { return null; }
+  const entry: string | undefined = workerData?.sagebrushCli?.entry ?? require.main?.filename ?? process.argv[1];
+  // (in the executable: a part of it, which has no real path)
+  if ((globalThis as any).__SAGEBRUSH_PARTS__ !== undefined) return entry ?? null;
+  try { return realpathSync(entry!); } catch { return null; }
 }
 
 /** `sagebrush latex`'s module, sagebrush-latex.cjs (scripts/build-cli.mjs): beside this bundle in the npm package and in
@@ -1493,14 +1499,15 @@ function cliEntry(): string | null {
  * symlink such as node_modules/.bin/sagebrush followed): Bun's bundle has the build machine's folder as __dirname,
  * which alone finds the module only on the machine that built it (or a stale build there). */
 function loadLatex(): { latexCommand: (argv: string[], opts?: { cli?: string }) => Promise<number> } | string {
+  // (in the executable, scripts/bun-parts.cjs: a part of it)
+  const parts: string | undefined = (globalThis as any).__SAGEBRUSH_PARTS__;
   // (cliEntry's path, written out here so that the census's pin of this function covers every place it loads from)
   const dirs: string[] = [];
-  try { const at = dirname(realpathSync(workerData?.sagebrushCli?.entry ?? require.main?.filename ?? process.argv[1])); dirs.push(at, join(at, "..", "dist")); } catch {}
+  if (parts === undefined) try { const at = dirname(realpathSync(workerData?.sagebrushCli?.entry ?? require.main?.filename ?? process.argv[1])); dirs.push(at, join(at, "..", "dist")); } catch {}
   const here = typeof __dirname === "string" ? __dirname : ".";
   dirs.push(here, join(here, "..", "build", "cli"), join(here, "..", "..", "build", "cli"));
-  for (const d of dirs) {
-    const p = join(d, "sagebrush-latex.cjs");
-    if (existsSync(p)) return createRequire(join(d, "x.js"))(p);
+  for (const p of parts === undefined ? dirs.map((d) => join(d, "sagebrush-latex.cjs")) : [join(parts, "sagebrush-latex.js")]) {
+    if (existsSync(p)) return createRequire(join(dirname(p), "x.js"))(p);
   }
   return "this build of sagebrush has no LaTeX commands (sagebrush-latex.cjs isn't beside it): use the npm package, npx sagebrush latex ...";
 }

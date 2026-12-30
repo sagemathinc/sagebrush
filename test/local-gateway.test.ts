@@ -1951,7 +1951,7 @@ const BUNDLED_PACKAGES: Record<string, { version: string; importers: string[] }>
  * (Renewed for the relocatable lookup: loadLatex looks first beside the CLI's real entry, the launcher's worker naming
  * the bundle, then where it looked before; the candidates are still only files named sagebrush-latex.cjs.) */
 const LAZY_REVIEWED: Record<string, { fn: string; target: string; sha256: string }> = {
-  "src/cli.ts": { fn: "loadLatex", target: "src/latex-cli.ts", sha256: "1f552beb751df4236041c510b167762f1646cad48ddb68dfdd849a6bdb720303" },
+  "src/cli.ts": { fn: "loadLatex", target: "src/latex-cli.ts", sha256: "e7d09fee1ca56e33be26d75edac3a86d8cea3f679bd3385a959d9d7a20f4a8f4" },
 };
 /** The lockfile's package entries, parsed exactly (the `packages:` section's `name@version:` keys). */
 function lockEntries(root: string) {

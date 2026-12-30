@@ -2,6 +2,7 @@
 
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, readdirSync, realpathSync, rmSync, statSync } from "fs";
 import { join, posix, sep, resolve as resolvePath, dirname } from "path";
+import { ahead } from "./lib-ahead";
 import { runInThisContext, Script } from "vm";
 import { createHash } from "crypto";
 import { homedir } from "os";
@@ -443,6 +444,11 @@ function compileCached(given: Source, filename: string, name: string, sage: bool
   // (a file of the embedded library with a cache: the build id in the folder's name hashes the library's every file, so
   // the file's name is its key, and with its code there its source is never read, nor its blob unpacked,
   // src/lib-embed.ts)
+  // (an executable carries it compiled: src/lib-ahead.ts)
+  if (typeof given === "function" && recording === null && !sage) {
+    const made = ahead(libPath(filename) ?? "", name);
+    if (made !== null) return { compiled: made, script: new Script(made.code, { filename: jsName }) };
+  }
   const kept = typeof given === "function" && recording === null && compileCacheDir() !== null;
   let source = kept ? "" : textOf(given);
   const pre = kept ? null : precompiled(source, filename, name, sage);

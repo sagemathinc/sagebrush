@@ -1,0 +1,49 @@
+// The entry of the executable that Bun makes (scripts/build-cli.mjs --bun): what has to be so before the launcher
+// (packages/sagebrush/bin/sagebrush.cjs) runs, then the launcher.
+//
+// JavaScriptCore reuses the frame of a function whose last act is a call. A Python function would then vanish from its
+// traceback, and one that calls itself without end would never raise RecursionError. The engine takes the setting only
+// from the environment, as the process starts: so this one starts itself again in place (same process id, terminal,
+// descriptors), before anything else of the program is loaded. Its workers have the setting from it.
+const { isMainThread } = require("node:worker_threads");
+const KEY = "BUN_JSC_useTailCalls";
+/** The restart where this process was given descriptors past the first three (a host's socket, a pipe of a shell's): Bun closes
+ *  those as it starts a program in its place, so the system is asked itself. Returns where there are none, or it can't. */
+function keepDescriptors(args, env) {
+  const fs = require("node:fs"), given = [];
+  try {
+    // (Bun's own have no kind that fstat names)
+    for (const f of fs.readdirSync("/dev/fd")) if (+f > 2) try {
+      const st = fs.fstatSync(+f);
+      if (st.isFile() || st.isFIFO() || st.isSocket() || st.isCharacterDevice()) given.push(+f);
+    } catch {}
+    if (!given.length) return;
+    const { dlopen, ptr } = require("bun:ffi");
+    const { symbols: c } = dlopen(process.platform === "darwin" ? "libSystem.B.dylib" : "libc.so.6", {
+      dup2: { args: ["i32", "i32"], returns: "i32" }, dup: { args: ["i32"], returns: "i32" }, close: { args: ["i32"], returns: "i32" },
+      execve: { args: ["ptr", "ptr", "ptr"], returns: "i32" },
+    });
+    // (a duplicate doesn't close as a program starts: made under another number, and under its own again)
+    for (const f of given) { const other = c.dup(f); if (other >= 0) { c.dup2(other, f); c.close(other); } }
+    const held = [], text = (s) => (held.push(Buffer.from(s + "\0")), ptr(held.at(-1)));
+    const list = (l) => { const a = new BigUint64Array(l.length + 1); l.forEach((s, i) => { a[i] = BigInt(text(s)); }); held.push(a); return ptr(a); };
+    c.execve(text(args[0]), list(args), list(Object.entries(env).map(([k, v]) => `${k}=${v}`)));
+  } catch {}
+}
+if (isMainThread) {
+  if (process.env[KEY] !== "0") {
+    const env = { ...process.env, [KEY]: "0" }, args = process.argv.slice(2);
+    if (process.platform !== "win32") {
+      keepDescriptors([process.execPath, ...args], env);
+      process.execve(process.execPath, [process.execPath, ...args], env);
+    }
+    // (Windows has no such call: the program runs as a child, with this one's terminal, and this one ends as it does)
+    process.on("SIGINT", () => {});
+    const r = require("node:child_process").spawnSync(process.execPath, args, { env, stdio: "inherit" });
+    process.exit(r.status ?? 1);
+  }
+  // (not for what the program starts)
+  delete process.env[KEY];
+}
+//PARTS
+require("./sagebrush.cjs");

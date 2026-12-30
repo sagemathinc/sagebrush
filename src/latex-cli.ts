@@ -537,6 +537,8 @@ for _sbtx_it in _sbtx_items:
 const sessionError = (err: string) => err.split("\n").map((l) => l.trimEnd()).filter((l) => l.trim() && !/^(Node\.js|Bun) v[0-9.]+/.test(l.trim())).slice(-4).join("\n");
 /** The command line of this sagebrush in Sage mode, to run the session in (the bundle that loaded this file). */
 function sageCommand(cli: string | undefined): string[] | null {
+  // (the executable is its own command)
+  if ((globalThis as any).__SAGEBRUSH_PARTS__ !== undefined) return [process.execPath, "--sage"];
   if (!cli || !existsSync(cli)) return null;
   return [process.execPath, cli, "--sage"];
 }

@@ -72,7 +72,9 @@ if in_part node; then
   # (notebooks open at once, one restarted, the Jupyter kernel's restart: each native)
   run node --test dist/test/native-sessions.test.js
   # (each documented way of starting Sagebrush on a computer, from an install as npm makes it: which engine ran)
-  run node --test dist/test/ways-in.test.js
+  # (and the one-file program for a computer without Node)
+  run node scripts/build-cli.mjs --bun --addon="$SAGEBRUSH_ADDON"
+  run env SAGEBRUSH_PROGRAM=build/cli/pyjs-bun node --test dist/test/ways-in.test.js
 fi
 if in_part sage-1; then
   run python3 sage-tests/run.py -v --shard 1/2

@@ -38,7 +38,7 @@ function asset(name: string): Buffer | null {
 // it is exactly one of the manifest's, and only with bytes whose sha256 is the manifest's, each part's checked too: a
 // file missing, changed or cut short is a 404, and said on stderr. The file is found beside this bundle's real path
 // (never the working directory), as sagebrush-latex.cjs is (src/cli.ts loadLatex). A build without it (a checkout's tsc,
-// a single executable) serves none of it, and the page says the editor and the examples are coming there.
+// the sandbox's executable) serves none of it, and the page says the editor and the examples are coming there.
 type SideEntry = { sha256: string; kind: "module" | "page" | "data"; type: string; parts: [number, number, string][] };
 const SIDE: { file: string; files: Record<string, SideEntry> } | null = (globalThis as any).__SAGEBRUSH_WEB_SIDE__ ?? null;
 let sidePath: string | null | undefined;
@@ -46,6 +46,9 @@ function sideFile(): string | null {
   if (sidePath !== undefined) return sidePath;
   sidePath = null;
   if (!SIDE || !/^[A-Za-z0-9][A-Za-z0-9.-]*$/.test(SIDE.file)) return null;
+  // (in the executable that Bun makes it is one of its parts, scripts/bun-parts.cjs)
+  const inside = (globalThis as any).__SAGEBRUSH_PARTS__;
+  if (typeof inside === "string") return (sidePath = existsSync(join(inside, SIDE.file)) ? join(inside, SIDE.file) : null);
   const dirs: string[] = [];
   try { const at = dirname(realpathSync(workerData?.sagebrushCli?.entry ?? require.main?.filename ?? process.argv[1])); dirs.push(at, join(at, "..", "dist")); } catch {}
   if (typeof __dirname === "string") dirs.push(__dirname);
@@ -57,6 +60,7 @@ function sideFile(): string | null {
 }
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 const PART_MAX = 64 << 20;
+let sideBytes: Buffer | undefined;
 /** A sidecar file by its served name: its manifest entry and its bytes, checked; null if it isn't one, or isn't right. */
 // (each part read at its offset and checked by its sha256; a LaTeX preview is two, the preview as committed and the
 //  stylesheet its one marker names by sha256 (scripts/cli-sidecar.mjs joinPreview), put together here; and the whole
@@ -69,18 +73,20 @@ function sideRead(name: string): { entry: SideEntry; bytes: Buffer } | null {
   if (!parts.every((p) => Array.isArray(p) && Number.isSafeInteger(p[0]) && p[0] >= 0 && Number.isSafeInteger(p[1]) && p[1] >= 0 && p[1] <= PART_MAX && /^[0-9a-f]{64}$/.test(p[2]))) return null;
   const say = (why: string) => { process.stderr.write(`sagebrush notebook: ${name}: ${why} in ${file}; not served\n`); return null; };
   const read: Buffer[] = [];
-  let fd: number;
-  try { fd = openSync(file, "r"); } catch { return say("its file can't be read"); }
+  // (the executable's part can be read whole only, not opened: once, and kept)
+  const inside = typeof (globalThis as any).__SAGEBRUSH_PARTS__ === "string";
+  let fd = -1;
+  try { if (inside) sideBytes ??= readFileSync(file); else fd = openSync(file, "r"); } catch { return say("its file can't be read"); }
   try {
     for (const [off, len, h] of parts) {
       const b = Buffer.alloc(len);
       let n = 0;
-      try { n = readSync(fd, b, 0, len, off); } catch { n = -1; }
+      try { n = inside ? sideBytes!.copy(b, 0, off, off + len) : readSync(fd, b, 0, len, off); } catch { n = -1; }
       if (n !== len) return say("its part is cut short");
       if (sha(b) !== h) return say("its part isn't the one this build made");
       read.push(b);
     }
-  } finally { closeSync(fd); }
+  } finally { if (fd >= 0) closeSync(fd); }
   let bytes = read[0];
   if (read.length === 2) {
     const mark = Buffer.from(`<style data-sagebrush-shared="katex" data-sha256="${parts[1][2]}"></style>`), at = read[0].indexOf(mark);
