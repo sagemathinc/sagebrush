@@ -1747,6 +1747,7 @@ isn't. $0^0$ is 1 and $0^w$ is 0 for a $w$ whose real part is positive.
 |---|---|---|
 | `1/CC(0)`, `CC(0)^-1`, `CDF(0)^RDF(-2)` | `NaN + NaN*I`, `NaN + NaN*I`, `0.0` | `+infinity + NaN*I` |
 | `CC(0)^CC(0)`, `CC(0)^(1/2)` | `NaN + NaN*I` | `1.00000000000000`, `0.000000000000000` |
+| `float(0)^K(-2)`, `float('inf')^K(0)`, `float('inf')^K(2)`, `K = QuadraticField(-1)` | `0.0`, `NaN + NaN*I`, `NaN + NaN*I` (Sage 10.9) | `+infinity + NaN*I`, `1.0`, `+infinity`, the powers in CDF; pinned by `sage-tests/test_nf_float_base_dev.sage` |
 | `CC(1, 2)/CC(oo)`, `CC(oo).sech()` | `NaN + NaN*I` | `0.000000000000000` |
 | `CC(oo)^2`, `CC(oo).exp()` | `+infinity + NaN*I` | `+infinity` |
 | `CC(1, oo).sqrt()` | `+infinity + NaN*I` | `+infinity + +infinity*I` |

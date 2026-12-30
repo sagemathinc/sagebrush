@@ -1,0 +1,22 @@
+float(0) ** K(-2), L(-2) -> +infinity + NaN*I, +infinity + NaN*I
+float(0) ** K(-1/2), L(-1/2) -> +infinity + NaN*I, +infinity + NaN*I
+float(0) ** K(1/2), L(1/2) -> 0.0, 0.0
+float(0) ** i, i - 1 -> NaN + NaN*I, +infinity + NaN*I
+float(inf) ** K(-2), L(-2) -> 0.0, 0.0
+float(inf) ** K(-1/2), L(-1/2) -> 0.0, 0.0
+float(inf) ** K(0), L(0) -> 1.0, 1.0
+float(inf) ** K(1/2), L(1/2) -> +infinity, +infinity
+float(inf) ** K(2), L(2) -> +infinity, +infinity
+float(inf) ** i, i - 1 -> NaN + NaN*I, 0.0
+float(-inf) ** K(-2), L(-2) -> 0.0, 0.0
+float(-inf) ** K(-1/2), L(-1/2) -> 0.0, 0.0
+float(-inf) ** K(0), L(0) -> 1.0, 1.0
+float(-inf) ** K(1/2), L(1/2) -> +infinity*I, +infinity*I
+float(-inf) ** K(2), L(2) -> +infinity, +infinity
+float(-inf) ** i, i - 1 -> NaN + NaN*I, 0.0
+float(nan) ** K(-2), L(-2) -> NaN + NaN*I, NaN + NaN*I
+float(nan) ** K(-1/2), L(-1/2) -> NaN + NaN*I, NaN + NaN*I
+float(nan) ** K(0), L(0) -> 1.0, 1.0
+float(nan) ** K(1/2), L(1/2) -> NaN + NaN*I, NaN + NaN*I
+float(nan) ** K(2), L(2) -> NaN + NaN*I, NaN + NaN*I
+float(nan) ** i, i - 1 -> NaN + NaN*I, NaN + NaN*I
