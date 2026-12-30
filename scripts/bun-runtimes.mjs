@@ -19,6 +19,7 @@ export const RUNTIMES = {
   "bun-linux-aarch64": ["ab95e7e692a53d25a1baa98ee395a17f5f264aedfb3cb15811432d54142f70eb", "354c2b049c716aca07b2e5cddb887928ac58950675d1258bb6312083917793b6"],
   "bun-darwin-x64-baseline": ["1f4b4d1fa9e3b1dcb7890e4594703c7d5fac54c950964d89a2770760bc2cacbd", "c35307c7d45d65c5a385a58c4a6cb0bb9499e4e626abdee207c177a77ba666ab"],
   "bun-darwin-aarch64": ["be5f17d636d699b2eaa2c1a8ac802c87f0815ccb5fe26cbe63d2395354ae5d0d", "0a2237cdcfa0d16ef501d9acca9f0026309ef348bea7393a64e8d1e3609565cc"],
+  "bun-windows-x64-baseline": ["ad1576a7c9a524b1dc377608c0bc16529c3f121f59c21aba981c019a528ff4fc", "cb1d8e6564e655e49d30cead359750a1cbbd12f42651caa4b62244d7bd93c244"],
 };
 const sum = (b) => createHash("sha256").update(b).digest("hex");
 

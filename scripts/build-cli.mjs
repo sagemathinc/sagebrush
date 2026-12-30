@@ -251,10 +251,10 @@ if (process.argv.includes("--sea")) {
 // with its bytecode, the packs, the page's sidecar, and the library compiled ahead (scripts/lib-ahead.mjs).
 if (process.argv.includes("--bun")) {
   // (a processor without AVX2, on x64: Bun's baseline builds)
-  const TARGETS = { "x86_64-unknown-linux-gnu": "bun-linux-x64-baseline", "aarch64-unknown-linux-gnu": "bun-linux-arm64", "x86_64-apple-darwin": "bun-darwin-x64-baseline", "aarch64-apple-darwin": "bun-darwin-arm64" };
+  const TARGETS = { "x86_64-unknown-linux-gnu": "bun-linux-x64-baseline", "aarch64-unknown-linux-gnu": "bun-linux-arm64", "x86_64-apple-darwin": "bun-darwin-x64-baseline", "aarch64-apple-darwin": "bun-darwin-arm64", "x86_64-pc-windows-msvc": "bun-windows-x64-baseline" };
   const triples = process.argv.filter((a) => a.startsWith("--target=")).map((a) => a.slice(9));
   for (const t of triples) if (!Object.hasOwn(TARGETS, t)) throw new Error(`build-cli: no such target: ${t} (${Object.keys(TARGETS).join(", ")})`);
-  const NATIVE_NAMES = { "x86_64-unknown-linux-gnu": "linux-x64-gnu", "aarch64-unknown-linux-gnu": "linux-arm64-gnu", "x86_64-apple-darwin": "darwin-x64", "aarch64-apple-darwin": "darwin-arm64" };
+  const NATIVE_NAMES = { "x86_64-unknown-linux-gnu": "linux-x64-gnu", "aarch64-unknown-linux-gnu": "linux-arm64-gnu", "x86_64-apple-darwin": "darwin-x64", "aarch64-apple-darwin": "darwin-arm64", "x86_64-pc-windows-msvc": "win32-x64" };
   const hostTriple = `${process.arch === "arm64" ? "aarch64" : "x86_64"}-${process.platform === "darwin" ? "apple-darwin" : "unknown-linux-gnu"}`;
   const { AHEAD_FILE, libAhead } = await import("./lib-ahead.mjs");
   const dir = mkdtempSync(join(tmpdir(), "sagebrush-bun-"));
@@ -288,7 +288,7 @@ if (process.argv.includes("--bun")) {
     const own = partsText.replace("__SAGEBRUSH_ADDON_PIN__ = {}", () => `__SAGEBRUSH_ADDON_PIN__ = ${JSON.stringify(pin)}`);
     writeFileSync(join(dir, "entry.cjs"), entry.replace("//PARTS\n", () => own));
     writeFileSync(join(dir, "pyjs.cjs"), own + bundleText.replace(/^#!.*\n/, ""));
-    const exe = join(out, "pyjs-bun" + (t ? "-" + t : ""));
+    const exe = join(out, "pyjs-bun" + (t ? "-" + t : "") + (t?.includes("windows") ? ".exe" : ""));
     // (without a target, the Bun that makes it)
     const carried = t ? await bunRuntimes.runtime(TARGETS[t]) : null;
     // (it reads no settings from the folder it starts in)

@@ -44,7 +44,8 @@ export function loadNativeAddon(path: string, sha256: string, p: any = g.process
     // (this user's, or root's: an app installed by an administrator or MDM is root's; either way no one
     // else can write it, which the mode check below completes)
     if (typeof p.getuid === "function" && st.uid !== p.getuid() && st.uid !== 0) return { ok: false, why: "the native engine is owned by neither this user nor root" };
-    if ((st.mode & 0o022) !== 0) return { ok: false, why: "the native engine is writable by others" };
+    // (Windows has no such bits)
+    if (p.platform !== "win32" && (st.mode & 0o022) !== 0) return { ok: false, why: "the native engine is writable by others" };
     const bytes = fs.readFileSync(fd);
     if (crypto.createHash("sha256").update(bytes).digest("hex") !== sha256) return { ok: false, why: "the native engine's sha256 does not match the manifest" };
     const module = { exports: {} as any };
@@ -123,6 +124,11 @@ export function loadCarriedAddon(pin: any, bytesOf: () => Uint8Array, p: any = g
       }
       if (sum(back) !== want.sha256) return { ok: false, why: "the native engine in this program isn't the one it was built with: install Sagebrush again" };
       const module = { exports: {} as any };
+      // (Windows loads no file that is open for writing)
+      if (p.platform === "win32") {
+        fs.closeSync(fd);
+        fd = -1;
+      }
       p.dlopen(module, p.platform === "linux" ? fdPath(fd, crypto) : file);
       return { ok: true, addon: module.exports };
     } catch (e: any) {
