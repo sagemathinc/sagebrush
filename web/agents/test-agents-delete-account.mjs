@@ -4,7 +4,8 @@
 //   - offered only where the site says it can and the page has it, last in the menu;
 //   - it says what goes, what stays and that it can't be undone, and its button works only once the phrase is typed;
 //   - a sign-in that isn't recent: nothing is deleted, a link confirms it in a new tab, and the same dialog goes on;
-//   - deleted: this browser forgets its hosts and keys, and the page loads again signed out once the person has read it;
+//   - deleted: this browser forgets its hosts and keys, the account's keys for open models and what it allowed (another
+//     account's stay), and the page loads again signed out once the person has read it;
 //   - refused, another account signed in, signed out, no answer, or one that isn't the site's own: said as it is, and
 //     nothing of this browser's goes;
 //   - bookmarks, notes or board posts that are in this browser only, or a browser that can't tell: asked first, and no means that
@@ -24,15 +25,15 @@ import { SIGNED_IN_KEY } from "../workspace/signed-in.ts";
 
 const { ok, done } = check("agents-delete-account"), here = import.meta.dirname, J = JSON.stringify;
 const dir = mkdtempSync(join(tmpdir(), "sb-delete-")), entry = join(dir, "entry.ts");
-writeFileSync(entry, `export { mountAccount, signOutGuard } from ${J(join(here, "../workspace/account.ts"))}; export { openDeleteAccount } from ${J(join(here, "page/delete-account.ts"))};`);
+writeFileSync(entry, `export { mountAccount, signOutGuard } from ${J(join(here, "../workspace/account.ts"))}; export { openDeleteAccount } from ${J(join(here, "page/delete-account.ts"))}; export * as K from ${J(join(here, "om/kept-for.ts"))}; export { setSignedInHere } from ${J(join(here, "../workspace/signed-in.ts"))};`);
 const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm" });
 rmSync(dir, { recursive: true, force: true });
 if (!built.success) throw new Error(built.logs.join("\n"));
 const js = await built.outputs[0].text(), styles = [...readFileSync(join(here, "index.html"), "utf8").matchAll(/<style\b[^>]*>[\s\S]*?<\/style>/g)].map((m) => m[0]).join("\n");
 const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><div style="position:fixed;left:8px;bottom:8px;width:240px"><div id="slot"></div></div><script type="module">
-import { mountAccount, signOutGuard, openDeleteAccount } from "/e.js";
-window.T = { left: 0, stayed: 0, save: true }; Object.assign(window, { signOutGuard });
-await mountAccount(document.getElementById("slot"), { side: true, beforeNavigate: async () => { T.left++; return T.save; }, stayed: () => { T.stayed++; }, ...(location.search.includes("without") ? {} : { deleteAccount: openDeleteAccount }) }).ready;
+import { mountAccount, signOutGuard, openDeleteAccount, K, setSignedInHere } from "/e.js";
+window.T = { left: 0, stayed: 0, save: true, chats: [], saved: 0 }; Object.assign(window, { K, setSignedInHere, signOutGuard });
+await mountAccount(document.getElementById("slot"), { side: true, beforeNavigate: async () => { T.left++; return T.save; }, stayed: () => { T.stayed++; }, ...(location.search.includes("without") ? {} : { deleteAccount: (o) => openDeleteAccount(o, { models: () => T.chats, save: () => { T.saved++; } }) }) }).ready;
 window.dlg = () => document.querySelector("dialog.sbacct-dlg[open]");
 window.button = (t) => [...document.querySelectorAll("button")].find((b) => b.textContent === t && b.getClientRects().length);
 window.ready = true;</script></body></html>`;
@@ -300,6 +301,18 @@ try {
   await comes("acct-1"); await new Promise((r) => setTimeout(r, 1000));
   ok(!(await P.ev(`!!${ASK}`)) && J(await keysHere()) === J(["acct-1 a1"]), "…and that account finds its key here when it signs in again", await keysHere());
   await P.ev(`new Promise((y) => { const q = indexedDB.deleteDatabase(${J(LINK_KEYS_DB)}); q.onsuccess = q.onerror = () => y(true); })`);
+
+  // ---- open models: two accounts, each with a key in the browser and one in this tab, a model it always allows, and its
+  //      answers in two chats
+  const kept = (id) => P.ev(`(async () => { await setSignedInHere(${J(id)}); return [K.theirKey("openrouter")?.key ?? "", K.theirKey("https://a.example/v1")?.key ?? "", K.allowedAlways().length, K.askedBefore(), ...T.chats.map((m) => K.mayTrain(m))]; })()`);
+  await open();
+  await P.ev(`(async () => { T.chats = [{ model: "tiny/a", allowCollection: true }, { model: "tiny/a", allowCollection: true }, { model: "tiny/c" }];
+    for (const [id, n] of [["acct-2", 1], ["acct-1", 0]]) { await setSignedInHere(id); K.keepKey("openrouter", "sk-fake-kept-" + id, true); K.keepKey("https://a.example/v1", "sk-fake-tab-" + id, false); K.allowAlways("tiny/b"); K.nowAsked(); K.allowTraining(T.chats[n], true); K.allowTraining(T.chats[1 - n], false); } return true; })()`);
+  const its = [await kept("acct-2"), await kept("acct-1")], full = (id, ...may) => [`sk-fake-kept-${id}`, `sk-fake-tab-${id}`, 1, true, ...may, false];
+  await dialog(); await type(W.PHRASE); answer = [403, { error: "x" }]; await press(); await says(W.REFUSED);
+  ok(J([...its, await kept("acct-1"), await P.ev(`T.saved`)]) === J([full("acct-2", false, true), full("acct-1", true, false), full("acct-1", true, false), 0]), "not deleted: the account's keys for open models and its answers are still here", its);
+  answer = null; await press(); const said = await says(W.DONE), after = [await P.ev(`T.saved`), await P.ev(`K.everyKey().sort()`), await P.ev(`T.chats.map((m) => [m.allowBy?.length ?? 0, m.refusedBy?.length ?? 0])`), await kept("acct-1"), await kept("acct-2")];
+  ok(said && J(after) === J([1, ["sk-fake-kept-acct-2", "sk-fake-tab-acct-2"], [[0, 1], [1, 0], [0, 0]], ["", "", 0, false, false, false, false], full("acct-2", false, true)]), "deleted: its keys go, also this tab's, with what it allowed and its answers in the chats, which are saved; the other account's stay", after);
 
   // ---- a phone
   await P.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: true });
