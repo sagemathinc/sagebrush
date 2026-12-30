@@ -281,6 +281,74 @@ try {
     for (const c of made()) { H1.chats.remove(c.id); await seen(`!document.querySelector('${row(c.id)}')`); }
   }
 
+  // ---- the same with the name still on its way, used up further on, that of the chat's own title, and with words refused after
+  {
+    const call = VerbTable.prototype.call, was = new Set(H1.chats.list().map((c) => c.id)), made = () => H1.chats.list().filter((c) => !was.has(c.id));
+    const said = () => P.ev(`document.querySelector("#toast").hidden ? "" : document.querySelector("#toast").textContent`), says = (t, ms) => seen(`!document.querySelector("#toast").hidden && document.querySelector("#toast").textContent.includes(${JSON.stringify(t)})`, ms);
+    const nextName = (a, b) => `Its agent is called @${b}: @${a} was the name of the chat that is gone.`;
+    const caret = async () => { await P.until(`!!document.querySelector("#editor textarea, #editor .mb-block")`); await P.ev(`(() => { const e = document.querySelector("#editor"); (e.querySelector("textarea") ?? (e.querySelector(".mb-block").click(), e.querySelector("textarea"))).focus(); return true; })()`); };
+    const named = async (name) => {
+      await P.ev(`(document.querySelector("#threads .thread.on").parentElement.querySelector(".thread-more").click(), true)`); await item("Name and project…"); await P.until(`!!${D}`);
+      await fill("Project", "Sagebrush"); await fill("Name for messages", name); await go(); await shut();
+    };
+    /** a new chat with these words in its box, not sent */
+    const begin = async (name, words, title) => {
+      await press("#new"); await P.until(`!!document.querySelector(".new-menu .new-name input")`);
+      await item("On lite"); await named(name);
+      if (title) {
+        await P.ev(`(document.querySelector("#threads .thread.on").parentElement.querySelector(".thread-more").click(), true)`); await item("Rename"); await P.until(`!!document.querySelector("#threads input")`);
+        await P.ev(`(() => { const i = document.querySelector("#threads input"); i.value = ${JSON.stringify(title)}; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`); await seen(`!document.querySelector("#threads input")`);
+      }
+      await caret(); await P.send("Input.insertText", { text: words }); await sleep(200);
+      return P.ev(`document.querySelector("#threads .thread.on").dataset.thread`);
+    };
+    /** the next call of `verb` waits, before its host does it or (`after`) once it has: let go with what this gives */
+    const holds = (verb, after = false) => { const h = { on: false, go: null }; VerbTable.prototype.call = async function (name, ...x) {
+      if (h.on || name !== verb) return call.call(this, name, ...x);
+      h.on = true; const r = after ? await call.call(this, name, ...x) : null; await new Promise((f) => { h.go = f; }); return r ?? call.call(this, name, ...x);
+    }; return h; };
+    /** sent, and its chat removed on its host while that one waits */
+    const removed = async (verb, after) => { const h = holds(verb, after); await press("#send-primary"); const at = await until(() => h.go, 10_000); for (const c of made()) H1.chats.remove(c.id); await sleep(300); h.go?.(); VerbTable.prototype.call = call; return at && says("Not sent: "); };
+    const one = (name) => until(() => made().length === 1 && answered(made()[0].id) === 1 && H1.messages.handleOf(made()[0].id) === name, 10_000), clear = async () => { for (const c of made()) { H1.chats.remove(c.id); await seen(`!document.querySelector('${row(c.id)}')`); } };
+    try {
+      for (const reload of [false, true]) {
+        const name = reload ? "delta" : "gamma", id = await begin(name, `Removed as it's named ${name}`);
+        ok(await removed("messages.set", true), "a new chat is removed once it has its name, before the page hears of that", await said());
+        if (reload) { await sleep(600); await P.navigate(`${origin}/agents/?ui=next&speed=20&n=${name}`); await P.until(`document.querySelectorAll("#threads .conn.on").length === 2 && !!document.querySelector('${row(id)}')`, 20_000); await press(row(id)); await caret(); }
+        await press("#send-primary");
+        ok(await one(`${name}-2`) && await says(nextName(name, `${name}-2`)), `PJ-new-removed-unheard: …sent again it goes at one press, by the next name${reload ? ", after a reload too" : ""}`, [H1.messages.directory(), await said()]);
+        await clear();
+      }
+      {
+        for (let n = 2; n <= 14; n++) { const c = chat(H1, "for a number"); H1.messages.setAgent(c, { handle: `sigma-${n}`, tags: [SB] }); H1.chats.remove(c); }
+        await begin("sigma", "Many went before it"); await removed("chat.events"); await press("#send-primary");
+        ok(await one("sigma-15") && await says(nextName("sigma", "sigma-15")), "PJ-new-removed-numbers: with a dozen numbers used up, it gets the first that's free", [H1.messages.directory(), await said()]); await clear();
+      }
+      {
+        await begin("kappa", "Called by its title", "Kappa"); await removed("chat.events");
+        // (asked once the page's list has the chat, with the name its host gave it)
+        const h = holds("messages.set"); await press("#send-primary"); await until(() => h.go, 10_000); const by = H1.messages.handleOf(made()[0]?.id); await seen(`!!document.querySelector('${row(made()[0]?.id)}')`, 1500); await sleep(500); h.go?.(); VerbTable.prototype.call = call;
+        ok(await one("kappa-2") && await says(nextName("kappa", "kappa-2")), "PJ-new-removed-title: the name that its host gave it by its title is its own: it keeps that one", [by, H1.messages.directory(), await said()]); await clear();
+      }
+      {
+        // (its host takes no messages for a moment, once the chat has its next name)
+        await begin("omega", "Refused for a moment"); await removed("chat.events"); VerbTable.prototype.call = async function (name, ...x) { return name === "chat.send" ? { error: { code: -32000, message: "restarting" } } : call.call(this, name, ...x); }; await press("#send-primary");
+        ok(await says("restarting"), "sent again as its host takes nothing for a moment: said", await said());
+        VerbTable.prototype.call = call; await caret(); await press("#send-primary");
+        ok(await one("omega-2") && await says(nextName("omega", "omega-2")) && !/Not sent/.test(await said()), "PJ-new-removed-paused: …once it goes, the page says its name, and no more that it wasn't sent", [H1.messages.directory(), await said()]); await clear();
+      }
+      {
+        // (two of them refused by the same words: the one that goes takes only its own line away)
+        const NO = "Not sent: another agent is @tests already", a = await begin("tests", "The first of two"); await press("#send-primary"); await says(NO); await sleep(300);
+        await named("rho"); const h = holds("chat.send"); await press("#send-primary"); await until(() => h.go, 10_000);
+        const b = await begin("tests", "The second of two"); await P.ev(`([...document.querySelector("#toast").children].forEach((x) => (x.dataset.before = "1")), true)`); await press("#send-primary");
+        const at = await seen(`[...document.querySelector("#toast").children].some((x) => !x.dataset.before && x.textContent.startsWith(${JSON.stringify(NO)}))`); h.go?.(); VerbTable.prototype.call = call;
+        ok(at && await until(() => made().some((c) => H1.messages.handleOf(c.id) === "rho" && answered(c.id) === 1), 10_000) && (await sleep(400), (await said()).startsWith(NO)), "PJ-new-line-of-another: a chat that goes takes no other chat's line away", [a, b, await said(), H1.messages.directory()]);
+        await clear(); if (await P.ev(`!!document.querySelector('${row(b)}')`)) { await P.ev(`(document.querySelector('${row(b)}').parentElement.querySelector(".thread-more").click(), true)`); await item("Delete"); await seen(`!document.querySelector('${row(b)}')`); }
+      }
+    } finally { VerbTable.prototype.call = call; for (const c of made()) H1.chats.remove(c.id); }
+  }
+
   // (one named and not written in yet: it's there still as another is shown)
   {
     const NAME = `document.querySelector(".new-menu .new-name input")`;

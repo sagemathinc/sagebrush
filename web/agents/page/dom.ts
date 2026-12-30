@@ -23,8 +23,8 @@ function clearOfBox() {
 /** A line for a moment at the foot of the page; with `action`, a button of its own (Undo); `near`: beside the side
  *  panel's foot, out of the document's way, with its ✕ (the prototype's toast); `files`: it's of the files, as the last
  *  Undo is, which it may have ended (what was deleted is put back, or wasn't): in that one's place. */
-export function toast(text: string, ms = 1500, action?: { label: string; run: () => unknown }, near = false, files = false) {
-  if (hushed()) return;
+export function toast(text: string, ms = 1500, action?: { label: string; run: () => unknown }, near = false, files = false): HTMLElement | undefined {
+  if (hushed()) return undefined;
   const t = $("#toast");
   // (the next UI, whose Files tree says its messages here: read out by a screen reader, as they were in a box of their own)
   if (uiNext()) t.setAttribute("role", "status");
@@ -55,12 +55,12 @@ export function toast(text: string, ms = 1500, action?: { label: string; run: ()
     line.remove();
     toastTimer = window.setTimeout(() => (t.hidden = true), left);
   }, ms);
+  return line;
 }
-/** What `toast` said is over, if it still stands there; an Undo beside it stays its time. */
-export function toastOver(text: string) {
-  // (its words alone: a ✕ may stand beside them)
-  const t = $("#toast"), line = [...t.children].find((x) => x !== offer?.line && x.firstChild?.nodeValue === text);
-  if (!line || t.hidden) return;
+/** What `toast` said is over: that line, if it still stands there; an Undo beside it stays its time. */
+export function toastOver(line: HTMLElement) {
+  const t = $("#toast");
+  if (line.parentNode !== t || t.hidden) return;
   line.remove();
   if (!t.childElementCount) t.hidden = true;
 }
