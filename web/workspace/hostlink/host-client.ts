@@ -23,6 +23,7 @@ import { paced, READS } from "../../../host/src/relay/paced.ts";
 import type { DeviceKey } from "./device-key";
 import type { DirectSocket } from "./direct";
 import { linkEpoch, trackLink } from "./sign-out";
+import type { Identity } from "../../../host/src/link/vouch.ts";
 import { onThisDevice } from "./loopback";
 
 export type Way = { relay: string } | { port: number } | { direct: DirectSocket };
@@ -298,8 +299,8 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
 }
 
 /** hello: the first call on a connection. With `code`, a new pairing; without, this browser's device key known. */
-export function hello(c: HostClient, o: { code?: string; name?: string } = {}): Promise<Reply> {
-  return c.call("hello", { protocol: { min: 1, max: 1 }, client: { kind: "browser", ...(o.name ? { name: o.name.slice(0, 80) } : {}) }, ...(o.code ? { code: o.code } : {}), ...(typeof location !== "undefined" && /^https?:$/.test(location.protocol) ? { page: location.origin } : {}) });
+export function hello(c: HostClient, o: { code?: string; name?: string; /** who this browser is in the person's account (host/src/link/vouch.ts) */ identity?: Identity } = {}): Promise<Reply> {
+  return c.call("hello", { protocol: { min: 1, max: 1 }, client: { kind: "browser", ...(o.name ? { name: o.name.slice(0, 80) } : {}) }, ...(o.code ? { code: o.code } : {}), ...(o.identity ? { identity: o.identity } : {}), ...(typeof location !== "undefined" && /^https?:$/.test(location.protocol) ? { page: location.origin } : {}) });
 }
 
 /** What a host's hello says of its own port (host/src/verbs/device.ts): where it listens on its own device, and, false, that
