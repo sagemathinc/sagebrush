@@ -8,7 +8,7 @@
 //     account's stay), and the page loads again signed out once the person has read it;
 //   - refused, another account signed in, signed out, no answer, or one that isn't the site's own: said as it is, and
 //     nothing of this browser's goes;
-//   - notes or board posts that are in this browser only, or a browser that can't tell: asked first, and no means that
+//   - bookmarks, notes or board posts that are in this browser only, or a browser that can't tell: asked first, and no means that
 //     neither the site nor this browser deletes anything;
 //   - Cancel, Escape, or a page whose edits aren't saved: the site isn't asked.
 //   CHROME=google-chrome bun web/agents/test-agents-delete-account.mjs        (SHOTS=dir: also the dialog as PNGs)
@@ -23,14 +23,14 @@ import { GLOBAL_DB } from "../workspace/hostlink/sign-out.ts";
 
 const { ok, done } = check("agents-delete-account"), here = import.meta.dirname, J = JSON.stringify;
 const dir = mkdtempSync(join(tmpdir(), "sb-delete-")), entry = join(dir, "entry.ts");
-writeFileSync(entry, `export { mountAccount } from ${J(join(here, "../workspace/account.ts"))}; export { openDeleteAccount } from ${J(join(here, "page/delete-account.ts"))}; export * as K from ${J(join(here, "om/kept-for.ts"))}; export { setSignedInHere } from ${J(join(here, "../workspace/signed-in.ts"))};`);
+writeFileSync(entry, `export { mountAccount, signOutGuard } from ${J(join(here, "../workspace/account.ts"))}; export { openDeleteAccount } from ${J(join(here, "page/delete-account.ts"))}; export * as K from ${J(join(here, "om/kept-for.ts"))}; export { setSignedInHere } from ${J(join(here, "../workspace/signed-in.ts"))};`);
 const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm" });
 rmSync(dir, { recursive: true, force: true });
 if (!built.success) throw new Error(built.logs.join("\n"));
 const js = await built.outputs[0].text(), styles = [...readFileSync(join(here, "index.html"), "utf8").matchAll(/<style\b[^>]*>[\s\S]*?<\/style>/g)].map((m) => m[0]).join("\n");
 const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><div style="position:fixed;left:8px;bottom:8px;width:240px"><div id="slot"></div></div><script type="module">
-import { mountAccount, openDeleteAccount, K, setSignedInHere } from "/e.js";
-window.T = { left: 0, stayed: 0, save: true, chats: [], saved: 0 }; Object.assign(window, { K, setSignedInHere });
+import { mountAccount, signOutGuard, openDeleteAccount, K, setSignedInHere } from "/e.js";
+window.T = { left: 0, stayed: 0, save: true, chats: [], saved: 0 }; Object.assign(window, { K, setSignedInHere, signOutGuard });
 await mountAccount(document.getElementById("slot"), { side: true, beforeNavigate: async () => { T.left++; return T.save; }, stayed: () => { T.stayed++; }, ...(location.search.includes("without") ? {} : { deleteAccount: (o) => openDeleteAccount(o, { models: () => T.chats, save: () => { T.saved++; } }) }) }).ready;
 window.dlg = () => document.querySelector("dialog.sbacct-dlg[open]");
 window.button = (t) => [...document.querySelectorAll("button")].find((b) => b.textContent === t && b.getClientRects().length);
@@ -65,8 +65,17 @@ try {
   // (this browser paired with a host: its record, the device key's database and the site keys')
   const pair = () => P.ev(`(async () => { localStorage.setItem("sb-hosts-v1", '[{"id":"h"}]'); for (const n of ["sagebrush-host-device-v1", "sagebrush-site-key-v1"]) await new Promise((r) => { const q = indexedDB.open(n); q.onsuccess = () => { q.result.close(); r(); }; }); return true; })()`);
   const paired = () => P.ev(`(async () => { const n = (await indexedDB.databases()).map((d) => d.name); return [localStorage.getItem("sb-hosts-v1") !== null, n.includes("sagebrush-host-device-v1"), n.includes("sagebrush-site-key-v1")]; })()`);
-  // (a note or a post in this browser's copy of what all agents share, web/agents/global/copy.ts: on a host already or not)
-  const note = (there) => P.ev(`(async () => { const db = await new Promise((y, n) => { const q = indexedDB.open(${J(GLOBAL_DB)}); q.onupgradeneeded = () => { q.result.createObjectStore("records", { keyPath: "id" }); q.result.createObjectStore("meta"); }; q.onsuccess = () => y(q.result); q.onerror = () => n(q.error); }); await new Promise((y, n) => { const t = db.transaction("records", "readwrite"); t.objectStore("records").put({ id: "n1", rec: { kind: "note", data: { text: "only here" } }, ...(${!!there} ? { there: 1 } : {}) }); t.oncomplete = y; t.onerror = () => n(t.error); }); db.close(); return true; })()`);
+  // (replace this browser's copy, including any marks a host already has)
+  const records = (rows) => P.ev(`(async () => {
+    const db = await new Promise((y, n) => { const q = indexedDB.open(${J(GLOBAL_DB)}); q.onupgradeneeded = () => { q.result.createObjectStore("records", { keyPath: "id" }); q.result.createObjectStore("meta"); }; q.onsuccess = () => y(q.result); q.onerror = () => n(q.error); });
+    await new Promise((y, n) => {
+      const t = db.transaction("records", "readwrite"), store = t.objectStore("records");
+      store.clear(); for (const row of ${J(rows)}) store.put(row);
+      t.oncomplete = y; t.onerror = () => n(t.error);
+    });
+    db.close(); return true;
+  })()`);
+  const note = (there) => records([{ id: "n1", rec: { kind: "note", data: { text: "only here" } }, there }]);
   const noted = () => P.ev(`(async () => { if (!(await indexedDB.databases()).some((d) => d.name === ${J(GLOBAL_DB)})) return null; const db = await new Promise((y) => { const q = indexedDB.open(${J(GLOBAL_DB)}); q.onsuccess = () => y(q.result); }); const n = await new Promise((y) => { const q = db.transaction("records").objectStore("records").count(); q.onsuccess = () => y(q.result); }); db.close(); return n; })()`);
   // (the browser's own question answered here: what was asked)
   const answers = (yes) => P.ev(`(T.asked = [], window.confirm = (t) => { T.asked.push(t); return ${yes}; }, true)`);
@@ -123,6 +132,28 @@ try {
   ok(await says(W.EDITS) && !asked.length, "edits that aren't saved: the site isn't asked");
   await P.ev(`(T.save = true)`);
 
+  // ---- One bookmark kept before pairing a host. Cancel leaves it here. Only an active local mark counts.
+  const mark = (id, extra = {}) => ({ id, rec: { kind: "mark", of: id, data: { title: "Private title" } }, ...extra });
+  await records([mark("first")]); await answers(false);
+  const leave = await P.ev("signOutGuard()"), warning = await P.ev("T.asked");
+  ok(!leave && warning.length === 1 && /^1 bookmark is saved only in this browser\./.test(warning[0]) && /deletes it/i.test(warning[0]) && !warning[0].includes("Private title") && await noted() === 1, "signing out warns about the one local bookmark and Cancel keeps it", warning);
+  // (two local marks in different batches, among received and acknowledged ones, a removal and a note)
+  const rows = [mark("a"), ...Array.from({ length: 500 }, (_, i) => mark("b" + i, { there: true })), mark("c", { from: "h" }),
+    { id: "d", rec: { kind: "mark", of: "d", data: { gone: true } } }, { id: "n", rec: { kind: "note" } }, mark("z")];
+  await records(rows); await answers(false);
+  const mixed = await P.ev("signOutGuard()"), warnings = await P.ev("T.asked");
+  ok(!mixed && warnings.length === 1 && /^2 bookmarks are saved only in this browser/.test(warnings[0]) && /notes/.test(warnings[0]) && await noted() === rows.length, "signing out counts both local bookmarks and still warns about notes", warnings);
+  await answers(false); await press();
+  ok(await says(W.KEPT) && await P.ev("T.asked.length === 1 && /^2 bookmarks are saved only in this browser/.test(T.asked[0])") && !asked.length && await noted() === rows.length, "deleting the account warns about the same two bookmarks and Cancel keeps them", await P.ev("T.asked"));
+
+  await records([mark("on-host", { there: true }), mark("from-host", { from: "h" })]); await answers(false);
+  ok(await P.ev("signOutGuard()") && !(await P.ev("T.asked.length")), "bookmarks a host has need no confirmation");
+  const seen = (id, items) => ({ id, rec: { kind: "seen", of: id, data: { items } } });
+  await records([seen("s1", [{ kind: "chat", to: "c1", at: 1 }])]); await answers(false);
+  ok(await P.ev("signOutGuard()") && !(await P.ev("T.asked.length")), "what was only opened here brings up no question");
+  await records([seen("s1", [{ kind: "gone", to: "c1", at: 1 }])]); await answers(false);
+  ok(!(await P.ev("signOutGuard()")) && (await P.ev("T.asked.length")) === 1, "…that something of it was removed, and no host has heard it, does");
+
   // ---- notes and board posts that are in this browser only
   answer = null; asked = []; await note(false); await answers(false); await press();
   ok(await says(W.KEPT) && J(await P.ev(`T.asked`)) === J([DELETE_ONLY_HERE_QUESTION]) && !asked.length, "a note no host has: asked about it first, and no: the site isn't asked", { asked, said: await P.ev(`T.asked`) });
@@ -131,6 +162,7 @@ try {
   await P.ev(`(async () => { window.realOpen = IDBFactory.prototype.open; IDBFactory.prototype.open = function (n, ...v) { if (n !== ${J(GLOBAL_DB)}) return realOpen.call(this, n, ...v); return {}; }; return true; })()`);
   await answers(false); await press();
   ok(await says(W.KEPT) && J(await P.ev(`T.asked`)) === J([DELETE_MAYBE_ONLY_HERE_QUESTION]) && !asked.length, "a browser that can't tell: asked too, and no: the site isn't asked", await P.ev(`T.asked`));
+  ok(/bookmarks/.test((await P.ev("T.asked"))[0]), "when the browser cannot read the records it mentions possible bookmark loss");
   await P.ev(`(IDBFactory.prototype.open = realOpen, true)`);
   // (yes, and the site refuses: the note stays)
   answer = [403, { error: "x" }]; await answers(true); await press();

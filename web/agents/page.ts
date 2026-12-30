@@ -71,14 +71,14 @@ import { mdWanted, mountMd } from "./page/md-composer";
 import { filesAdding } from "./page/adding";
 import { mountComposerSize } from "./page/composer-size";
 import * as pictures from "./page/pictures";
-import { draftChanged, draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
+import { draftChanged, draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft, typedAt } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { drawnAt, firstDone, firstDraw, takenAsNew, unsentShown } from "./page/first-paint";
+import { drawnAt, firstDone, firstDraw, noneTaken, takenAsNew, unsentShown } from "./page/first-paint";
 import { keepOffline } from "../keep-offline";
 import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
 import { copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
@@ -94,11 +94,14 @@ import { startPageSync } from "../workspace/page-sync";
 import { notebooksLate, workspaceOpened } from "./page/my-files";
 import { loadOlder } from "./page/locked";
 import { openLaunched } from "./page/launched";
-import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
+import { fileMode, goHome, leaveFiles, mountHome, placeMoves, shownFile, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { mountSettings } from "./page/settings";
+import { followTheme } from "../workspace/theme";
 import { followFiles } from "../workspace/account";
 import { filesLocked, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { mountBoardPlace } from "./page/board";
+import { mountBookmarksPlace } from "./page/bookmarks";
 import "./page/activity";
 import "./page/usage";
 import "./page/memory";
@@ -112,7 +115,8 @@ import "./page/host-term";
 import "./page/message-links";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
-import { renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
+import { startsIn } from "./page/projects";
+import { lastIn, renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
 import { LINUX_PROTO, STORE, draftOf, filesKnown, fullscreen, hosts, linuxOf, openArtifact, pairing, setConnectedHere, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWorkspace, workspace } from "./page/state";
 
@@ -308,7 +312,8 @@ const attachments = mountAttach({
   composer: $(".composer"),
   area: $("main"),
   conversation: () => draftOf || current().id,
-  create: (path, bytes) => (workspace ? workspace.createByPerson(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
+  // (a file brought in, as an upload: not one made here)
+  create: (path, bytes) => (workspace ? workspace.create(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
   append: addLine,
   agent: () => (live() && pairing?.grant ? { name: agentName(), reads: (p) => inGrant(p, pairing!.grant!.folders) } : null),
   toast: (t) => toast(t, 6000),
@@ -382,7 +387,7 @@ const delegateUi = mountDelegate({
   agent: agentName,
   mayRun: () => pairing?.grant?.run === true,
   // (a workspace file only: a file of another place (a.location) isn't this browser's workspace's to hand over)
-  openPath: () => { const a = current().artifacts.find((x) => x.id === openArtifact); return a && !a.location ? (a.path ?? null) : null; },
+  openPath: () => { const a = current().artifacts.find((x) => x.id === shownFile()); return a && !a.location ? (a.path ?? null) : null; },
   draft: () => editor.value,
   onDraft: (f) => { hooks.draftChange.push(f); },
   clearDraft: () => { editor.value = ""; putDraft(draftOf || current().id, "", true); },
@@ -433,18 +438,34 @@ mountSideSplit();
 $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
 // (the next UI, with paired hosts: asked first where it runs, this browser or a host: page/host-agents.ts)
-$("#new").onclick = () => { if (!newChatMenu($("#new"), () => void newInBrowser())) void newInBrowser(); };
-setNewHere(() => void newInBrowser());
-async function newInBrowser() {
-  if (!(await leaveFiles())) return;
+$("#new").onclick = () => { if (!newChatMenu($("#new"), () => newHere())) newHere(); };
+const newHere = (project?: string) => void newInBrowser().then((made) => { if (made && project) startsIn(project); });
+setNewHere(newHere);
+// (the + in a phone's header, on Home and over a file: where the person last worked (something said, or typed), at once; asked where there are several
+//  computers, or it isn't known yet whose they are. An old chat whose messages have no time isn't the latest)
+document.addEventListener("click", (e) => {
+  const b = (e.target as Element | null)?.closest?.<HTMLElement>(".new-top");
+  if (!b) return;
+  const all = hostAgents?.hosts() ?? [];
+  if (all.length !== 1 && newChatMenu(b, () => newHere())) return;
+  const its = all[0]?.chats ?? [], last = (l: number[]) => Math.max(0, ...l.filter(Number.isFinite)), used = state.threads.filter((t) => t.entries.length || typedAt(t.id));
+  const there = !!all.length && (its.some((c) => c.id === state.current) && !fileMode || (!current().entries.length || fileMode) && (!used.length || last(its.map((c) => c.typed ?? c.updated)) >= last(used.flatMap((t) => [lastIn(t), typedAt(t.id)]))));
+  // (under the finger, before anything is waited for: a phone brings its keyboard up only then)
+  if (!fileMode) editor.focus();
+  if (there) hostAgents!.create(all[0].id); else newHere();
+});
+async function newInBrowser(): Promise<boolean> {
+  if (!(await leaveFiles())) return noneTaken(), false;
   if (delegateUi.showing() !== null) delegateUi.close();
-  if (!(await mayLeaveThread())) return;
+  if (!(await mayLeaveThread())) return noneTaken(), false;
   // (the next UI: the first visit's own chat, still unused, is the new one asked for: never a second empty one beside it)
-  if (uiNext() && shownUnused()) takenAsNew(); else session.newThread();
+  if (!uiNext() || !shownUnused()) session.newThread();
+  takenAsNew(state.current);
   setOpenArtifact(null);
   renderAll();
   editor.focus();
   document.body.classList.remove("nav-open");
+  return true;
 }
 mountSideToggle();
 if (uiNext()) {
@@ -461,9 +482,12 @@ if (uiNext()) {
 }
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
 if (uiNext()) watchPageBuild({ reload: reloadKept });
+// (light or dark, as chosen; and Settings, where it is: page/settings.ts)
+if (uiNext()) { followTheme(); mountSettings(); }
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 mountBoardPlace();
+mountBookmarksPlace();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
 if (LINUX_PROTO) onlyAsk();
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
@@ -489,6 +513,8 @@ addEventListener("keydown", (e) => {
 // (a turn that was running when the page closed can't go on: it ends interrupted; the next UI: not one another tab of
 //  this browser is running now, which is left to it)
 { const elsewhere = chatStore?.liveElsewhere(); session.endInterrupted(elsewhere ? (id) => elsewhere.has(id) : undefined); }
+// (one of a tab that is gone, by its lock: at once, and again a little later, should the browser still be letting go of it)
+if (chatStore) for (const ms of [0, 1000, 5000]) setTimeout(() => void chatStore!.liveGone().then((some) => { if (some) session.lookNow(); }), ms);
 // (the next UI: leaving while changes can't be kept (a write failed and storage is full): the browser asks first)
 if (chatStore) addEventListener("beforeunload", (e) => { if (chatStore!.leaveAtRisk()) { e.preventDefault(); e.returnValue = ""; } });
 // (A14: a reload record of this page waiting for its restore says this page was connected: no demo, even before the
@@ -612,12 +638,11 @@ $("#ws-retry").onclick = async () => {
   b.setAttribute("aria-busy", "true");
   b.setAttribute("aria-disabled", "true");
   setText(b, "Retrying…");
+  let there = false;
   try {
     if ((await openWorkspace(true)) && workspace && !over) {
+      there = true;
       mountPairing(workspace);
-      // (the focused [Retry] was inside the message that just hid: focus goes to the next step, Connect Claude, unless
-      // a dialog (the pairing link's) has taken it)
-      if (document.activeElement === b || document.activeElement === document.body) $("#connect").focus();
     }
   } finally {
     retrying = false;
@@ -625,11 +650,14 @@ $("#ws-retry").onclick = async () => {
     b.removeAttribute("aria-disabled");
     setText(b, "Retry");
     renderHeader();
+    // (the focused [Retry] was inside the message that just hid: focus goes to the next step that is on the screen, once the
+    // header is as it stays: Connect Claude, the choice of an agent, New chat, or Home's own (a phone's list is closed, the
+    // section may be folded), unless a dialog (the pairing link's) has taken it)
+    if (there && (document.activeElement === b || document.activeElement === document.body)) ["#connect", "#who", "#new", '[data-home="chat"]'].map((q) => document.querySelector<HTMLElement>(q)).find((e) => e?.checkVisibility({ visibilityProperty: true }))?.focus();
   }
 };
 $("#howto").onclick = () => ($("#help").hidden = !$("#help").hidden);
-// (the help box's command for this site: the release's line, with --origin where the agent doesn't trust this page's
-//  origin by default, as on a DEV or preview site (#1604))
+// Outside production, ask for a link back to this site (#1604).
 { const pre = document.querySelector<HTMLElement>("#help pre"); if (pre) pre.textContent = ownClaudeCommand(pre.textContent?.trim() ?? "", location.origin); }
 
 $("#all-arts-chat").onclick = () => artifactBrowser();

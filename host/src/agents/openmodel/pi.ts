@@ -16,7 +16,8 @@
 import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamFn } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, Model, ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { CREDIT_LIMIT, errText, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, NO_CREDITS, NO_PROVIDER, OPENROUTER, providerFailure, providerOf, retryMs, WordsError, type Privacy } from "./words.ts";
+import { CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CREDIT_WAIT_MAX, CREDIT_WAITS, creditOf, errText, failedInStream, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, NO_CREDITS, NO_PROVIDER, OPENROUTER, providerFailure, providerOf, retryMs, WordsError, type Privacy } from "./words.ts";
+import { chargedOf } from "../../../../web/workspace/agent-chat/prices.ts";
 
 /** A tool as the model is told it (its arguments as JSON Schema properties). */
 export type ToolSpec = { name: string; args: Record<string, unknown>; required: string[]; doc: string };
@@ -84,7 +85,7 @@ export function webTap(done: (w: WebUse) => void): (ev: any) => void {
     if (us && !sent) {
       sent = true;
       const searches = Number(us.server_tool_use_details?.web_search_requests) || 0;
-      const cost = Number.isFinite(Number(us.cost)) ? Number(us.cost) : null;
+      const cost = chargedOf(us) ?? null;
       if (searches > 0 || sources.size) done({ searches: Math.max(searches, sources.size ? 1 : 0), sources: [...sources].map(([url, title]) => ({ url, title })), cost });
     }
   };
@@ -99,11 +100,12 @@ export function retryAfterMs(h: string | null, now = Date.now()): number | null 
   return Number.isFinite(t) ? Math.max(0, t - now) : null;
 }
 
-/** What a reply may have at most, thinking, words and a tool call's arguments together: on OpenRouter, and on an endpoint
+/** What a reply may have at most, thinking, words and a tool call's arguments together, where the catalogue doesn't say
+ *  (facts.ts): on OpenRouter, and on an endpoint
  *  of the person's own, whose models often have a small context. What isn't used costs nothing. An endpoint that refuses it
  *  is asked for less, ROOMS one after the other; what it took is what the run's next requests ask for. */
 export const ROOM = 32_000, ROOM_OWN = 8192;
-const ROOMS = [8192, 2048, 1024];
+const ROOMS = [ROOM, 8192, 2048, 1024];
 const MAX_ATTEMPTS = 8;
 /** A conversation of fewer bytes than this (6,000 letters of English, 2,000 Chinese characters) fits every context we
  *  serve: whatever a refusal says, nothing of it is left out, and no smaller limit is remembered. Only the reply's size
@@ -142,7 +144,7 @@ function refusalOf(status: number, said: unknown[], had: number): Refusal | null
   if (reply) return { kind: "reply" };
   return { kind: text ? "unknown" : "unsaid" };
 }
-type History = { chars?: number; shortened?: () => void };
+type History = { chars?: number; shortened?: () => void; /** it waits for the account's credit (or no longer) */ waits?: (on: boolean) => void };
 type Message = { role: string; content: string | { text?: string }[] };
 
 const wordsOf = (m: Message) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((p) => p.text ?? "").join(""));
@@ -181,18 +183,20 @@ function recent(messages: Message[], chars: number): Message[] {
 export const CUT_MAX = 3;
 
 /** The fetch our model requests go by (pi-ai gives it to the OpenAI SDK). */
-function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, history: History, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
-  let took = 0;
+function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string, retryAt?: number) => void, history: History, plain: (() => void) | undefined, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
+  // (noReasoning: a provider refused the reasoning setting: this turn's other requests go without it too)
+  let took = 0, noReasoning = false;
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
-    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, droppedReasoning = false;
+    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, creditWaited = 0, creditTries = 0;
     const freeModel = (() => { try { return /:free$/.test(String(JSON.parse(body ?? "{}")?.model ?? "")); } catch { return false; } })();
     // (the OpenAI SDK's own x-stainless-* headers dropped: nothing needs them, and an endpoint of the person's own
     //  (a proxy) may refuse them)
     const headers = new Headers(init?.headers);
     for (const k of [...headers.keys()]) if (/^x-stainless/i.test(k)) headers.delete(k);
     init = { ...init, headers };
-    const fail = (e: Error): never => { said(e.message); throw e; };
+    let retryAt: number | undefined;
+    const fail = (e: Error): never => { said(e.message, retryAt); throw e; };
     const askedRoom = () => { try { return Number(JSON.parse(body ?? "{}")?.max_tokens) || 0; } catch { return 0; } };
     let original = 0, trimmed = false, small = false, last = false;
     const setRoom = (n: number) => { body = JSON.stringify({ ...JSON.parse(body!), max_tokens: n }); };
@@ -210,6 +214,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       body = JSON.stringify({ ...JSON.parse(body!), messages: sent });
       return true;
     };
+    if (noReasoning && body) { const { reasoning: _, ...b } = JSON.parse(body); body = JSON.stringify(b); }
     if (limit !== undefined) shorter(limit);
     if (took && askedRoom() > took) setRoom(took);
     for (;;) {
@@ -228,28 +233,57 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       try { j = JSON.parse(raw); } catch { j = null; }
       const msg = String(j?.error?.message ?? j?.message ?? `HTTP ${r.status}`).slice(0, 400);
       // (…and what it says elsewhere, in plain words too)
-      const plain = (x: unknown): string => (typeof x === "string" ? x : Array.isArray(x) ? x.map((y) => plain(y?.msg ?? y)).filter(Boolean).join("; ") : "");
-      const says = [j?.error, j?.detail, j === null ? raw : j].map(plain).find((x) => x.trim());
-      const src = String(j?.error?.metadata?.limit_source ?? "");
+      const words = (x: unknown): string => (typeof x === "string" ? x : Array.isArray(x) ? x.map((y) => words(y?.msg ?? y)).filter(Boolean).join("; ") : "");
+      const says = [j?.error, j?.detail, j === null ? raw : j].map(words).find((x) => x.trim());
+      // (…of a provider's behind OpenRouter: its bill isn't the person's)
+      const src = String(j?.error?.metadata?.limit_source ?? ""), theirs = (j?.error?.metadata?.raw ?? null) !== null || !!j?.error?.metadata?.provider_name;
+      // (a 401, before any of its words are read: with a provider's name it's that provider's failure (it refuses OpenRouter,
+      //  not the person's key: another key changes nothing), else the person's key is refused. Neither is tried again)
+      if (r.status === 401) {
+        retryAt = undefined;
+        fail(isOR && theirs ? new Error(providerFailure(who, 401, j, attempts, performance.now() - t0)) : new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
+      }
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new WordsError("no_provider", NO_PROVIDER));
       // (what's left of the credits, or of the key's limit, pays for less than the whole room: asked for what it does pay)
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(msg)?.[1])) : 0;
       if (attempts < MAX_ATTEMPTS && afford > 0 && afford < askedRoom()) { original = afford; setRoom(afford); continue; }
-      if ((r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit/i.test(msg)))) fail(new WordsError("credit_limit", CREDIT_LIMIT));
-      if (r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new WordsError("credit_limit", NO_CREDITS));
-      if (r.status === 401) fail(new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
+      const after = retryAfterMs(r.headers.get("retry-after"));
+      // A delay too long to wait inside this turn still applies to the host's next automatic try.
+      retryAt = after === null ? undefined : Math.ceil(Date.now() + after);
+      // (the credit is set aside for requests that run beside this one, or have just run: a passing state. By its
+      //  words only where it names no source: one request over the whole budget says "in-flight" too, and waiting can't help
+      //  that. The longest reply is set aside while a request runs: several at once ask for less each, after the wait)
+      if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && !src && !theirs && /in[- ]flight/i.test(msg)))) {
+        if (askedRoom() > ROOM) { original ||= askedRoom(); setRoom(ROOM); }
+        const least = CREDIT_WAITS[creditTries]! * retryMs(), wait = after !== null && creditTries === 0 ? after : Math.max(after ?? 0, least);
+        if (creditTries >= CREDIT_WAITS.length || creditWaited + wait > CREDIT_WAIT_MAX * retryMs()) fail(new WordsError("credit_busy", CREDIT_BUSY));
+        creditTries++; creditWaited += wait; attempts--;
+        history.waits?.(true);
+        try { await sleep(wait, init?.signal); } finally { history.waits?.(false); }
+        continue;
+      }
+      // (credits or a key's limit that don't pay for the longest reply can pay for the usual one: that's known by asking)
+      if (attempts < MAX_ATTEMPTS && askedRoom() > ROOM && (r.status === 402 || r.status === 403) && (src === "openrouter_credits" || src === "openrouter_key_limit" || (r.status === 402 && !src))) { original ||= askedRoom(); setRoom(ROOM); continue; }
+      // (another endpoint's 402 is its own error, in its own words)
+      const spent = isOR ? creditOf(r.status, src, msg, theirs) : null;
+      if (spent) fail(spent === "key" ? new WordsError("credit_limit", CREDIT_LIMIT) : spent === "account" ? new WordsError("no_credits", NO_CREDITS) : new WordsError("credit", CREDIT_SAID + msg));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
       // An endpoint may name the field in a validation error or pass on its provider's refusal.
       const why = refusalOf(r.status, [j?.error?.message, j?.message, typeof j?.error === "string" ? j.error : "", j?.detail, j?.error?.metadata?.raw, !j || typeof j === "string" ? raw.slice(0, 1000) : "", j?.error?.code, j?.error?.type, j?.code, j?.type], askedRoom());
-      // (a reasoning setting the endpoint refuses: dropped, once; only if the request has one, never by its prompt's words)
-      const dropReasoning = () => {
-        if (attempts >= MAX_ATTEMPTS || !refused || !body || droppedReasoning || !/reason/i.test(msg)) return false;
+      // (a reasoning setting the endpoint refuses: dropped, once; only if the request has one, never by its prompt's words;
+      //  OpenRouter can have the provider's own words apart, in `raw`)
+      const dropReasoning = (sure = false) => {
+        if (attempts >= MAX_ATTEMPTS || !refused || !body || noReasoning || !(sure || /reason/i.test(msg) || /reasoning|thinking/i.test(JSON.stringify(j?.error?.metadata?.raw ?? "")))) return false;
         let b: any = null;
         try { b = JSON.parse(body); } catch {}
         if (!b || typeof b !== "object" || !Object.hasOwn(b, "reasoning")) return false;
-        delete b.reasoning; body = JSON.stringify(b); droppedReasoning = true;
+        delete b.reasoning; body = JSON.stringify(b); noReasoning = true;
+        plain?.();
         return true;
       };
+      // (it's the thinking that has no room in the reply: a shorter one wouldn't have it either; not where the words give
+      //  the most a reply may have)
+      if (/max_tokens.{0,60}\b(?:must|should|needs? to|ha(?:s|ve) to) be (?:strictly )?(?:greater|larger|more|higher) than.{0,60}(?:thinking|reasoning)/i.test(`${msg}\n${JSON.stringify(j?.error?.metadata?.raw ?? "")}`) && dropReasoning(true)) continue;
       if (why?.kind === "other" || why?.kind === "unknown") {
         if (dropReasoning()) continue;
         if (body && !small && attempts < MAX_ATTEMPTS && askedRoom() > 2048) { small = true; original ||= askedRoom(); setRoom(2048); continue; }
@@ -284,16 +318,14 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         }
       }
       if (dropReasoning()) continue;
-      const after = retryAfterMs(r.headers.get("retry-after"));
       if (freeModel && (r.status === 429 || (r.status >= 500 && /rate.?limit/i.test(msg)))) {
         // (at least a second between tries, and at most FREE_TRIES of them, whatever Retry-After says)
         const wait = Math.max(after ?? retryMs() * 2 ** freeTries, FREE_MIN_WAIT());
         if (attempts < MAX_ATTEMPTS && freeTries < FREE_TRIES && freeWaited + wait <= FREE_WAIT_MAX) { freeWaited += wait; freeTries++; await sleep(wait, init?.signal); continue; }
         fail(new WordsError("free_rate_limited", FREE_LIMITED(who)));
       }
-      // (tried again only for a passing failure by its status (5xx, 429, 408) or OpenRouter's in-flight budget, never by
-      //  a message's words; a wait asked for that's longer than RETRY_AFTER_MAX isn't waited)
-      if ((r.status >= 500 || r.status === 429 || r.status === 408 || src === "openrouter_in_flight_budget") && attempts < MAX_ATTEMPTS && tries < MAX_RETRIES && (after === null || after <= RETRY_AFTER_MAX)) {
+      // (tried again only for a passing failure by its status (5xx, 429, 408), never by a message's words; a wait asked for that's longer than RETRY_AFTER_MAX isn't waited)
+      if ((r.status >= 500 || r.status === 429 || r.status === 408) && attempts < MAX_ATTEMPTS && tries < MAX_RETRIES && (after === null || after <= RETRY_AFTER_MAX)) {
         tries++;
         await sleep(after ?? retryMs() * 2 ** tries, init?.signal);
         continue;
@@ -304,27 +336,32 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
 }
 
 /** How a run's model is called: pi-ai's Model, how a turn streams, and the last request's failure in our words. */
-export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature: number }): StreamFn; failure(): string | null; onWeb?: (w: WebUse) => void; webTurn(): void };
+export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure(): string | null; retryAt?: number; onWeb?: (w: WebUse) => void; webTurn(): void; /** what the last request cost the person, if OpenRouter said */ searches?: number; charged?: number };
 
 /** An OpenAI-compatible model (OpenRouter, an endpoint of the person's) as a PiSpec. */
-export function piOpenAI(o: { base: string; key: () => string; model: string; name?: string; caps?: Caps; context?: number; history?: History; privacy?: () => Privacy; web?: () => boolean; openrouter?: boolean }): PiSpec {
+export function piOpenAI(o: { base: string; key: () => string; model: string; name?: string; caps?: Caps; context?: number; /** the conversation's name for OpenRouter, which then keeps to one provider for it: another has none of it in its cache, and reads it all again at the full price */ session?: string; history?: History; /** its reasoning setting was refused, and left out */ plain?: () => void; privacy?: () => Privacy; web?: () => boolean; openrouter?: boolean }): PiSpec {
   const base = o.base.replace(/\/+$/, ""), isOR = o.openrouter ?? base === OPENROUTER;
   const model = {
     id: o.model, name: o.name ?? o.model, api: "openai-completions", provider: isOR ? "openrouter" : "endpoint", baseUrl: base,
-    reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: o.context ?? 131072, maxTokens: 4096,
+    reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: Math.max(o.context ?? 0, 131072), maxTokens: 4096,
     compat: { maxTokensField: "max_tokens", supportsStore: false, supportsDeveloperRole: false, supportsStrictMode: false },
   } as Model<"openai-completions">;
   const api = openAICompletionsApi();
   let last: string | null = null, turnSearches = 0;
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
-  const f = ourFetch(o.name ?? o.model, isOR, o.privacy, (m) => (last = m), o.history ?? {},
-    (body) => (body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.onWeb?.(w); }) : null));
+  const f = ourFetch(o.name ?? o.model, isOR, o.privacy, (m, at) => { last = m; spec.retryAt = at; }, o.history ?? {}, o.plain,
+    (body) => {
+      const at = performance.now(), web = body?.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
+      // (an endpoint of the person's own: a refused key alone)
+      if (!isOR) return (ev) => { if (Number(ev?.error?.code) === 401) last = "the endpoint: the key was refused (401)"; };
+      return (ev) => { if (ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); last = (ev?.error && failedInStream(ev, o.name ?? o.model, performance.now() - at)) || last; };
+    });
   const spec: PiSpec = {
     model, failure: () => last, webTurn: () => { turnSearches = 0; },
     stream: ({ maxTokens, temperature }) => (m, ctx, opts) => {
-      last = null;
+      last = null; spec.searches = spec.charged = undefined; delete spec.retryAt;
       return api.streamSimple(m, ctx, {
-        ...opts, apiKey: o.key() || "none", temperature, maxTokens: o.caps?.maxTokens ?? maxTokens, maxRetries: 0, fetch: f, identity: null as any,
+        ...opts, ...(isOR && o.session ? { sessionId: o.session } : {}), apiKey: o.key() || "none", temperature, maxTokens: o.caps?.maxTokens ?? maxTokens, maxRetries: 0, fetch: f, identity: null as any,
         onPayload: (p: any) => ({
           ...p, ...(o.caps?.reasoning ? { reasoning: o.caps.reasoning } : {}), ...(isOR ? { usage: { include: true } } : {}), ...(o.privacy ? { provider: providerOf(o.privacy()) } : {}),
           ...(webNow() ? { tools: [...(Array.isArray(p.tools) ? p.tools : []), WEB_TOOL], max_tool_calls: WEB_TURN_MAX - turnSearches } : {}),
@@ -374,11 +411,12 @@ export function textToolCall(text: string, tools: Map<string, Set<string>>): { n
 }
 
 /** What one request used, as its provider said (meters.mjs's words for it). Its cost only when the provider says it. */
-export type RequestUse = { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; thinking_tokens?: number; cost_usd?: number };
-/** pi-ai's usage of a request, in those words. (It writes 0 for the thinking and the cache a provider says nothing of: those are left out.) */
-export const requestUse = (u: AssistantMessage["usage"] | undefined): RequestUse | null => {
-  if (!u || !(u.input || u.output || u.cacheRead || u.cacheWrite)) return null;
-  return { input_tokens: u.input ?? 0, output_tokens: u.output ?? 0, ...(u.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(u.cost?.totalFromProvider ? { cost_usd: u.cost.total } : {}) };
+export type RequestUse = { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; thinking_tokens?: number; searches?: number; cost_usd?: number };
+/** pi-ai's usage of a request, in those words. `charged`: its cost as OpenRouter's stream said it (chargedOf), as pi-ai
+ *  passes one on only when it also says whose key it was. (It writes 0 for the thinking and the cache a provider says nothing of: those are left out.) */
+export const requestUse = (u: AssistantMessage["usage"] | undefined, charged = u?.cost?.totalFromProvider ? u.cost.total : undefined, searches?: number): RequestUse | null => {
+  if (!u || !(u.input || u.output || u.cacheRead || u.cacheWrite || searches || charged !== undefined)) return null;
+  return { input_tokens: u.input ?? 0, output_tokens: u.output ?? 0, ...(u.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(searches ? { searches } : {}), ...(charged !== undefined ? { cost_usd: charged } : {}) };
 };
 
 const textResult = (r: ToolOut): AgentMessage => ({ role: "user", content: `${TEXT_CALL_NUDGE}\nIts result${r.isError ? " (an error)" : ""}:\n${clip(r.text) || "(no output)"}`, timestamp: Date.now() });
@@ -446,7 +484,7 @@ function afterLoop(messages: AgentMessage[], loop: Loop, parts: Map<Step, ToolCa
 
 export type RunOpts = {
   /** model turns at most (0: no cap; the repeat and failure guards still end a run that spins) */
-  maxSteps: number; maxTokens: number; temperature: number; signal: AbortSignal;
+  maxSteps: number; maxTokens: number; temperature?: number; signal: AbortSignal;
   system: string; specs: ToolSpec[];
   /** the conversation's Pi transcript so far (tool calls and results too) */
   session?: AgentMessage[];
@@ -590,10 +628,10 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
         used.add(c.id);
       }
       o.onMessage?.(m);
-      const u = m.usage, use = requestUse(u);
+      const u = m.usage, use = requestUse(u, spec.charged, spec.searches);
       if (use) o.onUse?.(use);
       const pin = (u?.input ?? 0) + (u?.cacheRead ?? 0) + (u?.cacheWrite ?? 0);
-      tokensIn += pin; tokensOut += u?.output ?? 0; cost += u?.cost?.total ?? 0;
+      tokensIn += pin; tokensOut += u?.output ?? 0; cost += use?.cost_usd ?? 0;
       if (m.stopReason !== "error" && m.stopReason !== "aborted") { const end = performance.now(), first = firstAt || end; o.onSpeed?.({ input: pin, output: u?.output ?? 0, prefillMs: first - turnStart, decodeMs: end - first }); }
       const text = textOf(m);
       if (m.stopReason === "error" || m.stopReason === "aborted") {

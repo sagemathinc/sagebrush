@@ -1,6 +1,6 @@
 // Compile and run Python modules.
 
-import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, readdirSync, rmSync, statSync } from "fs";
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, readdirSync, realpathSync, rmSync, statSync } from "fs";
 import { join, posix, sep, resolve as resolvePath, dirname } from "path";
 import { runInThisContext, Script } from "vm";
 import { createHash } from "crypto";
@@ -19,7 +19,7 @@ import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSEr
 import { dictDelete, StrLayout, callObj, getattr, isinstance, toPyExc } from "./runtime/object";
 import type { ParseWarning } from "../pyparse/src/index";
 import { admitIndex, checkChunk, gradingExcluded, PkgsetError, type ChunkRef, type SetPlan, type SrcChunk, type PreChunk } from "./pkgset";
-import { INTR, INTR_GRADING } from "./runtime/interrupt";
+import { INTR, INTR_GRADING, atomicPoll } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
@@ -40,7 +40,7 @@ const builtinNames = new Set(Object.keys(R.builtins));
 // __pyjs_displayhook__)
 function displayExprs(body: any[], hook: string): void {
   for (const st of body) {
-    if (st.k === "Expr") st.value = { k: "Call", line: st.line, func: { k: "Name", line: st.line, id: hook }, args: [st.value], keywords: [] };
+    if (st.k === "Expr" && !st.silent) st.value = { k: "Call", line: st.line, func: { k: "Name", line: st.line, id: hook }, args: [st.value], keywords: [] };
     for (const key of ["body", "orelse", "finalbody"]) if (Array.isArray(st[key]) && st.k !== "FunctionDef" && st.k !== "ClassDef") displayExprs(st[key], hook);
     if (st.k === "Try") for (const h of st.handlers) displayExprs(h.body, hook);
   }
@@ -58,6 +58,8 @@ function displayLast(body: any[], src: string, opts: CompileOptions, hook: strin
 export interface CompileOptions {
   /** Sage syntax: `^` is `**`, `^^` is xor, int/int is an exact Rational. */
   sage?: boolean;
+  /** the source is a file's: Sage reads V.<a,b> = K^2 there, not in a cell */
+  file?: boolean;
   /** changes the parsed tree (CPython's AST) before compiling it */
   transform?: (tree: any) => void;
   /** a %%time or %%timeit cell's: the number of its lines before its body (magic-syntax.ts cellMagicBodyStart) */
@@ -121,7 +123,8 @@ export function compile(source: string, filename: string, moduleName: string, ev
     }
   }
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode, mod.future);
+    const poll = recording !== null ? "portable" : atomicPoll ? "atomic" : "plain";
+    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library, poll).module(mod.body, evalMode, mod.future);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
@@ -445,7 +448,7 @@ function compileCached(given: Source, filename: string, name: string, sage: bool
   const pre = kept ? null : precompiled(source, filename, name, sage);
   if (pre !== null) return { compiled: pre, script: new Script(pre.code, { filename: jsName }) };
   if (recording !== null && precompiledPath(filename) !== null) {
-    const compiled = compile(source, filename, name, false, false, strippedDocs(precompiledPath(filename)!) ? { sage, library: true, transform: stripDocstrings } : { sage, library: true });
+    const compiled = compile(source, filename, name, false, false, strippedDocs(precompiledPath(filename)!) ? { sage, file: true, library: true, transform: stripDocstrings } : { sage, file: true, library: true });
     recording[precompiledKey(name, sage)] = { code: compiled.code, lineMap: encodeLineMap(compiled.lineMap) as any, path: precompiledPath(filename)! };
     return { compiled, script: new Script(compiled.code, { filename: jsName }) };
   }
@@ -468,7 +471,7 @@ function compileCached(given: Source, filename: string, name: string, sage: bool
     } catch {}
     if (compiled === null) {
       if (kept) source = textOf(given);
-      compiled = compile(source, filename, name, false, false, { sage, library: true, warn: syntaxWarnings(filename) });
+      compiled = compile(source, filename, name, false, false, { sage, file: true, library: true, warn: syntaxWarnings(filename) });
       writeAtomic(jsonPath, JSON.stringify({ code: compiled.code, lineMap: encodeLineMap(compiled.lineMap), sum: sum(compiled.code) }));
     }
     // V8's data is checked against the SHA-256 written before it: V8 checks its version, flags and source length but
@@ -490,7 +493,7 @@ function compileCached(given: Source, filename: string, name: string, sage: bool
     }
     return { compiled, script };
   }
-  const compiled = compile(source, filename, name, false, false, { sage, auto: !library && watching(source), stamped: true, library, warn: syntaxWarnings(filename) });
+  const compiled = compile(source, filename, name, false, false, { sage, file: true, auto: !library && watching(source), stamped: true, library, warn: syntaxWarnings(filename) });
   return { compiled, script: new Script(compiled.code, { filename: jsName }) };
 }
 
@@ -518,6 +521,8 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState, info: Scrip
 // whatever its code does with it, aliases included, even if it then raises,
 // the module is already known as what it is: execFile's optional-set tag)
 let moduleRuns = 0;
+// (the Sage layer's modules, whose own calls are the plain ones: src/runtime/object.ts sageLayer)
+const SAGE_LAYER = /^(_?sage(_\w+)?|_padic|_parents|_special|_figures|_erh)\.py$/;
 // (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
 // when that isn't its name's: the library's own sagebrush package, libraryPackage; `-m`'s __main__, runpy's)
 export function execModule(source: Source, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string, m: any = R.newModule(name)): any {
@@ -544,12 +549,12 @@ export function execModule(source: Source, filename: string, name: string, isPac
   }
   // (its lines: read when a traceback, a warning or the loop compiler asks for them)
   let lines: string[] | undefined;
-  const info: ScriptInfo = { filename, get lines() { return (lines ??= textOf(source).split("\n")); }, lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(m), sage, module: true, get library() { return libRelPath(filename); }, stamped: compiled.stamped, future: compiled.future ?? 0 };
+  const info: ScriptInfo = { filename, get lines() { return (lines ??= textOf(source).split(/\r\n|\r|\n/)); }, lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(m), sage, module: true, get library() { return libRelPath(filename); }, stamped: compiled.stamped, future: compiled.future ?? 0 };
   R.scripts.set(jsName, info);
   const fn = script.runInThisContext();
   try {
     if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
-    pyEntry(fn, m, R, frameState, info);
+    pyEntry(fn, m, SAGE_LAYER.test(libRelPath(filename) ?? "") ? R.plainRuntime : R, frameState, info);
   } catch (e) {
     for (const k of keys) dictDelete(R.sysModules, k);
     throw e;
@@ -694,7 +699,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return compiled.future ?? 0;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
-  const info: ScriptInfo = { filename, lines: src.split("\n"), lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: compiled.future ?? 0 };
+  const info: ScriptInfo = { filename, lines: src.split(/\r\n|\r|\n/), lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: compiled.future ?? 0 };
   R.scripts.set(jsName, info);
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState, info);
 };
@@ -964,7 +969,32 @@ function libraryPackage(rest: string, also: string | null): any {
   R.dictSet(R.sysModules, also ?? LIB_PACKAGE + rest, m);
   return m;
 }
-R.loader.load = (name: string) => {
+// Which entries of sys.path an import skips. The library's files and the packages Sagebrush carries import by name
+// too, and a file of the person's folder may have such a name: json.py, or gmpy2.py, which mpmath only tries.
+// - Outside plain Python (loader.plain) an import of theirs never searches that folder, the program's or the current
+//   one; the person's own imports do.
+// - A private module of the library (_magma, _memguard) that the library or the runtime asks for is the library's,
+//   in every mode.
+const isOurs = (from: any): boolean => {
+  const file = from?.__file__;
+  return typeof file === "string" && (isVirtual(file) || file.startsWith(libDir() + "/") || file.startsWith(packagesDir() + "/"));
+};
+const real = (d: string): string => {
+  const at = resolvePath(process.cwd(), cwdPath(d || "."));
+  try {
+    return realpathSync(at);
+  } catch {
+    return at;
+  }
+};
+function searched(name: string, dirs: string[], from: any): string[] {
+  const ours = isOurs(from), lib = libDir();
+  if ((ours || from === undefined) && name.startsWith("_") && dirs.includes(lib) && (fileExists(pathJoin(lib, name + ".py")) || fileExists(pathJoin(lib, name, "__init__.py")))) return [lib];
+  if (!ours || R.loader.plain) return dirs;
+  const out = [real("."), ...(R.loader.folder === null ? [] : [real(R.loader.folder)])];
+  return dirs.filter((d) => isVirtual(d) || d === lib || !out.includes(real(d)));
+}
+R.loader.load = (name: string, from?: any) => {
   // (the library's own package by its private name: bound to the library's files, never looked for on sys.path)
   if (name === LIB_PACKAGE || name.startsWith(LIB_PACKAGE + ".")) return libraryPackage(name.slice(LIB_PACKAGE.length), null);
   const sys = R.importModule("sys");
@@ -982,7 +1012,7 @@ R.loader.load = (name: string) => {
     }
     if (parent?.$ns) nsRefresh(parent);
     dirs = parent?.__path__ ? pathDirs(parent.__path__) : [];
-  } else dirs = pathDirs(sys.path);
+  } else dirs = searched(name, pathDirs(sys.path), from);
   const leaf = parts[parts.length - 1];
   const portions: string[] = [];
   for (const d of dirs) {
@@ -991,6 +1021,9 @@ R.loader.load = (name: string) => {
     const isPackage = !absent && fileExists(pkg);
     // A negative listing skips both probes. A package wins over a sibling .py.
     if (R.loader.search && !isVirtual(d)) R.loader.search(resolvePath(process.cwd(), cwdPath(pathJoin(d, leaf))), isPackage);
+    // (outside plain Python the packages Sagebrush carries come with the library's files, before the program's folder)
+    const carried = !R.loader.plain && parts.length === 1 && d === libDir() ? packageModule(name, false) : null;
+    if (carried !== null) return execFile(carried[0], carried[1], name, /[\\/]__init__\.py$/.test(carried[1]));
     if (absent) continue;
     // (`import sagebrush` that finds the library's own file: the one module object the library has, libraryPackage)
     if (isPackage) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(d, pkg, name, true);
@@ -1098,7 +1131,8 @@ R.loader.graded = (name: string, m: any) => {
 // package's files are read once, each checked against its pin, and imported
 // from those same bytes.  sys.path is searched first, so a user's own file of
 // the same name comes first, as it does over lib/: moving a module from lib/
-// to a package changes no import's result.  The files come from the
+// to a package changes no import's result (outside plain Python a package comes
+// right after lib/, R.loader.load).  The files come from the
 // directory SAGEBRUSH_PACKAGES, else the bundle's own copies, else the
 // repository's packages/.
 export const PKG_VIRTUAL = "/$pyjs/packages";

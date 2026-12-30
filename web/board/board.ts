@@ -298,6 +298,7 @@ export class Board {
   constructor(parent: HTMLElement) {
     this.el = document.createElement("div");
     this.el.className = "board";
+    this.el.tabIndex = -1;
     this.canvas = document.createElement("canvas");
     this.canvas.className = "board-canvas";
     this.back = document.createElement("canvas");
@@ -1837,6 +1838,15 @@ export class Board {
       const [p, q] = [...down.values()];
       return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, d: Math.hypot(p.x - q.x, p.y - q.y) };
     };
+    // A touch can give the frame focus on release, before a double
+    // tap gets to put the caret in a field. Never take it from a control.
+    let focusOnUp: number | undefined;
+    this.el.addEventListener("pointerup", (e) => {
+      if (e.pointerId !== focusOnUp) return;
+      focusOnUp = undefined;
+      this.el.focus({ preventScroll: true });
+    }, true);
+    this.el.addEventListener("pointercancel", (e) => { if (e.pointerId === focusOnUp) focusOnUp = undefined; }, true);
     // (a press on the selected item's grip, over another item's link: the
     // grip's, and the link not followed when it is let go, UI-BDC-2)
     // (only that press's own click: a pointer's (a keyboard's click is
@@ -1854,6 +1864,14 @@ export class Board {
       // edited, stay theirs, but for the selected item's grip over them; its
       // frame drags it, as any item's does)
       if (!gripPress && (e.target as Element).closest?.("a, " + FORM_CONTROLS + ", .board-code-out canvas, .board-editing :is(.mb, .me, .be-md, .be-codebox, .board-code-out)")) return;
+      // A drag cancels the usual focus change. Give Undo to this board
+      // without focusing a field that would bring up a phone keyboard.
+      // The grip moves an open note without ending its text edit.
+      const movingEditor = gripPress && this.editing === this.grip && document.activeElement?.closest(".board-editing");
+      if (!movingEditor && e.isPrimary && e.button === 0 && this.el.classList.contains("editing")) {
+        if (e.pointerType === "mouse") this.el.focus({ preventScroll: true });
+        else focusOnUp = e.pointerId;
+      }
       cancelAnimationFrame(this.flight);
       const touch = e.pointerType === "touch";
       if (e.pointerType === "pen") this.penSeen = true;

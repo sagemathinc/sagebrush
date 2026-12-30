@@ -78,6 +78,8 @@ export const dismissedNote = (qs: readonly Question[]) => (qs.length ? `\n\n[The
 type Ev = { t: number; method: string; params: Record<string, unknown> };
 /** the events of a turn that show its agent at work (so it has what it was given before them) */
 export const WORK = new Set(["text_delta", "thinking_delta", "message_revised", "tool_call_started", "tool_call_finished", "artifact"]);
+/** Whether an event is its agent's work: not words that its program or this host shows in the chat (`notice`: a fault, or what was left out). */
+export const works = (ev?: Record<string, unknown> | null) => !!ev && ev.notice !== true && WORK.has(String(ev.type));
 const num = (id: string) => Number(id.slice(1));
 const pick = (p: Record<string, unknown>, id: string, at: number): Question => ({
   id, text: String(p.text), ...(p.title ? { title: p.title as string } : {}), ...(p.options ? { options: p.options as QuestionOption[] } : {}), ...(p.multiple ? { multiple: true } : {}), at,
@@ -91,6 +93,9 @@ export class Questions {
   private wasOld = new Set<string>();
   /** messages on their way that close a question: the questions, by the message's id */
   private sent = new Map<string, Question[]>();
+  /** the host's messages that give answers again, and the question each answer is to: one taken back isn't given by them either */
+  private again = new Set<string>();
+  private answers = new Map<string, string>();
   /** answers that never reached the agent: the question of each, by the message's id */
   private failed = new Map<string, string[]>();
   /** closed by the person without an answer, and the agent not known to have heard it (by: the message it goes with) */
@@ -113,7 +118,12 @@ export class Questions {
     if (e.method === "turn.event") {
       const ev = p.event as { type?: string; outcome?: string } | undefined;
       if (!turn || !ev) return;
-      if (WORK.has(ev.type ?? "")) this.verdict(turn, true, [...(this.given.get(turn) ?? [])].filter(([, into]) => !into).map(([x]) => x));
+      // A continuation can carry an answer in a quote even when prompted by a
+      // different message. Bind each reopened question to its original answer.
+      if (ev.type === "turn_started" && Array.isArray(p.answersAgain)) {
+        for (const x of p.answersAgain) if (typeof x === "string") { this.sentAgain(x); this.give(x, turn, false); }
+      }
+      if (works(ev)) this.verdict(turn, true, [...(this.given.get(turn) ?? [])].filter(([, into]) => !into).map(([x]) => x));
       else if (ev.type === "turn_finished") { this.ended = { turn, completed: ev.outcome === "completed" }; this.verdict(turn, this.ended.completed); }
     } else if (e.method === "chat.ask" && typeof p.text === "string") {
       // (an imported chat may omit earlier questions, such as a sensor's)
@@ -133,13 +143,16 @@ export class Questions {
       if (p.command === true) this.commands.add(id); else this.commands.delete(id);
       this.failed.delete(id);
       // (the host gives the agent answers again that it never had, in a message of its own)
-      if (Array.isArray(p.answering)) { const qs = p.answering.flatMap((x) => this.close(String(x)) ?? []); if (qs.length) this.sent.set(id, qs); }
+      if (typeof p.answers === "string") this.answers.set(id, p.answers);
+      if (Array.isArray(p.answering)) { this.again.add(id); const qs = p.answering.flatMap((x) => this.close(String(x)) ?? []); if (qs.length) this.sent.set(id, qs); }
       else if (typeof p.answers === "string") { const q = this.close(p.answers); if (q) this.sent.set(id, [q]); }
       else if (p.author === "person") { const qs = this.closeOld(); if (qs.length) this.sent.set(id, qs); }
       if (turn) this.give(id, turn, false);
     } else if (e.method === "chat.receipt" && id !== undefined) {
+      if (p.state === "dropped" && p.reason === "withdrawn") this.takenBack(id);
       if (p.state === "dropped" || p.state === "unread") this.lost(id);
-      else if (p.state === "read") this.had(id);
+      // (its turn was cut off, and its agent has it after all: what it answered is closed, for good)
+      else if (p.state === "read") { this.sentAgain(id); this.had(id); }
       // (an answer whose turn never had it, waiting again: its question is closed again)
       else if (p.state === "queued") { this.back(id); this.sentAgain(id); }
       else if (turn) { if (p.state === "started") this.sentAgain(id); this.give(id, turn, p.state !== "started"); }
@@ -187,6 +200,18 @@ export class Questions {
     this.changed();
   }
 
+  /** The person took an answer back that a message of the host's was to give again: its question is open, unless another
+   *  answers it. */
+  private takenBack(id: string) {
+    const to = this.answers.get(id);
+    // (also one whose turn failed: it goes with the next try, without that answer)
+    for (const [by, qs] of this.failed) if (this.again.has(by)) this.failed.set(by, qs.filter((x) => x !== to));
+    for (const [by, qs] of this.sent) if (this.again.has(by)) for (const q of qs.filter((x) => x.id === to)) {
+      const rest = qs.filter((x) => x !== q);
+      if (rest.length) this.sent.set(by, rest); else this.sent.delete(by);
+      if (!this.onItsWay(q)) { this.openQs.push(q); this.openQs.sort((a, b) => num(a.id) - num(b.id)); this.changed(); }
+    }
+  }
   /** One that never reached the agent goes with another turn (chats.ts retry): what it closed, and is open, closes again. */
   private sentAgain(id: string) {
     const qs = (this.failed.get(id) ?? []).flatMap((q) => this.close(q) ?? []);
@@ -215,7 +240,9 @@ export class Questions {
   /** A message given to a turn (`into`: as it ran), with what the agent hasn't been told. */
   private give(id: string, turn: string, into: boolean) {
     if (!this.commands.has(id)) for (const x of this.untold) x.by ??= id;
-    this.given.set(turn, (this.given.get(turn) ?? new Map()).set(id, into));
+    // (what the turn began with stays that: the host may note later that it's on its way to the agent)
+    const its = this.given.get(turn) ?? new Map<string, boolean>();
+    this.given.set(turn, its.set(id, its.get(id) ?? into));
     if (this.ended?.turn === turn) this.verdict(turn, this.ended.completed);
   }
   /** Not with a turn after all. */

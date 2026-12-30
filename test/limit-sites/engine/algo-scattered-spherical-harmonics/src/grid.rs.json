@@ -1,0 +1,52 @@
+{
+ "engine/algo-scattered-spherical-harmonics/src/grid.rs ::  :: use crate::{zeros, Cancel, Error, Pace, MAX_LATITUDES, MAX_LONGITUDES, MAX_VALUES}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/grid.rs :: for_degree :: Grid::new(kind, nlat, 2 * lmax + 1, 0.0, cancel) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/grid.rs :: for_degree :: GridKind::ClenshawCurtis => (2 * lmax + 1).max(2), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/grid.rs :: for_degree :: GridKind::DriscollHealy | GridKind::Equiangular => 2 * lmax + 2, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/grid.rs :: for_degree :: GridKind::GaussLegendre => lmax + 1, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/grid.rs :: for_degree :: crate::conv::check_degree(lmax)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/grid.rs :: for_degree :: pub fn for_degree(kind: GridKind, lmax: usize, cancel: Cancel) -> Result<Grid, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/grid.rs :: max_degree :: pub fn max_degree(&self) -> usize { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/grid.rs :: new :: if nlat < least || nlon == 0 || nlat > MAX_LATITUDES || nlon > MAX_LONGITUDES { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/grid.rs :: new :: if nlat > MAX_VALUES / nlon { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

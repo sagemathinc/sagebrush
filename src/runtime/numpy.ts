@@ -17,7 +17,7 @@ import * as Obj from "./object";
 import * as O from "./ops";
 import * as F from "./format";
 import * as Ty from "./types";
-import { PyComplex } from "./complex";
+import { PyComplex, complexFunctions as CF } from "./complex";
 import type { PyMemoryView } from "./memoryview";
 import { newBuiltinModule } from "./modules";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, EXP_TABLES, LOG_TABLES, glibcPow, glibcPowf, glibcHypot, numpyLogf } from "./libm";
@@ -998,6 +998,29 @@ function storage(dt: DType, n: number) {
   const data = new dt.ctor(dt.cplx ? 2 * n : n);
   return dt.order === ">" || (moving && isWide(dt)) ? byteStorage(dt, new Uint8Array(data.buffer)) : data;
 }
+// (x as m * 2 ** e with 0.5 <= |m| < 1, as C's frexp; a zero, an infinity and a NaN with e = 0)
+const EXP_F = new Float64Array(1), EXP_U = new Uint32Array(EXP_F.buffer);
+function splitExp(x: number): [number, number] {
+  if (x === 0 || x - x !== 0) return [x, 0];
+  EXP_F[0] = x;
+  let e = (EXP_U[1] >>> 20) & 2047, by = 1022;
+  if (!e) EXP_F[0] = x * 18014398509481984, e = (EXP_U[1] >>> 20) & 2047, by = 1076; // (a subnormal: times 2 ** 54)
+  EXP_U[1] = (EXP_U[1] & 0x800fffff) | 0x3fe00000;
+  return [EXP_F[0], e - by];
+}
+// (x * 2 ** e rounded once, as C's ldexp)
+function scaleExp(x: number, e: number): number {
+  const [m, k] = splitExp(x), n = k + e;
+  if (n > 1024) return m < 0 ? -Infinity : Infinity;
+  if (n < -1080) return m < 0 ? -0 : 0;
+  return n > 1000 ? m * 2 ** 100 * 2 ** (n - 100) : n < -1000 ? m * 2 ** (n + 100) * 2 ** -100 : m * 2 ** n;
+}
+// (how many bits of a 32-bit integer are 1)
+function bitsOf(v: number): number {
+  v -= (v >>> 1) & 0x55555555;
+  v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
+  return Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;
+}
 export function empty(shape: number[], dt: DType): NDArray {
   admitArray(shape, dt);
   // (a 1-D array, the common small one: its strides made directly)
@@ -1607,6 +1630,9 @@ function fContig(a: NDArray | StrArray | ObjArray): boolean {
   }
   return true;
 }
+// (as_strided's views: NumPy makes them of an object that isn't an array, so their memory can't be made writeable, and
+// their own views have them as base)
+const stridedRoots = new WeakSet<object>();
 const ownsData = (a: NDArray) => a.base === null && a.bufBase === null;
 // (NumPy's NPY_ARRAY_* bits)
 const F_C = 0x1, F_F = 0x2, F_OWN = 0x4, F_ALIGNED = 0x100, F_WRITE = 0x400, F_WARN = 0x80000000;
@@ -1623,7 +1649,7 @@ function setWriteable(a: NDArray, v: boolean) {
     a.ro = true;
     return;
   }
-  if (a.fixedRO || (a.base !== null && a.base.ro)) raise(T.ValueError, "cannot set WRITEABLE flag to True of this array");
+  if (a.fixedRO || stridedRoots.has(a) || (a.base !== null && a.base.ro)) raise(T.ValueError, "cannot set WRITEABLE flag to True of this array");
   a.ro = false;
   warnOnWrite.delete(a);
 }
@@ -4649,6 +4675,31 @@ function diagView(a: NDArray, i: number, j: number): NDArray {
   return viewOf(new NDArray(a.dt, a.data, keep.map((d) => a.shape[d]).concat([a.shape[i]]), st, a.offset, a.base ?? a), a);
 }
 
+const memoryAt = new WeakMap<object, number>();
+let nextMemory = 4096;
+// (a's elements under another shape and other strides, in elements: np.lib.stride_tricks.as_strided. One that would reach
+// past the ends of the memory that a's owner holds is refused, in bytes, as NumPy's check_bounds=True)
+function stridedView(a: NDArray, shape: number[], strides: number[], holder: any): NDArray {
+  let low = 0, high = 0;
+  shape.forEach((n, d) => (strides[d] < 0 ? (low += (n - 1) * strides[d]) : (high += (n - 1) * strides[d])));
+  if (shape.every((n) => n > 0)) {
+    // (within the memory of the array that a is a view of, NumPy's check_bounds)
+    const w = a.dt.itemsize, out = "Given shape and strides would access memory out of bounds. View ", root = a.base ?? a;
+    const of = root.size && memoryKey(a) === memoryKey(root) ? root : a;
+    // (an array without elements spans no byte)
+    const at = (a.data.byteOffset ?? 0) + a.offset * w, [lo, hi] = of.size ? byteExtent(of) : [at, at];
+    if (at + low * w < lo) raise(T.ValueError, `${out}starts ${lo - (at + low * w)} bytes before lowest address`);
+    if (at + (high + 1) * w > hi) raise(T.ValueError, `${out}ends ${at + (high + 1) * w - hi} bytes after highest address`);
+  }
+  const v = viewOf(new NDArray(a.dt, a.data, shape, strides, a.offset), a);
+  v.bufBase = holder;
+  return v;
+}
+// (strings and objects, in a plain list)
+const listed = (x: any): boolean => Array.isArray(x.data);
+// (the memory an array lies in: its elements' list, or the buffer its bytes are in)
+const memoryKey = (a: NDArray): object => (listed(a) ? (a.data as any) : a.data.buffer);
+
 // ------------------------------------------------------------------ elementwise operations
 
 type Bin = (x: number, y: number) => number;
@@ -4724,6 +4775,7 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   hypot: { f: glibcHypot, out: "float" },
   copysign: { f: (x, y) => withSign(x, signBit(y)), out: "float" },
   logaddexp: { f: (x, y) => { const m = Math.max(x, y); return x === y ? m + Math.LN2 : m + glibcLog1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
+  logaddexp2: { f: (x, y) => { const m = Math.max(x, y); return x === y ? m + 1 : m + Math.LOG2E * glibcLog1p(glibcExp2(-Math.abs(x - y))); }, out: "float" },
   equal: { f: (x, y) => +(x === y), out: "bool", c: (a, b, c, d) => [+(a === c && b === d), 0] },
   not_equal: { f: (x, y) => +(x !== y), out: "bool", c: (a, b, c, d) => [+(a !== c || b !== d), 0] },
   less: { f: (x, y) => +(x < y), out: "bool" },
@@ -5466,7 +5518,7 @@ function cexpNonFinite(x: number, y: number): [number, number] {
   }
   if (x === -Infinity) {
     if (Number.isFinite(y)) return [0 * CR.cos(y), 0 * CR.sin(y)];
-    return [0, y === -Infinity ? -0 : 0];
+    return [0, signBit(y) ? -0 : 0];
   }
   return [NaN, NaN];
 }
@@ -5628,6 +5680,11 @@ function powerExponent(ct: DType, b: NDArray): string {
 // x^y of float32 operands (a Python float exponent is cast to float32 first,
 // as NumPy casts it to the loop's type), as glibc's powf
 const powf32 = (x: number, y: number): number => glibcPowf(Math.fround(x), Math.fround(y));
+// (logaddexp2 of float32 operands, each step in float32)
+const logaddexp2f = (x: number, y: number): number => {
+  const a = Math.fround(x), b = Math.fround(y), m = Math.max(a, b), d = Math.fround(-Math.abs(Math.fround(a - b)));
+  return a === b ? m + 1 : m + Math.fround(Math.fround(Math.LOG2E) * Math.fround(glibcLog1p(Math.fround(glibcExp2(d)))));
+};
 const kernels = new Map<string, any>();
 function fastKernel(op: string, kind: string): any {
   const key = op + kind;
@@ -5848,7 +5905,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
       : ct === D.complex64 && op === "power" ? (p: number, q: number, u: number, v: number) => C32.power(f32(p), f32(q), f32(u), f32(v))
       : ct === D.complex64 && (op === "equal" || op === "not_equal") ? (p: number, q: number, u: number, v: number) => spec.c!(f32(p), f32(q), f32(u), f32(v))
       : spec.c;
-    if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
+    if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
     const [dims, left, right] = rt === D.complex64 && !out ? complexLayout(res, [sa, sb], call) : [shape, sa, sb];
     loop2(dims, left, a.offset, right, b.offset, (p, q, k) => {
@@ -5863,6 +5920,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const f0 = kop !== op ? POW_ONE[kop] : op === "power" && ct.isInt && ct.ctor !== Float64Array ? ipow32
     : op === "left_shift" || op === "right_shift" ? shiftKernel(op, 8 * ct.itemsize)
     : op === "lcm" && ct.itemsize <= 4 ? lcm32
+    : op === "logaddexp2" && ct === D.float32 ? logaddexp2f
     : ct.isInt || ct.kind === "b" ? (spec.int ?? spec.f) : spec.f;
   const f = wide ? (x: number, y: number) => wideExact(rt, op, f0(x, y), x, y) : f0;
   const store = rt.kind === "f" || (rt.isInt && rt.ctor !== Float64Array) ? null : rt;
@@ -5909,6 +5967,62 @@ function withSign(x: number, negative: number): number {
 
 type Un = (x: number) => number;
 type CUn = (re: number, im: number) => [number, number];
+// (complex expm1, log2 and log10 as NumPy's loops compute them)
+function cexpm1(a: number, b: number): [number, number] {
+  // (a real number's zero imaginary part stays, where NumPy's e^a sin b is a NaN once e^a overflows)
+  const h = CR.sin(b / 2);
+  return [a > 709 ? grown(CR.cos(b), a) : FD.expm1(a) * CR.cos(b) - 2 * h * h, b === 0 && Number.isFinite(a) ? b : a > 709 && Number.isFinite(a) ? grown(CR.sin(b), a) : glibcExp(a) * CR.sin(b)];
+}
+// (2^(a + ib): the angle b log 2 of a large b from log 2 to 159 bits, a rotation for each part of the product)
+function cexp2(a: number, b: number): [number, number] {
+  const big = Math.abs(b);
+  if (!(big > 2 ** 30 && big < 2 ** 128) || !Number.isFinite(a)) return cexp(a * Math.LN2, b * Math.LN2);
+  const [p, q] = twoProd(b, Math.LN2), [r, s] = twoProd(b, 2.3190468138462996e-17);
+  let c = 1, d = 0;
+  for (const t of [b * 5.707708438416212e-34, s, r, q, p]) [c, d] = [c * CR.cos(t) - d * CR.sin(t), c * CR.sin(t) + d * CR.cos(t)];
+  return [grown(c, a * Math.LN2), grown(d, a * Math.LN2)];
+}
+// (NumPy's own takes log(hypot(1 + a, b)), which loses a small a and b: 0 for 1e-20; and is infinite where 1 + a and b
+// are finite, but not their hypot)
+function clog1p(a: number, b: number): [number, number] {
+  const h = CR.hypot(a + 1, b);
+  let near = 0;
+  if (0.7 < h && h < 1.4) {
+    // (|1 + z|^2 - 1 = 2a + a^2 + b^2 as an exact pair: 2a and b^2 may cancel)
+    const [s, t] = distill([2 * a, ...twoProd(a, a), ...twoProd(b, b)]);
+    near = (glibcLog1p(s) + t / (1 + s)) / 2;
+  }
+  return [0.7 < h && h < 1.4 ? near : h === Infinity ? clog(a, b)[0] : glibcLog(h), CR.atan2(b, a + 1)];
+}
+const finite = (a: number, b: number) => Number.isFinite(a) && Number.isFinite(b);
+// (complex sin, cos, sinh, cosh, tan and tanh: a product whose cosh overflows is finite where the whole is; a zero part is
+// kept beside an infinite one; for an infinity or a NaN cmath's tables, with NumPy's sign where C leaves it open)
+function csinU(a: number, b: number): [number, number] {
+  if (!finite(a, b)) return Number.isFinite(a) ? CF.sin(a, b) : [NaN, b === 0 ? b : Math.abs(b) === Infinity ? Infinity : NaN];
+  return b === 0 ? [CR.sin(a), CR.cos(a) * b] : [hmul(CR.sin(a), b, "cosh"), hmul(CR.cos(a), b, "sinh")];
+}
+function ccosU(a: number, b: number): [number, number] {
+  if (!finite(a, b)) return a === 0 && b !== b ? [NaN, a] : CF.cos(a, b);
+  return b === 0 ? [CR.cos(a), -CR.sin(a) * b] : [hmul(CR.cos(a), b, "cosh"), -hmul(CR.sin(a), b, "sinh")];
+}
+function csinhU(a: number, b: number): [number, number] {
+  if (b === 0) return [FD.sinh(a), b];
+  if (a === 0) return [Number.isFinite(b) ? CR.cos(b) * a : a, CR.sin(b)];
+  return finite(a, b) ? [hmul(CR.cos(b), a, "sinh"), hmul(CR.sin(b), a, "cosh")] : CF.sinh(a, b);
+}
+function ccoshU(a: number, b: number): [number, number] {
+  if (b === 0) return [FD.cosh(a), a < 0 || Object.is(a, -0) ? -b : b];
+  return a !== 0 && finite(a, b) ? [hmul(CR.cos(b), a, "cosh"), hmul(CR.sin(b), a, "sinh")] : CF.cosh(a, b);
+}
+const ctanhU = (a: number, b: number): [number, number] => (Math.abs(a) === Infinity && Math.abs(b) === Infinity ? [Math.sign(a), b < 0 ? -0 : 0] : CF.tanh(a, b));
+function ctanU(a: number, b: number): [number, number] {
+  const [p, q] = ctanhU(-b, a);
+  return [q, -p];
+}
+function logTimes(a: number, b: number, k: number): [number, number] {
+  const [p, q] = clog(a, b);
+  return [p * k, q * k];
+}
 const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?: boolean; out?: "bool" }> = Obj.table({
   negative: { f: (x) => -x, c: (a, b) => [-a, -b], keepInt: true },
   positive: { f: (x) => x, c: (a, b) => [a, b], keepInt: true },
@@ -5922,24 +6036,24 @@ const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?:
   // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)
   exp: { f: glibcExp, c: cexp, float: true },
   // (as math.exp2: glibc's, not JavaScript's 2 ** x)
-  exp2: { f: glibcExp2, float: true },
-  expm1: { f: FD.expm1, float: true },
+  exp2: { f: glibcExp2, c: cexp2, float: true },
+  expm1: { f: FD.expm1, c: cexpm1, float: true },
   log: { f: glibcLog, c: clog, float: true },
-  log2: { f: CR.log2, float: true },
-  log10: { f: FD.log10, float: true },
-  log1p: { f: glibcLog1p, float: true },
-  sin: { f: CR.sin, c: (a, b) => (b === 0 ? [CR.sin(a), Number.isFinite(a) ? CR.cos(a) * b : b] : [hmul(CR.sin(a), b, "cosh"), hmul(CR.cos(a), b, "sinh")]), float: true },
-  cos: { f: CR.cos, c: (a, b) => (b === 0 ? [CR.cos(a), Number.isFinite(a) ? -CR.sin(a) * b : -b] : [hmul(CR.cos(a), b, "cosh"), -hmul(CR.sin(a), b, "sinh")]), float: true },
-  tan: { f: CR.tan, float: true },
-  arcsin: { f: CR.asin, float: true },
-  arccos: { f: CR.acos, float: true },
-  arctan: { f: CR.atan, float: true },
-  sinh: { f: FD.sinh, float: true },
-  cosh: { f: FD.cosh, float: true },
-  tanh: { f: FD.tanh, float: true },
-  arcsinh: { f: CR.asinh, float: true },
-  arccosh: { f: CR.acosh, float: true },
-  arctanh: { f: CR.atanh, float: true },
+  log2: { f: CR.log2, c: (a, b) => logTimes(a, b, Math.LOG2E), float: true },
+  log10: { f: FD.log10, c: (a, b) => logTimes(a, b, Math.LOG10E), float: true },
+  log1p: { f: glibcLog1p, c: clog1p, float: true },
+  sin: { f: CR.sin, c: csinU, float: true },
+  cos: { f: CR.cos, c: ccosU, float: true },
+  tan: { f: CR.tan, c: ctanU, float: true },
+  arcsin: { f: CR.asin, c: CF.arcsin, float: true },
+  arccos: { f: CR.acos, c: CF.arccos, float: true },
+  arctan: { f: CR.atan, c: CF.arctan, float: true },
+  sinh: { f: FD.sinh, c: csinhU, float: true },
+  cosh: { f: FD.cosh, c: ccoshU, float: true },
+  tanh: { f: FD.tanh, c: ctanhU, float: true },
+  arcsinh: { f: CR.asinh, c: CF.arcsinh, float: true },
+  arccosh: { f: CR.acosh, c: CF.arccosh, float: true },
+  arctanh: { f: CR.atanh, c: CF.arctanh, float: true },
   deg2rad: { f: (x) => (x * Math.PI) / 180, float: true },
   rad2deg: { f: (x) => (x * 180) / Math.PI, float: true },
   floor: { f: Math.floor, keepInt: true },
@@ -5960,12 +6074,18 @@ const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?:
 // exp(710+pi/4 j) were inf, log(1+1e-8j).real 0, sin(711j) NaN+inf j).
 // c * cosh(y) or c * sinh(y): through e^(|y|/2) when cosh(y) would overflow,
 // and an exact zero c stays zero (signed) instead of 0 * inf = NaN.
+// (m e^a, finite where the whole is though e^a alone is not)
+function grown(m: number, a: number): number {
+  if (a <= 709 || m === 0) return m && m * glibcExp(a);
+  const e = glibcExp(a < 1418 ? a / 2 : 709);
+  return a < 1418 ? m * e * e : m * e * e * glibcExp(a - 1418);
+}
 function hmul(c: number, y: number, f: "cosh" | "sinh"): number {
   if (c === 0 && Number.isFinite(y)) return f === "sinh" && y < 0 ? -c : c;
   const ay = Math.abs(y);
   if (ay < 709 || !Number.isFinite(ay)) return c * (f === "cosh" ? FD.cosh(y) : FD.sinh(y));
   const e = glibcExp(ay / 2);
-  const v = c * (e / 2) * e;
+  const v = ay < 1418 ? c * (e / 2) * e : grown(c, ay) / 2;
   return f === "sinh" && y < 0 ? -v : v;
 }
 // a * b = p + e exactly (Veltkamp split; no fma in JavaScript)
@@ -5978,12 +6098,8 @@ function twoProd(a: number, b: number): [number, number] {
 function cexp(a: number, b: number): [number, number] {
   // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)
   if (b === 0) return [glibcExp(a), b];
-  if (a > 709 && a < 1420) {
-    const e = glibcExp(a / 2);
-    return [FD.cos(b) * e * e, FD.sin(b) * e * e];
-  }
-  const e = glibcExp(a);
-  return [e * FD.cos(b), e * FD.sin(b)];
+  if (!finite(a, b)) return cexpNonFinite(a, b);
+  return [grown(FD.cos(b), a), grown(FD.sin(b), a)];
 }
 function clog(a: number, b: number): [number, number] {
   const im = FD.atan2(b, a);
@@ -6014,7 +6130,7 @@ function csqrt(a: number, b: number): [number, number] {
   if (b === Infinity || b === -Infinity) return [Infinity, b];
   if (a !== a) return [NaN, NaN];
   if (a === Infinity) return [Infinity, b !== b ? NaN : Object.is(b, -0) || b < 0 ? -0 : 0];
-  if (a === -Infinity) return [b !== b ? NaN : 0, Object.is(b, -0) || b < 0 ? -Infinity : Infinity];
+  if (a === -Infinity) return [b !== b ? NaN : 0, signBit(b) ? -Infinity : Infinity];
   if (b !== b) return [NaN, NaN];
   if (a === 0 && b === 0) return [0, b];
   const m = Math.max(Math.abs(a), Math.abs(b));
@@ -6145,17 +6261,42 @@ const bigPlus = ([a, i]: [bigint, number], [b, j]: [bigint, number]): [bigint, n
 const FP_SMALL = new Set(["arctan2", "sin", "exp"]);
 // (x itself for a tiny x: NumPy reports an underflow or not by the processor's instructions; here none)
 const FP_SAME = new Set(["tan", "arcsin", "arctan", "arctanh", "sinh", "expm1", "log1p"]);
+// (a complex function of growth g and angle t: exp(g + it), sinh and cosh, and sin and cos, whose angle is the real part)
+const FP_CIRCULAR = new Set(["exp", "exp2", "expm1", "sinh", "cosh", "tanh", "sin", "cos", "tan"]);
+const FP_POLES = new Set(["log", "log2", "log10", "log1p", "arctan", "arctanh"]);
+// (f(x + iy) = r0 + i r1 of one of these: its flags; an underflow, which NumPy reports as the steps of the C library have
+// one, from the result alone)
+function fpComplexFunction(op: string, x: number, y: number, r0: number, r1: number, tiny: number, f: FpFlags): void {
+  const low = (v: number) => v !== 0 && Math.abs(v) < tiny;
+  if (op === "exp" ? finite(x, y) && (Math.abs(r0) < tiny || (Math.abs(r1) < tiny && y !== 0)) : low(r0) || low(r1) || (op === "log" && r0 === 0 && x !== 0 && y !== 0)) f.under = true;
+  const inf = Math.abs(r0) === Infinity || Math.abs(r1) === Infinity;
+  if (FP_POLES.has(op)) {
+    if (inf && finite(x, y)) f.divide = true;
+    return;
+  }
+  const own = op === "sin" || op === "cos" || op === "tan", g = own ? y : x, t = own ? x : y, exp = op === "exp" || op === "exp2";
+  if (Math.abs(t) === Infinity) {
+    if (op === "expm1" || exp && g !== -Infinity || (op === "tan" || op === "tanh" ? Math.abs(g) !== Infinity : !exp && g === g)) f.invalid = true;
+  } else if (exp || op === "sinh" || op === "sin") {
+    if (t !== t ? Number.isFinite(g) && (exp || g !== 0) : exp && g !== g && t !== 0) f.invalid = true;
+  }
+  if (inf && finite(x, y)) f.over = true;
+  if (op === "expm1") {
+    if (g === Infinity && t === 0) f.invalid = true;
+    if (!Number.isFinite(t) && Number.isFinite(g) && FD.expm1(g) === Infinity) f.over = true;
+  }
+}
 type FpFlags = { divide: boolean; over: boolean; under: boolean; invalid: boolean };
 // (x op y = r in a loop whose smallest normal number is tiny: the flags the operation raises, as IEEE 754 has them; a
 // quiet NaN operand raises none)
 function fpFlags(op: string, x: number, y: number, r: number, tiny: number, f: FpFlags): void {
-  if (op === "logaddexp") {
+  if (op === "logaddexp" || op === "logaddexp2") {
     // (the larger plus log1p(exp(-|x - y|)), after an ordered comparison)
     const d = Math.abs(tiny === FP_TINY ? x - y : f32(x - y));
     if (x !== x || y !== y) f.invalid = true;
     else if (Number.isFinite(x) && Number.isFinite(y)) {
       if (d === Infinity || !Number.isFinite(r)) f.over = true;
-      else if (d > (tiny === FP_TINY ? 708.3964185322641 : 87.33654475055310)) f.under = true;
+      else if (d > (op === "logaddexp2" ? (tiny === FP_TINY ? 1022 : 126) : tiny === FP_TINY ? 708.3964185322641 : 87.33654475055310)) f.under = true;
     }
     return;
   }
@@ -6328,6 +6469,7 @@ function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags, scala
       add(mul(x0, v), mul(x1, u));
       return;
     }
+    if (FP_CIRCULAR.has(op) || FP_POLES.has(op)) return fpComplexFunction(op, x0, x1, r0, r1, tiny, f);
     const nan = (u: number, v: number) => u !== u || v !== v;
     if (op === "power" || op === "float_power") {
       // (cpow, exp(y log x): a NaN exponent, or an infinite one whose product with log x has a NaN)
@@ -6339,16 +6481,10 @@ function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags, scala
         if (nan(y0 * u - y1 * v, y0 * v + y1 * u)) f.invalid = true;
       }
     }
-    // (the C library's exponential and sine of a NaN and a finite imaginary part)
-    if ((op === "exp" || op === "sin") && x0 !== x0 && Number.isFinite(x1) && x1 !== 0) f.invalid = true;
     if (nan(x0, x1) || (!one && nan(y0, y1))) return;
     if (nan(r0, r1)) f.invalid = true;
-    // (exp(x) (cos y + i sin y): the exponential too small, or a part of the result)
-    if (op === "exp" && Number.isFinite(x0) && Number.isFinite(x1) && (Math.abs(r0) < tiny || (Math.abs(r1) < tiny && x1 !== 0))) f.under = true;
-    const low = (v: number) => v !== 0 && Math.abs(v) < tiny;
-    if ((op === "log" || op === "sin" || op === "cos") && (low(r0) || low(r1) || (op === "log" && r0 === 0 && x0 !== 0 && x1 !== 0))) f.under = true;
     if (![x0, x1, one ? 0 : y0, y1].every(Number.isFinite)) return;
-    const zero = op.startsWith("log") || op === "power" || op === "float_power" ? x0 === 0 && x1 === 0 : false;
+    const zero = op === "power" || op === "float_power" ? x0 === 0 && x1 === 0 : false;
     if (zero && (Math.abs(r0) === Infinity || Math.abs(r1) === Infinity)) f.divide = true;
     else if (Math.abs(r0) === Infinity || Math.abs(r1) === Infinity || (r0 !== r0 && !zero)) f.over = true;
   };
@@ -6710,10 +6846,52 @@ function fpPairs(op: string, label: string, x: any, y: any, r: any, since: [numb
   fpFind("remainder", x, y, r[1], null, f);
   fpReport(f, label);
 }
+// Whether an element of a and one of b, of wa and wb places each, overlap: the starts of a's runs and of b's in order, met
+// in one pass
+function rangesMeet(a: { shape: number[]; strides: number[]; offset: number; dt: any }, wa: number, b: typeof a, wb: number): boolean {
+  const runs = (x: typeof a, w: number): [Float64Array, number] => {
+    // (the axes from the shortest step on, each turned forwards; those that follow on without a gap make the run longer)
+    let start = x.offset * w, run = w;
+    const axes = x.shape.map((n, i) => [n, x.strides[i] * w]).filter(([n, s]) => n > 1 && s !== 0);
+    for (const ax of axes) if (ax[1] < 0) {
+      start += ax[1] * (ax[0] - 1);
+      ax[1] = -ax[1];
+    }
+    axes.sort((p, q) => p[1] - q[1]);
+    let first = 0;
+    for (; first < axes.length && axes[first][1] <= run; first++) run += axes[first][1] * (axes[first][0] - 1);
+    let at = Float64Array.of(start);
+    for (const [n, s] of axes.slice(first)) {
+      admitWork(8 * at.length * n, "shares_memory");
+      const more = new Float64Array(at.length * n);
+      for (let k = 0, o = 0; k < n; k++) for (let i = 0; i < at.length; i++) more[o++] = at[i] + k * s;
+      at = more;
+    }
+    return [at.sort(), run];
+  };
+  const [p, u] = runs(a, wa), [q, v] = runs(b, wb);
+  for (let i = 0, j = 0; i < p.length && j < q.length; ) {
+    if (p[i] + u <= q[j]) i++;
+    else if (q[j] + v <= p[i]) j++;
+    else return true;
+  }
+  return false;
+}
 // (whether o is another view of a's memory than a itself: NumPy computes into a copy of a then, given back only where no
 // error is raised)
 // (same: a itself counts too)
 function fpOverlaps(a: any, o: any, same = false): boolean {
+  if (same && (a instanceof StrArray || a instanceof ObjArray)) {
+    // (strings and objects, in a plain list: places in the same one)
+    if (!(o instanceof StrArray || o instanceof ObjArray) || !a.size || !o.size || (a.data as any) !== o.data) return false;
+    const ends = (x: StrArray | ObjArray): [number, number] => {
+      let lo = x.offset, hi = x.offset;
+      x.strides.forEach((s, i) => (s < 0 ? (lo += s * (x.shape[i] - 1)) : (hi += s * (x.shape[i] - 1))));
+      return [lo, hi];
+    };
+    const [p, q] = ends(a), [u, v] = ends(o);
+    return u <= q && p <= v;
+  }
   if (!(o instanceof NDArray) || !(a instanceof NDArray) || o.data.buffer !== a.data.buffer || (!same && o === a) || !a.size || !o.size) return false;
   const span = (x: NDArray): [number, number] => {
     let lo = x.offset, hi = x.offset;
@@ -6887,7 +7065,7 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
     const square = a.dt === D.complex64 && op === "square" ? complexMultiplyKernel(a.dt, [a], call) : null;
     const fc = square ? (re: number, im: number) => square(re, im, re, im)
       : (a.dt === D.complex64 && spec.c32) || spec.c;
-    if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
+    if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
     const [dims, src] = rt === D.complex64 ? complexLayout(out, [a.strides], call) : [a.shape, a.strides];
     loop1(dims, src, a.offset, (p, k) => {
       const r = fc(ad[2 * p], ad[2 * p + 1]);
@@ -7401,7 +7579,7 @@ function extentsOverlap(x: NDArray, y: NDArray): boolean {
 }
 function byteExtent(a: NDArray): [number, number] {
   const w = a.dt.itemsize;
-  let lo = a.data.byteOffset + a.offset * w, hi = lo + w;
+  let lo = (a.data.byteOffset ?? 0) + a.offset * w, hi = lo + w;
   for (let i = 0; i < a.ndim; i++) {
     const span = a.strides[i] * w * (a.shape[i] - 1);
     if (span < 0) lo += span;
@@ -12474,7 +12652,8 @@ class FlatIter {
   index = 0;
   private readonly shape: number[];
   private origin = 0;
-  constructor(readonly base: FlatBase) {
+  // (shown: the array the iterator's base attribute gives, where the elements are those of it broadcast)
+  constructor(readonly base: FlatBase, readonly shown: any = base) {
     this.shape = base.shape;
   }
 
@@ -12606,13 +12785,29 @@ const eachPlace = (shape: number[], sts: number[][], offs: number[], f: (at: num
     }
   }
 };
+const overItself = (a: NDArray): boolean => {
+  if (a.size < 2) return false;
+  // (each axis steps past all the shorter ones: no place is met twice)
+  let past = 0;
+  if (a.shape.map((n, i) => [Math.abs(a.strides[i]), n]).filter(([, n]) => n > 1).sort((p, q) => p[0] - q[0]).every(([s, n]) => {
+    const free = s > past;
+    past += s * (n - 1);
+    return free;
+  })) return false;
+  const seen = new Set<number>();
+  let twice = false;
+  loop1(a.shape, a.strides, a.offset, (p) => (twice ||= seen.size === seen.add(p).size));
+  return twice;
+};
 const objEach = (f: (...v: any[]) => any, xs: ObjArray[], where: NDArray | null = null, out: ObjArray | null = null, order = "K"): ObjArray => {
   const arrs = [...xs.map(NO), ...(out === null ? [] : [NO(out)]), ...(where === null ? [] : [where])];
   const shape = broadcastShapes(...arrs.map((a) => a.shape)), perm = ufuncPerm(arrs, order);
   if (out !== null && (out.ndim !== shape.length || out.shape.some((n, i) => n !== shape[i]))) {
     raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(out.shape)} doesn't match the broadcast shape ${shapeStr(shape)}`);
   }
-  const X = xs.map((x) => (out !== null && x.data === out.data && !(x.offset === out.offset && x.ndim === out.ndim && x.strides.every((s, i) => s === out.strides[i] && x.shape[i] === out.shape[i])) ? objCopy(x) : x));
+  // (an out whose own elements lie over each other: every operand in its memory is read before)
+  const over = out !== null && xs.some((x) => x.data === out.data) && overItself(NO(out));
+  const X = xs.map((x) => (out !== null && x.data === out.data && !(!over && x.offset === out.offset && x.ndim === out.ndim && x.strides.every((s, i) => s === out.strides[i] && x.shape[i] === out.shape[i])) ? objCopy(x) : x));
   const r = out ?? (perm === null ? objEmpty(shape) : new ObjArray(OBJ_DT, objEmpty(shape).data, shape.slice(), stridesInOrder(shape, perm), 0, null));
   if (out === null && where !== null) r.data.fill(null);
   const C = perm === null ? shape.map((_, i) => i) : perm.slice().reverse(), rd = r.data, m = xs.length, wd = where?.data;
@@ -12626,6 +12821,55 @@ const objEach = (f: (...v: any[]) => any, xs: ObjArray[], where: NDArray | null 
     rd[at[m]] = m === 1 ? f(D0[at[0]]) : m === 2 ? f(D0[at[0]], D1[at[1]]) : f(...X.map((x, i) => x.data[at[i]]));
   });
   return r;
+};
+// np.frompyfunc's call: f of the operands' elements, its answer (a tuple of them where many is set) put into each output,
+// one given (an object array) or null for a new one; in objEach's order, shape the one all are broadcast to
+const objCall = (f: any, xs: ObjArray[], outs: (ObjArray | null)[], many: boolean, name: string, where: NDArray | null, order: string): ObjArray[] => {
+  const given = outs.filter((o) => o !== null) as ObjArray[], arrs = [...xs, ...given].map(NO).concat(where === null ? [] : [where]);
+  const shape = broadcastShapes(...arrs.map((a) => a.shape)), perm = ufuncPerm(arrs, order), C = perm === null ? shape.map((_, i) => i) : perm.slice().reverse();
+  const X = xs.map((x) => (given.some((o) => o.data === x.data && (overItself(NO(o)) || !(x.offset === o.offset && x.ndim === o.ndim
+    && x.strides.every((s, i) => s === o.strides[i] && x.shape[i] === o.shape[i])))) ? objCopy(x) : x));
+  const R = outs.map((o) => {
+    if (o !== null) return o;
+    const r = objEmpty(shape);
+    if (perm !== null) r.strides = stridesInOrder(shape, perm);
+    r.data.fill(null);
+    return r;
+  });
+  const ops = [...X.map(NO), ...R.map(NO), ...(where === null ? [] : [where])], n = X.length, m = R.length;
+  const sts = ops.map((a) => {
+    const st = bstrides(a, shape);
+    return C.map((i) => st[i]);
+  });
+  eachPlace(C.map((i) => shape[i]), sts, ops.map((a) => a.offset), (at) => {
+    if (where !== null && !where.data[at[n + m]]) return;
+    const r = Obj.callObj(f, X.map((x, i) => x.data[at[i]]));
+    if (!many) return void (m && (R[0].data[at[n]] = r));
+    if (!m) return;
+    // (NumPy gives None in every output, the function's answer lost)
+    if (!Array.isArray(r) || !Obj.isinstance(r, T.tuple) || r.length !== m) {
+      raise(T.TypeError, `${name}: the function must return a tuple of its ${m} outputs, not ${Obj.isinstance(r, T.tuple) ? `one of ${(r as any).length}` : typeName(r)}`);
+    }
+    R.forEach((o, i) => (o.data[at[n + i]] = r[i]));
+  });
+  return R;
+};
+// (ufunc.reduceat of objects: along the last axis, each line's sections in turn, the lines in the order perm lists the
+// other axes in)
+const objSections = (f: (u: any, v: any) => any, a: ObjArray, from: number[], to: number[], lines: number[]): ObjArray => {
+  const ax = a.ndim - 1, sa = a.strides[ax], out = objEmpty([...a.shape.slice(0, ax), from.length]), so = out.strides[ax];
+  if (!from.length) return out;
+  eachPlace(lines.map((i) => a.shape[i]), [a.strides, out.strides].map((st) => lines.map((i) => st[i])), [a.offset, 0], (at) => {
+    for (let k = 0; k < from.length; k++) {
+      let v = a.data[at[0] + from[k] * sa];
+      for (let i = from[k] + 1; i < to[k]; i++) {
+        if ((i & 65535) === 65535) O.pollInterrupt();
+        v = f(v, a.data[at[0] + i * sa]);
+      }
+      out.data[at[1] + k * so] = v;
+    }
+  });
+  return out;
 };
 const objArith = (x: any, y: any, f: (x: any, y: any) => any): ObjArray => objEach(f, [objSide(x), objSide(y)]);
 // (a @ b of objects, each entry the sum of products by Python's operators; the shapes and their errors matmul's own)
@@ -13313,7 +13557,7 @@ newBuiltinModule("_numpy", (m) => {
   m.flatiter = FI;
   FI.$dict.set("__hash__", null);
   FI.$dict.set("__reversed__", null);
-  Ty.getset(FI, "base", (f: FlatIter) => f.base);
+  Ty.getset(FI, "base", (f: FlatIter) => f.shown);
   Ty.getset(FI, "index", (f: FlatIter) => intOf(f.index));
   Ty.getset(FI, "coords", (f: FlatIter) => f.coords());
   Ty.method(FI, "__len__", (f: FlatIter) => intOf(f.base.size));
@@ -13655,6 +13899,10 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("obj_reduce", (f: any, name: string, a: any, axes: any, keepdims: any, start: any = null, mask: any = null, out: any = null) =>
     objReduce(loopOf(f, 2), name, objSide(a), (axes as any[]).map(intNum), !!keepdims, start === null ? NONE : start[0], opt(mask), opt(out), !isO(a)));
+  fn("obj_call", (f: any, xs: any, outs: any, many: any, name: string, where: any, order: any) =>
+    tuple(objCall(f, (xs as any[]).map(objSide), (outs as any[]).map((o) => o ?? null), !!many, name, opt(where), String(order))));
+  fn("obj_sections", (f: any, a: any, from: any, to: any, lines: any) =>
+    objSections(loopOf(f, 2), objSide(a), (from as any[]).map(intNum), (to as any[]).map(intNum), (lines as any[]).map(intNum)));
   fn("obj_identity", (op: string) => (OBJ_IDENTITY.has(op) ? tuple([OBJ_IDENTITY.get(op)]) : null));
   fn("obj_accumulate", (f: any, a: any, axis: any) => objAccumulate(objSide(a), axis, loopOf(f, 2)));
   // (ufunc.at: a's elements at the flat positions pos, one after the other, each result cast to a's dtype at once)
@@ -14377,8 +14625,45 @@ newBuiltinModule("_numpy", (m) => {
     }
     return out;
   });
-  fn("shares_memory", (a: NDArray, b: NDArray) => {
-    if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, "shares_memory requires numeric arrays");
+  // (modf, frexp, ldexp and bitwise_count, of arrays in C order)
+  fn("modf", (a: NDArray) => {
+    const f = empty(a.shape, a.dt), t = empty(a.shape, a.dt), d = a.data, o = a.offset, n = a.size;
+    for (let i = 0; i < n; i++) {
+      const x = d[o + i], w = (t.data[i] = Math.trunc(x));
+      // (the fraction has the number's sign, a zero one too; an infinity's is zero)
+      f.data[i] = x !== x ? x : withSign(w === x ? 0 : x - w, signBit(x));
+    }
+    return tuple([f, t]);
+  });
+  fn("frexp", (a: NDArray) => {
+    const m = empty(a.shape, a.dt), e = empty(a.shape, D.int32), d = a.data, o = a.offset, n = a.size;
+    for (let i = 0; i < n; i++) [m.data[i], e.data[i]] = splitExp(d[o + i]);
+    return tuple([m, e]);
+  });
+  fn("ldexp", (a: NDArray, b: NDArray) => {
+    const r = empty(a.shape, a.dt), d = a.data, o = a.offset, bd = b.data, bo = b.offset, n = a.size, tiny = a.dt === D.float32 ? FP_TINY32 : FP_TINY;
+    let over = false, under = false;
+    for (let i = 0; i < n; i++) {
+      const x = d[o + i], e = Number(bd[bo + i]);
+      if (x === 0 || x - x !== 0) { r.data[i] = x; continue; }
+      const exact = scaleExp(x, e), v = (r.data[i] = exact, r.data[i]);
+      if (v - v !== 0) over = true;
+      // (rounded up to the smallest normal number, it was below it)
+      else if (Math.abs(v) <= tiny && scaleExp(v, -e) !== x) under = true;
+    }
+    return tuple([r, over, under]);
+  });
+  fn("bit_count", (a: NDArray) => {
+    const r = empty(a.shape, D.uint8), d = a.data, o = a.offset, n = a.size;
+    for (let i = 0; i < n; i++) {
+      const v = Math.abs(Number(d[o + i])), low = v % 4294967296;
+      r.data[i] = bitsOf(low | 0) + (v > low ? bitsOf(((v - low) / 4294967296) | 0) : 0);
+    }
+    return r;
+  });
+  fn("shares_memory", (a: any, b: any) => {
+    // (strings and objects, in a plain list: places in the same one)
+    if (listed(a) || listed(b)) return listed(a) && listed(b) && a.size > 0 && b.size > 0 && (a.data as any) === b.data && rangesMeet(a, 1, b, 1);
     if (!a.size || !b.size || a.data.buffer !== b.data.buffer) return false;
     const [al, ah] = byteExtent(a), [bl, bh] = byteExtent(b);
     if (al >= bh || bl >= ah) return false;
@@ -14396,7 +14681,7 @@ newBuiltinModule("_numpy", (m) => {
     if (b.ndim === 1 && (a.isC() || fContig(a))) return hits(b, bl, al, ah);
     if (a.ndim === 1 && b.ndim === 1 && Math.abs(a.strides[0] * a.dt.itemsize) === Math.abs(b.strides[0] * b.dt.itemsize))
       return al < bl ? hits(a, al, bl, bl + b.dt.itemsize) : hits(b, bl, al, al + a.dt.itemsize);
-    return raise(T.NotImplementedError, "shares_memory with possibly interleaved strides is not supported");
+    return rangesMeet(a, a.dt.itemsize, b, b.dt.itemsize);
   });
   fn("_can_cast_to_unicode", (src: NDArray | StrArray | ObjArray, dst: StrArray) => {
     if (src instanceof ObjArray) return false;
@@ -14842,7 +15127,7 @@ newBuiltinModule("_numpy", (m) => {
         // hypot needs the original NaN bits even for two scalars.
         if (ct.kind === "f" && !spec.noBool && !bitwise && op !== "hypot") {
           const rt = spec.out === "bool" ? D.bool : ct;
-          const f = spec.f;
+          const f = op === "logaddexp2" && ct === D.float32 ? logaddexp2f : spec.f;
           // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest)
           const v = ct === D.float32 ? castNum(rt, f(Math.fround(wa.v), Math.fround(wb.v))) : castNum(rt, f(wa.v, wb.v));
           // (a NaN not in a new array, which can lose its sign: ffloordiv)
@@ -15104,6 +15389,44 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : permArg(axes)));
   fn("diagonal_view", (a: any, i: any, j: any) => (isS(a) ? strView(diagView(N(a), Number(i), Number(j))) : isO(a) ? objView(diagView(NO(a), Number(i), Number(j))) : diagView(asarray(a), Number(i), Number(j))));
+  // (np.broadcast's iterators: a's elements where it is broadcast to wide, a itself their base; put back to the start)
+  fn("flat_of", (wide: any, a: any) => new FlatIter(wide, a));
+  fn("flat_reset", (f: any) => {
+    f.seek(0);
+    return null;
+  });
+  // (np.lib.array_utils.byte_bounds: numbers in place of addresses, each memory having a range of its own)
+  fn("byte_bounds", (x: any) => {
+    const a = isS(x) ? N(x) : isO(x) ? NO(x) : asarray(x), its = a.dt.itemsize;
+    const typed = !listed(a), key = memoryKey(a);
+    let at = memoryAt.get(key);
+    if (at === undefined) {
+      memoryAt.set(key, (at = nextMemory));
+      nextMemory += Math.ceil((typed ? a.data.buffer.byteLength : a.data.length * its) / 4096 + 1) * 4096;
+    }
+    let low = at + (typed ? a.data.byteOffset : 0) + a.offset * its, high = low;
+    if (a.isC()) high += a.size * its;
+    else {
+      a.shape.forEach((n, d) => (a.strides[d] < 0 ? (low += (n - 1) * a.strides[d] * its) : (high += (n - 1) * a.strides[d] * its)));
+      high += its;
+    }
+    return tuple([low, high]);
+  });
+  // (as_strided: the strides in bytes, holder the object that is the view's base)
+  fn("strided", (x: any, shape: any, strides: any, holder: any) => {
+    const a = isS(x) ? N(x) : isO(x) ? NO(x) : asarray(x), dims = shapeBig(shape), w = a.dt.itemsize;
+    arrayTooBig(dims, w);
+    const sh = dims.map(Number), st = shapeBig(strides).map((s, d) => {
+      if (Number.isSafeInteger(Number(s))) return w ? Number(s) / w : 0;
+      // (no element lies a stride away: only its value counts)
+      if (sh[d] > 1 && !sh.includes(0)) raise(T.ValueError, "Given shape and strides would access memory out of bounds.");
+      return Number(s) / w;
+    });
+    const v = stridedView(a, sh, st, holder), r: any = isS(x) ? strView(v) : isO(x) ? objView(v) : v;
+    r.bufBase = holder;
+    stridedRoots.add(r);
+    return r;
+  });
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
   fn("copy", (a: any, order = "K") => anyArray(a) ? orderedCopy(a, a.dt, order) : dtypeScope(() => construct(a, null, true, order)));
   // (einsum's sums of products, NumPy's order, for float and complex dtypes: einsumSop)
@@ -15131,6 +15454,19 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("copy_k", (a: any) => (a instanceof StrArray ? strCopy(a, a.dt, "K") : a instanceof ObjArray ? objCopy(a, "K") : copyK(asarray(a))));
   // raw bytes in and out (little-endian, or '>' dtypes byte-swapped)
+  // (the operands joined, the result's axes laid out in memory in the order of the operands' strides, NumPy's
+  // PyArray_ConcatenateArrays (PyArray_CreateMultiSortedStridePerm, numpy/_core/src/multiarray/shape.c): joined with their
+  // axes in that order, which are then put back; given: the operands as they were before they had one type)
+  const joined = (arrs: any[], given: any[], axis: any, join: (arrs: any[], axis: number) => any): any => {
+    const nd = arrs.length ? arrs[0].ndim : 0, at = intNum(axis), ax = at < 0 ? at + nd : at;
+    if (nd < 2 || ax < 0 || ax >= nd || arrs.some((a) => a.ndim !== nd) || given.every((a) => a.size && a.isC())) return join(arrs, at);
+    const perm = joinedOrder(given);
+    if (perm.every((p, i) => p === i)) return join(arrs, at);
+    concatShapes(arrs.map((a) => a.shape), ax);
+    const r = join(arrs.map((a) => tr(a, perm)), perm.indexOf(ax)), back = perm.map((_, i) => perm.indexOf(i));
+    [r.shape, r.strides] = [back.map((i) => r.shape[i]), back.map((i) => r.strides[i])];
+    return r;
+  };
   fn("frombuffer", (buffer: any, dtype: any = null, count: any = -1, offset: any = 0) => {
     const dt = toDtype(dtype);
     const custom = Ty.pyExporter(buffer) ? buffer : undefined;
@@ -15199,6 +15535,8 @@ newBuiltinModule("_numpy", (m) => {
     if (fpWatch && fpCasts === before) fpCast(x, out);
     return out instanceof NDArray ? scalarMethod(a, out) : out;
   }));
+  // (the new array make() gives, for elements of arrs to be moved into: one of bytes where they are integers in bytes)
+  fn("empty_moved", (make: any, arrs: any[]) => (arrs.some((a) => a instanceof NDArray && isRawWide(a)) ? moved(() => Obj.callObj(make, [])) : Obj.callObj(make, [])));
   fn("nonzero", (a: any) => tuple(nonzero(isO(a) ? objTruth(a) : loopArray(asarray(a)))));
   // (c: the result C-contiguous, as NumPy's dot of more than two dimensions allocates it, its sums not gemv's; d:
   // "dot", the 1-D and 2-D products of NumPy's dot; "plain", each sum in order, not gemv's (MATLAB's mtimes))
@@ -15212,30 +15550,32 @@ newBuiltinModule("_numpy", (m) => {
     if (isO(a) || isO(b)) return objMatmul(a, b);
     return matmul(a, b, !c, k === "dot" || k === "vdot" ? k : c || k === "plain" ? "none" : "matmul");
   });
-  fn("concatenate", (arrays: any, axis: any = 0) => {
+  // (from: the operands as they were before a cast, whose strides order the result)
+  fn("concatenate", (arrays: any, axis: any = 0, from: any = null) => {
     // Discover each input once, retaining protocol results and inferred
     // object arrays. Only implicit bytes can promote to Unicode.
     const inputs = O.toArray(arrays).map(asOperand);
     const xs = inputs.map((x: any) => anyArray(x) ? x : fromPy(x, null, undefined, true));
     promoteBytes(inputs, xs);
+    const given = from === null ? xs : O.toArray(from);
     if (xs.some(isO)) {
       // With no Unicode or actual object operand the common dtype is
       // bytes. Apply the same refusal as an explicit request for 'S'.
       if (xs.every((x: any, i: number) => !isO(x) || byteInput(inputs[i], x))) toDtype("S");
       if (axis === null) return objConcat(xs.map((x: any) => objReshape(objOperand(x), [x.size])), 0);
-      return objConcat(xs, intNum(axis));
+      return joined(xs.map(objOperand), given, axis, objConcat);
     }
     if (xs.some(isS)) {
       for (const x of inputs) checkTextPromotion(pyScalar(x));
       const sa = xs.map((x: any) => isS(x) ? x : numToStr(x, strDtype(0)));
       if (axis === null) return strConcat(sa.map((a: StrArray) => strReshape(a, [a.size])), 0);
-      return strConcat(sa, intNum(axis));
+      return joined(sa, given, axis, strConcat);
     }
     const as: NDArray[] = xs.map((x: any) => asarray(x));
     return keepWide(as, () => {
       const arrs = as.map(wideArray);
       if (axis === null) return concat(arrs.map(ravel), 0);
-      return concat(arrs, intNum(axis));
+      return joined(arrs, given, axis, concat);
     });
   });
   // (lib/numpy's hstack (vert false) and vstack (vert true) with no dtype, when every item is a float64 operand that
@@ -15284,7 +15624,7 @@ newBuiltinModule("_numpy", (m) => {
       const s = arrs[i].shape;
       if (s.length !== s0.length || (s.length === 2 && s[1] !== s0[1])) return null;
     }
-    return concat(arrs, 0);
+    return s0.length === 2 && joinedOrder(arrs).some((p, i) => p !== i) ? null : concat(arrs, 0);
   });
   fn("broadcast_to", (a: any, shape: any, writeable = false) => {
     // Only broadcast_arrays allows writes, and only over a writeable source.
@@ -16224,6 +16564,32 @@ newBuiltinModule("_numpy", (m) => {
   });
 });
 
+// (the axes, outermost first, in the order of the arrays' strides, where they agree; C order where nothing decides)
+function joinedOrder(arrs: { shape: number[]; strides: number[] }[]): number[] {
+  const nd = arrs[0].shape.length, perm = arrs[0].shape.map((_, i) => i);
+  for (let i0 = 1; i0 < nd; i0++) {
+    const p = perm[i0];
+    let to = i0;
+    for (let i1 = i0 - 1; i1 >= 0; i1--) {
+      const q = perm[i1];
+      let unclear = true, swap = false;
+      for (const a of arrs) {
+        if (a.shape[p] === 1 || a.shape[q] === 1) continue;
+        if (Math.abs(a.strides[p]) <= Math.abs(a.strides[q])) swap = false;
+        else if (unclear) swap = true;
+        unclear = false;
+      }
+      if (unclear) continue;
+      if (!swap) break;
+      to = i1;
+    }
+    if (to !== i0) {
+      perm.splice(i0, 1);
+      perm.splice(to, 0, p);
+    }
+  }
+  return perm;
+}
 function concat(arrs: NDArray[], axis: number): NDArray {
   if (arrs.length === 0) raise(T.ValueError, "need at least one array to concatenate");
   const nd = arrs[0].ndim;

@@ -8,7 +8,8 @@
 //   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close)
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's; one that starts a turn of
 // its own names it, turn_id), "chat.receipt" (what became of a message: delivered into a running turn, queued for the
-// next one, started with the next one, or dropped), "chat.ask" and "chat.dismiss" (questions.ts), "chat.stop" (endings.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
+// next one, started with the next one, or dropped), "chat.given" (what its agent is about to be given, and where its own
+// record ended then: agents/given.ts), "chat.ask" and "chat.dismiss" (questions.ts), "chat.stop" (endings.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
 // agent that ran it). Messages and receipts are synced to disk as they're written (what a restart recovers from). The line format's version is meta's `log`; a log newer than this host reads is refused.
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
@@ -30,6 +31,8 @@ export type ChatMeta = {
   mode?: string;
   /** the folder the person chose for it to work in while it's on such a mode (agents/folder.ts); none: the host's */
   folder?: string;
+  /** the time zone the person's last message came from (web/workspace/person-time.ts) */
+  zone?: string;
   /** it's held back, on an agent that has no modes: the next agent that has them gets one that asks */
   held?: true;
   /** the same choices as they were for the agents it isn't on now: back on one, they're its own again */
@@ -70,6 +73,7 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.others === undefined || (typeof m.others === "object" && m.others !== null && Object.entries(m.others).every(([a, c]: [string, any]) => (CHAT_AGENTS as readonly string[]).includes(a) && !!c && typeof c === "object"
     && [c.model, c.effort, c.mode].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))
   && (m.folder === undefined || (typeof m.folder === "string" && m.folder.length > 0 && m.folder.length <= 1024))
+  && (m.zone === undefined || (typeof m.zone === "string" && m.zone.length <= 100))
   && (m.held === undefined || m.held === true)
   && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
@@ -94,16 +98,17 @@ export const validOption = (s: string) => OPT_RE.test(s);
 
 /** What no event says of what waits: the turn that waits for its program (`turn`), with the model and thinking level it
  *  started with; the turn whose agent wasn't signed in, and is by now, but no turn could begin yet (`go`); the turn an update
- *  cut off, which goes on after it (`on`); and what was
+ *  cut off, which goes on after it (`on`), and the one that was to before that, should its agent never have had this one
+ *  (`was`); whose the person said that a message is, by its id (`to`: chats.ts promise); and what was
  *  open beside the chat as each message was sent (by the message's id). */
-export type Waits = { turn?: { id: string; model?: string; effort?: string }; go?: string; on?: string; context: Record<string, unknown> };
+export type Waits = { turn?: { id: string; model?: string; effort?: string }; go?: string; on?: string; was?: string; to?: Record<string, string>; context: Record<string, unknown> };
 export const WAITING: StateFormat<Waits | null> = {
   name: "waiting messages",
   version: 1,
   initial: () => null,
   check(d: any) {
     const t = d?.turn ?? { id: "" };
-    if (!d?.context || typeof d.context !== "object" || typeof t.id !== "string" || [d.go, d.on].some((x) => !["undefined", "string"].includes(typeof x)) || [t.model, t.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("what waits");
+    if (!d?.context || typeof d.context !== "object" || typeof t.id !== "string" || [d.go, d.on, d.was].some((x) => !["undefined", "string"].includes(typeof x)) || [t.model, t.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("what waits");
     return d;
   },
 };
@@ -306,12 +311,75 @@ export class ConversationLog {
     if (this.last > upto) yield { events: this.live.filter((e) => e.seq > upto && has(JSON.stringify(e))), upto: this.last };
   }
 
-  /** Events after `n`, in order, at most `max` of them and about `maxBytes` of JSON (always at least one): the rest
-   *  is had by asking again after the last one given. */
-  after(n: number, max = 2000, maxBytes = Infinity): LogEvent[] {
+  /** The lines of the events before `before`, a chunk's at a time, the last first (each chunk's in order). */
+  *back(before: number): Generator<string[]> {
+    // (what's live now: it may close into a chunk while this is read)
+    const live = this.live.filter((e) => e.seq < before).map((e) => JSON.stringify(e)), chunks = this.chunks.filter((c) => c.a < before);
+    if (live.length) yield live;
+    for (const c of chunks.reverse()) {
+      const lines = readFileSync(c.file, "utf8").split("\n").filter((l) => l.trim());
+      yield c.b < before ? lines : lines.slice(0, before - c.a);
+    }
+  }
+
+  /** The last of the events after `n` and before `before`, in order: at most `max` of them and about `maxBytes` of JSON
+   *  (always at least one). Only what's near the end is read, however long the log. `as`: each as it's given. */
+  end(n: number, max: number, maxBytes: number, before = Infinity, as = (e: LogEvent) => e): LogEvent[] {
     const out: LogEvent[] = [];
     let bytes = 0;
-    const take = (e: LogEvent, size: number) => {
+    for (const lines of this.back(before)) {
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const was: LogEvent = JSON.parse(lines[i]);
+        if (was.seq <= n || out.length >= max) return out.reverse();
+        const e = as(was), size = Buffer.byteLength(e === was ? lines[i] : JSON.stringify(e));
+        if (out.length && bytes + size > maxBytes) return out.reverse();
+        out.push(e); bytes += size;
+      }
+      if (out.length >= max) break;
+    }
+    return out.reverse();
+  }
+
+  /** What the agent's files are: the latest event of each, the latest `max` of them, in order. A long log is read a chunk
+   *  at a time, the host's other work going on between them, and only what came since the next time. */
+  async files(max: number): Promise<LogEvent[]> {
+    for (const { events, upto } of this.having(this.filesTo, ['"type":"artifact"'])) {
+      for (const e of events) {
+        const x = e.params.event as { type?: unknown; id?: unknown; path?: unknown; body?: unknown } | undefined;
+        // (asked for twice at once: what's newer stays)
+        if (x?.type !== "artifact" || typeof x.id !== "string" || (this.filesAt.get(x.id)?.seq ?? 0) > e.seq) continue;
+        // (its text isn't kept: the page reads the file itself; that of one it can't, if it's short)
+        const body = x.path === undefined && typeof x.body === "string" && x.body.length <= 4000 ? x.body : "", left = typeof x.body === "string" && x.body !== body ? { body_left: x.body.length } : {};
+        this.filesAt.delete(x.id);
+        this.filesAt.set(x.id, { ...e, params: { ...e.params, event: { ...x, body, ...left } } });
+      }
+      this.filesTo = Math.max(this.filesTo, upto);
+      await new Promise<void>((r) => setImmediate(r));
+    }
+    return [...this.filesAt.values()].sort((a, b) => a.seq - b.seq).slice(-max);
+  }
+  private filesAt = new Map<string, LogEvent>();
+  private filesTo = 0;
+
+  /** The ids of all the messages it says anything of: what came, and what was taken back before it did. Read as files() is. */
+  async messages(): Promise<ReadonlySet<string>> {
+    for (const { events, upto } of this.having(this.idsTo, ['"method":"chat.message"', '"method":"chat.receipt"'])) {
+      for (const e of events) if ((e.method === "chat.message" || e.method === "chat.receipt") && typeof e.params.id === "string") this.ids.add(e.params.id);
+      this.idsTo = Math.max(this.idsTo, upto);
+      await new Promise<void>((r) => setImmediate(r));
+    }
+    return this.ids;
+  }
+  private ids = new Set<string>();
+  private idsTo = 0;
+
+  /** Events after `n`, in order, at most `max` of them and about `maxBytes` of JSON (always at least one): the rest
+   *  is had by asking again after the last one given. `as`: each as it's given. */
+  after(n: number, max = 2000, maxBytes = Infinity, as?: (e: LogEvent) => LogEvent): LogEvent[] {
+    const out: LogEvent[] = [];
+    let bytes = 0;
+    const take = (was: LogEvent, line?: string) => {
+      const e = as ? as(was) : was, size = Buffer.byteLength(line !== undefined && e === was ? line : JSON.stringify(e));
       if (out.length && bytes + size > maxBytes) return false;
       out.push(e); bytes += size;
       return out.length < max;
@@ -321,10 +389,10 @@ export class ConversationLog {
       for (const l of readFileSync(c.file, "utf8").split("\n")) {
         if (!l.trim()) continue;
         const e: LogEvent = JSON.parse(l);
-        if (e.seq > n && !take(e, Buffer.byteLength(l))) return out;
+        if (e.seq > n && !take(e, l)) return out;
       }
     }
-    for (const e of this.live) if (e.seq > n && !take(e, Buffer.byteLength(JSON.stringify(e)))) return out;
+    for (const e of this.live) if (e.seq > n && !take(e)) return out;
     return out;
   }
 }

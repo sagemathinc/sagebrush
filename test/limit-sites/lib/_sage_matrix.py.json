@@ -58,6 +58,16 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
  },
+ "lib/_sage_matrix.py :: Matrix._eigenspaces :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Sage matrices",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
+ "lib/_sage_matrix.py :: Matrix._eigenspaces :: raise (NotImplementedError if side == \"right\" else TypeError)(\"eigenspaces over %r with format='galois' are not available in sagebrush\" % (self.base_ring(),)) #0": {
+  "class": "coverage",
+  "owner": "Sage matrices",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
  "lib/_sage_matrix.py :: Matrix._finite :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, self.parent(), other.parent())) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
@@ -87,38 +97,6 @@
   "owner": "Sage kernel",
   "reason": "a doctest's expected output (Sage's refusal), not code"
  },
- "lib/_sage_matrix.py :: Matrix.elementary_divisors :: budget = _limits.finalize()[\"poly.work\"] #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "poly.work"
-   }
-  },
-  "owner": "Sage kernel"
- },
- "lib/_sage_matrix.py :: Matrix.elementary_divisors :: import _limits #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "poly.work"
-   }
-  },
-  "owner": "Sage kernel"
- },
- "lib/_sage_matrix.py :: Matrix.elementary_divisors :: raise NotImplementedError(\"polynomial elementary divisors require QQ coefficients\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "Unsupported parent or enumeration, independent of size"
- },
- "lib/_sage_matrix.py :: Matrix.elementary_divisors :: return polynomial_divisors(rows, R, self.ncols(), budget) #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "poly.work"
-   }
-  },
-  "owner": "Sage kernel"
- },
  "lib/_sage_matrix.py :: Matrix.jordan_form :: raise NotImplementedError(\"jordan_form with a base ring other than ZZ or QQ, or given eigenvalues, is not implemented in sagebrush\") #0": {
   "class": "coverage",
   "owner": "linear algebra",
@@ -133,6 +111,16 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Krylov sequence method name or dimension check"
+ },
+ "lib/_sage_matrix.py :: Matrix.maxspin :: sage: matrix(QQ, 2, [1/2, 0, 0, 1/2]).maxspin(vector(QQ, [1, 3])) #0": {
+  "class": "none",
+  "owner": "Sage matrices",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/_sage_matrix.py :: Matrix.maxspin :: sage: matrix(ZZ, 3, [0, 1, 0, 0, 0, 1, 0, 1, 0]).maxspin(vector(ZZ, [1, 0, 0])) #0": {
+  "class": "none",
+  "owner": "Sage matrices",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  },
  "lib/_sage_matrix.py :: Matrix.right_kernel :: raise NotImplementedError(\"right_kernel(basis=%r) over %s is not available in sagebrush yet\" % (basis, self._base)) #0": {
   "class": "coverage",
@@ -204,11 +192,6 @@
   "owner": "Sage-mode vectors (operands that are no vectors)",
   "reason": "Sage's TypeError for a list or tuple as a vector operand: not a limit"
  },
- "lib/_sage_matrix.py :: _EigenSpace._module :: raise NotImplementedError(\"this method of an eigenspace over %s is not available in sagebrush yet\" % (self._base_name,)) #0": {
-  "class": "coverage",
-  "owner": "Sage linear algebra",
-  "reason": "Membership and conversion in an eigenspace over a field other than QQ: a missing feature, not a size."
- },
  "lib/_sage_matrix.py :: _FixedLength :: NotImplementedError: Subscript deletion not supported by Vector #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -259,17 +242,7 @@
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
  },
- "lib/_sage_matrix.py :: _allocation_allowance :: from _sage_ffmat import _heap_limit, _HEAP_SHARE #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "matrices (constructor allocation)",
-  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
- },
- "lib/_sage_matrix.py :: _allocation_allowance :: return _heap_limit() // _HEAP_SHARE #0": {
+ "lib/_sage_matrix.py :: _allocation_allowance :: figure = getattr(_sys.modules.get(\"_sage_ffmat\"), \"_heap_limit\", _capacity.heap_figure) #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -413,24 +386,10 @@
   "owner": "Sage kernel",
   "reason": "Krylov sequence method name or dimension check"
  },
- "lib/_sage_matrix.py :: _maxspin :: ff._check_field_work(R, 2 * n**3, \"maxspin\") #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "ff.work"
-   }
-  },
-  "owner": "Sage kernel"
- },
- "lib/_sage_matrix.py :: _maxspin :: raise TypeError(\"incompatible dimensions for maxspin\") #0": {
+ "lib/_sage_matrix.py :: _maxspin :: raise TypeError(\"maxspin needs a square matrix and a vector of its degree\") #0": {
   "class": "none",
-  "owner": "Sage kernel",
-  "reason": "Krylov sequence method name or dimension check"
- },
- "lib/_sage_matrix.py :: _maxspin :: raise TypeError(\"maxspin of a vector over %r, which is not a field, is not defined\" % (seed,)) #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "a vector over Z/n, n not prime, has relations without a pivot to divide by; refused as Sage refuses it; not a cap"
+  "owner": "Sage matrices",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  },
  "lib/_sage_matrix.py :: _no_sequence :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P(u), P(v))) #0": {
   "class": "none",

@@ -362,13 +362,13 @@ export const GENERATED = {
     generator: "scripts/build-cli.mjs",
     inputs: {
       "scripts/algos-archive.mjs":
-        "a2a5ef6befd28e710b830053159d7ad46156e16c27dc80acf2ab54e21bea4b33",
+        "cd0b1e823dd7db81257f761fa355089b9dd18b9b00badfc9764019ff4ca16047",
 
       "scripts/ascii-source.mjs":
         "9734fb2acf90c9e4424e5d9b034533fe6068247f9ddce420b55932d56269ddf0",
 
       "scripts/build-cli.mjs":
-        "8b9234667341a6c71fef077241f7d4866d3f2121370f8794982a480498fea022",
+        "62e01ce724a7c4c5a5a9df8bc0dbd77803f26fc54291bf900bd8621ce244f12b",
 
       "scripts/build-id.mjs":
         "e20c7f48ea0cc6b3bcf8dd0381396055b3cd738fc65ca160618e592b6910c179",
@@ -383,7 +383,7 @@ export const GENERATED = {
         "cf7ddb9772d3607d30327e31270474b37c0d0b266adb30fc6784125ddaf4df32",
 
       "scripts/lazy-lib.mjs":
-        "b6d56a07b865917bbde660e5e20bd849a206f50901c101b4e384991bb3624436",
+        "0dfa6d8079bff29ee17809f6b9023339de2bcfa09ed5299525edf6fe2e8d2059",
 
       "scripts/licence-files.mjs":
         "c4270c3922ccf442e6de4048012b1b0f3a72356477e69421c98d117a7292d223",

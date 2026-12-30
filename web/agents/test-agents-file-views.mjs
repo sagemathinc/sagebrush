@@ -149,8 +149,8 @@ try {
   const opened = await ev(`({ writes: window.__testLoc.writes, text: window.__testLoc.text("/notes.ipynb") })`);
   ok("FV-nb-no-write", opened.writes === 0, "a notebook only looked at isn't written", opened);
   ok("FV-head", nbv.name === "notes.ipynb" && /Test machine · \//.test(nbv.at ?? "") && nbv.copy, "its head: its name, its place and folder, Copy address", nbv);
-  const head = await ev(`(() => { const h = document.querySelector('#artifacts .pane-head'); return { ids: [...h.querySelectorAll('button, a')].filter((b) => !b.closest('.tabs')).map((b) => b.id), text: [...h.querySelectorAll('button')].filter((b) => !b.closest('.tabs')).map((b) => b.textContent) }; })()`);
-  ok("FV-pane-head", JSON.stringify(head.ids) === JSON.stringify(["full", "close"]) && JSON.stringify(head.text) === JSON.stringify(["⤢", "✕"]), "the pane head as the prototype's: the tab, then ⤢ and ✕ (no Open ↗, no ⧉)", head);
+  const head = await ev(`(() => { const h = document.querySelector('#artifacts .pane-head'); return { ids: [...h.querySelectorAll('button, a')].filter((b) => !b.closest('.tabs') && b.checkVisibility()).map((b) => b.id), text: [...h.querySelectorAll('button')].filter((b) => !b.closest('.tabs') && b.checkVisibility()).map((b) => b.textContent) }; })()`);
+  ok("FV-pane-head", JSON.stringify(head.ids) === JSON.stringify(["mark-file", "full", "close"]) && JSON.stringify(head.text) === JSON.stringify(["", "⤢", "✕"]), "the pane head as the prototype's: the tab, then its bookmark, ⤢ and ✕ (no Open ↗, no ⧉)", head);
   let t = await tabs();
   ok("FV-preview", t.length === 1 && t[0].preview && t[0].on, "a single click in the tree: a preview tab (in italics)", t);
   ok("FV-preview-italic", (await ev(`getComputedStyle(document.querySelector('#artifacts .tab.preview')).fontStyle`)) === "italic", "…its title in italics");
@@ -173,11 +173,11 @@ try {
   // (as wide as a phone: the bar's rows end inside it)
   const narrow = await ev(`(async () => { const f = ${shown}.querySelector('iframe.tex-frame'), was = f.style.cssText; f.style.cssText += ";width:360px;max-width:none;flex:none"; await new Promise((r) => setTimeout(r, 300)); const w = f.contentWindow.innerWidth, past = [...f.contentDocument.querySelectorAll('.tex-head button')].filter((b) => b.offsetParent && b.getBoundingClientRect().right > w).map((b) => b.textContent); f.style.cssText = was; return { w, past }; })()`);
   ok("FV-tex-narrow", narrow.w === 360 && !narrow.past.length, "…360 px wide: every button of its bar is in sight", narrow);
-  // (on a dark system: light, as the page around it is; and its bar begins where the pane does)
+  // (on a dark system: dark, as the page around it is; and its bar begins where the pane does)
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
-  const barLook = await ev(`(() => { const d = ${shown}.querySelector('iframe.tex-frame').contentDocument, s = d.defaultView.getComputedStyle(d.querySelector('.tex-head')); return { dark: matchMedia("(prefers-color-scheme: dark)").matches, light: Math.min(...s.backgroundColor.match(/\\d+/g).slice(0, 3)) > 200, left: s.paddingLeft }; })()`);
+  const barLook = await ev(`(() => { const d = ${shown}.querySelector('iframe.tex-frame').contentDocument, s = d.defaultView.getComputedStyle(d.querySelector('.tex-head')); return { dark: matchMedia("(prefers-color-scheme: dark)").matches, bar: Math.max(...s.backgroundColor.match(/\\d+/g).slice(0, 3)), left: s.paddingLeft }; })()`);
   await send("Emulation.setEmulatedMedia", { features: [] });
-  ok("FV-tex-light", barLook.dark && barLook.light && barLook.left === "12px", "…light on a dark system too, its bar from the pane's edge on", barLook);
+  ok("FV-tex-light", barLook.dark && barLook.bar < 90 && barLook.left === "12px", "…dark on a dark system, as the page around it is, its bar from the pane's edge on", barLook);
   // (an answer about a file stands for a moment, never over a write: changed there with no word of it, the write from the
   //  old text is refused, and what the page reads next is the text that is there. Asked as the frame's page asks, of a file
   //  beside the document: a write of the document itself keeps its tab)
@@ -290,9 +290,10 @@ try {
   await until(`!!${row("Mine.ipynb", "browser")}`, 10000);
   await press(row("Mine.ipynb", "browser"));
   await until(`!!${shown}?.querySelector('[data-nb=runall]') && ${shown}?.querySelector('.nb-root .cell textarea')?.value === "z = 3" && !document.querySelector('.nb-opening')`, 20000);
-  const mine = await ev(`(() => { const h = ${shown}; return { where: h.querySelector('.hnb-where')?.textContent, notice: !!h.querySelector('.nb-notice'), title: h.querySelector('.hnb-where')?.title, at: h.querySelector('.place-head .place-where')?.textContent, head: [...document.querySelectorAll('#artifacts .pane-head > button')].map((b) => b.textContent) }; })()`);
-  ok("FV-browser-nb", /^Runs in this browser/.test(mine.where ?? "") && !mine.notice && /full notebook access/.test(mine.title ?? "") && /This browser/.test(mine.at ?? ""), "This browser's notebook beside a chat: the same toolbar and line (its notice in the line's words)", mine);
-  ok("FV-browser-head", JSON.stringify(mine.head) === JSON.stringify(["⇱", "✕"]), "…its pane head: ⇱ (to Home) and ✕, as the prototype's for this browser's files", mine.head);
+  const mine = await ev(`(() => { const h = ${shown}; return { where: h.querySelector('.hnb-where')?.textContent, notice: !!h.querySelector('.nb-notice'), title: h.querySelector('.hnb-where')?.title, at: h.querySelector('.place-head .place-where')?.textContent, head: [...document.querySelectorAll('#artifacts .pane-head > button')].filter((b) => b.checkVisibility()).map((b) => b.textContent) }; })()`);
+  ok("FV-browser-nb", /^Runs in this browser/.test(mine.where ?? "") && !mine.notice && /asks before it changes one/.test(mine.title ?? "") && /This browser/.test(mine.at ?? ""), "This browser's notebook beside a chat: the same toolbar and line (its notice in the line's words)", mine);
+  ok("FV-browser-open", await until(`document.querySelector('#open-main:not([hidden])')?.getAttribute("href")?.startsWith("/?nb=")`, 3000).catch(() => false), "the local notebook has Open ↗ to the notebook page");
+  ok("FV-browser-head", JSON.stringify(mine.head) === JSON.stringify(["", "⇱", "✕"]), "…its pane head: its bookmark, ⇱ (to Home) and ✕, as the prototype's for this browser's files", mine.head);
   // (its toolbar and cells flush with the pane, as the prototype's: no inset of the notebook's own)
   const inset = await ev(`(() => { const h = ${shown}, bar = h.querySelector('.hnb-bar'), hnb = h.querySelector('.hnb'); return { pad: hnb ? getComputedStyle(hnb).paddingLeft : null, dx: bar ? Math.round(bar.getBoundingClientRect().left - h.getBoundingClientRect().left) : null }; })()`);
   ok("FV-nb-flush", inset.pad === "0px" && inset.dx === 0, "This browser's notebook beside a chat: its toolbar flush with the pane's left edge", inset);
@@ -397,6 +398,9 @@ try {
     const inSight = async (name) => { await press(`[...document.querySelectorAll('#artifacts .pane-head [data-tab]')].find((t) => t.textContent.includes(${JSON.stringify(name)}))`); await until(onTab(name), 10000); return ev(`(() => { const b = document.querySelector('#artifacts .tabs'), r = b.getBoundingClientRect(), t = b.querySelector('.tab-wrap.on').getBoundingClientRect(), x = b.querySelector('.tab-wrap.on .tab-x').getBoundingClientRect(); return { more: b.scrollWidth > b.clientWidth, whole: t.left >= r.left - 1 && x.right <= r.right + 1, bar: [r.left, r.right], tab: [t.left, x.right] }; })()`); };
     const first = await inSight("Mine.ipynb"), last = await inSight("There.ipynb");
     ok("FV-tab-in-sight", last.more && last.whole && first.whole, "more tabs than fit: the one shown is all in sight, its ✕ too", { first, last });
+    await size(280);
+    const narrow = await inSight("Mine.ipynb");
+    ok("FV-tab-narrow", narrow.whole, "a tab wider than the bar is all in sight too, its name cut short", narrow);
     await size(1400);
     await press(`document.querySelector('#artifacts .pane-head [data-tab="/Mine.ipynb"]')`);
     await until(`${onTab("Mine.ipynb")} && !!${shown}?.querySelector('[data-nb=runall]')`, 10000);
@@ -636,6 +640,8 @@ try {
   const off = [];
   for (const scale of [1.25, 2, 1.1, 1]) {
     await send("Emulation.setDeviceMetricsOverride", { width: Math.round(1440 / (scale === 1.1 ? 1.1 : 1)), height: Math.round(900 / (scale === 1.1 ? 1.1 : 1)), deviceScaleFactor: scale, mobile: false }); await sleep(200);
+    // (the pane has its new width once the page is drawn again, which on a busy machine may be later than that)
+    await ev(`new Promise((done) => { let was = -1, n = 0, all = 0; const look = () => { const w = ${shown}?.getBoundingClientRect().width ?? 0; n = w === was ? n + 1 : 0; was = w; if (n > 2 || ++all > 300) done(n > 2); else requestAnimationFrame(look); }; requestAnimationFrame(look); })`);
     const read = await where(); await press(toggle); await until(edits, 5000); await sleep(200);
     const edit = await where(); off.push(...moved(read, edit).map((x) => [scale, "Edit", ...x]));
     if (scale === 1) break;
@@ -748,9 +754,11 @@ try {
   await edit(".me"); await press(plain); await sleep(200); await send("Input.insertText", { text: "HERE " }); await holds("long.md", "/HERE/"); const typedAt = (await has("long.md")).indexOf("HERE") - 7;
   ok("FV-md-long", at0 > 2000 && y1 === 1000 && Math.abs(at1 - at0) < 5 && Math.abs(at2 - at0) < 300 && Math.abs(at4 - at3) < 300 && at3 > at0 + 1000 && Math.abs(typedAt - at4) < 500, "within a long paragraph: Edit, its Markdown and View stay where it's read, and what's typed goes there", { at0, at1, y1, at2, at3, at4, typedAt });
 
+  // (a file typed in has its tab kept: closed, it's opened anew)
+  const shut = async (n) => { const x = `document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/${n}"]')`; await ev(`(${x}?.click(), true)`); await until(`!${x}`, 5000); };
   // (a pane beside the chat in a narrow window: every button of the file's head in sight, read and edited)
   const parts = (on) => ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"); if (${on}) l.readInParts = async () => {}; else delete l.readInParts; return true; })()`);
-  await parts(true); await size(960); await look("code.py"); await look("words.md");
+  await shut("words.md"); await parts(true); await size(960); await look("code.py"); await look("words.md");
   const inSight = () => ev(`(() => { const h = ${shown}.querySelector('.place-head'), r = h.getBoundingClientRect(), bs = [...h.querySelectorAll('button')].filter((b) => b.offsetWidth); return { w: r.width, h: r.height, over: h.scrollWidth - h.clientWidth, n: bs.length, hidden: bs.filter((b) => { const q = b.getBoundingClientRect(); return q.left < r.left || q.right > r.right || !b.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }).map((b) => b.textContent) }; })()`);
   const h0 = await inSight(); await edit(); const h1 = await inSight(); await shot("head-narrow");
   ok("FV-head-narrow", h1.w < 400 && h0.n >= 3 && h1.n >= 5 && !h0.hidden.length && !h1.hidden.length && h1.over <= 0 && h1.h === h0.h && h1.n === 6, "a narrow pane beside the chat: every button of the file's head in sight, read and edited", { h0, h1 });
@@ -784,7 +792,7 @@ try {
 
   // (a touch screen: the plain editor, a block at a time, its line being written all there to read)
   await send("Emulation.setTouchEmulationEnabled", { enabled: true }); await send("Emulation.setEmitTouchEventsForMouse", { enabled: false }).catch(() => {});
-  await press(row("words.md")); await until(`!!${shown}?.querySelector('.place-view')`, 5000); await press(toggle);
+  await shut("words.md"); await press(row("words.md")); await until(`!!${shown}?.querySelector('.place-view')`, 5000); await press(toggle);
   await until(`!!${shown}.querySelector('.mb, .me')`, 5000).catch(() => {});
   const touch = await ev(`({ coarse: matchMedia("(pointer: coarse)").matches, plain: !!${shown}.querySelector('.mb-edit textarea'), menu: !${shown}.querySelector('.md-format').hidden || !${plain}.hidden })`);
   ok("FV-md-touch", touch.coarse && touch.plain && !touch.menu, "a touch screen: the plain editor", touch);

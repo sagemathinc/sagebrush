@@ -20,7 +20,7 @@ const home = tempHome("sbai-"), work = join(home, "work"), dir = join(home, "sta
 mkdirSync(work);
 const LOG = process.env.STUB_LOG = join(home, "stub.log");
 Object.assign(process.env, { CLAUDE_CONFIG_DIR: join(home, "cc"), CODEX_HOME: join(home, "cx"), STUB_STRICT_RESUME: "1" });
-const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 const opts = { dir, name: "attic", home, work, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.0.0-dev", service: false }, log: () => {} };
 let H = startHost(opts);
 const cli = async (...a) => { const p = Bun.spawn(["bun", CLI, "agent", "import", ...a, "--dir", dir], { stdout: "pipe", stderr: "pipe", env: { ...process.env, HOME: home } }); const [out, err] = [await new Response(p.stdout).text(), await new Response(p.stderr).text()]; return { code: await p.exited, out, err }; };
@@ -126,10 +126,10 @@ try {
   ok(new RegExp(`^sessions/\\d{4}/\\d\\d/\\d\\d/rollout-[\\dT-]{19}-${xm.thread}\\.jsonl$`).test(rel) && JSON.parse(xk.split("\n")[0]).payload.id === xm.thread && xm.thread !== OLD, "Codex: a new thread, under the only kind of name Codex finds, the same inside", rel);
   ok(JSON.parse(xk.split("\n")[0]).payload.model_provider === "own" && JSON.parse(contextOf("codex", J(roll), { id: OLD, cwd: "/", now: T0 }).text.split("\n")[0]).payload.model_provider === "openai", "…with the model provider Codex uses here (without one it can't go on)", xk.slice(0, 400));
   ok(["KEPT", "sealed", "after it", "fine"].every((w) => xk.includes(w)) && !/OLD HOST|BEFORE|environment_context|old\/place|paginated/.test(xk) && !xk.includes(OLD), "…from the last compaction on, without the old host's words", xk);
-  // (it came without a name, and is given one before its first message)
-  const nameless = !H.messages.handleOf(X); H.messages.setAgent(X, { handle: "on-codex" });
+  // (it came without a name: it has its title's at once, and is given one before its first message)
+  const nameless = H.messages.handleOf(X) === "on-codex" && H.messages.isAuto(X); H.messages.setAgent(X, { handle: "our-codex" });
   await say(X, "hello");
-  ok(nameless && H.chats.get(X).meta.thread === xm.thread && told().id === xm.thread && told().text.includes(`You are now @${H.messages.handleOf(X)} on`) && H.messages.handleOf(X) === "on-codex" && lines(LOG).filter((x) => x.method === "thread/start").length === 0, "…and it goes on in that thread, told the name it has by then", told());
+  ok(nameless && H.chats.get(X).meta.thread === xm.thread && told().id === xm.thread && told().text.includes(`You are now @${H.messages.handleOf(X)} on`) && H.messages.handleOf(X) === "our-codex" && lines(LOG).filter((x) => x.method === "thread/start").length === 0, "…and it goes on in that thread, told the name it has by then", told());
   await cli(make("d.sbagent", { agent: { title: "No context", name: undefined } }), "--mine", "--copy");
   const D = H.chats.list().find((c) => c.title === "No context").id;
   ok(!H.chats.get(D).meta.started && H.chats.get(D).after(0, 1e9).some((e) => /it gets the end of this chat/.test(e.params.text)), "a file without the context: a new session, and the person is told");

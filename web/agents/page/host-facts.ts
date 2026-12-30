@@ -3,6 +3,7 @@
 // the host can't be reached; a sign-out forgets it with the rest of the hosts' (hostlink/sign-out.ts HOST_FACTS).
 //   - One call for all of it (host.facts), which a host answers at once with what it last heard, asking the programs
 //     behind that; when they say something else it tells every page (accounts.changed), and it's asked again.
+//     How much of a sign-in is used comes with the notice itself (accounts.used).
 //   - Asked as its connection opens, so it's mostly here before the window is. A host from before host.facts is asked by
 //     accounts.list, for which it runs each program first: only while a window shows it.
 //   - One question at a time on a connection: what changes there meanwhile (a turn begins or ends) is asked once that one is
@@ -13,11 +14,12 @@ import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
 import { HOST_FACTS } from "../../workspace/hostlink/sign-out";
 import type { HostLink } from "./host-live";
 import { updatesOf } from "./host-update";
+import { usedFrom, type Used } from "../usage/limits";
 
 /** `asking`: the host hasn't heard yet from the program; `unknown`: the program didn't say. */
-export type SignIn = { id: string; key: string; signedIn: boolean; who: string; removable: boolean; inUse: boolean; asking: boolean; unknown: boolean };
-export type Program = { agent: "claude" | "codex"; name: string; installed: boolean; managed: boolean; asking: boolean; accounts: SignIn[] };
-export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, its code (its key's fingerprint, as `sagebrush-host browsers` has it), when it was paired and by which one (that one's code): as the host says it, never kept here */ key?: string; code?: string; added?: number; addedBy?: string; /** it has no way in any more: signed out then, or let go as it wasn't used */ out?: number; idle?: boolean };
+export type SignIn = { id: string; key: string; signedIn: boolean; who: string; removable: boolean; inUse: boolean; chats?: string[]; /** how much of it is used; not there: its host is too old to say */ usage?: Used; asking: boolean; unknown: boolean };
+export type Program = { agent: "claude" | "codex"; name: string; installed: boolean; /** not installed: how many bytes installing it downloads (a host from before doesn't say) */ size?: number; managed: boolean; asking: boolean; accounts: SignIn[] };
+export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, its code (its key's fingerprint, as `sagebrush-host browsers` has it), when it was paired and by which one (that one's code): as the host says it, never kept here */ key?: string; code?: string; added?: number; addedBy?: string; /** the codes of those it let in, at any remove, that are still there */ letIn?: string[]; /** it has no way in any more: signed out then, or let go as it wasn't used */ out?: number; idle?: boolean };
 const UNKNOWN_METHOD = -32601;
 /** (a host asked by accounts.list asks each program first) */
 const ASK_MS = 45_000;
@@ -29,22 +31,28 @@ export const text = (v: unknown, max: number) => (typeof v === "string" ? v.repl
 export function programsOf(v: unknown): Program[] {
   const list = (v as { agents?: unknown } | null | undefined)?.agents;
   return (Array.isArray(list) ? list : []).filter((a) => a && (a.agent === "claude" || a.agent === "codex")).map((a) => ({
-    agent: a.agent, name: a.agent === "claude" ? "Claude Code" : "Codex", installed: a.installed === true, managed: a.managed === true, asking: a.asking === true,
+    agent: a.agent, name: a.agent === "claude" ? "Claude Code" : "Codex", installed: a.installed === true, ...(a.installed !== true && typeof a.size === "number" && a.size > 0 && a.size < 1e12 ? { size: a.size } : {}), managed: a.managed === true, asking: a.asking === true,
     accounts: (Array.isArray(a.accounts) ? a.accounts : []).slice(0, 64).filter((s: any) => s && typeof s.id === "string" && s.id)
-      .map((s: any) => ({ id: s.id, key: typeof s.key === "string" ? s.key : "", signedIn: s.signedIn === true, who: text(s.who, 120), removable: s.removable === true && s.id !== "default", inUse: s.inUse === true, asking: s.asking === true, unknown: s.unknown === true && s.signedIn !== true }))
+      .map((s: any) => ({ id: s.id, key: typeof s.key === "string" ? s.key : "", signedIn: s.signedIn === true, who: text(s.who, 120), removable: s.removable === true && s.id !== "default", inUse: s.inUse === true, chats: Array.isArray(s.chats) ? s.chats.filter((id: unknown) => typeof id === "string") : undefined, usage: usedFrom(s.usage), asking: s.asking === true, unknown: s.unknown === true && s.signedIn !== true }))
       .sort((a: SignIn, b: SignIn) => Number(b.id === "default") - Number(a.id === "default")),
   }));
 }
+/** Those that one which was removed had let in, as device.remove answers. */
+export const letInOf = (r: unknown): Device[] => {
+  const l = (r as { letIn?: unknown } | null)?.letIn;
+  return (Array.isArray(l) ? l : []).slice(0, 100).filter((x) => x && typeof x === "object" && text(x.fingerprint, 40)).map((x) => ({ name: text(x.name, 80), current: false, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, code: text(x.fingerprint, 40), ...(typeof x.out === "number" ? { out: x.out } : {}), ...(x.idle === true ? { idle: true } : {}) }));
+};
 function devicesOf(v: unknown): Device[] | null {
   const { devices: l, left } = (v ?? {}) as { devices?: unknown; left?: unknown };
   const out = (Array.isArray(left) ? left : []).slice(-50).filter((x) => x && typeof x === "object").map((x) => ({ ...x, current: false, ...(x.idle === true ? {} : { out: x.left }) }));
-  return Array.isArray(l) ? [...l.slice(0, 200), ...out].filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, ...(typeof x.key === "string" && x.key ? { key: x.key.slice(0, 64) } : {}), ...(text(x.fingerprint, 40) ? { code: text(x.fingerprint, 40) } : {}), ...(typeof x.added === "number" ? { added: x.added } : {}), ...(text(x.addedBy, 40) ? { addedBy: text(x.addedBy, 40) } : {}), ...(typeof x.out === "number" ? { out: x.out } : {}), ...(x.idle === true ? { idle: true } : {}) })) : null;
+  return Array.isArray(l) ? [...l.slice(0, 200), ...out].filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, ...(typeof x.key === "string" && x.key ? { key: x.key.slice(0, 64) } : {}), ...(text(x.fingerprint, 40) ? { code: text(x.fingerprint, 40) } : {}), ...(Array.isArray(x.letIn) && x.letIn.length ? { letIn: x.letIn.slice(0, 100).map((c: unknown) => text(c, 40)).filter(Boolean) } : {}), ...(typeof x.added === "number" ? { added: x.added } : {}), ...(text(x.addedBy, 40) ? { addedBy: text(x.addedBy, 40) } : {}), ...(typeof x.out === "number" ? { out: x.out } : {}), ...(x.idle === true ? { idle: true } : {}) })) : null;
 }
 /** What the host hasn't heard yet itself (it has just started) stays as it was last known here. */
 function over(was: Program[], now: Program[]): Program[] {
   return now.map((p) => {
     const w = was.find((x) => x.agent === p.agent);
-    if (!w || w.asking) return p;
+    // (nor of one not installed then, whose sign-ins were none)
+    if (!w || w.asking || (p.installed && !w.installed)) return p;
     if (p.asking) return w;
     return { ...p, accounts: p.accounts.map((s) => { const o = s.asking ? w.accounts.find((x) => x.id === s.id && x.key === s.key && !x.asking) : undefined; return o ? { ...s, signedIn: o.signedIn, who: o.who, asking: false, unknown: o.unknown } : s; }) };
   });
@@ -66,14 +74,14 @@ function follow(link: HostLink) {
   let programs = programsOf(was), devices = devicesOf(was), version = text(was?.version, 40), deployment = text(was?.deployment, 40);
   /** `why`: the last asking failed, or (`slow`) isn't answered yet; `old`: a host from before its sign-ins could be seen here */
   let why = "", slow = false, old = false, ends = false, gen = 0, running: string | null = null, timer = 0;
-  const told = new Set<() => void>();
-  const tell = () => { for (const f of [...told]) { try { f(); } catch {} } };
+  const told = new Set<() => void>(), heard = new Set<() => void>();
+  const tell = () => { for (const f of [...told, ...heard]) { try { f(); } catch {} } };
 
   function keep() {
     // (a sign-out, or this host forgotten, meanwhile: nothing of it is written after)
     if (link.dropped || link.removed || !hostRecords().some((r) => r.id === id)) return;
     try {
-      const v = all(), now = { agents: programs.filter((p) => !p.asking).map((p) => ({ ...p, accounts: p.accounts.filter((s) => !s.asking).map((s) => ({ ...s, inUse: false })) })), devices: devices && devices.map(({ name, current, lastUsed, out, idle }) => ({ name, current, lastUsed, out, idle })), version, ...(deployment ? { deployment } : {}) };
+      const v = all(), now = { agents: programs.filter((p) => !p.asking).map((p) => ({ ...p, accounts: p.accounts.filter((s) => !s.asking).map((s) => ({ ...s, inUse: false, chats: undefined })) })), devices: devices && devices.map(({ name, current, lastUsed, out, idle }) => ({ name, current, lastUsed, out, idle })), version, ...(deployment ? { deployment } : {}) };
       if (JSON.stringify(v[id]) !== JSON.stringify(now)) localStorage.setItem(HOST_FACTS, JSON.stringify({ ...v, [id]: now }));
     } catch {}
   }
@@ -146,6 +154,14 @@ function follow(link: HostLink) {
   // (it let this browser go: what it said of itself goes, here and in the storage (sign-out.ts forgetSeen))
   link.letGo.add(() => { asked++; programs = []; devices = null; version = deployment = why = ""; old = false; tell(); });
   link.notify.add((method, p) => {
+    // (how much of a sign-in is used: all that changed is in the notice, so nothing is asked)
+    if (method === "accounts.used") {
+      const l = (p as { accounts?: unknown } | null)?.accounts, by = new Map((Array.isArray(l) ? l : []).filter((x) => x && typeof x.id === "string").map((x) => [`${x.agent} ${x.id} ${x.key}`, usedFrom(x.usage)]));
+      let news = false;
+      programs = programs.map((g) => ({ ...g, accounts: g.accounts.map((s) => { const u = by.get(`${g.agent} ${s.id} ${s.key}`); if (!u) return s; news = true; return { ...s, usage: u }; }) }));
+      if (news) { keep(); tell(); }
+      return;
+    }
     if (method === "accounts.changed" || /^device\.(added|removed|left)$/.test(method)) void ask();
     // (which chats work now: their start and end change which sign-in is in use. And the next turn of the same chat, a
     //  message that waited, may run on another one, with the chat at work throughout)
@@ -174,5 +190,7 @@ function follow(link: HostLink) {
     /** a browser removed there ends what runs there for it alone (a host before that: only its connections) */
     get ends() { return ends; },
     afresh, again, changed, check: () => ask(true, true), failed, told,
+    /** told the same things, by one that shows none of it: nothing is asked for its sake */
+    heard,
   };
 }

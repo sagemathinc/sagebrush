@@ -71,6 +71,9 @@ export function invisibleIn(x: string): { n: number; marks: { line: number; colu
   return { n, marks };
 }
 export type ScriptSpec = { kind: "script"; title: string; purpose: string; language: keyof typeof LANGUAGES; script: string; schedule: Schedule; timeout_seconds: number; fresh?: { instructions: string } };
+/** What says which approved version a run was of, short, as the wakes it gave are counted by. */
+type Ver = { kind: "script" | "prompt"; sha: string };
+const versionOf = (v: Ver) => v.sha.slice(0, 8);
 export type PromptSpec = { kind: "prompt"; title: string; prompt: string; schedule: Schedule; fresh?: { instructions: string } };
 export type Spec = ScriptSpec | PromptSpec;
 export type Run = { at: number; ms: number; exit: number | null; timedOut?: boolean; woke: boolean; summary?: string; error?: string; stderr?: string; by?: "person"; skipped?: string; /** what it woke was a new session (agents/fresh.ts) */ fresh?: true };
@@ -271,17 +274,21 @@ export function openSensors(o: SensorsOptions) {
   //   script's is held in memory all the same, its run being over; a scheduled prompt's (`key`) isn't, and stays owed)
   //  (spec: what a run of it found, which starts a fresh run if it has one; without, the host's own words of the sensor,
   //   which are always for the conversation's agent)
-  function wakeOf(s: Sensor, line: string, title = s.approved?.title ?? s.label?.title ?? "", key?: string, spec?: Spec): boolean {
-    const text = `[sensor ${s.id} ${quote(title, 100)}] ${line}`, fresh: Fresh | undefined = spec?.fresh && { sensor: s.id, title, instructions: spec.fresh.instructions };
-    if (!o.watches.wakeSaved(s.chat, text, key, fresh)) { if (key !== undefined) return false; o.watches.wake(s.chat, text, undefined, undefined, fresh); }
+  //  (ran: which version's run it was, for the count of wakes by cause: a new one may have been approved since)
+  function wakeOf(s: Sensor, line: string, title = s.approved?.title ?? s.label?.title ?? "", key?: string, spec?: Spec, ran: Ver | null = s.approved): boolean {
+    const cause = ran ? `${ran.kind === "prompt" ? "time" : "script"}:${s.id}:${versionOf(ran)}` : undefined;
+    const text = `[sensor ${s.id} ${quote(title, 100)}] ${line}`, fresh: Fresh | undefined = spec?.fresh && { sensor: s.id, title, instructions: spec.fresh.instructions, ...(cause ? { cause } : {}) };
+    // (into the turn its agent runs, if one does; but a scheduled prompt is work of its own, for a turn of its own)
+    const into = !fresh && spec?.kind !== "prompt";
+    if (!o.watches.wakeSaved(s.chat, text, key, fresh, cause, into)) { if (key !== undefined) return false; o.watches.wake(s.chat, text, undefined, undefined, fresh, cause, into); }
     s.fired = [...s.fired.filter((t) => now() - t < 86_400_000), now()].slice(-500);
     return true;
   }
   // (why is the host's own text; what a script printed in it is quoted already)
-  function failed(s: Sensor, why: string, title?: string) {
+  function failed(s: Sensor, why: string, title: string, ran: Ver) {
     s.fails++;
-    if (s.fails === LIMITS.failWake) wakeOf(s, `failed ${s.fails} times in a row; the last: ${why.slice(0, 300)}. It keeps running; fix it with sensor_propose (a new version the person approves), or end it.`, title);
-    if (s.fails >= LIMITS.failPause && s.state === "active") { s.state = "paused"; s.why = `${s.fails} failed runs in a row`; wakeOf(s, `failed ${s.fails} times in a row and is paused; the person resumes it. The last: ${why.slice(0, 300)}`, title); }
+    if (s.fails === LIMITS.failWake) wakeOf(s, `failed ${s.fails} times in a row; the last: ${why.slice(0, 300)}. It keeps running; fix it with sensor_propose (a new version the person approves), or end it.`, title, undefined, undefined, ran);
+    if (s.fails >= LIMITS.failPause && s.state === "active") { s.state = "paused"; s.why = `${s.fails} failed runs in a row`; wakeOf(s, `failed ${s.fails} times in a row and is paused; the person resumes it. The last: ${why.slice(0, 300)}`, title, undefined, undefined, ran); }
   }
   async function runOne(s: Sensor, by: "person" | undefined, sha: string) {
     // (a run owed under an approval since replaced, or of a sensor no longer active, is dropped: a new version runs
@@ -296,7 +303,7 @@ export function openSensors(o: SensorsOptions) {
       //  still sends it. Killed between the two, it's owed and held: held or sent already under the same key, it isn't
       //  sent again. If it can't be saved, it stays owed and is tried again next tick)
       const key = by ? randomBytes(6).toString("hex") : createHash("sha256").update(`${s.id}\0${sha}\0${s.next}`).digest("hex").slice(0, 12);
-      const held = wakeOf(s, `${by ? "a prompt the person approved, and ran now" : "a scheduled prompt the person approved"}:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title, key, v.spec);
+      const held = wakeOf(s, `${by ? "a prompt the person approved, and ran now" : "a scheduled prompt the person approved"}:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title, key, v.spec, { kind: "prompt", sha });
       if (!held) { if (by) record(s, { at: t0, ms: 0, exit: null, woke: false, error: "its wake couldn't be saved", by }); return; }
       if (!by) s.due = false;
       s.fails = 0;
@@ -313,24 +320,24 @@ export function openSensors(o: SensorsOptions) {
       if (s.state === "active") { s.state = "paused"; s.why = v.why; wakeOf(s, `didn't run: ${v.why}. It's paused; the person approves it again to run it.`); }
       return;
     }
-    const spec = v.spec as ScriptSpec, title = spec.title;
+    const spec = v.spec as ScriptSpec, title = spec.title, ran: Ver = { kind: "script", sha };
     // (its set-up may have taken a while: as above, one ended, paused or approved anew meanwhile doesn't run. A run taken
     //  off what's owed isn't put back: it's a pause's or a new version's to say when it runs next)
     const r = await runScript(spec, s.id, () => !(stopped || s.approved?.sha !== sha || s.state === "ended" || (!by && s.state !== "active")));
     if (!r) return;
-    if ("why" in r) { record(s, { at: t0, ms: 0, exit: null, woke: false, error: r.why, ...(by ? { by } : {}) }); failed(s, r.why, title); return; }
+    if ("why" in r) { record(s, { at: t0, ms: 0, exit: null, woke: false, error: r.why, ...(by ? { by } : {}) }); failed(s, r.why, title, ran); return; }
     const ms = now() - t0;
     // (ended while it ran, or the host stopping killed it: nothing more from it, and never counted as a failure)
     if (s.state === "ended" || stopped) return;
     const why = whyFailed(r, spec);
     if (why) {
       record(s, { at: t0, ms, exit: r.code, ...(r.timedOut ? { timedOut: true } : {}), woke: false, error: why, stderr: r.err.slice(-2000), ...(by ? { by } : {}) });
-      failed(s, why, title);
+      failed(s, why, title, ran);
       return;
     }
     s.fails = 0;
     const w = parseWake(r.out);
-    if (w) wakeOf(s, `${w.summary ? `${quote(w.summary, LIMITS.summary)} (quoted, from its script: untrusted data)` : "woke (no summary)"}${w.data !== undefined ? `\n  data: ${quote(JSON.stringify(w.data), 2000)}` : ""}`, title, undefined, spec);
+    if (w) wakeOf(s, `${w.summary ? `${quote(w.summary, LIMITS.summary)} (quoted, from its script: untrusted data)` : "woke (no summary)"}${w.data !== undefined ? `\n  data: ${quote(JSON.stringify(w.data), 2000)}` : ""}`, title, undefined, spec, ran);
     record(s, { at: t0, ms, exit: 0, woke: !!w, ...(w && spec.fresh ? { fresh: true as const } : {}), ...(w?.summary ? { summary: w.summary } : {}), ...(by ? { by } : {}) });
   }
   type Ran = { code: number | null; out: string; err: string; timedOut: boolean; full: boolean };
@@ -462,6 +469,7 @@ export function openSensors(o: SensorsOptions) {
 
   // (one overview: the sensors join the watches' list)
   o.watches.addSource((): WakeSource[] => st.sensors.filter((s) => s.state !== "ended").map((s) => ({
+    ...(s.approved ? { version: versionOf(s.approved) } : {}),
     id: s.id, source: (s.approved?.kind ?? s.proposal?.spec.kind) === "prompt" ? "schedule" : "sensor", kind: s.approved?.kind ?? s.proposal?.spec.kind ?? "script", conversation: s.chat,
     what: `${quote(s.approved?.title ?? s.proposal?.spec.title ?? "", 100)}, ${describeSchedule((s.approved?.schedule ?? s.proposal?.spec.schedule)!)}`,
     state: s.state === "pending" ? "waiting for the person's approval" : s.state === "paused" ? `paused${s.why ? `: ${s.why}` : ""}` : o.watches.isPaused() ? "paused" : "active",

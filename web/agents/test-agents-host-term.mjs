@@ -203,16 +203,16 @@ try {
   await drag(at0.x - 300, at0.y + 120, 4000, 4000);
   const p3 = await rect();
   ok("HT-inside", p3.x + p3.w <= 1601 && p3.y + p3.h <= 901, "dragged past the window's edge: it stays whole on the screen", p3);
-  const bg = () => ev(`getComputedStyle(${D}).backgroundColor`), ink = () => ev(`getComputedStyle(${D}.querySelector('.ht-body:not([hidden]) .xterm-rows')).color`), dark = [await bg(), await ink()];
-  await press(btn("Light", D)); await sleep(200);
-  const light = [await bg(), await ink()], lum = (c) => c.match(/\d+/g).slice(0, 3).reduce((a, x) => a + +x, 0);
-  ok("HT-look", lum(dark[0]) < 150 && lum(dark[1]) > 500 && lum(light[0]) > 650 && lum(light[1]) < 200, "dark, then light: each readable", { dark, light });
+  const bg = () => ev(`getComputedStyle(${D}).backgroundColor`), ink = () => ev(`getComputedStyle(${D}.querySelector('.ht-body:not([hidden]) .xterm-rows')).color`), light = [await bg(), await ink()];
+  await press(btn("Dark", D)); await sleep(200);
+  const dark = [await bg(), await ink()], lum = (c) => c.match(/\d+/g).slice(0, 3).reduce((a, x) => a + +x, 0);
+  ok("HT-look", lum(dark[0]) < 150 && lum(dark[1]) > 500 && lum(light[0]) > 650 && lum(light[1]) < 200, "light as the page is, then dark: each readable", { dark, light });
   await press(btn("Full screen", D)); await sleep(200);
   const p4 = await rect();
   await press(btn("Smaller", D)); await sleep(200);
   ok("HT-full", p4.w > 1570 && p4.h > 870 && near(await rect(), p3), "full screen, and back to its place", p4);
-  ok("HT-keep", await ev(`!!localStorage.getItem('sb-host-term-place') && localStorage.getItem('sb-term-theme') === 'light'`), "its place, size and look are kept in this browser");
-  await press(btn("Dark", D));
+  ok("HT-keep", await ev(`!!localStorage.getItem('sb-host-term-place') && localStorage.getItem('sb-term-theme') === 'dark'`), "its place, size and look are kept in this browser");
+  await press(btn("Light", D));
 
   // ---- hidden and shown
   await press(`${D}.querySelector('.ht-hide')`);
@@ -798,6 +798,95 @@ try {
     }
     await more("Close this one");
     await until(`${D}.querySelectorAll('.ht-tab').length === 1`);
+  }
+
+  // ---- on a phone: its keys, and pasting (web/term/test-touch-paste.mjs has the field itself, in each browser)
+  {
+    const reopen = async () => {
+      await ev(`(window.before = 1, true)`);
+      await send("Page.reload");
+      await until(`window.before === undefined && !!document.querySelector('.ht-open') && !document.querySelector('.ht-open').hidden`, 20000);
+      await until(`${D} && !${D}.hidden && !!${D}.querySelector('.xterm-rows') || (document.querySelector('.ht-open').click(), false)`, 15000);
+      await has(/\$\s*$/);
+    };
+    ok("HT-mouse", await ev(`!${D}.querySelector('.ht-keys, .term-paste')`), "with a mouse there are no such keys, and no Paste");
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 664, deviceScaleFactor: 1, mobile: true });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await reopen();
+    const K = `${D}.querySelector('.ht-body:not([hidden]) + .ht-keys')`, F = `${D}.querySelector('.term-paste textarea')`;
+    const tap = async (sel) => { const [x, y] = await ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(150); };
+    const paste = async (t) => { await tap(btn("Paste", K)); await ev(`(() => { const d = new DataTransfer(); d.setData("text/plain", ${JSON.stringify(t)}); ${F}.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); return true; })()`); };
+    // (what the browser answers a page that asks for the clipboard; refused: the field)
+    const clip = (t) => ev(`(Object.defineProperty(navigator, "clipboard", { value: { readText: async () => { const t = ${JSON.stringify(t)}; if (t === null) throw new DOMException("no", "NotAllowedError"); return t; } }, configurable: true }), true)`);
+    await clip("echo one''press-1\n");
+    await tap(btn("Paste", K));
+    ok("HT-press", await has(/echo one''press-1$/m) && !(await has(/^onepress-1/m, 400)) && await ev(`!${F}`), "one press: the clipboard's text is at the shell's prompt, not run, with no field", await ev(text));
+    await tap(btn("Enter", K));
+    ok("HT-press-run", await has(/^onepress-1$/m), "…and the row's Enter runs it", await ev(text));
+    await clip("echo two''a\necho two''b\n");
+    await tap(btn("Paste", K));
+    ok("HT-press-lines", await ev(`${F}?.value === "echo two''a\\necho two''b"`) && !(await has(/two/, 400)), "several lines wait in the field, not run", await ev(text));
+    await tap(btn("Send 2 lines", D));
+    // (its first output may stand right behind the second line, which the terminal shows as it comes)
+    ok("HT-press-sent", await has(/twoa$/m) && !(await has(/twob/, 400)), "…and go with Send, the last one not run", await ev(text));
+    await tap(btn("Enter", K));
+    await has(/^twob$/m);
+    await clip(null);
+    await tap(btn("Paste", K));
+    const room = [];
+    for (const [width, height] of [[390, 664], [360, 560], [664, 390]]) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+      await sleep(400);
+      room.push(await ev(`(() => { const t = ${D}.querySelector('.ht-body:not([hidden])').getBoundingClientRect(), f = ${F}.getBoundingClientRect(), k = ${K}.getBoundingClientRect(); return { h: t.height, field: f.height, fits: f.bottom <= t.top && f.left >= 0 && [...document.querySelectorAll('.term-paste button')].every((b) => b.getBoundingClientRect().right <= innerWidth) && k.bottom <= innerHeight, size: parseFloat(getComputedStyle(${F}).fontSize) }; })()`));
+      if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `host-${width}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+    }
+    ok("HT-paste-room", room.every((r) => r.h >= 100 && r.field >= 44 && r.fits && r.size >= 16), "on a phone, upright and on its side: Paste's field above the terminal, which has room", room);
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 664, deviceScaleFactor: 1, mobile: true });
+    await sleep(400);   // (as above: a tap goes by where its button is, once that size is drawn)
+    await tap(btn("Cancel", D));
+    ok("HT-paste-cancel", await until(`!${F}`, 3000), "Cancel: the field is gone");
+    await paste("echo pas''ted-1\r\n");
+    ok("HT-paste", await has(/echo pas''ted-1$/m) && !(await has(/^pasted-1/m, 400)) && await ev(`!${F}`), "what's pasted is at the shell's prompt, not run", await ev(text));
+    await tap(btn("Enter", K));
+    ok("HT-paste-run", await has(/^pasted-1$/m) && (await ev(text)).split("echo pas''ted-1").length === 2, "…once, and the row's Enter runs it", await ev(text));
+    ok("HT-paste-kept", await ev(`!JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("ted-1") && !document.querySelector('#editor').textContent.includes("ted-1")`), "…and it's nowhere else on the page");
+    // (the host not reached: what's in the field stays there, short or long, and goes once it's sent again to the same shell)
+    const put = (t) => ev(`(${F}.value = ${t}, true)`), field = () => ev(`${F}?.value.length`);
+    cut();
+    await seen(`/reconnecting/.test(${said})`);
+    await tap(btn("Paste", K));
+    const kept2 = [];
+    for (const t of [`"echo st''ays"`, `"x".repeat(65537)`]) { await put(t); await tap(btn("Send", D)); kept2.push(await field(), await ev(said)); }
+    ok("HT-paste-away", kept2[0] === 12 && kept2[2] === 65537 && !kept2.some((x) => /Not typed|what you typed/.test(x)), "the host not reached: what Paste's field has stays in it with Send", kept2);
+    await put(`"echo st''ays"`);
+    link.down = false;
+    const back = await seen(`${said} === ""`, 25000) && await field() === 12;
+    await tap(btn("Send", D)); await tap(btn("Enter", K));
+    ok("HT-paste-back", back && await has(/^stays$/m) && await ev(`!${F}`), "…and goes to that same shell with Send, once it's reached", [back, await ev(said), await ev(text)]);
+    // (started again: another shell. What was in the field, or came from the clipboard, for the old one isn't for it)
+    for (const [id, begin, end] of [["HT-paste-anew", async () => { await tap(btn("Paste", K)); await put(`"rm -rf important"`); await ev(`(window.field = ${F}, true)`); }, () => ev(`window.field.value === ""`)],
+      ["HT-press-anew", async () => { await ev(`(navigator.clipboard.readText = () => new Promise((r) => { window.say = r; }), true)`); await tap(btn("Paste", K)); }, () => ev(`(window.say("rm -rf important"), true)`)]]) {
+      await line("echo be''fore"); await has(/^before$/m);
+      await begin();
+      cut();
+      await seen(`/reconnecting/.test(${said})`);
+      H.stop(); H = startHost(opts("lab box", ".host-a"));
+      link.down = false;
+      const told = await seen(`${said}.includes("this is another shell than it was for")`, 25000), prompt = await has(/^\$\s*$/);
+      const over = await end();
+      await sleep(500);
+      ok(id, told && prompt && over && await ev(`!${F}`) && !/important/.test(await ev(text)), "the shell replaced by another one: what Paste had for the old one doesn't reach it, and it says so", [told, prompt, over, await ev(said), await ev(text)]);
+      await press(btn("Type again", D));
+    }
+    await clip(null);
+    await tap(btn("Paste", K));
+    await ev(`(window.field = ${F}, window.field.value = "secret", document.querySelector('.ht-hide').click(), true)`);
+    ok("HT-paste-hidden", await ev(`!document.querySelector('.term-paste') && window.field.value === ""`), "the terminal hidden: the field is emptied and gone");
+    await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    await ev(`(window.before = 1, true)`);
+    await send("Page.reload");
+    await until(`window.before === undefined && document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20000);
   }
 
   // ---- a host without a terminal
