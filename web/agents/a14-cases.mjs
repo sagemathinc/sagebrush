@@ -432,8 +432,14 @@ const recordFacts = (P) => P.ev(`(() => { const raw = sessionStorage.getItem(${J
 
 export async function runA14({ site, ok, want = () => true }) {
   const only = process.env.A14 ? new Set(process.env.A14.split(",")) : null;
+  // (A14_PART=K/N: every N-th case from the K-th on, so the parts together run each case once, also one added later. One
+  //  after another the cases take 15 minutes; CI runs two halves at once, web-artifacts.3)
+  const part = process.env.A14_PART ? /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(process.env.A14_PART)?.slice(1).map(Number) : [1, 1];
+  if (!part || part[0] > part[1] || (only && process.env.A14_PART)) throw new Error(`A14_PART=${process.env.A14_PART}: want K/N with 1 <= K <= N, and no A14 beside it`);
+  let cases = 0, ran = 0;
   const run = async (id, body) => {
-    if (only && !only.has(id)) return;
+    if (only ? !only.has(id) : cases++ % part[1] !== part[0] - 1) return;
+    ran++;
     curCase = id;
     let B = null, A = null;
     try {
@@ -2985,4 +2991,5 @@ export async function runA14({ site, ok, want = () => true }) {
     for (let t = Date.now(); !gone && Date.now() - t < 10000; await sleep(100)) gone = !(await B.send("Target.getTargets")).targetInfos.some((t) => t.targetId === info.targetId);
     ok(name === "sb-files-from-agents" && gone && A.hellos === h0 && A.upgrades === u0 && (await P.connected()) && (await P.ev(`location.pathname`)) === "/agents/", "A14-R7: Files while a turn runs opens its own tab; Agents there closes that tab, back to this one, with no second Agents page (no new connection), this page connected throughout", { name, gone, hellos: A.hellos - h0, upgrades: A.upgrades - u0 });
   });
+  console.log(`A14: ${only ? ran : `${ran} of ${cases}`} cases ran${process.env.A14_PART ? `, part ${process.env.A14_PART}` : ""}`);
 }

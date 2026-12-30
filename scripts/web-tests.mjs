@@ -305,8 +305,9 @@ export function check(all, workflows) {
 // web-artifacts-hosts.1 (a host's notebooks, and the two longest suites of web-hosts.1, which passed its 20 minutes
 // with them: signed out, and a host's files; each suite with its own host, site and
 // temporary profile) runs two at a time for the same reason. web-sync.5 runs test-sync-client-ref in two halves at once
-// (PART): whole it takes 28 of the job's 40 minutes.
-export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-hosts.1": 2, "web-artifacts.1": 2, "web-artifacts-files.1": 2, "web-artifacts-hosts.1": 2, "web-sync.1": 3, "web-sync.2": 3, "web-sync.5": 2 };
+// (PART): whole it takes 28 of the job's 40 minutes. web-artifacts.3 (the long tier's) runs the reconnect cases of
+// test-agents-artifacts in two halves at once (A14_PART): one after another they took 15 minutes of the nightly run of Dec 30.
+export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-hosts.1": 2, "web-artifacts.1": 2, "web-artifacts.3": 2, "web-artifacts-files.1": 2, "web-artifacts-hosts.1": 2, "web-sync.1": 3, "web-sync.2": 3, "web-sync.5": 2 };
 
 // Seconds of a target's longest suites, on CI: its shards are dealt by time, the longest first, each to the shard with the
 // least so far, so a suite is always in exactly one.  other: one that isn't listed, as a new or a renamed one is.  Only the
