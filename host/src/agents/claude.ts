@@ -20,6 +20,7 @@ import { type Line, linesAfter, type Mark, markOf, settled, short } from "./give
 import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts";
 import { shownFile } from "./shown.ts";
 import { claudeModeArgs } from "./modes.ts";
+import { limitWindows } from "../pool.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, BACK_MS, copyRecord, endOf, GONE, notSignedIn, noWayBack, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Spot, type Turn, type WentBack } from "./turn.ts";
 import { callRow, HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
@@ -213,6 +214,9 @@ export class ClaudeDriver {
 
   /** Whether the conversation's process is running. */
   running(chat: string) { return this.procs.has(chat); }
+  /** Whether its idle process still runs something it began (a server, a build): that would lose its agent with it. One that
+   *  can't be told counts. */
+  holds(chat: string) { const me = this.procs.get(chat), c = me && commandsNow(me.p.pid); return !!me && (!c || c.size > 1); }
 
   private kill(me: Proc) { me.dead = true; me.asks.end(); this.all.delete(me); try { me.p.kill(9); } catch {} }
   /** The process stops being the conversation's (the next turn starts a new one), and ends. */
@@ -384,10 +388,7 @@ export class ClaudeDriver {
    *  the week of one model may be full while the whole week isn't. */
   private limits(me: Proc, r: any) {
     if (me.paid === "key") return;
-    for (const type of ["five_hour", "seven_day"] as const) {
-      const w = r?.rate_limits?.[type], resetsAt = Math.floor(Date.parse(w?.resets_at) / 1000);
-      if (typeof w?.utilization === "number" && Number.isFinite(resetsAt)) safely(() => this.o.onRateLimit?.(me.account.id, { rateLimitType: type, utilization: w.utilization / 100, resetsAt }));
-    }
+    for (const w of limitWindows(r?.rate_limits)) safely(() => this.o.onRateLimit?.(me.account.id, w));
   }
   /** when each sign-in (by its folder) was last asked how much of it is used */
   private limitsAt = new Map<string, number>();

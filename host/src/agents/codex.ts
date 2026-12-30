@@ -180,6 +180,8 @@ export class CodexDriver {
   constructor(private o: CodexOptions) {}
 
   running(chat: string) { return this.procs.has(chat); }
+  /** …and whether that still runs something it began (claude.ts holds). */
+  holds(chat: string) { const me = this.procs.get(chat), c = me && commandsNow(me.p.pid); return !!me && (!c || c.size > 1); }
   /** Where the thread's rollout ends now, noted before the agent is given anything (given.ts); null: that can't be told. */
   mark(chat: string): Mark | null {
     const p = this.procs.get(chat);

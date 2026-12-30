@@ -278,6 +278,9 @@ const OPEN = "open model ";
 const calledSo = (whose: string) => (whose.startsWith(OPEN) ? "the open model" : whose);
 const shown = ({ others: _, zone: _z, goes: _g, places: _p, back: _b, from: _f, ...meta }: ChatMeta): ChatMeta => (meta.agent === "claude" ? { ...meta, model: modelOf(meta) } : meta);
 
+/** How long till then, in words. */
+const inTime = (ms: number) => { const h = Math.max(1, Math.round(ms / 3_600_000)); return h < 48 ? `${h} hour${h === 1 ? "" : "s"}` : `${Math.round(h / 24)} days`; };
+
 /** A new conversation's id, one that `had` says no to. */
 export function chatId(had: (id: string) => boolean): string { for (;;) { const id = b32lower(randomBytes(10)).slice(0, 16); if (!had(id)) return id; } }
 
@@ -2755,11 +2758,15 @@ export class Chats {
   }
   /** Its conversation is on another subscription from now on: why, in the conversation. */
   private saysMoved(chat: string, account: Account) {
+    // (`signIns`: it names sign-ins of the person's, so it stays out of the chat as a file, whoever that's for)
+    const says = (text: string) => { this.logs.get(chat)?.append("chat.notice", { text: text.slice(0, 2000), signIns: true }); };
     const name = (id: string) => id === "default" ? "this host's own sign-in" : `“${id}”`, nearly = account.nearlyFrom;
-    if (nearly) this.notice(chat, `${name(nearly.id)[0].toUpperCase()}${name(nearly.id).slice(1)} is nearly full (${Math.min(99, Math.round(nearly.used * 100))}% of its ${{ five: "5 hours", week: "week", other: "allowance" }[nearly.of]} used). Switched to ${name(account.id)}.`);
-    if (account.signedOutFrom) this.notice(chat, `${name(account.signedOutFrom)[0].toUpperCase()}${name(account.signedOutFrom).slice(1)} is signed out. Switched to ${name(account.id)}.`);
+    if (nearly) says(`${name(nearly.id)[0].toUpperCase()}${name(nearly.id).slice(1)} is nearly full (${Math.min(99, Math.round(nearly.used * 100))}% of its ${{ five: "5 hours", week: "week", other: "allowance", model: "week for this model" }[nearly.of]} used). Switched to ${name(account.id)}.`);
+    const better = account.betterThan;
+    if (better) says(`Switched from ${name(better.id)} to ${name(account.id)}: ${Math.round(better.left * 100)}% of its week is left${better.resets ? `, and that resets in ${inTime(better.resets - Date.now())}` : ""}.`);
+    if (account.signedOutFrom) says(`${name(account.signedOutFrom)[0].toUpperCase()}${name(account.signedOutFrom).slice(1)} is signed out. Switched to ${name(account.id)}.`);
     if (account.limitedFrom) {
-      this.notice(chat, `The usage limit for ${name(account.limitedFrom)} was reached. Switched to ${name(account.id)}.`);
+      says(`The usage limit for ${name(account.limitedFrom)} was reached. Switched to ${name(account.id)}.`);
     }
   }
   /** An open model's session is put back once that's written down, so that a host killed at any moment, or a full disk, leaves

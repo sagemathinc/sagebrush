@@ -216,7 +216,7 @@ export function startHost(o: HostOptions) {
   const binSoon = (k: AgentKind) => async () => { await programs.findAsync(k); return bin(k)(); };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log, {
-    programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
+    programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), holds: (agent, chat) => !!chats?.[agent].holds(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
     changed: () => { choices.stale(); transport?.notify("accounts.changed", {}); },
     used: (accounts) => transport?.notify("accounts.used", { accounts }),
     endSignIns: async (agent, ids) => (await terms?.endSignIns(agent, ids)) ?? true,
@@ -397,7 +397,7 @@ export function startHost(o: HostOptions) {
       onSignedOut: (meta) => accounts.signedOut(meta),
       onEvent: (e) => { if (e.method === "chat.receipt" && e.params.state === "read") watches?.readOn(String(e.params.conversation)); transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
-      onEnded: (chat) => ends?.ended(chat), saysUnsure: (id) => ends?.saysUnsure(id) ?? false,
+      onEnded: (chat) => { accounts.ended(chat); ends?.ended(chat); }, saysUnsure: (id) => ends?.saysUnsure(id) ?? false,
       works: (host, from) => messages?.works(host, from) ?? true, inGroup: (chat, group) => scopesOf(chat).has(`group:${group}`),
       onNamed: (id) => { try { messages?.named(id); } catch (e) { log(`[messages] ${id} has no name for messages yet: ${(e as Error).message}`); } },
       agentOf: (id) => { const handle = messages?.handleOf(id), tags = messages?.tagsOf(id) ?? []; return { ...(handle ? { handle } : {}), ...(tags.length ? { tags } : {}) }; },
@@ -587,6 +587,7 @@ export function startHost(o: HostOptions) {
         agentFiles: () => agentFiles,
         makeAgents: () => makeAgents,
         fromProgram: () => fromProgram,
+        subscriptions: (c) => accounts.choice(c),
         browsers: () => { const l = transport?.sessions.list(); return l ? [...l.devices, ...l.left] : null; },
         remove: (code) => {
           if (!transport) return { ok: false, error: "the host isn't up yet" };

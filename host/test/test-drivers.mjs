@@ -140,7 +140,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   limits.length = 0;
   const usedDone = await within(D.turn("c-used", "t-used", "hello", collect().emit, { id: "used", configDir: join(home, "acct-used") }).done);
   for (let i = 0; i < 250 && !limits.length; i++) await sleep(20);
-  ok(usedDone === "completed" && JSON.stringify(limits) === JSON.stringify([["used", { rateLimitType: "seven_day", utilization: 0.37, resetsAt: Date.parse("2027-01-15T08:00:00Z") / 1000 }]]), "as a turn ends, how much of the subscription is used is asked for and told: the windows it says, with no status", limits);
+  ok(usedDone === "completed" && JSON.stringify(limits) === JSON.stringify([["used", { rateLimitType: "five_hour", utilization: 0, resetsAt: 0, none: true }], ["used", { rateLimitType: "seven_day", utilization: 0.37, resetsAt: Date.parse("2027-01-15T08:00:00Z") / 1000 }], ["used", { rateLimitType: "seven_day_opus", utilization: 1, resetsAt: Date.parse("2027-01-15T08:00:00Z") / 1000, model: "opus" }]]), "as a turn ends, how much of the subscription is used is asked for and told: the windows it says, with no status, that there's no 5-hour one, and a model's own week by its name", limits);
   delete process.env.STUB_RATE_LIMITS;
   {
     const asked = [], q = D.query; D.query = (_me, r) => asked.push(r.subtype);

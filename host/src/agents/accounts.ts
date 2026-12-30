@@ -4,7 +4,10 @@
 //   - one Pool per agent program, of that program's subscriptions; with none listed, the program's own default sign-in;
 //   - only among those not known to be signed out (all of them when none is signed in: the turn then says why). What's
 //     known is asked again in the background, never while a turn waits;
-//   - sticky per conversation (switching loses the prompt cache), as pool.ts's pick() decides;
+//   - sticky per conversation (switching loses the prompt cache), as pool.ts's pick() decides: it moves of itself only to one
+//     whose week has much more to lose, more easily once its cache is gone, and never while it left something running;
+//   - how much each Claude subscription is used is asked of Claude Code itself (get_usage: no turn), also of one never used
+//     here, for other hosts and programs use them too: as the host starts, after a sign-in, and while agents work;
 //   - what each program reports of a subscription's windows (Claude Code's rate_limit_event, Codex's
 //     account/rateLimits/updated) goes to its pool as it comes (report()), so a limit's real reset is kept;
 //   - a turn that ends limited by its subscription marks it limited, if the program didn't already say until when
@@ -32,9 +35,10 @@ import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, 
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { ChatMeta } from "../chats/log.ts";
-import { limitedUntil, nearlyFull, Pool, type Used, usedOf } from "../pool.ts";
+import { limitedUntil, limitWindows, MOVE_COLD, MOVE_WARM, nearlyFull, Pool, type Used, usedOf, weekScore } from "../pool.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import { AGENT_KINDS, agentName, type AgentKind, type AgentPrograms, type SignInStatus } from "./programs.ts";
+import { claudeModel } from "./claude-models.ts";
 import type { Account } from "./turn.ts";
 
 export type AccountSpec = { id: string; agent: AgentKind; configDir?: string };
@@ -56,7 +60,7 @@ export const ACCOUNTS: StateFormat<{ accounts: AccountSpec[]; identities?: Recor
 };
 
 /** Which sign-in each conversation's turns run on, kept over a restart of the host. `key`: which sign-in the id was (keyOf). */
-type Mine = { chat: string; agent: AgentKind; id: string; key: string };
+type Mine = { chat: string; agent: AgentKind; id: string; key: string; /** it was begun on this one by choice: it stays while there's room */ chosen?: true };
 export const CHAT_ACCOUNTS: StateFormat<{ chats: Mine[] }> = {
   name: "chat-accounts",
   version: 1,
@@ -64,6 +68,19 @@ export const CHAT_ACCOUNTS: StateFormat<{ chats: Mine[] }> = {
   check(d: any) {
     if (!d || !Array.isArray(d.chats) || !d.chats.every((c: any) => c && AGENT_KINDS.includes(c.agent) && [c.chat, c.id, c.key].every((x) => typeof x === "string"))) throw new Error("chats: a list of {chat, agent, id, key}");
     return d;
+  },
+};
+
+/** What the person chose for their subscriptions here. `ask`: Claude Code is asked how much each is used; `move`: a chat goes
+ *  to another one of itself while its own has room, when that one's week has more to lose. */
+export type SubscriptionChoice = { ask: boolean; move: boolean };
+export const SUBSCRIPTIONS: StateFormat<SubscriptionChoice> = {
+  name: "subscriptions",
+  version: 1,
+  initial: () => ({ ask: true, move: false }),
+  check(d: any) {
+    if (!d || typeof d.ask !== "boolean" || typeof d.move !== "boolean") throw new Error("subscriptions: {ask, move}");
+    return { ask: d.ask, move: d.move };
   },
 };
 
@@ -88,6 +105,11 @@ export function isAccountFolder(p: string): boolean {
 }
 /** What's known of a sign-in is asked again after this long: signed in, and not. */
 const ASK_IN_MS = 10 * 60_000, ASK_OUT_MS = 60_000;
+/** How much each subscription is used is asked again after this long while turns run, or one ended within it; and after this
+ *  long on a day with turns. One that couldn't say is asked again after twice as long each time, up to the longer one. */
+const LIMITS_WORK_MS = 10 * 60_000, LIMITS_DAY_MS = 3_600_000, DAY_MS = 24 * LIMITS_DAY_MS, LIMITS_AT_ONCE = 2;
+/** The prompt cache of a conversation is gone this long after its last turn. */
+const CACHE_MS = 3_600_000;
 /** Shown to a client as last heard, it's asked again behind that, but not within this of the last time. */
 const BEHIND_MS = 5000;
 /** What was reported of a subscription is told to the clients this long after. */
@@ -104,11 +126,13 @@ export class AccountError extends Error {}
 
 export type AccountsOptions = {
   /** the programs, for their sign-in status and sign-out; without them nothing can be listed or changed */
-  programs?: Pick<AgentPrograms, "find" | "findAsync" | "statusAsync" | "signOutAsync" | "signInCommand"> & Partial<Pick<AgentPrograms, "size">>;
+  programs?: Pick<AgentPrograms, "find" | "findAsync" | "statusAsync" | "signOutAsync" | "signInCommand"> & Partial<Pick<AgentPrograms, "size" | "limitsAsync">>;
   /** the folder turns run in: what a listed folder that isn't a whole path is from, as the programs read it */
   work?: string;
   /** whether a conversation's turn runs now */
   running?: (chat: string) => boolean;
+  /** whether its program still runs something the agent began */
+  holds?: (agent: AgentKind, chat: string) => boolean;
   /** end the program's processes on this sign-in (one still in a turn ends with it) */
   drop?: (agent: AgentKind, id: string) => void;
   /** end the terminals still signing these in, and wait until what ran in them is gone: before a sign-in is signed out or
@@ -141,6 +165,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   const poolOf = (k: AgentKind) => pools.get(k) ?? alone[k];
   // (a conversation's subscription, per program: a conversation switched to the other program never carries one over)
   const current = new Map<string, string>();
+  /** …and those that were begun on theirs by choice (beginOn) */
+  const chosenOn = new Set<string>();
   const key = (meta: ChatMeta) => `${meta.agent}/${meta.id}`;
   const spec = (k: AgentKind, id: string) => listed(k).find((a) => a.id === id);
   /** Where a sign-in really is: two entries of one place are one sign-in. */
@@ -197,6 +223,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     const now = !st.signedIn ? undefined : st.mark ?? `?${st.who ?? ""}`;
     const other = now === undefined ? !marked : m.whose !== undefined && now !== m.whose || anew && !st.mark;
     if (!other && (now === undefined || now === m.whose)) return;
+    if (other) another(placeOf(s));
     const was = shown(s.agent, s.id);
     saving(kid(s), () => { if (other) pool.reset(s.id); const mine = pool.members.find((x) => x.id === s.id); if (mine && now !== undefined) { mine.whose = now; pool.save(); } });
     if (shown(s.agent, s.id) !== was) tellUsed([[s.agent, s.id]]);
@@ -213,6 +240,69 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     }
   }
   for (const k of AGENT_KINDS) refreshOld(k);
+
+  // ---- how much of each Claude subscription is used, asked without a turn
+  const began = Date.now(), overAt = new Map<string, number>();
+  let lastTurn = 0;
+  // (a file that can't be read: nothing moves of itself, and nothing is asked)
+  const choiceFile = join(stateDir, "subscriptions.json");
+  let choice: SubscriptionChoice = { ask: false, move: false };
+  try { choice = readState(choiceFile, SUBSCRIPTIONS); } catch (e) { log(`what was chosen for the subscriptions couldn't be read: ${(e as Error).message}`); }
+  /** by place: when it was asked, and how long till it's asked again after a failure */
+  const limitsOf = new Map<string, { at: number; wait: number }>();
+  /** …and those asked now, or waiting to be: never two questions at once for one */
+  const limitsOut = new Set<string>();
+  /** …and which sign-in it was asked of: another one there since, or none, and the answer is dropped */
+  const inThere = new Map<string, number>(), another = (p: string) => inThere.set(p, (inThere.get(p) ?? 0) + 1);
+  /** …and when, and of whose, the last question went out: one account isn't asked twice within 10 minutes, whatever is pressed */
+  const limitsLast = new Map<string, { at: number; whose?: string }>();
+  const limitsLine: AccountSpec[] = [];
+  let limitsNow = 0;
+  const mayAsk = (s: AccountSpec, p: string) => choice.ask && listed("claude").includes(s) && known.get(kid(s))?.signedIn !== false && folderOf(s) !== "replaced" && !leaving.has(p);
+  async function askLimits(s: AccountSpec, p: string) {
+    const of = inThere.get(p), was = limitsOf.get(p) ?? { at: 0, wait: 0 };
+    const l = await o.programs!.limitsAsync!(envOf(s)).catch(() => null), windows = limitWindows(l);
+    // (these numbers are another account's than the one that's there by now: its own are asked)
+    if (inThere.get(p) !== of) { limitsOf.delete(p); setTimeout(() => learn(LIMITS_WORK_MS), 0); return; }
+    if (!windows.length) { was.wait = Math.min(LIMITS_DAY_MS, 2 * Math.max(was.wait, LIMITS_WORK_MS)); return; }
+    was.wait = 0;
+    if (!mayAsk(s, p)) return;
+    for (const w of windows) reported("claude", s.id, w);
+  }
+  function limitsNext() {
+    while (limitsNow < LIMITS_AT_ONCE && limitsLine.length) {
+      const s = limitsLine.shift()!;
+      const p = placeOf(s);
+      // (it may have waited: signed out meanwhile, say)
+      if (!mayAsk(s, p)) { limitsOut.delete(p); limitsOf.delete(p); continue; }
+      const last = limitsLast.get(p), whose = poolOf("claude").members.find((m) => m.id === s.id)?.whose, now = Date.now();
+      if (last && last.whose === whose && now - last.at < LIMITS_WORK_MS - 1000) { limitsOut.delete(p); limitsOf.set(p, { at: last.at, wait: limitsOf.get(p)?.wait ?? 0 }); continue; }
+      limitsLast.set(p, { at: now, whose });
+      limitsNow++;
+      void askLimits(s, p).catch(() => {}).finally(() => { limitsNow--; limitsOut.delete(p); limitsNext(); });
+    }
+  }
+  /** Ask those last asked longer ago than `ms` (nothing to choose with only one, and nothing to ask of one signed out). */
+  function learn(ms: number) {
+    const mine = specs.filter((s) => s.agent === "claude"), now = Date.now();
+    if (!o.programs?.limitsAsync || mine.length < 2) return;
+    for (const s of mine) {
+      const p = placeOf(s), a = limitsOf.get(p), over = (poolOf("claude").members.find((m) => m.id === s.id)?.seven_day?.resets_at ?? 0) * 1000;
+      // (a week that was over since is asked for without waiting the hour out)
+      if (!mayAsk(s, p) || limitsOut.has(p) || (a && now - a.at < Math.max(ms, a.wait) && !(over > a.at && over <= now))) continue;
+      limitsOf.set(p, { at: now, wait: a?.wait ?? 0 });
+      limitsOut.add(p);
+      limitsLine.push(s);
+    }
+    limitsNext();
+  }
+  const working = () => [...turnOn.keys()].some((c) => o.running?.(c));
+  /** Turns begun on each and not reported yet, as far as they may be told of: a typical one's share each. */
+  function reserve(k: AgentKind, pool: Pool, but: string) {
+    const typical = pool.cost().typical, on = new Map<string, number>();
+    for (const [c, p] of turnOn) if (c !== but && o.running?.(c)) on.set(p, (on.get(p) ?? 0) + 1);
+    for (const m of pool.members) { const s = spec(k, m.id); m.reserved = s ? (on.get(placeOf(s)) ?? 0) * typical : 0; }
+  }
 
   // ---- as last heard, for a client that shows them at once (now()): a program takes seconds to say it
   const there = new Map<AgentKind, { installed: boolean; managed: boolean; at: number }>();
@@ -339,6 +429,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     if (folderOf(s) === "replaced") refuse(`the folder of "${s.id}" isn't the one this host made: nothing was changed`);
     ready(s);
     const all = same(s);
+    another(placeOf(s));
     for (const x of all) o.drop?.(x.agent, x.id);
     const done = await o.programs!.signOutAsync(s.agent, envOf(s));
     for (const x of all) forgetKnown(x);
@@ -356,11 +447,11 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   const chatsFile = join(stateDir, "chat-accounts.json");
   let keeps = true;
   try {
-    for (const c of readState(chatsFile, CHAT_ACCOUNTS).chats) { const s = spec(c.agent, c.id); if (s && keyOf(s) === c.key) current.set(`${c.agent}/${c.chat}`, c.id); }
+    for (const c of readState(chatsFile, CHAT_ACCOUNTS).chats) { const s = spec(c.agent, c.id); if (s && keyOf(s) === c.key) { current.set(`${c.agent}/${c.chat}`, c.id); if (c.chosen === true) chosenOn.add(`${c.agent}/${c.chat}`); } }
   } catch (e) { keeps = false; log(`which subscription each conversation is on couldn't be read, and isn't kept: ${(e as Error).message}`); }
   function keepCurrent() {
     if (!keeps) return;
-    const chats = [...current].flatMap(([c, id]): Mine[] => { const at = c.indexOf("/"), agent = c.slice(0, at) as AgentKind, s = spec(agent, id); return s ? [{ chat: c.slice(at + 1), agent, id, key: keyOf(s) }] : []; });
+    const chats = [...current].flatMap(([c, id]): Mine[] => { const at = c.indexOf("/"), agent = c.slice(0, at) as AgentKind, s = spec(agent, id); return s ? [{ chat: c.slice(at + 1), agent, id, key: keyOf(s), ...(chosenOn.has(c) ? { chosen: true as const } : {}) }] : []; });
     try { writeState(chatsFile, CHAT_ACCOUNTS, { chats }); } catch (e) { log(`which subscription each conversation is on couldn't be saved: ${(e as Error).message}`); }
   }
   /** `was`: the key of the one the person chose (the verbs always give it: an id alone may be another's by now). */
@@ -370,23 +461,48 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     return s;
   };
 
+  if (o.programs?.limitsAsync) {
+    learn(0);
+    const t = setInterval(() => { const ago = working() ? 0 : Date.now() - lastTurn; if (ago < DAY_MS) learn(ago < LIMITS_WORK_MS ? LIMITS_WORK_MS - 1000 : LIMITS_DAY_MS - 1000); }, LIMITS_WORK_MS);
+    t.unref?.();
+  }
+
   return {
+    /** What's chosen for the subscriptions here, changed first by what's given. */
+    choice(c: Partial<SubscriptionChoice> = {}): SubscriptionChoice {
+      const next = { ask: c.ask ?? choice.ask, move: c.move ?? choice.move };
+      if (next.ask !== choice.ask || next.move !== choice.move) {
+        writeState(choiceFile, SUBSCRIPTIONS, next);
+        choice = next;
+        log(`subscriptions: how much each is used is ${next.ask ? "" : "not "}asked, chats ${next.move ? "" : "don't "}move to another while theirs has room`);
+        learn(LIMITS_WORK_MS); o.changed?.();
+      }
+      return { ...choice };
+    },
     /** The subscription for this conversation's next turn: always one of its program's (or the default sign-in). */
     account(meta: ChatMeta): Account {
       const k = meta.agent as AgentKind, pool = pools.get(k);
       if (!AGENT_KINDS.includes(k)) { turnOn.delete(meta.id); return DEFAULT_ACCOUNT; } // (an open model has no sign-in)
-      const on = (s: AccountSpec) => { ready(s); if (current.get(key(meta)) !== s.id) { current.set(key(meta), s.id); keepCurrent(); } turnOn.set(meta.id, placeOf(s)); return toAccount(s); };
+      const on = (s: AccountSpec) => { ready(s); if (current.get(key(meta)) !== s.id) { current.set(key(meta), s.id); chosenOn.delete(key(meta)); keepCurrent(); } turnOn.set(meta.id, placeOf(s)); return toAccount(s); };
       // (one with something else, a link say, in its folder's place is no sign-in: no turn runs there)
       const there = listed(k).filter((s) => folderOf(s) !== "replaced"), free = there.filter((s) => !leaving.has(placeOf(s)));
       // (said in the conversation; the message is dropped, so it can be sent again)
       if (!free.length) return refuse(there.length ? `${agentName(k)} is being signed out on this host: send it again in a moment` : `the folder of ${agentName(k)}'s sign-in on this host isn't the one it made: remove that sign-in, and add it again`);
       if (!pool) return on(free[0]);
       refreshOld(k);
+      lastTurn = Date.now();
+      if (k === "claude") learn(LIMITS_WORK_MS);
       const mine = current.get(key(meta)), isFree = (id?: string) => !!id && free.some((s) => s.id === id);
       const usable = (id: string) => known.get(`${k}/${id}`)?.signedIn !== false && isFree(id);
-      const now = Date.now();
-      let p: ReturnType<Pool["pick"]> = {};
-      try { p = pool.pick(isFree(mine) ? mine : undefined, now, usable); } catch (e) { log(`the subscription pool couldn't pick: ${(e as Error).message}`); }
+      const now = Date.now(), model = k === "claude" ? claudeModel(meta.model) : undefined, cold = now - (overAt.get(meta.id) ?? began) >= CACHE_MS;
+      let p: ReturnType<Pool["pick"]> = {}, better = false;
+      try {
+        reserve(k, pool, meta.id);
+        const cur = isFree(mine) ? mine : undefined, stays = pool.pick(cur, now, usable, undefined, model);
+        p = !choice.move || chosenOn.has(key(meta)) ? stays : pool.pick(cur, now, usable, cold ? MOVE_COLD : MOVE_WARM, model);
+        better = cur !== undefined && "id" in stays && stays.id === cur && "id" in p && p.id !== cur;
+        if (better && o.holds?.(k, meta.id)) { p = stays; better = false; }
+      } catch (e) { log(`the subscription pool couldn't pick: ${(e as Error).message}`); }
       // (none can take a turn now: its own, but never one signed out while another is there, nor one on its way out)
       const kept = isFree(mine) && usable(mine!) ? mine : undefined, next = "next" in p && isFree(p.next) ? p.next : undefined;
       const chosen = spec(k, "id" in p && isFree(p.id) ? p.id : kept ?? next ?? free[0].id)!;
@@ -397,8 +513,13 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
         if (mine && mine !== chosen.id && spec(k, mine) && usable(chosen.id) && (known.get(`${k}/${mine}`)?.signedIn === false || leaving.has(placeOf(spec(k, mine)!)))) account.signedOutFrom = mine;
         const previous = kept && kept !== chosen.id ? pool.members.find((m) => m.id === kept) : undefined;
         if (previous && "id" in p) {
-          const nearly = nearlyFull(previous, pool.cost(), now);
-          if (limitedUntil(previous, now)) account.limitedFrom = previous.id;
+          const nearly = nearlyFull(previous, pool.cost(), now, model);
+          if (better) {
+            const to = pool.members.find((m) => m.id === chosen.id)!;
+            account.betterThan = { id: previous.id, left: 1 - (to.seven_day!.resets_at * 1000 > now ? to.seven_day!.utilization : 0), ...(to.seven_day!.resets_at * 1000 > now ? { resets: to.seven_day!.resets_at * 1000 } : {}) };
+            // (what it reread is in its next turn's own usage: so the rule can be measured)
+            log(`[accounts] ${meta.id} moves from ${previous.id} to ${chosen.id}: weeks ${[previous, to].map((m) => `${((m.seven_day?.utilization ?? 0) * 100).toFixed(1)}%/${weekScore(m, now)?.toFixed(5)}`).join(" -> ")}, 5 hours ${[previous, to].map((m) => `${((m.five_hour?.utilization ?? 0) * 100).toFixed(1)}%`).join(" -> ")}, its cache ${cold ? "gone" : "there"}`);
+          } else if (limitedUntil(previous, now)) account.limitedFrom = previous.id;
           else if (nearly) account.nearlyFrom = { id: previous.id, ...nearly };
         }
       }
@@ -409,9 +530,9 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       const s = find(agent, id);
       if (folderOf(s) === "replaced" || known.get(kid(s))?.signedIn === false) refuse(`"${id}" isn't signed in on this host`);
     },
-    /** A new conversation begins on this one, and stays on it as any does on its own: until it's limited, say, or the host
-     *  starts again. */
-    beginOn(agent: AgentKind, chat: string, id: string) { this.mayBegin(agent, id); current.set(`${agent}/${chat}`, id); },
+    /** A new conversation begins on this one, chosen for it, and stays on it while there's room, whatever another's week has
+     *  to lose. */
+    beginOn(agent: AgentKind, chat: string, id: string) { this.mayBegin(agent, id); current.set(`${agent}/${chat}`, id); chosenOn.add(`${agent}/${chat}`); keepCurrent(); },
     /** What the program said of a subscription's windows (as it says it, any time). */
     report: reported,
     /** When the subscription this turn used has room again, as its program said: the latest reset of what is used up. (A
@@ -450,8 +571,10 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       return Number.isFinite(first) ? first : null;
     },
     accounts: () => specs.map((a) => ({ ...a })),
+    /** A conversation's turn ended: its prompt cache lasts from now. */
+    ended(chat: string) { const now = Date.now(); overAt.set(chat, now); lastTurn = now; },
     /** A conversation is gone. */
-    forget(chat: string) { turnOn.delete(chat); if (AGENT_KINDS.filter((k) => current.delete(`${k}/${chat}`)).length) keepCurrent(); },
+    forget(chat: string) { turnOn.delete(chat); overAt.delete(chat); for (const k of AGENT_KINDS) chosenOn.delete(`${k}/${chat}`); if (AGENT_KINDS.filter((k) => current.delete(`${k}/${chat}`)).length) keepCurrent(); },
 
     /** Every program and its sign-ins, each asked now whether it's signed in. */
     async list(): Promise<AgentAccounts[]> {
@@ -558,9 +681,11 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     async refresh(agent: AgentKind, id: string): Promise<boolean> {
       const s = spec(agent, id);
       // (one that was signed in stays so if the program can't say; any other may be by now, so it isn't passed over)
+      if (s) another(placeOf(s));
       if (s) { for (const x of same(s)) { const c = known.get(kid(x)); forgetKnown(x); if (c?.signedIn) known.set(kid(x), { signedIn: true, at: 0 }); if (agent === "codex") o.drop?.(x.agent, x.id); } }
       const now = s ? await ask(s) : null;
       if (s && now) for (const y of same(s)) usedBy(y, now, true);
+      if (s && now?.signedIn && agent === "claude") { limitsOf.delete(placeOf(s)); learn(LIMITS_WORK_MS); }
       o.changed?.();
       return now?.signedIn === true;
     },
