@@ -58,9 +58,9 @@ export function allSettings(here: Setting[], { hosts, hostAgents, hostPanel, men
   // ---- the chat's shown, a new one too
   const on = id === null ? null : hostAgents?.agentIn(id), its = on ? `“${on.title}”, this chat` : "This chat";
   if (id !== null) {
-    if (on) l.push({ name: "Agent and model", where: its, also: "thinking effort level claude codex open openrouter api key opus sonnet faster smarter cheaper", go: () => hostAgents!.settings(id) });
+    if (on) l.push({ name: "Agent and model", where: its, also: "thinking effort level claude codex open openrouter api keys opus sonnet faster smarter cheaper", go: () => hostAgents!.settings(id) });
     const line = document.querySelector("#agent-opts .om-line");
-    if (!on && shown(line)) l.push({ name: "Model settings", where: its, also: "thinking temperature steps web search api key privacy training context openrouter effort", go: () => line.click() });
+    if (!on && shown(line)) l.push({ name: "Model settings", where: its, also: "thinking temperature steps web search api keys privacy training context openrouter effort", go: () => line.click() });
     if (mayUse?.host) l.push({ name: "What it may do", where: its, also: "permission permissions mode allow agent read change write files folders ask safe", go: mayUse.open });
     else if (mayUse) l.push({ name: "What it may use", where: its, also: "permission permissions allow agent read change write files folders places access memory board", go: mayUse.open });
     // (a line of the chat's own ⋯ menu: pressed there, for what it opens stands in the chat list)
