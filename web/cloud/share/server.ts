@@ -63,6 +63,7 @@ import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
 import { endHostRelay, purgeHostRelay } from "../hostrelay/server.ts";
 import { endReading, purgeHostDrives, readingEnded, type HostDriveEnv } from "../hostdrive/server.ts";
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
+import { shutOut } from "../billing/block.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { purgeFleet } from "../fleet/purge.ts";
@@ -1056,12 +1057,19 @@ async function endAllSessions(env: ShareEnv, account: string, reason: "everywher
     db.prepare("DELETE FROM admin_grants WHERE session IN (SELECT token_hash FROM sessions WHERE account_id = ?1)").bind(account),
     db.prepare("DELETE FROM sessions WHERE account_id = ?1 RETURNING token_hash, MAX(expires, COALESCE(abs_expires, 0)) AS ends").bind(account),
   ];
-  const rs = await db.batch(reading ? [...all, reading] : all).catch((e) => {
-    // (a site whose migrations aren't that far has no such grants: the sessions end all the same)
-    if (reading && /no such (table|column)/i.test(String((e as Error)?.message))) return db.batch(all);
+  // (what a disabled account pays for ends in the same transaction: billing/block.ts)
+  const pays = disable ? shutOut(db, account, t) : [], read = reading ? [...all, reading] : all;
+  // (a site whose migrations aren't that far has no such grants, or no payments: the sessions end all the same)
+  const older = (then: () => Promise<unknown[]>) => (e: unknown) => {
+    if (/no such (table|column)|has no column named/i.test(String((e as Error)?.message))) return then();
     throw e;
-  });
-  if (rs[4]) await readingEnded(env as HostDriveEnv, (rs[4] as D1Result<{ volume: string }>).results ?? []);
+  };
+  const rs = await db.batch([...read, ...pays]).catch(older(() => {
+    // (nobody would notice: somebody who can't sign in may still be charged)
+    if (disable) console.log(JSON.stringify({ code: "block_payments_not_written" }));
+    return db.batch(read).catch(older(() => db.batch(all)));
+  }));
+  if (reading && rs.length > 4) await readingEnded(env as HostDriveEnv, (rs[4] as D1Result<{ volume: string }>).results ?? []);
   return ((rs[3] as D1Result<{ token_hash: string; ends: number }>).results ?? []).map((r) => ({ session: r.token_hash, ends: Number(r.ends) }));
 }
 
@@ -1756,16 +1764,18 @@ async function deleteCollection(env: ShareEnv, who: Who, cid: string): Promise<{
  * block the purge on the UNIQUE.  Every request hash (of the raw account id) goes.
  * The account's id is replaced by its hash wherever it appears as an admin too (created_by, revoked_by, the audit's actor),
  * and its rate rows go.  In the batch that marks the account deleting, so nothing new can name it after.
+ * Where only what the account shared is deleted (`closes` false), what it pays for stays its own: those grants are left alone.
  */
-function grantsPurge(db: D1, account: string, h: string, t: number): D1Stmt[] {
+function grantsPurge(db: D1, account: string, h: string, t: number, closes: boolean): D1Stmt[] {
+  const ITS = closes ? "" : " AND source <> 'stripe'";
   return [
     // (a class the account holds (0020) isn't revoked: its students keep it to its end; its holder becomes the hash)
-    db.prepare("INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT id, ?2, 'purge', 'revoke', NULL FROM grants WHERE account_id = ?1 AND revoked_at IS NULL AND id NOT IN (SELECT grant_id FROM grant_classes)").bind(account, t),
-    db.prepare("UPDATE grant_audit SET detail = 'removed' WHERE detail IS NOT NULL AND grant_id IN (SELECT id FROM grants WHERE account_id = ?1)").bind(account),
+    db.prepare(`INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT id, ?2, 'purge', 'revoke', NULL FROM grants WHERE account_id = ?1 AND revoked_at IS NULL AND id NOT IN (SELECT grant_id FROM grant_classes)${ITS}`).bind(account, t),
+    db.prepare(`UPDATE grant_audit SET detail = 'removed' WHERE detail IS NOT NULL AND grant_id IN (SELECT id FROM grants WHERE account_id = ?1${ITS})`).bind(account),
     db.prepare("UPDATE grant_audit SET actor = ?2 WHERE actor = ?1").bind(account, h),
     db.prepare(`UPDATE grants SET revoked_at = COALESCE(revoked_at, ?3), revoked_by = COALESCE(revoked_by, 'purge'), revoke_reason = 'removed',
       note = CASE WHEN note IS NULL THEN NULL ELSE 'removed' END, account_id = ?2,
-      source_ref = CASE WHEN source = 'admin' THEN 'purged:' || id ELSE source_ref END, request_hash = NULL WHERE account_id = ?1 AND id NOT IN (SELECT grant_id FROM grant_classes)`).bind(account, h, t),
+      source_ref = CASE WHEN source = 'admin' THEN 'purged:' || id ELSE source_ref END, request_hash = NULL WHERE account_id = ?1 AND id NOT IN (SELECT grant_id FROM grant_classes)${ITS}`).bind(account, h, t),
     // (a class it holds: its holder anonymized, its request id replaced, and its free text erased as every grant's is: its
     // revocation reason, and its title (an admin may have typed a name there); it stays active for its students, who
     // don't need the title)
@@ -1841,7 +1851,28 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
           db.prepare("DELETE FROM admin_form_tokens WHERE account_id = ?1").bind(account),
         ]
       : []),
-    ...grantsPurge(db, account, h, t),
+    ...grantsPurge(db, account, h, t, admin),
+    // (what it pays: its customer at Stripe goes on the list of what must end there (0027, billing/plan.ts endAtStripe),
+    // and its subscription by itself, since the customer may have to stay until what we owe back is settled (0028); that
+    // list, and the card that had a trial, know the account by its hash from now on.  Both migrations are required before
+    // this server is deployed)
+    ...(admin
+      ? [
+          db.prepare(`INSERT INTO billing_ends (id, created_at, customer_id, charge_id, subscription_id, account_id, why)
+            SELECT x.id, ?2, x.customer_id, x.charge_id, x.subscription_id, ?3, CASE x.state WHEN 'trial' THEN 'closed in the trial' ELSE 'closed' END FROM (
+              SELECT customer_id AS id, customer_id, charge_id, subscription_id, state FROM billing_accounts WHERE account_id = ?1
+              UNION ALL SELECT subscription_id, customer_id, charge_id, subscription_id, state FROM billing_accounts WHERE account_id = ?1 AND subscription_id IS NOT NULL) x
+            WHERE true ON CONFLICT (id) DO UPDATE SET how = 'now', created_at = excluded.created_at, tried_at = NULL, why = excluded.why WHERE how = 'end'`).bind(account, t, h),
+          db.prepare("UPDATE billing_ends SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
+          db.prepare("UPDATE billing_owed SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
+          // (never looked at: nobody has had anything for what was paid until now, so none of it counts as used)
+          db.prepare("INSERT INTO billing_over (subscription_id, customer_id, account_id, paid_n, at) SELECT subscription_id, customer_id, account_id, COALESCE(paid_n, 0), ?2 FROM billing_accounts WHERE account_id = ?1 AND subscription_id IS NOT NULL ON CONFLICT DO NOTHING").bind(account, t),
+          db.prepare("UPDATE billing_over SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
+          db.prepare("DELETE FROM billing_accounts WHERE account_id = ?1").bind(account),
+          db.prepare("DELETE FROM billing_checkouts WHERE account_id = ?1").bind(account),
+          db.prepare("UPDATE billing_trial_cards SET account_id = ?2, subscription_id = NULL, closed_at = ?3 WHERE account_id = ?1").bind(account, h, t),
+        ]
+      : []),
     // (the admin page's log keeps its visits, as it keeps the accounts an admin looked at: by hash)
     ...(admin ? [db.prepare("UPDATE admin_views SET admin_id = ?2 WHERE admin_id = ?1").bind(account, h)] : []),
     // (its identities' addresses, once the class lists above have been cleared of them; the identities themselves go last,

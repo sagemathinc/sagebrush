@@ -17,6 +17,7 @@ setServed((BUILD_ID as { RELEASE?: unknown }).RELEASE);
 import { handleGhPage, handleSharePage } from "./preview.ts";
 import { handleAdmin, type AdminEnv } from "./admin/server.ts";
 import { handleActive, type ActiveEnv } from "./active.ts";
+import { billingScheduled, handleBilling, type BillingEnv } from "../../billing/server.ts";
 import { handleRemote } from "../../remote/server.ts";
 import { handleHostRelay, type HostRelayServerEnv } from "../../hostrelay/server.ts";
 import { handleHostDrive, hostDriveScheduled, type HostDriveEnv } from "../../hostdrive/server.ts";
@@ -67,6 +68,9 @@ export default {
     // (first-party active-user counts, POST /api/active: ./active.ts, before the share API)
     const active = await handleActive(request, env as ActiveEnv, ctx);
     if (active) return active;
+    // (Stripe's messages, web/cloud/billing: POST /api/billing/stripe; inert, 404, until its settings are there)
+    const billing = await handleBilling(request, env as unknown as BillingEnv, ctx);
+    if (billing) return billing;
     const shared = await handleShare(request, env as ShareEnv, ctx);
     if (shared) return shared;
     // (the older way to one's own computer, web/cloud/remote: its routes have ended)
@@ -106,10 +110,10 @@ export default {
   },
   // The daily jobs, side by side: sharing's, and sync's inventory and receipt prune
   // (web/cloud/design/sync-server.md §9), each on its own, so one failing never stops the other.  Sync's returns at once where its
-  // bindings aren't (the flag, §11), so this changes nothing until sync is bound.
+  // bindings aren't (the flag, §11), so this changes nothing until sync is bound; payments' (web/cloud/billing) too.
   async scheduled() {
-    const jobs = await Promise.allSettled([scheduled(env as ShareEnv), syncScheduled(env as unknown as SyncSiteEnv), hostDriveScheduled(env as HostDriveEnv)]);
-    // (a failure still fails the run, as Cloudflare's cron status should show, once both have settled)
+    const jobs = await Promise.allSettled([scheduled(env as ShareEnv), syncScheduled(env as unknown as SyncSiteEnv), hostDriveScheduled(env as HostDriveEnv), billingScheduled(env as unknown as BillingEnv)]);
+    // (a failure still fails the run, as Cloudflare's cron status should show, once all have settled)
     const failed = jobs.filter((j): j is PromiseRejectedResult => j.status === "rejected");
     if (failed.length) throw new AggregateError(failed.map((j) => j.reason), "a scheduled job failed");
   },
