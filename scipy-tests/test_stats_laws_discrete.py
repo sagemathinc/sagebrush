@@ -17,7 +17,7 @@ LAWS = dict(
     skellam=[(15., 8.), (.3, 40.)], nchypergeom_fisher=[(140, 80, 60, .5), (30, 12, 9, 4.)],
     nchypergeom_wallenius=[(140, 80, 60, .5), (30, 12, 9, 4.)], poisson_binom=[(TRIALS,), ([.2] * 30,)])
 # (SciPy's entropies of these are sums ended early: zipfian(1., 100000)'s 1.217, the true one 7.968)
-EARLY = {"zipf", "zipfian", "logser", "betanbinom"}
+EARLY = {"zipf", "zipfian", "logser", "betanbinom", "yulesimon"}
 # (their draws are BiasedUrn's in SciPy)
 OTHER_DRAWS = {"nchypergeom_fisher", "nchypergeom_wallenius"}
 q = np.array([1e-4, .011, .21, .53, .8, .99, .9999])
