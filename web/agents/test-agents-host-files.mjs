@@ -918,7 +918,7 @@ try {
       }
 
       // (moved to this browser: code and the like is kept, and there again as its file is opened. Where an editor of the
-      //  page's own opens it (a notebook, LaTeX): a copy beside the file; none can be made: kept, and those editors offer it)
+      //  page's own opens it (a notebook, LaTeX): a copy beside the file; none can be made: kept, and offered there, till the LaTeX editor has it or it's downloaded)
       {
         const B = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
         const inB = (P, re) => P.ev(`(async () => { const out = {}; for (const e of await ${B}.list("/")) if (${re}.test(e.path)) out[e.path] = new TextDecoder().decode((await ${B}.read(e.path)).bytes); return out; })()`);
@@ -957,22 +957,55 @@ try {
         // (no copy can be made)
         writeFileSync(at("base27.tex"), "base"); await left("base27.tex", "no copy draft");
         writeFileSync(at("base28.ipynb"), book("x = 1")); await leftAs("base28.ipynb", "left28", book("x = 1 # no copy notebook"), 60000, { as: "notebook" });
-        await inProj(X, "base27.tex"); await inProj(X, "base28.ipynb");
-        await X.ev(`((r) => { const c = r.create.bind(r); r.create = async (p, ...a) => { if (${JSON.stringify([copyOf("base27.tex"), copyOf("base28.ipynb")])}.includes(p)) throw new Error("no room, for the test"); return c(p, ...a); }; })(${B}), true`);
-        await move(X, "base27.tex"); await move(X, "base28.ipynb"); await sleep(1500);
-        const saw = [];
-        for (const [f, words] of [["base27.tex", "no copy draft"], ["base28.ipynb", "no copy notebook"]]) {
-          await openB(X, f); saw.push(await X.until(OFFERS, 10000).catch(notYet), (await rec(X, f.slice(0, 6))).includes(words));
+        // (…a .tex that opens read-only: its line endings mixed since)
+        writeFileSync(at("base29.tex"), "base"); await left("base29.tex", "no copy mixed"); writeFileSync(at("base29.tex"), "base\r\nline\n");
+        writeFileSync(at("base2a.tex"), "base"); await left("base2a.tex", "no copy full");
+        for (const f of ["base27.tex", "base28.ipynb", "base29.tex", "base2a.tex"]) await inProj(X, f);
+        await X.ev(`((r) => { const c = r.create.bind(r); r.create = async (p, ...a) => { if (${JSON.stringify(["base27.tex", "base28.ipynb", "base29.tex", "base2a.tex"].map(copyOf))}.includes(p)) throw new Error("no room, for the test"); return c(p, ...a); }; })(${B}), true`);
+        for (const f of ["base27.tex", "base28.ipynb", "base29.tex", "base2a.tex"]) await move(X, f);
+        await sleep(1500);
+        const src = `(${vis("#artifacts iframe.tex-frame")}?.contentDocument?.querySelector(".tex-src")?.value ?? "")`;
+        const SAVED = `(() => { const c = URL.createObjectURL; window.__saved = ""; URL.createObjectURL = (b) => { void b.text().then((t) => { window.__saved = t; }); return c.call(URL, b); }; })(), true`;
+        const download = (P) => P.press(`[...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")`);
+        const fileB = async (P, name) => (await inB(P, "/base2/"))[`/${name}`], stays = async (P) => { await sleep(3000); return P.ev(OFFERS); };
+        // (a .tex's: offered till the LaTeX editor has it, which asks)
+        await openB(X, "base27.tex");
+        const inTex = [await X.until(`/no copy draft/.test(${src})`, 15000).catch(notYet), await X.until(`!(${OFFERS})`, 10000).catch(notYet)], texFile = await fileB(X, "base27.tex"), texKept = await rec(X, "base27");
+        ok("HF-moved-own-tex", inTex.every(Boolean) && texFile === "base" && texKept === "", "…a .tex moved there, of which no copy can be made: a closed tab's text is in the LaTeX editor, then offered beside it no more, and the file isn't written over", { inTex, texFile, texKept });
+        {
+          const saw = [];
+          await openB(X, "base29.tex"); saw.push(await X.until(`/line/.test(${src})`, 15000).catch(notYet), await stays(X), (await rec(X, "base29")).includes("no copy mixed"));
+          await openB(X, "base27.tex"); await X.until(`/no copy draft/.test(${src})`, 15000).catch(notYet);
+          await openB(X, "base29.tex"); saw.push(await X.until(`/line/.test(${src})`, 15000).catch(notYet), await stays(X), (await rec(X, "base29")).includes("no copy mixed"));
+          await X.ev(SAVED); await download(X);
+          const got = await X.until(`window.__saved === "no copy mixed"`, 5000).catch(notYet), over = await X.until(`!(${OFFERS})`, 5000).catch(notYet), rest = await rec(X, "base29"), file = await fileB(X, "base29.tex");
+          ok("HF-moved-own-mixed", saw.every(Boolean) && got && over && rest === "" && file === "base\r\nline\n", "…one that opens read-only, its line endings mixed: its text is offered as a download, also as it's opened again, till it's downloaded; the file is as it was", { saw, got, over, rest, file });
         }
-        const Y = await anotherTab(); await openB(Y, "base27.tex"); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
-        await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${mine}`); await openB(Y, "base27.tex"); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
-        await openB(X, "base27.tex"); await X.until(OFFERS, 10000).catch(notYet);
-        await Y.ev(`(() => { const c = URL.createObjectURL; window.__saved = ""; URL.createObjectURL = (b) => { void b.text().then((t) => { window.__saved = t; }); return c.call(URL, b); }; })(), true`);
-        await Y.press(`[...document.querySelectorAll(".pane-bar button")].find((b) => b.textContent === "Download a copy")`);
-        const got = await Y.until(`window.__saved === "no copy draft"`, 5000).catch(notYet), over = [await X.until(`!(${OFFERS})`, 5000).catch(notYet), await Y.until(`!(${OFFERS})`, 5000).catch(notYet)], rest = await rec(X, "base27");
-        ok("HF-moved-own-offer", saw.every(Boolean) && got && Y.downloads.length === 1 && over.every(Boolean) && rest === "", "…no copy can be made: kept, and offered as a download in the LaTeX editor and the notebook, in each tab, also after a reload; downloaded in one, no more", { saw, got, downloads: Y.downloads, over, rest });
+        {
+          // (nothing can be written in this browser, by the page or the editor's frame, while __full)
+          const FULL = `((w) => { if (w.__fullSet) return; w.__fullSet = true; const no = () => { throw new DOMException("full, for the test", "QuotaExceededError"); }; for (const k of ["put", "add"]) { const f = w.IDBObjectStore.prototype[k]; w.IDBObjectStore.prototype[k] = function (...a) { return top.__full ? no() : f.apply(this, a); }; } const set = w.Storage.prototype.setItem; w.Storage.prototype.setItem = function (k, v) { return top.__full && String(k).startsWith("sb-tex-draft:") ? no() : set.call(this, k, v); }; })`;
+          // (in the page, the editor's frame that is there, and one made later)
+          await X.send("Page.addScriptToEvaluateOnNewDocument", { source: `${FULL}(window)` }); await X.ev(`([window, ...[...document.querySelectorAll("iframe.tex-frame")].map((x) => x.contentWindow)].forEach(${FULL}), true)`); await X.ev(`(window.__full = true)`);
+          const saw = [];
+          for (let i = 0; i < 2; i++) {
+            if (i) { await openB(X, "base27.tex"); await sleep(1000); }
+            await openB(X, "base2a.tex"); await X.until(`/base|no copy full/.test(${src})`, 15000).catch(notYet); saw.push(await stays(X), (await rec(X, "base2a")).includes("no copy full"));
+          }
+          const file = await fileB(X, "base2a.tex");
+          await X.ev(`(window.__full = false, true)`); await openB(X, "base27.tex"); await sleep(1000); await openB(X, "base2a.tex");
+          const taken = [await X.until(`/no copy full/.test(${src})`, 15000).catch(notYet), await X.until(`!(${OFFERS})`, 10000).catch(notYet)], rest = await rec(X, "base2a");
+          ok("HF-moved-own-full", saw.every(Boolean) && file === "base" && taken.every(Boolean) && rest === "", "…one opened while nothing can be written here: its text stays kept and offered, also as it's opened again; once there is room the editor has it, and it's offered no more", { saw, file, taken, rest });
+        }
+        const saw = [], nb = "base28.ipynb", words = "no copy notebook";
+        await openB(X, nb); saw.push(await X.until(OFFERS, 10000).catch(notYet), (await rec(X, "base28")).includes(words));
+        const Y = await anotherTab(); await openB(Y, nb); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
+        await Y.send("Page.reload"); await sleep(500); await Y.until(`document.readyState === "complete" && !!${mine}`); await openB(Y, nb); saw.push(await Y.until(OFFERS, 10000).catch(notYet));
+        await openB(X, nb); await X.until(OFFERS, 10000).catch(notYet);
+        await Y.ev(SAVED); await download(Y);
+        const got = await Y.until(`window.__saved.includes(${JSON.stringify(words)})`, 5000).catch(notYet), over = [await X.until(`!(${OFFERS})`, 5000).catch(notYet), await Y.until(`!(${OFFERS})`, 5000).catch(notYet)], rest = await rec(X, "base28");
+        ok("HF-moved-own-offer", saw.every(Boolean) && got && Y.downloads.length === 1 && over.every(Boolean) && rest === "", "…of a notebook no copy can be made: kept, and offered as a download in the notebook, in each tab, also after a reload; downloaded in one, no more", { saw, got, downloads: Y.downloads, over, rest });
         await X.die(); await Y.die(); await forget("base28");
-        for (const f of readdirSync(join(home, "proj"))) if (/^base2[4-8]/.test(f)) rmSync(at(f));
+        for (const f of readdirSync(join(home, "proj"))) if (/^base2[4-9a]/.test(f)) rmSync(at(f));
       }
 
       const long = `base12${"x".repeat(240)}.png`, me = { send, ev, until };

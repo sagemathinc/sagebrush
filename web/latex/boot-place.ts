@@ -65,7 +65,7 @@ export function inPane(leave?: string) {
 const draftsAlsoOf = (s: DraftStore, was: string): DraftStore => ({
   put: (d) => s.put(d),
   drop: async (fid, w, upTo) => { await Promise.all([s.drop(fid, w, upTo), s.drop(was, w, upTo)]); },
-  all: async (fid) => (await s.all(fid)).concat(await s.all(was)),
+  all: async (fid, now) => (await s.all(fid, now)).concat(await s.all(was, now)),
 });
 
 /** A file of another place in the editor, its workspace the page around this frame's (place-ws.ts): the same page as
@@ -84,7 +84,7 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
   // (a file of this browser's own: by its id there, wherever it is; drafts kept when it was known by its name (`doc`) are
   //  looked for too)
   const at = info.file, own = at && { ws: pageWorkspace(bridge), fid: at, named: { at: fid, fid: at }, runs: true, drafts: (s: DraftStore) => draftsAlsoOf(s, doc) };
-  await (await page).mount(root, { ws, fid: doc, named: { at: fid, fid: doc }, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane(own ? undefined : "Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, ...own, markdown: commentMarkdown,
+  await (await page).mount(root, { ws, fid: doc, named: { at: fid, fid: doc }, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane(own ? undefined : "Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, keptAt: { place: info.place, path: info.path, id: at }, ...own, markdown: commentMarkdown,
     fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) });
 }
 /** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */

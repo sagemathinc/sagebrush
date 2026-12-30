@@ -15,6 +15,7 @@ import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
 import { AutoSaver, type DraftStore, errorText, type SaveState } from "./autosave";
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
+import { alsoKept, type KeptAt } from "./kept";
 import { type Token } from "./gate";
 import { createEditor } from "./editor";
 
@@ -138,6 +139,8 @@ type Host = {
   runs?: boolean;
   /** The browser's drafts, with those of this file kept under another id than its own (boot-place.ts) */
   drafts?(s: DraftStore): DraftStore;
+  /** …and where the document is, for those another version of this editor left (kept.ts); none: this browser's file `fid` */
+  keptAt?: KeptAt;
   /** Embedded, with its File menu (a file of another place, a Cloud volume's or a machine's, in the Agents page's pane:
    *  place-ws.ts): the menu `fileMenu` draws, under its button, as on this page */
   embedMenu?: boolean;
@@ -1357,7 +1360,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         if (made) beside.push(made); // (a place's file: kept beside it, its name)
       },
       shut: () => host.ws.othersWhy,
-    }, host.drafts?.(browserDrafts()) ?? browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
+    }, alsoKept(host.drafts?.(browserDrafts()) ?? browserDrafts(), host.fid, host.keptAt ?? { place: "browser", id: host.fid }), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
       text: () => src.value,
       dirty: isDirty,
       rev: () => docRev,
