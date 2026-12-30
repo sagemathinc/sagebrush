@@ -646,6 +646,27 @@ try {
     ok(r.code === "no_crypto" && /update it/.test(r.message), "a browser below the floor: turning encryption on is refused, with what to do", r);
     ok(!r.posted && r.device === null && r.pin === null, "... and nothing was stored here or appended to the chain", r);
   }
+  // (each of the floor's tests by itself: refused under its name, nothing appended, nothing left in this browser)
+  {
+    const r = await P.ev(`(async () => {
+      const acct = await idOf("ZOK"), S = crypto.subtle, out = {};
+      const flip = (method, alg) => { S[method] = async (...a) => { const out = await SubtleCrypto.prototype[method].apply(S, a); if ((a[0]?.name ?? a[0]) !== alg) return out; if (typeof out === "boolean") return false; new Uint8Array(out)[0] ^= 1; return out; }; return () => { delete S[method]; }; };
+      const lose = (alg) => { const real = IDBObjectStore.prototype.get, result = Object.getOwnPropertyDescriptor(IDBRequest.prototype, "result");
+        IDBObjectStore.prototype.get = function (k) { const r = real.call(this, k); Object.defineProperty(r, "result", { get() { const v = result.get.call(r); return v?.privateKey?.algorithm.name === alg ? null : v; } }); return r; };
+        return () => { IDBObjectStore.prototype.get = real; }; };
+      const cases = { x25519: () => flip("deriveBits", "X25519"), ed25519: () => flip("verify", "Ed25519"), hkdf: () => flip("deriveBits", "HKDF"), hmac: () => flip("sign", "HMAC"), aesGcm: () => flip("encrypt", "AES-GCM"), ed25519Stored: () => lose("Ed25519"), x25519Stored: () => lose("X25519") };
+      const waiting = () => new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onerror = () => no(r.error); r.onsuccess = () => { const q = r.result.transaction("pending").objectStore("pending").count(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; });
+      const before = await waiting();
+      for (const [name, begin] of Object.entries(cases)) {
+        let posts = 0, got = null;
+        const t = transport("ZOK"), end = begin();
+        try { await K.DeviceKeys.create("z", acct, (m, ...a) => { if (m !== "GET") posts++; return t(m, ...a); }); } catch (e) { got = { code: e.code, tests: e.tests }; } finally { end(); }
+        out[name] = { ...got, posts, device: (await deviceOf(acct)) ?? null, pending: (await waiting()) - before, left: (await indexedDB.databases()).filter((d) => d.name.startsWith("sagebrush-e2e-try")).length };
+      }
+      return out;
+    })()`);
+    for (const [name, v] of Object.entries(r)) ok(v.code === "no_crypto" && J(v.tests) === J([name]) && v.posts === 0 && v.device === null && v.pending === 0 && v.left === 0, `turning encryption on in a browser that fails ${name}: refused under that name, nothing sent, nothing kept`, v);
+  }
   // ---- the recovery seed is zeroed once its keys and code are made, on success and on a failed genesis (and the epoch
   // secret too, when genesis fails): every 32-byte buffer the CSPRNG filled during create is watched
   {
