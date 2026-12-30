@@ -89,10 +89,10 @@ def cases():
     al, co, pw, nc = map(s, ("all.obs", "complete.obs", "pairwise.complete.obs", "na.or.complete"))
     ke, sp = s("kendall"), s("spearman")
     none = lambda: dbl([])
-    v = c(2, 4, 4, 4, 5, 5, 7, 9)
+    v = c(1, 3, 3, 6, 7, 10)
     yield 1, [out("var", factor([2, 1, 2], "a", "b"))], [FACTOR]
     yield 2, [out("var", factor([1, 2, 1], "lo", "hi", ordered=True))], [FACTOR]
-    yield 3, [out("sd", v), out("var", v)], [["2.13809"], ["4.571429"]]
+    yield 3, [out("sd", v), out("var", v)], [["3.286335"], ["10.8"]]
     h = c(165, 172, 158, 180, 175, 169)
     yield 4, [out("sd", h)], [["7.73089"]]
     yield 5, [fixed(num("var", c(12.5, 14.1, 9.8, 11.2, 13.7)), 3)], ["3.173"]
@@ -121,7 +121,7 @@ def cases():
     yield 12, [fixed(math.sqrt(num("var", c(*g)) / len(g)), 6) for g in groups], [
         "1.500000", "4.310195", "4.500000", "4.106093", "2.738613", "0.500000", "5.244044",
         "2.657536"]
-    yield 13, [out("var", v), out("sd", v)], [["4.571429"], ["2.13809"]]
+    yield 13, [out("var", v), out("sd", v)], [["10.8"], ["3.286335"]]
     ab = RVector("double", [1.0, 2.0], {"names": chr_(["a", "b"])})
     yield 14, [out("var", seq(1, 4)), out("var", lgl([True, False])), out("var", ab),
                out("var", c(1, NA, 3), na_rm=T), out("sd", seq(1, 4)),

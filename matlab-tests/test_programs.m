@@ -41,8 +41,8 @@ show(r(x));
 show(it < 20);
 
 % bisection
-g = @(x) x^3 - 2*x - 5;
-a = 2; b = 3;
+g = @(x) x^3 + x - 7;
+a = 1; b = 2;
 while b - a > 1e-10
   c = (a + b) / 2;
   if g(a) * g(c) <= 0

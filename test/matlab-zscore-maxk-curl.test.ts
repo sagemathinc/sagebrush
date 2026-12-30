@@ -19,7 +19,7 @@ function run(src: string) {
 
 test("zscore: n - 1 or n, a dimension or 'all', identical values give 0 with sigma 0, NaN gives NaN", () => {
   const r = run([
-    "fprintf('%.4f ', zscore([2 4 4 4 5 5 7 9])), fprintf('\\n')",
+    "fprintf('%.4f ', zscore([1 3 3 6 7 10])), fprintf('\\n')",
     "fprintf('%.4f ', zscore([1 2 3 4], 1)), fprintf('\\n')",
     "[Z, mu, sigma] = zscore([1 2; 3 2; 5 2]); fprintf('%g ', Z, mu, sigma), fprintf('\\n')",
     "fprintf('%g ', zscore([1 2; 3 4], 0, 2)), fprintf('\\n')",
@@ -29,7 +29,7 @@ test("zscore: n - 1 or n, a dimension or 'all', identical values give 0 with sig
   ].join("\n"));
   assert.equal(r.status, 0, r.err);
   assert.equal(r.out, [
-    "-1.4031 -0.4677 -0.4677 -0.4677 0.0000 0.0000 0.9354 1.8708 ",
+    "-1.2172 -0.6086 -0.6086 0.3043 0.6086 1.5215 ",
     "-1.3416 -0.4472 0.4472 1.3416 ",
     "-1 0 1 0 0 0 3 2 2 0 ",
     "-0.707107 -0.707107 0.707107 0.707107 ",

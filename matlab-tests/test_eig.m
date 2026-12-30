@@ -11,7 +11,7 @@ show(r(sort(eig(A, B))));
 [V, D] = eig(A, B); show(norm(A*V - B*V*D) < 1e-12);
 A = [1/sqrt(2) 0; 0 1]; B = [0 1; -1/sqrt(2) 0];
 show(r(sort(imag(eig(A, B)))));
-A = [1 7 3; 2 9 12; 5 22 7];
+A = [6 -1 2; 3 0 4; 1 5 -2];
 [V, D, W] = eig(A); show(r(sort(diag(D)))); show(norm(W'*A - D*W') < 1e-12); show(r(sqrt(sum(abs(W).^2))));
 [V, D, W] = eig(T); show(norm(W'*T - D*W') < 1e-12);
 show(size(eig(T, 'matrix'))); [V, D] = eig(T, 'vector'); show(size(D));

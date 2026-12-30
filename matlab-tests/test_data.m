@@ -51,7 +51,7 @@ show(r(prctile(X, 50))); show(r(prctile(X, [25 75]))); show(r(prctile(X, 50, 2))
 show(r(quantile(v, [0.1 0.5 0.9]))); show(r(quantile(v', 0.3))); show(r(quantile(X, 0.5)));
 show(r(quantile(v, 3))); show(r(quantile([2 NaN 4 6], 0.5)));
 % moving statistics
-a = [4 8 6 -1 -2 -3 -1 3 4 5];
+a = [7 2 -5 11 0.5 -4 6 9 -8 3];
 show(r(movmean(a, 3))); show(r(movmean(a, 4))); show(r(movmean(a, [2 0]))); show(r(movsum(a, 3)));
 show(r(movmax(a, 3))); show(r(movmin(a, [1 2]))); show(r(movmedian(a, 4))); show(r(movprod(a, 2)));
 show(r(movvar(a, 3))); show(r(movstd(a, 5))); show(r(movvar(a, 3, 1)));

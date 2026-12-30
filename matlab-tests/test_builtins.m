@@ -43,7 +43,7 @@ show(mean([1 2 3 4]));
 show(mean([1 2; 3 4]));
 show(median([3 1 2]));
 show(median([4 1 3 2]));
-show(std([2 4 4 4 5 5 7 9]));
+show(std([1 3 3 6 7 10]));
 show(var([1 2 3 4]));
 show(mode([1 2 2 3 3 3]));
 show(max([3 7 2]));
@@ -198,11 +198,11 @@ show(S.df);
 show(round(S.normr * 1e9) / 1e9);
 % round of NaN and Inf scalars: themselves
 show(round(NaN)); show(round(Inf)); show(round(-Inf)); show(round([NaN Inf -2.5]));
-% repelem: the documentation's examples, and other classes and shapes
-v = [1 2 3 4];
-show(repelem(v, 3)); show(repelem(v, [2 2 3 3])); show(repelem(v', 2));
-A = [1 2; 3 4];
-show(repelem(A, 3, 2)); show(repelem(A, 1, [2 3])); show(repelem(A, [1 0], 2));
+% repelem: rows, columns, matrices, and other classes and shapes
+v = [5 -1 8];
+show(repelem(v, 4)); show(repelem(v, [3 0 2])); show(repelem(v', 2));
+A = [7 2 4; 0 9 1];
+show(repelem(A, 2, 3)); show(repelem(A, 1, [1 3 2])); show(repelem(A, [0 2], 2));
 show(repelem(5, 3)); show(repelem('ab', 2)); show(repelem(int8([1 2]), [0 3]));
 show(repelem(true(1, 2), 2)); show(size(repelem(zeros(1, 0), 3)));
 c = repelem({1, 'x'}, 2); show(size(c)); show(c{3});
