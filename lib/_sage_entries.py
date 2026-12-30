@@ -451,6 +451,18 @@ def beside_none(a, o, op, left):
         {Symbolic Ring}
         sage: {(x.dimensions(), x.base_ring()) for M in (matrix(RIF, 0, 3), matrix(RIF, 3, 0)) for N in [matrix(SR, *M.dimensions())] for x in (M + N, N + M, M - N, N - M, M*pi, pi*M, M*SR(2), M*sqrt(2), M/pi)} == {((0, 3), SR), ((3, 0), SR)}
         True
+        sage: [{(M/2).base_ring(), (M/1).base_ring(), (M/QQ(2)).base_ring()} == {P} for R, P in ((ZZ[['t']], T), (LaurentSeriesRing(ZZ, 't'), LaurentSeriesRing(QQ, 't')), (ZZ['z'].quotient(polygen(ZZ, 'z')^2, 'w'), QQ['z'].quotient(polygen(QQ, 'z')^2, 'w'))) for M in (E(R), matrix(R, 0, 1))]
+        [True, True, True, True, True, True]
+        sage: (E(F)/2).base_ring() is F, (E(F)/1).base_ring() is F, (E(ZZ[['t']])*2).base_ring() is ZZ[['t']]
+        (True, True, True)
+        sage: E(ZZ[['t']])/0
+        Traceback (most recent call last):
+        ...
+        ZeroDivisionError: rational division by zero
+        sage: E(F)/5
+        Traceback (most recent call last):
+        ...
+        ZeroDivisionError: Can't divide by something indistinguishable from 0
         sage: (E(F)*QQ(2)).base_ring()
         Traceback (most recent call last):
         ...
@@ -480,7 +492,7 @@ def beside_none(a, o, op, left):
         x = B if matrix[0] else A
         if isinstance(x, _sm._SEQUENCES) or isinstance(x, bool) or op in "+-":
             return None
-        c = sa.ZZ if type(x) is int else sa.QQ if isinstance(x, _sm._F) else ff._scalar_parent(x)
+        c = sa.ZZ if type(x) is int and op != "/" else sa.QQ if isinstance(x, (int, _sm._F)) else ff._scalar_parent(x)
         R, S = (A.base_ring(), c) if matrix[0] else (c, B.base_ring())
     if R is None or S is None or not any(type(X).__name__ in _sm._APART or type(X).__name__ == "SeriesRing_" for X in (R, S)):
         return None
