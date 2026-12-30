@@ -5,7 +5,7 @@
 // ci: checks.1 order=64 runner=bun
 import "../../web/own-home.mjs";
 import { webcrypto } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHAT_META, ConversationLog } from "../src/chats/log.ts";
 import { textOf } from "../src/global/records.ts";
@@ -111,7 +111,8 @@ ok(came(A, other, "agent").includes("from the lead before it went"), "what it se
   let e = ""; try { readState(file, CHAT_META); } catch (x) { e = x.message; }
   ok(/newer|upgrade/.test(e), "an older host leaves it closed, rather than run it", e);
 }
-const before = told().length;
+for (const c of [rider, other]) await quiet(A, c);
+const turns = () => [rider, other].map((c) => log(A, c).filter((e) => e.params.event?.type === "turn_started").length).join(), before = told().length, begun = turns();
 A.stop(); A = start("a", "Studio");
 await until(() => A.transport.link.up, 15_000);
 const back = async (dev) => (await pairedClient({ url: `${url}/v1/connect?host=${A.transport.keys.id}`, hostId: A.transport.keys.id, hostKey: A.transport.keys.noise.raw, token: TOKEN, device: dev }, { kind: "browser" })).client;
@@ -120,7 +121,11 @@ one = await back(d1); two = await back(d2);
   const x = await list(two);
   ok(!x.on.includes(lead) && x.off[0]?.id === lead && x.off[0].title === "the lead chat" && x.off[0].handle === "lead", "after a restart it's archived still", x);
   await Bun.sleep(1500);
-  ok(came(A, rider).filter((t) => ARCHIVED.test(t)).length === 1 && told().length === before, "…nobody is told again, and nothing runs", told().slice(before));
+  ok(came(A, rider).filter((t) => ARCHIVED.test(t)).length === 1 && turns() === begun && !A.chats.isRunning(rider) && !A.chats.isRunning(other), "…nobody is told again, and nothing runs", [begun, turns(), told().slice(before)]);
+  // (each start goes through every archived one again, for what couldn't be written then: with nothing left, it writes nothing)
+  const files = () => new Map(readdirSync(join(home, "a"), { recursive: true }).flatMap((f) => { const s = statSync(join(home, "a", f), { bigint: true, throwIfNoEntry: false }); return s?.isFile() ? [[f, `${s.ino} ${s.mtimeNs}`]] : []; }));
+  const was = files(); A.chats.nowAway(lead); const wrote = [...files()].filter(([f, s]) => was.get(f) !== s).map(([f]) => f);
+  ok(!!was.size && !wrote.length, "…and a start writes no file for one that's archived already", wrote);
 }
 
 // ================= back out

@@ -625,7 +625,7 @@ export function openSensors(o: SensorsOptions) {
     /** What archiving a conversation would stop, by title. */
     stops: (chat: string) => st.sensors.filter((s) => s.chat === chat && s.state !== "ended").map((s) => s.approved?.title ?? s.label?.title ?? s.id),
     /** A conversation removed or archived: its sensors end, and a run of theirs under way with them. */
-    forget(chat: string, why = "its conversation was removed") { for (const s of st.sensors) if (s.chat === chat && s.state !== "ended") { s.state = "ended"; s.endedAt = now(); delete s.proposal; s.due = false; s.why = why; runs.get(s.id)?.(); } tests.get(chat)?.(); rmSync(join(sdir, `test-${createHash("sha256").update(chat).digest("hex").slice(0, 12)}.json`), { force: true }); flush(); tidy(); changed(); },
+    forget(chat: string, why = "its conversation was removed") { const its = st.sensors.filter((s) => s.chat === chat && s.state !== "ended"); for (const s of its) { s.state = "ended"; s.endedAt = now(); delete s.proposal; s.due = false; s.why = why; runs.get(s.id)?.(); } tests.get(chat)?.(); rmSync(join(sdir, `test-${createHash("sha256").update(chat).digest("hex").slice(0, 12)}.json`), { force: true }); if (its.length) { flush(); tidy(); changed(); } },
     tick,
     /** Tests: wait for every queued and running run to finish. */
     async idle() { while (active || queue.length) await new Promise((r) => setTimeout(r, 20)); },

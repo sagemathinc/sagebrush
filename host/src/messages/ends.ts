@@ -357,6 +357,7 @@ export function openEnds(o: EndsOptions) {
   const find = (id: string) => st.asked.find((e) => e.id === id);
   /** Nothing is kept any more of what a conversation was sent, or sent; `out`: what other hosts are still told of it. */
   function without(chat: string, out: Out[]) {
+    if (!out.length && !again.has(chat) && !st.owed[chat] && !st.asked.some((e) => e.chat === chat || e.to === chat) && !st.due.some((e) => e.chat === chat) && !Object.values(st.owed).some((l) => l.some((x) => x.chat === chat))) return;
     const owed = Object.fromEntries(Object.entries(st.owed).flatMap(([k, l]) => { const rest = l.filter((x) => x.chat !== chat); return k !== chat && rest.length ? [[k, rest]] : []; }));
     again.delete(chat);
     commit({ asked: st.asked.filter((e) => e.chat !== chat && e.to !== chat), due: st.due.filter((e) => e.chat !== chat), out: [...st.out, ...out], owed });

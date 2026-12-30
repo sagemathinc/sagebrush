@@ -997,6 +997,8 @@ export function openWatches(o: WatchesOptions) {
     forget(chat: string, why = "its conversation was removed") {
       const b = batching.get(chat); if (b) { clearTimeout(b); batching.delete(chat); }
       failing.delete(chat);
+      // (each start of this host says it again of every archived one: nothing is written where nothing was left)
+      if (![st.held, st.lost, st.sending, st.sent, st.goes, st.asked].some((x) => x && Object.hasOwn(x, chat)) && !st.watches.some((w) => w.chat === chat && w.state === "armed")) return;
       const { [chat]: _h, ...held } = st.held; const { [chat]: _l, ...lost } = st.lost; const { [chat]: _s, ...sending } = st.sending; const { [chat]: _t, ...sent } = st.sent ?? {}; const { [chat]: _g, ...goes } = st.goes ?? {}; const { [chat]: _a, ...asked } = st.asked ?? {};
       st = { ...st, held, lost, sending, sent, goes, asked };
       for (const w of st.watches) if (w.chat === chat && w.state === "armed") { w.state = "ended"; w.ended = why; }
