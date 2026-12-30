@@ -85,7 +85,7 @@ for (const p of ["sage-1", "sage-2", "corpora", "node"]) ok(sh.join("\n").includ
   ok(seen.includes("usr") && seen.includes("lib") && !seen.includes("proc") && !seen.includes("dev") && !existsSync(join(cores, "root")), "the libraries' directory has neither /proc nor /dev (/dev/fd), and goes afterwards");
   // (a gdb that never ends, whatever it is asked: each of the three is killed, and the job goes on)
   tool("gdb", "trap '' TERM; while :; do sleep 1; done");
-  const t0 = Date.now(), hung = go(`STACKS_TIME=0.3; STACKS_KILL=0.2; echo x > "${cores}/core.78"; stacks_print; echo "LEFT:$(ls "${cores}" | wc -l)"`);
+  const t0 = Date.now(), hung = go(`STACKS_TIME=1; STACKS_KILL=0.2; echo x > "${cores}/core.78"; stacks_print; echo "LEFT:$(ls "${cores}" | wc -l)"`);
   ok(hung.includes("process 78 ===") && hung.endsWith("LEFT:0\nEND\n") && Date.now() - t0 < 15000, "a gdb that ignores the first signal is killed");
   tool("gdb", has);
   ok(one.split("\n").length < 410, "at most 400 lines of a core dump");
@@ -117,13 +117,21 @@ for (const p of ["sage-1", "sage-2", "corpora", "node"]) ok(sh.join("\n").includ
   ok(all.files.every((f, i) => { const t = readFileSync(join(keep, f), "utf8"); return t.includes(`core-file ${cores}/core.${i + 1}`) && t.split("\n").length > 1000 && !t.includes("MEMORY"); }), "each with its own stacks, whole, and nothing of the core dump");
   ok(all.out.split("=== native stacks: process").length === 4 && all.out.split("\n").length < 1220 && all.out.includes("2 more core dumps not shown (2 of them written to files)") && all.out.includes("LEFT:0"), "the log still shows three, 400 lines each");
   const late = five({}, "STACKS_LEFT=0;");
-  ok(late.files.length === 3 && late.out.includes("(0 of them written to files)"), "when the time for the rest is used up, it says how many have no file");
+  ok(late.out.split("no time left for its stack").length === 4 && !late.out.includes("GDB") && late.out.includes("(0 of them written to files)") && late.out.includes("LEFT:0"), "when the job's time for stacks is used up no gdb starts, and it says so");
   tool("gdb", "trap '' TERM; while :; do sleep 1; done");
-  const slow = five({}, "STACKS_TIME=0.2; STACKS_REST=0.2; STACKS_KILL=0.1;");
-  ok(slow.out.includes("LEFT:0") && slow.out.includes("more core dumps not shown"), "a gdb that never ends holds up none of them");
+  // (gdbs that all hang, three a crash: one deadline for them together, the first three crashes' too)
+  const t1 = Date.now(), slow = five({}, "STACKS_TIME=2; STACKS_LEFT=4; STACKS_KILL=0.2;"), took = Date.now() - t1;
+  ok(slow.out.includes("LEFT:0") && slow.out.includes("more core dumps not shown") && took < 9000, `gdbs that never end share one deadline (${took} ms)`);
   tool("gdb", has);
   writeFileSync(join(d, "afile"), "");
   ok(five({ STACKS_KEEP: join(d, "afile", "x") }).out.split("=== native stacks: process").length === 4, "a directory that can't be made: the log shows them as before");
+  // (the file can't be written, though its directory is there: the log has the same stacks all the same. /dev/full is a full
+  //  disk; the directory in the file's place is a file that can't be opened, for root too)
+  const lines = (o) => o.replaceAll(/\n.*more core dumps[^]*/g, ""), plain = lines(five().out);
+  for (const [how, make] of [["a full disk", `ln -s /dev/full "$f"`], ["a file that can't be opened", `mkdir "$f"`]]) {
+    const o = five({}, `mkdir -p "${keep}"; for i in 1 2 3 4 5; do f="${keep}/stacks-$i.txt"; ${make}; done;`).out;
+    ok(lines(o) === plain && plain.includes("GDB") && o.includes("LEFT:0"), `${how}: the log shows the same three stacks`);
+  }
   tool("gdb", "exit 1");
   go(`echo x > "${cores}/core.72"; stacks_print`); // (gdb fails)
   tool("sudo", "exit 1");
