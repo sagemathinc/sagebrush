@@ -75,6 +75,7 @@ import { filesToggle } from "../workspace/files-toggle";
 import { backToAgentsTab } from "../workspace/mode-switch";
 import { filesResize } from "../workspace/resize";
 import { freePath, nameOf, parentOf, splitExt, safeName } from "../workspace/paths";
+import { followDeleted } from "../page/deleted-here";
 import { startMigrator } from "../workspace/migrator";
 import { showReloadNotice, showLossNotice, showBusyNotice, hideBusyNotice, showStaleNotice, showHistoryNotice } from "../workspace/notice";
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG;
@@ -965,8 +966,9 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
       let path = await w.pathOf("board", id);
       // (a board of this browser's kept before, not brought in: in the workspace now, under its own id)
       if (!path) {
-        path = await adoptBoard(w, id, d);
-        wsRev = 1;
+        // (deleted for good while it is open: after the revision this page knows, so another tab's older one isn't taken for it)
+        path = await adoptBoard(w, id, d, wsRev + 1);
+        wsRev++;
         wsAt = d;
         // (the board journal: its row made first, then its store opened, whose load stamps it with `d`, its one
         // version: that is this save)
@@ -1096,9 +1098,35 @@ async function wsConflict(w: Workspace, id: string, d: BoardDoc, header: string,
  * revision and passed over. What can't be merged: nothing is shown, and the page's next save meets the write as a
  * conflict, and both are kept (wsConflict); with nothing of the page's own, it is shown as it is. */
 let wsFollowing = false;
+/** `bar` on the board, below whichever of its toolbars show (the top bar, Edit's, the pens', on a phone the item's, and Find) and
+ * in a layer under them, so that an open menu or panel of theirs lies over it. */
+function underBars(bar: HTMLElement): () => void {
+  const root = document.getElementById("board")!;
+  bar.style.cssText += ";position:absolute;left:50%;transform:translateX(-50%);z-index:2;box-sizing:border-box;width:max-content;max-width:min(720px,94%)";
+  const bars = () => [...document.querySelectorAll<HTMLElement>(".board-toolbar, .ink-row, .ip-dock, [data-sbb=find]")];
+  const put = () => { bar.style.top = `${Math.round(Math.max(48, ...bars().map((x) => x.getBoundingClientRect().bottom)) - root.getBoundingClientRect().top + 6)}px`; };
+  // (one that shows, goes or wraps changes its size; each is made as it's first wanted, beside the others)
+  let frame = 0;
+  const sizes = new ResizeObserver(put), look = () => { for (const x of bars()) sizes.observe(x); put(); };
+  const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(look); };
+  const made = new MutationObserver(later), on = ["resize", "click", "focusin", "focusout", "keyup"] as const;
+  root.append(bar);
+  look();
+  for (const x of [document.body, root]) made.observe(x, { childList: true });
+  for (const e of on) addEventListener(e, later);
+  return () => { cancelAnimationFrame(frame); sizes.disconnect(); made.disconnect(); for (const e of on) removeEventListener(e, later); };
+}
 function followWrites(w: Workspace, id: string) {
   if (wsFollowing) return;
   wsFollowing = true;
+  // (deleted while it is shown: said, with the way back. Kept again: as it was last changed here, a change on its way included)
+  const look = followDeleted(w, () => ({ kind: "board", ref: id, name: safeTitle(wsAt?.title), keep: async () => {
+    const d = wsLatest.get(wsEpoch) ?? wsAt;
+    if (d) wsSave(id, d);
+    await wsWriting;
+    if (wsRefused) throw wsRefused;
+  }, back: () => { const d = wsLatest.get(wsEpoch); if (d) wsSave(id, d); return wsWriting; } }), (text) => { showBusyNotice(text); setTimeout(hideBusyNotice, 8000); }, underBars);
+  void look();
   let timer: ReturnType<typeof setTimeout> | null = null;
   w.watch((c) => {
     if (!c.ops?.some((op) => op.kind === "board" && op.ref === id && op.op === "write")) return;
@@ -1176,12 +1204,12 @@ const sameDoc = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify
 /** Every save so far in the workspace (before the page goes elsewhere). */
 const wsFlush = () => wsWriting;
 /** A board kept before only in localStorage, put in the workspace under its id. */
-function adoptBoard(w: Workspace, id: string, d: BoardDoc): Promise<string> {
+function adoptBoard(w: Workspace, id: string, d: BoardDoc, rev = 1): Promise<string> {
   return w.locked(async () => {
     const top = new Set((await w.list("/")).map((e) => e.path));
     const p = freePath("/", safeTitle(d.title), ".board.json", (x) => top.has(x));
     if (!p) throw new Error("no free name for this board");
-    const e = await w.adopt("/", p.slice(1, -".board.json".length), ".board.json", { kind: "board", ref: id, mode: d.mode ?? "python" }, { at: p, board: { id, doc: d, rev: 1, updated: Date.now() } });
+    const e = await w.adopt("/", p.slice(1, -".board.json".length), ".board.json", { kind: "board", ref: id, mode: d.mode ?? "python" }, { at: p, board: { id, doc: d, rev, updated: Date.now() } });
     return e.path;
   });
 }

@@ -4853,6 +4853,8 @@ export function createNotebook(root, opts = {}) {
         else if (mine.last && seen !== mine.remoteSeen) sent = mine.last;
         // (a later showing that follows this one has saved: this text is in that, or replaced there)
         if (mine.superseded && !st.late) return Promise.resolve({ superseded: true });
+        // (deleted for good, as its page knows: a result alone doesn't make it again)
+        if (st.gone && onlyResults(mine, sent)) return Promise.resolve({ superseded: true });
         const made = sent;
         entry.doc = sent = withLateResult(mine, sent);
         if (st.appliesSaves && !st.journaled) entry.committed = (rev) => {
@@ -5023,6 +5025,10 @@ export function createNotebook(root, opts = {}) {
   // the last one failed, or if what is here is still not saved after a few
   // rounds (written elsewhere each time, CORR-7F9-1).  For leaving the page
   // (the notebook's Whiteboard)
+  // (its record is gone, say: written again whole, over the revision this page has, though nothing has changed since)
+  const saveAgain = () => { lastJson = null; return saved(); };
+  // Whether `doc` has nothing but results that the last one saved hasn't.
+  const onlyResults = (mine, doc) => !!mine.synced && (mine.synced.meta.name ?? "") === (doc.name ?? "") && JSON.stringify(mine.synced.doc) === JSON.stringify(baseOf(doc.mode, doc.cells));
   async function saved() {
     for (let i = 0; i < 5; i++) {
       flush();
@@ -5941,7 +5947,7 @@ export function createNotebook(root, opts = {}) {
     staleNow, runStale,
     /** Measure every editor again now (after the notebook was hidden). */
     resize() { cellsEl.querySelectorAll(".ed textarea").forEach(autosize); },
-    load, snapshot, storeSnapshot, applyRemote, replace, takeBack, adopt, flush, saved,
+    load, snapshot, storeSnapshot, applyRemote, replace, takeBack, adopt, flush, saved, saveAgain,
     setMeta(patch) { meta = { ...meta, ...patch }; gateCfg = null; schedule(); },
     /** Count this document's pictures in `budget` (a board's: shared by its
      * pictures, notes and code, afresh for each document shown, image-size.ts). */
