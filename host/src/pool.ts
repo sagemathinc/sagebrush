@@ -160,6 +160,18 @@ export class Pool {
     const on = m.limited ? holds(m, now) : [];
     return on.length && !on.some((x) => x.guessed) ? Math.max(...on.map((x) => x.until)) : undefined;
   }
+  /** For display only. A refused window can still have its reported reset after a restart or a refusal
+   *  without a time. A guess alone tells us nothing, and a window allowed again no longer counts. */
+  reportedReset(m: Member, now = Date.now()): number | undefined {
+    let last = 0;
+    for (const [name, until] of Object.entries(m.limited ?? {})) {
+      if (until <= now) continue;
+      const w = isSlot(name) ? m[name] : m.others?.[name];
+      if (w && w.utilization >= 1) last = Math.max(last, w.resets_at * 1000);
+      else if (name !== "guess" && !m.guessed?.includes(name)) last = Math.max(last, until);
+    }
+    return last > now ? last : undefined;
+  }
   samples: number[] = [];
   /** `file`: null, kept in memory only */
   constructor(private file: string | null, ids: string[]) {

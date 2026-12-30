@@ -7,7 +7,7 @@ import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { onLocations } from "../../workspace/locations";
 import { copyHidden, HOSTS_FORGOTTEN, isHostChat } from "../../workspace/hostlink/sign-out";
 import type { Now, Mark } from "../bookmarks/view";
-import { marksChanged } from "./bookmark-button";
+import { marksChanged, saidKept } from "./bookmark-button";
 import { fileNow, isFile, lookFor, openFile } from "./bookmark-files";
 import { $, toast } from "./dom";
 import { globalNow, globalPart, isKnown, knownHere, onBack, onMarks, onProjects, onShut, pressedPart } from "./global";
@@ -18,10 +18,11 @@ import { onOurs, ourHosts } from "./host-live";
 import { over } from "./left";
 import { goTo, whyNot } from "./message-links";
 import { renderArtifacts, uncoverChat } from "./pane";
+import { keptByNone, onKeeps, whereKept } from "./keeps";
 import { missing } from "./missing";
 import { keepPlace } from "./read-place";
 import { state } from "./session";
-import { sayTitle } from "./sidebar";
+import { renderSidebar, sayTitle } from "./sidebar";
 import { hostAgents, openArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -77,12 +78,13 @@ async function load(): Promise<View | null> {
     async set(m, on) {
       const p = await pressedPart(), r = p ? await (on ? p.marks.set(m) : p.marks.remove(m.to)) : { why: "nobody is signed in" };
       if ("why" in r) toast(`It wasn't ${on ? "kept" : "taken off"}: ${r.why}.`, 5000);
+      else if (on) void saidKept();
       marksChanged();
     },
     now, go,
     history: { all: historyNow, off: historyOff, trouble: historyTrouble, setOff: setHistoryOff, async remove(to) { const why = await forget(to); if (why) toast(`It wasn't ${to === null ? "cleared" : "removed"}: ${why}.`, 5000); } },
     at: (tab) => { at = tab; address(false); },
-    missing,
+    missing, where: whereKept, alone: keptByNone,
     projects: () => projectNames().filter((p) => !p.gone).map((p) => ({ id: p.id, name: p.name })),
     side: () => $("#home-side").click(),
   })), () => { opening = null; return null; });
@@ -127,6 +129,8 @@ function hide(say = true) {
   document.body.classList.remove("marks-on");
   drawRow();
   if (say) syncPlaceUrl();
+  // (the chat behind them is seen again)
+  setTimeout(renderSidebar);
 }
 let under: string | null = null;
 marksPlace.hide = hide;
@@ -147,7 +151,7 @@ export function mountBookmarksPlace() {
     else if ((e.target as Element).closest?.("#brand, #new, #threads .thread, #threads .asks-row, #tasks button.task, #side-files .ft-row:not(.ft-dir)")) hide(false);
   }, true);
   const draw = () => { if (marksPlace.on) view?.changed(); };
-  onMarks.add(draw); onProjects.add(draw); onHistory.add(draw);
+  onMarks.add(draw); onKeeps.add(draw); onProjects.add(draw); onHistory.add(draw);
   hooks.sideRender.push(() => setTimeout(draw));
   // (what may still come has changed: a host there, or found to need an update)
   let miss = "";

@@ -137,10 +137,12 @@ export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "g
           return (reading ??= readAll(hosts).finally(() => { reading = null; }));
         },
         away: h.away,
-        async ask(query, o) {
+        async ask(query, o, current = () => true) {
           if (query.length > 500) return { none: "long" };
           if (!(await h.connect())) return { none: "off" };
-          if (!(await itsTurn(h.id))) return { none: "failed" };
+          // The connection opening can itself start a fresh search. Send the words only once.
+          if (!current() || !(await itsTurn(h.id))) return { none: "failed" };
+          if (!current()) { askedIt(h.id); return { none: "failed" }; }
           const r = await h.call("chat.search", { query, matchCase: !!o.matchCase, wholeWord: !!o.wholeWord }, 15_000).finally(() => askedIt(h.id));
           if (r.closed) return { none: "off" };
           if (r.timeout) return { none: "slow" };

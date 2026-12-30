@@ -159,6 +159,7 @@ async function handle(x) {
   const ends = {
     full: ["Prompt is too long", {}, "invalid_request"],
     filter: ["API Error: Claude Code is unable to respond to this request, which appears to violate our Usage Policy (https://www.anthropic.com/legal/aup).", { stop_reason: "refusal" }, "invalid_request"],
+    soon: ["Usage limit reached · resets soon, error 429", { api_error_status: 429 }, "rate_limit"],
     limit: ["You've hit your session limit · resets 7pm (UTC)", { api_error_status: 429 }, "rate_limit"], credit: ["Credit balance is too low", {}, "billing_error"],
     overloaded: ["API Error: Repeated 529 Overloaded errors", { api_error_status: 529 }, "overloaded"], network: ["API Error: Unable to connect to API (ECONNRESET)", {}, "unknown"], odd: ["Something nobody has seen", {}, "unknown"],
   };
@@ -193,7 +194,9 @@ async function handle(x) {
   if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);
   const rest = text.replace(/^slow(er)?\s*/, "");
   if (rest.startsWith("limit")) {
-    out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: rest.startsWith("limit known") ? Math.floor(Date.now() / 1000) + 3600 : rest.startsWith("limit unknown") ? undefined : 1800000000 } });
+    const now = Math.floor(Date.now() / 1000);
+    const resetsAt = rest.startsWith("limit weeks") ? now + 21 * 86400 : rest.startsWith("limit known") ? now + 3600 : rest.startsWith("limit unknown") ? undefined : 1800000000;
+    out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt } });
     result({ type: "result", subtype: "error", is_error: true, result: "usage limit reached" });
     return;
   }

@@ -275,11 +275,12 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   let go; hold = new Promise((r) => (go = r));
   const m = D.models.add({ provider: "openrouter", model: "a/levels", key: KEY }).id, evs = (id) => D.chats.get(id).after(0, 1e9).map((e) => e.params.event ?? e.params).filter(Boolean);
   const start = () => { const c = D.chats.create("open", "t").id; D.chats.set(c, { model: m }); D.chats.send(c, { id: `s${++q}`, text: "hi" }); return c; };
-  const at = seen.length, c = start();
+  // (its 5 s count from the first turn's question, which the second one waits for too)
+  const t0 = Date.now(), at = seen.length, c = start();
   await until(() => evs(c).some((e) => e.type === "turn_started"));
   await Bun.sleep(100); D.chats.interrupt(c);
   ok(await until(() => evs(c).some((e) => e.type === "turn_finished" && e.outcome === "interrupted"), 2000) && seen.length === at, "Stop while it waits for the catalogue: nothing is sent");
-  const t0 = Date.now(), c2 = start();
+  const c2 = start();
   ok(await until(() => evs(c2).some((e) => e.type === "turn_finished"), 12_000) && Date.now() - t0 >= 4500 && !seen.at(-1).reasoning, "a catalogue that doesn't answer: the turn goes on without it after 5 s", { ms: Date.now() - t0, r: seen.at(-1).reasoning });
   // (the same question still open: a later turn doesn't wait for it again; and an endpoint of one's own never does)
   const t1 = Date.now(), c3 = start(); await until(() => evs(c3).some((e) => e.type === "turn_finished"), 12_000); const again = Date.now() - t1;

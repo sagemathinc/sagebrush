@@ -195,7 +195,8 @@ try {
   // a reload at once after typing, inside the save delay
   check(await openCode("/notes.txt"), "(a .txt file's page, for a reload at once after typing)");
   await ev(`(() => { if (!document.querySelector(".code-page .code-edit textarea")) document.querySelector(".code-page .code-toggle").click(); return 1; })()`);
-  await until(`!!document.querySelector(".code-page .code-edit textarea")`, 10000);
+  // (what the page before left, "kept " above, is put back first: no typing till then)
+  await until(`document.querySelector(".code-page .code-edit textarea")?.readOnly === false && document.querySelector(".code-page .code-edit textarea").value.startsWith("kept ")`, 10000);
   await ev(`(document.querySelector(".code-page .code-edit textarea").focus(), document.querySelector(".code-page .code-edit textarea").setSelectionRange(0, 0), 1)`);
   await send("Input.insertText", { text: "reload " });
   const asked3 = dialogs.length;
@@ -209,7 +210,7 @@ try {
   dialogAccept = true;
   const reopened = await openCode("/notes.txt");
   const afterReload = await ev(`document.querySelector(".code-page")?.innerText ?? ""`).catch(() => "");
-  check(asked4.length === 1 && asked4[0] === "beforeunload" && stayed4 && landed && reopened && afterReload.includes("reload "), "a reload at once after typing: the browser asks; staying, the edit is saved, and the page opened again shows it: " + JSON.stringify({ asked4, stayed4, landed, reopened, afterReload: afterReload.slice(0, 80) }));
+  check(!asked4.length && !stayed4 && landed && reopened && afterReload.includes("reload "), "a reload at once after typing: nothing is asked, and the page opened again has the edit, saved: " + JSON.stringify({ asked4, stayed4, landed, reopened, afterReload: afterReload.slice(0, 80) }));
   // (the page's own way out, having asked already, isn't asked again by the browser)
   await ev(`(() => { if (!document.querySelector(".code-page .code-edit textarea")) document.querySelector(".code-page .code-toggle").click(); return 1; })()`);
   await until(`!!document.querySelector(".code-page .code-edit textarea")`, 10000);
@@ -547,6 +548,9 @@ try {
   check(await ev(`${TA}.value === "v2 elsewhere\\nmine after\\nunsaved\\n"`) && (await ev(text("/follow.py"))) === "v3 elsewhere\n", "…the draft kept here, theirs in the file: " + JSON.stringify(await ev(`${TA}.value`)));
   // (renamed elsewhere: followed, its new name shown; then moved to Trash elsewhere: saving stops, said)
   check(await openCode("/follow.py"), "(the page again)");
+  check(await until(`${C}.stopped() && ${TA}?.value === "v2 elsewhere\\nmine after\\nunsaved\\n" && /changed elsewhere since you typed this/.test(document.querySelector(".code-page .code-bar").textContent)`, 10000) && (await ev(text("/follow.py"))) === "v3 elsewhere\n", "…opened again: the draft is back, theirs still in the file, and it's asked");
+  await ev(`([...document.querySelectorAll(".code-page .code-bar button")].find((b) => /theirs/.test(b.textContent)).click(), 1)`);
+  check(await until(`!${C}.stopped() && /v3 elsewhere/.test(document.querySelector(".code-page .code-body")?.innerText ?? "") + /v3 elsewhere/.test(${TA}?.value ?? "") > 0 && !Object.keys(localStorage).some((k) => k.startsWith("sb-host-file-kept:") && k.includes("/follow.py"))`, 10000), "…theirs chosen: it is shown, and the draft is gone");
   await ev(`${W}.rename("/follow.py", "/followed.py").then(() => 1)`);
   check(await until(`${C}.path === "/followed.py" && document.querySelector(".code-page .code-name").textContent === "followed.py"`, 10000), "renamed elsewhere: followed, the new name shown");
   await ev(`${W}.remove("/followed.py").then(() => 1)`);

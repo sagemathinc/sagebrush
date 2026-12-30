@@ -72,7 +72,7 @@ try {
 
   // ---- the first message
   await say("hi");
-  ok(await seen(`${card} === "Claude Code isn't installed on this host. Installing it downloads ${mb} MB." && document.querySelector("#log .retry")?.textContent === "Try again"`) && R.asked.length === 0 && times("hi") === 0, "HI-asks: sent: nothing is installed by that; what it takes is said, with its size", [await P.ev(log), R.asked]);
+  ok(await seen(`${card} === "Claude Code isn't installed on this host. Installing it downloads ${mb} MB." && document.querySelector("#log .retry")?.textContent === "Install it (${mb} MB)"`) && R.asked.length === 0 && times("hi") === 0, "HI-asks: sent: nothing is installed by that; what it takes is said, with its size", [await P.ev(log), R.asked]);
   await shot(P, "install-wide-0-asks"); await press("#log .retry");
   ok(await seen(`${card} === "Downloading Claude Code 0% · 0 of ${mb} MB"`), "HI-size: pressed: what's installed, and its size, before any of it came", await P.ev(log));
   ok(await noError() && await P.ev(`document.querySelector("#log .model-prep progress").value === 0`), "HI-no-error: nothing says error, and one line moves", await P.ev(log));
@@ -120,6 +120,11 @@ try {
 
   ok(await P.ev(`document.querySelectorAll("#log .model-prep.failed").length === 0 && /Couldn't install Codex/.test(${log})`), "HI-retried: …what failed before is said quietly now", await P.ev(log));
 
+  // A fresh chat stops while the same download is in progress.
+  const early = H.chats.create("codex", "before installation").id;
+  H.chats.send(early, { id: "early", text: "Count green marbles" });
+  await until(() => H.chats.isRunning(early));
+  H.chats.interrupt(early);
   // ---- Stop, which ends the waiting
   await P.ev(`(document.querySelector("#stop").click(), true)`);
   ok(await seen(`${card} === "Stopped before Codex was installed: it didn't get your message."`), "HI-stop: Stop ends the waiting, and says so", await P.ev(log));
@@ -129,6 +134,10 @@ try {
   ok(await until(() => modelsAsked > asked0, 10_000), "HI-models: Codex there now: its models are asked for again");
   await say("write a sonnet");
   ok(await seen(`document.querySelectorAll("#log .turn").length === 3 && !/Working/.test(${log}) && /sonnet/.test(${text("#log .turn:last-of-type")})`), "HI-next: the next message is answered at once", await P.ev(log));
+
+  await open(early);
+  ok(await seen(`${card}.includes("didn't get your message") && ${text("#log [data-retry=same]")} === "Retry" && !document.querySelector("#log [data-go-on]")`, 3000),
+    "HI-stop-early: even after installation, only Retry can give it the task", await P.ev(log));
 
   // ---- the host started again in the middle
   uninstall("claude"); R.limit = Math.round(bytes * 0.255);
