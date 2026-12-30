@@ -240,17 +240,21 @@ try {
       for (const [width, height, phone] of [[1280, 800], [800, 800], [390, 800], [390, 800, true]]) {
         await p.setViewportSize({ width, height });
         if (phone) await p.evaluate(() => document.documentElement.classList.add("phone"));
-        const moved = await p.evaluate(() => {
+        const moved = await p.evaluate(async (inset) => {
           const line = document.querySelector(".runner-plain"), at = () => [...document.querySelectorAll("header *, .bar, .bar *, .cell")].filter((e) => e !== line && e.id !== "status").map((e) => { const r = e.getBoundingClientRect(); return [e.id || e.className || e.tagName, r.x, r.y, r.width, r.height].join(" "); });
+          // Check the whole box for clipping, independently of WebKit rounding the phone's bottom hit.
+          const visible = await new Promise((resolve) => {
+            const observer = new IntersectionObserver(([entry]) => { observer.disconnect(); resolve(entry.intersectionRatio); });
+            observer.observe(line);
+          });
           const box = line.getBoundingClientRect(), shown = at();
-          // Keep the lower hit test clear of WebKit's rounding at fractional line heights.
-          const seen = [box.y + 1, box.bottom - 2].every((y) => document.elementFromPoint(box.x + box.width / 2, y) === line);
+          const seen = [box.y + 1, box.bottom - inset].every((y) => document.elementFromPoint(box.x + box.width / 2, y) === line);
           line.hidden = true;
           const hidden = at();
           line.hidden = false;
-          return { moved: shown.filter((x, i) => x !== hidden[i]).slice(0, 5), seen, inside: box.width > 0 && box.x >= 0 && box.right <= innerWidth };
-        });
-        ok(moved.moved.length === 0 && moved.inside && moved.seen, `...at ${width} px${phone ? ", a phone's layout," : ""} the line is on the page, and nothing moves for it: ${J(moved)}`);
+          return { moved: shown.filter((x, i) => x !== hidden[i]).slice(0, 5), seen, visible, inside: box.width > 0 && box.x >= 0 && box.right <= innerWidth };
+        }, ENGINE === "webkit" && phone ? 2 : 1);
+        ok(moved.moved.length === 0 && moved.inside && moved.seen && moved.visible === 1, `...at ${width} px${phone ? ", a phone's layout," : ""} the line is on the page, and nothing moves for it: ${J(moved)}`);
         if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, `${ENGINE}-${width}${phone ? "-phone" : ""}.png`), clip: { x: 0, y: 0, width, height: 300 } });
       }
     }));
