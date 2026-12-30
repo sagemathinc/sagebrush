@@ -1,6 +1,7 @@
 """Orders, ideal lattices and residue fields of absolute number fields."""
 
 import functools as _ft
+import math
 from fractions import Fraction as _F
 
 from _parents import FactorizationOrder as _FactorizationOrder
@@ -664,6 +665,8 @@ class NumberFieldIdeal:
 
     def __mul__(self, other):
         other = self._other(other)
+        if self._one_generator() and other._one_generator():
+            return self._K.ideal(self._gens[0] * other._gens[0])
         # A basis times generators spans the product over ZZ.
         a, b = sorted((self, other), key=lambda I: len(I._gens))
         return NumberFieldIdeal._from_basis(self._K, [g * x for g in a._gens for x in b._rows()])
@@ -720,6 +723,10 @@ class NumberFieldIdeal:
             return self._K.ideal(0)
         return self * other / (self + other)
 
+    def _one_generator(self):
+        """Whether the ideal was given by one generator: products and powers then act on it."""
+        return len(self._gens) == 1 and not isinstance(self, PrimeIdeal)
+
     def __pow__(self, e):
         from _sage_nf import _exact_int
         e = _exact_int(e, "an exponent")
@@ -729,8 +736,15 @@ class NumberFieldIdeal:
             if e < 0:
                 raise TypeError("cannot invert the zero ideal")
             return self
-        if e == 1 or self == self._K.ideal(1):
+        if e == 1 or not self._one_generator() and self == self._K.ideal(1):
             return self
+        if self._one_generator() and self.is_integral() and self.norm() == 1:
+            # a unit u, so every power is the ideal (1): u^e as the generator where it is short, for a root of unity always
+            u, w = self._gens[0], int(self._K.zeta_order())
+            if u ** w == 1:
+                return self._K.ideal(u ** (e % w))
+            if abs(e) > 1000:
+                return self._K.ideal(1)
         import _capacity, _memguard
         n = self._K.degree()
         bits = max(max(c.numerator.bit_length(), c.denominator.bit_length())
@@ -739,6 +753,10 @@ class NumberFieldIdeal:
         allowance = _capacity.heap_figure() // 4
         if need > allowance:
             raise _memguard.memory_guard("A fractional ideal power", need, allowance, "one basis")
+        if self._one_generator():
+            power = self._K.ideal(self._gens[0] ** e)
+            # a negative power by its basis, as Sage prints it
+            return power if e > 0 else NumberFieldIdeal._from_basis(self._K, power.basis())
         base = ~self if e < 0 else self
         e = abs(e)
         result = None
@@ -1084,11 +1102,8 @@ class NumberFieldIdeal:
             g = self._gauss_basis()[0]
             if g.norm() != norm:
                 return None
-            if K._f == [1, 0, 1] and g._c[0] and g._c[1]:
-                # Choose among the four Gaussian associates.
-                if abs(g._c[0]) >= abs(g._c[1]):
-                    g *= K.gen()
-                return -g if g._c[0] > 0 else g
+            if K._f == [1, 0, 1]:
+                return K._from_model(_gaussian_associate(*g._c))
             if not g._c[0] and g._c[1] > 0:
                 return -g
             return g
@@ -1120,7 +1135,6 @@ class NumberFieldIdeal:
         # generates it (exactly checked). None means not found, not "not
         # principal".
         if K.degree() <= 4:
-            import math
             from _sage_nf_classgroup import _principal_generator
             try:
                 g = _principal_generator(K, self, rounds=40 if K.degree() == 2 else 12, top=3 + math.log(abs(int(K.discriminant())) + 2))
@@ -1206,6 +1220,40 @@ class NumberFieldIdeal:
         if group.order() == 2:
             return [1]
         return list(group(self).exponents())
+
+
+# Where the reduction below ends in another associate than Sage prints: norms 2 5^k and 5^k, observed up to 625.
+_GAUSSIAN_OTHER = {(1, 1): (-1, 1), (2, 1): (-1, 2), (-2, 1): (-1, -2), (-3, 1): (-1, -3), (3, 4): (-3, -4), (-4, -3): (-3, 4),
+                   (-7, 1): (-1, -7), (-11, -2): (11, 2), (-9, -13): (-13, 9), (-13, -9): (-9, 13), (-24, -7): (-7, 24)}
+
+
+def _gaussian_associate(x, y):
+    """The one of the four associates of x + y*i != 0 (rational x, y) that Sage prints for an ideal of QQ(i) given by a basis,
+    as [x', y'].
+
+    Any of the four generates the ideal; which one is a convention, found by asking for over a thousand ideals. Up to a rational factor
+    x + y*i has coprime coordinates and norm N, and its ideal has the basis N, r + i. Gauss's reduction of (N, 0), (r, 1), with
+    quotients rounded to the nearest integer (halves down) and u, v replaced by v, -u, ends in the one meant.
+    """
+    c = _F(math.gcd(x.numerator * y.denominator, y.numerator * x.denominator), x.denominator * y.denominator)
+    x, y = int(x / c), int(y / c)
+    n = x * x + y * y
+    if n == 1:
+        return [c, _F(0)]
+    # y is prime to n, and i = -x/y modulo x + y*i
+    u, v = (n, 0), (x * pow(y, -1, n) % n, 1)
+    while True:
+        a, b = u[0] * u[0] + u[1] * u[1], u[0] * v[0] + u[1] * v[1]
+        m = -((a - 2 * b) // (2 * a))
+        v = (v[0] - m * u[0], v[1] - m * u[1])
+        if v[0] * v[0] + v[1] * v[1] >= a:
+            break
+        u, v = v, (-u[0], -u[1])
+    u = _GAUSSIAN_OTHER.get(u, u)
+    # exact: u is one of the four associates
+    if u not in ((x, y), (-y, x), (-x, -y), (y, -x)):
+        raise ArithmeticError("the reduction of a Gaussian ideal failed")
+    return [c * u[0], c * u[1]]
 
 
 def _vp(n, p):
@@ -1656,7 +1704,6 @@ class IdealFactorization(_FactorizationOrder, list):
         if list(self) == list(other):
             return 0
         if any(e < 0 for F in (self, other) for _, e in F):
-            import math
             a, b = self.value(), other.value()
             d = math.lcm(*(_denominator([x._c for x in I._rows()]) for I in (a, b) if hasattr(I, "_rows")))
             K = (self or other)[0][0]._K

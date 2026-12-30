@@ -1725,6 +1725,56 @@ class NumberField_absolute(_ParentMethods):
         d = self._bnf_checked(proof, "class_group", unconditional)
         return ClassGroup(self, d["h"], d["cyc"], unconditional=bool(unconditional and _proof_required(proof)))
 
+    def S_class_group(self, S, proof=None, names="c"):
+        """The class group modulo the classes of the primes in S: the class group of the ring of S-integers.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 + 17)
+            sage: K.S_class_group([])
+            S-class group of order 4 with structure C4 of Number Field in a with defining polynomial x^2 + 17
+            sage: CS = K.S_class_group(K.primes_above(2)); CS
+            S-class group of order 2 with structure C2 of Number Field in a with defining polynomial x^2 + 17
+            sage: CS(K.prime_above(2)).is_one(), CS(K.prime_above(3)).is_one()
+            (True, False)
+        """
+        from _sage_nf_selmer import _s_class_group
+        return _s_class_group(self, S, proof)
+
+    def selmer_generators(self, S, m, proof=None, orders=False):
+        """Generators of the finite group K(S, m): the nonzero elements whose valuation at every prime outside S is a
+        multiple of m, modulo m-th powers. It is the direct sum of the cyclic groups they generate. With orders=True,
+        the pair of the generators and their orders.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 + 6)
+            sage: K.selmer_generators([], 2, orders=True)[1]
+            [2, 2]
+            sage: gens = K.selmer_generators(K.primes_above(5), 4)
+            sage: all(e % 4 == 0 for g in gens for P, e in K.ideal(g).factor() if P.smallest_integer() != 5)
+            True
+        """
+        from _sage_nf_selmer import _selmer_generators
+        return _selmer_generators(self, S, m, proof, orders)
+
+    selmer_group = selmer_generators
+
+    def selmer_group_iterator(self, S, m, proof=None):
+        """One element for each class in K(S, m), starting with 1.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 + 6)
+            sage: sorted(abs(g.norm()) for g in K.selmer_group_iterator([], 2))
+            [1, 1, 4, 4]
+        """
+        from _sage_nf_selmer import _selmer_elements
+        return _selmer_elements(self, S, m, proof)
+
     def _cyclotomic_class_number_one(self):
         # Masley and Montgomery (J. reine angew. Math. 286/287 (1976); L. C.
         # Washington, Introduction to Cyclotomic Fields, Theorem 11.1): the
@@ -1895,6 +1945,23 @@ class NumberField_absolute(_ParentMethods):
         if not primes:
             raise ValueError("no prime above the argument with this degree")
         return primes[0]
+
+    def uniformizer(self, P, others="positive"):
+        """An element with valuation 1 at the prime ideal P. Its valuations at the other primes are at least 0 (it is
+        integral), or with others="negative" at most 0.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 + 6)
+            sage: P, Q = K.primes_above(5)
+            sage: u = K.uniformizer(P); u.valuation(P), u.is_integral()
+            (1, True)
+            sage: v = K.uniformizer(P, others="negative"); [e for _, e in K.ideal(v).factor() if e > 0]
+            [1]
+        """
+        from _sage_nf_selmer import _uniformizer
+        return _uniformizer(self, P, others)
 
     def residue_field(self, prime, names=None):
         """The residue field at a prime ideal.
@@ -3076,6 +3143,24 @@ class NumberFieldElement(_RationalValue):
         if P._K != self._K:
             raise ValueError("P must be an ideal in the same number field")
         return self._K.ideal(self).valuation(P)
+
+    def support(self):
+        """The prime ideals at which the valuation of a nonzero element isn't 0, those of its denominator too.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 + 6)
+            sage: (a/5).support()
+            [Fractional ideal (2, a), Fractional ideal (3, a), Fractional ideal (5, a + 2), Fractional ideal (5, a + 3)]
+            sage: K(0).support()
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: Support of 0 is not defined.
+        """
+        if not self:
+            raise ArithmeticError("Support of 0 is not defined.")
+        return self._K.ideal(self).prime_factors()
 
     def multiplicative_order(self):
         """The order of a root of unity, and +Infinity for any other element
