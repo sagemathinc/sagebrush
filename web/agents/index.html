@@ -469,6 +469,9 @@
   .user.queued .bubble { opacity: .75; }
   .user .tag:has(> .goes-to) { max-width: 100%; }
   .goes-to { display: flex; white-space: pre; } .goes-to > .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* (where the name would have no room beside the words, the line wraps) */
+  .user.queued { container: sb-queued / inline-size; }
+  @container sb-queued (max-width: 330px) { .user .tag:has(> .goes-to) { max-width: 100cqw; justify-self: start; } .goes-to { display: block; white-space: normal; overflow-wrap: anywhere; } }
   .user .bubble > :first-child, .msg > :first-child { margin-top: 0; }
   .user .bubble > :last-child, .msg > :last-child { margin-bottom: 0; }
   .tag { font-size: 12px; color: var(--muted); margin-top: 3px; }
