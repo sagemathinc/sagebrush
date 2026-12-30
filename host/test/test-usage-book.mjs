@@ -159,6 +159,10 @@ ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_toke
   // (one an older host left, which counted by the half hour: made again)
   await w.again(() => { const db = new Database(join(w.dir, "usage", "usage.db")); db.run("UPDATE used SET half = half / 2"); db.run("PRAGMA user_version = 1"); db.close(); });
   ok(same(days(), want), "…and one from an older version is", days());
+  // (one from a host that was never released: the same version, other columns)
+  await w.again(() => { const db = new Database(join(w.dir, "usage", "usage.db")); db.run("DROP TABLE used"); db.run("CREATE TABLE used (slot INTEGER NOT NULL, chat INTEGER NOT NULL, agent TEXT NOT NULL, PRIMARY KEY (slot, chat, agent)) WITHOUT ROWID"); db.run("CREATE INDEX by_chat ON used (chat)"); db.run("INSERT INTO used VALUES (1, 1, 'claude')"); db.close(); });
+  ok(same(days(), want) && w.said.at(-1).includes("other ones"), "…and one with other columns under the same version", [days(), w.said.at(-1)]);
+  const kept = w.said.length; await w.again(); ok(same(days(), want) && w.said.length === kept, "…once: what it made is kept", w.said.slice(kept));
   w.B.stop();
 }
 
