@@ -166,6 +166,11 @@ try {
   await ev(`(() => { document.querySelector("dialog.use-dlg .use-x").click(); const box = document.querySelector("#editor [contenteditable='true'], #editor .mb-block"); for (const t of ["mousedown", "mouseup", "click"]) box.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, detail: 1 })); if (box.isContentEditable) box.focus(); return true; })()`);
   await sleep(300);
   ok("HM-first-focus", again === "no-ask" && (await on()) === "box", "closed: the keyboard is on its button again, or stays in the message box pressed meanwhile", [again, await on()]);
+  // (its host away, the page loaded again: the button says why there's nothing to choose)
+  { const port = H.transport.loopbackPort; H.stop();
+    await go(`${origin}/agents/?speed=20&chat=${A}&n=away`); await until(`${warned} && !document.querySelector("#threads .thost .conn.on")`, 15000); await click(warning);
+    ok("HM-first-away", await seen(`/Its host isn't connected: what it may do can be seen and changed once it is/.test(document.body.innerText) && !document.querySelector("dialog.use-dlg[open]")`, 3000), "its host offline: pressed, the button says that what it may do can't be seen now");
+    H = startHost({ ...hostOpts, port }); await until(`!!document.querySelector("#threads .thost .conn.on")`, 40000); await showChat(A); }
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const l = await sheet();
   ok("HM-menu", l?.length === 2 && l[0] === "Attach files…" && l[1] === "What it may do… | Bypass permissions", "+ on a host's chat: files, and what its agent may do, with what's chosen", l);
