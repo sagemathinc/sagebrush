@@ -1,6 +1,7 @@
 // A terminal on one of the person's hosts, in the Agents page: a panel over the page, dragged by its head and resized from
 // its edges, light or dark, over the host's term.* verbs (host/src/verbs/term.ts) on its one connection (host-live.ts). Opened by the >_ beside a host chat's agent (its shell), a
-// host's own page (its shell), a folder's menu in Files (a shell there), and a sign-in's button (hooks.hostSignIn).
+// host's own page (its shell), a folder's menu in Files (a shell there), and a sign-in's button (hooks.hostSignIn), which has
+// the sign-in's link and a field for its code above it (sign-in-card.ts).
 //
 // - Hiding the panel ends nothing: what's open in it stays, and is there when it's shown again. End this shell ends one.
 // - The connection dropping isn't the shell's end. What's typed meanwhile waits (up to 64 KiB) and goes in once, in order;
@@ -27,6 +28,7 @@ import { toast } from "./dom";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { hostAgents } from "./state";
+import { asksAgain, CODE_SITES, signInCard, signInLink } from "./sign-in-card";
 import { retryAfter } from "./term-retry";
 import { uiNext } from "./ui-flag";
 
@@ -224,6 +226,31 @@ class Session {
   get shell() { return this.id === "main"; }
   get key() { return this.id; }
   get signIn() { return !!this.what.signIn; }
+  /** the button and the field above a sign-in that asks for a code; what it has printed, until it asks */
+  private card: ReturnType<typeof signInCard> | null = null;
+  private printed: { text: string; dec: TextDecoder } | null = null;
+  /** …and after a code was given, whether it asks for another (asksAgain: none of the text is kept) */
+  private asks: ReturnType<typeof asksAgain> | null = null;
+  private watchFor() { this.asks = null; this.printed = this.card ? { text: "", dec: new TextDecoder() } : null; this.card?.clear(); }
+  private read(b: Uint8Array) {
+    const p = this.printed, how = this.asks?.(b);
+    if (how) { this.asks = null; this.card!.again(how); }
+    if (!p) return;
+    p.text = (p.text + p.dec.decode(b, { stream: true })).slice(-20_000);
+    const url = signInLink(p.text, CODE_SITES[this.what.signIn!.agent]);
+    // (it has asked for the code: what it printed is let go of, with a link or without, and what it prints from here on, where the
+    //  code may be, is kept no more. Until then it was in this page's memory only, at most 20,000 characters)
+    if (url !== undefined) this.printed = null;
+    if (url) this.card!.ready(url);
+  }
+  /** The card's code, to the sign-in that asked for it and to nothing after it: it never waits for a connection. */
+  private giveCode(code: string): string {
+    if (this.held) return "Not sent: press Type again first.";
+    if (!this.client || !this.run || this.opening || this.ending || this.over || this.unsure) return `Not sent: ${this.record.name} isn't connected now. Send it again once it is.`;
+    this.asks = asksAgain();
+    this.type(new TextEncoder().encode(`${code}\r`));
+    return "";
+  }
 
   mount(k: Kit) {
     this.view = k.attachXterm(this.box, {
@@ -233,6 +260,7 @@ class Session {
       onResize: () => this.sized(false),
     });
     this.term = this.view.term;
+    if (this.what.signIn && CODE_SITES[this.what.signIn.agent]) { this.card = signInCard("Claude Code", (code) => this.giveCode(code)); this.box.before(this.card.box); }
     this.ahead = k.predictor(this.term, { rtt: () => this.client?.trip?.ms });
     this.term.textarea?.addEventListener("focus", () => this.sized(true));
     const keys = k.extraKeysRow("ht-keys", (d) => this.type(new TextEncoder().encode(d)), () => this.term?.focus(), {
@@ -378,6 +406,7 @@ class Session {
   /** Another run of it than this page had: nothing of the last one's screen or typing carries over. */
   private begin(run: string) {
     if (this.run) { this.term!.reset(); this.lose("this is another shell than it was for", this.closePaste()); }
+    this.watchFor();
     this.run = run; this.have = this.acked = this.replayTo = 0; this.unsure = this.endLost = this.skipped = false; this.me = undefined;
   }
   /** What's waiting to go is let go, and said if there was any (`rest`: also some that isn't in the queue any more). What was
@@ -387,6 +416,7 @@ class Session {
     rest ||= this.queue.length > way;
     this.queue = new Uint8Array(0); this.src = rid(); this.at = this.sent = this.far = this.calls = 0;
     this.ahead?.clear();
+    this.card?.open();
     if (way) { this.held = `What you typed last may have run${rest ? ", and what came after it wasn't typed" : ""}. What you type now isn't typed until you press Type again.`; this.changed(); }
     else if (rest) this.refuse(why);
   }
@@ -411,7 +441,7 @@ class Session {
     } else if (m === "term.exit") {
       const code = p.code as number, why = typeof p.why === "string" ? p.why : "";
       if (why === STOPPING && !this.signIn && !this.ending) { this.cutOff = true; this.gone(); return; }
-      if (this.signIn) this.end(why ? `The sign-in ended: ${why}.` : code === 0 ? "Signed in. You can close this." : `The sign-in ended without signing in (${code}).`, null);
+      if (this.signIn) this.end(why ? `The sign-in ended: ${why}.` : code === 0 ? "Signed in. You can close this." : `The sign-in ended without signing in (${code}).`, why || code === 0 ? null : "Try again");
       else this.end(why ? `The shell ended: ${why}.` : `The shell ended${code ? ` (${code})` : ""}.`, "New shell");
     }
   }
@@ -424,6 +454,7 @@ class Session {
     // (joined afresh, and the host doesn't keep its beginning any more)
     else if (at > this.have) this.term!.write("\x1b[2m[earlier output isn't kept]\x1b[0m\r\n");
     this.have = at + b.length;
+    this.read(b);
     const end = this.have, run = this.run;
     // (a piece may begin with what isn't to be answered any more, and go on with what is)
     const old = Math.min(b.length, Math.max(0, this.replayTo - at));
@@ -493,14 +524,17 @@ class Session {
     if (this.over) return;
     this.over = true; this.again = again;
     this.closePaste();
+    this.card?.clear(); this.printed = this.asks = null;
     this.ahead?.clear();
     if (!this.maybe) this.forget();
     clearTimeout(this.retry); clearTimeout(this.hold);
     this.say(words);
     this.changed();
     try { this.done?.(); } catch {}
-    this.done = undefined;
+    this.doneOnce = this.done; this.done = undefined;
   }
+  /** who was told as it ended: told again of the one tried in its place */
+  private doneOnce: (() => void) | undefined;
   private forget() { keep((l) => l.filter((x) => x.id !== this.id)); }
   /** End it on the host. */
   async stop() {
@@ -556,10 +590,11 @@ class Session {
     this.ahead?.dispose();
     this.view?.term.dispose();
     this.box.nextElementSibling?.classList.contains("ht-keys") && this.box.nextElementSibling.remove();
+    this.card?.box.remove();
     this.box.remove(); this.tab.remove();
   }
   /** Another in its place, once this one is out of the page; the same one of the host's, if that may still run. */
-  restart(changed = this.changed) { return new Session(this.record, linkOf(this.record), this.what, this.name, changed, undefined, this.maybe && !this.shell ? this.id : undefined); }
+  restart(changed = this.changed) { return new Session(this.record, linkOf(this.record), this.what, this.name, changed, this.doneOnce, this.maybe && !this.shell ? this.id : undefined); }
   fit() { if (this.term) { this.term.options.theme = theme(); try { this.view!.fit.fit(); } catch {} } }
 }
 
@@ -589,10 +624,17 @@ const CSS = `
 #host-term .ht-tab.asks::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #d97757; }
 #host-term .ht-body { flex: 1; min-height: 0; padding: 6px 4px 6px 10px; }
 #host-term .ht-body[hidden], #host-term .ht-body[hidden] + .ht-keys { display: none; }
+#host-term .ht-signin { flex: none; max-height: 70%; overflow: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border-bottom: 1px solid var(--t-line); font-size: 14px; }
+#host-term .ht-signin[hidden], #host-term .ht-go[hidden], #host-term .ht-signin:has(+ .ht-body[hidden]) { display: none; }
+#host-term .ht-go, #host-term .ht-give { min-height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; border-radius: 8px; border: 1px solid var(--t-line); font-weight: 600; text-decoration: none; }
+#host-term .ht-go { background: var(--t-ink); color: var(--t-bg); }
+#host-term .ht-code { flex: 1 1 240px; display: flex; gap: 8px; min-width: 0; }
+#host-term .ht-code input { flex: 1; min-width: 0; min-height: 40px; box-sizing: border-box; padding: 0 10px; font: inherit; font-size: 16px; color: inherit; background: transparent; border: 1px solid var(--t-muted); border-radius: 8px; }
+#host-term .ht-hint { flex: 1 0 100%; margin: 0; color: var(--t-muted); }
 #host-term .ht-keys { background: var(--t-head); border-color: var(--t-line); }
 #host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
 #host-term .ht-menu button { text-align: left; }
-@media (max-width: 640px) { #host-term .ht-head { flex-wrap: wrap; } #host-term .ht-tabs { flex: 1; } #host-term .ht-say { order: 1; flex: 1 0 100%; white-space: normal; padding-bottom: 2px; } #host-term .ht-say:empty { display: none; } }`;
+@media (max-width: 640px) { #host-term .ht-go { flex: 1 0 100%; } #host-term .ht-head { flex-wrap: wrap; } #host-term .ht-tabs { flex: 1; } #host-term .ht-say { order: 1; flex: 1 0 100%; white-space: normal; padding-bottom: 2px; } #host-term .ht-say:empty { display: none; } }`;
 /** The buttons that open it, there before it is. */
 const OPEN_CSS = `.ht-open:not([hidden]), body.ui-next #lp-term-btn { display: inline-flex; align-items: center; margin-left: 6px; }
 body.chat-on-host #lp-term-btn { display: none !important; }`;
