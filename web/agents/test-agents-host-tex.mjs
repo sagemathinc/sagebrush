@@ -266,6 +266,23 @@ try {
     ok("TH-two-other", H2.kernels.count() === 0 && !existsSync(join(home2, "proj2", "b.txt")) && !existsSync(join(home2, "proj2", "ran.txt")) && !existsSync(join(home2, "proj2", "b.tex.results.json")) && mine("run.tex").length === 1 && (await ev(`${idle} && ${where}.textContent === "Runs on other box" && !/^Ran/.test(${status})`)), "…and nothing runs on the other host, of either document", [H2.kernels.count(), mine("run.tex"), await ev(`[${where}.textContent, ${status}]`)]);
     await run();
     ok("TH-two-second", readFileSync(join(home2, "proj2", "b.txt"), "utf8") === "b" && !existsSync(at("b.txt")) && read("ran.txt") === "r", "the other document's own Run is on its host", [status]);
+    // (a document of this browser's own, one of each host, and back: each runs where it belongs, whichever ran before it)
+    const WHO = (words, there) => tex(`${words} \\sage{${there ? 'open("who.txt", "a").write("w") + ' : ""}100 + int(__import__("os").path.exists("who.tex"))}`);
+    writeFileSync(at("who.tex"), WHO("Firsthost", true));
+    writeFileSync(join(home2, "proj2", "who.tex"), WHO("Secondhost", true));
+    await ev(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").createByPerson("/mine.tex", new TextEncoder().encode(${JSON.stringify(WHO("Thisbrowser", false))})).then(() => true)`);
+    const rowMine = `document.querySelector('#side-files-body .ft-row[data-place="browser"][data-path="/mine.tex"]')`;
+    if (!(await seen(`!!${rowMine}`, 5000))) await press(`document.querySelector('#side-files-body .ft-row.ft-place[data-place="browser"]')`);
+    await until(`!!${rowMine} && !!${row("who.tex")} && !!${row2("who.tex")}`);
+    const wrote = () => [at("who.txt"), join(home2, "proj2", "who.txt")].map((f) => (existsSync(f) ? readFileSync(f, "utf8").length : 0)).join();
+    const PLACES = { browser: [rowMine, "mine.tex", "Thisbrowser", 100, ""], first: [row("who.tex"), "who.tex", "Firsthost", 102, " on lab box"], second: [row2("who.tex"), "who.tex", "Secondhost", 102, " on other box"] };
+    for (const [k, which, want] of [[1, "browser", "0,0"], [2, "first", "1,0"], [3, "browser", "1,0"], [4, "second", "1,1"], [5, "first", "2,1"], [6, "second", "2,2"], [7, "browser", "2,2"]]) {
+      const [r, name, word, value, on] = PLACES[which];
+      await press(r);
+      await until(`${named(name)} && ${src}?.value.includes(${JSON.stringify(word)}) && ${idle}`, 30000);
+      await run(120000);
+      ok(`TH-places-${k}`, (await seen(`/${word}(${value})+$/.test(${text}) && /^Ran 1 .* s${on}$/.test(${status})`)) && wrote() === want, `${{ browser: "this browser's own document", first: "one host's document", second: "another host's document" }[which]}: its code runs there and nowhere else`, [wrote(), await ev(`[${status}, ${text}]`)]);
+    }
   } finally { H2.stop(); if (process.env.KEEP !== "1") rmSync(home2, { recursive: true, force: true }); }
   }
   if (part("run")) {
