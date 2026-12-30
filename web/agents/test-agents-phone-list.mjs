@@ -53,6 +53,10 @@ await rig("agents-phone-list", async (K) => {
     ok(a.names >= 40 && !a.cut.length && !a.over && !a.low && a.left >= 40 && !a.out.length, `PL-small-${w}: in a window of ${w} px every @name is whole too, and nothing runs out of the list`, [a.out, a.names, a.cut, a.over, a.low, a.left]);
   }
   if (only) return;
+  // (another font's letters, wider than this computer's: the same, whichever fonts are installed)
+  const LETTERS = `(document.head.append(Object.assign(document.createElement("style"), { textContent: "nav.side * { letter-spacing: .2em !important; }" })), true)`, wide = [];
+  for (const [w, h] of [[402, 711], [390, 715], [320, 568], [268, 474], [223, 395]]) { await open(w, h); await P.ev(LETTERS); await sleep(200); const a = await P.ev(LOOK); if (a.names < 40 || a.cut.length || a.over || a.low || a.out.length) wide.push([w, a.names, a.cut, a.over, a.low, a.out]); }
+  ok(!wide.length, "PL-letters: with wider letters too every @name is whole on a phone, and nothing runs out of the list", wide);
   await open(402, 711);
   const bare = await P.ev(`(() => { const r = document.querySelector('${K.row(same)}'); return [r.querySelector(".tas")?.textContent ?? "", r.querySelector(".tname").textContent, r.getBoundingClientRect().height]; })()`);
   ok(bare[0] === "" && bare[1] === "claude" && bare[2] >= 44, "PL-title: one whose title is its name says it once, in a row as high as the others", bare);
@@ -109,6 +113,12 @@ await rig("agents-phone-list", async (K) => {
   const DESK = `(() => { const l = [...document.querySelectorAll("#threads .tas")].filter((e) => /^@claude-\\d/.test(e.textContent)); return { n: l.length, cut: l.filter((e) => e.scrollWidth > e.clientWidth).length, high: Math.max(...[...document.querySelectorAll("#threads .trow")].map((r) => r.offsetHeight)), files: document.querySelector("#side-files").classList.contains("open") }; })()`;
   const d = await P.ev(DESK);
   ok(d.n === 24 && !d.cut && d.high < 44 && d.files, "PL-mouse: beside a mouse each is one line with its whole name, and the files are open", d);
+  // (how much narrower a name is than its text, in fractions of a px: any at all can end it in "…")
+  const SHORT = `Math.max(...[...document.querySelectorAll("#threads .tas")].filter((e) => /^@claude-\\d/.test(e.textContent)).map((e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect().width - e.getBoundingClientRect().width; }))`;
+  await P.ev(LETTERS); const wider = [];
+  for (const w of [901, 1280]) { await K.size(w, 900); await sleep(300); const x = await P.ev(DESK), l = await P.ev(LOOK), short = await P.ev(SHORT); if (x.n !== 24 || x.cut || short > .005 || x.high >= 44 || l.out.length) wider.push([w, x, short, l.out]); }
+  ok(!wider.length, "PL-letters-mouse: …and beside a mouse", wider);
+  await P.ev(`(document.head.lastElementChild.remove(), true)`);
   // (when it goes on: whole there, as it was)
   const when = await P.ev(`(() => { const r = document.querySelector('${K.row(all[4])}'), e = Object.assign(document.createElement("small"), { className: "tplace tagain", textContent: "goes on at 12:30 PM" }); r.querySelector(".tplace").remove(); r.querySelector(".tend").before(e); return [e.scrollWidth, e.clientWidth]; })()`);
   ok(when[1] > 60 && when[0] <= when[1], "PL-when: when an agent goes on by itself isn't cut beside a mouse", when);
