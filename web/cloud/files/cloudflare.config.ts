@@ -22,6 +22,8 @@ export default defineConfig({
         SHARE_BUCKET: bindings.r2({ name: dev ? "sagebrush-share-dev" : "sagebrush-share" }),
         // (which files each collection may serve)
         SHARE_DB: dev ? bindings.d1({ name: "sagebrush-share-dev", id: "94675861-6f72-4cbc-a419-b28647eb9e9e" }) : bindings.d1({ name: "sagebrush-share", id: "45ab1876-8005-4aeb-a6bb-dce86856eb2f" }),
+        // (not declared here: SITE_LICENCE_DOMAINS and PLAN_BYTES.  Where its site has them, this needs the same, set first:
+        // else a private link of an account with a site licence opens there and its files don't. share/shown.ts linkSites)
         // (the same key as its site's, which signs the URLs; per IP, 600 a minute, §9, in a namespace of each
         // deployment's own)
         SYNC_URL_KEY: bindings.secret(),

@@ -2,10 +2,13 @@
 // dialog of dialog.ts. In a chunk of its own (/sagebrush-share-notebook.js),
 // loaded when it's chosen; there while it's open, one at a time. Nothing leaves this browser before Publish is pressed.
 import type { Workspace } from "../workspace/api";
-import { createShareDialog } from "./dialog";
-import { publish } from "./publish";
+import { createShareDialog, KIND_SAYS, KINDS } from "./dialog";
+import { linkKeys } from "./link-keys";
+import { withKey } from "./link-key";
+import { kindOf, publish } from "./publish";
 import { ShareSent } from "./sent";
-import { shareStatus, signInUrl, type Me } from "./upload";
+import { shareStatus, signInUrl, type LinkKind, type Me } from "./upload";
+import { fileOf, type Opened } from "./versions";
 
 export interface ShareNotebookHost {
   ws: Workspace;
@@ -44,9 +47,16 @@ const HTML = `<form method="dialog" class="sharetop"><b id="sharetitle">Share</b
 <button type="button" id="sharecardcopy" hidden>Copy</button>
 <button type="button" id="sharecardmore" aria-label="More" aria-haspopup="menu" aria-expanded="false" hidden>⋯</button>
 </div>
-<div id="sharecardmenu" class="sharemenu" role="menu" hidden><button type="button" role="menuitem" id="shareversionlink">Copy a link to this version only</button></div>
+<div id="sharecardmenu" class="sharemenu" role="menu" hidden><button type="button" role="menuitem" id="shareversionlink">Copy a link to this version only</button><button type="button" role="menuitem" id="sharekindother" hidden></button></div>
 <p class="note" id="sharewho">Anyone with the link can view, run and copy it, and Sagebrush can read it. <a class="learn" id="sharelearn" href="/docs/sharing" target="_blank" rel="noopener">Learn more</a></p>
+<p class="note" id="sharekeep" hidden></p>
 </div>
+<div id="sharebefore" aria-live="polite"></div>
+<fieldset id="sharekind" hidden><legend class="sharesr">Who can read it</legend>
+<label><input type="radio" name="sharekind" value="private"><span><b>Private link</b><span class="note">${KIND_SAYS.private}<span id="sharekindplan" hidden> ${KINDS.plan}</span></span></span></label>
+<label><input type="radio" name="sharekind" value="public"><span><b>Public link</b><span class="note">${KIND_SAYS.public}</span></span></label>
+</fieldset>
+<p class="note" id="sharekindnote" hidden> <button type="button" id="sharekindback">Cancel</button></p>
 <div class="sharestaterow"><p class="sharestate" id="sharestate" aria-live="polite"></p><div class="shareaction"><button class="primary" id="shareupload">Publish link</button> <span id="shareprogress" class="note"></span></div></div>
 <div class="result" id="shareresult" aria-live="polite"></div>
 <p class="note" id="sharestatus" aria-live="polite"></p>
@@ -112,6 +122,14 @@ const CSS = `#sharedlg { --cell: var(--card, #fff); --fg: var(--ink, #24231f); b
   .sharestate { margin: 0; font-size: 13.5px; flex: 1 1 14em; }
   .shareaction { margin: 0; }
   .shareaction:has(#shareupload[hidden]):not(:has(#shareprogress:not(:empty))) { display: none; }
+  #sharekind { border: 0; padding: 0; margin: 0 0 8px; min-width: 0; }
+  #sharekind label { align-items: flex-start; gap: 9px; margin: 0; padding: 6px 0; font-size: 13.5px; cursor: pointer; }
+  #sharekind label:has(input:disabled) { cursor: default; } #sharekind label:has(input:disabled) b { opacity: .55; }
+  #sharekind input { margin: 3px 0 0; } #sharekind b { font-weight: 600; } #sharekind .note { display: block; margin: 1px 0 0; } #sharekind .note span { display: inline; }
+  #sharecard { margin-top: 10px; }
+  #sharekindback { padding: 2px 9px; font-size: 12.5px; }
+  #sharebefore > div { font-size: 13px; margin: 0 0 10px; } #sharebefore button { padding: 2px 9px; font-size: 12.5px; }
+  #sharecardmenu button { display: block; width: 100%; white-space: nowrap; }
   #sharewho.under { margin: -4px 0 10px; }
   /* (which files it uses, as found: said when its code wasn't looked through, else with Options) */
   &:not([data-files="not-analyzed"]):not(:has(#shareopts[open])) #sharestatus { display: none; }
@@ -176,7 +194,54 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
     $("sharebut").textContent = but ? `Not all of this notebook can be published${but}.` : "";
   };
   const sent = new ShareSent(() => (db ??= h.sentDb().catch(() => null)), () => ws.main ?? null);
+  // (the links whose keys this browser has, whole: nobody else can say them)
+  const whole = new Map<string, string>(), opened = new Map<string, Promise<Opened>>();
+  const plain = (id: string) => new URL("/s/" + id, location.href).href;
+  // (what says that this notebook's link is private: what is kept with it, or its key here)
+  const isPrivate = () => { const d = h.shown(); return kindOf(d) === "private" || (!!d.share_id && whole.has(d.share_id)); };
+  const mayHaveKeys = () => { const d = h.shown(); return !!(me?.private_link || d.share_id || d.share_attempt); };
+  const readKeys = async () => { if (me && mayHaveKeys()) for (const r of await linkKeys.all(me.account_id).catch(() => [])) if (r.id) whole.set(r.id, withKey(plain(r.id), r.key)); };
+  // (this account's own links as the site lists them, and whether others can open each; null: it couldn't be asked)
+  let own: Map<string, boolean | null> | null = null;
+  const readOwn = async () => {
+    if (!me || !(h.shown().share_id || kinds.before().length)) return;
+    const v = await fetch("/api/share/mine", { credentials: "same-origin", signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    own = Array.isArray(v?.collections) ? new Map(v.collections.map((c: any) => [c?.id, typeof c?.opens === "boolean" ? c.opens : null])) : null;
+  };
+  const site = (name: string) => import(new URL(name, import.meta.url).href);
+  const privately = (): Promise<typeof import("./private-publish")> => site("sagebrush-share-private-publish.js").catch(() => { throw Object.assign(new Error("What makes a private link couldn't be loaded, so nothing was published. Check your connection and try again."), { plain: true }); });
+  let triedKind: LinkKind = "public";
+  const kinds = {
+    may: () => me?.private_link ?? "no",
+    ends: () => me?.private_links_end ?? null,
+    opens: (id: string = h.shown().share_id) => (!own ? null : own.has(id) ? own.get(id)! : "theirs" as const),
+    kind: (): LinkKind => (isPrivate() ? "private" : "public"),
+    isPrivate: () => { if (h.here()) h.setMeta({ share_kind: "private" }); },
+    keyless: () => isPrivate() && !whole.has(h.shown().share_id),
+    tried: () => triedKind,
+    open: async (c: any): Promise<Opened> => {
+      const url = whole.get(c.id), key = url?.split("#k=")[1];
+      if (!key) return null;
+      const at = `${c.id}@${c.version}`;
+      // (what couldn't be read is asked for again the next time)
+      if (!opened.has(at)) opened.set(at, (async () => { const m: typeof import("./private") = await site("sagebrush-share-private.js"), o = await m.openPrivate(key, c.manifest.files, (f) => fileOf(c, f.sha256!)); return typeof o === "string" ? null : o; })().catch(() => { opened.delete(at); return null; }));
+      return opened.get(at)!;
+    },
+    before: () => { const b = h.shown().share_before; return Array.isArray(b) ? b.filter((x: any) => typeof x?.id === "string" && x.id !== h.shown().share_id).map((x: any) => ({ id: x.id as string, kind: (x.kind === "private" ? "private" : "public") as LinkKind })) : []; },
+    end: async (id: string) => {
+      const is = await (await privately()).endLink(id);
+      // (only what the server confirms: a link it doesn't find stays asked about, and its key stays)
+      if (is !== "ended") return is;
+      kinds.leave(id);
+      const row = me && (await linkKeys.byId(me.account_id, id).catch(() => undefined));
+      if (row) await linkKeys.drop(row.account, row.attempt).catch(() => {});
+      return is;
+    },
+    leave: (id: string) => { if (!h.here()) return; const rest = kinds.before().filter((x) => x.id !== id); h.setMeta({ share_before: rest.length ? rest : null }); },
+  };
   const dialog = createShareDialog({
+    // (a site that says nothing of them has none; but a link that is private here is called that, whatever the site leaves out)
+    kinds: () => (me?.private_link || isPrivate() || h.shown().share_attempt_kind === "private" || kinds.before().length ? kinds : null),
     dlg: d,
     notebookId: () => (h.here() ? h.ref : null),
     listFiles: async () => (await ws.list("/", { recursive: true })).filter((e) => e.kind === "file").map((e) => ({ path: e.path, size: e.size, fid: e.fid, rev: e.rev })),
@@ -192,11 +257,14 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
     createWorker: () => new Worker(new URL("sagebrush-share-deps.js", import.meta.url)),
     fmtSize,
     bounds: () => ({ maxFiles: 10000, maxFileBytes: me?.limits?.max_file_bytes, bytesLeft: me?.limits && !tried ? me.limits.storage_bytes - me.usage : undefined }),
-    published: () => { const id = h.shown().share_id; return id ? new URL("/s/" + id, location.href).href : null; },
+    published: () => { const id = h.shown().share_id; return id ? whole.get(id) ?? plain(id) : null; },
     unsure: async () => {
       const g = me ? await sent.get(me.account_id, h.ref) : null;
       if (g?.tag === "unreadable") throw new Error("its record can't be read");
-      return (tried = g?.tag === "attempt" && g.asked);
+      // (of a notebook that has a link: only the try that is still its own, not one whose record is late to go)
+      tried = g?.tag === "attempt" && g.asked && (!h.shown().share_id || h.shown().share_attempt === g.attempt);
+      if (tried && g?.tag === "attempt") triedKind = g.kind;
+      return tried;
     },
     notebook: () => ({ path: file + ".ipynb", data: bytes }),
     prepareNotebook: prepare,
@@ -205,7 +273,9 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
       if (!a) return null;
       return { path: file + ".sbreplay", data: new Uint8Array(await new Response(new Blob([a.json]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()), versions: a.versions };
     },
-    upload: (o, progress) => publish({ ref: h.ref, account: () => me?.account_id ?? null, sent, here: h.here, shown: h.shown, stored: h.stored, setMeta: h.setMeta, saved: h.saved }, { ...o, title: o.title.trim() || h.name }, progress).then((r) => { tried = false; return r; }, (e) => { if (e?.unsure) tried = !h.shown().share_id; else if (e?.settled) tried = false; throw e; }),
+    upload: (o, progress) => publish({ ref: h.ref, account: () => me?.account_id ?? null, sent, here: h.here, shown: h.shown, stored: h.stored, setMeta: h.setMeta, saved: h.saved, privately, keyHere: (id) => whole.has(id) }, { ...o, title: o.title.trim() || h.name }, progress)
+      .then((r) => { tried = false; const id = h.shown().share_id; if (r.kind === "private" && id && r.url.includes(id)) { whole.set(id, r.url); (own ??= new Map()).set(id, true); } return r; },
+        async (e) => { if (e?.unsure) { tried = !h.shown().share_id || !!o.anew; triedKind = o.kind ?? "public"; } else if (e?.settled || e?.code === "plan" || e?.code === "unknown") tried = false; await Promise.all([readKeys(), readOwn()]); throw e; }),
   });
   const over = new Promise<void>((r) => d.addEventListener("close", () => setTimeout(() => {
     // (an upload under way shows it again: dialog.ts)
@@ -236,6 +306,9 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
   const [s] = await Promise.all([shareStatus(), prepare().catch(() => {})]);
   if (!d.open) return over;
   me = s.enabled ? s.me : null;
+  // (before the form is shown: what it says of the notebook's link depends on them)
+  await Promise.all([readKeys(), readOwn()]);
+  if (!d.open) return over;
   const none = !s.enabled && !("error" in s);
   checking.dataset.state = "done";
   checking.textContent = me ? "Signed in: choose what to publish." : s.enabled ? "Sign in to publish." : none ? "Publishing isn't available on this site." : "Couldn't reach the server to check your sign-in.";
@@ -248,6 +321,7 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
   if (me) {
     const title = $<HTMLInputElement>("sharetitlein");
     title.value = title.dataset.nameDefault = h.name;
+    if (me.private_link) $<HTMLAnchorElement>("sharelearn").href = "/docs/sharing#kinds";
     list();
   }
   return over;

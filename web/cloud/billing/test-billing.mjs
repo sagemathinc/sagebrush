@@ -19,10 +19,15 @@ const ok = (c, what, detail) => { count++; if (!c) { failures++; console.log("FA
 
 const tmp = mkdtempSync(join(tmpdir(), "billing-"));
 const load = async (path) => { const f = join(tmp, path.replace(/\W/g, "_") + ".mjs"); writeFileSync(f, execFileSync("bun", ["build", join(here, path), "--format", "esm", "--target", "node"], { encoding: "utf8" })); return import(pathToFileURL(f).href); };
-const [E, S, P, G, K, W] = await Promise.all(["events.ts", "stripe.ts", "plan.ts", "../share/grants.ts", "block.ts", "server.ts"].map(load));
+const [E, S, P0, G, K, W, M] = await Promise.all(["events.ts", "stripe.ts", "plan.ts", "../share/grants.ts", "block.ts", "server.ts", "terms.ts"].map(load));
 rmSync(tmp, { recursive: true, force: true });
 
 const T = 1_800_000_000, DAY = 86400;
+// (made-up terms; each function gets them unless a row says otherwise)
+const TERMS = { firstCents: 500, monthCents: 1000, trialDays: 14, trialBytes: 20e9, planBytes: 100e9 };
+const SHOP = { STRIPE_PRICE_FIRST: "price_First", STRIPE_PRICE_MONTH: "price_Month", STRIPE_COUPON: "first-off", STRIPE_PORTAL: "bpc_1" };
+const SOLD = { FIRST_CENTS: "500", MONTH_CENTS: "1000", TRIAL_DAYS: "14", TRIAL_BYTES: "20000000000", PLAN_BYTES: "100000000000" };
+const P = { ...P0, decide: (f, now, t = TERMS) => P0.decide(f, now, t), look: (db, s, a, now, t = TERMS) => P0.look(db, s, a, now, t), endAtStripe: (db, s, now, t = TERMS) => P0.endAtStripe(db, s, now, t), paidLate: (db, s, c, now, only, t = TERMS) => P0.paidLate(db, s, c, now, t, only) };
 const throws = async (f, kind) => { try { await f(); return false; } catch (e) { return kind === undefined || e.kind === kind; } };
 
 // ---- 1: Stripe's messages
@@ -51,10 +56,10 @@ const throws = async (f, kind) => { try { await f(); return false; } catch (e) {
 // ---- a stand-in for Stripe: what each customer has, answered in its API's shapes
 // (`card`: the customer's card for the next month, `own`: the subscription's own; `cardSrc` and `ownSrc`: the same as sources,
 // the older kind; all come expanded, as they are asked for)
-const pm = (country) => (country === undefined ? null : { object: "payment_method", id: "pm_1", type: "card", card: { country, fingerprint: "cardN" } });
+const pm = (country) => (country === undefined ? null : { object: "payment_method", id: "pm_1", type: "card", card: { country, fingerprint: "cardN", brand: "visa", last4: "4242" } });
 const src = (x) => (x === undefined ? null : typeof x === "string" ? { object: "card", id: "card_1", country: x } : x);
 const expanded = ({ card, own, cardSrc, ownSrc, ...s }) => ({ ...s, default_payment_method: pm(own), default_source: src(ownSrc), customer: typeof s.customer === "string" ? { object: "customer", id: s.customer, invoice_settings: { default_payment_method: pm(card) }, default_source: src(cardSrc) } : s.customer });
-const sub = (o = {}) => ({ object: "subscription", id: "sub_A", livemode: false, customer: "cus_A", status: "trialing", trial_end: T + 14 * DAY, current_period_start: T, current_period_end: T + 14 * DAY, cancel_at_period_end: false, cancel_at: null, pause_collection: null, metadata: {}, ...o });
+const sub = (o = {}) => ({ object: "subscription", id: "sub_A", livemode: false, customer: "cus_A", status: "trialing", trial_start: T, trial_end: T + 14 * DAY, current_period_start: T, current_period_end: T + 14 * DAY, cancel_at_period_end: false, cancel_at: null, pause_collection: null, metadata: {}, ...o });
 const charge = (o = {}) => ({ object: "charge", id: "ch_1", livemode: false, customer: "cus_A", status: "succeeded", captured: true, currency: "usd", created: T, amount_captured: 500, amount_refunded: 0, disputed: false, review: null, payment_method_details: { type: "card", card: { fingerprint: "cardA", country: "US" } }, ...o });
 const list = (data, more = false) => ({ object: "list", data, has_more: more });
 // (a subscription's paid invoices, the newest first: the trial's first day may have one of nothing; a charge belongs to
@@ -63,6 +68,7 @@ const list = (data, more = false) => ({ object: "list", data, has_more: more });
 const lines = (to) => ({ object: "list", has_more: false, data: [{ object: "line_item", type: "invoiceitem", period: { start: T, end: T + 999 * DAY } }, { object: "line_item", type: "subscription", period: { start: T, end: to } }] });
 const invoices = (w, q) => {
   if (q.has("customer")) return (w.unpaid ?? []).filter((x) => x.status === q.get("status"));
+  if (q.get("status") === "open") return w.open ?? [];
   if (q.get("status") !== "paid" || q.get("expand[]") !== "data.charge.review") return [];
   const one = (c, i) => ({ object: "invoice", id: "in_" + i, livemode: false, status: "paid", currency: "usd", subscription: q.get("subscription"), charge: c, lines: lines(c?.to ?? (w.sub && c && !(w.sub.trial_end !== null && c.created < w.sub.trial_end) ? w.sub.current_period_end : w.sub?.trial_end ?? T)) });
   return [...(w.charges ?? []).filter((c) => (c.of ?? w.sub?.id ?? "sub_A") === q.get("subscription")), null].map(one).reverse();
@@ -74,7 +80,11 @@ const change = (w, body) => {
   if (q.has("cancel_at_period_end")) { s.cancel_at_period_end = true; s.cancel_at = s.current_period_end; }
   if (q.has("pause_collection[behavior]")) s.pause_collection = { behavior: q.get("pause_collection[behavior]"), resumes_at: null };
   if (q.has("pause_collection")) s.pause_collection = null;
-  if (q.has("trial_end")) s.trial_end = s.current_period_end = Number(q.get("trial_end"));
+  if (q.has("trial_end")) {
+    // (one whose trial was over begins a new one now: `w.now`)
+    if (s.status === "active") Object.assign(s, { status: "trialing", trial_start: w.now, current_period_start: w.now });
+    s.trial_end = s.current_period_end = Number(q.get("trial_end"));
+  }
   for (const [k, v] of q) if (k.startsWith("metadata[")) s.metadata = { ...s.metadata, [k.slice(9, -1)]: v };
   return expanded(s);
 };
@@ -82,7 +92,7 @@ const fake = (w) => { const f = async (url, init) => {
   f.asked.push(url.slice("https://api.stripe.com/v1/".length)); f.init = init;
   if (w.before) await w.before(f.asked.length);
   const u = new URL(url), p = u.pathname.slice(4), answer = w.answer?.(p, u.searchParams)
-    ?? (p.startsWith("subscriptions/") ? w.sub && (init.method === "POST" ? change(w, init.body) : expanded(w.sub)) : p === "subscriptions" ? list(w.subs ?? []) : p.startsWith("customers/") ? { object: "customer", id: p.slice(10), livemode: false } : p.startsWith("charges/") ? (w.charges ?? []).find((c) => c.id === p.slice(8)) : p === "invoices" ? list(invoices(w, u.searchParams)) : p === "disputes" ? list([(w.disputes ?? {})[u.searchParams.get("charge")] ?? "needs_response"].flat().map((status, i) => ({ object: "dispute", id: "dp_" + i, livemode: false, charge: u.searchParams.get("charge"), status }))) : p === "radar/early_fraud_warnings" ? list((w.warned ?? []).filter((c) => c === u.searchParams.get("charge")).map((c) => ({ object: "radar.early_fraud_warning", id: "issfr_1", livemode: false, charge: c }))) : null);
+    ?? (p.startsWith("subscriptions/") ? w.sub && (init.method === "POST" ? change(w, init.body) : expanded(w.sub)) : p === "subscriptions" ? list(w.subs ?? []) : p.startsWith("customers/") ? { object: "customer", id: p.slice(10), livemode: false } : p.startsWith("charges/") ? (w.charges ?? []).find((c) => c.id === p.slice(8)) : p === "invoices/upcoming" ? w.next && { ...w.next, ...(u.searchParams.get("discounts") === "" ? w.full : {}) } : p === "invoices" ? list(invoices(w, u.searchParams)) : p === "disputes" ? list([(w.disputes ?? {})[u.searchParams.get("charge")] ?? "needs_response"].flat().map((status, i) => ({ object: "dispute", id: "dp_" + i, livemode: false, charge: u.searchParams.get("charge"), status }))) : p === "radar/early_fraud_warnings" ? list((w.warned ?? []).filter((c) => c === u.searchParams.get("charge")).map((c) => ({ object: "radar.early_fraud_warning", id: "issfr_1", livemode: false, charge: c }))) : null);
   if (answer instanceof Error) throw answer;
   if (answer instanceof Response) return answer;
   return answer ? Response.json(answer) : new Response("{}", { status: 404 });
@@ -133,7 +143,7 @@ const stripe = (w, f = fake(w)) => Object.assign(new S.Stripe({ key: KEY, live: 
     ok(await throws(() => stripe({ answer: () => list([], true) }).charges("sub_A", "cus_A"), "invalid"), "2g nor one that says there's more and gives nothing");
     ok(await throws(() => stripe({ answer: () => list([{ ...all[0], subscription: "sub_B" }]) }).charges("sub_A", "cus_A"), "invalid"), "2g nor another subscription's invoice");
   }
-  for (const st of [401, 403, 429, 500, 503]) ok(await throws(() => stripe({ answer: () => new Response("", { status: st }) }).subscription("sub_A"), "unavailable"), `2h ${st}: ask again later`);
+  for (const st of [401, 403, 409, 429, 500, 503]) ok(await throws(() => stripe({ answer: () => new Response("", { status: st }) }).subscription("sub_A"), "unavailable"), `2h ${st}: ask again later`);
   ok(await throws(() => stripe({ answer: () => new Error("net") }).subscription("sub_A"), "unavailable"), "2h not reached: ask again later");
   for (const st of [302, 400, 404]) ok(await throws(() => stripe({ answer: () => new Response(null, { status: st }) }).subscription("sub_A"), "invalid"), `2i ${st}: no answer`);
   ok(await throws(() => stripe({ answer: () => new Response("x".repeat(S.ANSWER_MAX_BYTES + 1)) }).subscription("sub_A"), "invalid") && await throws(() => stripe({ answer: () => new Response("<html>") }).subscription("sub_A"), "invalid"), "2j too long, or no JSON");
@@ -183,6 +193,8 @@ const stripe = (w, f = fake(w)) => Object.assign(new S.Stripe({ key: KEY, live: 
     "paused by a person: nobody paid this month": [facts({ ...month, paused: true }, [{ at: T - DAY }]), "paused"], "...one that is paid": [facts({ ...month, paused: true }, [{ at: T - DAY }, {}]), "plan,33,100"], "...in the trial": [facts({ paused: true }), "trial,16,20"],
     "never disputed nor paused: a month whose charge is a moment away is a plan": [facts(month, [{ at: T - DAY }]), "plan,33,100"],
     "the first payment is still checked": [facts({}, [{ review: true }]), "review"], "...a later one": [facts(month, [{ at: T - DAY }, { review: true }]), "plan,33,100"],
+    "...approved in the trial": [facts({}, [{ reviewed: true }]), "trial,16,20"], "...in a trial that begins again after its first days": [facts({ periodStart: T + 20 * DAY, trialEnd: T + 34 * DAY, periodEnd: T + 34 * DAY }, [{ paidTo: T + 14 * DAY, reviewed: true }]), "trial,36,20"],
+    "...approved after it, and nobody paid this month as nothing was taken": [facts({ ...month, paused: true }, [{ at: T - DAY, reviewed: true }]), "paused"], "...it goes on, and this month was void": [facts({ ...month, periodStart: T - 3 * DAY }, [{ at: T - 9 * DAY, paidTo: T - 3 * DAY, reviewed: true }]), "paused"],
     "a card from the EU": [facts({}, [{ card: { fingerprint: "x", country: "DE" } }]), "country"], "...whose number Stripe doesn't say": [facts(month, [{ card: { fingerprint: null, country: "DE" } }]), "country"], "from Britain": [facts({}, [{ card: { fingerprint: "x", country: "GB" } }]), "trial,16,20"],
   };
   for (const [what, [f, want]] of Object.entries(rows)) ok(d(f) === want, "3 " + what, d(f));
@@ -195,6 +207,7 @@ const stripe = (w, f = fake(w)) => Object.assign(new S.Stripe({ key: KEY, live: 
 }
 
 // ---- 4: written, with a real D1
+const PAUSE = "pause_collection[behavior]=void";
 const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "b", modules: true, script: "export default { fetch: () => new Response() }", compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"] }] }));
 const db = await mf.getD1Database("SHARE_DB");
 for (const { path } of migrations()) for (const s of readFileSync(path, "utf8").replace(/--.*$/gm, "").split(";").map((x) => x.trim()).filter(Boolean)) await db.prepare(s).run();
@@ -213,9 +226,13 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   const w = of("A");
   ok((await G.hasPlan(db, A, T)) === false && (await look(w, A)) === "trial" && (await G.hasPlan(db, A, T)) === true, "4a the $5 is paid: a trial, and the account has a plan");
   const t = await G.grantTotals(db, A, T);
-  ok(t.storage_bytes === 20e9 && t.remote && !t.gpu && !t.private_links, "4a ...20 GB and remote, nothing else", t);
+  ok(t.storage_bytes === 20e9 && t.remote && t.private_links && !t.gpu, "4a ...20 GB, private links and remote, nothing else", t);
   ok((await look(w, A, T + 60)) === "trial" && (await grants(A)).length === 1 && (await row(A)).trial_at === T && (await row(A)).checked_at === T + 60, "4b looking again writes no second grant, and the trial began when it began");
   ok((await Promise.all([1, 2, 3, 4].map(() => look(w, A, T + 70)))).every((x) => x === "trial") && (await grants(A)).length === 1, "4c four looks at once: still one");
+  await db.prepare("UPDATE grants SET private_links = NULL WHERE account_id = ?1").bind(A).run();
+  await look(w, A, T + 75);
+  ok((await G.grantTotals(db, A, T + 75)).private_links && (await grants(A)).map((x) => x.revoked_at).join() === `${T + 75},`, "4c a grant from before private links were in it is replaced by one that has them", await grants(A));
+  await db.batch(["DELETE FROM grant_audit WHERE grant_id IN (SELECT id FROM grants WHERE account_id = ?1 AND revoked_at IS NOT NULL)", "DELETE FROM grants WHERE account_id = ?1 AND revoked_at IS NOT NULL"].map((q) => db.prepare(q).bind(A)));
   w.sub = { ...w.sub, cancel_at_period_end: true };
   await look(w, A, T + 80);
   const g = await grants(A);
@@ -237,7 +254,7 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   ok(JSON.stringify([await grants(B), await row(B)]) === before, "5b ...and the plan is as it was");
   // a dispute: nothing for that month, and nothing more is taken at Stripe; won, it all comes back by itself
   const ends = async () => (await db.prepare("SELECT COUNT(*) AS n FROM billing_ends WHERE id = 'sub_B'").first()).n, live = async (now) => [await look(w, B, now), await G.hasPlan(db, B, now), w.sub.pause_collection !== null, (w.posts ?? []).join("|"), await ends()].join();
-  const PAUSE = "pause_collection[behavior]=void", d0 = T + 16 * DAY;
+  const d0 = T + 16 * DAY;
   w.charges[1] = { ...w.charges[1], disputed: true };
   ok(await throws(() => look({ ...w, answer: (p) => (p === "disputes" ? new Response("", { status: 500 }) : undefined) }, B, d0)) && (await G.hasPlan(db, B, d0)), "5c how a dispute stands can't be read: it throws, and the plan is as it was");
   ok((await live(d0)) === `disputed,false,true,${PAUSE},0`, "5c a dispute about this month: no plan, paused at Stripe, and not ended", await live(d0));
@@ -297,24 +314,48 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   const again = async () => { await db.batch(["DELETE FROM grants", "DELETE FROM billing_trial_cards", `UPDATE billing_accounts SET over_id = NULL, state = 'none', trial_at = NULL WHERE account_id = '${B}'`].map((q) => db.prepare(q))); };
   await again();
   const w = of("B"); w.charges[0].review = { object: "review", id: "prv_1", open: true };
-  ok((await look(w, B, T)) === "review" && !(await G.hasPlan(db, B, T)) && (await row(B)).trial_at === null && w.posts === undefined && (await db.prepare("SELECT COUNT(*) AS n FROM billing_ends WHERE id = 'sub_B'").first()).n === 0, "5g its first payment is still checked: no plan yet, and nothing ends");
+  ok((await look(w, B, T)) === "review" && !(await G.hasPlan(db, B, T)) && (await row(B)).trial_at === null && w.posts.join() === PAUSE && (await db.prepare("SELECT COUNT(*) AS n FROM billing_ends WHERE id = 'sub_B'").first()).n === 0, "5g its first payment is still checked: no plan yet, nothing ends, and nothing more is taken");
+  w.posts = [];
   w.charges[0].review = { object: "review", id: "prv_1", open: false };
   const at = T + 2 * DAY, deaf = stripe(w, Object.assign(async (u, i) => (i.method === "POST" ? new Response("", { status: 500 }) : fake(w)(u, i)), { asked: [] }));
   ok(await throws(() => P.look(db, deaf, B, () => at)) && (await row(B)).state === "review", "5g approved, and Stripe doesn't move the trial: asked again later");
-  ok((await look(w, B, at)) === "trial" && w.posts.join() === `trial_end=${at + 14 * DAY}&proration_behavior=none&metadata[trial_moved]=yes` && (await row(B)).trial_at === at && (await grants(B)).at(-1).valid_until === at + 16 * DAY, "5g approved two days later: a trial with all its days from then on", [w.posts, await grants(B)]);
+  ok((await look(w, B, at)) === "trial" && w.posts.join() === `trial_end=${at + 14 * DAY}&proration_behavior=none&pause_collection=&metadata[trial_moved]=yes` && w.sub.pause_collection === null && (await row(B)).trial_at === at && (await grants(B)).at(-1).valid_until === at + 16 * DAY, "5g approved two days later: a trial with all its days from then on", [w.posts, await grants(B)]);
   await look(w, B, at + DAY);
   ok(w.posts.length === 1, "5g ...moved once");
   // it was moved, and then Stripe can't be read, or its answer to that very change is lost: found moved, not moved again
   for (const lost of ["the next read", "its own answer"]) {
     await again();
-    const l = of("B"); l.charges[0].review = { object: "review", id: "prv_1", open: true }; await look(l, B, T); l.charges[0].review = { object: "review", id: "prv_1", open: false };
+    const l = of("B"); l.charges[0].review = { object: "review", id: "prv_1", open: true }; await look(l, B, T); l.posts = []; l.charges[0].review = { object: "review", id: "prv_1", open: false };
     const cut = stripe(l, Object.assign(async (u, i) => { const had = (l.posts ?? []).length, a = await fake(l)(u, i); return (lost === "the next read" ? had > 0 : i.method === "POST") ? new Response("", { status: 500 }) : a; }, { asked: [] }));
     ok(await throws(() => P.look(db, cut, B, () => at)) && l.posts.length === 1 && (await look(l, B, at + 5)) === "trial" && l.posts.length === 1 && (await grants(B)).at(-1).valid_until === at + 16 * DAY, `5g approved, and ${lost} fails: the trial isn't moved a second time`, l.posts);
   }
   await again();
   const no = of("B"); no.charges[0].review = { object: "review", id: "prv_1", open: true }; await look(no, B, T);
   no.charges[0] = { ...no.charges[0], amount_refunded: 500, review: { object: "review", id: "prv_1", open: false } };
-  ok((await look(no, B, at)) === "refunded" && no.posts === undefined, "5g not approved, and given back: none");
+  ok((await look(no, B, at)) === "refunded" && no.posts.join() === PAUSE, "5g not approved, and given back: none");
+  {
+    // the check outlasts the trial: Stripe calls the subscription active, and its months are void
+    await again();
+    const o = of("B"), said = [], log = console.log, looked = async (t) => { o.now = t; console.log = (x) => said.push(x); try { return await look(o, B, t); } finally { console.log = log; } };
+    o.charges[0].review = { object: "review", id: "prv_1", open: true };
+    const s1 = [await looked(T), await looked(T + 7 * DAY)], quiet = said.length;
+    const s2 = await looked(T + 8 * DAY);
+    ok(s1.join() === "review,review" && s2 === "review" && quiet === 0 && said.length === 1 && JSON.parse(said[0]).code === "billing_review_open" && JSON.parse(said[0]).id === "sub_B", "5g still checked after more than 7 days: said in the log", said);
+    o.sub = { ...o.sub, status: "active", current_period_start: T + 14 * DAY, current_period_end: T + 44 * DAY };
+    const t = T + 20 * DAY;
+    ok((await looked(t)) === "review" && o.posts.join() === PAUSE && o.sub.pause_collection !== null && !(await G.hasPlan(db, B, t)), "5g the check outlasts the trial: no plan, and still nothing is taken", o.posts);
+    o.charges[0].review = { ...o.charges[0].review, open: false }; o.posts = [];
+    ok((await looked(t)) === "trial" && o.sub.pause_collection === null && o.sub.trial_end === t + 14 * DAY && o.posts.length === 1 && (await grants(B)).at(-1).valid_until === t + 16 * DAY, "5g ...and approved then: a trial with all its days, and charged after it", [o.posts, await grants(B)]);
+    ok((await looked(t + DAY)) === "trial" && o.posts.length === 1, "5g ...moved once", o.posts);
+    // the month after it is paid: a plan; and a second check later on, once done, lets it go on without another trial
+    o.sub = { ...o.sub, status: "active", current_period_start: t + 14 * DAY, current_period_end: t + 44 * DAY };
+    ok((await looked(t + 14 * DAY)) === "plan" && (await grants(B)).at(-1).valid_until === t + 16 * DAY, "5g the trial is over, and its month isn't paid yet: two days, not a month", await grants(B));
+    o.charges.push({ ...o.charges[0], id: "ch_B2", created: t + 14 * DAY + 60, review: null });
+    ok((await looked(t + 14 * DAY + 90)) === "plan" && (await grants(B)).at(-1).valid_until === t + 46 * DAY, "5g the month is paid: a plan", await grants(B));
+    o.posts = []; o.charges[0].review = { object: "review", id: "prv_2", open: true };
+    const s3 = await looked(t + 15 * DAY); o.charges[0].review = { object: "review", id: "prv_2", open: false };
+    ok(s3 === "review" && (await looked(t + 16 * DAY)) === "plan" && o.posts.join() === `${PAUSE},pause_collection=`, "5g checked again later, and approved: it goes on, with no second trial", o.posts);
+  }
   for (const review of [undefined, "prv_1", { object: "review", id: "prv_1" }]) ok(await throws(() => stripe({ charges: [charge({ review })] }).charges("sub_A", "cus_A"), "invalid"), "5g no word on whether it is checked: no answer", review);
   await db.batch(["DELETE FROM billing_ends", "DELETE FROM grants", "DELETE FROM billing_over", "DELETE FROM billing_trial_cards", "INSERT INTO billing_trial_cards (fingerprint, account_id, at) VALUES ('cardA', 'theirs', 1)"].map((q) => db.prepare(q)));
 }
@@ -590,7 +631,7 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
     };
     return Object.assign(f, { asked: [], ended, has });
   };
-  const env = (o = {}) => ({ SHARE_DB: db, AUTH_ENV: "dev", STRIPE_MODE: "test", STRIPE_KEY: KEY, STRIPE_SECRETS: SECRET, ...o });
+  const env = (o = {}) => ({ SHARE_DB: db, AUTH_ENV: "dev", STRIPE_MODE: "test", STRIPE_KEY: KEY, STRIPE_SECRETS: SECRET, ...SOLD, ...o });
   const send = async (object, w, { e = env(), secret = SECRET, body = JSON.stringify({ object: "event", id: "evt_1", type: "customer.subscription.updated", livemode: false, data: { object } }), method = "POST", path = "/api/billing/stripe", header = `t=${T},v1=${createHmac("sha256", secret).update(`${T}.`).update(body).digest("hex")}` } = {}) => {
     const later = [];
     console.log = (x) => said.push(x);
@@ -612,17 +653,24 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
     const all = async () => { const l = []; for (const { name } of (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite%' ORDER BY name").all()).results) l.push([name, (await db.prepare(`SELECT * FROM "${name}"`).all()).results.map((r) => JSON.stringify(r)).sort()]); return JSON.stringify(l); };
     await reset(); await db.prepare("INSERT INTO billing_ends (id, created_at) VALUES ('cus_gone', 1)").run();
     await db.prepare("INSERT INTO billing_over (subscription_id, customer_id, account_id, paid_n, at) VALUES ('sub_gone', 'cus_gone', 'h', 0, ?1)").bind(T).run();
-    await db.prepare("INSERT INTO billing_trial_cards (fingerprint, account_id, at, closed_at) VALUES ('gone', 'h', 1, 1)").run();
+    // (but for one: a closed account's card is forgotten when its time is over, whatever became of the payments)
+    const gone = () => db.prepare("INSERT INTO billing_trial_cards (fingerprint, account_id, at, closed_at) VALUES ('gone', 'h', 1, 1)").run();
+    await db.prepare("INSERT INTO billing_trial_cards (fingerprint, account_id, at, closed_at) VALUES ('lately', 'h2', 1, ?1)").bind(T - DAY).run();
     const was = await all(), off = { STRIPE_KEY: undefined, STRIPE_MODE: undefined, STRIPE_SECRETS: undefined };
     for (const [what, o] of Object.entries({ "no settings": off, "no key": { ...off, STRIPE_MODE: "test", STRIPE_SECRETS: SECRET }, "no mode": { ...off, STRIPE_KEY: KEY, STRIPE_SECRETS: SECRET }, "the other site's": { STRIPE_MODE: "test", AUTH_ENV: "prod" } })) {
+      await gone();
       w = world(); const e = env(o), got = [];
       for (const type of ["customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted", "invoice.paid", "invoice.payment_failed", "customer.updated", "charge.refunded", "charge.dispute.created", "charge.dispute.closed", "review.closed", "radar.early_fraud_warning.created"])
         got.push(await send(null, w, { e, body: JSON.stringify({ object: "event", id: "evt_1", type, livemode: false, data: { object: { object: "x", id: "x_1", customer: "cus_A", charge: "ch_A" } } }) }));
       for (const method of ["GET", "POST"]) for (const path of ["", "/", "/stripe", "/plan", "/checkout", "/return", "/manage"]) got.push(await send(null, w, { e, method, path: "/api/billing" + path, body: "{}" }));
       console.log = (x) => said.push(x);
       try { await W.billingScheduled(e, { fetch: w, nowS: () => T }); } finally { console.log = log; }
-      ok(got.every((x) => x === null) && w.asked.length === 0 && (await all()) === was, `13b off (${what}): no address, nothing asked of Stripe, no row written`, [got, w.asked]);
+      ok(got.every((x) => x === null) && w.asked.length === 0 && (await all()) === was, `13b off (${what}): no address, nothing asked of Stripe, no row written; and a closed account's card is forgotten in its time`, [got, w.asked]);
     }
+    // a site that never had payments has no such table: nothing to forget, and nothing to say
+    const none = { prepare: () => { throw new Error("D1_ERROR: no such table: billing_trial_cards: SQLITE_ERROR"); } }, before = said.length;
+    console.log = (x) => said.push(x); let threw = false; try { await W.billingScheduled(env({ ...off, SHARE_DB: none }), { nowS: () => T }); } catch { threw = true; } finally { console.log = log; }
+    ok(!threw && said.length === before, "13b no table: the daily run says nothing and goes on", said.slice(before));
     await reset();
   }
   w = world();
@@ -729,6 +777,13 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   await daily(world(), T);
   const cards = (await db.prepare("SELECT fingerprint FROM billing_trial_cards WHERE account_id LIKE 'h%' ORDER BY fingerprint").all()).results.map((r) => r.fingerprint).join();
   ok(cards === "lately,theirs", "14h the daily run forgets a closed account's card after 12 months, with nothing to set", cards);
+  // something else of the run fails: the card is forgotten all the same; and where that is what fails, the rest goes on
+  await db.prepare("INSERT INTO billing_trial_cards (fingerprint, account_id, at, closed_at) VALUES ('gone', 'h', 1, ?1)").bind(T - 366 * DAY).run();
+  const fails = (re) => ({ SHARE_DB: { batch: (l) => db.batch(l), prepare: (q) => { if (re.test(q)) throw new Error("D1"); return db.prepare(q); } } });
+  const n = async () => (await db.prepare("SELECT COUNT(*) AS n FROM billing_trial_cards WHERE fingerprint = 'gone'").first()).n;
+  said.length = 0; const kept = [await daily(world(), T, fails(/DELETE FROM billing_trial_cards/)), await n(), said.some((x) => /billing_cards_kept/.test(x)), said.some((x) => /billing_daily/.test(x))];
+  ok(kept.join() === "true,1,true,true", "14h it can't be forgotten: said, and the rest of the run goes on", kept);
+  ok((await daily(world(), T, fails(/billing_over|billing_checkouts/))) === false && (await n()) === 0, "14h the rest of the run fails: it is forgotten all the same");
 }
 {
   // ---- 15: what we owe back: the first payment, while no month has had it as a discount
@@ -976,6 +1031,80 @@ const look = (w, a, now = T) => P.look(db, stripe(w), a, () => now);
   ok(g === 0 && kept === "owed" && (await short()) === "ch_B,cus_B,ch_B,hash,500,closed in the trial" && g2 === 0 && said.filter((x) => /billing_customer_gone/.test(x)).length === 2 && (await ends()).length === 0, "15j deleted at Stripe by somebody else: said, what we owe is listed all the same, and once that is settled it is off the list", [g, kept, g2, said]);
   // ...and where Stripe says nothing of its subscription any more either: off the list
   await clear(); await close(); { const l = await P.endAtStripe(db, does(paid({}, { gone: true, answer: (p) => (p.startsWith("subscriptions/") || p === "invoices" ? new Response("{}", { status: 404 }) : undefined) })), T); ok(l === 0 && (await ends()).length === 0, "15j ...with nothing more to be read of it: off the list too", l); }
+}
+{
+  // ---- 16: the terms, and a person's own plan
+  const env = (o = {}) => ({ SHARE_DB: db, AUTH_ENV: "dev", STRIPE_MODE: "test", STRIPE_KEY: KEY, ...SOLD, ...SHOP, PLANS_SOLD: "yes", ...o });
+  ok(JSON.stringify(M.termsOf(env())) === JSON.stringify(TERMS) && M.payments(env()).terms.coupon === "first-off" && M.paymentsOn(env()) && M.plansSold(env()), "16a the terms, from the settings", M.termsOf(env()));
+  for (const k of Object.keys(SOLD)) for (const v of [undefined, "", "0", "-5", "5.5", "1e3", " 500", "0500", "five", "9".repeat(16)]) ok(M.termsOf(env({ [k]: v })) === null && !M.paymentsOn(env({ [k]: v })) && !M.plansSold(env({ [k]: v })), `16a ${k} is ${JSON.stringify(v)}: no payments at all`);
+  ok(M.termsOf(env({ FIRST_CENTS: "1001" })) === null, "16a a first payment of more than a month: no payments");
+  for (const k of ["TRIAL_BYTES", "PLAN_BYTES"]) ok(M.termsOf(env({ [k]: String(G.GRANT_STORAGE_MAX) })) !== null && M.termsOf(env({ [k]: String(G.GRANT_STORAGE_MAX + 1) })) === null, `16a ${k}: as much as a grant may have, and not a byte more`);
+  for (const v of [undefined, "", "no", "YES", "1", "true"]) ok(!M.plansSold(env({ PLANS_SOLD: v })) && M.paymentsOn(env({ PLANS_SOLD: v })), "16a on sale by the one word alone; the payments go on", v);
+  for (const [k, l] of Object.entries({ STRIPE_PRICE_FIRST: ["10", "price_a/b", SHOP.STRIPE_PRICE_MONTH], STRIPE_PRICE_MONTH: ["prod_1"], STRIPE_COUPON: ["a b"], STRIPE_PORTAL: ["x"], NOT_SOLD_TO: ["GB,uk"] })) for (const v of [...(k === "NOT_SOLD_TO" ? [] : [undefined, ""]), ...l])
+    ok(!M.plansSold(env({ [k]: v })) && M.paymentsOn(env({ [k]: v })), `16a ${k} is ${JSON.stringify(v)}: nothing on sale; the payments go on`);
+  ok(M.saleOf(env({ NOT_SOLD_TO: "GB, NO" })).notTo.join() === "GB,NO", "16a where else we don't sell yet");
+  for (const o of [{ STRIPE_KEY: undefined }, { AUTH_ENV: "prod" }, { STRIPE_MODE: "live" }, { SHARE_DB: undefined }, { STRIPE_KEY: "sk_test_" + "k".repeat(20) }]) ok(!M.plansSold(env(o)) && !M.paymentsOn(env(o)), "16a nothing on sale without the payments' own settings", Object.keys(o));
+
+  const wipe = async () => { for (const t of ["grants", "billing_accounts", "billing_ends", "billing_over", "billing_owed", "billing_trial_cards"]) await db.prepare("DELETE FROM " + t).run(); await db.prepare("UPDATE accounts SET disabled = NULL, deleting = NULL").run(); };
+  const has = async (w) => { await wipe(); await db.prepare("INSERT INTO billing_accounts (account_id, customer_id, subscription_id, created_at, fence) VALUES (?1, 'cus_B', 'sub_B', ?2, ?3)").bind(B, T, F0).run(); return w; };
+  const said = [], log = console.log;
+  const ask = async (w, { now = T, who = { kind: "ok", id: B }, e = env(), method = "GET", held = new Map(), f = fake(w) } = {}) => {
+    console.log = (x) => said.push(x);
+    try { const r = await W.handleBilling(new Request("https://x.example/api/billing/plan", { method }), e, { waitUntil() {} }, { fetch: f, nowS: () => now, session: async () => who, held }); return r && { status: r.status, cache: r.headers.get("cache-control"), ...(r.status === 405 ? {} : await r.json()) }; } finally { console.log = log; }
+  };
+  const bill = (o = {}) => ({ object: "invoice", livemode: false, subscription: "sub_B", currency: "usd", status: "open", created: T, amount_remaining: 550, tax: 50, total_discount_amounts: [{ amount: 500 }], next_payment_attempt: null, period_end: T + 14 * DAY, ...o });
+  const FULL = { amount_remaining: 1100, tax: 100, total_discount_amounts: [] };
+  const shows = async (what, w, want, o) => { const r = await ask(w, o), got = Object.fromEntries(Object.keys(want).map((k) => [k, r?.[k]])); ok(r?.status === 200 && r.cache === "no-store" && JSON.stringify(got) === JSON.stringify(want) && !/(cus|sub|ch|in|pm)_/.test(JSON.stringify({ ...r, not_sold_to: 0, may_buy: 0 }).replace(/"[a-z_]+":/g, "")), "16b " + what, r); return r; };
+
+  await wipe();
+  const offer = { first_cents: 500, days: 14, month_cents: 1000, currency: "usd" };
+  const n0 = await shows("nobody's customer: none, and what one can buy", {}, { state: "none", until: null, next: null, card: null, offer, may_buy: true });
+  ok(n0.not_sold_to.length === 27, "16b ...and where we don't sell yet", n0.not_sold_to);
+  await shows("nothing on sale: none, and no offer", {}, { state: "none", offer: null, may_buy: false }, { e: env({ PLANS_SOLD: "no" }) });
+  const admin = (o) => db.prepare("INSERT INTO grants (id, account_id, storage_bytes, valid_from, valid_until, source, source_ref, created_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5, 'admin', ?1, 1, 'x')").bind("c".repeat(26), B, 5, T - DAY, T + 90 * DAY).run();
+  await admin(); await shows("given by an admin", {}, { state: "grant", until: T + 90 * DAY, may_buy: true });
+
+  let w = await has({ ...of("B"), next: bill(), full: FULL }); w.sub.card = "US";
+  await shows("in the trial: the next charge with its tax, and the months after it", w, { state: "trial", until: T + 14 * DAY, next: { at: T + 14 * DAY, cents: 550, tax_cents: 50 }, later: { cents: 1100, tax_cents: 100 }, late: null, card: { brand: "visa", last4: "4242" }, ended_at: null, may_buy: false });
+  w.next = bill({ next_payment_attempt: T + 5, tax: null, total_discount_amounts: [] });
+  await shows("no tax and no discount: every month the same", w, { state: "trial", next: { at: T + 5, cents: 550, tax_cents: 0 }, later: null });
+  w.sub = { ...w.sub, cancel_at_period_end: true };
+  await shows("cancelled in the trial: until its end, and nothing next", w, { state: "cancelled", until: T + 14 * DAY, trial: true, next: null, why: null, may_buy: false }, { now: T + 61 });
+  w.sub = { ...w.sub, cancel_at_period_end: false, card: "FR" };
+  await shows("a card we can't take a next month from: it ends too, and why", w, { state: "cancelled", until: T + 14 * DAY, trial: true, next: null, why: "country" }, { now: T + 122 });
+
+  const month = { status: "active", trial_end: T, current_period_start: T, current_period_end: T + 31 * DAY, card: "US" };
+  const paidMonth = async (o = {}, c = {}) => { const w = await has({ ...of("B"), next: bill({ ...FULL, period_end: T + 31 * DAY }) }); w.charges[0].to = T; w.charges.push(charge({ id: "ch_B2", customer: "cus_B", ...c })); w.sub = { ...w.sub, ...month, ...o }; return w; };
+  w = await paidMonth(); await shows("a month", w, { state: "plan", until: T + 31 * DAY, next: { at: T + 31 * DAY, cents: 1100, tax_cents: 100 }, later: null });
+  w = await paidMonth({ status: "past_due" }); w.charges.pop(); w.open = [bill()];
+  await shows("a charge that failed: how much, since when, and the last day", w, { state: "late", until: T + 10 * DAY, late: { cents: 550, since: T }, next: null, card: { brand: "visa", last4: "4242" }, may_buy: false }, { now: T + DAY });
+  w = await paidMonth({}, { disputed: true }); await shows("disputed: on hold, nothing next", w, { state: "disputed", until: null, next: null, may_buy: false });
+  w = await paidMonth({ pause_collection: { behavior: "void" } }); w.charges.pop(); await shows("paused by us", w, { state: "paused", until: null, next: null, may_buy: false });
+  w = await has(of("B")); w.charges[0].review = { object: "review", id: "prv_1", open: true }; await shows("its payment is checked", w, { state: "review", until: null, may_buy: false });
+  w = await has({ ...of("B"), charges: [] }); w.sub.status = "incomplete"; await shows("nothing paid yet: we're waiting, and nobody pays twice", w, { state: "checking", may_buy: false });
+  w.open = [bill({ total_discount_amounts: [] })]; await shows("nothing paid yet, as the bank waits: how much", w, { state: "unpaid", late: { cents: 550, since: T }, may_buy: false }, { now: T + 5 });
+  w = await has(of("B")); await look(w, B); w.sub.status = "canceled"; await shows("ended: when, and one can buy again", w, { state: "ended", ended_at: T + 61, why: null, until: null, may_buy: true }, { now: T + 61 });
+  { const r = fake(w); await shows("...for good: Stripe isn't asked again", w, { state: "ended", ended_at: T + 61 }, { now: T + 999, f: r }); ok(r.asked.length === 0, "16b ...at all", r.asked); }
+  await admin(); await shows("ended, and given by an admin since: that", w, { state: "grant", until: T + 90 * DAY, ended_at: T + 61 }, { now: T + 999 });
+  w = await has({ ...of("B"), charges: [charge({ id: "ch_B", customer: "cus_B", amount_refunded: 500 })] }); await shows("given back: ended, and why", w, { state: "ended", ended_at: T, why: "refunded" });
+
+  // who asks, and what can't be read: never "none"
+  for (const [what, who, st] of [["signed out", { kind: "none" }, 401], ["the sign-in can't be checked", { kind: "unavailable" }, 503]]) { const f = fake({}), r = await ask({}, { who, f }); ok(r.status === st && r.state === undefined && r.cache === "no-store" && f.asked.length === 0, `16c ${what}: ${st}`, r); }
+  { console.log = () => {}; const r = await W.handleBilling(new Request("https://x.example/api/billing/plan"), env(), { waitUntil() {} }, {}); console.log = log; ok(r.status === 401, "16c no cookie, by the site's own sign-in: 401", r.status); }
+  ok((await ask({}, { method: "POST" })).status === 405 && (await ask({}, { e: env({ STRIPE_KEY: undefined }) })) === null, "16c a POST: 405; without payments: no such address");
+  w = await has({ ...of("B"), next: bill(), full: FULL }); await look(w, B);
+  for (const [what, answer, now] of [["Stripe is down", () => new Response("", { status: 500 }), T + 1], ["...as it is looked at anew", () => new Response("", { status: 500 }), T + 100], ["the next charge can't be read", (p) => (p === "invoices/upcoming" ? new Response("", { status: 404 }) : undefined), T + 1], ["...or is another's", (p) => (p === "invoices/upcoming" ? bill({ subscription: "sub_A" }) : undefined), T + 1], ["...or in euros", (p) => (p === "invoices/upcoming" ? bill({ currency: "eur" }) : undefined), T + 1]]) { const r = await ask({ ...w, answer }, { now }); ok(r.status === 503 && r.state === undefined, `16c ${what}: 503`, r); }
+  { const r = await ask(w, { e: env({ SHARE_DB: { prepare: () => { throw new Error("D1"); } } }) }); ok(r.status === 503 && r.state === undefined, "16c the database is down: 503", r); }
+  // a page that asks again and again, in two tabs: one reading in ten seconds for each person; one that failed isn't kept
+  { const held = new Map(), f = fake(w), again = (o) => ask(w, { held, f, ...o }); await Promise.all([again(), again(), again()]); const n = f.asked.length; await again({ now: T + 9 }); const m = f.asked.length; await again({ now: T + 10 });
+    ok(n === 3 && m === n && f.asked.length > n, "16d asked three times at once, and again: read once in ten seconds", [n, m, f.asked]);
+    ok((await again({ who: { kind: "ok", id: A }, now: T + 10 })).state === "none", "16d ...and nobody gets another's");
+    const bad = new Map(); await ask({ ...w, answer: () => new Response("", { status: 500 }) }, { held: bad }); ok((await ask(w, { held: bad })).state === "trial", "16d ...a failure isn't kept"); }
+
+  // what the menu is told
+  const words = async (o, who = B) => JSON.stringify(await M.billingWords(env(o), who));
+  ok((await words({})) === '{"billing":true,"plans_sold":true}' && (await words({ PLANS_SOLD: "no" })) === '{"billing":true}' && (await words({ PLANS_SOLD: "no" }, A)) === "{}" && (await words({ STRIPE_KEY: undefined })) === "{}", "16e on sale; no longer, and this account has bought; and hasn't; no payments");
+  await wipe();
 }
 await mf.dispose();
 console.log(failures ? `${failures} of ${count} FAILED` : `${count}/${count} billing checks passed`);
