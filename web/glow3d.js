@@ -31,7 +31,7 @@ void main(){
 precision highp float;flat in vec2 sa,sb;flat in vec4 fa,fb;flat in float s,pt;in vec2 at;uniform vec3 ground;uniform float full;out vec4 o;
 void main(){
   vec2 d=sb-sa;float k=clamp(dot(at-sa,d)/max(dot(d,d),1e-9),0.,1.),r=length(at-sa-d*k)/s;vec4 c=mix(fa,fb,k);
-  float l=pt>.5?max(min(1.-.59*r,1.)*step(r,1.02),.168*(3.4-r)*step(1.02,r)):(.32*exp(-r*r*.214)+.36*exp(-r*r*2.4))*smoothstep(4.57,3.,r);
+  float l=pt>.5?clamp(.168*(3.4-r),0.,.4):(.32*exp(-r*r*.214)+.36*exp(-r*r*2.4))*smoothstep(4.57,3.,r);
   l=min(l*c.a*full,1.);if(l<.004)discard;
   // (into the ground's colour, so that it keeps its hue as it fades)
   vec3 v=c.rgb*l;o=vec4(v+ground*(1.-l),max(max(ground.r,max(ground.g,ground.b)),max(v.r,max(v.g,v.b))));

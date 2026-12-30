@@ -190,6 +190,16 @@ try {
     ok(over[0] + over[1] > 150 && left === 0, `${projection}: a pearl inside a ball is hidden by it (${left} pixels of it seen)`);
   }
 
+  // …and one just behind a surface leaves no more light on it than at its own rim
+  {
+    const pearl = (z) => scene([{ type: "points", pos: [0, 0, 0], color: "#ff0000", size: 100, glow: 1 }, { type: "mesh", pos: [-1.2, -1.2, z, 1.2, -1.2, z, 0, 1.2, z], idx: [0, 1, 2], color: "#00ff40", lit: false }], { projection: "orthographic", elevation: 89, azimuth: -90, background: "#000000", ink: "#ffffff", alive: false });
+    await mount(pearl(1));
+    const unit = await ev(`c.height / 2 / (5.2 / c.sagebrush.view.zoom * Math.tan(Math.PI / 12)) * 0.8`); // (pixels to a unit of the plot)
+    await mount(pearl(1.5 * 12 / unit));
+    const [r, g] = await ev(`(() => { const [w, h, p] = ${PIXELS}, i = 4 * ((h >> 1) * w + (w >> 1)); return [p[i], p[i + 1]]; })()`);
+    ok(g === 255 && r < 115, `a pearl just behind a surface: hidden, and little light over it (${r} of 255)`);
+  }
+
   // what the light costs is bounded: many pieces have a narrower one, a slow device too
   const [few, many, most, fast, slowly, least] = await ev(`(() => {
     const G = SagebrushGlow3d, run = (gap, n) => { const p = G.pace(); let part = 1; for (let i = 0; i < n; i++) part = p(1000 + gap * i); return part; };
