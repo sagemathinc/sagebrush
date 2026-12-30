@@ -22,12 +22,24 @@ export const ANSWER_MAX_BYTES = 1024 * 1024;
 const DEADLINE_MS = 10_000;
 
 export class StripeError extends Error {
-  constructor(readonly kind: "invalid" | "unavailable", why: string) {
+  /** `used`: the request's name (its idempotency key) belongs to another request, by Stripe's own word */
+  constructor(readonly kind: "invalid" | "unavailable", why: string, readonly used = false) {
     super(why);
   }
 }
 const invalid = (why: string) => new StripeError("invalid", why);
 const unavailable = (why: string) => new StripeError("unavailable", why);
+/** Whether a refusal is about the request's name: Stripe has a type of its own for that, and other reasons have the same status. */
+async function saysUsed(r: Response): Promise<boolean> {
+  try {
+    let text = "";
+    const dec = new TextDecoder();
+    if (r.body) for await (const b of r.body as unknown as AsyncIterable<Uint8Array>) if ((text += dec.decode(b, { stream: true })).length > 65536) return false;
+    return (JSON.parse(text) as { error?: { type?: unknown } } | null)?.error?.type === "idempotency_error";
+  } catch {
+    return false;
+  }
+}
 export const SUBSCRIPTION = /^sub_[A-Za-z0-9]{1,150}$/;
 
 const STATUSES = ["active", "trialing", "past_due", "incomplete", "incomplete_expired", "unpaid", "canceled", "paused"] as const;
@@ -146,6 +158,16 @@ const REFUNDS = ["succeeded", "pending", "requires_action", "failed", "canceled"
 /** `ours`: the id of our row for it (refund.ts); null for one that was made at Stripe. */
 export interface Refund { id: string; status: (typeof REFUNDS)[number]; ours: string | null }
 
+/** Whether a VAT number is in the EU's register: not known yet, yes, no, or Stripe couldn't ask. */
+export type VatState = "pending" | "verified" | "unverified" | "unavailable";
+export interface Vat { id: string; value: string; state: VatState }
+const TAX_ID = /^txi_[A-Za-z0-9]{1,250}$/;
+function vat(o: Obj, customer: string): Vat {
+  const state = o.verification === null || o.verification === undefined ? "pending" : obj(o.verification, "its verification").status;
+  if (o.type !== "eu_vat" || id(o.customer, CUSTOMER, "whose number it is") !== customer || typeof o.value !== "string" || !/^[A-Z]{2}[A-Z0-9+*]{2,18}$/.test(o.value) || !["pending", "verified", "unverified", "unavailable"].includes(state as string)) throw invalid("no VAT number");
+  return { id: id(o.id, TAX_ID, "a VAT number"), value: o.value, state: state as VatState };
+}
+
 export class Stripe {
   readonly #c: StripeConfig;
   readonly #fetch: Fetch;
@@ -164,11 +186,12 @@ export class Stripe {
       throw unavailable("Stripe wasn't reached");
     }
     if (r.status !== 200) {
+      const used = once !== undefined && (await saysUsed(r));
       await r.body?.cancel().catch(() => {});
       // (our key refused is our fault, not an answer about the customer: said in the log, since asking again won't repair it)
       if (r.status === 401 || r.status === 403) console.log(JSON.stringify({ code: "stripe_key_refused", status: r.status }));
       // (409: the same request is still at work there, sent a moment before; what comes of it isn't known yet)
-      throw [401, 403, 409, 429].includes(r.status) || r.status >= 500 ? unavailable(`Stripe answered ${r.status}`) : invalid(`Stripe answered ${r.status}`);
+      throw [401, 403, 409, 429].includes(r.status) || r.status >= 500 ? unavailable(`Stripe answered ${r.status}`) : new StripeError("invalid", `Stripe answered ${r.status}`, used);
     }
     try {
       const dec = new TextDecoder("utf-8", { fatal: true });
@@ -185,8 +208,8 @@ export class Stripe {
     try { v = JSON.parse(text); } catch { throw invalid("the answer isn't JSON"); }
     const o = obj(v, "the answer");
     if (o.object !== object) throw invalid(`the answer is no ${object}`);
-    // (a list has no mode of its own: its entries have.  Nor has a customer that is deleted)
-    if (object !== "list" && object !== "refund" && !(object === "customer" && o.deleted === true)) this.#mode(o);
+    // (a list has no mode of its own: its entries have.  Nor has a customer or a VAT number that is deleted)
+    if (object !== "list" && object !== "refund" && !((object === "customer" || object === "tax_id") && o.deleted === true)) this.#mode(o);
     return o;
   }
   #mode(o: Obj): Obj {
@@ -356,10 +379,6 @@ export class Stripe {
     }
     throw invalid(not);
   }
-  /** Lets a subscription run to the end of the period it is in, and no further: nothing more is taken for a next one. */
-  endWithPeriod(sub: string): Promise<void> {
-    return this.#set(sub, "cancel_at_period_end=true", (o) => o.cancel_at_period_end === true, "the subscription goes on");
-  }
   /** Takes nothing more for a subscription for now, or goes on.  Invoices of the time between are void: they are never
    * charged later. */
   pause(sub: string, on: boolean): Promise<void> {
@@ -436,6 +455,44 @@ export class Stripe {
     for (const [k, v] of Object.entries(address)) q.set(`address[${k}]`, v);
     await this.#get("customers/" + id(customer, CUSTOMER, "the customer"), "customer", "POST", String(q));
   }
+  /** Takes the card off as the one that is charged.  It returns once Stripe says that none is. */
+  async noCard(customer: string): Promise<void> {
+    const c = await this.#get("customers/" + id(customer, CUSTOMER, "the customer"), "customer", "POST", "invoice_settings%5Bdefault_payment_method%5D=");
+    const left = obj(c.invoice_settings, "how it pays").default_payment_method;
+    // (an answer that doesn't say is no answer: it's asked again)
+    if (left !== null && (left !== undefined || (await this.charged(customer)) !== null)) throw invalid("the card is still there");
+  }
+  /** The way to pay that is charged for this customer; null: none. */
+  async charged(customer: string): Promise<string | null> {
+    const c = await this.#get("customers/" + id(customer, CUSTOMER, "the customer"), "customer");
+    if (c.id !== customer || c.deleted === true) return null;
+    const w = obj(c.invoice_settings, "how it pays").default_payment_method;
+    return w === null ? null : id(w, WAY, "the way to pay");
+  }
+  /** The customer's VAT numbers of the EU: the one added last is the last here. */
+  async vats(customer: string): Promise<Vat[]> {
+    const l = (await this.#list(`customers/${id(customer, CUSTOMER, "the customer")}/tax_ids?`, "tax_id")).filter((x) => x.type === "eu_vat");
+    return l.map((x) => ({ at: whole(x.created, "when it was added"), v: vat(x, customer) })).sort((a, b) => a.at - b.at).map((x) => x.v);
+  }
+  /** Adds one.  false: Stripe says that no number looks like that.  Whether it is there now, vats says: never this answer. */
+  async addVat(customer: string, value: string): Promise<boolean> {
+    try {
+      await this.#get(`customers/${id(customer, CUSTOMER, "the customer")}/tax_ids`, "tax_id", "POST", String(new URLSearchParams({ type: "eu_vat", value })));
+      return true;
+    } catch (e) {
+      if (e instanceof StripeError && e.kind === "invalid") return false;
+      throw e;
+    }
+  }
+  /** Takes one away; one that is gone already is fine. */
+  async dropVat(customer: string, what: string): Promise<void> {
+    const path = `customers/${id(customer, CUSTOMER, "the customer")}/tax_ids`;
+    try {
+      await this.#get(path + "/" + id(what, TAX_ID, "a VAT number"), "tax_id", "DELETE");
+    } catch (e) {
+      if (!(e instanceof StripeError) || e.kind !== "invalid" || (await this.vats(customer)).some((x) => x.id === what)) throw e;
+    }
+  }
   /** What Stripe would take for a subscription that nobody has yet: `first`: today, for that price, with a trial until
    * `trialTo`; else a month, less the discount `coupon`. */
   async preview(customer: string, month: string, o: { first?: string; trialTo?: number; coupon?: string }): Promise<Bill> {
@@ -459,6 +516,19 @@ export class Stripe {
     const s = await this.#get("subscriptions", "subscription", "POST", String(q), once);
     if (id(s.customer, CUSTOMER, "its customer") !== customer) throw invalid("another customer's subscription");
     return id(s.id, SUBSCRIPTION, "a new subscription");
+  }
+  /** Uses up the name of a request to begin a subscription (`once` of begin) whose answer never came: Stripe takes a name for one
+   * request only, and refuses the first one if it is carried out after this, whatever card is there by then.  (The change itself
+   * writes what the customer has already.)  false: Stripe says that the name is used, so that request has been carried out.
+   * Any other refusal throws: then nothing is known of it. */
+  async useUp(customer: string, once: string): Promise<boolean> {
+    try {
+      await this.#get("customers/" + id(customer, CUSTOMER, "the customer"), "customer", "POST", String(new URLSearchParams(MARK)), once);
+      return true;
+    } catch (e) {
+      if (e instanceof StripeError && e.kind === "invalid" && e.used) return false;
+      throw e;
+    }
   }
   /** Stripe's own page for what isn't paid of a subscription: the bank's question, or another card.  null: nothing is open. */
   async payAt(sub: string): Promise<string | null> {

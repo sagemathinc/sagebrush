@@ -3,7 +3,7 @@
 // answer is an id of Stripe's.
 import type { D1 } from "../share/server.ts";
 import { NO_SITES, paidNow } from "../share/paid.ts";
-import { ALLOWED, EU, FAILED_CARD_S, look, type State } from "./plan.ts";
+import { ALLOWED, FAILED_CARD_S, look, type State } from "./plan.ts";
 import type { Stripe } from "./stripe.ts";
 import type { Terms } from "./terms.ts";
 
@@ -24,7 +24,7 @@ export interface Mine {
   card: { brand: string; last4: string } | null;
   ended_at: number | null;
   /** ended: why, where it wasn't the person who ended it */
-  why: "refunded" | "country" | "card" | "payment" | null;
+  why: "refunded" | "card" | "payment" | null;
   /** what one can buy, before tax; null where nothing is on sale */
   offer: { first_cents: number; days: number; month_cents: number; currency: "usd" } | null;
   may_buy: boolean;
@@ -39,7 +39,7 @@ const LOOKED_S = 60, WAITS_S = 5;
 type Row = { trial: number; subscription_id: string | null; over_id: string | null; state: State | "none"; checked_at: number | null; over_at: number | null };
 const read = (db: D1, account: string, now: number) => db.prepare(`SELECT b.subscription_id, b.over_id, b.state, b.checked_at, (b.trial_at IS NOT NULL OR EXISTS (SELECT 1 FROM billing_trial_cards c WHERE c.account_id = ?1)) AND NOT ${ALLOWED} AS trial, (SELECT o.at FROM billing_over o WHERE o.subscription_id = b.subscription_id) AS over_at
   FROM billing_accounts b WHERE b.account_id = ?1`).bind(account, now).first<Row>();
-const WHY: Partial<Record<State, Mine["why"]>> = { refunded: "refunded", country: "country", card: "card", short: "payment", unpaid: "payment" };
+const WHY: Partial<Record<State, Mine["why"]>> = { refunded: "refunded", card: "card", short: "payment", unpaid: "payment" };
 
 /** Throws where Stripe or the database can't be read: the page says so, and never "you have no plan". */
 export async function myPlan(s: { db: D1; stripe: Stripe; nowS: () => number; terms: Terms }, account: string, sold: boolean, notTo: string[] = []): Promise<Mine> {
@@ -50,7 +50,7 @@ export async function myPlan(s: { db: D1; stripe: Stripe; nowS: () => number; te
     row = await read(db, account, now);
   }
   const m: Mine = {
-    state: "none", until: null, next: null, later: null, late: null, card: null, ended_at: null, why: null, may_buy: false, had_trial: row?.trial === 1, not_sold_to: [...EU, ...notTo],
+    state: "none", until: null, next: null, later: null, late: null, card: null, ended_at: null, why: null, may_buy: false, had_trial: row?.trial === 1, not_sold_to: notTo,
     offer: sold ? { first_cents: terms.firstCents, days: terms.trialDays, month_cents: terms.monthCents, currency: "usd" } : null,
   };
   const over = !!row?.subscription_id && row.over_id === row.subscription_id;
@@ -75,9 +75,7 @@ export async function myPlan(s: { db: D1; stripe: Stripe; nowS: () => number; te
     return { ...m, state, until: sub.periodStart + FAILED_CARD_S, late: { cents: l.reduce((n, i) => n + i.cents, 0), since: sub.periodStart } };
   }
   const trial = state === "trial";
-  // (a card that we can't take a next month from ends it with its period, whether or not Stripe was told already)
-  if (sub.endsAt !== null || (sub.country !== null && EU.has(sub.country)))
-    return { ...m, state: "cancelled", until: Math.min(sub.endsAt ?? Infinity, sub.periodEnd), ...(trial ? { trial } : {}), why: sub.country !== null && EU.has(sub.country) ? "country" : null };
+  if (sub.endsAt !== null) return { ...m, state: "cancelled", until: Math.min(sub.endsAt, sub.periodEnd), ...(trial ? { trial } : {}) };
   Object.assign(m, { state: trial ? "trial" : "plan", until: trial ? sub.trialEnd : sub.periodEnd });
   if (sub.paused) return m;
   const next = await stripe.next(sub.id);

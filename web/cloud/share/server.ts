@@ -1859,7 +1859,7 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
     // (what it pays: its customer at Stripe goes on the list of what must end there (0027, billing/plan.ts endAtStripe),
     // and its subscription by itself, since the customer may have to stay until what we owe back is settled (0028); that
     // list, what was given back (billing_refunds), and the card that had a trial, know the account by its hash from now on.
-    // Also where payments are off: 0027, 0028 and 0031 must be on a site before this server, or no account can be closed there)
+    // Also where payments are off: 0027, 0028, 0031 and 0032 must be on a site before this server, or no account can be closed there)
     ...(admin
       ? [
           db.prepare(`INSERT INTO billing_ends (id, created_at, customer_id, charge_id, subscription_id, account_id, why)
@@ -1870,12 +1870,17 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
           db.prepare("UPDATE billing_ends SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
           db.prepare("UPDATE billing_owed SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
           db.prepare("UPDATE billing_refunds SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
+          db.prepare("UPDATE billing_agreed SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
+          db.prepare("UPDATE billing_late SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
           db.prepare("DELETE FROM billing_trials_allowed WHERE account_id = ?1").bind(account),
           // (never looked at: nobody has had anything for what was paid until now, so none of it counts as used)
           db.prepare("INSERT INTO billing_over (subscription_id, customer_id, account_id, paid_n, at) SELECT subscription_id, customer_id, account_id, COALESCE(paid_n, 0), ?2 FROM billing_accounts WHERE account_id = ?1 AND subscription_id IS NOT NULL ON CONFLICT DO NOTHING").bind(account, t),
           db.prepare("UPDATE billing_over SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
           db.prepare("DELETE FROM billing_accounts WHERE account_id = ?1").bind(account),
           db.prepare("DELETE FROM billing_checkouts WHERE account_id = ?1").bind(account),
+          db.prepare("DELETE FROM billing_asks WHERE account_id = ?1").bind(account),
+          db.prepare("DELETE FROM billing_turns WHERE account_id = ?1").bind(account),
+          db.prepare("DELETE FROM billing_vat WHERE account_id = ?1").bind(account),
           db.prepare("UPDATE billing_trial_cards SET account_id = ?2, subscription_id = NULL, closed_at = ?3 WHERE account_id = ?1").bind(account, h, t),
         ]
       : []),

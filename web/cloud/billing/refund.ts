@@ -11,7 +11,7 @@ import type { D1 } from "../share/server.ts";
 import { newGrantId } from "../share/grants.ts";
 import { look } from "./plan.ts";
 import { Stripe, StripeError, type Charge, type Fetch, type Refund } from "./stripe.ts";
-import { payments, type Terms, type TermsEnv } from "./terms.ts";
+import { payments, text, type Terms, type TermsEnv } from "./terms.ts";
 
 const DAY = 86400;
 /** The most that is given back in a day here; more than that is done at Stripe, by hand. */
@@ -27,7 +27,7 @@ export interface RefundEnv extends TermsEnv { STRIPE_REFUND_KEY?: string }
 export interface Desk { db: D1; stripe: Stripe; refunds: Stripe; terms: Terms; nowS: () => number }
 /** null: payments are off, or there is no key for this. */
 export function deskOf(env: RefundEnv, deps: { fetch?: Fetch; nowS?: () => number } = {}): Desk | null {
-  const p = payments(env), key = env.STRIPE_REFUND_KEY?.trim() ?? "";
+  const p = payments(env), key = text(env.STRIPE_REFUND_KEY).trim();
   // (the same key twice would give the site's own the right to do this)
   if (typeof p === "string" || !key || key === p.key) return null;
   try {
