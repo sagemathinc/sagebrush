@@ -40,9 +40,9 @@ test("interpn: interp3's, interp2's and interp1's values, with the first two dim
     "isequal(interpn(4:-1:0,(0:3)',0:5,flip(v),xq,yq,zq), interpn(x,y,z,v,xq,yq,zq))",
     "isequal(interpn(v(:,:,1),xq+1,yq+1), interp2(V(:,:,1),xq+1,yq+1))",
     "near(interpn(v,2,'spline'), permute(interp3(V,2,'spline'),p)) && isequal(interpn(v), permute(interp3(V),p))",
-    "near(interpn(1:5,[12 16 31 10 6],1:.1:5,'cubic'), interp1(1:5,[12 16 31 10 6],1:.1:5,'cubic'))",
-    "isequal(interpn(1:5,[12 16 31 10 6],1:.1:5,'pchip'), interp1(1:5,[12 16 31 10 6],1:.1:5,'pchip')) && isnan(interpn(1:5,[12 16 31 10 6],0,'pchip'))",
-    "isequal(interpn(1:5,[12 16 31 10 6],0:6,'makima'), interp1(1:5,[12 16 31 10 6],0:6,'makima', 'extrap'))",
+    "near(interpn(1:5,[7 3 18 11 25],1:.1:5,'cubic'), interp1(1:5,[7 3 18 11 25],1:.1:5,'cubic'))",
+    "isequal(interpn(1:5,[7 3 18 11 25],1:.1:5,'pchip'), interp1(1:5,[7 3 18 11 25],1:.1:5,'pchip')) && isnan(interpn(1:5,[7 3 18 11 25],0,'pchip'))",
+    "isequal(interpn(1:5,[7 3 18 11 25],0:6,'makima'), interp1(1:5,[7 3 18 11 25],0:6,'makima', 'extrap'))",
     "strcmp(class(interpn(single(v),2,2,2)), 'single')",
   ]);
 });

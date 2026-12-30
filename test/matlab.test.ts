@@ -192,9 +192,9 @@ test("3-D figures: the interactive view's scene (MATLAB's axes, colors and view)
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
   await s.ready;
   const cells = [
-    "[X,Y] = meshgrid(-3:3);\nsurf(X,Y,peaks(X,Y))\ntitle(\"Original Sampling\")",
+    "[X,Y] = meshgrid(-2:0.5:1, 0:6);\nsurf(X,Y,X.*Y - 1.5)\ntitle(\"A twisted sheet\")",
     "mesh(peaks(5))",
-    "t = 0:0.5:5; plot3(sin(t), cos(t), t, 'r-o'); xlabel('x'); view(30, 20)",
+    "t = 0:0.5:5; plot3(t.*(5 - t), t.^2, 3 - t, 'r-o'); xlabel('x'); view(30, 20)",
     "subplot(1,2,1); surf(peaks(5)); subplot(1,2,2); plot(1:3)",
     "surf(peaks(5)); legend('p')",
     "surf(peaks(300))",
@@ -202,7 +202,7 @@ test("3-D figures: the interactive view's scene (MATLAB's axes, colors and view)
     "plot(1:2); title(\"currentColor label\")",
     // (250,000 vertices given, 4.5 million drawn as the viewer's tubes)
     "t = linspace(0, 1, 125001); plot3(t, t, t, 'LineWidth', 2)",
-    "plot3([0 1], [0 1], [0 1]); view([1 1 1]); [caz, cel] = view; fprintf('%.4f %.4f\\n', caz, cel); [caz, cel] = view([-5 -2 5]); fprintf('%.4f %.4f\\n', caz, cel); view(gca, 2); [caz, cel] = view(gca); fprintf('%g %g\\n', caz, cel); try, v = view; catch e, disp(e.message), end; try, view, catch e, disp(e.message), end",
+    "plot3([0 1], [0 1], [0 1]); view([1 1 1]); [caz, cel] = view; fprintf('%.4f %.4f\\n', caz, cel); [caz, cel] = view([3 4 -2]); fprintf('%.4f %.4f\\n', caz, cel); view(gca, 2); [caz, cel] = view(gca); fprintf('%g %g\\n', caz, cel); try, v = view; catch e, disp(e.message), end; try, view, catch e, disp(e.message), end",
   ];
   for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i], matlab: true });
   const shown = (id: number) => msgs.find((m) => m.id === id && m.display)?.display;
@@ -212,10 +212,10 @@ test("3-D figures: the interactive view's scene (MATLAB's axes, colors and view)
   };
   const a = scene(1);
   assert.ok(a && shown(1)["image/svg+xml"], "surf: a scene and its SVG");
-  assert.deepEqual([a.lo, a.hi, a.azimuth, a.elevation, a.projection, a.background, a.title], [[-3, -3, -5], [3, 3, 10], -127.5, 30, "orthographic", "#ffffff", "Original Sampling"]);
-  assert.deepEqual(a.box.ticks[2], [-5, 0, 5, 10]);
+  assert.deepEqual([a.lo, a.hi, a.azimuth, a.elevation, a.projection, a.background, a.title], [[-2, 0, -15], [1, 6, 5], -127.5, 30, "orthographic", "#ffffff", "A twisted sheet"]);
+  assert.deepEqual(a.box.ticks[2], [-15, -10, -5, 0, 5]);
   const mesh = a.objects.find((o: any) => o.type === "mesh");
-  // (36 faces, flat colors: 4 vertices each, unlit, under black edges)
+  // (z from -13.5 to 4.5; 36 faces, flat colors: 4 vertices each, unlit, under black edges)
   assert.deepEqual([mesh.pos.length / 3, mesh.lit, mesh.offset], [144, false, true]);
   assert.deepEqual(a.objects.filter((o: any) => o.type === "lines").map((o: any) => [o.color, o.pos.length / 6]), [["#000000", 84]]);
   // (mesh: white faces under edges colored by the colormap)
@@ -225,9 +225,9 @@ test("3-D figures: the interactive view's scene (MATLAB's axes, colors and view)
   const c = scene(3);
   assert.deepEqual([c.azimuth, c.elevation, c.labels[0]], [-60, 20, "x"]);
   assert.deepEqual(c.objects.map((o: any) => [o.type, o.color, o.pos.length / 3]), [["lines", "#ff0000", 20], ["points", "#ff0000", 11]]);
-  // (view(v): [x y z] toward the camera, as the documented example's angles; [caz, cel] = view(...); view(ax, 2);
+  // (view(v): [x y z] toward the camera: atan2(3, -4) and atan2(-2, 5) in degrees; [caz, cel] = view(...); view(ax, 2);
   // one output, not the documented [caz, cel], refused)
-  assert.equal(msgs.filter((m) => m.id === 10 && m.stream).map((m) => m.text).join(""), "135.0000 35.2644\n-68.1986 42.8760\n0 90\n" + "view: one output is not supported; use [caz, cel] = view.\n".repeat(2));
+  assert.equal(msgs.filter((m) => m.id === 10 && m.stream).map((m) => m.text).join(""), "135.0000 35.2644\n143.1301 -21.8014\n0 90\n" + "view: one output is not supported; use [caz, cel] = view.\n".repeat(2));
   // (cells 6 and 9, too big for the view, have SVGs over 1 MB: shown as a PNG instead, said under it,
   // lib/_graphics.py figures' "auto")
   for (const id of [6, 9]) {
@@ -482,7 +482,7 @@ test("format's two-word forms (format long g) are its one-word ones; an unknown 
   assert.deepEqual(lines.slice(4, 6), ["Invalid format option 'foo'.", "    3.14159265358979e+000"]);
 });
 
-test("data functions: prctile in p's orientation, mov* padding with a numeric Endpoints fill (as Octave, STAT-1016); where Octave differs: sprand's published nonzero count, corrcoef's range and conjugate", () => {
+test("data functions: prctile in p's orientation, mov* padding with a numeric Endpoints fill (as Octave, STAT-1016); where Octave differs: sprand's nonzero count, corrcoef's range and conjugate", () => {
   const { execFileSync } = require("node:child_process");
   const { mkdtempSync, writeFileSync } = require("node:fs");
   const { join } = require("node:path");
@@ -491,8 +491,8 @@ test("data functions: prctile in p's orientation, mov* padding with a numeric En
   writeFileSync(join(dir, "t.m"), [
     "disp(mat2str(prctile([3 1 4 1 5 9 2 6]', [10 90])))",
     "disp(mat2str(prctile(7, [10 50 90])))",
-    "disp(mat2str(movmax([4 8 6 -1 -2 -3 -1 3 4 5], 4, 'Endpoints', 0)))",
-    "rng default; a = nnz(sprand(500, 1000, 0.1)); rng default; b = nnz(sprandn(500, 1000, 0.1)); fprintf('%d %d\\n', a, b);",
+    "disp(mat2str(movmax([-3 -5 4 -1 -2 -6 9 7 3 8], 4, 'Endpoints', 0)))",
+    "rng default; a = nnz(sprand(300, 700, 0.2)); rng default; b = nnz(sprandn(300, 700, 0.2)); fprintf('%d %d\\n', a, b);",
     "x = [1 2 3 4]'; R = corrcoef(x, 2*x); fprintf('%.17g %.17g\\n', R(1, 2), R(2, 1));",
     "R = corrcoef([1+1i 2 3-1i; 2 1i 1; 0 1 2]); fprintf('%.4f %.4f\\n', real(R(1, 3)), imag(R(1, 3)));",
     "disp(mat2str([corrcoef(5) corrcoef(1, 2) corrcoef(1, 1)])); disp(mat2str(corrcoef([5 5 5])));",
@@ -503,8 +503,8 @@ test("data functions: prctile in p's orientation, mov* padding with a numeric En
   // documented one-observation cases: corrcoef(5) NaN, corrcoef(1, 2) 1, corrcoef(1, 1) NaN; and
   // a constant variable's documented NaN, for a vector too)
   // (prctile: P has pct's orientation, only generated code follows A's; movmax: the fill 0
-  // supplies the nonexisting elements, so the windows [0 0 4 8] .. [3 4 5 0] give 8 .. 5)
-  assert.deepEqual(out.trim().split("\n"), ["[1 8.1]", "[7 7 7]", "[8 8 8 8 6 -1 3 4 5 5]", "47663 47663", "1 1", "-0.6250 -0.3750", "[NaN 1 NaN]", "NaN"]);
+  // supplies the nonexisting elements, so the windows [0 0 -3 -5] .. [7 3 8 0] give 0 .. 8)
+  assert.deepEqual(out.trim().split("\n"), ["[1 8.1]", "[7 7 7]", "[0 4 4 4 4 9 9 9 9 8]", "38089 38089" /* distinct places among the 42000 drawn, counted with NumPy's Mersenne Twister */, "1 1", "-0.6250 -0.3750", "[NaN 1 NaN]", "NaN"]);
 });
 
 test("normest, the power method for the 2-norm with MATLAB's documented stopping rule: a loose tolerance, agreement with the published examples' four digits, complex matrices, a matrix that annihilates the start", () => {
@@ -532,22 +532,22 @@ test("histcounts, histogram and discretize take only edges that are fully determ
   // (MATLAB documents what its automatic bins do but not how it chooses their edges, and
   // other edges give other counts)
   assert.deepEqual(run([
-    tryIt("histcounts(primes(100))"), tryIt("histcounts([2 3 5 7 11 13], 6)"), tryIt("histcounts(primes(100), 'BinWidth', 7)"),
-    tryIt("histcounts(primes(100), 'BinLimits', [0 30])"), tryIt("histcounts(primes(100), 'BinMethod', 'sturges')"),
-    tryIt("histcounts(primes(100), 'BinLimits', [0 30], 'BinWidth', 7)"), tryIt("histogram([1 2 3])"), tryIt("discretize([1 2 3], 2)"),
+    "v = (1:12).^2;", tryIt("histcounts(v)"), tryIt("histcounts([-4 1.5 0 22 8], 4)"), tryIt("histcounts(v, 'BinWidth', 7)"),
+    tryIt("histcounts(v, 'BinLimits', [0 90])"), tryIt("histcounts(v, 'BinMethod', 'sturges')"),
+    tryIt("histcounts(v, 'BinLimits', [0 90], 'BinWidth', 7)"), tryIt("histogram([1 2 3])"), tryIt("discretize([1 2 3], 2)"),
     "try, histcounts([1 2 3]), catch e, disp(e.message), end",
     // (edges given, or fixed by BinLimits with NumBins or a BinWidth that divides them, or the integer rule)
-    "[N, e] = histcounts(primes(100), [0 10 20 30]); disp(mat2str([N; e(1:3)]))",
-    "[N, e] = histcounts(primes(100), 'BinLimits', [0 30], 'NumBins', 3); disp(mat2str(N)); disp(mat2str(e))",
-    "[N, e] = histcounts(primes(100), 'BinLimits', [0 30], 'BinWidth', 10); disp(mat2str(N)); disp(mat2str(e))",
+    "[N, e] = histcounts(v, [0 20 50 90]); disp(mat2str([N; e(1:3)]))",
+    "[N, e] = histcounts(v, 'BinLimits', [0 90], 'NumBins', 3); disp(mat2str(N)); disp(mat2str(e))",
+    "[N, e] = histcounts(v, 'BinLimits', [0 90], 'BinWidth', 30); disp(mat2str(N)); disp(mat2str(e))",
     "[N, e] = histcounts([-3 1 2 7], 'BinMethod', 'integers'); disp(mat2str(N)); disp(mat2str(e))",
     "[~, e] = histcounts([0.6 2.4], 'BinMethod', 'integers'); disp(mat2str(e))",
   ].join("\n")), [
     ...Array(8).fill("refused"),
     "histcounts: automatic bin edges are not supported; pass explicit edges, e.g. histcounts(X, linspace(min(X), max(X), n+1))",
-    "[4 4 2;0 10 20]",
-    "[4 4 2]", "[0 10 20 30]",
-    "[4 4 2]", "[0 10 20 30]",
+    "[4 3 2;0 20 50]",
+    "[5 2 2]", "[0 30 60 90]",
+    "[5 2 2]", "[0 30 60 90]",
     "[1 0 0 0 1 1 0 0 0 0 1]", "[-3.5 -2.5 -1.5 -0.5 0.5 1.5 2.5 3.5 4.5 5.5 6.5 7.5]",
     "[0.5 1.5 2.5]",
   ]);
@@ -641,7 +641,7 @@ test("deconv as documented: long division, least squares for each shape (the lea
   ]);
 });
 
-test("lu's 'vector' form gives P as a row, as the published whos output shows (1x1000 for a 1000-by-1000 A), and lu refuses the sparse-only forms", () => {
+test("lu's 'vector' form gives P as a row, 1-by-n, and lu refuses the sparse-only forms", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "A = magic(4); [L, U, p] = lu(A, 'vector'); disp(mat2str(size(p))); disp(norm(A(p, :) - L*U) < 1e-12);",
@@ -653,11 +653,11 @@ test("lu's 'vector' form gives P as a row, as the published whos output shows (1
     "lu: the column permutation Q and the scaling D are not supported in Sagebrush.", "lu: pivoting thresholds are not supported in Sagebrush."]);
 });
 
-test("qr(S, B) gives C = Q'*B for least squares, as documented (the corpus's sparse example's identity t1 + t2 = 1), and qr refuses what it lacks", () => {
+test("qr(S, B) gives C = Q'*B for least squares, as documented (R'*R = S'*S and R'*C = S'*B, the normal equations), and qr refuses what it lacks", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "S = sprand(500, 20, 0.1); b = ones(500, 1); [C, R] = qr(S, b, 'econ'); x = R\\C;",
-    "t1 = norm(S*x - b)^2/norm(b)^2; t2 = norm(C)^2/norm(b)^2; disp(abs(t1 + t2 - 1) < 1e-12); disp(norm(x - full(S)\\b) < 1e-10);",
+    "k = (1:60)'; S = sparse([k; k], [mod(k, 7) + 1; mod(3*k + 1, 8) + 1], [k; 5 - mod(k, 4)], 60, 8); b = cos(k); [C, R] = qr(S, b, 'econ'); x = R\\C;",
+    "disp(norm(full(R'*R - S'*S)) < 1e-9 && norm(full(R'*C - S'*b)) < 1e-10); disp(norm(x - full(S)\\b) < 1e-10);",
     "try, [Q, R, P] = qr(magic(3)); catch e, disp(e.message), end",
     "try, C = qr(S, b); catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
@@ -844,7 +844,7 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (-5
     "try, fzero(@(x) 1./x + 1, 0, o), catch err, disp([err.identifier ' ' err.message]), end",
     "[x,f,e] = fzero(@(x) x.^2 + 1, 1, o); disp(mat2str([x f e]));",
     "[x,f,e] = fzero(@(x) 1 + 0*x, 1, o); disp(mat2str([x f e]));",
-    "[x,f,e] = fzero(@tan, [1 2], o); disp(mat2str([abs(x - pi/2) < 1e-15 abs(f) > 1e14 e]));",
+    "[x,f,e] = fzero(@cot, [3 4], o); disp(mat2str([abs(x - pi) < 1e-15 abs(f) > 1e14 e]));",
     "[x,f,e,out] = fzero(@(x) x.^2, 0, o); disp(mat2str([x f e out.funcCount]));",
     "try, fzero(@(x) x + 2, [0 4]), catch err, disp(err.message), end",
     "try, fzero(@(x) x + 2, [0 Inf]), catch err, disp(err.message), end",
@@ -1142,9 +1142,9 @@ test("ode45, ode23, odeset, odeget and deval: the pages' published examples, eve
     // (Refine: 4 by default for ode45, 1 for ode23, the points between each step's ends)
     "[t,y] = ode45(@(t,y) -y, [0 1], 1); [t1,y1] = ode45(@(t,y) -y, [0 1], 1, odeset('Refine', 1)); disp(numel(t) - 1 == 4 * (numel(t1) - 1));",
     "[t,y] = ode45(@(t,y) -y, [0 0.5 1], 1); disp(mat2str(t')); disp(max(abs(y - exp(-t))) < 1e-5);",
-    // (a terminal event with a direction: a falling ball reaching the ground)
-    "ev = @(t,y) deal(y(1), 1, -1); o = odeset('Events', ev, 'RelTol', 1e-8, 'AbsTol', 1e-10);",
-    "[t,y,te,ye,ie] = ode45(@(t,y) [y(2); -9.8], [0 10], [10; 0], o); disp(abs(te - sqrt(20/9.8)) < 1e-8); disp(ie); disp(t(end) == te);",
+    // (a terminal event with a direction: -cos(t) rises through 0 at pi/2 and falls through it at 3*pi/2)
+    "ev = @(t,y) deal(y(1), 1, -1); o = odeset('Events', ev, 'RelTol', 1e-10, 'AbsTol', 1e-12);",
+    "[t,y,te,ye,ie] = ode45(@(t,y) [y(2); -y(1)], [0 10], [-1; 0], o); disp(abs(te - 3*pi/2) < 1e-8); disp(ie); disp(t(end) == te);",
     "opts = odeset('Stats','on'); [t,y] = ode23(@(t,y) -y, [0 1], 1, opts);",
     // (a pole at t = 1: the steps shrink to the smallest the precision allows,
     // and the integration ends there with a warning instead of stepping across)
@@ -1262,9 +1262,9 @@ test("lsqnonneg keeps a solution of any scale: positivity tested exactly, as Law
   assert.deepEqual(out.trim().split("\n"), ["1e-08 1e-08 0 1 0 0", "1 0 4 1 0 -2", "1 0 4e+16 1 0 -2e+16", "1 1 1", "   1"]);
 });
 
-test("eigs: the page's output orders, k beyond n, failure treatment and flag, option structures, a Cholesky B, and the refusals", () => {
+test("eigs: the output orders, k beyond n, failure treatment and flag, option structures, a Cholesky B, and the refusals", () => {
   const r = require("node:child_process").spawnSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "n = 100; e = ones(n,1); T = spdiags([-e 2*e -e], -1:1, n, n);",
+    "n = 90; e = ones(n,1); T = spdiags([2*e 5*e 2*e], -1:1, n, n);",
     "disp(mat2str(round(eigs(T, 3, 'smallestabs')' * 1e6) / 1e6));",
     "disp(mat2str(round(eigs(T, 3, 'smallestreal')' * 1e6) / 1e6));",
     "disp(mat2str(round(eigs(diag(1:10), 5, 'bothendsreal')')));",
@@ -1277,7 +1277,7 @@ test("eigs: the page's output orders, k beyond n, failure treatment and flag, op
     "d = eigs(T, 6, 'largestabs', 'MaxIterations', 1, 'SubspaceDimension', 8, 'FailureTreatment', 'drop'); disp(numel(d) < 6);",
     "d = eigs(T, 6, 'largestabs', 'MaxIterations', 1, 'SubspaceDimension', 8, 'FailureTreatment', 'keep'); disp(any(isnan(d)));",
     "opts.tol = 1e-10; opts.p = 30; disp(round(eigs(T, 1, 'largestabs', opts) * 1e6) / 1e6);",
-    "B = spdiags([e 4*e e], -1:1, n, n); Rb = chol(full(B)); d1 = eigs(T, B, 3); d2 = eigs(T, Rb, 3, 'largestabs', 'IsCholesky', true); disp(max(abs(d1 - d2)) < 1e-10);",
+    "B = speye(n) + T^2/400; Rb = chol(full(B)); d1 = eigs(T, B, 3); d2 = eigs(T, Rb, 3, 'largestabs', 'IsCholesky', true); disp(max(abs(d1 - d2)) < 1e-10);",
     "disp(class(eigs(single(diag(1:30)), 2)));",
     "try, eigs(T, 3, 'bogus'), catch err, disp(err.message), end",
     "try, eigs(T, 3, 'si'), catch err, disp(err.message), end",
@@ -1285,7 +1285,7 @@ test("eigs: the page's output orders, k beyond n, failure treatment and flag, op
     "try, eigs(T + 1i*speye(n), 3), catch err, disp(err.message), end",
     "try, eigs(diag(1:20), 3, 4), catch err, disp(err.message), end",
     "try, eigs(T, 3, 'largestabs', 'Tolerance', -1), catch err, disp(err.message), end",
-    // (the smallest subspace the page allows, k+1 (Hermitian) or k+2: the vectors returned match the values)
+    // (the smallest subspace allowed, k+1 (Hermitian) or k+2: the vectors returned match the values)
     "[V,D,flag] = eigs(T,6,'largestabs','SubspaceDimension',7,'FailureTreatment','keep'); disp(max(abs(diag(V'*T*V) - diag(D))) < 1e-10);",
     "N = spdiags([(1:60)' ones(60,1) -ones(60,1)], [0 1 -1], 60, 60); [V,D,flag] = eigs(N,3,'largestabs','SubspaceDimension',5,'FailureTreatment','keep');",
     "r = 0; for j = 1:3, r = max(r, norm(N*V(:,j) - D(j,j)*V(:,j))); end, disp(r < 1e-6 || flag == 1);",
@@ -1300,8 +1300,9 @@ test("eigs: the page's output orders, k beyond n, failure treatment and flag, op
     "disp(class(eigs(@(x) single(diag(1:30))*x, 30, 2)));",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(r.stdout.trim().split("\n").map((s: string) => s.trim()), [
-    "[0.000967 0.003869 0.008701]", "[0.000967 0.003869 0.008701]", "[1 2 8 9 10]", "[10 -10 5]", "[10 5]", "[5 1]",
-    "[true true true true true true]", "1", "1", "0", "3.9990", "1", "single",
+    // (T's eigenvalues are 5 + 4*cos(j*pi/91))
+    "[1.002383 1.009531 1.021434]", "[1.002383 1.009531 1.021434]", "[1 2 8 9 10]", "[10 -10 5]", "[10 5]", "[5 1]",
+    "[true true true true true true]", "1", "1", "0", "8.9976", "1", "single",
     "eigs: unknown sigma 'bogus'.",
     "eigs: unknown sigma 'si' (for a real A, 'si' is not one of the page's names).",
     "eigs: SubspaceDimension must be at least k+1 (k+2 when the problem is not Hermitian).",
@@ -1418,7 +1419,7 @@ test("psi, beta, betaln, erfcx, erfinv, erfcinv and expint keep their documented
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     // (values where Octave's are less accurate: mpmath's are 26.2094699605161, 15.0655747025926, 6.60158062235514)
     "fprintf('%.14g %.14g %.14g\\n', erfcinv(1e-300), erfcinv(1e-100), erfcinv(1e-20));",
-    "fprintf('%.16g %.16g\\n', -psi(1), psi(1, 2));",
+    "fprintf('%.14g %.14g\\n', psi(0.5), psi(1, 0.5));",
     // (the right-hand limits at 0, and psi(Inf), where Octave gives NaN and -0.5772)
     "disp([psi(0) psi(1, 0) psi(2, 0) psi(Inf) psi(1, Inf)]);",
     "try, psi(-1), catch e, disp(e.message), end",
@@ -1435,7 +1436,7 @@ test("psi, beta, betaln, erfcx, erfinv, erfcinv and expint keep their documented
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim().replace(/\s+/g, " ")), [
     "26.209469960516 15.065574702593 6.6015806223551",
-    "0.5772156649015329 0.6449340668482264",
+    "-1.9635100260214 4.9348022005447" /* -gamma - 2 log(2), pi^2/2 */,
     "-Inf Inf -Inf Inf 0",
     "psi: X must be real and nonnegative.",
     "psi: X must be real and nonnegative.",
@@ -1576,7 +1577,7 @@ test("titles are bold by default (TitleFontWeight), subtitles not, on a line und
   assert.equal(texts(7)[0][1], y3);
   assert.equal(title(3), '<text font-weight="bold">Main</text>');
   assert.match(msgs.find((m) => m.id === 3 && m.display).display["image/svg+xml"], /<text x="[\d.]+" y="[\d.]+" text-anchor="middle" font-size="[\d.]+">Sub<\/text>/);
-  // (title(titletext, subtitletext, Name, Value): the properties are both lines', as the documented example's Color)
+  // (title(titletext, subtitletext, Name, Value): the properties are both lines')
   assert.equal(msgs.filter((m) => m.id === 6 && m.stream === "stdout").map((m) => m.text).join(""), "Top\nBelow\n     1     0     0\n     1     0     0\n");
   assert.deepEqual(texts(6).map((t) => t[0]), ["Top", "Below"]);
   assert.match(msgs.filter((m) => m.id === 8 && m.stream === "stderr").map((m) => m.text).join(""), /Too many input arguments/);
@@ -1591,21 +1592,21 @@ test("titles are bold by default (TitleFontWeight), subtitles not, on a line und
   assert.equal(title(5), "<text>Only</text>");
 });
 
-test("a newline in a struct's text field or a string array's element is displayed as ↵, as MATLAB's published displays show it", () => {
+test("a newline in a struct's text field or a string array's element is displayed as ↵", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "err = struct('message', sprintf('Error using average>check_inputs (line 11)\\nInput must be a vector.'), 'identifier', 'AVG:NotAVector')",
+    "err = struct('message', sprintf('Kiln 4 is too hot:\\nclose the vent.'), 'identifier', 'kiln:vent')",
     "s = struct('n', \"x\" + newline)",
-    "t = [\"This is line one.\" + newline; \"Here is line two.\" + newline]",
+    "t = [\"oak\" + newline + \"elm\"; newline + \"ash\"]",
     // (a missing string in a struct: <missing>, as in a string array)
     "m = [\"a\", \"b\"]; m(4) = \"x\"; v = struct('a', m(3))",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.split("\n").filter((s: string) => s.trim() !== "" && !/=|with fields|string array/.test(s)), [
-    "       message: 'Error using average>check_inputs (line 11)↵Input must be a vector.'",
-    "    identifier: 'AVG:NotAVector'",
+    "       message: 'Kiln 4 is too hot:↵close the vent.'",
+    "    identifier: 'kiln:vent'",
     "    n: \"x↵\"",
-    "    \"This is line one.↵\"",
-    "    \"Here is line two.↵\"",
+    "    \"oak↵elm\"",
+    "    \"↵ash\"   ", // (padded to the width of the column)
     "    a: <missing>",
   ]);
 });
@@ -1943,7 +1944,7 @@ test("factorial's integer limits exact; unique's NaN rows and stable order; scal
     "int8", "120", "single", "int16", "refused", "refused", "refused", "ran"]);
 });
 
-test("asec, acsc, acot, asech, acsch and acoth: the base inverse function of 1./X, as their pages define them", () => {
+test("asec, acsc, acot, asech, acsch and acoth: the base inverse function of 1./X", () => {
   const { execFileSync } = require("node:child_process");
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trimEnd()).filter((s: string) => s !== "");
@@ -2064,7 +2065,7 @@ test("sqrt(-0) is +0; 1.^NaN and NaN.^0 are NaN; log1p, log10 and log2 with a po
   ]);
 });
 
-test("regexp with a cell array of expressions, strrep with cell arrays of OLD or NEW, as the pages describe; other forms refused", () => {
+test("regexp with a cell array of expressions, strrep with cell arrays of OLD or NEW; other forms refused", () => {
   const { execFileSync } = require("node:child_process");
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trimEnd()).filter((s: string) => s !== "");
@@ -2124,7 +2125,7 @@ test("strrep and regexp with cell arrays: the text built or searched, all elemen
   assert.ok(Date.now() - t0 < 30000, `${Date.now() - t0} ms`);
 });
 
-test("64-bit values beyond 2^53 and complex of integers refused; regexprep's dynamic expressions and options refused; true/false like sparse, regexp's repeated token names, primes and str2num as the pages", () => {
+test("64-bit values beyond 2^53 and complex of integers refused; regexprep's dynamic expressions and options refused; true/false like sparse, regexp's repeated token names, primes and str2num", () => {
   const { execFileSync } = require("node:child_process");
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trimEnd()).filter((s: string) => s !== "");
@@ -2138,9 +2139,9 @@ test("64-bit values beyond 2^53 and complex of integers refused; regexprep's dyn
     "fprintf('%d %d %d %d\\n', intmin('int64'), int64(-1e30), int64(2)^52, uint64(2^53 - 1))",
     "fprintf('%d ', intmax('int8'), intmax('uint8'), intmax('int16'), intmax('uint16'), intmax('int32'), intmax('uint32')); fprintf('\\n')",
     // (complex integers aren't represented: refused; single stays single)
-    tryIt("complex(uint8([1;2]), uint8([2;2]))"), "disp(class(complex(single(1), single(2))))",
+    tryIt("complex(int16([7 -3]), int16([0 5]))"), "disp(class(complex(single(1), single(2))))",
     // (true and false like a sparse prototype: sparse)
-    "A = logical(sparse(5, 3)); F = false(4, 'like', A); T = true(2, 'like', A); disp(mat2str([issparse(F) islogical(F) nnz(F) issparse(T) nnz(T)]))",
+    "A = speye(3) > 0; F = false(5, 'like', A); T = true(2, 'like', A); disp(mat2str([issparse(F) islogical(F) nnz(F) issparse(T) nnz(T)]))",
     tryIt("true(2, 3, 'like', sparse(1+2i))"), tryIt("false(2, 'like', sparse(5))"),
     // (the names output, matches times names, admitted before it is built: 800 x 800 refused)
     "p = ['(?<g0>a)' strjoin(arrayfun(@(k) sprintf('(?<g%d>b)?', k), 1:399, 'UniformOutput', false), '')];",
@@ -2151,23 +2152,23 @@ test("64-bit values beyond 2^53 and complex of integers refused; regexprep's dyn
     tryIt("[a, b, c, d, e, f, g] = regexp(repmat(char(97), 1, 200000), char(97))"), "fprintf('%d\\n', numel(regexp(repmat('a', 1, 20000), 'a')))",
     tryIt("regexp(repmat({repmat('a', 1, 20000)}, 1, 10), 'a')"),
     // (a token name in two alternatives: the fields in first appearance, the matching alternative's value)
-    "n = regexp('01/11/2000  20-02-2020', ['(?<month>\\d+)/(?<day>\\d+)/(?<year>\\d+)|' '(?<day>\\d+)-(?<month>\\d+)-(?<year>\\d+)'], 'names');",
-    "disp(strjoin(fieldnames(n)', ',')); disp([n(1).month ' ' n(1).day ' ' n(2).month ' ' n(2).day ' ' n(2).year])",
+    "n = regexp('k7-ab-30 45:cd:k8', ['(?<key>k\\d)-(?<tag>[a-z]+)-(?<size>\\d+)|' '(?<size>\\d+):(?<tag>[a-z]+):(?<key>k\\d)'], 'names');",
+    "disp(strjoin(fieldnames(n)', ',')); disp([n(1).key ' ' n(1).tag ' ' n(2).key ' ' n(2).tag ' ' n(2).size])",
     // (comments don't count as groups: (?#...), and # lines with freespacing or (?x))
     "n = regexp('a', '(?#()(?<x>a)', 'names'); m = regexp('a', sprintf('# (fake\\n(?<x>a)'), 'names', 'freespacing'); k = regexp('a', sprintf('(?x)# (fake\\n(?<x>a)'), 'names'); j = regexp('a', sprintf('(?ix)# (fake\\n(?<x>a)'), 'names', 'literalspacing'); disp([n.x m.x k.x j.x])",
     // (regexprep: dynamic expressions and options it doesn't have refused, not ignored)
-    tryIt("regexprep('here. there', '(^|\\.)\\s*.', '${upper($0)}')"), tryIt("regexprep('May', 'M(\\w+)y', 'April', 'preservecase')"),
+    tryIt("regexprep('x3 y12', '(\\d+)', '${num2str(2*str2num($1))}')"), tryIt("regexprep('Oak', 'o\\w+', 'elm', 'preservecase')"),
     "disp(regexprep('aBa', 'b', 'x', 'ignorecase'))",
     // (primes takes a scalar; str2num reads numbers and true/false, logical when all are, and evaluates other
     // text as MATLAB does: its own test below)
     tryIt("primes(1:10)"), "disp(mat2str(primes(10)))",
-    "X = str2num('false true true false'); disp(class(X)); disp(mat2str(X)); disp(class(str2num('1 2')))",
+    "X = str2num('true, false, false'); disp(class(X)); disp(mat2str(X)); disp(class(str2num('1 2')))",
     "disp(mat2str(str2num('2+3')))",
   ].join("\n")), ["refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused",
     "-9223372036854775808 -9223372036854775808 4503599627370496 9007199254740991",
     "127 255 32767 65535 2147483647 4294967295", "refused", "single",
-    "[1 1 0 1 4]", "refused", "refused", "   300", "refused", "refused", "     2", "refused", "20000", "refused", "month,day,year", "01 11 02 20 2020", "aaaa",
-    "refused", "refused", "axa", "refused", "[2 3 5 7]", "logical", "[false true true false]", "double", "5"]);
+    "[1 1 0 1 4]", "refused", "refused", "   300", "refused", "refused", "     2", "refused", "20000", "refused", "key,tag,size", "k7 ab k8 cd 45", "aaaa",
+    "refused", "refused", "axa", "refused", "[2 3 5 7]", "logical", "[true false false]", "double", "5"]);
 });
 
 test("regexp: a token name in several alternatives takes the one that matched; two tokens of one match with one name are refused", () => {
@@ -2341,15 +2342,15 @@ test("a MATLAB function Sagebrush lacks is refused with the catalog's alternativ
   assert.equal(out[4], "Unrecognized function or variable 'not_a_function_at_all'.");
   const show = (e: string) => `x = ${e}; disp([class(x) ' ' mat2str(x, 6)])`;
   assert.deepEqual(run([
-    show("perms([2 4 6])"), show("perms(int8([1 2]))"), show("size(perms(1:8))"), show("size(perms(int8(1:9)))"), msg("perms(1:9)"), msg("perms(1:1000)"), show("perms('ab')"),
+    show("perms([9 -1 5])"), show("perms(int8([1 2]))"), show("size(perms(1:8))"), show("size(perms(int8(1:9)))"), msg("perms(1:9)"), msg("perms(1:1000)"), show("perms('ab')"),
     "[r, l] = xcorr([1 2 3], [0 1 2]); disp(mat2str([r; l]))", "[r, l] = xcorr([1 0 0], [0 1 0]); [~, k] = max(r); disp(l(k))",
     "disp(mat2str(xcorr([1 2 3], 'unbiased'), 5))", "r = xcorr([1i 2], [1 1i]); disp(mat2str([real(r); imag(r)]))", "[r, l] = xcorr([1 2], 3); disp(mat2str([r; l]))",
     "r = xcorr([1 2 3]', [1 1 1]'); disp(mat2str(size(r)))", msg("xcorr([1 2; 3 4])"), msg("xcorr([1 2 3], [1 2], 'biased')"), msg("xcorr(int8([1 2]))"), "try, xcorr([1 2], 1e12); disp('ran'), catch err, disp(err.identifier), end", "r = xcorr([1 2], 600000); disp(mat2str([numel(r) sum(r) r(600001)]))", "disp(xcorr(ones(1, 1e6), 0))", "disp(xcorr([1 0 2^53 -2^53 0 0 0 0], ones(1, 8), 0))", "disp(sum(xcorr(ones(1, 6000))))", msg("xcorr([], [], 5)"),
-    "[n, d] = rat(pi); disp([n d])", "[n, d] = rat([0.75 -0.5 Inf NaN 2]); disp(mat2str([n; d]))", "[n, d] = rat(0.333, 0.01); disp([n d])", msg("rat(0.5)"),
+    "[n, d] = rat(sqrt(7)); disp([n d])", "[n, d] = rat([0.75 -0.5 Inf NaN 2]); disp(mat2str([n; d]))", "[n, d] = rat(0.333, 0.01); disp([n d])", msg("rat(0.5)"),
     msg("[n, d] = rat(pi, [1 2])"), msg("[n, d] = rat(pi, -1)"), "try, [n, d] = rat(pi, 0); disp('ran'), catch err, disp(err.message(1:31)), end", "[n, d] = rat(0.5, 0); disp([n d])",
     "disp(mat2str(xcorr(1e80 * [1 2 3], 'normalized') * 14, 12))", "disp(mat2str(xcorr(1e-100 * [1 2 3], 'normalized') * 14, 12))", msg("xcorr([0 0], 'normalized')"),
   ].join("\n")), [
-    "double [6 4 2;6 2 4;4 6 2;4 2 6;2 6 4;2 4 6]", "int8 [2 1;1 2]", "double [40320 8]", "double [362880 9]",
+    "double [5 -1 9;5 9 -1;-1 5 9;-1 9 5;9 5 -1;9 -1 5]", "int8 [2 1;1 2]", "double [40320 8]", "double [362880 9]",
     "perms of 9 elements is not supported in Sagebrush: its result is limited to 8388608 bytes (8 elements of a double vector); loop over the permutations instead.",
     "perms of 1000 elements is not supported in Sagebrush: its result is limited to 8388608 bytes (8 elements of a double vector); loop over the permutations instead.", "char ['ba';'ab']",
     "[2 5 8 3 0;-2 -1 0 1 2]", "-1",
@@ -2357,7 +2358,7 @@ test("a MATLAB function Sagebrush lacks is refused with the catalog's alternativ
     "[5 1]", "xcorr of a matrix (the correlations of all its columns) is not supported in Sagebrush; give it vectors.",
     "xcorr: with scaleopt 'biased', x and y must have the same length.", "xcorr of int8 input is not supported; it takes double or single vectors.",
     "MATLAB:nomem", "[1200001 9 5]", "1000000", "1", "36000000", "xcorr of empty vectors is not supported in Sagebrush.",
-    "355   113", "[3 -1 1 0 2;4 2 0 0 1]", "1     3",
+    "2024         765", "[3 -1 1 0 2;4 2 0 0 1]", "1     3",
     "rat with one output (the continued fraction as text) is not supported in Sagebrush; use [N, D] = rat(X), which gives X as N./D.",
     "rat: tol must be a real nonnegative scalar.", "rat: tol must be a real nonnegative scalar.", "rat: the tolerance 0 cannot be", "1     2",
     "[3 8 14 8 3]", "[3 8 14 8 3]", "xcorr: 'normalized' needs vectors that are finite and not all zero."]);

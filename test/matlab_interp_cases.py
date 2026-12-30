@@ -54,25 +54,25 @@ def exact_line(x, v, q):
     return F(v[i]) + rise, abs(F(v[i])) + abs(rise)
 
 
-def test_page_examples_linear():
-    x, v, xq = [1, 2, 3, 4, 5], [12, 16, 31, 10, 6], [0, 0.5, 1.5, 5.5, 6]
-    expect(linear(x, [v], xq, None), [[nan, nan, 14, nan, nan]])
-    expect(linear(x, [v], xq, 'extrap'), [[8, 10, 14, 4, 2]])
-    # The page's constant 27 (shown there with "pchip"; only the outside applies).
-    x = [-3, -2, -1, 0, 1, 2, 3]
-    got = linear(x, [[3 * t * t for t in x]], [-4, -2.5, -0.5, 0.5, 2.5, 4], 27)
-    expect(got, [[27, 19.5, 1.5, 1.5, 19.5, 27]])
-    # The page's inputs without printed output, against exact arithmetic.
-    v = [0, 1.41, 2, 1.41, 0, -1.41, -2, -1.41, 0]
+def test_linear_by_hand():
+    x, v, xq = [1, 2, 3, 4, 5], [9, 4, -2, 13, 7], [0, 0.5, 2.25, 5.5, 6]
+    expect(linear(x, [v], xq, None), [[nan, nan, 2.5, nan, nan]])
+    expect(linear(x, [v], xq, 'extrap'), [[14, 11.5, 2.5, 4, 1]])
+    # A constant outside.
+    x = [-2, -1, 0, 1, 2]
+    got = linear(x, [[2 * t * t + 1 for t in x]], [-3, -1.5, -0.5, 1.5, 2.5], 40)
+    expect(got, [[40, 6, 2, 6, 40]])
+    # Against exact arithmetic.
+    v = [0.3, 1.7, -0.4, 2.6, 0.9, -3.2, -1.1, 0.8, 2.3]
     got = linear(range(1, 10), [v], [k + 0.5 for k in range(1, 9)], None)[0]
     for k in range(8):
         assert abs(got[k] - (v[k] + v[k + 1]) / 2) < 1e-15
     x = list(range(1, 11))
-    v = [complex(5 * t, t * t) for t in x]
+    v = [complex(t * t, 3 - 2 * t) for t in x]
     xq = [1 + k / 4 for k in range(37)]
     for q, y in zip(xq, linear(x, [v], xq, None)[0]):
         k = min(int(q), 9)
-        assert abs(y - complex(5 * q, k * k + (q - k) * (2 * k + 1))) < 1e-13
+        assert abs(y - complex(k * k + (q - k) * (2 * k + 1), 3 - 2 * q)) < 1e-13
 
 
 def test_linear_random():

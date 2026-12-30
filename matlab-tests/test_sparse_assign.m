@@ -1,5 +1,7 @@
 % Sparse matrices: indexed assignment, deletion and concatenation.
-S = sparse([3 2 3 4 1], [1 2 2 3 4], [1 2 3 4 5], 4, 4);
+% (The expected lines that depend on S were worked out apart from Sagebrush, MATLAB
+% and Octave: with NumPy, mpmath and exact fractions.)
+S = sparse([2 4 1 3 2], [2 1 2 4 3], [3 2 1 6 3], 4, 4);
 F = full(S); F(1, 1) = 1;
 L = S > 2;
 % assignment keeps a sparse matrix sparse, and its class
@@ -11,7 +13,7 @@ T = S; T(:, 3) = [9; 9; 9; 9]; sp(T);
 T = S; T(1, :) = 1:4; sp(T);
 T = S; T(:) = 1:16; sp(T);
 T = S; T(:) = 0; sp(T);
-T = S; T(3, 2) = 1 + 1i; sp(T);
+T = S; T(1, 2) = 1 + 1i; sp(T);
 T = S; T(1) = true; sp(T);
 T = S; T(6) = -1; sp(T);
 T = S; T([1 16]) = [8 9]; sp(T);
@@ -21,7 +23,7 @@ T = S; T(L) = -1; sp(T);
 T = S; T(S > 2) = [10 20 30]; sp(T);
 T = L; T(1, 1) = 5; sp(T);
 T = L; T(1, 1) = true; sp(T);
-T = L; T(3, 2) = false; sp(T);
+T = L; T(2, 2) = false; sp(T);
 T = sparse(3, 3); T(2, :) = [1 2 3]; sp(T);
 T = sparse(2, 2); T(1, 1) = single(4); sp(T);
 T = sparse(2, 2); T(:, :) = [1 2; 3 4]; sp(T);
