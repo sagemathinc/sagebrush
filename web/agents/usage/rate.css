@@ -27,10 +27,10 @@
 .win :is(.pace-reset, .pace-lost) { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
 .win .pace-lost { display: flex; align-items: center; gap: 4px; color: var(--ink); } .win .pace-lost .pace-icon { width: 13px; height: 13px; }
 @media (max-width: 600px) {
-  .win .pace { padding: 12px 12px 10px; } .win .pace-head { gap: 9px; } .win .pace-state { font-size: 14px; } .win .pace-tiles { grid-template-columns: 1fr 1fr; }
+  .win .pace { padding: 12px 12px 10px; } .win .pace-head { gap: 9px; } .win .pace-state { font-size: 14px; } .win .pace-tiles { grid-template-columns: repeat(2, minmax(max-content, 1fr)); }
   .win .pace-how { width: 28px; height: 28px; } .win .pace-how::after { inset: -8px; }
   /* (a name and what's left of it; its bar; its reset, and what's unused then) */
-  .win .pace-sub { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; padding: 8px 0; } .win .pace-sub + .pace-sub { border-top: 1px solid var(--line); }
+  .win .pace-sub { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 6px; padding: 8px 0; } .win .pace-sub + .pace-sub { border-top: 1px solid var(--line); }
   .win .pace-left { grid-area: 1 / 2; text-align: right; } .win .pace-bar { grid-area: 2 / 1 / auto / -1; } .win .pace-reset { grid-area: 3 / 1; } .win .pace-lost { grid-area: 3 / 2; }
 }
 @media (forced-colors: active) { .win .pace-over { forced-color-adjust: none; background: repeating-linear-gradient(135deg, Canvas 0 3px, CanvasText 3px 7px); } .win :is(.pace-track, .pace-bar) { border: 1px solid CanvasText; } .win :is(.pace-used, .pace-bar i, .pace-tick) { background: CanvasText; } }
