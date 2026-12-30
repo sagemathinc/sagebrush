@@ -22,16 +22,17 @@ impl Rng {
     }
 }
 
-/// Fields: a common index divisor (x^3 + x^2 - 2x + 8 at 2), ramified, cyclotomic, a sextic, totally ramified.
+/// Fields: a prime that divides every index (x^3 - 3x^2 + 2x + 40 = x(x - 1)(x - 2) + 40: 2 splits into three
+/// primes of norm 2, and F_2 has only two elements), theta of index 11 (x^3 - 3 * 11^2), cyclotomic, Eisenstein at 3, ramified.
 const FIELDS: &[&[i64]] = &[
-    &[5, 0, 1],
-    &[-79, 0, 1],
-    &[8, -2, 1, 1],
-    &[-175, 0, 0, 1],
+    &[13, 0, 1],
+    &[-119, 0, 1],
+    &[40, 2, -3, 1],
+    &[-363, 0, 0, 1],
     &[-2, 0, 0, 0, 1],
     &[1, 1, 1, 1, 1],
-    &[-1, -1, 0, 0, 0, 1],
-    &[108, 0, 0, 0, 0, 0, 1],
+    &[7, -2, 0, 0, 0, 1],
+    &[3, 3, 0, 0, 0, 0, 1],
     &[-2, 0, 0, 0, 0, 0, 0, 0, 1],
 ];
 
@@ -89,7 +90,7 @@ fn valuations_against_norms() {
                     continue;
                 }
                 // make some valuations large
-                if rng.next() % 3 == 0 {
+                if rng.next().is_multiple_of(3) {
                     x = k.mul(&x, &k.pow(ps[0].uniformizer(), rng.next() % 20));
                 }
                 let total: u32 = ps.iter().map(|q| q.f * q.valuation(&k, &x).unwrap()).sum();
@@ -124,9 +125,14 @@ fn residue_maps() {
                     assert_eq!(q.reduce(&k, &k.mul(&x, &y)).unwrap(), ff.mul(rx, ry));
                     assert_eq!(q.reduce(&k, &k.add(&x, &y)).unwrap(), ff.add(rx, ry));
                     assert_eq!(q.reduce(&k, &q.lift(&k, rx).unwrap()).unwrap(), rx);
-                    // x / d for d divisible by p
-                    let d = BigInt::from(p * 3);
-                    assert_eq!(q.reduce_frac(&k, &k.mul_int(&x, &d), &d), Some(rx));
+                    // x / d for d divisible by p, by p^2, and negative
+                    let bp = BigInt::from(p);
+                    for d in [&bp * BigInt::from(3), -(&bp * &bp * BigInt::from(5)), BigInt::from(-7)] {
+                        assert_eq!(q.reduce_frac(&k, &k.mul_int(&x, &d), &d), Some(rx));
+                    }
+                    if p != 7 {
+                        assert_eq!(q.reduce_frac(&k, &k.mul_int(&x, &BigInt::from(-2)), &BigInt::from(-7)), Some(ff.div(ff.mul(rx, ff.from_int(2)), ff.from_int(7)).unwrap()));
+                    }
                     let c = rng.next() % ff.q();
                     let kk = (rng.next() % 7) as u32;
                     let z = q.lift_at(&k, c, kk).unwrap();
@@ -214,18 +220,26 @@ fn extreme_coordinates() {
 }
 
 #[test]
+fn a_prime_that_divides_every_index() {
+    // the 2-adic roots of x(x - 1)(x - 2) + 40 are near 0, 1 and 2 (Hensel: f' is 2, -1, 2 there and f = 40)
+    let k = Field::new(&poly(&[40, 2, -3, 1])).unwrap();
+    let ps = k.primes_above(2).unwrap();
+    assert_eq!(ps.iter().map(|q| (q.e, q.f)).collect::<Vec<_>>(), [(1, 1); 3]);
+}
+
+#[test]
 fn primes_up_to_a_norm() {
-    let k = Field::new(&poly(&[5, 0, 1])).unwrap();
+    let k = Field::new(&poly(&[13, 0, 1])).unwrap();
     let ps = k.primes_up_to(100).unwrap();
-    // norms <= 100 in Q(sqrt -5): count by Dedekind-Kummer with the discriminant -20 by hand
+    // norms <= 100 in Q(sqrt -13): count by Dedekind-Kummer with the discriminant -52 by hand
     let mut want = 0;
     for p in 2u64..=100 {
         if !sagebrush_bigint::nmod::is_prime(p) {
             continue;
         }
-        let d = (-20i64).rem_euclid(p as i64) as u64;
-        let split = p != 2 && p != 5 && (1..p).any(|x| x * x % p == d);
-        want += if p == 2 || p == 5 { 1 } else if split { 2 } else if p * p <= 100 { 1 } else { 0 };
+        let d = (-52i64).rem_euclid(p as i64) as u64;
+        let split = p != 2 && p != 13 && (1..p).any(|x| x * x % p == d);
+        want += if p == 2 || p == 13 { 1 } else if split { 2 } else if p * p <= 100 { 1 } else { 0 };
     }
     assert_eq!(ps.len(), want);
     assert!(ps.windows(2).all(|w| w[0].norm_u64() <= w[1].norm_u64()));

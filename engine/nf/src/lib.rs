@@ -1,6 +1,6 @@
 //! The arithmetic of the maximal order O of a number field K = Q[x]/(f), for loops over many elements and primes
 //! (curves over number fields, class groups, descent). The order and the decomposition of primes come from
-//! sagebrush-classgroup; this crate adds what is done many times: products in machine words where they fit,
+//! sagebrush-classgroup (for p < 2^32; from 2^32 on, by Kummer-Dedekind here); this crate adds what is done many times: products in machine words where they fit,
 //! prime ideals prepared once (valuation, division by tau, reduction, lift), and residue fields in one word.
 //! Every statement it relies on is proved in STEPS.md beside this crate, S1 to S10.
 //!
@@ -8,6 +8,7 @@
 //! element and an integer denominator.
 
 mod elt;
+mod large;
 mod prime;
 
 pub use elt::Elt;
@@ -42,9 +43,9 @@ const CACHED: usize = 1 << 16;
 
 /// The prime ideals dividing an element, from [`Field::support`].
 pub struct Support {
-    /// the primes above p < 2^32 that divide it, with their valuations (>= 1), by p
+    /// the primes above p < 2^64 that divide it, with their valuations (>= 1), by p
     pub primes: Vec<(Arc<Prime>, u32)>,
-    /// the prime factors p >= 2^32 of its norm, whose prime ideals this crate doesn't decompose yet
+    /// the prime factors p >= 2^64 of its norm, whose prime ideals this crate doesn't decompose yet
     pub large: Vec<BigInt>,
 }
 
@@ -206,7 +207,7 @@ impl Field {
         if let (Elt::S(a), Elt::S(b), Some(t)) = (x, y, &self.table) {
             let ba = a.iter().map(|&c| bits_i64(c)).max().unwrap_or(0);
             let bb = b.iter().map(|&c| bits_i64(c)).max().unwrap_or(0);
-            if ba + bb + self.tbits + 2 * lg(n) + 1 <= 127 {
+            if ba + bb + self.tbits + 2 * lg(n) < 127 {
                 let mut acc = vec![0i128; n];
                 for i in 0..n {
                     if a[i] == 0 {
@@ -256,16 +257,18 @@ impl Field {
         self.order.trace(&x.to_big())
     }
 
-    /// The prime ideals above the prime p (p < 2^32), each prepared (residue field when p^f < 2^64).
+    /// The prime ideals above the prime p, each prepared (residue field when p^f < 2^64), always in the same order
+    /// ([`Prime::index`]).
     pub fn primes_above(&self, p: u64) -> Result<Vec<Prime>, FactorError> {
         if !sagebrush_bigint::nmod::is_prime(p) {
             return Err(format!("{} is not prime", p).into());
         }
-        if p >= 1 << 32 {
-            return Err(format!("the primes above p >= 2^32 are not available yet (p = {})", p).into());
-        }
-        let ps = sagebrush_classgroup::nf::prime::decompose(&self.order, &self.disc, p)?;
-        ps.into_iter().map(|q| Prime::new(self, q)).collect()
+        let ps = if p < 1 << 32 {
+            sagebrush_classgroup::nf::prime::decompose(&self.order, &self.disc, p)?
+        } else {
+            large::decompose(self, p)?
+        };
+        ps.into_iter().enumerate().map(|(i, q)| Prime::new(self, q, i)).collect()
     }
 
     /// [`Field::primes_above`], prepared once and kept for the next caller, on any thread.
@@ -289,7 +292,7 @@ impl Field {
         }
         let mut out = Support { primes: vec![], large: vec![] };
         for (p, _) in sagebrush_classgroup::nf::factor::factor_typed(&self.norm(x).abs())? {
-            match p.to_u64().filter(|&p| p < 1 << 32) {
+            match p.to_u64() {
                 None => out.large.push(p),
                 Some(p) => {
                     for q in self.primes(p)? {
@@ -317,7 +320,10 @@ impl Field {
                     }
                 }
             }
-            p += 1;
+            match p.checked_add(1) {
+                Some(next) => p = next,
+                None => break,
+            }
         }
         out.sort_by_key(|q| (q.norm_u64(), q.p));
         Ok(out)
@@ -325,7 +331,7 @@ impl Field {
 
     pub(crate) fn order_coords_mod(&self, x: &Elt, p: u64) -> Vec<u64> {
         match x {
-            Elt::S(a) => a.iter().map(|&c| c.rem_euclid(p as i64) as u64).collect(),
+            Elt::S(a) => a.iter().map(|&c| (c as i128).rem_euclid(p as i128) as u64).collect(),
             Elt::B(a) => a.iter().map(|c| c.mod_floor(&BigInt::from(p)).to_u64().unwrap()).collect(),
         }
     }

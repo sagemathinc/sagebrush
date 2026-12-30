@@ -59,6 +59,8 @@ impl Elt {
     /// Whether p divides every coordinate.
     pub(crate) fn divisible_by(&self, p: u64) -> bool {
         match self {
+            // (for p > 2^63 - 1, |c| <= 2^63 < p and p isn't 2^63: only 0 is divisible)
+            Elt::S(a) if p > i64::MAX as u64 => a.iter().all(|&c| c == 0),
             Elt::S(a) => a.iter().all(|&c| c % p as i64 == 0),
             Elt::B(a) => a.iter().all(|c| sagebrush_bigint::rem_u64(c, p) == 0),
         }
@@ -67,7 +69,7 @@ impl Elt {
     /// x / p, for p dividing every coordinate.
     pub(crate) fn div_exact(&self, p: u64) -> Elt {
         match self {
-            Elt::S(a) => Elt::S(a.iter().map(|&c| c / p as i64).collect()),
+            Elt::S(a) => Elt::S(a.iter().map(|&c| (c as i128 / p as i128) as i64).collect()),
             Elt::B(a) => {
                 let bp = BigInt::from(p);
                 Elt::from_big(a.iter().map(|c| c / &bp).collect())

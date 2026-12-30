@@ -1,0 +1,18 @@
+{
+ "engine/nf/tests/large.rs :: below_2_64 :: let mut p = u64::MAX; #0": {
+  "class": "none",
+  "owner": "number fields"
+ },
+ "engine/nf/tests/large.rs :: check :: if p > i64::MAX as u64 { #0": {
+  "class": "none",
+  "owner": "number fields"
+ },
+ "engine/nf/tests/large.rs :: check :: let mut special: Vec<Elt> = vec![Elt::S(vec![i64::MAX; n]), Elt::S(vec![i64::MIN; n]), Elt::S((0..n).map(|i| if i % 2 == 0 { i64::MAX } else { i64::MIN }).collect())]; #0": {
+  "class": "none",
+  "owner": "number fields"
+ },
+ "engine/nf/tests/large.rs :: check :: special.push(Elt::S((0..n).map(|_| d * (1 + (rng.next() % 1000) as i64 % (i64::MAX / d))).collect())); #0": {
+  "class": "none",
+  "owner": "number fields"
+ }
+}

@@ -5,7 +5,7 @@ use sagebrush_nf::{Elt, Field};
 use std::time::Instant;
 
 fn main() {
-    for f in [&[5i64, 0, 1][..], &[8, -2, 1, 1], &[-1, -1, 0, 0, 0, 1]] {
+    for f in [&[13i64, 0, 1][..], &[40, 2, -3, 1], &[7, -2, 0, 0, 0, 1]] {
         let fz: Vec<BigInt> = f.iter().map(|&c| BigInt::from(c)).collect();
         let k = Field::new(&fz).unwrap();
         let t = Instant::now();

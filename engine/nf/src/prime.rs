@@ -13,6 +13,8 @@ pub struct Prime {
     pub p: u64,
     pub e: u32,
     pub f: u32,
+    /// its place in [`Field::primes`] and [`Field::primes_above`] of p (the same order each time)
+    index: usize,
     /// beta in pP^-1, not in pO, coordinates in (-p/2, p/2]
     beta: Elt,
     /// the matrix of x -> x beta (n rows of n), when its entries fit in an i64, and their most bits
@@ -28,8 +30,8 @@ pub struct Prime {
 #[derive(Clone, Debug)]
 struct Residue {
     field: ResidueField,
-    /// the map O -> F_p^f: at j n + i the coordinate at a^j of the image of w_i (below p < 2^32)
-    img: Vec<i64>,
+    /// the map O -> F_p^f: at j n + i the coordinate at a^j of the image of w_i, in [0, p)
+    img: Vec<u64>,
     /// representatives in O of 1, a, ..., a^(f-1)
     lifts: Vec<Elt>,
     /// 1 / residue of u = pi tau
@@ -86,7 +88,7 @@ impl Echelon {
 }
 
 /// x A over F_p for a row vector x and a square matrix A (rows).
-fn vec_mat(m: &Modulus, x: &[u64], a: &[Vec<u64>]) -> Vec<u64> {
+pub(crate) fn vec_mat(m: &Modulus, x: &[u64], a: &[Vec<u64>]) -> Vec<u64> {
     let mut out = vec![0u64; a[0].len()];
     for (&s, row) in x.iter().zip(a) {
         if s != 0 {
@@ -99,7 +101,7 @@ fn vec_mat(m: &Modulus, x: &[u64], a: &[Vec<u64>]) -> Vec<u64> {
 }
 
 /// The inverse of a square matrix over F_p, if it is invertible (Gauss-Jordan).
-fn inverse(m: &Modulus, a: &[Vec<u64>]) -> Option<Vec<Vec<u64>>> {
+pub(crate) fn inverse(m: &Modulus, a: &[Vec<u64>]) -> Option<Vec<Vec<u64>>> {
     let k = a.len();
     let mut w: Vec<Vec<u64>> = a.iter().enumerate().map(|(i, r)| {
         let mut r = r.clone();
@@ -127,7 +129,7 @@ fn inverse(m: &Modulus, a: &[Vec<u64>]) -> Option<Vec<Vec<u64>>> {
 }
 
 impl Prime {
-    pub(crate) fn new(k: &Field, q: PrimeIdeal) -> Result<Prime, FactorError> {
+    pub(crate) fn new(k: &Field, q: PrimeIdeal, index: usize) -> Result<Prime, FactorError> {
         let p = q.p;
         let bp = BigInt::from(p);
         let beta = k.reduce_mod(&Elt::from_big(q.beta.clone()), &bp);
@@ -144,12 +146,12 @@ impl Prime {
             let b = t.iter().map(|&c| bits_i64(c)).max().unwrap_or(0);
             (t, b)
         });
-        let mut pr = Prime { p, e: q.e, f: q.f, beta, times_beta, m: Modulus::new(p), pi: k.zero(), basis: q.basis.clone(), res: None };
+        let mut pr = Prime { p, e: q.e, f: q.f, index, beta, times_beta, m: Modulus::new(p), pi: k.zero(), basis: q.basis.clone(), res: None };
         // S7: pi, or pi + p (then e = 1); reduced modulo p^2, which keeps v_P = 1
         let p2 = &bp * &bp;
         let mut pi = k.reduce_mod(&Elt::from_big(q.pi.clone()), &p2);
         if pr.valuation(k, &pi) != Some(1) {
-            pi = k.reduce_mod(&k.add(&pi, &k.int(p as i64)), &p2);
+            pi = k.reduce_mod(&k.add(&pi, &k.mul_int(&k.one(), &bp)), &p2);
         }
         if pr.valuation(k, &pi) != Some(1) {
             return Err(format!("no element of valuation 1 found at a prime above {}", p).into());
@@ -208,7 +210,7 @@ impl Prime {
             g.push(1);
             let field = ResidueField::new(p, g).expect("q < 2^64");
             let images: Vec<Vec<u64>> = (0..n).map(|i| vec_mat(&m, &coords(&k.basis_element(i)), &minv)).collect();
-            let img = (0..f).flat_map(|j| images.iter().map(move |r| r[j] as i64)).collect();
+            let img = (0..f).flat_map(|j| images.iter().map(move |r| r[j])).collect();
             let lifts = pows[..f].to_vec();
             let mut res = Residue { field, img, lifts, u_inv: 1 };
             let u = self.div_tau(k, &self.pi, 1).expect("v_P(pi) = 1");
@@ -223,18 +225,23 @@ impl Prime {
         let (p, n, f) = (res.field.p(), k.degree(), res.field.f() as usize);
         let m = res.field.modulus();
         match x {
-            // |x_i| <= 2^63 and entries below 2^32: the sum of n products is exact in an i128
-            Elt::S(a) => (0..f).rev().fold(0u64, |acc, j| {
+            // |x_i| <= 2^63 and entries below p < 2^32: the sum of n products is exact in an i128 (S5)
+            Elt::S(a) if p >> 32 == 0 => (0..f).rev().fold(0u64, |acc, j| {
                 let s: i128 = a.iter().zip(&res.img[j * n..(j + 1) * n]).map(|(&c, &t)| c as i128 * t as i128).sum();
                 acc * p + rem_i128(m, s)
             }),
-            Elt::B(_) => {
+            _ => {
                 let v = k.order_coords_mod(x, p);
                 (0..f).rev().fold(0u64, |acc, j| {
-                    acc * p + v.iter().zip(&res.img[j * n..(j + 1) * n]).fold(0, |d, (&c, &t)| m.add(d, m.mul(c, t as u64)))
+                    acc * p + v.iter().zip(&res.img[j * n..(j + 1) * n]).fold(0, |d, (&c, &t)| m.add(d, m.mul(c, t)))
                 })
             }
         }
+    }
+
+    /// Its place among the primes above p, as [`Field::primes`] gives them (0 first).
+    pub fn index(&self) -> usize {
+        self.index
     }
 
     /// The norm p^f, when it fits in a word.
@@ -266,8 +273,8 @@ impl Prime {
         if let (Elt::S(a), Some((t, tb))) = (x, &self.times_beta) {
             let n = a.len();
             let b = a.iter().map(|&c| bits_i64(c)).max().unwrap_or(0);
-            let p = self.p as i64;
-            if b + tb + lg(n) <= 63 {
+            if self.p <= i64::MAX as u64 && b + tb + lg(n) <= 63 {
+                let p = self.p as i64;
                 // (each sum is below n 2^(b + tb) <= 2^63)
                 let mut out = Vec::with_capacity(n);
                 for j in 0..n {
@@ -286,7 +293,7 @@ impl Prime {
                     if rem_i128(&self.m, s) != 0 {
                         return None;
                     }
-                    out.push(s / p as i128);
+                    out.push(s / self.p as i128);
                 }
                 return Some(Elt::from_i128(&out));
             }
@@ -311,13 +318,16 @@ impl Prime {
         while y.divisible_by(self.p) {
             y = y.div_exact(self.p);
             v += self.e;
+            if v % 64 < self.e {
+                sagebrush_interrupt::check();
+            }
         }
         let mut steps = 0u32;
         while let Some(z) = self.step(k, &y) {
             y = z;
             v += 1;
             steps += 1;
-            if steps % 64 == 0 {
+            if steps.is_multiple_of(64) {
                 sagebrush_interrupt::check();
             }
         }
@@ -363,12 +373,12 @@ impl Prime {
             a += 1;
         }
         let top = Self::reduce_with(r, k, &self.div_tau(k, x, self.e * a)?);
-        let pt = Self::reduce_with(r, k, &self.div_tau(k, &k.int(self.p as i64), self.e).expect("v_P(p) = e"));
+        let pt = Self::reduce_with(r, k, &self.div_tau(k, &k.mul_int(&k.one(), &bp), self.e).expect("v_P(p) = e"));
         let den = ff.mul(ff.pow(pt, a as u64), sagebrush_bigint::rem_u64(&dd, self.p));
         ff.div(top, den)
     }
 
-    /// An element of O with residue c (S6), coordinates in [0, p).
+    /// An element of O with residue c (S6), coordinates in (-p/2, p/2].
     pub fn lift(&self, k: &Field, c: Fq) -> Option<Elt> {
         let r = self.res.as_ref()?;
         let digits = r.field.unpack(c);
@@ -385,9 +395,22 @@ impl Prime {
     pub fn lift_at(&self, k: &Field, c: Fq, kk: u32) -> Option<Elt> {
         let r = self.res.as_ref()?;
         let ff = &r.field;
-        let y = k.mul(&self.lift(k, ff.mul(c, ff.pow(r.u_inv, kk as u64)))?, &k.pow(&self.pi, kk as u64));
         let j = kk / self.e + 1;
-        Some(k.reduce_mod(&y, &num_traits::pow(BigInt::from(self.p), j as usize)))
+        let pj = num_traits::pow(BigInt::from(self.p), j as usize);
+        // pi^kk modulo p^j, by squarings reduced at each step (a ring map O -> O/p^j O)
+        let (mut pw, mut b, mut e) = (k.one(), self.pi.clone(), kk);
+        while e > 0 {
+            if e & 1 == 1 {
+                pw = k.reduce_mod(&k.mul(&pw, &b), &pj);
+            }
+            e >>= 1;
+            if e > 0 {
+                b = k.reduce_mod(&k.sqr(&b), &pj);
+            }
+            sagebrush_interrupt::check();
+        }
+        let y = k.mul(&self.lift(k, ff.mul(c, ff.pow(r.u_inv, kk as u64)))?, &pw);
+        Some(k.reduce_mod(&y, &pj))
     }
 
     /// Valuations of many elements (None for 0).

@@ -1,0 +1,6 @@
+{
+ "engine/nf/src/elt.rs :: divisible_by :: Elt::S(a) if p > i64::MAX as u64 => a.iter().all(|&c| c == 0), #0": {
+  "class": "none",
+  "owner": "number fields"
+ }
+}
