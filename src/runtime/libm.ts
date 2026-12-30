@@ -752,6 +752,39 @@ export function glibcPowf(x: number, y: number): number {
   return powfExp2(ylogx, signBias);
 }
 
+// glibc's logf (ARM optimized-routines math/logf.c and math/logf_data.c, MIT OR Apache-2.0 WITH LLVM-exception,
+// Copyright (c) 2017-2024 Arm Limited), ported line by line: not correctly rounded (0.82 ulp).  The same as the output of
+// glibc 2.39's at every positive float32.
+const LOGF_TAB = [
+  [1.398907162146528, -0.33569133332882284],
+  [1.3403141896637998, -0.2929040563774074],
+  [1.286432210124115, -0.2518726580937369],
+  [1.2367150214269895, -0.21245868807117255],
+  [1.1906977166711752, -0.17453945183745634],
+  [1.1479821020556429, -0.1380057072319758],
+  [1.1082251448272158, -0.10275976698545139],
+  [1.0711297413057381, -0.06871392447020525],
+  [1.036437278977283, -0.0357891387398228],
+  [1, 0],
+  [0.9492859795739057, 0.05204517742929496],
+  [0.8951049428609004, 0.11081431298787942],
+  [0.8476821620351103, 0.1652495223695143],
+  [0.8050314851692001, 0.21687389031699977],
+  [0.7664671008843108, 0.2659635028121397],
+  [0.731428603316328, 0.3127556664073557],
+];
+const LOGF_A = [-0.25089342214237154, 0.333456765744066, -0.4999997485802103];
+/** log x in float, of a float32 x */
+export function glibcLogf(x: number): number {
+  if (!(x > 0 && x < Infinity)) return x === 0 ? -Infinity : x > 0 ? x : NaN;
+  let ix = f32bits(x);
+  if (ix < 0x00800000) ix = (f32bits(x * 8388608) - (23 << 23)) | 0; // (subnormal: normalized)
+  const tmp = (ix - 0x3f330000) | 0, [invc, logc] = LOGF_TAB[(tmp >>> 19) % 16];
+  const r = f32of(ix - (tmp & 0xff800000)) * invc - 1, r2 = r * r;
+  const y = LOGF_A[0] * r2 + (LOGF_A[1] * r + LOGF_A[2]);
+  return fround(y * r2 + (logc + (tmp >> 23) * 0.6931471805599453 + r));
+}
+
 // NumPy's float32 log (simd_log_FLOAT in numpy/_core/src/umath/loops_exponent_log.dispatch.c.src, its AVX2/FMA3
 // lanes, the loop NumPy runs for every float32 log on x86-64 with AVX2; Copyright (c) 2005-2025, NumPy Developers,
 // BSD-3-Clause, see NOTICE.md), step for step: not correctly rounded (log(2.3333366f) is 0.8472992f, not 0.8472993f),

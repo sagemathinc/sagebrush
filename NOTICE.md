@@ -1774,13 +1774,14 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 ```
 
-### Arm Optimized Routines (MIT, as glibc's exp, log, pow and powf)
+### Arm Optimized Routines (MIT, as glibc's exp, log, pow, powf and logf)
 
 `src/runtime/libm.ts`, `src/runtime/exp_data.ts`, `src/runtime/log_data.ts`,
 `src/runtime/pow_data.ts` and `kernels/src/libm.rs` port the exp, log and pow
 of Arm's Optimized Routines (as used by glibc), with their tables, and
 `src/runtime/libm.ts` its powf (`math/powf.c`, with the tables of
-`math/powf_log2_data.c` and `math/exp2f_data.c`). Optimized Routines is licensed
+`math/powf_log2_data.c` and `math/exp2f_data.c`) and logf (`math/logf.c`,
+`math/logf_data.c`). Optimized Routines is licensed
 "MIT OR Apache-2.0 WITH LLVM-exception"; Sagebrush uses it under MIT.
 
 ```

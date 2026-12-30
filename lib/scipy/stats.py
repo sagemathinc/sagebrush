@@ -630,12 +630,11 @@ class rv_continuous(_Dist):
         return res[0] if len(res) == 1 else tuple(res)
 
     def rvs(self, *args, size=None, random_state=None, **kwds):
-        if not self._specialized:
-            args, size = self._optional(args, size, None, "size")
+        args, size = self._optional(args, size, None, "size")
         args, loc, scale = self._parse(args, kwds)
         shape, z_args = _rvs_shape(self, args, loc, scale, size, True)
         rs = self.random_state if random_state is None else _random_state(random_state)
-        if not self._specialized and np.all(np.asarray(scale) == 0):
+        if np.all(np.asarray(scale) == 0):
             z = np.zeros(shape)
         else:
             z = self._rvs(*z_args, size=shape, random_state=rs)
@@ -655,6 +654,13 @@ _DOMAIN = ("Domain error in arguments. The `scale` parameter must be positive fo
            "distributions have restrictions on shape parameters. Please see the `scipy.stats.%s` documentation for details.")
 
 
+def _no_leading_ones(shape):
+    # (SciPy's rvs drops the parameters' leading dimensions of length 1)
+    while shape and shape[0] == 1:
+        shape = shape[1:]
+    return shape
+
+
 def _rvs_shape(dist, args, loc, scale, size, continuous):
     """the sample's shape (size, else the parameters' broadcast shape) after SciPy's checks: every parameter in its
     domain (ValueError otherwise) and the parameters broadcasting to size"""
@@ -663,14 +669,12 @@ def _rvs_shape(dist, args, loc, scale, size, continuous):
     _real(loc)
     ok = dist._argcheck(*fargs)
     if continuous:
-        ok = ok & (scales > 0 if dist._specialized else scales >= 0)
+        ok = ok & (scales >= 0)
     if not np.all(ok):
         raise ValueError(_DOMAIN % dist.name)
     bshape = np.broadcast_arrays(np.asarray(loc), np.asarray(scale), *fargs)[0].shape
-    if not dist._specialized:
-        while bshape and bshape[0] == 1:
-            bshape = bshape[1:]
-        fargs = [a.reshape(bshape) for a in np.broadcast_arrays(*fargs, np.asarray(loc), scales)[:-2]]
+    bshape = _no_leading_ones(bshape)
+    fargs = [a.reshape(bshape) for a in np.broadcast_arrays(*fargs, np.asarray(loc), scales)[:-2]]
     if size is None:
         return bshape, fargs
     # (SciPy's, from NumPy's: a scalar bool is refused; an array gives its elements, a sequence its items, a bool
@@ -708,13 +712,6 @@ def _rvs_shape(dist, args, loc, scale, size, continuous):
         raise ValueError("size does not match the broadcast shape of the parameters. %s, %s, %s"
                          % (size, tuple(np.int64(v) for v in size_), bshape))
     return size_, fargs
-
-
-def _no_sampler(name, method):
-    def f(self, *args, size=None, random_state=None):
-        raise NotImplementedError("scipy.stats.%s.rvs is not in Sagebrush yet: Sagebrush's numpy.random has no %s, "
-                                  "SciPy's sampler for it" % (name, method))
-    return f
 
 
 def _random_state(seed):
@@ -912,7 +909,8 @@ class t_gen(rv_continuous):
         k = np.where(df == _INF, 0.0, np.where(df > 4, 6.0 / np.where(df > 4, fin - 4, 1.0), np.where(df > 2, _INF, _NAN)))
         return m, v, s, k
 
-    _rvs = _no_sampler("t", "standard_t")
+    def _rvs(self, df, size=None, random_state=None):
+        return random_state.standard_t(df, size=size)
 
 
 t = t_gen()
@@ -1363,7 +1361,8 @@ class f_gen(rv_continuous):
                      / (v1 * np.where(v2 > 8, v2 - 6, 1.0) * np.where(v2 > 8, v2 - 8, 1.0) * (v1 + v2 - 2)), _NAN)
         return m, v, s, k
 
-    _rvs = _no_sampler("f", "f")
+    def _rvs(self, dfn, dfd, size=None, random_state=None):
+        return random_state.f(dfn, dfd, size)
 
 
 f = f_gen(a=0.)
@@ -1420,7 +1419,8 @@ class chi2_gen(rv_continuous):
     def _stats(self, df):
         return df, 2 * df, 2 * np.sqrt(2.0 / df), 12.0 / df
 
-    _rvs = _no_sampler("chi2", "chisquare")
+    def _rvs(self, df, size=None, random_state=None):
+        return random_state.chisquare(df, size)
 
 
 chi2 = chi2_gen(a=0.)
@@ -1467,7 +1467,9 @@ class cauchy_gen(rv_continuous):
     def _stats(self):
         return _NAN, _NAN, _NAN, _NAN
 
-    _rvs = _no_sampler("cauchy", "standard_cauchy")
+    def _rvs(self, size=None, random_state=None):
+        # (SciPy has no sampler of its own here: the quantiles of uniform numbers)
+        return self._ppf(random_state.uniform(size=size))
 
 
 cauchy = cauchy_gen()
@@ -1760,13 +1762,14 @@ class rv_discrete(_Dist):
         return res[0] if len(res) == 1 else tuple(res)
 
     def rvs(self, *args, size=None, random_state=None, **kwds):
-        if not self._specialized:
-            args, size = self._optional(args, size, None, "size")
+        args, size = self._optional(args, size, None, "size")
         args, loc, _ = self._parse(args, kwds, scale_ok=False)
         shape, fargs = _rvs_shape(self, args, loc, 1, size, False)
         rs = self.random_state if random_state is None else _random_state(random_state)
         if self._specialized:
-            fargs = [np.broadcast_to(np.asarray(a), shape) for a in args]
+            # (as given: a count past 2**53 stays an integer)
+            fargs = [np.asarray(a) for a in args]
+            fargs = [np.broadcast_to(a.reshape(_no_leading_ones(a.shape)), shape) for a in fargs]
         z = self._rvs(*fargs, size=shape, random_state=rs)
         if self._sample:
             return _scalar_or(np.asarray(z + np.asarray(loc)).reshape(shape))

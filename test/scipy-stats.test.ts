@@ -124,29 +124,80 @@ for f in (lambda: st.levy_stable.pdf(1.0, 1.5, 0), lambda: st.levy_stable.cdf(1.
   assert.equal(out, ["levy_stable.pdf", "levy_stable.cdf", "genextreme.fit", "genpareto.fit", "norm.fit"].map((n) => "NotImplementedError scipy.stats." + n + "\n").join(""));
 });
 
-test("scipy.stats: the samplers whose numpy.random method Sagebrush lacks raise NotImplementedError, after rvs's own checks (daybreak3's B1)", () => {
-  const out = py(`
-import scipy.stats as st
-for name, args in (("t", (3,)), ("f", (2, 5)), ("chi2", (4,)), ("cauchy", ())):
-    try:
-        # (the default random_state: NumPy's global stream, the hardening review's R1)
-        getattr(st, name).rvs(*args, size=2)
-        print(name, "no error")
-    except NotImplementedError as e:
-        print(name, "NotImplementedError", str(e).split(":")[0])
+const RVS_SHAPES = `import numpy as np, scipy.stats as st
+def show(name, x):
+    print(name, np.shape(x), ["%.9g" % v for v in np.ravel(x)])
+for name, args in (("t", (5,)), ("f", (3, 10)), ("chi2", (4,)), ("cauchy", ()), ("norm", ()), ("expon", ()), ("binom", (10, .4))):
+    d, discrete = getattr(st, name), name == "binom"
+    show(name, d.rvs(*[[[a, 2 * a if a > 1 else a]] for a in args], loc=[[0, 1]], random_state=7))
+    show(name, d.rvs(*[[a] for a in args], loc=[2], random_state=7))
+    show(name, d.rvs(*args, 1, *([] if discrete else [2]), 2, random_state=7))
+    if not discrete:
+        show(name, d.rvs(*args, loc=2, scale=0, size=3, random_state=7))
+        show(name, d.rvs(*args, scale=[[0, 1]], random_state=7))
+`;
+
+test("scipy.stats: rvs drops the parameters' leading dimensions of length 1, takes a scale of 0 and a positional size, as SciPy 1.18.1's", () => {
+  assert.equal(py(RVS_SHAPES), `t (2,) ['2.14652246', '1.05281434']
+t () ['4.14652246']
+t (2,) ['5.29304492', '1.08835461']
+t (3,) ['2', '2', '2']
+t (2,) ['0', '0.0441773065']
+f (2,) ['0.772108826', '1.6748429']
+f () ['2.77210883']
+f (2,) ['2.54421765', '2.07807098']
+f (3,) ['2', '2', '2']
+f (2,) ['0', '0.539035491']
+chi2 (2,) ['2.26921601', '5.7079264']
+chi2 () ['4.26921601']
+chi2 (2,) ['5.53843202', '4.36620408']
+chi2 (3,) ['2', '2', '2']
+chi2 (2,) ['0', '1.68310204']
+cauchy (2,) ['-4.09114938', '2.20816464']
+cauchy () ['-2.09114938']
+cauchy (2,) ['-7.18229876', '3.41632929']
+cauchy (3,) ['2', '2', '2']
+cauchy (2,) ['0', '1.20816464']
+norm (2,) ['1.6905257', '0.534062629']
+norm () ['3.6905257']
+norm (2,) ['4.38105141', '0.0681252589']
+norm (3,) ['2', '2', '2']
+norm (2,) ['0', '-0.465937371']
+expon (2,) ['0.0793769095', '2.51375867']
+expon () ['2.07937691']
+expon (2,) ['1.15875382', '4.02751735']
+expon (3,) ['2', '2', '2']
+expon (2,) ['0', '1.51375867']
+binom (2,) ['2', '11']
+binom () ['4']
+binom (2,) ['3', '6']
+`);
+});
+
+test("scipy.stats: rvs of t, f, chi2 and cauchy give SciPy 1.18.1's numbers", () => {
+  assert.equal(py(`
+import numpy as np, scipy.stats as st
+for name, args in (("t", (5,)), ("f", (3, 10)), ("chi2", (4,)), ("cauchy", ())):
+    d = getattr(st, name)
+    for g in (7, np.random.default_rng(3)):
+        print(name, ["%.12g" % x for x in d.rvs(*args, size=3, random_state=g)], "%.12g" % d.rvs(*args, loc=2, scale=3, random_state=g))
+np.random.seed(5)
+print(["%.12g" % x for x in st.t(4).rvs(size=2)])
 try:
     st.t.rvs(-1, size=2, random_state=0)
 except ValueError as e:
     print("t invalid df: ValueError", str(e).split(".")[0])
+`), `t ['2.14652246065', '0.0441773064921', '-0.00204443182613'] 8.43956738194
+t ['2.69497257133', '-0.579484029379', '-0.400595274395'] 0.745726484227
+f ['0.772108825521', '0.539035490813', '1.1079086746'] 4.31632647656
+f ['2.99089057897', '1.6271653988', '0.296137062755'] 5.24459470342
+chi2 ['2.26921601013', '1.68310204117', '3.33866946454'] 8.80764803039
+chi2 ['11.8676390851', '4.53359119783', '2.29587072286'] 3.09518481262
+cauchy ['-4.09114937757', '1.20816464381', '-0.195944592653'] -10.2734481327
+cauchy ['-3.62631125537', '-1.08650600984', '1.388035055'] 2.79202738167
+['0.552621749422', '-0.0190061997056']
+t invalid df: ValueError Domain error in arguments
 `);
-  assert.equal(out, [
-    "t NotImplementedError scipy.stats.t.rvs is not in Sagebrush yet",
-    "f NotImplementedError scipy.stats.f.rvs is not in Sagebrush yet",
-    "chi2 NotImplementedError scipy.stats.chi2.rvs is not in Sagebrush yet",
-    "cauchy NotImplementedError scipy.stats.cauchy.rvs is not in Sagebrush yet",
-    "t invalid df: ValueError Domain error in arguments",
-    "",
-  ].join("\n"));
 });
 
 
