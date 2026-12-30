@@ -1,6 +1,6 @@
 # The native engine's addons (engine/node), one file for each platform: built on GitHub's machines, each started once
 # on a machine of its own kind, then handed over as one artifact, native-addons:
-#   linux-x64-gnu/sagebrush.node, linux-arm64-gnu/..., darwin-arm64/..., darwin-x64/..., and SHA256SUMS
+#   linux-x64-gnu/sagebrush.node, linux-arm64-gnu/..., darwin-arm64/..., darwin-x64/..., win32-x64/..., and SHA256SUMS
 # release.yml calls it.  It has no secret and only reads the repository; it publishes nothing.
 # With `program` (release.yml, or started by hand) it also makes the one-file programs and starts each on its own kind of
 # machine; they are the run's artifact, programs, which a release publishes as they are.
@@ -97,8 +97,34 @@ jobs:
           path: native/
           if-no-files-found: error
 
+  # (Windows' own compiler; its C runtime goes into the file)
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false # (the files as they are in the repository)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
+          targets: x86_64-pc-windows-msvc
+      - name: build, and write down the sha256
+        run: |
+          sh engine/node/build.sh win32-x64 native/win32-x64/sagebrush.node
+          cd native && printf '%s  %s\n' "$(sha256sum win32-x64/sagebrush.node | cut -d' ' -f1)" win32-x64/sagebrush.node | tee SHA256SUMS.win32-x64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-addon-win32-x64
+          path: native/
+          if-no-files-found: error
+
   start:
-    needs: [linux, mac]
+    needs: [linux, mac, windows]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -109,7 +135,10 @@ jobs:
           - { platform: linux-arm64-gnu, os: ubuntu-24.04-arm }
           - { platform: darwin-arm64, os: macos-15 }
           - { platform: darwin-x64, os: macos-15-intel }
+          - { platform: win32-x64, os: windows-latest }
     steps:
+      - run: git config --global core.autocrlf false # (the files as they are in the repository)
+        if: runner.os == 'Windows'
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -123,7 +152,7 @@ jobs:
       - name: its sha256, the oldest system it runs on, and one computation
         run: node scripts/native-addon-check.mjs ${{ matrix.platform }} native
 
-  # (only once all four have started)
+  # (only once all of them have started)
   collect:
     needs: start
     runs-on: ubuntu-24.04
@@ -136,12 +165,12 @@ jobs:
           pattern: native-addon-*
           path: parts
       # (each artifact in a folder of its own, with its two files and nothing else)
-      - name: one SHA256SUMS for the four
+      - name: one SHA256SUMS for them all
         id: sums
         run: |
           export LC_ALL=C
           mkdir native
-          for p in linux-x64-gnu linux-arm64-gnu darwin-arm64 darwin-x64; do
+          for p in linux-x64-gnu linux-arm64-gnu darwin-arm64 darwin-x64 win32-x64; do
             d=parts/native-addon-$p
             got=$(cd "$d" && find . ! -type d -printf '%y %p\n' | sort)
             [ "$got" = "f ./SHA256SUMS.$p"$'\n'"f ./$p/sagebrush.node" ] || { echo "$d has other files than its two: $got"; exit 1; }
@@ -208,7 +237,8 @@ jobs:
             --target=x86_64-unknown-linux-gnu --addon=x86_64-unknown-linux-gnu=native/linux-x64-gnu/sagebrush.node \
             --target=aarch64-unknown-linux-gnu --addon=aarch64-unknown-linux-gnu=native/linux-arm64-gnu/sagebrush.node \
             --target=x86_64-apple-darwin --addon=x86_64-apple-darwin=native/darwin-x64/sagebrush.node \
-            --target=aarch64-apple-darwin --addon=aarch64-apple-darwin=native/darwin-arm64/sagebrush.node
+            --target=aarch64-apple-darwin --addon=aarch64-apple-darwin=native/darwin-arm64/sagebrush.node \
+            --target=x86_64-pc-windows-msvc --addon=x86_64-pc-windows-msvc=native/win32-x64/sagebrush.node
           mkdir programs
           for f in build/cli/pyjs-bun-*; do mv "$f" "programs/sagebrush-${f#build/cli/pyjs-bun-}"; done
           cp build/cli/BUN-NOTICES.txt programs/
@@ -234,9 +264,15 @@ jobs:
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
           - { target: aarch64-apple-darwin, os: macos-15 }
           - { target: x86_64-apple-darwin, os: macos-15-intel }
+          - { target: x86_64-pc-windows-msvc.exe, os: windows-latest }
+    defaults:
+      run:
+        shell: bash
     env:
       PROGRAM: programs/sagebrush-${{ matrix.target }}
     steps:
+      - run: git config --global core.autocrlf false # (the files as they are in the repository)
+        if: runner.os == 'Windows'
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false

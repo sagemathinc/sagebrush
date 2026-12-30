@@ -55,12 +55,12 @@ try {
   RUNTIMES[name] = [sum(good), sum(readFileSync(join(bin, "bun")))];
   ok(checkBun(bin).endsWith("/bun"), "a pinned one passes");
   // a program for a release has its native engine
-  const none = spawnSync(process.execPath, [join(here, "build-cli.mjs"), "--bun", "--target=x86_64-pc-windows-msvc"], { env: { PATH: bin + ":/usr/bin:/bin" }, encoding: "utf8" });
-  ok(none.status !== 0, "no program for Windows, which has no native engine");
+  const none = spawnSync(process.execPath, [join(here, "build-cli.mjs"), "--bun", "--target=aarch64-pc-windows-msvc"], { env: { PATH: bin + ":/usr/bin:/bin" }, encoding: "utf8" });
+  ok(none.status !== 0, "no program for a system that has no native engine");
   // every target build-cli.mjs makes has its sums, and nothing there fetches a Bun by itself
   const cliText = readFileSync(join(here, "build-cli.mjs"), "utf8");
   for (const t of cliText.match(/"bun-[a-z0-9-]+"/g)) ok(RUNTIMES[t.slice(1, -1).replace("arm64", "aarch64")]?.every((s) => /^[0-9a-f]{64}$/.test(s)), `${t} has its sums`);
-  ok(Object.keys(RUNTIMES).filter((t) => t !== name).length === 4 && /`--compile-executable-path=\$\{carried\.file\}`/.test(cliText), "four of them, and each program's is given");
+  ok(Object.keys(RUNTIMES).filter((t) => t !== name).length === 5 && /`--compile-executable-path=\$\{carried\.file\}`/.test(cliText), "five of them, and each program's is given");
   for (const w of ["release.yml", "native-addons.yml"]) {
     const text = readFileSync(join(here, "..", ".github", "workflows", w), "utf8");
     for (const [i, part] of text.split("oven-sh/setup-bun@").slice(1).entries()) {

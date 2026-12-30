@@ -15,7 +15,7 @@ on:
 permissions: {}
 
 jobs:
-  # The native engine's addons for Linux and the Mac (engine/node), and the one-file programs with them inside: built, and
+  # The native engine's addons for Linux, the Mac and Windows (engine/node), and the one-file programs with them inside: built, and
   # each started and tested on its own kind of machine; a dispatch builds them without releasing.  packages/sagebrush/bin/native-choice.cjs decides which system runs which.
   native-addons:
     if: github.repository == 'sagemathinc/sagebrush'
@@ -154,10 +154,10 @@ jobs:
           node scripts/build-cli.mjs
           node web/test-cli-assets.mjs build/cli/pyjs.cjs
           mkdir -p release
-          for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin; do cp "programs/sagebrush-$t" release/; done
-          # the licenses and notices beside them (and `sagebrush --licenses`)
+          for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin x86_64-pc-windows-msvc.exe; do cp "programs/sagebrush-$t" release/; done
+          # the licenses and notices beside them, for Windows inside the .zip (and `sagebrush --licenses`)
           NOTICES="LICENSE-MIT LICENSE-APACHE cdn/LICENSE-CPython.txt LICENSE-Artistic-2.0.txt packages/sagebrush/THIRD-PARTY-NOTICES.txt programs/BUN-NOTICES.txt"
-          (cd release && for f in *; do xz -T0 -6 "$f"; done && for n in $NOTICES; do cp "../$n" .; done && sha256sum * > SHA256SUMS)
+          (cd release && zip -q -j sagebrush-x86_64-pc-windows-msvc.zip sagebrush-x86_64-pc-windows-msvc.exe $(printf '../%s ' $NOTICES) && rm sagebrush-x86_64-pc-windows-msvc.exe && for f in *-linux-gnu *-darwin; do xz -T0 -6 "$f"; done && for n in $NOTICES; do cp "../$n" .; done && sha256sum * > SHA256SUMS)
           ls -la release
       # Upload to R2 (served at https://get.sagebrush.space): a tag goes to
       # releases/<tag>/ and becomes "latest"; a manual run goes to dev/<sha>/
@@ -185,12 +185,12 @@ jobs:
             s3 cp release/ "s3://sagebrush-releases/$dest/" --recursive --exclude SHA256SUMS
             s3 cp release/SHA256SUMS "s3://sagebrush-releases/$dest/SHA256SUMS"
           fi
-          # "latest" moves only when every executable is there and matches: each of the four targets is in
+          # "latest" moves only when every executable is there and matches: each of the five targets is in
           # SHA256SUMS, and every file it lists, fetched back from get.sagebrush.space, has its checksum
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             rm -rf /tmp/served && mkdir /tmp/served
             curl -fsS -o /tmp/served/SHA256SUMS "https://get.sagebrush.space/$dest/SHA256SUMS"
-            for t in x86_64-unknown-linux-gnu.xz aarch64-unknown-linux-gnu.xz x86_64-apple-darwin.xz aarch64-apple-darwin.xz; do
+            for t in x86_64-unknown-linux-gnu.xz aarch64-unknown-linux-gnu.xz x86_64-apple-darwin.xz aarch64-apple-darwin.xz x86_64-pc-windows-msvc.zip; do
               grep -q " sagebrush-$t\$" /tmp/served/SHA256SUMS || { echo "SHA256SUMS has no sagebrush-$t"; exit 1; }
             done
             for f in $(awk '{print $2}' /tmp/served/SHA256SUMS); do curl -fsS -o "/tmp/served/$f" "https://get.sagebrush.space/$dest/$f"; done
@@ -209,7 +209,7 @@ jobs:
       # engine for a computer, so the step after this one publishes nothing.
       - name: native packages (@sagemathinc/sagebrush-native-*)
         if: startsWith(github.ref, 'refs/tags/v') && vars.SB_PUBLISH_NATIVE == 'true'
-        run: node scripts/native-packages.mjs --wire --publish --addon linux-x64-gnu=native/linux-x64-gnu/sagebrush.node --addon linux-arm64-gnu=native/linux-arm64-gnu/sagebrush.node --addon darwin-arm64=native/darwin-arm64/sagebrush.node --addon darwin-x64=native/darwin-x64/sagebrush.node
+        run: node scripts/native-packages.mjs --wire --publish --addon linux-x64-gnu=native/linux-x64-gnu/sagebrush.node --addon linux-arm64-gnu=native/linux-arm64-gnu/sagebrush.node --addon darwin-arm64=native/darwin-arm64/sagebrush.node --addon darwin-x64=native/darwin-x64/sagebrush.node --addon win32-x64=native/win32-x64/sagebrush.node
       - name: publish to npm
         if: startsWith(github.ref, 'refs/tags/v')
         run: |

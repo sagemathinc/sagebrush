@@ -26,6 +26,7 @@ export const TARGETS = Object.freeze({
   "linux-arm64-gnu": { os: ["linux"], cpu: ["arm64"], libc: ["glibc"] },
   "darwin-arm64": { os: ["darwin"], cpu: ["arm64"] },
   "darwin-x64": { os: ["darwin"], cpu: ["x64"] },
+  "win32-x64": { os: ["win32"], cpu: ["x64"] },
 });
 
 // (copied from the sagebrush package into each platform package: the addon's licenses and its crates' notices)

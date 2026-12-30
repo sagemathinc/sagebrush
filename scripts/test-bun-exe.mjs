@@ -19,7 +19,7 @@ const windows = process.platform === "win32";
 const dir = mkdtempSync(join(tmpdir(), "sb-exe-")), home = join(dir, "home");
 mkdirSync(home);
 // (a home of its own: nothing kept from an earlier run)
-const base = { ...process.env, HOME: home, USERPROFILE: home, XDG_CACHE_HOME: join(home, "cache") };
+const base = { ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: join(home, "local"), XDG_CACHE_HOME: join(home, "cache") };
 for (const k of Object.keys(base)) if (/^(SAGEBRUSH_|BUN_)/.test(k)) delete base[k];
 const run = (a, o = {}) => {
   const r = spawnSync(exe, a, { encoding: "utf8", timeout: 60000, maxBuffer: 64e6, cwd: dir, ...o, env: { ...base, ...o.env } });
@@ -194,11 +194,16 @@ if (native) {
   r = info({ SAGEBRUSH_ADDON: "/nonexistent/other.node", SAGEBRUSH_ADDON_SHA256: "0".repeat(64) });
   row("another one, named in the environment, isn't taken", r.out === "native\n", r);
   mkdirSync(join(dir, "t"));
-  r = info({ TMPDIR: join(dir, "t") });
-  row("nothing of it stays behind", r.out === "native\n" && readdirSync(join(dir, "t")).length === 0, [r, readdirSync(join(dir, "t"))]);
+  r = info({ TMPDIR: join(dir, "t"), TEMP: join(dir, "t"), TMP: join(dir, "t") });
+  row("nothing of it stays behind in the temporary folder", r.out === "native\n" && readdirSync(join(dir, "t")).length === 0, [r, readdirSync(join(dir, "t"))]);
+  if (windows) {
+    const kept = readdirSync(join(home, "local", "sagebrush", "native"), { recursive: true });
+    row("…on Windows one file, for all the starts so far", kept.length === 2 && /^[0-9a-f]{64}.sagebrush\.node$/.test(kept.toSorted().at(-1)), kept);
+  }
   r = info({ SAGEBRUSH_ENGINE: "wasm" });
   row("WebAssembly where it's asked for", r.out === "wasm\n", r);
-  if (!windows) {
+  {
+    if (windows) rmSync(join(home, "local"), { recursive: true, force: true }); // (nor is it there yet)
     const many = await Promise.all(Array.from({ length: 6 }, () => live(["-c", "import sagebrush; print(sagebrush.engine_info()['backend'])"]).end));
     row("six at once", many.every((m) => m.out === "native\n"), many);
   }

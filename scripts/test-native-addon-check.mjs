@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ci: inline (ci.yml)
-// scripts/native-addon-check.mjs on made-up objdump and otool texts, and the shape of .github/workflows/native-addons.yml:
+// scripts/native-addon-check.mjs on made-up objdump and otool texts and Windows headers, and the shape of .github/workflows/native-addons.yml:
 // it reads the repository, has no secret, publishes nothing, and hands over only what has started.
 //   node scripts/test-native-addon-check.mjs
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { FLOOR, PLATFORMS, elfProblems, machoProblems, newer, sumOf } from "./native-addon-check.mjs";
+import { FLOOR, PLATFORMS, elfProblems, machoProblems, newer, peProblems, sumOf } from "./native-addon-check.mjs";
 import { TARGETS } from "./native-packages.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -41,6 +41,26 @@ eq(elfProblems(elf([...LIBS, "libstdc++.so.6"], ["GLIBC_2.17", "GLIBCXX_3.4"])),
 eq(elfProblems(elf(LIBS, ["GLIBC_2.17", "GLIBC_PRIVATE"])), ["it needs the symbol version GLIBC_PRIVATE"], "glibc's private symbols");
 eq(elfProblems(elf(["libc.musl-x86_64.so.1"], [])).length, 1, "no glibc version named");
 eq(elfProblems("").length, 1, "nothing printed");
+
+// a Windows library's headers, one section at 0x1000 (in the file at 0x200), its import table and the one for later
+const pe = (now, later = []) => {
+  const b = Buffer.alloc(0x2000), rva = (o) => o - 0x200 + 0x1000;
+  b.writeUInt16LE(0x5a4d, 0); b.writeUInt32LE(0x40, 0x3c);
+  b.writeUInt32LE(0x4550, 0x40); b.writeUInt16LE(0x8664, 0x44); b.writeUInt16LE(1, 0x46); b.writeUInt16LE(240, 0x54); b.writeUInt16LE(0x20b, 0x58);
+  b.writeUInt32LE(16, 0x58 + 108);
+  b.writeUInt32LE(0x1e00, 0x148 + 8); b.writeUInt32LE(0x1000, 0x148 + 12); b.writeUInt32LE(0x1e00, 0x148 + 16); b.writeUInt32LE(0x200, 0x148 + 20);
+  let text = 0x1000;
+  for (const [libs, table, at, size, name] of [[now, 1, 0x200, 20, 12], [later, 13, 0x800, 32, 4]]) {
+    if (libs.length) b.writeUInt32LE(rva(at), 0x58 + 112 + 8 * table);
+    libs.forEach((l, i) => { b.writeUInt32LE(rva(text), at + i * size + name); text += b.write(l + "\0", text, "latin1"); });
+  }
+  return b;
+};
+eq(peProblems(pe(["KERNEL32.dll", "ntdll.dll", "bcryptprimitives.dll", "api-ms-win-core-synch-l1-2-0.dll"], ["WS2_32.dll"])), [], "Windows' own libraries");
+eq(peProblems(pe(["KERNEL32.dll", "VCRUNTIME140.dll"])), ["it needs the library VCRUNTIME140.dll"], "the C runtime, which a computer may not have");
+eq(peProblems(pe(["KERNEL32.dll"], ["node.exe"])), ["it needs the library node.exe"], "one it loads late counts too");
+eq(peProblems(pe([])), ["it names no library"], "nothing named");
+assert.throws(() => peProblems(Buffer.from("not a library")), /64-bit Windows/); n++;
 
 const mach = (minos, libs) => `addon:
 Load command 0
@@ -96,16 +116,16 @@ for (const [name, job] of Object.entries(wf.jobs)) {
   for (const s of job.steps) {
     if (s.uses) assert.ok(s.uses === "./.github/actions/wasm-modules" && name === "programs" || [...ACTIONS, ...(/^programs?$/.test(name) ? PROGRAM_ACTIONS : [])].includes(s.uses.split("@")[0]) && /@[0-9a-f]{40}$/.test(s.uses), `${name}: ${s.uses}`);
     if (s.uses?.startsWith("actions/checkout@")) assert.equal(s.with["persist-credentials"], false, `${name}: its checkout leaves no token`);
-    assert.ok(!s["continue-on-error"] && (!s.if || name === "program" && s.if === "runner.os == 'macOS'"), `${name}: every step counts`);
+    assert.ok(!s["continue-on-error"] && (!s.if || name === "program" && s.if === "runner.os == 'macOS'" || /^(start|program)$/.test(name) && s.if === "runner.os == 'Windows'" && s.run === "git config --global core.autocrlf false"), `${name}: every step counts`);
   }
   n++;
 }
 const platforms = (job) => wf.jobs[job].strategy.matrix.include.map((m) => m.platform);
-eq([...platforms("linux"), ...platforms("mac")].sort(), Object.keys(PLATFORMS).sort(), "each platform built");
+eq([...platforms("linux"), ...platforms("mac"), "win32-x64"].sort(), Object.keys(PLATFORMS).sort(), "each platform built");
 eq(platforms("start").sort(), Object.keys(PLATFORMS).sort(), "each platform started");
-eq([wf.jobs.start.needs, wf.jobs.collect.needs], [["linux", "mac"], "start"], "handed over only once all have started");
+eq([wf.jobs.start.needs, wf.jobs.collect.needs], [["linux", "mac", "windows"], "start"], "handed over only once all have started");
 eq([wf.jobs.programs.needs, wf.jobs.programs.if, wf.jobs.program.needs], ["collect", "inputs.program", "programs"], "the programs: when asked for, from those addons");
-eq(wf.jobs.program.strategy.matrix.include.map((m) => m.target).sort(), ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu"], "each program started on its own platform");
+eq(wf.jobs.program.strategy.matrix.include.map((m) => m.target).sort(), ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin", "x86_64-pc-windows-msvc.exe", "x86_64-unknown-linux-gnu"], "each program started on its own platform");
 
 // what `collect` takes, run as it is on made-up artifacts: each with its two files, and nothing else
 {
@@ -125,7 +145,7 @@ eq(wf.jobs.program.strategy.matrix.include.map((m) => m.target).sort(), ["aarch6
     } finally { rmSync(t, { recursive: true, force: true }); }
   };
   const mac = "native-addon-darwin-x64", linux = "native-addon-linux-x64-gnu";
-  eq(collect()?.split("\n").filter(Boolean).sort(), names.map((p) => `${sum(p)}  ${p}/sagebrush.node`).sort(), "the four, and their sums");
+  eq(collect()?.split("\n").filter(Boolean).sort(), names.map((p) => `${sum(p)}  ${p}/sagebrush.node`).sort(), "all of them, and their sums");
   for (const [why, change] of [
     ["a file more", (d) => writeFileSync(join(d, linux, "x"), "x")],
     ["another platform's file", (d) => { mkdirSync(join(d, linux, "darwin-x64")); writeFileSync(join(d, linux, "darwin-x64", "sagebrush.node"), "other"); }],
