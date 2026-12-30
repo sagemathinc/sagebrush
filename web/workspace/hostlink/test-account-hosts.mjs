@@ -590,7 +590,8 @@ for(const dies of [null,"took","wrote","written"]) {
   { const l = A.list(), v = await word(a, x), put = () => { l.vouchers = [{ host: h.id, to: x.id, by: a.id, at: v.at, sig: v.sig }]; A.row = { version: A.row.version + 1, data: writeList(l), signer: a.id, at: ++A.seq, epoch: A.epoch }; };
     put(); await x.sync(); const own = !!(await says(x, h, randomBytes(32))).voucher; put(); await b.sync();
     ok(!own && x.hosts.voucherFor(h.id) === "" && !A.list().vouchers.some((w) => w.to === x.id), "one in the list by a browser that didn't approve it: not shown to a host, and taken out", [own, A.list().vouchers]); }
-  const link = await met(x, h, { code: true }); await met(a, h, { stay: true });
+  // (a host that asks about a browser its link let in: the person says yes to this one)
+  const link = await met(x, h, { code: true }); h.sessions.answerHere?.(b64u(x.ch.get(h.id))); await met(a, h, { stay: true });
   ok(link.ok && !a.on(() => a.hosts.asks()).some((q) => q.id === x.id && q.hosts.includes(h.name)), "paired by the host's link: in, and not said to be out", link);
   const q = A.browser("approved in x", { by: x }); await x.on(() => x.hosts.approved(q.id)); x.hosts.stop(); await q.sync();
   ok((await enter(q, h)).ok, "…and it can then let in, by the person's digits, one of its own");
@@ -868,7 +869,8 @@ for (const own of [false, true]) {
   ok(/more/.test(shown()?.text ?? ""), "…till it adds another host", shown()?.text);
   shown()?.close(); await pause(); again.stop?.();
   // let in by the host's own link
-  ok((await met(x, { code: true })).ok && (await met(a)).ok && !a.on(() => a.hosts.asks()).some((q) => q.hosts.length), "paired by the host's link: it's in, and isn't said to be out", a.on(() => a.hosts.asks()));
+  const linked = await met(x, { code: true }); lab.sessions.answerHere?.(b64u(chs.get(x)));
+  ok(linked.ok && (await met(a)).ok && !a.on(() => a.hosts.asks()).some((q) => q.hosts.length), "paired by the host's link: it's in, and isn't said to be out", a.on(() => a.hosts.asks()));
   if (had) Object.defineProperty(globalThis, "document", had); else delete globalThis.document;
   globalThis.HTMLElement = html; rmSync(home, { recursive: true });
 }
