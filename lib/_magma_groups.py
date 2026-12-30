@@ -928,7 +928,49 @@ class _SubgroupRecords(_m._SubgroupData):
             group = MPermGroup(self.G.n, [tuple(x + 1 for x in g) for g in gens], size, up=self.G, computed=True)
         return _m._SubgroupRecord(size, group, self.where)
 
-    _magma_contains = __iter__ = _m._ValueNotModelled._refuse
+    def __iter__(self):
+        return (self._magma_index(i) for i in range(1, len(self.rows) + 1))
+
+    _magma_contains = _m._ValueNotModelled._refuse
+
+
+def normal_subgroups(G):
+    """Sage mode's search (lib/_sage_permgroup_more.py), which needs the group's elements and no multiplication table."""
+    order(G)
+    from sage_permgroup import PermutationGroup
+    from _sage_permgroup_more import normal_subgroups as find
+    gens = gens_of(G)
+    _admit(G.n, gens)
+    P = PermutationGroup([list(g) for g in gens], domain=range(1, G.n + 1))
+    return _SubgroupRecords(G, [(int(H.order()), [g for g in H._gens if g != tuple(range(G.n))]) for H in find(P)], "NormalSubgroups")
+
+
+def _computed(G, gens):
+    """The subgroup of G that the engine's generators give, made in G: G itself when it is all of G, as Magma's."""
+    gens = [tuple(x + 1 for x in g) for g in gens]
+    size = int(_call(["order"], G.n, gens)["order"]) if gens else 1
+    return G if size == order(G) else MPermGroup(G.n, gens, size, up=G, computed=True)
+
+
+def center(G):
+    order(G)
+    gens = gens_of(G)
+    return _computed(G, _engine_group(G, "centralizer", sub=[[x - 1 for x in g] for g in gens]) if gens else [])
+
+
+def normalizer(G, H):
+    order(G)
+    gens = gens_of(H)
+    if not all(_has(G, g) for g in gens):
+        raise MagmaError("Normalizer outside the ambient group is not supported yet", "'Normalizer'")
+    if not gens:
+        return G
+    return _computed(G, _engine_group(G, "normalizer", sub=[[x - 1 for x in g] for g in gens]))
+
+
+def sylow(G, p):
+    order(G)
+    return _computed(G, _engine_group(G, "sylow", p=p)[0]["gens"] if p <= G.n else [])
 
 
 class _SmallGroup:
@@ -982,55 +1024,7 @@ class _SmallGroup:
                     todo.append(x)
         return frozenset(seen)
 
-    def group(self, members):
-        """The subgroup of these members, made in G: G itself when they are all, as Magma's. Keep only generators which
-        enlarge it."""
-        gens, H = [], {self.one}
-        for x in members:
-            if x not in H:
-                gens.append(x)
-                H = self.closure(gens)
-        if len(H) == self.size:
-            return self.G
-        return MPermGroup(self.n, [tuple(i + 1 for i in self.elements[g]) for g in gens], len(H), up=self.G, computed=True)
-
-    def center(self):
-        return self.group(x for x, row in enumerate(self.mul) if all(row[g] == self.mul[g][x] for g in self.gens))
-
-    def normalizer(self, H):
-        gens = [self.index.get(tuple(i - 1 for i in h)) for h in dict.fromkeys(gens_of(H))]
-        if None in gens:
-            raise MagmaError("Normalizer outside the ambient group is not supported yet", "'Normalizer'")
-        members = self.closure(gens)
-        return self.group(x for x in range(self.size) if all(self.conjugate(h, x) in members for h in gens))
-
-    def sylow(self, p):
-        # In a Sylow p-group containing H, a proper H is strictly smaller
-        # than its normalizer. Adjoin an element of order p modulo H.
-        H, gens = {self.one}, []
-        # Start with (1,...,p) when present. In Sym(4) the transposition
-        # (1,2) selects the unique Sylow 2-subgroup preserving 12 | 34.
-        if p <= self.n:
-            cycle = tuple(range(1, p)) + (0,) + tuple(range(p, self.n))
-            if cycle in self.index:
-                gens.append(self.index[cycle])
-                H = self.closure(gens)
-        while (self.size // len(H)) % p == 0:
-            for x in range(self.size):
-                if x in H or any(self.conjugate(h, x) not in H for h in gens):
-                    continue
-                y = x
-                for _ in range(p - 1):
-                    y = self.mul[y][x]
-                if y in H:
-                    gens.append(x)
-                    H = self.closure(gens)
-                    break
-            else:
-                raise MagmaError("SylowSubgroup for this group is not supported yet", "'SylowSubgroup'")
-        return self.group(gens)
-
-    def subgroups(self, normal):
+    def subgroups(self):
         """Extend one representative per conjugacy class by one element
         at a time. Mark every conjugate, so a class is visited only once.
         A singleton class is exactly a normal subgroup."""
@@ -1055,10 +1049,8 @@ class _SmallGroup:
                 before = len(seen)
                 self.mark_conjugates(K, seen)
                 singleton = len(seen) == before + 1
-                if singleton or not normal:
-                    rows.append((len(K), [self.elements[g] for g in more] if singleton else None))
-        name = "NormalSubgroups" if normal else "Subgroups"
-        return _SubgroupRecords(self.G, rows, name)
+                rows.append((len(K), [self.elements[g] for g in more] if singleton else None))
+        return _SubgroupRecords(self.G, rows, "Subgroups")
 
     def mark_conjugates(self, K, seen):
         # Reserve one row of membership slots per subgroup before keeping

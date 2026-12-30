@@ -14290,6 +14290,7 @@ _CALL_POS_NAMES = frozenset((
     "AlternatingGroup Centre CommutatorSubgroup Core CosetAction CosetImage CosetKernel Cycle CycleDecomposition CycleStructure "
     "DerivedLength DerivedSeries Fix GeneratorsSequence GSet IsAlternating IsAltsym IsCyclic IsElementaryAbelian IsNormal IsPerfect "
     "IsRegular IsSemiregular IsSimple IsSoluble IsTrivial LowerCentralSeries NilpotencyClass NormalClosure NumberOfGenerators RightTransversal "
+    "ChiefSeries CompositionSeries FittingSubgroup FrattiniSubgroup MinimalNormalSubgroups pCore Radical Socle SolubleRadical SolvableRadical Sylow UpperCentralSeries "
     "SolubleResidual Transitivity Transversal WreathProduct Exponent FactoredOrder IsNilpotent Rep Representative Support "
     "aInvariants jInvariant "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
@@ -19685,7 +19686,8 @@ def _groups_intrinsic(name):
 
 for _name in """AlternatingGroup Centre CommutatorSubgroup Core CosetAction CosetImage CosetKernel Cycle CycleDecomposition CycleStructure DerivedLength
 DerivedSeries Fix GeneratorsSequence GSet IsAlternating IsAltsym IsCyclic IsElementaryAbelian IsNormal IsPerfect IsRegular IsSemiregular IsSimple IsSoluble
-IsTrivial LowerCentralSeries NilpotencyClass NormalClosure NumberOfGenerators RightTransversal SolubleResidual Transitivity Transversal WreathProduct""".split():
+IsTrivial LowerCentralSeries NilpotencyClass NormalClosure NumberOfGenerators RightTransversal SolubleResidual Transitivity Transversal WreathProduct
+ChiefSeries CompositionSeries FittingSubgroup FrattiniSubgroup MinimalNormalSubgroups pCore SolubleRadical SolvableRadical Sylow UpperCentralSeries""".split():
     globals()[_name] = _groups_intrinsic(_name)
 
 
@@ -19702,7 +19704,7 @@ def _of_groups(name):
     return intrinsic
 
 
-for _name in "Exponent FactoredOrder IsNilpotent Rep Representative Support".split():
+for _name in "Exponent FactoredOrder IsNilpotent Radical Rep Representative Socle Support".split():
     globals()[_name] = _of_groups(_name)
 
 
@@ -21400,7 +21402,7 @@ def _conjugacy_classes(G):
 
 @_signature("NumberOfClasses", "GrpPerm", ret="RngIntElt")
 def _number_of_classes(G):
-    """The number of conjugacy classes of Sym(n), or of an abelian group."""
+    """The number of conjugacy classes of a permutation group."""
     import _magma_classes
     return _magma_classes.number_of_classes(G)
 
@@ -21628,31 +21630,31 @@ def _direct_product(G, H):
 
 @_signature("Center", "GrpPerm", ret="GrpPerm")
 def _center(G):
-    return _groups()._SmallGroup(G).center()
+    return _groups().center(G)
 
 
 @_signature("Normalizer", "GrpPerm", "GrpPerm", ret="GrpPerm")
 def _normalizer(G, H):
     if G.n != H.n:
         raise _arg_error("Normalizer", "Could not find a covering group")
-    return _groups()._SmallGroup(G).normalizer(H)
+    return _groups().normalizer(G, H)
 
 
 @_signature("SylowSubgroup", "GrpPerm", "RngIntElt", ret="GrpPerm")
 def _sylow_subgroup(G, p):
     if p < 2 or not IsPrime(p):
         raise _arg_error("SylowSubgroup", "Argument 2 (%d) should be prime" % p)
-    return _groups()._SmallGroup(G).sylow(p)
+    return _groups().sylow(G, p)
 
 
 @_signature("NormalSubgroups", "GrpPerm", ret="SeqEnum")
 def _normal_subgroups(G):
-    return _groups()._SmallGroup(G).subgroups(True)
+    return _groups().normal_subgroups(G)
 
 
 @_signature("Subgroups", "GrpPerm", ret="SeqEnum")
 def _subgroups(G):
-    return _groups()._SmallGroup(G).subgroups(False)
+    return _groups()._SmallGroup(G).subgroups()
 
 
 @_signature("Ngens", "GrpPerm", ret="RngIntElt")

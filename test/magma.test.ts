@@ -229,8 +229,8 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "Runtime error in 'Random': Random after SetSeed or GetSeed is not supported yet",
     "Runtime error in 'Universe': Universe of this SetEnum is not supported yet",
     "Runtime error in '+': arithmetic of elements of GF(2^11) and GF(2^10) is not supported yet (subfields are computed here only in fields of at most 10^7 elements",
-    "Runtime error in 'ConjugacyClasses': ConjugacyClasses of a dihedral group is not supported yet",
-    "Runtime error in 'ConjugacyClasses': ConjugacyClasses of a permutation group other than Sym(n) or an abelian group is not supported yet",
+    "Runtime error in 'ConjugacyClasses': the order in which Magma lists the 5 conjugacy classes of a dihedral group is not supported yet (their number is)",
+    "Runtime error in 'ConjugacyClasses': the order in which Magma lists the 4 conjugacy classes of a group that is not abelian is not supported yet (their number is)",
     "Runtime error in 'IsSquare': IsSquare's root in Integers(m) for m divisible by 2^6 is not supported yet",
     "Runtime error in 'IsSquare': IsSquare in Integers(m) for m of more than 128 bits is not supported yet",
     "Runtime error in 'IsIrreducible': Argument 1 is not non-zero",
@@ -1971,7 +1971,7 @@ test("the argument guard for finite fields' polynomials and matrices walks withi
   assert.ok(Date.now() - t0 < WALL(30000), `${Date.now() - t0} ms`);
 });
 
-test("ConjugacyClasses of a permutation group that is neither Sym(n) nor abelian is refused, never answered with another group's classes", () => {
+test("ConjugacyClasses of a permutation group that is neither Sym(n) nor abelian: their number, never another group's classes", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const cli = join(__dirname, "..", "src", "cli.js");
@@ -1987,8 +1987,7 @@ test("ConjugacyClasses of a permutation group that is neither Sym(n) nor abelian
   const r = spawnSync(process.execPath, [cli, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stderr.slice(-400));
   const out = r.stdout.replace(/\s+/g, " ");
-  assert.equal(out.match(/ConjugacyClasses of a permutation group other than Sym\(n\) or an abelian group is not supported yet/g)?.length, 3, r.stdout);
-  assert.ok(!/(^|\n)[0-9]+\n/.test(r.stdout), "no class count is printed: " + r.stdout);
+  assert.match(out, /^5 4 .*the order in which Magma lists the 5 conjugacy classes of a group that is not abelian is not supported yet \(their number is\)/, r.stdout);
   assert.match(r.stdout, /end\n$/);
 });
 

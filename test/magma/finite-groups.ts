@@ -179,11 +179,12 @@ test("Sylow subgroups, normalizers, centers and subgroup counts agree with enume
 
 test("subgroup searches refuse oversized tables and unmodelled cases in words and the session continues", () => {
   const out = run([
-    "#NormalSubgroups(Sym(10));", "#Subgroups(Sym(10));",
+    "#NormalSubgroups(Sym(10)); #NormalSubgroups(DirectProduct(Sym(10),Sym(3)));", "#Subgroups(Sym(10));",
     "Normalizer(Alt(4),sub<Sym(4) | (1,2)>);",
     "R := NormalSubgroups(Sym(4)); R[1]; #R;",
   ].join("\n")).replace(/\s+/g, " ").trim();
   assert.equal(out.match(/This computation is larger than Sagebrush allows|Not enough memory for this computation/g)?.length, 2, out);
+  assert.match(out, /^3 /); // (Sym(10), Alt(10), 1: no table is needed)
   assert.match(out, /Normalizer outside the ambient group is not supported yet/);
   assert.match(out, /subgroup records beyond their known fields is not supported yet 4$/);
 });
@@ -194,7 +195,7 @@ test("the subgroup search admits its growing set of conjugates against the colle
     "import _magma as m",
     "G = m.Sym(3)",
     "for m._COLLECT_MAX in [90, 89]:",
-    "    for f in [m.NormalSubgroups, m.Subgroups]:",
+    "    for f in [m.Subgroups]:",
     "        try:",
     "            print(len(f(G)))",
     "        except m.MagmaError as e:",
@@ -202,7 +203,7 @@ test("the subgroup search admits its growing set of conjugates against the colle
   ].join("\n");
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "3\n4\nTrue\nTrue\n");
+  assert.equal(r.stdout, "4\nTrue\n");
 });
 
 test("subgroup counts cannot leak placeholder identities through hashing or nested equality", () => {
@@ -262,4 +263,49 @@ test("the engine's refusal for its memory is an error in words, never an answer 
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, "True 1156353890 1073741824 A permutation group of degree 3 with 1 generator (its stabilizer chain and working space) needs about 1.2 GB, but Sagebrush allows about 1.0 GB for the engine's computations here.\n"
     + "True 1156353890 1073741824 A permutation group's stabilizer chain needs about 1.2 GB, but Sagebrush allows about 1.0 GB for the engine's computations here.\nFalse\n");
+});
+
+test("the number of conjugacy classes of any permutation group; their order and representatives are refused in words", () => {
+  // (Alt(n): the even cycle types, those of distinct odd parts twice; M11: 10 classes, M24: 26, by the ATLAS)
+  const out = run([
+    "print [ NumberOfClasses(Alt(n)) : n in [4..9] ], [ #ConjugacyClasses(DihedralGroup(n)) : n in [4..9] ];",
+    "M11 := sub<Sym(11) | (1,2,3,4,5,6,7,8,9,10,11), (3,7,11,8)(4,10,5,6)>; print Nclasses(M11), #M11;",
+    "D := sub<Sym(5) | (1,2,3,4,5), (2,5)(3,4)>; print NumberOfClasses(D), NumberOfClasses(DihedralGroup(5));",
+    "C := ConjugacyClasses(M11); print #C; C[2];",
+  ].join("\n")).replace(/\s+/g, " ").trim();
+  assert.match(out, /^\[ 4, 5, 7, 9, 14, 18 \] \[ 5, 4, 6, 5, 7, 6 \] 10 7920 4 4 10 /);
+  assert.match(out, /the order in which Magma lists the 10 conjugacy classes of a group that is not abelian is not supported yet \(their number is\)$/);
+});
+
+test("the records of the normal subgroups can be gone through, also for a group with too many elements for a table", () => {
+  const out = run([
+    "print [ N`order : N in NormalSubgroups(Sym(4)) ], &+[ N`order : N in NormalSubgroups(DihedralGroup(4)) ];",
+    "G := sub<Sym(9) | (1,2,3), (1,2), (4,5,6,7,8,9), (4,5)>; print #G, [ N`order : N in NormalSubgroups(G) ];",
+    "for N in NormalSubgroups(Sym(3)) do print #N`subgroup; end for;",
+    "[ #N`subgroup : N in NormalSubgroups(DihedralGroup(4)) ];",
+  ].join("\n")).replace(/\s+/g, " ").trim();
+  assert.match(out, /^\[ 1, 4, 12, 24 \] 23 4320 \[ ([0-9, ]+) \] 1 3 6 /);
+  // (Sym(3) x Sym(6): the products of normal subgroups, and the one between Alt(3) x Alt(6) and the whole)
+  const orders = out.match(/4320 \[ ([0-9, ]+) \]/)![1].split(", ").map(Number).sort((a, b) => a - b);
+  assert.deepEqual(orders, [1, 3, 6, 360, 720, 1080, 2160, 2160, 2160, 4320]);
+  assert.match(out, /choosing a subgroup representative is not supported yet$/);
+});
+
+test("the number of normal subgroups where an abelian normal part gives many of them", () => {
+  // (each number is also that of a separate count: all the products of the normal closures of single elements)
+  const wreath = "(1,2),(3,4),(5,6),(7,8)", rows: [string, number][] = [
+    ["AbelianGroup(GrpPerm,[2,2])", 5], ["AbelianGroup(GrpPerm,[2,2,2,2])", 67], ["AbelianGroup(GrpPerm,[2,2,2,2,2])", 374],
+    ["AbelianGroup(GrpPerm,[3,3,3])", 28], ["AbelianGroup(GrpPerm,[4,4])", 15], ["AbelianGroup(GrpPerm,[2,4,4])", 54],
+    [`sub<Sym(8) | ${wreath},(1,3,5,7)(2,4,6,8)>`, 13], [`sub<Sym(8) | ${wreath},(1,3)(2,4)>`, 78],
+    [`sub<Sym(8) | ${wreath},(1,3,5)(2,4,6)>`, 15], ["sub<Sym(9) | (1,2,3),(4,5,6),(7,8,9),(1,2)(4,5)(7,8)>", 29],
+    ["sub<Sym(9) | (1,2,3),(4,5,6),(7,8,9),(1,4,7)(2,5,8)(3,6,9)>", 8], ["sub<Sym(8) | (1,2,3,4),(1,3),(5,6,7,8),(5,7)>", 91],
+    ["sub<Sym(11) | (1,2,3,4,5),(1,2,3),(6,7),(8,9),(10,11)>", 32],
+  ];
+  assert.deepEqual(run(rows.map(([G]) => `#NormalSubgroups(${G});`).join("\n")).trim().split(/\s+/).map(Number), rows.map(r => r[1]));
+});
+
+test("the normal subgroups of cyclic and dihedral groups of many elements, in a few seconds", () => {
+  // (one for each divisor of n; for the dihedral group of 2n elements, n even, those of the rotations and three more)
+  const out = run("#NormalSubgroups(CyclicGroup(720)); #NormalSubgroups(CyclicGroup(1000)); #NormalSubgroups(DihedralGroup(500));");
+  assert.deepEqual(out.trim().split(/\s+/).map(Number), [30, 16, 15]);
 });

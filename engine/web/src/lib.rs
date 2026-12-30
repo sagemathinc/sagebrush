@@ -1971,6 +1971,25 @@ fn perm_group(v: &Value) -> Result<Value, String> {
                 json!({"gens": perm_json(&d.gens), "order": d.order().to_string()})
             }
             "derived_series" => json!(g.derived_series()?.iter().map(|d| json!({"gens": perm_json(&d.gens), "order": d.order().to_string()})).collect::<Vec<_>>()),
+            // (subgroups, a list of {"gens", "order"}: a series from the largest group down)
+            "sylow" | "composition_series" | "chief_series" | "minimal_normal" | "lower_central_series" | "upper_central_series" | "solvable_radical" => {
+                use sagebrush_group::series;
+                let found = match w.as_str() {
+                    "sylow" => {
+                        let p = v.get("p").and_then(Value::as_u64).filter(|&p| sagebrush_group::named::is_prime(p)).ok_or("p must be a prime")?;
+                        vec![sagebrush_group::sylow::sylow(&g, p)?]
+                    }
+                    "composition_series" => series::composition(&g)?,
+                    "chief_series" => series::chief(&g)?,
+                    "minimal_normal" => series::minimal_normal(&g)?,
+                    "lower_central_series" => series::lower_central(&g)?,
+                    "upper_central_series" => series::upper_central(&g)?,
+                    _ => vec![series::solvable_radical(&g)?],
+                };
+                let kept: u64 = found.iter().map(|h| h.gens.len() as u64 + 1).sum();
+                hold_for_reply(op_reserve("subgroups reply", kept * (n as u64 + 1) * 96)?);
+                json!(found.iter().map(|h| json!({"gens": perm_json(&h.gens), "order": h.order().to_string()})).collect::<Vec<_>>())
+            }
             "contains" => {
                 let x = perms(n, Some(&json!([v.get("g").ok_or("missing g")?])))?;
                 json!(g.contains(&x[0]))

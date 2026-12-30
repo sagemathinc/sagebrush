@@ -10,6 +10,7 @@
 //! Algorithms (2003); M. D. Atkinson, An algorithm for finding the blocks of
 //! a permutation group (1975).
 
+pub mod action;
 pub mod chain;
 pub mod characters;
 pub mod embed;
@@ -18,6 +19,8 @@ pub mod lattice;
 pub mod named;
 pub mod perm;
 pub mod primitive;
+pub mod series;
+pub mod sylow;
 pub mod transitive;
 
 pub use group::Group;

@@ -202,8 +202,8 @@ class _MClasses(MSeq):
 
 
 class _ClassCount(_m._ValueNotModelled):
-    """ConjugacyClasses(G) of an abelian group G whose classes Magma lists in an order, or with generators, not known
-    here: a sequence of which only the length, G's order (each element is its own class), is known.  Whatever shows an
+    """ConjugacyClasses(G) of a group G whose classes Magma lists in an order, or with representatives, not known
+    here: a sequence of which only the length is known.  Whatever shows an
     entry, or depends on their order, is refused."""
 
     _lazy_magma_type = _lazy_ext_type = "SeqEnum"
@@ -469,8 +469,9 @@ def _other_classes(G, count):
         if _is_abelian(gens):
             _known(G, _g.order(G))
             return G._order if count else _ClassCount(G._order, "an abelian group that is not cyclic")
-        name = "NumberOfClasses" if count else "ConjugacyClasses"
-        raise MagmaError("%s of a permutation group other than Sym(n) or an abelian group is not supported yet" % name, "'%s'" % name)
+        classes = len(_g._call(["classes"], n, gens)["classes"])
+        _known(G, _g.order(G))
+        return classes if count else _ClassCount(classes, "a group that is not abelian")
     m, cycles, exps = cyclic
     _known(G, m)
     if m > 1 and n == 2:
@@ -520,8 +521,9 @@ def conjugacy_classes(G, count=False):
     modelled (DihedralGroup(3) is Sym(3)).  With count, the number of a
     group's classes that isn't Sym(n) (None when it is after all)."""
     if isinstance(G, _MDihedralGroup) and G.n != 3:
-        name = "NumberOfClasses" if count else "ConjugacyClasses"
-        raise MagmaError("%s of a dihedral group is not supported yet" % name, "'%s'" % name)
+        # (the identity, for n even the half turn, the other rotations in pairs, and the reflections in one class or two)
+        classes = (G.n + 3) // 2 if G.n % 2 else G.n // 2 + 3
+        return classes if count else _ClassCount(classes, "a dihedral group")
     if not isinstance(G, (_MSymGroup, _MDihedralGroup)):
         C = _other_classes(G, count)
         if C is not None or count:
