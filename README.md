@@ -254,7 +254,8 @@ POSIX defaults.
   which checks it against the release's SHA256SUMS and installs it in
   `~/.local/bin`; Windows: the .zip of [release
   0.10.12](https://github.com/sagemathinc/sagebrush/releases/tag/v0.10.12)), or `npx sagebrush`
-  (Node 22 or newer). The executable is made with Bun, whose JavaScript engine sets two limits
+  (Node 22 or newer). On x86-64 the executable needs a processor with SSE4.2 (made since
+  about 2009), on Linux glibc 2.17 or newer. It is made with Bun, whose JavaScript engine sets two limits
   that Node's doesn't: one array, or one `bytes`, holds at most 4 GiB (more is a `MemoryError`
   that says so), and a NaN loses its sign in an array (`math.copysign(1.0, a[0])` is `1.0` also where `a[0]` was set to `-math.nan`). On a GPU pod, the installer first; with Python,
   `pip install sagebrush`.

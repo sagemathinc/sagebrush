@@ -35,6 +35,10 @@ main() {
     aarch64 | arm64) arch=aarch64 ;;
     *) die "no executable for $(uname -m 2>/dev/null || echo this processor); with Python 3.10 or later: pip install sagebrush" ;;
   esac
+  # (the executable stops with "Illegal instruction" on a processor without SSE4.2, made before about 2009)
+  if [ "$arch-$os" = x86_64-unknown-linux-gnu ] && grep -q '^flags' /proc/cpuinfo 2>/dev/null && ! grep -q '^flags.* sse4_2' /proc/cpuinfo; then
+    die "this computer's processor has no SSE4.2, which the executable needs; with Node 22 or newer: npx sagebrush"
+  fi
   target=$arch-$os
   file=sagebrush-$target.xz
 

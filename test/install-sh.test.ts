@@ -123,6 +123,27 @@ test("install.sh: the executable for each of the four POSIX targets, checked and
   } finally { rmSync(fx.root, { recursive: true, force: true }); }
 });
 
+test("install.sh: a processor without SSE4.2 is told so, and nothing is downloaded; one with it installs", () => {
+  const fx = fixture();
+  try {
+    // (a grep that reads this processor's description in place of /proc/cpuinfo)
+    const under = (flags: string, m = "x86_64") => {
+      const cpu = join(fx.root, "cpuinfo"), dir = join(fx.root, "cpu-" + Math.random().toString(36).slice(2));
+      writeFileSync(cpu, `processor\t: 0\nflags\t\t: ${flags}\n`);
+      const bin = shim(fx.root, "Linux", m, [...BASE_TOOLS.filter((t) => t !== "grep"), "xz", "sha256sum"]);
+      writeFileSync(join(bin, "grep"), `#!/bin/sh\nfor a; do shift; [ "$a" = /proc/cpuinfo ] && a=${cpu}; set -- "$@" "$a"; done\nexec ${which("grep")} "$@"\n`, { mode: 0o755 });
+      const r = spawnSync(which("dash"), [script], { encoding: "utf8", timeout: 60000, env: { PATH: bin, HOME: fx.root, SAGEBRUSH_BASE_URL: "file://" + fx.base, SAGEBRUSH_INSTALL_DIR: dir } });
+      return { ...r, installed: existsSync(join(dir, "sagebrush")) };
+    };
+    const old = under("fpu sse sse2 ssse3 sse4_1 lm");
+    assert.equal(old.status, 1);
+    assert.match(old.stderr, /processor has no SSE4\.2.*npx sagebrush/);
+    assert.ok(!old.installed && !/downloading/.test(old.stderr), old.stderr);
+    assert.ok(under("fpu sse sse2 ssse3 sse4_1 sse4_2 popcnt lm").installed);
+    assert.ok(under("fp asimd", "aarch64").installed);
+  } finally { rmSync(fx.root, { recursive: true, force: true }); }
+});
+
 test("install.sh: SAGEBRUSH_VERSION (with or without v); no PATH hint when the folder is on PATH", () => {
   const fx = fixture();
   try {
