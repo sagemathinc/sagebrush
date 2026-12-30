@@ -1,7 +1,7 @@
 // A picture Codex draws (its imageGeneration item) in a chat on a host, against an assembled host and the stand-in Codex:
 // kept in Attachments and named in the chat's log, never its bytes there; one that failed, isn't a picture or is too large
 // says so; no file that Codex names is ever read; it's in the agent's file, for oneself and for someone else, and there again
-// once that is taken in.
+// once that is taken in. And what Codex does that this version doesn't know: said, never silent.
 //   bun host/test/test-drawn.mjs
 // ci: checks.1 order=99 runner=bun
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -15,10 +15,11 @@ import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("drawn");
 process.exitCode = 1;
+const said = [];
 const home = tempHome("sbdr-"), work = join(home, "work"), dir = join(home, "state"), att = join(home, "Attachments"), cx = join(home, "cx"), STUBS = new URL("./stubs/", import.meta.url).pathname, CLI = new URL("../src/cli.ts", import.meta.url).pathname;
 mkdirSync(work); mkdirSync(cx);
 Object.assign(process.env, { STUB_LOG: join(home, "stub.log"), CODEX_HOME: cx, CLAUDE_CONFIG_DIR: join(home, "cc") });
-const start = () => startHost({ dir, name: "attic", home, work, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.0.0-dev", service: false }, log: () => {} });
+const start = () => startHost({ dir, name: "attic", home, work, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.0.0-dev", service: false }, log: (s) => said.push(s) });
 let H = start(), n = 0;
 const ends = (chat) => until(() => !H.chats.isRunning(chat), 20_000);
 const send = (chat, text) => H.chats.send(chat, { id: `m${++n}`, text });
@@ -95,6 +96,15 @@ try {
     ok(i.code === 0 && got !== A && p && !had.has(p.path.split("/").pop()) && p.path.startsWith(`${att}/`) && readFileSync(p.path).equals(its) && p.w === 1536, "...and taken in again: the picture is there, as a file of the new chat's", [i.out.slice(0, 200), p]);
   }
 
+  // ---- what else it does
+  const O = H.chats.create("codex", "Odd").id;
+  const l = await ask(O, "look");
+  ok(l?.status === "ok" && l.summary === "/w/plot.png" && began(O).at(-1).name === "Looked at", "a picture it looked at: a step, with which", l);
+  await ask(O, "odd");
+  const rows = began(O).slice(1).map((e) => [e.name, e.summary]);
+  ok(JSON.stringify(rows) === JSON.stringify([["Codex did something this version can't show:", "dreamJournal"], ["Codex did something this version can't show:", "unnamed"], ["Waited", "5 s"]]), "of a kind this version doesn't know: a step that says so, once a turn", rows);
+  await ask(O, "odd");
+  ok(said.filter((s) => /can't show: dreamJournal/.test(s)).length === 1 && !said.join("\n").includes("NOT FOR THE LOG") && !logged(O).includes("NOT FOR THE LOG"), "...and once in the host's log, by its kind alone", said.filter((s) => /can't show/.test(s)));
   process.exitCode = 0;
 } catch (e) { ok(false, "ran to its end", String(e?.stack ?? e)); }
 finally { H.stop(); }

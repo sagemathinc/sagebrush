@@ -382,7 +382,7 @@ export function startHost(o: HostOptions) {
           return rel && rel.length <= 512 && !rel.split(/[\\/]/).includes("..") && !rel.startsWith(sep) && !rel.startsWith("/") ? { file: f, rel } : null;
         },
         onRateLimit: (account, info) => accounts.report("codex", account, info),
-        keepDrawn: (data) => keepDrawn(join(workIn(home, work).home, "Attachments"), data),
+        log, keepDrawn: (data) => keepDrawn(join(workIn(home, work).home, "Attachments"), data),
         onCompact: compacted, onProcess: running.onProcess,
       },
       open: {

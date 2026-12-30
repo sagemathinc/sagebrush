@@ -133,6 +133,10 @@ export function lineOf(l: any): Line | Line[] | null {
   return [...texts.flatMap((t) => { const own = CODEX_OWN.exec(t)?.[0]; return own ? [{ said: t, own: OWN_WHOLE.test(t) ? "" : own.trim() }] : []; }), ...(said.trim() ? [{ said }] : [])];
 }
 
+/** Items with a row of their own (toolWords has their words), besides commands, tools, edits, searches and pictures. */
+const ROWS = new Set(["collabAgentToolCall", "sleep", "plan"]);
+/** Items without one: what only repeats another's, or was said to the model alone. */
+const NO_ROW = new Set(["userMessage", "agentMessage", "reasoning", "contextCompaction", "hookPrompt", "functionCallOutput", "subAgentActivity"]);
 /** Why Codex drew no picture; for its picture limit also until when, if it names a time that can be (in seconds). */
 const undrawn = (failure: any): string => {
   if (failure?.type !== "usageLimitExceeded") return "not drawn";
@@ -161,6 +165,7 @@ export type CodexOptions = {
   onRateLimit?: (account: string, info: unknown) => void;
   /** keeps a picture Codex drew (base64), to be shown in the chat (drawn.ts); without this, only its step is */
   keepDrawn?: (data: unknown) => Drawn | { why: string };
+  log?: (s: string) => void;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
   /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
@@ -177,6 +182,8 @@ export type CodexOptions = {
 };
 
 export class CodexDriver {
+  /** the kinds of item it has said in the log that it can't show */
+  private odd = new Set<string>();
   private procs = new Map<string, Proc>();
   /** every process still running, the conversation's current one or one dropped mid-turn */
   private all = new Set<Proc>();
@@ -541,14 +548,27 @@ export class CodexDriver {
       toolFinished(it.id, false, `${d.why}${!failed && typeof it.savedPath === "string" ? `\nCodex has it at ${it.savedPath}` : ""}`, false, { of, why: d.why });
     };
     const text = (id: string, t: string) => { emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text: t }); };
-    const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch", "imageGeneration"]);
+    const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch", "imageGeneration", "imageView"]);
     // (these run within one answer of the model's: no request of their own comes after them)
     const WITHIN = new Set(["webSearch", "imageGeneration"]);
     const label = (it: any) => it.type === "commandExecution" ? "shell" : it.type === "mcpToolCall" ? `${it.server ?? "mcp"}.${it.tool ?? "tool"}` : it.type === "fileChange" ? "edit" : it.type === "webSearch" ? "web_search" : String(it.type);
     const what = (it: any) => it.type === "commandExecution" ? String(it.command ?? "")
       : it.type === "mcpToolCall" ? JSON.stringify(it.arguments ?? {})
       : it.type === "fileChange" ? JSON.stringify({ path: (it.changes ?? []).map((x: any) => String(x?.path ?? "")).join(", ") })
-      : it.type === "webSearch" ? JSON.stringify({ query: it.query || it.action?.query || "", ...(it.action ? { action: it.action } : {}) }) : "";
+      : it.type === "webSearch" ? JSON.stringify({ query: it.query || it.action?.query || "", ...(it.action ? { action: it.action } : {}) })
+      : JSON.stringify({ path: it.path, prompt: it.prompt, text: it.text, ms: it.durationMs });
+    // (what else it did: a row in plain words; one of a kind from after this version is said once a turn, and once in the log)
+    const odd = new Set<string>();
+    const other = (it: any) => {
+      if (NO_ROW.has(it.type)) return;
+      if (ROWS.has(it.type)) { toolStarted(it.id, label(it), what(it)); return toolFinished(it.id, it.status !== "failed", ""); }
+      const kind = typeof it.type === "string" && /^[A-Za-z_]{1,40}$/.test(it.type) ? it.type : "unnamed";
+      if (!this.odd.has(kind)) { this.odd.add(kind); this.o.log?.(`[codex] it did something this version can't show: ${kind}`); }
+      if (odd.has(kind)) return;
+      odd.add(kind);
+      toolStarted(it.id, "unshown", JSON.stringify({ kind }));
+      toolFinished(it.id, it.status !== "failed", "");
+    };
     const textOf = (x: any) => Array.isArray(x) ? x.map((y) => (typeof y === "string" ? y : y?.text ?? "")).join("\n") : typeof x === "string" ? x : "";
 
     // (this turn lets go of its process: a dropped one ends now)
@@ -617,9 +637,9 @@ export class CodexDriver {
           else if (TOOLISH.has(it.type)) {
             toolStarted(it.id, label(it), what(it));
             const ok = !["failed", "declined"].includes(it.status) && !it.error && (it.exitCode === undefined || it.exitCode === null || it.exitCode === 0);
-            const out = it.type === "commandExecution" ? it.aggregatedOutput : it.type === "mcpToolCall" ? (it.error?.message ?? (it.result?.content ?? []).map((x: any) => x?.text ?? "").join("")) : what(it);
+            const out = it.type === "commandExecution" ? it.aggregatedOutput : it.type === "mcpToolCall" ? (it.error?.message ?? (it.result?.content ?? []).map((x: any) => x?.text ?? "").join("")) : it.type === "imageView" ? "" : what(it);
             toolFinished(it.id, ok, String(out ?? ""), it.exitCode === 137 || wasKilled(String(out ?? "")));
-          }
+          } else other(it);
         } else if (m.method === "error" && pr.error?.message && !pr.willRetry) {
           lastError = String(pr.error.message); fault = pr.error;
           if (isLimitError(pr.error)) st.limited = true;

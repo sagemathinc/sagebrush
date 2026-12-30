@@ -29,6 +29,7 @@
 //              $CODEX_HOME/generated_images. HOW: ok; wait (while the file "drawing" is beside $STUB_LOG); failed; limit (its limit
 //              for pictures is reached); text (what came is none); large (9 MB of one); wide (a header of 9000 pixels a side);
 //              away (none in the item, only a file's path: $STUB_AWAY)
+//   "look": it looks at a picture; "odd": it does things of kinds that no host knows, one of them twice
 //   "draw2 HOW WHAT"  two in one turn: one, then one drawn HOW ("wait": once the file is gone)
 //   "sub …"    a subagent works in the turn, in a thread of its own, on another model
 //   "moved …"  Codex moves the turn to another model
@@ -254,6 +255,8 @@ async function runTurn(id, given) {
   }
   const drawing = /^draw (\S+)(?: (.*))?$/s.exec(text), both = /^draw2 (\S+) (.*)$/s.exec(text);
   if (drawing) await draw(id, drawing[1], drawing[2] ?? "", t);
+  if (text === "look") note("item/completed", { threadId: thread, turnId: id, item: { type: "imageView", id: `${id}-l`, path: "/w/plot.png" } });
+  if (text === "odd") for (const [i, type] of ["dreamJournal", "dreamJournal", "<b>x", "sleep", "hookPrompt"].entries()) note("item/completed", { threadId: thread, turnId: id, item: { type, id: `${id}-o${i}`, durationMs: 5000, secret: "NOT FOR THE LOG" } });
   if (both) { await draw(id, "ok", both[2], t); await draw(id, both[1], `${both[2]}, again`, t); }
   if (text.startsWith("slow")) await till(text, text.startsWith("slower") ? 5000 : 1500, () => t.interrupted);
   // (another agent's message comes quoted, after a line that says whose it is)

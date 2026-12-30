@@ -568,7 +568,7 @@ function attButtons(a: Attention): string {
 }
 
 /** A step's words while it runs ("Ran Python": "Running Python"). */
-const DOING: Record<string, string> = { Ran: "Running", Read: "Reading", Wrote: "Writing", Edited: "Editing", Listed: "Listing", Opened: "Opening", Searched: "Searching", Checked: "Checking", Fetched: "Fetching", Drew: "Drawing" };
+const DOING: Record<string, string> = { Ran: "Running", Read: "Reading", Wrote: "Writing", Edited: "Editing", Listed: "Listing", Opened: "Opening", Searched: "Searching", Checked: "Checking", Fetched: "Fetching", Drew: "Drawing", Looked: "Looking" };
 const doing = (name: string) => { const [first] = name.split(" ", 1); return Object.hasOwn(DOING, first) ? DOING[first] + name.slice(first.length) : name; };
 /** What a step is, on its row, and on a running turn's last line (`now`). */
 function stepWords(t: ToolCall, next: boolean, now = false): string {

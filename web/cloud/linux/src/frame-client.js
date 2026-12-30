@@ -1444,6 +1444,10 @@ const TOOL_WORDS = {
   edit: (a) => ["Edited", short(a.path)],
   // (a picture Codex drew; worded as a host words it: host/src/agents/tools.ts)
   imageGeneration: () => ["Drew a picture", ""],
+  // (one it looked at, an agent of its own, a pause, a plan; unshown: an item of a kind not known here)
+  imageView: (a) => ["Looked at", short(a.path)], collabAgentToolCall: (a) => ["Used a helper agent", short(a.prompt)],
+  sleep: (a) => ["Waited", typeof a.ms === "number" ? `${Math.round(a.ms / 1000)} s` : ""], plan: (a) => ["Made a plan", short(a.text)],
+  unshown: (a) => ["Codex did something this version can't show:", short(a.kind)],
   web_search: (a) => a.action?.type === "open_page" ? ["Opened", short(a.action.url)] : a.action?.type === "find_in_page" ? ["Looked in", `${short(a.action.url)}${a.action.pattern ? ` for “${short(a.action.pattern)}”` : ""}`] : ["Searched the web for", short(a.action?.query ?? a.query)],
 };
 const HIDDEN_TOOLS = new Set(["ToolSearch"]);
@@ -1836,14 +1840,17 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     if ((im || ie) && !t.ended && s !== told) { told = s; t.emit(e); }
   };
   const label = (it) => it.type === "commandExecution" ? "shell" : it.type === "mcpToolCall" ? `${it.server ?? "mcp"}.${it.tool ?? "tool"}` : it.type === "fileChange" ? "edit" : it.type === "webSearch" ? "web_search" : it.type;
-  const what = (it) => it.type === "commandExecution" ? String(it.command ?? "") : it.type === "mcpToolCall" ? JSON.stringify(it.arguments ?? {}) : it.type === "fileChange" ? JSON.stringify({ path: (it.changes ?? []).map((x) => String(x.path ?? "")).join(", ") }) : it.type === "webSearch" ? JSON.stringify(webArgs(it)) : "";
+  const what = (it) => it.type === "commandExecution" ? String(it.command ?? "") : it.type === "mcpToolCall" ? JSON.stringify(it.arguments ?? {}) : it.type === "fileChange" ? JSON.stringify({ path: (it.changes ?? []).map((x) => String(x.path ?? "")).join(", ") }) : it.type === "webSearch" ? JSON.stringify(webArgs(it))
+    : JSON.stringify({ path: it.path, prompt: it.prompt, text: it.text, ms: it.durationMs });
   function webArgs(it) {
     const ac = it.action ?? {};
     const query = it.query || ac.query || (Array.isArray(ac.queries) ? ac.queries.filter(Boolean).join(" · ") : "");
     const type = { openPage: "open_page", findInPage: "find_in_page", search: "search" }[ac.type] ?? ac.type;
     return { query, action: { ...ac, type, query } };
   }
-  const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch", "imageGeneration"]);
+  const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch", "imageGeneration", "imageView"]);
+  // (as a host's driver has them: host/src/agents/codex.ts)
+  const ROWS = new Set(["collabAgentToolCall", "sleep", "plan"]), NO_ROW = new Set(["userMessage", "agentMessage", "reasoning", "contextCompaction", "hookPrompt", "functionCallOutput", "subAgentActivity"]);
   const undrawn = (it) => {
     const at = it.failure?.resetsAt, until = Number.isFinite(at) && at * 1000 > Date.now() && at < 1e11 ? ` until ${new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC` : "";
     return it.failure?.type === "usageLimitExceeded" ? `not drawn: its picture limit is reached${until}` : "not drawn";
@@ -1858,6 +1865,17 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     if (!why) try { post({ drew: { turn: tid, call: String(it.id).slice(0, 200), bytes: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) } }); } catch { why = "drawn, but it isn't a picture that can be shown here"; }
     const at = !failed && typeof it.savedPath === "string" ? `\nCodex has it at ${it.savedPath}` : "";
     if (why) t.finished(it.id, false, why + at, { on, why }); else t.finished(it.id, true, "", { on });
+  };
+  const odd = new Set();
+  const other = (it) => {
+    if (NO_ROW.has(it.type)) return;
+    if (ROWS.has(it.type)) { t.started(it.id, label(it), what(it)); return t.finished(it.id, it.status !== "failed", ""); }
+    const kind = typeof it.type === "string" && /^[A-Za-z_]{1,40}$/.test(it.type) ? it.type : "unnamed";
+    if (odd.has(kind)) return;
+    odd.add(kind);
+    console.warn(`codex: it did something this version can't show: ${kind}`);
+    t.started(it.id, "unshown", JSON.stringify({ kind }));
+    t.finished(it.id, it.status !== "failed", "");
   };
   const textOf = (x) => Array.isArray(x) ? x.map((y) => (typeof y === "string" ? y : y?.text ?? "")).join("\n") : typeof x === "string" ? x : "";
   const finish = (st, err) => {
@@ -1890,9 +1908,9 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
           const ok = !["failed", "declined"].includes(it.status) && !it.error && (it.exitCode === undefined || it.exitCode === null || it.exitCode === 0);
           const hits = Array.isArray(it.results) ? it.results : null;
           const out = it.type === "commandExecution" ? it.aggregatedOutput : it.type === "mcpToolCall" ? (it.error?.message ?? (it.result?.content ?? []).map((x) => x.text ?? "").join(""))
-            : it.type === "webSearch" ? (hits ? `${hits.length} result${hits.length === 1 ? "" : "s"}\n` + hits.slice(0, 8).map((h) => [h?.title, h?.url].filter(Boolean).join(" ")).filter(Boolean).join("\n") : "") : what(it);
+            : it.type === "webSearch" ? (hits ? `${hits.length} result${hits.length === 1 ? "" : "s"}\n` + hits.slice(0, 8).map((h) => [h?.title, h?.url].filter(Boolean).join(" ")).filter(Boolean).join("\n") : "") : it.type === "imageView" ? "" : what(it);
           t.finished(it.id, ok, out ?? "");
-        }
+        } else other(it);
       } else if (m.method === "error" && pr.error?.message && !pr.willRetry) lastError = pr.error.message;
       else if (m.method === "turn/completed" && pr.turn && pr.turn.id === turnId) { ended = { status: pr.turn.status, err: pr.turn.error?.message }; settle(); }
     },
