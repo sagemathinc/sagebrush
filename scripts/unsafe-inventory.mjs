@@ -182,7 +182,7 @@ export function scanFile(rel, src) {
 }
 
 function tracked() {
-  return execFileSync("git", ["-C", ROOT, "ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
+  return execFileSync("git", ["-C", ROOT, "ls-files", "-z"], { encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
 }
 
 // ---- the engine workspace's membership, from a strict model of its manifests (#234 r2 U2): no globs, no
