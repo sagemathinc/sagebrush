@@ -29,6 +29,10 @@ for (const c of ["curl -u ann:hunter2 https://example.com", "curl -uann:hunter2 
   "mysql -phunter2 shop", "mysql -u root -phunter2 shop", "mysql -uroot -p'hunter2'", "/usr/bin/mysqldump -h db -phunter2 shop", "mariadb -phunter2", "mysql --password=hunter2 shop", "mysql --password hunter2", "mysql --password='hunter2'", "cd /srv &&\nmysql -phunter2", "sshpass -p hunter2 ssh ann@box", "docker login -u ann -p hunter2", "tool --pass hunter2", "curl -H 'Authorization: Basic YW5uOmh1bnRlcjI=' example.com"])
   for (const t of [c, `Bash: ${c}`]) ok(sayable(t) === "", `no text at all where a command has a password in it: ${t.replace("\n", " ")}`, sayable(t));
 for (const t of ["Bash: git push -u origin main", "Bash: mkdir -p build/out", "Bash: ssh -p 2222 ann@box", "Bash: cp -pr a b", "Bash: python3 -u run.py", "Which user: ann or bob?", "Bash: mysql shop < dump.sql"]) ok(sayable(t) === t, `…and it is said where there is none: ${t}`, sayable(t));
+{
+  const t0 = performance.now(), long = [` -${"u".repeat(200_000)}`, `Which one? ${"a".repeat(990)}`, `Which one?\n${"b ".repeat(600)}`].map(sayable), ms = performance.now() - t0;
+  ok(long.every((x) => x === "") && ms < 200 && sayable(`Which one?\n${"b ".repeat(400)}`) === "Which one?", "a text of more than 1,000 characters: nothing of it, and at once", { long, ms });
+}
 ok(sayable(`Is this it: ${KEY.slice(0, 18)}…`) === "Is this it: …", "a long word cut off at the end may be the start of a key: left out", sayable(`Is this it: ${KEY.slice(0, 18)}…`));
 const one = { key: "a/q1", chat: "a", who: "docs", kind: "ask", text: "Which branch?" };
 ok(JSON.stringify(wordsFor([one, { ...one, who: "tests", key: "b/q1" }], true)) === JSON.stringify({ title: "An agent asks you something (2)", body: "" }), "hidden: neither name nor text, also of several");
@@ -278,6 +282,19 @@ try {
     await upTo((s) => !s.now.length);
   }
 
+  // ---- a storage that takes nothing more
+  {
+    for (const T of tabs) await T.ev(`(() => { const real = Storage.prototype.setItem; window.__room = () => { Storage.prototype.setItem = real; return true; }; Storage.prototype.setItem = function (k, v) { if (k === "sb-notices-told-v1") throw new DOMException("full", "QuotaExceededError"); return real.call(this, k, v); }; return true; })()`);
+    const was = (await shown()).loud; [q] = await ask(L, "Is it full?");
+    const came = await upTo((s) => s.now.length === 1 && s.loud === was + 1);
+    for (let i = 0; i < 3; i++) { for (const T of tabs) await T.ev(`(dispatchEvent(new Event("focus")), true)`); await sleep(1500); }
+    ok(came && await quiet(was + 1) && last.now.length === 1 && last.now[0].title === "docs asks", "what was told can't be written, the storage being full: told all the same, and once", last);
+    H.chats.dismiss(L, q); const goes = await upTo((s) => !s.now.length); [q] = await ask(L, "And the next?");
+    ok(goes && await upTo((s) => s.now.length === 1 && s.loud === was + 2 && s.now[0].title === "docs asks"), "…it goes, and the next one is told too", last);
+    H.chats.dismiss(L, q); await upTo((s) => !s.now.length);
+    for (const T of tabs) await T.ev(`window.__room()`);
+  }
+
   // ---- an approval; a turn marked high; nothing else
   let loud = (await shown()).loud;
   H.chats.set(M, { mode: "default" }); // (its program asks first)
@@ -308,7 +325,7 @@ try {
     loud = (await shown()).loud;
     await P.ev(`(localStorage.setItem("t-permission", "denied"), true)`);
     const [x] = await ask(M, "Is it allowed?");
-    const none = await quiet(loud), told = await P.ev(`(localStorage.getItem("sb-notices-told-v1") ?? "").includes("${x}")`);
+    const none = await quiet(loud), told = await P.ev(`Object.keys(JSON.parse(localStorage.getItem("sb-notices-told-v1") ?? "{}").told ?? {}).includes("${M}/${x}")`);
     await P.ev(`(localStorage.setItem("t-permission", "granted"), true)`);
     for (const T of tabs) await T.ev(`(document.dispatchEvent(new Event("visibilitychange")), true)`);
     ok(none && !told && await upTo((s) => s.now.length === 1 && s.loud === loud + 1 && s.now[0].title === "tests asks"), "the browser's leave taken back: nothing counts as told; given again, what waits is told of", { none, told, last });

@@ -138,8 +138,12 @@ function all(): Waits[] {
   return [...new Map([...l, ...[...turns.values()].filter((x) => !asks.has(x.chat))].map((x) => [x.key, x])).values()].sort((a, b) => a.at - b.at);
 }
 type Record_ = { told: Record<string, number>; up: string[]; /** when one last made a sound */ rang: number };
+/** what couldn't be written (a full storage): it holds in this page, so nothing is told over and over */
+let unwritten: Record_ | null = null;
 function record(): Record_ {
-  try { const v = JSON.parse(localStorage.getItem(NOTICES_TOLD) ?? "{}"); return { told: v?.told && typeof v.told === "object" ? { ...v.told } : {}, up: Array.isArray(v?.up) ? v.up.filter((x: unknown) => typeof x === "string") : [], rang: Number(v?.rang) || 0 }; } catch { return { told: {}, up: [], rang: 0 }; }
+  let r: Record_ = { told: {}, up: [], rang: 0 };
+  try { const v = JSON.parse(localStorage.getItem(NOTICES_TOLD) ?? "{}"); r = { told: v?.told && typeof v.told === "object" ? { ...v.told } : {}, up: Array.isArray(v?.up) ? v.up.filter((x: unknown) => typeof x === "string") : [], rang: Number(v?.rang) || 0 }; } catch {}
+  return unwritten ? { told: { ...r.told, ...unwritten.told }, up: unwritten.up, rang: Math.max(r.rang, unwritten.rang) } : r;
 }
 const KEPT_MS = 60 * 86_400_000;
 /** These are told; and which are on the screen now, for the tab that speaks next. */
@@ -147,7 +151,8 @@ function remember(keys: string[], shown = record().up, rings = false) {
   const { told, rang } = record(), now = Date.now(), open = new Set(all().map((x) => x.key));
   for (const k of keys) told[k] = now;
   for (const [k, at] of Object.entries(told)) if (!(now - at < KEPT_MS) && !open.has(k)) delete told[k];
-  try { localStorage.setItem(NOTICES_TOLD, JSON.stringify({ told, up: shown, rang: rings ? now : rang })); } catch {}
+  const r: Record_ = { told, up: shown, rang: rings ? now : rang };
+  try { localStorage.setItem(NOTICES_TOLD, JSON.stringify(r)); unwritten = null; } catch { unwritten = r; }
 }
 
 // ---- the tabs
@@ -194,7 +199,7 @@ function apply() {
   if (!isOn()) {
     stop();
     // (turned off: nothing of it is kept. At a sign-out the tab that spoke may have written it once more)
-    if (!choice().on) try { localStorage.removeItem(NOTICES_TOLD); } catch {}
+    if (!choice().on) { unwritten = null; try { localStorage.removeItem(NOTICES_TOLD); } catch {} }
     return;
   }
   if (!channel) { channel = new BroadcastChannel(LOCK); channel.onmessage = (e) => hear(e.data); ownSaid = ""; seenSaid = ""; }
@@ -274,10 +279,12 @@ const NAMED = /(?:pass(?:word|wd|phrase|code)|\bpass|pwd|secret|token|api[-_ ]?k
 const PAIR = /(?:^|[\s"'`(\[,])(?:-[a-z]*u|--(?:proxy-)?user(?:name)?)[\s"',=]*(?:[^\s:]*|(?<=["'])[^"'\n:]*):\S/i;
 /** programs that take a password after a letter: mysql -p…, sshpass -p … */
 const LETTER = /(?:\b(?:mysql\w*|mariadb[\w-]*|mycli|sshpass|7za?|7zr|unzip|zip|docker|podman|helm|redis-cli|ldap\w+|rabbitmqadmin|mongo\w*)\b)[\s\S]*[\s"'`,]-(?:p|a|w)[\s"',=]*[^\s"',]/i;
+const LONG = 1000;
 const secret = (t: string) => hasCredential(t) || NAMED.test(t) || PAIR.test(t) || LETTER.test(t);
 /** Words as they may stand on a locked screen: none where a key or a password shows in them, or may be cut off at their end. */
 export function sayable(text: string): string {
-  if (secret(text)) return "";
+  // (a long one isn't looked through, so nothing of it is said)
+  if (text.length > LONG || secret(text)) return "";
   return inShort({ text: text.replace(/[\w+/=.-]{12,}…$/, "…") });
 }
 export function wordsFor(l: Waits[], hide: boolean): { title: string; body: string } {
