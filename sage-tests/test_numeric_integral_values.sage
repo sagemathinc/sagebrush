@@ -66,8 +66,16 @@ print(close(complex(integrate(exp(I*x)/(x + 1), x, 0, 1)), integrate(exp(I*x)/(x
 def refuses(f):
     try:
         f(); return False
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, NotImplementedError):
         return True
 print(refuses(lambda: float(J*x)), refuses(lambda: float(I*J)), refuses(lambda: RR(integrate(1/(x + I), x, -oo, oo))))
 W = integrate(sin(x), x, 0, pi, hold=True)
 print(refuses(lambda: int(W)), refuses(lambda: int(10^17*J)), W.n() == float(W), close(W, 2))
+
+print("ends that are near each other for their size")
+a = 2^53
+J = integrate(2*sin(sin(x/a)), x, a, a + 3, hold=True)
+print(close(J.n(), 4.47374484999335), close(float(J), 4.47374484999335), close(RR(-J), -4.47374484999335), int(J), math.floor(J), math.ceil(J))
+print(close(integrate(2*sin(sin(x/a)), x, a + 3, a, hold=True).n(), -4.47374484999335), close(integrate(sin(x), x, a, a + 4, hold=True).n(), cos(a) - cos(a + 4)))
+print(refuses(lambda: float(integrate(sin(x), x, a, a + 1, hold=True))), close(integrate(abs(x - 10^7), x, 10^7 - 1, 10^7 + 1, hold=True).n(), 1))
+print(refuses(lambda: int(integrate(x^(-2/3), x, 0, 1, hold=True))), int(10^6*integrate(sin(sin(x)), x, 0, 1)))

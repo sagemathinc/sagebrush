@@ -68,3 +68,8 @@ True True True True
 True 4 4 5
 True True True
 True True True True
+ends that are near each other for their size
+True True True 4 4 5
+True True
+True True
+True 430606

@@ -3142,10 +3142,23 @@ class Expression:
         return int(v)
 
     def _decided_double(self):
-        """float(self) to take a whole number from; ValueError for an integral so near one that quadrature doesn't tell."""
-        v = float(self)
-        if "F9:integrate4{" in self._s and (not _m.isfinite(v) or abs(v - round(v)) <= 1e-9 * max(1, abs(v))):
-            raise ValueError("cannot decide the whole number next to %s" % self)
+        """float(self) to take a whole number from.  With an integral inside, ValueError where quadrature doesn't tell on
+        which side of a whole number the value is."""
+        inside = [Expression(t).operands()[2:] for t in _closed_integrals(self)]
+        if not inside:
+            return float(self)
+        # (between ends that are near each other for their size, a double may be off by more than its last digits)
+        near = any(not _same(a, b) and _narrow(float(a), float(b)) for a, b in inside)
+        v = None if near else float(self)
+        if v is None or not abs(v - round(v)) > 1e-4 * max(1, abs(v)):
+            # (a double from quadrature is right to 6 digits at least; these are more, and two runs agree on them)
+            try:
+                v = self.n(64)
+            except NotImplementedError as err:
+                raise ValueError("cannot decide the whole number next to %s: %s" % (self, err)) from None
+            v = float(v)
+            if not abs(v - round(v)) > 1e-12 * max(1, abs(v)):
+                raise ValueError("cannot decide the whole number next to %s" % self)
         return v
 
     def __trunc__(self):
@@ -12150,6 +12163,13 @@ def _integral_value(f, x, a, b, bits):
         raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s): in double precision its ends are one number" % (f, x, *ends))
     if a > b:
         return -_integral_value(f, x, *ends[::-1], None)
+    if _narrow(a, b):
+        try:
+            z = complex(_many_digits(f, x, *ends, 64))
+            return z if z.imag else z.real
+        except NotImplementedError:
+            if _apart(*ends):
+                raise
     if a > 0 and f._op()[0] == "mul":
         factors = f.operands()
         constants = [t for t in factors if not t._names()]
@@ -12194,11 +12214,22 @@ def _many_digits(f, x, a, b, bits, unsure=None):
     raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s) at %s bits: %s" % (f, x, a, b, bits, why))
 
 
+def _narrow(a, b):
+    """Whether the finite ends of an integral, doubles, are so near each other that rounding moves them, or a point between
+    them, by a noticeable part of their distance."""
+    return _m.isfinite(a) and _m.isfinite(b) and abs(b - a) < 1e-6 * max(abs(a), abs(b))
+
+
+def _apart(a, b):
+    """Whether the finite ends of an integral have another distance as doubles than they have."""
+    p, q = float(a), float(b)
+    return _m.isfinite(p) and _m.isfinite(q) and abs(q - p - float(_expr(b) - _expr(a))) > 1e-14 * abs(q - p)
+
+
 def _in_doubles(f, x, a, b):
     """The integral as .n() gives it, or None: also if the ends, as doubles, have lost their distance."""
     try:
-        p, q = float(a), float(b)
-        if _m.isfinite(p) and _m.isfinite(q) and abs(q - p - float(_expr(b) - _expr(a))) > 1e-14 * abs(q - p):
+        if _narrow(float(a), float(b)) or _apart(a, b):
             return None
         return complex(_integral_value(f, x, a, b, 53))
     except (ValueError, ArithmeticError, NotImplementedError):
