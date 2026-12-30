@@ -15,6 +15,7 @@ import { UPDATE_MAX_BYTES } from "../src/output-cost";
 import { checkWire, distribution, publishSources } from "../scripts/octave-sources.mjs";
 import { wheels } from "./fallback/wheels.js";
 import { builtAt } from "./build-time.mjs";
+import { hostsFiles } from "./agents/hosts/pages.ts";
 import { checkCloudCoreDefine } from "./cloud-core-define.mts";
 
 /** A site page with the early-alpha notice's script (web/alpha-banner.js), just before </head>. */
@@ -25,6 +26,7 @@ function withAlphaBanner(html: string): string {
   return html.replace("</head>", ALPHA_BANNER_TAG + "</head>");
 }
 const here = import.meta.dir;
+const hostsPages = hostsFiles((f) => readFileSync(join(here, "agents", "hosts", f), "utf8"), { untried: process.env.SAGEBRUSH_HOSTS_UNTRIED === "1" });
 // Where the site is written: web/dist, or SAGEBRUSH_OUT_DIR=<dir> for a second build beside it (a test build's:
 // SAGEBRUSH_TEST_HOOKS=1 SAGEBRUSH_OUT_DIR=web/dist-hooks, served with web/serve.py's SB_DIST), so web/dist stays the
 // build that ships.  A build with an out dir writes nothing outside it: not web/site (as SAGEBRUSH_NO_SITE=1), nor the
@@ -1216,6 +1218,13 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   // (its Copy buttons' script, connect/copy.js, a file of the site's own: the page has no inline script; and the full
   //  reference for agents, connect.md, the long text the page's boxes stand on)
   for (const f of ["index.html", "chats-early.js", "connect/index.html", "connect.md"]) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
+  // ("Where to run a host", /agents/hosts/: cards for people, and recipes for their agents, only those that were tried; none
+  //  yet, no page: agents/hosts/pages.ts)
+  rmSync(join(DIST, "agents", "hosts"), { recursive: true, force: true });
+  for (const [f, text] of hostsPages) {
+    mkdirSync(dirname(join(DIST, "agents", "hosts", f)), { recursive: true });
+    writeFileSync(join(DIST, "agents", "hosts", f), text);
+  }
   const copy = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "connect", "copy.js")], outdir: join(DIST, "agents", "connect"), target: "browser", format: "iife", minify: true });
   if (!copy.success) { for (const l of copy.logs) console.error(l); process.exit(1); }
   // (the page's first scripts, small, put into it: they wait for no request; their hashes are in the page's policy, csp.ts)
@@ -1255,6 +1264,8 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
+    rmSync(join(siteDir, "public", "agents", "hosts"), { recursive: true, force: true });
+    if (hostsPages.size) cpSync(join(DIST, "agents", "hosts"), join(siteDir, "public", "agents", "hosts"), { recursive: true });
     // (the Agents page itself is the site's first page: SITE_MOVED)
     rmSync(join(siteDir, "public", "agents", "index.html"), { force: true });
     for (const f of ["agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "bookmarks.js", "project-window.js", "activity.js", "usage.js", "settings.js", "memory.js", "global.js", "agent-file.js", "older-files.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
