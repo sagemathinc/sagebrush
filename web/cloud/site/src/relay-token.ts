@@ -36,7 +36,7 @@
 // The token is signed for that one relay: HMAC-SHA256(key, host of RELAY_URL + "\n" + "account.expiry").
 
 import type { Ctx, ShareEnv } from "../../share/server.ts";
-import { NO_SITES, paidNow } from "../../share/paid.ts";
+import { paidNow, sitesOf } from "../../share/paid.ts";
 import { assetKey, MAX_AGE, ticket } from "../../linux/src/ticket.ts";
 
 export interface RelayTokenEnv extends ShareEnv {
@@ -174,7 +174,7 @@ async function mayUse(env: RelayTokenEnv, account: string, nowS: number): Promis
   if (!byPlan(env)) return listed(env).has(account);
   if (!env.SHARE_DB) return null;
   try {
-    return (await paidNow(env.SHARE_DB, account, nowS, NO_SITES)).remote;
+    return (await paidNow(env.SHARE_DB, account, nowS, sitesOf(env))).remote;
   } catch {
     return null;
   }

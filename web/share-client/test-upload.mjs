@@ -48,8 +48,10 @@ globalThis.fetch = async (url, init = {}) => {
   // (a share's public record: what the page reads to tell a deleted share from any other 404)
   if (u.includes("/api/share/c/") && (init.method ?? "GET") === "GET") {
     events.push("record " + decodeURIComponent(u.slice(u.indexOf("/api/share/c/") + "/api/share/c/".length)));
-    if (record === "none") throw new TypeError("Failed to fetch");
-    return new Response("{}", { status: record });
+    // (what the site has of it: one answer, or one for each time it's asked, the last from then on)
+    const now = Array.isArray(record) ? (record.length > 1 ? record.shift() : record[0]) : record;
+    if (now === "none") throw new TypeError("Failed to fetch");
+    return typeof now === "string" ? json({ id: "c9", kind: now }) : new Response("{}", { status: now });
   }
   throw new Error("unexpected " + u);
 };
@@ -124,9 +126,10 @@ const run = async (files, limit) => {
   ok(outcomes.every((o) => o.endsWith(":true")), `U2 a file that can't be read, a blob PUT or a check that fails: the upload fails, and nothing is sent to /api/share/collections (${outcomes.join(", ")})`);
 }
 {
-  events = [];
+  events = []; record = "public";
   await uploadCollection({ id: "c9", title: "t", files: [lazy("a", 4)] });
-  ok(events.at(-1) === "version" && !events.some((x) => x.startsWith("new ") || x === "create"), `U3 a new version of a share: as before, only .../versions (${JSON.stringify(events)})`);
+  record = 404;
+  ok(events[0] === "record c9" && events.at(-1) === "version" && !events.some((x) => x.startsWith("new ") || x === "create"), `U3 a new version of a share: as before, only .../versions, once the site has said that it's a public one (${JSON.stringify(events)})`);
   const e = await uploadCollection({ id: null, title: "t", files: [lazy("a", 4)] }).then(() => null, (x) => x);
   ok(e instanceof Error && /attempt/.test(e.message), "U3 ...and a new share without its attempt is refused before anything is sent");
 }
@@ -179,11 +182,21 @@ const run = async (files, limit) => {
     const e = await uploadCollection({ id: "c9", title: "t", files: [lazy("a", 4)] }).then(() => null, (x) => x);
     return { e, asked: events.filter((x) => x.startsWith("record ")) };
   };
-  const deleted = await attempt(404);
-  ok(deleted.e instanceof AttemptError && deleted.e.kind === "gone" && JSON.stringify(deleted.asked) === JSON.stringify(["record c9"]), "G1 a new version refused 404, the share's own record 404 too: gone (its record read once, by id)");
-  for (const [rec, what] of [[200, "another account's share (its record is there)"], [503, "the record answering 503"], ["none", "the record not answering"]]) {
+  // (deleted before it began: not a file is read; and meanwhile, after they were sent)
+  const at = await attempt(404);
+  ok(at.e instanceof AttemptError && at.e.kind === "gone" && events.length === 1, `G0 a share deleted before: gone, and nothing is read or sent (${JSON.stringify(events)})`);
+  for (const [rec, what] of [["private", "it's private"], ["other", "it names another kind"], [503, "it answers 503"], ["none", "no answer"]]) {
     const r = await attempt(rec);
-    ok(!(r.e instanceof AttemptError) && r.e?.status === 404 && r.asked.length === 1, `G2 a new version refused 404, ${what}: a plain error (status 404), never gone`);
+    ok(r.e instanceof Error && !(r.e instanceof AttemptError) && r.e.plain && events.length === 1 && (r.e.code === "other_kind") === (rec === "private"), `G0 a new version that would be public, the site asked what the link is, ${what}: nothing is read or sent (${JSON.stringify(events)})`);
+  }
+  events = [];
+  await uploadCollection({ id: "c9", kind: "private", title: "", files: [lazy("a", 4)] }).catch(() => {});
+  ok(events[0] === "read a", "G0 ...and a private one's, which is sealed, isn't asked about");
+  const deleted = await attempt(["public", 404]);
+  ok(deleted.e instanceof AttemptError && deleted.e.kind === "gone" && JSON.stringify(deleted.asked) === JSON.stringify(["record c9", "record c9"]), "G1 a new version refused 404, the share's own record 404 too: gone (its record read by id)");
+  for (const [rec, what] of [["public", "another account's share (its record is there)"], [503, "the record answering 503"], ["none", "the record not answering"]]) {
+    const r = await attempt(["public", rec]);
+    ok(!(r.e instanceof AttemptError) && r.e?.status === 404 && r.asked.length === 2, `G2 a new version refused 404, ${what}: a plain error (status 404), never gone`);
   }
   versionGone = false; record = 404; failing = null;
 }
@@ -195,6 +208,7 @@ const run = async (files, limit) => {
   ok(ret(signInUrl("/?share#z=abc-_123")) === "/?share", "Sign in: a quick link's z= cells are dropped from the return");
   ok(ret(signInUrl("/nb/x/?a=1#m=sage&c=eyJ4")) === "/nb/x/?a=1", "Sign in: a quick link's c= cells, after its mode, are dropped");
   ok(ret(signInUrl("/agents/?a=1#outside=docs&code=ABC")) === "/agents/?a=1" && ret(signInUrl("/agents/#x=1&code=ABC")) === "/agents/", "Sign in: an agent outside's link is dropped, whole");
+  ok(ret(signInUrl("/s/abcdefghijkl#k=abc-_123")) === "/s/abcdefghijkl", "Sign in: a private link's key is dropped");
   ok(ret(signInUrl("/x/#host=b&pair=CD34")) === "/x/" && ret(signInUrl("/agents/?a=1#anything")) === "/agents/?a=1", "Sign in: a host's pairing link is dropped, and any fragment of the Agents page");
   ok(ret(signInUrl("/agents#aside")) === "/agents" && ret(signInUrl("/agents?a=1#aside")) === "/agents?a=1" && ret(signInUrl("/agents-guide#intro")) === "/agents-guide#intro", "Sign in: the Agents page without a trailing slash also drops its fragment, a different page keeps it");
   ok(["/agents/fleet/#submit", "/agents/connect/#chat"].every((p) => ret(signInUrl(p)) === p) && ret(signInUrl("/agents/index.html#aside")) === "/agents/index.html", "Sign in: a page under the Agents page (Fleet, Connect) keeps its place");

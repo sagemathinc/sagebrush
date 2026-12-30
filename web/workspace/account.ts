@@ -5,6 +5,8 @@
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
+import { withKey } from "../share-client/link-key";
+import { linksHere } from "../share-client/link-keys";
 import { accountHash } from "../sync-protocol/protocol";
 import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_FORGOTTEN, HOSTS_KEY, inDoubt, LEAVING_KEY, linkEpoch, lossAtSignOut, OWNER_KEY, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
 import { accountAsked, doubtHere, DOUBT_EVENT, DOUBT_KEY, filesLocked, noAccounts, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "./signed-in";
@@ -622,6 +624,48 @@ async function mayForget(deleting: boolean, ask: (text: string) => boolean): Pro
   return ask(`${what} saved only in this browser. ${action} deletes ${them} for good.${more} ${deleting ? "Delete your account" : "Sign out"} anyway?`);
 }
 
+/** What a sign-out says of the private links whose keys are in this browser only (share-client/link-keys.ts). */
+export const linksGoing = (n: number): string => `You have ${n === 1 ? "1 private link" : `${n} private links`}. After signing out here you can't copy or update ${n === 1 ? "it" : "them"} any more. ` +
+  `${n === 1 ? "It goes on working for whoever has it, and you can still end it." : "They go on working for whoever has them, and you can still end them."}`;
+/** …and of tries at one that had no answer: the server may have made the link, and only by trying again here is it found. */
+export const triesGoing = (n: number): string => `${n === 1 ? "A private link you tried to make here had no answer, so it may exist." : `${n} private links you tried to make here had no answer, so they may exist.`} After signing out here you can't try again to find ${n === 1 ? "it" : "them"}.`;
+/** …and when this browser can't say whether it has any. */
+export const MAYBE_LINKS_GOING = "This browser can't tell whether it has the keys of private links you made. Signing out deletes any that are here, and then you can't copy or update those links any more.";
+/** The account that is signed in here for certain; null: that can't be told now. */
+async function surelyIn(): Promise<string | null> {
+  const id = ownerNow(), hash = id ? await accountHash(id) : null;
+  return id && ownerNow() === id && signedInHere() === hash && !inDoubt() ? id : null;
+}
+/** Asked only where there are such links, with the links to copy first: whether to sign out. */
+async function linksMayGo(): Promise<boolean> {
+  const before = await surelyIn(), all = await linksHere(), owner = await surelyIn();
+  if (all && !all.length) return true;
+  // (only the account's own links are told of and copied. Where it isn't certain whose any of them is, it's only said that keys go)
+  const rows = all && owner !== null && owner === before && all.every((x) => x.account === owner) ? all : null;
+  const l = (rows ?? []).filter((x) => x.id), tries = (rows ?? []).length - l.length;
+  return new Promise((done) => {
+    const dlg = accountDialog("Sign out?"), words = rows ? [...(l.length ? [linksGoing(l.length)] : []), ...(tries ? [triesGoing(tries)] : [])] : [MAYBE_LINKS_GOING];
+    const said = words.map((textContent) => Object.assign(document.createElement("p"), { textContent }));
+    dlg.classList.add("sbacct-out");
+    dlg.append(...said);
+    const text = l.map((x) => `${x.title}\n${withKey(new URL(`/s/${x.id}`, location.href).href, x.key)}`).join("\n\n");
+    // (the clipboard refused: the links themselves, to copy by hand)
+    const byHand = () => {
+      if (dlg.querySelector("textarea")) return;
+      const t = Object.assign(document.createElement("textarea"), { readOnly: true, value: text, rows: 5, ariaLabel: "Your private links" });
+      t.style.cssText = "display:block;box-sizing:border-box;width:100%;margin:0 0 10px";
+      said[0].after(t);
+      t.select();
+    };
+    const copy: [string, () => void][] = l.length ? [["Copy the links", () => { void (async () => { await navigator.clipboard.writeText(text); made[1].textContent = "Copied"; })().catch(byHand); }]] : [];
+    const made = footOf(dlg, ["Stay", () => dlg.close()], ...copy, ["Sign out", () => { done(true); dlg.close(); }]);
+    for (const b of made.slice(0, -1)) b.className = "sbacct-plain";
+    dlg.addEventListener("close", () => done(false));
+    dlg.showModal();
+    made[0].focus();
+  });
+}
+
 /** My files is still opening, and only it can delete this browser's copies of the account's files: waited for, shown, for as
  *  long as the person likes. "on": it's there. "keep": sign out, the copies left. "stay": don't sign out. */
 function untilOpen(opening: Promise<boolean>): Promise<"on" | "keep" | "stay"> {
@@ -655,8 +699,8 @@ function untilOpen(opening: Promise<boolean>): Promise<"on" | "keep" | "stay"> {
 
 /** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
  *  reached Cloud, the person asked (what wasn't sent stays here); and asked last about bookmarks, notes and posts that go with a
- *  sign-out, as no host has them or that can't be told. Whether to sign out. */
-export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number; leave?: () => Promise<boolean> } = {}): Promise<boolean> {
+ *  sign-out, as no host has them or that can't be told, and about the keys of private links. Whether to sign out. */
+export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number; leave?: () => Promise<boolean>; links?: () => Promise<boolean> } = {}): Promise<boolean> {
   const hooks = pageHooks();
   const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent, unsaved = o.unsaved ?? hooks.unsaved;
   const ask = o.confirm ?? ((t: string) => confirm(t));
@@ -668,7 +712,7 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   //  once what's open is let go of, which keeps such an edit in a copy)
   const drops = () => { let k = 0; try { k = unsaved ? unsaved() : 0; } catch {} return k > 0 && !ask(unsavedQuestion(k)); };
   // (asked last, but before anything open is let go of)
-  const leave = async () => (await mayForget(false, ask)) && (!o.leave || ((await o.leave()) && !drops()));
+  const leave = async () => (await mayForget(false, ask)) && (await (o.links ?? linksMayGo)()) && (!o.leave || ((await o.leave()) && !drops()));
   if (!o.leave && drops()) return false;
   // (what stays here was said, and what wasn't sent)
   if (open === "keep") return leave();
@@ -712,7 +756,7 @@ async function everywhere(account: string, at: { parent: HTMLElement; returnFocu
   // (asked about edits and My files' changes first, as Sign out asks: before anything is signed out, devices too; not
   //  once the dialog is closed, which stops it)
   // (nor is Sign out's own question about My files asked in it: that one deletes this browser's copies, and this may stay)
-  const guarded = (go: () => Promise<boolean>) => leave(async () => (await signOutGuard({ confirm: (t) => dlg.open && confirm(t), unsent: pageHooks().unsent ?? (async () => 0) })) && (await go()));
+  const guarded = (go: () => Promise<boolean>) => leave(async () => (await signOutGuard({ confirm: (t) => dlg.open && confirm(t), links: async () => dlg.open && (await linksMayGo()) && dlg.open, unsent: pageHooks().unsent ?? (async () => 0) })) && (await go()));
   const dlg: HTMLDialogElement = m.openSignOutEverywhere({ account, leave: guarded, forget: forgetHere, signedOut: async () => { await forgetHere(); location.reload(); }, dialog: (title, mayClose) => accountDialog(title, at, mayClose) });
   // (found signed out already: the dialog says so and the page isn't loaded again by it; it is once the dialog closes, if
   //  it has that account's files open)

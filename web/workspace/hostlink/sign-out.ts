@@ -59,6 +59,8 @@ export const HOST_ANSWERED = "sb-host-answered-v1";
 export const HOST_MODELS = "sb-host-models-v1";
 /** What opens the copies of the hosts' folders saved in Cloud (copy-access.ts), sealed. */
 export const HOST_COPIES_DB = "sagebrush-host-copies-v1";
+/** The keys of the private links made in this browser (../../share-client/link-keys.ts). */
+export const LINK_KEYS_DB = "sagebrush-link-keys";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
 /** What was marked in the hosts' chats just before a page went: stars, unread marks, the view; and the files opened or closed beside them (agents/page/host-reader.ts). */
@@ -571,10 +573,10 @@ const keepOnlyHere = async (turn: AbortSignal): Promise<boolean> => (await throu
   return true;
 }, turn)) !== "stopped";
 
-/** The keys, the copies of the chats, of the hosts' files and of the global records, and what opens the folders saved in Cloud: true
+/** The keys, the copies of the chats, of the hosts' files and of the global records, what opens the folders saved in Cloud, and the private links' keys: true
  *  when all are known to be gone (`sure`, as for deleteDb). Records whose they are the person hasn't said yet stay, but at a sign-out,
  *  which has asked about them. */
-const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_FILES_DB, sure), deleteDb(HOST_COPIES_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
+const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_FILES_DB, sure), deleteDb(HOST_COPIES_DB, sure), deleteDb(LINK_KEYS_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
 
 /** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out; "":
  *  nobody, for what is about to be paired here, which goes on). */
