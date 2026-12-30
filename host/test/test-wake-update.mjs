@@ -42,13 +42,16 @@ async function run(kind, ms, { look = false, rec, kill = false, twice = false, k
   cuts(); H.watches.wake(id, w); await until(() => { H.watches.tick(); return !!cut; }, 10_000); await stop();
   if (look) { H.watches.tick(); await sleep(30); H.watches.tick(); }
   const before = answered(H, id); H.stop(); await sleep(100);
-  const records = rec ? strip(rec, w) : 1, first = told(w);
+  // (its stand-in writes a message into its own record, and then into the tally that's counted here: ended between the two, it had it all
+  //  the same, and it isn't to be told again)
+  const lost = strip(null, w) && !told(w) ? 1 : 0, given = () => told(w) + lost;
+  const records = rec ? strip(rec, w) : 1, first = given();
   const open = () => { if (held) writeFileSync(join(home, `gate-w${k0}`), ""); };
   let mid = 0;
   if (twice) {
     H = start(dir, from); const last = from; if (killed) noted(last, `${dir}m`);
     // (its reply is held back still, so the update comes while it runs)
-    await until(() => told(w) > first, 10_000); if (!H.chats.isRunning(id)) throw new Error("the turn that goes on doesn't run"); await go(); await over(); H.stop(); await sleep(100); mid = told(w) - first;
+    await until(() => given() > first, 10_000); if (!H.chats.isRunning(id)) throw new Error("the turn that goes on doesn't run"); await go(); await over(); H.stop(); await sleep(100); mid = given() - first;
     if (killed) { if (from === last) throw new Error("nothing was noted in the second"); // (that turn's line only: a record that's shorter than the host saw it says nothing)
       if (killed === "hasnt") strip("hasnt", w, "your last turn was cut off"); }
   }
@@ -56,7 +59,7 @@ async function run(kind, ms, { look = false, rec, kill = false, twice = false, k
   if (kill && from === dir) throw new Error("nothing was noted");
   H = start(dir, from); await sleep(200);
   for (let i = 0; i < 6; i++) { H.watches.tick(); await sleep(120); await over(); }
-  const r = { first, mid, then: told(w) - first - mid, answered: answered(H, id), before, records, notices: H.chats.get(id).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text) };
+  const r = { first, mid, then: given() - first - mid, answered: answered(H, id), before, records, notices: H.chats.get(id).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text) };
   H.stop();
   return r;
 }
