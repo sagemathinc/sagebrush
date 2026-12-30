@@ -98,7 +98,7 @@ const ENDS_BEFORE: StateFormat<State & { before: Before }> = {
     if (!obj(d) || !["asked", "due", "out", "box", "had"].every((k) => Array.isArray(d[k])) || !obj(d.noted)) throw new Error("not {asked, due, out, box, had, noted, owed}");
     const is = (x: any) => obj(x) && S(x.project) && isEndKind(x.kind) && N(x.at), told = d.out.filter((x: any) => obj(x) && obj(x.news));
     // (news that isn't whole is let go: the rest counts)
-    const before = { box: d.box.filter((x: any) => is(x) && S(x.key) && S(x.who) && N(x.came)), had: d.had.filter(S), noted: Object.fromEntries(Object.entries(d.noted).filter(([, x]: [string, any]) => obj(x) && S(x.turn))), told: told.filter((x: any) => S(x.host) && N(x.at) && is(x.news) && S(x.news.turn)) };
+    const before = { box: d.box.filter((x: any) => is(x) && S(x.key) && S(x.who) && N(x.came)), had: d.had.filter(S), noted: Object.fromEntries(Object.entries(d.noted).filter(([, x]: [string, any]) => obj(x) && S(x.turn))) as Before["noted"], told: told.filter((x: any) => S(x.host) && N(x.at) && is(x.news) && S(x.news.turn)) };
     return { ...ENDS_STATE.check!({ asked: d.asked, due: d.due, out: d.out.filter((x: any) => !told.includes(x)), owed: d.owed, unsure: [] }), before };
   },
 };
