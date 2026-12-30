@@ -4,7 +4,7 @@
 // Gone, with nothing typed: what is at the path is the file to show. Once it has been followed
 // to another path, or what is typed went on in a copy, the path it was opened at is never its own again: if it's gone then,
 // it is missing, whatever has that path by now (another's file), and what is typed next is a copy again.
-import type { FileLocation, LocationEntry } from "./locations";
+import { type FileLocation, type LocationEntry, isGone } from "./locations";
 
 export type Followed = FileLocation & {
   /** the file, by its place's own word for it (fileOf); undefined: not read yet, or the place has none */
@@ -35,20 +35,33 @@ export function followed(loc: FileLocation, unsaved: () => boolean, moved: () =>
     if (to !== was || other !== had) moved();
     return now ?? path;
   };
+  /** `ask` of the file, by its path: where it was, and it was moved before that was answered (missing there by then, or another
+   *  has its name), asked again where it is. null: gone (where). */
+  const ofIt = async <T>(path: string, ask: (p: string) => Promise<T>, version: (r: T) => string | null): Promise<T | null> => {
+    for (let i = 0; ; i++) {
+      const p = await where(path);
+      if (p === null) return null;
+      let r: T | undefined, why: unknown;
+      try { r = await ask(p); } catch (e) { if (!isGone(e)) throw e; why = e; }
+      const v = r === undefined ? null : version(r);
+      if ((v === null || (file && loc.fileOf?.(v) !== file)) && file && loc.where && i < 5 && (await where(path)) !== p) continue;
+      if (r === undefined) throw why;
+      return r;
+    }
+  };
   return Object.assign(Object.create(loc) as FileLocation, {
     file: () => file,
     at: () => to,
     replaced: () => other,
     goOn(made: LocationEntry) { file = loc.fileOf?.(made.version); to = made.path; },
     async read(path: string, o?: Parameters<FileLocation["read"]>[1]) {
-      const p = await where(path);
-      if (p === null) throw Object.assign(new Error(`${to} isn't there`), { code: "missing" });
-      const r = await loc.read(p, o);
+      const r = await ofIt(path, (p) => loc.read(p, o), (r) => r.version);
+      if (r === null) throw Object.assign(new Error(`${to} isn't there`), { code: "missing" });
       if (to === null) file = loc.fileOf?.(r.version);
       return r;
     },
     async versions(paths: string[]) {
-      return Promise.all(paths.map(async (path) => { const p = await where(path); return p === null ? { path, missing: true as const } : (await loc.versions([p]))[0]; }));
+      return Promise.all(paths.map(async (path) => (await ofIt(path, async (p) => (await loc.versions([p]))[0], (v) => (!v || "missing" in v ? null : v.version))) ?? { path, missing: true as const }));
     },
     // (made anew where it was opened, once it's gone: the file from here on)
     async create(path: string, bytes: Uint8Array, by?: Parameters<FileLocation["create"]>[2]) {

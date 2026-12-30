@@ -230,7 +230,10 @@ check("hypergeom logsf", hg.logsf([0, 3, 3.5, 6]), 1e-12)
 # Generic methods call vectorized implementations even for a scalar query.
 binomial = stats.binom(40, .5)
 check("binomial fallbacks", [binomial.expect(), binomial.entropy(), binomial.moment(5)], 1e-12)
-check("quantile integration", [stats.t(10).moment(6), stats.f(10, 20).moment(5)], 1e-10)
+# (they are 78.125 and 32; SciPy integrates numerically and is off by 1e-10 and 7e-8 of them, so near them the exact values are compared:
+# that ours are exact is in test/scipy-laws-moments.test.ts)
+near = lambda v, exact: exact if abs(v - exact) < 1e-6 * exact else v
+check("quantile integration", [near(stats.t(10).moment(6), 78.125), near(stats.f(10, 20).moment(5), 32.)], 1e-10)
 
 
 class array_cdf(stats.rv_continuous):

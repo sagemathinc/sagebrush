@@ -24,7 +24,17 @@
   "owner": "scipy.stats",
   "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
  },
- "lib/_scipy_laws_more.py :: _solve :: done |= (step <= 1e-9 * np.maximum(np.abs(t), 1e-3) * ((ok & near) | same)) | (hi - lo <= 1e-15 * np.abs(t)) #0": {
+ "lib/_scipy_laws_more.py :: _solve :: done |= (step <= 1e-9 * np.maximum(np.abs(t), 1e-3) * ((ok & near) | same)) | shut #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: _solve :: same = off <= 2e-15 * np.maximum(np.abs(goal), 1) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: _solve :: shut = hi - lo <= 1e-15 * np.maximum(np.abs(t), 1e-3) #0": {
   "class": "none",
   "owner": "scipy.stats",
   "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
@@ -59,7 +69,7 @@
   "owner": "scipy.stats",
   "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
  },
- "lib/_scipy_laws_more.py :: crystalball_gen._logcdf :: return np.where(x > -beta, np.log1p(-self._sf(np.maximum(x, -beta), beta, m)), #0": {
+ "lib/_scipy_laws_more.py :: crystalball_gen._logcdf :: up = np.maximum(x, -beta) #0": {
   "class": "none",
   "owner": "scipy.stats",
   "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"

@@ -12,7 +12,7 @@
 //   command, with the bundle node scripts/build-cli.mjs puts beside it in
 //   dist/; a .cjs, which Deno runs as CommonJS)
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, mkdtempSync, openSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -108,5 +108,23 @@ for (const [rt, cmd] of runtimes) {
   check(`${rt}: sys.exit(3)`, st.status === 3, String(st.status));
   const si = spawnSync(cmd[0], cmd.slice(1), { input: "print(6 * 7)\n", encoding: "utf8" });
   check(`${rt}: a program on stdin`, si.stdout === "42\n" && si.status === 0, JSON.stringify([si.stdout, si.stderr]));
+}
+// The native engine's current call ends too: the launcher as it is, beside a stand-in for the bundle that installs the
+// engine's control words (src/runtime/interrupt.ts) and waits in a call of run 5
+{
+  const pkg = mkdtempSync(join(dir, "pkg-"));
+  mkdirSync(join(pkg, "bin"));
+  mkdirSync(join(pkg, "dist"));
+  copyFileSync(new URL("../packages/sagebrush/bin/sagebrush.cjs", import.meta.url).pathname, join(pkg, "bin", "sagebrush.cjs"));
+  writeFileSync(join(pkg, "dist", "sagebrush.cjs"), `const { parentPort } = require("node:worker_threads"), b = new SharedArrayBuffer(24), c = new Int32Array(b, 8, 4);
+c[0] = 1; c[1] = -1; c[2] = 5;
+parentPort.postMessage({ interrupt: b });
+require("node:fs").writeSync(1, "go\\n");
+const t = Date.now();
+while (Atomics.load(c, 1) === -1 && Date.now() - t < 5000) Atomics.wait(c, 3, 0, 20);
+require("node:fs").writeSync(1, "stop up to " + Atomics.load(c, 1) + "\\n");
+`);
+  const r = await interrupted([process.execPath, join(pkg, "bin", "sagebrush.cjs"), "-c", "pass"]);
+  check("node: a call of the native engine ends", r.out === "go\nstop up to 5\n", JSON.stringify(r));
 }
 process.exit(failed ? 1 : 0);

@@ -1,6 +1,8 @@
 // A Ctrl-C at the prompt's front (src/cli.ts promptFront) while an input runs: what it does to the interrupt word
 // the input's code polls (src/runtime/interrupt.ts, bit 0).  Pure, so that its races are tested without a terminal.
 
+import { stopNativeRun } from "./runtime/interrupt";
+
 /** ms: a press this close to an unseen first is that press (a double tap lands both before any call could have
  * polled): four times the 250 ms in which a polling call honours a press. */
 export const PRESS_GRACE = 1000;
@@ -38,6 +40,7 @@ export class PressGate {
     this.last = now;
     Atomics.or(this.intr, 0, 1); // (bit 0, Ctrl-C: the word's other bits left, src/runtime/interrupt.ts)
     Atomics.notify(this.intr, 0); // (a time.sleep waits on the flag)
+    if (this.intr.buffer instanceof SharedArrayBuffer) stopNativeRun(this.intr.buffer);
     return action;
   }
   /** Before an input runs: no press left from before it. */
