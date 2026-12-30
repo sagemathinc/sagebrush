@@ -138,3 +138,11 @@ check([("st.truncpareto.fit(x)", [.143342701630378, 9895.299601301236, 1.1993632
        ("st.vonmises.fit(v, method='MM')", [.9714764933871078, .40090445665814767, .20219605893184806])], 1e-6)
 `), "5 []\n");
 });
+
+test("kappa3's cdf to the last digit where the plain formula holds", () => {
+  // (x (a + x^a)^(-1/a): x/sqrt(2 + x^2) at a = 2, x/(1 + x) at a = 1; and 1 far out, where x^a is beyond the floats)
+  assert.equal(py(`
+import scipy.stats as st
+print(st.kappa3.cdf([.5, 1e200, 0., 1e300], [2., 2., 2., 400.]).tolist() == [1 / 3, 1., 0., 1.], st.kappa3.cdf([.5, 3.], 1.).tolist() == [1 / 3, .75], abs(st.kappa3.cdf(3., .01) / .373732610482271624 - 1) < 1e-12)
+`), "True True True\n");
+});

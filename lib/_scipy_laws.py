@@ -986,7 +986,10 @@ class kappa3_gen(rv_continuous):
             return -_softplus(np.log(a) - a * np.log(x)) / a
 
     def _cdf(self, x, a):
-        return np.exp(self._logcdf(x, a))
+        # (the plain formula where x^a doesn't overflow)
+        with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+            t = a + x ** a
+            return np.where(t < 1e300, x * t ** (-1. / a), np.exp(self._logcdf(x, a)))
 
     def _sf(self, x, a):
         return -np.expm1(self._logcdf(x, a))
