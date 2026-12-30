@@ -104,8 +104,9 @@ export function relayLink(o: RelayLinkOptions) {
       const closed = new Promise<{ code: number; reason: string }>((resolve) => { ws.onclose = (e) => resolve({ code: e.code, reason: e.reason }); ws.onerror = () => {}; });
       ws.onmessage = (e) => {
         let m: any; try { m = JSON.parse(String(e.data)); } catch { return; }
+        // (signs: with this token it also signs as a client, dialhost.ts, so the relay may ask for that)
         if (m?.t === "challenge" && typeof m.nonce === "string" && !up)
-          ws.send(JSON.stringify({ t: "register", pub: b64u(keys.signPub), sig: keys.sign(registerText(origin, m.nonce)), ...(o.token ? { token: o.token } : {}) }));
+          ws.send(JSON.stringify({ t: "register", pub: b64u(keys.signPub), sig: keys.sign(registerText(origin, m.nonce)), ...(o.token ? { token: o.token } : {}), signs: 1 }));
         else if (m?.t === "ok" && m.id === keys.id) { up = true; state = "up"; off = null; backoff = 1000; o.log(`connected to the relay at ${origin} as ${keys.id}`); o.onUp?.(); }
         else if (m?.t === "open" && up && typeof m.pipe === "string" && PIPE_RE.test(m.pipe)) pipe(m.pipe);
       };
