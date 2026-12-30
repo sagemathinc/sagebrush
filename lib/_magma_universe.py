@@ -1613,6 +1613,14 @@ def number_apart(x, s):
     return _no_place(x, lambda: _slot([s]))
 
 
+def _as_element(v):
+    """An element v of a collection for _slot: a ring that is itself the element, [Rationals()], isn't the elements' ring."""
+    return _HELD_RING if v is _ZZ or v is _QQ or isinstance(v, (RealField_, _m._MComplexField, _MPolyRingZQ)) else v
+
+
+_HELD_RING = object()
+
+
 def _slot(ss):
     """The elements of the collections ss, or the declared universe of one."""
     for s in ss:
@@ -1628,7 +1636,7 @@ def _slot(ss):
             if kinds and kinds <= {int, _Fraction}:
                 yield _QQ if _Fraction in kinds else _ZZ  # (numbers alone: their ring is enough)
             else:
-                yield from (v for v in vs if v is not _UNDEF)
+                yield from (_as_element(v) for v in vs if v is not _UNDEF)
 
 
 def _no_place(x, slot):
@@ -1646,8 +1654,8 @@ def _no_place(x, slot):
     if isinstance(x, MTuple):
         def part(i):
             # (or the rings of the tuples' places)
-            ys = lambda: (y.rings if isinstance(y, _MPairUniverse) else y for y in slot() if isinstance(y, (MTuple, _MPairUniverse)))
-            return lambda: (y[i] for y in ys() if len(y) == len(x))
+            ys = lambda: ((y.rings, True) if isinstance(y, _MPairUniverse) else (y, False) for y in slot() if isinstance(y, (MTuple, _MPairUniverse)))
+            return lambda: (y[i] if rings else _as_element(y[i]) for y, rings in ys() if len(y) == len(x))
         return any(_no_place(v, part(i)) for i, v in enumerate(x) if isinstance(v, (MReal, _m._MComplex, MTuple, MSeq, MSet)))
     if isinstance(x, (MSeq, MSet)):
         kind = (MSeq, MRange) if isinstance(x, MSeq) else MSet
@@ -1706,7 +1714,7 @@ def _holds(v, *kinds):
 
 
 def _not_among(x, y):
-    """Whether the real or complex number x is never among elements like y, an element or a ring."""
+    """Whether the real or complex number x is never among elements like y, an element or the ring of all of them."""
     # (among polynomials as among their coefficients)
     if isinstance(y, _MPolyRingZQ):
         y = y.base_ring()
