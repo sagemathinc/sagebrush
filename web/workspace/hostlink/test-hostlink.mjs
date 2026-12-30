@@ -728,7 +728,8 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   const quick = await connectHost(loopWay, { ...opts });
   globalThis.setTimeout = real;
   if ("client" in quick) quick.client.close();
-  ok(ASK_MS >= 60_000 && waits[0] === ASK_MS, "N-24: by default the person has a minute to answer the browser", waits);
+  // (the host runs in this process too: its own timers may come first)
+  ok(ASK_MS >= 60_000 && waits.includes(ASK_MS), "N-24: by default the person has a minute to answer the browser", waits);
   const t1 = Date.now();
   const late2 = await within(connectHost({ ...loopWay, way: { port: dead.port } }, { ...opts, askMs: 700, handshakeMs: 600, WebSocketImpl: slow(500) }), 5000);
   ok(late2.failed?.code === 4408 && Date.now() - t1 >= 1000, "N-25: a socket that opens late still has the handshake's whole limit", { late2, ms: Date.now() - t1 });
