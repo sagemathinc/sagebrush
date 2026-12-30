@@ -16,6 +16,7 @@ import { activityBody, activityDetail, activityRoute, type ActivityView } from "
 import { localMode, sessionOf, sha256Hex, workosMode, type Ctx, type D1, type ShareEnv } from "../../../share/server.ts";
 import { EMAIL_SQL, ORDER, SQL, type Sort } from "./queries.ts";
 import { inDomain } from "../relay-token.ts";
+import { paidNow, siteSetting } from "../../../share/paid.ts";
 import * as html from "./render.ts";
 import { handleLti, LTI_PATH, type LtiAdminService, type LtiGate } from "./lti.ts";
 import { blockSection, handleBlock, type BlockOp } from "./block.ts";
@@ -259,9 +260,10 @@ export async function handleAdmin(req: Request, env: AdminEnv, ctx: Ctx, opts: {
         }
       }
       const ids = await all<Record<string, unknown>>(db.prepare(EMAIL_SQL.IDS).bind(v.id));
+      const paid = workosMode(env) ? await paidNow(db, v.id, t, siteSetting(env).sites) : null;
       title = "Account";
       shownTargets = [target!];
-      body = html.account(r, ids, labelsOf(v.id, ids.map((i) => String(i.email ?? ""))), sync ?? null, usage, purges, syncReqs, note, workosMode(env) ? await blockSection(gate, r, isAdmin(env, v.id), req.method === "HEAD") : "");
+      body = html.account(r, ids, labelsOf(v.id, ids.map((i) => String(i.email ?? ""))), sync ?? null, usage, purges, syncReqs, note, workosMode(env) ? await blockSection(gate, r, isAdmin(env, v.id), req.method === "HEAD") : "", paid);
     } else if (v.view === "search") {
       // (one row past the page: whether there is a next)
       const rows = await people(db.prepare(EMAIL_SQL.SEARCH).bind(t, PAGE + 1, v.page * PAGE, v.q));
@@ -285,7 +287,7 @@ export async function handleAdmin(req: Request, env: AdminEnv, ctx: Ctx, opts: {
       body = await activityBody(v, (q, a, b) => all<Record<string, unknown>>(stmt[q]().bind(a, b)));
     } else {
       title = "Health";
-      body = html.health(opts.build, env.CF_VERSION_METADATA ?? null);
+      body = html.health(opts.build, env.CF_VERSION_METADATA ?? null, workosMode(env) ? siteSetting(env) : null);
     }
   } catch {
     return refuse(503, "D1 couldn't be read; try again");

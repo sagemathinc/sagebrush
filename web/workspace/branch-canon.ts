@@ -13,7 +13,6 @@
 //             a data file: its bytes.
 
 import { canonical as boardText } from "../board/doc";
-import { branchCopy } from "./branch-rules";
 import { docCanonBytes, type Canon } from "./canon-doc";
 import type { Kind } from "./paths";
 
@@ -27,6 +26,7 @@ const enc = new TextEncoder();
  * file's: canon-doc.ts's). */
 export function canonBytes(kind: Exclude<Kind, "folder">, content: any, version: Canon = CANON): Uint8Array {
   if (kind === "file" || kind === "notebook") return docCanonBytes(kind, content, version);
-  if (version === 1) return branchCopy(kind, content).canonical;
+  // (a board's canon 1 is its JSON, as branchCopy writes it: written here, so the review page's chunk hasn't the rest of a copy)
+  if (version === 1) return enc.encode(JSON.stringify(content));
   return enc.encode(boardText(content));
 }
