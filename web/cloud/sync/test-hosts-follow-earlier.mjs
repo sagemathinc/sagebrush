@@ -6,9 +6,8 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome node web/cloud/sync/test-hosts-follow-earlier.mjs
 import { A, DLG, follow, homeOf, J, lab, ok, SECTIONS, sleep, start } from "./hosts-follow-kit.mjs";
 
-await follow("hosts-follow-earlier", 3, async ({ h, load, pair, shot, tab, text, now, title, has, seen, press, gone, saved, look, keepCode, approve, said }) => {
+await follow("hosts-follow-earlier", 3, async ({ h, load, away, pair, shot, tab, text, now, title, has, seen, press, gone, saved, look, keepCode, approve, said }) => {
   const store = async (record) => { const r = await h.fetchAt(h.url, "/__test/e2e?account=" + A, { method: "POST", body: J({ record }) }); if (!r.ok) throw new Error(`the test's store: ${r.status}`); };
-  const away = (P) => P.send("Page.navigate", { url: "about:blank" });
   const version = (P) => P.ev(`fetch("/api/sync/v1/e2e/record", { credentials: "same-origin" }).then((r) => r.json()).then((r) => r.version ?? r.record?.version ?? 0)`);
   const kept = (P) => P.ev(`(JSON.parse(localStorage.getItem("sb-hosts-v1")) ?? []).map((h) => h.name).sort().join()`);
   const forget = async (P, name) => {
