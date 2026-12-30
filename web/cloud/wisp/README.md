@@ -8,7 +8,13 @@ the relay copies bytes and can't read them.
 - `server.mjs`: the relay (Node 24 or later, and `ws`). One source for a VM and for a container.
 - `usage.mjs`: the day's byte counts, behind three functions (`read`, `add`, `save`).
 - `test-wisp.mjs`: its tests, with nothing outside the machine.
+- `ledger.mjs`: the limits counted over several instances together (below); `asks.mjs`: how the relay asks it.
+- `test-ledger.mjs`: the ledger's tests, in a database in memory; `test-asks.mjs`: two relays with one ledger.
+- `ledger-do.mjs`: the ledger as a Durable Object; `test-ledger-do.mjs`: it, in the Workers runtime.
+- `test-held.mjs`: many clients that don't read, at once.
 - `test-floods.mjs`: many tiny frames at once from one client.
+- `test-many.mjs`: more than 1,024 busy streams at once.
+- `test-ledger-worker.mjs`: the ledger's server, and a relay with its address and key.
 - `test-last-bytes.mjs`: a stream that is closed right after its last bytes.
 - `load.mjs`: many clients at once, some of which don't read; it reports the relay's memory.
 
@@ -22,7 +28,8 @@ Nothing here is deployed by a workflow.
 | `KEY_FILE` or `RELAY_KEY` | `/etc/sagebrush-relay/hmac.key` | the key its tokens are signed with, 32 bytes or more, base64. Never both |
 | `HOST`, `PORT` | `127.0.0.1`, `8787` | where it listens (a container usually needs `0.0.0.0`) |
 | `PRODUCTION` | none | 1 refuses to start with any setting for tests or DEV, or without a name, a key file, a usage file and an accounts' file or `ACCOUNTS=site`; it listens only on a socket systemd holds (`LISTEN_FDS`) |
-| `CONNECTIONS` | 32 | open at once, in all: allow 12 MiB of memory for each |
+| `CONNECTIONS` | 32 | open at once, in all, 100 at most: allow 12 MiB of memory for each, beside `HELD_MIB` |
+| `HELD_MIB` | 512 | what may wait, unsent, for all clients together (below) |
 | `CONNECTIONS_PER_ACCOUNT` | 4 | |
 | `MIB_PER_ACCOUNT_PER_DAY` | 2048 | both ways together, UTC days |
 | `MIB_PER_DAY` | 0: no limit | all accounts together. The first time a day passes half of it, the log says so |
@@ -30,13 +37,14 @@ Nothing here is deployed by a workflow.
 | `DRAIN_S` | 0 | how long a stopping relay waits for its open connections |
 | `ACCOUNTS_FILE`, `ACCOUNTS=site` or `ACCOUNTS=any` | none: one is required | who may connect: account ids, one a line, `#` for remarks; or whoever the site says (below). `any` is DEV's: whoever has a token |
 | `ASK_URL`, `ASK_KEY_FILE`, `BLOCKED_FILE` | none: `ACCOUNTS=site` needs all three, and `MIB_PER_DAY` | the site's https origin; the key the relay asks it with, 32 to 1,024 bytes, base64, never the tokens' key; the accounts shut out. Both files 0400, the relay's own |
+| `LEDGER_URL`, `LEDGER_KEY_FILE`, `LEDGER_NAME` | none: all three or none | the ledger that counts for several relays together (below): its https origin; its key, 32 to 1,024 bytes, base64, no other key; this instance's own name, which no other may have (letters, digits, - and _) |
 | `RELAY_NAME` | none | this relay's host name, which its tokens are signed for. Always set in production |
 | `TOKEN_IN_URL` | 0 | 1 also takes the token as `?t=`, for DEV's older page. Never in production |
 | `LOG_BLOCKED` | 0 | 1 logs the names of refused hosts, for tests: they say where a person's programs wanted to go. Off in production |
 | `INSTALL_HOSTS` | 0 | 1 also lists the hosts for installing software in the guest (npm, Node, GitHub, PyPI, Debian, Claude's downloads). Never in production |
 | `PROTO_KEY_FILE`, `PROTO_ORIGIN`, `PROTO_EXPIRES` | none | DEV's prototype page: a second key, for its origins, for at most 7 days. Never in production |
 
-A setting it can't read stops the start. The limits count one instance: two relays count apart.
+A setting it can't read stops the start. The limits count one instance: two relays count apart, unless they have a ledger.
 
 ## The door
 
@@ -75,6 +83,15 @@ it still means nobody gets in.
 Both a connection that is closed this way and a new one from an account that is off, with a good token, end with **4403**:
 "off for this account, don't dial again".
 
+## `/health` and `/ready`
+
+- `/health`: 200 while the relay runs, 503 while it stops (below). Something else means that it has to be started again.
+- `/ready`: 200 when somebody new can get in, else 503 with the reason in a few words: `draining`, `switched off` (everybody, or the list can't
+  be read), `no answer from the ledger`, `no answer from the site`, `busy` (all places taken), `daily bytes of all accounts`, `full` (the
+  ledger has no place left for all relays together). What the site or the ledger said counts for a minute, as they are asked only
+  when somebody connects. A person has to hear of it, but a restart helps
+  with none of them, and would end the open connections.
+
 ## Stopping
 
 On SIGTERM with `DRAIN_S`, the relay takes no new connections, `/health` answers 503, and the open ones go on until they
@@ -82,11 +99,73 @@ end or the time is up. Then it closes those left with **4503**. A new connection
 closed with 4503 at once. No other end uses this code: it means "ask for a new token and dial again". A second signal
 ends the wait. Without `DRAIN_S` it is the same, with no wait.
 
+## The ledger
+
+`ledger.mjs` counts connections and bytes for several instances as one, so that a person's limit is the same however many
+there are. It is written for one Durable Object and needs only SQL and a transaction. `asks.mjs` is the relay's side of it.
+**No deployed relay has one yet.** Without `LEDGER_URL` the relay counts for itself.
+
+- An instance sends one message at a time: the connections it holds, with the bytes of each since it opened, and those
+  that closed. A message sent twice counts once; one that comes late changes nothing.
+- The answer says up to how many bytes each connection may go before the relay asks again (a portion), or why it must end.
+- What it allows is good until the UTC day ends, and the answer says how long that is; the relay counts it from when it
+  sent the message. At midnight an open connection waits until the relay has asked again, so nothing allowed on one day is
+  used on the next. What was used before midnight doesn't count for the new day, except what moved while a message was
+  on its way over midnight: at most one portion for each connection.
+- The site licences together have fewer places than there are, and each licence no more than its own limit, so whoever pays
+  for themselves still finds a place.
+- An instance that says nothing for the length of a lease loses its places. What they had been allowed counts as used, so
+  the day's count is never too low, and too high by at most one portion for each lost connection.
+- **It decides nothing else.** The host list, the tokens and the off switch stay in the relay, which asks nobody for them:
+  they work while the ledger is away.
+- **While the ledger is away** nobody new gets in (503, "no answer from the ledger"). An open connection moves what it was
+  still allowed and then waits, without losing a byte, until the ledger answers. One that waits for 15 minutes is idle, and
+  ends.
+- This instance's own limits, in the table above, hold as well.
+- As a Durable Object it reads its limits from `LEDGER_LIMITS`, one JSON text with every limit that `ledger.mjs` names. With
+  one missing or malformed it answers nobody, so nobody new gets in. It doesn't check who calls it: the Worker in front does.
+
+### The ledger's server
+
+`ledger-worker.mjs` is a Worker of its own (`wrangler.jsonc`) with one route, `POST /`, and the one Durable Object. It answers
+only who sends its key, `LEDGER_KEY`, and refuses pages. Key and length are checked before the message is read and before
+the object wakes. It logs nothing. It stores account ids with today's bytes, the open connections (account, licence label,
+bytes) and the relays' names: no host names, no addresses, no content. **It isn't deployed.** Creating it, its route, its
+key and its limits is a person's decision. In production it has no other address than its own route.
+
+**To change the key**, without stopping anybody:
+
+1. set the new key as `LEDGER_KEY_NEXT`: both are good now;
+2. give each relay the new key in its `LEDGER_KEY_FILE`, and restart it with `DRAIN_S`;
+3. set the new key as `LEDGER_KEY`, and delete `LEDGER_KEY_NEXT`. The old one is worth nothing now.
+
+If a key got out, do the three steps at once.
+
+**If the ledger is away**, nobody new gets in anywhere. `/ready` then answers 503, and the log says why (`asksTheLedger`).
+`/health` stays 200, since a restart of the relay wouldn't help. Whatever watches `/ready` has to tell a person when it isn't
+200 for a minute. A relay that had no
+answer asks again every second, so `/ready` is 200 again soon after the ledger is back. A relay that nobody uses asks
+nothing, so it says so only once somebody has tried to connect.
+
+**To go back to counting alone**, when the ledger stays away: take `LEDGER_URL`, `LEDGER_KEY_FILE` and `LEDGER_NAME` out of each
+relay's settings and restart it. It lets people in at once, by its own limits in the table above. Several relays then count
+apart, so together they allow as many times those limits as there are relays: lower `CONNECTIONS` and `MIB_PER_DAY` first
+if that is too much. Put the three settings back, and restart, when the ledger answers again.
+
 ## A client that doesn't read
 
-What waits for it is counted in bytes and in packets. At 1,024 packets or 4 MiB the relay stops reading its streams, and at
+What waits for it is counted in bytes and in packets. At 1,024 packets, or 4 MiB, the relay stops reading its streams, and at
 1,024 packets the client too, until it has read. Pings count like any packet. At most 32 name lookups run at once for
 one connection, closed streams' included.
+
+All clients together may have `HELD_MIB` waiting, and one may have as much as there is room left, 4 MiB at most and 64 KiB in
+any case. So when many stop reading, less waits for each of them, and there is still room for one that reads. **Nobody is
+closed for it**: a client that doesn't read finds its downloads standing still, and they go on when it reads again. After 15 minutes
+without a byte it ends as idle. The log says `manyDontRead` when room gets tight, and at the stop the most that ever waited.
+
+The relay's memory is more than that: measure it with `load.mjs`, which takes `HELD_MIB` too. Not counted are Node's own buffers, what
+the operating system keeps for each socket, and uploads that wait for a host that doesn't read (at most 4 MiB
+for a connection).
 
 ## A closed stream's last bytes
 
@@ -113,6 +192,12 @@ looks like the real one.
 Small answers to one read go out in one write. After 512 packets and pings in one turn of the event loop the relay reads
 nothing more from that client for 50 ms, so that the others have their turn. A client that keeps to its credit doesn't get
 there. A message in empty pieces that never ends, which no browser sends, closes the connection.
+
+## Many busy streams
+
+Node takes sockets 1,024 at a time and, while that many are ready, begins again up to 48 times before it does anything else.
+So after 1,024 reads from hosts in one turn of the event loop, each further stream that is read is paused until the next
+turn, or until its client, which had too much waiting, has room again. Nothing is lost and nobody is closed. With fewer busy streams nothing is paused for this.
 
 ## What the host list is, and what it is not
 

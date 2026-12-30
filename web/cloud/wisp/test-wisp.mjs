@@ -77,7 +77,7 @@ if (remote) {
   writeFileSync(join(dir, "key"), KEY.toString("base64"), { mode: 0o600 });
   PKEY = randomBytes(32);
   writeFileSync(join(dir, "proto.key"), PKEY.toString("base64"), { mode: 0o600 });
-  for (const f of ["server.mjs", "usage.mjs"]) copyFileSync(join(here, f), join(dir, f));
+  for (const f of ["server.mjs", "usage.mjs", "asks.mjs"]) copyFileSync(join(here, f), join(dir, f));
   mkdirSync(join(dir, "node_modules"));
   symlinkSync(wsDir, join(dir, "node_modules/ws"));
   SERVER = join(dir, "server.mjs");
@@ -370,17 +370,19 @@ if (!remote) {
   c4.child.kill("SIGKILL");
 }
 
+/** /ready's answer: its status and its word */
+const ready = (port = new URL(RELAY).port) => fetch(`http://127.0.0.1:${port}/ready`).then(async (r) => `${r.status} ${(await r.text()).trim()}`);
 // ---- settings, resets, a client that doesn't read, daily limits and draining (local only)
 if (!remote) {
   const base = { RELAY_KEY: KEY.toString("base64"), ORIGINS: ORIGIN };
   for (const [name, bad] of Object.entries({
     "no ORIGINS": { ORIGINS: "" }, "ORIGINS with a path": { ORIGINS: ORIGIN + "/x" }, "ORIGINS *": { ORIGINS: "*" },
     "a short key": { RELAY_KEY: "AAAA" }, "both KEY_FILE and RELAY_KEY": { KEY_FILE: join(dir, "key") },
-    "INSTALL_HOSTS=yes": { INSTALL_HOSTS: "yes" }, "CONNECTIONS=0": { CONNECTIONS: "0" }, "CONNECTIONS=1e9": { CONNECTIONS: "1e9" }, "CONNECTIONS=32x": { CONNECTIONS: "32x" },
+    "INSTALL_HOSTS=yes": { INSTALL_HOSTS: "yes" }, "CONNECTIONS=0": { CONNECTIONS: "0" }, "CONNECTIONS=1e9": { CONNECTIONS: "1e9" }, "CONNECTIONS=101": { CONNECTIONS: "101" }, "CONNECTIONS=32x": { CONNECTIONS: "32x" },
     "MIB_PER_ACCOUNT_PER_DAY=0": { MIB_PER_ACCOUNT_PER_DAY: "0" }, "MIB_PER_DAY=-1": { MIB_PER_DAY: "-1" }, "DRAIN_S=soon": { DRAIN_S: "soon" },
   })) { const x = await start({ ...base, ...bad }); ok(!x.url && x.exit === 1, `settings: ${name} stops the start`, { exit: x.exit }); }
   // (the hooks: without RELAY_TEST=1 a listed test host is not listed, and a pin is not used)
-  const plain = await start({ ...base, HOST: "127.0.0.1", ALLOW_EXTRA: JSON.stringify({ "web.test": [web.address().port] }), TEST_RESOLVE: JSON.stringify({ "web.test": "127.0.0.1" }) });
+  const plain = await start({ ...base, CONNECTIONS: "100", HOST: "127.0.0.1", ALLOW_EXTRA: JSON.stringify({ "web.test": [web.address().port] }), TEST_RESOLVE: JSON.stringify({ "web.test": "127.0.0.1" }) });
   ok(!!plain.url && !plain.logs.includes(base.RELAY_KEY), "settings: the key from RELAY_KEY works, and isn't logged");
   const at = async (url, f) => { const saved = RELAY; RELAY = url; try { return await f(); } finally { RELAY = saved; } };
   await at(plain.url, async () => {
@@ -542,6 +544,7 @@ if (!remote) {
     ok(/^HTTP\/1\.1 200/.test(x.first ?? ""), "draining: an open connection can still open a stream", x);
     const hp = new URL(RELAY).port;
     ok((await fetch(`http://127.0.0.1:${hp}/health`)).status === 503, "draining: /health answers 503");
+    ok((await ready(hp)) === "503 draining", "  ...and so does /ready");
     const n = await raw(mint("newcomer"));
     ok((await within(n.closed, 2000)) === 4503, "draining: a new connection with a good token is closed with 4503 (dial again)");
     ok((await door("bad", ORIGIN)) === 401, "draining: one with a bad token is refused as ever (401)");
@@ -600,7 +603,9 @@ if (!remote) {
     const ann = await raw(mint("ann"));
     await sleep(300);
     ok(ann.ws.readyState === 1, "switched on again: the account may connect");
+    ok((await ready()) === "200 ok", "/ready: ok", await ready());
     rmSync(accounts);
+    ok((await ready()) === "503 switched off", "  ...and not without the file", await ready());
     ok((await within(ann.closed, 3000)) === 4403 && (await off("ann")) === 4403, "the file gone: everybody off");
   });
   sw.child.kill("SIGKILL");
@@ -619,7 +624,7 @@ if (!remote) {
     }); });
     await new Promise((res) => site.listen(0, "127.0.0.1", res));
     writeFileSync(join(dir, "ask"), askKey); writeFileSync(join(dir, "long"), randomBytes(1025).toString("base64")); writeFileSync(blocked, "");
-    const by = { ...base, ACCOUNTS: "site", RELAY_TEST: "1", ASK_URL: `http://127.0.0.1:${site.address().port}`, ASK_KEY_FILE: join(dir, "ask"), BLOCKED_FILE: blocked, MIB_PER_DAY: "10", TEST_KEEP_MS: "200", TEST_AGAIN_MS: "400", TEST_TRUST_MS: "1500" };
+    const by = { ...base, ACCOUNTS: "site", RELAY_TEST: "1", ASK_URL: `http://127.0.0.1:${site.address().port}`, ASK_KEY_FILE: join(dir, "ask"), BLOCKED_FILE: blocked, MIB_PER_DAY: "10", TEST_KEEP_MS: "200", TEST_ASKED_MS: "1000", TEST_AGAIN_MS: "400", TEST_TRUST_MS: "1500" };
     const s = await start(by);
     await at(s.url, async () => {
       ok((await off("eve")) === 4402, "ACCOUNTS=site: a good token for an account the site says no to: 4402");
@@ -641,8 +646,11 @@ if (!remote) {
       for (const c of few) c.ws.close();
       await sleep(250);
       for (const how of [true, "odd", "long", "moved"]) { down = how; ok((await door(mint("ann"), ORIGIN)) === 503, `the site's answer: ${how === true ? "502" : how}: nobody new (503)`); }
+      ok((await ready()) === "503 no answer from the site", "  ...and /ready says so", await ready());
       ok(bob.ws.readyState === 1, "  ...while an open connection goes on");
       ok((await within(bob.closed, 4000)) === 4503, "  ...until the last yes is too old: dial again (4503)");
+      await sleep(1300);
+      ok((await ready()) === "200 ok", "  ...and a while after the last question /ready is 200, so that somebody is sent here again", await ready());
       down = "hangs";
       const t0 = Date.now();
       ok((await door(mint("ann"), ORIGIN)) === 503 && Date.now() - t0 < 5000, "the site never answers: 503 in seconds");
@@ -653,9 +661,6 @@ if (!remote) {
       const again = await raw(mint("bob"));
       await sleep(300);
       ok(again.ws.readyState === 1, "the site is back: so are they");
-      down = true;
-      writeFileSync(blocked, "everybody\n");
-      ok((await within(again.closed, 3000)) === 4403, "everybody shut out, with the site down: open connections too");
       down = false;
       for (const text of ["a b\n", null]) {
         writeFileSync(blocked, ""); await sleep(300);
@@ -665,6 +670,18 @@ if (!remote) {
       ok(!s.logs.includes(askKey), "the key isn't in the log");
     });
     s.child.kill("SIGKILL");
+    writeFileSync(blocked, "");
+    // (the list is read every 2 s; here the last yes is good for longer than that, so that only the list can end a connection)
+    const shut = await start({ ...by, TEST_TRUST_MS: "60000" });
+    await at(shut.url, async () => {
+      const bob = await raw(mint("bob"));
+      down = true;
+      writeFileSync(blocked, "everybody\n");
+      ok((await within(bob.closed, 3000)) === 4403, "everybody shut out, with the site down: open connections too");
+      ok((await ready()) === "503 switched off", "  ...and /ready says so", await ready());
+    });
+    down = false;
+    shut.child.kill("SIGKILL");
     writeFileSync(blocked, "");
     // the site is asked again only by who dials (TEST_AGAIN_MS a minute), so that what a dial learns is seen alone
     const slow = await start({ ...by, TEST_KEEP_MS: "50", TEST_AGAIN_MS: "60000", TEST_TRUST_MS: "2000" });

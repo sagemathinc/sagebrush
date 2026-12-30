@@ -1,0 +1,18 @@
+// The relay's ledger (ledger-worker.mjs).  Not deployed, and no route here: that takes a person's explicit GO, which also sets
+// the route, LEDGER_LIMITS and the key (README.md, "The ledger's server").
+{
+  "name": "sagebrush-relay-ledger",
+  "main": "ledger-worker.mjs",
+  "compatibility_date": "2026-10-01",
+  // Only its own route: no other address leads to it.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Nothing of a request is logged.
+  "observability": { "enabled": false },
+  "logpush": false,
+  "durable_objects": { "bindings": [{ "name": "LEDGER", "class_name": "RelayLedger" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayLedger"] }],
+  // (no JSON on purpose: until it is set, the ledger answers nobody)
+  "vars": { "LEDGER_LIMITS": "SET-IN-THE-DEPLOY-TURN" }
+  // Secrets, set by name in that turn, never in this file: LEDGER_KEY, and LEDGER_KEY_NEXT while the key is changed.
+}

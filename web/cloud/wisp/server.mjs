@@ -23,20 +23,21 @@
 //     it sent has been written out (socket.write returned true, or its one drain listener fired), never while DNS or
 //     the connect is pending. A client that sends past its credit, or holds more than PENDING.stream bytes in one
 //     stream or PENDING.connection in all of them, is closed at once.
-//   - Download (TCP -> client): a socket pauses once the WebSocket has more than 4 MiB unsent, until it has less than
-//     1 MiB, and the connection is closed if it ever has more than PENDING.wsOut (a client that doesn't read).
+//   - Download (TCP -> client): a connection's sockets pause once its WebSocket has more than 4 MiB unsent (less when many
+//     clients don't read: HELD), until it has less than 1 MiB, and the connection is closed if it ever has more than PENDING.wsOut (a client that doesn't read).
 //   - At most LIMITS.connections connections in all, and LIMITS.connectionsPerAccount per account, counted from the
 //     upgrade until the TCP socket has closed; a resource failure destroys the socket at once; DNS and connect each time out after TIMEOUTS.
 //
 // Settings (environment): README.md. The TEST_* ones and *_EXTRA work only with RELAY_TEST=1, never in production.
 import { createServer } from "node:http";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { lookup } from "node:dns/promises";
 import net from "node:net";
 import { WebSocketServer } from "ws";
 import * as counts from "./usage.mjs";
+import { asker } from "./asks.mjs";
 
 const env = process.env;
 const log = (o) => console.log(JSON.stringify({ t: new Date().toISOString(), ...o }));
@@ -138,7 +139,7 @@ if (SITE) {
   if (ASK.key.equals(KEY)) throw new Error("the key in ASK_KEY_FILE must differ from the tokens' key");
 }
 const asked = new Map();
-let askWas = "ok";
+let askWas = "ok", askedAt = 0;
 async function askSite(account) {
   let may = null, why = "ok";
   try {
@@ -150,6 +151,7 @@ async function askSite(account) {
     if (typeof a?.may === "boolean") may = a.may;
     else why = r.status === 200 ? "no answer in it" : String(r.status);
   } catch (e) { why = e.name ?? "error"; }
+  askedAt = Date.now();
   if (why !== askWas) { askWas = why; log({ asksTheSite: why }); }
   return may;
 }
@@ -216,6 +218,36 @@ const FRAMING = 2 * (5 + MAX_PACKET);
 //  and the start of a ping.  Only pieces without content go beyond it)
 const UNFINISHED = 15 * (5 + MAX_PACKET) + 131;
 const TIMEOUTS = { dnsMs: test("TEST_DNS_TIMEOUT_MS", "10000"), connectMs: 10_000 };
+// What waits for all clients together, unsent, is bounded too (HELD_MIB): each connection may have as much waiting as there is
+// room left, 4 MiB at most.  So the more clients don't read, the less waits for each, nobody is closed for it, and there
+// is always some room for one that reads.  LEAST is allowed in any case, so that everybody gets on
+const HELD = { all: int("HELD_MIB", 512, 16, 2 ** 20) * 2 ** 20, one: 4 << 20, least: 64 << 10, now: 0, most: 0, tight: false };
+const mayWait = () => Math.min(HELD.one, Math.max(HELD.least, HELD.all - HELD.now));
+const weighed = (more) => {
+  HELD.now += more;
+  HELD.most = Math.max(HELD.most, HELD.now);
+  // (one line when it gets tight, and none again until there was room for everybody)
+  const m = mayWait();
+  if (!HELD.tight && m < HELD.one / 4) { HELD.tight = true; log({ manyDontRead: conns.size, waitingMiB: Math.round(HELD.now / 2 ** 20) }); }
+  else if (m === HELD.one) HELD.tight = false;
+};
+// Hosts are read in turns.  Node takes sockets 1,024 at a time and, while that many are ready, begins again up to 48 times before
+// it does anything else.  So after 1,024 reads in one turn of the event
+// loop, each further stream that is read waits for the next turn
+const READS = { most: 1024, now: 0, later: new Set() };
+const nextTurn = () => {
+  READS.now = 0;
+  const all = [...READS.later];
+  READS.later.clear();
+  // (paused: its client has too much waiting, and flow() goes on with it)
+  for (const s of all) if (!s.paused) s.socket.resume();
+};
+const hadItsRead = (s) => {
+  if (!READS.now++) setImmediate(nextTurn);
+  if (READS.now <= READS.most) return;
+  READS.later.add(s);
+  s.socket.pause();
+};
 // A stream that is closed while its host may still be reading: the host gets every byte, and then the end.  The relay lets go of
 // the socket when the host has closed too, or else
 //   idleMs  after the system last took a byte, while the relay still has some for it (long: it takes a slow host's in lumps)
@@ -236,7 +268,8 @@ const resolve4 = (host) => STALL.has(host) ? new Promise(() => {})
   : DNS.has(host) ? Promise.resolve(DNS.get(host).map((address) => ({ address })))
   : lookup(host, { all: true, family: 4 });
 const LIMITS = {
-  connections: int("CONNECTIONS", 32, 1, 10_000),
+  // (100 at most; tests may have more)
+  connections: int("CONNECTIONS", 32, 1, TEST ? 10_000 : 100),
   connectionsPerAccount: int("CONNECTIONS_PER_ACCOUNT", 4, 1, 100),
   bytesPerAccountPerDay: int("MIB_PER_ACCOUNT_PER_DAY", 2048, 1, 2 ** 30) * 2 ** 20,
   // (every account together; 0: no such limit)
@@ -289,6 +322,32 @@ export function admit(token, origin, now = Date.now()) {
 const open = new Map();
 const usage = env.USAGE_FILE ? counts.file(env.USAGE_FILE, { failed: (why) => log({ usageFile: why }) }) : counts.memory();
 
+// (the limits over several instances together: asks.mjs.  This instance's own, above, hold as well.  Without LEDGER_URL it
+//  counts alone.  Tests may name a ledger on this machine that asks for no key)
+const LEDGER = env.LEDGER_URL ? { url: env.LEDGER_URL, relay: env.LEDGER_NAME, times: test("TEST_LEDGER_TIMES", "{}") } : test("TEST_LEDGER", "null");
+if (env.LEDGER_URL) {
+  if (!/^https:\/\/[^/\s?#@]+$/.test(LEDGER.url) && !(TEST && /^http:\/\/127\.0\.0\.1:\d+$/.test(LEDGER.url))) throw new Error("LEDGER_URL must be the ledger's https origin");
+  // (another instance's name would free that one's places)
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(LEDGER.relay ?? "")) throw new Error("LEDGER_URL needs LEDGER_NAME, this instance's own: at most 64 letters, digits, - and _");
+  if (!env.LEDGER_KEY_FILE) throw new Error("LEDGER_URL needs LEDGER_KEY_FILE");
+  LEDGER.key = Buffer.from(readFileSync(env.LEDGER_KEY_FILE, "utf8").trim(), "base64");
+  if (LEDGER.key.length < 32 || LEDGER.key.length > 1024) throw new Error("the key in LEDGER_KEY_FILE must be 32 to 1,024 bytes (base64)");
+  if ([KEY, ASK?.key, PROTO?.key].some((k) => k?.equals(LEDGER.key))) throw new Error("the key in LEDGER_KEY_FILE must differ from every other key");
+} else if (env.LEDGER_KEY_FILE || env.LEDGER_NAME) throw new Error("LEDGER_KEY_FILE and LEDGER_NAME need LEDGER_URL");
+else if (LEDGER && !/^http:\/\/127\.0\.0\.1:\d+$/.test(LEDGER.url)) throw new Error("TEST_LEDGER is on this machine");
+// (its answer has a few dozen bytes for each connection: more than this isn't read)
+const LEDGER_ANSWER = 1 << 20;
+const ledger = LEDGER && asker({ relay: LEDGER.relay, place: () => randomBytes(16).toString("base64url"), log, ...LEDGER.times,
+  tell: async (message) => {
+    const r = await fetch(LEDGER.url, { method: "POST", redirect: "error", signal: AbortSignal.timeout(3000), headers: { "content-type": "application/json", ...(LEDGER.key ? { authorization: "Bearer " + LEDGER.key.toString("base64") } : {}) }, body: JSON.stringify(message) });
+    if (r.status !== 200) { await r.body?.cancel(); throw new Error(String(r.status)); }
+    const parts = [];
+    let n = 0;
+    for await (const b of r.body) { if ((n += b.length) > LEDGER_ANSWER) throw new Error("a long answer"); parts.push(b); }
+    // (not the parser's own words: they quote the answer)
+    try { return JSON.parse(Buffer.concat(parts).toString("utf8")); } catch { throw new Error("no answer in it"); }
+  } });
+
 // (draining: no new connections, and /health says so, while the open ones go on; see stop() below.  A page can't see the
 //  status of a refused WebSocket, so a caller with a good token is let in and closed at once with RESTARTING, as the
 //  connections open at the end are: "dial again", which no refusal ever says)
@@ -313,8 +372,28 @@ if (SITE) setInterval(() => {
   for (const acct of new Set([...conns].filter((c) => c.allow === ALLOW).map((c) => c.acct))) ask(acct);
 }, ASK.againMs).unref();
 
+// (the ledger's no to everybody, all relays counted together, and when it said it)
+let ledgerNo = { why: null, at: 0 };
+const ledgerSaid = (no) => { if (no === undefined || no === "full" || no === "daily bytes of all accounts") ledgerNo = { why: no ?? null, at: Date.now() }; };
+/** Why nobody new gets in now, or null: what /ready answers.  (An account's own limits aren't the relay's state.) */
+const shut = () => {
+  if (draining) return "draining";
+  // (an id that no account has: shut out only when everybody is, or when the list can't be read)
+  const list = listed();
+  if (SITE ? !list.has("") : list.size === 0) return "switched off";
+  if (ledger && !ledger.well()) return "no answer from the ledger";
+  // (for a minute: both are asked only when somebody dials, and nobody would, if whoever reads this sent nobody here)
+  const lately = (at) => Date.now() - at < test("TEST_ASKED_MS", "60000");
+  if (ledgerNo.why && lately(ledgerNo.at)) return ledgerNo.why;
+  if (SITE && askWas !== "ok" && lately(askedAt)) return "no answer from the site";
+  if (live >= LIMITS.connections) return "busy";
+  if (usage.read("").all >= LIMITS.bytesPerDay) return "daily bytes of all accounts";
+  return null;
+};
 const server = createServer((req, res) => {
-  if (req.url === "/health") { res.writeHead(draining ? 503 : 200, { "content-type": "text/plain" }); return res.end(draining ? "draining\n" : "ok\n"); }
+  // (200 also while the ledger is away: starting this instance again wouldn't help, and would end the open connections)
+  if (req.url === "/health") { res.writeHead(draining ? 503 : 200, { "content-type": "text/plain" }); return res.end(draining ? "draining\n" : !ledger || ledger.well() ? "ok\n" : "ok, but the ledger doesn't answer: nobody new gets in\n"); }
+  if (req.url === "/ready") { const why = shut(); res.writeHead(why ? 503 : 200, { "content-type": "text/plain", "cache-control": "no-store" }); return res.end((why ?? "ok") + "\n"); }
   res.writeHead(426, { "content-type": "text/plain" }); res.end("a Wisp relay: connect with a WebSocket\n");
 });
 // (a WebSocket message is one Wisp packet: a DATA packet's payload is at most MAX_PACKET)
@@ -364,14 +443,29 @@ server.on("upgrade", (req, socket, head) => {
   // (rest: calls back once no bytes of this connection wait for a host any more, since those take memory as well)
   let rest = (f) => f();
   socket.once("close", () => rest(() => { open.set(acct, Math.max(0, (open.get(acct) ?? 1) - 1)); live--; }));
-  const letIn = (yes) => wss.handleUpgrade(req, socket, head, (ws) => {
+  const upgrade = (yes, share) => wss.handleUpgrade(req, socket, head, (ws) => {
     // (a prototype connection ends when its key expires, even if it opened just before)
     if (allow === PROTO_ALLOW) {
       const t = setTimeout(() => { log({ closed: "proto key expired" }); ws.terminate(); }, Math.max(0, PROTO.expiresMs - Date.now()));
       ws.once("close", () => clearTimeout(t));
     }
-    rest = relay(ws, socket, acct, allow, yes);
+    rest = relay(ws, socket, acct, allow, yes, share);
   });
+  // (what changed while it waited for an answer)
+  const changed = () => (allow === ALLOW && !listed().has(acct) ? [OFF, "off for this account"] : draining ? [RESTARTING, "the relay is restarting"] : null);
+  const letIn = (yes) => {
+    if (!ledger) return upgrade(yes);
+    ledger.open(acct).then((place) => {
+      if (place) ledgerSaid(place.no);
+      if (place?.no === undefined) socket.once("close", () => place?.close());
+      if (socket.destroyed) return place?.close?.();
+      const now = changed();
+      if (now) return turnAway(...now);
+      if (!place) return refuse(503, "no answer from the ledger");
+      if (place.no !== undefined) return refuse(place.no === "connections" || place.no === "daily bytes" ? 429 : 503, place.no);
+      upgrade(yes, place);
+    });
+  };
   if (!SITE || allow !== ALLOW) return letIn();
   // (the slots are held meanwhile, so what waits for the site is bounded too)
   ask(acct).then(({ may, at }) => {
@@ -384,16 +478,32 @@ server.on("upgrade", (req, socket, head) => {
   });
 });
 
-function relay(ws, socket, acct, allow, yes) {
+function relay(ws, socket, acct, allow, yes, place) {
   const t0 = Date.now(), use = { account: acct, up: 0, down: 0, streams: 0, blocked: 0, hosts: {} };
   const streams = new Map(), names = LOG_BLOCKED ? new Set() : null;
   let ended = false, last = Date.now(), unsent = 0, full = false, lookups = 0;
+  // (what may not move before the ledger answers: {id, s, dir, b}, in order; dry: nothing more is read until it has moved)
+  const waits = [];
+  let dry = false;
+  // (closed streams whose hosts still get their last bytes: LEAVING.  Their numbers may be other streams' by now)
+  const leaving = new Set();
+  // (heavy: more waits than may, so its streams aren't read; mine: this connection's part of HELD.now)
+  let heavy = false, mine = 0, gone = false;
+  const weigh = () => { const n = gone ? 0 : ws.bufferedAmount; if (n !== mine) { weighed(n - mine); mine = n; } };
+  ws.once("close", () => { gone = true; weigh(); });
   // (what waits to go out to the client, in packets and in bytes; see UNSENT)
   const out = () => {
     unsent--;
+    weigh();
+    if (heavy) flow();
     if (full && unsent < UNSENT / 2) { full = false; read(); flow(); }
   };
-  const read = () => { if (!full && !resting) ws.resume(); };
+  const queued = () => {
+    if (++unsent < UNSENT || full) return;
+    full = true;
+    stopReading();
+  };
+  const read = () => { if (!full && !dry && !resting) ws.resume(); };
   // (what this client has sent in this turn of the event loop)
   let sentNow = 0, resting = null, framing = 0, unfinished = 0;
   const rest = () => {
@@ -416,14 +526,15 @@ function relay(ws, socket, acct, allow, yes) {
   };
   // (a ping or pong may come between the pieces of a packet, and isn't part of it: 6, its header)
   const control = (data) => { unfinished = Math.max(0, unfinished - data.length - 6); turn(data); };
-  const queued = () => {
-    if (++unsent < UNSENT || full) return;
-    full = true;
+  const stopReading = () => {
     ws.pause();
-    for (const s of streams.values()) { s.paused = true; s.socket?.pause(); }
+    pauseStreams();
   };
+  const pauseStreams = () => { for (const s of streams.values()) { s.paused = true; s.socket?.pause(); } };
   const flow = () => {
-    if (!full && ws.bufferedAmount < 1 << 20) for (const s of streams.values()) if (s.paused) { s.paused = false; s.socket?.resume(); }
+    if (full || dry || ws.bufferedAmount >= Math.min(1 << 20, mayWait() / 2)) return;
+    heavy = false;
+    for (const s of streams.values()) if (s.paused) { s.paused = false; s.socket?.resume(); }
   };
   // (small answers: all that one read from the client asks for go out in one write)
   let gathering = false;
@@ -441,6 +552,7 @@ function relay(ws, socket, acct, allow, yes) {
     queued();
     if (type !== 0x02) gather();
     ws.send(b, out);
+    weigh();
   };
   const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
   // (of: the stream it is about, since the client may have closed it and given its number to another)
@@ -451,8 +563,8 @@ function relay(ws, socket, acct, allow, yes) {
     letGo(s);
     send(0x04, id, Buffer.from([reason]));
   };
-  // (a stream's bytes held here: queued before its socket exists, and written but not yet out of the socket)
-  const held = (s) => s.queued + (s.socket?.writableLength ?? 0);
+  // (a stream's bytes held here: waiting for the ledger, queued before its socket exists, and written but not yet out of the socket)
+  const held = (s) => s.waits + s.queued + (s.socket?.writableLength ?? 0);
   // (bytes for the host that are lost: it sees a reset, never an end that looks like the real one)
   const drop = (s) => {
     const lost = held(s) > 0;
@@ -461,22 +573,22 @@ function relay(ws, socket, acct, allow, yes) {
     if (lost && s.socket && !s.socket.connecting) s.socket.resetAndDestroy(); else s.socket?.destroy();
     left(s);
   };
-  // (closed streams whose hosts still get their last bytes: LEAVING.  Their numbers may be other streams' by now)
-  const leaving = new Set();
   let emptied = null;
   const left = (s) => { clearInterval(s.look); if (leaving.delete(s) && !leaving.size && emptied) { emptied(); emptied = null; } };
   const leave = (s) => {
     const { socket } = s;
     if (socket ? socket.destroyed || (socket.connecting && !held(s)) : !held(s)) return drop(s);
     leaving.add(s);
-    // (without a socket yet: once its host's name is known)
-    if (socket) finish(s);
+    s.thrown = 0;
+    // (without a socket yet: once its host's name is known; and what waits for the ledger goes out first: answered)
+    if (socket && !s.waits) finish(s);
     if (leaving.size > LEAVING.most) drop([...leaving].find((t) => !held(t)) ?? leaving.values().next().value);
   };
   let goneAt = 0;
   const finish = (s) => {
     const { socket } = s;
     if (!socket.connecting) clearTimeout(s.timer);
+    s.finishing = true;
     s.thrown = 0;
     // (the relay's own idle limit would count what the host sends; this looks at what the system still has to take)
     socket.setTimeout(0);
@@ -492,6 +604,7 @@ function relay(ws, socket, acct, allow, yes) {
   };
   const throwAway = (s, n) => {
     if ((s.thrown += n) <= LEAVING.fast) return;
+    // (one whose bytes wait for the ledger doesn't come here: its socket is paused meanwhile)
     if (!s.wrote) return drop(s);
     s.thrown -= LEAVING.slow;
     s.socket.pause();
@@ -499,7 +612,7 @@ function relay(ws, socket, acct, allow, yes) {
     s.timer = setTimeout(() => s.socket.resume(), LEAVING.slowMs);
   };
   const count = (n, dir) => {
-    use[dir] += n; usage.add(acct, n); last = Date.now();
+    use[dir] += n; if (place) place.used += n; usage.add(acct, n); last = Date.now();
     const day = usage.read(acct);
     // (these bytes passed half of the day's limit: one line, and none again after a restart, as the counts are kept)
     if (day.all > LIMITS.bytesPerDay / 2 && day.all - n <= LIMITS.bytesPerDay / 2) log({ halfOfTheDaysBytes: day.all });
@@ -507,6 +620,54 @@ function relay(ws, socket, acct, allow, yes) {
     else if (day.account > LIMITS.bytesPerAccountPerDay) end("over the account's daily byte limit", true);
     else if (day.all > LIMITS.bytesPerDay) end("over the daily byte limit of all accounts", true);
   };
+  const wait = (id, s, dir, b) => {
+    if (dir === "up") s.waits += b.length;
+    waits.push({ id, s, dir, b });
+    if (!dry) { dry = true; stopReading(); }
+    place.more();
+  };
+  /** b from or to stream s, as much of it as may; the rest waits.  Counted when it moves */
+  const move = (id, s, dir, b) => {
+    // (while anything waits there is no room, and an answer moves that first: so nothing overtakes)
+    const n = place ? Math.min(b.length, place.room()) : b.length;
+    // (an empty packet needs no room, and its credit is given back like any other's)
+    if (n || !b.length) {
+      count(n, dir);
+      if (ended) return;
+      pass(id, s, dir, n < b.length ? b.subarray(0, n) : b);
+      if (place && place.used >= place.low) place.more();
+    }
+    if (n < b.length) wait(id, s, dir, b.subarray(n));
+  };
+  // (its host has closed, which Node says even of a paused socket: the client hears of it after the bytes that wait)
+  const waiting = (s) => waits.some((w) => w.s === s && w.dir === "down");
+  const over = (id, s, reason) => { if (streams.get(id) === s && waiting(s)) s.over ??= reason; else closeStream(id, reason, s, leave); };
+  const pass = (id, s, dir, b) => {
+    if (dir === "down") {
+      send(0x02, id, b);
+      if (!heavy && ws.bufferedAmount > mayWait()) { heavy = true; pauseStreams(); }
+    } else if (!s.socket) { s.queue.push(b); s.queued += b.length; }
+    else { write(id, s, b); grant(id, s); }
+  };
+  // (the ledger has answered)
+  const answered = (a) => {
+    if (ended) return;
+    if (a.no !== undefined) { ledgerSaid(a.no); return end("the ledger: " + a.no, true); }
+    for (const w of waits.splice(0)) {
+      // (its stream has closed meanwhile; what the client sent before it closed still goes out)
+      if (streams.get(w.id) !== w.s && !(w.dir === "up" && leaving.has(w.s))) continue;
+      if (w.dir === "up") w.s.waits -= w.b.length;
+      move(w.id, w.s, w.dir, w.b);
+      if (ended) return;
+    }
+    for (const s of leaving) if (s.socket && !s.waits && !s.finishing) finish(s);
+    for (const [id, s] of streams) if (s.over && !waiting(s)) closeStream(id, s.over, s, leave);
+    if (!dry || waits.length) return;
+    dry = false;
+    read();
+    flow();
+  };
+  if (place) place.on = answered;
   // (hard: a resource failure; the socket is destroyed at once. Otherwise a close, and the socket destroyed if the client
   //  hasn't finished it within 5 s)
   const end = (why, hard = false, code = 1000, itself = false) => {
@@ -514,10 +675,12 @@ function relay(ws, socket, acct, allow, yes) {
     conns.delete(conn);
     for (const id of [...streams.keys()]) closeStream(id, REASON.voluntary);
     ended = true;
-    // (itself: the client has gone of its own accord, so what it sent still goes out; else it was let go, and nothing does)
-    for (const s of leaving) if (!itself) drop(s); else goneAt = Date.now();
+    // (itself: the client has gone of its own accord, so what it sent still goes out, but for what the ledger
+    //  hasn't allowed; else it was let go, and nothing does)
+    for (const s of leaving) if (!itself || s.waits) drop(s); else goneAt = Date.now();
     clearTimeout(resting);
-    if (full || resting) ws.resume();
+    if (full || dry || resting) ws.resume();
+    waits.length = 0;
     clearInterval(timer);
     clearTimeout(trusted);
     if (hard) ws.terminate();
@@ -548,7 +711,7 @@ function relay(ws, socket, acct, allow, yes) {
   //  CONTINUE's number, so packets it sent before seeing it still arrive: the relay allows those as well, at most
   //  CREDIT / 2 more)
   const grant = (id, s) => {
-    if (!s.socket || s.waiting || s.queued || s.writes > CREDIT / 2 || s.credit > CREDIT / 2 || streams.get(id) !== s || ended) return;
+    if (!s.socket || s.waiting || s.queued || s.waits || s.writes > CREDIT / 2 || s.credit > CREDIT / 2 || streams.get(id) !== s || ended) return;
     s.credit += CREDIT;
     send(0x03, id, u32(CREDIT));
   };
@@ -561,7 +724,7 @@ function relay(ws, socket, acct, allow, yes) {
   };
 
   ws.on("pong", control);
-  ws.on("ping", (data) => { control(data); if (!ended && ws.readyState === 1) { queued(); gather(); ws.pong(data, false, out); } });
+  ws.on("ping", (data) => { control(data); if (!ended && ws.readyState === 1) { queued(); gather(); ws.pong(data, false, out); weigh(); } });
   ws.on("message", (data, isBinary) => {
     unfinished = 0;
     turn(data);
@@ -578,7 +741,7 @@ function relay(ws, socket, acct, allow, yes) {
       // (a lookup goes on after its stream is closed, so those are counted as well)
       if (streams.size >= LIMITS.streams || lookups >= LIMITS.streams) return send(0x04, id, Buffer.from([REASON.throttled]));
       // (credit: the packets the client may still send on this stream; waiting: a write returned false, until drain)
-      const s = { socket: null, queue: [], queued: 0, credit: CREDIT, writes: 0, wrote: false, waiting: false, paused: full, timer: null };
+      const s = { socket: null, queue: [], queued: 0, waits: 0, credit: CREDIT, writes: 0, wrote: false, waiting: false, paused: full || dry || heavy, timer: null };
       streams.set(id, s);
       use.streams++;
       use.hosts[host] = (use.hosts[host] ?? 0) + 1;
@@ -591,7 +754,8 @@ function relay(ws, socket, acct, allow, yes) {
         if (streams.get(id) !== s && !leaving.has(s)) return;
         clearTimeout(s.timer);
         if (!addrs.length || (!PIN.has(host) && !addrs.every((a) => publicV4(a.address)))) { use.blocked++; return fail(REASON.blocked); }
-        const socket = net.connect({ host: addrs[0].address, port });
+        // (allowHalfOpen: a host may end its own side while bytes for it still wait for the ledger. The relay ends the other itself: finish)
+        const socket = net.connect({ host: addrs[0].address, port, allowHalfOpen: true });
         s.socket = socket;
         socket.setNoDelay(true);
         s.timer = setTimeout(() => fail(REASON.unreachable), TIMEOUTS.connectMs);
@@ -605,15 +769,15 @@ function relay(ws, socket, acct, allow, yes) {
         grant(id, s);
         socket.on("data", (b) => {
           if (leaving.has(s)) return throwAway(s, b.length);
-          count(b.length, "down");
-          send(0x02, id, b);
-          if (ws.bufferedAmount > 4 << 20) { s.paused = true; socket.pause(); }
+          if (streams.get(id) !== s) return;
+          hadItsRead(s);
+          move(id, s, "down", b);
         });
-        socket.on("end", () => closeStream(id, REASON.voluntary, s, leave));
-        socket.on("error", (e) => closeStream(id, e.code === "ECONNREFUSED" ? REASON.refused : REASON.network, s));
+        socket.on("end", () => over(id, s, REASON.voluntary));
+        socket.on("error", (e) => over(id, s, e.code === "ECONNREFUSED" ? REASON.refused : REASON.network));
         socket.setTimeout(LIMITS.idleSeconds * 1000, () => closeStream(id, REASON.timeout, s));
         socket.on("close", () => { clearTimeout(s.timer); left(s); });
-        if (leaving.has(s)) finish(s);
+        if (leaving.has(s) && !s.waits) finish(s);
       }, () => fail(REASON.unreachable));
       return;
     }
@@ -621,8 +785,6 @@ function relay(ws, socket, acct, allow, yes) {
       const s = streams.get(id);
       if (!s) return;
       const b = Buffer.from(m.subarray(5));
-      count(b.length, "up");
-      if (ended) return;
       // (a client that ignores its credit, or would make the relay hold too much, is closed before anything is kept)
       if (--s.credit < 0) return end("the client ignored its credit", true);
       if (held(s) + b.length > PENDING.stream) return end("too much pending in one stream", true);
@@ -631,9 +793,7 @@ function relay(ws, socket, acct, allow, yes) {
       // (first the closed ones go, the oldest first, and their hosts see a reset)
       for (const t of leaving) if (all > PENDING.connection) { all -= held(t); drop(t); }
       if (all > PENDING.connection) return end("too much pending in the connection", true);
-      if (!s.socket) { s.queue.push(b); s.queued += b.length; return; }
-      write(id, s, b);
-      grant(id, s);
+      move(id, s, "up", b);
       return;
     }
     if (type === 0x04) {
@@ -656,6 +816,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     if (leaving) return;
     leaving = true;
     for (const c of [...conns]) c.end("the relay is restarting", false, RESTARTING);
+    log({ mostWaitingMiB: +(HELD.most / 2 ** 20).toFixed(1), of: HELD.all / 2 ** 20 });
     setTimeout(() => { usage.save(); process.exit(0); }, 500);
   };
   const stop = () => {
