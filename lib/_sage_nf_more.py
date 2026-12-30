@@ -1063,6 +1063,9 @@ class RationalValueMethods:
 
             sage: K.<a> = QuadraticField(2); 2^a, 2.0^a
             (2^sqrt(2), 2.66514414269023)
+            sage: L.<i> = QuadraticField(-1); zero, inf = float(0), float('inf')
+            sage: [zero^L(2), zero^L(0), inf^L(-2), inf^L(0)] == [0, 1, 0, 1], zero^L(-2) == 0
+            (True, False)
         """
         if not isinstance(self, NumberFieldElement):
             return NotImplemented
@@ -1083,8 +1086,8 @@ class RationalValueMethods:
             if _nf_real(K):
                 import _sage_real
                 return _sage_real._cpow(float(b), float(v))
-            C, b = _sa().CDF, float(b)
-            return C(b) ** C(v) if b and abs(b) < float("inf") else C(not self) if b == 0 else C(float("nan"), float("nan"))
+            C = _sa().CDF
+            return C(float(b)) ** C(v)
         if _inexact_number(b):
             v = _value_beside(self, b)
             return v.parent()(b) ** v
