@@ -288,7 +288,7 @@ try {
     asked.push(await until(async () => (await queued(false)) > none));
     await A.ev("(window.letGo(), window.did)"); const made = other ? await A.ev("window.made") : 1;
     const its = await until(async () => had(await textOf(to)) === LETTERS.length), theirs = other ? await textOf(f) : null, all = await A.ev(`${W}.list("/").then((l) => l.map((e) => e.path).filter((p) => p.includes(${J(f.slice(2, -ext.length))})))`);
-    ok(asked.every(Boolean) && made === 1 && its && (!other || (/Another/.test(theirs) && !/abc/.test(theirs))), `a ${ext} renamed in another tab as what was written in it is about to be saved${other ? ", and another made with its name" : ""}: it's in its file${other ? ", and the other is as it was made" : ""}`, { asked, none, made, its, theirs: theirs?.slice(0, 300), now: (await textOf(to)).slice(-300), all, page: await P.ev(`((h) => (h?.innerText ?? "") + "\\n" + (h?.querySelector("iframe")?.contentDocument?.body?.innerText ?? ""))(${PANE}).slice(0, 700)`) });
+    ok(asked.every(Boolean) && made === 1 && its && (!other || (/Another/.test(theirs) && !theirs.includes(LETTERS.slice(0, 6)))), `a ${ext} renamed in another tab as what was written in it is about to be saved${other ? ", and another made with its name" : ""}: it's in its file${other ? ", and the other is as it was made" : ""}`, { asked, none, made, its, theirs: theirs?.slice(0, 300), now: (await textOf(to)).slice(-300), all, page: await P.ev(`((h) => (h?.innerText ?? "") + "\\n" + (h?.querySelector("iframe")?.contentDocument?.body?.innerText ?? ""))(${PANE}).slice(0, 700)`) });
     await close(P);
   }
   // (renamed elsewhere, nothing unsaved on it: the board goes on as it is, the very same page, and what is written on it next is in its file)
