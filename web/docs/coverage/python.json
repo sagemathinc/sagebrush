@@ -351,7 +351,8 @@
       "title": "Special functions (scipy.special)",
       "catalog": {
         "files": [
-          "scipy-special.json"
+          "scipy-special.json",
+          "sympy.json"
         ],
         "tags": []
       },
@@ -392,13 +393,19 @@
       "title": "Statistics (scipy.stats)",
       "catalog": {
         "files": [
-          "scipy-stats.json"
+          "scipy-stats.json",
+          "scipy-stats-laws.json",
+          "scipy-stats-laws-discrete.json",
+          "scipy-stats-laws-more.json"
         ],
         "tags": []
       },
       "suites": [
         "scipy-tests/test_stats.py",
-        "scipy-tests/test_stats_funcs.py"
+        "scipy-tests/test_stats_funcs.py",
+        "scipy-tests/test_stats_laws.py",
+        "scipy-tests/test_stats_laws_discrete.py",
+        "scipy-tests/test_stats_laws_more.py"
       ],
       "search": "scipy.stats"
     },

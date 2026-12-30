@@ -709,8 +709,9 @@ statement (the driver's loop, `lsoda`, `stoda` and their helpers), which
 `odeint` runs by default.
 
 `lib/scipy/special.py` follows SciPy 1.18's `scipy/special`: the argument
-handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
-(`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
+handling of `comb`, `perm`, `factorial`, `factorial2`, `factorialk` and
+`stirling2` (with `lib/_packs/combinatorial_combinatorial_float.py`) and the formula of
+`polygamma` (`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
 and the formulas of `log_ndtr` (`_faddeeva.cxx`); its ufuncs' type
 resolution, poles and domains follow SciPy's behaviour. Its integer-degree
 polynomial evaluators, Gauss quadrature conventions and spherical Bessel
@@ -778,6 +779,31 @@ and `_ksstats.py`, with the one-sided tail following XSF's
 The warning defaults follow
 `_warnings_errors.py` and the discrete quantile search in `lib/scipy/stats.py`
 adapts `_drv2_ppfsingle` from `_distn_infrastructure.py`.
+
+The 58 continuous distributions in `lib/_scipy_laws.py` (`alpha`, `burr`,
+`laplace`, `pareto`, `triang` and the others named there) are adapted from
+SciPy 1.18.1's `scipy/stats/_continuous_distns.py` (by Travis Oliphant
+2002-2011 with contributions from SciPy Developers 2004-2011), class by class;
+many of their tails, quantiles and draws are Sagebrush's own, marked so there.
+`lib/_scipy_laws_fit.py` has the `fit` methods of seven of them from the same
+file, with `_check_fit_input_parameters`, and `_get_fixed_fit_value` from
+`_distn_infrastructure.py`. The R law's draws follow `legacy_beta` in NumPy's
+`numpy/random/src/legacy/legacy-distributions.c` (BSD 3-Clause, NumPy's
+license above).
+
+The 24 in `lib/_scipy_laws_more.py` (`argus`, `invgauss`, `nct`, `vonmises`
+and the others named there) follow the same file in their shapes, checks,
+supports, moments' formulas and draws; their densities, tails and quantiles are
+Sagebrush's own. `lib/_scipy_laws_more_fit.py` has the `fit` methods of four of
+them from that file. The draws of the inverse Gaussian, von Mises, beta and
+noncentral F numbers there follow NumPy's `legacy-distributions.c`.
+
+The 15 discrete ones in `lib/_scipy_laws_discrete.py` (`bernoulli`, `zipf`,
+`skellam` and the others named there) follow SciPy 1.18.1's
+`scipy/stats/_discrete_distns.py` in their shapes, checks, supports, moments'
+formulas and draws; their probabilities, tails and quantiles are Sagebrush's
+own. The draws of the geometric, logarithmic, Zipf, beta and negative binomial
+numbers there follow NumPy's `legacy-distributions.c`.
 
 `lib/scipy/_lsq.py` follows SciPy 1.18.1's dense least-squares driver,
 losses and trust-region reflective algorithm (`scipy/optimize/_lsq`).
@@ -1267,6 +1293,10 @@ remainder of the exact values rounded to 53 bits).
 
 `lib/sympy`'s sums, products and powers with `oo` and `-oo` follow SymPy 1.14.0's `Infinity` (`sympy/core/numbers.py`),
 `Add.flatten` (`sympy/core/add.py`), `Mul.flatten` (`sympy/core/mul.py`) and `Pow` (`sympy/core/power.py`).
+
+Examples of the documentation of SymPy 1.14.0's `sympy.physics.wigner` are used in the docstrings of
+`lib/sympy/physics/wigner.py`, in `catalog/python/sympy.json`, `test/packs/wigner_wigner.py` and
+`engine/algo-wigner-wigner/tests/fixed.rs`; the code there is Sagebrush's own.
 
 ```
 Copyright (c) 2006-2023 SymPy Development Team
@@ -2226,6 +2256,8 @@ cluster:
 - `engine/algo-kmeans`: scikit-learn's k-means: see the section scikit-learn.
 - `engine/algo-linkage`: SciPy's `scipy.cluster.hierarchy`, a function of scikit-learn and CPython's `heapq`: see the sections SciPy, scikit-learn and CPython.
 
+combinatorial: nothing.
+
 cones: nothing.
 
 contour: nothing.
@@ -2275,9 +2307,13 @@ eigen: nothing.
 
 eigs: nothing.
 
+elliptic: nothing.
+
 ensemble: nothing.
 
 errors: nothing.
+
+expint: nothing.
 
 factors: nothing.
 
@@ -2288,6 +2324,8 @@ forecast: nothing.
 frames: nothing.
 
 glm: nothing.
+
+graphcore: nothing.
 
 hazards: nothing.
 
@@ -2320,11 +2358,15 @@ kernels: nothing.
 
 krylov: nothing.
 
+kummer: nothing.
+
 latent: nothing.
 
 layout: nothing.
 
 leastsq: nothing.
+
+legendre: nothing.
 
 linear: nothing.
 
@@ -2431,6 +2473,10 @@ polyfit:
 
 polygons: nothing.
 
+polynomials:
+- `engine/algo-polynomials-orthopoly`: The argument checks, messages and weight functions of `scipy.special`'s `legendre`, `jacobi`, `chebyt`, ... and of their `orthopoly1d`, in
+  `lib/_packs/polynomials_orthopoly.py`, follow SciPy 1.18.1's `scipy/special/_orthogonal.py` (BSD 3-Clause). The Rust code adapts none of it.
+
 power: nothing.
 
 quadprog:
@@ -2466,7 +2512,10 @@ repeated: nothing.
 
 resample: nothing.
 
-resistant: nothing.
+resistant:
+- `engine/algo-resistant-base-stats`: The slopes of `pchip`, `makima` and `spline` (`src/fill.rs`, `derivatives` and `pchip_end`) are adapted from SciPy 1.18.1's
+  `scipy/interpolate/_cubic.py` (BSD 3-Clause), rewritten in Rust: see the section SciPy, and
+  engine/algo-resistant-base-stats/LICENSE-SCIPY.txt.
 
 risks: nothing.
 
@@ -2514,6 +2563,8 @@ spectra: nothing.
 
 spectrum: nothing.
 
+spheroidal: nothing.
+
 statespace: nothing.
 
 survey: nothing.
@@ -2543,6 +2594,8 @@ volatility: nothing.
 wavelets: nothing.
 
 waves: nothing.
+
+wigner: nothing.
 
 windows: nothing.
 

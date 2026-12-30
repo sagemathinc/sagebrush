@@ -448,8 +448,9 @@ def _minimize_trustregion_constr(fun, x0, args, grad, hess, hessp, bounds, const
     hard = np.concatenate([c.kept for c in cons]) & ~_one(clo, chi) if any(c.kept.any() for c in cons) else None
     if hard is not None and not hard.any():
         hard = None
-    # (the kernel takes the differences of all constraints or of none)
-    by_kernel = all(c.plain for _, c in nonlinear) and hard is None
+    # (the kernel takes the differences of all constraints or of none; where none is a function there are none to take, and it
+    # wants the Jacobian that is known)
+    by_kernel = bool(nonlinear) and all(c.plain for _, c in nonlinear) and hard is None
 
     start = time.time()
     enough, go_on = np.ones(1), np.zeros(1)

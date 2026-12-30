@@ -21,6 +21,7 @@ dependencies = [
 name = "algohost"
 version = "0.1.0"
 dependencies = [
+ "sagebrush-interrupt",
  "sagebrush-wasmheap",
 ]
 
@@ -1002,6 +1003,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-combinatorial"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-combinatorial-combinatorial-float",
+]
+
+[[package]]
+name = "sagebrush-algos-combinatorial-combinatorial-float"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-combinatorial-combinatorial-float-check",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-combinatorial-combinatorial-float-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
+ "sagebrush-bigint",
+]
+
+[[package]]
 name = "sagebrush-algos-cones"
 version = "0.1.0"
 dependencies = [
@@ -1207,6 +1234,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-elliptic"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-elliptic-carlson",
+]
+
+[[package]]
+name = "sagebrush-algos-elliptic-carlson"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-elliptic-carlson-check",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-elliptic-carlson-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-mp",
+]
+
+[[package]]
 name = "sagebrush-algos-ensemble"
 version = "0.1.0"
 dependencies = [
@@ -1218,6 +1270,26 @@ name = "sagebrush-algos-errors"
 version = "0.1.0"
 dependencies = [
  "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-expint"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-expint-expint",
+]
+
+[[package]]
+name = "sagebrush-algos-expint-expint"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-expint-expint-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-expint-expint",
+ "sagebrush-ball",
 ]
 
 [[package]]
@@ -1273,6 +1345,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-graphcore"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-graphcore-graph-core",
+]
+
+[[package]]
+name = "sagebrush-algos-graphcore-graph-core"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-hazards"
 version = "0.1.0"
 dependencies = [
@@ -1291,6 +1375,24 @@ name = "sagebrush-algos-hypergeo"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-hypergeo-hyp2f1",
+]
+
+[[package]]
+name = "sagebrush-algos-hypergeo-hyp2f1"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-hypergeo-hyp2f1-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-hypergeo-hyp2f1",
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -1375,6 +1477,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-kummer"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-kummer-hyp1f1",
+]
+
+[[package]]
+name = "sagebrush-algos-kummer-hyp1f1"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-algos-kummer-hyp1f1-check",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-kummer-hyp1f1-check"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-bigint",
+]
+
+[[package]]
 name = "sagebrush-algos-latent"
 version = "0.1.0"
 dependencies = [
@@ -1396,6 +1524,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-legendre"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-legendre-legendre",
+]
+
+[[package]]
+name = "sagebrush-algos-legendre-legendre"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
+ "sagebrush-bigint",
+]
+
+[[package]]
 name = "sagebrush-algos-linear"
 version = "0.1.0"
 dependencies = [
@@ -1407,6 +1551,15 @@ name = "sagebrush-algos-linmod"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-linmod-constrained-ls",
+]
+
+[[package]]
+name = "sagebrush-algos-linmod-constrained-ls"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-tails",
+ "sagebrush-nd",
 ]
 
 [[package]]
@@ -1835,6 +1988,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-polynomials"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-polynomials-orthopoly",
+]
+
+[[package]]
+name = "sagebrush-algos-polynomials-orthopoly"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
 name = "sagebrush-algos-power"
 version = "0.1.0"
 dependencies = [
@@ -1997,7 +2167,12 @@ name = "sagebrush-algos-resistant"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-resistant-base-stats",
 ]
+
+[[package]]
+name = "sagebrush-algos-resistant-base-stats"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-risks"
@@ -2201,6 +2376,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-spheroidal"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-spheroidal-spheroidal",
+]
+
+[[package]]
+name = "sagebrush-algos-spheroidal-spheroidal"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
+ "sagebrush-bigint",
+]
+
+[[package]]
 name = "sagebrush-algos-statespace"
 version = "0.1.0"
 dependencies = [
@@ -2309,6 +2500,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-wigner"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-wigner-wigner",
+]
+
+[[package]]
+name = "sagebrush-algos-wigner-wigner"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-wigner-wigner-check",
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-wigner-wigner-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
 name = "sagebrush-algos-windows"
 version = "0.1.0"
 dependencies = [
@@ -2349,6 +2563,7 @@ version = "0.1.0"
 dependencies = [
  "algohost",
  "sagebrush-algos-zeta-misc-elementary",
+ "sagebrush-algos-zeta-zeta-polylog",
 ]
 
 [[package]]
@@ -2362,6 +2577,21 @@ dependencies = [
 
 [[package]]
 name = "sagebrush-algos-zeta-misc-elementary-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
+]
+
+[[package]]
+name = "sagebrush-algos-zeta-zeta-polylog"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-zeta-zeta-polylog-check",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-zeta-zeta-polylog-check"
 version = "0.1.0"
 dependencies = [
  "sagebrush-ball",

@@ -385,9 +385,9 @@ mod tests {
     /// Numbers of more than MAX_WP bits: cut at entry, and the ends of a real ball outwards.
     #[test]
     fn long_numbers_are_cut_outwards() {
-        let odd = (BigInt::from(1) << 300_000u64) + BigInt::from(1);
+        let odd = (BigInt::from(1) << 3_000_000u64) + BigInt::from(1);
         for m in [odd.clone(), -odd.clone(), &odd * BigInt::from(3) - BigInt::from(2), BigInt::from(2) - &odd * BigInt::from(3)] {
-            let b = Ball::exact(m, -300_000);
+            let b = Ball::exact(m, -3_000_000);
             let z = admit(&CBall::new(b.clone(), b.clone()), 60).unwrap();
             for part in [&z.re, &z.im] {
                 assert!(part.mid().0.bits() <= MAX_WP && part.contains(&b));
@@ -403,11 +403,11 @@ mod tests {
     #[test]
     fn a_goal_is_raised_up_to_the_last_one() {
         assert_eq!(raised(1000, 8, 10), 1008);
-        assert_eq!(raised(100_000, 100_000, 0), 112_000 - 64);
-        assert_eq!(raised(100_000, 100_000, 1000), 112_000 - 64 - 1000);
-        assert_eq!(raised(50_000, 9_000, 90_000), 56_000 - 64);
+        assert_eq!(raised(1_000_000, 100_000, 0), 1_040_000 - 64);
+        assert_eq!(raised(1_000_000, 100_000, 1000), 1_040_000 - 64 - 1000);
+        assert_eq!(raised(500_000, 90_000, 900_000), 520_000 - 64);
         // beyond it: `value` refuses
-        assert_eq!(raised(111_936, 7, 0), 111_943);
-        assert_eq!(raised(110_936, 7, 1000), 110_943);
+        assert_eq!(raised(1_039_936, 7, 0), 1_039_943);
+        assert_eq!(raised(1_038_936, 7, 1000), 1_038_943);
     }
 }

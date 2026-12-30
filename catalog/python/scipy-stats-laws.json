@@ -1,0 +1,1124 @@
+[
+  {
+    "name": "scipy.stats.alpha",
+    "kind": "function",
+    "signature": "(a, loc=0, scale=1)",
+    "summary": "The alpha law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: exp(-(a - 1/x)^2/2) / (x^2 Phi(a) sqrt(2 pi)), x > 0; Phi is the normal cdf, a > 0. alpha(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import alpha\nalpha.cdf(1, 2.)",
+        "expected": "np.float64(0.8609310408460744)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.anglit",
+    "kind": "function",
+    "signature": "(loc=0, scale=1)",
+    "summary": "The anglit law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: cos(2 x), -pi/4 <= x <= pi/4. anglit(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import anglit\nanglit.cdf(0.3)",
+        "expected": "np.float64(0.7823212366975176)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.arcsine",
+    "kind": "function",
+    "signature": "(loc=0, scale=1)",
+    "summary": "The arcsine law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: 1 / (pi sqrt(x (1 - x))), 0 < x < 1. arcsine(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import arcsine\narcsine.cdf(0.3)",
+        "expected": "np.float64(0.36901011956554536)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.betaprime",
+    "kind": "function",
+    "signature": "(a, b, loc=0, scale=1)",
+    "summary": "The beta prime law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: x^(a-1) (1 + x)^(-a-b) / B(a, b), x > 0; a, b > 0. betaprime(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import betaprime\nbetaprime.ppf(0.9, 2., 3.)",
+        "expected": "np.float64(2.120508576705546)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "rvs with a numpy.random.Generator is refused: that generator has no gamma draws here yet (a seed or a RandomState works)."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.bradford",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The Bradford law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c / (log(1 + c) (1 + c x)), 0 <= x <= 1; c > 0. bradford(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import bradford\nbradford.ppf(0.9, 2.)",
+        "expected": "np.float64(0.8439376897611431)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.burr",
+    "kind": "function",
+    "signature": "(c, d, loc=0, scale=1)",
+    "summary": "The Burr type III law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c d x^(-c-1) / (1 + x^(-c))^(d+1), x > 0; c, d > 0: Burr's type III (Dagum). burr(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import burr\nburr.cdf(1.5, 2., 3.)",
+        "expected": "np.float64(0.33181611288120166)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.burr12"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.burr12",
+    "kind": "function",
+    "signature": "(c, d, loc=0, scale=1)",
+    "summary": "The Burr type XII law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c d x^(c-1) / (1 + x^c)^(d+1), x > 0; c, d > 0: Burr's type XII (Singh-Maddala). burr12(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import burr12\nburr12.cdf(1.5, 2., 3.)",
+        "expected": "np.float64(0.9708693673190715)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.burr"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.chi",
+    "kind": "function",
+    "signature": "(df, loc=0, scale=1)",
+    "summary": "The chi law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: x^(df-1) exp(-x^2/2) / (2^(df/2-1) Gamma(df/2)), x > 0; df > 0. chi(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import chi\nchi.ppf(0.9, 3.)",
+        "expected": "np.float64(2.500277710809406)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "rvs with a numpy.random.Generator is refused: that generator has no gamma draws here yet (a seed or a RandomState works).",
+      "The skewness and kurtosis for many degrees of freedom differ from SciPy's in the 5th digit or later, where its differences cancel."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.dgamma",
+    "kind": "function",
+    "signature": "(a, loc=0, scale=1)",
+    "summary": "The double gamma law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: abs(x)^(a-1) exp(-abs(x)) / (2 Gamma(a)); a > 0: the gamma law on both sides. dgamma(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import dgamma\ndgamma.ppf(0.9, 2.)",
+        "expected": "np.float64(2.994308347002122)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "rvs with a numpy.random.Generator is refused: that generator has no gamma draws here yet (a seed or a RandomState works)."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.dweibull",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The double Weibull law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c/2 abs(x)^(c-1) exp(-abs(x)^c); c > 0: the Weibull law on both sides. dweibull(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import dweibull\ndweibull.cdf(0.5, 2.)",
+        "expected": "np.float64(0.6105996084642975)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.erlang",
+    "kind": "function",
+    "signature": "(a, loc=0, scale=1)",
+    "summary": "The Erlang law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: x^(a-1) exp(-x) / (a - 1)!, x > 0; a a positive integer: the gamma law for whole shapes. erlang(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import erlang\nerlang.ppf(0.9, 3)",
+        "expected": "np.float64(5.322320337834211)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "rvs with a numpy.random.Generator is refused: that generator has no gamma draws here yet (a seed or a RandomState works)."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.exponpow",
+    "kind": "function",
+    "signature": "(b, loc=0, scale=1)",
+    "summary": "The exponential power law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: b x^(b-1) exp(1 + x^b - exp(x^b)), x > 0; b > 0. exponpow(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import exponpow\nexponpow.ppf(0.9, 2.)",
+        "expected": "np.float64(1.0930258566558686)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.exponweib",
+    "kind": "function",
+    "signature": "(a, c, loc=0, scale=1)",
+    "summary": "The exponentiated Weibull law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: a c (1 - exp(-x^c))^(a-1) exp(-x^c) x^(c-1), x > 0; a, c > 0. exponweib(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import exponweib\nexponweib.cdf(0.5, 2., 3.)",
+        "expected": "np.float64(0.013806977902214064)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.fatiguelife",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The fatigue-life (Birnbaum-Saunders) law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: (x + 1) / (2 c sqrt(2 pi x^3)) exp(-(x - 1)^2/(2 x c^2)), x > 0; c > 0: Birnbaum and Saunders's. fatiguelife(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import fatiguelife\nfatiguelife.cdf(0.5, 2.)",
+        "expected": "np.float64(0.36183680491588155)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.fisk",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The Fisk (log-logistic) law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c x^(c-1) / (1 + x^c)^2, x > 0; c > 0: the log-logistic law. fisk(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import fisk\nfisk.cdf(0.5, 2.)",
+        "expected": "np.float64(0.2)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.foldcauchy",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The folded Cauchy law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: 1/(pi (1 + (x - c)^2)) + 1/(pi (1 + (x + c)^2)), x >= 0; c >= 0. foldcauchy(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import foldcauchy\nfoldcauchy.ppf(0.9, 2.)",
+        "expected": "np.float64(6.88190960235587)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.foldnorm",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The folded normal law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: sqrt(2/pi) cosh(c x) exp(-(x^2 + c^2)/2), x >= 0; c >= 0. foldnorm(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import foldnorm\nfoldnorm.ppf(0.9, 2.)",
+        "expected": "np.float64(3.2815519304887895)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.genhalflogistic",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The generalized half-logistic law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: 2 (1 - c x)^(1/c-1) / (1 + (1 - c x)^(1/c))^2, 0 <= x <= 1/c; c > 0. genhalflogistic(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import genhalflogistic\ngenhalflogistic.cdf(0.5, 0.5)",
+        "expected": "np.float64(0.28)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.genlogistic",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The generalized logistic law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c exp(-x) / (1 + exp(-x))^(c+1); c > 0. genlogistic(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import genlogistic\ngenlogistic.cdf(0.5, 2.)",
+        "expected": "np.float64(0.3874556190002601)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.gengamma",
+    "kind": "function",
+    "signature": "(a, c, loc=0, scale=1)",
+    "summary": "The generalized gamma law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: abs(c) x^(c a - 1) exp(-x^c) / Gamma(a), x > 0; a > 0, c not 0. gengamma(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import gengamma\ngengamma.cdf(0.5, 2., 3.)",
+        "expected": "np.float64(0.007190984592330175)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "rvs with a numpy.random.Generator is refused: that generator has no gamma draws here yet (a seed or a RandomState works).",
+      "Moments with a + n/c <= 0 are inf; SciPy gives finite numbers for them."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.gennorm",
+    "kind": "function",
+    "signature": "(beta, loc=0, scale=1)",
+    "summary": "The generalized normal law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: beta / (2 Gamma(1/beta)) exp(-abs(x)^beta); beta > 0. gennorm(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import gennorm\ngennorm.cdf(0.5, 1.5)",
+        "expected": "np.float64(0.7417493292386796)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "rvs with a numpy.random.Generator is refused: that generator has no gamma draws here yet (a seed or a RandomState works)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.stats.halfgennorm"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.gibrat",
+    "kind": "function",
+    "signature": "(loc=0, scale=1)",
+    "summary": "The Gibrat law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: exp(-log(x)^2/2) / (x sqrt(2 pi)), x > 0. gibrat(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import gibrat\ngibrat.cdf(0.5)",
+        "expected": "np.float64(0.24410859578558275)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.gompertz",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The Gompertz law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c exp(x) exp(-c (exp(x) - 1)), x >= 0; c > 0. gompertz(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import gompertz\ngompertz.cdf(0.5, 2.)",
+        "expected": "np.float64(0.7267703261679443)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.halfcauchy",
+    "kind": "function",
+    "signature": "(loc=0, scale=1)",
+    "summary": "The half-Cauchy law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: 2 / (pi (1 + x^2)), x >= 0. halfcauchy(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import halfcauchy\nhalfcauchy.cdf(0.5)",
+        "expected": "np.float64(0.2951672353008665)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.halfgennorm",
+    "kind": "function",
+    "signature": "(beta, loc=0, scale=1)",
+    "summary": "The upper half of the generalized normal law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: beta / Gamma(1/beta) exp(-x^beta), x > 0; beta > 0. halfgennorm(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import halfgennorm\nhalfgennorm.ppf(0.9, 1.5)",
+        "expected": "np.float64(1.420286821096216)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.gennorm"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.halflogistic",
+    "kind": "function",
+    "signature": "(loc=0, scale=1)",
+    "summary": "The half-logistic law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: 2 exp(-x) / (1 + exp(-x))^2 = sech(x/2)^2/2, x >= 0. halflogistic(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import halflogistic\nhalflogistic.cdf(0.5)",
+        "expected": "np.float64(0.24491866240370913)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.hypsecant",
+    "kind": "function",
+    "signature": "(loc=0, scale=1)",
+    "summary": "The hyperbolic secant law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: sech(x) / pi. hypsecant(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import hypsecant\nhypsecant.cdf(0.5)",
+        "expected": "np.float64(0.6529100466239041)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.invgamma",
+    "kind": "function",
+    "signature": "(a, loc=0, scale=1)",
+    "summary": "The inverted gamma law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: x^(-a-1) exp(-1/x) / Gamma(a), x > 0; a > 0. invgamma(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import invgamma\ninvgamma.cdf(0.5, 3.)",
+        "expected": "np.float64(0.6766764161830634)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.invweibull",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The inverted Weibull (Frechet) law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c x^(-c-1) exp(-x^(-c)), x > 0; c > 0: Frechet's law. invweibull(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import invweibull\ninvweibull.cdf(1.5, 2.)",
+        "expected": "np.float64(0.6411803884299546)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "Moments of order c and above are inf; SciPy gives finite numbers for them, as a variance of -11.24 at c = 1.5."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.johnsonsb",
+    "kind": "function",
+    "signature": "(a, b, loc=0, scale=1)",
+    "summary": "The Johnson SB law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: b/(x (1 - x)) phi(a + b log(x/(1 - x))), 0 < x < 1; b > 0, phi the normal density. johnsonsb(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import johnsonsb\njohnsonsb.cdf(0.3, 1., 2.)",
+        "expected": "np.float64(0.2436543473759935)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.johnsonsu"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.johnsonsu",
+    "kind": "function",
+    "signature": "(a, b, loc=0, scale=1)",
+    "summary": "The Johnson SU law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: b/sqrt(x^2 + 1) phi(a + b asinh(x)); b > 0, phi the normal density. johnsonsu(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import johnsonsu\njohnsonsu.cdf(0.3, 1., 2.)",
+        "expected": "np.float64(0.9442341457813829)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.johnsonsb"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.kappa3",
+    "kind": "function",
+    "signature": "(a, loc=0, scale=1)",
+    "summary": "The kappa three-parameter law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: a (a + x^a)^(-(a+1)/a), x > 0; a > 0. kappa3(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import kappa3\nkappa3.cdf(0.5, 2.)",
+        "expected": "np.float64(0.3333333333333333)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.kappa4"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.kappa4",
+    "kind": "function",
+    "signature": "(h, k, loc=0, scale=1)",
+    "summary": "The kappa four-parameter law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: (1 - k x)^(1/k-1) (1 - h (1 - k x)^(1/k))^(1/h-1): Hosking's four-parameter kappa law. kappa4(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import kappa4\nkappa4.cdf(0.5, 0.1, 0.2)",
+        "expected": "np.float64(0.5440891699763559)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "skewness and kurtosis, by quadrature as in SciPy, are good to about 7 digits for negative h and k.",
+      "All moments that exist are given; SciPy says nan for some, as at h = -0.5, k = 0.2."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.kappa3"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.laplace",
+    "kind": "function",
+    "signature": "(loc=0, scale=1)",
+    "summary": "The Laplace law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: exp(-abs(x)) / 2. laplace(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import laplace\nlaplace.cdf(0.5)",
+        "expected": "np.float64(0.6967346701436833)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.laplace_asymmetric"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.laplace_asymmetric",
+    "kind": "function",
+    "signature": "(kappa, loc=0, scale=1)",
+    "summary": "The asymmetric Laplace law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: exp(-x kappa) (x >= 0) or exp(x/kappa) (x < 0), over kappa + 1/kappa; kappa > 0. laplace_asymmetric(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import laplace_asymmetric\nlaplace_asymmetric.cdf(0.5, 2.)",
+        "expected": "np.float64(0.9264241117657115)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.laplace"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.levy_l",
+    "kind": "function",
+    "signature": "(loc=0, scale=1)",
+    "summary": "The left-skewed Levy law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: exp(-1/(2 abs(x))) / (abs(x) sqrt(2 pi abs(x))), x < 0: Levy's law mirrored. levy_l(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import levy_l\nlevy_l.ppf(0.9)",
+        "expected": "np.float64(-0.36961150946819493)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.loggamma",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The log gamma law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: exp(c x - exp(x)) / Gamma(c); c > 0: the log of a gamma number. loggamma(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import loggamma\nloggamma.cdf(0.5, 2.)",
+        "expected": "np.float64(0.4906624333740929)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "rvs with a numpy.random.Generator is refused: that generator has no gamma draws here yet (a seed or a RandomState works)."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.loglaplace",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The log-Laplace law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c/2 x^(c-1) (0 < x < 1) or c/2 x^(-c-1) (x >= 1); c > 0. loglaplace(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import loglaplace\nloglaplace.cdf(1.5, 2.)",
+        "expected": "np.float64(0.7777777777777778)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.loguniform",
+    "kind": "function",
+    "signature": "(a, b, loc=0, scale=1)",
+    "summary": "The log-uniform (reciprocal) law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: 1 / (x log(b/a)), a <= x <= b; 0 < a < b: the log is uniform. loguniform(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import loguniform\nloguniform.cdf(2., 1., 10.)",
+        "expected": "np.float64(0.30102999566398114)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.reciprocal"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.lomax",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The Lomax (Pareto of the second kind) law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c / (1 + x)^(c+1), x >= 0; c > 0: Pareto's law from 0. lomax(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import lomax\nlomax.cdf(0.5, 2.)",
+        "expected": "np.float64(0.5555555555555556)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.pareto"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.maxwell",
+    "kind": "function",
+    "signature": "(loc=0, scale=1)",
+    "summary": "The Maxwell law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: sqrt(2/pi) x^2 exp(-x^2/2), x >= 0. maxwell(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import maxwell\nmaxwell.ppf(0.9)",
+        "expected": "np.float64(2.500277710809406)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "rvs with a numpy.random.Generator is refused: that generator has no gamma draws here yet (a seed or a RandomState works)."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.mielke",
+    "kind": "function",
+    "signature": "(k, s, loc=0, scale=1)",
+    "summary": "The Mielke beta-kappa (Dagum) law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: k x^(k-1) / (1 + x^s)^(1+k/s), x > 0; k, s > 0: the beta-kappa (Dagum) law. mielke(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import mielke\nmielke.ppf(0.9, 2., 3.)",
+        "expected": "np.float64(1.8008890298929086)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.burr"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.moyal",
+    "kind": "function",
+    "signature": "(loc=0, scale=1)",
+    "summary": "The Moyal law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: exp(-(x + exp(-x))/2) / sqrt(2 pi). moyal(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import moyal\nmoyal.ppf(0.9)",
+        "expected": "np.float64(4.14832942763307)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "rvs with a numpy.random.Generator is refused: that generator has no gamma draws here yet (a seed or a RandomState works)."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.pareto",
+    "kind": "function",
+    "signature": "(b, loc=0, scale=1)",
+    "summary": "The Pareto law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: b / x^(b+1), x >= 1; b > 0. pareto(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import pareto\npareto.cdf(1.5, 2.)",
+        "expected": "np.float64(0.5555555555555556)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "moment(n) is inf for n >= b; SciPy gives finite numbers there, as -3 for moment(2, 1.5)."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.lomax"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.powerlaw",
+    "kind": "function",
+    "signature": "(a, loc=0, scale=1)",
+    "summary": "The power-function law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: a x^(a-1), 0 <= x <= 1; a > 0. powerlaw(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import powerlaw\npowerlaw.cdf(0.5, 1.5)",
+        "expected": "np.float64(0.3535533905932738)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.powerlognorm",
+    "kind": "function",
+    "signature": "(c, s, loc=0, scale=1)",
+    "summary": "The power log-normal law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c/(x s) phi(log(x)/s) Phi(-log(x)/s)^(c-1), x > 0; c, s > 0, phi and Phi the normal law's. powerlognorm(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import powerlognorm\npowerlognorm.cdf(1.5, 2., 0.5)",
+        "expected": "np.float64(0.9564431106410654)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "The moments are integrated to about 10 digits; SciPy's own can be rougher: its kurtosis of powerlognorm(0.6, 1.2) is 11754.1, the true one 12308.8."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.powernorm"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.powernorm",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The power normal law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c phi(x) Phi(-x)^(c-1); c > 0, phi and Phi the normal density and cdf. powernorm(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import powernorm\npowernorm.cdf(0.5, 2.)",
+        "expected": "np.float64(0.9048045871969101)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "The moments are integrated to about 10 digits; SciPy's own can be rougher: its kurtosis of powerlognorm(0.6, 1.2) is 11754.1, the true one 12308.8."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.powerlognorm"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.rdist",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The R (symmetric beta) law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: (1 - x^2)^(c/2-1) / B(1/2, c/2), -1 <= x <= 1; c > 0. rdist(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import rdist\nrdist.ppf(0.9, 4.)",
+        "expected": "np.float64(0.6083997886818167)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can.",
+      "rvs with a numpy.random.Generator is refused: that generator has no gamma draws here yet (a seed or a RandomState works)."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.reciprocal",
+    "kind": "function",
+    "signature": "(a, b, loc=0, scale=1)",
+    "summary": "The reciprocal (log-uniform) law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: 1 / (x log(b/a)), a <= x <= b; 0 < a < b: loguniform's other name. reciprocal(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import reciprocal\nreciprocal.cdf(2., 1., 10.)",
+        "expected": "np.float64(0.30102999566398114)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.loguniform"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.semicircular",
+    "kind": "function",
+    "signature": "(loc=0, scale=1)",
+    "summary": "The semicircular law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: 2/pi sqrt(1 - x^2), -1 <= x <= 1: Wigner's. semicircular(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import semicircular\nsemicircular.cdf(0.3)",
+        "expected": "np.float64(0.6880811676094636)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.skewcauchy",
+    "kind": "function",
+    "signature": "(a, loc=0, scale=1)",
+    "summary": "The skewed Cauchy law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: 1 / (pi (x^2/(a sign(x) + 1)^2 + 1)); abs(a) < 1. skewcauchy(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import skewcauchy\nskewcauchy.cdf(0.5, 0.3)",
+        "expected": "np.float64(0.5019375796280464)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.trapezoid",
+    "kind": "function",
+    "signature": "(c, d, loc=0, scale=1)",
+    "summary": "The trapezoidal law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: a trapezium on 0 <= x <= 1: up to c, level to d, down to 1; 0 <= c <= d <= 1. trapezoid(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import trapezoid\ntrapezoid.cdf(0.3, 0.2, 0.8)",
+        "expected": "np.float64(0.24999999999999997)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.triang"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.triang",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The triangular law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: a triangle on 0 <= x <= 1 with its top at c; 0 <= c <= 1. triang(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import triang\ntriang.cdf(0.3, 0.4)",
+        "expected": "np.float64(0.22499999999999998)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.trapezoid"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.truncexpon",
+    "kind": "function",
+    "signature": "(b, loc=0, scale=1)",
+    "summary": "The truncated exponential law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: exp(-x) / (1 - exp(-b)), 0 <= x <= b; b > 0. truncexpon(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import truncexpon\ntruncexpon.cdf(0.5, 2.)",
+        "expected": "np.float64(0.45505423392341127)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.truncpareto",
+    "kind": "function",
+    "signature": "(b, c, loc=0, scale=1)",
+    "summary": "The upper-truncated Pareto law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: b / (1 - c^(-b)) / x^(b+1), 1 <= x <= c; b not 0, c > 1. truncpareto(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import truncpareto\ntruncpareto.cdf(1.5, 2., 5.)",
+        "expected": "np.float64(0.5787037037037037)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.stats.pareto"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.truncweibull_min",
+    "kind": "function",
+    "signature": "(c, a, b, loc=0, scale=1)",
+    "summary": "The doubly truncated Weibull minimum law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c x^(c-1) exp(-x^c) / (exp(-a^c) - exp(-b^c)), a < x <= b; c > 0, 0 <= a < b. truncweibull_min(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import truncweibull_min\ntruncweibull_min.cdf(1., 2., 0.5, 2.)",
+        "expected": "np.float64(0.5403410507664803)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.weibull_max",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The Weibull maximum law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: c (-x)^(c-1) exp(-(-x)^c), x < 0; c > 0. weibull_max(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import weibull_max\nweibull_max.cdf(-0.5, 2.)",
+        "expected": "np.float64(0.7788007830714049)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.wrapcauchy",
+    "kind": "function",
+    "signature": "(c, loc=0, scale=1)",
+    "summary": "The wrapped Cauchy law, with pdf, cdf, sf, ppf, isf, stats, entropy, rvs and fit.",
+    "doc": "The density at loc = 0 and scale = 1: (1 - c^2) / (2 pi (1 + c^2 - 2 c cos x)), 0 <= x <= 2 pi; 0 < c < 1. wrapcauchy(...) with its shapes, loc and scale gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import wrapcauchy\nwrapcauchy.cdf(0.5, 0.3)",
+        "expected": "np.float64(0.14094782496079017)\n"
+      }
+    ],
+    "differs": [
+      "The tails and quantiles keep their digits where SciPy takes them from 1 - cdf, so far out they can differ from SciPy's; elsewhere the last digits can."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]

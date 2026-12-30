@@ -1,6 +1,6 @@
-# scipy.special.hyp2f1 for real arguments
+# scipy.special.hyp2f1
 
-The kernel is `src/runtime/hyp2f1.ts`: F(a, b; c; x) for doubles, one element at a time. Scalars and arrays run it
+The kernel for real arguments is `src/runtime/hyp2f1.ts`: F(a, b; c; x) for doubles, one element at a time. Scalars and arrays run it
 alike; float32 columns are computed in double and rounded once. The method is from the literature (DLMF chapter 15;
 Pearson, Olver and Porter 2017, whose survey of regions and failures it follows; Forrey 1997 for the transformations;
 Michel and Stoitsov 2008 and Doornik 2015 for what goes wrong next to the integers). SciPy's (Cephes's) code gives only
@@ -9,7 +9,9 @@ the conventions at special points.
 ## Three tiers
 
 Each tier returns a value together with an error estimate. A value whose estimate is too large goes to the next tier,
-and past the last one the call is refused by name (NotImplementedError).
+and past the last one to the kernel in engine/algo-hypergeo-hyp2f1 (lib/_packs/hypergeo_hyp2f1.py), whose work has no limit
+but Stop and memory. That kernel has all the complex x too. What needs more precision or terms than its arithmetic has is
+refused by name (NotImplementedError).
 
 1. **Doubles.** The value is taken when little cancels and few roundings add up: with M the sum of the absolute terms and
    D that of the terms times their index, M + |D|/4 is at most 20 times the sum. At 1 - x, the terms added are at most 10

@@ -1,0 +1,20 @@
+[package]
+name = "sagebrush-algos-combinatorial-combinatorial-float"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Binomial coefficients, permutations, multifactorials, Stirling, Bernoulli and Euler numbers: exact, and as correctly rounded doubles"
+
+[lib]
+name = "combinatorial_float"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+sagebrush-interrupt = { path = "../interrupt" }
+
+[dev-dependencies]
+combinatorial_check = { path = "../algo-combinatorial-combinatorial-float-check", package = "sagebrush-algos-combinatorial-combinatorial-float-check" }
+sagebrush-ball = { path = "../ball" }
+
+[lints]
+workspace = true

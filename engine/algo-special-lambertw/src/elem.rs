@@ -2,8 +2,8 @@
 //! seconds for the constants at 10^5 bits and can't be stopped. Except for the two constants, whose error is counted
 //! by hand, every operation is a ball operation: the results enclose the values whatever the guard bits do.
 
-use crate::num::{add_error, exact_c, is_zero, sign, top};
-use crate::Stop;
+use crate::num::{add_error, ball, exact_c, is_zero, sign, top};
+use crate::{Error, Stop};
 use sagebrush_ball::{Ball, CBall, Mag};
 use sagebrush_bigint::BigInt;
 use std::cell::RefCell;
@@ -203,6 +203,18 @@ pub(crate) fn exp(w: &CBall, wp: u64, stop: &mut Stop) -> Option<CBall> {
     Some(CBall::new(r.mul(&c, wp), r.mul(&s, wp)))
 }
 
+/// e^(re + i im) with radii of about 2^-prec |e^re|, for any prec (none is narrower than the engine's 2^-(2^20)), and `cancel` asked
+/// as in `lambertw`: for callers that need many bits, as the engine's own functions can't be stopped. |re| < 2^41, else `Range`.
+pub fn exp_f64(re: f64, im: f64, prec: u64, cancel: &mut dyn FnMut() -> bool) -> Result<CBall, Error> {
+    if !re.is_finite() || !im.is_finite() {
+        return Err(Error::NotFinite);
+    }
+    let stop = &mut Stop::new(cancel);
+    let v = exp(&CBall::new(ball(re), ball(im)), prec, stop);
+    stop.check()?;
+    v.ok_or(Error::Range)
+}
+
 /// e^w over a ball with radii whose sum r is at most 1: |e^w - e^m| <= |e^m| (e^r - 1) <= 2 r |e^m| for the centre m.
 pub(crate) fn exp_over(w: &CBall, wp: u64, stop: &mut Stop) -> Option<CBall> {
     let r = w.re.rad().add(w.im.rad());
@@ -275,6 +287,31 @@ mod tests {
         };
         series(&Ball::exact(BigInt::from(1), -1), |j| j + 1, 1000, &mut Stop::new(&mut count)).unwrap();
         assert!((150..=175).contains(&n), "{n}");
+    }
+
+    /// The way in for callers: the engine's values, no number refused that has one, and a stop at any question.
+    #[test]
+    fn the_exponential_of_two_doubles() {
+        let mut never = || false;
+        for (x, y) in [(1.0, 1.0), (-0.0, 5e-324), (-34359738368.0, 3.141592653589793), (0.3, -2305843009213693952.0), (2.5, 0.0), (1e-300, -1e300)] {
+            for p in [60u64, 1000, 5000] {
+                let v = exp_f64(x, y, p, &mut never).unwrap();
+                let (r, w) = (ball(x).exp(p + 60).unwrap(), p + 1200);
+                let (c, s) = (r.mul(&ball(y).cos(w).unwrap(), w), r.mul(&ball(y).sin(w).unwrap(), w));
+                assert!(v.re.overlaps(&c) && v.im.overlaps(&s), "{x} {y} {p}");
+                assert!(v.re.rad().max(v.im.rad()) <= r.lower_abs().mul_2exp(3 - p as i64), "{x} {y} {p}");
+            }
+        }
+        assert_eq!(exp_f64(f64::NAN, 1.0, 60, &mut never).unwrap_err(), Error::NotFinite);
+        assert_eq!(exp_f64(1.0, f64::INFINITY, 60, &mut never).unwrap_err(), Error::NotFinite);
+        assert_eq!(exp_f64(2f64.powi(41), 1.0, 60, &mut never).unwrap_err(), Error::Range);
+        let mut all = 0;
+        exp_f64(1.0, 1.0, 300, &mut || { all += 1; false }).unwrap();
+        for last in 1..=all {
+            let mut n = 0;
+            assert_eq!(exp_f64(1.0, 1.0, 300, &mut || { n += 1; n == last }).unwrap_err(), Error::Cancelled, "{last}");
+            assert_eq!(n, last);
+        }
     }
 
     #[test]

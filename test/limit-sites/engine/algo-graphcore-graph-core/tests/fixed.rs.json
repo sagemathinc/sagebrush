@@ -1,0 +1,37 @@
+{
+ "engine/algo-graphcore-graph-core/tests/fixed.rs :: constants_and_texts :: (Error::Limit { needed: 11, limit: 10 }, \"asks for 11 bytes, the limit is 10\"), #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/fixed.rs :: constants_and_texts :: assert_eq!((MAX_VERTICES, MAX_EDGES, NONE, WIRE_VERSION), (2_147_483_647, 2_147_483_647, 4_294_967_295, 1)); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/fixed.rs :: every_field_of_every_result :: let (w, k) = ([2.5, -1.0, -0.0, 4.0, 0.25, 8.0, -3.5], [7, 0, u32::MAX, 9, 7]); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/fixed.rs :: need_of_a_build :: let sizes = [(0, 0), (1, 0), (1000, 1), (7, 1000), (MAX_VERTICES, MAX_EDGES)]; #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/fixed.rs :: needed :: Err(Error::Limit { needed, limit: l }) if l == limit => needed, #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/fixed.rs :: needed :: fn needed<T>(limit: u64, f: &dyn Fn(&Ctx) -> Result<T, Error>) -> u64 { #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/fixed.rs :: needed :: match f(&Ctx::new(limit, &|| false)) { #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ }
+}

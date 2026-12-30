@@ -649,11 +649,23 @@ there, rounded, or its limit at an infinite argument.  Each value below was chec
 | `binom(-0.5, 1e300)`, `binom(0, 1e300)` | `-5.09e-151`, `-2.87e-301` | `5.6418958354775615e-151`, `0.0` |
 | `poch(0, -1e5)`, `poch(-1e5, 1e5)`, `poch(inf, -3)` | `nan`, `nan`, `nan` | `0.0`, `inf`, `0.0` |
 | `eval_legendre(3.0, inf)`, `eval_legendre(2.0, -inf)` | `nan`, `-inf` | `inf`, `inf` |
+| `eval_chebyt(3, inf)`, `eval_chebyu(3, -inf)`, `eval_laguerre(1.0, inf)`, `eval_hermite(5, inf)`: the limits | `nan`, `nan`, `nan`, `nan` | `inf`, `-inf`, `-inf`, `inf` |
+| `eval_legendre(2.5, -1)` | `inf` | `-inf`: $P_\nu(x)$ is about $\sin(\nu\pi)/\pi \cdot \log((1+x)/2)$ there |
+| `eval_legendre(2.5, -1.5)` and other degrees that aren't whole at $x < -1$ | `inf` | `nan`: the function is complex there |
+| `eval_gegenbauer(0, 0, 0.3)` | `0.0` | `1.0`: $C_0 = 1$ for every parameter |
+| `eval_gegenbauer(2.5, -0.5, 0.3)` | `nan` | `0.29114988610671955`, the limit in the parameter |
+| `eval_jacobi(-3, 0, 0, 0.3)` | `nan` | `-0.365`, as `eval_legendre(-3, 0.3)` |
+| `legendre(50).coeffs[-2]`, `hermite(20).coeffs[-2]` | not 0 | `0.0`: each coefficient is rounded once |
+| `gegenbauer(1, -0.3).normcoef`, `chebyu(0).normcoef` | `-1.2696...`, `1.0` | `1.2696...`, `1.2533...`: the square root of the integral |
+| `sh_chebyt(0).limits` | `(-1, 1)` | `(0, 1)` |
+| `gamma.pdf(inf, 2)`, `f.pdf(inf, 3, 7.5)`, `chi2.pdf(inf, 4)`, and the `pdf` of 28 more continuous laws at $\pm\infty$ | `nan` | `0.0`; `logpdf`: `-inf` |
 | `erf(1e-310 + 27j)`, `erfc(1e-310 + 27j)` | `inf+infj`, `inf-infj` | `4499169.622955824+infj`, `-4499168.622955824-infj` |
 
 - $e^{y^2}$ is past the doubles at $y = 27$, but its product with $x = 10^{-310}$ is not: the real part of the error
   function is about $2 x e^{y^2} / \sqrt{\pi}$ beside the imaginary axis.  The imaginary part, $8.3 \cdot 10^{314}$, is
   past them.
+- These densities go to 0 at an infinite argument: each is monotone far out, and its integral is finite. SciPy's formulas
+  take the difference of two infinities there. `vonmises` has a period on the whole line, so no limit: NaN in both.
 - `poch(0, nan)` is NaN; SciPy gives 0.
 
 Pinned by `test/scipy-deviations.test.ts`.
