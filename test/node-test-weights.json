@@ -251,6 +251,7 @@
  "dist/test/iter-audit.test.js": 1.8,
  "dist/test/iter-fixes.test.js": 2.6,
  "dist/test/itertools-islice-order.test.js": 2.0,
+ "dist/test/itertools-lazy.test.js": 2.0,
  "dist/test/itertools-state.test.js": 2.7,
  "dist/test/jfm.test.js": 16.9,
  "dist/test/jit-emit.test.js": 3.9,
