@@ -61,6 +61,7 @@ ok(enginePyTests("engine/py/test_sage_plot.py", "", lines)[0].package === "optio
     ok(why() === null, "this tree's package that breaks on import isn't skipped: its test runs and fails");
     const step = { package: true }, optional = { package: "optional" };
     rmSync(got, { recursive: true });
+    put("", dir, "site", "sagebrush.py"); // (a sagebrush python3 has installed doesn't show)
     ok(why() === "python3 has no sagebrush package" && packageFor(step, root, env).why === why(), "no package: a reason, not a red test");
     ok(packageFor(optional, root, env).env === env && packageFor({ package: false }, root, env).env === env, "a test that can do without the package runs without it");
     put("", src, `_native${suffix}`);
