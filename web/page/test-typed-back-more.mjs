@@ -152,6 +152,31 @@ try {
     ok(its && looked && shows === theirs && !said && left.includes("mine too") && back && (await read(f)) === theirs, `a new file with the old name opened as the moved file's page closes, its text ${theirs === "another" ? "another" : "the same as the draft"}: the draft is there again in the moved file, and only there`, { its, looked, shows, said, left, back, moved: await read(to), f: await read(f) });
     await close(R);
   }
+  // …and as that new file is open already: written elsewhere with the very text of the draft, it has its own text, not the draft
+  if (on("moving")) {
+    const f = await make(".py", "first"), to = f.replace("/m", "/moved"), P = await B.tab();
+    await open(P, f, true); await refuse(P, true, true); await edit(P, true); await type(P, true, "mine");
+    await until(async () => (await kept(f)).includes("mine"));
+    await A.ev(`${W}.rename(${J(f)}, ${J(to)}).then(() => 1)`);
+    await P.until(`document.querySelector(".code-head").innerText.includes(${J(to.slice(1))})`, 10_000);
+    await type(P, true, "mine too");
+    const its = await until(async () => [...await kept(f), ...await kept(to)].includes("mine too"));
+    await write(f, "another");
+    const Q = await B.tab();
+    await open(Q, f, true); await sleep(2500);
+    await close(P); await sleep(500);
+    const id = () => A.ev(`${W}.stat(${J(f)}).then((e) => e.fid)`), was = await id();
+    await write(f, "mine too");
+    const told = await seen(Q, `${TEXT(true)} === "mine too"`, 10_000), one = was === await id();
+    await sleep(2500);
+    const left = [...await kept(f), ...await kept(to)];
+    await close(Q);
+    const R = await B.tab();
+    await open(R, to, true);
+    const back = await until(async () => (await read(to)) === "mine too");
+    ok(its && told && one && left.includes("mine too") && back, "the new file, open, written elsewhere with the same text as the draft: the draft is still the moved file's", { its, told, one, left, back, moved: await read(to) });
+    await close(R);
+  }
   // ---- the file renamed elsewhere as something is being typed in it, and another made with its name and text: what's typed goes to its file
   if (on("name")) for (const ext of [".txt", ".md"]) for (const how of ["composed", "typed"]) for (const again of [true, false]) {
     const f = await make(ext, "abc"), to = f.replace("/m", "/moved"), P = await B.tab();

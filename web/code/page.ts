@@ -213,6 +213,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   let sent: Kept["sent"] = null, old = false, since = "", dropped = false; // (`since`: the earlier text put back, if `old`)
   const fileKey = () => UNSAVED_PREFIX + JSON.stringify(["browser", path]);
   let keptAt = fileKey(), keeping = false;
+  const where = async (id: string) => { const p = await ws.pathOfFile(id); return p.ok ? p.path : null; };
   const keep = (from?: string) => {
     // A move can reach a save after pagehide. Keep the draft under one key until saved or dropped:
     // removing it to queue a write under the new name could lose it. On reopening, follow finds it by file id.
@@ -392,6 +393,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     else showMode();
     say("Updated: changed elsewhere");
     // (what a page closed since wrote as it ended isn't there to put back any more)
+    fileAt(keptAt, host.fid, where);
     void inFile(keptAt, text);
   };
   // (every op on this file carries its fid, whatever its path (the workspace's log): a write, a rename, a move to Trash)
@@ -494,7 +496,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   async function putBack() {
     // (looked for up to 1.5 s, as the page it was typed in may still be ending: no typing meanwhile, for it goes over the text)
     //  (from the Agents page in this tab, too: it keeps a copy in the tab)
-    const at = keptAt, was = text, where = async (id: string) => { const p = await ws.pathOfFile(id); return p.ok ? p.path : null; };
+    const at = keptAt, was = text;
     fileAt(at, host.fid, where);
     if (!anyLeft()) return;
     ta.readOnly = true;

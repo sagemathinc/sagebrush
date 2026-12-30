@@ -356,12 +356,11 @@ export const mayBeLeft = (k: string) => { const [place, path] = fileOf(k); retur
 /** The text a page closed since left of file `k`, for a view of this kind: this page's from here on (the newest; an older
  *  one waits for the next opening). */
 export async function takeLeft(k: string, view: "text" | "notebook"): Promise<Kept | null> {
-  const [place, path] = fileOf(k), its = () => usable().filter((r) => r.place === place && r.path === path && !isMine(r) && !not.has(r.key) && (r.row.as ?? "text") === view);
-  let not = new Set<string>();
-  not = await others(k, its());
+  const [place, path] = fileOf(k), its = () => usable().filter((r) => r.place === place && r.path === path && !isMine(r) && (r.row.as ?? "text") === view);
+  const not = await others(k, its());
   let gone = await closed();
   // (a tab that crashed or was just closed may take a moment to end)
-  for (const end = Date.now() + 1500; locks && Date.now() < end && its().some((r) => !gone(r)); ) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
+  for (const end = Date.now() + 1500; locks && Date.now() < end && its().some((r) => !not.has(r.key) && !gone(r)); ) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
   for (const { id, key } of its().filter(gone).sort((a, b) => b.row.at - a.row.at)) if (!(await others(k, its().filter((r) => r.key === key))).size && await claim(id, key)) {
     // (as it is now: the page that had it meanwhile may have saved it)
     const r = rows().find((r) => r.key === key);
@@ -439,23 +438,22 @@ export async function follow(k: string, fid: string | undefined, where: (fid: st
 export const bare = (t: string) => (t.startsWith("\uFEFF") ? t.slice(1) : t);
 /** File `k` has this text now, by a write made elsewhere: what a page closed since left of it, if it's that, is in the file. */
 export async function inFile(k: string, text: string): Promise<void> {
-  const [place, path] = fileOf(k), its = () => usable().filter((r) => r.place === place && r.path === path && !isMine(r) && !not.has(r.key) && bare(r.row.text) === bare(text));
-  let not = new Set<string>();
-  not = await others(k, its());
+  const [place, path] = fileOf(k), its = () => usable().filter((r) => r.place === place && r.path === path && !isMine(r) && bare(r.row.text) === bare(text));
+  const not = await others(k, its());
   let gone = await closed();
-  for (const end = Date.now() + 1500; locks && Date.now() < end && its().some((r) => !gone(r)); ) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
-  not = await others(k, its());
-  for (const r of its().filter(gone)) settle(r.id, r.key, r.row.at);
+  for (const end = Date.now() + 1500; locks && Date.now() < end && its().some((r) => !not.has(r.key) && !gone(r)); ) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
+  // (each looked at once more: only those looked at are let go, and none that was another file's before)
+  const l = its().filter(gone), out = await others(k, l);
+  for (const r of l) if (!not.has(r.key) && !out.has(r.key)) settle(r.id, r.key, r.row.at);
 }
 /** The newest text of file `k` that a page closed since left and a view of this kind can't show, and how to let go of it. */
 export async function leftFor(k: string, view: "text" | "notebook" | null): Promise<LeftText | null> {
-  const [place, path] = fileOf(k), its = () => usable().filter((r) => r.place === place && r.path === path && !isMine(r) && !not.has(r.key) && (r.row.as ?? "text") !== view);
-  let not = new Set<string>();
-  not = await others(k, its());
+  const [place, path] = fileOf(k), its = () => usable().filter((r) => r.place === place && r.path === path && !isMine(r) && (r.row.as ?? "text") !== view);
+  const not = await others(k, its());
   let gone = await closed();
-  for (const end = Date.now() + 1500; locks && Date.now() < end && its().some((r) => !gone(r)); ) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
-  not = await others(k, its());
-  const r = its().filter(gone).sort((a, b) => b.row.at - a.row.at)[0];
+  for (const end = Date.now() + 1500; locks && Date.now() < end && its().some((r) => !not.has(r.key) && !gone(r)); ) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
+  const l = its().filter(gone), out = await others(k, l);
+  const r = l.filter((r) => !not.has(r.key) && !out.has(r.key)).sort((a, b) => b.row.at - a.row.at)[0];
   return r ? leftText(r) : null;
 }
 /** A closed page's text of the file at `path`; `there`: whether it's still kept, as it was; `drop`: let go of it, if so. */
