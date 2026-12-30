@@ -1174,6 +1174,7 @@ export class Editor {
   turn(on) {
     const m = this.m, had = this.focused || document.activeElement === this.ta;
     if (this.comp) { (this.ta ?? this.c).blur(); this.stop(); } // (what an input method has so far goes into the text first)
+    m.balanceSelection();
     m.slot = null; this.menu(null);
     if (on) {
       const ta = (this.ta = h("textarea", "me-rawt")), hl = (this.hl = h("pre", "me-rawh")), w = (this.w = h("div", "me-raww", hl, ta));
