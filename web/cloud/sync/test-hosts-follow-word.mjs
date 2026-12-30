@@ -8,7 +8,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome node web/cloud/sync/test-hosts-follow-word.mjs
 import { DLG, follow, home2, lab, ok, ON, SECTIONS, sleep, start } from "./hosts-follow-kit.mjs";
 
-await follow("hosts-follow-word", 3, async ({ pair, shot, tab, text, now, title, has, seen, press, type, gone, menu, saved, look, keepCode, said }) => {
+await follow("hosts-follow-word", 3, async ({ away, pair, shot, tab, text, now, title, has, seen, press, type, gone, menu, saved, look, keepCode, said }) => {
   await lab.start();
   const a = await tab(0), code = await keepCode(a); await gone(a); await saved(a);
   ok(await pair(a, lab.host), "a: a host, connected", await now(a));
@@ -34,7 +34,7 @@ await follow("hosts-follow-word", 3, async ({ pair, shot, tab, text, now, title,
   // ---- removed
   // (a browser that never said who it is, at the first host)
   ok(await lab.host.ask("unsaid"), "(an old browser at the first host)");
-  await c.send("Page.navigate", { url: "about:blank" });
+  await away(c);
   await menu(a, "Browsers and recovery…");
   await a.until(`(${DLG}?.querySelectorAll(".mfk-row").length ?? 0) === 2`, 30000);
   await press(a, "Remove"); await has(a, "It added these hosts");
