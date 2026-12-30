@@ -47,7 +47,6 @@ Beside `test_numpy_number_functions.deviations.md`, which holds too. Here `n = n
 | `np.reciprocal(np.true_divide(1.5r, infinity))` | -9223372036854775808 | ZeroDivisionError |
 | `np.true_divide(RR(2), np.float32(1.5))` | 1.3333333333333333, float64 | 1.3333334, float32 |
 | `np.float64(2) // CDF(3)` | TypeError | 0.6666666666666666 |
-| `RDF(0.5) ** QQbar(4)` | 0.0625 in CDF | 0.0625 in RDF |
 | `3/4 % AA(3)` | 0 | TypeError |
 
 **7. `+ - * / // % **` between a NumPy array of floats, integers or complex numbers and one exact or high-precision number** are refused; `np.add`, `np.subtract`, `np.multiply` and `np.true_divide` of the same operands answer.
