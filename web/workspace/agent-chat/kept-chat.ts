@@ -33,48 +33,52 @@ function wordsIn(answer: unknown, model: unknown): string {
 }
 
 /** One request's thinking: `given`, its body as the chat has it. What is known to be refused is left out from the start; where
- *  the provider refuses more, one thing goes for each refusal, first the one it names. `asks`: whether a message is the
- *  person's own. */
+ *  the provider refuses more, one thing goes for each refusal, first the one it names. What went and didn't help is there
+ *  again in the next try: the person's setting is left out only where nothing else is taken. `asks`: whether a message is
+ *  the person's own. */
 export function thinking<M extends object>(given: string | undefined, known: Refused, asks: (m: M) => boolean) {
   let b: { messages?: M[]; reasoning?: unknown; model?: unknown } | null = null;
   try { b = JSON.parse(given ?? ""); } catch {}
   const all = Array.isArray(b?.messages) ? b.messages : [], last = all.findLastIndex(asks), asked = JSON.stringify(b?.reasoning);
-  let thoughts: 0 | 1 | 2 = known.thoughts ?? 0, setting = asked !== undefined && asked === known.setting, news = false;
-  const fewer = () => {
-    if (thoughts < 1 && all.some((m, i) => i < last && thinks(m))) thoughts = 1;
-    else if (thoughts < 2 && all.some((m, i) => i >= last && thinks(m))) thoughts = 2;
-    else return false;
+  let thoughts: 0 | 1 | 2 = known.thoughts ?? 0, setting = asked === undefined || asked === known.setting, must = setting, news = false;
+  const from = thoughts, tried = new Set<string>();
+  /** That much less, if there's something of it to leave out and it wasn't tried. */
+  const less = (t: 0 | 1 | 2, plain: boolean) => {
+    if (tried.has(`${t}${plain}`) || (t > from && !all.some((m, i) => (t === 1 ? i < last : i >= last) && thinks(m)))) return false;
+    thoughts = t; setting = plain;
     return true;
   };
-  const plain = () => asked !== undefined && !setting && (setting = true);
+  const plain = () => !setting && (setting = true);
   const messages = () => (thoughts ? withoutSentThoughts(all, thoughts === 1 ? Math.max(last, 0) : undefined) : all);
   return {
     messages,
     /** the setting is left out */
-    get plain() { return setting; },
+    get plain() { return setting && asked !== undefined; },
     body(): string | undefined {
-      if (!b || (!setting && messages() === all)) return given;
+      if (!b || ((!setting || asked === undefined) && messages() === all)) return given;
       const { reasoning, ...rest } = b;
       return JSON.stringify({ ...(setting ? rest : b), messages: messages() });
     },
     /** Leaves the setting out, whatever was said. */
-    drop: plain,
+    drop: () => plain() && (must = true),
     /** Whether a refusal names it, and there's something of it to leave out: then `body` is another. A refused key, credit
      *  and a wait have their own ways, whatever they say. */
     refused(status: number, answer: unknown): boolean {
       if (status < 400 || status >= 500 || [401, 402, 408, 429].includes(status)) return false;
       const said = wordsIn(answer, b?.model);
       if (!NAMED.test(said)) return false;
-      if (!OF_MESSAGES.test(said)) { if (!plain() && !fewer()) return false; }
-      // (without any thoughts it's refused still: it wasn't they, so they are sent again)
-      else if (!fewer()) { if (!plain()) return false; thoughts = known.thoughts ?? 0; }
+      tried.add(`${thoughts}${setting}`);
+      if (!OF_MESSAGES.test(said) && !setting && less(thoughts, true)) return (news = true);
+      // (with the setting as long as it may be there: refused with less of the thoughts, it's named again, and goes then)
+      const more = ([1, 2] as const).filter((t) => t > from);
+      if (!(!must && more.some((t) => less(t, false))) && !less(from, true) && !more.some((t) => less(t, true))) return false;
       return (news = true);
     },
     /** The provider took it: what had to go for that is known from now on. */
     taken(): void {
       if (!news) return;
       if (thoughts) known.thoughts = thoughts;
-      if (setting) known.setting = asked;
+      if (setting && asked !== undefined) known.setting = asked;
     },
   };
 }

@@ -1442,6 +1442,18 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     const end = seen.at(-1).body, old = JSON.stringify(before(end.messages)), its = JSON.parse(readFileSync(join(home, "state", "chats", d.id, "agent", "openmodel-session.json"), "utf8")).history?.refused;
     ok(finished(d.L).length === 4 && finished(d.L).every((e) => e.outcome === "completed") && each[0] + each[1] >= 1 && each[0] + each[1] <= 4 && each[2] + each[3] === 0 && /look1/.test(old) && /said6/.test(old) && (/thoughts$/.test(kind) ? !!end.reasoning && !!its?.thoughts : !end.reasoning && !!its?.setting) && (!/^the setting/.test(kind) || /sig-thought1/.test(old)), `refused, ${kind}, said by ${way}: every message answered, the same never refused in a later one, nothing else left out`, [each, finished(d.L).map((e) => e.outcome), end.reasoning, its]);
   }
+  // (only what was thought is refused, in words that could mean the setting: the setting the person chose stays, and is shown)
+  for (const words of ["Unknown field 'reasoning' on assistant", "Unknown field 'reasoning'"]) {
+    const d = newChat(words, set.id); n = 0; script = () => steps(++n); await talk(d, "one");
+    let no = 0; script = (b) => (thinks(b.messages) ? (no++, { status: 400, error: { error: { message: words } } }) : steps(++n));
+    const from = seen.length; await talk(d, "two"); const all = no, two = seen.slice(from).findLast((x) => !thinks(x.body.messages)).body; no = 0; const [three] = (await talk(d, "three")).slice(-1);
+    ok(finished(d.L).every((e) => e.outcome === "completed") && all > 0 && no === 0 && !!two.reasoning && !!three.reasoning && !events(d.L).some((e) => e.type === "turn_info" && e.effort === "default"), `${words}, for what was thought alone: the setting stays, in later messages too`, [all, no, two.reasoning, three.reasoning, finished(d.L).map((e) => e.outcome)]);
+  }
+  for (const status of [429, 408, 503]) {
+    const d = newChat(`busy ${status}`, set.id); let first = true; n = 1; script = () => (first ? ((first = false), { status, error: { error: { message: "max_tokens must be greater than the thinking budget" } } }) : { text: "yes" });
+    const from = seen.length; await talk(d, "one"); const went = seen.slice(from).map((x) => !!x.body.reasoning);
+    ok(went.length === 2 && went.every(Boolean) && finished(d.L).at(-1).outcome === "completed", `a passing ${status} is tried again as it was, whatever it says`, went);
+  }
   for (const status of [401, 402]) {
     const d = newChat(`says ${status}`, set.id); n = 0; script = () => steps(++n); await talk(d, "one");
     const from = seen.length; script = (b) => (b.max_tokens > 32_000 || status === 401 ? { status, error: { error: { code: status, message: "no reasoning tokens for messages with this account" } } } : { status, error: { error: { code: status, message: "no reasoning tokens for messages with this account" } } });
@@ -1450,14 +1462,19 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   }
 }
 {
-  // ---- a request refused as too long: what the model thought before goes first, and nothing else where that's enough
-  const c = newChat("too long"), size = (b) => JSON.stringify(b.messages).length; let k = 0;
-  script = (b) => (b.messages.at(-1)?.role === "tool" ? (++k % 4 ? { think: "plan ".repeat(3000), call: { name: "ls", args: {} } } : { text: "looked" }) : { think: "plan ".repeat(3000), call: { name: "ls", args: {} } });
-  H.chats.send(c.id, { id: "l1", text: "look at them" }); await until(() => finished(c.L).length === 1);
-  script = (b) => (size(b) > 40_000 ? { status: 400, error: { error: { message: "This model's maximum context length is 8000 tokens. However, your messages resulted in 9000 tokens." } } } : { text: "short enough" });
-  H.chats.send(c.id, { id: "l2", text: "and now?" }); await until(() => finished(c.L).length === 2);
-  const b = seen.at(-1).body;
-  ok(finished(c.L).at(-1).outcome === "completed" && /look at them/.test(JSON.stringify(b.messages)) && b.messages.filter((x) => x.role === "tool").length === 4 && !/plan plan/.test(JSON.stringify(b.messages)) && !events(c.L).some((e) => e.type === "text_delta" && /left out to fit/.test(e.text)), "a request too long: what was thought before goes, and no message", [b.messages.length, size(b), finished(c.L).at(-1)]);
+  // ---- a conversation too long for a provider that needs what was thought before every tool call: whole exchanges go, the
+  // thoughts of what is still sent stay, and every message is answered
+  const c = newChat("too long"), size = (b) => JSON.stringify(b.messages.filter((x) => x.role !== "system")).length; let k = 0, bare = 0, long = 0;
+  script = (b) => {
+    if (b.messages.some((x) => x.role === "assistant" && x.tool_calls && !x.reasoning && !x.reasoning_content && !x.reasoning_details)) { bare++; return { status: 400, error: { error: { message: "The `reasoning_content` in the thinking mode must be passed back to the API." } } }; }
+    if (size(b) > 9000) { long++; return { status: 400, error: { error: { message: `This model's maximum context length is 2250 tokens. However, your messages resulted in ${Math.floor(size(b) / 4)} tokens.` } } }; }
+    k++; return b.messages.at(-1).role === "tool" ? { think: `t${k}${"z".repeat(1000)}`, text: `said${k}` } : { think: `t${k}${"z".repeat(1000)}`, call: { name: "ls", args: {} } };
+  };
+  for (let q = 1; q <= 8; q++) { H.chats.send(c.id, { id: `l${q}`, text: `question ${q}` }); await until(() => finished(c.L).length === q); }
+  const b = seen.at(-1).body, said = JSON.stringify(b.messages);
+  ok(finished(c.L).length === 8 && finished(c.L).every((e) => e.outcome === "completed") && long > 0 && bare === 0 && /question 8/.test(said) && !/question 1"/.test(said) && b.messages.filter((x) => x.tool_calls).length > 0, "a chat too long for a provider that needs the thoughts of its tool calls: older exchanges go whole, and every message is answered", [finished(c.L).map((e) => e.outcome), long, bare, b.messages.length]);
+  const t = (id) => [{ role: "user", content: `ask ${id}` }, { role: "assistant", content: [{ type: "thinking", thinking: "z".repeat(300) }, { type: "toolCall", id, name: "ls", arguments: {} }] }, { role: "toolResult", toolCallId: id, content: [{ type: "text", text: "x" }] }, { role: "assistant", content: [{ type: "text", text: "yes" }] }], all = [...t("a"), ...t("b"), ...t("c")];
+  ok(JSON.stringify(trimSession(all, JSON.stringify(all).length - 1)) === JSON.stringify(all.slice(4)), "…and what is kept of it for the next message keeps its thoughts too");
 }
 {
   // (what comes during a turn's last step begins its next run: beside another agent's words, the person's say whose they are)

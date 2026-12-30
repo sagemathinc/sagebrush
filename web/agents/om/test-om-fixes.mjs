@@ -435,6 +435,12 @@ for (const cost of [0.02, 0]) {
   const known = {}, one = thinking(given, known, (m) => m.role === "user"), left = [], now = () => { const b = JSON.parse(one.body()); return [b.reasoning ? "S" : "-", ...b.messages.map((m) => ("reasoning" in m ? "T" : "-"))].join(""); };
   left.push(now()); for (let i = 0; i < 9 && one.refused(400, { error: "messages: reasoning_content" }); i++) left.push(now());
   ok(one.body() !== given && left.join(" ") === "S-T-T S---T S---- --T-T ----T -----", "refused again and again: earlier thoughts go, then all; then the setting, with the thoughts sent again; then those too, and no more", left);
+  // (a provider that takes the setting, and refuses only what was thought, in words that could mean either)
+  for (const [say, thinksOnly] of [["Unknown field 'reasoning' on assistant", 1], ["Unknown field 'reasoning'", 1], ["reasoning effort is not supported", 0]]) {
+    const kept = {}, tries = [], turn = () => { const x = thinking(given, kept, (m) => m.role === "user"); let n = 0; for (;;) { const q = JSON.parse(x.body()); n++; if (!(thinksOnly ? q.messages.some((m) => "reasoning" in m) : q.reasoning)) { x.taken(); tries.push(n); return q; } if (n > 9 || !x.refused(400, { error: { message: say } })) return null; } };
+    const got = [turn(), turn()];
+    ok(got.every((q) => q && !!q.reasoning === !!thinksOnly && q.messages.some((m) => "reasoning" in m) === !thinksOnly) && tries[1] === 1, thinksOnly ? `"${say}", for what was thought alone: the setting the person chose is sent, now and in the next message` : `"${say}": the setting goes, what was thought stays`, [got, tries]);
+  }
   ok(thinking(given, {}, () => false).body() === given && !thinking(given, {}, () => false).refused(400, { error: "m-thinking: bad schema", detail: [{ loc: ["tools"], msg: "bad", input: { reasoning: 1 } }] }) && ![401, 402, 408, 429, 500].some((x) => thinking(given, {}, () => false).refused(x, "reasoning")), "nothing goes for a model's name, for the request repeated in the answer, nor for a key, credit or a wait")
 }
 
