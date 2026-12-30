@@ -33,7 +33,7 @@ In the Agents page's Share window you choose what the link is before anything is
 - **Keep a private link.** Only the browser you made it in can show it again or give it a new version, until you sign out there. Signing out says so first, with **Copy the links** beside it. If the link is lost, nobody can bring back its key, Sagebrush included.
 - **A link stays what it is.** To change from one to the other, choose **Make a private link instead…** or **Make a public link instead…** in the link's **⋯** menu. That makes a new link, and then asks whether to end the one you had. What was public may already have been copied.
 - **If a private link can't be made, nothing is shared:** the window says why, and never makes a public one in its place.
-- When your plan or trial ends, your private links go on working, and you can delete them. They get no new versions until you have a plan again.
+- When your plan or trial ends, your private links go on opening for others for 30 days. After that they open for nobody else, and never become public. They get no new versions until you have a plan again; then they open again at the same address. You can delete them at any time.
 
 ## Copy to my workspace {#copy}
 

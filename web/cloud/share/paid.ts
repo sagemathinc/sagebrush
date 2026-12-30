@@ -93,3 +93,35 @@ export async function paidNow(db: D1, account: string, t: number, sites: Sites):
     remote: by !== null || r.remote === 1,
   };
 }
+
+/** How long an account's private links go on opening for others once it isn't paid any more (seconds); after that for their
+ * owner only.  They never become public. */
+export const LINKS_GO_ON_S = 30 * 86400;
+/**
+ * SQL, a condition: account ?a is paid at ?t, or was at some moment after ?s (seconds).  ?f is freshAfter(s), not of t; ?d
+ * as in PAID.  Never for an account that is blocked or being closed.  A domain taken off the list ends what it gave at
+ * once: nobody wrote down when that was.
+ */
+export const PAID_LATELY = (a: string, t: string, s: string, f: string, d: string) => `(${OPEN(a)} AND (EXISTS (SELECT 1 FROM grants g WHERE g.account_id = ${a} AND ${PAYS}
+  AND g.valid_from <= ${t} AND MIN(g.valid_until, COALESCE(g.revoked_at, g.valid_until)) > MAX(${s}, g.valid_from)
+  AND NOT EXISTS (SELECT 1 FROM grant_classes c WHERE c.grant_id = g.id)) OR EXISTS (SELECT 1 ${SITE(a, f, d)})))`;
+
+/** Whether the account is paid at t, or was in the `within` seconds before.  Throws when it can't be read, as paidNow. */
+export async function paidLately(db: D1, account: string, t: number, sites: Sites, within = LINKS_GO_ON_S): Promise<boolean> {
+  const r = await db.prepare(`SELECT ${PAID_LATELY("?1", "?2", "?3", "?4", "?5")} AS yes`).bind(account, t, t - within, freshAfter(t - within), domainsValue(sites)).first<{ yes: number }>();
+  if (!r || (r.yes !== 0 && r.yes !== 1)) throw new Error("grants unreadable");
+  return r.yes === 1;
+}
+
+/** The last moment the account was paid (seconds), where that is over at t: with the same rules as PAID_LATELY.  null: it is
+ * paid now, or it never was, or it is blocked or being closed.  Throws when it can't be read. */
+export async function paidEnded(db: D1, account: string, t: number, sites: Sites): Promise<number | null> {
+  const r = await db.prepare(`SELECT ${OPEN("?1")} AS open,
+    (SELECT MAX(MIN(g.valid_until, COALESCE(g.revoked_at, g.valid_until))) FROM grants g WHERE g.account_id = ?1 AND ${PAYS}
+      AND g.valid_from <= ?2 AND MIN(g.valid_until, COALESCE(g.revoked_at, g.valid_until)) > g.valid_from
+      AND NOT EXISTS (SELECT 1 FROM grant_classes c WHERE c.grant_id = g.id)) AS given,
+    (SELECT MAX(i.email_at) ${SITE("?1", "0", "?3")}) AS seen`).bind(account, t, domainsValue(sites)).first<{ open: number; given: number | null; seen: number | null }>();
+  if (!r || (r.open !== 0 && r.open !== 1) || ![r.given, r.seen].every((v) => v === null || Number.isSafeInteger(v))) throw new Error("grants unreadable");
+  const last = Math.max(r.given ?? 0, r.seen === null ? 0 : r.seen + CLASS_EMAIL_FRESH_S);
+  return r.open === 0 || last === 0 || last > t ? null : last;
+}

@@ -152,6 +152,15 @@ A track gets current pins by merging master, whose CI alone commits them:
   engine already published for PROD.  It deploys in Environment `prod` (William the required reviewer) and checks that
   PROD serves the artifact's n and stamp.  There is no automatic rollback: a failure is recorded and noted, and
   William decides.
+- **PROD holds shares back.** While approval of shares is on, or a share is refused or taken down (`GET
+  /api/share/held` says `{"held": true}`), `prod.mjs order` refuses a release whose site or files Worker doesn't know
+  the states of shares, a revert of them too.  It always refuses a site that knows them and hasn't that address.
+  Nothing checks a version put in place by hand in Cloudflare's dashboard: look at that address first, and while it says
+  true take only a version that knows the states.
+- **PROD closes private links.** Once that address also says `"links_close": true`, PROD's private links close for others
+  some time after their owner's plan ends, and `order` refuses a release whose site or files Worker doesn't know that
+  rule.  It refuses such a release too when the address doesn't answer, or not in this form.  By hand, take only a
+  version that knows the rule.
 - **Past cf's refusal, once.** cf refuses a deploy after something was saved in Cloudflare's dashboard.  When
   `PAST_STRICT_ONCE` in cloud-prod.yml names the very commit deployed, `prod-settings.mjs` reads both Workers'
   settings and compares them with the artifact's, first before the D1 migrations (`look`, which writes nothing) and

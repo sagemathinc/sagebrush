@@ -21,8 +21,8 @@ Object.assign(process.env, { SHARE_DEV_ENTRY: join(here, "test-entry.ts"), SHARE
 const { startDev } = await import("../../share/serve-dev.mjs");
 const A = "a11ce000-0000-4000-8000-00000000000a", dev = await startDev({ sitePort: 0, filesPort: 0 });
 const now = Math.floor(Date.now() / 1000);
-const plan = () => dev.db.prepare("INSERT INTO grants (id, account_id, private_links, valid_from, valid_until, source, created_at, created_by) VALUES (?1, ?2, 1, ?3, ?4, 'admin', 1, 'test')").bind("p".repeat(26), A, now - 100, now + 1e6).run();
-const planEnds = () => dev.db.prepare("DELETE FROM grants").run();
+const plan = () => dev.db.prepare("INSERT OR REPLACE INTO grants (id, account_id, private_links, valid_from, valid_until, source, created_at, created_by) VALUES (?1, ?2, 1, ?3, ?4, 'admin', 1, 'test')").bind("p".repeat(26), A, now - 100, now + 1e6).run();
+const planEnds = () => dev.db.prepare("UPDATE grants SET valid_until = ?1").bind(now - 1).run();
 let failures = 0, count = 0;
 const ok = (id, c, msg, detail) => { count++; console.log(`${c ? "ok  " : "FAIL"} ${id}: ${msg}${!c && detail !== undefined ? "  " + J(detail)?.slice(0, 1200) : ""}`); if (!c) failures++; };
 const D = await device();
@@ -53,6 +53,16 @@ const look = (P) => P.ev(`(() => { const d = ${DLG}, vis = (s) => { const e = d.
   return { state: vis("#sharestate"), result: d.querySelector("#shareresult").textContent, button: vis("#shareupload"), href: vis("#sharecardlink") === null ? null : d.querySelector("#sharecardlink").href, shown: vis("#sharecardlink"), who: vis("#sharewho"), keep: vis("#sharekeep"),
     kinds: d.querySelector("#sharekind").offsetParent ? [...d.querySelectorAll("#sharekind input")].map((r) => ({ kind: r.value, on: r.checked, off: r.disabled, says: r.closest("label").innerText.replace(/\\s+/g, " ").trim() })) : null,
     note: vis("#sharekindnote"), before: vis("#sharebefore"), title: d.querySelector("#sharetitlein").value, author: d.querySelector("#shareauthor").value }; })()`);
+const dayOf = (t) => new Date(t * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric" });
+// (Your shares, from the Share window's foot: each row's line, and its kind as the server has it)
+const mineRows = async (P) => {
+  await P.ev(`(${DLG}.querySelector("#sharemine").click(), true)`);
+  await P.until(`document.querySelectorAll("#sbminedlg .row").length > 0`, 15000);
+  const kinds = new Map((await all()).map((c) => [c.id, c.kind]));
+  return (await P.ev(`[...document.querySelectorAll("#sbminedlg .row[data-id]")].map((r) => ({ id: r.dataset.id, when: r.querySelector(".when")?.textContent ?? "" }))`)).map((r) => ({ ...r, kind: kinds.get(r.id) }));
+};
+const rowsOf = (rows, kind) => rows.filter((r) => r.kind === kind);
+const closeMine = async (P) => { await P.ev(`(document.querySelector('#sbminedlg [aria-label="Close"]').click(), true)`); await P.until(`!document.querySelector("#sbminedlg")`, 5000); };
 const press = async (P) => {
   await P.until(`${seen("#shareupload")} && !${DLG}.querySelector("#shareupload").disabled`, 15000);
   await P.ev(`(${DLG}.querySelector("#shareupload").click(), true)`);
@@ -244,7 +254,45 @@ try {
   await type(P, "\nlater = 3");
   await share(P);
   const e1 = await look(P);
-  ok("SK-plan-over", e1.href === b4.href && e1.button === null && /A new version of a private link needs a plan or a trial\. This one stays as it is\./.test(e1.keep ?? "") && (await kindAt(b4.href)) === "private", "the plan over: the private link stays, a new version isn't offered, and why", e1);
+  ok("SK-plan-over", e1.href === b4.href && e1.button === null && (e1.keep ?? "").endsWith(`Your plan has ended. This link opens for others until ${dayOf(now - 1 + 30 * 86400)}. After that only you can open it. A new version needs a plan or a trial.`) && e1.who.startsWith(`Private link. ${PRIVATE}`) && (await kindAt(b4.href)) === "private", "the plan over: the private link stays, till when for others is said, a new version isn't offered, and why", e1);
+  await shot(P, "6-until");
+  const y1a = await mineRows(P);
+  ok("SK-mine-until", rowsOf(y1a, "private").length > 0 && rowsOf(y1a, "private").every((r) => r.when.endsWith(` · Opens for others until ${dayOf(now - 1 + 30 * 86400)}`)) && rowsOf(y1a, "public").length > 0 && rowsOf(y1a, "public").every((r) => !/others|Only you/.test(r.when)), "Your shares: the day on each private link, nothing on a public one", y1a);
+  await shot(P, "7-mine-until");
+  // ---- …for 30 days and more: only its owner has it, and the window says so; what it was and what changed since still come
+  await dev.db.prepare("UPDATE grants SET valid_from = ?1, valid_until = ?2").bind(now - 60 * 86400, now - 31 * 86400).run();
+  await closeMine(P);
+  await share(P);
+  await P.until(`/changed it since version/.test(${text("#sharestate")})`, 15000).catch(() => {});
+  const c1 = await look(P);
+  ok("SK-closed", c1.href === b4.href && c1.button === null && c1.who.startsWith("Private link. Only you can open this now. Sagebrush's servers can't read it.") && !/Anyone with the link/.test(c1.who) && /Your plan has ended\. With a plan it opens for others again\.$/.test(c1.keep ?? ""), "30 days on: nobody is told that others can open it", c1);
+  ok("SK-closed-changed", c1.state === e1.state && /^You've changed it since version/.test(c1.state) && c1.title === e1.title && c1.author === e1.author, "…its title and what changed since are read the owner's way", [e1, c1]);
+  await shot(P, "8-closed");
+  const cw = await instead(P), c2 = await look(P);
+  ok("SK-closed-instead", cw && /The private one stays until you end it\./.test(c2.note ?? ""), "public instead: the private one isn't said to work", c2);
+  await P.ev(`(${DLG}.querySelector("#sharekindback").click(), true)`);
+  const y2a = await mineRows(P);
+  ok("SK-mine-closed", rowsOf(y2a, "private").length === rowsOf(y1a, "private").length && rowsOf(y2a, "private").every((r) => r.when.endsWith(" · Only you can open it now")), "Your shares: only you can open it", y2a);
+  await shot(P, "9-mine-closed");
+  await closeMine(P);
+  // ---- …closed, and no day is known: none is named; and where the site can't say whether it opens, nobody is told that it does
+  const had0 = (await dev.db.prepare("SELECT id, valid_from, valid_until FROM grants").all()).results;
+  await dev.db.prepare("DELETE FROM grants").run();
+  await share(P);
+  const nd1 = await look(P);
+  ok("SK-closed-no-day", nd1.who.startsWith("Private link. Only you can open this now. Sagebrush's servers can't read it.") && /on another device\. With a plan it opens for others again\.$/.test(nd1.keep ?? ""), "closed with no day known: said, and no day or ended plan is made up", nd1);
+  await close(P);
+  await plan();
+  await answer(P, [["share/mine", 503, { error: "not now" }]]);
+  await share(P);
+  const nd2 = await look(P);
+  await back(P);
+  ok("SK-opens-unknown", nd2.who.startsWith("Private link. Sagebrush's servers can't read it.") && !/Anyone|Only you/.test(nd2.who) && !/still works|Your plan/.test(nd2.keep ?? ""), "the site can't say whether it opens: neither is said", nd2);
+  await close(P);
+  await dev.db.prepare("DELETE FROM grants").run();
+  for (const g of had0) await dev.db.prepare("INSERT INTO grants (id, account_id, private_links, valid_from, valid_until, source, created_at, created_by) VALUES (?1, ?2, 1, ?3, ?4, 'admin', 1, 'test')").bind(g.id, A, g.valid_from, g.valid_until).run();
+  await planEnds();
+  await share(P);
   await close(P);
   await show(P, "Fail.ipynb");
   await answer(P, [["share/me", 0, { private_link: "yes" }]]);
@@ -253,9 +301,14 @@ try {
   await back(P);
   ok("SK-plan-just-over", /^Private links come with a plan or a trial\. Nothing was uploaded/.test(e2.result) && (await all()).length === n5, "over as it's made: said, and nothing public in its place", e2);
   await close(P);
-  await plan();
+  await dev.db.prepare("DELETE FROM grants").run();
   await clear(P, "sagebrush-link-keys", "links");
   await show(P, "Pub.ipynb");
+  await share(P);
+  const k0 = await look(P), y3a = await mineRows(P), y3 = await P.ev(`document.querySelector("#sbminedlg").innerText`);
+  ok("SK-keyless-closed", /key isn't in this browser/.test(k0.keep ?? "") && !/still works/i.test(k0.keep) && !/Anyone with the link/.test(k0.who) && rowsOf(y3a, "private").length > 0 && /key isn't in this browser/.test(y3) && !/still works/i.test(y3), "closed, no day known and no key here: neither window says that it works", [k0, y3]);
+  await closeMine(P);
+  await plan();
   await share(P);
   const k1 = await look(P);
   ok("SK-keyless", k1.href === null && /key isn't in this browser/.test(k1.keep ?? "") && k1.kinds?.[0].on && k1.button === "Make private link", "its key isn't here: no link without it is shown, and a new one can be made", k1);
@@ -263,6 +316,22 @@ try {
   const k2 = await press(P);
   ok("SK-keyless-new", (await kindAt(k2.href)) === "private" && k2.href.split("#")[0] !== b4.href.split("#")[0] && (await kindAt(b4.href)) === "private" && /^The private link you had, .* still works/.test(k2.before ?? ""), "a new one, and the old one asked about", k2);
   await close(P);
+  // ---- private links taken down, with a plan: no place says that one opens (the window; the link before; one that couldn't be ended; Your shares)
+  await dev.db.prepare("UPDATE collections SET taken_at = 1 WHERE kind = 'private'").run();
+  await share(P);
+  const tk = await look(P);
+  ok("SK-taken", tk.href === k2.href && tk.who.startsWith("Private link. Sagebrush's servers can't read it.") && !/Anyone|Only you/.test(tk.who) && !/still works|others/.test(tk.keep ?? ""), "taken down: the window doesn't say who can open it", tk);
+  ok("SK-taken-before", /^The private link you had, \S+, is still there\. End it\?/.test(tk.before ?? ""), "…nor that the one before still works", tk);
+  await answer(P, [["share/collections/", 500, { error: "x" }]]);
+  await P.ev(`([...${DLG}.querySelectorAll("#sharebefore button")].find((b) => b.textContent === "End it").click(), true)`);
+  await P.until(`/couldn't be ended/.test(${text("#sharebefore")})`, 8000).catch(() => {});
+  const tk2 = await look(P);
+  await back(P);
+  ok("SK-taken-not-ended", /^It couldn't be ended\. Try again in a moment\./.test(tk2.before ?? "") && (await kindAt(b4.href)) === "private", "…nor when it can't be ended", tk2);
+  const tk3 = await mineRows(P), tk4 = await P.ev(`document.querySelector("#sbminedlg").innerText`);
+  ok("SK-taken-mine", rowsOf(tk3, "private").length > 1 && rowsOf(tk3, "private").every((r) => !/others|Only you/.test(r.when)) && /key isn't in this browser/.test(tk4) && !/still works/i.test(tk4), "…nor does Your shares, of one whose key isn't here either", tk4);
+  await closeMine(P);
+  await dev.db.prepare("UPDATE collections SET taken_at = NULL WHERE kind = 'private'").run();
   // ---- the site calls a private link public: it stays private here, and nothing goes to it
   const blobs = (sent) => sent.filter((u) => /share\/(blob|check|first-upload)|\/versions/.test(u)).length, pubId = /\/s\/([a-z2-7]{12})/.exec(k2.href)[1];
   await answer(P, [["share/c/" + pubId, 0, { kind: "public" }]]);
@@ -348,13 +417,17 @@ try {
   await P.ev(`fetch("/auth/dev", { method: "POST", headers: { "content-type": "application/json" }, body: ${J(J({ token: "dev-token", account_id: B }))} }).then((r) => r.status)`);
   const theirs = await P.ev(`import("/sagebrush-share-private-publish.js").then((m) => m.endLink(${J(from.share_before[0].id)}))`);
   ok("SK-another", theirs === "another" && (await all()).some((c) => c.id === from.share_before[0].id), "another account's link: it isn't ended, and that's what is said", theirs);
+  // (B's own plan ended long ago, and A's goes on: B is told nothing of a plan, nor who can open A's links)
+  await dev.db.prepare("INSERT INTO grants (id, account_id, private_links, valid_from, valid_until, source, created_at, created_by) VALUES (?1, ?2, 1, ?3, ?4, 'admin', 1, 'test')").bind("b".repeat(26), B, now - 60 * 86400, now - 31 * 86400).run();
   await load(P);
   await show(P, "Pub.ipynb");
   await share(P);
+  const z0 = await look(P);
+  ok("SK-another-plan", z0.who.startsWith("Private link. Sagebrush's servers can't read it.") && !/Only you|Anyone/.test(z0.who) && !!z0.keep && !/plan|still works|others/i.test(z0.keep) && /^The private link you had, \S+, is still there\. End it\?/.test(z0.before ?? ""), "another account's links, the one it has and the one before: nothing of this account's plan is said of them", z0);
   await P.ev(`([...${DLG}.querySelectorAll("#sharebefore button")].find((b) => b.textContent === "End it").click(), true)`);
   await P.until(`/another account|couldn't be ended|has ended/.test(${text("#sharebefore")})`, 8000).catch(() => {});
   const z1 = await look(P);
-  ok("SK-another-said", /^This link belongs to another account, so it wasn't ended/.test(z1.before ?? "") && (await stored(P, "/Pub.ipynb")).share_before?.length === from.share_before.length, "…said so in the window, and still asked about", z1);
+  ok("SK-another-said", /^This link belongs to another account, so it wasn't ended\. Sign in to that account/.test(z1.before ?? "") && (await stored(P, "/Pub.ipynb")).share_before?.length === from.share_before.length, "…said so in the window, and still asked about", z1);
   await close(P);
   await P.ev(`fetch("/auth/dev", { method: "POST", headers: { "content-type": "application/json" }, body: ${J(J({ token: "dev-token", account_id: A }))} }).then((r) => r.status)`);
 

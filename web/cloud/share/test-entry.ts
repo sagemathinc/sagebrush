@@ -15,7 +15,7 @@ setPlanSeam(async (env, account) => {
 
 export default {
   async fetch(req: Request, env: ShareEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
-    if (new URL(req.url).hostname === "files.test") return sharedFiles(req, env);
+    if (new URL(req.url).hostname === "files.test") return sharedFiles(req, { SYNC_FILES_LIMIT: { limit: async () => ({ success: true }) }, ...env });
     // (tests only: sharePreview's answer, as the site Worker gets it)
     const p = /^\/__preview\/([^/@]+)(?:@(.+))?$/.exec(new URL(req.url).pathname);
     if (p) {

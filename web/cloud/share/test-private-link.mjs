@@ -235,6 +235,26 @@ try {
   await a.until(`!document.querySelector('#sbminedlg .row[data-id="${id}"]')`, 10000).catch(() => {});
   ok(stays.length === 2 && J(await titles()) === J(["Lost"]), "…Forget this key asks first; Keep it keeps it; then that key goes, and no other", { stays, left: await titles() });
 
+  // ---- its owner's plan ended more than 30 days ago: closed for others, and its owner still opens it, files and all
+  {
+    const x = (await a.ev(`P.privateLinksHere(${J(A)})`)).find((y) => y.id === LOST), until = (t) => dev.db.prepare("UPDATE grants SET valid_from = ?1, valid_until = ?2").bind(Math.min(t, now) - 100, t).run();
+    await until(now - 31 * 86400);
+    const o = await (await browser()).tab();
+    await o.send("Page.enable", {});
+    await at(o, x.url, `/isn't open any more/.test(document.querySelector("#status")?.textContent ?? "")`).catch(() => {});
+    ok((await said(o)) === "This private link isn't open any more. Ask whoever sent it to you." && (await o.ev(`document.querySelectorAll("#files li").length`)) === 0 && !(await o.ev(`document.body.innerText`)).includes("Lost"), "30 days after the plan's end: others are told that it isn't open any more, and see nothing of it", await said(o));
+    const w = await makers.tab();
+    await w.send("Page.enable", {});
+    dev.log.files.length = 0;
+    await at(w, x.url, `document.querySelector("#title")?.textContent === "Lost" && document.body.innerText.includes(${J(SECRET)})`).catch(() => {});
+    await w.ev(`(() => { window.saved = []; const f = URL.createObjectURL; URL.createObjectURL = (b) => { b.text().then((t) => saved.push(t)); return f.call(URL, b); }; [...document.querySelectorAll("#files li")].find((x) => x.innerText.includes("towns"))?.querySelector(".dl").click(); return true; })()`);
+    await w.until(`saved.length === 1`, 10000).catch(() => {});
+    ok((await title(w)) === "Lost" && (await w.ev(`saved[0]`)) === CSV && dev.log.files.length >= 3 && dev.log.files.every((u) => u.startsWith("/o/")), "…its owner opens it all the same, and downloads a file, each from its signed address", { title: await title(w), said: await said(w), saved: await w.ev(`saved`), files: dev.log.files.slice(0, 3) });
+    await until(now + 1e6);
+    await at(o, x.url, `document.querySelector("#title")?.textContent === "Lost"`).catch(() => {});
+    ok((await title(o)) === "Lost", "…paid again: it opens for everybody at the same address", await said(o));
+  }
+
   // ---- what the sealed list doesn't take is said before anything goes
   {
     const posts = () => dev.log.site.length, n = posts(), stored = (await dev.bucket.list()).objects.length;

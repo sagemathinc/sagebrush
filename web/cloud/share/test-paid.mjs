@@ -125,6 +125,36 @@ try {
   }
   await is("plan 30 70 remote", "4e ...and as before when that is taken back", a);
 
+  // ---- paid until lately: for 30 days after the end, private links go on opening
+  // (each time also the day it ended, which must say the same as the two answers do)
+  const lately = async (want, what, a, t, sites = SITES) => {
+    const got = await P.paidLately(db, a, t, sites), now = (await P.paidNow(db, a, t, sites)).paid, end = await P.paidEnded(db, a, t, sites);
+    ok(got === want && got === (now || (end !== null && end > t - P.LINKS_GO_ON_S)) && !(now && end !== null) && (end === null || end <= t), what, { want, got, now, end, t: (t - T) / DAY });
+  };
+  const ended = async (want, what, a, t, sites = SITES) => { const e = await P.paidEnded(db, a, t, sites); ok(e === want, "5m " + what, e === null ? e : (e - T) / DAY); };
+  const L = P.LINKS_GO_ON_S;
+  ok(L === 30 * DAY, "5l thirty days", L);
+  a = await account(); await lately(false, "5l nothing ever", a, T); await ended(null, "never paid: no day", a, T);
+  const plan = await grant(a, { source: "stripe", storage_bytes: 20 * GB, remote: 1 }), end = T + 10 * DAY;
+  for (const [t, want] of [[T - DAY - 1, false], [T, true], [end, true], [end + L - 1, true], [end + L, false]]) await lately(want, "5l a plan: from its beginning to 30 days after its end", a, t);
+  await ended(null, "still paid: no day", a, end - 1); await ended(end, "the day it ended, that very moment", a, end); await ended(end, "...and years later", a, end + 900 * DAY);
+  await run("UPDATE grants SET revoked_at = ?2, revoked_by = 'x' WHERE id = ?1", plan, T + 2 * DAY);
+  await ended(T + 2 * DAY, "taken back early: that day", a, end);
+  await is("no - 0", "5l taken back early: not paid", a, T + 2 * DAY);
+  for (const [t, want] of [[T + 2 * DAY + L - 1, true], [T + 2 * DAY + L, false]]) await lately(want, "5l ...and 30 days from that day, not from the end it had", a, t);
+  await run("UPDATE grants SET revoked_at = ?2 WHERE id = ?1", plan, end + 5 * DAY);
+  await lately(false, "5l taken back after its end: that end counts", a, end + L);
+  await run("UPDATE grants SET revoked_at = ?2 WHERE id = ?1", plan, T - 2 * DAY);
+  await lately(false, "5l taken back before it began: it never was", a, T);
+  a = await account(); await grant(a, { remote: 1 }); await lately(false, "5l a grant that never made it paid", a, T);
+  a = await account(); await address(a, "p@uni.example");
+  for (const [t, want] of [[T + 30 * DAY, true], [T + 30 * DAY + L - 1, true], [T + 30 * DAY + L, false]]) await lately(want, "5l a site licence: 30 days more than the address counts", a, t);
+  await ended(T + 30 * DAY, "a site licence: when the address stopped counting", a, T + 50 * DAY);
+  await grant(a, { source: "stripe", storage_bytes: GB, valid_until: T + 40 * DAY }); await ended(T + 40 * DAY, "of two, the later", a, T + 50 * DAY); await ended(null, "...while that runs: no day", a, T + 35 * DAY); await run("DELETE FROM grants WHERE account_id = ?1", a);
+  await lately(false, "5l ...the domain taken off the list: over at once", a, T, P.NO_SITES);
+  for (const col of ["disabled", "deleting"]) { await run(`UPDATE accounts SET ${col} = 1 WHERE account_id = ?1`, a); await lately(false, "5l " + col + ": never", a, T); await run(`UPDATE accounts SET ${col} = NULL WHERE account_id = ?1`, a); }
+  { const holder = await account(), g = await grant(holder, { seats: 5, storage_bytes: GB }); await run("INSERT INTO grant_classes (grant_id, term_ends_at, storage_bytes, created_at) VALUES (?1, ?2, ?3, 1)", g, T + 9 * DAY, GB); await lately(false, "5l a class's holder isn't, by it", holder, T); }
+
   // ---- it can't be read: neither yes nor no
   const fails = async (f) => { try { await f(); return false; } catch { return true; } };
   const broken = (first) => ({ prepare: () => ({ bind: () => ({ first }) }) });
@@ -132,6 +162,8 @@ try {
   ok((await P.paidNow(broken(async () => row), a, T, SITES)).paid === false, "5a (a row that is whole is an answer)");
   for (const [what, x] of [["no row", null], ["no word on the account", { ...row, open: null }], ["an end that is no number", { ...row, plan: "soon" }], ["no word on the address", { ...row, seen: undefined }]]) ok(await fails(() => P.paidNow(broken(async () => x), a, T, SITES)), "5a it throws: " + what);
   ok(await fails(() => P.paidNow(broken(async () => { throw new Error("down"); }), a, T, SITES)), "5b the database is away: it throws");
+  for (const f of [async () => { throw new Error("down"); }, async () => null, async () => ({ yes: null })]) ok(await fails(() => P.paidLately(broken(f), a, T, SITES)), "5b ...paidLately too");
+  for (const f of [async () => { throw new Error("down"); }, async () => null, async () => ({ open: 1, given: "x", seen: null }), async () => ({ open: null, given: null, seen: null })]) ok(await fails(() => P.paidEnded(broken(f), a, T, SITES)), "5b ...paidEnded too");
   for (const room of [undefined, NaN, -1, 0.5, "5", 2 ** 60]) ok(await fails(() => P.paidNow(db, a, T, { ...SITES, storage_bytes: room })), "5c a site licence's room that is no number of bytes: it throws", String(room));
 } finally { await mf.dispose(); }
 
