@@ -62,6 +62,19 @@ function keptWhere() {
 /** Whether chat `id` goes to Claude or Codex in this tab: not one on a host, an open model's, or a connected agent's. */
 const inTab = (id: string) => linuxFor(id) && !hostAgents?.has(id) && !hostAgents?.opening(id) && !pageAgent?.has(id) && !live();
 
+// A second line of placeholder can squeeze the question above the box. On resize leave the header's buttons alone.
+let narrow: MediaQueryList | undefined;
+function messageHint(message: string, keys: boolean) {
+  const small = narrow ??= matchMedia("(max-width: 640px)");
+  const show = () => {
+    const words = keys && !small.matches ? message + " Shift+Enter to send" : message;
+    for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = words;
+    placeholderTo?.(words);
+  };
+  small.onchange = keys ? show : null;
+  show();
+}
+
 export function renderHeader() {
   const who = $("#who");
   // (the prototype: the header's status is where this chat's agent is chosen; the other ways to connect are in its
@@ -109,11 +122,11 @@ export function renderHeader() {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
   // (a chat on a host: which one, also where the header has no room for it, as beside an open file)
-  const send = uiNext() && !navigator.maxTouchPoints && !matchMedia("(any-pointer: coarse)").matches
-    && session.canSend(current()) && !goneHere(current()) && (!on || on.state === "on") ? " Shift+Enter to send" : "";
-  const words = waits ? firstPlaceholder() : noAgent(current()) ? "Write a message…" : `Message ${agentName()}${on ? ` on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? " (connecting)" : " (not connected)"}` : ""}…${send}`;
-  for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = words;
-  placeholderTo?.(words);
+  const empty = noAgent(current());
+  const keys = !waits && !empty && uiNext() && !navigator.maxTouchPoints && !matchMedia("(any-pointer: coarse)").matches
+    && session.canSend(current()) && !goneHere(current()) && (!on || on.state === "on");
+  const message = waits ? firstPlaceholder() : empty ? "Write a message…" : `Message ${agentName()}${on ? ` on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? " (connecting)" : " (not connected)"}` : ""}…`;
+  messageHint(message, keys);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
   $("#attach-add").title = uiNext() ? "Attach files, and what the agent may use" : $("#attach-hint").textContent!;
   $("#connect").textContent = live() ? "Connected" : "Connect Claude";
