@@ -568,7 +568,7 @@ pub fn mul_words(a: &[u64], b: &[u64]) -> Vec<u64> {
         return combine_words(&square(0), &square(1), &square(2), log);
     }
     let conv = |i| conv_prime(a, b, i);
-    garner_words(&conv(0), &conv(1), &conv(2), a.len() + b.len())
+    ntt_core::made(garner_words::<false>(&conv(0), &conv(1), &conv(2), a.len() + b.len()))
 }
 
 /// [`mul_words`] with the op's own tables instead of the shared cache: each
@@ -582,36 +582,52 @@ pub fn mul_words(a: &[u64], b: &[u64]) -> Vec<u64> {
 /// primes' need u128), up to its longest transform (2^22 words) and on the
 /// 64-bit path past it; native builds run the 64-bit path always.
 pub fn mul_words_local(a: &[u64], b: &[u64]) -> Vec<u64> {
+    ntt_core::made(mul_words_local_in::<false>(a, b))
+}
+
+/// [`mul_words_local`], or None where the allocator refuses any of its
+/// memory: nothing of the product is left then.
+pub fn try_mul_words_local(a: &[u64], b: &[u64]) -> Option<Vec<u64>> {
+    mul_words_local_in::<true>(a, b)
+}
+
+fn mul_words_local_in<const TRY: bool>(a: &[u64], b: &[u64]) -> Option<Vec<u64>> {
     if a.is_empty() || b.is_empty() {
-        return vec![0u64; a.len() + b.len()];
+        return ntt_core::zeros::<u64, TRY>(a.len() + b.len());
     }
     #[cfg(target_arch = "wasm32")]
     {
         // (past the 32-bit transform's length, 2^22 words, the 64-bit path: slower there, within the same bytes)
         if a.len() + b.len() - 1 > 1 << (LOCAL32_MAX_LOG - 1) {
-            return mul_words_local64(a, b);
+            return mul_words_local64_in::<TRY>(a, b);
         }
-        crate::ntt32::mul_words_local(a, b)
+        crate::ntt32::mul_words_local_in::<TRY>(a, b)
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        mul_words_local64(a, b)
+        mul_words_local64_in::<TRY>(a, b)
     }
 }
 
 /// The 64-bit path of [`mul_words_local`].
-pub(crate) fn mul_words_local64(a: &[u64], b: &[u64]) -> Vec<u64> {
+fn mul_words_local64_in<const TRY: bool>(a: &[u64], b: &[u64]) -> Option<Vec<u64>> {
     let log = log2_len(a.len() + b.len() - 1);
     let conv = |i: usize| {
         let (p, g) = PRIMES[i];
         let t = {
             let _phase = sagebrush_interrupt::enter("ntt");
-            Table::new(p, g, (p - 1).trailing_zeros(), log)
+            Table::build::<TRY>(p, g, (p - 1).trailing_zeros(), log)?
         };
-        conv_table(a, b, &t)
+        let _phase = sagebrush_interrupt::enter("ntt");
+        ntt_core::conv_table_in::<u64, TRY>(a, b, &t)
     };
-    let (r0, r1, r2) = (conv(0), conv(1), conv(2));
-    garner_words(&r0, &r1, &r2, a.len() + b.len())
+    let (r0, r1, r2) = (conv(0)?, conv(1)?, conv(2)?);
+    garner_words::<TRY>(&r0, &r1, &r2, a.len() + b.len())
+}
+
+#[cfg(test)]
+pub(crate) fn mul_words_local64(a: &[u64], b: &[u64]) -> Vec<u64> {
+    ntt_core::made(mul_words_local64_in::<false>(a, b))
 }
 
 /// Word operations of [`mul_words_local`] for factors of `la` and `lb`
@@ -914,9 +930,9 @@ fn combine_words(r0: &[u64], r1: &[u64], r2: &[u64], log: u32) -> Vec<u64> {
     out
 }
 
-fn garner_words(r0: &[u64], r1: &[u64], r2: &[u64], words: usize) -> Vec<u64> {
+fn garner_words<const TRY: bool>(r0: &[u64], r1: &[u64], r2: &[u64], words: usize) -> Option<Vec<u64>> {
     use crate::nmod::{mul_shoup, shoup};
-    let mut out = vec![0u64; words];
+    let mut out = ntt_core::zeros::<u64, TRY>(words)?;
     let c = crt();
     let (plo, phi) = (c.p01 as u64, (c.p01 >> 64) as u64);
     let (p0, p1, p2) = (PRIMES[0].0, PRIMES[1].0, PRIMES[2].0);
@@ -949,7 +965,7 @@ fn garner_words(r0: &[u64], r1: &[u64], r2: &[u64], words: usize) -> Vec<u64> {
         carry >>= 64;
         i += 1;
     }
-    out
+    Some(out)
 }
 
 #[cfg(test)]
