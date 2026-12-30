@@ -10,12 +10,13 @@ import { VerbTable } from "../../host/src/verbs.ts";
 import { chatId, filler, synthChat, turnEvents } from "../../host/test/synth-chats.mjs";
 import { hostPage } from "./host-page-kit.mjs";
 
-const J = JSON.stringify, LONG = chatId(1), BIG = chatId(2), OLD = chatId(3), FEW = chatId(4), FIND = chatId(5), SMALL = chatId(9), TURNS = 900;
+const J = JSON.stringify, LONG = chatId(1), BIG = chatId(2), OLD = chatId(3), FEW = chatId(4), FIND = chatId(5), ASK = chatId(6), SMALL = chatId(9), TURNS = 900;
 await hostPage("host-long", { ms: 0 }, async (K) => {
   const { ok, ev, seen, until, send, sleep, home, origin, go } = K, dir = join(home, ".lab-box"), chats = join(dir, "chats");
   const say = (i) => (i === 3 ? { person: "Question 3: the first aardvark" } : i === 5 ? { person: "Question 5: write $\\newcommand{\\zed}{\\mathbb{Z}}\\zed$ from now on" } : i === 898 ? { agent: "Answer 898: so $\\zed/2$ it is" } : i === 870 ? { output: `${filler(1, 400)} a capybara deep in the output` } : i === 895 ? { output: `${filler(2, 400)} the end of it` } : i % 10 === 5 ? { agent: `Answer ${i}: $$\\begin{pmatrix} a & b \\\\ c & d \\\\ e & f \\end{pmatrix}$$ and ${filler(i, 30)}` } : {});
   synthChat(chats, { id: LONG, title: "Long one", turns: TURNS, say, at: Date.now() - 3e6 });
   synthChat(chats, { id: FIND, title: "To look in", turns: TURNS, say, at: Date.now() - 7e6 });
+  synthChat(chats, { id: ASK, title: "To ask again", turns: TURNS, say, at: Date.now() - 8e6 });
   // (one turn of thousands of steps)
   const steps = () => { const all = turnEvents(4, { person: "Question 4: do all of it, please", agent: "Answer 4: all done", calls: 3000 }); return all; };
   synthChat(chats, { id: BIG, title: "Big turn", turns: 4, events: (i) => (i === 4 ? steps() : turnEvents(i)), at: Date.now() - 4e6 });
@@ -163,16 +164,19 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   ok("LO-start-not", await seen(`/^Couldn't go to the first message: /.test(document.querySelector("#toast").textContent) && !${START}.disabled`, 4000) && stayed(x9, await places()), "it can't be had: that's said, and nothing moves", await ev(`document.querySelector("#toast").textContent`));
   delete at["chat.events"];
   await ev(`(document.querySelector("#to-end").click(), true)`); await until(atEnd, 4000);
-  // (a search that failed is asked again by itself; Enter meanwhile: gone to as it comes)
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await ev(`([...document.querySelectorAll("#past-jump button, #to-end")].find((b) => b.getClientRects().length)?.click(), true)`); await until(`${atEnd} && !document.body.classList.contains("past-shown")`, 10000);
+
+  // ---- the rest of a chat, for find, that couldn't be had is asked for again by itself; Enter meanwhile: gone to as it comes
+  await pick(ASK); await until(`/Answer ${TURNS}:/.test(${log}.textContent)`, 8000); await sleep(900);
   let free7, tries7 = 0; const held7 = new Promise((r) => (free7 = r));
-  at["chat.search"] = () => { return tries7++ ? held7 : { error: { code: -32000, message: "not now" } }; };
+  at["chat.events"] = (p) => (p.conversation === ASK && p.before ? (tries7++ ? held7 : { error: { code: -32000, message: "not now" } }) : undefined);
   await find("first aardvark"); const none7 = await seen(`document.querySelector(".sb-find-count").textContent === "None here"`, 5000);
   for (let i = 0; i < 40 && tries7 < 2; i++) await sleep(100);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-  await sleep(200); free7(); delete at["chat.search"];
-  ok("LO-find-enter", none7 && tries7 === 2 && await seen(`${marked} === "first aardvark" && document.querySelector(".sb-find-count").textContent === "1 of 1"`, 8000), "Enter while find asks its host again: the match is gone to as it comes", { none7, tries7, now: await ev(`document.querySelector(".sb-find-count").textContent`) });
+  await sleep(200); free7(); delete at["chat.events"];
+  ok("LO-find-enter", none7 && tries7 >= 2 && await seen(`${marked} === "first aardvark" && document.querySelector(".sb-find-count").textContent === "1 of 1"`, 8000), "Enter while find asks its host again: the match is gone to as it comes", { none7, tries7, now: await ev(`document.querySelector(".sb-find-count").textContent`) });
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await ev(`([...document.querySelectorAll("#past-jump button, #to-end")].find((b) => b.getClientRects().length)?.click(), true)`); await until(`${atEnd} && !document.body.classList.contains("past-shown")`, 10000);
 
   // ---- Turns
   await go(`${origin}/agents/?speed=62&chat=${LONG}`);
