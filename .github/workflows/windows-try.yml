@@ -159,7 +159,7 @@ jobs:
       - name: the npm package of this commit, as installed, then with the native engine, then on WebAssembly
         if: always()
         run: |
-          npm install -g --ignore-scripts out/sagebrush-*.tgz
+          npm install -g --ignore-scripts ./out/sagebrush-*.tgz
           bash scripts/windows-try.sh npm sagebrush
           export SAGEBRUSH_ADDON="$(cygpath -w "$PWD/native/win32-x64/sagebrush.node")" SAGEBRUSH_ADDON_SHA256=$(sha256sum native/win32-x64/sagebrush.node | cut -d' ' -f1)
           bash scripts/windows-try.sh npm-native sagebrush
