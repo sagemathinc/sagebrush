@@ -10,7 +10,11 @@ export interface Me {
   email?: string;
   usage: number;
   limits: { storage_bytes: number; max_file_bytes: number } | null;
+  /** whether a private link may be made now; absent: this site has none */
+  private_link?: "yes" | "no" | "unknown";
 }
+/** A link is one of these from its making on: private, sealed in the page that makes it, or public. */
+export type LinkKind = "private" | "public";
 /** `error`: the check itself failed (the network, a 5xx, no answer in time), which says nothing
  * about sharing or the sign-in; without it, enabled: false means this site has no share API */
 export type ShareStatus = { enabled: false; error?: true } | { enabled: true; me: Me | null };
@@ -29,12 +33,12 @@ export async function shareStatus(ms = 10_000): Promise<ShareStatus> {
 }
 
 /** A return path without what only this browser may see. A fragment is dropped whole where it holds a quick link's cells
- * (z= or c=, as index.html's fromLink finds them), a host's pairing link (pair=) or an agent outside's (outside=, code=),
+ * (z= or c=, as index.html's fromLink finds them), a host's pairing link (pair=), a private link's key (k=) or an agent outside's (outside=, code=),
  * and always on the Agents page itself, whose fragments are such links and nothing else: they never reach the server in
  * the sign-in's return, nor its cookie. Any other (a docs anchor, Fleet's #submit) stays. */
 export const withoutQuickLink = (returnTo: string) => {
   const i = returnTo.indexOf("#");
-  return i >= 0 && (/[zc]=[\w-]|[#&](?:outside|code|pair)=/.test(returnTo.slice(i)) || /^\/agents\/?(?:index\.html)?[?#]/.test(returnTo)) ? returnTo.slice(0, i) : returnTo;
+  return i >= 0 && (/[zc]=[\w-]|[#&](?:outside|code|pair|k)=/.test(returnTo.slice(i)) || /^\/agents\/?(?:index\.html)?[?#]/.test(returnTo)) ? returnTo.slice(0, i) : returnTo;
 };
 export const signInUrl = (returnTo: string) => `/auth/login?return=${encodeURIComponent(withoutQuickLink(returnTo))}`;
 
@@ -44,7 +48,7 @@ export const signInUrl = (returnTo: string) => `/auth/login?return=${encodeURICo
  * success, and not retried as it was.
  */
 export class AttemptError extends Error {
-  constructor(readonly kind: "used" | "retired" | "gone", readonly share?: { id: string; version: string; url: string }) {
+  constructor(readonly kind: "used" | "retired" | "gone", readonly share?: { id: string; version: string; url: string; kind: LinkKind; /** a private one: whether its key is in this browser (private-publish.ts) */ key?: boolean }) {
     super(kind === "used" ? "an earlier upload of this notebook was shared with other files" : kind === "gone" ? "this share was deleted" : "this notebook's earlier share was deleted");
   }
 }
@@ -53,13 +57,23 @@ const CUT = "its answer broke off";
 async function api(method: string, path: string, body?: unknown): Promise<any> {
   const r = await fetch(path, { method, credentials: "same-origin", headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   const v = await r.json().catch(() => { if (r.ok) throw new Error(CUT); return {}; }); // (a refusal keeps its status)
-  if (r.status === 409 && v.error === "attempt_used") throw new AttemptError("used", { id: v.collection, version: v.version, url: new URL(v.url, location.href).href });
+  if (r.status === 409 && v.error === "attempt_used") throw new AttemptError("used", { id: v.collection, version: v.version, url: new URL(v.url, location.href).href, kind: v.kind === "private" ? "private" : "public" });
   if (r.status === 410 && v.error === "attempt_retired") throw new AttemptError("retired");
-  if (!r.ok) throw Object.assign(new Error(v.error ?? `HTTP ${r.status}`), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(v.error ?? `HTTP ${r.status}`), { status: r.status, code: v.error });
   return v;
 }
 // (a share's public record: 404 once its owner deleted it; any other answer, or none, is not that)
-const recordGone = async (id: string) => (await fetch(`/api/share/c/${encodeURIComponent(id)}`, { credentials: "same-origin" }).catch(() => null))?.status === 404;
+export const recordGone = async (id: string) => (await fetch(`/api/share/c/${encodeURIComponent(id)}`, { credentials: "same-origin" }).catch(() => null))?.status === 404;
+/** What the site says a link is now; null: no answer to go by. */
+export async function linkKindOf(id: string): Promise<LinkKind | "gone" | null> {
+  try {
+    const r = await fetch(`/api/share/c/${encodeURIComponent(id)}`, { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    if (r.status === 404) return "gone";
+    const v = r.ok ? await r.json() : null;
+    // (a server from before there were two kinds names none)
+    return v?.id !== id ? null : v.kind === undefined || v.kind === "public" ? "public" : v.kind === "private" ? "private" : null;
+  } catch { return null; }
+}
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 
@@ -95,11 +109,24 @@ export const UPLOAD_BATCH_BYTES = 64 * 1024 * 1024;
 /** The byline field's hint, in both Share dialogs: what it is, and that it may be left empty. */
 export const AUTHOR_HINT = "Optional: shown as \u201cby \u2026\u201d. Any names, or none.";
 
+/** Nothing was published: the link is of the other kind. */
+export const OTHER_KIND = {
+  private: "This is a private link, and stays that. Nothing was sent. Open the notebook on the Agents page to give it a new version.",
+  public: "Sagebrush's server says that this link is public, though it was made as a private one here. Nothing was published.",
+};
 export async function uploadCollection(
-  o: { id: string | null; attempt?: string; title: string; license?: string; author?: string; files: LazyFile[] },
+  o: { id: string | null; attempt?: string; /** a private link's files, sealed (private-publish.ts): no title, license or author goes with them */ kind?: "private"; title: string; license?: string; author?: string; files: LazyFile[] },
   progress: (done: number, total: number) => void = () => {},
   opts: { batchBytes?: number; beforeCommit?: () => void | Promise<void>; sending?: () => void } = {},
 ): Promise<{ id: string; version: string; url: string; frozen: string }> {
+  // (a link stays what it was made as, and the server says no only once it has every file: so it's asked before any of them goes
+  //  readable, whatever the page took the link for)
+  if (o.id !== null && o.kind !== "private") {
+    const is = await linkKindOf(o.id);
+    if (is === "gone") throw new AttemptError("gone");
+    if (is === "private") throw Object.assign(new Error(OTHER_KIND.private), { plain: true, code: "other_kind" });
+    if (is !== "public") throw Object.assign(new Error("The site didn't say what kind of link this is, so nothing was sent. Check your connection and try again."), { plain: true });
+  }
   const limit = opts.batchBytes ?? UPLOAD_BATCH_BYTES;
   const total = o.files.reduce((s, f) => s + (f.size ?? 0), 0);
   if (o.id === null && !/^[0-9a-f]{32}$/.test(o.attempt ?? "")) throw new Error("a new share needs its attempt");
@@ -134,7 +161,7 @@ export async function uploadCollection(
   }
   await flush();
   // (the byline as typed: none when empty)
-  const body = { title: o.title, license: o.license || undefined, author: o.author?.trim() || undefined, files: manifest };
+  const body = o.kind === "private" ? { kind: o.kind, files: manifest } : { title: o.title, license: o.license || undefined, author: o.author?.trim() || undefined, files: manifest };
   // (a new share: its collection is made with this version, by this one request)
   if (o.id === null) await opts.beforeCommit?.();
   opts.sending?.(); // (from here on the server may have made it, whatever comes back)
@@ -145,6 +172,8 @@ export async function uploadCollection(
     ? await api("POST", "/api/share/first-upload", { ...body, attempt: o.attempt })
     : await api("POST", `/api/share/collections/${o.id}/versions`, body).catch(async (e) => { throw e?.status === 404 && (await recordGone(o.id!)) ? new AttemptError("gone") : e; });
   // (its status arrived and its text didn't: no answer, so never taken for a share without an address)
+  // (a server that doesn't say so didn't take it as private)
+  if (o.kind === "private" && v?.kind !== "private") throw new Error("the server didn't make a private link");
   if (![o.id ?? v?.collection, v?.version, v?.url, v?.frozen].every((x) => typeof x === "string" && x)) throw new Error(CUT);
   return { id: o.id ?? v.collection, version: v.version, url: new URL(v.url, location.href).href, frozen: new URL(v.frozen, location.href).href };
 }

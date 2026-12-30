@@ -5,11 +5,13 @@
 import { knowOwner } from "../../workspace/account";
 import type { FrameCall, ToolResult, ToolSchema } from "../../workspace/agent-frame-host";
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
-import { CHAT_MEMORY_OFF, COPY_ASK, COPY_TOLD, COPY_WHOSE, copyHidden, copyOf, copySettled, copyWaits, dropCopy, HOSTS_FORGOTTEN, ownerNow, ownerSettled } from "../../workspace/hostlink/sign-out";
+import { CHAT_MEMORY_OFF, COPY_ASK, COPY_TOLD, COPY_WHOSE, copyHidden, copyOf, copySettled, copyWaits, dropCopy, HOSTS_ACCOUNT, HOSTS_FORGOTTEN, ownerNow, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { dropSignKey } from "../../workspace/hostlink/sign-key";
 import { SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
+import { accountSigners } from "../../workspace/hostlink/account-local";
 import type { GlobalPart } from "../global/index";
 import { type HostLink, linkOf, onOurs, ourHosts } from "./host-live";
+import { onAccountHosts } from "./host-follow";
 import { askKeeps, heardGiven } from "./keeps";
 import { toast } from "./dom";
 import { askWhose } from "./global-whose";
@@ -128,7 +130,7 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
     if (!(await known(over))) return null;
     const m = (await import(new URL("./global.js", import.meta.url).href)) as typeof import("../global/index");
     if (over()) return null;
-    const p = await theirs(() => m.openGlobal(anewNow), over);
+    const p = await theirs(() => m.openGlobal(anewNow, accountSigners), over);
     if (!p || over()) { p?.stop(); return null; }
     if (p.over()) { p.stop(); throw new Error("another account came in as it was opened"); }
     part = p; failed = ""; again = 1500; link.down = undefined;
@@ -281,6 +283,9 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(SIGNED_IN_EVENT, anewNow);
   window.addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY || e.key === null) anewNow(); });
   onOurs.add(meet);
+  // (what the account's other browsers signed is the person's, once it's known which they are)
+  onAccountHosts(() => part?.copy.known());
+  window.addEventListener("storage", (e) => { if (e.key === HOSTS_ACCOUNT) part?.copy.known(); });
   setTimeout(() => void globalPart(), 1000);
 }
 

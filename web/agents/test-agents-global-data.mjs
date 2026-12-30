@@ -556,6 +556,19 @@ for (const share of [3, 2]) {
   ok((await row("board.mine", {})).result.posts.every((x) => !x.doubt), "a browser the person said isn't theirs: not asked about any more");
 }
 
+// ================= the account's other browsers
+{
+  const O = await browser(), theirs = [], P = await browser({ theirs: () => theirs }), on = (await O.call("memory.write", { kind: "decision", description: "Laptop's rule" })).result.note.id;
+  const over = () => P.copy.add([...O.copy.rows()].map((r) => r.rec), "hostA"), is = () => P.notes.get(on).provenance;
+  await over(); const before = is();
+  theirs.push(O.key.key); P.copy.known(); const known = is();
+  ok(before === "relayed" && known === "confirmed", "what a browser of the person's account signed is theirs, once it's known to be one", [before, known]);
+  await P.copy.vouch(O.key.key, false); const no = is(); await P.copy.vouch(O.key.key, true); const yes = is();
+  ok(no !== "confirmed" && yes === "confirmed", "…but not one the person said isn't theirs, until they say it is", [no, yes]);
+  const Q = await browser({ theirs: () => theirs }); await Q.copy.add([...O.copy.rows()].map((r) => r.rec), "hostA"); const at = Q.notes.get(on).provenance; theirs.length = 0; Q.copy.known();
+  ok(at === "confirmed" && Q.notes.get(on).provenance === "relayed", "…and no longer once it's removed from the account", [at, Q.notes.get(on).provenance]);
+}
+
 // ================= two hosts that never talk to each other
 {
   // (full of others' notes: what the person says of their browsers still has its room, and only that)

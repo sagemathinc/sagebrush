@@ -791,11 +791,20 @@ try {
       out.unread = await wait(() => text().includes(Panel.UNFINISHED_UNREAD) && text().includes("Removed “laptop”") && buttons().includes("Check again")) && sealed === n;
       down = false; click("Check again");
       out.read = await wait(() => text().includes("Removing the device is finished.")) && !text().includes(Panel.UNFINISHED_UNREAD) && sealed === n + 1;
+      // (a recovery code replaced where nothing is sealed: its epoch is begun all the same)
+      const m = sealed; volumes = []; clis = []; Object.assign(dev, { codeUnfinished: true, ofCode: true }); seal = { left: 1, why: "failed" };
+      await section({ chunk }).refresh();
+      out.code = await wait(() => text().includes(Panel.CODE_UNFINISHED.failed)) && sealed === m + 1;
+      dev.codeUnfinished = false; volumes = ["v"]; await section({ chunk }).refresh();
+      out.codeLater = await wait(() => text().includes(Panel.CODE_UNFINISHED.failed) && !text().includes(Panel.UNFINISHED_LINE)); seal = { left: 0 }; click("Finish now");
+      out.codeDone = await wait(() => text().includes(Panel.CODE_UNFINISHED.done));
       return out; })()`);
     ok(o.signIn && o.quiet, "Remove without a recent sign-in: asks to confirm it, with the link", o);
     ok(o.said && o.later && o.tried === 2, "a removal that isn't finished is said, and tried again when the section opens again", o);
     ok(o.confirm && o.done && o.after, "Finish now: the sign-in asked for when it is wanted, then finished, and no longer said", o);
     ok(o.unread && o.read, "what a removal has left to do can't be read: that is said, and Check again finishes it", o);
+    ok(o.code, "a new recovery code on an account that syncs nothing yet: its epoch is begun too, and said while it isn't", o);
+    ok(o.codeLater && o.codeDone, "…and what is left to seal after it is said to be the code's, not a removal's", o);
   }
 
   // ---- the codes differ: "They're different" on the new one, three other codes typed in the approving one, end it; no device, nothing left pending, the words said
