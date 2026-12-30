@@ -10,11 +10,14 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import { openAdmission, tokenHash, tokensAdmission, TOKENS } from "../src/relay/admission.ts";
 import { dialHost } from "../src/link/dialhost.ts";
+import { respond } from "../src/link/channel.mjs";
+import { makeNoise } from "../../web/workspace/fleet/channel/noise-core.mjs";
+import { nobleCrypto } from "../../web/workspace/fleet/channel/crypto-noble.mjs";
 import { loadKeys } from "../src/link/keys.ts";
 import { startRelay } from "../src/relay/relay.ts";
 import { b64u, connectText, idOf, joinText, reachText, registerText, relayOrigin, unb64u, UNSIGNED_BYTES, UNSIGNED_FRAMES, verifySig } from "../src/relay/wire.ts";
 import { writeState } from "../src/state-file.ts";
-import { check, tempHome, until } from "./kit.mjs";
+import { check, freePort, tempHome, until } from "./kit.mjs";
 import { acceptRaw, connectRaw, newSigner, registerRaw, sleep, sock, watchdog } from "./relay-kit.mjs";
 
 const c0 = check("relay");
@@ -294,6 +297,50 @@ const B = relay({ origin: "ws://relay-b.example" });
   const old = connectRaw(at(R), id, token, { pub: key });
   ok((await h.c.json())?.t === "open" && (await old.next(200)) === null, "a client that names no key is asked for nothing, as before");
   old.close(); h.c.close();
+}
+
+// ---- a real host as the caller (link/dialhost.ts), with relays of before and of now
+{
+  const noise = makeNoise(nobleCrypto), token = "good-token-0123456789", texts = [], real = loadKeys(join(home, "call-a")), to = loadKeys(join(home, "call-b")), key = b64u(real.signPub);
+  const keys = { ...real, sign: (t) => { texts.push(t); return real.sign(t); } };
+  /** the other host on its side of the pipe: the channel, and an answer to hello */
+  const other = (send) => { let ch = null; return (m) => {
+    if (!ch) { const r = respond(noise, { s: to.noise, hostId: to.id }, m); ch = r.channel; send(r.message); return; }
+    const q = JSON.parse(ch.open(m)); for (const x of ch.seal(JSON.stringify({ jsonrpc: "2.0", id: q.id, result: { host: { id: to.id }, method: q.method } }))) send(x);
+  }; };
+  const call = (url, more = {}) => dialHost({ relay: { url, token }, keys, to: { id: to.id, key: b64u(to.noise.raw) }, onNote() {}, openMs: 2500, ...more });
+  // (the self-hosted relay as it is now, and a host on it)
+  const port = await freePort(), R = relay({ origin: `ws://127.0.0.1:${port}`, port, admit: (a) => (a.token === token ? { account: "acct-1" } : null) }), h = await registerRaw(at(R), { pub: to.signPub, sign: to.sign }, { token });
+  const serve = async () => { const o = await h.c.json(), a = await acceptRaw(at(R), to, to.id, o.pipe, R.origin), f = other((m) => a.send(m)); for (let m; (m = await a.next(4000)); ) f(m); };
+  void serve();
+  const c = await call(at(R)), pong = await c.call?.("ping");
+  ok(pong?.result?.method === "ping" && texts.length === 1 && texts[0].startsWith(`sb-relay/1 reach ${R.origin} ${to.id} `), "through a relay that asks: it signs once, for that relay and that host, and its calls are answered", { c, texts });
+  c.close?.();
+  // (a relay played here: o.ask, what it says after the connect; o.late, after the other host's first answer)
+  const played = async (o, more) => {
+    texts.length = 0;
+    const got = [], srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (q, v) => (v.upgrade(q) ? undefined : new Response("no")), websocket: {
+      open(ws) { ws.binaryType = "uint8array"; const f = other((m) => ws.send(m)); ws.data = { f: (m) => { f(m); if (o.late) { ws.send(o.late); o.late = null; } }, held: [], open: !o.ask }; },
+      message(ws, m) {
+        if (typeof m !== "string") { if (ws.data.open) ws.data.f(new Uint8Array(m)); else ws.data.held.push(new Uint8Array(m)); return; }
+        const j = JSON.parse(m); got.push(j);
+        if (o.ask && !j.sig) for (const x of o.ask) ws.send(x);
+        if (o.ask && j.sig) { ws.data.open = true; for (const x of ws.data.held.splice(0)) ws.data.f(x); }
+      } } });
+    const url = `ws://127.0.0.1:${srv.port}`, t0 = performance.now(), r = await call(url, more), ms = performance.now() - t0;
+    const res = { got, texts: [...texts], url, r, ms, ping: await r.call?.("ping") };
+    r.close?.(); srv.stop(true);
+    return res;
+  };
+  const N = "n".repeat(32), ch = (o = {}) => JSON.stringify({ t: "challenge", nonce: N, origin: "wss://x.example", ...o });
+  const old = await played({});
+  ok(old.ping?.result && !old.texts.length && old.got.length === 1 && old.got[0].token === token && old.got[0].key === key && old.got[0].pub === undefined && old.ms < 2000, "through a relay of before, that never asks: in by its token, at once, and nothing is signed; it doesn't come as an agent outside (pub)", old);
+  const lies = await played({ ask: [ch({ origin: "wss://other.example" })] });
+  ok(lies.texts.join() === `sb-relay/1 reach ${lies.url} ${to.id} ${N}` && verifySig(real.signPub, lies.texts[0], lies.got[1]?.sig) && lies.got[1].token === token && lies.got[1].key === key, "a relay that names another origin: signed for the one that was dialed", lies);
+  const no = [];
+  for (const o of [{ ask: [ch(), ch({ nonce: "m".repeat(32) })] }, { ask: [ch({ nonce: "a b" })] }, { ask: [ch({ nonce: 5 })] }, { ask: ["{}"] }, { ask: ["hello"] }, { late: ch() }]) { const x = await played(o); no.push([x.r.failed?.code ?? (x.ping?.closed?.code || "open"), x.texts.length]); }
+  ok(no.map((x) => x.join()).join(" ") === "4400,1 4400,0 4400,0 4400,0 4400,0 4400,0", "a second challenge, a nonce that isn't one, other text, and a challenge once the other host was heard: the connection ends, and nothing more is signed", no);
+  h.c.close();
 }
 
 // ---- limits

@@ -7,7 +7,8 @@
 // The routes reach it only through the Worker (server.ts), which sets the x-hr-* headers (a client's are dropped):
 //   /host     a host's control socket for this id. {"t":"challenge","nonce","origin"} first; the host answers
 //             {"t":"register","pub","sig","token"}: its key (whose idOf must be this object's id), its signature over
-//             registerText(origin, nonce) (host/src/relay/wire.ts), and its relay token (relay_tokens: the account).
+//             registerText(origin, nonce) (host/src/relay/wire.ts), and its relay token (relay_tokens: the account),
+//             and "signs":1 from one that signs as a client too (/connect): nothing is asked of that yet.
 //             One live registration: a newer one, proved again, replaces the older (4409).
 //   /accept   the host's side of one pipe: {"t":"accept","id","sig"} over acceptText(origin, pipe).
 //   /connect  a client's side: {"t":"connect"[,"token"]}. A browser on the site is admitted by its session (the Worker

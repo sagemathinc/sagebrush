@@ -9,6 +9,7 @@
 // - A recovery code is shown once, on a sheet to print or save, and is never kept here. Its last characters are typed back
 //   once it's saved, and all of it whenever the person checks it, from the list: there, what there is if this browser is lost.
 //   A dot on the account's button says when to look (needsLook); nothing opens by itself for it.
+import { failedTests } from "./e2e/floor-words";
 import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
 import { ROOM, type Setting } from "./my-files-room";
@@ -159,7 +160,7 @@ function wrong(e: unknown): string {
     case "recovery_failed": return "That code doesn't open your files.";
     case "older_epoch_unseen": case "no_row_for_epoch": return "Removing a browser wasn't finished, so this can't go on yet. Open Sagebrush in a browser that has your files: it finishes by itself. Nothing was changed here, and your code stays good.";
     case "unconfirmed": return "It isn't known yet whether that worked. Reload this page to see.";
-    case "no_crypto": return "This browser can't keep keys safely. Update it, or use another.";
+    case "no_crypto": return `This browser can't keep keys safely${failedTests(e)}. Update it, or use another.`;
     case "forked": case "chain_fork": case "chain_reset": case "chain_unanchored": case "unsupported_op": return "This browser can't check your keys. Reload the page, and try again.";
     default: return navigator.onLine === false ? "This browser is offline. Try again once it isn't." : "That didn't work. Check your connection and try again.";
   }

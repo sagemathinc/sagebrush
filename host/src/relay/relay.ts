@@ -8,7 +8,8 @@
 //   /v1/host[?host=I]   a host's control socket. The relay sends {"t":"challenge","nonce","origin"}; the host answers
 //                       {"t":"register","pub","sig","token"}: its Ed25519 public key, its signature over
 //                       registerText(origin, nonce) (wire.ts; the origin is the one the host dialed, so a signature
-//                       made for another relay fails here), and its sign-in token for admission. The host's id is
+//                       made for another relay fails here), and its sign-in token for admission ("signs":1 beside
+//                       them: as a client it signs too, below; nothing is asked of that yet). The host's id is
 //                       idOf(pub). One live registration per id: a newer one (proved again) replaces the older,
 //                       which is closed with 4409. Then the relay sends {"t":"open","pipe"} for each client asking.
 //                       (?host=I, the id the host will prove, is what the hosted relay routes by: web/cloud/hostrelay;
