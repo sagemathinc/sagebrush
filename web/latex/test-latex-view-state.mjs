@@ -46,7 +46,9 @@ async function open(url) {
   };
   for (let i = 0; i < 400 && !(await ev("document.readyState === 'complete'").catch(() => false)); i++) await sleep(25);
   const close = async () => { try { ws.close(); } catch {} await fetch(`http://127.0.0.1:${port}/json/close/${t.id}`); await sleep(300); };
-  return { ev, send, goto, close, on: (f) => listeners.push(f) };
+  // (run at the start of each page this tab loads from here on: only with the Page domain enabled)
+  const atStart = async (source) => { await send("Page.enable"); await send("Page.addScriptToEvaluateOnNewDocument", { source }); };
+  return { ev, send, goto, close, atStart, on: (f) => listeners.push(f) };
 }
 
 // (the editor laid out and its view chunk done, the kept view put back or not: view.ts's mark)
@@ -68,6 +70,9 @@ try {
   // two .tex files of this browser's workspace
   let t = await open(site);
   check(await until(t, "!!window.sagebrush?.workspace", 60000), "(the workspace)");
+  // (the view last chosen: both, so that both have a place to keep)
+  const views = (v) => t.ev(`(localStorage.setItem("sagebrush-tex-view", ${JSON.stringify(JSON.stringify(v))}), 1)`);
+  await views({ last: "both" });
   const fids = [];
   for (const k of [1, 2]) fids.push(await t.ev(`window.sagebrush.workspace.create("/view${k}.tex", { content: new TextEncoder().encode(${JSON.stringify(DOC(k))}) }).then((e) => e.fid)`));
   await t.close();
@@ -160,6 +165,68 @@ try {
   await sleep(300);
   r = await t.ev(read);
   check(!!held && mine > 0 && Math.abs(r.src - mine) <= 4 && r.group <= 2, `tex: the person scrolled the source before the view chunk came: nothing put back, their place stays (${JSON.stringify({ held: !!held, mine, r })})`);
+  await t.close();
+
+  // the document alone, its source out of sight: the source's place, which can't be seen, stays the one kept, and is there
+  // when the source is shown
+  t = await open(site);
+  await views({ last: "both", [fids[1]]: "pdf" });
+  const src0 = (await keptOf(fids[1])).src;
+  await t.goto(urlOf(fids[1]));
+  check(await until(t, ready), "(the document alone)");
+  await t.ev(`(() => { const r = document.querySelector(".tex-right"); r.scrollTop = 700; r.dispatchEvent(new Event("scroll")); return 1; })()`);
+  await sleep(800);
+  const k3 = await keptOf(fids[1]);
+  await t.ev(`(document.querySelector('.tex-view [data-view="both"]').click(), 1)`);
+  await sleep(500);
+  const top = await t.ev(`(() => { const s = document.querySelector(".tex-src"), l = document.querySelector(".tex-hl").children[${src0?.line}]; return { off: Math.abs(l.offsetTop - s.scrollTop), sel: s.selectionStart }; })()`);
+  check(src0?.line > 10 && JSON.stringify(k3.src) === JSON.stringify(src0) && k3.preview?.anchor > 0 && top.off <= 4 && top.sel === src0.sel, `tex: read as the document alone, the source's place stays kept, and is there when the source is shown (${JSON.stringify({ src0, k3, top })})`);
+  await t.close();
+
+  // …also where the document isn't put back where it was: opened at a target, or scrolled before its first render; and left
+  // before its first render
+  t = await open(site);
+  const place0 = { line: 60, sel: 2222 }, KEY = "sagebrush-view-state";
+  await t.ev(`(() => { const m = JSON.parse(localStorage.getItem("${KEY}")); m[${JSON.stringify("tex:" + fids[1])}].v.src = ${JSON.stringify(place0)}; localStorage.setItem("${KEY}", JSON.stringify(m)); return 1; })()`);
+  const hide = () => views({ last: "both", [fids[1]]: "pdf" }), alone = `document.querySelector(".tex-page")?.dataset.view === "pdf"`;
+  const shownAt = async () => { await t.ev(`(document.querySelector('.tex-view [data-view="both"]').click(), 1)`); await sleep(500); return t.ev(`(() => { const s = document.querySelector(".tex-src"), l = document.querySelector(".tex-hl").children[${place0?.line}]; return { off: Math.abs(l.offsetTop - s.scrollTop), sel: s.selectionStart }; })()`); };
+  const scrolled = `(() => { const r = document.querySelector(".tex-right"); r.scrollTop = 500; r.dispatchEvent(new Event("scroll")); return 1; })()`;
+  for (const how of ["a target in the address", "a wheel before the first render"]) {
+    await hide(); await t.close(); t = await open("about:blank");
+    if (how.startsWith("a wheel")) await t.atStart(`window.__wheels = 0; setInterval(() => { const e = document.querySelector(".tex-right"); if (e && !e.dataset.view) { window.__wheels++; e.dispatchEvent(new WheelEvent("wheel", { bubbles: true })); } }, 1)`);
+    await t.goto(urlOf(fids[1]) + (how.startsWith("a target") ? "#top" : ""));
+    check(await until(t, ready) && await t.ev(alone), `(the document alone, ${how})`);
+    if (how.startsWith("a wheel")) check(await t.ev("window.__wheels") > 0, "(wheeled before the first render)");
+    await t.ev(scrolled); await sleep(800);
+    const k = await keptOf(fids[1]), at = await shownAt();
+    check(place0?.line > 10 && JSON.stringify(k.src) === JSON.stringify(place0) && at.off <= 4 && at.sel === place0.sel, `tex: read as the document alone, ${how}: the source's place stays kept, and is there when the source is shown (${JSON.stringify({ place0, k, at })})`);
+    await sleep(800);
+  }
+  await hide(); await t.close(); t = await open("about:blank");
+  await t.goto(site);
+  const whole = await keptOf(fids[1]);
+  // (what makes the preview never answers)
+  await t.atStart("window.Worker = class extends EventTarget { postMessage() {} terminate() {} };");
+  for (const v of ["pdf", "both"]) {
+    await views({ last: "both", [fids[1]]: v });
+    await t.goto(urlOf(fids[1]));
+    check(await until(t, `document.querySelector(".tex-page")?.dataset.view === "${v}" && performance.getEntriesByType("resource").some((e) => e.name.includes("sagebrush-latex-view.js") && e.responseEnd)`), `(shown: ${v}, nothing rendered)`);
+    await sleep(500);
+    const none = await t.ev(`document.querySelectorAll(".tex-preview .ch").length`);
+    await t.goto(site);
+    const left = await keptOf(fids[1]);
+    check(none === 0 && !!whole?.src && !!whole.preview && JSON.stringify(left) === JSON.stringify(whole), `tex: left before its first render, shown: ${v}: both places stay kept (${JSON.stringify({ none, whole, left })})`);
+  }
+  await t.close();
+
+  // the source scrolled, and the document alone chosen at once: that place is the one kept, and there again
+  t = await open(site); await views({ last: "both", [fids[1]]: "both" });
+  await t.goto(urlOf(fids[1]));
+  check(await until(t, ready), "(both again)");
+  const quick = await t.ev(`(() => { const s = document.querySelector(".tex-src"), h = document.querySelector(".tex-hl"); s.scrollTop = h.children[86].offsetTop; s.setSelectionRange(1500, 1500); s.dispatchEvent(new Event("scroll")); document.querySelector('.tex-view [data-view="pdf"]').click(); return s.clientHeight; })()`);
+  await sleep(800);
+  const k4 = await keptOf(fids[1]);
+  check(quick === 0 && k4.src?.line === 86 && k4.src.sel === 1500, `tex: the source scrolled and hidden at once: that place is kept (${JSON.stringify({ quick, k4 })})`);
   await t.close();
 
   // the view chunk unreachable: the editor opens and works as before, nothing put back, no error

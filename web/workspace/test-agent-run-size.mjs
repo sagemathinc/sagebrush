@@ -227,7 +227,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // measured on the shipped build of the merge with master, after #28016 and #28022, + 64 each
 // Dec 30 2026, Present readies the talk, Sage and what the talk's code imports (#28017), in Run's code: 191,274 / 70,057
 // measured on the shipped build of the merge with master, after #28041, + 64 each
-const AGG_RAW = 191338, AGG_GZIP = 70121;
+// Dec 30 2026, a link in the LaTeX preview goes to its place: what the preview's links ask of the editor, in the editor's module:
+// 192,056 / 70,378 on the shipped build of the merge with master, after #28017, + 64 each
+const AGG_RAW = 192120, AGG_GZIP = 70442;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

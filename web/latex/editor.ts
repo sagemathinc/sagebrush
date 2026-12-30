@@ -340,6 +340,8 @@ export function createEditor(o: EditorOpts) {
     g.scrollIntoView({ block: "center" });
     if (force) { g.classList.add("sync-flash"); setTimeout(() => g.classList.remove("sync-flash"), 900); }
   };
+  // (one being built, or replaced and not yet removed, may have the same id)
+  const find = (id: string) => [...preview.querySelectorAll(`[id="${CSS.escape(id)}"]`)].find((e) => groups.includes(e.closest(".ch") as HTMLElement)) ?? null;
   let follow = (() => { try { return localStorage.getItem(FOLLOW_KEY) !== "0"; } catch { return true; } })();
   const setFollow = (on: boolean) => { follow = on; try { localStorage.setItem(FOLLOW_KEY, on ? "1" : "0"); } catch {} if (on) showCursor(false); };
   for (const e of ["keyup", "click"]) src.addEventListener(e, () => { if (follow) showCursor(false); });
@@ -354,7 +356,9 @@ export function createEditor(o: EditorOpts) {
     // each group with a known position, in order, with its source range [start, end) (UTF-16 offsets into the text)
     groups: () => { const out: { el: HTMLElement; start: number; end: number }[] = []; groups.forEach((g, k) => { const r = rangeOf(k); if (r) out.push({ el: g, ...r }); }); return out; },
     groupOf: (el: Node | null) => { const w = (el instanceof Element ? el : el?.parentElement)?.closest(".ch") as HTMLElement | null; return w ? groups.indexOf(w) : -1; },
-    findIn, rangeOf,
+    findIn, rangeOf, say, right,
+    // the shown groups' elements, and the one in them with an id
+    els: () => groups, find,
     // the check data of the preview now shown, if it is of the source now in the editor (else null: one is coming)
     lastCheck: () => (lastCheck && lastCheck.text === src.value ? lastCheck.check : null),
     onRendered: (f: () => void) => { rendered.add(f); return () => { rendered.delete(f); }; },

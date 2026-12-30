@@ -101,6 +101,7 @@ if (!checkOnly) {
     "sagebrush-latex-tables.js",
     "sagebrush-latex-lengths.js",
     "sagebrush-latex-tools.js",
+    "sagebrush-latex-reader.js",
     "sagebrush-latex-view.js",
     "sagebrush-latex-worker.js",
     "sagebrush-latex.js",

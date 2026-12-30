@@ -39,6 +39,7 @@ export const LATEX_LAZY = {
   NAMES: "dist/sagebrush-latex-names.js",
   RUN: "dist/sagebrush-latex-run.js",
   INTERACT: "dist/sagebrush-latex-interact.js",
+  READER: "dist/sagebrush-latex-reader.js",
   VIEW: "dist/sagebrush-latex-view.js",
   SHARE: "dist/sagebrush-latex-share.js",
   HL: "dist/sagebrush-latex-hl.js",
@@ -122,6 +123,8 @@ export const LATEX_LAZY_CAPS = {
   // (PythonTeX's results pass, engine/pythontex.mjs: fetched only when a document has a result to read back, never for
   //  one that only has PythonTeX items)
   PYTHONTEX: kib("the LaTeX PythonTeX results chunk", 6, 3),
+  // (the preview's links, reader.ts: fetched as a file opens, never by latex_build)
+  READER: kib("the LaTeX reader chunk", 3, 2),
   // (cleveref's and \nameref's texts, engine/refnames.mjs)
   REFNAMES: kib("the LaTeX reference names chunk", 6, 3),
   // (Run's code, run-core.mjs: fetched on the first Run. The page imports it only lazily, never eagerly)

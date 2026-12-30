@@ -158,6 +158,8 @@ try {
   check(Math.abs((await sideW()) - 380) <= 3 && Math.abs((await viewLeft(".code-page")) - (await sideW())) <= 1, "code file: the remembered width, the code page beside it", { w: await sideW(), left: await viewLeft(".code-page") });
 
   // ---- the LaTeX editor, where the build has it: beside the files, and its own split
+  // (both sides shown, as if chosen)
+  await ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
   await go(base + "?tex=" + fids.tex + "&latex=1");
   const texOn = await until(`!!document.querySelector(".tex-page .tex-src")`, 30000);
   if (process.env.EXPECT_LATEX === "1") check(texOn, "LaTeX build: the LaTeX editor opens, so its checks below run (none skipped)");
