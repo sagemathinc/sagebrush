@@ -111,5 +111,12 @@ await hostPage("host-part", { ms: 0 }, async (K) => {
   await ev(`(location.reload(), true)`); await sleep(500);
   await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${FILE}" && /Answer \\d+:/.test(${log}.textContent)`, 15000);
   ok("PA-file-off", had && await seen(file, 15000), "a long chat kept here, its host off: the file made at its beginning is beside it", await ev(`[document.querySelector("#artifacts")?.textContent.slice(0, 200), document.querySelector("#artifacts")?.getClientRects().length]`));
+  // ---- …and opened from the list, the page having started on another chat: nothing but the lost connection says that no more of it comes
+  const kept = await ev(`(async () => { const n = (await indexedDB.databases()).find((d) => /host-chats/.test(d.name))?.name; const db = await new Promise((yes) => { const r = indexedDB.open(n); r.onsuccess = () => yes(r.result); }); try { const all = await new Promise((yes) => { const r = db.transaction("chats").objectStore("chats").getAll(); r.onsuccess = () => yes(r.result); }); return JSON.parse(all.find((r) => r.chat === "${FILE}")?.part ?? "{}").from ?? 0; } finally { db.close(); } })()`);
+  await pick(SMALL); await sleep(500);
+  await ev(`(location.reload(), true)`); await sleep(500);
+  await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${SMALL}" && /Answer \\d+:/.test(${log}.textContent)`, 15000);
+  await pick(FILE);
+  ok("PA-file-side", kept > 0 && await seen(file, 15000), "…also when it's opened from the list after the page has started on another chat", [kept, await ev(`[document.querySelector("#artifacts")?.textContent.slice(0, 200), document.querySelector("#artifacts")?.getClientRects().length]`)]);
   VerbTable.prototype.call = call0;
 });

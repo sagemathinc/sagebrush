@@ -1086,7 +1086,7 @@ async function loadIt(l: Live, id: string) {
   }
   // (drawn by the page: a click on it has asked already (show))
   read.add(id);
-  if ((l.link.refused && !l.link.opening) || !(await openLink(l.record, l.link, true))) { if (id === state.current && current().artifacts.length) firstFiles(current(), true); redraw(); return; }
+  if ((l.link.refused && !l.link.opening) || !(await openLink(l.record, l.link, true))) { if (id === state.current && current().artifacts.length) { firstFiles(current(), true); if (up) renderAll(); } redraw(); return; }
   await catchUp(l);
   const t = await l.chats.open(id);
   // (this browser had no copy of it)
