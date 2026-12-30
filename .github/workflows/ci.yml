@@ -3183,7 +3183,16 @@ jobs:
         env:
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+          STACKS_KEEP: ${{ runner.temp }}/native-stacks
         run: sh scripts/native-ci.sh ${{ matrix.part }}
+      # (every crash's stacks, as text; no core dump, which would hold the process's memory)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: native-stacks-${{ matrix.part }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/native-stacks/stacks-*.txt
+          retention-days: 7
+          if-no-files-found: ignore
 
   engine-cpython:
     # (wasm-modules: the CLI, which writes the package's documentation indexes, embeds the modules)
