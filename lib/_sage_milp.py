@@ -743,6 +743,8 @@ class MixedIntegerLinearProgram:
         kinds = set(t == "real" for t in self._types)
         if n and kinds == {True}:
             kind = "Linear Program"
+        elif n and all(self._kind(i) == "binary" for i in range(n)):
+            kind = "Boolean Program"
         elif n and kinds == {False}:
             kind = "Integer Program"
         else:

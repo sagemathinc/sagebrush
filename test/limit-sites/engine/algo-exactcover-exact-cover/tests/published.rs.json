@@ -1,0 +1,17 @@
+{
+ "engine/algo-exactcover-exact-cover/tests/published.rs :: counts_beyond_64_and_128_bits :: let page = Problem::new(300, 0, &single, 1 << 26, &mut || false).unwrap().count(None, u64::MAX, &mut || false).unwrap(); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/published.rs :: counts_beyond_64_and_128_bits :: let page = p.count(None, u64::MAX, &mut || false).unwrap(); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/published.rs :: run :: let page = problem(f).count(None, u64::MAX, &mut || false).unwrap(); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ }
+}

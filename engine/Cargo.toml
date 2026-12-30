@@ -106,6 +106,9 @@ members = [
     "algos-ensemble",
     # errors
     "algos-errors",
+    # exactcover
+    "algos-exactcover",
+    "algo-exactcover-exact-cover",
     # factors
     "algos-factors",
     # finance

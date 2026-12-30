@@ -1,0 +1,157 @@
+{
+ "engine/algo-exactcover-exact-cover/tests/contract.rs ::  :: const ALL: PageLimits = PageLimits { solutions: u64::MAX, nodes: u64::MAX, words: u64::MAX }; #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs ::  :: use exact_cover::{Count, Cursor, Error, Kind, PageLimits, Problem, SolutionPage, Stop}; #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: all :: let count = p.count(None, u64::MAX, &mut || false).unwrap(); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: bad_problems :: assert_eq!(Problem::memory_words(1, 0, u64::MAX, u64::MAX), None); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: bad_problems :: assert_eq!(new(0, 0, &[vec![u32::MAX]], 1 << 20), Err(Error::ItemOutOfRange { option: 0, item: u32::MAX })); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: bad_problems :: assert_eq!(new(3, 2, &options, needed - 1), Err(Error::MemoryLimit { needed, limit: needed - 1 })); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: bad_problems :: assert_eq!(new(u32::MAX, 0, &[], u64::MAX), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: bad_problems :: assert_eq!(new(u32::MAX, u32::MAX, &[], u64::MAX), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: bad_problems :: let m = u64::from(u32::MAX); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: bad_problems :: let new = |p, s, o: &[Vec<u32>], limit| Problem::new(p, s, o, limit, &mut || false).map(|_| ()); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: cancellation :: assert_eq!(page(&p, None, PageLimits { solutions: 3, ..ALL }).solutions.len(), 3); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: cancellation :: let result = if count { p.count(None, u64::MAX, &mut stop).map(|_| ()) } else { p.solutions(None, &ALL, &mut stop).map(|_| ()) }; #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: count_arithmetic :: assert_eq!(c.to_u128(), Some(u128::MAX)); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: count_arithmetic :: new(copies.len() as u32, 0, &options).count(None, u64::MAX, &mut || false).unwrap().count #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: cursors_are_checked :: for (path, level) in [(&[2][..], 0), (&[9], 0), (&[u32::MAX], 0), (&[0, 1], 1), (&[0, 0], 1), (&[0, 3, 4], 2), (&[0, 3, 6, 6], 3), (&[0, 3, 6, 6, 6], 3)] { #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: cursors_are_checked :: let c = page(&one, None, PageLimits { solutions: 1, ..ALL }).next.unwrap(); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: cursors_are_checked :: let good = page(&p, None, PageLimits { solutions: 5, ..ALL }).next.unwrap(); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: page :: fn page(p: &Problem, from: Option<&Cursor>, limits: PageLimits) -> SolutionPage { #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: page :: p.solutions(from, &limits, &mut || false).unwrap() #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: page_limits :: assert_eq!(page(&p, None, PageLimits { nodes: 33, ..ALL }), whole); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: page_limits :: assert_eq!(page(&p, None, PageLimits { solutions: 24, ..ALL }), whole); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: page_limits :: assert_eq!(page(&p, None, PageLimits { words: 96, ..ALL }), whole); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: page_limits :: fn page_limits() { #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: page_limits :: let last = page(&p, stuck.next.as_ref(), PageLimits { words: 4, ..ALL }); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: page_limits :: let most = page(&p, None, PageLimits { nodes: 32, ..ALL }); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: page_limits :: let most = page(&p, None, PageLimits { solutions: 23, ..ALL }); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: page_limits :: let most = page(&p, None, PageLimits { words: 95, ..ALL }); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: page_limits :: let none = page(&p, None, PageLimits { solutions: 0, ..ALL }); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: page_limits :: let none = page(&p, none.next.as_ref(), PageLimits { nodes: 0, ..ALL }); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: page_limits :: let stuck = page(&p, most.next.as_ref(), PageLimits { words: 3, ..ALL }); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/contract.rs :: too_many_options_are_refused_at_once :: let r = Problem::new(0, 0, &EMPTY, u64::MAX, &mut || { #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ }
+}

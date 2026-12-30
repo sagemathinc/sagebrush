@@ -1,0 +1,7 @@
+{
+ "engine/algo-exactcover-exact-cover/src/replay.rs ::  :: const NONE: u32 = u32::MAX; #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ }
+}

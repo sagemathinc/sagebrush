@@ -1,0 +1,17 @@
+{
+ "lib/_sage_exact_cover.py :: dancing_linksWrapper.to_milp :: p.add_constraint(p.sum(x[i] for i in holder), min=1, max=1, name=\"one 1 in %s-th column\" % j) #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_exact_cover.py :: dancing_linksWrapper.to_sat_solver :: NotImplementedError: sagebrush has no SAT solver; one_solution() and solutions_iterator() give the solutions #0": {
+  "class": "coverage",
+  "owner": "Sage combinatorics",
+  "reason": "there is no SAT solver to hand out; the exact search answers the same questions"
+ },
+ "lib/_sage_exact_cover.py :: dancing_linksWrapper.to_sat_solver :: raise NotImplementedError(\"sagebrush has no SAT solver; one_solution() and solutions_iterator() give the solutions\") #0": {
+  "class": "coverage",
+  "owner": "Sage combinatorics",
+  "reason": "there is no SAT solver to hand out; the exact search answers the same questions"
+ }
+}

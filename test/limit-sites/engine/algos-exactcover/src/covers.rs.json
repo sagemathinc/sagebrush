@@ -1,0 +1,47 @@
+{
+ "engine/algos-exactcover/src/covers.rs ::  :: use exact_cover::{Cursor, Error, Kind, PageLimits, Problem}; #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algos-exactcover/src/covers.rs :: code :: Error::MemoryLimit { .. } | Error::Allocation => MEMORY, #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algos-exactcover/src/covers.rs :: problem :: Problem::new(primary as u32, secondary as u32, &options, u64::MAX, &mut stop).map_err(code) #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algos-exactcover/src/covers.rs :: problem :: if primary + secondary >= u32::MAX as f64 { #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algos-exactcover/src/covers.rs :: problem :: let limits = PageLimits { solutions: most as u64, nodes: u64::MAX, words: page_words(words, primary, p.options() as f64) as u64 }; #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algos-exactcover/src/covers.rs :: problem :: let page = if ascending != 0.0 { p.solutions(from.as_ref(), &limits, &mut stop) } else { p.solutions_as_found(from.as_ref(), &limits, &mut stop) }.map_err(code)?; #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algos-exactcover/src/covers.rs :: problem :: let page = p.count(None, u64::MAX, &mut stop).map_err(code)?; #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algos-exactcover/src/covers.rs :: problem_bytes :: let whole = |x: f64| x.min(u32::MAX as f64); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algos-exactcover/src/covers.rs :: problem_bytes :: return (0.0, 0.0); // (too large to number, which the call itself says) #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ }
+}

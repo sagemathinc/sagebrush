@@ -1,0 +1,27 @@
+{
+ "engine/algo-exactcover-exact-cover/tests/as_found.rs ::  :: use exact_cover::{PageLimits, Problem}; #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/as_found.rs :: a_known_order :: let page = p.solutions_as_found(None, &PageLimits::default(), &mut go).unwrap(); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/as_found.rs :: every_step_is_the_searchs :: let a = p.solutions(from.as_ref(), &limits, &mut go).unwrap(); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/as_found.rs :: every_step_is_the_searchs :: let b = p.solutions_as_found(from.as_ref(), &limits, &mut go).unwrap(); #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/tests/as_found.rs :: every_step_is_the_searchs :: let limits = PageLimits { solutions: 1 + below(4), ..PageLimits::default() }; #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ }
+}

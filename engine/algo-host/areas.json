@@ -23,6 +23,7 @@
  "dates": "dates, durations, time zones",
  "polygons": "polygons",
  "hulls": "hulls and polytopes",
+ "exactcover": "exact covers",
  "triangles": "triangulations",
  "shapes": "circles, conics, skeletons, arrangements",
  "curves": "curves, segments, spatial indices",

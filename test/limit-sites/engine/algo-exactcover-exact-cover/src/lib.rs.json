@@ -1,0 +1,22 @@
+{
+ "engine/algo-exactcover-exact-cover/src/lib.rs ::  :: MemoryLimit { needed: u64, limit: u64 }, #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/src/lib.rs ::  :: pub use search::{CountPage, Cursor, Kind, PageLimits, SolutionPage, Solutions, Stop}; #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/src/lib.rs :: fmt :: Error::MemoryLimit { needed, limit } => write!(f, \"the exact cover problem may need {needed} words of memory, over the limit of {limit}\"), #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-exactcover-exact-cover/src/lib.rs :: fmt :: Error::TooLarge => write!(f, \"the exact cover problem is too large for 32-bit links\"), #0": {
+  "class": "none",
+  "owner": "exact covers",
+  "reason": "32-bit item numbers (more than one WebAssembly array holds), the page of a search that goes on from its cursor, the memory a call says it needs, and tests; no cap of ours on a computation"
+ }
+}

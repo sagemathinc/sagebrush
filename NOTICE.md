@@ -2219,6 +2219,8 @@ ensemble: nothing.
 
 errors: nothing.
 
+exactcover: nothing.
+
 factors: nothing.
 
 finance: nothing.

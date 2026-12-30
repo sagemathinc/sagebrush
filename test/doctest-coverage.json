@@ -70,6 +70,7 @@
   "_sage_coding": 119,
   "_sage_manifolds": 120,
   "_sage_milp": 37,
+  "_sage_exact_cover": 22,
   "_sage_sdp": 24,
   "_sage_table": 3,
   "_sage_units": 11,

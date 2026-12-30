@@ -1221,6 +1221,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-exactcover"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-exactcover-exact-cover",
+]
+
+[[package]]
+name = "sagebrush-algos-exactcover-exact-cover"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-factors"
 version = "0.1.0"
 dependencies = [

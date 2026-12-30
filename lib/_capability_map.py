@@ -37,6 +37,7 @@ SAGE_AREAS = [
     ("_sage_coding", "coding theory", "code"),
     ("_sage_manifolds", "manifolds and differential geometry", "manifold"),
     ("_sage_milp", "linear and mixed integer programming", "program"),
+    ("_sage_exact_cover", "exact covers (dancing links)", "cover"),
     ("_sage_sdp", "semidefinite programming", "semidefinite"),
     ("_sage_units", "units of measurement", "units"),
     ("_sage_table", "tables of values (text, LaTeX, HTML)", "table"),
