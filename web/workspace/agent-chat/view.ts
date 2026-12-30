@@ -37,8 +37,8 @@ export interface TurnHooks {
   lost?: string;
   /** Retry on a failed or interrupted turn (the next UI): what it offers (null: none; `other`: "Retry with another
    *  model…" too; `words`: the button's own) */
-  retryable?(turn: Turn): { other: boolean; words?: string; /** …the button for another model, in other words */ others?: string; /** which message goes where, said before it does */ says?: string } | null;
-  retry?(turn: Turn, other: boolean): void;
+  retryable?(turn: Turn): { other: boolean; words?: string; /** …the button for another model, in other words */ others?: string; /** which message goes where, said before it does */ says?: string; /** what the page needs to know of the buttons as they were drawn: a press gives it back */ drawn?: unknown } | null;
+  retry?(turn: Turn, other: boolean, drawn?: unknown): void;
   /** a turn that was cut off, not by the person, and that the agent's next one would go on with: the person's Stop for it
    *  (null: none is offered) */
   ended?(turn: Turn): { kind: EndKind; again?: number; paused?: boolean; goOn?: () => void; stuck?: boolean } | null;
@@ -231,7 +231,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     } else if (p.kind === "steer") {
       // (the person's steer, where it went into the turn)
       const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
-      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${(h.said ?? h.md)(u.text)}</div>${messageTags(u)}<div class="tag">${steerTag(u)}</div>${disclosure(u)}</div>`);
+      if (u?.marker === "woken") parts.push(`<div class="marker" role="separator"><span>${esc(u.text)}</span></div>`);
+      else if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${(h.said ?? h.md)(u.text)}</div>${messageTags(u)}<div class="tag">${steerTag(u)}</div>${disclosure(u)}</div>`);
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
       if (a) steps[parts.length] = "card";
@@ -288,7 +289,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const help = h.next && turn.error ? creditLinks(creditHelp(turn.error)) : "";
   const goOnLine = goOn ? `<button type="button" class="retry" data-go-on title="Asks the agent to go on where it was cut short">Go on${later ? " now" : ""}</button> ` : "";
   const dontLine = goesOn ? `<button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button> ` : "";
-  const same = rt && !goOn && !later ? `<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button> ` : "";
+  const same = rt && !goOn && !later ? `<button type="button" class="retry" data-retry="same"${rt.drawn === undefined ? "" : ` data-drawn="${esc(JSON.stringify(rt.drawn))}"`}>${esc(rt.words ?? "Retry")}</button> ` : "";
   const other = rt?.other && !later ? `<button type="button" class="retry" data-retry="other">${esc(rt.others ?? "Retry with another model…")}</button>` : "";
   // (also where the provider refuses every message: with another key it may not)
   const key = failed && !turn.retried && turn.error?.code === "key_refused" && h.newKey ? `<button type="button" class="retry" data-retry="key">Replace key…</button> ` : "";
@@ -327,7 +328,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-linux]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.linux === "terminal") h.linux?.terminal(); else { b.disabled = true; h.linux?.again(turn); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-go-on]")) b.onclick = (e) => { if (e.isTrusted) goOn!(); };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-dont]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goesOn!().finally(() => { b.disabled = false; }); } };
-  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.retry === "signin") h.signIn?.(turn); else if (b.dataset.retry === "key") h.newKey?.(turn); else h.retry?.(turn, b.dataset.retry === "other"); };
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.retry === "signin") h.signIn?.(turn); else if (b.dataset.retry === "key") h.newKey?.(turn); else h.retry?.(turn, b.dataset.retry === "other", b.dataset.drawn === undefined ? undefined : JSON.parse(b.dataset.drawn)); };
   return div;
 }
 

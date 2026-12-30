@@ -19,7 +19,7 @@
 //   "do:X,Y…"   in the person's message, or another agent's (quoted): each in turn. gate-F: it waits until the file F is
 //               beside $STUB_LOG; step: a command, finished; filter, limit, credit, overloaded, status-N, network, odd,
 //               compact (its compaction refused): the turn ends so, in Codex's own words; die: the program ends; else it replies. While the file $STUB_DOWN is
-//               there, every message ends as "overloaded"
+//               there, every message ends as "overloaded", or as the file says (before start: the turn is refused)
 //   "ask C"    it wants to run the command C ("touch P" makes the file P), as its approval policy and sandbox have it:
 //              does it, asks for it and waits for the answer, or doesn't; "patch P" the same with a change to the file P,
 //              "patchlate P" with one that grows while it waits,
@@ -182,7 +182,7 @@ async function runTurn(id, given) {
     compact: ["Error running remote compact task: This content was flagged for possible cybersecurity risk.", "other"],
     credit: ["You've reached your spend limit.", "apiKeySpendLimitExceeded"], overloaded: ["Selected model is at capacity. Please try a different model.", "serverOverloaded"], network: ["stream disconnected before completion: error sending request", cut(null)], odd: ["Something nobody has seen", "aKindOfTomorrow"],
   };
-  for (const x of process.env.STUB_DOWN && existsSync(process.env.STUB_DOWN) ? ["overloaded"] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",").flatMap((x) => { const m = /^(\d+)x(.+)$/.exec(x); return m ? Array(Number(m[1])).fill(m[2]) : [x]; }) ?? []) {
+  for (const x of process.env.STUB_DOWN && existsSync(process.env.STUB_DOWN) ? [readFileSync(process.env.STUB_DOWN, "utf8") || "overloaded"] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",").flatMap((x) => { const m = /^(\d+)x(.+)$/.exec(x); return m ? Array(Number(m[1])).fill(m[2]) : [x]; }) ?? []) {
     if (/^(run|edit|think|say)-/.test(x)) {
       const [what, ms] = x.split("-"), k = ++acts, item = { id: `${id}-a${k}`, ...(what === "run" ? { type: "commandExecution", command: `cd ~/w/project && grep -rln "part ${k}" src --include=*.ts | sort | head -40` } : what === "edit" ? { type: "fileChange", status: "inProgress", changes: [{ path: `/w/src/part${k}.ts`, kind: { type: "update" }, diff: "@@ -1 +1 @@\n-a\n+b\n" }] } : what === "think" ? { type: "reasoning", summary: [`**Thought ${k}**`] } : { type: "agentMessage", text: `Words ${k}: what was done so far, and what comes next.` }) };
       note("item/started", { turnId: id, item });
@@ -229,6 +229,8 @@ async function runTurn(id, given) {
     const item = (x) => note("item/completed", { turnId: id, item: { id: `${id}-${x.type}${Math.random()}`, ...x } });
     item({ type: "webSearch", query: "x" }); item({ type: "agentMessage", text: "found it" });
     await sleep(400);
+    // (held here while the file STUB_STEPS_HOLD names is there, however long the machine takes over what's steered)
+    for (let i = 0; i < 800 && process.env.STUB_STEPS_HOLD && existsSync(process.env.STUB_STEPS_HOLD) && !t.interrupted; i++) await sleep(25);
     if (t.interrupted) return;
     item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); takeIn(); item({ type: "agentMessage", text: "and so" });
     await sleep(600);
@@ -355,7 +357,7 @@ for await (const chunk of process.stdin) {
       const whole = String(p.input?.[0]?.text ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
       if (process.env.STUB_LOG) appendFileSync(`${process.env.STUB_LOG}.told`, JSON.stringify({ id: thread, text }) + "\n");
       log({ turnStart: { text, ...(whole === text ? {} : { runs: whole.slice(text.length).trim() }), model: p.model ?? null, effort: p.effort ?? null } });
-      if (/^reject before start /m.test(text)) {
+      if (/^reject before start /m.test(text) || process.env.STUB_DOWN && existsSync(process.env.STUB_DOWN) && readFileSync(process.env.STUB_DOWN, "utf8") === "before start") {
         send({ id: m.id, error: { code: -32000, message: "Server busy", data: { codexErrorInfo: "serverOverloaded" } } });
         continue;
       }

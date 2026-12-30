@@ -29,7 +29,7 @@ import { revealEntry } from "./search-turns";
 import { uiNext } from "./ui-flag";
 import { chatMacros, chatTex, chatTexts, typesetChat, type MathModule } from "../chat-macros";
 import { stoppedHere } from "./stopped";
-import { otherKey, refusedNow, retryTurn, retryableOf } from "./chat-polish";
+import { otherKey, refusedNow, retryTurn, retryableOf, type Drawn } from "./chat-polish";
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -519,7 +519,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ended: (t: Turn) => endedOf(thread, t),
     ...(!turn.outcome && hostAgents?.lost(thread.id) ? { lost: hostAgents.lost(thread.id)! } : {}),
-    ...(uiNext() ? { next: true, redraw: (t: Turn) => drawTurnAnew(t.turn_id), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
+    ...(uiNext() ? { next: true, redraw: (t: Turn) => drawTurnAnew(t.turn_id), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean, drawn?: unknown) => void retryTurn(thread, t, other, false, drawn as Drawn | undefined) } : {}),
     ...(linuxClaude && !hostAgents?.has(thread.id) && !session.inOtherTab(thread, turn) ? { linux: { terminal: () => linuxClaude?.openTerminal(), again: (t: Turn) => { if (session.inOtherTab(thread, t)) return; void session.stopThen(thread, () => void retryTurn(thread, t, false, true)); linuxClaude?.giveUp(thread.id); } } } : {}),
     ...(uiNext() && ofItsKey(thread, turn) ? { newKey: (t: Turn) => { if (hostAgents?.has(thread.id)) hostAgents.newKey(thread.id, t)?.(); else if (refusedNow(thread.id, t)) void otherKey(thread); } } : {}),
     ...(hostAgents?.has(thread.id) && hooks.hostSignIn ? { signIn: (t: Turn) => hostAgents!.signIn(thread.id, t.error!.signIn!) } : {}),

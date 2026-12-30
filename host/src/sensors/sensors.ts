@@ -278,7 +278,9 @@ export function openSensors(o: SensorsOptions) {
   function wakeOf(s: Sensor, line: string, title = s.approved?.title ?? s.label?.title ?? "", key?: string, spec?: Spec, ran: Ver | null = s.approved): boolean {
     const cause = ran ? `${ran.kind === "prompt" ? "time" : "script"}:${s.id}:${versionOf(ran)}` : undefined;
     const text = `[sensor ${s.id} ${quote(title, 100)}] ${line}`, fresh: Fresh | undefined = spec?.fresh && { sensor: s.id, title, instructions: spec.fresh.instructions, ...(cause ? { cause } : {}) };
-    if (!o.watches.wakeSaved(s.chat, text, key, fresh, cause)) { if (key !== undefined) return false; o.watches.wake(s.chat, text, undefined, undefined, fresh, cause); }
+    // (into the turn its agent runs, if one does; but a scheduled prompt is work of its own, for a turn of its own)
+    const into = !fresh && spec?.kind !== "prompt";
+    if (!o.watches.wakeSaved(s.chat, text, key, fresh, cause, into)) { if (key !== undefined) return false; o.watches.wake(s.chat, text, undefined, undefined, fresh, cause, into); }
     s.fired = [...s.fired.filter((t) => now() - t < 86_400_000), now()].slice(-500);
     return true;
   }

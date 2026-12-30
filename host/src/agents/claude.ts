@@ -428,8 +428,10 @@ export class ClaudeDriver {
           //  blocks one message each, so a block's index here isn't its index in the stream)
           const at = L && L.replaced < L.texts.length ? L.texts[L.replaced++] : null;
           const id = `${m.message.id ?? "m"}:${at ?? `w${k}`}`, rev = at !== null ? 2 : 1;
-          t.emit({ type: "message_revised", message: id, revision: rev });
-          t.emit({ type: "text_delta", message: id, revision: rev, text: c.text });
+          // (its program's own words for what went wrong are no answer)
+          const notice = t.fault !== undefined && m.message.model === "<synthetic>" ? { notice: true } : {};
+          t.emit({ type: "message_revised", message: id, revision: rev, ...notice });
+          t.emit({ type: "text_delta", message: id, revision: rev, text: c.text, ...notice });
         } else if (c.type === "thinking" && c.thinking) t.emit({ type: "thinking_delta", text: c.thinking });
         else if (c.type === "tool_use" && !HIDDEN_TOOLS.has(c.name)) this.toolStarted(t, c.id, c.name, JSON.stringify(c.input ?? {}));
       }
