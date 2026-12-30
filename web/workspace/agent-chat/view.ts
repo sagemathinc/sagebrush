@@ -37,7 +37,7 @@ export interface TurnHooks {
   lost?: string;
   /** Retry on a failed or interrupted turn (the next UI): what it offers (null: none; `other`: "Retry with another
    *  model…" too; `words`: the button's own) */
-  retryable?(turn: Turn): { other: boolean; words?: string; /** …the button for another model, in other words */ others?: string; /** which message goes where, said before it does */ says?: string; /** what the page needs to know of the buttons as they were drawn: a press gives it back */ drawn?: unknown } | null;
+  retryable?(turn: Turn): { other: boolean; words?: string; goOn?: () => void; /** …the button for another model, in other words */ others?: string; /** which message goes where, said before it does */ says?: string; /** what the page needs to know of the buttons as they were drawn: a press gives it back */ drawn?: unknown } | null;
   retry?(turn: Turn, other: boolean, drawn?: unknown): void;
   /** a turn that was cut off, not by the person, and that the agent's next one would go on with: the person's Stop for it
    *  (null: none is offered) */
@@ -210,7 +210,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       const t = own(turn.tools, p.call);
       if (t) steps[parts.length] = t;
       if (t) keys[parts.length] = `tool:${esc(String(t.call))}`;
-      if (t) parts.push(toolHtml(t, !!h.next, pi));
+      if (t) parts.push(toolHtml(t, !!h.next, pi, turn.cut?.by === "person"));
     } else if (p.kind === "attention") {
       const a = own(turn.attention, p.id);
       if (!a) continue;
@@ -242,7 +242,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const scope = `${thread.id}|${turn.turn_id}`, going = !turn.outcome && !turn.away && !h.lost;
   // (what goes on now is said in the turn's last line, not in a row that comes and goes)
   const now = h.next ? nowAtEnd(parts, steps, keys, going, scope) : [];
-  if (h.next) foldSteps(parts, steps, going, scope);
+  if (h.next) foldSteps(parts, steps, going, scope, turn.cut?.by === "person");
   // (its last line stands under a line of steps: that one takes the turn's own space below, so it moves nothing as it comes)
   if (h.next && /^<details class="(?:steps|tool)\b/.test(parts.at(-1) ?? "")) div.className += " step-last";
   if (h.next && going) div.className += " going";
@@ -284,10 +284,20 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const goesOn = turn.outcome ? h.dontGoOn?.(turn) ?? null : null;
   const why = end && end.kind !== "unknown" ? `Stopped: ${END_ROW[end.kind]}.` : "";
   const when = later && end?.paused ? "The next try is paused with wake-ups." : later ? `It goes on by itself ${againAt(end!.again!)}.` : "";
-  const goesOnLine = why || when ? `<div class="status">${esc([why, when].filter(Boolean).join(" "))}</div>` : "";
+  // The reset is when this subscription has room again, even if the host won't retry or will use another.
+  const at = turn.limitReset;
+  const reset = typeof at === "number" && at > 0 && at < 8e15 ? new Date(at) : null;
+  // Claude Code can give the time in its error alone ("resets 7pm (UTC)"), including on older hosts.
+  // Leave those words in place without trying to interpret their time zone.
+  const stated = /\b(?:resets?|try again (?:at|on|in))\b[^\n]{0,40}\b\d{1,2}(?::[0-5]\d|\s*(?:am|pm)\b)/i.test(turn.error?.message ?? "");
+  const limit = stated || (at === undefined && end?.kind !== "limit") ? "" : reset
+    ? `The limit resets on ${reset.toLocaleDateString("en-US", { month: "short", day: "numeric" })} at ${reset.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
+    : "The reset time is unknown.";
+  const goesOnLine = why || limit || when ? `<div class="status">${esc([why, limit, when].filter(Boolean).join(" "))}</div>` : "";
   // (its credit is used up: the page of OpenRouter's that helps, whether or not this turn can be tried again)
   const help = h.next && turn.error ? creditLinks(creditHelp(turn.error)) : "";
-  const goOnLine = goOn ? `<button type="button" class="retry" data-go-on title="Asks the agent to go on where it was cut short">Go on${later ? " now" : ""}</button> ` : "";
+  const resume = rt?.goOn ?? goOn;
+  const goOnLine = resume ? `<button type="button" class="retry" data-go-on title="Asks the agent to go on where it was cut short">Go on${later ? " now" : ""}</button> ` : "";
   const dontLine = goesOn ? `<button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button> ` : "";
   const same = rt && !goOn && !later ? `<button type="button" class="retry" data-retry="same"${rt.drawn === undefined ? "" : ` data-drawn="${esc(JSON.stringify(rt.drawn))}"`}>${esc(rt.words ?? "Retry")}</button> ` : "";
   const other = rt?.other && !later ? `<button type="button" class="retry" data-retry="other">${esc(rt.others ?? "Retry with another model…")}</button>` : "";
@@ -326,7 +336,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     b.onclick = () => h.openArtifact(b.dataset.artifact!);
   }
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-linux]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.linux === "terminal") h.linux?.terminal(); else { b.disabled = true; h.linux?.again(turn); } };
-  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-go-on]")) b.onclick = (e) => { if (e.isTrusted) goOn!(); };
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-go-on]")) b.onclick = (e) => { if (e.isTrusted) resume!(); };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-dont]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goesOn!().finally(() => { b.disabled = false; }); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.retry === "signin") h.signIn?.(turn); else if (b.dataset.retry === "key") h.newKey?.(turn); else h.retry?.(turn, b.dataset.retry === "other", b.dataset.drawn === undefined ? undefined : JSON.parse(b.dataset.drawn)); };
   return div;
@@ -434,7 +444,7 @@ const secs = (ms: number) => (ms < 59_950 ? `${(ms / 1000).toFixed(1)} s` : `${M
 /** The next UI: calls one after the other, with any thinking before, between and after them, made one quiet line in
  *  `parts` ("3 steps, 1 failed · 0.9 s") that opens to their rows. One alone is a line already, except at the end of a running turn,
  *  where more may come: however many there are, and whatever comes between them, it's one line there. */
-function foldSteps(parts: string[], steps: Step[], going: boolean, scope: string): void {
+function foldSteps(parts: string[], steps: Step[], going: boolean, scope: string, byPerson: boolean): void {
   for (let i = parts.length - 1; i >= 0; i--) {
     if (typeof steps[i] !== "object") continue;
     let end = i, from = i;
@@ -445,7 +455,7 @@ function foldSteps(parts: string[], steps: Step[], going: boolean, scope: string
     // Keep the summary over an open row. Removing it when the reply arrives moves the output being read.
     if (end === from && !(going && end === parts.length - 1) && !openChoice.get(`${scope}|steps:${calls[0].call}`)) continue;
     const n = (s: string) => calls.filter((t) => (s === "error" ? t.status === s : t.status !== "ok" && t.status !== "error" && t.status !== "running")).length;
-    const bad = [[n("error"), "failed"], [n(""), "unknown"]].filter(([k]) => k).map(([k, w]) => `, <span class="bad">${k} ${w}</span>`).join("");
+    const bad = [[n("error"), "failed"], [n(""), byPerson ? "stopped" : "unknown"]].filter(([k]) => k).map(([k, w]) => `, <span class="bad">${k} ${w}</span>`).join("");
     const ms = calls.reduce((sum, t) => sum + (count(t.duration_ms) ?? 0), 0);
     // (its key is its first call's, which stays as more are added)
     parts.splice(from, end + 1 - from, `<details class="steps" data-k="steps:${esc(String(calls[0].call))}"><summary>${calls.length} step${calls.length === 1 ? "" : "s"}${bad}${ms ? ` · ${secs(ms)}` : ""}</summary>${parts.slice(from, end + 1).join("")}</details>`);
@@ -535,14 +545,15 @@ function stepWords(t: ToolCall, next: boolean, now = false): string {
   const chip = next && !line ? "" : ` <code>${esc(line)}</code>`;
   return t.tool === "terminal" ? `${now ? "Running " : ""}<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(now ? doing(t.name ?? t.tool).replace(/^Running command$/, "Running") : next && t.status === "running" ? doing(t.name ?? t.tool) : t.name ?? t.tool)}${chip}`;
 }
-export function toolHtml(t: ToolCall, next = false, part?: number): string {
+export function toolHtml(t: ToolCall, next = false, part?: number, byPerson = false): string {
+  const stopped = byPerson && t.status === "unknown";
   const icon = Object.hasOwn(TOOL_ICON, t.tool) ? TOOL_ICON[t.tool] : "•";
-  const mark = t.status === "running" ? `<span class="spinner"></span>` : t.status === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">${t.status === "unknown" ? "?" : "✗"}</span>`;
+  const mark = t.status === "running" ? `<span class="spinner"></span>` : t.status === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">${stopped ? "■" : t.status === "unknown" ? "?" : "✗"}</span>`;
   // (the next UI: one mark a row, what kind of step it was or, while it runs or if it failed, that)
   const state = !next ? `${mark}<span class="ti">${icon}</span>` : t.status === "ok" ? `<span class="ti">${icon}</span>` : mark;
   const ran = next ? toolInput(t.tool, t.name, t.input) : undefined;
   const label = stepWords(t, next);
-  const meta = [t.status !== "running" && t.status !== "ok" ? cls(t.status, TOOL_STATUSES) : "", count(t.duration_ms) !== undefined ? `${(count(t.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
+  const meta = [stopped ? "stopped" : t.status !== "running" && t.status !== "ok" ? cls(t.status, TOOL_STATUSES) : "", count(t.duration_ms) !== undefined ? `${(count(t.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
   // (what it ran (a Python call's code), then what came back; its leading blank lines dropped: a model's code may start
   //  with some, and a pre's first newline is lost anyway)
   const input = ran?.trim() ? `<pre class="in">${esc(ran.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";

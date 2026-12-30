@@ -116,9 +116,21 @@ export class Pool {
   members: Member[];
   // An estimate can help pick a sign-in but can't authorize an automatic retry.
   private told = new WeakMap<Member, Set<string>>(); // (the limits whose reset the program said)
+  private refused(m: Member, now: number) { return Object.entries(m.limited ?? {}).filter(([, until]) => until > now); }
   resetAt(m: Member, now = Date.now()): number | undefined {
-    const on = Object.entries(m.limited ?? {}).filter(([, until]) => until > now), told = this.told.get(m);
+    const on = this.refused(m, now), told = this.told.get(m);
     return on.length && on.every(([name]) => told?.has(name)) ? Math.max(...on.map(([, until]) => until)) : undefined;
+  }
+  /** For display only. A refused window can still have its reported reset after a restart or a refusal
+   *  without a time. A guess alone tells us nothing, and a window allowed again no longer counts. */
+  reportedReset(m: Member, now = Date.now()): number | undefined {
+    let last = 0;
+    for (const [name, until] of this.refused(m, now)) {
+      const w = isSlot(name) ? m[name] : m.others?.[name];
+      if (w && w.utilization >= 1) last = Math.max(last, w.resets_at * 1000);
+      else if (this.told.get(m)?.has(name)) last = Math.max(last, until);
+    }
+    return last > now ? last : undefined;
   }
   samples: number[] = [];
   /** `file`: null, kept in memory only */
