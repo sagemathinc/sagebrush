@@ -74,6 +74,11 @@
   "owner": "scipy.stats",
   "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
  },
+ "lib/_scipy_laws.py :: truncweibull_min_gen._munp :: raise NotImplementedError(\"the moments of truncweibull_min where the interval is narrow or a^c is above 500\") #0": {
+  "class": "coverage",
+  "owner": "scipy.stats",
+  "reason": "Moments that would lose their digits to cancellation are refused; no resource refusal"
+ },
  "lib/_scipy_laws.py :: weibull_max_gen :: class weibull_max_gen(rv_continuous): #0": {
   "class": "none",
   "owner": "scipy.stats",
