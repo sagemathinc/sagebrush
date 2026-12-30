@@ -438,8 +438,8 @@ mountSideSplit();
 $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
 // (the next UI, with paired hosts: asked first where it runs, this browser or a host: page/host-agents.ts)
-$("#new").onclick = () => { if (!newChatMenu($("#new"), () => newHere())) newHere(); };
-const newHere = (project?: string) => void newInBrowser().then((made) => { if (made && project) startsIn(project); });
+$("#new").onclick = () => { if (!newChatMenu($("#new"), () => void newHere())) void newHere(); };
+const newHere = (project?: string) => newInBrowser().then((made) => { if (made && project) startsIn(project); return made; });
 setNewHere(newHere);
 // (the + in a phone's header, on Home and over a file: where the person last worked (something said, or typed), at once; asked where there are several
 //  computers, or it isn't known yet whose they are. An old chat whose messages have no time isn't the latest)
