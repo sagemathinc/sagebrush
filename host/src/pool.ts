@@ -178,6 +178,12 @@ export class Pool {
     const old = file === null ? POOL_FORMAT.initial() : readState(file, POOL_FORMAT);
     this.members = ids.map((id) => ({ ...(old.members?.find((m) => m.id === id) ?? {}), id, reserved: 0 }));
     this.samples = (old.samples ?? []).slice(-200);
+    // (kept by an older host, which didn't say which ends it had guessed, nor when it last heard: said is only what a window
+    //  that's used up says too)
+    for (const m of this.members) if (m.limited && !m.guessed && m.seen === undefined) {
+      const g = Object.keys(m.limited).filter((k) => { const w = isSlot(k) ? m[k] : m.others?.[k]; return !(w && w.utilization >= 1 && w.resets_at * 1000 === m.limited![k]); });
+      if (g.length) m.guessed = g;
+    }
   }
   save() { if (this.file !== null) writeState(this.file, POOL_FORMAT, { members: this.members.map(({ reserved: _r, ...m }) => m), samples: this.samples }); }
   cost(): Cost { return turnCost(this.samples); }

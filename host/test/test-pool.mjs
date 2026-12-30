@@ -123,6 +123,15 @@ ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the week c
   const held = (p, t) => { const at = availableAt(p.members[0], cost, t); return at > t ? at : 0; }, sec = (t) => s(t) * 1000;
   const saved = (n, m) => { writeFileSync(f(n), JSON.stringify({ v: 1, data: { members: [{ id: "a", ...m }], samples: [] } })); return new Pool(f(n), ["a"]); };
 
+  // (kept by a host from before the guesses were marked: never said as the limit's end, nor gone by)
+  for (const [n, m, said] of [
+    ["a limit nothing was said of", { limited: { guess: now + 5 * H }, limited_until: now + 5 * H }, undefined],
+    ["the five hours refused, no reset said", { limited: { five_hour: now + 5 * H }, limited_until: now + 5 * H, limited_by: "five_hour" }, undefined],
+    ["the five hours refused, with their reset", { five_hour: { utilization: 1, resets_at: s(now + 2 * H) }, limited: { five_hour: now + 2 * H }, limited_until: now + 2 * H, limited_by: "five_hour" }, now + 2 * H],
+  ]) {
+    const q = saved(`older-${n.replace(/\W/g, "")}`, m), x = q.members[0];
+    ok(q.resetAt(x, now) === said && q.reportedReset(x, now) === said && !!usedOf(x, now).unsaid === !said && limitedUntil(x, now) === m.limited_until, `kept by an older host: ${n}`, [q.resetAt(x, now), q.reportedReset(x, now), usedOf(x, now), x]);
+  }
   let p = new Pool(f("month"), ["a"]);
   say(p, five, week, 0.15, now + 5 * D); say(p, week, month, 1, now + 20 * D);
   ok(held(new Pool(f("month"), ["a"]), now + 8 * D) === sec(now + 20 * D), "a month used up, read back on day 8: held until its reset on day 20");
