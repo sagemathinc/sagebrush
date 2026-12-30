@@ -2178,7 +2178,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
   menu.lastElementChild!.lastElementChild!.classList.add("new-in-tab");
   hosts(off);
   if (!project) item("New project…", "", newProject);
-  const addHost = item("Add a host…", "", openHostsDialog);
+  const addHost = item("Connect a computer…", "", openHostsDialog);
   const offerImport = () => {
     if (!live.size) return;
     const button = item("Import an agent…", "", importAgent);

@@ -1211,7 +1211,7 @@ try {
 
   // ---- the way in, seen where a host's files are: inside the sidebar's box, over nothing else
   const plus = await ev(`(() => { const b = document.getElementById("sb-hosts-btn"), r = b?.getBoundingClientRect(), s = document.querySelector("nav.side").getBoundingClientRect(); return b && { text: b.textContent, w: r.width, inside: r.left >= s.left && r.right <= s.right, top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b }; })()`);
-  ok("HF-entry", plus?.text === "+ Host" && plus.w > 20 && plus.inside && plus.top, "+ Host beside the Files heading: seen, in the sidebar, clickable", plus);
+  ok("HF-entry", plus?.text === "+ Computer" && plus.w > 20 && plus.inside && plus.top, "+ Computer beside the Files heading: seen, in the sidebar, clickable", plus);
 
   // ---- forgotten: the host's node goes, and its connection isn't opened again (nor is text of its files kept for later)
   await ev(`(localStorage.setItem('sb-host-file-kept:["${LOC}","/proj/notes.txt","gone"]', JSON.stringify({ text: "left behind", base: null, at: Date.now() })), true)`);
