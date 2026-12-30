@@ -9,7 +9,7 @@ import { hooks } from "./hooks";
 import { hostsOffered, openHostsDialog } from "./hosts";
 import { chooseOpenModel } from "./open-models";
 import { session } from "./session";
-import { LINUX_PROTO, connectedHere, pageAgent } from "./state";
+import { LINUX_PROTO, connectedHere, hostAgents, pageAgent } from "./state";
 import { DEMO, uiNext } from "./ui-flag";
 
 // (not one Claude or Codex in this browser was in, which waits for that one: connection.ts goneHere)
@@ -27,11 +27,20 @@ function link(text: string, run: () => void) {
   return b;
 }
 hooks.headerRender.push((t) => {
-  const on = noAgent(t as Thread), at = document.getElementById("empty-start");
-  document.body.classList.toggle("no-agent", on);
+  const on = noAgent(t as Thread), at = document.getElementById("empty-start"), its = on || t.entries.length ? null : hostAgents?.label(t.id), out = its?.signIn;
+  document.body.classList.toggle("no-agent", on || !!out);
   if (!at) return;
+  // (a host's, whose program isn't signed in there: said before the first message, with the way to it)
+  if (its && out) {
+    // (its own chat's: two hosts may have one name)
+    const key = JSON.stringify([t.id, its.agent, its.host, out]);
+    if (at.dataset.key === key) return;
+    at.dataset.key = key;
+    at.replaceChildren(`${its.agent} isn't signed in on ${its.host}. `, link("Sign in", () => hostAgents!.signIn(t.id, out)));
+    return;
+  }
   // (out of sight: who is signed in isn't named there meanwhile)
-  if (!on) { if (at.dataset.key) { at.dataset.key = ""; at.querySelector(".linux-invitation")?.remove(); } return; }
+  if (!on) { if (at.dataset.key) { at.dataset.key = ""; at.replaceChildren(); } return; }
   const host = !hostsOffered() ? "" : hostRecords().length ? "choose a host" : "add a host";
   // (somebody signed in whom Claude and Codex in the browser aren't open to: why they aren't among the ways)
   const words = linuxInvitation(), key = `${host}\n${words}`;

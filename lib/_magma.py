@@ -1851,7 +1851,7 @@ def _families():
 
 def _fun_matrix(M):
     """Whether M is a matrix of rational functions."""
-    return isinstance(M, _smat.Matrix) and M._base is _sa.SR and any(isinstance(x, _MFunRatElt) for r in M._rows for x in r)
+    return isinstance(M, _smat.Matrix) and _smat._is_sr(M._base) and any(isinstance(x, _MFunRatElt) for r in M._rows for x in r)
 
 
 def _fun_matrices(a, b):
@@ -2254,7 +2254,7 @@ def _unified(items, kind):
         return items
     if t is MSeq and all(type(x) is t and x.universe is None and getattr(x, "_inf", None) is _ZZ for x in items):
         return items  # (rows of integers)
-    if any(isinstance(x, _smat.Matrix) and x._base is _sa.SR for x in items):
+    if any(isinstance(x, _smat.Matrix) and _smat._is_sr(x._base) for x in items):
         items = _matalg().residue_literal(items, kind)
     return _more().unified(items, kind)
 
@@ -3922,7 +3922,7 @@ def _coerce_struct(x, u):
         return u.coerce(x)
     if isinstance(u, (MSet, MSeq, MRange)):
         return _member_of(u, x)
-    if isinstance(u, _smat.MatrixSpace_) and u.base_ring() is _sa.SR or isinstance(u, _MModSpace) and u._magma_ring:
+    if isinstance(u, _smat.MatrixSpace_) and _smat._is_sr(u.base_ring()) or isinstance(u, _MModSpace) and u._magma_ring:
         y = _matalg().into_space(u, x)
         if y is not None:
             return y
@@ -4485,13 +4485,13 @@ def _matrix_assign(M, path, val, pos):
             raise MagmaError("Bad matrix %s index type" % what, ":=", False, pos)
         if not 1 <= v <= n:
             raise MagmaError("Matrix %s index is not in the range [1 .. %d]" % (what, n), ":=", False, pos)
-    if M._base is _sa.SR or isinstance(M._base, _NFField):
+    if _smat._is_sr(M._base) or isinstance(M._base, _NFField):
         val = _matalg().entry_into(M, val, pos)
     elif isinstance(val, bool) or not isinstance(val, (int, _Fraction)) or \
             (M._base is _sa.ZZ and _Fraction(val).denominator != 1):
         raise MagmaError("RHS cannot be coerced into the coefficient ring", ":=", False, pos)
     rows = [list(r) for r in M._rows]
-    rows[idx[0] - 1][idx[1] - 1] = val if M._base is _sa.SR or isinstance(M._base, _NFField) else M._base(val)
+    rows[idx[0] - 1][idx[1] - 1] = val if _smat._is_sr(M._base) or isinstance(M._base, _NFField) else M._base(val)
     return _MMatrix(M._base, rows)
 
 
@@ -6504,7 +6504,7 @@ def _pow(a, b, pos=None, op="^"):
         if a._base is _sa.ZZ:
             r = _MMatrix(_sa.ZZ, [[int(x) for x in row] for row in r._rows], r.ncols())
         return _mod_result(r, "^", a, b)
-    if isinstance(a, _smat.Matrix) and a._base is _sa.SR and _int(b) and b <= 0 and a.nrows() == a.ncols():
+    if isinstance(a, _smat.Matrix) and _smat._is_sr(a._base) and _int(b) and b <= 0 and a.nrows() == a.ncols():
         R = _matalg().residues_of(a)
         if R is not None:
             c = _matalg().into_ring(Parent(a), 1) if b == 0 else _matalg().residue_inverse(a, R, op, pos)
@@ -7036,7 +7036,7 @@ def _eq(a, b, pos=None, op="eq"):
         r = _matalg().scalar_eq(*(a, b) if _is_ff(a) else (b, a))  # (K!1 eq IdentityMatrix(Integers(), 2) is true)
         if r is not None:
             return r
-    if isinstance(a, _smat.Matrix) and a._base is _sa.SR or isinstance(b, _smat.Matrix) and b._base is _sa.SR:
+    if isinstance(a, _smat.Matrix) and _smat._is_sr(a._base) or isinstance(b, _smat.Matrix) and _smat._is_sr(b._base):
         r = _matalg().residue_eq(a, b, op, pos)
         if r is not None:
             return r
@@ -7487,7 +7487,7 @@ def _in(x, s, pos=None, op="in"):
             U = _matalg().space_of(x, s)  # (matrices that aren't square)
         if U is None:
             y = next((y for y in (s.items if isinstance(s, MSet) else s) if y is not _UNDEF), None)
-            if isinstance(y, _MFFMat) or isinstance(y, _MModMat) and y._base is _sa.SR:
+            if isinstance(y, _MFFMat) or isinstance(y, _MModMat) and _smat._is_sr(y._base):
                 U = Parent(y)
         if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)) or isinstance(U, _MModSpace) and U._magma_ring and U._magma_ring[0] == "M":
             r = _matalg().contains(x, s, U, op, pos)
@@ -15160,7 +15160,7 @@ def IsZero(x):
                 return False
         return True
     _elements_only("IsZero", x)
-    if isinstance(x, _smat.Matrix) and x._base is _sa.SR:
+    if isinstance(x, _smat.Matrix) and _smat._is_sr(x._base):
         return all(_eq(v, 0) for r in x._rows for v in r)
     return x == 0
 
@@ -15189,7 +15189,7 @@ def IsOne(x):
         _one_by_one("IsOne", x)
         if isinstance(x, _MFFMat):
             return x.M == x.M ** 0
-        if isinstance(x, _smat.Matrix) and x._base is _sa.SR and x.nrows() == x.ncols():
+        if isinstance(x, _smat.Matrix) and _smat._is_sr(x._base) and x.nrows() == x.ncols():
             return all(_eq(v, 1 if i == j else 0) for i, r in enumerate(x._rows) for j, v in enumerate(r))
         if isinstance(x, (_MVector, _MFFVec)):
             return (x.v if isinstance(x, _MFFVec) else x)[0] == 1
@@ -16399,7 +16399,7 @@ def _into(x, d, ring):
                 return x
             if dx[3] == "Z":
                 return x.change_ring(_sp.QQ) if base == "Q" else x
-            if x._base is _sa.SR:
+            if _smat._is_sr(x._base):
                 # (of residues: the integers 0 .. m - 1; of real numbers: refused)
                 return _matalg().lifted(x) if base == "Z" and _matalg().residues_of(x) is not None else _NOCOERCE
             # rational entries go into the integers when they are integers
@@ -18767,7 +18767,7 @@ class _MModMat(_MMatrix):
 
     def _magma_parent(self):
         s = _MModSpace(self._base, self.nrows())
-        if self._base is _sa.SR:
+        if _smat._is_sr(self._base):
             s._magma_ring = _matalg().kind_of(self)
         return s
 
@@ -19594,7 +19594,7 @@ def _matrix_scalar(base, m, n, x, paid=None, where="'!'"):
 
 def _matrix_coerce(s, x):
     base, m, n = _matrix_space_data(s)
-    if base is _sa.SR and getattr(s, "_magma_ring", None):
+    if _smat._is_sr(base) and getattr(s, "_magma_ring", None):
         return _matalg().into_ring(s, x)
     if not isinstance(x, (_smat.Matrix, _MFFMat)):
         if getattr(s, "mod", False):

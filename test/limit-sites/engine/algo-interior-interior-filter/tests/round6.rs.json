@@ -1,0 +1,22 @@
+{
+ "engine/algo-interior-interior-filter/tests/round6.rs :: a_bfgs_matrix_in_the_users_units :: for mode in [HessianMode::Auto, HessianMode::LimitedBfgs(5)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/round6.rs :: a_bfgs_matrix_in_the_users_units :: let s = solve(&mut p, &[0.3, 2.0, -1.0], &Options { hessian: HessianMode::LimitedBfgs(4), ..Options::default() }, &mut NoHooks).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/round6.rs :: differences_beside_huge_multipliers :: let o = Options { max_iter: it, hessian: HessianMode::Differences, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/round6.rs :: differences_with_a_large_variable :: let s = solve(&mut p, &x0, &Options { max_iter: 0, hessian: HessianMode::Differences, ..Options::default() }, &mut NoHooks).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

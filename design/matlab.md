@@ -1302,7 +1302,11 @@ The rest:
   rounding" says that a better fit exists only within what rounding of the data can do,
   that it can't be held in doubles, or that the problem is too large for the exact
   way; exitflag 0 also means that the solution is too large to be given
-  accurately, or that a column couldn't be used in double precision. An
+  accurately, or that a column couldn't be used in double precision. A problem
+  that is too large for the exact way from the start (m rows and n columns with
+  m*n*(n+3)/2 above 400000) goes to a compiled kernel
+  (lib/_packs/bounded_nnls_bvls.py), which finds the minimum to rounding whatever
+  TolX is; where rounding hides whether it has, the method above decides. An
   iteration is an accepted outer step, and there is no limit on them unless
   MaxIter is set. Display 'iter', which its page does not
   list, is refused;
@@ -1343,6 +1347,12 @@ The rest:
   every double is a whole number over a power of 2. A limit on the
   iterations that the user sets is for all attempts together, and every
   exchange counts.
+  From 20 variables and constraints on, the dual simplex method of a kernel
+  is asked first. Its tolerance of 1e-9 is the same for data of every size, so
+  its answer counts only if it is proved as above: an optimum by its
+  constraints, "no point" by its multipliers, "unbounded" by a point that
+  satisfies the constraints. Otherwise the attempts above decide, and the
+  kernel's iterations don't count.
   Where the exact optimum, rounded to doubles, breaks a constraint by more
   than 1e-9 of the size its right side gives it, or misses the least cost by
   more than 1e-7 of it, exitflag is -9 ("Solver lost feasibility" on

@@ -21,7 +21,7 @@ const { ok, done } = check("modes");
 const home = tempHome(), work = join(home, "work"), STUBS = new URL("./stubs/", import.meta.url).pathname, LOG = process.env.STUB_LOG = join(home, "stub.log");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 15_000) => { const end = Date.now() + ms; while (Date.now() < end) { if (f()) return true; await sleep(25); } return !!f(); };
-const log = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const log = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 let lists = 0, C, verbs;
 const wire = (more = {}, o = {}) => {
   C = new Chats({
