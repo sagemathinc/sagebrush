@@ -243,8 +243,8 @@ try {
   await go();
   await open("/proj/mine.ipynb", 7);
   const time = () => P.ev(`${cell(4)}.querySelector(".time").textContent`);
-  const first = [await run(4), await time()], away = [await run(4), await time()];
-  ok("NF-away-own", first[0] === "changed outside" && first[1] === "not run" && away[0] === "changed outside" && away[1] !== "not run", "the person's own: the run that finds it out isn't run, its output kept, and Run again runs it", [first, away]);
+  const first = [await run(4), await time()];
+  ok("NF-away-own", first[0] === "changed outside" && first[1] !== "not run" && (await P.ev(`window.__workers.filter((u) => /sagebrush-worker/.test(u)).length`)) === 1, "the person's own runs at its first run, once", first);
   await P.send("Fetch.disable");
   await P.ev(`(dispatchEvent(new Event("online")), true)`);
   await open("/proj/theirs.ipynb", 4);
