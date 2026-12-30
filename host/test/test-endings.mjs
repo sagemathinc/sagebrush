@@ -207,7 +207,7 @@ for (const agent of ["claude", "codex"]) {
     const k = given(agent).length; say("slower first"); await until(() => given(agent).length > k); await sleep(100);
     process.kill(pids.get(agent), sig); await idle();
     t = await next("next");
-    ok(t.includes("received no Stop from the person") && t.endsWith("]\n\nnext"), `${agent}: ended by ${sig} before it said anything: its agent hears of it`, t);
+    ok(t.includes("received no Stop from the person") && t.includes("]\n\nnext\n\n") && t.split("> slower first").length === 2, `${agent}: ended by ${sig} before it said anything: its agent hears of it, and has the request again`, t);
   }
   // ---- the host stops while its program, ended, was still starting
   { await again(); process.env.STUB_INIT_DELAY_MS = "3000"; process.env.STUB_SLOW_END = "1"; pids.delete(agent);
@@ -318,7 +318,7 @@ for (const agent of ["claude", "codex"]) {
   C.send(id, { id: "c2", text: "exits 3" }); await idle();
   ok(NOBODY("your program ended")(await go("go on")), "a program that ended by itself (143 is a signal it caught, 3 isn't)");
   const f = await go("fail this"), g = await go("again");
-  ok(f === "fail this" && g === "again", "a turn that failed with its program still there: nothing was cut off, and nothing is said", [f, g]);
+  ok(f === "fail this" && g.startsWith("again\n\n") && !g.includes("cut off") && g.split("> fail this").length === 2, "a turn that failed with its program still there: nothing was cut off, and the next has the request again", [f, g]);
   C.stopAll();
 }
 

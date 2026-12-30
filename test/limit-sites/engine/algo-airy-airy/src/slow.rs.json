@@ -1,0 +1,42 @@
+{
+ "engine/algo-airy-airy/src/slow.rs ::  :: const MAX_WORK: u64 = 40000; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/src/slow.rs ::  :: pub const MAX_PREC: u64 = 6000; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/src/slow.rs :: all :: if !(t < 1e5) || wq > MAX_WORK { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/src/slow.rs :: all :: let big = (1.5 * lz + 1.0).max(0.0); // 2^big > |zeta|: |z| <= sqrt 2 max #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/src/slow.rs :: all :: let lz = log2_up(&z.re).into_iter().chain(log2_up(&z.im)).fold(f64::NEG_INFINITY, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/src/slow.rs :: integrals :: if !(size < 1e5) || wp > MAX_WORK { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/src/slow.rs :: outer :: let first = !z.re.is_negative() || !z.im.sqr(u64::MAX).sub(&z.re.sqr(u64::MAX).mul_i64(3, u64::MAX), u64::MAX).is_negative(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/src/slow.rs :: sums :: let size = log2_up(&w.re).into_iter().chain(log2_up(&w.im)).fold(f64::NEG_INFINITY, f64::max) + 0.5; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

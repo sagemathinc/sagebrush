@@ -95,7 +95,7 @@ function* turnFields(t: Turn, users: Map<string, UserEntry>): Generator<SearchFi
       if (body) yield { ...base, part: i, field: "body", key: p.call, text: asText(body) };
     } else if (p.kind === "steer") {
       const u = users.get(p.id);
-      if (u) yield userField(u, t.turn_id);
+      if (u && u.marker !== "woken") yield userField(u, t.turn_id);
     }
   }
 }

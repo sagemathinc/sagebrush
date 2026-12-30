@@ -1,0 +1,42 @@
+{
+ "engine/algo-quadprog-ipm/tests/random.rs :: equations_only :: let best = (t..k).max_by(|&x, &y| g[x][t].abs().total_cmp(&g[y][t].abs())).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/random.rs :: garbage :: 1 => [0.0, -0.0, f64::NAN, INF, -INF, f64::MAX, f64::MIN_POSITIVE, 5e-324, 1e308, -1e308, 1e150, -1e-150][r.below(12)], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/random.rs :: garbage :: ix[k] = [0, 1, 2, usize::MAX, 1 << 40][r.below(5)]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/random.rs :: infeasible_and_unbounded :: assert!(matches!(s.status, Status::Numerical | Status::IterationLimit), \"seed {seed}: {:?}, expected {want:?}\", s.status); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/random.rs :: magnitudes :: if matches!(s.status, Status::Numerical | Status::IterationLimit) { [0, 1] } else { [1, 0] } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/random.rs :: offsets_and_heavy_rows :: assert!(matches!(s.status, Status::Numerical | Status::IterationLimit), \"t {t} seed {seed}: {:?}\", s.status); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/random.rs :: sparse_grid :: for (i, v) in [(j.wrapping_sub(k), -1.0), (if j % k > 0 { j - 1 } else { usize::MAX }, -1.0), (j, 4.0)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/random.rs :: weak_costs :: assert!(matches!(s.status, Status::Numerical | Status::IterationLimit), \"{t:e} seed {seed}: {:?}\", s.status); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

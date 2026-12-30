@@ -885,9 +885,9 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     const tries = [];
     script = (b) => { tries.push([b.messages.length, b.max_tokens]); return { status: 400, error: { error: { message: "Invalid tool schema" } } }; };
     const failed = !await ask(c, 14);
-    let messages = 0;
-    script = (b) => { messages = b.messages.length; return { text: "fine" }; };
-    ok(failed && tries.length === 2 && tries[0][0] === tries[1][0] && await ask(c, 15) && messages > tries[0][0], "an error of another kind late in a conversation: two requests, both with all of it, as is the next turn's", { tries, messages });
+    let messages = 0, twice = null;
+    script = (b) => { messages = b.messages.length; twice = JSON.stringify(b.messages).split(/question 14\b/).length - 1; return { text: "fine" }; };
+    ok(failed && tries.length === 2 && tries[0][0] === tries[1][0] && await ask(c, 15) && messages === tries[0][0] && twice === 1, "an error of another kind late in a conversation: two requests, both with all of it, as is the next turn's, which has the unanswered request beside its own", { tries, messages, twice });
   }
   // (what the person said is never left out for a refusal that isn't about its length: the sum of what was said shows it)
   for (const own of [false, true]) for (const [what, refuse] of [
@@ -949,9 +949,10 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     for (let i = 1; i <= 4; i++) await ask(c, i);
     script = (b) => { sizes.push([b.messages.length, b.max_tokens]); return JSON.stringify(b.messages).length > 90_000 ? { status: 400, error: { error: { message } } } : { text: "ok" }; };
     const done = await ask(c, 5), told = events(c.L).some((e) => e.type === "text_delta" && /left out/i.test(e.text)), n = sizes.length;
-    script = (b) => { sizes.push([b.messages.length, b.max_tokens]); return { text: "ok" }; };
+    let fifth = 0;
+    script = (b) => { sizes.push([b.messages.length, b.max_tokens]); fifth = JSON.stringify(b.messages).split(/question 5\b/).length - 1; return { text: "ok" }; };
     await ask(c, 6);
-    ok(done === less && told === less && n === (less ? 3 : 2) && sizes[1][0] === sizes[0][0] && sizes.at(-1)[0] > sizes[0][0], (less ? "less of a long conversation, this once, and it's said: " : "nothing left out: ") + message, { done, told, sizes });
+    ok(done === less && told === less && n === (less ? 3 : 2) && sizes[1][0] === sizes[0][0] && (less ? sizes.at(-1)[0] > sizes[0][0] : sizes.at(-1)[0] === sizes[0][0]) && fifth === 1, (less ? "less of a long conversation, this once, and it's said: " : "nothing left out: ") + message, { done, told, sizes, fifth });
   }
   // (what an endpoint says in plain words is shown)
   for (const [error, words] of [["The model is asleep today", /The model is asleep today/], [{ error: "Nope: computer says no" }, /computer says no/], [{ detail: "Out of paper" }, /Out of paper/], [{ detail: [{ loc: ["body"], msg: "field required" }] }, /field required/]]) {
@@ -1264,12 +1265,26 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   for (const [i, [status, error, code, half]] of [[403, { code: 403, message: "API key rate limit exceeded" }, "open_model"], [200, { code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } }, "no_credits", true], [200, { code: 403, message: "Key limit exceeded (total limit). Manage it using https://openrouter.ai/settings/keys" }, "credit_limit", true],
     [200, { code: 402, message: "This request would exceed your available credits given your current in-flight requests." }, "credit_busy", true], [200, { code: 402, message: "Insufficient credits", metadata: { provider_name: "P" } }, "open_model", true],
     [403, { code: 403, message: "API key limit exceeded: 100 requests per minute" }, "open_model"], [403, { code: 403, message: "Your account or API key credit limit was reached." }, "credit"], [200, { code: 403, message: "API key daily limit of 1000 tokens exceeded" }, "open_model", true], [403, { code: 403, message: "API key daily limit exceeded: too many requests" }, "open_model"],
-    [200, { code: 402, message: "OpenRouter says: Please retry", metadata: { provider_name: "P" } }, "open_model", true], [200, { code: 402, message: "Maximum in-flight requests exceeded", metadata: { provider_name: "P" } }, "open_model", true], [200, { code: 401, message: "User not found." }, "key_refused", true]].entries()) {
+    [200, { code: 402, message: "OpenRouter says: Please retry", metadata: { provider_name: "P" } }, "open_model", true], [200, { code: 402, message: "Maximum in-flight requests exceeded", metadata: { provider_name: "P" } }, "open_model", true], [200, { code: 401, message: "User not found." }, "key_refused", true],
+    // (a provider's 401 isn't the person's key refused)
+    [401, { code: 401, message: "Unauthorized", metadata: { provider_name: "P" } }, "open_model"], [401, { code: 401, message: "Provider returned error", metadata: { raw: "Unauthorized", provider_name: "P" } }, "open_model"], [200, { code: 401, message: "Provider returned error", metadata: { raw: "Unauthorized", provider_name: "P" } }, "open_model", true], [401, { code: 401, message: "User not found." }, "key_refused"]].entries()) {
     script = () => (half ? { text: "Half of the", error } : { status, error: { error } });
+    const n1 = seen.length;
     const x = newChat(`mid${i}`); H.chats.send(x.id, { id: `mid-${i}`, text: "hi" }); await until(() => finished(x.L).length === 1, 30_000);
     const e = events(x.L).find((v) => v.type === "turn_error"), said = events(x.L).filter((v) => v.type === "text_delta").map((v) => v.text).join("");
     ok(e?.code === code && said === (half ? "Half of the" : ""), `${half ? "in the middle of a reply" : `HTTP ${status}`}, "${error.message.slice(0, 50)}": ${code}`, [e, said]);
+    if (error.code === 401) ok(seen.length - n1 === 1 && (code === "key_refused" ? e?.kind === "signin" : e?.kind === "unknown" && / \(P\) failed: Unauthorized\. HTTP 401\. Tried 1 time /.test(e.message) && !/overloaded/.test(e.message)), `…${code === "key_refused" ? "as not signed in" : "the provider's failure in words, with its name, and nothing of a key or of being overloaded"}, asked once`, [e, seen.length - n1]);
   }
+  // (a 401 is over there, whatever its words are and whatever wait it asks for: named, or the person's key; also on a free model)
+  { const free = H.models.add({ provider: "openrouter", model: "a/named:free", name: "Named", key: KEY }); let i = 0;
+    for (const model of [undefined, free.id]) for (const [message, raw, inside] of [["Provider returned error", "Failed to fetch access token (401 Unauthorized)"], ["Provider returned error", "connection error: fetch failed. HTTP 503. Tried 3 times over 2 s."], ["API key rate limit exceeded"], ["Unauthorized: privacy policy not accepted"], ["Provider returned error", "You hit your usage limit. See authentication and rate limits."], ["The free version of X is rate-limited right now."], ["Bad gateway", undefined, 502], ["Slow down", undefined, 429]]) for (const [half, named] of inside ? [[false, true]] : [[false, true], [true, true], [false, false]]) {
+      const error = { code: inside ?? 401, message, ...(named ? { metadata: { provider_name: "P", ...(raw ? { raw } : {}) } } : {}) };
+      script = () => (half ? { text: "Half of the", error } : { status: 401, headers: { "retry-after": "0.01" }, error: { error } });
+      const n1 = seen.length, x = newChat(`w401-${++i}`, model); H.chats.send(x.id, { id: `w401-${i}`, text: "hi" }); await until(() => finished(x.L).length === 1, 30_000);
+      const e = events(x.L).find((v) => v.type === "turn_error");
+      ok(seen.length - n1 === 1 && (named ? e?.code === "open_model" && e.kind === "unknown" && e.message.includes(`(P) failed: ${raw ?? message}`) && /HTTP 401\. Tried 1 time over \d+ s\.$/.test(e.message) : e?.code === "key_refused" && e.kind === "signin") && e.retryAt === undefined, `a 401${named ? " of a provider's" : ""}${half ? " in the middle of a reply" : ""}${model ? ", a free model" : ""}, "${(raw ?? message).slice(0, 40)}"${inside ? ` (${inside} inside)` : ""}: ${named ? "its failure, with its name" : "the key refused"}, asked once`, [e, seen.length - n1]);
+    }
+    H.models.remove(free.id); }
   { let e = ""; try { H.models.add({ provider: "openrouter", model: "x/y", key: `${KEY.slice(0, 30)} ${KEY.slice(30)}` }); } catch (x) { e = x.message; } ok(/a space or a line break/.test(e), "a key with a space in it: said so", e); }
   for (const x of ["\u200b", "\u2014", "\u00e9"]) { let e = ""; const n = H.models.list().length; try { H.models.add({ provider: "openrouter", model: "x/y", key: KEY.slice(0, 30) + x + KEY.slice(30) }); } catch (y) { e = y.message; } ok(/no key has/.test(e) && !e.includes(KEY.slice(4, 14)) && H.models.list().length === n, `a key with U+${x.codePointAt(0).toString(16)} in it isn't kept, and nothing of it is said`, e); }
   { // (which models have the same key, said without a word of any key)

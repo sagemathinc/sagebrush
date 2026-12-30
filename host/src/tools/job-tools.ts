@@ -6,7 +6,9 @@
 import type { Jobs } from "../jobs/jobs.ts";
 import type { ToolTable } from "./table.ts";
 
-export function registerJobTools(t: ToolTable, js: Jobs) {
+/** `another`: whether the conversation's turn is another agent's now (a sensor's fresh run): what that one is shown, its own
+ *  agent is still told. */
+export function registerJobTools(t: ToolTable, js: Jobs, another: (chat: string) => boolean = () => false) {
   const mine = (chat: string, id: unknown) => { const j = js.get(String(id)); return j?.chat === chat ? j : null; };
   const none = (id: unknown) => ({ text: `No job ${String(id).slice(0, 20)} of this conversation (jobs lists them).`, isError: true });
   t.register({
@@ -25,7 +27,7 @@ export function registerJobTools(t: ToolTable, js: Jobs) {
     inputSchema: { type: "object", properties: { id: { type: "string" }, lines: { type: "integer" } }, additionalProperties: false },
     handler: (chat, a) => {
       // (what it's shown here it needn't be told)
-      const show = (j: NonNullable<ReturnType<typeof mine>>) => { const said = js.describe(j); js.seen(j); return said; };
+      const show = (j: NonNullable<ReturnType<typeof mine>>) => { const said = js.describe(j); if (!another(chat)) js.seen(j); return said; };
       if (a.id === undefined) return js.list(chat).map(show).join("\n") || "This conversation has no jobs. job starts one.";
       const j = mine(chat, a.id);
       if (!j) return none(a.id);

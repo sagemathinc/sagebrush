@@ -25,7 +25,7 @@ writeState(tokens, TOKENS, { tokens: [{ sha256: tokenHash(TOKEN), account: "acct
 const relay = spawnTracked(process.execPath, [new URL("../src/relay/main.ts", import.meta.url).pathname, "--port", String(port), "--origin", url, "--tokens", tokens], { stdio: ["ignore", "pipe", "pipe"] });
 await new Promise((r) => relay.stdout.on("data", (b) => /listening/.test(String(b)) && r()));
 
-const start = (dir, name) => startHost({ dir: join(home, dir), name, work: join(home, `${dir}-w`), port: 0, origins: [], relay: { url, token: TOKEN }, site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: null }, log: (l) => process.env.DBG && console.log("  ", name, l), peers: { awayMs: 2000, retryMs: 500 }, jobs: { graceMs: 300 } });
+const start = (dir, name) => startHost({ ends: { tick: 300 }, dir: join(home, dir), name, work: join(home, `${dir}-w`), port: 0, origins: [], relay: { url, token: TOKEN }, site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: null }, log: (l) => process.env.DBG && console.log("  ", name, l), peers: { awayMs: 2000, retryMs: 500 }, jobs: { graceMs: 300 } });
 const tool = async (H, chat, name, args = {}) => (await H.tools.call(chat, name, args)).text;
 const send = (H, from, to, text, more = {}) => tool(H, from, "send_message", { to, text, ...more });
 const log = (H, chat) => (H.chats.get(chat) ?? H.chats.awayLog(chat)).after(0, 100_000);
@@ -91,7 +91,7 @@ await B.messages.met(A.transport.keys.id); // (as when they're connected again; 
 ok(await until(() => log(B, far).some((e) => ARCHIVED.test(String(e.params.text))) || ARCHIVED.test(fromFar), 15_000), "an agent on another host too", [fromFar, log(B, far).slice(-3)]);
 ok(/^Not sent: @lead was archived by its person/.test(await send(A, rider, "lead", "are you there?")), "who writes to it now is told so");
 ok(/@lead on studio was archived by its person|@lead was archived by its person/.test(await send(B, later, "lead@studio", "hello there")), "…also from another host", await send(B, later, "lead@studio", "hello again"));
-ok(!/@lead\b/.test(await tool(A, rider, "list_agents")) && !/@lead\b/.test(await tool(B, later, "list_agents")), "no list of agents has it", await tool(A, rider, "list_agents"));
+ok(!/^- @lead\b/m.test(await tool(A, rider, "list_agents")) && !/^- @lead\b/m.test(await tool(B, later, "list_agents")), "no list of agents has it", await tool(A, rider, "list_agents"));
 ok(came(A, other, "agent").includes("from the lead before it went"), "what it sent before stays sent");
 
 // ================= completely off
@@ -134,10 +134,10 @@ one = await back(d1); two = await back(d2);
   ok((await call(one, "chat.unarchive", { conversation: lead })).unarchived === true && log(A, lead).filter((e) => e.method === "chat.notice" && /^Archived from/.test(e.params.text)).length === 1, "taken out twice: that's so already");
   const l = told(), session = l.find((m) => m.text.includes("first: remember the word walnut")).id;
   person(A, lead, "what was the word?"); await quiet(A, lead);
-  const now = told().at(-1);
+  const now = told().findLast((m) => m.id === session) ?? told().at(-1);
   ok(now.id === session && /what was the word\?/.test(now.text) && /archived you at/.test(now.text) && /look at the oven/.test(now.text), "its agent goes on in its session, and is told what was stopped", now);
   person(A, lead, "and again"); await quiet(A, lead);
-  ok(!/archived you at/.test(told().at(-1).text), "…once");
+  ok(!/archived you at/.test(told().findLast((m) => m.id === session).text), "…once");
   ok(/walnut is in the drawer/.test(await tool(A, lead, "memory_search", { query: "walnut" })), "its notes are there");
   ok(/^Delivered to @lead/.test(await send(A, rider, "lead", "welcome back")), "it can be written to again");
   await quiet(A, lead);
@@ -287,6 +287,33 @@ one = await back(d1); two = await back(d2);
   const refused = await made(); await call(two, "chat.unarchive", { conversation: nb });
   ok(/^this chat is archived/.test(refused) && (await made()) === nb && (await list(one)).on.filter((x) => x === nb).length === 1, "made again with its key while it's archived: refused, not made a second time; back out, it's that one", refused);
   ok((await call(one, "chat.archive", { ...p, seen: "four" })).error && (await call(one, "chat.archive", { ...p, seen: mixed.seen })).archived === true, "seen is a list; with all of it seen, archived");
+}
+// ================= who waits for an answer from it (messages/ends.ts)
+{
+  const c = agent(A, "owing"), p = { conversation: c }, kept = () => { const { asked, due, owed } = JSON.parse(readFileSync(join(home, "a", "messages", "ends.json"), "utf8")).data; return [...asked, ...due].filter((e) => e.chat === c || e.to === c).length + (owed[c] ? 1 : 0); };
+  const about = (H, chat, from) => came(H, chat).slice(from).flatMap((t) => t.split("\n")).filter((t) => /@owing\b/.test(t) && !/^\[From this host/.test(t));
+  // (its provider is down: its turn is to go on by itself, with what both sent it)
+  await send(A, rider, "owing", "do:step,overloaded for the rider", { expect_reply: true }); await until(() => A.chats.goesOnAt(c), 15_000); await quiet(A, c);
+  const [r0, l0] = [came(A, rider).length, came(B, later).length], on = !!A.chats.goesOnAt(c), was = kept();
+  await call(one, "chat.archive", p); await until(() => about(A, rider, r0).length, 10_000); await Bun.sleep(500);
+  let l = about(A, rider, r0);
+  ok(on && was === 1 && l.length === 1 && /won't answer your message of .*archived it before it was done with that|the person stopped it/.test(l[0]) && kept() === 0, "archived while its turn was to go on by itself: who it had a message of hears once that no answer comes, and nothing more is kept of it", [on, was, l, kept()]);
+  await call(one, "chat.unarchive", p); await quiet(A, rider);
+  // ---- its turn runs with a message from the other host, and one of the rider's waits behind it
+  await until(async () => /@owing\b/.test(await tool(B, later, "list_agents")), 15_000);
+  await send(B, later, "owing@studio", "do:gate-never from afar", { expect_reply: true }); await until(() => A.chats.isRunning(c), 15_000);
+  A.chats.takesMore = () => false; await send(A, rider, "owing", "behind it"); delete A.chats.takesMore;
+  const r1 = came(A, rider).length, q = await call(one, "chat.archiving", p);
+  // (nothing can be written down of who is to be told)
+  const file = join(home, "a", "watches", "watches.json"); renameSync(file, `${file}.kept`); mkdirSync(join(file, "in-its-place"), { recursive: true });
+  const no = await call(one, "chat.archive", p), still = A.chats.isRunning(c);
+  rmSync(file, { recursive: true }); renameSync(`${file}.kept`, file);
+  ok(q.queued === 1 && /not archived: .*to be told/.test(no.error) && still, "the sender of one that waits in it can't be told: it isn't archived, and its turn goes on", [q, no, still]);
+  await call(one, "chat.archive", p);
+  await until(() => about(A, rider, r1).length && about(B, later, l0).length, 15_000);
+  await call(one, "chat.unarchive", p); await Bun.sleep(1500); // (it looks several times: ends.ts tick)
+  l = about(A, rider, r1); const far2 = about(B, later, l0);
+  ok(l.length === 1 && ARCHIVED.test(l[0]) && !/again/.test(l[0]) && far2.length === 1 && /cut short: the person stopped it/.test(far2[0]) && kept() === 0, "archived under a turn, and taken back out: one line to who waited behind it, one to the other host's agent whose message it had, and no word to send it again", [l, far2, kept()]);
 }
 A.stop(); B.stop();
 done();

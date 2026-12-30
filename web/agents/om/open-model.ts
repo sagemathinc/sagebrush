@@ -927,7 +927,7 @@ export function openModels(d: OMDeps) {
             return finish("error", { code: "credit_busy", message: `${CREDIT_BUSY}. Retry in a moment, or add credits on OpenRouter` });
           }
           // (a key whose credits are used up, no provider under the privacy asked: said plainly, never the raw error)
-          return finish("error", credit ?? (m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: /^(?:OpenRouter|the endpoint): the key was refused \(401\)$/.test(m0) ? "key_refused" : "model", message: m0 }));
+          return finish("error", credit ?? (m0.startsWith(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: /^(?:OpenRouter|the endpoint): the key was refused \(401\)$/.test(m0) ? "key_refused" : "model", message: m0 }));
         }
         const worst = [...fails.values()].sort((a, b) => b.n - a.n)[0];
         const why = worst ? `${worst.what} failed ${worst.n} time${worst.n === 1 ? "" : "s"}: ${worst.err.replace(/[_*`]/g, "")}` : "";

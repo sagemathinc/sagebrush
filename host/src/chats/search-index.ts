@@ -32,7 +32,7 @@ import { addText, noTexts, shownOf, takenBack, type Text } from "../xchat/texts.
 import type { LogEvent } from "./log.ts";
 
 /** the version of its file: another one's is made again (so is one made when other things looked like a credential, or other characters were invisible) */
-export const INDEX_VERSION = 1 + (Number(hash(`4\n${CREDENTIAL.source}\n${INVISIBLE_SRC}`)) % 0x7ffffffe);
+export const INDEX_VERSION = 1 + (Number(hash(`5\n${CREDENTIAL.source}\n${INVISIBLE_SRC}`)) % 0x7ffffffe);
 export const QUERY_MAX = 500;
 /** a doc is this much of a text, at most, and begins again so far before the last one's end that a match is whole in one */
 export const DOC = 32_000, OVER = 2 * QUERY_MAX + 2;
@@ -58,6 +58,8 @@ export const SEARCH_MS = 1500, MAX_HITS = 300, CHAT_WORDS = 20, CHAT_TOOLS = 5, 
  *  it (1: after the first steer). */
 export type IndexHit = { conversation: string; seq: number; t: number; entry: string; kind: "user" | "turn"; field: Field; key?: string; piece?: number; n: number; more?: true; snippet?: { text: string; start: number; end: number } };
 export type SearchAnswer = {
+  /** A wake delivered during a reply splits it into pieces too. */
+  wakePieces: true;
   hits: IndexHit[];
   /** there are more than these */
   more: boolean;
@@ -299,6 +301,9 @@ export class ChatIndex {
     const p = e.params as Record<string, any>;
     if (e.method === "chat.message" && typeof p.text === "string") {
       const u = this.unit(c, USER, typeof p.id === "string" ? p.id : `#${e.seq}`, "");
+      // A wake, like the person's guidance, splits the reply at its delivery. The page keeps its first
+      // occurrence and never searches the line itself (made, below).
+      if (p.author === "host" && typeof p.id === "string" && !u.e) u.e = e.seq;
       if (p.author === "person" && typeof p.id === "string") {
         // (sent again: it's no longer in the turn it went into)
         this.outOf(c, u, e.seq);
@@ -735,7 +740,7 @@ export class ChatIndex {
     hits.sort((x, y) => { const a = places.get(x)!, b = places.get(y)!, i = a.findIndex((v, k) => v !== b[k]); return i < 0 ? 0 : a[i] - b[i]; });
     // (removed meanwhile: not found)
     const left = hits.filter((h) => this.o.get(h.conversation)), unread = this.unread(one ? [a.conversation!] : this.o.ids());
-    return { hits: left, more: !whole || cut.size > 0, cut: [...cut].filter((id) => this.o.get(id)), ...(reading ? { reading } : {}), ...(unread.length ? { unread } : {}) };
+    return { hits: left, wakePieces: true, more: !whole || cut.size > 0, cut: [...cut].filter((id) => this.o.get(id)), ...(reading ? { reading } : {}), ...(unread.length ? { unread } : {}) };
   }
 
   /** Where a message is in its conversation's log: the event that has the person's message `entry` (sent again: the last),

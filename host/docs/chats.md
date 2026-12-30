@@ -43,7 +43,9 @@ conversations open as usual.
   it had it: it runs next. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
   note) whose turn a restart ended before its agent had it, `unread`: its question is open again. Another agent's
-  message that its turn isn't known to have read is `unread` too, and `queued` after that.
+  message that its turn isn't known to have read is `unread` too, and `queued` after that. What a watch saw
+  that went into a running turn (`author` `host`, `steer`) has the same receipts; `unread` when that turn ended without
+  its agent known to have it: it's given again, in a turn of its own ([sensors.md](sensors.md)).
 - `chat.given`: just before a turn's agent is given something: the turn (`turn_id`), a sum of the words (`sum`), and where
   the agent's own record of the session ended then (`mark`). What goes into the running turn has the same in its
   `dispatching` receipt. `settled`: the host stopped in order, after the agent's program had ended and its record was on
@@ -143,8 +145,9 @@ agent to leave that task alone and removes it from future retries. If all five t
 carries the earlier request. If the agent never received the task, the next message comes first with the
 unanswered request quoted below it until Stop or a day after the last try. If it had begun on the task, the next message
 lists the steps it took and asks it to look at what is there first. A request sent again before any answer is given once.
-A missing sign-in keeps that work waiting across a restart. Pausing wake-ups also pauses the automatic retry after
-sign-in: a command runs without it, and it goes on once they aren't paused.
+A missing sign-in keeps that work waiting across a restart. While wake-ups are paused, a sign-in starts neither the
+automatic retry nor a wake that waited for it. A command runs without the retry, and any message runs without the wake.
+Both go once wake-ups aren't paused.
 Stop cancels any message waiting for sign-in, including the first request. The person can choose
 **Send again** beside their stopped message. A forwarded message
 past its deadline is dropped, and so is one for a group its agent has left, on whichever computer its sender is. An answer to a reopened question travels with the retry only while the question
@@ -202,7 +205,10 @@ conversation's `waiting.json` (readable by the host's user only) for as long as 
 fails, the messages wait: `chat.retry` tries the turn again (an answer too, while its question is still open), and the
 person's next message takes them along, a command or a wake in a turn of its own as ever. A wake doesn't: it's held. Once the
 person has chosen another agent, that one gets them only by one of these two: another chat's message waits behind them,
-and signing in starts nothing, nor does an update, one given up, or a restart, whoever wrote meanwhile.
+and signing in starts nothing, nor does an update, one given up, or a restart, whoever wrote meanwhile. What the person said so goes to that agent and to no other, and of the
+open models, each of which is one of its own, to that model: where a command among it has a turn of its own and another is
+chosen before the rest has begun, the rest's turn ends with `model_prep {state: "failed"}`, its agent given nothing, and
+waits like the others. The person's next message says it anew, for that message and for what waits before it. Whose each is stands in `waiting.json` (`to`).
 **Interrupting** a turn that waits fails if that can't be written: it's stopped, and written as soon as it can be, but
 a host that starts again before then would go on with it.
 
@@ -261,7 +267,8 @@ chat.questions {conversation}                               -> {questions}   (it
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
 chat.dismiss {conversation, question}                       -> {dismissed}
 chat.interrupt {conversation, turn?}                        -> {interrupted}   (turn: the one the person saw; a later one goes on)
-chat.retry {conversation, turn, install?}                   -> {retried}         the last turn, whose agent's program couldn't be installed
+chat.retry {conversation, turn, install?, agent?, model?}   -> {retried}         the last turn, whose agent's program couldn't be installed (agent, and an open one's
+                                                                               model, "" for none: whose the button said; refused if the chat has another by now)
 chat.folder {folder}                                         -> {folder}
 chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?, install?} -> {conversation}
 chat.clear {conversation, stop?}                            -> {cleared}

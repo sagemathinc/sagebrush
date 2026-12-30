@@ -1139,7 +1139,7 @@ jobs:
     # and .6 until core-b took it, Dec 5 2026), client (web-sync.5, and .3 when sharing changed) and pwa (web-sync.2,
     # the try-it flow and .4), about 8-14 min each; five before, the CI-time plan, Nov 9. Each shard builds the site itself; the suites are separate
     # processes with their own Miniflare and Chromium, so no shard depends on another's state)
-    # (and on every master push, its seven hosted and LTI shards at least: the DEV deploy's gate, ci-paths deploy_gate)
+    # (and on every master push, its eight hosted and LTI shards at least: the DEV deploy's gate, ci-paths deploy_gate)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-sync,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.deploy_gate == 'true'))) }}
     # (hosted-portable always on GitHub's runner: the self-hosting suite's disk tests need an ext4 with a journal, and
     # our machines' job disk has none)
@@ -1307,6 +1307,12 @@ jobs:
         if: matrix.shard == 'hosted-tiered'
         timeout-minutes: 30
         run: node scripts/web-tests.mjs run web-sync.13
+      # (two of the longest suites, side by side with the parts they come from, hosted-sync and hosted-ui, which took 31
+      # and 32 minutes of the job's 40 on Dec 29 2026)
+      - name: My files in several browsers, and its keys on the Agents page (web-sync.14)
+        if: matrix.shard == 'hosted-long'
+        timeout-minutes: 37
+        run: node scripts/web-tests.mjs run web-sync.14
       # (the portable server, MS-RSL: the cloud repository's portable job; its suites are .ts files run by bun, listed in
       # web/cloud/ci-portable.sh)
       - name: the portable server's suites and built-in sign-in's (hosted-portable)

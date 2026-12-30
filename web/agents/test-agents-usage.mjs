@@ -74,6 +74,12 @@ const register = VerbTable.prototype.register;
 VerbTable.prototype.register = function (v) { if (!v.name.startsWith("usage.")) register.call(this, v); };
 const H2 = startHost({ ...opts(home2, "old mac"), port: 0 });
 VerbTable.prototype.register = register;
+/** how often a page asked a host for what its own window shows */
+let askedFacts = 0;
+const callVerb = VerbTable.prototype.call;
+VerbTable.prototype.call = function (name, ...a) { if (name === "host.facts") askedFacts++; return callVerb.call(this, name, ...a); };
+/** a chat's turn begins, as pages hear it: with the sign-ins on show they ask which one is in use */
+const begins = async () => { const n = askedFacts; H.transport.notify("chat.event", { conversation: "chatnowhereaaaaa", event: { method: "turn.event", params: { event: { type: "turn_started" } } } }); await sleep(1500); return askedFacts - n; };
 let code = 1;
 try {
   const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
@@ -115,7 +121,7 @@ try {
   // ---- this browser's own chats: one of a model here, one with a cost
   await go(`${origin}/agents/?speed=20&setup=1`);
   const own = (id, title, agent, models, more) => ({ id, title, entries: [{ kind: "user", id: `u-${id}`, text: "hello", time: START - 1000 }, { kind: "turn", turn_id: `t-${id}`, state: "completed", outcome: "completed", parts: [], tools: {}, attention: {}, started: START - 900, finished: START, agent, usage: { input_tokens: 5, output_tokens: 5 }, models, ...more }], artifacts: [], applied_seq: 0 });
-  const threads = [own("t-free", "Here and free", "Open model", [{ model: "qwen3-4b", from: "browser", input_tokens: 2000, output_tokens: 300 }]), own("t-odd", "An odd model", "Codex", [{ model: "made-up-9", input_tokens: 700, output_tokens: 77 }], { paid: "plan" }),
+  const threads = [own("t-free", "Here and free", "Open model", [{ model: "qwen3-4b", from: "browser", input_tokens: 2000, output_tokens: 300 }], { usage: { input_tokens: 5, output_tokens: 5, prefill_tps: 800, decode_tps: 40 } }), own("t-odd", "An odd model", "Codex", [{ model: "made-up-9", input_tokens: 700, output_tokens: 77 }], { paid: "plan" }),
     own("t-open", "On OpenRouter", "Open model", [{ model: "tiny/one", from: "openrouter", input_tokens: 1e6, output_tokens: 1e5, cost_usd: 0.31 }]), own("t-before", "From before", "Open model", [{ model: "tiny/one", from: "openrouter", input_tokens: 2e6, cache_read_tokens: 1e6, output_tokens: 1e6 }]), { id: "t-none", title: "Nothing in it", entries: [], artifacts: [], applied_seq: 0 }];
   await ev(`(localStorage.clear(), sessionStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
   await go(`${origin}/agents/?speed=20&next=1`);
@@ -152,6 +158,29 @@ try {
   await until(`!!document.querySelector("${D}[open] .use-big")`);
   await press("chat /t-free");
   ok("US-own-open", await seen(`!document.querySelector("${D}") && /Here and free/.test(document.querySelector("header")?.innerText + document.querySelector("#threads .on, #threads [aria-current]")?.innerText)`), "a chat's title opens it", await text("header"));
+  // (what the time and the tokens open lies over the page: every piece of the line, and what's under it, stays where it was)
+  const pieces = `[...document.querySelectorAll("#log .status.done > *, #log .status.done summary")].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(); }).concat(document.querySelector("#log").scrollHeight)`;
+  const opened = async (k) => {
+    const was = await ev(pieces);
+    await ev(`(document.querySelector("#log details[data-k='${k}'] > summary").click(), true)`); await sleep(150);
+    const now = await ev(pieces), box = await ev(`(() => { const r = document.querySelector("#log details[data-k='${k}']").lastElementChild.getBoundingClientRect(), l = document.querySelector("#log").getBoundingClientRect(), s = document.querySelector("#log details[data-k='${k}'] summary").getBoundingClientRect(); return { inside: r.left >= l.left && r.right <= l.right && r.top >= l.top && r.bottom <= l.bottom, clear: r.top >= s.bottom - 1 || r.bottom <= s.top + 1, high: r.height > 20 }; })()`);
+    return { same: J(was) === J(now), count: was.length, was, now, ...box };
+  };
+  const over = [];
+  for (const height of [900, 600]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: 1200, height, deviceScaleFactor: 1, mobile: false }); await sleep(200);
+    // (the low window: the line at the end of a long chat, no room under it)
+    await ev(`(document.querySelector("#log .turn").style.paddingTop = "${height < 900 ? 700 : 0}px", document.querySelector("#log").scrollTop = 1e6, true)`); await sleep(100);
+    for (const k of ["meta:time", "meta:tokens"]) {
+      const o = await opened(k); await shot(`box-${height}-${k.slice(5)}`);
+      const at = await ev(`(() => { const r = document.querySelector("#log").getBoundingClientRect(); return [r.x + 30, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
+      over.push({ height, k, ...o, up: await ev(`!!document.querySelector("#log details.meta.over")`), shut: await seen(`!document.querySelector("#log details[data-k='${k}'][open]")`, 2000) });
+    }
+  }
+  ok("US-box-over", over.every((o) => o.same && o.count > 5 && o.inside && o.clear && o.high && o.shut && o.up === o.height < 900), "the time's and the tokens' boxes lie over the page, in sight, over their line where there's no room under it, and the line where it was; a press elsewhere shuts them", over.map(({ was, now, ...o }) => (o.same ? o : { ...o, was, now })));
+  await ev(`(document.querySelector("#log .turn").style.paddingTop = "", true)`);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   // (from a message's box)
   await ev(`(document.querySelector("#log details[data-k='meta:tokens'] > summary").click(), true)`);
   await ev(`(document.querySelector("#log .use-box .use-all").click(), true)`);
@@ -226,7 +255,7 @@ try {
         : { rows: answers[id].days.map((r) => ({ ...r, chat: answers[id].chats[0].chat })), next: null } }) } }),
       mine: () => ${J(localTurns)}, changed: () => view.changed(),
     });
-    const view = mountUsage({ usage, title: (_, chat) => chat, openChat() {} });
+    const view = mountUsage({ usage, title: (_, chat) => chat, openChat() {}, subs: () => [] });
     view.open();
   })()`);
   const lastDay = async () => {
@@ -383,6 +412,23 @@ try {
   await pick("*"); await press("range 30"); await press("range 7");
   await until(`document.querySelectorAll("${D} .use-table.chats tbody tr").length > 5`);
 
+  // ---- how much of the subscriptions is used, as the host was told it
+  {
+    const S = `[...document.querySelectorAll("${D} .use-subscription")].map((x) => x.innerText.replace(/\\s+/g, " ").trim())`, at = Math.floor(Date.now() / 1000);
+    ok("US-subs-none", await seen(`${S}.length >= 2 && ${S}.every((x) => /Not known until its first message/.test(x))`), "each subscription of the hosts, with nothing said of it yet: not 0%", await ev(S));
+    await clock(at * 1000); // (the host says when these reset by the real clock)
+    await sleep(500); const facts0 = askedFacts;
+    H.accounts.report("claude", "default", { rateLimitType: "five_hour", utilization: 0.42, resetsAt: at + 14 * 60 + 20 }); H.accounts.report("claude", "default", { status: "rejected", rateLimitType: "seven_day", resetsAt: at + 48 * 3600 });
+    ok("US-subs", await seen(`${S}.some((x) => /^Claude Code lab box's own .*5-hour 42% resets in 14 minutes Week 100% resets in 2 days At its limit until .* Updated just now$/.test(x))`), "…as the host is told more, the window says it: the percentages, the resets, the limit", await ev(S));
+    ok("US-subs-told", askedFacts === facts0, "…from what it was told: the page asked for nothing", [facts0, askedFacts]);
+    const open = await begins(); ok("US-subs-asks", open > 0, "a turn begins with the window open: the page asks which sign-in is in use", open);
+    await ev(`(document.querySelector("${D} .use-subs").scrollIntoView({ block: "center" }), true)`); await shot("usage-subs-1280-light");
+    await size(390, 800, true); await ev(`(document.documentElement.dataset.theme = "dark", document.querySelector("${D} .use-subs").scrollIntoView({ block: "center" }), true)`); await sleep(300); await shot("usage-subs-390-dark");
+    ok("US-subs-phone", await ev(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("${D} .lim *")].every((x) => { const r = x.getBoundingClientRect(); return !r.width || (r.right <= innerWidth && x.scrollWidth <= x.clientWidth + 1); })`), "on a phone all of it can be read");
+    ok("US-subs-even", await ev(`new Set([...document.querySelectorAll("${D} .use-subscription .lim-heard")].map((x) => Math.round(x.closest(".use-subscription").getBoundingClientRect().bottom - x.getBoundingClientRect().bottom))).size === 1`), "…and what isn't known yet leaves no empty space: the last line is as far from the next entry in all");
+    await ev(`(delete document.documentElement.dataset.theme, true)`); await size(1280, 900); await clock();
+  }
+
   // ---- a phone
   await size(390, 800, true); await sleep(300);
   await shot("usage-phone");
@@ -392,6 +438,7 @@ try {
   // ---- a host's chat, opened from it; one away
   await press(`chat ${H.transport.keys.id}/chataaaaaaaaaaaa`);
   ok("US-open", await seen(`!document.querySelector("${D}") && [...document.querySelectorAll("#threads .on, #threads [aria-current]")].some((x) => x.innerText.includes(${J(TITLES[0])}))`), "a host's chat opens too", await text("#threads .on"));
+  const shut = await begins(); ok("US-subs-shut", shut === 0, "…and with the window closed it asks no more as turns begin", shut);
   await H.stop();
   await seen(`![...document.querySelectorAll("#threads .thost")].some((x) => /lab box/i.test(x.innerText) && x.querySelector(".conn.on"))`, 15000);
   await clock();
