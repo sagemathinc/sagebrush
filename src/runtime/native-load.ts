@@ -193,11 +193,6 @@ export function loadCarriedAddon(pin: any, bytesOf: () => Uint8Array, p: any = g
       }
       if (sum(back) !== want.sha256) return { ok: false, why: "the native engine in this program isn't the one it was built with: install Sagebrush again" };
       const module = { exports: {} as any };
-      // (Windows loads no file that is open for writing)
-      if (p.platform === "win32") {
-        fs.closeSync(fd);
-        fd = -1;
-      }
       p.dlopen(module, p.platform === "linux" ? fdPath(fd, crypto) : file);
       return { ok: true, addon: module.exports };
     } catch (e: any) {

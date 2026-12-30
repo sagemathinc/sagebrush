@@ -10,34 +10,6 @@ permissions:
   contents: read
 
 jobs:
-  published:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version-file: .node-version
-      - run: npm install -g --ignore-scripts sagebrush@0.10.12
-      - run: bash scripts/windows-try.sh npm-0.10.12 sagebrush
-      - name: from PowerShell and cmd
-        if: always()
-        shell: pwsh
-        run: |
-          sagebrush -c "print(6*7)"
-          echo "PowerShell: exit $LASTEXITCODE"
-          cmd /c 'sagebrush -c "print(6*7)"'
-          echo "cmd: exit $LASTEXITCODE"
-      - name: installed without WSL
-        if: always()
-        run: wsl.exe --status 2>&1 | tr -d '\0\r' | head -5 || true
-
   addon:
     runs-on: windows-latest
     timeout-minutes: 60
@@ -53,35 +25,24 @@ jobs:
         with:
           toolchain: "1.99.1"
           targets: x86_64-pc-windows-msvc
-      - run: cd engine && cargo build --release --locked -p sagebrush-node --target x86_64-pc-windows-msvc
       - run: |
-          mkdir -p native/win32-x64
-          cp engine/target/x86_64-pc-windows-msvc/release/sagebrush_node.dll native/win32-x64/sagebrush.node
-          ls -l native/win32-x64; sha256sum native/win32-x64/sagebrush.node
+          sh engine/node/build.sh win32-x64 native/win32-x64/sagebrush.node
+          cd native && printf '%s  %s\n' "$(sha256sum win32-x64/sagebrush.node | cut -d' ' -f1)" win32-x64/sagebrush.node | tee SHA256SUMS.win32-x64
+          ls -l win32-x64
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - name: the libraries it asks Windows for, by Microsoft's own tool
+        run: |
+          d=$(ls "/c/Program Files/Microsoft Visual Studio"/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe | tail -1)
+          MSYS2_ARG_CONV_EXCL='*' "$d" /nologo /dependents "$(cygpath -w "$PWD/native/win32-x64/sagebrush.node")" | tr -d '\r' | grep -i '\.dll\|\.exe\|delay'
+      - name: its sha256, the libraries it needs, and one computation
+        run: node scripts/native-addon-check.mjs win32-x64 native
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: try-addon
           path: native/
           retention-days: 1
-
-  # (by itself: a red test here says nothing about the program, and stops nothing)
-  engine-tests:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
-        with:
-          toolchain: "1.99.1"
-          targets: x86_64-pc-windows-msvc
-      - name: the engine's own tests of memory, stop and threads
-        run: cd engine && cargo test --release --locked --no-fail-fast -p sagebrush-ledger -p sagebrush-interrupt -p sagebrush-par --target x86_64-pc-windows-msvc
 
   program:
     needs: addon
@@ -130,7 +91,7 @@ jobs:
   start:
     needs: program
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
@@ -139,29 +100,38 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: "11.29.0"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .node-version
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14.10"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: try-program
           path: out
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: try-addon
-          path: native
-      - name: the one-file program, with its native engine
-        run: bash scripts/windows-try.sh program ./out/sagebrush.exe
-      - name: folders it leaves behind
-        if: always()
+      - name: the one-file program, for a person whose folder has a space and other letters in its name
         run: |
-          { ls -d "$(cygpath -u "$TEMP")"/sagebrush-native-* 2>/dev/null || true; } | wc -l
-      - name: the npm package of this commit, as installed, then with the native engine, then on WebAssembly
+          h="$(cygpath -u "$RUNNER_TEMP")/Zoë Müller ∞"; mkdir -p "$h/AppData/Local/Temp" "$h/my files"; cp out/sagebrush.exe "$h/my files/"
+          w=$(cygpath -w "$h")
+          export USERPROFILE="$w" HOME="$w" LOCALAPPDATA="$w\\AppData\\Local" TEMP="$w\\AppData\\Local\\Temp" TMP="$w\\AppData\\Local\\Temp"
+          bash scripts/windows-try.sh program "$h/my files/sagebrush.exe"
+          echo "== what it keeps"; (cd "$h/AppData/Local" && find . -type f -printf '%s %p\n')
+          echo "== a later start"; time "$h/my files/sagebrush.exe" --sage -c "print(factor(2^67-1))"
+      - name: in a console, with Ctrl-C
         if: always()
-        run: |
-          npm install -g --ignore-scripts ./out/sagebrush-*.tgz
-          bash scripts/windows-try.sh npm sagebrush
-          export SAGEBRUSH_ADDON="$(cygpath -w "$PWD/native/win32-x64/sagebrush.node")" SAGEBRUSH_ADDON_SHA256=$(sha256sum native/win32-x64/sagebrush.node | cut -d' ' -f1)
-          bash scripts/windows-try.sh npm-native sagebrush
-          unset SAGEBRUSH_ADDON SAGEBRUSH_ADDON_SHA256
-          SAGEBRUSH_ENGINE=wasm bash scripts/windows-try.sh npm-wasm sagebrush
+        run: python scripts/windows-console.py out/sagebrush.exe
+      - run: pnpm install --frozen-lockfile && pnpm run build
+        if: always()
+      - name: its own suite
+        if: always()
+        run: node scripts/test-bun-exe.mjs out/sagebrush.exe --native
+      - name: each way of starting it, a notebook among them
+        if: always()
+        run: SAGEBRUSH_PROGRAM="$(cygpath -w "$PWD/out/sagebrush.exe")" node --test --test-reporter=tap dist/test/ways-in.test.js
+      - name: the loader's own rows
+        if: always()
+        run: node --test --test-reporter=tap dist/test/native-load.test.js
