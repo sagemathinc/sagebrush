@@ -493,19 +493,29 @@ try {
   const book = (await file()).pages;
   check(book.find(p => p.id === "last").nodes[0].text === "unrelated" && book.some(p => p.id === "first" && node(p, "b")?.text === "a second note MINE"), "typing stays on the original page even if the other page reuses its note id", book);
 
-  await start();
-  await beginNote();
-  await agent('d => { d.nodes[1].text = "THEIRS"; }');
-  await A.until(has("b", 'n.text === "THEIRS"'));
-  await A.ev(`(document.querySelector(".ip-color").click(), document.querySelector(".ip-colors .ip-c:not(.none)").click(), 1)`);
-  await A.until(has("b", 'n.color && n.text.includes("MINE")'));
-  await saved();
-  await agent('d => { d.nodes[1].text = d.nodes[1].text.replace("THEIRS", "NEW"); }');
-  await A.until(has("b", 'n.text.includes("NEW")'));
-  await type(" MORE");
-  await finishNote();
-  const moreText = node(await file(), "b").text;
-  check(moreText === "a second note MINE MORE\n\nNEW", "continuing to type after a second outside edit keeps the local paragraph once", moreText);
+  for (const [again, reload] of [[true, false], [false, true], [true, true]]) {
+    await start();
+    await beginNote();
+    await agent('d => { d.nodes[1].text = "THEIRS"; }');
+    await A.until(has("b", 'n.text === "THEIRS"'));
+    await A.ev(`(document.querySelector(".ip-color").click(), document.querySelector(".ip-colors .ip-c:not(.none)").click(), 1)`);
+    await A.until(has("b", 'n.color && n.text.includes("MINE")'));
+    await saved();
+    if (again) {
+      await agent('d => { d.nodes[1].text = d.nodes[1].text.replace("THEIRS", "NEW"); }');
+      await A.until(has("b", 'n.text.includes("NEW")'));
+    }
+    await type(" MORE");
+    if (reload) {
+      await sleep(800);
+      await A.ev("window.beforeReload = true");
+      await A.send("Page.reload");
+      await A.until(`!window.beforeReload && document.querySelector(".board-editing") && ${typed}?.includes("MORE")`, 15000);
+    }
+    await finishNote();
+    const moreText = node(await file(), "b").text;
+    check(moreText === `a second note MINE MORE\n\n${again ? "NEW" : "THEIRS"}`, `both paragraphs once after typing on (another edit ${again}, reload ${reload})`, moreText);
+  }
 
   await start();
   await editArrow();
