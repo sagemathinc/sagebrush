@@ -1,0 +1,22 @@
+{
+ "engine/algo-polygons-minkowski-convex/src/sum.rs ::  :: use crate::{Ctl, Error, Side, MAX_PAIRS}; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-minkowski-convex/src/sum.rs :: add :: if *s == u32::MAX { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-minkowski-convex/src/sum.rs :: sum3 :: if count > MAX_PAIRS { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-minkowski-convex/src/sum.rs :: sum3 :: let mut r = Build { a, b, num: vec![u32::MAX; count as usize], pair: Vec::new(), faces: Vec::new(), most }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

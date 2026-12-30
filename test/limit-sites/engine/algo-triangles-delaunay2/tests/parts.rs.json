@@ -1,0 +1,27 @@
+{
+ "engine/algo-triangles-delaunay2/tests/parts.rs :: regions :: assert_eq!(cells.iter().filter(|&&c| c == u32::MAX).count(), 4); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/tests/parts.rs :: regions :: assert_eq!(region.last(), Some(&u32::MAX)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/tests/parts.rs :: regions :: let bounded: Vec<_> = region.iter().filter(|&&c| c != u32::MAX).map(|&c| &centres[c as usize]).collect(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/tests/parts.rs :: regions :: want.push(u32::MAX); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/tests/parts.rs :: within_by_scan :: q[k] >= of(f64::min) - tol && q[k] <= of(f64::max) + tol #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -12,6 +12,10 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+predicates = { path = "../algo-triangles-predicates", package = "sagebrush-algos-triangles-predicates" }
+sagebrush_delaunay2 = { path = "../algo-triangles-delaunay2", package = "sagebrush-algos-triangles-delaunay2" }
+sagebrush_power_voronoi = { path = "../algo-triangles-power-voronoi", package = "sagebrush-algos-triangles-power-voronoi" }
+sb_cdt = { path = "../algo-triangles-cdt", package = "sagebrush-algos-triangles-cdt" }
 
 [lints]
 workspace = true

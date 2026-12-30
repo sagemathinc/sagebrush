@@ -133,6 +133,11 @@ const mod_ = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_ode.py": "O =
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 ok(mod_.manifest.files["_matlab_ode.py"] === "matlab-ode" && mod_.manifest.files["_matlab_ode_stiff.py"] === "matlab-more", "_matlab_ode: matlab-ode; _matlab_ode_stiff stays in matlab-more");
 ok(mod_.manifest.chunks["matlab-ode"]?.src && !mod_.manifest.chunks["matlab-ode"].pre && !mod_.manifest.modes.matlab.includes("matlab-ode"), "matlab-ode: sources only, and no mode's start fetches it");
+// (and computational geometry, _matlab_geometry and _matlab_geometry_*, matlab-geometry, the same way)
+const mge = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_geometry.py": "G = 1\n", "_matlab_geometry_classes.py": "", "_matlab_geometryx.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
+ok(mge.manifest.files["_matlab_geometry.py"] === "matlab-geometry" && mge.manifest.files["_matlab_geometry_classes.py"] === "matlab-geometry" && mge.manifest.files["_matlab_geometryx.py"] === "matlab-more", "_matlab_geometry and _matlab_geometry_classes: matlab-geometry; another name stays in matlab-more");
+ok(mge.manifest.chunks["matlab-geometry"]?.src && !mge.manifest.chunks["matlab-geometry"].pre && !mge.manifest.modes.matlab.includes("matlab-geometry"), "matlab-geometry: sources only, and no mode's start fetches it");
 // (the modules of methods beside the families that call them)
 const mps = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_quadrature.py": "", "_matlab_nnls.py": "", "_matlab_rk.py": "", "_matlab_linspace.py": "", "_matlab_matrices.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");

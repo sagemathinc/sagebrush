@@ -1,0 +1,1196 @@
+[
+  {
+    "name": "alphaShape",
+    "kind": "function",
+    "signature": "shp = alphaShape(x, y)\nshp = alphaShape(x, y, z)\nshp = alphaShape(P)\nshp = alphaShape(___, a)\nshp = alphaShape(___, Name, Value)",
+    "summary": "The alpha shape of points in the plane or in space: the region that they fill, with gaps wider than the radius left open.",
+    "doc": "A triangle (in space a tetrahedron) of the Delaunay triangulation belongs to the shape if its circumscribed circle's (sphere's) radius is at most a. Without a it is the smallest radius whose shape encloses all points. 'HoleThreshold' fills holes, and 'RegionThreshold' leaves out regions, up to that area or volume. The properties Points, Alpha, HoleThreshold and RegionThreshold can be set. area(shp) and plot(shp), with patch properties as names and values, work too. All decisions are exact for the points as given.",
+    "examples": [
+      {
+        "code": "shp = alphaShape([0 0; 1 0; 1 1; 0 1; 5 0; 6 0; 5 1], 1);\n[numRegions(shp), area(shp), perimeter(shp)]",
+        "expected": "\nans =\n\n    2.0000    1.5000    7.4142\n\n"
+      },
+      {
+        "code": "shp = alphaShape([0; 3; 0], [0; 0; 4])\nshp.Alpha = 1;\narea(shp)",
+        "expected": "\nshp = \n\n  alphaShape with properties:\n\n             Points: [3×2 double]\n              Alpha: 2.5000\n      HoleThreshold: 0\n    RegionThreshold: 0\n\n\nans =\n\n     0\n\n"
+      },
+      {
+        "code": "shp = alphaShape([0 0 0; 1 0 0; 0 1 0; 0 0 1]);\n[volume(shp), surfaceArea(shp)]",
+        "expected": "\nans =\n\n    0.1667    2.3660\n\n"
+      }
+    ],
+    "differs": [
+      "Where more than three points lie on a circle (in space: four on a sphere) exactly or nearly, the triangles can be others than MATLAB's, and their number too; areas, volumes and regions don't depend on which.",
+      "A hole or region of exactly the threshold's size is filled or left out; MathWorks' pages don't say which.",
+      "Points on a line (in space: in a plane) have an empty shape and the default radius Inf.",
+      "alphaShape is a value: an assignment copies it. Arrays of alphaShape objects are refused.",
+      "Alpha keeps its value when Points is set.",
+      "plot uses colors of its own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "alphaSpectrum",
+      "criticalAlpha",
+      "inShape",
+      "alphaTriangulation",
+      "boundaryFacets"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "alphaSpectrum",
+    "kind": "function",
+    "signature": "s = alphaSpectrum(shp)",
+    "summary": "All radii at which an alpha shape changes, from the largest to the smallest.",
+    "examples": [
+      {
+        "code": "alphaSpectrum(alphaShape([0 0; 3 0; 0 4; 9 9]))",
+        "expected": "\nans =\n\n    5.4590\n    2.5000\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "alphaShape",
+      "criticalAlpha"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "alphaTriangulation",
+    "kind": "function",
+    "signature": "tri = alphaTriangulation(shp)\ntri = alphaTriangulation(shp, RegionID)\n[tri, P] = alphaTriangulation(___)",
+    "summary": "The triangles or tetrahedra that make up an alpha shape, as rows of point numbers.",
+    "doc": "RegionID selects one region; regions are numbered from the largest to the smallest.",
+    "examples": [
+      {
+        "code": "shp = alphaShape([0 0; 3 0; 0 4; 9 9], 2.5);\n[tri, P] = alphaTriangulation(shp)",
+        "expected": "\ntri =\n\n     3     1     2\n\n\nP =\n\n     0     0\n     3     0\n     0     4\n\n"
+      }
+    ],
+    "differs": [
+      "The order of the rows, and the triangles among points on one circle or sphere, can differ from MATLAB's."
+    ],
+    "status": "full",
+    "see_also": [
+      "alphaShape",
+      "boundaryFacets"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "barycentricToCartesian",
+    "kind": "function",
+    "signature": "C = barycentricToCartesian(TR, ID, B)",
+    "summary": "Points from their barycentric coordinates in triangles or tetrahedra.",
+    "examples": [
+      {
+        "code": "TR = triangulation([1 2 3; 2 4 3; 2 5 4], [0 0; 4 0; 0 4; 4 4; 8 2]);\nbarycentricToCartesian(TR, [1; 3], [0.5 0.5 0; 0.5 0.25 0.25])",
+        "expected": "\nans =\n\n    2.0000         0\n    5.0000    1.5000\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "cartesianToBarycentric"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "boundary",
+    "kind": "function",
+    "signature": "k = boundary(x, y)\nk = boundary(x, y, z)\nk = boundary(P)\nk = boundary(___, s)\n[k, v] = boundary(___)",
+    "summary": "A single boundary around points, tighter than their convex hull, and the area or volume inside.",
+    "doc": "Made of alpha shapes without holes. In the plane k goes once around, counterclockwise, with the first point again at the end; in space each row is a triangle.",
+    "examples": [
+      {
+        "code": "[k, a] = boundary([0; 4; 4; 2; 0], [0; 0; 4; 1; 4], 1)",
+        "expected": "\nk =\n\n     1\n     4\n     2\n     3\n     5\n     1\n\n\na =\n\n    14\n\n"
+      }
+    ],
+    "differs": [
+      "For a shrink factor s between 0 and 1, the default 0.5 too, the boundary can be another than MATLAB's: MathWorks' page says how 0 (the convex hull) and 1 (the tightest boundary of one region) are defined, and not what lies between. Here s goes evenly along the radii at which the alpha shape changes."
+    ],
+    "status": "partial",
+    "see_also": [
+      "alphaShape",
+      "convhull"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "boundaryFacets",
+    "kind": "function",
+    "signature": "bf = boundaryFacets(shp)\nbf = boundaryFacets(shp, RegionID)\n[bf, P] = boundaryFacets(___)",
+    "summary": "The edges or triangles on the boundary of an alpha shape, as rows of point numbers.",
+    "doc": "RegionID selects one region; regions are numbered from the largest to the smallest. Edges have the shape on their left; the normals of triangles point outwards.",
+    "examples": [
+      {
+        "code": "size(boundaryFacets(alphaShape([0 0 0; 1 0 0; 0 1 0; 0 0 1])))",
+        "expected": "\nans =\n\n     4     3\n\n"
+      }
+    ],
+    "differs": [
+      "The order of the rows can differ from MATLAB's."
+    ],
+    "status": "full",
+    "see_also": [
+      "alphaShape",
+      "alphaTriangulation",
+      "patch"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "cartesianToBarycentric",
+    "kind": "function",
+    "signature": "B = cartesianToBarycentric(TR, ID, C)",
+    "summary": "The barycentric coordinates of points in given triangles or tetrahedra.",
+    "examples": [
+      {
+        "code": "TR = triangulation([1 2 3; 2 4 3; 2 5 4], [0 0; 4 0; 0 4; 4 4; 8 2]);\ncartesianToBarycentric(TR, [1; 2], [1 1; 3 3])",
+        "expected": "\nans =\n\n    0.5000    0.2500    0.2500\n    0.2500    0.5000    0.2500\n\n"
+      }
+    ],
+    "differs": [
+      "For a surface in space a point off the triangle's plane is an error; MathWorks' page doesn't describe the case."
+    ],
+    "status": "full",
+    "see_also": [
+      "barycentricToCartesian",
+      "pointLocation"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "circumcenter",
+    "kind": "function",
+    "signature": "C = circumcenter(TR)\nC = circumcenter(TR, ID)\n[C, r] = circumcenter(___)",
+    "summary": "The centers and radii of the circles or spheres through the corners.",
+    "examples": [
+      {
+        "code": "[C, r] = circumcenter(triangulation([1 2 3], [0 0; 4 0; 0 3]))",
+        "expected": "\nC =\n\n    2.0000    1.5000\n\n\nr =\n\n    2.5000\n\n"
+      }
+    ],
+    "differs": [
+      "Three points on one line have NaN; MathWorks' page doesn't say."
+    ],
+    "status": "full",
+    "see_also": [
+      "incenter",
+      "voronoiDiagram"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "convexHull",
+    "kind": "function",
+    "signature": "C = convexHull(DT)\n[C, v] = convexHull(DT)",
+    "summary": "The convex hull of a delaunayTriangulation, and its area or volume.",
+    "doc": "In the plane C goes once around, counterclockwise; in space each row is a triangle.",
+    "examples": [
+      {
+        "code": "DT = delaunayTriangulation([0 0; 4 0; 5 3; 1 4]);\n[C, v] = convexHull(DT)",
+        "expected": "\nC =\n\n     1\n     2\n     3\n     4\n     1\n\n\nv =\n\n   14.5000\n\n"
+      }
+    ],
+    "differs": [
+      "Points within a side of the hull are listed too."
+    ],
+    "status": "full",
+    "see_also": [
+      "convhull",
+      "freeBoundary"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "convhull",
+    "kind": "function",
+    "signature": "k = convhull(P)\nk = convhull(x, y)\nk = convhull(x, y, z)\nk = convhull(___, 'Simplify', tf)\n[k, av] = convhull(___)",
+    "summary": "The convex hull of points in the plane or in space, and its area or volume.",
+    "doc": "In the plane k goes once around, counterclockwise, with the first point again at the end; in space each row is a triangle, counterclockwise from outside. The hull is exact for the points as given.",
+    "examples": [
+      {
+        "code": "[k, a] = convhull([0 1 2 2 0 1], [0 0 0 1 1 0.5])",
+        "expected": "\nk =\n\n     1\n     2\n     3\n     4\n     5\n     1\n\n\na =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "Which point comes first (the one with the least x, then y) and how faces in space are cut into triangles.",
+      "In space points within a face or an edge are left out also without Simplify."
+    ],
+    "status": "full",
+    "see_also": [
+      "convhulln",
+      "boundary",
+      "polyarea"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "convhulln",
+    "kind": "function",
+    "signature": "k = convhulln(P)\nk = convhulln(P, opts)\n[k, vol] = convhulln(___)",
+    "summary": "The facets of the convex hull of points in two or more dimensions, and its volume.",
+    "examples": [
+      {
+        "code": "[k, v] = convhulln([0 0; 2 0; 2 1; 0 1; 1 0.5])",
+        "expected": "\nk =\n\n     1     2\n     2     3\n     3     4\n     4     1\n\n\nv =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "The order of the facets.",
+      "Of the options Qt, Qx, Qbb, Qc, Qz and Pp are accepted and change nothing, as the hull is exact; others are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "convhull",
+      "delaunayn"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "criticalAlpha",
+    "kind": "function",
+    "signature": "acrit = criticalAlpha(shp, type)",
+    "summary": "The smallest radius whose alpha shape encloses all points ('all-points'), or does so as one region ('one-region').",
+    "doc": "Points on a line (in space: in a plane) have no such radius, which is an error.",
+    "examples": [
+      {
+        "code": "shp = alphaShape([0 0; 1 0; 1 1; 0 1; 5 0; 6 0; 5 1]);\n[criticalAlpha(shp, 'all-points'), criticalAlpha(shp, 'one-region')]",
+        "expected": "\nans =\n\n    0.7071    2.0616\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "alphaShape",
+      "alphaSpectrum"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "delaunay",
+    "kind": "function",
+    "signature": "T = delaunay(P)\nT = delaunay(x, y)\nT = delaunay(x, y, z)",
+    "summary": "The Delaunay triangulation of points: a row of three point numbers for each triangle, or four for each tetrahedron.",
+    "examples": [
+      {
+        "code": "T = delaunay([0 0; 4 0; 5 3; 1 4])",
+        "expected": "\nT =\n\n     1     2     4\n     2     3     4\n\n"
+      }
+    ],
+    "differs": [
+      "The order of the triangles is Sagebrush's own (sorted, each from its least point), and so is the choice among points on one circle or sphere: MathWorks' pages leave both open.",
+      "Points on one line, or in space in one plane, are an error."
+    ],
+    "status": "full",
+    "see_also": [
+      "delaunayTriangulation",
+      "triplot"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "delaunayTriangulation",
+    "kind": "class",
+    "signature": "DT = delaunayTriangulation(P)\nDT = delaunayTriangulation(P, C)\nDT = delaunayTriangulation(x, y)\nDT = delaunayTriangulation(x, y, C)\nDT = delaunayTriangulation(x, y, z)\nDT = delaunayTriangulation()",
+    "summary": "The Delaunay triangulation of points in the plane or in space, in the plane with given edges C in it.",
+    "doc": "All decisions are exact for the points as given. It has the functions of triangulation, and convexHull, isInterior and voronoiDiagram. Points and Constraints can be set, which computes the triangulation again. Repeated points are removed with a warning.",
+    "examples": [
+      {
+        "code": "DT = delaunayTriangulation([0 0; 4 0; 5 3; 1 4], [2 4])",
+        "expected": "\nDT = \n\n  delaunayTriangulation with properties:\n\n              Points: [4×2 double]\n    ConnectivityList: [2×3 double]\n         Constraints: [2 4]\n\n"
+      },
+      {
+        "code": "DT = delaunayTriangulation([0 0; 4 0; 4 4; 0 4], [1 3; 2 4]);\nDT.Points(5, :)",
+        "expected": "Warning: Intersecting edge constraints have been split, this may have added new points into the triangulation.\n\nans =\n\n     2     2\n\n"
+      }
+    ],
+    "differs": [
+      "The order of the triangles is Sagebrush's own (sorted, each from its least point), and so is the choice among points on one circle or sphere: MathWorks' pages leave both open.",
+      "Where Points loses rows, constraints whose ends are still there stay, and the others go; the pages don't say.",
+      "Constraints that cross are cut at their crossing, rounded to the nearest doubles, and the new points come last."
+    ],
+    "status": "full",
+    "see_also": [
+      "triangulation",
+      "delaunay",
+      "isInterior"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "delaunayn",
+    "kind": "function",
+    "signature": "T = delaunayn(X)\nT = delaunayn(X, options)",
+    "summary": "The Delaunay triangulation of points in two or more dimensions: a row of n + 1 point numbers for each simplex.",
+    "doc": "No point is strictly inside the sphere through a simplex's corners; this is decided exactly for the points as given.",
+    "examples": [
+      {
+        "code": "T = delaunayn([0 0 0 0; eye(4); 0.2 0.2 0.2 0.2])",
+        "expected": "\nT =\n\n     1     2     3     4     6\n     1     2     3     6     5\n     1     2     4     5     6\n     1     3     4     6     5\n     2     3     4     5     6\n\n"
+      }
+    ],
+    "differs": [
+      "The order of the simplices, and the choice among points on one sphere.",
+      "Of the options Qt, Qx, Qbb, Qc, Qz and Pp are accepted and change nothing; others are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "delaunay",
+      "tsearchn",
+      "dsearchn",
+      "convhulln",
+      "griddatan"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "dsearchn",
+    "kind": "function",
+    "signature": "k = dsearchn(P, PQ)\nk = dsearchn(P, T, PQ)\nk = dsearchn(P, T, PQ, outind)\n[k, dist] = dsearchn(___)",
+    "summary": "The nearest of the points P to each query point, and its distance.",
+    "doc": "With a triangulation T and outind, query points outside of T get the number outind.",
+    "examples": [
+      {
+        "code": "P = [0 0; 2 0; 0 2];\n[k, dist] = dsearchn(P, [0.5 0.1; 2 1; 0 1.5])",
+        "expected": "\nk =\n\n     1\n     2\n     3\n\n\ndist =\n\n    0.5099\n    1.0000\n    0.5000\n\n"
+      }
+    ],
+    "differs": [
+      "Of points equally near the least number is given: MathWorks' page leaves it open.",
+      "T only decides what is outside; the search doesn't need it."
+    ],
+    "status": "full",
+    "see_also": [
+      "delaunayn",
+      "tsearchn",
+      "nearestNeighbor"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "edgeAttachments",
+    "kind": "function",
+    "signature": "ID = edgeAttachments(TR, startID, endID)\nID = edgeAttachments(TR, E)",
+    "summary": "The triangles or tetrahedra at each edge asked for, a cell for each.",
+    "examples": [
+      {
+        "code": "TR = triangulation([1 2 3; 2 4 3; 2 5 4], [0 0; 4 0; 0 4; 4 4; 8 2]);\nedgeAttachments(TR, 2, 3)",
+        "expected": "\nans =\n\n  1×1 cell array\n\n    {[1 2]}\n\n"
+      }
+    ],
+    "differs": [
+      "The numbers ascend.",
+      "A pair that is no edge is an error; MathWorks' page doesn't say what happens."
+    ],
+    "status": "full",
+    "see_also": [
+      "vertexAttachments",
+      "neighbors"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "edges",
+    "kind": "function",
+    "signature": "E = edges(TR)",
+    "summary": "The edges of a triangulation, a row of two vertices each.",
+    "examples": [
+      {
+        "code": "TR = triangulation([1 2 3; 2 4 3; 2 5 4], [0 0; 4 0; 0 4; 4 4; 8 2]);\nedges(TR)'",
+        "expected": "\nans =\n\n     1     1     2     2     2     3     4\n     2     3     3     4     5     4     5\n\n"
+      }
+    ],
+    "differs": [
+      "The edges are sorted."
+    ],
+    "status": "full",
+    "see_also": [
+      "isConnected",
+      "edgeAttachments"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "faceNormal",
+    "kind": "function",
+    "signature": "F = faceNormal(TR)\nF = faceNormal(TR, ID)",
+    "summary": "The unit normals of the triangles of a surface.",
+    "doc": "A triangle whose corners appear counterclockwise has its normal towards the viewer.",
+    "examples": [
+      {
+        "code": "faceNormal(triangulation([1 2 3], [0 0 0; 1 0 0; 0 1 0]))",
+        "expected": "\nans =\n\n     0     0     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "featureEdges",
+      "incenter"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "featureEdges",
+    "kind": "function",
+    "signature": "F = featureEdges(TR, theta)",
+    "summary": "The sharp edges of a surface made of triangles.",
+    "doc": "An edge of one triangle, of more than two, or of two whose dihedral angle is off from pi by more than theta.",
+    "examples": [
+      {
+        "code": "TR = triangulation([1 2 3; 2 1 4], [0 0 0; 1 0 0; 0 1 0; 0 -1 1]);\nfeatureEdges(TR, pi/6)",
+        "expected": "\nans =\n\n     1     2\n     1     3\n     1     4\n     2     3\n     2     4\n\n"
+      }
+    ],
+    "differs": [
+      "The edges are sorted."
+    ],
+    "status": "full",
+    "see_also": [
+      "freeBoundary",
+      "faceNormal"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "freeBoundary",
+    "kind": "function",
+    "signature": "F = freeBoundary(TR)\n[F, P] = freeBoundary(TR)",
+    "summary": "The edges that belong to one triangle only, or the triangles that belong to one tetrahedron only.",
+    "doc": "Edges go as in their triangles; the triangles around tetrahedra are counterclockwise from outside. P has only the points on the boundary, and F then numbers these.",
+    "examples": [
+      {
+        "code": "TR = triangulation([1 2 3; 2 4 3; 2 5 4], [0 0; 4 0; 0 4; 4 4; 8 2]);\nfreeBoundary(TR)",
+        "expected": "\nans =\n\n     1     2\n     2     5\n     5     4\n     4     3\n     3     1\n\n"
+      }
+    ],
+    "differs": [
+      "The order: edges one after another around each piece of the boundary, triangles sorted."
+    ],
+    "status": "full",
+    "see_also": [
+      "featureEdges",
+      "convexHull"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "griddata",
+    "kind": "function",
+    "signature": "vq = griddata(x, y, v, xq, yq)\nvq = griddata(x, y, z, v, xq, yq, zq)\nvq = griddata(___, method)\n[Xq, Yq, vq] = griddata(___)",
+    "summary": "Values between scattered points in the plane or in space.",
+    "doc": "The methods are 'linear' (the default, on the Delaunay triangulation), 'nearest' and, in the plane, 'v4', a biharmonic spline, which solves a dense system with a row for each point. A row of x and a column of y are the sides of a grid.",
+    "examples": [
+      {
+        "code": "x = [0 4 0 4 2]; y = [0 0 4 4 2];\nvq = griddata(x, y, x - y, 1:3, (1:2)')",
+        "expected": "\nvq =\n\n     0     1     2\n    -1     0     1\n\n"
+      }
+    ],
+    "differs": [
+      "The methods 'natural' and 'cubic' are refused.",
+      "'nearest' gives a value outside the convex hull too, as MathWorks' page on scattered data says; the page of griddata says NaN.",
+      "The values at a point given twice are averaged, with a warning in our own words."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scatteredInterpolant"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "interpolation",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "griddatan",
+    "kind": "function",
+    "signature": "vq = griddatan(x, v, xq)\nvq = griddatan(x, v, xq, method)\nvq = griddatan(x, v, xq, method, options)",
+    "summary": "Values between scattered points in two or more dimensions.",
+    "doc": "The method is 'linear' (the default, on the Delaunay triangulation) or 'nearest'.",
+    "examples": [
+      {
+        "code": "x = [zeros(1, 4); eye(4); 0.2 * ones(1, 4)];\nvq = griddatan(x, x * [1; 2; 3; 4], [0.1 0.1 0.1 0.1; 0.5 0 0 0.2])",
+        "expected": "\nvq =\n\n    1.0000\n    1.3000\n\n"
+      }
+    ],
+    "differs": [
+      "Outside the convex hull 'linear' gives NaN and 'nearest' a value: MathWorks' page doesn't say.",
+      "The values at a point given twice are averaged, with a warning in our own words.",
+      "Of the options Qt, Qx, Qbb, Qc, Qz and Pp are accepted and change nothing; others are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "griddata",
+      "delaunayn",
+      "scatteredInterpolant"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "interpolation",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "inShape",
+    "kind": "function",
+    "signature": "tf = inShape(shp, qx, qy)\ntf = inShape(shp, qx, qy, qz)\ntf = inShape(shp, QP)\ntf = inShape(___, RegionID)\n[tf, ID] = inShape(___)",
+    "summary": "Whether points are inside or on the boundary of an alpha shape, and in which of its regions.",
+    "doc": "RegionID selects one region; regions are numbered from the largest to the smallest. ID is NaN for a point outside.",
+    "examples": [
+      {
+        "code": "shp = alphaShape([0 0; 1 0; 1 1; 0 1; 5 0; 6 0; 5 1]);\n[tf, ID] = inShape(shp, [0.5 3 5], [0.5 0.5 0.25])",
+        "expected": "\ntf =\n\n  1×3 logical array\n\n   1   0   1\n\n\nID =\n\n     1   NaN     2\n\n"
+      }
+    ],
+    "differs": [
+      "A point on the boundary of several regions gets the smallest number."
+    ],
+    "status": "full",
+    "see_also": [
+      "alphaShape",
+      "nearestNeighbor",
+      "inpolygon"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "incenter",
+    "kind": "function",
+    "signature": "C = incenter(TR)\nC = incenter(TR, ID)\n[C, r] = incenter(___)",
+    "summary": "The centers and radii of the circles or spheres that touch all sides from inside.",
+    "examples": [
+      {
+        "code": "[C, r] = incenter(triangulation([1 2 3], [0 0; 4 0; 0 3]))",
+        "expected": "\nC =\n\n     1     1\n\n\nr =\n\n     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "circumcenter"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "isConnected",
+    "kind": "function",
+    "signature": "TF = isConnected(TR, startID, endID)\nTF = isConnected(TR, E)",
+    "summary": "Whether pairs of vertices are joined by an edge.",
+    "examples": [
+      {
+        "code": "TR = triangulation([1 2 3; 2 4 3; 2 5 4], [0 0; 4 0; 0 4; 4 4; 8 2]);\nisConnected(TR, [1 2; 1 4])",
+        "expected": "\nans =\n\n  2×1 logical array\n\n   1\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "edges"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "isInterior",
+    "kind": "function",
+    "signature": "TF = isInterior(DT)",
+    "summary": "Which triangles are inside the closed curves that the constraints of a delaunayTriangulation make.",
+    "doc": "Inside changes to outside across each constraint, so that holes work.",
+    "examples": [
+      {
+        "code": "P = [0 0; 4 0; 4 4; 2 1; 0 4];\nDT = delaunayTriangulation(P, [1 2; 2 3; 3 4; 4 5; 5 1]);\nisInterior(DT)'",
+        "expected": "\nans =\n\n  1×4 logical array\n\n   1   1   1   0\n\n"
+      }
+    ],
+    "differs": [
+      "Constraints that aren't closed curves, or none, are an error; MathWorks' page doesn't say what happens."
+    ],
+    "status": "full",
+    "see_also": [
+      "delaunayTriangulation"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "nearestNeighbor",
+    "kind": "function",
+    "signature": "I = nearestNeighbor(TR, P)\nI = nearestNeighbor(TR, x, y)\nI = nearestNeighbor(TR, x, y, z)\nI = nearestNeighbor(shp, qx, qy)\nI = nearestNeighbor(shp, qx, qy, qz)\nI = nearestNeighbor(shp, QP)\nI = nearestNeighbor(___, RegionID)\n[I, D] = nearestNeighbor(___)",
+    "summary": "The number of the vertex of a triangulation, or of the point on an alpha shape's boundary, that is nearest to each query point, and its distance.",
+    "doc": "RegionID selects one region; regions are numbered from the largest to the smallest.",
+    "examples": [
+      {
+        "code": "TR = triangulation([1 2 3; 2 4 3; 2 5 4], [0 0; 4 0; 0 4; 4 4; 8 2]);\n[I, D] = nearestNeighbor(TR, [3 0; 8 5])",
+        "expected": "\nI =\n\n     2\n     5\n\n\nD =\n\n     1\n     3\n\n"
+      },
+      {
+        "code": "[I, D] = nearestNeighbor(alphaShape([0 0; 3 0; 0 4]), [3; 0], [4; 5])",
+        "expected": "\nI =\n\n     3\n     3\n\n\nD =\n\n     3\n     1\n\n"
+      }
+    ],
+    "differs": [
+      "Of equally near points the one with the smallest number is given."
+    ],
+    "status": "full",
+    "see_also": [
+      "pointLocation",
+      "alphaShape",
+      "inShape"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "neighbors",
+    "kind": "function",
+    "signature": "N = neighbors(TR)\nN = neighbors(TR, ID)",
+    "summary": "The triangles or tetrahedra opposite to the vertices of each, NaN where there is none.",
+    "examples": [
+      {
+        "code": "TR = triangulation([1 2 3; 2 4 3; 2 5 4], [0 0; 4 0; 0 4; 4 4; 8 2]);\nneighbors(TR)",
+        "expected": "\nans =\n\n     2   NaN   NaN\n   NaN     1     3\n   NaN     2   NaN\n\n"
+      }
+    ],
+    "differs": [
+      "A side that belongs to more than two triangles is an error."
+    ],
+    "status": "full",
+    "see_also": [
+      "edgeAttachments",
+      "vertexAttachments"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "numRegions",
+    "kind": "function",
+    "signature": "n = numRegions(shp)",
+    "summary": "The number of separate regions of an alpha shape.",
+    "doc": "Regions that share only a corner (in space also: an edge) are separate.",
+    "examples": [
+      {
+        "code": "shp = alphaShape([0 0; 1 0; 1 1; 0 1; 5 0; 6 0; 5 1]);\nnumRegions(shp)",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "alphaShape",
+      "area",
+      "volume"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "perimeter",
+    "kind": "function",
+    "signature": "totalperim = perimeter(shp)\nregionperims = perimeter(shp, RegionID)",
+    "summary": "The perimeter of an alpha shape in the plane, or of its regions.",
+    "doc": "RegionID may be an array. For a shape in space use surfaceArea.",
+    "examples": [
+      {
+        "code": "shp = alphaShape([0 0; 1 0; 1 1; 0 1; 5 0; 6 0; 5 1]);\nperimeter(shp, 1:2)",
+        "expected": "\nans =\n\n    4.0000    3.4142\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "alphaShape",
+      "surfaceArea"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "pointLocation",
+    "kind": "function",
+    "signature": "ID = pointLocation(TR, P)\nID = pointLocation(TR, x, y)\nID = pointLocation(TR, x, y, z)\n[ID, B] = pointLocation(___)",
+    "summary": "The triangle or tetrahedron that holds each point, NaN for none, and the point's barycentric coordinates there.",
+    "doc": "Exact: a point on a common side or corner is in the last of its triangles, with 0 in B for the sides it is on.",
+    "examples": [
+      {
+        "code": "TR = triangulation([1 2 3; 2 4 3; 2 5 4], [0 0; 4 0; 0 4; 4 4; 8 2]);\n[ID, B] = pointLocation(TR, [1 1; 5 2; 9 9])",
+        "expected": "\nID =\n\n     1\n     3\n   NaN\n\n\nB =\n\n    0.5000    0.2500    0.2500\n    0.3750    0.2500    0.3750\n       NaN       NaN       NaN\n\n"
+      }
+    ],
+    "differs": [
+      "Triangles that overlap are an error.",
+      "A surface in space is refused."
+    ],
+    "status": "full",
+    "see_also": [
+      "nearestNeighbor",
+      "cartesianToBarycentric"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "scatteredInterpolant",
+    "kind": "class",
+    "signature": "F = scatteredInterpolant(x, y, v)\nF = scatteredInterpolant(x, y, z, v)\nF = scatteredInterpolant(P, v)\nF = scatteredInterpolant(___, Method)\nF = scatteredInterpolant(___, Method, ExtrapolationMethod)\nF = scatteredInterpolant()",
+    "summary": "A function through values at scattered points in the plane or in space.",
+    "doc": "F(Pq), F(xq, yq), F(xq, yq, zq) and F({xq, yq}) give its values. Points, Values, Method and ExtrapolationMethod can be set; new Values keep the triangulation.",
+    "examples": [
+      {
+        "code": "x = [0; 4; 0; 4; 2]; y = [0; 0; 4; 4; 2];\nF = scatteredInterpolant(x, y, x + 2*y);\nF([1 2 3], [1 1 2])",
+        "expected": "\nans =\n\n     3     4     7\n\n"
+      }
+    ],
+    "differs": [
+      "The extrapolation methods 'linear' (the default) and 'boundary' are refused at a point outside the convex hull, because MathWorks' pages don't give their rules; 'nearest' and 'none' work.",
+      "The method 'natural' is refused.",
+      "The warning for points given twice, whose values are averaged, is in our own words."
+    ],
+    "status": "partial",
+    "see_also": [
+      "griddata"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "interpolation",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "surfaceArea",
+    "kind": "function",
+    "signature": "totalarea = surfaceArea(shp)\nregionareas = surfaceArea(shp, RegionID)",
+    "summary": "The surface area of an alpha shape in space, or of its regions.",
+    "doc": "RegionID may be an array. For a shape in the plane use perimeter.",
+    "examples": [
+      {
+        "code": "surfaceArea(alphaShape([0 0 0; 1 0 0; 0 1 0; 0 0 1]))",
+        "expected": "\nans =\n\n    2.3660\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "alphaShape",
+      "volume",
+      "perimeter"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "triangulation",
+    "kind": "class",
+    "signature": "TR = triangulation(T, P)\nTR = triangulation(T, x, y)\nTR = triangulation(T, x, y, z)",
+    "summary": "A triangulation given by its triangles or tetrahedra, with functions that ask about it.",
+    "doc": "`Points` has a point in each row, `ConnectivityList` the numbers of the corners. Four columns are tetrahedra. The functions are barycentricToCartesian, cartesianToBarycentric, circumcenter, edgeAttachments, edges, faceNormal, featureEdges, freeBoundary, incenter, isConnected, nearestNeighbor, neighbors, pointLocation, size and vertexAttachments, called as `edges(TR)` or `TR.edges`.",
+    "examples": [
+      {
+        "code": "TR = triangulation([1 2 3; 2 4 3], [0 0; 1 0; 0 1; 1 1])",
+        "expected": "\nTR = \n\n  triangulation with properties:\n\n              Points: [4×2 double]\n    ConnectivityList: [2×3 double]\n\n"
+      },
+      {
+        "code": "TR = triangulation([1 2 3; 2 4 3; 2 5 4], [0 0; 4 0; 0 4; 4 4; 8 2]);\nTR(2, :)",
+        "expected": "\nans =\n\n     2     4     3\n\n"
+      }
+    ],
+    "differs": [
+      "vertexNormal is refused: MathWorks' page doesn't say how it weights the normals of the triangles.",
+      "The object is a value whose Points and ConnectivityList can't be set: make a new one."
+    ],
+    "status": "partial",
+    "see_also": [
+      "delaunayTriangulation",
+      "triplot",
+      "trisurf"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "trimesh",
+    "kind": "function",
+    "signature": "trimesh(T, x, y, z)\ntrimesh(T, x, y, z, c)\ntrimesh(TO)\ntrimesh(___, Name, Value)\nh = trimesh(___)",
+    "summary": "Draw a triangulated surface with edges colored by height.",
+    "doc": "c gives another color for each point or triangle.",
+    "examples": [
+      {
+        "code": "h = trimesh([1 2 3; 2 4 3], [0 1 0 1], [0 0 1 1], [0 1 1 0]);\nh.Faces",
+        "expected": "\nans =\n\n     1     2     3\n     2     4     3\n\n"
+      }
+    ],
+    "differs": [
+      "The picture is Sagebrush's own; only its data were compared with MathWorks' page."
+    ],
+    "status": "full",
+    "see_also": [
+      "triplot",
+      "patch"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "plots",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "triplot",
+    "kind": "function",
+    "signature": "triplot(T, x, y)\ntriplot(TO)\ntriplot(___, LineSpec)\ntriplot(___, Name, Value)\nh = triplot(___)",
+    "summary": "Draw the triangles of a triangulation in the plane.",
+    "examples": [
+      {
+        "code": "x = [0 4 5 1]; y = [0 0 3 4];\nh = triplot(delaunay(x, y), x, y);\nclass(h)",
+        "expected": "\nans =\n\n    'matlab.graphics.chart.primitive.Line'\n\n"
+      }
+    ],
+    "differs": [
+      "Each edge is drawn once."
+    ],
+    "status": "full",
+    "see_also": [
+      "trimesh",
+      "trisurf"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "plots",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "trisurf",
+    "kind": "function",
+    "signature": "trisurf(T, x, y, z)\ntrisurf(T, x, y, z, c)\ntrisurf(TO)\ntrisurf(___, Name, Value)\nh = trisurf(___)",
+    "summary": "Draw a triangulated surface with faces colored by height.",
+    "doc": "c gives another color for each point or triangle.",
+    "examples": [
+      {
+        "code": "h = trisurf([1 2 3; 2 4 3], [0 1 0 1], [0 0 1 1], [0 1 1 0]);\nh.Faces",
+        "expected": "\nans =\n\n     1     2     3\n     2     4     3\n\n"
+      }
+    ],
+    "differs": [
+      "The picture is Sagebrush's own; only its data were compared with MathWorks' page."
+    ],
+    "status": "full",
+    "see_also": [
+      "triplot",
+      "patch"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "plots",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "tsearchn",
+    "kind": "function",
+    "signature": "t = tsearchn(X, T, XI)\n[t, P] = tsearchn(X, T, XI)",
+    "summary": "The simplex of a triangulation that holds each point, and the point's barycentric coordinates there.",
+    "doc": "T is a triangulation of the rows of X, as delaunayn gives it. Outside all simplices t and P are NaN; on a side of several the largest number is given.",
+    "examples": [
+      {
+        "code": "X = [0 0; 1 0; 0 1; 1 1];\n[t, P] = tsearchn(X, [1 2 3; 2 4 3], [0.25 0.25; 0.5 0.5; 2 2])",
+        "expected": "\nt =\n\n     1\n     2\n   NaN\n\n\nP =\n\n    0.5000    0.2500    0.2500\n    0.5000         0    0.5000\n       NaN       NaN       NaN\n\n"
+      }
+    ],
+    "differs": [
+      "In the plane and in space simplices that overlap are an error."
+    ],
+    "status": "full",
+    "see_also": [
+      "delaunayn",
+      "dsearchn",
+      "pointLocation"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "vertexAttachments",
+    "kind": "function",
+    "signature": "V = vertexAttachments(TR)\nV = vertexAttachments(TR, ID)",
+    "summary": "The triangles or tetrahedra at each vertex, a cell for each.",
+    "examples": [
+      {
+        "code": "TR = triangulation([1 2 3; 2 4 3; 2 5 4], [0 0; 4 0; 0 4; 4 4; 8 2]);\nV = vertexAttachments(TR, [1; 3]);\nV{:}",
+        "expected": "\nans =\n\n     1\n\n\nans =\n\n     1     2\n\n"
+      }
+    ],
+    "differs": [
+      "The numbers ascend."
+    ],
+    "status": "full",
+    "see_also": [
+      "edgeAttachments"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "vertexNormal",
+    "kind": "function",
+    "signature": "V = vertexNormal(TR)\nV = vertexNormal(TR, ID)",
+    "summary": "Refused: unit normals at the vertices of a surface.",
+    "doc": "MathWorks' page doesn't say how the normals of the triangles at a vertex are weighted.",
+    "examples": [
+      {
+        "code": "vertexNormal(triangulation([1 2 3], [0 0 0; 1 0 0; 0 1 0]))",
+        "expected": "vertexNormal is not supported in Sagebrush: MathWorks' page doesn't say how the normals of the triangles at a vertex are weighted. faceNormal and vertexAttachments give what an average of your own needs.\n"
+      }
+    ],
+    "differs": [],
+    "status": "stub-error",
+    "alternative": "faceNormal and vertexAttachments give what an average of your own needs.",
+    "see_also": [
+      "faceNormal",
+      "vertexAttachments"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "volume",
+    "kind": "function",
+    "signature": "totalvol = volume(shp)\nregionvols = volume(shp, RegionID)",
+    "summary": "The volume of an alpha shape in space, or of its regions.",
+    "doc": "RegionID may be an array. For a shape in the plane use area.",
+    "examples": [
+      {
+        "code": "volume(alphaShape([0 0 0; 1 0 0; 0 1 0; 0 0 1]))",
+        "expected": "\nans =\n\n    0.1667\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "alphaShape",
+      "surfaceArea"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "voronoi",
+    "kind": "function",
+    "signature": "voronoi(x, y)\nvoronoi(x, y, T)\nvoronoi(TO)\nvoronoi(ax, ___)\nvoronoi(___, LineSpec)\nh = voronoi(___)\n[vx, vy] = voronoi(___)",
+    "summary": "Draw the Voronoi diagram of points in the plane, or give the ends of its edges.",
+    "doc": "Without outputs it draws the points and the cells' edges.",
+    "examples": [
+      {
+        "code": "[vx, vy] = voronoi([0 2 0 2 1], [0 0 2 2 1])",
+        "expected": "\nvx =\n\n     1     1     0     2\n     0     2     1     1\n\n\nvy =\n\n     0     0     1     1\n     1     1     2     2\n\n"
+      }
+    ],
+    "differs": [
+      "vx and vy have the edges between two vertices only; the picture has the unbounded ones too.",
+      "The order of the edges.",
+      "The points and the edges have the first two colors."
+    ],
+    "status": "full",
+    "see_also": [
+      "voronoin",
+      "delaunay"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "plots",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "voronoiDiagram",
+    "kind": "function",
+    "signature": "[V, r] = voronoiDiagram(DT)",
+    "summary": "The Voronoi diagram of the points of a delaunayTriangulation.",
+    "doc": "As voronoin gives it, also in space: the first row of V is Inf.",
+    "examples": [
+      {
+        "code": "DT = delaunayTriangulation([0 0; 0 2; 2 0; 2 2; 1 1]);\n[V, r] = voronoiDiagram(DT);\nV, r{5}",
+        "expected": "\nV =\n\n   Inf   Inf\n     1     0\n     0     1\n     1     2\n     2     1\n\n\nans =\n\n     4     3     2     5\n\n"
+      }
+    ],
+    "differs": [
+      "In space the numbers of a cell's vertices ascend, as MathWorks' page says; the order of the vertices themselves is Sagebrush's own.",
+      "A triangulation with constraints is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "voronoin"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "voronoin",
+    "kind": "function",
+    "signature": "[v, c] = voronoin(P)\n[v, c] = voronoin(P, opts)",
+    "summary": "The Voronoi vertices of points in two or more dimensions, and the numbers of those of each point's cell.",
+    "doc": "The first row of v is Inf: cells that have the number 1 are unbounded. The vertices of a cell are in order around it in the plane, and in ascending order in more dimensions.",
+    "examples": [
+      {
+        "code": "[v, c] = voronoin([0 0; 0 2; 2 0; 2 2; 1 1]);\nv, c{5}",
+        "expected": "\nv =\n\n   Inf   Inf\n     1     0\n     0     1\n     1     2\n     2     1\n\n\nans =\n\n     4     3     2     5\n\n"
+      }
+    ],
+    "differs": [
+      "The order of the vertices.",
+      "Of the options Qt, Qx, Qbb, Qc, Qz and Pp are accepted and change nothing; others are refused.",
+      "Which vertices are one is a rule: those that changes in the last digits of the coordinates can bring together, so a turned grid has one vertex in each box. The last digits are judged for each column by itself, by the usual size of its numbers; a column of whole numbers counts as exact, up to 4.5e15. A grid that was moved far away and back keeps some vertices apart, with very short sides between them.",
+      "A side between two cells can be missing where the two hardly touch: where points lie on a common circle or sphere to nearly all their digits, where two points agree to 8 digits or more or columns differ 1e8 times in size, and with times since 1970 that have fractions. Whole numbers help, and times counted from the first one.",
+      "In three and more dimensions rows are one if they are equal or differ in every column by at most 4e-16 of that column's usual size, as 0.1 + 0.2 and 0.3 do; they then share the cell of the first, and their lists in C are the same. Others keep their own, however near: the last row of a closed curve or surface, which is often a little off the first, can so have a tiny cell, and vertices beside it stay apart. Leaving such rows out avoids it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "voronoi",
+      "voronoiDiagram",
+      "delaunayn"
+    ],
+    "upstream_version": "MATLAB R2026b",
+    "tags": [
+      "elementary math",
+      "computational geometry"
+    ]
+  }
+]

@@ -1,0 +1,72 @@
+uniform 3 1 442540288 2.33891 -1.04666 0.669882 0.738464 -0.0769965 -0.663816 -1.80729 -1.80729 0.0859165 2.14916 int32 int32 int32 (0, 3) int32
+uniform 4 3 3833973 0.917452 -0.342037 0.336085 -0.369856 -0.866172 0.112179 -1.57705 1.5014 0.0381984 6.09826 int32 int32 int32 (0, 3) int32
+uniform 5 4 1781002733 0.56826 -0.0362303 0.270786 0.456476 -0.847529 -0.0722061 0.697253 -0.371475 0.0350272 7.45553 int32 int32 int32 (0, 3) int32
+uniform 9 11 2947654697 0.779673 -0.00130996 0.57618 0.583569 -0.572244 -0.301054 1.09067 64.4368 0.0595257 19.3626 int32 int32 int32 (0, 3) int32
+uniform 30 49 3206948604 0.528243 -0.00393149 0.334839 0.0550538 -0.940666 -0.0580564 3.79788 22.6426 0.0037096 89.1167 int32 int32 int32 (0, 3) int32
+uniform 300 584 2836878314 0.503978 -0.000211679 0.381532 -0.327598 -0.864357 -0.079881 20636.9 -301.293 0.000558229 1062.58 int32 int32 int32 (0, 3) int32
+small 88 1481046797 4.91497 -9.83127 0.705387 0.705184 -0.0717243 -1.41067 17.4013 24.7029 2.99801e-09 254.58 int32 int32 int32 (0, 3) int32
+large 90 141059256 5.56674e-10 -2.95382e+07 0.504477 0.606829 -0.614216 -4.71579e+08 -56.9932 45.4256 4.81203e+06 3.04919e+10 int32 int32 int32 (0, 3) int32
+thin 88 1741980085 0.919215 -6.16718e-05 0.00324183 0.999391 -0.0347424 -0.000129373 587.154 19.5687 2.71797e-05 109.161 int32 int32 int32 (0, 3) int32
+float32 69 2498322353 0.527072 -0.00870166 0.290791 0.255265 -0.922106 -0.0817112 -27.281 43.4811 0.0169806 125.664 int32 int32 int32 (0, 3) int32
+list 69 676829670 0.527072 -0.00870166 0.290791 0.255265 -0.922106 -0.0817112 -27.281 43.4811 0.0169806 125.664 int32 int32 int32 (0, 3) int32
+every second 29 1558097213 0.621657 -0.039079 0.415253 0.193666 -0.888852 -0.109497 -13.2427 1.47127 0.0214235 54.1795 int32 int32 int32 (0, 3) int32
+columns turned 69 85209154 0.527072 -0.00870166 0.255265 0.290791 -0.922106 -0.0817112 -27.281 43.4811 0.0169806 125.664 int32 int32 int32 (0, 3) int32
+Fortran 69 2513183889 0.527072 -0.00870166 0.290791 0.255265 -0.922106 -0.0817112 -27.281 43.4811 0.0169806 125.664 int32 int32 int32 (0, 3) int32
+integers 69 2222426597 5.27073e-07 -8701.57 0.290791 0.255265 -0.922106 -81711 -27.2809 43.4811 16980.7 1.76208e+07 int32 int32 int32 (0, 3) int32
+no Qbb 69 2797969781 1 0 0.468086 0.4109 -0.78234 -0.118614 -27.281 43.4811 0.0220044 133.598 int32 int32 int32 (0, 3) int32
+incremental 69 308407420 1 0 0.468086 0.4109 -0.78234 -0.118614 -27.281 43.4811 0.0220044 133.598 int32 int32 int32 (0, 3) int32
+no points ValueError Input points array must have 2 dimensions.
+empty ValueError No points given
+one column ValueError Need at least 2-D data
+one row QhullError
+two rows QhullError
+1-D ValueError Input points array must have 2 dimensions.
+3-D array ValueError Input points array must have 2 dimensions.
+a line QhullError
+NaN ValueError Points cannot contain NaN
+infinite QhullError
+text ValueError could not convert string to float: 'a'
+complex TypeError float() argument must be a string or a real number, not 'complex'
+nearly singular [False, False, True, True]
+array(0, dtype=int32)
+array([[ 0, -1]], dtype=int32)
+ValueError wrong dimensionality in xi
+array([], shape=(3, 0), dtype=int32)
+array([-1,  0, -1,  0,  0], dtype=int32)
+array(0, dtype=int32)
+array([ 0, -1], dtype=int32)
+array(0, dtype=int32)
+ValueError xi has different dimensionality than triangulation
+(2, 3, 1)
+[1.0, 2.0, 4.545454545454545]
+RuntimeError incremental mode not enabled or already closed
+ValueError invalid size for new points array
+None
+(5, [(0, 1, 2), (1, 2, 3), (1, 3, 4), (2, 3, 4)], [5.0, 4.0])
+None
+RuntimeError incremental mode not enabled or already closed
+AttributeError 'int' object has no attribute 'encode'
+('scipy.spatial._qhull', <class 'RuntimeError'>)
+ours
+degenerate 908 wrong 0
+near [0, 1, 2, 3, 4, 5] [[6, 3], [7, 0]] True True [-1, -1]
+repeated 60 True
+scale [np.True_, np.True_]
+found True True
+constraints (True, 72, 0, [])
+constraints (True, 72, 72, [(0, 1), (0, 3), (1, 2), (2, 3)])
+constraints (True, 72, 64, [(0, 1), (0, 3), (1, 2), (2, 3), (4, 5), (4, 7), (5, 6), (6, 7)])
+constraints (False, 72, 0, [(2, 6), (4, 6)])
+constraints (False, 72, 0, [(0, 4), (2, 6), (4, 6)])
+constraints (False, 72, 0, [(4, 5), (5, 6), (6, 7)])
+constraints 0 and 1 cross at a point that is not a vertex
+constraint 0 names a point that doesn't exist
+constraint 0 names a point that doesn't exist
+polygon 64 8 8
+hole 1 is not inside the outer ring
+hole 1 is not inside the outer ring
+hole 2 is inside another hole
+the ring edge from point 0 touches point 4
+ring 0 has fewer than three distinct points
+constraints 0 and 2 cross at a point that is not a vertex
+refused after the start 0

@@ -1,0 +1,22 @@
+{
+ "engine/algo-shapes-alpha-shape/tests/memory.rs :: little_memory_every_limit :: fn little_memory_every_limit() { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/tests/memory.rs :: sweep :: .args([\"-c\", \"ulimit -c 0; ulimit -v $(($1 * 1024)) && exec \\\"$0\\\" --exact child --nocapture --test-threads=1\"]) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/tests/memory.rs :: sweep :: .env(\"MALLOC_ARENA_MAX\", \"1\") #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/tests/memory.rs :: work :: let f = Filtration::new(p, &Limits::default(), &never)?; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

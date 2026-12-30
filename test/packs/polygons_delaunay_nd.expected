@@ -1,0 +1,146 @@
+--- Delaunay
+3 4 1 7e263c10475c True 0.000680662543 4 275657a939e6 cca69406517c (0, 3) True int32 int32
+  planes 6565113d5f14 2.45916061 -1.54339122 (1, 5) (3,) 3 4
+  found [-1, -1, -1, -1] 184b188ad121 int32 (0,) () (5, 10) True
+  weights (1, 4, 3) True True
+  lifted (50, 1) 0.292597 (50, 4) -0.140406
+3 5 3 835b25596db9 True 0.00713066785 6 e3bd983b5430 c411311bdc09 (0, 3) True int32 int32
+  planes d3518eed7661 0.611983127 -0.254784703 (3, 5) (3,) 3 5
+  found [-1, -1, -1, -1] 39c7b91f0549 int32 (0,) () (5, 10) True
+  weights (3, 4, 3) True True
+  lifted (50, 3) 0.993898 (50, 4) 0.7618825
+3 100 522 61636595727b True 0.683652098 62 b25cd6bf1029 45a66f7f5099 (0, 3) True int32 int32
+  planes d9169d18225c 0.378787765 -0.0377183683 (522, 5) (3,) 3 100
+  found [[20, 34, 36, 40], -1, -1, -1] 62c73ed9005d int32 (0,) () (5, 10) True
+  weights (522, 4, 3) True True
+  lifted (50, 522) 0.169424 (50, 4) 0.7857529
+3 2000 12954 950f59ebfe92 True 0.947889467 166 ec0654250de5 575d0bd33606 (0, 3) True int32 int32
+  planes 69b852c12d7f 0.341680887 -0.00277835966 (12954, 5) (3,) 3 2000
+  found [-1, -1, [417, 763, 1489, 1664], [844, 1312, 1515, 1850]] b86b9cccbfc7 int32 (0,) () (5, 10) True
+  weights (12954, 4, 3) True True
+  lifted (50, 12954) 0.137832 (50, 4) 0.6638605
+4 60 817 a0ea3b399a07 True 0.360854024 165 da713512ec0b e35f52d3b5c5 (0, 3) True int32 int32
+  planes b77d266d24c1 0.366131279 -0.0341491395 (817, 6) (4,) 4 60
+  found [-1, [0, 9, 22, 45, 57], -1, -1] 1a68409b3d1f int32 (0,) () (5, 10) True
+  weights (817, 5, 4) True True
+  lifted (50, 817) 0.348818 (50, 5) 0.7764045
+5 40 1239 dc3ca0777781 True 0.0980882639 382 93fcf7110a3c 3f1712fe5828 (0, 3) True int32 int32
+  planes a9ebca9f7fac 0.229706886 -0.0426278651 (1239, 7) (5,) 5 40
+  found [-1, [9, 11, 23, 27, 34, 38], -1, -1] f58face4efb5 int32 (0,) () (5, 10) True
+  weights (1239, 6, 5) True True
+  lifted (50, 1239) 0.797055 (50, 6) 0.9769526
+6 25 872 6f65e26f2271 True 0.0176200772 476 b3c3b882ff81 1a69df2c8b81 (0, 3) True int32 int32
+  planes 83028053ce27 0.304672627 -0.159008398 (872, 8) (6,) 6 25
+  found [-1, -1, -1, -1] 184b188ad121 int32 (0,) () (5, 10) True
+  weights (872, 7, 6) True True
+  lifted (50, 872) 0.653661 (50, 7) 0.1314646
+8 12 27 445bf9a83e3a True 1.42136646e-05 95 7a09d56cc02a 6d395dcfa527 (0, 3) True int32 int32
+  planes 4ec6afae8e7b 0.305156887 -0.379475602 (27, 10) (8,) 8 12
+  found [-1, -1, -1, -1] 184b188ad121 int32 (0,) () (5, 10) True
+  weights (27, 9, 8) True True
+  lifted (50, 27) 0.666931 (50, 9) 0.6694662
+12 15 32 3fd159a3dc12 True 8.98263893e-10 132 069ffcfbf246 1af1781def24 (0, 3) True int32 int32
+  planes 46487385cb55 0.262195348 -0.589034775 (32, 14) (12,) 12 15
+  found [-1, -1, -1, -1] 184b188ad121 int32 (0,) () (5, 10) True
+  weights (32, 13, 12) True True
+  lifted (50, 32) 0.851831 (50, 13) 0.2294894
+again [[20, 3], [21, 3], [22, 7]] (0, 3) [-1, -1, -1]
+added 35 131 ValueError
+closed RuntimeError
+tsearch True
+few QhullError
+nan ValueError
+inf QhullError
+flat QhullError
+same QhullError
+wrong ValueError
+distance ValueError
+--- Voronoi
+random 3 4 (1, 3) fde345b9bca0 0 4f53cda18c2b df34dd0ea350 1 5 True int32 int64 3 4
+random 3 5 (3, 3) ea803be75061 7 2f54d96d0dd8 8a576805e6dc 1 6 True int32 int64 3 5
+random 3 100 (512, 3) f50211196963 634 35cfcc781887 a63311ca9bfe 1 101 True int32 int64 3 100
+random 3 1000 (6388, 3) 196fd975adb9 7432 31875cb49eff 1997161c67af 1 1001 True int32 int64 3 1000
+random 4 50 (647, 4) d99f1839bd29 497 6b7420be233a 751dbe2727a1 1 51 True int32 int64 4 50
+random 5 30 (626, 5) b4456a17b50a 316 00c7609d797a acd584e3616f 1 31 True int32 int64 5 30
+random 6 20 (386, 6) 24108ddfefe9 175 66f9eef22599 78a901b47085 1 21 True int32 int64 6 20
+random 8 11 (15, 8) a0abed67714f 53 801af7cb92d8 3b1fa6f8fd85 1 12 True int32 int64 8 11
+again (53, 3) 1c88c50ce282 80 aee423cb91b1 2ea4a776b245 1 21 True int32 int64 3 23
+added 25 (84, 3) 25
+grid (27, 3) 63ff0cf71f56 108 1f765bacfa46 899fe7d96a29 1 65 True int32 int64 3 64
+grid with a step (27, 3) c2b85237a18b 108 1f765bacfa46 899fe7d96a29 1 65 True int32 int64 3 64
+few QhullError
+nan ValueError
+flat QhullError
+--- hulls
+4 5 5 86c1b3261036 e14f68fe4aa0 0.04341929389 2.317446502 be0f0d987578 (0, 3)
+  seen from outside f247affe9684 1
+4 500 333 18ae39aa0396 fbcbd49d8a9a 244.859672 403.8378332 51dc0d0068ea (0, 3)
+  seen from outside b34574d8eac9 148
+5 200 986 92183ecba107 00c85a5ac9f7 354.5423442 865.449822 30e5eddd4e99 (0, 3)
+  seen from outside 5d165b9fb908 356
+7 40 2682 112b80bd22f2 0d53a6c5a141 207.1063419 1068.746467 86cc61e3f2f0 (0, 3)
+  seen from outside bf6311a83ce5 834
+10 16 553 be2af200787b 665fca391ca0 0.1885566224 5.15341519 294d56db44fe (0, 3)
+  seen from outside e8dbede419d4 385
+in facets [[0, 8], [5, 1], [6, 4], [7, 2]]
+--- interpolation
+4 40 24 85b970532545 d0ca3d88498a 61b00bc9f4f6 7b71f25fb354 (60,) True
+5 30 36 c2f1cd28b218 86eef4c37a8b b51fe2a05618 5c698b830372 (60,) True
+7 14 60 fa20ec6be0c7 f76d944acc3f d8f18c3bd1d8 46d61f5b6b3e (60,) True
+errors ValueError ValueError ValueError QhullError [nan] [nan]
+--- without a tolerance
+3 5 True True True True True True 0.064 0.96
+  on the surface True True
+  corners in the first cell True
+4 3 True True True True True True 0.0016 0.064
+  on the surface True True
+  corners in the first cell True
+5 2 True True True True True True 1e-05 0.001
+  on the surface True True
+  corners in the first cell True
+6 2 True True True True True True 1e-06 0.00012
+  on the surface True True
+  corners in the first cell True
+sides [((2, 1, 1), 64), ((3, 1, 1), 96), ((5, 1, 1), 48), ((8, 0, 1), 8)]
+around True 36
+torus True True True
+centred 3 True True True
+centred 3 True True True
+centred 3 True True True
+centred 4 True True True
+centred 4 True True True
+centred 4 True True True
+a far point 1
+five rows 10 3 5
+six rows 14 6 True
+1000 rows True True True
+1000 rows True True True
+256 ticks 10 3 [1, 2, 3, 4, 5]
+bytes 10 3 [1, 2, 3, 4, 5]
+places True
+100 ticks 1000 True
+256 ticks 1000 True
+512 ticks 1000 True
+1000 ticks 1000 True
+1024 ticks 1000 True
+0.1 + 0.2 [1, 1, 2, 3, 4, 5]
+a millionth of a second [1, 2, 3, 4, 5, 6] True True
+a small column [1, 2, 3, 4, 5, 6]
+helpers [True, True, True]
+1 QhullError: QH6154 Qhull precision error: Initial simplex is flat (facet 1 is coplanar with the interior point) QhullError: QH6154 Qhull precision error: Initial simplex is flat (the points lie in a hyperplane, but for the rounding of their coordinates) QhullError: QH6154 Qhull precision error: Initial simplex is flat (facet 1 is coplanar with the interior point)
+[True, True] [True, True]
+True
+12 1 True True
+20 1 True True
+the 5-cube's dual 1.0 2.98142397
+NotImplementedError: scipy.spatial.Delaunay with furthest_site=True is not in Sagebrush yet
+NotImplementedError: scipy.spatial.Voronoi with furthest_site=True is not in Sagebrush yet
+NotImplementedError: scipy.spatial.Delaunay with the Qhull option 'Qu' is not in Sagebrush yet
+NotImplementedError: scipy.interpolate.LinearNDInterpolator in more than 3 dimensions takes points or a scipy.spatial.Delaunay, and in Sagebrush no other triangulation
+QhullError: QH6214 qhull input error: not enough points(3) to construct initial simplex (need 6)
+--- memory
+Delaunay refused: True True 20
+Voronoi refused: True True 20
+ConvexHull refused: True True 20
+refused after the start: 0
+too little and enough both seen: True

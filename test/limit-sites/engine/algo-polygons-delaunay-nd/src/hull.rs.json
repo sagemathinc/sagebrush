@@ -1,0 +1,32 @@
+{
+ "engine/algo-polygons-delaunay-nd/src/hull.rs ::  :: use crate::{filled, room, Error, Limits, Poll}; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/src/hull.rs :: build :: fn build(geo: &mut Geo, limits: &Limits, poll: &mut Poll) -> Result<Sphere, Error> { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/src/hull.rs :: build :: let mut t = Sphere::new(d, &first, limits.cells)?; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/src/hull.rs :: hull :: let mut sphere = build(&mut geo, limits, &mut poll)?; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/src/hull.rs :: hull :: pub fn hull(points: &[f64], d: usize, on: bool, limits: &Limits, stop: &dyn Fn() -> bool) -> Result<Hull, Error> { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/src/hull.rs :: hull :: sphere = build(&mut few, limits, &mut poll)?; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

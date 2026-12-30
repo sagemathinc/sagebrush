@@ -1,0 +1,7 @@
+{
+ "engine/algo-triangles-power-voronoi/src/tri.rs ::  :: const DEAD: u32 = u32::MAX - 1; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

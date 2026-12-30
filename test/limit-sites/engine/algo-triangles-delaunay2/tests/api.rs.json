@@ -1,0 +1,22 @@
+{
+ "engine/algo-triangles-delaunay2/tests/api.rs :: extremes :: let (a, b) = (i64::MIN, i64::MAX); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/tests/api.rs :: extremes :: let m = f64::MAX; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/tests/api.rs :: small_and_flat :: (vec![[0.0, f64::MAX], [0.0, -f64::MAX], [0.0, 5e-324]], vec![1, 2, 0]), #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/tests/api.rs :: small_and_flat :: assert_eq!(s.nearest([i64::MAX, i64::MAX]), Ok(Some(0))); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "engine/algo-triangles-predicates/tests/fixed.rs :: a_small_stack_is_enough :: let huge = [f64::MAX, f64::MAX, f64::MAX]; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-predicates/tests/fixed.rs :: batch_forms :: assert_eq!((CANCEL_STRIDE, MAX_COMPONENTS), (1024, 1 << 30)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-predicates/tests/fixed.rs :: sum_just_below_the_limit_is_refused :: fn sum_just_below_the_limit_is_refused() { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

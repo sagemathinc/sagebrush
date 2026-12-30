@@ -1,0 +1,22 @@
+{
+ "engine/algos-polygons/src/delaunay_nd.rs ::  :: use delaunay_nd::{Delaunay, Error, Limits}; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-polygons/src/delaunay_nd.rs :: made :: let h = delaunay_nd::hull(&x, d, on != 0.0, &Limits { cells: facets as usize }, &stop).map_err(code)?; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-polygons/src/delaunay_nd.rs :: made :: let mut t = Delaunay::new(&x, d, &Limits { cells: cells as usize }, &stop).map_err(code)?; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-polygons/src/delaunay_nd.rs :: made :: let t = Delaunay::new(&x, d, &Limits { cells: cells as usize }, &stop).map_err(code)?; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

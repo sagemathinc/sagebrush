@@ -1,0 +1,12 @@
+{
+ "engine/algo-shapes-alpha-shape/src/complex.rs :: a_distant_point_does_not_widen_the_intervals :: for far in [1.0, 1e100, 1e160, 1e200, 1e300, f64::MAX] { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/src/complex.rs :: build :: usize::MAX, #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

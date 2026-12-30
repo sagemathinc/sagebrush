@@ -1,0 +1,2 @@
+The Rust code adapts nothing. Its Python side, `lib/_packs/contour_tri_interp.py`, adapts the handling of arguments in
+SciPy 1.18.1's `scipy/interpolate/_interpnd.pyx` (BSD 3-Clause): see the section SciPy.

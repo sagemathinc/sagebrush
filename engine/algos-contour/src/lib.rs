@@ -2,8 +2,16 @@
 //! Written by scripts/packs.mjs sync, from the files beside this one.
 #![cfg(target_arch = "wasm32")]
 
+mod tri_interp;
+
 /// The module's kernels, a line each.
-const KERNELS: &[algohost::Kernel] = &[];
+const KERNELS: &[algohost::Kernel] = &[
+    tri_interp::SURFACE,
+    tri_interp::GRADIENTS,
+    tri_interp::SPACE,
+    tri_interp::LOCATE,
+    tri_interp::LOCATE_SPACE,
+];
 
 #[no_mangle]
 // SAFETY: an export of the kernels' wasm ABI (no_mangle; the alg_ prefix keeps the symbol

@@ -1,0 +1,14 @@
+random 2 14 20 True
+random 3 9 15 True
+grid 2 9 9 True
+grid 3 8 11 True
+far 2 11 12 True
+far 3 9 11 True
+scaled 2 14 18 True
+scaled 3 9 13 True
+crossings True
+star 14.5 14.5
+boundary ok
+v4 True
+20000 2 True True True
+4000 3 True True True

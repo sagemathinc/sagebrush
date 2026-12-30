@@ -1,0 +1,12 @@
+{
+ "engine/algos-triangles/src/cdt.rs :: cell :: let scale = if (1e-100..1e100).contains(&most) || !(most > 0.0) { 1.0 } else { (1.0 / most).min(f64::MAX) }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-triangles/src/cdt.rs :: cell :: let width = [0, 1].map(|k| high[k] * 0.5 - low[k] * 0.5); // (half of it: the whole may be too large) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

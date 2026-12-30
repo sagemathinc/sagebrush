@@ -1,5 +1,102 @@
 [
   {
+    "name": "scipy.spatial.ConvexHull",
+    "kind": "class",
+    "signature": "(points, incremental=False, qhull_options=None)",
+    "summary": "The convex hull of points in two or more dimensions: vertices, facets, volume and area.",
+    "doc": "`vertices` are the rows of `points` at the corners, `simplices` the corners of each piece of the boundary, `neighbors` the pieces next to it, `equations` the rows $[n, c]$ with $n \\cdot x + c \\le 0$ inside. In the plane `volume` is the area and `area` the perimeter. Points in a hyperplane, or too few, raise QhullError.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import ConvexHull\nh = ConvexHull([[0, 0], [2, 0], [2, 2], [0, 2], [1, 1]])\n(h.vertices.tolist(), h.volume, h.area)",
+        "expected": "([0, 1, 2, 3], 4.0, 8.0)\n"
+      },
+      {
+        "code": "from scipy.spatial import ConvexHull\nh = ConvexHull([[0, 0], [1, 0], [0, 1]], incremental=True)\nh.add_points([[1, 1]])\n(h.vertices.tolist(), h.volume)",
+        "expected": "([0, 1, 3, 2], 1.0)\n"
+      }
+    ],
+    "differs": [
+      "The order of simplices is Sagebrush's own, as is the way a facet with more corners than a simplex is cut; SciPy promises neither. The vertices of a hull in the plane are counterclockwise, as SciPy says.",
+      "The hull is that of the numbers given, with no tolerance: a point outside the others by one rounding is a vertex, where Qhull leaves it out. In more than three dimensions points in a hyperplane but for their rounding are refused, as by SciPy.",
+      "Of Qhull's options Qt, Qc, QGn and QG-n work, those that only concern Qhull's rounding change nothing, and any other raises NotImplementedError.",
+      "add_points computes the hull again from all points."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.spatial.Delaunay",
+      "scipy.spatial.HalfspaceIntersection",
+      "scipy.spatial.convex_hull_plot_2d"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "scipy.spatial.Delaunay",
+    "kind": "class",
+    "signature": "(points, furthest_site=False, incremental=False, qhull_options=None)",
+    "summary": "The Delaunay triangulation of points in two or more dimensions, with point location.",
+    "doc": "`simplices` has the cells (indices of points; triangles counterclockwise), `neighbors` the cell opposite each vertex (-1 on the hull), `convex_hull` the hull's facets, `transform` the maps to barycentric coordinates. `find_simplex(xi)` gives the cell that contains each point, -1 for none. Points in one hyperplane raise QhullError.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import Delaunay\ntri = Delaunay([[0, 0], [0, 3], [2, 0], [3, 2]])\ntri.simplices",
+        "expected": "array([[0, 2, 1],\n       [1, 2, 3]], dtype=int32)\n"
+      },
+      {
+        "code": "from scipy.spatial import Delaunay\ntri = Delaunay([[0, 0], [0, 3], [2, 0], [3, 2]])\ntri.find_simplex([[0.5, 0.5], [2, 2], [4, 4]])",
+        "expected": "array([ 0,  1, -1], dtype=int32)\n"
+      },
+      {
+        "code": "import numpy as np\nfrom scipy.spatial import Delaunay\ntri = Delaunay(np.vstack([np.zeros(4), np.eye(4), np.full(4, 0.2)]))\ntri.nsimplex, tri.find_simplex([[0.1, 0.1, 0.1, 0.1], [1, 1, 1, 1]]).tolist()",
+        "expected": "(5, [0, -1])\n"
+      }
+    ],
+    "differs": [
+      "furthest_site=True and Qhull options that change the result raise NotImplementedError.",
+      "The order of the cells is Sagebrush's own: sorted, a triangle from its least index, in more dimensions the corners ascending but for the last two, which give the orientation. SciPy promises none. More points on one circle or sphere than a cell has corners may be cut into other cells.",
+      "Decided exactly: every different point is a vertex, and only a repeated one is in coplanar. Qhull leaves out points that are very near others.",
+      "add_points computes everything again."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.spatial.Voronoi",
+      "scipy.spatial.ConvexHull",
+      "scipy.interpolate.LinearNDInterpolator"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "scipy.spatial.HalfspaceIntersection",
+    "kind": "class",
+    "signature": "(halfspaces, interior_point, incremental=False, qhull_options=None)",
+    "summary": "The vertices of an intersection of half-spaces, given a point inside.",
+    "doc": "A row $[a, b]$ of `halfspaces` is $a \\cdot x + b \\le 0$. `intersections` has the vertices and `dual_facets` the half-spaces that meet in each. A point that is not strictly inside raises QhullError.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom scipy.spatial import HalfspaceIntersection\nh = HalfspaceIntersection(np.array([[-1, 0, 0], [0, -1, 0], [1, 1, -2.0]]), np.array([0.5, 0.5]))\nsorted((h.intersections + 0.0).tolist())",
+        "expected": "[[0.0, 0.0], [0.0, 2.0], [2.0, 0.0]]\n"
+      }
+    ],
+    "differs": [
+      "The order of the intersections is Sagebrush's own; SciPy promises none.",
+      "Each vertex is given once, rounded from its exact value; one where more half-spaces meet than there are dimensions is not repeated.",
+      "For an unbounded set, rows with inf or nan stand for the extreme directions; Qhull lists points there that are not in the set.",
+      "dual_points has a row for each half-space after add_halfspaces too, where SciPy keeps only the first ones."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.spatial.ConvexHull"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "computational geometry"
+    ]
+  },
+  {
     "name": "scipy.spatial.KDTree",
     "kind": "class",
     "signature": "(data, leafsize=10, compact_nodes=True, copy_data=False, balanced_tree=True, boxsize=None)",
@@ -19,6 +116,65 @@
     "upstream_version": "SciPy 1.18.1"
   },
   {
+    "name": "scipy.spatial.QhullError",
+    "kind": "class",
+    "signature": "(*args)",
+    "summary": "The error for points that have no triangulation, hull or diagram; a RuntimeError.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import ConvexHull, QhullError\ntry:\n    ConvexHull([[0, 0], [1, 1], [2, 2]])\nexcept QhullError as e:\n    print(str(e)[:6])",
+        "expected": "QH6154\n"
+      }
+    ],
+    "differs": [
+      "The messages are shorter than Qhull's."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.spatial.Delaunay",
+      "scipy.spatial.ConvexHull"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "scipy.spatial.Voronoi",
+    "kind": "class",
+    "signature": "(points, furthest_site=False, incremental=False, qhull_options=None)",
+    "summary": "The Voronoi diagram of points in two or more dimensions: vertices, ridges and regions.",
+    "doc": "`ridge_points` has the pairs of points with a common ridge and `ridge_vertices` its vertices, -1 at infinity: in the plane its two ends, in space those around it in turn; `regions[point_region[i]]` lists the vertices of the region of point i. Points in one hyperplane raise QhullError.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import Voronoi\nvor = Voronoi([[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]])\nvor.vertices, vor.regions[vor.point_region[4]]",
+        "expected": "(array([[0.5, 0.5],\n       [0.5, 1.5]]), [-1, 1, 0])\n"
+      },
+      {
+        "code": "import itertools\nfrom scipy.spatial import Voronoi\nvor = Voronoi(list(itertools.product([0, 1, 2], repeat=3)))\nvor.vertices.shape, vor.ridge_dict[4, 13]",
+        "expected": "((8, 3), [0, 1, 3, 2])\n"
+      }
+    ],
+    "differs": [
+      "furthest_site=True and Qhull options other than Qbb, Qc, Qz and Qx raise NotImplementedError.",
+      "The order of vertices, ridges and regions is Sagebrush's own, that of the points; SciPy promises none. Regions in the plane run counterclockwise.",
+      "Which vertices are one is a rule: those that changes in the last digits of the coordinates can bring together, so a turned grid has one vertex in each box. The last digits are judged for each column by itself, by the usual size of its numbers; a column of whole numbers counts as exact, up to 4.5e15. A grid that was moved far away and back keeps some vertices apart, with very short sides between them. SciPy joins more the farther the points lie from the origin, and so loses vertices and points.",
+      "A side between two cells can be missing where the two hardly touch: where points lie on a common circle or sphere to nearly all their digits, where two points agree to 8 digits or more or columns differ 1e8 times in size, and with times since 1970 that have fractions. Whole numbers help, and times counted from the first one.",
+      "In three and more dimensions rows are one if they are equal or differ in every column by at most 4e-16 of that column's usual size, as 0.1 + 0.2 and 0.3 do; they then share the region of the first, with the same number in point_region. Others keep their own, however near: the last row of a closed curve or surface, which is often a little off the first, can so have a tiny region, and vertices beside it stay apart. Leaving such rows out avoids it.",
+      "In three and more dimensions SciPy leaves out unbounded ridges with few vertices, and in grids of four dimensions adds pairs of points without one.",
+      "add_points computes the diagram again from all points."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.spatial.Delaunay",
+      "scipy.spatial.voronoi_plot_2d"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "computational geometry"
+    ]
+  },
+  {
     "name": "scipy.spatial.cKDTree",
     "kind": "class",
     "signature": "(data, leafsize=16, compact_nodes=True, copy_data=False, balanced_tree=True, boxsize=None)",
@@ -36,6 +192,52 @@
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.convex_hull_plot_2d",
+    "kind": "function",
+    "signature": "(hull, ax=None)",
+    "summary": "Draw a convex hull in the plane, and return the figure.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import ConvexHull, convex_hull_plot_2d\nfig = convex_hull_plot_2d(ConvexHull([[0, 0], [2, 0], [1, 1]]))\nlimits = fig.gca().get_xlim()\nimport matplotlib.pyplot as plt\nplt.close(fig)\nlimits",
+        "expected": "(np.float64(-0.2), np.float64(2.2))\n"
+      }
+    ],
+    "differs": [
+      "Not compared with SciPy's picture, only with its documentation."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.spatial.ConvexHull"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "scipy.spatial.delaunay_plot_2d",
+    "kind": "function",
+    "signature": "(tri, ax=None)",
+    "summary": "Draw a triangulation of points in the plane, and return the figure.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import Delaunay, delaunay_plot_2d\nfig = delaunay_plot_2d(Delaunay([[0, 0], [2, 0], [1, 1]]))\nlimits = fig.gca().get_xlim()\nimport matplotlib.pyplot as plt\nplt.close(fig)\nlimits",
+        "expected": "(np.float64(-0.2), np.float64(2.2))\n"
+      }
+    ],
+    "differs": [
+      "Not compared with SciPy's picture, only with its documentation."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.spatial.Delaunay"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "computational geometry"
+    ]
   },
   {
     "name": "scipy.spatial.distance.braycurtis",
@@ -534,5 +736,51 @@
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.spatial.tsearch",
+    "kind": "function",
+    "signature": "(tri, xi)",
+    "summary": "The triangles of a Delaunay triangulation that contain given points; find_simplex as a function.",
+    "examples": [
+      {
+        "code": "import warnings\nfrom scipy.spatial import Delaunay, tsearch\nwarnings.simplefilter('ignore')\ntsearch(Delaunay([[0, 0], [1, 0], [0, 1]]), [[0.2, 0.2], [2, 2]])",
+        "expected": "array([ 0, -1], dtype=int32)\n"
+      }
+    ],
+    "differs": [
+      "Deprecated, as in SciPy: use Delaunay.find_simplex."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.spatial.Delaunay"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "computational geometry"
+    ]
+  },
+  {
+    "name": "scipy.spatial.voronoi_plot_2d",
+    "kind": "function",
+    "signature": "(vor, ax=None, *, show_points=True, show_vertices=True, line_colors='k', line_width=1.0, line_alpha=1.0, point_size=None)",
+    "summary": "Draw a Voronoi diagram of the plane: points, vertices and ridges.",
+    "examples": [
+      {
+        "code": "from scipy.spatial import Voronoi, voronoi_plot_2d\nfig = voronoi_plot_2d(Voronoi([[0, 0], [2, 0], [1, 1]]))\nlimits = fig.gca().get_xlim()\nimport matplotlib.pyplot as plt\nplt.close(fig)\nlimits",
+        "expected": "(np.float64(-0.2), np.float64(2.2))\n"
+      }
+    ],
+    "differs": [
+      "Not compared with SciPy's picture, only with its documentation."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.spatial.Voronoi"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "computational geometry"
+    ]
   }
 ]

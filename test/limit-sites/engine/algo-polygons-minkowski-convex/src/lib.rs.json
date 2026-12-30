@@ -1,0 +1,47 @@
+{
+ "engine/algo-polygons-minkowski-convex/src/lib.rs ::  :: pub const MAX_PAIRS: u64 = u32::MAX as u64; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-minkowski-convex/src/lib.rs ::  :: pub const MAX_POINTS: u64 = 1 << 30; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-minkowski-convex/src/lib.rs :: difference_body3 :: space(a, a, true, u64::MAX, stop) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-minkowski-convex/src/lib.rs :: fmt :: Error::TooManyPairs => write!(f, \"more than {MAX_PAIRS} pairs of hull vertices\"), #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-minkowski-convex/src/lib.rs :: fmt :: Error::TooManyPoints => write!(f, \"more than {MAX_POINTS} points\"), #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-minkowski-convex/src/lib.rs :: meet3 :: Grid::Big(a, b) => sum::locate3(&sum::sum3::<Big>(&a, &b, u64::MAX, &ctl)?, &ctl), #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-minkowski-convex/src/lib.rs :: meet3 :: Grid::Small(a, b) => sum::locate3(&sum::sum3::<Small>(&a, &b, u64::MAX, &ctl)?, &ctl), #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-minkowski-convex/src/lib.rs :: obstacle3 :: space(a, b, true, u64::MAX, stop) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-minkowski-convex/src/lib.rs :: sum3 :: space(a, b, false, u64::MAX, stop) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

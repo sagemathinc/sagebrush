@@ -14,6 +14,10 @@ FUNCTIONS = {
     "cluster": {"medoids_kmedoids": "k_medoids=fit k_medoids_line=line k_medoids_gap=gap",
                 "choosek_choose_k": "gap_statistic=gap choose_k=choose consensus_clustering=consensus consensus_calibrate=calibrate "
                                     "consensus_delta=delta"},
+    "geometry": {"triangles_predicates": "orient2d orient3d incircle insphere",
+                 "triangles_cdt": "triangulate_polygon=polygon",
+                 "triangles_power_voronoi": "power_diagram lloyd",
+                 "polygons_minkowski_convex": "minkowski_sum=convex_sum"},
     "signal": {"denoise_tv": "denoise_tv=anisotropic denoise_tv_isotropic=isotropic denoise_tv_path=path"},
     "text": {"words_phonetic_stem": "stem soundex metaphone nysiis cologne match_rating_codex match_rating_compare fold syllables tokens "
                                     "remove_stop_words sentences text_counts readability ngram_profile profile_distance guess_language"},
@@ -39,6 +43,8 @@ PACKAGES = {
     "sko": "optimize.particle_swarm optimize.genetic_algorithm", "pygad": "optimize.genetic_algorithm", "geneticalgorithm": "optimize.genetic_algorithm",
     "deap": "optimize.genetic_algorithm", "cma": "optimize.cma_es", "kmedoids": "cluster.k_medoids", "sklearn_extra": "cluster.k_medoids",
     "pyclustering": "cluster.k_medoids", "gap_statistic": "cluster.gap_statistic", "skimage": "signal.denoise_tv", "prox_tv": "signal.denoise_tv",
+    "shewchuk": "geometry.orient2d", "robust_predicates": "geometry.orient2d", "mapbox_earcut": "geometry.triangulate_polygon",
+    "earcut": "geometry.triangulate_polygon", "triangle": "geometry.triangulate_polygon", "pyclipper": "geometry.minkowski_sum",
     "nltk": "text.stem text.sentences", "snowballstemmer": "text.stem", "jellyfish": "text.soundex linkage.jaro_winkler",
     "metaphone": "text.metaphone", "phonetics": "text.metaphone", "textstat": "text.readability", "langdetect": "text.guess_language",
     "recordlinkage": "linkage", "splink": "linkage", "Levenshtein": "linkage.levenshtein",
@@ -49,6 +55,7 @@ WORDS = (("knapsack", "optimize.knapsack"), ("tsp", "optimize.traveling_salesman
          ("swarm", "optimize.particle_swarm"), ("genetic", "optimize.genetic_algorithm"), ("cmaes", "optimize.cma_es"), ("medoid", "cluster.k_medoids"),
          ("gapstat", "cluster.gap_statistic"), ("denoisetv", "signal.denoise_tv"), ("totalvariation", "signal.denoise_tv"), ("minimax", "approx.minimax"),
          ("stemmer", "text.stem"), ("soundex", "text.soundex"), ("metaphone", "text.metaphone"),
+         ("minkowskisum", "geometry.minkowski_sum"), ("powerdiagram", "geometry.power_diagram"), ("earcut", "geometry.triangulate_polygon"),
          ("recordlinkage", "linkage"), ("jarowinkler", "linkage.jaro_winkler"))
 
 

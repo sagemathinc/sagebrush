@@ -1,0 +1,102 @@
+{
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs ::  :: const NONE: u32 = u32::MAX; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: cells_fill_the_hull :: let h = hull(&x, d, false, &Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: det :: let r = (c..n).max_by(|&a, &b| m[a][c].abs().total_cmp(&m[b][c].abs())).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: far_and_near_and_of_all_sizes :: assert_eq!(hull(&x, 3, false, &Limits::default(), &go).unwrap().vertices, [0, 1, 2, 4]); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: far_and_near_and_of_all_sizes :: let (a, b) = (hull(&x, 4, false, &Limits::default(), &go).unwrap(), hull(&y, 4, false, &Limits::default(), &go).unwrap()); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: far_and_near_and_of_all_sizes :: let h = hull(&y, d, false, &Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: hulls_in_high_dimensions_have_their_volume :: let h = hull(&x, d, false, &Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: points_on_the_boundary :: assert_eq!(hull(&x, 3, false, &Limits::default(), &go).unwrap().on, Vec::<[u32; 2]>::new()); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: points_on_the_boundary :: let h = hull(&x, 3, true, &Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: regular_polytopes :: let h = hull(&cross(d), d, true, &Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: regular_polytopes :: let h = hull(&grid(3, d.min(5), 1.0), d.min(5), false, &Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: regular_polytopes :: let h = hull(&x, 4, false, &Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: stops_when_asked :: assert_eq!(Delaunay::new(&x, 4, &Limits::default(), &stop).err(), Some(Error::Stopped)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: stops_when_asked :: assert_eq!(hull(&x, 4, false, &Limits::default(), &|| true).err(), Some(Error::Stopped)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: tri :: Delaunay::new(x, d, &Limits::default(), &go).unwrap() #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: turned_grids_have_their_vertices_in_place :: let far = |q: &[f64]| p.iter().zip(q).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: what_is_refused :: assert_eq!(hull(&x, 3, false, &Limits { cells: 20 }, &go).err(), Some(Error::TooManyCells)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: what_is_refused :: let bowl = |x: &[f64], d| hull(x, d, false, &Limits::default(), &go).err(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: what_is_refused :: let few = Limits { cells: 100 }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/properties.rs :: what_is_refused :: let new = |x: &[f64], d| Delaunay::new(x, d, &Limits::default(), &go).err(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

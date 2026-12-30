@@ -1,0 +1,67 @@
+{
+ "engine/algo-hulls-polytope-dd/src/canon.rs ::  :: use crate::{Error, HInput, HReport, Limits, Polyhedron, RowStatus, VInput, VReport, Q}; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/src/canon.rs :: add :: if self.bytes > self.lim.max_bytes { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/src/canon.rs :: assemble :: lim: &Limits, #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/src/canon.rs :: check :: lim: &'a Limits, #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/src/canon.rs :: check_dim :: Maximal, #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/src/canon.rs :: check_dim :: if dim == 0 || whole.is_none_or(|b| b > isize::MAX as usize) { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/src/canon.rs :: from_h :: Kind::Maximal => match needed.get(tight.row(j)) { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/src/canon.rs :: from_h :: Kind::Maximal if tight.row(j) == tight.row(0) => RowStatus::Redundant, #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/src/canon.rs :: from_h :: pub fn from_h(input: &HInput, lim: &Limits, cancel: &dyn Fn() -> bool) -> Result<(Polyhedron, HReport), Error> { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/src/canon.rs :: from_v :: Kind::Maximal => match needed.get(tight.row(g)) { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/src/canon.rs :: from_v :: pub fn from_v(input: &VInput, lim: &Limits, cancel: &dyn Fn() -> bool) -> Result<(Polyhedron, VReport), Error> { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/src/canon.rs :: insert :: self.rows.sort_by_key(|(c, _)| if *c == 0 { usize::MAX } else { *c }); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/src/canon.rs :: select :: let mut kind = Kind::Maximal; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -338,10 +338,23 @@ def inpolygon_(nargout, xq, yq, xv, yv):
         raise _err("inpolygon: xq and yq must have the same size.")
     if _numel(xv) != _numel(yv):
         raise _err("inpolygon: xv and yv must have the same length.")
+    sh = _arr(xq).shape
+    # (many points or vertices: a compiled kernel with the same signs; the loop below takes about 0.3 microseconds for a
+    # point and an edge, the kernel's first call about 0.1 s, a later one 1 ms.  Without the kernel, the loop)
+    work = _numel(xv) * _numel(xq)
+    if work >= (10_000 if "_packs.triangles_predicates" in _sys.modules else 400_000):
+        try:
+            from _packs.triangles_predicates import inpolygon
+            at = inpolygon(*(_farr(v).reshape(-1).astype(np.float64) for v in (xq, yq, xv, yv)))
+        except (ImportError, MemoryError, RuntimeError):
+            pass
+        else:
+            if at is None:
+                raise _err("inpolygon: the vertices must be finite.")
+            r = [_box(v.reshape(sh)) for v in ((at != 0, at == 2) if nargout > 1 else (at != 0,))]
+            return r[0] if nargout <= 1 else r
     X, Y = [float(v) for v in _farr(xv).reshape(-1).tolist()], [float(v) for v in _farr(yv).reshape(-1).tolist()]
     qx, qy = [float(v) for v in _farr(xq).reshape(-1).tolist()], [float(v) for v in _farr(yq).reshape(-1).tolist()]
-    if len(X) * len(qx) > 20_000_000:
-        raise _err("inpolygon of %d points and %d vertices is not supported in Sagebrush: too much work." % (len(qx), len(X)))
     loops, cur = [], []
     for a, b in list(zip(X, Y)) + [(_math.nan, _math.nan)]:
         if a != a or b != b:
@@ -373,7 +386,6 @@ def inpolygon_(nargout, xq, yq, xv, yv):
                     wind -= 1
         inside.append(edge or wind != 0)
         on.append(edge)
-    sh = _arr(xq).shape
     r = [_box(np.array(v, dtype=bool).reshape(sh)) for v in (inside, on)]
     return r[0] if nargout <= 1 else r
 

@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-shapes-alpha-shape"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Alpha shapes in the plane and in space with the full filtration, by exact predicates"
+
+[lib]
+name = "al_c_alpha_shape"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

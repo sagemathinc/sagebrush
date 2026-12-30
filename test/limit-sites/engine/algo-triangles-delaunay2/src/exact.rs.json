@@ -1,0 +1,22 @@
+{
+ "engine/algo-triangles-delaunay2/src/exact.rs :: moderate_range :: assert!(i64::MIN.moderate() && i64::MAX.moderate()); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/src/exact.rs :: rounding :: assert_eq!(f(((1 << 54) - 1) * 4 - 1, 8, 971), f64::MAX); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/src/exact.rs :: rounding :: assert_eq!(f((1 << 53) - 1, 1, 971), f64::MAX); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/src/exact.rs :: sums :: let f = [(i64::MIN, 2034), (-1, 0), ((1 << 53) - 1, 2045), (3, 700), (i64::MAX, 63), (-(1 << 52) - 1, 1000), (1, 1)]; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

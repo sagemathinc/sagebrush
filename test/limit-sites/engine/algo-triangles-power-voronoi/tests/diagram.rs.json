@@ -1,0 +1,22 @@
+{
+ "engine/algo-triangles-power-voronoi/tests/diagram.rs :: any_bits_are_safe :: 0 => [0.0, -0.0, 1.0, 5e-324, f64::MAX, f64::MIN, f64::MIN_POSITIVE, 1e300][r.below(8) as usize], #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/diagram.rs :: bx :: Window::Box { min: [a, b], max: [c, d] } #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/diagram.rs :: extreme_integers :: let m = [i64::MIN, i64::MAX]; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/diagram.rs :: extreme_integers :: let w = [i64::MAX, i64::MIN, i64::MAX, i64::MIN, 0, 1]; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

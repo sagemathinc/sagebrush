@@ -1,0 +1,76 @@
+normal 2 5 5 2c56515930d1 5 c2fe01e9b853 5 c4ca2f7f65d8 0.43214277232 4.88089725 True
+normal 2 300 11 bebcdae8084a 11 3fa056146546 11 11eb09e1c901 19.821345645 16.613858419 True
+normal 3 4 4 02b6deebe10f 4 275657a939e6 4 f16c0451aca7 0.57181587394 7.3658207257 True
+normal 3 60 21 e29d5ff05a98 38 4e745e95f9fb 38 2ea9b64a2306 33.131712077 55.084745072 True
+normal 3 2000 43 2f480b004c8b 82 3babee68c0c2 82 d36419019318 136.62349719 136.13937657 True
+normal 4 40 26 d437e2de11b1 100 c3b865de873d 100 1b75909ea9db 27.7137591 86.846500246 True
+normal 5 25 22 4cfc17b9e5f9 162 5bbd1c5d1956 162 9620cefb2021 26.451396245 130.93706643 True
+normal 6 15 15 7d18b5481a84 102 ccb7817bc38f 102 97421b4d624e 2.7011257309 33.555460644 True
+normal 8 12 12 8e0b0301e2b3 92 06f89c2056b4 92 5185fbc7746e 0.11701219684 3.2360978929 True
+normal 13 15 15 7d18b5481a84 54 c82374569bd8 54 0dcdfaffe6a9 7.2512154213e-05 0.0070383043415 True
+grid 2 40 6 4a7100fce13a 6 f79f7de6d7ab 6 ad7ca44de27c 8 10.828427125 True
+grid 3 60 13 8091652684dc - - 10 66353077340d 25.666666667 50.461598969 True
+grid 4 40 25 d73b3b4e4db8 - - 42 a5038578d407 60.083333333 155.6007384 True
+cube 2 4 5496399af850 4 92dcf9f6960a 4 13dd29bf8a8d 1 4 True
+cross 2 4 02b6deebe10f 4 0b292c6ed161 4 cffdfc30eef0 2 5.6568542495 True
+cube 3 8 809d533fc370 - - 6 9245c4da9091 1 6 True
+cross 3 6 b0229c06acf4 8 4edc6b2c82d9 8 ca6374ceb680 1.3333333333 6.9282032303 True
+cube 4 16 be2af200787b - - 8 51b0004d359b 1 8 True
+cross 4 8 809d533fc370 16 db34f11e13d2 16 14e55c23be63 0.66666666667 5.3333333333 True
+far 17 34d639fa42eb 30 db2a5a68c4cc 30 b2b5e01dbb42 13.573652771 31.041217378 True
+ints int32 int32 int32 float64 float64 True 178
+lists int32 int32 int32 float64 float64 True 178
+tuples int32 int32 int32 float64 float64 True 178
+float32 int32 int32 int32 float64 float64 True 178
+locked int32 int32 int32 float64 float64 True 178
+small int32 int32 int32 float64 float64 True 178
+fortran int32 int32 int32 float64 float64 True 178
+step int32 int32 int32 float64 float64 True 178
+turned int32 int32 int32 float64 float64 True 178
+objects int32 int32 int32 float64 float64 True 178
+empty IndexError
+none ValueError
+column ValueError
+nan ValueError
+inf QhullError
+one QhullError
+two QhullError
+line QhullError
+same QhullError
+text ValueError
+ragged ValueError
+arguments AttributeError TypeError QhullError RuntimeError True
+coplanar [5] None [0.0, 0.0] [2.0, 2.0] 2 6
+QG4 [0, 1, 2, 3] [((-0.707106781, -0.707106781, 1.414213562), True), ((0.0, 1.0, -2.0), False), ((0.707106781, -0.707106781, -1.414213562), False), ((0.707106781, 0.707106781, -2.828427125), False)]
+QG-4 [0, 1, 2, 3] [((-0.707106781, -0.707106781, 1.414213562), False), ((0.0, 1.0, -2.0), True), ((0.707106781, -0.707106781, -1.414213562), True), ((0.707106781, 0.707106781, -2.828427125), True)]
+QG0 [1, 2, 3, 4] [((-1.0, 0.0, 0.0), False), ((0.0, -1.0, 0.0), False), ((0.0, 1.0, -2.0), False), ((1.0, 0.0, -2.0), True)]
+added [0, 1, 2, 3] 1.0 4 ValueError
+again 2.0 7
+closed RuntimeError
+the same array [9.0, 9.0]
+half-spaces [([0.0, 0.0], [0, 1]), ([0.0, 2.0], [0, 3]), ([0.8, 2.4], [2, 3]), ([2.0, 0.0], [1, 2])] 4 666f185f7cb3 4 02b6deebe10f 3.6571428571 8.2644298622
+half-spaces 2 30 [([-1.32263193, 0.04160573], [1, 11]), ([-1.18472221, -0.56084788], [1, 20]), ([-0.5435497, -1.06179722], [2, 20]), ([-0.5010765, 1.31262065], [11, 19]), ([0.45662336, -1.137239], [2, 9]), ([0.8050114, 1.05844493], [6, 19]), ([1.60615514, 0.28662707], [6, 9])] 7 977e6bb328bd 7 ab747b7c9db0 1.875972928 5.1503427871
+half-spaces 3 30 ff3e0e864649 36 04f01c3a95c0 20 0834541b5deb 1.5844810645 7.2566582431
+half-spaces 4 14 8773f56578b5 68 ff2d89985e34 19 488d29924f69 0.33016415237 3.1219730771
+half-spaces 5 12 11e79a17c8ea 200 068095a3de4b 22 763ad76a33bb 0.071023957879 1.0537463966
+planes True True True
+one more [([0.0, 0.0], [0, 1]), ([0.0, 2.0], [0, 3]), ([0.8, 2.4], [2, 3]), ([1.0, 0.0], [1, 4]), ([1.0, 2.0], [2, 4])] 5.2571428571 9.8279459229 (5, 3)
+outside QhullError
+on QhullError
+short ValueError
+nothing ValueError
+few QhullError
+parallel QhullError
+closed RuntimeError
+--- without a tolerance
+[0, 2, 1, 3]
+[0, 1, 2, 4, 3] []
+[0, 1, 2, 3] []
+[0, 1, 2, 3] [4]
+True QhullError
+5e-301 4.9999999999999995e+299
+[True, True, True, True]
+NotImplementedError
+--- memory
+refused after the start: 0
+too little and enough both seen: True

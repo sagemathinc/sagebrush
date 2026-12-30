@@ -1,0 +1,89 @@
+0 82 150 True 713e346d1ae2 f23b9431278a 0
+  vertices 428f97f00ee5 True
+  find ffe9016a3ec6 28 14 True
+  maps 61012abaa3b9 [[0.569462, 0.434592, -0.697742, -0.372914]] [[0.486398, -0.000758173]] [[-0.510593, -0.396621, -0.269691]]
+0 Voronoi 150 [[-0.0978688, 0.27023], [-0.0392036, 0.609592]] 1e91b5fcb84e 231 9223d0724d89 83 1 3fe76908fb1f 231
+1 97 182 True 592d9f9f5b19 a4ff963aa838 0
+  vertices 7a51fd491571 True
+  find b9aa8131d807 25 15 True
+  maps c4d07d586619 [[-0.0665477, 0.511068, -0.85696, -12.8744]] [[0.00612992, -0.277528]] [[-157.041, -155.69, -155.469]]
+1 Voronoi 182 [[-20070.2, 90.3244], [-933.255, -140.998]] e60efea8f929 278 d306182b1f62 98 1 74e195ef797b 278
+2 5 4 True cc64882034b9 a3d20fc60e1e 0
+  vertices 0ca656859bdd True
+  find 01e68681416e 15 5 True
+  maps dc5fbe9bb5c7 [[0.324163, 0.256854, -0.910464, -0.183744]] [[0.245127, -0.0819859]] [[-2.49313, -1.27555, -0.378395]]
+2 Voronoi 4 [[0.726238, 0.575443], [1.32959, 1.53965]] 2af2bec15ec4 8 7284f8372e9f 6 1 5dca7deaee86 8
+3 52 94 True 0e685933474b 94ce63adc0b5 0
+  vertices 0a6213621015 True
+  find 833eeb5b4f58 18 13 True
+  maps 636c4a041e3e [[0.146188, 0.181499, -0.972464, -0.0230964]] [[0.588327, -0.00596194]] [[-1.17394, -1.11729, -1.06899]]
+3 Voronoi 94 [[-10.0561, 0.778124], [-0.814841, 0.758075]] f7bfbe4d511c 145 0c39b3d398ab 53 1 38bdc2ef3a9a 145
+4 60 106 True b8440a35d675 2fa6d32e51b6 0
+  vertices ab600c626e82 True
+  find b464db31bc73 25 15 True
+  maps 03abbd32a190 [[0.511806, 0.567164, -0.645275, -0.404155]] [[0.560796, -0.0023824]] [[-0.828425, -0.687532, -0.687485]]
+4 Voronoi 106 [[-0.333687, 0.57702], [-0.237436, 0.545608]] 3a76a4c12c41 165 68532435702b 61 1 e551241707c9 165
+5 11 15 True 80b4550acd1b 2767edd43027 0
+  vertices fb31fa4f3214 True
+  find ce43de90028c 17 12 True
+  maps 6a2a15a74389 [[0.999661, -0.0245572, -0.00862154, 5.29242]] [[0.0100291, -0.90198]] [[-164.582, -149.244, -138.52]]
+5 Voronoi 15 [[-1955.78, 10.0102], [-831.617, -6.38533]] 5a85fad7ba8e 25 ec8a4972b605 12 1 31a384dd0c7f 25
+6 48 84 True f98af206a9e7 75599437e239 0
+  vertices 14342670c844 True
+  find f9f605f3846b 23 7 True
+  maps 7175e8f34ccc [[0.300792, 0.273164, -0.913731, -0.211029]] [[0.185472, -0.00360167]] [[-5.44775, -5.39194, -5.19961]]
+6 Voronoi 84 [[-9.3786, 1.39632], [-7.97716, -37.128]] 691c2299c9a9 131 3ee007fc8f88 49 1 d1471a15867d 131
+7 36 62 True 6ea93785afcf 9ddd7357b2a5 0
+  vertices 4443413a8b64 True
+  find 059cf4eec643 28 17 True
+  maps c0dd2f41a6b3 [[0.666241, 0.325682, -0.670861, -0.34268]] [[0.593221, -0.0036459]] [[-1.23048, -1.18941, -0.99502]]
+7 Voronoi 62 [[-3.08121, 0.27402], [-0.861096, 0.523468]] 0afd332c54bd 97 fdd5547ae526 37 1 a341003f7b32 97
+incremental 36 62 True 6ea93785afcf 9ddd7357b2a5 0
+  vertices 4443413a8b64 True
+  find e86973e37088 18 13 True
+  maps eabdaaaebbb5 [[0.791617, 0.38697, -0.47286, -0.404261]] [[1.0, 0.0]] [[-0.490647, -0.480991, -0.465358]]
+options 36 62 True 6ea93785afcf 9ddd7357b2a5 0
+  vertices 4443413a8b64 True
+  find d94e9e2a4ebb 30 19 True
+  maps aef9faa9edc5 [[0.693994, 0.339248, -0.635046, -0.356954]] [[0.652781, -0.00401195]] [[-0.511925, -0.324609, -0.32189]]
+options 62 [[-3.08121, 0.27402], [-0.861096, 0.523468]] 0afd332c54bd 97 fdd5547ae526 36 0 a341003f7b32 97
+grid 2 2 1 [[0.5, 0.5]] 30ffc98eca75 4 235ac16a499b 5 1 df34dd0ea350 4
+grid 3 5 8 [[0.5, 0.5], [0.5, 1.5]] 58fc1ea941a1 22 933da6ff717b 16 1 e025d630a385 22
+grid 6 6 25 [[0.5, 0.5], [0.5, 1.5]] dec530234992 60 19be1c702256 37 1 bf2e7e104240 60
+points (4, 2) float64
+simplices (2, 3) int32
+neighbors (2, 3) int32
+coplanar (0, 3) int32
+equations (2, 4) float64
+transform (2, 3, 2) float64
+convex_hull (4, 2) int32
+vertex_to_simplex (4,) int32
+min_bound (2,) float64
+['int', 'int', 'int', 'float', 'bool'] [dtype('int32'), dtype('int32')]
+tol None [True, True, False, True, False, False, False, False]
+tol 0 [True, True, False, False, False, False, False, False]
+tol -0.1 [True, False, False, False, False, False, False, False]
+tol 0.5 [True, True, True, True, True, False, False, False]
+tol 10 [True, True, True, True, True, True, False, False]
+tol inf [True, True, True, True, True, True, False, False]
+tol nan [False, False, False, False, False, False, False, False]
+ndarray () int32 (2, 3) (0,) (2, 3, 2)
+[ True] DeprecationWarning `tsearch` is deprecated in favor of `Delaunay.find_simplex` and will be removed in SciPy 1.22.0.
+True 2 True 0.4195804195804196
+1 1
+6 [(0, 1, 5), (0, 2, 5), (1, 3, 4), (1, 3, 5), (2, 3, 5)] [2. 2.]
+['ValueError: invalid size for new points array', 'ValueError: invalid size for new points array', 'ValueError: invalid size for new points array']
+RuntimeError: incremental mode not enabled or already closed | RuntimeError: incremental mode not enabled or already closed
+ValueError: Input points array must have 2 dimensions. | True
+ValueError: Need at least 2-D data | True
+ValueError: No points given | True
+ValueError: Input points array must have 2 dimensions. | True
+ValueError: Need at least 2-D data | True
+QhullError: QH6214 qhull input error: not enough points(1) to construct initial simplex (need 4) | True
+QhullError: QH6214 qhull input error: not enough points(2) to construct initial simplex (need 4) | True
+QhullError: QH6154 Qhull precision error: Initial simplex is flat (facet 1 is coplanar with the interior point) | True
+ValueError: Points cannot contain NaN | True
+ValueError: could not convert string to float: 'a' | True
+ValueError: wrong dimensionality in xi | ValueError: wrong dimensionality in xi | ValueError: xi has different dimensionality than triangulation True
+exact True
+refused after the start: 0

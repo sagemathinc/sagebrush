@@ -1,0 +1,92 @@
+{
+ "engine/algos-hulls/src/polytope_dd.rs ::  :: use polytope_dd::{from_h, rational_from_f64, BigInt, Error, HInput, Limits, Polyhedron, RowStatus, Sign, Q}; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: answer :: fn answer(call: &mut Call, f: impl FnOnce(&mut Call, &mut Budget) -> Res<()>) -> Result<(), i32> { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: answer :: let budget = *call.numbers.first().ok_or(HOST)?; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: answer :: match f(call, &mut Budget { left: budget, work: Cell::new(0) }) { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: corners :: fn corners(call: &mut Call, b: &mut Budget) -> Res<()> { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: corners :: if row.contains(&u32::MAX) { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: corners :: let (p, report) = from_h(&input, &b.limits(), &stop).map_err(end)?; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: corners :: let mut row = vec![u32::MAX; nf]; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: end :: impl Budget { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: end :: struct Budget { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: fractions :: fn fractions(x: &[f64], d: usize, b: &Budget) -> Res<Vec<Vec<Q>>> { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: held :: fn held(p: &Polyhedron, b: &Budget) -> Res<f64> { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: limits :: Limits { max_bytes: (self.left / AT_ONCE) as usize, ..Limits::default() } #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: limits :: fn limits(&self) -> Limits { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: need :: Need { work, largest: work / 2.0, results: budget / 4.0 } #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: need :: let &[budget, d, wide, ..] = x else { return Need::default() }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: need :: let work = budget + given + count * (64.0 + 3.0 * wide) + 200.0 * rows + 16.0 * wide * (d + 1.0).powi(3) + 65536.0; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-hulls/src/polytope_dd.rs :: results :: fn results(b: &Budget, call: &Call, bytes: f64) -> Res<()> { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

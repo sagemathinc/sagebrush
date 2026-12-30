@@ -540,7 +540,9 @@
         "expected": "\nin =\n\n  1×3 logical array\n\n   1   1   0\n\n\non =\n\n  1×3 logical array\n\n   0   1   0\n\n"
       }
     ],
-    "differs": [],
+    "differs": [
+      "`on` is exact for the coordinates as they are stored: a query point that rounding has moved off an edge is not on it. In the pentagram example of MathWorks' page one point is on the edge here, and two there."
+    ],
     "status": "full",
     "see_also": [
       "polyarea"

@@ -1,0 +1,7 @@
+{
+ "engine/algo-hulls-hull-exact/src/num.rs :: rounding_is_correct_at_every_double_and_midpoint :: let mut xs = vec![f64::MIN_POSITIVE, 5e-324, 1e-320, f64::MAX, 1.0, 1.5, 0.1, f64::from_bits(0x000f_ffff_ffff_ffff)]; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

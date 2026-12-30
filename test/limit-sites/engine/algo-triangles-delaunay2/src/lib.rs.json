@@ -1,0 +1,27 @@
+{
+ "engine/algo-triangles-delaunay2/src/lib.rs ::  :: pub const MAX_POINTS: usize = (1 << 29) - 1; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/src/lib.rs :: fits :: if points > MAX_POINTS { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/src/lib.rs :: fmt :: Error::TooManyPoints => write!(f, \"more than {MAX_POINTS} points\"), #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/src/lib.rs :: the_most_points :: assert!((2 * MAX_POINTS as u64) * 4 + 3 < (NONE - 1) as u64 && 6 * MAX_POINTS as u64 <= (NONE - 1) as u64); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/src/lib.rs :: the_most_points :: assert_eq!((fits(MAX_POINTS), fits(MAX_POINTS + 1)), (Ok(()), Err(Error::TooManyPoints))); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

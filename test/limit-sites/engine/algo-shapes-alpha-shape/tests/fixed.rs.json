@@ -1,0 +1,52 @@
+{
+ "engine/algo-shapes-alpha-shape/tests/fixed.rs :: all_stops :: all_stops(20, 40, |c| Filtration::new(&p, &Limits::default(), c)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/tests/fixed.rs :: all_stops :: assert_eq!(run(u32::MAX), None); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/tests/fixed.rs :: all_stops :: let f = Filtration::new(&p, &Limits::default(), &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/tests/fixed.rs :: all_stops :: let f = Filtration::new(&q, &Limits::default(), &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/tests/fixed.rs :: fractions :: let square = |p: [[i64; 2]; 3]| Filtration::new(&p, &Limits::default(), &never).unwrap().critical_squared(0).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/tests/fixed.rs :: limits_and_their_errors :: assert_eq!((MAX_POINTS, Limits::default().max_simplices), (2147483646, 2147483647)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/tests/fixed.rs :: limits_and_their_errors :: fn limits_and_their_errors() { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/tests/fixed.rs :: limits_and_their_errors :: let max = |m| Limits { max_simplices: m, ..Limits::default() }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/tests/fixed.rs :: same_set :: let f = Filtration::new(&p, &Limits::default(), &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/tests/fixed.rs :: states :: let f = Filtration::new(&[[0i64, 0], [3, 0], [0, 4], [3, 4]], &Limits::default(), &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

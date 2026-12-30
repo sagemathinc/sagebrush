@@ -1,0 +1,12 @@
+{
+ "engine/algo-triangles-delaunay2/tests/fixed.rs ::  :: use sagebrush_delaunay2::{delaunay, Centre, Coord, Error, Path, Shape, Triangulation, MAX_POINTS}; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-delaunay2/tests/fixed.rs :: errors :: assert_eq!(MAX_POINTS, 536_870_911); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

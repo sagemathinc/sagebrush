@@ -1,0 +1,17 @@
+{
+ "lib/_matlab_geometry_classes.py :: _crossings :: low, high = np.minimum(A, B), np.maximum(A, B) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_geometry_classes.py :: _to_barycentric :: far = np.abs((f * n).sum(axis=1)) > 1e-9 * np.sqrt(nn) * np.maximum(_length(f), np.sqrt(np.sqrt(nn))) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_geometry_classes.py :: real :: raise _err(\"%s: these integers are too large for double precision.\" % name) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

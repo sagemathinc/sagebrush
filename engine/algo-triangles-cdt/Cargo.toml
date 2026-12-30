@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-triangles-cdt"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Constrained Delaunay triangulation with exact predicates, and triangulation of polygons with holes"
+
+[lib]
+name = "sb_cdt"
+
+[lints]
+workspace = true

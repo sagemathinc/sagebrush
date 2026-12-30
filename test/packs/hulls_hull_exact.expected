@@ -1,0 +1,82 @@
+normal 2 3 3 3 3 41a2ee1788ce 1.29376842 5.66023886
+round 2 3 3 3 3 840da60af325 1.29429185 5.19134444
+integers 2 3 3 3 3 c212e704959c 234 137.267297
+far 2 3 3 3 3 377282d5560c 1293874.5 5190.4568
+normal 2 7 5 5 5 ddbc9d81797f 1.72572566 7.53533873
+round 2 7 7 7 7 c1e604ed4e30 1.08966132 4.90539778
+integers 2 7 5 5 5 2e6e847169d6 3815 274.058703
+far 2 7 7 7 7 70eaa39a6f8d 1090295 4906.20134
+normal 2 40 8 8 8 69971b93dc4d 9.65863337 12.0631496
+round 2 40 40 40 40 a20cefb7b606 3.07500138 6.24946293
+integers 2 40 12 12 12 44d72dd3130b 7578 320.043675
+far 2 40 39 39 39 339b58209375 3075140 6249.66563
+normal 2 199 10 10 10 af041d5b4f3c 20.2230765 16.7116284
+round 2 199 199 199 199 c00b43e3cea4 3.13806297 6.28141889
+integers 2 199 14 14 14 addda586df18 9512.5 376.888227
+far 2 199 136 136 136 13a0676e38b1 3138328 6282.03457
+normal 2 200 9 9 9 1f27484c0b20 18.5671451 16.3246838
+round 2 200 200 200 200 edf11401f2da 3.13864525 6.28171085
+integers 2 200 15 15 15 8a02b98440bc 9091.5 360.328525
+far 2 200 132 132 132 f8a914497a21 3139141.5 6282.47984
+normal 3 4 4 4 4 8ce2714ed522 0.0355472279 2.2148788
+round 3 4 4 4 4 2f8d2ee51223 0.0234399902 1.131817
+integers 3 4 4 4 4 876c13360102 10293 6061.54006
+far 3 4 4 4 4 72339bd600c4 23424166 1131019.57
+normal 3 7 6 8 8 7859fc9c2278 4.42781443 19.2754172
+round 3 7 7 10 10 975d862011f6 0.840801966 5.90052915
+integers 3 7 6 8 8 a4d6d8c5e578 172389.833 19810.1305
+far 3 7 7 10 10 68501a6a7642 841054598 5901209.85
+normal 3 40 16 28 28 897f900fb8eb 26.0411116 47.5743476
+round 3 40 40 76 76 8f2b304d5922 3.26132268 11.0694088
+integers 3 40 22 40 40 61a67fb1d10f 607609.667 38983.1718
+far 3 40 40 76 76 5ce8a9187b63 3.26132796e+09 11069476.7
+normal 3 199 27 50 50 3b92d90a3e50 67.3419728 87.5519521
+round 3 199 199 394 394 d562f17d31b9 3.94410872 12.1949268
+integers 3 199 45 86 83 e60b0494a5eb 799755.667 46535.8095
+far 3 199 199 394 394 aacac64d532c 3.9443772e+09 12195545.2
+normal 3 200 28 52 52 a8e178ddc648 60.8383829 82.7839497
+round 3 200 200 396 396 7d304cf4250d 3.94269858 12.1900069
+integers 3 200 41 78 77 602c8778c466 808012.833 46835.9079
+far 3 200 200 396 396 c3608c73323b 3.94282683e+09 12190396.1
+many 57 110 110 23071b6ed2f2 227.519731 188.519773
+grid 8 12 6 cf8282f21b48 1331 726
+float32 19 34 34 96ccd72d2471 28.9707124 51.135477
+Fortran 19 34 34 839619a1f83b 28.9707123 51.1354769
+strided 19 34 34 839619a1f83b 28.9707123 51.1354769
+list 19 34 34 22b065bb5da2 28.7406667 50.8883099
+bool 3 3 3 c63204985c76 0.5 3.41421356
+read-only 19 34 34 839619a1f83b 28.9707123 51.1354769
+True True True
+['float', 'float', 'int', 'int', 'int'] None (0, 3) ['int32', 'int32', 'int32', 'float64', 'int32']
+no rows ValueError No points given
+one row QhullError QH6214 qhull input error: not enough points
+two rows QhullError QH6214 qhull input error: not enough points
+one point IndexError tuple index out of range
+one column ValueError Need at least 2-D data
+NaN ValueError Points cannot contain NaN
+line QhullError QH6154 Qhull precision error: Initial simplex is flat
+plane QhullError QH6154 Qhull precision error: Initial simplex is flat
+same x QhullError QH6013 qhull input error: input is less than 2-dimensional s
+text ValueError could not convert string to float: 'a'
+options AttributeError 'int' object has no attribute 'encode'
+True scipy.spatial._qhull
+[[5, [0, 1], 0], [8, [0, 1], 1], [9, [0, 3], 0]] [(7, 0), (8, 1)]
+QG8 8 12 6 5aa601540d9b 1 6 bool [(0.0, 0.0, 1.0, -1.0), (1.0, 0.0, 0.0, -1.0)]
+QG-8 8 12 6 5aa601540d9b 1 6 bool [(-1.0, 0.0, 0.0, 0.0), (0.0, -1.0, 0.0, 0.0), (0.0, 0.0, -1.0, 0.0), (0.0, 1.0, 0.0, -1.0)]
+QG3 8 12 10 0ddc3c1097fc 1.58333333 9.22978027 bool [(-0.662266, 0.529813, 0.529813, -0.529813), (-0.408248, 0.816497, 0.408248, -0.816497)]
+QG16 [1, 0.5, 0.5, 0.5] []
+QG-16 [1, 0.5, 0.5, 0.5] [(-1.0, 0.0, 0.0, 0.0, 0.0), (0.0, -1.0, 0.0, 0.0, 0.0), (0.0, 0.0, -1.0, 0.0, 0.0), (0.0, 0.0, 0.0, -1.0, 0.0), (0.0, 0.0, 0.0, 1.0, -1.0), (0.0, 0.0, 1.0, 0.0, -1.0), (0.0, 1.0, 0.0, 0.0, -1.0), (1.0, 0.0, 0.0, 0.0, -1.0)]
+QG16 [2, 1, 0.5, 0.5] [(1.0, 0.0, 0.0, 0.0, -1.0)]
+QG-16 [2, 1, 0.5, 0.5] [(-1.0, 0.0, 0.0, 0.0, 0.0), (0.0, -1.0, 0.0, 0.0, 0.0), (0.0, 0.0, -1.0, 0.0, 0.0), (0.0, 0.0, 0.0, -1.0, 0.0), (0.0, 0.0, 0.0, 1.0, -1.0), (0.0, 0.0, 1.0, 0.0, -1.0), (0.0, 1.0, 0.0, 0.0, -1.0)]
+QG16 [2, 1, 0, 3] [(0.0, 0.0, 0.0, 1.0, -1.0), (1.0, 0.0, 0.0, 0.0, -1.0)]
+QG-16 [2, 1, 0, 3] [(-1.0, 0.0, 0.0, 0.0, 0.0), (0.0, -1.0, 0.0, 0.0, 0.0), (0.0, 0.0, -1.0, 0.0, 0.0), (0.0, 0.0, 0.0, -1.0, 0.0), (0.0, 0.0, 1.0, 0.0, -1.0), (0.0, 1.0, 0.0, 0.0, -1.0)]
+None 5 5 5 c66ae95cfb70 20 17.6568542 6
+5 5 5 74471f577071 33 24.2758497 [[6.0, 2.0], [2.0, 9.0], [1.0, 1.0]]
+invalid size for new points array
+invalid size for new points array
+incremental mode not enabled or already closed
+incremental mode not enabled or already closed
+exact: [0, 1, 2, 3, 4] True True
+huge: [0, 1, 2] 5e+299
+seen from a point one rounding outside, on the edge, one inside: [[1, 2]] [] []
+memory: 0 of 20 calls refused after the start

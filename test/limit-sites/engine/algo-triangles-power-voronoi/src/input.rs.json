@@ -1,0 +1,67 @@
+{
+ "engine/algo-triangles-power-voronoi/src/input.rs ::  :: const MAX_POINTS: usize = 1 << 30; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/src/input.rs :: corners :: Window::Box { min: [x0, y0], max: [x1, y1] } => { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/src/input.rs :: counts :: if sites > MAX_POINTS { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/src/input.rs :: counts :: if window > MAX_POINTS { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/src/input.rs :: from_f64 :: Window::Box { min, max } => finite(min) && finite(max), #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/src/input.rs :: from_f64 :: finish(geo, sites.len(), matches!(window, Window::Box { .. }), Scale { e, k, max, bits: top_win - e }, BigInt::from(1), poll) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/src/input.rs :: from_f64 :: let max = x[n..].iter().chain(&y[n..]).fold(0.0, |m: f64, v| m.max(v.abs())); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/src/input.rs :: from_f64 :: let mut e = i64::MAX; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/src/input.rs :: from_i64 :: finish(geo, sites.len(), matches!(window, Window::Box { .. }), Scale { e: 0, k: 0, max: 0.0, bits: 0 }, BigInt::from(1), poll) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/src/input.rs :: from_i64 :: let ints = if max < 1 << 60 { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/src/input.rs :: from_i64 :: let max = x.iter().chain(&y).map(|v| v.unsigned_abs()).max().unwrap_or(0); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/src/input.rs :: from_rational :: finish(geo, sites.len(), matches!(window, Window::Box { .. }), Scale { e: 0, k, max: 0.0, bits: 0 }, s, poll) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/src/input.rs :: only_the_numbering_bounds_the_counts :: assert_eq!(counts((1 << 30) + 1, usize::MAX), Err(Error::TooLarge(\"the number of sites\"))); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

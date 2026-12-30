@@ -1,0 +1,32 @@
+{
+ "engine/algo-polygons-delaunay-nd/tests/fixed.rs :: hulls :: let h = hull(&c.x, d, true, &Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/fixed.rs :: repeated_points :: assert_eq!(hull(&x, 2, true, &Limits::default(), &go).unwrap().on, [[2, 0], [4, 1], [5, 0]]); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/fixed.rs :: repeated_points :: assert_eq!(t.neighbors().unwrap(), [u32::MAX; 3]); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/fixed.rs :: repeated_points :: let mut t = Delaunay::new(&x, 2, &Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/fixed.rs :: the_order_around_an_edge :: let v = Delaunay::new(&x, 3, &Limits::default(), &go).unwrap().voronoi(true, &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/tests/fixed.rs :: triangulations_and_diagrams :: let mut t = Delaunay::new(&c.x, d, &Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

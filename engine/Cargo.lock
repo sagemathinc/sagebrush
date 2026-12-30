@@ -1065,7 +1065,12 @@ name = "sagebrush-algos-contour"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-contour-tri-interp",
 ]
+
+[[package]]
+name = "sagebrush-algos-contour-tri-interp"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-control"
@@ -1414,6 +1419,24 @@ name = "sagebrush-algos-hulls"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-hulls-hull-exact",
+ "sagebrush-algos-hulls-polytope-dd",
+]
+
+[[package]]
+name = "sagebrush-algos-hulls-hull-exact"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-hulls-polytope-dd"
+version = "0.1.0"
+dependencies = [
+ "num-integer",
+ "num-traits",
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -2108,6 +2131,22 @@ name = "sagebrush-algos-polygons"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-polygons-delaunay-nd",
+ "sagebrush-algos-polygons-minkowski-convex",
+]
+
+[[package]]
+name = "sagebrush-algos-polygons-delaunay-nd"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-triangles-predicates",
+]
+
+[[package]]
+name = "sagebrush-algos-polygons-minkowski-convex"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -2386,6 +2425,14 @@ name = "sagebrush-algos-shapes"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-shapes-alpha-shape",
+]
+
+[[package]]
+name = "sagebrush-algos-shapes-alpha-shape"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -2611,7 +2658,30 @@ name = "sagebrush-algos-triangles"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-triangles-cdt",
+ "sagebrush-algos-triangles-delaunay2",
+ "sagebrush-algos-triangles-power-voronoi",
+ "sagebrush-algos-triangles-predicates",
 ]
+
+[[package]]
+name = "sagebrush-algos-triangles-cdt"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-triangles-delaunay2"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-triangles-power-voronoi"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-triangles-predicates"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-vision"

@@ -1,0 +1,42 @@
+{
+ "engine/algo-hulls-hull-exact/src/frame.rs ::  :: pub const O: u32 = u32::MAX; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-hull-exact/src/frame.rs ::  :: use crate::{hull, max_points, sort, Coords, HullError, Options, Stop, STEPS}; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-hull-exact/src/frame.rs :: axis_f64 :: if e0 == i32::MAX { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-hull-exact/src/frame.rs :: axis_f64 :: let (mut lo, mut hi, mut e0) = (f64::INFINITY, f64::NEG_INFINITY, i32::MAX); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-hull-exact/src/frame.rs :: axis_i64 :: let (mut lo, mut hi) = (i64::MAX, i64::MIN); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-hull-exact/src/frame.rs :: count :: if n > max_points(dim) { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-hull-exact/src/frame.rs :: exponents_of_doubles :: assert_eq!(exponents(&[f64::MAX, 5e-324]), Some((-1074, 1024))); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-hull-exact/src/frame.rs :: long_bit_counts_leave_the_grid :: assert_eq!([61, 1 << 32, (1 << 32) + 1, (1 << 32) + 60, u64::MAX].map(grid_bits), [None; 5]); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

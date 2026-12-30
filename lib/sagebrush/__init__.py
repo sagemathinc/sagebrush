@@ -16,6 +16,7 @@ name (sagebrush.knapsack); help(sagebrush.optimize) lists what a subject has:
 
     sagebrush.optimize   knapsack, traveling_salesman, particle_swarm, genetic_algorithm, cma_es, simulated_annealing
     sagebrush.cluster    k_medoids, gap_statistic, choose_k, consensus_clustering
+    sagebrush.geometry   orient2d, incircle, triangulate_polygon, power_diagram, minkowski_sum ...
     sagebrush.signal     denoise_tv (total variation)
     sagebrush.text       stem, soundex, metaphone, sentences, readability, guess_language
     sagebrush.approx     minimax, robust_pade, nth_derivative

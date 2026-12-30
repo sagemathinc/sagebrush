@@ -1,0 +1,32 @@
+{
+ "engine/algo-hulls-polytope-dd/tests/properties.rs :: many_rows_and_order :: let (b, rep) = from_v(&vin(d, &pts, &[], &[]), &Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/properties.rs :: many_rows_and_order :: let rep = from_h(&hin(d, &rows, &[]), &Limits::default(), &go).unwrap().1; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/properties.rs :: random_round_trips :: let m = [1, 3, 1 << 40, i64::MAX / 4][t % 4]; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/properties.rs :: round_trip :: let (x, r) = from_h(&a, &Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/properties.rs :: round_trip :: let (y, r) = from_v(&b, &Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/properties.rs :: volumes :: let tri = p.triangulation(&Limits::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

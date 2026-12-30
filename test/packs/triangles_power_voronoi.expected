@@ -1,0 +1,56 @@
+SciPy's example 4 12 8 10 1 0 a5d78ca1222a
+([(0.5, 0.5), (0.5, 1.5), (1.5, 0.5), (1.5, 1.5)], [([0, 1], ['(0.5, 0.5)', 'inf']), ([0, 3], ['(0.5, 0.5)', 'inf']), ([1, 2], ['(0.5, 1.5)', 'inf']), ([1, 4], ['(0.5, 0.5)', '(0.5, 1.5)']), ([2, 5], ['(0.5, 1.5)', 'inf']), ([3, 4], ['(0.5, 0.5)', '(1.5, 0.5)']), ([3, 6], ['(1.5, 0.5)', 'inf']), ([4, 5], ['(0.5, 1.5)', '(1.5, 1.5)']), ([4, 7], ['(1.5, 0.5)', '(1.5, 1.5)']), ([5, 8], ['(1.5, 1.5)', 'inf']), ([6, 7], ['(1.5, 0.5)', 'inf']), ([7, 8], ['(1.5, 1.5)', 'inf'])], [['(0.5, 0.5)', 'inf'], ['(0.5, 0.5)', '(0.5, 1.5)', 'inf'], ['(0.5, 1.5)', 'inf'], ['(0.5, 0.5)', '(1.5, 0.5)', 'inf'], ['(0.5, 0.5)', '(0.5, 1.5)', '(1.5, 1.5)', '(1.5, 0.5)'], ['(0.5, 1.5)', '(1.5, 1.5)', 'inf'], ['(1.5, 0.5)', 'inf'], ['(1.5, 0.5)', '(1.5, 1.5)', 'inf'], ['(1.5, 1.5)', 'inf']])
+float64 float64 int32 int64 int list False 9 2 [0. 0.] [2. 2.] True True
+random 3 1 3 3 4 1 0 ab8f5a15302f
+random 4 2 5 4 5 1 0 ac9ec4a4a801
+random 10 11 20 7 11 1 0 e98ba3edd698
+random 40 68 107 10 41 1 0 d487cf5af806
+random 150 284 433 14 151 1 0 54911ab41409
+scaled 92 141 6 51 1 0 291a99130da7
+whole numbers 50 92 19 44 1 0 cee41c6ef3bb
+a grid of tenths 48 110 28 64 1 0 9f2c8ff452ce
+circle 5 1 5 5 6 1 0 e530e2091448
+circle 5 and its centre 5 10 5 7 1 0 cb90a037507d
+circle 12 1 12 12 13 1 0 0ca39ca24da7
+circle 12 and its centre 12 24 12 14 1 0 c4ab29c9efb3
+circle 200 1 200 200 201 1 0 771fd4cc96cd
+circle 200 and its centre 200 400 200 202 1 0 5f19deca738b
+grid turned by 0.3 81 180 36 101 1 0 9ec22d4d404f
+grid turned by 0.7 81 180 36 101 1 0 1c289589abb5
+grid turned by 2.5 81 180 36 101 1 0 eaf27c121387
+a slanted line QhullError QH6154 Qhull precision error
+a slanted line and a point 7 15 9 10 1 0 44f46e977ccb
+moved 584 301 499755eb6192
+moved 584 301 499755eb6192
+moved 584 301 499755eb6192
+times [True, True]
+512 ticks True
+equal points 31 50 7 21 1 0 246e0a4ea949
+[1, 1, 1, 1, 1]
+Qbb Qc Qz 31 50 7 21 1 0 246e0a4ea949
+Qbb Qc 31 50 7 20 0 0 246e0a4ea949
+Qbb Qz 21 7
+incremental 31 50 7 20 0 0 fb9d69faff26
+38 22 22 5ca4002602f3
+RuntimeError incremental mode not enabled or already closed
+ValueError invalid size for new points array
+list 31 50 7 21 1 0 fb9d69faff26
+float32 31 50 7 21 1 0 020f1dff297f
+read-only 31 50 7 21 1 0 fb9d69faff26
+strided 31 50 7 21 1 0 fb9d69faff26
+Fortran 31 50 7 21 1 0 fb9d69faff26
+backwards 31 50 7 21 1 0 a2d34585ecd2
+booleans 1 4 4 5 1 0 2e6c7028247c
+nothing ValueError Input points array must have 2 dimensions.
+no rows ValueError No points given
+one column ValueError Need at least 2-D data
+three axes ValueError Input points array must have 2 dimensions.
+NaN ValueError Points cannot contain NaN
+text ValueError could not convert string to float: 'a'
+two points QhullError QH6214 qhull input error
+on a line QhullError QH6154 Qhull precision error
+box 22 0.9876543 72254b577c52 [(0.004550535, 0.962250712, 0.562027993), (0.0, 0.0, 0.0)]
+polygon 23 0.908642 cd67dbb89caa [(0.012685903, 0.997155246, 0.568794956), (0.0, 0.0, 0.0)]
+the other way round 23 0.908642 cd67dbb89caa [(0.012685903, 0.997155246, 0.568794956), (0.0, 0.0, 0.0)]
+no weights 22 0.9876543 7b65c257842a [(0.000365709, 0.980452675, 0.570130316), (0.01957647, 0.345620111, 0.553894556)]
+refused after the start: 0

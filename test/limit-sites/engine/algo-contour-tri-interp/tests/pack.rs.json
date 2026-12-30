@@ -1,0 +1,17 @@
+{
+ "engine/algo-contour-tri-interp/tests/pack.rs :: errors :: assert!(matches!(LinearInterp::new(&t, &[0.0; 3], usize::MAX).err(), Some(Error::TooLarge(_)))); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-contour-tri-interp/tests/pack.rs :: garbage :: let special = [0.0, -0.0, f64::MIN_POSITIVE, 5e-324, 1e308, -1e308, f64::MAX, f64::INFINITY, f64::NAN, 1.0, 1e-160, 1e160, MAX_COORDINATE]; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-contour-tri-interp/tests/pack.rs :: limit_for_short_edges :: fn limit_for_short_edges() { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

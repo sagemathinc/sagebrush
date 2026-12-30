@@ -16,7 +16,7 @@ import sys as _sys
 MODULES = ["_matlab", "_matlab_linalg", "_matlab_poly", "_matlab_more", "_matlab_numeric", "_matlab_data", "_matlab_funfun", "_matlab_eigs",
            "_matlab_ode", "_matlab_sparse", "_matlab_plot", "_matlab_validate", "_matlab_mat", "_matlab_files", "_matlab_extra", "_matlab_signal", "_matlab_optim",
            "_matlab_ode_stiff", "_matlab_datetime", "_matlab_arguments", "_matlab_arrays", "_matlab_sets", "_matlab_random", "_matlab_str2num",
-           "_matlab_text", "_matlab_fileio"]
+           "_matlab_text", "_matlab_fileio", "_matlab_geometry", "_matlab_geometry_nd", "_matlab_geometry_classes", "_packs.shapes_alpha_shape"]
 
 
 def _clean(doc):

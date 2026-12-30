@@ -86,7 +86,7 @@ def _scaled(f, xi):
     return xi if f.scale is None else (xi - f.offset) / f.scale
 
 
-def _triangulate(name, points):
+def _triangulate(points):
     if points.ndim != 2:
         raise ValueError("Input points array must have 2 dimensions.")
     n, d = points.shape
@@ -97,7 +97,8 @@ def _triangulate(name, points):
     if d < 2:
         raise ValueError("Need at least 2-D data")
     if d > 3:
-        raise NotImplementedError(f"{name} for points in more than 3 dimensions (here {d}) is not in Sagebrush yet")
+        from _packs import polygons_delaunay_nd
+        return polygons_delaunay_nd.checked(points), None
     # The room for the cells: in the plane this is always enough.  In space n points can have from 3 n to n^2 cells, usually less than
     # 7 n: with more, again with twice the room, until it is enough or memory ends.
     cells = 3 * n + 16 if d == 2 else 8 * n + 64
@@ -113,12 +114,12 @@ def _columns(f):
     return np.stack([v.real, v.imag], axis=2).reshape(len(v), 2 * v.shape[1]) if f.is_complex else v
 
 
-def _start(f, name, points, values, fill_value, rescale):
+def _start(f, points, values, fill_value, rescale):
     points = _doubles(_coordinates(points))
     if points.ndim == 2:
         _scaling(f, points, rescale)
         points = f.points
-    f._mesh, f._finite = _triangulate(name, points)
+    f._mesh, f._finite = _triangulate(points)
     values = np.asarray(values)
     if values.shape[0] != len(points):
         raise ValueError("different number of values and points")
@@ -132,7 +133,7 @@ def _start(f, name, points, values, fill_value, rescale):
 
 
 def linear(f, points, values, fill_value, rescale):
-    _start(f, "LinearNDInterpolator", points, values, fill_value, rescale)
+    _start(f, points, values, fill_value, rescale)
 
 
 def cubic(f, points, values, fill_value, tol, maxiter, rescale):
@@ -145,7 +146,7 @@ def cubic(f, points, values, fill_value, tol, maxiter, rescale):
         if np.shape(values)[0] != len(given):
             raise ValueError("different number of values and points")
         raise ValueError("this mode of interpolation available only for 2-D data")
-    _start(f, "CloughTocher2DInterpolator", given, values, fill_value, rescale)
+    _start(f, given, values, fill_value, rescale)
     v = _columns(f)
     if not v.shape[1]:
         return
@@ -169,7 +170,11 @@ def evaluate(f, args, simplex_tolerance):
     shape = xi.shape[:-1]
     xi = np.ascontiguousarray(_scaled(f, xi.reshape(-1, xi.shape[-1])))
     out = np.full((len(xi), f.values.shape[1]), f.fill_value, dtype=f.values.dtype)
-    if out.size:
+    if out.size and f._finite is None:  # (more than 3 dimensions)
+        from _packs import polygons_delaunay_nd
+        out, outside = polygons_delaunay_nd.interpolate(f._mesh, f.values, xi, tol)
+        out[outside] = f.fill_value
+    elif out.size:
         v, fill = _columns(f), f.fill_value
         g = f._gradients
         if f.is_complex:

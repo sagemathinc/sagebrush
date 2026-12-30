@@ -1,0 +1,102 @@
+{
+ "engine/algo-hulls-polytope-dd/tests/edges.rs ::  :: const L: Limits = Limits { max_rays: 200_000, max_bytes: 1 << 30, max_faces: 1_000_000, max_simplices: 100_000 }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: every_error :: assert!(from_h(&c, &Limits { max_rays: 64, ..L }, &go).is_ok()); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: every_error :: assert!(matches!(from_h(&c, &Limits { max_bytes: 5000, ..L }, &go).unwrap_err(), Error::TooMuchMemory { .. })); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: every_error :: assert_eq!(e(hin(usize::MAX, &[], &[])), Error::BadDimension(usize::MAX)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: every_error :: assert_eq!(from_h(&c, &Limits { max_rays: 63, ..L }, &go).unwrap_err(), Error::TooManyRays { count: 64 }); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: every_error :: assert_eq!(p.f_vector(&Limits { max_faces: 100, ..L }, &go).unwrap_err(), Error::TooManyFaces { count: 101 }); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: every_error :: assert_eq!(p.triangulation(&Limits { max_simplices: 719, ..L }, &go).unwrap_err(), Error::TooManySimplices { count: 720 }); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: every_error :: assert_eq!(p.volume(&Limits { max_faces: 10, ..L }, &go).unwrap_err(), Error::TooManyFaces { count: 11 }); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: floats :: assert_eq!(rational_from_f64(f64::MAX).unwrap(), Q::from_integer(BigInt::from((1u64 << 53) - 1) << 971usize)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: memory_of_one_large_face :: let lim = Limits { max_faces: n as usize + 1, ..L }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: memory_of_one_large_face :: let r = p.f_vector(&Limits { max_bytes: 400_000, ..lim }, &go); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: memory_of_other_lists :: assert!(too_much(from_h(&i, &cap(4_000_000), &go).map(|x| x.0)) < 4_100_000); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: memory_of_other_lists :: assert!(too_much(from_h(&i, &cap(500_000), &go).map(|x| x.0)) < 520_000); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: memory_of_other_lists :: assert!(too_much(from_v(&i, &cap(1_000_000), &go).map(|x| x.0)) < 1_200_000); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: memory_of_other_lists :: let cap = |max_bytes| Limits { max_bytes, ..L }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: memory_while_lines_leave :: assert!(bytes <= cap + 13 * (32 + 12 * 6004 / 8), \"{bytes}\"); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: memory_while_lines_leave :: let bytes = too_much(from_v(&i, &Limits { max_bytes: cap, ..L }, &go).map(|x| x.0)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: memory_while_lines_leave :: let cap = 1 << 20; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: questions_with_long_numbers :: let tight = Limits { max_rays: 1, ..L }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-polytope-dd/tests/edges.rs :: scales :: let s = [rational_from_f64(5e-324).unwrap(), rational_from_f64(f64::MAX).unwrap(), Q::from_integer(BigInt::from(1) << 20000usize)]; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

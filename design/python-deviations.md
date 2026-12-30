@@ -811,3 +811,20 @@ NumPy finds the whole array's `__array_interface__` through the iterator before 
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
+
+## scipy.spatial.Delaunay: every distinct point is a vertex, and a repeated point has a triangle
+
+SciPy's triangulation, by Qhull, allows for rounding: a point too near to another, or to a side, is left out and listed in
+`coplanar`. Sagebrush's is exact for the given doubles, so every distinct point is a vertex, and `coplanar` lists only points
+that repeat another one. For those SciPy 1.18.1 puts the last column of `coplanar`, a vertex, into `vertex_to_simplex`, where
+its documentation promises a triangle that has the point; Sagebrush gives such a triangle.
+
+With `p = [[0, 0], [1, 0], [0, 1], [1, 1], [.5, .25], [.5, .25 + 2**-50], [1, 1]]` and `d = Delaunay(p)`:
+
+| Expression | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `d.nsimplex` | `4` | `6` |
+| `d.coplanar[:, [0, 2]].tolist()` | `[[4, 5], [6, 3]]` | `[[6, 3]]` |
+| `d.vertex_to_simplex[4]` | `5` (there are 4 triangles) | a triangle at point 4 |
+
+Pinned by `test/packs/triangles_cdt.py`.

@@ -1,7 +1,11 @@
-"""Spatial distances, nearest neighbours and geometric transformations."""
+"""Spatial distances, nearest neighbours, triangulations, convex hulls, Voronoi diagrams and geometric transformations."""
 
 from . import distance
 from ._kdtree import KDTree, cKDTree
+from ._qhull import Delaunay, HalfspaceIntersection, QhullError, tsearch
+from ._hull import ConvexHull
+from ._voronoi import Voronoi
+from ._plotutils import convex_hull_plot_2d, delaunay_plot_2d, voronoi_plot_2d
 from ._geometry import distance_matrix, minkowski_distance, minkowski_distance_p, procrustes, geometric_slerp
 
 

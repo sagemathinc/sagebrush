@@ -1,0 +1,59 @@
+orient2d random 0++-+----+-------+-+-+++
+orient2d lattice 0-++-++-+-+--0-+-0+++++-
+orient2d neighbours of 0.5 0-00---0++-+--0+-00--+-0
+orient2d far apart 0++--++--+++-+++++++--++
+orient2d every exponent 0-+-++++---+----++--+-++
+orient2d ends of the range 0---0-0++++++---+-++--++
+orient2d 64-bit integers 0+-++-+--+++-++-+++----+
+orient3d random 0+++-++--+------+++--++-
+orient3d lattice 0+-++-+-+-+-+++++-++---+
+orient3d neighbours of 0.5 0+++-+------++++++-+--++
+orient3d far apart 0-+----+-++-++---+--++-+
+orient3d every exponent 0-+-+++-++-+-+++-++--++-
+orient3d ends of the range 0-+---+------++-+0+++---
+orient3d 64-bit integers 0---++-0+--+++-+----+++-
+incircle random 0+-+-+----+--++--+-++-++
+incircle lattice 000-++-++-00-++--+++++0-
+incircle neighbours of 0.5 0++----0---++---+00+--+-
+incircle far apart 0----++-+-+-++-+-+++----
+incircle every exponent 0--+--++++-++---++-++-++
+incircle ends of the range 0+-+++0--+++-+--++-+-0--
+incircle 64-bit integers 0+++-+00-++-+-+0+00---+-
+insphere random 0-+-+++-++++----++-++++-
+insphere lattice 0--++---0+++---0++-+---+
+insphere neighbours of 0.5 0-+0--+0------++--------
+insphere far apart 0--+++-+-++------++-+---
+insphere every exponent 0+++++---+++-+--+--+-++-
+insphere ends of the range 0--+++-++-----++++-+++0+
+insphere 64-bit integers 0--+--++--++-++++-+-++--
+['0+++0', '+++++', '+++++', '+++++', '0+++0'] (0, 2) 1
+refused: orient2d: a coordinate is NaN or infinite
+refused: orient2d: a coordinate is NaN or infinite
+refused: orient2d: a point has 2 coordinates, in the last axis
+refused: orient2d: an integer coordinate needs more than 64 bits
+refused: orient2d: an integer that is no float64 and a fraction: one of them would be rounded
+inpolygon, a few points 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 2
+inpolygon, a few points 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 0 2 2 2 2
+inpolygon, a few points 0 0 0 0 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 2 2
+inpolygon, a few points 2 2 2 0 0 0 0 2 2 0 0 0 0 2 2 0 0 1 2 0 2 2 2 2
+inpolygon, a few points 0 0 2 0 0 0 0 2 0 2 0 2 0 0 0 0 0 0 0 0 2 2 2 2
+inpolygon, a few points 1 2 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 2 0 2 2 2 2
+inpolygon, a few points 0 1 0 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 1 0 2 2 2 2
+inpolygon, a few points 0 0 1 0 0 0 0 0 0 1 1 0 0 1 0 0 0 0 1 0 2 2 2 2
+inpolygon, many points 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 2
+inpolygon, many points 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 0 2 2 2 2
+inpolygon, many points 0 0 0 0 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 2 2
+inpolygon, many points 2 2 2 0 0 0 0 2 2 0 0 0 0 2 2 0 0 1 2 0 2 2 2 2
+inpolygon, many points 0 0 2 0 0 0 0 2 0 2 0 2 0 0 0 0 0 0 0 0 2 2 2 2
+inpolygon, many points 1 2 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 2 0 2 2 2 2
+inpolygon, many points 0 1 0 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 1 0 2 2 2 2
+inpolygon, many points 0 0 1 0 0 0 0 0 0 1 1 0 0 1 0 0 0 0 1 0 2 2 2 2
+inpolygon, no kernel 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 2
+inpolygon, no kernel 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 0 2 2 2 2
+inpolygon, no kernel 0 0 0 0 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 2 2
+inpolygon, no kernel 2 2 2 0 0 0 0 2 2 0 0 0 0 2 2 0 0 1 2 0 2 2 2 2
+inpolygon, no kernel 0 0 2 0 0 0 0 2 0 2 0 2 0 0 0 0 0 0 0 0 2 2 2 2
+inpolygon, no kernel 1 2 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 2 0 2 2 2 2
+inpolygon, no kernel 0 1 0 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 1 0 2 2 2 2
+inpolygon, no kernel 0 0 1 0 0 0 0 0 0 1 1 0 0 1 0 0 0 0 1 0 2 2 2 2
+refused after the start: 0

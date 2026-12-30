@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-triangles-delaunay2"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Planar Delaunay triangulation with exact decisions and a canonical tie rule"
+
+[lib]
+name = "sagebrush_delaunay2"
+
+[lints]
+workspace = true

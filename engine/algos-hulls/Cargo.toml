@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+hull_exact = { path = "../algo-hulls-hull-exact", package = "sagebrush-algos-hulls-hull-exact" }
+polytope_dd = { path = "../algo-hulls-polytope-dd", package = "sagebrush-algos-hulls-polytope-dd" }
 
 [lints]
 workspace = true

@@ -1,0 +1,614 @@
+# printed by check/fixed.py from the second method in check/check.py; not from the pack's output
+name: box with fractions
+kind: H
+d: 3
+ineqs: 1 2 0 0; 3 -5 0 0; 1/2 0 1 0; 2/3 0 -1 0; 0 0 0 7; 4 0 0 -3; 1 1 1 1
+eqs:
+dim: 3
+bounded: true
+E:
+H: 0 0 0 1; 1 0 2 0; 1 2 0 0; 2 0 -3 0; 3 -5 0 0; 4 0 0 -3
+P: -1/2 -1/2 0; -1/2 -1/2 4/3; -1/2 2/3 0; -1/2 2/3 4/3; 3/5 -1/2 0; 3/5 -1/2 4/3; 3/5 2/3 0; 3/5 2/3 4/3
+R:
+L:
+incidence_points: 1 1 1 0 0 0; 0 1 1 0 0 1; 1 0 1 1 0 0; 0 0 1 1 0 1; 1 1 0 0 1 0; 0 1 0 0 1 1; 1 0 0 1 1 0; 0 0 0 1 1 1
+incidence_rays:
+adjacency: 1 2 4; 0 3 5; 0 3 6; 1 2 7; 0 5 6; 1 4 7; 2 4 7; 3 5 6
+f: 1 8 12 6 1
+volume: 77/45
+centroid: 1/20 1/12 2/3
+triangulation: 0 1 3 7; 0 1 5 7; 0 2 3 7; 0 2 6 7; 0 4 5 7; 0 4 6 7
+report inequalities: Needed Needed Needed Needed Needed Needed Redundant
+report equations:
+peak_rays: 8
+
+name: rows of every status
+kind: H
+d: 2
+ineqs: 0 1 0; 5 0 0; 0 0 1; 0 0 0; 0 3 0; 1 1 0; 2 -1 -1; 4 -2 -2; 9 -1 -1
+eqs:
+dim: 2
+bounded: true
+E:
+H: 0 0 1; 0 1 0; 2 -1 -1
+P: 0 0; 0 2; 2 0
+R:
+L:
+incidence_points: 1 1 0; 0 1 1; 1 0 1
+incidence_rays:
+adjacency: 1 2; 0 2; 0 1
+f: 1 3 3 1
+volume: 2
+centroid: 2/3 2/3
+triangulation: 0 1 2
+report inequalities: Needed Redundant Needed Redundant DuplicateOf(0) Redundant Needed DuplicateOf(6) Redundant
+report equations:
+peak_rays: 3
+
+name: flat, implied equation
+kind: H
+d: 3
+ineqs: 1 1 1 1; -2 -2 -2 -2; 0 1 0 0; 0 0 1 0; 3 -1 0 0; 3 0 -2 1
+eqs:
+dim: 2
+bounded: true
+E: 1 1 1 1
+H: -1 0 -1 -1; 0 0 1 0; 3 0 -2 1
+P: 0 0 -1; 0 2/3 -5/3; 2 0 -3
+R:
+L:
+incidence_points: 1 1 0; 1 0 1; 0 1 1
+incidence_rays:
+adjacency: 1 2; 0 2; 0 1
+f: 1 3 3 1
+volume: 0
+centroid: none
+triangulation: NotFullDimensional 2
+report inequalities: Implicit Implicit Needed Needed Redundant Needed
+report equations:
+peak_rays: 4
+
+name: equations, one twice
+kind: H
+d: 4
+ineqs: 0 1 0 0 0; 0 0 1 0 0; 0 0 0 1 0; 0 0 0 0 1; 1 0 1 -1 0
+eqs: -3 1 2 1 1/3; 6 -2 -4 -2 -2/3
+dim: 3
+bounded: true
+E: -3 1 2 1 1/3
+H: 0 0 0 0 1; 0 0 0 1 0; 0 0 1 0 0; 1 0 1 -1 0; 9 0 -6 -3 -1
+P: 0 0 0 9; 0 0 1 6; 0 2/3 5/3 0; 0 3/2 0 0; 2 0 1 0; 3 0 0 0
+R:
+L:
+incidence_points: 0 1 1 0 1; 0 0 1 1 1; 1 0 0 1 1; 1 1 0 0 1; 1 0 1 1 0; 1 1 1 0 0
+incidence_rays:
+adjacency: 1 3 5; 0 2 4; 1 3 4; 0 2 5; 1 2 5; 0 3 4
+f: 1 6 9 5 1
+volume: 0
+centroid: none
+triangulation: NotFullDimensional 3
+report inequalities: Needed Needed Needed Needed Needed
+report equations: Needed Redundant
+peak_rays: 6
+
+name: unbounded, no lines
+kind: H
+d: 3
+ineqs: -1 1 1 0; 2 1 -1 0; 0 0 0 1; 3 1 0 -1; 0 1 0 0
+eqs:
+dim: 3
+bounded: false
+E:
+H: -1 1 1 0; 0 0 0 1; 0 1 0 0; 2 1 -1 0; 3 1 0 -1
+P: 0 1 0; 0 1 3; 0 2 0; 0 2 3
+R: 1 -1 0; 1 -1 1; 1 1 0; 1 1 1
+L:
+incidence_points: 1 1 1 0 0; 1 0 1 0 1; 0 1 1 1 0; 0 0 1 1 1
+incidence_rays: 1 1 0 0 0; 1 0 0 0 1; 0 1 0 1 0; 0 0 0 1 1
+adjacency: 1 2; 0 3; 0 3; 1 2
+f: 1 4 8 5 1
+volume: Unbounded
+centroid: none
+triangulation: Unbounded
+report inequalities: Needed Needed Needed Needed Needed
+report equations:
+peak_rays: 8
+
+name: with a line
+kind: H
+d: 3
+ineqs: 1 1 1 0; 2 -1 1 0; 5 0 -1 0; 4 1 -1 0
+eqs:
+dim: 3
+bounded: false
+E:
+H: 1 1 1 0; 2 -1 1 0; 4 1 -1 0; 5 0 -1 0
+P: -5/2 3/2 0; 1/2 -3/2 0; 1 5 0; 7 5 0
+R:
+L: 0 0 1
+incidence_points: 1 0 1 0; 1 1 0 0; 0 0 1 1; 0 1 0 1
+incidence_rays:
+adjacency: 1 2; 0 3; 0 3; 1 2
+f: 1 0 4 4 1
+volume: Unbounded
+centroid: none
+triangulation: Unbounded
+report inequalities: Needed Needed Needed Needed
+report equations:
+peak_rays: 4
+
+name: two lines in d = 4
+kind: H
+d: 4
+ineqs: 1 1 2 0 0; 2 0 1 1 0; 3 -1 -3 -1 0
+eqs:
+dim: 4
+bounded: false
+E:
+H: 1 1 2 0 0; 2 0 1 1 0; 3 -1 -3 -1 0
+P: 0 -1/2 -3/2 0; 0 -1/2 9/2 0; 0 5/2 -9/2 0
+R:
+L: 1 -1/2 1/2 0; 0 0 0 1
+incidence_points: 1 1 0; 1 0 1; 0 1 1
+incidence_rays:
+adjacency: 1 2; 0 2; 0 1
+f: 1 0 0 3 3 1
+volume: Unbounded
+centroid: none
+triangulation: Unbounded
+report inequalities: Needed Needed Needed
+report equations:
+peak_rays: 3
+
+name: empty by inequalities
+kind: H
+d: 2
+ineqs: -1 1 0; 0 -1 1; 0 0 -1
+eqs: 0 0 0
+dim: -1
+bounded: true
+E:
+H: -1 0 0
+P:
+R:
+L:
+incidence_points:
+incidence_rays:
+adjacency:
+f: 1
+volume: 0
+centroid: none
+triangulation: NotFullDimensional -1
+report inequalities: Vacuous Vacuous Vacuous
+report equations: Vacuous
+peak_rays: 3
+
+name: contradicting equations
+kind: H
+d: 2
+ineqs: 1 1 0
+eqs: 1 1 0; 2 1 0
+dim: -1
+bounded: true
+E:
+H: -1 0 0
+P:
+R:
+L:
+incidence_points:
+incidence_rays:
+adjacency:
+f: 1
+volume: 0
+centroid: none
+triangulation: NotFullDimensional -1
+report inequalities: Vacuous
+report equations: Vacuous Vacuous
+peak_rays: 0
+
+name: whole space
+kind: H
+d: 2
+ineqs:
+eqs:
+dim: 2
+bounded: false
+E:
+H:
+P: 0 0
+R:
+L: 1 0; 0 1
+incidence_points:
+incidence_rays:
+adjacency:
+f: 1 0 0 1
+volume: Unbounded
+centroid: none
+triangulation: Unbounded
+report inequalities:
+report equations:
+peak_rays: 1
+
+name: long numbers
+kind: H
+d: 2
+ineqs: 1180591620717411303424 3 1; 1180591620717411303425 -1 2; 5 0 -1180591620717411303424; 1 -1180591620717411303424 -1180591620717411303423; 1180591620717411303424 1 0
+eqs:
+dim: 2
+bounded: true
+E:
+H: 1 -1180591620717411303424 -1180591620717411303423; 5 0 -1180591620717411303424; 1180591620717411303424 3 1; 1180591620717411303425 -1 2
+P: -464598858302721315448660797346840864707927/1180591620717411303424 5/1180591620717411303424; -1180591620717411303423/7 -4722366482869645213699/7; -4722366482869645213691/1393796574908163946345982392040522594123776 5/1180591620717411303424; 1393796574908163946345982392040522594123777/3541774862152233910271 -1393796574908163946347162983661240005427199/3541774862152233910271
+R:
+L:
+incidence_points: 0 1 1 0; 0 0 1 1; 1 1 0 0; 1 0 0 1
+incidence_rays:
+adjacency: 1 2; 0 3; 0 3; 1 2
+f: 1 4 4 1
+volume: 24369167233483724351774108908861358612621978925146932880300542190012656427559333788034185412568578502861295311638289324154290001/81592093473480620978594363022785297194390917671634056985506362906915109860531876397056
+centroid: -105202718030967470144638606982032941860268826871242612887704413425118524159558029038805965891212325648515486461910993876465658317911850978261229630228525854799395333240299233745507421982426971895125463335998318611/2526273271671664735322216871945294915371747402546532194461718283050869927634695583296227423721913035677652719552683942070786123844804280005221763385337629741961775243108270930642919732822409216 -318568851718737263801901500003054379404223161356355099999029952560864919755405368040245058111559547365441572588772790804128652744825794825822804450114048311194964131424120682480943743371307027/1069918347436906973360648548912239218317312760761212123043944755350989439049504399812316266255032272968604189844029451411352851988852685627319907436282098100353039431892992
+triangulation: 0 1 3; 0 2 3
+report inequalities: Needed Needed Needed Needed Redundant
+report equations:
+peak_rays: 4
+
+name: a wedge, d = 3
+kind: H
+d: 3
+ineqs: 1 5 4 3; 1 3 -4 5; 1 -4 3 4; 1 -3 -3 4; 1 0 1 -5; 1 1 0 -1; 1 -1 -1 -1
+eqs:
+dim: 3
+bounded: true
+E:
+H: 1 -4 3 4; 1 -3 -3 4; 1 -1 -1 -1; 1 0 1 -5; 1 3 -4 5; 1 5 4 3
+P: -35/72 13/72 17/72; -3/152 -1/19 -35/152; 0 2/3 1/3; 6/161 1/161 -5/23; 1/17 -7/17 2/17; 3/49 32/49 2/7; 2/7 3/7 2/7; 54/101 9/101 22/101
+R:
+L:
+incidence_points: 0 0 0 1 1 1; 1 0 0 0 1 1; 0 0 1 1 1 0; 1 1 0 0 1 0; 1 0 0 1 0 1; 0 1 1 0 1 0; 0 1 1 1 0 0; 1 1 0 1 0 0
+incidence_rays:
+adjacency: 1 2 4; 0 3 4; 0 5 6; 1 5 7; 0 1 7; 2 3 6; 2 5 7; 3 4 6
+f: 1 8 12 6 1
+volume: 114455065601/1334168998848
+centroid: 8827522713462801121/302980952948349867912 126479280846306430285/1211923811793399471648 2386491094992009913/21641496639167847708
+triangulation: 0 1 3 7; 0 1 4 7; 0 2 5 6; 0 3 5 6; 0 3 6 7
+report inequalities: Needed Needed Needed Needed Needed Redundant Needed
+report equations:
+peak_rays: 8
+
+name: segment, d = 1
+kind: V
+d: 1
+points: 7/2; -1; 1/3; -1
+rays:
+lines:
+dim: 1
+bounded: true
+E:
+H: 1 1; 7 -2
+P: -1; 7/2
+R:
+L:
+incidence_points: 1 0; 0 1
+incidence_rays:
+adjacency: 1; 0
+f: 1 2 1
+volume: 9/2
+centroid: 5/4
+triangulation: 0 1
+report points: Needed Needed Redundant DuplicateOf(1)
+report rays:
+report lines:
+origin_added: false
+peak_rays: 2
+
+name: pentagon
+kind: V
+d: 2
+points: 0 0; 4 1; 5 3; 2 6; -1 2; 2 2; 4 1; 2 1/2
+rays:
+lines:
+dim: 2
+bounded: true
+E:
+H: 0 -1 4; 0 2 1; 7 -2 1; 8 -1 -1; 10 4 -3
+P: -1 2; 0 0; 2 6; 4 1; 5 3
+R:
+L:
+incidence_points: 0 1 0 0 1; 1 1 0 0 0; 0 0 0 1 1; 1 0 1 0 0; 0 0 1 1 0
+incidence_rays:
+adjacency: 1 2; 0 3; 0 4; 1 4; 2 3
+f: 1 5 5 1
+volume: 41/2
+centroid: 241/123 108/41
+triangulation: 0 1 3; 0 2 4; 0 3 4
+report points: Needed Needed Needed Needed Needed Redundant DuplicateOf(1) Redundant
+report rays:
+report lines:
+origin_added: false
+peak_rays: 5
+
+name: points, rays and a line
+kind: V
+d: 3
+points: 1 0 2; 0 1 0; 3 1 2; 1 1 3; 3 1 2; 1 3 0; 2 2 2
+rays: 1 0 1; 0 1 0; 2 0 2; 1 1 1
+lines: 1 2 0; 2 4 0
+dim: 3
+bounded: false
+E:
+H: -1 -2 1 3; 0 0 0 1; 1 -2 1 2
+P: 0 -5 2; 0 1 0
+R: 0 -2 1; 0 1 0
+L: 1 2 0
+incidence_points: 1 0 1; 1 1 0
+incidence_rays: 0 0 1; 0 1 0
+adjacency: 1; 0
+f: 1 0 2 3 1
+volume: Unbounded
+centroid: none
+triangulation: Unbounded
+report points: Redundant Needed Needed Redundant DuplicateOf(2) DuplicateOf(1) Redundant
+report rays: Needed Needed DuplicateOf(0) Redundant
+report lines: Needed Redundant
+origin_added: false
+peak_rays: 4
+
+name: opposite rays
+kind: V
+d: 3
+points: 0 5 1; 2 5 3/2
+rays: 1 1 0; -2 -2 0; 0 0 3
+lines:
+dim: 3
+bounded: false
+E:
+H: -9 -1 1 4; -3 -1 1 0; 5 1 -1 0
+P: 0 3 3/2; 0 5 1
+R: 0 0 1
+L: 1 1 0
+incidence_points: 1 1 0; 1 0 1
+incidence_rays: 0 1 1
+adjacency: 1; 0
+f: 1 0 2 3 1
+volume: Unbounded
+centroid: none
+triangulation: Unbounded
+report points: Needed Needed
+report rays: Implicit Implicit Needed
+report lines:
+origin_added: false
+peak_rays: 3
+
+name: origin added
+kind: V
+d: 3
+points:
+rays: 1 0 0; 1 2 0; 1 1 5; 2 1 1
+lines:
+dim: 3
+bounded: false
+E:
+H: 0 0 0 1; 0 0 5 -1; 0 10 -5 -1
+P: 0 0 0
+R: 1 0 0; 1 1 5; 1 2 0
+L:
+incidence_points: 1 1 1
+incidence_rays: 1 1 0; 0 1 1; 1 0 1
+adjacency:
+f: 1 1 3 3 1
+volume: Unbounded
+centroid: none
+triangulation: Unbounded
+report points:
+report rays: Needed Needed Needed Redundant
+report lines:
+origin_added: true
+peak_rays: 4
+
+name: nothing
+kind: V
+d: 3
+points:
+rays:
+lines:
+dim: -1
+bounded: true
+E:
+H: -1 0 0 0
+P:
+R:
+L:
+incidence_points:
+incidence_rays:
+adjacency:
+f: 1
+volume: 0
+centroid: none
+triangulation: NotFullDimensional -1
+report points:
+report rays:
+report lines:
+origin_added: false
+peak_rays: 0
+
+name: points between points
+kind: V
+d: 3
+points: 0 0 0; 2 0 0; 0 2 0; 0 0 2; 1 1 0; 1 0 0; 1/2 1/2 1/2; 2 2 2
+rays:
+lines:
+dim: 3
+bounded: true
+E:
+H: 0 0 0 1; 0 0 1 0; 0 1 0 0; 2 -1 -1 1; 2 -1 1 -1; 2 1 -1 -1
+P: 0 0 0; 0 0 2; 0 2 0; 2 0 0; 2 2 2
+R:
+L:
+incidence_points: 1 1 1 0 0 0; 0 1 1 0 1 1; 1 0 1 1 0 1; 1 1 0 1 1 0; 0 0 0 1 1 1
+incidence_rays:
+adjacency: 1 2 3; 0 2 3 4; 0 1 3 4; 0 1 2 4; 1 2 3
+f: 1 5 9 6 1
+volume: 4
+centroid: 5/6 5/6 5/6
+triangulation: 0 1 2 4; 0 1 3 4; 0 2 3 4
+report points: Needed Needed Needed Needed Redundant Redundant Redundant Needed
+report rays:
+report lines:
+origin_added: false
+peak_rays: 6
+
+name: order of points by value
+kind: V
+d: 2
+points: 1/2 0; 1/3 1; 2/3 5; 3/7 -2; -1/9 1; 1/3 4
+rays:
+lines:
+dim: 2
+bounded: true
+E:
+H: -13 189 34; 3 3 -1; 7 27 -4; 14 -28 1; 15 -30 1
+P: -1/9 1; 1/3 4; 3/7 -2; 1/2 0; 2/3 5
+R:
+L:
+incidence_points: 1 0 1 0 0; 0 1 1 0 0; 1 0 0 1 0; 0 0 0 1 1; 0 1 0 0 1
+incidence_rays:
+adjacency: 1 2; 0 4; 0 3; 2 4; 1 3
+f: 1 5 5 1
+volume: 71/28
+centroid: 26209/80514 991/639
+triangulation: 0 1 4; 0 2 3; 0 3 4
+report points: Needed Redundant Needed Needed Needed Needed
+report rays:
+report lines:
+origin_added: false
+peak_rays: 5
+
+name: order, long numbers
+kind: V
+d: 2
+points: 1180591620717411303424/3 1; 1180591620717411303424/5 -1180591620717411303424; 1180591620717411303425/7 0; -590295810358705651712 1/1180591620717411303424; 1180591620717411303424/5 3
+rays:
+lines:
+dim: 2
+bounded: true
+E:
+H: 7083549724304467820544 -15 -1180591620717411303424; 6968982874540819731733453735064765204529152 -17708874310761169551375 2361183241434822606848; 10453474311811229597596048531924636867231744 17708874310761169551355 -4878288012178573812210938372141829079433216; 4113761393303015105387422956393376262456838483492328940960219136 6968982874540819731729911960202612970618885 4878288012178573812210938372141829079433216
+P: -590295810358705651712 1/1180591620717411303424; 1180591620717411303424/5 -1180591620717411303424; 1180591620717411303424/5 3; 1180591620717411303424/3 1
+R:
+L:
+incidence_points: 0 0 1 1; 0 1 0 1; 1 0 1 0; 1 1 0 0
+incidence_rays:
+adjacency: 1 2; 0 3; 0 3; 1 2
+f: 1 4 4 1
+volume: 1742245718635204932936905208628343535042560/3
+centroid: 590295810358705651712/45 -11614971457568032886185431020992129786707961/29514790517935282585600
+triangulation: 0 1 3; 0 2 3
+report points: Needed Needed Redundant Needed Needed
+report rays:
+report lines:
+origin_added: false
+peak_rays: 4
+
+name: random fractions, d = 3
+kind: V
+d: 3
+points: -1 1/2 9; -9/4 -1/2 -3/4; 2 3/2 -1; 7/4 -9 -4; 0 -1/4 3/4; 3/4 -5/3 -6; -5/4 -1 4/3; 1 3 2
+rays:
+lines:
+dim: 3
+bounded: true
+E:
+H: 64 -36 -2 -11; 340 48 -210 121; 445 251 -226 -9; 467 196 106 -36; 543 196 54 100; 670 -432 46 -125; 1225 -516 -30 148; 1545 728 -1215 686
+P: -9/4 -1/2 -3/4; -1 1/2 9; 3/4 -5/3 -6; 1 3 2; 7/4 -9 -4; 2 3/2 -1
+R:
+L:
+incidence_points: 0 0 1 1 1 0 0 1; 1 0 1 1 0 1 0 0; 0 1 0 0 1 0 1 1; 1 1 1 0 0 0 0 1; 0 0 0 1 1 1 1 0; 1 1 0 0 0 1 1 0
+incidence_rays:
+adjacency: 1 2 3 4; 0 3 4 5; 0 3 4 5; 0 1 2 5; 0 1 2 5; 1 2 3 4
+f: 1 6 12 8 1
+volume: 7535/64
+centroid: 40933/180840 -37481/22605 -25123/361680
+triangulation: 0 1 3 5; 0 1 4 5; 0 2 3 5; 0 2 4 5
+report points: Needed Needed Needed Needed Redundant Needed Redundant Needed
+report rays:
+report lines:
+origin_added: false
+peak_rays: 8
+
+name: random fractions, d = 4
+kind: V
+d: 4
+points: -1 -4/3 1/2 -3; -4 1/3 -1 -2/3; 3/2 -1 -2 -2; 5/2 -1 -3/2 -1/3; 0 2 5/2 3; -3 1 -4/3 -1; -1/3 -1/3 -1 1/3; -1/2 2 -1 -1
+rays:
+lines:
+dim: 4
+bounded: true
+E:
+H: 15 -2 -7 14 -12; 67 -74 -51 -58 60; 69 4 -30 60 -53; 201 28 15 54 60; 331 32 31 276 -102; 463 174 2481 -802 -1140; 469 79 -125 360 -373; 490 -518 -357 -394 429; 577 -8 -160 540 -279; 623 64 67 516 -190; 740 -18 -157 606 -171; 871 942 2949 -922 -1488; 1162 354 1527 422 -339; 1227 314 -591 -582 470; 2080 94 -369 402 893; 2235 602 -1023 -1062 822; 2269 708 2931 842 -642
+P: -4 1/3 -1 -2/3; -3 1 -4/3 -1; -1 -4/3 1/2 -3; -1/2 2 -1 -1; -1/3 -1/3 -1 1/3; 0 2 5/2 3; 3/2 -1 -2 -2; 5/2 -1 -3/2 -1/3
+R:
+L:
+incidence_points: 0 0 0 1 0 0 1 0 0 1 0 1 0 0 0 1 1; 0 0 1 1 1 0 1 0 1 1 1 0 0 1 1 1 0; 0 1 0 1 0 1 0 1 0 0 0 1 1 1 1 1 1; 1 1 1 0 0 0 0 1 1 0 1 0 0 1 1 0 0; 1 0 1 0 1 1 1 0 1 1 0 1 1 0 0 0 1; 1 1 1 0 0 1 1 0 0 0 0 1 0 1 0 1 0; 0 0 0 1 1 0 0 1 0 1 1 0 1 0 1 0 1; 1 1 0 0 1 1 0 1 1 0 1 0 1 0 0 0 0
+incidence_rays:
+adjacency: 1 2 4 5 6; 0 2 3 4 5 6 7; 0 1 3 4 5 6 7; 1 2 4 5 6 7; 0 1 2 3 5 6 7; 0 1 2 3 4 7; 0 1 2 3 4 7; 1 2 3 4 5 6
+f: 1 8 25 34 17 1
+volume: 7915/432
+centroid: -944/1583 97843/356175 -5263/15830 -192271/356175
+triangulation: 0 1 2 3 5; 0 1 2 3 6; 0 1 3 4 5; 0 1 3 4 7; 0 1 3 6 7; 0 1 4 6 7; 0 2 3 5 7; 0 2 3 6 7; 0 2 4 5 7; 0 2 4 6 7; 0 3 4 5 7
+report points: Needed Needed Needed Needed Needed Needed Needed Needed
+report rays:
+report lines:
+origin_added: false
+peak_rays: 17
+
+name: random integers, d = 5
+kind: V
+d: 5
+points: 1 2 3 3 3; 2 -2 -1 3 0; 1 -3 0 -2 -2; -2 -2 -3 -2 -2; -1 -2 -2 0 -3; 0 -2 -3 -1 1; -3 -1 0 -2 0; -3 -3 3 -3 -1
+rays:
+lines:
+dim: 5
+bounded: true
+E:
+H: -198 -250 -286 135 87 118; -115 -116 -153 65 55 59; -23 -16 -33 5 29 1; -23 -7 -36 -5 17 22; -19 -5 -36 -10 16 26; -2 -1 -9 -2 5 7; 6 -18 -18 -5 39 -18; 6 4 -11 12 -8 0; 12 11 -1 6 -10 -3; 18 -3 -3 2 15 -3; 31 1 12 3 -2 0; 43 38 -3 23 -34 -14; 108 43 43 12 -32 -18; 150 62 62 3 -49 -66; 207 88 79 21 -68 -27; 330 -62 -2 -225 -145 282; 354 242 86 -21 -229 -6; 467 32 195 33 -36 -7; 662 -194 318 -125 79 -322; 694 47 291 50 -52 -14
+P: -3 -3 3 -3 -1; -3 -1 0 -2 0; -2 -2 -3 -2 -2; -1 -2 -2 0 -3; 0 -2 -3 -1 1; 1 -3 0 -2 -2; 1 2 3 3 3; 2 -2 -1 3 0
+R:
+L:
+incidence_points: 0 0 0 0 1 1 1 0 0 1 0 0 1 1 1 1 1 1 1 1; 0 0 1 1 1 1 1 0 1 1 0 1 1 1 1 0 1 0 0 0; 0 1 1 1 0 1 0 1 1 1 1 1 1 0 1 0 0 1 0 1; 1 1 0 1 1 1 0 1 1 0 1 0 0 0 1 1 1 1 0 0; 1 1 1 0 0 0 1 1 0 1 1 1 1 1 0 0 0 0 1 1; 1 1 1 1 1 1 1 0 0 1 1 0 0 0 0 1 0 1 1 1; 1 1 1 1 1 0 1 1 1 0 0 1 0 1 0 1 1 0 1 0; 1 0 0 0 0 0 0 1 1 0 1 1 1 1 1 1 1 1 1 1
+incidence_rays:
+adjacency: 1 2 3 4 5 6 7; 0 2 3 4 5 6 7; 0 1 3 4 5 6 7; 0 1 2 4 5 6 7; 0 1 2 3 5 6 7; 0 1 2 3 4 6 7; 0 1 2 3 4 5 7; 0 1 2 3 4 5 6
+f: 1 8 28 52 50 20 1
+volume: 1057/40
+centroid: -135/302 -30073/19026 -107/1057 -6893/19026 -6737/19026
+triangulation: 0 1 2 3 5 6; 0 1 2 3 6 7; 0 1 2 4 5 6; 0 1 2 4 6 7; 0 2 3 4 5 6; 0 2 3 4 5 7; 0 2 3 4 6 7; 0 3 4 5 6 7
+report points: Needed Needed Needed Needed Needed Needed Needed Needed
+report rays:
+report lines:
+origin_added: false
+peak_rays: 20
+
+name: prism over a flat square
+kind: V
+d: 4
+points: 0 0 0 -1; 0 0 0 2; 0 1/2 1/2 -1; 0 1/2 1/2 2; 1 0 1 -1; 1 0 1 2; 1 1/2 3/2 -1; 1 1/2 3/2 2
+rays:
+lines:
+dim: 3
+bounded: true
+E: 0 1 1 -1 0
+H: 0 0 -1 1 0; 0 0 1 0 0; 1 0 -2 0 0; 1 0 0 0 1; 1 0 1 -1 0; 2 0 0 0 -1
+P: 0 0 0 -1; 0 0 0 2; 0 1/2 1/2 -1; 0 1/2 1/2 2; 1 0 1 -1; 1 0 1 2; 1 1/2 3/2 -1; 1 1/2 3/2 2
+R:
+L:
+incidence_points: 1 1 0 1 0 0; 1 1 0 0 0 1; 1 0 1 1 0 0; 1 0 1 0 0 1; 0 1 0 1 1 0; 0 1 0 0 1 1; 0 0 1 1 1 0; 0 0 1 0 1 1
+incidence_rays:
+adjacency: 1 2 4; 0 3 5; 0 3 6; 1 2 7; 0 5 6; 1 4 7; 2 4 7; 3 5 6
+f: 1 8 12 6 1
+volume: 0
+centroid: none
+triangulation: NotFullDimensional 3
+report points: Needed Needed Needed Needed Needed Needed Needed Needed
+report rays:
+report lines:
+origin_added: false
+peak_rays: 7

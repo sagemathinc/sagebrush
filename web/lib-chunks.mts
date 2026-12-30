@@ -189,6 +189,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (top === "_matlab_matrices") return "matlab-matrices";
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (top === "_matlab_fn") return matlabFnGroup(path);
+  // (and computational geometry, _matlab_geometry and _matlab_geometry_*, the same way: matlab-geometry)
+  if (/^_matlab_geometry(_|$)/.test(top)) return "matlab-geometry";
   if (/^_matlab/.test(top)) return "matlab-more";
   if (top === "_magma_assoc") return "magma-everyday";
   if (top === "_magma_curves") return "magma-curves";

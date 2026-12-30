@@ -2262,7 +2262,9 @@ combinatorial: nothing.
 
 cones: nothing.
 
-contour: nothing.
+contour:
+- `engine/algo-contour-tri-interp`: The Rust code adapts nothing. Its Python side, `lib/_packs/contour_tri_interp.py`, adapts the handling of arguments in
+  SciPy 1.18.1's `scipy/interpolate/_interpnd.pyx` (BSD 3-Clause): see the section SciPy.
 
 control: nothing.
 
@@ -2492,7 +2494,9 @@ polyfit:
   domain and window in `numpy_series_fit` from `getdomain` in the same file and `ABCPolyBase.fit` in
   numpy/polynomial/_polybase.py (BSD 3-Clause, LICENSE-NUMPY.txt). Everything else was written for this crate.
 
-polygons: nothing.
+polygons:
+- `engine/algo-polygons-delaunay-nd`: the generator in `Geo::order` (`src/geo.rs`) follows `splitmix64.c` by S. Vigna (public domain, LICENSE-SPLITMIX64.txt).
+  Everything else was written for this crate.
 
 polynomials:
 - `engine/algo-polynomials-orthopoly`: The argument checks, messages and weight functions of `scipy.special`'s `legendre`, `jacobi`, `chebyt`, ... and of their `orthopoly1d`, in

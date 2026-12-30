@@ -42,6 +42,32 @@
     ]
   },
   {
+    "name": "scipy.interpolate.CloughTocher2DInterpolator",
+    "kind": "class",
+    "signature": "(points, values, fill_value=nan, tol=1e-06, maxiter=400, rescale=False)",
+    "summary": "Smooth (C1) piecewise cubic interpolation of scattered data in the plane.",
+    "doc": "Calling it with coordinates gives the values there, fill_value outside the convex hull. `points` can also be a `scipy.spatial.Delaunay`.",
+    "examples": [
+      {
+        "code": "from scipy.interpolate import CloughTocher2DInterpolator\nfrom scipy.spatial import Delaunay\ntri = Delaunay([[0, 0], [1, 0], [0, 1], [1, 2]])\nCloughTocher2DInterpolator(tri, [0.0, 1.0, 2.0, 5.0])(0.25, 0.5).round(6)",
+        "expected": "np.float64(1.25)\n"
+      }
+    ],
+    "differs": [
+      "Where four or more points lie on a circle the triangulation isn't unique, and values inside can be other ones than SciPy's.",
+      "With a triangulation given, the gradients are always found to the last digits, whatever tol and maxiter are; SciPy stops at tol, so that values differ by about 1e-7 at the default."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.interpolate.LinearNDInterpolator",
+      "scipy.spatial.Delaunay"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "interpolation"
+    ]
+  },
+  {
     "name": "scipy.interpolate.griddata",
     "kind": "function",
     "signature": "(points, values, xi, method='linear', fill_value=nan, rescale=False, simplex_tolerance=1.0)",
@@ -99,6 +125,34 @@
       "Nodes must be finite. Complex nodes and points are taken with real data too."
     ],
     "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "interpolation"
+    ]
+  },
+  {
+    "name": "scipy.interpolate.LinearNDInterpolator",
+    "kind": "class",
+    "signature": "(points, values, fill_value=nan, rescale=False)",
+    "summary": "Piecewise linear interpolation of scattered data on triangles or tetrahedra.",
+    "doc": "Calling it with coordinates gives the values there, fill_value outside the convex hull. The values may be complex and have further dimensions. `points` can also be a `scipy.spatial.Delaunay`, or any object with `points` and `simplices`, whose triangles are then used as they are.",
+    "examples": [
+      {
+        "code": "from scipy.interpolate import LinearNDInterpolator\nfrom scipy.spatial import Delaunay\ntri = Delaunay([[0, 0], [1, 0], [0, 1], [1, 2]])\nLinearNDInterpolator(tri, [0.0, 1.0, 2.0, 5.0])([0.25, 0.75, 9], [0.25, 1.0, 9])",
+        "expected": "array([0.75, 2.75,  nan])\n"
+      }
+    ],
+    "differs": [
+      "Points in 2 and 3 dimensions only.",
+      "Where four or more points lie on a circle the triangulation isn't unique, and values inside can be other ones than SciPy's.",
+      "A simplex_tolerance above 10000 is refused with a triangulation of one's own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.interpolate.CloughTocher2DInterpolator",
+      "scipy.interpolate.griddata",
+      "scipy.spatial.Delaunay"
+    ],
     "upstream_version": "SciPy 1.18.1",
     "tags": [
       "interpolation"

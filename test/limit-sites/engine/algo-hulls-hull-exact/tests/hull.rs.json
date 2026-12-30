@@ -1,0 +1,22 @@
+{
+ "engine/algo-hulls-hull-exact/tests/hull.rs :: all_tiers_agree :: let big = [(1i64 << 40) + 1, (1i64 << 57) - 1, i64::MAX / 4][round % 3]; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-hull-exact/tests/hull.rs :: errors :: assert_eq!(e(Coords::I64(&[1]), usize::MAX), HullError::Dimension(usize::MAX)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-hull-exact/tests/hull.rs :: random_bit_patterns :: let edge = [i64::MIN, i64::MAX, i64::MIN + 1, 0, -1, 1, 1 << 59, 1 << 60, -(1 << 60), (1 << 61) + 1]; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hulls-hull-exact/tests/hull.rs :: random_bit_patterns :: let special = [0.0, -0.0, 5e-324, -5e-324, f64::MAX, f64::MIN, f64::MIN_POSITIVE, 1.0, -1.0, 1.0 + f64::EPSILON]; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

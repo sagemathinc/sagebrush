@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-polygons-delaunay-nd"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Delaunay triangulations, convex hulls and Voronoi diagrams in any dimension, with exact combinatorics"
+
+[lib]
+name = "delaunay_nd"
+
+[dependencies]
+predicates = { path = "../algo-triangles-predicates", package = "sagebrush-algos-triangles-predicates" }
+
+[lints]
+workspace = true

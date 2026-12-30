@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-hulls-hull-exact"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Exact convex hulls in dimension 2 and 3: extreme points, merged facets, face lattice, volume"
+
+[lib]
+name = "hull_exact"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

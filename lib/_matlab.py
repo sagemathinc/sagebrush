@@ -2773,6 +2773,8 @@ def mfield(obj, name, ctx=None):
     if (t is MapObj or isinstance(obj, ValueObj)) and _is_method(obj, name):
         # (m.isKey(k) is isKey(m, k))
         return Builtin(lambda nargout, *a: _B[name].call(nargout, [obj] + list(a)), name, (0, None))
+    if isinstance(obj, ValueObj) and name in getattr(obj, "methods", ()):
+        return Builtin(lambda nargout, *a: obj.method(name, nargout, a), name, (0, None))
     return field_b(obj, name)
 
 
@@ -4098,6 +4100,9 @@ def index(obj, args, own=False):
     if t is Cell or t is Struct or t is StrArr or t is HandleArr or t is ObjArr or isinstance(obj, ValueObj):
         if getattr(obj, "paren", None) is not None:
             return obj.paren(args)
+        if hasattr(obj, "called"):
+            # (scatteredInterpolant: F(xq, yq) is its value there)
+            return obj.called(args)
         pos, out = _positions(obj.shape, args)
         if isinstance(obj, ValueObj):
             return obj._like(obj.a[pos.reshape(-1)], out)
@@ -15091,6 +15096,8 @@ def _plot_module():
 
 def _lazy_plot(name):
     def g(nargout, *args):
+        if args and isinstance(args[0], ValueObj) and name in getattr(args[0], "methods", ()):
+            return args[0].method(name, nargout, args[1:])
         return _plot_module().call(name, nargout, args)
     return Builtin(g, name)
 
@@ -15199,6 +15206,19 @@ _lazy_family("_matlab_everyday", (
     "atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr", "polyarea", "inpolygon",
     "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes", "pagetranspose", "pagectranspose",
     "swapbytes", "rgb2hsv", "hsv2rgb", "bitget", "bitset", "bitcmp"))
+
+# (computational geometry: lib/_matlab_geometry.py, _matlab_geometry_nd.py; the triangulation classes in _matlab_geometry_classes.py; alphaShape in
+# _packs/shapes_alpha_shape.py, whose area and plot are found by _lazy_plot)
+_lazy_family("_matlab_geometry", (
+    "delaunay", "convhull", "convhulln", "voronoi", "voronoin", "boundary", "griddata", "triplot", "trisurf", "trimesh"))
+_lazy_family("_matlab_geometry_nd", ("delaunayn", "tsearchn", "dsearchn", "griddatan"))
+_lazy_family("_matlab_geometry_classes", (
+    "triangulation", "delaunayTriangulation", "scatteredInterpolant", "barycentricToCartesian", "cartesianToBarycentric", "circumcenter",
+    "convexHull", "edgeAttachments", "edges", "faceNormal", "featureEdges", "freeBoundary", "incenter", "isConnected", "isInterior",
+    "nearestNeighbor", "neighbors", "pointLocation", "vertexAttachments", "vertexNormal", "voronoiDiagram"))
+_lazy_family("_packs.shapes_alpha_shape", (
+    "alphaShape", "alphaSpectrum", "criticalAlpha", "numRegions", "inShape", "alphaTriangulation", "boundaryFacets", "perimeter",
+    "surfaceArea", "volume"))
 
 # (lib/_matlab_krylov.py: the Krylov solvers, lazy too)
 for _n in ("pcg", "minres", "gmres", "bicgstab", "lsqr"):

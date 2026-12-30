@@ -1,0 +1,58 @@
+linear float64 (15,) [0.44175751, 0.373390882, 0.297766175, 0.330360868, nan, nan, -0.385751482, nan, nan, 0.346, 0.822, 0.33, nan, nan, nan]
+linear fill float64 (15,) [0.44175751, 0.373390882, 0.297766175, 0.330360868, -7.0, -7.0, -0.385751482, -7.0, -7.0, 0.346, 0.822, 0.33, -7.0, -7.0, -7.0]
+linear int float64 (3,) [5.631694483, 3.712952935, 4.721413237]
+linear bool float64 () 0.36552293
+linear float32 float64 (3,) [0.441758, 0.373391, 0.297766]
+linear complex complex128 (7,) [(1+2j), (1+2j), (0.346-0.163j), (0.822-0.736j), (0.33+0.547j), (1+2j), (1+2j)]
+linear columns float64 (2, 2, 2) [[[0.44175751, 0.200420139], [-0.44175751, 1.44175751]], [[0.373390882, 0.14684916], [-0.373390882, 1.373390882]]]
+linear no columns float64 (2, 0) [[], []]
+linear broadcast float64 (2, 3) [[-0.276369705, 0.380917912, -0.041672457], [-0.02852665, 0.042211986, 0.221784454]]
+linear empty float64 (0,) []
+linear read-only float64 (4,) [0.44175751, 0.373390882, 0.297766175, 0.330360868]
+cubic float64 (15,) [0.971805047, 0.486338066, 0.269526818, 0.53121332, nan, nan, -0.109558567, nan, nan, 0.346, 0.822, 0.33, nan, nan, nan]
+cubic fill float64 (15,) [0.971805047, 0.486338066, 0.269526818, 0.53121332, -7.0, -7.0, -0.109558567, -7.0, -7.0, 0.346, 0.822, 0.33, -7.0, -7.0, -7.0]
+cubic int float64 (3,) [6.293802876, 3.767335207, 6.614760798]
+cubic bool float64 () 0.291321167
+cubic float32 float64 (3,) [0.971805, 0.486338, 0.269527]
+cubic complex complex128 (7,) [(1+2j), (1+2j), (0.346-0.163j), (0.822-0.736j), (0.33+0.547j), (1+2j), (1+2j)]
+cubic columns float64 (2, 2, 2) [[[0.971805047, 0.115731105], [-0.971805047, 1.971805047]], [[0.486338066, 0.094582885], [-0.486338066, 1.486338066]]]
+cubic no columns float64 (2, 0) [[], []]
+cubic broadcast float64 (2, 3) [[0.227536535, 0.499737955, -0.24878604], [0.058556302, -0.023586487, 0.413148306]]
+cubic empty float64 (0,) []
+cubic read-only float64 (4,) [0.971805047, 0.486338066, 0.269526818, 0.53121332]
+gradients float64 (14, 1, 2) [[[-2.078800861, 0.778761787]], [[-8.524002548, -1.67965671]], [[4.127369686, -0.22356355]], [[2.398006798, 12.426592074]], [[11.425547918, -3.603310081]], [[-6.628597724, -7.189354939]], [[-5.64270892, -6.606336543]], [[1.649618562, 0.275292525]], [[-4.87786317, -1.254260343]], [[4.145745431, 0.699230853]], [[-0.061292053, -1.204281413]], [[-0.75146514, 6.118269491]], [[-20.466029505, 1.560200747]], [[1.931818147, 2.711318753]]]
+complex gradients complex128 (2, 1, 2) [[[(-2.078800861-4.157601721j), (0.778761787+1.557523574j)]], [[(-8.524002548-17.048005096j), (-1.67965671-3.35931342j)]]]
+linear 3-D float64 (12,) [22.124732341, 36.529754671, 30.702976787, 25.724732341, 28.524732341, 22.116783924, 40.638701068, 37.581717007, 47.724732341, 0.0, 1.0, -1.0]
+hull 0 True
+hull 0 True
+hull 0 True
+hull 0 True
+hull 0 True
+hull 0 True
+NaN [True, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, True, False, True, False] [True, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, True, False, True, False]
+clockwise [1.25, 5.75]
+sliver 2.25
+overlap ValueError the simplices overlap: two of them lie on the same side of a common edge or face
+overlap ValueError the simplices overlap: two of them lie on the same side of a common edge or face
+index ValueError `simplices` has an index that is not a point's
+values ValueError different number of values and points
+rescale ValueError Rescaling is not supported when passing a Delaunay triangulation as ``points``.
+fill TypeError float() argument must be a string or a real number, not 'complex'
+nan point ValueError Points cannot contain NaN
+1-D ValueError Need at least 2-D data
+none ValueError No points given
+three ValueError number of dimensions in xi does not match x
+tolerance ValueError simplex_tolerance must be positive
+text ValueError could not convert string to float: np.str_('a')
+values ValueError different number of values and points
+rescale ValueError Rescaling is not supported when passing a Delaunay triangulation as ``points``.
+fill TypeError float() argument must be a string or a real number, not 'complex'
+nan point ValueError Points cannot contain NaN
+1-D ValueError Need at least 2-D data
+none ValueError No points given
+three ValueError number of dimensions in xi does not match x
+tolerance ValueError simplex_tolerance must be positive
+text ValueError could not convert string to float: np.str_('a')
+cubic 3-D ValueError this mode of interpolation available only for 2-D data
+Delaunay [True, True]
+refused after the start 0

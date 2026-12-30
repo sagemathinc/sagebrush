@@ -1,0 +1,32 @@
+{
+ "engine/algo-triangles-cdt/tests/api.rs :: bad_input_is_an_error :: assert_eq!(triangulate(&[], &[[usize::MAX, 0]], &never), Err(Error::IndexOutOfRange { constraint: 0 })); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-cdt/tests/api.rs :: crossings_are_exact :: let i = i64::MAX; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-cdt/tests/api.rs :: hidden_big_exponents :: let m = f64::MAX; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-cdt/tests/api.rs :: polygons_refuse_and_stop_too :: assert_eq!(count(u32::MAX).unwrap().triangles.len(), 19998); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-cdt/tests/api.rs :: texts_and_limits :: assert_eq!((MAX_POINTS, MAX_CONSTRAINTS, NONE, never()), (357913941, 4294967295, 4294967295, false)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-cdt/tests/api.rs :: texts_and_limits :: fn texts_and_limits() { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

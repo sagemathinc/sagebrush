@@ -1949,18 +1949,27 @@ class RBFInterpolator:
 # ------------------------------------------------------------ scattered data
 # (lib/_packs/scattered_scattered.py, and in a page its kernels too, are fetched where one is made)
 
+def _on(f, points):
+    """the side with the work: for a triangulation given, or for bare points"""
+    if hasattr(points, "simplices") and hasattr(points, "points"):
+        from _packs import contour_tri_interp
+        return contour_tri_interp
+    f.tri = None
+    from _packs import scattered_scattered
+    return scattered_scattered
+
+
 class LinearNDInterpolator:
     """LinearNDInterpolator(points, values, fill_value=np.nan, rescale=False): piecewise linear on the Delaunay
-    triangulation of points in 2 or 3 dimensions; fill_value outside their convex hull.  Call it with xi of shape (..., ndim)
-    or with x1, x2, ...; simplex_tolerance multiplies the tolerance at the hull."""
+    triangulation of points in 2 or more dimensions; fill_value outside their convex hull.  Call it with xi of shape (..., ndim)
+    or with x1, x2, ...; simplex_tolerance multiplies the tolerance at the hull.  In place of points a scipy.spatial.Delaunay (or
+    an object with `points` and `simplices`), whose triangles are then used as they are."""
 
     def __init__(self, points, values, fill_value=np.nan, rescale=False):
-        from _packs import scattered_scattered
-        scattered_scattered.linear(self, points, values, fill_value, rescale)
+        _on(self, points).linear(self, points, values, fill_value, rescale)
 
     def __call__(self, *args, simplex_tolerance=1.0):
-        from _packs import scattered_scattered
-        return scattered_scattered.evaluate(self, args, simplex_tolerance)
+        return _on(self, self.tri).evaluate(self, args, simplex_tolerance)
 
 
 class CloughTocher2DInterpolator:
@@ -1969,8 +1978,7 @@ class CloughTocher2DInterpolator:
     maxiter are those of the iteration for the gradients.  Called as a LinearNDInterpolator."""
 
     def __init__(self, points, values, fill_value=np.nan, tol=1e-06, maxiter=400, rescale=False):
-        from _packs import scattered_scattered
-        scattered_scattered.cubic(self, points, values, fill_value, tol, maxiter, rescale)
+        _on(self, points).cubic(self, points, values, fill_value, tol, maxiter, rescale)
 
     __call__ = LinearNDInterpolator.__call__
 

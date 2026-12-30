@@ -1,0 +1,27 @@
+{
+ "engine/algos-shapes/src/alpha_shape.rs ::  :: use al_c_alpha_shape::{nearest, usual_simplices, Error, Filtration, Limits, Shape, ShapeOptions}; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-shapes/src/alpha_shape.rs :: filtration :: Filtration::new(rows, &self.limits, &stop).map_err(code) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-shapes/src/alpha_shape.rs :: largest :: limits: Limits, #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-shapes/src/alpha_shape.rs :: new :: Ok(Given { points: call.f64s(0)?, limits, options: ShapeOptions { hole_threshold: hole, region_threshold: region } }) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-shapes/src/alpha_shape.rs :: new :: let limits = Limits { max_simplices: slots as usize, exact_bytes: exact as usize }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

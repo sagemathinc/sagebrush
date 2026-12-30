@@ -1,0 +1,13 @@
+[package]
+name = "sagebrush-algos-contour-tri-interp"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Linear and C1 cubic (Clough-Tocher) interpolation on a given triangulation"
+
+[lib]
+name = "tri_interp"
+path = "src/lib.rs"
+
+[lints]
+workspace = true

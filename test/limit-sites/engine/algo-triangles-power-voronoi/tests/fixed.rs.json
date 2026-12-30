@@ -1,0 +1,72 @@
+{
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: cases :: let win = if is_box { Window::Box { min: v[0].clone(), max: v[1].clone() } } else { Window::Polygon(v) }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: error_texts :: \"too large: x\", #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: every_function_can_be_cancelled :: let unit = Window::Box { min: [0, 0], max: [9, 9] }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: every_function_can_be_cancelled :: let unit = Window::Box { min: [0.0, 0.0], max: [1.0, 1.0] }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: every_function_can_be_cancelled :: let unit = Window::Box { min: [r(0), r(0)], max: [r(9), r(9)] }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: fixed_f64 :: Window::Box { min, max } => [*min, *max].concat(), #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: fixed_integers :: Window::Box { min, max } => Window::Box { min: two(min), max: two(max) }, #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: limits_and_the_order_of_errors :: fn limits_and_the_order_of_errors() { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: limits_and_the_order_of_errors :: let (good, bad) = (Window::Box { min: [0.0, 0.0], max: [1.0, 1.0] }, Window::Box { min: [1.0, 1.0], max: [0.0, 0.0] }); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: limits_and_the_order_of_errors :: let not_finite = Window::Box { min: [nan, 0.0], max: [1.0, 1.0] }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: limits_and_the_order_of_errors :: power_diagram_rational(&[[x, y]], Some(&[w]), &Window::Box { min: [a, r(1)], max: [r(1), r(0)] }, &mut never()).unwrap_err() #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: long_rational_data :: let win = Window::Box { min: [-one(), -one()], max: [a, one()] }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: same :: for i in [n, usize::MAX] { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-triangles-power-voronoi/tests/fixed.rs :: work_counts_with_rounded_approximations :: let square = Window::Box { min: [0.0, 0.0], max: [s, s] }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

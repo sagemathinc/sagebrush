@@ -367,5 +367,165 @@
     "tags": [
       "text"
     ]
+  },
+  {
+    "name": "sagebrush.geometry.orient2d",
+    "kind": "function",
+    "signature": "(a, b, c)",
+    "summary": "On which side of the line a b the point c is: the exact sign.",
+    "doc": "1 where a, b, c turn counterclockwise, -1 clockwise, 0 exactly on one line. Arrays of points broadcast. Also `sagebrush.orient2d`.",
+    "examples": [
+      {
+        "code": "from sagebrush.geometry import orient2d\n[int(orient2d([0.1, 0.1], [0.3, 0.3], p)) for p in ([0.2, 0.2], [0.2, 0.2 + 2**-55], [0.2, 0.1])]",
+        "expected": "[0, 1, -1]\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "geometry"
+    ]
+  },
+  {
+    "name": "sagebrush.geometry.orient3d",
+    "kind": "function",
+    "signature": "(a, b, c, d)",
+    "summary": "On which side of the plane a b c the point d is: the exact sign.",
+    "doc": "1 where a, b, c appear clockwise seen from d, -1 counterclockwise, 0 exactly in one plane. Also `sagebrush.orient3d`.",
+    "examples": [
+      {
+        "code": "from sagebrush.geometry import orient3d\nint(orient3d([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, -1]))",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "geometry"
+    ]
+  },
+  {
+    "name": "sagebrush.geometry.incircle",
+    "kind": "function",
+    "signature": "(a, b, c, d)",
+    "summary": "Whether the point d is inside the circle through a, b, c: the exact sign.",
+    "doc": "1 inside, -1 outside, 0 exactly on it, for a, b, c counterclockwise. Also `sagebrush.incircle`.",
+    "examples": [
+      {
+        "code": "from sagebrush.geometry import incircle\n[int(incircle([0, 0], [1, 0], [0, 1], p)) for p in ([0.5, 0.5], [1, 1], [2, 2])]",
+        "expected": "[1, 0, -1]\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "geometry"
+    ]
+  },
+  {
+    "name": "sagebrush.geometry.insphere",
+    "kind": "function",
+    "signature": "(a, b, c, d, e)",
+    "summary": "Whether the point e is inside the sphere through a, b, c, d: the exact sign.",
+    "doc": "1 inside, -1 outside, 0 exactly on it, for orient3d(a, b, c, d) = 1. Also `sagebrush.insphere`.",
+    "examples": [
+      {
+        "code": "from sagebrush.geometry import insphere\nint(insphere([0, 0, 0], [0, 1, 0], [1, 0, 0], [0, 0, 1], [0.5, 0.5, 0.5]))",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "geometry"
+    ]
+  },
+  {
+    "name": "sagebrush.geometry.triangulate_polygon",
+    "kind": "function",
+    "signature": "(rings)",
+    "summary": "The triangles of a polygon with holes, a constrained Delaunay triangulation.",
+    "doc": "`rings` is a list of arrays (n, 2), the outer one first. Gives the triangles, indices through all rings in order, and the neighbors of each, -1 across a ring. Rings that touch or cross raise ValueError. Also `sagebrush.triangulate_polygon`.",
+    "examples": [
+      {
+        "code": "from sagebrush.geometry import triangulate_polygon\nt, n = triangulate_polygon([[[0, 0], [4, 0], [4, 4], [2, 1]]])\nt.tolist(), n.tolist()",
+        "expected": "([[0, 1, 3], [1, 2, 3]], [[1, -1, -1], [-1, 0, -1]])\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "geometry"
+    ]
+  },
+  {
+    "name": "sagebrush.geometry.power_diagram",
+    "kind": "function",
+    "signature": "(sites, weights=None, window=(0.0, 0.0, 1.0, 1.0))",
+    "summary": "The cells of weighted points in a window: where $|x - s_i|^2 - w_i$ is least.",
+    "doc": "Without weights the Voronoi diagram. The window is a box or a convex polygon. The result has the corners of each cell, what lies beyond each side, area, centroid, moment and the neighboring pairs. Also `sagebrush.power_diagram`.",
+    "examples": [
+      {
+        "code": "from sagebrush.geometry import power_diagram\nd = power_diagram([[0.25, 0.5], [0.75, 0.5]], [0.0, 0.1])\nd.area.round(6).tolist(), d.neighbors.tolist()",
+        "expected": "([0.4, 0.6], [[0, 1]])\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "geometry"
+    ]
+  },
+  {
+    "name": "sagebrush.geometry.lloyd",
+    "kind": "function",
+    "signature": "(sites, weights=None, window=(0.0, 0.0, 1.0, 1.0))",
+    "summary": "One step of Lloyd's iteration: each point moves to the centroid of its cell.",
+    "doc": "Repeated, it spreads points evenly over the window. Also `sagebrush.lloyd`.",
+    "examples": [
+      {
+        "code": "from sagebrush.geometry import lloyd\nlloyd([[0.1, 0.5], [0.3, 0.5]]).round(6).tolist()",
+        "expected": "[[0.1, 0.5], [0.6, 0.5]]\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "geometry"
+    ]
+  },
+  {
+    "name": "sagebrush.geometry.minkowski_sum",
+    "kind": "function",
+    "signature": "(a, b)",
+    "summary": "The Minkowski sum of two convex polygons or polytopes, given by their points.",
+    "doc": "Integers and floats are taken as they are, and what is a vertex is decided exactly. `vertices` go counterclockwise in the plane; `pairs` says which points of a and b each is the sum of; `facets` lists the corners of each face in space. Also `sagebrush.minkowski_sum`.",
+    "examples": [
+      {
+        "code": "from sagebrush.geometry import minkowski_sum\ns = minkowski_sum([[0, 0], [2, 0], [2, 1], [0, 1]], [[0, 0], [1, 0], [0, 1]])\ns.vertices.tolist()",
+        "expected": "[[0, 0], [3, 0], [3, 1], [2, 2], [0, 2]]\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "geometry"
+    ]
   }
 ]

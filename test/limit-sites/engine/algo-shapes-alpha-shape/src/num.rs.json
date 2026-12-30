@@ -1,0 +1,32 @@
+{
+ "engine/algo-shapes-alpha-shape/src/num.rs :: decoding :: for x in [1.0, -0.1, 5e-324, f64::MAX, 3e-310, -7.25] { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/src/num.rs :: root_intervals :: for (n, d) in [(1, 1), (2, 1), (9, 4), (1, 3), (i64::MAX, 5), (7, i64::MAX)] { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/src/num.rs :: round :: return if mode == Round::Down { f64::MAX } else { f64::INFINITY }; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/src/num.rs :: rounding :: assert_eq!(fr((1 << 60) - 1, 1, 964).round(Round::Down), f64::MAX); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/src/num.rs :: rounding :: assert_eq!(fr(1, 1, 9000).round(Round::Down), f64::MAX); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-shapes-alpha-shape/src/num.rs :: rounding :: for (a, b) in [(1u64, 7u64), (123456789, 1000), (u32::MAX as u64, 3), (1, 1 << 40)] { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

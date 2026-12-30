@@ -1,0 +1,17 @@
+{
+ "engine/algo-polygons-delaunay-nd/src/voronoi.rs ::  :: pub const INFINITY: u32 = u32::MAX; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/src/voronoi.rs ::  :: use crate::{filled, push, room, Delaunay, Error, Limits, Poll}; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/src/voronoi.rs :: of_some :: let mut t = Delaunay::new(&points, d, &Limits { cells: self.sphere.most }, stop)?; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

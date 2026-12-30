@@ -1,0 +1,27 @@
+{
+ "engine/algo-contour-tri-interp/tests/fixed.rs :: constants :: assert_eq!((MAX_POINTS, MAX_TRIANGLES, MAX_TETRAHEDRA), (4_294_967_294, 1_431_655_765, 1_073_741_823)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-contour-tri-interp/tests/fixed.rs :: constants :: assert_eq!(MAX_COORDINATE, 2f64.powi(1000)); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-contour-tri-interp/tests/fixed.rs :: every_error :: assert_eq!(tri(&with(6, -MAX_COORDINATE), &T), None); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-contour-tri-interp/tests/fixed.rs :: every_error :: is(one(&flat, &[0.0, 0.0, 1.0]), Error::GradientTooLarge { point: 0 }, \"the gradient at point 0 is too large for a number\"); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-contour-tri-interp/tests/fixed.rs :: every_error :: is(tri(&with(3, MAX_COORDINATE.next_up()), &T), Error::CoordinateTooLarge { point: 3 }, \"point 3 has a coordinate above 2^1000\"); #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}

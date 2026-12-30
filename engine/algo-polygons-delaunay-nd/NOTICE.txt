@@ -1,0 +1,2 @@
+the generator in `Geo::order` (`src/geo.rs`) follows `splitmix64.c` by S. Vigna (public domain, LICENSE-SPLITMIX64.txt).
+Everything else was written for this crate.

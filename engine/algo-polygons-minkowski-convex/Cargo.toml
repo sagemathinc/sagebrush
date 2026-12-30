@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-polygons-minkowski-convex"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Exact Minkowski sums and differences of convex polygons and polyhedra"
+
+[lib]
+name = "minkowski_convex"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

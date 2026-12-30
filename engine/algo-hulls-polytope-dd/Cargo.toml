@@ -1,0 +1,17 @@
+[package]
+name = "sagebrush-algos-hulls-polytope-dd"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Exact conversion between inequalities and generators of polyhedra, face numbers, volume"
+
+[lib]
+name = "polytope_dd"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+num-traits = "0.2"
+num-integer = "0.1"
+
+[lints]
+workspace = true

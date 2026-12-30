@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+al_c_alpha_shape = { path = "../algo-shapes-alpha-shape", package = "sagebrush-algos-shapes-alpha-shape" }
 
 [lints]
 workspace = true

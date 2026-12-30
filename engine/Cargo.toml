@@ -68,6 +68,7 @@ members = [
     "algo-cones-socp-ipm",
     # contour
     "algos-contour",
+    "algo-contour-tri-interp",
     # control
     "algos-control",
     # convex
@@ -147,6 +148,8 @@ members = [
     "algos-hazards",
     # hulls
     "algos-hulls",
+    "algo-hulls-hull-exact",
+    "algo-hulls-polytope-dd",
     # hypergeo
     "algos-hypergeo",
     "algo-hypergeo-hyp2f1",
@@ -300,6 +303,8 @@ members = [
     "algo-polyfit-lsq-polyfit-check",
     # polygons
     "algos-polygons",
+    "algo-polygons-delaunay-nd",
+    "algo-polygons-minkowski-convex",
     # polynomials
     "algos-polynomials",
     "algo-polynomials-orthopoly",
@@ -361,6 +366,7 @@ members = [
     "algos-sequence",
     # shapes
     "algos-shapes",
+    "algo-shapes-alpha-shape",
     # signal
     "algos-signal",
     # smooth
@@ -410,6 +416,10 @@ members = [
     "algo-transforms-oscillatory-weighted",
     # triangles
     "algos-triangles",
+    "algo-triangles-cdt",
+    "algo-triangles-delaunay2",
+    "algo-triangles-power-voronoi",
+    "algo-triangles-predicates",
     # vision
     "algos-vision",
     # volatility

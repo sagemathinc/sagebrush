@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-triangles-power-voronoi"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Voronoi and power diagrams clipped to a convex window, with exact combinatorics"
+
+[lib]
+name = "sagebrush_power_voronoi"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

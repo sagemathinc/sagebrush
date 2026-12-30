@@ -1,0 +1,27 @@
+{
+ "engine/algo-polygons-delaunay-nd/src/delaunay.rs ::  :: use crate::{filled, room, Error, Limits, Poll}; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/src/delaunay.rs :: from_parts :: if corners.len() % k != 0 || across.len() != corners.len() || slots < d + 2 || slots > i32::MAX as usize { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/src/delaunay.rs :: locate :: side(f64::max) - side(f64::min) #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/src/delaunay.rs :: new :: let mut t = Sphere::new(d + 1, &first, limits.cells)?; #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polygons-delaunay-nd/src/delaunay.rs :: new :: pub fn new(points: &[f64], d: usize, limits: &Limits, stop: &dyn Fn() -> bool) -> Result<Delaunay, Error> { #0": {
+  "class": "none",
+  "owner": "geometry packs",
+  "reason": "sizes that 32-bit indices or the memory of the call allow, greatest values, thresholds and iteration bounds proved or reported in the pack's mathematics, and messages about them; no cap of Sagebrush's on what a person computes"
+ }
+}
