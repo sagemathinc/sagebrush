@@ -129,6 +129,8 @@ export interface AccountHost {
   stayed?: () => void;
   /** The page's own Settings, where it has them (the Agents page's) */
   settings?: (returnTo: HTMLElement) => void;
+  /** The versions of the page, the site and the hosts, where the page shows them (the Agents page) */
+  about?: (returnTo: HTMLElement) => void;
   /** Sync and storage: the page's Storage panel (its sync section first), where the page has one */
   storage?: () => void;
   /** The list of the account's browsers, where this one is among them: asked each time the menu opens */
@@ -510,6 +512,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       if (browsers) browsers.title = looks ? "Look at your recovery code" : "";
     };
     said();
+    if (host.about) item("About…", () => host.about!(btn));
     // (asked first, here or by My files, whose question it is where it has copies here; and what's open let go of once the
     //  answer is yes)
     item("Sign out", () => void (pageHooks().asks?.() ? Promise.resolve(true) : askSignOut({ parent: slot, returnFocus: btn })).then((yes) => (yes ? navigate(signOut, false) : undefined)));

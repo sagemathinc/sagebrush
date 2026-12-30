@@ -1178,8 +1178,19 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   //  (agents.js with the placeholder, index.html, chats-early.js, first-paint.js) in its place and in build.json beside it, so an open
   //  page can tell a newer one is there; the same sources, the same id)
   const PAGE_BUILD_TOKEN = "sbpagebuild00000";
+  // (…and the commit it's made from, for About (agents/page/about.ts), put in after the hash too: of a commit that changes
+  //  nothing in the page's files the page is the same. Its time is the commit's, so two builds of one commit are the
+  //  same, byte for byte. Where there's no git: SAGEBRUSH_COMMIT="<id> <ISO time>", or it isn't known)
+  const PAGE_FROM_TOKEN = "sbpagefrom000000";
+  const pageFrom = (() => {
+    const git = (...a: string[]) => execFileSync("git", a, { cwd: here, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    let line = process.env.SAGEBRUSH_COMMIT?.trim() ?? "", changed = false;
+    if (!line) try { line = git("show", "-s", "--format=%H %cI", "HEAD"); changed = git("status", "--porcelain", "--untracked-files=no", "--", ".") !== ""; } catch {}
+    const m = /^([0-9a-f]{40}) (\S+)$/.exec(line);
+    return m && !Number.isNaN(Date.parse(m[2])) ? { commit: m[1], at: new Date(m[2]).toISOString(), ...(changed ? { changed } : {}) } : null;
+  })();
   let agentsNamed = "";
-  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PAGE_BUILD__: JSON.stringify(PAGE_BUILD_TOKEN), __SB_NOTEBOOK_SYNC__: JSON.stringify(notebookSync), __SB_RELAYS__: JSON.stringify(RELAY_ORIGINS), __SB_RELAY_SELF_HOSTS__: JSON.stringify(RELAY_SELF_HOSTS), __SB_HOST_RELEASE__: JSON.stringify(hostReleasesFrom(process.env.SAGEBRUSH_HOST_RELEASE)) } });
+  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PAGE_BUILD__: JSON.stringify(PAGE_BUILD_TOKEN), __SB_PAGE_FROM__: JSON.stringify(PAGE_FROM_TOKEN), __SB_NOTEBOOK_SYNC__: JSON.stringify(notebookSync), __SB_RELAYS__: JSON.stringify(RELAY_ORIGINS), __SB_RELAY_SELF_HOSTS__: JSON.stringify(RELAY_SELF_HOSTS), __SB_HOST_RELEASE__: JSON.stringify(hostReleasesFrom(process.env.SAGEBRUSH_HOST_RELEASE)) } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
     process.exit(1);
@@ -1190,7 +1201,9 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     const h = new Bun.CryptoHasher("sha256");
     for (const part of [text, readFileSync(join(here, "agents", "index.html"), "utf8"), readFileSync(join(here, "agents", "chats-early.js"), "utf8"), readFileSync(join(here, "agents", "first-paint.js"), "utf8"), readFileSync(join(here, "agents", "old-address.js"), "utf8")]) h.update(part);
     const pageBuild = h.digest("hex").slice(0, PAGE_BUILD_TOKEN.length);
-    writeFileSync(js, text.replaceAll(PAGE_BUILD_TOKEN, pageBuild));
+    // (within quotes of the minifier's choice: as JSON whose own quotes are escaped)
+    if (!text.includes(PAGE_FROM_TOKEN)) throw new Error("agents.js: the place for its commit isn't in it (agents/page/page-version.ts)");
+    writeFileSync(js, text.replaceAll(PAGE_BUILD_TOKEN, pageBuild).replaceAll(PAGE_FROM_TOKEN, () => JSON.stringify(pageFrom).replaceAll('"', "\\x22")));
     // (the file the page asks for: the same script by its build's name, which a browser keeps for good (_headers), so a
     //  reload of the page asks for no script at all. A name of its own, not a ?h= of agents.js: a page of another build
     //  never gets this one's script by its own name, it's not found)
@@ -1198,7 +1211,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     for (const f of readdirSync(join(DIST, "agents"))) if (/^(agents|notebook-sync)-[0-9a-f]+\.js$/.test(f)) rmSync(join(DIST, "agents", f));
     writeFileSync(join(DIST, "agents", notebookSync), nsBytes);
     copyFileSync(js, join(DIST, "agents", agentsNamed));
-    writeFileSync(join(DIST, "agents", "build.json"), JSON.stringify({ build: pageBuild }) + "\n");
+    writeFileSync(join(DIST, "agents", "build.json"), JSON.stringify({ build: pageBuild, ...pageFrom }) + "\n");
   }
   // (the next UI's open models' chunk, built above with the bundles whose packages the notices list: /agents/open-models.js)
   copyFileSync(join(DIST, ".agents-om", "open-models.js"), join(DIST, "agents", "open-models.js"));

@@ -60,6 +60,7 @@ function style() {
   .om-set-x:hover, .om-set-x:focus-visible { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); color: var(--ink, #24231f); }
   .om-set-sec { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 14px; padding: 11px 18px; border-top: 1px solid var(--line, #e3e0d6); }
   .om-set-sec:last-child { padding-bottom: 16px; }
+  .om-set-whole { grid-template-columns: minmax(0, 1fr); }
   .om-set-sec h3 { margin: 0; padding-top: 5px; font-size: 13px; font-weight: 600; color: var(--muted, #6b6a63); }
   .om-set-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .om-set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }
@@ -194,7 +195,8 @@ export function settingsDialog(sections: Section[], returnTo: () => HTMLElement 
     const sec = document.createElement("section"); sec.className = `om-set-sec${s.cls ? ` ${s.cls}` : ""}`;
     const body = document.createElement("div"); body.className = "om-set-body";
     body.append(...s.body);
-    sec.append(Object.assign(document.createElement("h3"), { textContent: s.title }), body);
+    if (s.title) sec.append(Object.assign(document.createElement("h3"), { textContent: s.title })); else sec.classList.add("om-set-whole");
+    sec.append(body);
     d.append(sec);
   }
   // (a click on the backdrop: outside the dialog's box)
