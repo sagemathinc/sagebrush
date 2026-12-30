@@ -144,6 +144,7 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     ev = await turn("again"); ok(/This key's credit limit is used up/.test(ev.find((x) => x.type === "turn_error")?.message) && ev.find((x) => x.type === "turn_error").code === "credit_limit", "the key's own limit, not the account's balance, where OpenRouter points to the keys", ev.find((x) => x.type === "turn_error"));
     // (which it is, only if OpenRouter says so: by its limit, its page, or in so many words. Else its own words)
     for (const [status, message, limit_source, code, raw, behind] of [[402, "Something", "openrouter_key_limit", "credit_limit"], [403, "Key limit exceeded (total limit)", "", "credit_limit"], [402, "Something", "openrouter_credits", "no_credits"],
+      [402, "This request exceeds the in-flight budget", "openrouter_credits", "no_credits"], [402, "This request exceeds the in-flight budget", "openrouter_key_limit", "credit_limit"],
       [402, "Insufficient credits", "", "credit"], [402, "Your account or API key has insufficient credits", "", "credit"], [402, "The credit limit is reached", "", "credit"], [402, "See https://openrouter.ai/settings/keys or https://openrouter.ai/settings/credits", "", "credit"],
       [402, "Provider returned error", "", "model", "Insufficient Balance"], [402, "Insufficient credits", "", "model", undefined, "P"], [403, "This model needs an account with credits", "", "model"],
       // (a key's limit that isn't money; the key's, said in so many words; one of the two, not which; a provider that says what we would)
@@ -159,6 +160,8 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     }
     // (an error once the reply has begun, so inside HTTP 200: what had come stays, and it's told as before a reply)
     for (const [error, code] of [[{ code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } }, "no_credits"], [{ code: 403, message: "Key limit exceeded (total limit). Manage it using https://openrouter.ai/settings/keys" }, "credit_limit"], [{ code: 402, message: "Insufficient credits for sk-or-v1-fakefakefakefakefake" }, "credit"],
+      [{ code: 402, message: "This request exceeds the in-flight budget", metadata: { limit_source: "openrouter_credits" } }, "no_credits"],
+      [{ code: 402, message: "This request exceeds the in-flight budget", metadata: { limit_source: "openrouter_key_limit" } }, "credit_limit"],
       [{ code: 402, message: "This request would exceed your available credits given your current in-flight requests." }, "credit_busy"], [{ code: 502, message: "Provider disconnected" }, "model"], [{ code: 402, message: "Insufficient credits", metadata: { provider_name: "P" } }, "model"],
       [{ code: 402, message: "OpenRouter says: Please retry", metadata: { provider_name: "P" } }, "model"], [{ code: 402, message: "Maximum in-flight requests exceeded", metadata: { provider_name: "P" } }, "model"], [{ code: 403, message: "API key daily limit of 1000 tokens exceeded" }, "model"],
       [{ code: 403, message: "Your account or API key credit limit was reached." }, "credit"], [{ code: 401, message: "User not found." }, "key_refused"], [{ code: 401, message: "the key was refused (401)", metadata: { provider_name: "P" } }, "model"]]) {
@@ -528,6 +531,12 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
   await lt.done;
   const own = [card("open"), card("denied")].map((c) => c && [c.buttons, c.allow, c.deny, c.allowed, c.denied].filter(Boolean).join());
   ok(/Allow: use it/.test(card("open")?.summary ?? "") && own[0] === "" && own[1] === "", "the paid version's card: Allow and Deny, as it says, not Continue and Stop", { own, card: card("open") });
+  // (allowed: the chat has another model then, and what anyone said about training on the prompts was said of the free one)
+  Object.assign(t.openModel, { allowCollection: true, allowBy: ["", "a"], refusedBy: ["b"] }); evs.length = 0; const n = s.bodies.length, paid = om.turn("hi", (d) => evs.push(d), "p");
+  for (let i = 0; i < 500 && !card("open"); i++) await new Promise((r) => setTimeout(r, 10));
+  paid.answer(card("open")?.id, true); await paid.done;
+  const sent = s.bodies.slice(n).filter((b) => b.includes('"messages"')).map((b) => JSON.parse(b)).map((b) => `${b.model} ${b.provider?.data_collection}`), m = t.openModel;
+  ok(sent[0] === "a/b:free deny" && sent.at(-1) === "a/b deny" && m.model === "a/b" && !["allowCollection", "allowBy", "refusedBy"].some((k) => k in m), "…the free version respects the refusal, and the paid version starts with training off and no answers", { sent, m });
   s.close();
 }
 

@@ -86,3 +86,6 @@ print([float(e) for e in vector(RR, [_sage_const_0p3 , _sage_const_0p6 ]) % np.f
 print(ask(operator.mod, vector(RealField(_sage_const_100 ), [_sage_const_1 ]), np.array(_sage_const_0p0 )))
 for A in (vector(NumberField(polygen(QQ)**_sage_const_3  - _sage_const_2 , "d"), [_sage_const_3 , _sage_const_5 ]), matrix(QuadraticField(_sage_const_2 , "a"), [[_sage_const_1 /_sage_const_2 , _sage_const_3 ]])):
     print(A // np.bool_(True), np.bool_(True) // A, A // np.array(_sage_const_2 ), A // np.array([_sage_const_2 , _sage_const_3 ]))
+
+print("integers past int64 as strings")
+print([[v.numpy(dtype=d).tolist(), v.numpy(dtype=d).dtype.str] for v in (matrix([[_sage_const_2 **_sage_const_70 , _sage_const_1 ]]), vector([_sage_const_2 **_sage_const_70 , _sage_const_1 ])) for d in (str, "U5")])

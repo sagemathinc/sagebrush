@@ -38,6 +38,10 @@
 //               beside $STUB_LOG; step: a command, finished; filter, limit, credit, overloaded, status-N, network, odd,
 //               the turn ends so, in Claude Code's own words; die: the program ends; else it replies. While the file $STUB_DOWN is
 //               there, every message ends as "overloaded", or as the file says; with $STUB_DOWN.limit, as "limit"
+//   "poison …"  …and it's refused, as "do:filter" is, and so is each message after it, as long as the session has it
+// It goes back as 2.1.354 does: --resume S --resume-session-at M --fork-session --session-id T begins T with S as far as the
+// message M (each reply has a uuid, in the transcript too), as the first message comes; no M there: an error, and it ends.
+// STUB_NO_BACK=1: it knows no such option.
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
 // Each message it's given goes to $STUB_LOG.told, {id, text}: its session and the words.
@@ -51,6 +55,7 @@
 // a short hash after it); with CLAUDE_CONFIG_DIR set, --resume needs that transcript to be there. STUB_TAKE_MS: it takes a message that long after it came;
 // STUB_THINK_MS: and says or does nothing for that long then. With $STUB_REQUESTS set, each message handled appends a line there,
 // {model, text}: the model its request would have been sent with.
+import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -70,13 +75,20 @@ if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG, JSON.stringify({ 
 const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 let model = opt("--model") ?? "stub-model";
 const session = opt("--session-id") ?? opt("--resume");
-let transcript = null;
+let transcript = null, begins = null;
 const HOME = process.env.HOME ?? "", config = process.env.CLAUDE_CONFIG_DIR ?? ([tmpdir(), "/tmp/sb-home-"].some((d) => HOME.startsWith(d)) ? join(HOME, ".claude") : null);
 if (session && config) {
   let name = process.cwd().replace(/[^A-Za-z0-9]/g, "-");
   if (name.length > 200) { let h = 5381; for (const c of process.cwd()) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; name = `${name.slice(0, 200)}-${h.toString(36)}`; }
   transcript = join(config, "projects", name, `${session}.jsonl`);
-  if (process.env.CLAUDE_CONFIG_DIR && opt("--resume") && !existsSync(transcript)) { process.stderr.write(`No conversation found with session ID: ${session}\n`); process.exit(1); }
+  const at = opt("--resume-session-at"), source = at === undefined ? transcript : join(dirname(transcript), `${opt("--resume")}.jsonl`);
+  if (at !== undefined && process.env.STUB_NO_BACK === "1") { process.stderr.write("error: unknown option '--resume-session-at'\n"); process.exit(1); }
+  if (process.env.CLAUDE_CONFIG_DIR && opt("--resume") && !existsSync(source)) { process.stderr.write(`No conversation found with session ID: ${session}\n`); process.exit(1); }
+  if (at !== undefined && existsSync(source)) {
+    const l = readFileSync(source, "utf8").trim().split("\n"), i = l.findIndex((x) => JSON.parse(x).uuid === at);
+    if (i < 0) { process.stderr.write(`No message found with message.uuid of: ${at}\n`); process.exit(1); }
+    begins = l.slice(0, i + 1).join("\n") + "\n";
+  }
   mkdirSync(dirname(transcript), { recursive: true });
 }
 out({ type: "system", subtype: "init", session_id: session, model, apiKeySource: process.env.ANTHROPIC_API_KEY ? "ANTHROPIC_API_KEY" : "none" });
@@ -129,7 +141,7 @@ let n = 0, acts = 0;
 const queue = [];
 let busy = false, behind = null;
 /** in its transcript once it took it */
-const take = (x) => { if (transcript && !x.taken) appendFileSync(transcript, JSON.stringify({ type: "user", message: { role: "user", content: x.whole }, timestamp: new Date().toISOString(), sessionId: session }) + "\n"); x.taken = true; };
+const take = (x) => { if (transcript && begins !== null) { writeFileSync(transcript, begins); begins = null; } if (transcript && !x.taken) appendFileSync(transcript, JSON.stringify({ type: "user", message: { role: "user", content: x.whole }, timestamp: new Date().toISOString(), sessionId: session }) + "\n"); x.taken = true; };
 async function handle(x) {
   const { text: given } = x;
   if (behind) { await behind; behind = null; }
@@ -137,7 +149,7 @@ async function handle(x) {
   take(x);
   // (what the host puts first when the last turn was cut off isn't part of what's asked; nor what's open beside the chat,
   //  said after the message)
-  const said = given.replace(/^\[From this host, not the person's words: [^\]]*\]\n\n/, ""), text = said.replace(/\n\n\[Sagebrush: [^\n]*\]/g, "");
+  const said = given.replace(/^\[From this host, not the person's words: [^\]]*\]\n\n/, "").replace(/^\[From this host \(Sagebrush\): your provider's filter refused .*\]\n\n/, ""), text = said.replace(/\n\n\[Sagebrush: [^\n]*\]/g, "");
   n++;
   const id = `msg${process.pid}-${n}`;
   if (text.startsWith("/model ")) model = text.slice(7).trim();
@@ -158,6 +170,8 @@ async function handle(x) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
     await sleep(100); process.exit(Number(text.slice(6)));
   }
+  if (/(^|\n> |\]\n\n)poison\b/.test(text) && transcript) appendFileSync(transcript, JSON.stringify({ poison: true }) + "\n");
+  const bad = () => { try { return readFileSync(transcript, "utf8").includes('{"poison":true}'); } catch { return false; } };
   const ends = {
     full: ["Prompt is too long", {}, "invalid_request"],
     filter: ["API Error: Claude Code is unable to respond to this request, which appears to violate our Usage Policy (https://www.anthropic.com/legal/aup).", { stop_reason: "refusal" }, "invalid_request"],
@@ -167,7 +181,7 @@ async function handle(x) {
   };
   const down = process.env.STUB_DOWN;
   const fault = down && (existsSync(down + ".limit") ? "limit" : existsSync(down) ? readFileSync(down, "utf8") || "overloaded" : null);
-  for (const x of isOut() ? [] : fault ? [fault] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",").flatMap((x) => { const m = /^(\d+)x(.+)$/.exec(x); return m ? Array(Number(m[1])).fill(m[2]) : [x]; }) ?? []) {
+  for (const x of isOut() ? [] : fault ? [fault] : bad() ? [...(/^do:(gate-\w+)/.exec(text)?.slice(1) ?? []), "filter"] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",").flatMap((x) => { const m = /^(\d+)x(.+)$/.exec(x); return m ? Array(Number(m[1])).fill(m[2]) : [x]; }) ?? []) {
     if (/^(run|edit|think|say)-/.test(x)) {
       const [what, ms] = x.split("-"), k = `${id}d${++acts}`, says = (content) => out({ type: "assistant", message: { id: `${k}m`, model, content: [content] } });
       if (what === "think" || what === "say") { says(what === "think" ? { type: "thinking", thinking: `thought ${acts}` } : { type: "text", text: `Words ${acts}: what was done so far, and what comes next.` }); await sleep(Number(ms)); continue; }
@@ -264,7 +278,9 @@ async function handle(x) {
   out({ type: "stream_event", event: { type: "message_stop" } });
   use(model, 11, 7, 3, 2, 1, 4);
   const content = [...(text.startsWith("think") && text !== "think twice" ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];
-  out({ type: "assistant", message: { id, model, content, usage: usageOf(1) } });
+  const uuid = randomUUID();
+  if (transcript) appendFileSync(transcript, JSON.stringify({ type: "assistant", uuid, parentUuid: readFileSync(transcript, "utf8").match(/"uuid":"[\w-]+"/g)?.at(-1).slice(8, -1) ?? null }) + "\n");
+  out({ type: "assistant", uuid, message: { id, model, content, usage: usageOf(1) } });
   result({ type: "result", subtype: "success", is_error: false, result: reply, usage: usageOf(7), ...session_() });
   if (text.startsWith("behind")) setTimeout(() => { use(model, 100, 50, 0, 0, 0, 0); result({ type: "result", subtype: "success", is_error: false, result: "more", usage: { input_tokens: 100, output_tokens: 50 }, ...session_() }); }, 300);
 }

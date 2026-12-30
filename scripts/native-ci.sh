@@ -17,6 +17,11 @@ PART=${1-all}
 case "$PART" in sage-1|sage-2|corpora|node|all) ;; *) echo "native-ci.sh: unknown part $PART (sage-1, sage-2, corpora, node or all)" >&2; exit 2;; esac
 in_part() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 
+# (the machine, for a crash that comes on one kind of processor only)
+if [ -r /proc/cpuinfo ]; then
+  echo "machine: $(sed -n '/^$/q; s/^\(model name\|cpu family\|model\|stepping\|microcode\)[[:space:]]*: /\1 /p' /proc/cpuinfo | paste -sd, -), $(sed -n 's/^MemTotal: *//p' /proc/meminfo) of memory"
+fi
+
 # (the addon, built from this checkout, put where only this run can write, and pinned by its own hash)
 sh engine/node/build.sh
 dir=$(mktemp -d)

@@ -1,4 +1,16 @@
 {
+ "src/runtime/numpy.ts :: DM :: if (!STANDS_FOR.has(d)) raise(T.NotImplementedError, \"dtype.__setstate__(): a dtype here can't be changed; newbyteorder gives another\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim"
+ },
+ "src/runtime/numpy.ts :: DM :: if (metadata instanceof Obj.PyDict ? metadata.$m.size : metadata !== undefined && metadata !== null) raise(T.NotImplementedError, `this pickle's dtype has metadata, ${F.repr(metadata)}, which is not in Sagebrush yet: in NumPy, pickle the array without it, as a.astype(a.dtype.str)`); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim"
+ },
+ "src/runtime/numpy.ts :: DM :: if (order === \">\") STANDS_FOR.has(d) ? Object.defineProperty(d, \"order\", { value: \">\" }) : raise(T.NotImplementedError, \"dtype.__setstate__(): a dtype here can't be changed\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim"
+ },
  "src/runtime/numpy.ts :: S :: const fill = isMax ? -Infinity : Infinity; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -109,15 +121,15 @@
   "owner": "python",
   "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
  },
- "src/runtime/numpy.ts :: binary :: if ((op === \"gcd\" || op === \"lcm\") && !ct.isInt) unsupportedInput(op); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "NumPy's own TypeError for operands that aren't integers; not a cap"
- },
  "src/runtime/numpy.ts :: binary :: const outside = dt.kind !== \"b\" && (dt.name === \"uint64\" ? big < 0n || big > U64MAX : rg ? big < BigInt(rg[0]) || big > BigInt(rg[1]) : beyond64); #0": {
   "class": "none",
   "owner": "python",
   "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
+ },
+ "src/runtime/numpy.ts :: binary :: if ((op === \"gcd\" || op === \"lcm\") && !ct.isInt) unsupportedInput(op); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "NumPy's own TypeError for operands that aren't integers; not a cap"
  },
  "src/runtime/numpy.ts :: bufferBytes :: if (anyArray(buffer)) raise(T.NotImplementedError, \"object and string ndarray buffers are not supported yet\"); #0": {
   "class": "coverage",
@@ -779,6 +791,11 @@
   "owner": "Python runtime",
   "reason": "interp1d's lookup kernels stay off a view of more knots than a double counts exactly (2**53), whose bisection midpoint can't advance: the general Python path then answers, as master's. A fast-path condition, no limit; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
  },
+ "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944); keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
+ },
  "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), true, O.truth(stable)); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -1088,10 +1105,5 @@
   "class": "3",
   "owner": "NumPy shim",
   "row": "src-11"
- },
- "src/runtime/numpy.ts :: pick :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false, O.truth(stable)); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944); keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
  }
 }

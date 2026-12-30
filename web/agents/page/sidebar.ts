@@ -171,8 +171,10 @@ function fold(key: string) {
 }
 /** A new chat in this browser, from its section's + or a project's (page.ts sets it: what ＋ New chat did before there were
  *  hosts). */
-let newHere = (_project?: string) => {};
-export function setNewHere(f: (project?: string) => void) { newHere = f; }
+let newHere = async (_project?: string) => false;
+export function setNewHere(f: typeof newHere) { newHere = f; }
+/** …and whether there is one now (the person may have stayed where they were). */
+export const newChatHere = () => newHere();
 /** Which button of the list this is: its chat's or its section's, and which of theirs. */
 // (a heading that says no part: this browser's, as the page's first paint has it)
 const buttonOf = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? e.dataset.asks ?? "", (e.closest(".thost") && (e.closest<HTMLElement>(".thost")!.dataset.key ?? "browser")) ?? "", e.classList[0] ?? ""]);
@@ -260,17 +262,29 @@ const waiting = () => (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter(
 function asksNow() {
   const l = waiting(), had = asksDrawn.split(",");
   document.body.classList.toggle("asks-wait", l.some((x) => x.h.linked)); // (nothing can be answered on a host that is offline)
-  return Date.now() < overUntil && document.querySelector("#threads .thread") ? l.filter((x) => had.includes(x.c.id)) : l;
+  if (Date.now() < overUntil && document.querySelector("#threads .thread")) return l.filter((x) => had.includes(x.c.id));
+  // (over the page: one whose row is there has its ? on that; one whose row comes only now is let in)
+  return openOver() ? l.filter((x) => had.includes(x.c.id) || !(order.has(x.c.id) || order.has(`${x.c.id} pinned`))) : l;
+}
+/** The list lies over the page, in a narrow window or on a phone: its rows stay where they are until it's shut. */
+const openOver = () => { const is = document.body.classList; return is.contains("nav-open") && (matchMedia("(max-width: 900px)").matches || is.contains("side-collapsed")); };
+{
+  let was = false, timer = 0;
+  // (drawn anew once it has slid away)
+  new MutationObserver(() => { const on = document.body.classList.contains("nav-open"); if (was && !on) { clearTimeout(timer); timer = window.setTimeout(renderSidebar, 300); } was = on; }).observe(document.body, { attributeFilter: ["class"] });
 }
 /** The agents that wait, as the list last had them; and until when the pointer, over the list, keeps more of them out. */
 let asksDrawn = "", overUntil = 0, overTimer = 0;
-/** The chats as the list last had them, each with whether it's pinned: while the mouse is over it they keep that order. */
+/** The chats as the list last had them, each with whether it's pinned: while the mouse is over it, or it's open over the page, they keep that order. */
 let order = new Map<string, number>();
 const placeOf = (t: { id: string; pinned?: boolean }) => t.id + (t.pinned ? " pinned" : "");
 /** (Not of a part the person sorted: nothing but their own hand moves anything there.) */
 function calm<T extends { id: string; pinned?: boolean }>(part: string, l: T[]): T[] {
-  if (orderOf(part) || Date.now() >= overUntil || !l.every((t) => order.has(placeOf(t)))) return l;
-  return [...l].sort((a, b) => order.get(placeOf(a))! - order.get(placeOf(b))!);
+  const over = openOver(), fresh = l.filter((t) => !order.has(placeOf(t))).length;
+  if (orderOf(part) || (Date.now() >= overUntil && !over)) return l;
+  // (over the page a new chat or two come above the others, which stay; a host's whole list isn't that)
+  if (fresh && !(over && fresh * 2 <= l.length)) return l;
+  return [...l].sort((a, b) => (order.get(placeOf(a)) ?? -1) - (order.get(placeOf(b)) ?? -1));
 }
 /** The mouse goes over the list: what would move its rows under it waits until it's gone, or still for a moment. */
 function overList(e: PointerEvent) {

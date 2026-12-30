@@ -1473,6 +1473,8 @@ class CubicHermiteSpline(PPoly):
         self.axis = axis
 
 
+# Adapted from SciPy 1.18.1, _cubic.py, which says: "Original implementation in MATLAB by N. Shamsundar (BSD licensed), see
+# https://www.mathworks.com/matlabcentral/fileexchange/1814-akima-interpolation"
 class Akima1DInterpolator(CubicHermiteSpline):
     """Local cubic Hermite interpolation with Akima or modified Akima slopes."""
 

@@ -1,6 +1,8 @@
 // The verbs of messages between agents (P6, part 2; messages/messages.ts), for the person's clients.
 //   messages.set {conversation, handle?, tags?}   -> {agent}       (handle: its name for messages; "": the host makes one from its title)
 //   messages.list {}                               -> {agents, paused, held, rename: true}   (rename: a name can be changed here)
+//                                                    day: how many messages it takes in 24 hours from each other host; taken: from each till now
+//   messages.limit {day}                           -> {day}         (the person's choice: no agent has a tool for it)
 //   messages.pause {paused}                        -> {paused, delivered, discarded}
 import { CHAT_ID_RE } from "../chats/log.ts";
 import type { Messages } from "../messages/messages.ts";
@@ -24,7 +26,12 @@ export function registerMessageVerbs(t: VerbTable, msgs: Messages) {
   t.register({
     name: "messages.list",
     params: () => ({}),
-    handler: () => ({ agents: msgs.directory(), paused: msgs.isPaused(), held: msgs.held(), rename: true }),
+    handler: () => ({ agents: msgs.directory(), paused: msgs.isPaused(), held: msgs.held(), rename: true, day: msgs.hostDay(), taken: msgs.taken() }),
+  });
+  t.register({
+    name: "messages.limit",
+    params: (raw) => ({ day: obj(raw).day }),
+    handler: (p) => { const r = msgs.setHostDay(p.day); return r.ok ? { day: r.day } : refused(r.why); },
   });
   t.register({
     name: "messages.pause",

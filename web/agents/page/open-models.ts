@@ -9,7 +9,7 @@
 import { GIVEN_SO_FAR, type Draft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
-import { sender, type Sender } from "../om/kept-for";
+import { sender, tabKeys, type Sender } from "../om/kept-for";
 import { labelOf, modelMark, normalizeSaved, sameModel, seesOf, type OMThread, type OpenModel } from "../om/label";
 import type { ToHost } from "../om/picker";
 import { $, toast } from "./dom";
@@ -87,7 +87,7 @@ let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = n
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => { save(); drawBlind(); }, files: fileDeps, pictures: { attachmentsNamed, leftNote, messagePictures, readNamed }, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
+    (c) => (c.shareTabKeys?.(tabKeys()), { c, om: c.openModels({ thread, save: () => { save(); drawBlind(); }, files: fileDeps, pictures: { attachmentsNamed, leftNote, messagePictures, readNamed }, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;
@@ -229,7 +229,7 @@ function drawForChat(t: { id: string }) {
     info.textContent = `This chat's agent is ${labelOf(m)}, running in this tab (only while it's open). Your key stays in this browser.`;
     box.append(b("om-who-change", "Change the model…", () => void changeOpenModel()), " ", b("om-who-stop", "Stop using it", () => stopOpenModel()));
   } else {
-    box.append(b("om-who-use", "Use an open model in this browser…", () => void changeOpenModel()));
+    box.append(b("om-who-use", "Use an open model…", () => void changeOpenModel()), " Use a model online with your key, or run one in this browser (needs a graphics card).");
   }
   info.append(box);
 }

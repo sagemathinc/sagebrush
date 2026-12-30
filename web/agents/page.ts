@@ -81,7 +81,7 @@ import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts }
 import { drawnAt, firstDone, firstDraw, noneTaken, takenAsNew, unsentShown } from "./page/first-paint";
 import { keepOffline } from "../keep-offline";
 import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
-import { copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
+import { allOf, copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, partHere, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -430,16 +430,23 @@ if (!uiNext()) { const sw = modeSwitch("agents"), brand = document.querySelector
 //  file browser once the workspace is open)
 for (const sec of document.querySelectorAll<HTMLElement>("nav.side .side-sec")) {
   const key = `sb-side-${sec.id}`, h = sec.querySelector<HTMLButtonElement>(".sec-h")!;
-  const set = (open: boolean) => { sec.classList.toggle("open", open); h.setAttribute("aria-expanded", String(open)); try { localStorage.setItem(key, open ? "1" : "0"); } catch {} };
+  let touched = false;
+  const show = (open: boolean) => { sec.classList.toggle("open", open); h.setAttribute("aria-expanded", String(open)); };
+  const set = (open: boolean) => { show(open); try { localStorage.setItem(key, open ? "1" : "0"); } catch {} };
   try { if (localStorage.getItem(key) === "0") set(false); } catch {}
-  h.onclick = () => set(!sec.classList.contains("open"));
+  // (the next UI on a phone: the files are folded till the person opens them, and stay as they leave them. first-paint.js too)
+  if (uiNext() && sec.id === "side-files") {
+    const small = matchMedia("(max-width: 900px)"), begin = () => { let v: string | null = null; try { v = localStorage.getItem(key); } catch {} if (v === null && !touched) show(!small.matches); };
+    begin(); small.addEventListener("change", begin);
+  }
+  h.onclick = () => { touched = true; set(!sec.classList.contains("open")); };
 }
 mountSideSplit();
 $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
 // (the next UI, with paired hosts: asked first where it runs, this browser or a host: page/host-agents.ts)
-$("#new").onclick = () => { if (!newChatMenu($("#new"), () => newHere())) newHere(); };
-const newHere = (project?: string) => void newInBrowser().then((made) => { if (made && project) startsIn(project); });
+$("#new").onclick = () => { if (!newChatMenu($("#new"), () => void newHere())) void newHere(); };
+const newHere = (project?: string) => newInBrowser().then((made) => { if (made && project) startsIn(project); return made; });
 setNewHere(newHere);
 // (the + in a phone's header, on Home and over a file: where the person last worked (something said, or typed), at once; asked where there are several
 //  computers, or it isn't known yet whose they are. An old chat whose messages have no time isn't the latest)
@@ -661,7 +668,7 @@ $("#howto").onclick = () => ($("#help").hidden = !$("#help").hidden);
 { const pre = document.querySelector<HTMLElement>("#help pre"); if (pre) pre.textContent = ownClaudeCommand(pre.textContent?.trim() ?? "", location.origin); }
 
 $("#all-arts-chat").onclick = () => artifactBrowser();
-$("#copychat").onclick = () => { const t = current(); void copyText(async () => threadMarkdown(t, { agent: agentName(), link: await fileLinks(t) }), "Copied the chat"); };
+$("#copychat").onclick = () => { const c = current(); void copyText(async () => { const t = await allOf(c); return threadMarkdown(t, { agent: agentName(), link: await fileLinks(t) }); }, "Copied the chat", partHere(c)); };
 
 mountWhoPopover();
 renderHeader();

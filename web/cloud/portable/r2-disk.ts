@@ -33,7 +33,7 @@ import {
   type R2PutOptions,
 } from "./r2";
 
-type Row = { key: string; id: string; size: number; etag: string; uploaded: number; http: string; custom: string };
+type Row = { key: string; id: string; size: number; etag: string; uploaded: number; http: string; custom: string; sha256?: string | null };
 
 /**
  * Every filesystem operation of a site's bucket, through the site's disk gate (disk-gate.ts): a mutation arms the
@@ -165,7 +165,9 @@ export class PortableDiskBucket implements PortableR2Bucket {
       const r = this.db.query("SELECT * FROM pragma_journal_mode(), pragma_synchronous(), pragma_secure_delete()").get() as { journal_mode: string; synchronous: number; secure_delete: number };
       if (r.journal_mode !== "wal" || Number(r.synchronous) !== 2 || Number(r.secure_delete) !== 1) throw new Error(`${dir}/index.sqlite: pragmas not in effect: ${JSON.stringify(r)}`);
     }
-    this.db.run("CREATE TABLE IF NOT EXISTS objects (key BLOB PRIMARY KEY, id TEXT NOT NULL, size INTEGER NOT NULL, etag TEXT NOT NULL, uploaded INTEGER NOT NULL, http TEXT NOT NULL, custom TEXT NOT NULL)");
+    this.db.run("CREATE TABLE IF NOT EXISTS objects (key BLOB PRIMARY KEY, id TEXT NOT NULL, size INTEGER NOT NULL, etag TEXT NOT NULL, uploaded INTEGER NOT NULL, http TEXT NOT NULL, custom TEXT NOT NULL, sha256 TEXT)");
+    // (a bucket made before it had this column)
+    if (!this.db.query("SELECT 1 FROM pragma_table_info('objects') WHERE name = 'sha256'").get()) this.db.run("ALTER TABLE objects ADD COLUMN sha256 TEXT");
   }
   /** Done writing: the WAL checkpointed into the database and the journal back to a plain file, then closed, so the
    * bucket can be opened read-only with nothing beside index.sqlite (no -wal, no -shm) */
@@ -177,7 +179,13 @@ export class PortableDiskBucket implements PortableR2Bucket {
   }
 
   private object(r: Row, range?: { offset: number; length: number }): PortableR2Object {
-    return new PortableR2Object(new TextDecoder().decode(r.key as unknown as Uint8Array), r.size, r.etag, new Date(r.uploaded), JSON.parse(r.http), JSON.parse(r.custom), range);
+    return new PortableR2Object(new TextDecoder().decode(r.key as unknown as Uint8Array), r.size, r.etag, new Date(r.uploaded), JSON.parse(r.http), JSON.parse(r.custom), range, this.checked(r));
+  }
+  /** The SHA-256 its put was given.  Kept with its data file's name, "<id> <sha256>": an earlier release of the server
+   * replaces an object and leaves this column as it was, which then says nothing of the new bytes. */
+  private checked(r: Row): string | undefined {
+    const [id, sha] = (r.sha256 ?? "").split(" ");
+    return sha && id === r.id ? sha : undefined;
   }
   private row(key: string): Row | null {
     return this.db.query("SELECT * FROM objects WHERE key = ?").get(new TextEncoder().encode(key)) as Row | null;
@@ -218,13 +226,13 @@ export class PortableDiskBucket implements PortableR2Bucket {
       fsyncDir(this.data);
     });
     const uploaded = this.opts.deterministic?.uploaded ?? Date.now();
-    const http = JSON.stringify(opts.httpMetadata ?? {}), custom = JSON.stringify(opts.customMetadata ?? {});
+    const http = JSON.stringify(opts.httpMetadata ?? {}), custom = JSON.stringify(opts.customMetadata ?? {}), sha256 = opts.sha256?.toLowerCase();
     const k = new TextEncoder().encode(key);
     const old = this.db.transaction(() => {
       // (the precondition again, in the transaction that replaces the row)
       const prev = this.db.query("SELECT * FROM objects WHERE key = ?").get(k) as Row | null;
       if (!this.meets(prev, opts.onlyIf)) return false;
-      this.db.query("INSERT INTO objects (key, id, size, etag, uploaded, http, custom) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET id = excluded.id, size = excluded.size, etag = excluded.etag, uploaded = excluded.uploaded, http = excluded.http, custom = excluded.custom").run(k, id, bytes.byteLength, etag, uploaded, http, custom);
+      this.db.query("INSERT INTO objects (key, id, size, etag, uploaded, http, custom, sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET id = excluded.id, size = excluded.size, etag = excluded.etag, uploaded = excluded.uploaded, http = excluded.http, custom = excluded.custom, sha256 = excluded.sha256").run(k, id, bytes.byteLength, etag, uploaded, http, custom, sha256 === undefined ? null : `${id} ${sha256}`);
       return prev?.id ?? null;
     })();
     if (old === false) {
@@ -233,7 +241,7 @@ export class PortableDiskBucket implements PortableR2Bucket {
     }
     // (the file just written is never the one removed: a deterministic name repeats when the same bytes are put again)
     if (old && old !== id) onDisk(`rm-old ${key}`, true, () => rmSync(join(this.data, old), { force: true }));
-    return new PortableR2Object(key, bytes.byteLength, etag, new Date(uploaded), { ...(opts.httpMetadata ?? {}) }, { ...(opts.customMetadata ?? {}) });
+    return new PortableR2Object(key, bytes.byteLength, etag, new Date(uploaded), { ...(opts.httpMetadata ?? {}) }, { ...(opts.customMetadata ?? {}) }, undefined, sha256);
   }
 
   async get(key: string, opts: R2GetOptions = {}): Promise<PortableR2ObjectBody | PortableR2Object | null> {

@@ -118,6 +118,7 @@ await rig("agents-project-drag", async (K) => {
     // (without a computer: with one, the page's own first chat isn't the one shown, and + makes another)
     await A.P.navigate(`${A.origin}/agents/?ui=next&speed=20&chat`); await A.P.until(`!!document.querySelector("#threads .thread.on") && document.querySelector("#new-project")?.checkVisibility()`);
     await A.press("#new-project"); await A.P.until(`!!document.querySelector("dialog.project-dlg[open] input")`);
+    ok(await A.P.ev(`document.querySelector("dialog.project-dlg[open]").innerText.includes("A project groups chats. Claude and Codex can message other agents by name on the same computer or on computers that work together. Open models there can receive agent messages but can't send them. Browser-only chats are listed here and receive no messages from agents.")`), "a new project says what it lets agents do");
     await A.P.send("Input.insertText", { text: "Fresh" }); await A.press("dialog.project-dlg[open] .row .primary");
     const FRESH = `[...document.querySelectorAll("#threads .thost")].find((x) => x.querySelector(".thost-name").textContent === "Fresh")`;
     await A.P.until(`!!${FRESH}`); await A.P.ev(`(${FRESH}.querySelector(".tnew-host").click(), true)`);
@@ -227,10 +228,12 @@ await rig("agents-project-drag", async (K) => {
   const anchor = await P.ev(`(() => { const t = [...document.querySelectorAll("#threads .thread")].find((e) => e.getBoundingClientRect().top > 100); return [t.dataset.thread, t.getBoundingClientRect().top]; })()`);
   const topOf = () => P.ev(`document.querySelector('${K.row(anchor[0])}').getBoundingClientRect().top`);
   await H1.tools.call(kernel, "ask_person", { questions: [{ title: "Branch", question: "Which branch?", options: [{ label: "main" }, { label: "next" }] }] });
-  await P.until('!!document.querySelector("#threads .asks-row")');
+  // (the list lies over the page: the question's sign is on the chat's own row)
+  const sign = `!!document.querySelector('${K.row(kernel)} .twait')`;
+  await P.until(sign);
   const during = await topOf();
   for (const q of H1.chats.openQuestions(kernel)) H1.chats.dismiss(kernel, q.id);
-  await P.until('!document.querySelector("#threads .asks-row")');
+  await P.until(`!(${sign})`);
   const after = await topOf();
   ok(Math.abs(during - anchor[1]) < 1 && Math.abs(after - anchor[1]) < 1, "PD-short-wait: at 844 by 390 the chats in sight stay put as a question comes and goes", [anchor, during, after]);
   await K.press("#sidetoggle"); await K.size(1280, 900);
@@ -240,9 +243,12 @@ await rig("agents-project-drag", async (K) => {
   const fileRow = (end) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => (r.dataset.path ?? "").endsWith(${JSON.stringify(end)}))`;
   await P.until(`!!${fileRow("/eighty")}`, 20_000); await P.ev(`(${fileRow("/eighty")}.click(), true)`); await P.until(`!!${fileRow("/eighty/e79.txt")}`, 20_000);
   for (const [w, h] of [[320, 568], [844, 390]]) {
-    await K.size(w, h); await K.press("#menu"); await sleep(400);
+    await K.size(w, h); await sleep(400);
     await H1.tools.call(kernel, "ask_person", { questions: [{ title: "Branch", question: "Which branch?", options: [{ label: "main" }, { label: "next" }] }] });
     await P.until('!!document.querySelector("#threads .asks-row")');
+    await K.press("#menu"); await sleep(400);
+    // (on a phone the files are folded till they're opened, and stay open over a reload)
+    if (!(await P.ev(`document.querySelector("#side-files").classList.contains("open")`))) { await P.ev(`(document.querySelector("#side-files .sec-h").click(), true)`); await P.until(`!!${fileRow("/eighty/e00.txt")}`, 20_000); }
     await P.ev(`(${fileRow("/eighty/e60.txt")}.scrollIntoView({ block: "start" }), true)`); await sleep(300);
     const deep = await P.ev(sharedY);
     await K.open(); await P.until(`!!document.querySelector("#threads .asks-row") && !!${fileRow("/eighty/e79.txt")}`, 20_000); await sleep(500);
@@ -254,7 +260,7 @@ await rig("agents-project-drag", async (K) => {
     const a1 = await P.ev(ASKS);
     ok(deep > 500 && again > 500 && a0[0] && came && a1[0], `PD-short-back-${w}: at ${w} by ${h}, a reload in the middle of Files, then the list opened: the question that waits is in sight, also once a file is added`, [deep, again, a0, came, a1]);
     for (const q of H1.chats.openQuestions(kernel)) H1.chats.dismiss(kernel, q.id);
-    await P.until('!document.querySelector("#threads .asks-row")'); await K.press("#sidetoggle");
+    await K.press("#sidetoggle"); await P.until('!document.querySelector("#threads .asks-row")');
   }
   await K.size(1280, 900);
 

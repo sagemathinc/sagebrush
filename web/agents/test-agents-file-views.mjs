@@ -763,6 +763,10 @@ try {
   const inSight = () => ev(`(() => { const h = ${shown}.querySelector('.place-head'), r = h.getBoundingClientRect(), bs = [...h.querySelectorAll('button')].filter((b) => b.offsetWidth); return { w: r.width, h: r.height, over: h.scrollWidth - h.clientWidth, n: bs.length, hidden: bs.filter((b) => { const q = b.getBoundingClientRect(); return q.left < r.left || q.right > r.right || !b.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }).map((b) => b.textContent) }; })()`);
   const h0 = await inSight(); await edit(); const h1 = await inSight(); await shot("head-narrow");
   ok("FV-head-narrow", h1.w < 400 && h0.n >= 3 && h1.n >= 5 && !h0.hidden.length && !h1.hidden.length && h1.over <= 0 && h1.h === h0.h && h1.n === 6, "a narrow pane beside the chat: every button of the file's head in sight, read and edited", { h0, h1 });
+  // (narrower yet, as a wider font makes it: the file's name gives way, no button does)
+  const width = (w) => ev(`(${shown}.querySelector('.place-head').style.width = ${JSON.stringify(w)}, true)`);
+  await width("300px"); const h2 = await inSight(); await width("");
+  ok("FV-head-narrower", h2.w === 300 && !h2.hidden.length && h2.over <= 0 && h2.h === h1.h && h2.n === 6, "300 px wide, being edited: every button of the head still in sight", h2);
   await parts(false); await size(1440); await look("code.py");
 
   // (a picture that's in the text itself; one pasted whose name has a colon; one changed there since: told, or at Reload)

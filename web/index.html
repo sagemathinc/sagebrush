@@ -711,7 +711,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   <a role="menuitem" id="aboutlink" href="/?home" title="What Sagebrush is, and where to start">About Sagebrush</a>
   <a role="menuitem" id="tipslink" href="/?home#tips" target="_blank" rel="noopener" title="Notebook tips: keys, cells, modes (in a new tab)">Notebook tips <span aria-hidden="true">↗</span></a>
   <a role="menuitem" id="llmslink" href="/llms.txt" target="_blank" rel="noopener" title="For agents: what Sagebrush is and how to drive it">llms.txt (for agents) <span aria-hidden="true">↗</span></a>
-  <a role="menuitem" id="supportlink" href="https://cocalc.ai/support/new" target="_blank" rel="noopener noreferrer" title="Ask for help: CoCalc's support form, in a new tab">Support <span aria-hidden="true">↗</span><span class="sr"> (opens in a new tab)</span></a>
+  <a role="menuitem" id="supportlink" href="mailto:help@sagemath.com" title="Write to help@sagemath.com">Support: help@sagemath.com</a>
 </div>
 <!-- What this notebook's code may do (web/notebook/permissions.js): drawn by the page, only the person's own clicks
      change it. Named for what it does, never "trust". Each section appears in the phase that enforces it (the
@@ -751,7 +751,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   <h4 id="sharehead" hidden>Publish a link</h4>
   <div id="sharepub" hidden></div>
   <p class="note" id="shareelsewhere" hidden>This site can't publish. Open the notebook on <a class="learn" href="https://sagebrush.space/" target="_blank" rel="noopener">sagebrush.space</a> and sign in to publish it there.</p>
-  <div id="sharesignin" hidden><a class="btn" id="signin" href="#">Sign in</a></div>
+  <div id="sharesignin" hidden><p class="note">Sharing publishes a copy, with a link anyone can open. The notebook itself stays here.</p><a class="btn" id="signin" href="#">Sign in</a></div>
   <p class="note" id="shareunreachable" hidden>Sagebrush couldn't reach its server to check your sign-in. Open Share again in a moment.</p>
   <div id="shareform" hidden>
     <div class="sharecard" id="sharecard" hidden>
@@ -2596,7 +2596,7 @@ autorunEl.onchange = () => {
   nb.setBudget(budgetOf(autorunEl.value));
   autoLabel();
 };
-runStaleEl.onclick = () => { const s = nb.reactive?.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity, stale: true }); };
+runStaleEl.onclick = () => nb.runStale({ stale: true });
 let staleShown = 0;
 function showReactiveBar() {
   const r = nb.reactive;
@@ -2609,7 +2609,7 @@ function showReactiveBar() {
     autorunEl.value = v;
     autoLabel();
   }
-  const s = r?.staleSummary();
+  const s = nb.staleNow();
   runStaleEl.hidden = !s?.cells.length;
   if (s?.cells.length) {
     // (an estimate from the cells' last run times: "+" when some were never timed)

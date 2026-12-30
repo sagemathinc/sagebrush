@@ -22,7 +22,7 @@ import { watchWay, wayOf } from "./host-way";
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 export type HostView = "main" | "signins" | "updates";
 /** …or its main part, with Details open: at its start, or with the keyboard on one thing in it. */
-export type HostAt = HostView | "details" | "wakes" | "paid-wakes" | "pause" | "agents" | "hold" | "hosts" | "browsers" | "forget";
+export type HostAt = HostView | "details" | "wakes" | "paid-wakes" | "pause" | "agents" | "hold" | "message-limit" | "hosts" | "browsers" | "forget";
 type Host = { link: HostLink; chats: () => ChatSummary[]; /** "connected", "connecting…", … */ words: () => string; state: () => "on" | "wait" | "off"; create: () => void; terminal: () => void; forget: (d: HTMLDialogElement) => void };
 
 /** The keyboard on `to`, and `to` in sight, though the window's lines are still being filled: until the person does
@@ -131,7 +131,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   // (its times, "resets in 14 minutes", go on)
   const ticks = setInterval(draw, 20_000);
   d.addEventListener("close", () => clearInterval(ticks));
-  const PARTS: Partial<Record<HostAt, HTMLElement>> = { wakes: wakes.box, "paid-wakes": wakes.paid, pause: wakes.pause, agents: may.reads, hold: may.holds, hosts: others.box, browsers: paired.el, forget }, part = PARTS[first];
+  const PARTS: Partial<Record<HostAt, HTMLElement>> = { wakes: wakes.box, "paid-wakes": wakes.paid, pause: wakes.pause, agents: may.reads, hold: may.holds, "message-limit": may.day, hosts: others.box, browsers: paired.el, forget }, part = PARTS[first];
   show(first in views ? first as HostView : "main"); draw();
   d.showModal();
   if (part) { details.open = true; if (part === wakes.paid) wakes.askPaid(); aim(d, part, part === wakes.paid ? wakes.noPaid : undefined); }

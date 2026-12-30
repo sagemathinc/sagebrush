@@ -11,7 +11,7 @@
 // (./relay-token.ts, POST /api/relay/token), for verified RELAY_EMAIL_DOMAIN addresses only, and the old /linux/ disk cleanup (./linux.ts).
 import { env } from "cloudflare:workers";
 import { handleSync, type Env as SyncSiteEnv } from "../../sync/server.ts";
-// (cloud volumes, DEV only: 404 unless CLOUD_VOLUMES and its bindings are set, web/cloud/sync/cloud-route.ts)
+// (cloud volumes: 404 unless CLOUD_VOLUMES and its bindings are set, web/cloud/sync/cloud-route.ts)
 import { handleCloud, type CloudEnv } from "../../sync/cloud-route.ts";
 import { handleSizeProbe, type ProbeEnv } from "../../sync/dev-probe.ts";
 import { handleDeleteProbe, type DeleteProbeEnv } from "../../sync/dev-delete-probe.ts";

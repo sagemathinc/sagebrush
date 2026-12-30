@@ -10,8 +10,9 @@ import { closeSync, fsyncSync, openSync, readFileSync, readSync, statSync } from
 import { startedAt } from "../kernels/started.ts";
 
 /** Where a program's record of a conversation ended. id: its name for the conversation; in: which of its folders, and f:
- *  which file there, if it had begun one (both only to be known again: no path); at: when; boot: since which start. */
-export type Mark = { id?: string; in?: string; f?: string; size: number; at: number; boot: string };
+ *  which file there, if it had begun one (both only to be known again: no path); at: when; boot: since which start; from: it
+ *  had none yet, and begins with a copy of another conversation's as far as this. */
+export type Mark = { id?: string; in?: string; f?: string; from?: string; size: number; at: number; boot: string };
 export type Has = "has" | "hasnt" | "unknown";
 /** What a record says after that place, in its order. said: words the agent was given (own: it reads like what the
  *  program itself tells a model, so it counts only where it's known to be one that was given: by its sum, or, but for "", by
@@ -30,7 +31,7 @@ export function bootNow(): string {
   } catch { boot = ""; }
   return boot;
 }
-export const isMark = (x: any): x is Mark => !!x && typeof x === "object" && Number.isSafeInteger(x.size) && x.size >= 0 && Number.isFinite(x.at) && typeof x.boot === "string" && [x.id, x.in, x.f].every((v) => v === undefined || typeof v === "string");
+export const isMark = (x: any): x is Mark => !!x && typeof x === "object" && Number.isSafeInteger(x.size) && x.size >= 0 && Number.isFinite(x.at) && typeof x.boot === "string" && [x.id, x.in, x.f, x.from].every((v) => v === undefined || typeof v === "string");
 export const markOf = (of: { id?: string; in?: string; file?: string | null } = {}): Mark => ({
   ...(of.id === undefined ? {} : { id: of.id }), ...(of.in === undefined ? {} : { in: short(of.in) }), ...(of.file ? { f: short(of.file) } : {}),
   size: of.file ? statSync(of.file).size : 0, at: Date.now(), boot: bootNow(),

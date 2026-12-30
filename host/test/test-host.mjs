@@ -274,4 +274,19 @@ process.env.STUB_LOG = join(home, "stub.log");
   r = start();
   ok(await until(() => r.p.exitCode !== null, 15_000) && r.p.exitCode === 1 && /loopback-port\.json/.test(r.out) && readFileSync(join(dir, "state", "loopback-port.json"), "utf8") === "not json", "a port file it can't read: it says so and doesn't start (never another port quietly)", r.out);
 }
+
+// ================= started by hand, and asked for a link before its own is there: a script does both
+{
+  const { createServer } = await import("node:net"), quiet = createServer(() => {}); // (a relay that says nothing: it's waited for)
+  await new Promise((r) => quiet.listen(0, "127.0.0.1", r));
+  const run = (name) => { const dir = join(home, name), p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "cliwork"), "--port", "0", "--relay", `ws://127.0.0.1:${quiet.address().port}`], { stdio: ["ignore", "pipe", "pipe"] }), r = { dir, p, out: "" }; for (const s of [p.stdout, p.stderr]) s.on("data", (b) => { r.out += b; }); return r; };
+  const a = run("by-script"), b = run("by-person"), link = (await until(() => adminCall(a.dir, "pair").catch(() => null), 20_000))?.link;
+  const early = /#\S*pair=/.test(a.out);
+  await until(() => [a, b].every((r) => /For another link/.test(r.out)), 20_000);
+  ok(!early && !/#\S*pair=/.test(a.out) && /#\S*pair=/.test(b.out), "started by hand: its own link only where none was asked for meanwhile, as it would end that one", [early, a.out.replace(/pair=\w+/g, "pair=…"), b.out.replace(/pair=\w+/g, "pair=…")]);
+  const q = new URLSearchParams(link.split("#")[1]), port = Number(/loopback port (\d+)/.exec(a.out)[1]);
+  const { reply, client } = await pairedClient({ url: `ws://127.0.0.1:${port}/sagebrush`, hostId: q.get("host"), hostKey: new Uint8Array(Buffer.from(q.get("key"), "base64url")), device: newDevice() }, { code: q.get("pair") });
+  ok(!!reply?.result, "…and the one that was asked for pairs", reply?.error); client?.close?.();
+  for (const r of [a, b]) r.p.kill("SIGTERM"); await until(() => [a, b].every((r) => r.p.exitCode !== null), 10_000); quiet.close();
+}
 done();

@@ -101,6 +101,8 @@ const SET_ASIDE = "Versions from before this update are kept, but not shown: the
 export type NotebookChrome = {
   /** the toolbar, the line, the kernel's details and the panels: put above the notebook */
   top: HTMLElement;
+  /** File's Share…, for a button elsewhere */
+  share(): void;
   /** the line's "Saved" / "Saving…" / "Not saved" */
   saved(text: string): void;
   /** the warning: put below the notebook, and it stays on the pane's lower edge, so no cell moves as it comes or goes */
@@ -342,6 +344,7 @@ export function notebookChrome(o: {
   const why = (err: unknown) => String((err as Error)?.message ?? err).slice(0, 200);
   /** What is printed now (print-alone.ts), once the notebook is there; null where it isn't shown. */
   let paper: (() => { root: HTMLElement; name: string; line: string } | null) | null = null;
+  const share = () => void o.share!().catch((err) => say(`Not shared: ${why(err)}`, 6000));
   T.fileMenu.addEventListener("click", (e) => {
     const k = (e.target as Element).closest("[data-f]")?.getAttribute("data-f");
     if (!k) return;
@@ -350,7 +353,7 @@ export function notebookChrome(o: {
     // (its pictures first; left for another notebook meanwhile: that one wasn't asked for)
     if (k === "print") return paper ? void Promise.resolve(comp?.imagesReady?.()).catch(() => {}).then(() => alive && paper?.() && window.print()) : say("Not printed: the notebook isn't loaded yet", 5000);
     if (k === "permissions") return o.permissions!();
-    if (k === "share") return void o.share!().catch((err) => say(`Not shared: ${why(err)}`, 6000));
+    if (k === "share") return share();
     if (k === "ipynb") void file().then((f) => { download(fileName(".ipynb"), f.text, "application/x-ipynb+json"); if (f.but) say(`Downloaded${f.but}`, 8000); }).catch((err) => say(`Not downloaded: ${why(err)}`, 5000));
     else if (k === "py" && !(mod && comp?.cells().length)) say("Not downloaded: the notebook isn't loaded", 5000);
     else if (k === "py") download(fileName(".py"), mod.toScript(comp.snapshot()), "text/x-python;charset=utf-8");
@@ -800,7 +803,10 @@ export function notebookChrome(o: {
   keys.dataset.nb = "keys";
   keys.onclick = () => o.comp()?.showKeys();
   const howRuns = link("How cells run", "/articles/notebook/01-how-cells-run", "How the notebook runs cells: what reruns when, and why");
-  const helpItems: HTMLElement[] = [keys, howRuns, link("llms.txt (for agents)", "/llms.txt", "For agents: what Sagebrush is and how to drive it"), link("Support", "https://cocalc.ai/support/new", "Ask for help: CoCalc's support form, in a new tab")];
+  // (a mail to the help address, the address itself in the row, for who has no mail program: no new tab)
+  const support = Object.assign(el("a", "", "Support: help@sagemath.com"), { href: "mailto:help@sagemath.com", title: "Write to help@sagemath.com" });
+  support.setAttribute("role", "menuitem");
+  const helpItems: HTMLElement[] = [keys, howRuns, link("llms.txt (for agents)", "/llms.txt", "For agents: what Sagebrush is and how to drive it"), support];
   const helpGroup = menuGroup(M, "Help", "help", () => {});
   helpGroup.button.title = "Keyboard shortcuts, how cells run, and where to get help";
   helpGroup.box.append(...helpItems);
@@ -808,6 +814,7 @@ export function notebookChrome(o: {
   const aboutDlg = reactiveAbout();
   return {
     top,
+    share,
     warning: warnEl,
     saved: (t) => { saved.textContent = saved.title = t; },
     warn,

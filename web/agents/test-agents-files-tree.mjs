@@ -522,6 +522,8 @@ try {
   // (over the chat, here with a file open: the button shows it)
   if (await ev(`document.querySelector("nav.side").getBoundingClientRect().right <= 0`)) await ev(`(document.querySelector("#menu").click(), true)`);
   await sleep(400);
+  // (on a phone the files are folded till they're opened)
+  if (!(await ev(`document.querySelector("#side-files").classList.contains("open")`))) { await ev(`(document.querySelector("#side-files .sec-h").click(), true)`); await sleep(300); }
   const shared = await ev(`(() => {
     const files = document.querySelector("#side-files-body .ft-scroll");
     for (let p = files.parentElement; p; p = p.parentElement) {

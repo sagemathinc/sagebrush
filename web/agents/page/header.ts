@@ -11,7 +11,7 @@ import { hostsOffered } from "./hosts";
 import { chooseLinuxAgent } from "./linux";
 import { noAgent } from "./no-agent";
 import { sayPlace } from "./say";
-import { agentName, current, live } from "./session";
+import { agentName, current, live, session } from "./session";
 import { LINUX_PROTO, linuxMoves, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, placeholderTo, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -66,6 +66,19 @@ function keptWhere() {
 /** Whether chat `id` goes to Claude or Codex in this tab: not one on a host, an open model's, or a connected agent's. */
 const inTab = (id: string) => linuxFor(id) && !hostAgents?.has(id) && !hostAgents?.opening(id) && !pageAgent?.has(id) && !live();
 
+// A second line of placeholder can squeeze the question above the box. On resize leave the header's buttons alone.
+let narrow: MediaQueryList | undefined;
+function messageHint(message: string, keys: boolean) {
+  const small = narrow ??= matchMedia("(max-width: 640px)");
+  const show = () => {
+    const words = keys && !small.matches ? message + " Shift+Enter to send" : message;
+    for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = words;
+    placeholderTo?.(words);
+  };
+  small.onchange = keys ? show : null;
+  show();
+}
+
 export function renderHeader() {
   const who = $("#who");
   // (the prototype: the header's status is where this chat's agent is chosen; the other ways to connect are in its
@@ -114,9 +127,11 @@ export function renderHeader() {
     whoText(who, "demo", "Claude", "scripted demo");
   }
   // (a chat on a host: which one, also where the header has no room for it, as beside an open file)
-  const words = waits ? firstPlaceholder() : noAgent(current()) ? "Write a message…" : `Message ${agentName()}${on ? ` on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? " (connecting)" : " (not connected)"}` : ""}…`;
-  for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = words;
-  placeholderTo?.(words);
+  const empty = noAgent(current());
+  const keys = !waits && !empty && uiNext() && !navigator.maxTouchPoints && !matchMedia("(any-pointer: coarse)").matches
+    && session.canSend(current()) && !goneHere(current()) && (!on || on.state === "on");
+  const message = waits ? firstPlaceholder() : empty ? "Write a message…" : `Message ${agentName()}${on ? ` on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? " (connecting)" : " (not connected)"}` : ""}…`;
+  messageHint(message, keys);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
   $("#attach-add").title = uiNext() ? "Attach files, and what the agent may use" : $("#attach-hint").textContent!;
   $("#connect").textContent = live() ? "Connected" : "Connect Claude";
@@ -147,7 +162,7 @@ export function renderHeader() {
   //  (a way to a host, where the page offers one, is hosts.ts's, put first)
   if (uiNext() && !live()) {
     const p = Object.assign(document.createElement("p"), { className: "who-connect" });
-    const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Connect sagebrush-agent…", title: "For an agent you run in a terminal on this device" });
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Connect sagebrush-agent…", title: "For an agent you run in a terminal on your computer" });
     b.onclick = () => { $("#who-info").hidden = true; $("#who").setAttribute("aria-expanded", "false"); $("#who").focus(); $("#connect").click(); };
     if (workspace) p.append(b);
     $("#who-info").append(p);

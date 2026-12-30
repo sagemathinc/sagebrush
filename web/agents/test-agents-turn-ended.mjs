@@ -28,6 +28,8 @@ async function rig(suite, run) {
   const origin = `http://127.0.0.1:${site.port}`, home = tempHome(`sb-${suite}-`);
   chmodSync(join(STUBS, "claude"), 0o755);
   process.env.STUB_LOG = join(home, "stub.log");
+  // (the stand-in keeps its sessions there, never with those of whoever runs this)
+  process.env.CLAUDE_CONFIG_DIR = join(home, "claude-config");
   process.env.STUB_OUT = join(home, "out");
   process.env.STUB_DOWN = join(home, "down");
   const start = (name, port = 0) => startHost({ dir: join(home, name), name, home, work: join(home, `${name}-w`), port, origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: null }, log: () => {} });
@@ -75,7 +77,10 @@ await rig("agents-turn-ended", async (K) => {
   await K.pair(H1); await K.pair(H2);
   const row = (id) => `document.querySelector(${js(K.row(id))})`, mark = (id) => `(${row(id)}?.querySelector(".tstop")?.title ?? "")`, words = (id) => `(${row(id)}?.querySelector(".tstopped")?.textContent ?? "")`;
   const shown = (id) => P.ev(`(${row(id)}.click(), true)`), last = `[...document.querySelectorAll("#log .turn")].at(-1)`, buttons = `[...(${last}?.querySelectorAll("button.retry") ?? [])].map((b) => b.textContent).join()`;
-  const click = async (sel) => { const p = await K.at(sel); await K.mouse("mousePressed", p); await K.mouse("mouseReleased", p); };
+  const click = async (sel) => {
+    // (once it stands still: after the window's size changed it moves for a moment)
+    let was = ""; await until(async () => { const now = await P.ev(`(() => { const r = document.querySelector(${js(sel)})?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height, scrollY].join() : ""; })()`), same = now !== "" && now === was; was = now; if (!same) await new Promise((r) => setTimeout(r, 60)); return same; }, 5000);
+    const p = await K.at(sel); await K.mouse("mousePressed", p); await K.mouse("mouseReleased", p); };
 
   // ---- stop in the second of two steps, leaving them folded
   await P.until(row(docs)); await shown(docs);
@@ -113,9 +118,96 @@ await rig("agents-turn-ended", async (K) => {
   const inbox = `(document.querySelector('#threads .asks-row[data-asks="${relay}"]')?.textContent ?? "")`;
   ok(await seen(`/^The provider's filter stopped it twice in a row\\. Look at its chat\\./.test(${inbox}) && document.querySelector("#threads .asks-n").textContent === "1"`), "TE-twice: twice in a row: it's among those that wait for the person", await P.ev(inbox));
   await K.shot("te-twice");
+  // ---- its context cleared, for it to go on
+  await shown(relay); const box = `${last}?.querySelector(".turn-afresh")`, upTo = H1.chats.get(relay).last;
+  ok(await seen(`/If it does so again, something earlier/.test(${box}?.innerText ?? "") && !${box}.querySelector("input").checked`), "TE-afresh: under a refused turn, a way on: its context cleared, without its last message unless the person says so", await P.ev(`${last}?.innerText`));
+  await click(`#log .turn-afresh input`); H1.chats.set(relay, { title: "Relay tests again" }); await seen(`${row(relay)}.innerText.includes("Relay tests again")`);
+  ok(await seen(`${box}?.querySelector("input").checked`), "…what they chose stays as the chat is drawn again");
+  await K.shot("te-afresh"); await K.size(390, 844, true); await seen(`(() => { const b = ${box}, r = b?.getBoundingClientRect(); return !!r && r.right <= innerWidth && b.scrollWidth <= b.clientWidth; })()`); await K.shot("te-afresh-phone");
+  ok(await P.ev(`(() => { const b = ${box}, r = b?.getBoundingClientRect(); return !!r && r.width > 0 && r.right <= innerWidth && b.scrollWidth <= b.clientWidth; })()`), "…and it fits a phone"); await K.size(1280, 900);
+  await click(`#log .turn-afresh input`); await click(`#log [data-afresh]`);
+  ok(await until(() => H1.chats.get(relay).after(upTo, 1000).some((e) => e.method === "chat.cleared") && !H1.chats.isRunning(relay), 8000) && await seen(`/Context cleared[^]*Its agent goes on with an empty context/.test(document.querySelector("#log").innerText) && !document.querySelector("#log .turn-afresh") && ${mark(relay)} === "" && ${inbox} === ""`), "TE-afresh-on: pressed: the chat stays, a line says that it was cleared, its agent goes on, and nothing waits for the person", await P.ev(`document.querySelector("#log").innerText.slice(-600)`));
+  // ---- …or it goes back to before what was refused
+  const index = K.chat(H1, "The index"); await say(H1, index, "remember fern"); await say(H1, index, "poison the index"); await shown(index);
+  ok(await seen(`${box}?.querySelector("[data-go-back]")?.textContent === "Go back to before this" && ${box}.querySelector("summary").textContent === "Or clear its context" && !${box}.querySelector("details").open && ${box}.querySelector("details [data-afresh]") && [...${box}.querySelector(".retry-row").children].map((b) => b.textContent).join() === "Go back to before this,Retry"`), "TE-back: under a refused turn that has one before it that ended well: back to that, first in the one row of buttons; clearing is in a fold", await P.ev(`${last}?.innerText`));
+  await K.shot("te-back"); await click(`#log .turn-afresh summary`); await seen(`${box}.querySelector("details").open`); H1.chats.set(index, { title: "The index again" }); await seen(`${row(index)}.innerText.includes("The index again")`);
+  ok(await P.ev(`${box}.querySelector("details").open`), "…and stays open as the chat is drawn again"); await K.size(390, 844, true); await new Promise((r) => setTimeout(r, 300)); await K.shot("te-back-phone");
+  ok(await P.ev(`(() => { const b = ${box}, r = b?.getBoundingClientRect(); return !!r && r.width > 0 && r.right <= innerWidth && b.scrollWidth <= b.clientWidth; })()`), "…and it fits a phone"); await K.size(1280, 900);
+  await click(`#log [data-go-back]`);
+  ok(await until(() => H1.chats.get(index).after(0, 1000).some((e) => e.method === "chat.back"), 8000) && await seen(`/The agent's context is back to .*: it doesn't know what came after\\. Files are as they were left\\./.test(document.querySelector("#log").innerText) && !document.querySelector("#log .turn-afresh") && ${mark(index)} === ""`), "TE-back-on: pressed: a line says to when it went back, and nothing says stopped any more", await P.ev(`document.querySelector("#log").innerText`));
+  await K.shot("te-back-on"); await say(H1, index, "what fruit");
+  ok(await seen(`/fern/.test(${last}?.innerText ?? "")`), "…and it knows what was said before", await P.ev(`${last}?.innerText`));
+  // ---- a button or a line of a turn pressed while that turn changes: it's drawn anew once the press is over
+  {
+    let k = 0;
+    const key = (type, name, code, n, more = {}) => P.send("Input.dispatchKeyEvent", { type, key: name, code, windowsVirtualKeyCode: n, ...more });
+    const finger = (type, touchPoints) => P.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const DOWN = { mouse: (at) => K.mouse("mousePressed", at), touch: (at) => finger("touchStart", [at]), shift: async (at) => { await key("rawKeyDown", "Shift", "ShiftLeft", 16, { modifiers: 8 }); await K.mouse("mousePressed", at, { modifiers: 8 }); },
+      space: async (_at, sel) => { await P.ev(`(document.querySelector(${js(sel)}).focus({ preventScroll: true }), true)`); await key("keyDown", " ", "Space", 32, { text: " " }); } };
+    const UP = { mouse: (at) => K.mouse("mouseReleased", at), touch: () => finger("touchEnd", []), shift: (at) => K.mouse("mouseReleased", at), space: () => key("keyUp", " ", "Space", 32) };
+    const fresh = async () => { const id = K.chat(H1, `Pressed ${++k}`); await P.until(row(id)); await shown(id); await P.until(`${row(id)}.classList.contains("on")`); return id; };
+    const send = (id, text) => H1.chats.send(id, { id: `late${++k}`, text });
+    const gate = () => { const name = `gate-p${++k}`; return { name, open: () => writeFileSync(join(dirname(process.env.STUB_LOG), name), "") }; };
+    await P.ev(`(window.__copied = [], navigator.clipboard.writeText = async (t) => { window.__copied.push(t); }, true)`);
+    for (const how of ["mouse", "touch", "space", "shift"]) {
+      const id = await fresh(), g = gate(), sel = "#log .turn > .copy-msg", words = `/what comes next[^]*what comes next/.test(${last}.innerText)`;
+      send(id, `do:say-50,${g.name},say-5000 Words`);
+      await P.until(`/what comes next/.test(${last}?.innerText ?? "") && !!document.querySelector(${js(sel)})`);
+      const at = await K.at(sel); await P.ev(`(window.__copied.length = 0, true)`);
+      await K.mouse("mouseMoved", at, { button: "none", buttons: 0 });
+      await DOWN[how](at, sel); g.open(); await sleep(150);
+      if (how === "shift") await key("keyUp", "Shift", "ShiftLeft", 16);
+      await sleep(700);
+      const before = await P.ev(words); await UP[how](at);
+      const got = await seen(`window.__copied.length === 1`, 2500), after = await seen(words, 3000);
+      ok(!before && got && after, `TP-${how}: a button pressed as its turn goes on does what it says, and then the turn is drawn`, { before, got, after });
+      H1.chats.interrupt?.(id);
+    }
+    // (tapped, and pressed again before that tap's time is over: held till it's let go, too)
+    {
+      const id = await fresh(), g = gate(), sel = "#log .turn > .copy-msg", words = `/what comes next[^]*what comes next/.test(${last}.innerText)`;
+      send(id, `do:say-50,${g.name},say-5000 Words`);
+      await P.until(`/what comes next/.test(${last}?.innerText ?? "") && !!document.querySelector(${js(sel)})`);
+      const at = await K.at(sel); await P.ev(`(window.__copied.length = 0, true)`);
+      await DOWN.touch(at); await UP.touch(); await sleep(150); const first = await P.ev(`window.__copied.length`);
+      await DOWN.touch(at); await sleep(400); g.open(); await sleep(600);
+      const before = await P.ev(words); await UP.touch();
+      ok(first === 1 && !before && await seen(`window.__copied.length === 2`, 2500) && await seen(words, 3000), "TP-twice: a button tapped twice, the turn going on during the second", { first, before, copied: await P.ev(`window.__copied.length`) });
+      H1.chats.interrupt?.(id);
+    }
+    // (Retry, which is Go on once its host has said how the turn ended: nothing is sent by it)
+    for (const how of ["mouse", "touch", "space"]) {
+      const say0 = H1.transport.notify, id = await fresh(), sel = "#log [data-retry=same]"; let kept = null;
+      H1.transport.notify = function (m, p) { if (m === "chat.list") kept = [m, p]; else return say0.call(this, m, p); };
+      send(id, "do:network Late line");
+      await P.until(`!!document.querySelector(${js(sel)}) && !/Stopped:/.test(${last}.innerText)`);
+      const at = await K.at(sel); await DOWN[how](at, sel);
+      H1.transport.notify = say0; say0.call(H1.transport, ...kept);
+      await seen(`${mark(id)} !== ""`); await sleep(300);
+      const still = await P.ev(buttons); await UP[how](at);
+      const now = await seen(`${buttons} === "Go on"`, 3000); await sleep(600);
+      ok(still === "Retry" && now && texts(H1, id, "person").length === 1, `TP-gone-${how}: one that isn't there any more by then does nothing`, { still, now: await P.ev(buttons), said: texts(H1, id, "person") });
+    }
+    // (the line that says what it's at, its turn over by then)
+    for (const what of ["run", "think"]) {
+      const id = await fresh(), sel = "#log [data-now]";
+      send(id, `do:${what}-1200 Live`); await P.until(`!!document.querySelector(${js(sel)})`);
+      const at = await K.at(sel); await DOWN.mouse(at); await until(() => !H1.chats.isRunning(id), 5000); await sleep(400); await UP.mouse(at);
+      ok(await seen(`!${last}.querySelector("[data-now]") && !!${last}.querySelector("details[open]")`, 3000), `TP-live-${what}: the line of a running step opens it, also when the turn has ended meanwhile`, await P.ev(`${last}.innerHTML.slice(0, 900)`));
+    }
+    // (another turn meanwhile: this one is as it was, and so is where the keyboard is)
+    const id = await fresh(), more = "#log .turn .code-more", focus = `document.activeElement?.textContent ?? ""`;
+    await say(H1, id, `Code\n\`\`\`\n${Array.from({ length: 24 }, (_, i) => `line ${i}`).join("\n")}\n\`\`\``);
+    await P.until(`!!document.querySelector(${js(more)})`); await P.ev(`(document.querySelector(${js(more)}).click(), true)`);
+    await DOWN.space(null, more); await say(H1, id, "Another"); await sleep(300); await UP.space();
+    const folded = await seen(`/^Show all/.test(${focus})`, 2000); await DOWN.space(null, more); await UP.space();
+    ok(folded && await seen(`${focus} === "Show less"`, 2000), "TP-focus: another turn meanwhile leaves the keyboard where it is", await P.ev(focus));
+    // (what follows is looked at in the chat that was shown before)
+    await shown(docs);
+  }
   // ---- a host that isn't connected; the person's own Stop
   await say(H2, far, "do:network Fetch them"); ok(await seen(`${mark(far)} === "Stopped: couldn't reach the provider"`), "TE-kinds: another reason, in its words", await P.ev(mark(far)));
-  H1.chats.send(docs, { id: "slow", text: "hold until interrupted" });
+  await shown(docs); H1.chats.send(docs, { id: "slow", text: "hold until interrupted" });
   const tool = `(${last}?.querySelector(".tool summary")?.textContent ?? "")`;
   await P.until(`${row(docs)}.classList.contains("on") && ${tool}.includes("make")`);
   H1.chats.interrupt(docs); await until(() => !H1.chats.isRunning(docs));

@@ -251,6 +251,14 @@ fn text(req: &Text) -> Result<&str> {
     Ok(s)
 }
 
+/// A text reply, which N-API copies into a string of JavaScript's: V8 ends the process when it has no room for one.
+fn reply_text(reply: String) -> Result<String> {
+    if reply.len() >= crate::spare::LARGE && !crate::spare::room_for_js(reply.len()) {
+        return Err(no_memory());
+    }
+    Ok(reply)
+}
+
 /// A JSON engine call (engine/web's sb_call): `{"fn": NAME, ...}` to
 /// `{"ok": ...}` or `{"error": ...}`.
 #[napi(js_name = "engineCall")]
@@ -260,6 +268,7 @@ pub fn engine_call(env: Env, req: Text) -> Result<String> {
         sagebrush_web::new_run();
         sagebrush_web::call(req)
     })
+    .and_then(reply_text)
 }
 
 /// A symbolic-engine call (engine/web's sb_sym_call).
@@ -270,6 +279,7 @@ pub fn sym_call(env: Env, req: Text) -> Result<String> {
         sagebrush_web::new_run();
         sagebrush_sym::api::call(req)
     })
+    .and_then(reply_text)
 }
 
 /// A binary reply as a plain Uint8Array over an ArrayBuffer of its own size,

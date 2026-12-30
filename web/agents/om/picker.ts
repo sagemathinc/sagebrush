@@ -12,7 +12,7 @@
 // one "Details" disclosure, closed. Keys are typed into a masked TEXT field (-webkit-text-security: Chrome, Safari,
 // Firefox 114+), never a password field, so no browser offers to save or update a "password" after using it.
 import { PERMISSIVE, STEP, stepCostAt, type KeyInfo } from "./core-backends";
-import { allowAlways, allowedAlways, allowTraining, FULL, offered, onKept, take } from "./kept-for";
+import { allowAlways, allowedAlways, allowTraining, FULL, offered, onKept, take, type Leave } from "./kept-for";
 import { askedNow, keyLabel, keyLine, OPENROUTER_KEYS, type Asked, type KeyFacts } from "../../workspace/agent-chat/credit-help";
 import { signedInHere, whoseNow } from "../../workspace/signed-in";
 import { focusBack } from "../../workspace/focus-back";
@@ -48,6 +48,7 @@ function style() {
   .om-box p.om-sub { margin: 0 0 10px; color: var(--muted, #666); font-size: 13px; }
   .om-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line, #ddd); margin-bottom: 10px; }
   .om-tabs button { border: 0; background: none; padding: 7px 12px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; color: var(--muted, #666); }
+  @media (max-width: 360px) { .om-tabs button { padding-inline: 6px; } }
   .om-tabs button[aria-selected=true] { color: var(--ink, #111); border-bottom-color: var(--accent2, #4a6b49); font-weight: 600; }
   .om-pane { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1 1 auto; overflow: auto; margin: 0 -3px; padding: 3px; }
   .om-pane > * { flex-shrink: 0; } .om-pane > .om-list { flex-shrink: 1; }
@@ -223,7 +224,7 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
       if (tab === "webllm") drawWebLLM(pane, now, sp, det);
       box.scrollTop = pane.scrollTop = 0; // (another tab begins at its top)
     };
-    box.append(el("h2", { textContent: other ? `Another key for ${now?.name || now?.model}${to ? ` on ${toHost}` : ""}` : toHost ? `Open model on ${toHost}` : "Open model in this browser" }),
+    box.append(el("h2", { textContent: other ? `Another key for ${now?.name || now?.model}${to ? ` on ${toHost}` : ""}` : toHost ? `Open model on ${toHost}` : "Use an open model" }),
       where,
       ...(tabs.length > 1 ? [tabBar] : []), pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
     dlg.append(box);
@@ -480,6 +481,8 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   const count = el("p", { className: "om-note", textContent: "Loading OpenRouter's list…" });
   const list = el("div", { className: "om-list", role: "listbox" });
   list.setAttribute("aria-label", "OpenRouter's models");
+  const noRoom = el("p", { className: "om-err om-train-full", hidden: true });
+  noRoom.setAttribute("role", "alert");
   let sel: CatModel | null = null;
   // (a free model's question, open: asked again in its row each time the list is drawn (a licence that lands redraws it))
   let asking: { m: CatModel; answer: (a: "chat" | "model" | null) => void } | null = null;
@@ -496,14 +499,14 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   pane.replaceChildren(...(there ? [there.row] : []), key.row, kinfo,
     el("div", { className: "om-row om-q-row" }, q, sort),
     el("div", { className: "om-row om-filters" }, el("label", {}, openOnly, "Open weights"), el("label", {}, perm, "Permissive licence"), el("label", { className: "om-free-only-row" }, freeOnly, "Free only")),
-    freeNote, el("p", { className: "om-note", textContent: "A step is one thing the agent does, such as reading a file or running a cell. Its price is an estimate." }), count, list);
+    freeNote, el("p", { className: "om-note", textContent: "A step is one thing the agent does, such as reading a file or running a cell. Its price is an estimate." }), count, list, noRoom);
   det(key.note, mk, privNote,
     para("Free models (OpenRouter's free variants, both prices 0) are rate-limited, and their providers may store or train on your prompts: they're hidden unless you tick Free only, and choosing one asks you first. Fine for public data, such as big tables of mathematical data."),
     para(`Cheapest sorts by an agent step's estimated cost: ${STEP.in / 1000}k tokens in, ${STEP.out / 1000}k out and what it's likely to think, at the model's prices.`),
     para(`Best for agents puts each model's newest version first, by how well it does as an agent (Agent Arena's votes on coding-agent sessions) for its cost per step; a model with no rating of its own is estimated from related versions, and its tooltip says so. Hover a model for why it's where it is. ${signalSources().lines.join(" ")}`),
     catWords);
   const choose = (m: CatModel) => {
-    asking = null;
+    asking = null; noRoom.hidden = true;
     // (Free only: a model not priced at nothing (a paid one, or one whose prices aren't known yet) is never chosen)
     if (freeOnly.checked && !zeroPriced(m)) { sel = null; setPick(null); for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", "false"); return; }
     sel = m;
@@ -516,10 +519,12 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
       if (!key.value() && !lent && !keeps) { key.input.focus(); key.input.placeholder = "Enter your OpenRouter key first"; return null; }
       // (Free only: a model that isn't priced at nothing is never given (its prices unknown, or not free))
       if (freeOnly.checked && !zeroPriced(m)) return null;
-      if (!key.keep()) return null;
-      const leave: Pick<Picked, "model" | "allowCollection" | "allowBy"> = { model: m.id, ...(allow ? { allowCollection: true } : {}) };
-      // (always: no room to keep that, and it's for this chat)
-      if (allow && !toHost && !(allow === "model" && allowAlways(m.id))) allowTraining(leave, true);
+      // (always, and no room to keep that: said, and what is chosen is this chat alone)
+      const kept = key.keep(), always = allow === "model" && (!!toHost || allowAlways(m.id));
+      if (allow === "model" && !always) { pickWith("chat"); noRoom.textContent = "This browser's storage is full, so this model is allowed for this chat only."; noRoom.hidden = false; return null; }
+      if (!kept) return null;
+      const leave: Leave = { model: m.id, ...(allow ? { allowCollection: true } : {}) };
+      if (allow === "chat" && !toHost) allowTraining(leave, true);
       return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, ...(m.price ? { price: m.price } : {}), tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(!toHost ? {} : lent ? { _keyOf: lent } : key.value() ? { _key: key.value() } : {}), ...leave, ...(allow ? { _allow: allow } : {}) };
     }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${toHost ? `on ${toHost}` : allow === "model" ? "for this model, always" : "for this chat"})` : ""}${has ? `. ${toHost} has it already${as && as !== shortName(m.name, m.id) ? `, as ${as}` : ""}. Another key here is for every chat there that uses it` : ""}`);
     // (a free model: once, inline, whether its providers may store or train on the prompts; never for one allowed always)
@@ -557,7 +562,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     const shown = cat.filter((m) => (freeOnly.checked ? zeroPriced(m) : !freeModel(m)) && (!openOnly.checked || m.open) && (!perm.checked || (m.open && PERMISSIVE.test(known(m) ?? ""))) && words.every((w) => `${m.id} ${m.name}`.toLowerCase().includes(w)));
     // (the chosen model hidden by a filter (Free only, a name): no longer chosen, Use off; one typed by hand, not in
     //  the list, stays)
-    if (sel && cat.some((x) => x.id === sel!.id) && !shown.some((x) => x.id === sel!.id)) { sel = null; asking = null; setPick(null); }
+    if (sel && cat.some((x) => x.id === sel!.id) && !shown.some((x) => x.id === sel!.id)) { sel = null; asking = null; noRoom.hidden = true; setPick(null); }
     const ms = sortBy(shown, sort.value, q.value.trim());
     count.textContent = `${ms.length}${freeOnly.checked ? " free" : ""} model${ms.length === 1 ? "" : "s"}`;
     freeNote.hidden = !freeOnly.checked;

@@ -71,6 +71,7 @@ fn a_loans_bytes_are_counted_while_it_lives() {
         assert_eq!(l.lend(SHARE, GB), Some(SHARE), "{available:?}");
         assert_eq!(counts(), (GB, GB), "{available:?}");
         assert_eq!(l.lend(SHARE + 1, GB), None, "refused where one call of that size is: {available:?}");
+        assert_eq!(counts(), (GB, GB), "what it has is still counted: {available:?}");
         drop(l);
         assert_eq!(counts(), (0, 0), "{available:?}");
 
@@ -100,6 +101,16 @@ fn a_loans_bytes_are_counted_while_it_lives() {
         drop(first);
         assert_eq!(counts(), (0, 0));
     }
+
+    // the room falls between two requests: the first one's bytes stay counted
+    row(0, Some(2 * GB));
+    let l = loan("a growing call").unwrap();
+    let first = l.lend(GB, 0).unwrap();
+    row(0, Some(300_000_000));
+    assert_eq!(l.lend(first + 1, 0), None);
+    assert_eq!(counts(), (0, first));
+    drop(l);
+    assert_eq!(counts(), (0, 0));
 
     // the room holds what is still to be allocated, all of itself
     let room = room_for(3 * GB / 4);
