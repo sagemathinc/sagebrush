@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,8 +43,10 @@ function server(answers, seen = []) {
   };
 }
 const FAKE = "x;" + CF.from + ";y", cf = { ...CF, before: sum(FAKE), after: sum(FAKE.replace(CF.from, CF.to)) };
-/** One run of the check on made-up folders: what it says, its error, and whether each Worker's cf goes past its refusal. */
-async function go(phase, edits = {}, { env = {}, seen = [], file = FAKE, art = () => {}, answers, was = { [S]: V("c"), [F]: V("d") }, broken = false, ...more } = {}) {
+/** Every file of a folder with its sum. */
+const files = (d) => readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).sort().map((f) => `${f.slice(d.length)} ${sum(readFileSync(f))}`);
+/** One run of the check on made-up folders (a `before` is preceded by `look` on the same: the same words and end, nothing written): what it says, its error, and whether each Worker's cf goes past its refusal. */
+async function go(phase, edits = {}, { env = {}, seen = [], file = FAKE, art = () => {}, answers, was = { [S]: V("c"), [F]: V("d") }, broken = false, look = phase === "before", ...more } = {}) {
   const d = mkdtempSync(join(tmpdir(), "settings-")), said = [];
   try {
     for (const w of WORKERS) {
@@ -56,8 +58,15 @@ async function go(phase, edits = {}, { env = {}, seen = [], file = FAKE, art = (
     if (phase === "after" && was) writeFileSync(note, typeof was === "string" ? was : JSON.stringify(was));
     if (broken) writeFileSync(join(d, "rel/prod/output/v0/workers/default/worker.config.json"), `{"${PLANT}`);
     const all = answers ?? Object.fromEntries(WORKERS.map((w) => [w.name, cloud(w.name, edits[w.name])]));
-    let error = "";
+    const one = async (phase, seen, said) => { let error = "";
     try { await run(phase, join(d, "rel"), { ...more, root: d, cf, say: (l) => said.push(l), wait: async () => {}, fetchImpl: server(all, seen), env: { RUNNER_TEMP: d, COMMIT: M, PAST_STRICT_ONCE: M, CLOUDFLARE_API_TOKEN: "made-up-token", CLOUDFLARE_ACCOUNT_ID: "c".repeat(32), ...env } }); } catch (e) { error = e.message; }
+    return error; };
+    if (look) {
+      const was = files(d), words = [], end = await one("look", [], words);
+      assert.deepEqual(files(d), was, "look writes nothing"); assert.ok(!words.join("\n").includes(PLANT) && !end.includes(PLANT)); said.look = [end, words];
+    }
+    const error = await one(phase, seen, said);
+    if (look) assert.deepEqual(said.look, [error, said.filter((l) => !l.endsWith("cf goes past its refusal, in this run only"))], "look and before say the same");
     const past = WORKERS.map((w) => readFileSync(join(d, w.dir, cf.file), "utf8") !== file), text = said.join("\n") + "\n" + error;
     assert.ok(!text.includes(PLANT) && !text.includes("made-up-token"), `a value was said: ${text}`);
     return { said, error, past, text, note: existsSync(note) ? readFileSync(note, "utf8") : "" };
@@ -132,7 +141,7 @@ test("after: equal passes, changes no cf, warns when the mark is still the dashb
   const r = await go("after"); assert.equal(r.error, ""); assert.deepEqual(r.past, [false, false]); assert.match(r.text, /::warning::sagebrush-site: its last change still counts as dash/); assert.match(r.text, /live now: /);
   let n = 0; const all = Object.fromEntries(WORKERS.map((w) => [w.name, cloud(w.name)])), good = all[S].bindings; Object.defineProperty(all[S], "bindings", { get: () => (n++ < 2 ? [] : good) });
   assert.equal((await go("after", {}, { answers: all })).error, ""); assert.equal(n, 3);
-  n = 0; assert.match((await go("before", {}, { answers: all })).error, /nothing was deployed/); assert.equal(n, 1, "before: asked once");
+  n = 0; assert.match((await go("before", {}, { answers: all, look: false })).error, /nothing was deployed/); assert.equal(n, 1, "before: asked once");
 });
 /** Answers whose site version changes: ids[k] at the k-th reading, the last one from then on. */
 const versions = (name, ids) => { const all = Object.fromEntries(WORKERS.map((w) => [w.name, cloud(w.name)])); let n = 0; Object.defineProperty(all[name], "deployments", { get: () => { const id = ids[Math.min(n++, ids.length - 1)]; return { deployments: [{ versions: [{ version_id: id, percentage: 100 }] }] }; } }); return { all, n: () => n }; };
@@ -169,9 +178,10 @@ test("the program itself: an error in fixed words, exit 1", () => {
 test("observability as cf fills it in", () => { assert.deepEqual(observed(undefined), observed({ enabled: false })); assert.notDeepEqual(observed({ enabled: false, logs: { enabled: true } }), observed(undefined)); });
 
 // ---- the workflow's step, as written, with stand-ins for node, npx and tail's log
-const wf = readFileSync(join(ROOT, ".github/workflows/cloud-prod.yml"), "utf8"), lines = wf.split("\n"), at = lines.findIndex((l) => l.startsWith("      - name: deploy the PROD site and files Workers")), from = lines.indexOf("        run: |", at) + 1;
-const step = lines.slice(from, lines.findIndex((l, i) => i > from && /^ {6}- /.test(l))).map((l) => l.replace(/^ {10}/, "")).join("\n");
-function runStep({ once, commit = M, before = 0, after = 0, deploy = 0, files = 0, change = false }) {
+const wf = readFileSync(join(ROOT, ".github/workflows/cloud-prod.yml"), "utf8"), lines = wf.split("\n");
+const script = (name) => { const at = lines.findIndex((l) => l.startsWith(`      - name: ${name}`)), from = lines.indexOf("        run: |", at) + 1; assert.ok(at > 0 && from > at); return lines.slice(from, lines.findIndex((l, i) => i > from && /^ {6}- /.test(l))).map((l) => l.replace(/^ {10}/, "")).join("\n"); };
+const step = script("deploy the PROD site and files Workers"), lookStep = script("PROD's settings read and compared");
+function runStep({ once, commit = M, look = 0, before = 0, after = 0, deploy = 0, files = 0, change = false, text = step }) {
   const d = mkdtempSync(join(tmpdir(), "step-")), calls = join(d, "calls");
   try {
     for (const p of ["bin", "tmp/release/prod/output", "tmp/release/files-prod/output", "web/cloud/site", "web/cloud/files", ".workflow/web/cloud/deploy"]) mkdirSync(join(d, p), { recursive: true });
@@ -180,11 +190,11 @@ function runStep({ once, commit = M, before = 0, after = 0, deploy = 0, files = 
     copyFileSync(join(ROOT, "web/cloud/deploy/prod-settings.mjs"), join(d, ".workflow/web/cloud/deploy/prod-settings.mjs"));
     if (change) writeFileSync(join(d, ".workflow/web/cloud/deploy/prod-settings.mjs"), "// another\n");
     const bin = (n, t) => { writeFileSync(join(d, "bin", n), `#!/bin/bash\n${t}\n`); chmodSync(join(d, "bin", n), 0o755); };
-    bin("node", `case "$1" in *prod-settings.mjs) shift; echo "settings $1 \${*:3}" | sed "s/ *$//" >> ${calls}; set -- x "$@"; [ "$2" = before ] && exit ${before}; exit ${after};; *) exec ${process.execPath} "$@";; esac`);
+    bin("node", `case "$1" in *prod-settings.mjs) shift; echo "settings $1 \${*:3}" | sed "s/ *$//" >> ${calls}; set -- x "$@"; [ "$2" = look ] && exit ${look}; [ "$2" = before ] && exit ${before}; exit ${after};; *) exec ${process.execPath} "$@";; esac`);
     bin("npx", `echo "deploy $(basename "$PWD")" >> ${calls}; echo "${PLANT}"; echo "  - ${PLANT}: x"; [ "$(basename "$PWD")" = files ] && exit ${files}; exit ${deploy}`);
-    writeFileSync(join(d, "step.sh"), step);
+    writeFileSync(join(d, "step.sh"), text);
     const r = spawnSync("bash", ["-e", join(d, "step.sh")], { cwd: d, encoding: "utf8", env: { PATH: `${join(d, "bin")}:/usr/bin:/bin`, RUNNER_TEMP: join(d, "tmp"), COMMIT: commit, PAST_STRICT_ONCE: once, PROD_MESSAGE: "x", SCAN_NAMES: "CLOUDFLARE_API_TOKEN", CLOUDFLARE_API_TOKEN: "made-up-token" } });
-    return { rc: r.status, out: r.stdout + r.stderr, calls: existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : [], step: readFileSync(join(d, "tmp/step"), "utf8").trim() };
+    return { rc: r.status, out: r.stdout + r.stderr, calls: existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : [], step: existsSync(join(d, "tmp/step")) ? readFileSync(join(d, "tmp/step"), "utf8").trim() : "" };
   } finally { rmSync(d, { recursive: true, force: true }); }
 }
 const PLAIN = ["deploy site", "deploy files"];
@@ -204,7 +214,14 @@ test("the step: a check that stops, or another file, deploys nothing; a deploy t
   r = runStep({ once: "", files: 9 }); assert.deepEqual([r.rc, r.calls], [9, PLAIN]);
   r = runStep({ once: M, after: 1 }); assert.equal(r.rc, 1); assert.equal(r.step, "cf-deploy-settings-after", "a step begun with cf-deploy: PROD may run the new version");
 });
+test("the look's step: reads only for the commit named, runs nothing else; a stop, or another file, fails the job and says that nothing was changed", () => {
+  for (const once of ["", "b".repeat(40)]) { const r = runStep({ once, text: lookStep }); assert.deepEqual([r.rc, r.calls, r.step], [0, [], ""]); }
+  let r = runStep({ once: M, text: lookStep }); assert.deepEqual([r.rc, r.calls, r.step], [0, ["settings look"], "settings-look (nothing was changed)"], r.out);
+  r = runStep({ once: M, text: lookStep, look: 1 }); assert.deepEqual([r.rc, r.calls, r.step], [1, ["settings look"], "settings-look (nothing was changed)"]);
+  r = runStep({ once: M, text: lookStep, change: true }); assert.notEqual(r.rc, 0); assert.deepEqual(r.calls, []);
+  const f = spawnSync(process.execPath, [join(ROOT, "web/cloud/deploy/prod.mjs"), "failure", M, r.step, `the PROD deploy failed at ${r.step}`], { encoding: "utf8" }), p = JSON.parse(f.stdout); assert.deepEqual([p.deployed, p.step, p.reason], ["false", r.step, "the PROD deploy failed at settings-look (nothing was changed)"]);
+});
 test("the workflow: the commit that may go past stands in one place, empty or a whole commit", () => {
   const m = [...wf.matchAll(/^ +PAST_STRICT_ONCE: (.*)$/gm)]; assert.equal(m.length, 1); assert.match(m[0][1], /^"([0-9a-f]{40})?"$/);
-  assert.ok(wf.includes(`echo "${sum(readFileSync(join(ROOT, "web/cloud/deploy/prod-settings.mjs")))}  $CHECK" | sha256sum -c -`), "the step names this file's sum");
+  assert.equal(wf.split(`echo "${sum(readFileSync(join(ROOT, "web/cloud/deploy/prod-settings.mjs")))}  $CHECK" | sha256sum -c -`).length, 3, "both steps name this file's sum");
 });

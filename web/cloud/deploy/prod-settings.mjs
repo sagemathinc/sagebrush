@@ -3,6 +3,8 @@
 // Why: once something was saved in Cloudflare's dashboard, `cf deploy` compares, and it refuses even when nothing of ours
 // differs, since Cloudflare tells more about our own domain than our file does.  So we compare ourselves, by the same six reads, and only when all is
 // equal is cf let past its refusal, in the runner's own copy, for this run.
+//   node prod-settings.mjs look <artifact-dir>     the same as `before`, and stops on the same, but writes nothing: before PROD's
+//     database migrations, so that a stop comes while nothing has changed; `before` reads everything again
 //   node prod-settings.mjs before <artifact-dir>   both Workers read and equal, or it stops and nothing is deployed; says each
 //     one's last change (Cloudflare's own word) and the version live now, the way back; a Worker whose last change came from
 //     the dashboard gets its cf copy changed in one place
@@ -131,20 +133,25 @@ export function compare(want, got, worker) {
 // ---- cf past its refusal, in the runner's own copy: the `strict` of `deploy` in one file whose sums before and after are known
 export const CF = { file: "node_modules/cf/dist/deploy-input-BAhS5LYx.mjs", before: "05873419bb102c8babf4a21557accfdd933794387ed82460304b348e17bc1f87", after: "bd66c3e9d7b75ba6ef1430881a78e595203749f1117723156ef772b54ed23252", from: "dispatchNamespace:r[`dispatch-namespace`],strict:!0,legacyAssetPaths", to: "dispatchNamespace:r[`dispatch-namespace`],strict:!1,legacyAssetPaths" };
 const sum = (b) => createHash("sha256").update(b).digest("hex");
-export function pastStrict(dir, cf = CF) {
+/** cf's file, changed in the one place; nothing is written. */
+function changed(dir, cf) {
   const f = join(dir, cf.file), was = readFileSync(f, "utf8");
   if (sum(was) !== cf.before) throw new Stop("cf's file isn't the one that was read");
   if (was.split(cf.from).length !== 2) throw new Stop("the place in cf's file isn't there exactly once");
   const now = was.replace(cf.from, () => cf.to);
   if (sum(now) !== cf.after) throw new Stop("cf's file, changed, isn't the one that was read");
+  return [f, now];
+}
+export function pastStrict(dir, cf = CF) {
+  const [f, now] = changed(dir, cf);
   writeFileSync(f, now);
   if (sum(readFileSync(f)) !== cf.after) throw new Stop("cf's file wasn't written");
 }
 
 const LIVE = "prod-settings-live.json";   // (in RUNNER_TEMP: the version ids `before` found live)
 export async function run(phase, artifact, { deployed = WORKERS.map((w) => w.short), env = process.env, root = ".", say = console.log, wait = (ms) => new Promise((r) => setTimeout(r, ms)), cf = CF, ...how } = {}) {
-  const once = env.PAST_STRICT_ONCE, before = phase === "before";
-  if (!["before", "after"].includes(phase) || !artifact || deployed.some((d) => !WORKERS.some((w) => w.short === d))) throw new Stop("usage: prod-settings.mjs before <artifact-dir> | after <artifact-dir> [site] [files]");
+  const once = env.PAST_STRICT_ONCE, before = phase !== "after";
+  if (!["look", "before", "after"].includes(phase) || !artifact || deployed.some((d) => !WORKERS.some((w) => w.short === d))) throw new Stop("usage: prod-settings.mjs look|before <artifact-dir> | after <artifact-dir> [site] [files]");
   if (!SHA.test(once ?? "") || once !== env.COMMIT) throw new Stop("PAST_STRICT_ONCE isn't the commit deployed: cf's refusal stands");
   if (!env.RUNNER_TEMP) throw new Stop("RUNNER_TEMP is missing");
   const note = join(env.RUNNER_TEMP, LIVE), json = (f, what) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { throw new Stop(`${what} can't be read`); } };
@@ -178,6 +185,10 @@ export async function run(phase, artifact, { deployed = WORKERS.map((w) => w.sho
     return;
   }
   if (seen.some((x) => x.got.from === "api")) throw new Stop("a last change through the API: not what this exception is for; nothing was deployed");
+  if (phase === "look") {
+    for (const { w, got } of seen) if (got.from === "dash") changed(join(root, w.dir), cf);
+    return;
+  }
   writeFileSync(note, JSON.stringify(Object.fromEntries(seen.map((x) => [x.w.name, x.got.live]))));
   for (const { w, got } of seen) if (got.from === "dash") { pastStrict(join(root, w.dir), cf); say(`${w.name}: cf goes past its refusal, in this run only`); }
 }
