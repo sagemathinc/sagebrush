@@ -1,0 +1,11 @@
+0 to 120: True
+[(1, 1), (-1, 2), (1, 6), (0, 1), (-691, 2730), (8615841276005, 14322)]
+1000 5908 True 24 True
+5040 41522 True 13 True
+10000 91986 True 23 True
+(0, 1)
+ValueError n must be nonnegative
+TypeError 'float' object cannot be interpreted as an integer
+SagebrushMemoryError
+SagebrushMemoryError
+SagebrushMemoryError

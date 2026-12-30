@@ -1,0 +1,12 @@
+{
+ "engine/algo-numbers-bernoulli/src/lib.rs :: bernoulli :: Some(b) if b <= max_bytes => {} #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the memory a Rust caller says it has; the kernel says no bound (u64::MAX), since the host admits each call by the same estimate (need_bytes) before it runs (src/runtime/algos.ts)"
+ },
+ "engine/algo-numbers-bernoulli/src/lib.rs :: bernoulli :: pub fn bernoulli(n: u64, max_bytes: u64, stop: Stop) -> Result<(BigInt, BigInt), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the memory a Rust caller says it has; the kernel says no bound (u64::MAX), since the host admits each call by the same estimate (need_bytes) before it runs (src/runtime/algos.ts)"
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "engine/algo-numbers-modpoly/tests/values.rs :: refusals :: assert_eq!(modular_polynomial(18446744073709551557, u64::MAX, &|| false), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-numbers-modpoly/tests/values.rs :: refusals :: assert_eq!(need_bytes(u64::MAX), None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

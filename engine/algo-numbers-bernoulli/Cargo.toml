@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-numbers-bernoulli"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "One Bernoulli number, exactly, by zeta(n) and the theorem of von Staudt and Clausen"
+
+[lib]
+name = "ar_bernoulli"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+sagebrush-primes = { path = "../primes" }
+num-integer = "0.1"
+num-traits = "0.2"
+
+[lints]
+workspace = true

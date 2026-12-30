@@ -1,0 +1,7 @@
+{
+ "engine/algos-numbers/src/bernoulli.rs :: code :: let (num, den) = ar_bernoulli::bernoulli(n as u64, u64::MAX, &stop).map_err(code)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
