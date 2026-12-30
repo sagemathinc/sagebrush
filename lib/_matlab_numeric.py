@@ -1335,6 +1335,31 @@ def _real_floats(vs, message, ident=""):
             raise _err(message, ident)
 
 
+def _grid_vectors(X, shape):
+    """the grid vectors of a grid of this shape given by them or by full ndgrid arrays, one of X for each dimension"""
+    n = len(shape)
+    bad = _err("GridVectors must define a grid whose size is compatible with the Values array.", "MATLAB:griddedInterpolant:MixedGridCoordSizeErrId")
+    if all(_along(_m._dims(G)) != -1 for G in X):
+        grids = [np.array(_m._farr(G).reshape(-1), dtype=np.float64) for G in X]
+        if tuple(g.size for g in grids) != tuple(shape):
+            raise bad
+        return grids
+    sizes = {tuple(_m._dims(G)) for G in X}
+    if len(sizes) != 1:
+        raise _err("Grid arrays must have NDGRID structure.", "MATLAB:griddedInterpolant:BadGridErrId")
+    size = sizes.pop()
+    if size + (1,) * (n - len(size)) != tuple(shape):
+        raise bad
+    grids = []
+    for k, G in enumerate(X):
+        a = np.moveaxis(_nd(G).reshape(shape), k, 0)
+        g = a[(slice(None),) + (0,) * (n - 1)]
+        if not np.all(a == g.reshape((-1,) + (1,) * (n - 1))):
+            raise _err("Grid arrays must have NDGRID structure.", "MATLAB:griddedInterpolant:BadGridErrId")
+        grids.append(np.array(g, dtype=np.float64))
+    return grids
+
+
 @_bs("interpn")
 def interpn_(*args):
     """interpn(X1, ..., Xn, V, Xq1, ..., Xqn[, method[, extrapval]]), interpn(V, Xq1, ..., Xqn), interpn(V[, k]):
@@ -1387,25 +1412,7 @@ def interpn_(*args):
         grids = [np.arange(1.0, s + 1) for s in shape]
     else:
         _real_floats(X, "interpn: the grid coordinates must be real double or single values.")
-        bad = _err("GridVectors must define a grid whose size is compatible with the Values array.", "MATLAB:griddedInterpolant:MixedGridCoordSizeErrId")
-        if all(_along(_m._dims(G)) != -1 for G in X):
-            grids = [np.array(_m._farr(G).reshape(-1), dtype=np.float64) for G in X]
-            if tuple(g.size for g in grids) != tuple(shape):
-                raise bad
-        else:
-            sizes = {tuple(_m._dims(G)) for G in X}
-            if len(sizes) != 1:
-                raise _err("Grid arrays must have NDGRID structure.", "MATLAB:griddedInterpolant:BadGridErrId")
-            size = sizes.pop()
-            if size + (1,) * (n - len(size)) != tuple(shape):
-                raise bad
-            grids = []
-            for k, G in enumerate(X):
-                a = np.moveaxis(_nd(G).reshape(shape), k, 0)
-                g = a[(slice(None),) + (0,) * (n - 1)]
-                if not np.all(a == g.reshape((-1,) + (1,) * (n - 1))):
-                    raise _err("Grid arrays must have NDGRID structure.", "MATLAB:griddedInterpolant:BadGridErrId")
-                grids.append(np.array(g, dtype=np.float64))
+        grids = _grid_vectors(X, shape)
 
     gq = None
     if refine:
