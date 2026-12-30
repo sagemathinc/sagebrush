@@ -113,6 +113,9 @@ try {
 
   // ---- 3. upload
   const before = (await mine()).length;
+  const typeIn = (label, v) => ev(`(() => { const a = [...document.querySelectorAll('#sbfolderdlg label')].find((l) => l.textContent.startsWith(${J(label)})).querySelector('input'); a.value = ${J(v)}; a.dispatchEvent(new Event("input")); return 1; })()`);
+  await typeIn("Title", "Saved title");
+  await typeIn("Author", "Ann Author");
   const r1 = await upload();
   ok(/\/s\/[a-z2-7]{12}$/.test(r1.url ?? ""), `uploaded: ${r1.url} (${J(r1.notes)})`);
   const id = idOf(r1.url);
@@ -141,7 +144,34 @@ try {
   ok(r2.url === r1.url && (await mine()).length === before + 1, `sharing the renamed folder again: the same link, no new collection (${r2.url})`);
   ok(/new version/.test(r2.progress ?? ""), `…said to be a new version (${r2.progress})`);
   ok(J(await manifest(id)) === J(["ch1.ipynb", "ch2b.ipynb", "data/points.csv", "helper.py", "sub/ch3.ipynb"]), `…with the renamed chapter (${J(await manifest(id))})`);
+  const as = () => ev(`(window.__real ?? fetch)('/api/share/c/${id}').then((r) => r.json()).then((j) => [j.manifest.title, j.manifest.author ?? null])`), AS = ["Saved title", "Ann Author"];
+  ok(J(await as()) === J(AS), `…with the title and author it had, nothing typed (${J(await as())})`);
   ok(r2.notes.some((t) => /no longer open them.*ch2\.ipynb/.test(t)), `…and the old chapter's link said (${J(r2.notes)})`);
+  await closeDlg();
+  // (uploaded again at once, before the title and author of before are read back: that read fails, then is late)
+  const latest = () => dev.db.prepare("SELECT latest FROM collections WHERE id = ?1").bind(id).first().then((r) => r.latest), was = await latest();
+  await ev(`(() => { const f = window.fetch; window.__read = "fail"; window.__real = f; window.__good = () => { window.fetch = f; };
+    window.fetch = async (u, o) => { if (String(u?.url ?? u).endsWith("/api/share/c/${id}")) { if (__read === "fail") return new Response("", { status: 503 }); await new Promise((r) => setTimeout(r, 1500)); } return f(u, o); }; return 1; })()`);
+  await make("/Book2/data/more.csv", bytes("x,y\n5,6\n"));
+  await shareFolder("/Book2");
+  await ready();
+  const NOT = J(["Couldn't read the title and author it was shared with. Nothing was uploaded. Try again, or type both."]), no = [await upload(), await upload()];
+  await typeIn("Title", "Typed");
+  no.push(await upload());
+  ok(no.every((r) => r.url === null && J(r.notes) === NOT) && await latest() === was, `its title and author can't be read back: nothing goes out, however often it's pressed, nor with only a title typed (${J(no.map((r) => r.notes))})`);
+  await closeDlg();
+  await ev("(window.__read = 'late', 1)");
+  // (closed by the page while it waits for them: nothing goes out)
+  await shareFolder("/Book2");
+  await ready();
+  const posts = await ev(`(() => { window.__posts = 0; const f = window.fetch; window.fetch = (u, o) => { if ((o?.method ?? "GET") !== "GET") __posts++; return f(u, o); };
+    [...document.querySelectorAll('#sbfolderdlg button')].find((b) => b.textContent === 'Upload').click(); document.querySelector('#sbfolderdlg').close(); return new Promise((r) => setTimeout(() => r(__posts), 5000)); })()`);
+  ok(posts === 0 && await latest() === was, `closed while it waits for them: nothing goes out (${posts} sent)`);
+  await shareFolder("/Book2");
+  await ready();
+  const r3 = await upload();
+  await ev("(__good(), 1)");
+  ok(r3.url === r1.url && await latest() !== was && J(await as()) === J(AS), `read back late: Upload waits for it, and the share keeps its title and author (${J([r3.url, await as()])})`);
   await closeDlg();
 
   // ---- 6. a lost answer

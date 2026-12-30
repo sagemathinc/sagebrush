@@ -3732,8 +3732,8 @@ async function openShare() {
   $("#signin").href = signInUrl(location.pathname + "?share" + location.hash);
   $("#shareresult").textContent = "";
   $("#shareprogress").textContent = "";
-  // (the notebook's name, unless the dialog already put its published title there)
-  if (me && !$("#sharetitlein").dataset.published) $("#sharetitlein").value = $("#sharetitlein").dataset.nameDefault = docName();
+  // (the notebook's name; the dialog puts its published title there once that is read)
+  if (me) $("#sharetitlein").value = $("#sharetitlein").dataset.nameDefault = docName();
   if (!shareDlg.open) shareDlg.showModal();
   // (the outcome once the dialog has been drawn: at once if it has, else after its first frame)
   if (view.rendered) sayOutcome();

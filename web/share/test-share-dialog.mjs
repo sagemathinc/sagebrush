@@ -324,10 +324,44 @@ try {
     // control: b.npy checked by hand appears in both
     await openDialog();
     await clickRow("b.npy");
+    const typeIn = (sel, v) => ev(`(() => { const t = document.querySelector('${sel}'); t.value = ${JSON.stringify(v)}; t.dispatchEvent(new Event('input')); })()`);
+    await typeIn("#shareauthor", "Ann Author");
     const link2 = await shareNow("With b.npy");
     const m2 = await lastManifest();
     ok(m2.files.includes("b.npy"), "(control) b.npy checked by hand: in the manifest");
     ok((await viewerFiles(link2)).includes("'b.npy'"), "(control) ...and in the shared notebook's files");
+    await closeDialog();
+    // published again at once, before the title and author of before are read back: that read fails, then never answers, then is late
+    await ev(`(() => { const f = window.fetch; window.__read = "fail"; window.__real = f; window.__good = () => { window.fetch = f; };
+      window.fetch = async (u, o) => { if (/\\/api\\/share\\/c\\/[a-z2-7]{12}$/.test(String(u?.url ?? u))) {
+        if (__read === "fail" || (__read === "title" && o?.cache !== "no-store")) return new Response("", { status: 503 });
+        if (__read === "never") return new Promise((_, no) => o?.signal?.addEventListener("abort", () => no(o.signal.reason)));
+        if (__read === "late") await new Promise((r) => setTimeout(r, 1500)); }
+        return f(u, o); }; return true; })()`);
+    const mode = (m) => ev(`(window.__read = "${m}", true)`), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    // (as published now, and as the window has them)
+    const published = () => ev("(async () => { const c = (await (await __real('/api/share/mine')).json()).collections[0], m = (await (await __real('/api/share/c/' + c.id)).json()).manifest; return [m.title, m.author ?? '']; })()");
+    const fields = () => ev("['#sharetitlein', '#shareauthor'].map((s) => document.querySelector(s).value)");
+    const pressAgain = async () => { await ev("(document.querySelector('#shareresult').textContent = '', document.querySelector('#shareupload').click(), true)"); await until("document.querySelector('#shareresult').textContent !== '' && document.querySelector('#shareupload').getAttribute('aria-busy') !== 'true'", 60000); return ev("document.querySelector('#shareresult').textContent"); };
+    const NOT = "Couldn't read the title and author it was published with. Nothing was published. Try again, or type both under Options.", AS = ["With b.npy", "Ann Author"];
+    await openDialog();
+    const named = await fields(), said = [await pressAgain()];
+    await mode("never"); said.push(await pressAgain());
+    ok(named[0] !== AS[0] && said.every((x) => x === NOT) && same(await published(), AS), `its published title and author can't be read back (refused, or no answer): nothing goes out under the notebook's name, and it is said: ${JSON.stringify([named, said, await published()])}`);
+    await mode("late"); await pressAgain();
+    const late = [await fields(), await published()];
+    ok(late.every((x) => same(x, AS)), `read back late: Publish waits for it, and the share keeps its title and author: ${JSON.stringify(late)}`);
+    // opened with both read, closed, opened again and not read: what the window had is no answer, however often it's pressed
+    await closeDialog(); await openDialog(); await until("document.querySelector('#shareauthor').value === 'Ann Author'");
+    await closeDialog(); await mode("title"); await openDialog(); // (only that read fails, not the site's own check before an upload)
+    const again = [await fields(), await pressAgain(), await pressAgain(), await published()];
+    ok(again[0][0] === named[0] && again[1] === NOT && again[2] === NOT && same(again[3], AS), `read once, then not when it's opened again: pressed twice, nothing goes out without its author: ${JSON.stringify(again)}`);
+    await typeIn("#sharetitlein", "Typed");
+    const half = [await pressAgain(), await pressAgain(), await published()];
+    ok(half[0] === NOT && half[1] === NOT && same(half[2], AS), `a title typed, and no author: nothing goes out, however often it's pressed: ${JSON.stringify(half)}`);
+    await typeIn("#shareauthor", "Bo Byline"); await pressAgain();
+    ok(same(await published(), ["Typed", "Bo Byline"]), `both typed instead: they go out: ${JSON.stringify(await published())}`);
+    await ev("(__good(), true)");
     await closeDialog();
     // control: a.csv unchecked by hand is absent from both
     await openDialog();
