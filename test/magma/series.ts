@@ -142,15 +142,17 @@ q in P, t in L, i in C, x in [x], [i] eq [i], [x] eq [x+1];
 
 test("cat keeps a shared series or complex parent and refuses different parents even on typed empties", () => {
   // Parent and coefficient values checked with Sage 10.10.
-  const mixed = ["[F | ] cat [1];", "[1] cat [L | ];", "[i] cat [ComplexField(20) | 1];"];
+  // (complex numbers of two precisions meet at the lower one: Magma 2.18-5)
+  const mixed = ["[F | ] cat [1];", "[1] cat [L | ];"];
   const out = run(`F<x> := PowerSeriesRing(GF(5),5); L<t> := LaurentSeriesRing(Rationals()); C<i> := ComplexField(10);
 A := [F | 5] cat [x]; B := [t^-1] cat [L | 1]; D := [C | 1] cat [i];
 Universe(A) eq F, IsZero(A[1]), Coefficient(A[2],1);
 Universe(B) eq L, Valuation(B[1]), B[2] eq 1;
 Universe(D) eq C, Real(D[1]) eq 1, Imaginary(D[2]) eq 1;
+[i] cat [ComplexField(20) | 1];
 ${mixed.join("\n")}
 `);
-  assert.equal(out, "true true 1\ntrue -1 true\ntrue true true\n" + mixed.map((line) =>
+  assert.equal(out, "true true 1\ntrue -1 true\ntrue true true\n[ 1.000000000*i, 1.000000000 ]\n" + mixed.map((line) =>
     `\n>> ${line}\n${" ".repeat(3 + line.indexOf("cat"))}^\nRuntime error in 'cat': concatenating these series or complex sequences is not \nsupported yet\n\n`).join(""));
 });
 
@@ -228,7 +230,7 @@ C2<j> := ComplexField(10); C eq C2; [C!1] eq [C2!1]; i in [j]; [<i>] eq [<j>];
 `), "true\n".repeat(10));
 });
 
-test("unsupported collections and printing after a complex rename refuse", () => {
+test("unsupported collections refuse, and a renamed complex generator prints by its latest name", () => {
   const out = run(`F<x> := PowerSeriesRing(GF(5),5); C<i> := ComplexField(10); D<j> := ComplexField(10);
 {x};
 {i};
@@ -236,7 +238,8 @@ test("unsupported collections and printing after a complex rename refuse", () =>
 1+2*j;
 "continued";
 `).replace(/\s+/g, " ");
-  assert.equal(out.split("not supported yet").length - 1, 4, out);
+  assert.equal(out.split("not supported yet").length - 1, 2, out);
+  assert.match(out, / 1\.000000000 \+ 2\.000000000\*j 1\.000000000 \+ 2\.000000000\*j continued $/);  // (Magma 2.18-5's)
   assert.doesNotMatch(out, /TypeError|false/);
   assert.match(out, / continued $/);
 });

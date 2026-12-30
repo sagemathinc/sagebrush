@@ -77,7 +77,7 @@ def vonmises(self, data, *args, **kwds):
     if kwds.pop("superfit", False):
         return _general(self, data, *args, **kwds)
     data, fshape, floc, fscale = _check_fit_input_parameters(self, data, args, kwds)
-    if self.a == -np.pi:
+    if self.a == -np.pi or kwds.get("method", "mle").lower() == "mm":
         return _general(self, data, *args, **kwds)
 
     data = np.mod(data, 2 * np.pi)

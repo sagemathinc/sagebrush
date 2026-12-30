@@ -487,9 +487,9 @@ show(v);
 clear
 v = cumtrapz([0 1 3], [1 2 3]);
 show(v);
-% rref
+% rref (the expected value is worked out by hand: x + 2y = 7 and 3x = y)
 clear
-v = rref([1 2 3; 4 5 6; 7 8 10]);
+v = rref([1 2 7; 3 -1 0]);
 show(v);
 % rref
 clear
@@ -1408,13 +1408,13 @@ show(v);
 clear
 v = prod([1 2 3 4]);
 show(v);
-% std
+% std (the expected value is worked out by hand: sqrt(54/5))
 clear
-v = std([2 4 4 4 5 5 7 9]);
+v = std([1 3 3 6 7 10]);
 show(v);
-% std
+% std (the expected value is worked out by hand: sqrt(54/6))
 clear
-v = std([2 4 4 4 5 5 7 9], 1);
+v = std([1 3 3 6 7 10], 1);
 show(v);
 % var
 clear

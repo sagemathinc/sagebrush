@@ -103,6 +103,12 @@ export class AutoSaver {
   /** A writer's drafts of this file up to gen `upTo` removed (its own) */
   private drop(upTo: number, writer = this.id.writerId) { return this.drafts.drop(this.id.fid, writer, upTo).catch(() => {}); }
   private stop() { if (this.timer !== null) this.timers.clear(this.timer); this.timer = null; }
+  /** A refused write is tried again by itself, each time a little later */
+  private tries = 0;
+  private again() {
+    this.stop();
+    if (!this.disposed) this.timer = this.timers.set(() => { this.timer = null; if (this.failed) void this.flush(); }, Math.min(30_000, 1000 * 2 ** this.tries++));
+  }
   private schedule() {
     this.stop();
     this.timer = this.timers.set(() => { this.timer = null; void this.flush(); }, DEBOUNCE_MS);
@@ -182,8 +188,9 @@ export class AutoSaver {
     catch (e: any) {
       // (refused, and the text is the file's again meanwhile: nothing is unsaved)
       if (!this.ui.dirty()) return true;
-      this.fail(errorText(e)); return false;
+      this.fail(errorText(e)); this.again(); return false;
     }
+    this.tries = 0;
     if (r !== "saved") { this.unread = r === "blocked"; this.show({ k: r }); return false; }
     this.unread = false;
     await this.drop(g);

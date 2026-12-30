@@ -461,7 +461,7 @@ export function makerCensus(files) {
 }
 
 // ---- the repository
-const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
+const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
 const files = [];
 for (const path of tracked) {
   if (!/\.(m?[jt]s|c[jt]s|tsx|jsx|toml|jsonc?|ya?ml)$/.test(path)) continue;

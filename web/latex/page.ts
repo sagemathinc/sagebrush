@@ -1156,18 +1156,23 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (bytes.length > EDIT_MAX) throw new Error("over the prototype's 4 MiB limit");
     saving = true;
     try {
-      const at = await host.ws.pathOfFile(host.fid);
-      if (!at.ok) { goneSaid = true; throw new Error("this file isn't here any more" + (at.why === "trashed" ? " (it's in the Trash: restore it)" : "")); }
-      if (at.entry.remote) throw new Error("this file is in the cloud: open it on the device that made it");
-      const path = at.path;
-      // (the test build only: the page test can hold the .tex's write here, or make it fail; elsewhere this folds away)
-      if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexSaveWrite?.();
-      let w: { rev?: number };
-      try { w = await host.ws.write(path, bytes, { fid: host.fid, base }); } catch (err) {
-        // (the workspace's own refusal, by its code: this module doesn't bundle the workspace's classes)
-        const c = (err as any)?.code === "conflict", other = c && /another file/.test(String((err as Error)?.message));
-        if (c && !other) { again = true; return "blocked"; }
-        throw other ? new Error("another file is at this path now") : err;
+      let w: { rev?: number }, path: string;
+      for (let i = 0; ; i++) {
+        const at = await host.ws.pathOfFile(host.fid);
+        if (!at.ok) { goneSaid = true; throw new Error("this file isn't here any more" + (at.why === "trashed" ? " (it's in the Trash: restore it)" : "")); }
+        if (at.entry.remote) throw new Error("this file is in the cloud: open it on the device that made it");
+        path = at.path;
+        // (the test build only: the page test can hold the .tex's write here, or make it fail; elsewhere this folds away)
+        if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexSaveWrite?.();
+        try { w = await host.ws.write(path, bytes, { fid: host.fid, base }); break; } catch (err) {
+          // (renamed or moved as this waited for its turn: where it is now)
+          const now = await host.ws.pathOfFile(host.fid).catch(() => null);
+          if (now?.ok && now.path !== path && i < 50) continue;
+          // (the workspace's own refusal, by its code: this module doesn't bundle the workspace's classes)
+          const c = (err as any)?.code === "conflict", other = c && /another file/.test(String((err as Error)?.message));
+          if (c && !other) { again = true; return "blocked"; }
+          throw other ? new Error("another file is at this path now") : err;
+        }
       }
       savedText = text; docRev = w.rev ?? 0;
       const anchored = cm?.saved(snap);

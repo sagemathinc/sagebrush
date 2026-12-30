@@ -96,3 +96,16 @@ test("the gate: no word yet is SIGINT's default; a double tap is one press; a se
   gate.inputStarts();
   assert.equal(gate.press(10_000 + 10), "set");
 });
+
+test("the gate: a press ends the native engine's current call too, where its control words are installed", () => {
+  const gate = new PressGate(), buffer = new SharedArrayBuffer(24), native = new Uint32Array(buffer, 8, 4);
+  gate.intr = new Int32Array(buffer, 0, 2);
+  native.set([1, 0xffffffff, 7, 0]);
+  assert.equal(gate.press(0), "set");
+  assert.deepEqual([...native], [1, 7, 7, 0]);
+  // (no native engine: they are left alone)
+  native.set([0, 0xffffffff, 7, 0]);
+  gate.inputEnded();
+  assert.equal(gate.press(PRESS_KILL + 1), "set");
+  assert.deepEqual([...native], [0, 0xffffffff, 7, 0]);
+});
