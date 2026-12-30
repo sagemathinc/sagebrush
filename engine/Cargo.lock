@@ -21,6 +21,7 @@ dependencies = [
 name = "algohost"
 version = "0.1.0"
 dependencies = [
+ "sagebrush-interrupt",
  "sagebrush-wasmheap",
 ]
 

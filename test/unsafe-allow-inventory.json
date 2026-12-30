@@ -1278,8 +1278,8 @@
   {
    "file": "engine/interrupt/src/lib.rs",
    "item": "fn poll_host_now",
-   "hash": "fc43602639521464e069f88364562e709fc4f43255a65b31f6467e1149f4c10a",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-interrupt (no workspace deps) does not depend on sagebrush-ledger, so it cannot name those types, and it calls the host import `interrupted()` (no arguments, returns a flag). (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "hash": "ba338773aa60e2f628a7209c503b27c474f7075dbf06c684cdb54f8ef47acd77",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-interrupt (no workspace deps) does not depend on sagebrush-ledger, so it cannot name those types, and it calls the host import `interrupted()` (no arguments, returns a flag) or, in a module without that import, module_host::poll, a safe function that asks a function pointer and sets the same flag. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/interrupt/src/lib.rs",
