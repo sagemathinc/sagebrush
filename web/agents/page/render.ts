@@ -109,10 +109,11 @@ export const chatMd = (src: string): string => md(src, { links: uiNext() });
 //  A finger's click comes a little after it's up)
 let pressedLine: Element | null = null, turnHeld = false;
 if (typeof window !== "undefined" && uiNext()) {
-  let by: number | "key" = "key";
-  const press = (e: Event, how: typeof by) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-now], #log .turn button") : null; by = how; };
+  let by: number | "key" = "key", nth = 0;
+  const press = (e: Event, how: typeof by) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-now], #log .turn button") : null; by = how; nth++; };
   const over = (was = pressedLine) => { if (was && pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } };
-  const up = (ms = 0) => { const was = pressedLine; if (was) setTimeout(() => over(was), ms); };
+  // (this press only: the same button may be pressed again by then)
+  const up = (ms = 0) => { const was = pressedLine, n = nth; if (was) setTimeout(() => over(n === nth ? was : null), ms); };
   addEventListener("pointerdown", (e) => { if (e.button === 0) press(e, e.pointerId); }, true);
   addEventListener("keydown", (e) => { if (e.key === " ") press(e, "key"); }, true);
   addEventListener("pointerup", (e) => { if (e.pointerId === by) up(e.pointerType === "touch" ? 400 : 0); }, true);

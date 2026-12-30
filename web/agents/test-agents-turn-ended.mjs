@@ -130,6 +130,18 @@ await rig("agents-turn-ended", async (K) => {
       ok(!before && got && after, `TP-${how}: a button pressed as its turn goes on does what it says, and then the turn is drawn`, { before, got, after });
       H1.chats.interrupt?.(id);
     }
+    // (tapped, and pressed again before that tap's time is over: held till it's let go, too)
+    {
+      const id = await fresh(), g = gate(), sel = "#log .turn > .copy-msg", words = `/what comes next[^]*what comes next/.test(${last}.innerText)`;
+      send(id, `do:say-50,${g.name},say-5000 Words`);
+      await P.until(`/what comes next/.test(${last}?.innerText ?? "") && !!document.querySelector(${js(sel)})`);
+      const at = await K.at(sel); await P.ev(`(window.__copied.length = 0, true)`);
+      await DOWN.touch(at); await UP.touch(); await sleep(150); const first = await P.ev(`window.__copied.length`);
+      await DOWN.touch(at); await sleep(400); g.open(); await sleep(600);
+      const before = await P.ev(words); await UP.touch();
+      ok(first === 1 && !before && await seen(`window.__copied.length === 2`, 2500) && await seen(words, 3000), "TP-twice: a button tapped twice, the turn going on during the second", { first, before, copied: await P.ev(`window.__copied.length`) });
+      H1.chats.interrupt?.(id);
+    }
     // (Retry, which is Go on once its host has said how the turn ended: nothing is sent by it)
     for (const how of ["mouse", "touch", "space"]) {
       const say0 = H1.transport.notify, id = await fresh(), sel = "#log [data-retry=same]"; let kept = null;
