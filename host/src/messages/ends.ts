@@ -234,7 +234,7 @@ export function openEnds(o: EndsOptions) {
         for (const e of news) if (over) gone.add(e.id); else if (end.kind && e.told !== end.kind) told.set(e.id, end.kind);
         for (let i = 0; i < news.length; i += TOGETHER) {
           const its = news.slice(i, i + TOGETHER), answered = its.filter((e) => e.answered).map((e) => e.orig), { turn, at, kind, says, waits, steps, asks, again } = end;
-          out.push({ host, at: now(), end: { turn: `${turn}${maybe ? ":unsure" : ""}${i ? `:${i}` : ""}`, at, kind, steps, ...(says ? { says: clean(says) } : {}), ...(waits ? { waits } : {}), ...(asks ? { asks } : {}), ...(stuck ? { stuck: true as const } : {}), ...(maybe ? { unsure: true as const } : {}), ...(again ? { again } : {}), ids: its.map((e) => e.orig), ...(answered.length ? { answered } : {}) } });
+          out.push({ host, at: now(), end: { turn: `${turn}${maybe ? "-unsure" : ""}${i ? `-${i}` : ""}`, at, kind, steps, ...(says ? { says: clean(says) } : {}), ...(waits ? { waits } : {}), ...(asks ? { asks } : {}), ...(stuck ? { stuck: true as const } : {}), ...(maybe ? { unsure: true as const } : {}), ...(again ? { again } : {}), ids: its.map((e) => e.orig), ...(answered.length ? { answered } : {}) } });
         }
       }
     }
@@ -263,7 +263,8 @@ export function openEnds(o: EndsOptions) {
       for (;;) {
         const l = st.out.filter((x) => x.host === host).slice(0, AT_ONCE);
         if (!l.length || stopped) return;
-        const r = o.others?.list().some((h) => h.id === host) ? await o.others.call(host, "peer.ended", { ends: l.map((x) => x.end) }, 60_000) : null;
+        // (news: a host from before 0.1.31 takes nothing without that list, nor a turn whose name has a colon in it)
+        const r = o.others?.list().some((h) => h.id === host) ? await o.others.call(host, "peer.ended", { ends: l.map((x) => x.end), news: [] }, 60_000) : null;
         if (stopped) return;
         // (one too old to be told, or that doesn't work with this one any more, isn't told; nor is one after a week)
         if (r && !r.result && r.error?.code !== ERR.UNKNOWN_METHOD && !l.every((x) => now() - x.at > OUT_MS)) return;

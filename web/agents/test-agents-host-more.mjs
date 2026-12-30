@@ -190,6 +190,15 @@ try {
     const lim = `document.querySelector("dialog[open] .hp-agents select")`, was1 = await ev(`${lim}?.value`);
     await ev(`(() => { const s = ${lim}; s.value = "50000"; s.dispatchEvent(new Event("change")); return true; })()`);
     ok("HM-all-limit", was1 === "10000" && await seen(`!${lim}.disabled && ${lim}.value === "50000"`) && H.messages.hostDay() === 50_000, "how many messages a day it takes from each other host: ten thousand, and what the person picks", [was1, H.messages.hostDay()]);
+    // (a host from before 0.1.35, as 0.1.22 and 0.1.34 answer: no number, and no verb for it)
+    {
+      const call = VerbTable.prototype.call; let asked = 0;
+      VerbTable.prototype.call = async function (name, ...a) { const r = await call.call(this, name, ...a); if (name !== "messages.list") return r; asked++; const cut = (x) => { if (!x || typeof x !== "object") return x; const { day, taken, ...rest } = x; return "result" in rest ? { ...rest, result: cut(rest.result) } : rest; }; return cut(r); };
+      const again = () => ev(`(() => { const s = document.querySelector("dialog[open] .hp-details summary"); s.click(); setTimeout(() => s.click(), 100); return true; })()`), row = `document.querySelector("dialog[open] .hp-agents")`;
+      await again(); const none = await seen(`!${lim}`, 8000), rest = await ev(`!${tick(0)}.disabled && !${tick(1)}.disabled && !${row}.querySelector(".ha-note").textContent && !/Messages a day/.test(${row}.innerText)`);
+      VerbTable.prototype.call = call; const was = asked; await again();
+      ok("HM-all-limit-old", was > 0 && none && rest && await seen(`!!${lim} && !${lim}.disabled`, 8000), "a host that doesn't know the number: nothing of it is shown, and no error; the other two are as before", [was, none, rest, await ev(`${row}.innerText`)]);
+    }
     // (read again, and changed before that reading has come: what it says is from before)
     for (const to of [false, true]) {
       const call = VerbTable.prototype.call; let go, asked = 0, read = 0;

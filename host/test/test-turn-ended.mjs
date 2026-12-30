@@ -291,6 +291,7 @@ await part("two that wait for each other", async () => {
     D.open(); D.E.start(); await until(() => D.calls.some((c) => c[1] === "peer.ended"));
     const l = D.said(), left = () => JSON.parse(readFileSync(second, "utf8")).data;
     ok(l.length === 1 && /cut short: usage limit reached.*about m2/.test(l[0]) && left().asked.map((x) => x.id).join() === "m3,m4" && left().due.map((x) => x.id).join() === "d2" && D.calls.filter((c) => c[1] === "peer.ended").flatMap((c) => c[2].ends).map((x) => x.turn).join() === "t0" && D.E.debts(B).length === 2, "an older kind of file: who waits is known, what failed is said, and nothing of what ended well meanwhile", [l, left()]);
+    ok(D.calls.filter((c) => c[1] === "peer.ended").every((c) => Array.isArray(c[2].news) && !c[2].news.length), "…told in the form that such a host takes too", D.calls);
     D.ask("m5"); D.E.stop(); D.open(); D.fate.set("m3", turn("t3", "limit")); D.E.ended(B); D.E.start();
     ok(D.said().length === 2 && /about m3/.test(D.said()[1]) && left().asked.map((x) => x.id).join() === "m4,m5" && readFileSync(first, "utf8") === was, "…kept over a restart in a file of its own, and the older one left as it is", [D.said(), left()]);
     D.E.stop();
@@ -311,6 +312,9 @@ await part("two that wait for each other", async () => {
     for (let i = 0; i < 150; i++) { D.E.took({ id: `d${i}`, host: X, orig: `o${i}`, from: "far", chat: B }); D.fate.set(`d${i}`, turn("t1", "limit")); }
     D.E.ended(B); await until(() => !D.left().out.length);
     ok(went().length === 2 && went().every((e) => e.ids.length <= 100) && new Set(went().flatMap((e) => e.ids)).size === 150, "very many from another host in one turn: its word of them stays within what a host takes", went().map((e) => e.ids.length));
+    for (let i = 0; i < 101; i++) { D.E.took({ id: `u${i}`, host: X, orig: `v${i}`, from: "far", chat: B }); D.fate.set(`u${i}`, turn("t9", "host", { unsure: true })); }
+    D.E.ended(B); await until(() => !D.left().out.length);
+    const names = went().map((e) => e.turn); ok(names.join() === "t1,t1-100,t9-unsure,t9-unsure-100" && names.every((x) => /^[\w-]{1,60}$/.test(x)), "…each by a name that a host from before 0.1.31 takes too", names);
     D.says = () => ({ error: { code: ERR.UNKNOWN_METHOD, message: "?" } }); D.E.took({ id: "e1", host: X, orig: "p1", from: "far", chat: B }); D.fate.set("e1", turn("t2", "limit")); D.E.ended(B); await until(() => !D.left().out.length);
     ok(!D.left().out.length && !D.left().due.length, "a host from before this isn't told, and nothing piles up for it", D.left());
     D.says = () => ({ closed: {} }); D.E.took({ id: "e2", host: X, orig: "p2", from: "far", chat: B }); D.fate.set("e2", { is: "dropped", why: "restart" }); D.E.ended(B); const stays = D.left().due.length; D.fate.set("e2", { is: "dropped" }); D.E.ended(B); await sleep(30);

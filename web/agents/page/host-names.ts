@@ -17,14 +17,14 @@ export function agentsMay(link: HostLink) {
   const HOLD = "Until you untick this, none of their messages goes to another.";
   const reads = tick("They may read each other's chats", "Unticked, they lose the tools for it. The chats are still files on the host."), holds = tick("Hold their messages to each other", HOLD);
   // (a host from before it could be set doesn't say it: no row)
-  const day = el("select", { disabled: true }), full = el("small"), days = el("label", { className: "clq-tick", hidden: true }, el("span", {}, "Messages a day from each other host ", day, full));
+  const day = el("select", { disabled: true, ariaLabel: "Messages a day from each other host" }), full = el("small"), days = el("label", { className: "clq-tick" }, el("span", {}, "Messages a day from each other host ", day, full));
   note.setAttribute("role", "status");
   // (`changes`: how often one of them was pressed, or its answer came; `asked`: the last reading)
   let most = 0, near = "", read = false, held = false, wait = 0, changes = 0, asked = 0, saving: Promise<void> | null = null;
   const draw = (on = true) => {
     reads.box.checked = read; holds.box.checked = held;
     reads.box.disabled = holds.box.disabled = day.disabled = !on;
-    days.hidden = !most;
+    if (!most) days.remove(); else if (!days.parentNode) holds.row.after(days);
     day.replaceChildren(...[...new Set([...DAYS, ...(most ? [most] : [])])].sort((a, b) => a - b).map((n) => el("option", { value: String(n), textContent: num(n), selected: n === most })));
     full.textContent = near;
     holds.under.textContent = held && wait ? `${wait} ${wait === 1 ? "message waits" : "messages wait"} until you untick this.` : HOLD;
@@ -48,7 +48,7 @@ export function agentsMay(link: HostLink) {
   };
   day.onchange = () => { const v = Number(day.value); save({ box: day }, "messages a day", () => h.call("messages.limit", { day: v }), () => { most = v; near = ""; }); };
   return {
-    el: el("dd", { className: "hp-agents" }, reads.row, holds.row, days, note),
+    el: el("dd", { className: "hp-agents" }, reads.row, holds.row, note),
     /** its switches, to go to */
     reads: reads.box, holds: holds.box, day,
     async read() {
