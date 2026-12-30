@@ -13,7 +13,9 @@
 //     it; the sender's host writes the line, in its own words. What it's told is data: of a message that it didn't send there, or
 //     that is over, it says nothing. A host too old to tell is known by its answers (`old`), and the sender is told so.
 //   - An agent is known here by its conversation, or as its host names it for this one (`is`): a new name changes nothing.
-// Kept in <host>/messages/ends.json. Nothing here says that an agent did, or didn't do, its work: only what the host saw.
+// Kept in <host>/messages/ends.json (where that one was written by a host that was never released, with other fields under the same
+// version, it's read once, left as it is, and gone on with in ends-2.json). Nothing here says that an agent did, or didn't do, its work: only what the host saw.
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { END_ROW, type EndKind, isEndKind, sentence } from "../../../web/workspace/agent-chat/turn-end.ts";
 import type { AgentState } from "../chats/chats.ts";
@@ -38,6 +40,11 @@ type Due = { id: string; host: string; orig: string; from: string; by?: string; 
 /** What another host is told of its agents' messages: those a turn had, or (never) that weren't given to their agent. */
 export type EndReport = { turn: string; at: number; kind: EndKind | null; never?: true; says?: string; waits?: true; steps?: number; asks?: true; /** refused before too */ stuck?: true; /** nobody can say whether its agent got them */ unsure?: true; /** when it goes on by itself */ again?: number; ids: string[]; answered?: string[] };
 type Out = { host: string; at: number; end: EndReport };
+/** …in parts of what a host takes at once: the first by the turn's name. (One from before 0.1.31 kept up to 500 messages in one) */
+const parts = (x: Out): Out[] => (x.end.ids.length <= TOGETHER ? [x] : Array.from({ length: Math.ceil(x.end.ids.length / TOGETHER) }, (_, i) => {
+  const { answered: all, ...end } = x.end, ids = end.ids.slice(i * TOGETHER, (i + 1) * TOGETHER), answered = all?.filter((id) => ids.includes(id));
+  return { ...x, end: { ...end, turn: i ? `${end.turn}-${i * TOGETHER}` : end.turn, ids, ...(answered?.length ? { answered } : {}) } };
+}));
 type Debt = { chat: string; at: number };
 type State = { asked: Asked[]; due: Due[]; out: Out[]; /** the messages from here that an agent's turn had and it didn't answer, by its conversation here, or is@host */ owed: Record<string, Debt[]>; /** those of which it was said that nobody knows whether they came: the latest */ unsure: string[]; /** those whose turn on another host failed (or may never have had them): the latest */ lost?: string[] };
 const MAX = 5000, KEEP_MS = 30 * 86_400_000, OUT_MS = 7 * 86_400_000, AT_ONCE = 20, OWES = 20, UNSURE = 500, TOGETHER = 100;
@@ -51,6 +58,14 @@ export const ENDS_STATE: StateFormat<State> = {
     if (!d.out.every((x: any) => obj(x) && S(x.host) && N(x.at) && obj(x.end) && Array.isArray(x.end.ids)) || !d.unsure.every(S) || d.lost !== undefined && !(Array.isArray(d.lost) && d.lost.every(S))) throw new Error("bad news");
     if (!Object.values(d.owed).every((l: any) => Array.isArray(l) && l.every((x: any) => obj(x) && S(x.chat) && N(x.at)))) throw new Error("bad messages without an answer");
     return d as State;
+  },
+};
+/** The same as a host wrote it that was never released: version 1 too, with news of projects among it. */
+const ENDS_BEFORE: StateFormat<State> = {
+  name: ENDS_STATE.name, version: 1, initial: ENDS_STATE.initial,
+  check: (d: any) => {
+    if (!obj(d) || !["asked", "due", "out", "box", "had"].every((k) => Array.isArray(d[k])) || !obj(d.noted)) throw new Error("not {asked, due, out, box, had, noted, owed}");
+    return ENDS_STATE.check!({ asked: d.asked, due: d.due, out: d.out.filter((x: any) => !obj(x) || !obj(x.news)), owed: d.owed, unsure: [] });
   },
 };
 
@@ -128,11 +143,21 @@ export type EndsOptions = {
 export type Ends = ReturnType<typeof openEnds>;
 
 export function openEnds(o: EndsOptions) {
-  const now = o.now ?? Date.now, log = o.log ?? (() => {}), T = { tick: 15_000, off: 15 * 60_000, ...o.times }, path = join(o.dir, "ends.json");
-  let st: State = ENDS_STATE.initial(), stopped = false, writable = true;
+  const now = o.now ?? Date.now, log = o.log ?? (() => {}), T = { tick: 15_000, off: 15 * 60_000, ...o.times }, first = join(o.dir, "ends.json"), second = join(o.dir, "ends-2.json");
+  let st: State = ENDS_STATE.initial(), stopped = false, writable = true, path = existsSync(second) ? second : first;
   openFolder(o.dir, log);
   // (a file this host can't read is left as it is: this host tells what it sees from now on, and writes nothing over it)
-  try { st = readState(path, ENDS_STATE); } catch (e) { writable = false; log(`[messages] who waits for whom can't be read (${(e as Error).message}): begun afresh, the file left as it is`); }
+  try { st = readState(path, ENDS_STATE); } catch (e) {
+    try {
+      if (path === second) throw e;
+      const was = readState(first, ENDS_BEFORE);
+      // (no host may have looked at that file for a while: whether what ended well since was answered isn't known, so nothing is said of it)
+      const open = (chat: string, id: string) => { const f = o.chats.fateOf(chat, id); return !(f?.is === "ended" && !f.end.kind); }, next = { ...was, asked: was.asked.filter((x) => x.to === undefined || open(x.to, x.id)), due: was.due.filter((x) => open(x.chat, x.id)), out: was.out.flatMap(parts) };
+      writeState(second, ENDS_STATE, next);
+      st = next; path = second;
+      log("[messages] who waits for whom was read from an older kind of ends.json, and is kept in ends-2.json from now on");
+    } catch { writable = false; log(`[messages] who waits for whom can't be read (${(e as Error).message}): begun afresh, the file left as it is`); }
+  }
   const commit = (s: Partial<State>) => { if (stopped) throw new Error("this host is stopping"); const next = { ...st, ...s }; if (writable) writeState(path, ENDS_STATE, next); st = next; arm(); };
   const clean = (s: string) => scrubCredentials(s, o.known?.() ?? []), place = (h: string) => o.place?.(h) ?? "another host";
   /** What is said beside something that's done already must not undo it: tried now, and said in the log. */
@@ -214,7 +239,7 @@ export function openEnds(o: EndsOptions) {
         for (const e of news) if (over) gone.add(e.id); else if (end.kind && e.told !== end.kind) told.set(e.id, end.kind);
         for (let i = 0; i < news.length; i += TOGETHER) {
           const its = news.slice(i, i + TOGETHER), answered = its.filter((e) => e.answered).map((e) => e.orig), { turn, at, kind, says, waits, steps, asks, again } = end;
-          out.push({ host, at: now(), end: { turn: `${turn}${maybe ? ":unsure" : ""}${i ? `:${i}` : ""}`, at, kind, steps, ...(says ? { says: clean(says) } : {}), ...(waits ? { waits } : {}), ...(asks ? { asks } : {}), ...(stuck ? { stuck: true as const } : {}), ...(maybe ? { unsure: true as const } : {}), ...(again ? { again } : {}), ids: its.map((e) => e.orig), ...(answered.length ? { answered } : {}) } });
+          out.push({ host, at: now(), end: { turn: `${turn}${maybe ? "-unsure" : ""}${i ? `-${i}` : ""}`, at, kind, steps, ...(says ? { says: clean(says) } : {}), ...(waits ? { waits } : {}), ...(asks ? { asks } : {}), ...(stuck ? { stuck: true as const } : {}), ...(maybe ? { unsure: true as const } : {}), ...(again ? { again } : {}), ids: its.map((e) => e.orig), ...(answered.length ? { answered } : {}) } });
         }
       }
     }
@@ -243,8 +268,15 @@ export function openEnds(o: EndsOptions) {
       for (;;) {
         const l = st.out.filter((x) => x.host === host).slice(0, AT_ONCE);
         if (!l.length || stopped) return;
-        const r = o.others?.list().some((h) => h.id === host) ? await o.others.call(host, "peer.ended", { ends: l.map((x) => x.end) }, 60_000) : null;
+        // (news: a host from before 0.1.31 takes nothing without that list, nor a turn whose name has a colon in it)
+        const r = o.others?.list().some((h) => h.id === host) ? await o.others.call(host, "peer.ended", { ends: l.map((x) => x.end), news: [] }, 60_000) : null;
         if (stopped) return;
+        // (…such a name, given by 0.1.31 to 0.1.34, stays as it is, so that nothing is said twice, until a host refuses it for that:
+        //  then it has taken none of these, and they go by the new name from then on)
+        if (r?.error?.code === ERR.BAD_PARAMS && /^turn\b/.test(r.error.message) && l.some((x) => x.end.turn.includes(":"))) {
+          commit({ out: st.out.map((x) => (l.includes(x) ? { ...x, end: { ...x.end, turn: x.end.turn.replaceAll(":", "-") } } : x)) });
+          continue;
+        }
         // (one too old to be told, or that doesn't work with this one any more, isn't told; nor is one after a week)
         if (r && !r.result && r.error?.code !== ERR.UNKNOWN_METHOD && !l.every((x) => now() - x.at > OUT_MS)) return;
         commit({ out: st.out.filter((x) => !l.includes(x)) });

@@ -38,6 +38,59 @@ process.env.TZ = "UTC";
   const x = "x".repeat(1e6), odd = modelsFrom({ claude: { models: [{ slug: "a", name: "A", x, efforts: x }], efforts: Array(1e5).fill("low"), x }, codex: { models: [{ slug: "b", name: "B", efforts: [x, 7, ...Array(1e5).fill("low")] }], default: { model: "b", name: x, effort: x, x } }, x });
   ok(JSON.stringify(odd).length < 2000 && !odd.claude.models[0].efforts && odd.codex.default.name === "b", "…nothing else that's in it", JSON.stringify(odd).slice(0, 300));
 }
+// ---- a list asked for before a chat was made here, whose answer comes after: it says nothing about that chat
+{
+  const row = (id) => ({ id, title: id, agent: "claude", created: 1, updated: 1 }), old = { result: { chats: [row("old")] } }, all = { result: { chats: [row("new"), row("old")] } }, none = { timeout: true };
+  // (each list's answer, and the names', is given when the row says)
+  const host = () => {
+    const lists = [], names = [], reads = [], seen = [];
+    const C = new HostChats({ call: (m) => (m === "chat.create" ? Promise.resolve({ result: { conversation: row("new") } }) : new Promise((f) => (m === "chat.list" ? lists : m === "messages.list" ? names : reads).push(f))) },
+      // (as the page does: what a list no longer has is let go)
+      { list: () => { const l = C.chats.map((c) => c.id); seen.push(l.join()); for (const k of C.opened()) if (!l.includes(k)) C.close(k); } });
+    return { C, lists, names, reads, seen };
+  };
+  const turn = () => new Promise((f) => setTimeout(f, 5)), read = { result: { events: [], last: 0 } };
+  for (const [when, early] of [["before it has been opened", true], ["once it is open", false]]) {
+    const { C, lists, names, reads, seen } = host();
+    void C.refresh(); const making = C.create("claude"); await turn();
+    // (the list asked for as it was made gets no answer)
+    lists[1](none); names[1](none); const made = await making;
+    const opening = C.open(made.id); await turn();
+    const before = () => { lists[0](old); names[0](none); return turn(); };
+    if (early) await before();
+    reads[0](read); await opening;
+    if (!early) await before();
+    ok(seen.length === 1 && seen[0] === "new,old" && C.thread("new")?.id === "new", `a list asked for before a chat was made, that comes ${when}: the chat stays, and stays open`, [seen, C.opened()]);
+    // (the next one asked for has the say again)
+    const next = C.refresh(); await turn(); lists[2](old); names[2](none); await next;
+    ok(C.chats.map((c) => c.id).join() === "old" && !C.thread("new"), "…and one asked for since, without it: it's gone", C.chats);
+  }
+  {
+    const { C, lists, names } = host();
+    void C.refresh(); lists[0](old); await turn();
+    C.notify("chat.list", all.result); C.seed("new", { thread: { id: "new", title: "", entries: [], artifacts: [] }, last: 0, turnSeq: 0, named: true });
+    names[0](none); await turn();
+    ok(C.chats.length === 2 && !!C.thread("new"), "a list the host sent by itself while the names were on their way is the newer one", C.chats);
+  }
+  // (a host whose list has no names: they're asked for beside it)
+  const said = { result: { agents: [{ conversation: "new", handle: "one", tags: ["x"] }, { conversation: "old", handle: "two", tags: [] }] } }, who = (C) => C.chats.map((c) => `${c.id} ${c.handle} ${c.tags}`).join("; ");
+  for (const sent of [true, false]) {
+    const { C, lists, names, seen } = host();
+    void C.refresh(); lists[0](sent ? old : all); await turn();
+    if (sent) C.notify("chat.list", all.result);
+    names[0](said); await turn();
+    ok(who(C) === "new one x; old two " && seen.length === (sent ? 2 : 1), sent ? "…and has the names that come then" : "names that come after their list are in it", who(C));
+  }
+  for (const sent of [true, false]) {
+    const { C, lists, names } = host();
+    void C.refresh(); lists[0](all); await turn();
+    if (sent) C.notify("chat.list", all.result);
+    C.nowIn("new", { handle: "three", tags: ["y"] }); names[0](said); await turn();
+    ok(who(C) === "new three y; old two ", `a name the host has told since is newer than those asked for before${sent ? ", in a list it sent too" : ""}`, who(C));
+    const next = C.refresh(); await turn(); lists[1](all); names[1](said); await next;
+    ok(who(C) === "new one x; old two ", "…and not than those asked for after", who(C));
+  }
+}
 const home = tempHome();
 const STUBS = new URL("../../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log"); process.env.STUB_HOLD = join(home, "hold");
@@ -246,13 +299,15 @@ try {
   for (let i = 0; i < 30; i++) LB.append("chat.message", { id: `big${i}`, author: "person", text: "文".repeat(64_000) });
   const fresh2 = new HostChats(client);
   await fresh2.refresh();
-  const tb = await fresh2.open(bigConv.id);
-  ok(users(tb).length === 30, "a conversation of big events (more than one page's bytes): a fresh page reads all of them, asking until it's caught up", users(tb).length);
+  const tb = await fresh2.open(bigConv.id), some = users(tb).length;
+  ok(some > 0 && some < 30 && users(tb).at(-1).id === "big29" && fresh2.isPart(bigConv.id), "a conversation of big events: a fresh page has its last ones", some);
+  ok(await fresh2.whole(bigConv.id) === null && JSON.stringify(users(tb).map((e) => e.id)) === JSON.stringify(Array.from({ length: 30 }, (_, i) => `big${i}`)) && !fresh2.isPart(bigConv.id), "…and all of them, asked for: a page after the other until its first", users(tb).length);
   // (a page too big for the connection: asked again in smaller pages, never silently empty)
   const small = { call: (m, p, ms) => (m === "chat.events" && p.max > 4 ? Promise.resolve({ error: { code: -32603, message: "a reply too big for the channel" } }) : client.call(m, p, ms)) };
   const fresh3 = new HostChats(small);
   await fresh3.refresh();
-  ok(users(await fresh3.open(bigConv.id)).length === 30 && fresh3.problem(bigConv.id) === undefined, "a page too big for the connection: the page asks again in smaller pages and reads all of them");
+  await fresh3.open(bigConv.id);
+  ok(await fresh3.whole(bigConv.id) === null && users(fresh3.thread(bigConv.id)).length === 30 && fresh3.problem(bigConv.id) === undefined, "a page too big for the connection: the page asks again in smaller pages and reads all of them");
   const broken = new HostChats({ call: (m, p, ms) => (m === "chat.events" ? Promise.resolve({ error: { code: -32000, message: "the log can't be read" } }) : client.call(m, p, ms)) });
   await broken.refresh();
   await broken.open(bigConv.id);

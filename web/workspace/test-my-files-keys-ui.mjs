@@ -63,6 +63,13 @@ try {
     ok(is === "true,false,true,false,false", "cleared by itself: an iPhone's browser, an iPad's that says it's a Mac; not from the home screen, a Mac, or Android", is);
   }
 
+  // ---- a browser that can't keep keys: said with the names of the tests it failed
+  for (const [tests, said] of [[["x25519Stored"], "safely (test: x25519Stored). Update it, or use another."], [["ed25519Stored", "x25519Stored"], "safely (tests: ed25519Stored, x25519Stored). Update it"], [undefined, "safely. Update it, or use another."]]) {
+    await P.ev(`(void ui.run("Your files", async () => { throw Object.assign(new Error("x"), { code: "no_crypto", tests: ${J(tests) ?? "undefined"} }); }, "here"), true)`);
+    ok(await has("This browser can't keep keys " + said).then(() => true, () => false), `a browser that can't keep keys: "${said}"`, await P.ev(`dlg()?.innerText`));
+    await press("Close"); await gone();
+  }
+
   // ---- Remove, while this browser hasn't looked whether a removal is unfinished; when looking failed; and with none
   for (const [seal, warns, when] of [[{ left: 1, why: "unseen" }, true, ""], [{ left: 1, why: "failed" }, true, " (also when looking failed)"], [{ left: 0 }, false]]) {
     const before = await P.ev(`(async () => { window.seal = { left: 0 }; await keys.finish(); window.seal = ${J(seal)}; void ui.browsers(); return keys.unfinished; })()`);

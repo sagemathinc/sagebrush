@@ -4,6 +4,14 @@
    "owner": "phase-2",
    "role": "host"
   },
+  "web/notebook/notebook.js :: nothingYet :: const nothingYet = (cell) => (!cell.out.childNodes.length || cell.out.childNodes.length === 1 && (cell.saidNotRun === cell.out.firstChild || SAVED_NOT_RUN.test(cell.out.textContent))) #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: drawnOver :: cell.saidNotRun = cell.out.firstChild; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
   "web/notebook/notebook.js :: offerDefiner :: if (opts.readOnly || cell.out.querySelector(\".definer\")) return; #0": {
    "owner": "phase-2",
    "role": "host"
@@ -57,10 +65,6 @@
    "role": "host"
   },
   "web/notebook/notebook.js :: markEdited :: const edited = cell.el.classList.toggle(\"edited\", cell.type === \"code\" && !!cell.out.firstChild && cell.ranText != null && !asRan(cell)); #0": {
-   "owner": "phase-2",
-   "role": "host"
-  },
-  "web/notebook/notebook.js :: markStale :: if (cell.type !== \"code\" || (!cell.out.childNodes.length && !ran)) return; #0": {
    "owner": "phase-2",
    "role": "host"
   },
@@ -1015,7 +1019,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/reader.ts :: mountReader :: list.innerHTML = `<div class=\"rl-head\"><span class=\"rl-count\"></span><button type=\"button\" class=\"rl-unread\" title=\"Go to the first unread turn (u)\"></button><span class=\"grow\"></span><button type=\"button\" class=\"rl-allread\">Mark all read</button><label class=\"rl-high\" title=\"Only the turns the agent marked high, and those that need you\"><input type=\"checkbox\" class=\"rl-hi\"> High only</label><label title=\"In this browser, open every chat you haven't set either way in the Turns view\"><input type=\"checkbox\" class=\"rl-dflt\"> Open chats in Turns</label></div><div class=\"rl-body\"></div><div class=\"rl-none\" hidden>No high-priority turns. <button type=\"button\" class=\"rl-showall\">Show all</button></div>`; #0": {
+  "web/workspace/agent-chat/reader.ts :: mountReader :: list.innerHTML = `<div class=\"rl-head\"><span class=\"rl-count\"></span><button type=\"button\" class=\"rl-unread\" title=\"Go to the first unread turn (u)\"></button><span class=\"grow\"></span><button type=\"button\" class=\"rl-allread\">Mark all read</button><label class=\"rl-high\" title=\"Only the turns the agent marked high, and those that need you\"><input type=\"checkbox\" class=\"rl-hi\"> High only</label><label title=\"In this browser, open every chat you haven't set either way in the Turns view\"><input type=\"checkbox\" class=\"rl-dflt\"> Open chats in Turns</label></div><div class=\"rl-before\" hidden><span role=\"status\"></span> <button type=\"button\" class=\"rl-more\">Load more</button> <button type=\"button\" class=\"rl-all\">Load all</button></div><div class=\"rl-body\"></div><div class=\"rl-none\" hidden>No high-priority turns. <button type=\"button\" class=\"rl-showall\">Show all</button></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1078,7 +1082,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/view.ts :: k :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${beside}${tag ? \" \" + tag : \"\"}</div>${under}${parts.join(\"\")}${status}${retryLine}`; #0": {
+  "web/workspace/agent-chat/view.ts :: k :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${beside}${tag ? \" \" + tag : \"\"}</div>${under}${turn.above ? `<div class=\"status above\">Earlier steps of this turn load as you scroll up.</div>` : \"\"}${parts.join(\"\")}${status}${retryLine}`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1104,7 +1108,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/host-chats.ts :: draw :: list.innerHTML = chats.length #0": {
+  "web/agents/page/host-chats.ts :: drawList :: list.innerHTML = chats.length #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1124,7 +1128,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/host-chats.ts :: sel :: if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class=\"muted\">${first && running && !steer.checked ? \"Your next message waits for the next turn and doesn't answer this: to answer now, tick “Steer into the running turn”.\" : \"Your next message answers it.\"}</small>`; #0": {
+  "web/agents/page/host-chats.ts :: drawChat :: if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class=\"muted\">${first && running && !steer.checked ? \"Your next message waits for the next turn and doesn't answer this: to answer now, tick “Steer into the running turn”.\" : \"Your next message answers it.\"}</small>`; #0": {
    "kind": "host",
    "owner": "host"
   },

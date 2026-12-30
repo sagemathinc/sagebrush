@@ -14,7 +14,7 @@
 //     as material from it, never as the person's words. Its sender is the host's word (the calling conversation's
 //     handle), never anything in the call.
 //   - The guards, which alert the person and never drop silently: a third near-identical message in a row to the
-//     same agent is refused; 30 a minute per sender and 250 a day per pair stop it, and the person is told. A retried
+//     same agent is refused; 30 a minute per sender and 2,500 a day per pair stop it, and the person is told. A retried
 //     send (the same text to the same agent, while it's held or queued, however long, or within 20 s of its delivery or
 //     of its queued turn starting; across restarts too) is the same message, sent once. What looks like a credential
 //     (secrets.ts: the patterns, and the host's own secrets by value) is never sent; a known key of 8 to 15 characters
@@ -46,9 +46,13 @@ import { type Word, WORDS_MAX } from "../xchat/word.ts";
 export type { Became } from "./away.ts";
 
 export const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
-export const REPEATS = 3, PER_MINUTE = 30, PER_PAIR_DAY = 250, MAX_TEXT = 64_000, MAX_TAGS = 10, MAX_HELD = 1000;
+export const REPEATS = 3, PER_MINUTE = 30, PER_PAIR_DAY = 2500, MAX_TEXT = 64_000, MAX_TAGS = 10, MAX_HELD = 1000;
 /** from all the agents of another host */
-export const HOST_MINUTE = 60, HOST_DAY = 1000;
+export const HOST_MINUTE = 60, HOST_DAY = 10_000, HOST_DAY_MIN = 100, HOST_DAY_MAX = 100_000;
+/** so many in a day are said to the person, once, and nothing is stopped */
+export const PAIR_SAID = 250, HOST_SAID = 1000, HOLD = "To hold all messages between agents: this host's page, Details.";
+/** a number of messages a day that the person may choose */
+const isDay = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= HOST_DAY_MIN && (x as number) <= HOST_DAY_MAX;
 const DEDUPE_DELIVERED_MS = 20_000, MAX_DEADLINE_MIN = 7 * 24 * 60;
 export const MASKED = " A key this host knows was in it: [key] is in its place.";
 const norm = (t: string) => t.toLowerCase().replace(/[0-9]+/g, "#").replace(/\s+/g, " ").trim();
@@ -64,7 +68,7 @@ type Retired = { handle: string; tags?: string[]; by?: string };
 /** `sent`: the hash of the message as sent (sendKey), where its text here may be masked */
 export type Held = { id: string; from: string; to: string; text: string; at: number; expires?: number; fromConversation: string; toConversation: string; sent?: string; /** the addresses of the person's messages it names */ word?: string[]; /** it goes only while both are in this group */ tag?: string; /** on another host: its id (toConversation is ""), and its name then */ host?: string; place?: string; /** it was sent there, though it may not have come */ went?: true; /** …and is there: it waits, or its agent is about to be given it */ there?: true; /** it's over, and the person is still to be told this */ over?: string; /** …which agent there it's for (Named) */ is?: string; /** …why it's over, as its sender is told, and that this isn't known */ why?: string; unsure?: true };
 /** retired: so that nothing meant for the old agent reaches a new one */
-type State = { agents: Record<string, AgentEntry>; paused: boolean; held: Held[]; retired: Retired[]; /** recent deliveries kept here when rates.json could not be written */ sentAway?: Record<string, Send>; /** the agents on other hosts that share a tag with one here, as each host last said */ away?: Record<string, Named[]>; /** messages of other hosts' that a removed conversation's agent had: the latest */ had?: string[]; /** whose each name was as this host first ran with names that can change (by conversation): whom a handoff, or a post of the person's, from before is for */ was?: Record<string, string> };
+type State = { agents: Record<string, AgentEntry>; paused: boolean; /** how many messages it takes in a day from each other host, where the person chose that */ hostDay?: number; held: Held[]; retired: Retired[]; /** recent deliveries kept here when rates.json could not be written */ sentAway?: Record<string, Send>; /** the agents on other hosts that share a tag with one here, as each host last said */ away?: Record<string, Named[]>; /** messages of other hosts' that a removed conversation's agent had: the latest */ had?: string[]; /** whose each name was as this host first ran with names that can change (by conversation): whom a handoff, or a post of the person's, from before is for */ was?: Record<string, string> };
 /** agents kept of each other host */
 export const AWAY_MAX = 2000;
 const HOST_ID = /^[a-z2-7]{26}$/, HAD_MAX = 5000;
@@ -81,6 +85,7 @@ export const MESSAGES_STATE: StateFormat<State> = {
     for (const [c, e] of Object.entries(d.agents)) if (!/^[a-z2-7]{16}$/.test(c) || !isEntry(e)) throw new Error(`a bad agent entry for ${c.slice(0, 20)}`);
     if (d.sentAway !== undefined && (!d.sentAway || typeof d.sentAway !== "object" || !Object.values(d.sentAway).every(isSend))) throw new Error("bad recent deliveries");
     if (!d.held.every(isHeld)) throw new Error("a bad held message");
+    if (d.hostDay !== undefined && !isDay(d.hostDay)) throw new Error("a bad number of messages a day");
     if (d.away !== undefined && !(d.away && typeof d.away === "object" && Object.entries(d.away).every(([h, l]) => HOST_ID.test(h) && Array.isArray(l) && l.length <= AWAY_MAX && l.every(isNamed)))) throw new Error("bad agents of another host");
     if (d.had !== undefined && !(Array.isArray(d.had) && d.had.every((x: unknown) => typeof x === "string"))) throw new Error("bad ids of messages that came");
     if (d.was !== undefined && !(d.was && typeof d.was === "object" && Object.values(d.was).every((x) => typeof x === "string"))) throw new Error("bad names from before");
@@ -178,7 +183,10 @@ export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; 
   /** one that was held isn't given to its agent after all: its id, and why */
   never?: (id: string, why: string) => void;
   /** who hears what became of the turn that had a message */
-  ends?: Ends };
+  ends?: Ends;
+  /** Messages between hosts are near the day's limit, or wait for it (`key`: once): the coordinators here of the projects among
+   *  `tags` hear it, and the person, in their chat or else in this one (away.ts limit) */
+  limit?: (l: { text: string; key: string; tags: readonly string[]; chat?: string }) => void };
 /** A post that names an agent (board/tell.ts): its own id, so that it's one message whatever stops in between, and the post's
  *  words alone, which is what the guard against repeats goes by. */
 export type As = { id: string; words: string; /** only while both are in this group */ tag?: string; /** on another host: only to this one (thatOne), whoever has the name */ one?: string };
@@ -199,6 +207,10 @@ export type Core = {
   group(tag: string): string;
   /** one isn't given to its agent after all */
   never(id: string, why: string): void;
+  /** how many messages a day from one other host */
+  hostDay(): number;
+  /** (once a day by its key) */
+  limit(l: { text: string; key: string; tags: readonly string[]; chat?: string }): void;
   ends?: Ends; /** written down before it goes; throws if it can't be */ noted(m: Held, w: Wants): void; words(reader: string, s: AgentNow | null | undefined): string | undefined;
   /** another host is told an agent's name: a stand-in stays its name from then on */
   known1(conversation: string): void;
@@ -448,6 +460,17 @@ export function openMessages(o: MessagesOptions) {
   };
 
   /** Tell the person once per window (a minute, or a day for a pair's limit), never at every refused send. Whether it did. */
+  const hostDay = () => st.hostDay ?? HOST_DAY;
+  /** (where the person has it take more from a host, two agents may write each other more too; never fewer than by itself) */
+  const pairDay = () => Math.max(PER_PAIR_DAY, Math.floor(hostDay() / 4));
+  const limit: Core["limit"] = (l) => {
+    const t = now();
+    if (t - (alertedAt.get(l.key) ?? -Infinity) < 86_400_000) return;
+    alertedAt.set(l.key, t);
+    keepRates();
+    log(`[messages] ${l.text}`);
+    try { o.limit?.(l); } catch (e) { log(`[messages] that couldn't be told: ${(e as Error).message}`); }
+  };
   const alertOnce = (key: string, windowMs: number, conversation: string, text: string) => {
     const t = now();
     if (t - (alertedAt.get(key) ?? -Infinity) < windowMs) return false;
@@ -481,13 +504,13 @@ export function openMessages(o: MessagesOptions) {
       return { no: `that's the same message to @${to.shown} ${REPEATS} times in a row. If nothing has changed, there's nothing to send; if you're stuck, ask the person (ask_person).` };
     }
     const minute = (sentAt.get(from.key) ?? []).filter((x) => Math.abs(t - x) < 60_000), day = (sentAt.get(pair) ?? []).filter((x) => Math.abs(t - x) < 86_400_000);
-    if (minute.length >= PER_MINUTE || day.length >= PER_PAIR_DAY) {
+    if (minute.length >= PER_MINUTE || day.length >= pairDay()) {
       const perMin = minute.length >= PER_MINUTE;
-      const why = perMin ? `more than ${PER_MINUTE} messages in a minute` : `more than ${PER_PAIR_DAY} messages to @${to.shown} in a day`;
+      const why = perMin ? `more than ${PER_MINUTE} messages in a minute` : `more than ${pairDay().toLocaleString("en")} messages to @${to.shown} in a day`;
       if (alertOnce(perMin ? `min:${from.key}` : `day:${pair}`, perMin ? 60_000 : 86_400_000, conversation, `Messages from @${from.shown} were stopped: ${why}. Its next messages go again once it's under the limit.`)) log(`[messages] stopped @${from.shown}: ${why}`);
       return { no: `${why}. The person has been told. Stop sending and wait for them.`, again: true };
     }
-    return { count: () => { recent.set(pair, [...last, n].slice(-REPEATS)); sentAt.set(from.key, [...minute, t]); sentAt.set(pair, [...day, t]); keepRates(); } };
+    return { count: () => { recent.set(pair, [...last, n].slice(-REPEATS)); sentAt.set(from.key, [...minute, t]); sentAt.set(pair, [...day, t]); if (day.length + 1 >= PAIR_SAID) alertOnce(`many:${pair}`, 86_400_000, conversation, `${PAIR_SAID} messages from @${from.shown} to @${to.shown} in a day. ${HOLD}`); keepRates(); } };
   }
 
   /** An agent's message, from its own conversation (the host's word for who sends), to a handle, here or on another host
@@ -596,9 +619,16 @@ export function openMessages(o: MessagesOptions) {
     return { delivered, discarded, kept: keep.length };
   }
 
-  const away = openAway({ state: () => st, commit, entry, named, hadName, off, mask, keyOf, keysOf, countAs, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now, listMs: o.listMs, never, group, ends: o.ends, noted, words, known1: (conversation) => { unknown.delete(conversation); }, takenOver: (conversation, handle) => st.retired.some((r) => r.handle === handle && r.by !== conversation) || (!!st.was && Object.hasOwn(st.was, handle) && st.was[handle] !== conversation) }, o.others);
+  const away = openAway({ state: () => st, commit, entry, named, hadName, off, mask, keyOf, keysOf, countAs, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, hostDay, limit, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now, listMs: o.listMs, never, group, ends: o.ends, noted, words, known1: (conversation) => { unknown.delete(conversation); }, takenOver: (conversation, handle) => st.retired.some((r) => r.handle === handle && r.by !== conversation) || (!!st.was && Object.hasOwn(st.was, handle) && st.was[handle] !== conversation) }, o.others);
 
   /** The person's pause: held while on; on resume, what's held is delivered (see flushHeld). */
+  /** How many messages this host takes in a day from each other host: the person's choice, never an agent's. What waits there for
+   *  that comes by itself, at that host's next try (within a minute). */
+  function setHostDay(n: unknown): { ok: true; day: number } | { ok: false; why: string } {
+    if (!isDay(n)) return { ok: false, why: `day: a number from ${HOST_DAY_MIN} to ${HOST_DAY_MAX.toLocaleString("en")}` };
+    try { commit({ ...st, hostDay: n }); } catch (e) { return { ok: false, why: (e as Error).message }; }
+    return { ok: true, day: n };
+  }
   function setPaused(on: boolean): { ok: true; delivered: number; discarded: number } | { ok: false; why: string } {
     try { commit({ ...st, paused: on }); } catch (e) { return { ok: false, why: (e as Error).message }; }
     if (on) return { ok: true, delivered: 0, discarded: 0 };
@@ -611,7 +641,7 @@ export function openMessages(o: MessagesOptions) {
   (retry as any).unref?.();
 
   return {
-    setAgent, twoOf, named: named1, around, reachable, reachableAway: away.reachable, unsure: away.unsure, send, sendOne, setPaused, sharing: away.sharing, receive: away.receive, became: away.became, works: away.works, met: away.met, hostsChanged: away.hostsChanged, askAgain: away.askAgain, awayNamed: away.awayNamed,
+    setAgent, twoOf, named: named1, around, reachable, reachableAway: away.reachable, unsure: away.unsure, send, sendOne, setPaused, setHostDay, hostDay, taken: away.taken, sharing: away.sharing, receive: away.receive, became: away.became, works: away.works, met: away.met, hostsChanged: away.hostsChanged, askAgain: away.askAgain, awayNamed: away.awayNamed,
     isPaused: () => st.paused,
     /** where a message still waits: held here, or in a queue on the host it went to */
     waits: (id: string): "here" | "there" | undefined => { const m = st.held.find((x) => x.id === id && !x.over); return m && (m.there ? "there" : "here"); },
