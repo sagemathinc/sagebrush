@@ -2448,6 +2448,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-fq"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
 name = "sagebrush-galois"
 version = "0.1.0"
 dependencies = [
