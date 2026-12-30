@@ -261,7 +261,7 @@ test("train-16: a generated module is bound to its generator's whole input closu
     writeFileSync(join(dir, GEN), `import "./extra.mjs";\n${main}`);
     writeFileSync(join(dir, "scripts/extra.mjs"), 'import "./deeper.mjs";\n');
     const c = S.generatorClosure(dir, GEN);
-    assert.deepEqual(c.inputs.map((i: any) => i.path), ["scripts/algos-archive.mjs", "scripts/ascii-source.mjs", "scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/cli-sidecar.mjs", "scripts/examples-lib.mjs", "scripts/extra.mjs", "scripts/lazy-lib.mjs", "scripts/licence-files.mjs", "scripts/packages.mjs", "scripts/sandbox-env.mjs"]);
+    assert.deepEqual(c.inputs.map((i: any) => i.path), ["scripts/algos-archive.mjs", "scripts/ascii-source.mjs", "scripts/build-cli.mjs", "scripts/build-id.mjs", "scripts/check-no-server-imports.mjs", "scripts/cli-sidecar.mjs", "scripts/examples-lib.mjs", "scripts/extra.mjs", "scripts/lazy-lib.mjs", "scripts/lib-ahead.mjs", "scripts/licence-files.mjs", "scripts/packages.mjs", "scripts/sandbox-env.mjs"]);
     assert.deepEqual(c.missing, ["scripts/deeper.mjs"]);
     // an input that's a link into build/ is missing, never read
     mkdirSync(join(dir, "build"));
