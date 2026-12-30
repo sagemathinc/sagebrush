@@ -50,7 +50,8 @@ try {
   await P.ev(`(document.querySelector("#who-info .who-host")?.click(), true)`);
   ok(await seen(`${DLG}?.querySelector("h3")?.textContent === "Connect a computer"`, 3000), "…and its button opens Connect a computer");
   const how = await P.ev(text(DLG));
-  ok(/Already installed\?/.test(how) && /current pair/.test(how), "a second browser: it says how to get a link from a host there is", how);
+  const already = how.slice(how.indexOf("Already installed?"));
+  ok(already.includes("Already installed?") && already.includes("current pair") && already.includes("follow the instructions in the terminal") && /Without a relay.*same computer.*forward the port/.test(already), "an existing installation says how to get a link and where it works", already);
   const names = await P.ev(`[...document.querySelectorAll("#sb-hosts-btn, #sb-hosts-home")].map((b) => b.textContent)`);
   ok(/Linux computer or Mac/.test(how) && names.length === 2 && names.every(n => n === "Connect a computer"), "Home and Files name the same action as the dialog", { how, names });
   await P.ev(`(${DLG}?.querySelector(".sb-close").click(), true)`);

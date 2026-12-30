@@ -188,7 +188,7 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   const tag = (name: string, text: string) => Object.assign(document.createElement(name), { textContent: text });
   const own = ownRelay(location);
   // (hosts are paired browser by browser: in another one of the person's, nothing has to be installed again)
-  const already = () => p("sb-hosts-already", tag("b", "Already installed?"), " Run ", tag("code", "~/.sagebrush-host/bin/current pair"), " on that computer and open the link in this browser.");
+  const already = () => p("sb-hosts-already", tag("b", "Already installed?"), " Run ", tag("code", "~/.sagebrush-host/bin/current pair"), " on that computer and follow the instructions in the terminal. Without a relay, open the link on that same computer unless you forward the port.");
   const parts = (relay: string | undefined, t: { make: HTMLElement; list: HTMLElement } | null) => !RELEASE
     ? [p("", "Computers can't be added from this site yet: it doesn't offer the installer."), already(), ...(t ? [t.make, t.list] : [])]
     // (before the line: what a host installed by it lets its agents do)

@@ -552,6 +552,7 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   const p = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
   let r; try { r = await pairFromLink(p, { ...opts, device: await deviceKey(memStore()), storage: full }); } catch (e) { r = { threw: e.message }; }
   ok(r?.ok === false && /full/.test(r.message) && devices() === n0, "C8: storage full: refused before pairing, with why, and the host has no new device", r);
+  ok(r?.ok === false && r.message.endsWith("Try pairing in another browser on this device.") && !/clear|delete|erase/i.test(r.message), "C8: another browser is an option when storage is full", r);
   // (a storage that takes the room check, then fails the record's own write: the room left between confirming and saving)
   const failing = (m) => { let writes = 0; return { ...m, setItem: (k, v) => { if (++writes >= 2) throw new DOMException("quota", "QuotaExceededError"); m.setItem(k, v); } }; };
   // (a NEW pairing whose record can't be written: the host keeps the key, the person is told, and the same link,

@@ -301,7 +301,7 @@ function nameWindow(title: string, value: string, label: string, run: (name: () 
   const name = el("input", { type: "text", maxLength: 60, value, placeholder: "Its name" });
   name.setAttribute("aria-label", "The project's name");
   const fields = el("div", { className: "hcs" }, row("Name", name));
-  if (!value) fields.prepend(el("p", { textContent: "A project groups chats. Agents on connected computers can message each other in the project. Browser-only chats are listed here and receive no messages from agents." }));
+  if (!value) fields.prepend(el("p", { textContent: "A project groups chats. Claude and Codex can message other agents by name on the same computer or on computers that work together. Open models there can receive agent messages but can't send them. Browser-only chats are listed here and receive no messages from agents." }));
   const line = keptLine();
   form(dialog(title, fields, line.el), label, () => run(() => name.value, line));
   name.select();

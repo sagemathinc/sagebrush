@@ -131,7 +131,7 @@ export function cantPair(p: Pairing, storage: Storage = localStorage): string {
   if (!p.code) return NO_CODE;
   const known = hostRecords(storage).find((x) => x.id === p.host);
   if (known && known.key !== p.key) return "This browser already knows that computer with another key. Forget it first, then pair again.";
-  return roomFor(storage) ? "" : "This browser's storage for this site is full, so it couldn't remember the computer. Free some space (or clear this site's data), then pair again.";
+  return roomFor(storage) ? "" : "This browser's storage for this site is full, so it couldn't remember the computer. Try pairing in another browser on this device.";
 }
 
 /** Pair with the host a link names: its code at hello, over the first way in that opens; kept on success. A host that has
