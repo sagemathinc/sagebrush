@@ -427,7 +427,7 @@ const STALL_GUARD = "a fetch that hangs is stopped, so that checkout tries again
   const on = String(ci.jobs["web-sync"]["runs-on"]);
   const pinned = spec.github_shards["web-sync"];
   const VALUES = ["", "sagebrush-spot", "sagebrush-spot-pr", "ubuntu-24.04"];
-  const other = ["core", "core-b", "client", "pwa", "share-dialog-2", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "lti", "lti-b", "hosted-portable-2", "portable", ""];
+  const other = ["core", "core-b", "client", "pwa", "share-dialog-2", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-long", "lti", "lti-b", "hosted-portable-2", "portable", ""];
   for (const s of pinned) assert.ok(ci.jobs["web-sync"].steps.some((x) => x.if === `matrix.shard == '${s}'`), `web-sync: ${s} is a shard with a step of its own`);
   for (const [label, [ev0]] of Object.entries(EVENTS)) for (const repository of ["sagemathinc/sagebrush", "someone/sagebrush"]) {
     for (const a of VALUES) for (const b of VALUES) for (const c of VALUES) for (const d of ["", "other"]) {
