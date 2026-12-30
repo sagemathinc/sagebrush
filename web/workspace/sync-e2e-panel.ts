@@ -24,6 +24,7 @@
 // The recovery code lives only in the dialog's closure while it is open: never stored, logged or kept in the DOM
 // after it closes (a JS string can't be zeroed; the reference is dropped).
 import { learnMore } from "../docs-link";
+import { failedTests } from "./e2e/floor-words";
 import { e2eAccountOf } from "./e2e-here";
 import type { HeldAdd } from "./e2e/device-keys";
 import { MY_FILES_REASON } from "./my-files-bind";
@@ -168,7 +169,7 @@ function enrollWords(e: unknown): string {
   if (code === "wrong_account") return WRONG_ACCOUNT;
   if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") return FORKED;
   if (code === "unsupported_op") return UPDATE_SETUP;
-  if (code === "no_crypto") return "This browser can't keep end-to-end keys safely, so it can't be set up here. Update it or use the desktop app.";
+  if (code === "no_crypto") return `This browser can't keep end-to-end keys safely${failedTests(e)}, so it can't be set up here. Update it or use the desktop app.`;
   return "The setup couldn't finish. Check your connection and start again.";
 }
 
@@ -214,7 +215,7 @@ function failWords(e: unknown): string {
   if (code === "plaintext_log") return USED_LINE;
   if (code === "wrong_account") return WRONG_ACCOUNT;
   if (code === "keys_gone") return KEYS_GONE;
-  if (code === "no_crypto") return "This browser can't keep end-to-end keys safely, so encryption can't be turned on here. Update it or use the desktop app.";
+  if (code === "no_crypto") return `This browser can't keep end-to-end keys safely${failedTests(e)}, so encryption can't be turned on here. Update it or use the desktop app.`;
   // (the server's answer lost: whether it was turned on isn't known until the page reads the account again)
   if (code === "server" && /reload/.test(message)) return "It isn't known whether end-to-end encryption was turned on. Reload the page to see.";
   if (code === "server") return "End-to-end encryption couldn't be turned on. Try again.";
