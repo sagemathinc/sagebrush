@@ -195,8 +195,8 @@ try {
     await A.until(`!!document.querySelector('#side-files-body .ft-more')`, 20000);
     const list = await small("#threads .thread, #threads .thread-more, #threads .tnew-host, #side-files-body .ft-row:not(.ft-note), #side-files-body .ft-more, nav.side .sec-hrow > button:not(.sec-h)", 34);
     ok("SH-phone-list", !list.length, "the chats and files: every row and its button large enough", list);
-    const cut = await A.ev(`(() => { const e = [...document.querySelectorAll('#threads .thread')].find((x) => /zebra/.test(x.textContent)).querySelector('.tname'), s = getComputedStyle(e); return e.scrollWidth > e.clientWidth && s.overflow === 'hidden' && s.textOverflow === 'ellipsis'; })()`);
-    ok("SH-title-cut", cut, "a chat's name longer than its row ends in …", cut);
+    const cut = await A.ev(`(() => { const e = [...document.querySelectorAll('#threads .thread')].find((x) => /zebra/.test(x.textContent)).querySelector('.tname'), whole = () => e.scrollHeight <= e.clientHeight && e.scrollWidth <= e.clientWidth, was = e.textContent, two = e.clientHeight; e.textContent = (was + ' ').repeat(4); const s = getComputedStyle(e), long = [!whole(), e.clientHeight, s.overflow, s.webkitLineClamp]; e.textContent = was; return { two, long }; })()`);
+    ok("SH-title-cut", cut.two > 30 && cut.two <= 40 && cut.long[0] && cut.long[1] <= 40 && cut.long[2] === "hidden" && cut.long[3] === "2", "a chat's name has two lines, and a longer one ends in …", cut);
     await A.size(390, 420);
     await A.ev(`(document.querySelector('#side-files-body .ft-more').click(), true)`); await sleep(200);
     const menu = await A.ev(`(() => { const m = document.querySelector('.ft-menu'), r = m.getBoundingClientRect(); m.scrollTop = 9999; const b = [...m.querySelectorAll('button')].at(-1).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, last: b.bottom, keys: [...m.querySelectorAll('kbd')].filter((k) => k.offsetWidth).length }; })()`);

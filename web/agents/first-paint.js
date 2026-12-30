@@ -141,7 +141,7 @@
   // ---- drawn once the page's elements are there (index.html, right after them)
   F.draw = () => {
     const nav = $("nav.side"), list = $("#threads"), log = $("#log");
-    for (const id of ["side-agents", "side-files"]) if (get(`sb-side-${id}`) === "0") { $(`#${id}`).classList.remove("open"); $(`#${id} .sec-h`).setAttribute("aria-expanded", "false"); }
+    for (const id of ["side-agents", "side-files"]) if ((get(`sb-side-${id}`) || (id === "side-files" && innerWidth <= 900 ? "0" : "1")) === "0") { $(`#${id}`).classList.remove("open"); $(`#${id} .sec-h`).setAttribute("aria-expanded", "false"); }
     const high = pos("sb-side-agents-h");
     if (high) nav.style.setProperty("--agents-h", `${Math.round(clamp(high, 90, Math.max(120, innerHeight - 200)))}px`);
     $("#new-project").hidden = known.size > 0;
