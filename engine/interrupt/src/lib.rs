@@ -61,6 +61,10 @@ pub fn clear() {
 thread_local! {
     /// The flag of the session whose call this thread is running ([`with_session_stop`]), if any.
     static SESSION_STOP: std::cell::RefCell<Option<std::sync::Arc<AtomicBool>>> = const { std::cell::RefCell::new(None) };
+    /// The last session a [`SessionGuard`] took off this thread, kept for the next [`Session::enter`]: a worker that
+    /// comes back to the same session, as it does for every small parallel call, then doesn't touch the reference
+    /// count that all the workers share.  Never read as this thread's session.
+    static LAST_SESSION: std::cell::RefCell<Option<std::sync::Arc<AtomicBool>>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Whether this thread's session (if any) has been asked to stop.
@@ -85,6 +89,64 @@ pub fn with_session_stop<T>(flag: std::sync::Arc<AtomicBool>, f: impl FnOnce() -
     let prev = SESSION_STOP.try_with(|s| s.try_borrow_mut().ok().and_then(|mut s| s.replace(flag))).ok().flatten();
     let _restore = Restore(prev);
     f()
+}
+
+/// The session whose call a thread is running, if any, to take along to the threads that do part of its work
+/// (engine/par does this for every closure): its Stop then ends their part too.
+#[derive(Clone, Default)]
+pub struct Session(Option<std::sync::Arc<AtomicBool>>);
+
+impl Session {
+    /// This thread's.
+    pub fn current() -> Session {
+        Session(SESSION_STOP.try_with(|s| s.try_borrow().ok().and_then(|s| s.clone())).ok().flatten())
+    }
+
+    fn is(&self, other: &Option<std::sync::Arc<AtomicBool>>) -> bool {
+        match (&self.0, other) {
+            (None, None) => true,
+            (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
+    /// Make it this thread's until the guard drops; the thread's previous one then comes back, on return and on
+    /// unwind alike.  The flag is not cleared: the call is already running, and a request made since it began is
+    /// this call's.  Entering the session the thread already has writes nothing.
+    pub fn enter(&self) -> SessionGuard {
+        let prev = SESSION_STOP
+            .try_with(|s| {
+                let mut s = s.try_borrow_mut().ok()?;
+                if self.is(&s) {
+                    return None;
+                }
+                let kept = LAST_SESSION.try_with(|k| k.try_borrow_mut().ok().and_then(|mut k| if self.is(&k) { k.take() } else { None })).ok().flatten();
+                Some(std::mem::replace(&mut *s, kept.or_else(|| self.0.clone())))
+            })
+            .ok()
+            .flatten();
+        SessionGuard { prev, _thread: std::marker::PhantomData }
+    }
+}
+
+/// The guard of [`Session::enter`]: gives the thread its previous session back when dropped, on the thread it
+/// was made on (it is neither Send nor Sync).
+#[must_use = "the previous session comes back as soon as the guard is dropped"]
+pub struct SessionGuard {
+    /// None: nothing was changed
+    prev: Option<Option<std::sync::Arc<AtomicBool>>>,
+    _thread: std::marker::PhantomData<*const ()>,
+}
+
+impl Drop for SessionGuard {
+    fn drop(&mut self) {
+        if let Some(prev) = self.prev.take() {
+            let mine = SESSION_STOP.try_with(|s| s.try_borrow_mut().ok().and_then(|mut s| std::mem::replace(&mut *s, prev))).ok().flatten();
+            if mine.is_some() {
+                let _ = LAST_SESSION.try_with(|k| k.try_borrow_mut().map(|mut k| *k = mine));
+            }
+        }
+    }
 }
 
 /// Whether an interrupt has been requested (polling the host in wasm), this thread's session's included.

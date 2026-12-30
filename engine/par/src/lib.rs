@@ -9,6 +9,9 @@
 //!   afterwards, on success, error, panic or Stop alike.  Only identity is
 //!   carried: never an asking call or an operation (their thread-bound guards
 //!   stay on the owner thread).
+//! - The spawning thread's session goes along in the same way
+//!   (`sagebrush_interrupt::Session`), so that a Stop of one session ends the
+//!   work its call has handed out, and no other session's.
 //! - In exclusive mode (`sagebrush_ledger::is_exclusive`) every entry runs
 //!   sequentially on its calling thread, in order.
 //! - Before handing work out, each entry refreshes a stale total where the
@@ -17,78 +20,97 @@
 //! - Without the `parallel` feature (WebAssembly) the rayon-style entries are
 //!   sequential; `thread_scope` uses the standard library's threads.
 
-use sagebrush_ledger::{refresh_if_owner, Context};
+use sagebrush_interrupt::{Session, SessionGuard};
+use sagebrush_ledger::{refresh_if_owner, Context, ContextGuard};
 
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
 
-/// The context to hand out, after a refresh on the owner (if this is it).
-fn handoff() -> Context {
+/// What a closure takes along from the thread that spawns it.
+struct Handoff {
+    ctx: Context,
+    session: Session,
+}
+
+impl Handoff {
+    /// Both, on this thread, until the guards drop.
+    fn enter(&self) -> (SessionGuard, ContextGuard) {
+        (self.session.enter(), self.ctx.enter())
+    }
+}
+
+/// The context to hand out, after a refresh on the owner (if this is it), and
+/// the session.
+///
+/// The entries that run many small items install the session once for each run
+/// of items a worker takes (rayon's `_init` forms), not once per item: taking
+/// it along counts a reference that all the workers share.
+fn handoff() -> Handoff {
     refresh_if_owner();
-    Context::current()
+    Handoff { ctx: Context::current(), session: Session::current() }
 }
 
 /// f(i) for i in 0..n, in order.
 pub fn map_range<T: Send, F: Fn(usize) -> T + Sync + Send>(n: usize, f: F) -> Vec<T> {
-    let ctx = handoff();
+    let h = handoff();
     #[cfg(feature = "parallel")]
-    if !ctx.exclusive {
+    if !h.ctx.exclusive {
         return (0..n)
             .into_par_iter()
-            .map(move |i| {
-                let _g = ctx.enter();
+            .map_init(|| h.session.enter(), |_, i| {
+                let _g = h.ctx.enter();
                 f(i)
             })
             .collect();
     }
-    let _ = ctx;
+    let _ = h;
     (0..n).map(f).collect()
 }
 
 /// f(x) for x in xs, in order.
 pub fn map_slice<A: Sync, T: Send, F: Fn(&A) -> T + Sync + Send>(xs: &[A], f: F) -> Vec<T> {
-    let ctx = handoff();
+    let h = handoff();
     #[cfg(feature = "parallel")]
-    if !ctx.exclusive {
+    if !h.ctx.exclusive {
         return xs
             .par_iter()
-            .map(move |x| {
-                let _g = ctx.enter();
+            .map_init(|| h.session.enter(), |_, x| {
+                let _g = h.ctx.enter();
                 f(x)
             })
             .collect();
     }
-    let _ = ctx;
+    let _ = h;
     xs.iter().map(f).collect()
 }
 
 /// f(index, element) for every element.
 pub fn for_each_mut<A: Send, F: Fn(usize, &mut A) + Sync + Send>(xs: &mut [A], f: F) {
-    let ctx = handoff();
+    let h = handoff();
     #[cfg(feature = "parallel")]
-    if !ctx.exclusive {
-        xs.par_iter_mut().enumerate().for_each(move |(i, x)| {
-            let _g = ctx.enter();
+    if !h.ctx.exclusive {
+        xs.par_iter_mut().enumerate().for_each_init(|| h.session.enter(), |_, (i, x)| {
+            let _g = h.ctx.enter();
             f(i, x)
         });
         return;
     }
-    let _ = ctx;
+    let _ = h;
     xs.iter_mut().enumerate().for_each(|(i, x)| f(i, x));
 }
 
 /// f(chunk index, chunk) over consecutive chunks of `size` elements.
 pub fn for_each_chunk_mut<A: Send, F: Fn(usize, &mut [A]) + Sync + Send>(xs: &mut [A], size: usize, f: F) {
-    let ctx = handoff();
+    let h = handoff();
     #[cfg(feature = "parallel")]
-    if !ctx.exclusive {
-        xs.par_chunks_mut(size).enumerate().for_each(move |(i, x)| {
-            let _g = ctx.enter();
+    if !h.ctx.exclusive {
+        xs.par_chunks_mut(size).enumerate().for_each_init(|| h.session.enter(), |_, (i, x)| {
+            let _g = h.ctx.enter();
             f(i, x)
         });
         return;
     }
-    let _ = ctx;
+    let _ = h;
     xs.chunks_mut(size).enumerate().for_each(|(i, x)| f(i, x));
 }
 
@@ -100,21 +122,22 @@ where
     RA: Send,
     RB: Send,
 {
-    let ctx = handoff();
+    let h = handoff();
     #[cfg(feature = "parallel")]
-    if !ctx.exclusive {
+    if !h.ctx.exclusive {
+        let h = &h;
         return rayon::join(
             move || {
-                let _g = ctx.enter();
+                let _g = h.enter();
                 a()
             },
             move || {
-                let _g = ctx.enter();
+                let _g = h.enter();
                 b()
             },
         );
     }
-    let _ = ctx;
+    let _ = h;
     (a(), b())
 }
 
@@ -140,16 +163,16 @@ impl<'scope> Scope<'_, 'scope> {
     where
         F: for<'b> FnOnce(&Scope<'b, 'scope>) + Send + 'scope,
     {
-        let ctx = handoff();
+        let h = handoff();
         #[cfg(feature = "parallel")]
-        if let (Some(s), false) = (self.inner, ctx.exclusive) {
+        if let (Some(s), false) = (self.inner, h.ctx.exclusive) {
             s.spawn(move |s2| {
-                let _g = ctx.enter();
+                let _g = h.enter();
                 f(&Scope { inner: Some(s2), _lt: std::marker::PhantomData })
             });
             return;
         }
-        let _g = ctx.enter();
+        let _g = h.enter();
         f(&Scope {
             #[cfg(feature = "parallel")]
             inner: self.inner,
@@ -165,15 +188,15 @@ where
     OP: for<'a> FnOnce(&Scope<'a, 'scope>) -> R + Send,
     R: Send,
 {
-    let ctx = handoff();
+    let h = handoff();
     #[cfg(feature = "parallel")]
-    if !ctx.exclusive {
+    if !h.ctx.exclusive {
         return rayon::scope(move |s| {
-            let _g = ctx.enter();
+            let _g = h.enter();
             op(&Scope { inner: Some(s), _lt: std::marker::PhantomData })
         });
     }
-    let _ = ctx;
+    let _ = h;
     op(&Scope {
         #[cfg(feature = "parallel")]
         inner: None,
@@ -213,14 +236,14 @@ impl<'scope> ThreadScope<'scope, '_> {
         F: FnOnce() -> T + Send + 'scope,
         T: Send + 'scope,
     {
-        let ctx = handoff();
-        match (self.inner, ctx.exclusive) {
+        let h = handoff();
+        match (self.inner, h.ctx.exclusive) {
             (Some(s), false) => Handle::Thread(s.spawn(move || {
-                let _g = ctx.enter();
+                let _g = h.enter();
                 f()
             })),
             _ => {
-                let _g = ctx.enter();
+                let _g = h.enter();
                 Handle::Done(f())
             }
         }
@@ -232,7 +255,7 @@ pub fn thread_scope<'env, F, T>(f: F) -> T
 where
     F: for<'scope> FnOnce(ThreadScope<'scope, 'env>) -> T,
 {
-    if handoff().exclusive {
+    if handoff().ctx.exclusive {
         return f(ThreadScope { inner: None });
     }
     std::thread::scope(|s| f(ThreadScope { inner: Some(s) }))
@@ -242,15 +265,15 @@ where
 /// context; on this thread in exclusive mode or without the `parallel`
 /// feature.
 pub fn install<T: Send>(threads: usize, f: impl FnOnce() -> T + Send) -> T {
-    let ctx = handoff();
+    let h = handoff();
     #[cfg(feature = "parallel")]
-    if !ctx.exclusive {
+    if !h.ctx.exclusive {
         return rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap().install(move || {
-            let _g = ctx.enter();
+            let _g = h.enter();
             f()
         });
     }
-    let _ = (ctx, threads);
+    let _ = (h, threads);
     f()
 }
 
