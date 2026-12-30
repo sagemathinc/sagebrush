@@ -10,6 +10,7 @@ import { hooks } from "./hooks";
 import { onTermLook, setTermLook, termLook } from "./host-term";
 import { openHostsDialog } from "./hosts";
 import { fileMode, overPlace } from "./home";
+import { NOTICES, noticeChoice } from "./notices";
 import { myBrowsers } from "./my-files";
 import { mayUse } from "./plus-menu";
 import { sideInSight } from "./side";
@@ -37,6 +38,7 @@ export async function openSettings(returnTo: () => HTMLElement | null) {
     terminal: hasHosts() ? { now: termLook, set: setTermLook, on: (f) => { onTermLook.add(f); return () => void onTermLook.delete(f); } } : null,
     // (turned off while it listens: it stops, and what was heard is in the draft, as by its own Turn off)
     voice: dictation?.available ? { now: dictationOn, set: (on) => { if (!on) dictation.finish(); setDictation(on); }, on: onDictationChange, about: DICTATION_COPY.ask } : null,
+    notices: { choice: noticeChoice, words: NOTICES },
     live: () => {
       // (at Home, on the board and on Bookmarks no chat is shown)
       const chat = fileMode || overPlace() ? null : state.current;

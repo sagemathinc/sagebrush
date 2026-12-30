@@ -25,6 +25,7 @@ import { letGo } from "./read-place";
 import { revealEntry } from "./search-turns";
 import { state } from "./session";
 import { fileMode } from "./home";
+import { offer } from "./notices";
 import { editor as composer } from "./state";
 
 /** What the drawer needs of a chat's host. */
@@ -474,6 +475,10 @@ export function sync() {
     for (const e of [...list.children]) if (!els.includes(e as HTMLElement)) e.remove();
     els.forEach((e, i) => { if (list.children[i] !== e) list.insertBefore(e, list.children[i] ?? null); });
   }
+  // (the line of the first question: under its box)
+  const tell = offer(open[0] ? keyOf(chat, open[0].id) : ""), was = d.querySelector(".ask-desk");
+  if (was && was !== tell) was.remove();
+  if (tell && !tell.isConnected && !tell.hidden) d.append(tell);
   const who = A.who(chat)!, n = open.length;
   head.textContent = n ? `${who.agent} asks${n > 1 ? ` ${n} questions` : ""}` : "Not sent";
   if (d.hidden || shownFor !== chat) { d.hidden = false; shownFor = chat; place(); }

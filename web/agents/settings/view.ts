@@ -3,6 +3,7 @@
 import { note, row, settingsDialog, tick, type Section } from "../om/settings";
 import type { Theme } from "../../workspace/theme";
 import type { TermLook } from "../page/host-term";
+import type { NOTICES, noticeChoice } from "../page/notices";
 import { findBox } from "./box";
 import { allSettings, type Live } from "./list";
 
@@ -13,6 +14,8 @@ export type Parts = {
   /** null: no terminal to colour, no microphone to listen */
   terminal: Kept<TermLook> | null;
   voice: (Kept<boolean> & { about: string }) | null;
+  /** desktop notifications (page/notices.ts) */
+  notices: { choice: typeof noticeChoice; words: typeof NOTICES };
   live: () => Live;
 };
 
@@ -48,6 +51,13 @@ export function openSettings(p: Parts, returnTo: () => HTMLElement | null): HTML
   if (terminal) sections.push({ title: "Terminal", body: [row(terminal)] });
   const mic = p.voice && tick("set-voice", "Dictate with the microphone by Send", p.voice.now(), p.voice.set);
   if (mic) sections.push({ title: "Voice", body: [mic, note(p.voice!.about)] });
+  // (turned on, the browser asks: the box is ticked once it allowed them)
+  const { choice: tells, words } = p.notices, may = tells.can();
+  const desk = tick("set-notices", words.on, tells.now(), (on) => { bell.checked = tells.now(); tells.set(on); }), bell = desk.querySelector("input")!, quiet = tick("set-notices-hide", words.hide, tells.hidden(), tells.hide), says = note("");
+  says.setAttribute("role", "status");
+  const drawTells = () => { bell.checked = tells.now(); bell.disabled = !may; quiet.querySelector("input")!.checked = tells.hidden(); quiet.hidden = !may; says.textContent = tells.says(); says.hidden = !says.textContent; };
+  drawTells();
+  sections.push({ title: "Notifications", body: [desk, says, ...(may ? [note(words.about), quiet, note(words.hideAbout)] : [])] });
   // (each host's own, in its window: page/host-page.ts)
   const away = (go: () => void) => { d.addEventListener("close", go, { once: true }); d.close(); };
   const { hosts, hostAgents } = p.live();
@@ -57,10 +67,11 @@ export function openSettings(p: Parts, returnTo: () => HTMLElement | null): HTML
     { name: "Appearance", where: "Settings", also: "dark light mode theme color colour colors night system look", go: () => to(look) },
     ...(terminal ? [{ name: "Terminal colours", where: "Settings", also: "dark light theme colors shell console", go: () => to(terminal) }] : []),
     ...(mic ? [{ name: "Voice", where: "Settings", also: "dictation dictate microphone mic speak speech talk", go: () => to(mic) }] : []),
+    { name: "Notifications", where: "Settings", also: "desktop notify notice alert tell ask question hide text lock screen", go: () => to(desk) },
   ], p.live()).map((x) => (x.where === "Settings" ? x : { ...x, go: () => away(x.go) })));
   // (changed elsewhere meanwhile: in another tab, or by the microphone's own Turn off)
   const pick = <T extends string>(box: HTMLElement, k: Kept<T>) => k.on(() => { for (const i of box.querySelectorAll("input")) i.checked = i.value === k.now(); });
-  const offs = [pick(look, p.theme), ...(terminal ? [pick(terminal, p.terminal!)] : []), ...(mic ? [p.voice!.on(() => { mic.querySelector("input")!.checked = p.voice!.now(); })] : [])];
+  const offs = [tells.on(drawTells), pick(look, p.theme), ...(terminal ? [pick(terminal, p.terminal!)] : []), ...(mic ? [p.voice!.on(() => { mic.querySelector("input")!.checked = p.voice!.now(); })] : [])];
   d.addEventListener("close", () => { for (const off of offs) off(); });
   d.querySelector<HTMLElement>("input:checked")?.focus();
   return d;

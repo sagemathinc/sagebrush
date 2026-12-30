@@ -1,0 +1,278 @@
+// The Agents page: desktop notifications, off until the person turns them on (in Settings, or on the line beside the first
+// question). They tell of what waits for the person: a question, an approval, and a turn whose agent marked it high.
+// - The browser shows them itself, from an open tab: nothing of them goes to a server, and there is no push service.
+// - One of the tabs (whoever holds a lock) speaks for all: one notification, that of all that waits, with a number. What
+//   was told once isn't told again (kept by its key in this browser). One that comes while a tab of this page is in front
+//   counts as told.
+// - It goes as what it says is answered, taken back or seen, also elsewhere: the computers' lists say so.
+// - What it says may stand on a locked screen: never a text with a key in it, and with "Hide the text" no text at all.
+// - At a sign-out, or as another account comes, the choice goes with the computers (hostlink/sign-out.ts): the next person
+//   is asked anew.
+import { hasCredential } from "../../../host/src/secrets";
+import { inShort } from "../../workspace/hostlink/host-chats";
+import { HOSTS_FORGOTTEN, NOTICES_KEY, NOTICES_OFFERED, NOTICES_TOLD } from "../../workspace/hostlink/sign-out";
+
+export type Waits = { /** the same in every tab, and for good */ key: string; chat: string; who: string; kind: "ask" | "may" | "turn"; text: string; /** since when */ at: number; /** the question's id */ q?: string };
+export interface Source {
+  /** each computer's, and whether it is connected and has said how it is now */
+  hosts(): { id: string; sure: boolean; its: Waits[] }[];
+  /** those of the chats that run in this tab */
+  own(): Waits[];
+  /** the chat in sight, if this tab is */
+  shown(): string;
+  open(chat: string, question?: string): void;
+}
+let S: Source | null = null;
+
+export const NOTICES = {
+  on: "Tell me on the desktop when an agent asks",
+  hide: "Hide the text",
+  about: "When an agent asks you something, waits for your yes, or marks a turn as needing you. It works while Sagebrush is open in a tab. Your browser shows them itself: no server of ours and no push service sees them.",
+  hideAbout: "With the text hidden they say only “An agent asks you something”. They can show on a locked screen.",
+  hidden: "An agent asks you something",
+  offered: "On. You can change it in Settings.",
+  unanswered: "Your browser didn't allow it, so it stays off.",
+  phone: "Not on a phone or tablet: there it would need Apple's or Google's push service.",
+  none: "This browser can't show notifications.",
+} as const;
+const safari = () => /^((?!chrome|chromium|android).)*safari/i.test(navigator.userAgent);
+const refused = () => `Your browser refuses notifications from this site. ${safari() ? "In Safari's settings, under Websites, Notifications, allow them for this site" : "Press the icon to the left of the address and allow notifications there"}, then turn this on again.`;
+
+/** Whether this browser shows them from a page. (Android's has the name and refuses; an iPhone's has it only for an app
+ *  on the home screen, and there too only by push.) */
+const can = () => typeof Notification === "function" && !!navigator.locks && typeof BroadcastChannel === "function" && !touch();
+const touch = () => /Android|iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+type Choice = { on?: true; hide?: true };
+function choice(): Choice {
+  try { const v = JSON.parse(localStorage.getItem(NOTICES_KEY) ?? "{}"); return { ...(v?.on === true ? { on: true } : {}), ...(v?.hide === true ? { hide: true } : {}) }; } catch { return {}; }
+}
+const isOn = () => can() && Notification.permission === "granted" && !!choice().on;
+const heard = new Set<() => void>();
+function choose(c: Choice): boolean {
+  try { if (c.on || c.hide) localStorage.setItem(NOTICES_KEY, JSON.stringify(c)); else localStorage.removeItem(NOTICES_KEY); } catch { return false; }
+  changed();
+  return true;
+}
+function changed() { apply(); if (up.length) draw(false); for (const f of heard) f(); }
+/** what the last press came to, while it isn't simply on or off */
+let said = "";
+/** Turned on, at the person's press alone: the browser asks them first, if it hasn't. */
+async function turnOn(): Promise<void> {
+  said = "";
+  let p: NotificationPermission = "denied";
+  try { p = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission; } catch {}
+  if (p === "granted") {
+    // (what waits already is on the page before them)
+    remember(all().map((x) => x.key));
+    if (choose({ ...choice(), on: true })) return;
+  }
+  if (p !== "denied") said = NOTICES.unanswered;
+  for (const f of heard) f();
+}
+function turnOff() { said = ""; const { on: _, ...c } = choice(); choose(c); }
+/** For Settings: the two choices, and what there is to say of them now. */
+export const noticeChoice = {
+  can,
+  now: isOn, set: (on: boolean) => { if (on) void turnOn(); else turnOff(); },
+  hidden: () => !!choice().hide, hide: (on: boolean) => { const { hide: _, ...c } = choice(); choose(on ? { ...c, hide: true } : c); },
+  says: () => (touch() ? NOTICES.phone : !can() ? NOTICES.none : Notification.permission === "denied" ? refused() : said),
+  on: (f: () => void) => { heard.add(f); return () => void heard.delete(f); },
+};
+
+/** The line beside the first question there ever is in this browser, while it is open: `key`, that question's. */
+let line: { key: string; el: HTMLElement } | null = null;
+export function offer(key: string): HTMLElement | null {
+  if (line) return line.key === key ? line.el : null;
+  let was: string | null = "";
+  try { was = localStorage.getItem(NOTICES_OFFERED); } catch {}
+  if (!can() || Notification.permission === "denied" || (was === null ? choice().on : was !== key)) return null;
+  try { localStorage.setItem(NOTICES_OFFERED, key); } catch { return null; }
+  const el = document.createElement("div"), b = Object.assign(document.createElement("button"), { type: "button", className: "ask-tell", textContent: NOTICES.on }), x = Object.assign(document.createElement("button"), { type: "button", className: "ask-tell-no", textContent: "✕", title: "No, thanks" });
+  el.className = "ask-desk";
+  el.setAttribute("role", "status");
+  x.setAttribute("aria-label", "No, thanks");
+  b.onclick = () => { b.disabled = true; void turnOn().then(() => el.replaceChildren(isOn() ? NOTICES.offered : noticeChoice.says())); };
+  x.onclick = () => { el.remove(); el.replaceChildren(); el.hidden = true; try { localStorage.setItem(NOTICES_OFFERED, "no"); } catch {} };
+  el.append(b, x);
+  line = { key, el };
+  return el;
+}
+
+// ---- what waits, and what was told
+/** the turns marked high that have ended since this page was loaded and nobody has looked at, by key */
+const turns = new Map<string, Waits>();
+/** …and what an agent said of its running turn, by turn */
+const marks = new Map<string, { high: boolean; subject: string }>();
+/** The computers' events: what an agent says of its turn, and the turn's end. */
+export function heardEvent(event: unknown, who: (chat: string) => string | null) {
+  const e = event as { method?: unknown; params?: any } | null, p = e?.params, chat = p?.conversation;
+  if (typeof chat !== "string") return;
+  // (the person wrote there, from wherever they are: they've seen it)
+  if (e!.method === "chat.message" && p.author === "person") return void seenIn(chat);
+  const ev = p.event, turn = p.turn_id;
+  if (e!.method !== "turn.event" || typeof turn !== "string" || !ev || typeof ev !== "object") return;
+  if (ev.type === "turn_meta") marks.set(turn, { high: typeof ev.priority === "string" ? ev.priority === "high" : !!marks.get(turn)?.high, subject: typeof ev.subject === "string" ? ev.subject : marks.get(turn)?.subject ?? "" });
+  if (ev.type !== "turn_finished") return;
+  const m = marks.get(turn), name = who(chat);
+  marks.delete(turn);
+  if (m?.high && name !== null && ev.outcome === "completed") { turns.set(`${chat}/t${turn}`, { key: `${chat}/t${turn}`, chat, who: name, kind: "turn", text: m.subject, at: Date.now() }); look(); }
+}
+function seenIn(chat: string) { let any = false; for (const [k, x] of turns) if (x.chat === chat) { turns.delete(k); any = true; } if (any) look(); }
+/** what the other tabs' own chats wait for, by tab */
+const others = new Map<string, Waits[]>();
+/** All that waits, the longest first. */
+function all(): Waits[] {
+  if (!S) return [];
+  const l = [...S.hosts().filter((h) => h.sure).flatMap((h) => h.its), ...S.own(), ...[...others.values()].flat()], asks = new Set(l.map((x) => x.chat));
+  // (a question asked in such a turn says it already)
+  return [...new Map([...l, ...[...turns.values()].filter((x) => !asks.has(x.chat))].map((x) => [x.key, x])).values()].sort((a, b) => a.at - b.at);
+}
+type Record_ = { told: Record<string, number>; up: string[] };
+function record(): Record_ {
+  try { const v = JSON.parse(localStorage.getItem(NOTICES_TOLD) ?? "{}"); return { told: v?.told && typeof v.told === "object" ? { ...v.told } : {}, up: Array.isArray(v?.up) ? v.up.filter((x: unknown) => typeof x === "string") : [] }; } catch { return { told: {}, up: [] }; }
+}
+const KEPT_MS = 60 * 86_400_000;
+/** These are told; and which are on the screen now, for the tab that speaks next. */
+function remember(keys: string[], shown = record().up) {
+  const { told } = record(), now = Date.now(), open = new Set(all().map((x) => x.key));
+  for (const k of keys) told[k] = now;
+  for (const [k, at] of Object.entries(told)) if (!(now - at < KEPT_MS) && !open.has(k)) delete told[k];
+  try { localStorage.setItem(NOTICES_TOLD, JSON.stringify({ told, up: shown })); } catch {}
+}
+
+// ---- the tabs
+const me = Math.random().toString(36).slice(2), LOCK = "sb-notices";
+let channel: BroadcastChannel | null = null, wants: AbortController | null = null, letGo: (() => void) | null = null;
+const inFront = () => document.visibilityState === "visible" && document.hasFocus();
+const answered = new Set<() => void>();
+function hear(m: any) {
+  if (m?.front === "?") { if (inFront()) channel?.postMessage({ front: "yes" }); }
+  else if (m?.front === "yes") for (const f of answered) f();
+  else if (typeof m?.seen === "string") seenIn(m.seen);
+  else if (m?.own === "?") tellOwn(true);
+  else if (typeof m?.own === "string" && Array.isArray(m.its)) { if (m.its.length) others.set(m.own, m.its); else others.delete(m.own); look(); }
+}
+/** Whether a tab of this page is in front: this one, or another that says so. */
+const anyFront = () => (inFront() ? Promise.resolve(true) : new Promise<boolean>((r) => { const yes = () => end(true), end = (y: boolean) => { answered.delete(yes); clearTimeout(t); r(y); }, t = setTimeout(() => end(inFront()), 300); answered.add(yes); channel?.postMessage({ front: "?" }); }));
+let ownSaid = "[]", seenSaid = "";
+function tellOwn(again = false) {
+  const its = S?.own() ?? [], now = JSON.stringify(its);
+  if (!channel || (now === ownSaid && !again)) return;
+  ownSaid = now;
+  channel.postMessage({ own: me, its });
+}
+/** The chat in sight has been seen: also by the tab that speaks. */
+function tellSeen() {
+  const chat = inFront() ? S?.shown() ?? "" : "";
+  if (chat) seenIn(chat);
+  if (chat && chat !== seenSaid) channel?.postMessage({ seen: chat });
+  seenSaid = chat;
+}
+/** On, or off, as it is chosen now: the channel, and the wait for the lock. */
+function apply() {
+  if (!S) return;
+  if (!isOn()) {
+    stop();
+    // (turned off: nothing of it is kept. At a sign-out the tab that spoke may have written it once more)
+    if (!choice().on) try { localStorage.removeItem(NOTICES_TOLD); } catch {}
+    return;
+  }
+  if (!channel) { channel = new BroadcastChannel(LOCK); channel.onmessage = (e) => hear(e.data); ownSaid = "[]"; seenSaid = ""; }
+  if (!wants) {
+    const w = (wants = new AbortController());
+    void navigator.locks.request(LOCK, { signal: w.signal }, () => (w.signal.aborted ? undefined : new Promise<void>((r) => { letGo = r; void begin(w); }))).catch(() => {});
+  }
+  noticed();
+}
+function stop() {
+  wants?.abort(); wants = null;
+  up = []; carried.clear(); shut();
+  letGo?.(); letGo = null;
+  if (channel) { channel.postMessage({ own: me, its: [] }); channel.close(); channel = null; }
+  others.clear();
+}
+/** This tab speaks from now on: what another had on the screen goes on there, said again without a sound. */
+async function begin(w: AbortController) {
+  const was = record().up;
+  channel?.postMessage({ own: "?" });
+  if (was.length && !(await anyFront())) for (const k of was) carried.add(k);
+  if (wants === w) look();
+}
+
+// ---- the notification
+let up: Waits[] = [], note: Notification | null = null, telling = false;
+const carried = new Set<string>();
+function look() {
+  if (!letGo || !S) return;
+  const now = new Map(all().map((x) => [x.key, x])), hosts = S.hosts(), had = up.map((x) => x.key).join();
+  // (one of a computer that isn't connected may wait still: it stays till that has said)
+  const away = new Set(hosts.filter((h) => !h.sure).flatMap((h) => h.its.map((x) => x.chat)));
+  up = up.flatMap((x) => { const y = now.get(x.key); return y ? [y] : x.kind !== "turn" && away.has(x.chat) ? [x] : []; });
+  for (const k of [...carried]) { const x = now.get(k); if (x) { carried.delete(k); up.push(x); } }
+  if (up.map((x) => x.key).join() !== had) { remember([], up.map((x) => x.key)); draw(false); }
+  const { told } = record();
+  if (!telling && [...now.keys()].some((k) => !Object.hasOwn(told, k))) { telling = true; void tell(wants).finally(() => { telling = false; }); }
+}
+/** What's new is told: after a moment, so that several at once are one. */
+async function tell(w: AbortController | null) {
+  await new Promise((r) => setTimeout(r, 700));
+  const front = await anyFront();
+  if (wants !== w || !letGo) return;
+  const { told } = record(), fresh = all().filter((x) => !Object.hasOwn(told, x.key));
+  if (!front) up.push(...fresh);
+  remember(fresh.map((x) => x.key), up.map((x) => x.key));
+  if (!front && fresh.length) draw(true);
+}
+const SECRET = /(?:pass(?:word|wd|phrase|code)|\bpass|pwd|secret|token|api[-_ ]?key|credentials?)[\w-]*["']?\s*(?:[:=]|\bis\b)\s*\S|:\/\/[^\s/@]*:[^\s/@]+@|\B--?(?:password|passwd|token|secret|api-key)\s+\S/i;
+/** Words as they may stand on a locked screen: none where a key or a password shows in them, or may be cut off at their end. */
+export function sayable(text: string): string {
+  if (hasCredential(text) || SECRET.test(text)) return "";
+  return inShort({ text: text.replace(/[\w+/=.-]{12,}…$/, "…") });
+}
+export function wordsFor(l: Waits[], hide: boolean): { title: string; body: string } {
+  if (hide) return { title: l.length > 1 ? `${NOTICES.hidden} (${l.length})` : NOTICES.hidden, body: "" };
+  const names = [...new Set(l.map((x) => sayable(x.who) || "An agent"))];
+  if (l.length > 1) return { title: `${l.length} things wait for you`, body: names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : names.join(", ") };
+  return { title: `${names[0]} ${l[0].kind === "ask" ? "asks" : l[0].kind === "may" ? "waits for your yes" : "needs you"}`, body: sayable(l[0].text) };
+}
+function shut() { const n = note; note = null; n?.close(); }
+function draw(loud: boolean) {
+  if (!letGo) return;
+  if (!up.length) return shut();
+  const { title, body } = wordsFor(up, !!choice().hide), old = note;
+  let n: Notification;
+  try { n = new Notification(title, { body, tag: LOCK, icon: "/icons/icon-192.png", silent: !loud, ...(loud ? { renotify: true } : {}) } as NotificationOptions); } catch { return; }
+  note = n;
+  // (the same tag puts the new one in the old one's place)
+  if (old) old.onclose = old.onclick = null;
+  n.onclick = () => {
+    const x = up[0];
+    window.focus();
+    done(n);
+    if (x) S?.open(x.chat, x.q);
+  };
+  n.onclose = () => done(n);
+}
+/** The person pressed it, or put it away: what it said isn't said again. */
+function done(n: Notification) { if (note !== n) return; up = []; remember([], []); shut(); }
+
+let soon = 0;
+/** Something may have changed: looked at once, a moment later. */
+export function noticed() {
+  if (!channel || soon) return;
+  soon = window.setTimeout(() => { soon = 0; tellOwn(); tellSeen(); look(); }, 50);
+}
+export function mountNotices(s: Source) {
+  S = s;
+  if (!can()) return;
+  apply();
+  window.addEventListener("storage", (e) => { if (e.key === NOTICES_KEY || e.key === null) changed(); });
+  // (whoever was signed in is gone, or another is here: nothing of theirs stays on the screen)
+  window.addEventListener(HOSTS_FORGOTTEN, () => { turns.clear(); marks.clear(); line?.el.remove(); line = null; changed(); });
+  window.addEventListener("focus", noticed);
+  // (allowed or refused in the browser's own settings meanwhile)
+  document.addEventListener("visibilitychange", () => { if (isOn() !== !!channel) changed(); noticed(); });
+  // (it goes with its tab: another shows it again, if there is one)
+  window.addEventListener("pagehide", () => { if (channel) stop(); });
+  window.addEventListener("pageshow", (e) => { if (e.persisted) apply(); });
+}

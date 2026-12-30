@@ -34,7 +34,7 @@ import { locations } from "../../workspace/locations";
 import { noneTaken, NOT_SENT, takenAsNew, unsentShown } from "./first-paint";
 import { kindOf } from "../../workspace/paths";
 import { hooks, saysWaits } from "./hooks";
-import { bringChat, comesYet, fileMode, leaveFiles, moveFront, overPlace, placeMoves, shownFile, syncPlaceUrl, toHomeUnsaved } from "./home";
+import { bringChat, comesYet, fileMode, leaveFiles, moveFront, overPlace, placeMoves, showChat, shownFile, syncPlaceUrl, toHomeUnsaved } from "./home";
 import { lacksVerb, olderWords } from "./keeps";
 import { over, ran } from "./left";
 import { CLAUDE_MODELS } from "./linux-frame";
@@ -65,6 +65,7 @@ import { bare, modeWords, mountApprovals, neverAsks, showNoAsk, syncApprovals, s
 import { codexDefault, defaultLevel, modelsFrom, type Row, rowOf, rows, runsOn } from "./runs-on";
 import { drawLine, lineMenu, lineMenuStays, lineOf } from "../om/settings";
 import { importAgent, mountAgentFiles } from "./agent-file-menu";
+import { heardEvent, mountNotices, noticed, type Waits } from "./notices";
 import { type Cloner, cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { clearDialog } from "../chat-clear";
 import { openBeside } from "./open-beside";
@@ -382,7 +383,7 @@ function sync() {
     if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c: Listed) => c && typeof c.id === "string" && (!c.bare || has(c.id))).map((c) => ({ ...c, running: false, approvals: undefined }));
     const onNotify = (m: string, p: unknown) => {
       l.chats.notify(m, p);
-      if (m === "chat.event") past.event((p as { event?: unknown } | null)?.event);
+      if (m === "chat.event") { const e = (p as { event?: unknown } | null)?.event; past.event(e); heardEvent(e, nameOf); }
       if (m === "chat.models") { l.said = true; modelsOn(l, p); redraw(); }
       // (a program installed or signed in there: it may have more to say. Asked already, the answer may be from before)
       if (m === "accounts.changed") { if (l.asking) l.again = true; else askModels(l); }
@@ -592,7 +593,7 @@ let up = false;
 // (nothing at all while the page's modules still load (left.ts ran): what draws isn't there yet, and the start draws it)
 /** what the turn running in the chat shown says of its host, as it was last drawn */
 let lostSaid: string | null = null;
-const redraw = () => { if (!ran) return; offerAgain(); for (const f of panels) f(); renderSidebar(); if (!up) return; const lost = JSON.stringify([hostAgents.lost(state.current), insteadNow()]); if (lost !== lostSaid) { lostSaid = lost; renderThread(); } const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); sayUnread(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
+const redraw = () => { if (!ran) return; noticed(); offerAgain(); for (const f of panels) f(); renderSidebar(); if (!up) return; const lost = JSON.stringify([hostAgents.lost(state.current), insteadNow()]); if (lost !== lostSaid) { lostSaid = lost; renderThread(); } const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); sayUnread(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
 
 function listed(l: Live) {
   const first = !l.listed;
@@ -2124,6 +2125,12 @@ function asksOf(c: ChatSummary) {
   const its = questionsOf(c), qs = openOf(c.id, its), old = its.length ? undefined : c.asking, clones = clonesWaiting(c.id), may = approvalsOf(c).map((a) => ({ text: inShort({ text: bare(a.text) }), at: a.at }));
   return { waiting: !!(qs.length || old || clones.length || may.length), questions: [...may, ...(qs.length ? qs.map((q) => ({ id: q.id, text: inShort(q), at: q.at })) : old ? [{ text: inShort({ text: old }), at: c.updated }] : []), ...clones] };
 }
+/** …and for the desktop (page/notices.ts), each by itself, under a key it has in every tab. */
+const waitsOf = (c: ChatSummary): Waits[] => { const x = { chat: c.id, who: calledOf(c) ?? titleOf(c) }; return [
+  ...openOf(c.id, questionsOf(c)).map((q): Waits => ({ ...x, key: `${c.id}/${q.id}`, kind: "ask", at: q.at, q: q.id, text: q.title ? `${q.title}: ${q.text}` : q.text })),
+  ...approvalsOf(c).map((a): Waits => ({ ...x, key: `${c.id}/a${a.id}`, kind: "may", at: a.at, text: bare(a.text) })),
+  ...clonesWaiting(c.id).map((w): Waits => ({ ...x, key: `${c.id}/c${w.at}`, kind: "may", at: w.at, text: w.text }))]; };
+const nameOf = (chat: string) => { const c = summaryOf(chat); return c ? calledOf(c) ?? titleOf(c) : null; };
 /** The chat's questions beside it (page/questions.ts), and the bar over the message box. */
 function asks(t: Thread) { syncQuestions(); syncApprovals(); askBar(t); }
 /** Over the composer: that the host's agent asks something (a button opens the questions; on a host whose questions have
@@ -2256,6 +2263,12 @@ if (typeof window !== "undefined" && uiNext()) {
     has(id, mid) { const l = hostOf(id); return l?.chats.thread(id)?.entries.some((e) => e.kind === "user" && e.id === mid) || (l?.link.client && !l.catching && l.gen === l.link.gen && looked.has(id) && !loads.has(id) ? false : undefined); },
     redraw,
   });
+  hooks.start.push(() => mountNotices({
+    hosts: () => (hostsHidden() ? [] : [...live.values()].map((l) => ({ id: l.record.id, sure: !!l.link.client && !!l.heard, its: l.chats.chats.flatMap(waitsOf) }))),
+    own: () => state.threads.flatMap((t) => t.entries.flatMap((e) => (e.kind === "turn" && !e.outcome && !e.away ? Object.values(e.attention ?? {}).filter((a) => a.state === "open").map((a): Waits => ({ key: `${t.id}/x${a.id}`, chat: t.id, who: t.title, kind: "may", at: 0, text: a.title })) : []))),
+    shown: () => (fileMode || overPlace() ? "" : state.current),
+    open: (id, q) => { if (isHostChat(id)) { if (q) hostAgents.answer(id, q); else hostAgents.open(id); } else void showChat(id); },
+  }));
   // (a chat there has no notes: none offered)
   hooks.threadRender.push((t) => { const n = document.querySelector<HTMLElement>("#note"); if (n) n.hidden = drafts.has(t.id) || !!hostOf(t.id); });
   hooks.threadRender.push(waitForPane);
