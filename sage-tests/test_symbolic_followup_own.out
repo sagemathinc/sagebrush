@@ -15,7 +15,7 @@ int(100*real(gamma(1+I))), int(floor(100*real(gamma(1+I)))) -> (49, 49)
 (gamma(1/3)-gamma(1/3+10^-300)).n(100) -> 8.3905259853041068767653782084e-300
 (gamma(1/3+I)+I*zeta(3)-gamma(1/3+I+10^-60)).n(120) -> -8.6013859446590147806977080201722010e-61 + 1.2020569031595942853997381615114500*I
 sin(10^30*zeta(3)).n(100), RealField(100)(cos(1)^2+sin(1)^2-1) -> (0.40825614157075728677316589227, 0.00000000000000000000000000000)
-sgn(real(exp(I*10^20*Ei(2)))), sgn(real(exp(I*Ei(2)))) -> (sgn(real_part(e^(100000000000000000000*I*Ei(2)))), 1)
+sgn(real(exp(I*10^20*Ei(2)))), sgn(real(exp(I*Ei(2)))) -> (sgn(cos(100000000000000000000*Ei(2))), 1)
 bool(real(x+gamma(1+I)).subs(x=1)>1) -> True
 bool(real(x+gamma(1+I)).subs(x=1)<1.5) -> True
 (sqrt(x)*y).subs({1/2:y}), sqrt(x).subs({1/2:y}) -> (x^y*y, x^y)

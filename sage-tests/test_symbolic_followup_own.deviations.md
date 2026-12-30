@@ -14,7 +14,7 @@
 | `(gamma(1/3 + I) + I*zeta(3) - gamma(1/3 + I + 10^-60)).n(120)` | without a real part | with `-8.6013...e-61` | The same |
 | `sin(10^30*zeta(3)).n(100)` | `0.7646...` | `0.40825614157075728677316589227` | The argument needs 100 bits more. `cos(1)^2 + sin(1)^2 - 1` is 0 in both |
 | `(sqrt(x)*y).subs({1/2: y})` | `x*y^2` | `x^y*y` | The exponent 1/2 becomes `y`, as in `sqrt(x).subs({1/2: y})`, which is `x^y` in both |
-| `sgn(real(exp(I*10^20*Ei(2))))` | `sgn(cos(...real_part(Ei(2)))*e^(...))` | `sgn(real_part(e^(100000000000000000000*I*Ei(2))))` | Undecided in both, printed in another form |
+| `sgn(real(exp(I*10^20*Ei(2))))` | `sgn(cos(...real_part(Ei(2)))*e^(...))` | `sgn(cos(100000000000000000000*Ei(2)))` | Undecided in both, printed in another form |
 | `real(10^17*gamma(1+I) - 49801566811835607).n(150)` | `-2.72863088825378019080470370322...` | `-2.7286308882537801908047037032412349907107357` | 17 digits cancel, as above |
 | `(10^250*(zeta(3) - zeta(3 + 10^-250))).n(120)`, `.n(100)` | `0`, `0` | `0.19812624288563685333068182150328580`, and 29 digits of it | Sage has these digits too when it works with 1500 bits |
 | `gamma(zeta(3) - zeta(3 + 10^-30)).n(100)`, `gamma(-1 + 10^-400).n(100)`, `zeta(1 + 10^-400).n(100)` | `+infinity`, `NaN`, `TypeError` | `5.0472869491459726395120526837e30`, `-1e400`, `1e400` | Sage has these values too when it works with 300 and 1800 bits |
