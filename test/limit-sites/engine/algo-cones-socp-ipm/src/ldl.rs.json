@@ -1,0 +1,52 @@
+{
+ "engine/algo-cones-socp-ipm/src/ldl.rs ::  :: const MAX_NUMBERS: usize = isize::MAX as usize / 8; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/src/ldl.rs ::  :: const NONE: u32 = u32::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/src/ldl.rs :: new :: Symbolic::of(Shape::new(n, entries, &order(n, entries, cancel)?, max_lnz, cancel)?, entries, cancel) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/src/ldl.rs :: new :: if total > max_lnz { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/src/ldl.rs :: new :: let max_lnz = max_lnz.min(MAX_NUMBERS); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/src/ldl.rs :: new :: let sz = w.checked_mul(r).and_then(|x| x.checked_add(vptr[s])).filter(|&x| x <= max_lnz.saturating_mul(2).min(MAX_NUMBERS)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/src/ldl.rs :: new :: pub fn new(n: usize, entries: &[(u32, u32)], max_lnz: usize, cancel: Cancel) -> Result<Symbolic, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/src/ldl.rs :: new :: pub fn new(n: usize, entries: &[(u32, u32)], order: &[u32], max_lnz: usize, cancel: Cancel) -> Result<Shape, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/src/ldl.rs :: new :: return Err(Error::TooLarge(\"the factor would exceed max_factor_entries\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-socp-ipm/src/ldl.rs :: new :: vptr[s + 1] = sz.ok_or(Error::TooLarge(\"the factor would exceed max_factor_entries\"))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

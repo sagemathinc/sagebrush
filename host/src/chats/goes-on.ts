@@ -45,7 +45,7 @@ export const leftLine = (left: { kind: EndKind; at: number }, person: boolean, g
 
 /** What another turn ends with, when the last one's agent never answered what it was given. did: it had done or said something for
  *  it in a turn before that. */
-export const unheardText = (given: string, did: boolean, steps: readonly Step[], n: number) => `\n\n[From this host: the earlier request below ${did ? `isn't finished: its turn was cut short, and so was going on with it. ${LOOK} Follow the new message first, then go on with that work` : "didn't reach you and is still unanswered. Follow the new message first"}. Leave out anything it supersedes.]${steps.length ? `\n${stepLines(steps, n, "that turn")}` : ""}${given}`;
+export const unheardText = (given: string, did: boolean, steps: readonly Step[], n: number) => `\n\n[From this host: the earlier request below ${did ? `isn't finished: its turn was cut short, and so was going on with it. ${LOOK} Follow the new message first, then go on with that work` : "is still unanswered: the turn it was given to failed. It may have reached you already. Follow the new message first"}. Leave out anything it supersedes.]${steps.length ? `\n${stepLines(steps, n, "that turn")}` : ""}${given}`;
 
 /** The first words of the message a turn goes on with (the page knows it by them: host-chats.ts wokenBy). */
 export const GO_ON_HEAD = "[From this host (Sagebrush): your last turn was cut short";

@@ -1,0 +1,22 @@
+{
+ "engine/algo-airy-airy/src/zeros.rs ::  :: pub const MAX_INDEX: u64 = 1 << 39; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/src/zeros.rs :: each :: if n as u64 > MAX_INDEX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/src/zeros.rs :: no_room :: assert_eq!(room(&mut Vec::<Zero>::new(), usize::MAX / 64), Err(Error::Memory)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-airy/src/zeros.rs :: zero :: if !(1..=MAX_INDEX).contains(&k) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

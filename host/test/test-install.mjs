@@ -10,6 +10,8 @@ import { join } from "node:path";
 import { installs } from "../src/agents/prepare.ts";
 import { agentPrograms } from "../src/agents/programs.ts";
 import { accountChoice } from "../src/agents/accounts.ts";
+import { Chats } from "../src/chats/chats.ts";
+import { ConversationLog } from "../src/chats/log.ts";
 import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -18,6 +20,9 @@ import { registry } from "./registry.mjs";
 const { ok, done } = check("install");
 const home = tempHome("sbhost-install-"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 process.env.STUB_REQUESTS = join(home, "requests.log");
+process.env.STUB_LOG = join(home, "stub.log");
+/** what either agent was given, in order */
+const told = () => (existsSync(`${process.env.STUB_LOG}.told`) ? readFileSync(`${process.env.STUB_LOG}.told`, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l).text) : []);
 const given = () => (existsSync(process.env.STUB_REQUESTS) ? readFileSync(process.env.STUB_REQUESTS, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l).text) : []);
 /** how many times an agent was given these words */
 const times = (words) => given().filter((x) => x.includes(words)).length;
@@ -580,6 +585,20 @@ for (const how of ["stopped", "killed", "failed"]) {
   ok(!existsSync(at(dir)), "…and what was kept of it is gone");
   H.stop();
 }
+for (const how of ["stopped", "killed"]) {
+  // (one more, written behind what was pressed for: what was open beside each is kept, that one's too)
+  fresh(); R.status = 404;
+  let dir = `i6b-${how}`, H = start(dir); const a = H.chats.create("claude"), n = given().length, open = (address) => ({ open: [{ address, shown: true }] });
+  H.chats.send(a.id, { id: "m1", text: "/compact" }); H.chats.send(a.id, { id: "m2", text: `pressed for, ${how}`, context: open("a.txt") }); const turn = await failedTurn(H, a.id);
+  fresh(); R.limit = 1_000_000; H.chats.retry(a.id, turn, { press: true }); await partWay(H, a.id);
+  H.chats.send(a.id, { id: "m3", text: `one more, ${how}`, context: open("b.txt") });
+  if (how === "killed") { cpSync(join(home, dir), join(home, `${dir}-2`), { recursive: true }); H.chats.interrupt(a.id); dir += "-2"; }
+  H.stop(); fresh(); H = start(dir);
+  await until(() => since(n).join().includes(`one more, ${how}`)); await quiet(H, a.id);
+  const all = since(n).join("\n\n");
+  ok(/pressed for[^]*"a\.txt"/.test(all) && /one more[^]*"b\.txt"/.test(all) && times(`one more, ${how}`) === 1, `one more written behind what was pressed for, then the host ${how}: each with what was open as it was sent`, since(n));
+  H.stop();
+}
 {
   // (killed as a turn tried again began: its first events are written, not yet that its messages started)
   fresh(); R.status = 404;
@@ -622,6 +641,19 @@ for (const how of ["stopped", "killed", "failed"]) {
   H.stop();
 }
 {
+  fresh(); R.status = 404;
+  const H = start("oldest-first"), a = H.chats.create("codex"), n = given().length;
+  H.chats.send(a.id, { id: "m1", text: "first personal message" });
+  H.chats.send(a.id, { id: "m2", text: "second personal message" });
+  await failedTurn(H, a.id); fresh();
+  H.chats.set(a.id, { agent: "claude" });
+  H.chats.send(a.id, { id: "x1", text: "only the peer message", from: "tests" });
+  H.chats.withdraw(a.id, "m1"); H.chats.withdraw(a.id, "m2");
+  ok(await until(() => since(n).join().includes("only the peer message"), 10_000) && !since(n).join().includes("personal message"),
+    "two messages taken back oldest first leave the other chat's message to run alone", since(n));
+  H.stop();
+}
+{
   // (another agent chosen while the person's message waits: it goes to that one only as they say so)
   fresh(); R.status = 404;
   let H = start("i8b"); const a = H.chats.create("codex"), n = given().length;
@@ -640,6 +672,18 @@ for (const how of ["stopped", "killed", "failed"]) {
   ok(await until(() => since(m).join().includes("behind it")) && times("taken back later") === 0, "…and the person's taken back: the other chat's goes, alone", since(m));
   H.stop();
 }
+{
+  // (…nor as wake-ups are paused, and what failed there was one)
+  fresh(); R.status = 404; const H = start("i8e"), a = H.chats.create("codex"), n = given().length;
+  H.chats.wake(a.id, { id: "w1", text: "a wake for the other" }); await failedTurn(H, a.id); fresh();
+  H.chats.set(a.id, { agent: "claude" }); H.chats.paused = "the host is restarting"; H.chats.send(a.id, { id: "m1", text: "mine behind a wake" }); H.chats.paused = null; await sleep(100);
+  const o = H.chats.o, was = o.wakesPaused; o.wakesPaused = () => true;
+  const r = H.chats.send(a.id, { id: "x1", text: "from another chat, wakes paused", from: "tests" }); await sleep(300);
+  ok(r === "queued" && !H.chats.isRunning(a.id) && since(n).length === 0, "…nor while wake-ups are paused, by what another chat sends", [r, since(n)]);
+  H.chats.send(a.id, { id: "m2", text: "now go on" }); await until(() => since(n).join().includes("now go on")); await quiet(H, a.id);
+  ok(["mine behind a wake", "from another chat, wakes paused", "now go on"].every((w) => times(w) === 1), "…all of it once with the person's next message", since(n));
+  o.wakesPaused = was; H.stop();
+}
 for (const how of ["given up", "made, with a restart"]) {
   // (…nor by an update, whoever writes while it waits)
   fresh(); R.status = 404;
@@ -656,6 +700,205 @@ for (const how of ["given up", "made, with a restart"]) {
   await quiet(H, a.id);
   ok(words.every((w) => times(w) === 1) && JSON.stringify(words.map((w) => since(n).join().indexOf(w))) === JSON.stringify(words.map((w) => since(n).join().indexOf(w)).sort((x, y) => x - y)), "…once, in the order it was written", since(n));
   H.stop();
+}
+for (const how of ["given up", "an update now, given up", "made, with a restart"]) for (const first of ["the person's, said again", "another chat's"]) for (const [was, now] of [["codex", "claude"], ["claude", "codex"]]) {
+  // (…nor when what's left of the person's own is only what they wrote behind it, or once more while the update waited)
+  fresh(); const again = first !== "another chat's", dir = `i8e-${how.length}-${first.length}-${was}`, tag = `(${how}, ${first} first, from ${was})`, mine = `mine to say ${tag}`, theirs = [`one from a chat ${tag}`, `another from a chat ${tag}`];
+  let H = start(dir); const a = H.chats.create(was), n = told().length, got = () => told().slice(n);
+  if (again) { R.status = 404; H.chats.send(a.id, { id: "m1", text: mine }); }
+  else { R.limit = 1_000_000; H.chats.send(a.id, { id: "x0", text: theirs[0], from: "tests" }); await partWay(H, a.id); H.chats.send(a.id, { id: "m1", text: mine }); R.limit = Infinity; R.status = 404; R.breakAt = 1_000_001; }
+  const turn = await failedTurn(H, a.id); fresh();
+  H.chats.set(a.id, { agent: now }); H.chats.paused = "the host is restarting"; if (how.startsWith("an update now")) H.chats.interruptAll();
+  H.chats.send(a.id, { id: "x1", text: theirs[1], from: "tests" }); if (again) H.chats.send(a.id, { id: "m2", text: mine });
+  if (how.endsWith("given up")) H.chats.paused = null; else { H.stop(); H = start(dir); }
+  await sleep(300); const kept = () => !H.chats.isRunning(a.id) && R.asked.length === 0 && got().length === 0;
+  ok(kept(), `an update ${how}, ${first} first, ${was} changed to ${now}: all goes on waiting for the person to say to whom`, [R.asked, got()]);
+  H.stop(); H = start(dir); await sleep(300);
+  ok(kept(), "…over the next restart too", [R.asked, got()]);
+  const last = prep(H, a.id).at(-1).turn, words = again ? [theirs[1], mine] : [theirs[0], mine, theirs[1]];
+  ok(last === turn && H.chats.retry(a.id, turn, { press: true }) && await until(() => words.every((w) => got().filter((x) => x.includes(w)).length === 1)), "…and goes, once, as they say so", got());
+  await quiet(H, a.id); H.stop();
+}
+{
+  // (the button said whose the messages would be; the chat has another agent by the time the press arrives)
+  fresh(); R.status = 404; const H = start("i8f"), a = H.chats.create("codex"), n = given().length;
+  H.chats.send(a.id, { id: "m1", text: "for the one I read" }); const turn = await failedTurn(H, a.id); fresh();
+  const no = (to) => { try { return H.chats.retry(a.id, turn, { press: true, install: true, to }); } catch (e) { return e.message; } };
+  const other = no({ agent: "claude" });
+  ok(/has Codex now/.test(other) && !H.chats.isRunning(a.id) && R.asked.length === 0, "tried again for an agent the chat no longer has: nothing is installed or given, and it says so", [other, R.asked]);
+  H.chats.set(a.id, { agent: "claude" });
+  ok(no({ agent: "claude" }) === true && await until(() => times("for the one I read") === 1) && R.asked.every((x) => x.name !== "codex"), "…for the one it has: that one gets them", [since(n), R.asked]);
+  await quiet(H, a.id); H.stop();
+}
+{
+  // ---- the open models: each is one of its own
+  // (a stand-in for OpenRouter: what each model was asked, and an answer held back while a row says so)
+  const asked = []; let hold = null, refuses = false;
+  const maker = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
+    if (new URL(req.url).pathname.endsWith("/key")) return Response.json({ data: { limit: 2, limit_remaining: 1, usage: 1, expires_at: null } });
+    if (req.method === "GET") return Response.json({ data: [] });
+    const b = await req.json(); const no = refuses; asked.push({ model: b.model, text: JSON.stringify(b.messages) }); await hold?.on;
+    if (no) return Response.json({ error: { message: "Insufficient credits", code: 402 } }, { status: 402 });
+    const c = (delta, finish_reason = null) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: b.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+    return new Response(c({ role: "assistant", content: `${b.model} answers.` }) + c({}, "stop") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+  } });
+  const held = () => { let go; hold = { on: new Promise((f) => (go = f)) }; return () => { hold = null; go(); }; };
+  const open = (name) => unasked(name, { openModels: { openRouterBase: `http://127.0.0.1:${maker.port}/api/v1` } }), KEY = "sk-or-v1-" + "a1b2c3d4".repeat(8);
+  /** which models were given these words, each once */
+  const who = (words) => [...new Set(asked.filter((x) => x.text.includes(words)).map((x) => x.model))].join();
+  const models = (H) => ["small", "large"].map((m) => H.models.add({ provider: "openrouter", model: `maker/${m}`, name: m, key: KEY }).id);
+
+  for (const how of ["pressed", "by a next message"]) for (const then of ["as the first turn runs", "as an update waits, given up", "with a restart"]) {
+    const dir = `i9-${how.length}-${then.length}`, tag = `(${how}, ${then})`, first = "/compact", mine = `the second one ${tag}`;
+    fresh(); let H = open(dir); const [A, Z] = models(H), a = H.chats.create("claude");
+    H.chats.send(a.id, { id: "m1", text: first }); H.chats.send(a.id, { id: "m2", text: mine }); const turn = await failedTurn(H, a.id);
+    H.chats.set(a.id, { agent: "open", model: A }); const go = held(), n = asked.length;
+    if (how === "pressed") H.chats.retry(a.id, turn, { press: true, to: { agent: "open", model: A } }); else H.chats.send(a.id, { id: "m3", text: `a third ${tag}` });
+    ok(await until(() => asked.length > n) && who(mine) === "", `both said to be one model's, the first in a turn of its own ${tag}`, asked.slice(n));
+    if (then !== "as the first turn runs") H.chats.paused = "the host is restarting";
+    H.chats.set(a.id, { model: Z }); go(); await until(() => !H.chats.isRunning(a.id));
+    if (then.endsWith("given up")) H.chats.paused = null; else if (then.endsWith("restart")) { H.stop(); H = open(dir); }
+    await failedTurn(H, a.id); await sleep(100);
+    ok(who(mine) === "" && prep(H, a.id).at(-1).turn !== turn, `…another model chosen meanwhile: the second goes to neither, and is asked for ${tag}`, [who(mine), prep(H, a.id).at(-1)]);
+    H.chats.send(a.id, { id: "x1", text: "from another chat", from: "tests" }); H.stop(); H = open(dir); await sleep(300);
+    ok(who(mine) === "" && !H.chats.isRunning(a.id), `…nor by another chat's message, or a restart ${tag}`, who(mine));
+    const last = prep(H, a.id).at(-1).turn, no = (to) => { try { return H.chats.retry(a.id, last, { press: true, to }); } catch (e) { return e.message; } };
+    ok(/another open model now/.test(no({ agent: "open", model: A })) && no({ agent: "open", model: Z }) === true && await until(() => who(mine) !== ""), `…and goes to the one said then ${tag}`, who(mine));
+    await quiet(H, a.id);
+    ok(who(mine) === "maker/large", `…that one alone ${tag}`, who(mine)); H.stop();
+  }
+  {
+    // (the model stays: the second goes to it by itself)
+    fresh(); const H = open("i9s"), [A] = models(H), a = H.chats.create("claude");
+    H.chats.send(a.id, { id: "m1", text: "/compact" }); H.chats.send(a.id, { id: "m2", text: "no change of model" }); const turn = await failedTurn(H, a.id);
+    H.chats.set(a.id, { agent: "open", model: A }); H.chats.retry(a.id, turn, { press: true, to: { agent: "open", model: A } });
+    ok(await until(() => who("no change of model") === "maker/small"), "the model stays as it was said: the second message follows by itself", asked.at(-1));
+    await quiet(H, a.id); H.stop();
+  }
+  {
+    // (another model chosen as the first runs, and then a message of the person's own: that says whose the second is too)
+    fresh(); const H = open("i9o"), [A, Z] = models(H), a = H.chats.create("claude");
+    H.chats.send(a.id, { id: "m1", text: "/compact" }); H.chats.send(a.id, { id: "m2", text: "said before the change" }); const turn = await failedTurn(H, a.id);
+    H.chats.set(a.id, { agent: "open", model: A }); const go = held(), n = asked.length; H.chats.retry(a.id, turn, { press: true, to: { agent: "open", model: A } }); await until(() => asked.length > n);
+    H.chats.set(a.id, { model: Z }); H.chats.send(a.id, { id: "m3", text: "and said after it" }); go();
+    ok(await until(() => who("and said after it") !== ""), "another model chosen as the first runs, and the person writes to that one: all goes on", asked.at(-1));
+    await quiet(H, a.id); const last = asked.findLast((x) => x.text.includes("and said after it")).text;
+    ok(who("said before the change") === "maker/large" && last.indexOf("said before the change") < last.indexOf("and said after it"), "…to that one, in the order it was written", [who("said before the change"), last]); H.stop();
+  }
+  // (what the person writes behind something they said is one model's is for the one chosen as they write it, as that is)
+  for (const [k, what] of ["another model chosen as the command runs", "another chosen before it was written, and the first again as the command runs", "two of them", "written as the command itself runs", "the model stays"].entries()) for (const restart of [false, true]) {
+    const dir = `i9f-${k}-${restart}`, tag = `(${what}${restart ? ", with a restart" : ""})`, later = [`append the notes ${tag}`, ...(k === 2 ? [`and the list ${tag}`] : [])], none = () => later.every((x) => who(x) === "");
+    fresh(); let H = open(dir); const [A, Z] = models(H), a = H.chats.create("claude"), write = () => later.forEach((text, i) => H.chats.send(a.id, { id: `m${i + 3}`, text, ...(k ? {} : { context: { open: [{ address: "notes.txt", shown: true }] } }) }));
+    H.chats.send(a.id, { id: "m1", text: `summarize this ${tag}` }); H.chats.send(a.id, { id: "m2", text: "/compact" }); const turn = await failedTurn(H, a.id);
+    H.chats.set(a.id, { agent: "open", model: A }); let go = held(), n = asked.length; H.chats.retry(a.id, turn, { press: true, to: { agent: "open", model: A } }); await until(() => asked.length > n);
+    if (k === 1) H.chats.set(a.id, { model: Z });
+    if (k !== 3) write();
+    n = asked.length; go(); go = held(); await until(() => asked.length > n);
+    if (k === 3) write();
+    if (k !== 4) H.chats.set(a.id, { model: k === 1 ? A : Z });
+    if (restart) H.chats.paused = "the host is restarting";
+    go(); await until(() => !H.chats.isRunning(a.id)); if (restart) { H.stop(); H = open(dir); }
+    if (k === 4) {
+      ok(await until(() => who(later[0]) === "maker/small"), `a message written behind them goes on by itself, and nobody is asked ${tag}`, who(later[0]));
+      await quiet(H, a.id); ok(prep(H, a.id).filter((e) => e.state === "failed").length === 1, `…as only the first turn failed ${tag}`, prep(H, a.id)); H.stop(); continue;
+    }
+    ok(await until(() => prep(H, a.id).at(-1).state === "failed" && prep(H, a.id).at(-1).turn !== turn, 3000) && !H.chats.isRunning(a.id) && none(), `a message written behind them goes to no other model by itself, and is asked for ${tag}`, [later.map(who), prep(H, a.id).at(-1)]);
+    const to = { agent: "open", model: k === 1 ? A : Z }; try { H.chats.retry(a.id, prep(H, a.id).at(-1).turn, { press: true, to }); } catch {}
+    ok(await until(() => later.every((x) => who(x) !== "")), `…and goes once that's said ${tag}`, later.map(who));
+    await quiet(H, a.id); const text = asked.findLast((x) => x.text.includes(later[0])).text;
+    ok(later.every((x) => who(x) === (k === 1 ? "maker/small" : "maker/large")) && later.every((x, i) => !i || text.indexOf(later[i - 1]) < text.indexOf(x)), `…to that one, in order ${tag}`, later.map(who));
+    if (!k) ok(/notes\.txt/.test(text), `…with what was open as it was written ${tag}`, text); H.stop();
+  }
+  // (…and what that one was given and didn't answer waits with it: work given again is no way round whose it is)
+  for (const stays of [false, true]) for (const restart of [false, true]) {
+    const tag = `(${stays ? "the model stays" : "another chosen as the first runs"}${restart ? ", with a restart" : ""})`, dir = `i9g-${stays}-${restart}`, one = `count the tulips ${tag}`, two = `count the roses ${tag}`, times = (x, w) => x.split(w).length - 1;
+    fresh(); let H = open(dir); const [A, Z] = models(H), a = H.chats.create("claude");
+    H.chats.send(a.id, { id: "m1", text: one }); const turn = await failedTurn(H, a.id);
+    H.chats.set(a.id, { agent: "open", model: A }); const go = held(); let n = asked.length; refuses = true; H.chats.retry(a.id, turn, { press: true, to: { agent: "open", model: A } }); await until(() => asked.length > n);
+    H.chats.send(a.id, { id: "m3", text: two }); n = asked.length; refuses = false;
+    if (!stays) H.chats.set(a.id, { model: Z }); if (restart) H.chats.paused = "the host is restarting";
+    go(); await until(() => !H.chats.isRunning(a.id)); if (restart) { H.stop(); H = open(dir); }
+    if (!stays) {
+      const no = await until(() => prep(H, a.id).at(-1).state === "failed" && prep(H, a.id).at(-1).turn !== turn, 3000); H.chats.send(a.id, { id: "f1", text: `count the maples ${tag}`, from: "tests" }); await sleep(200);
+      ok(no && asked.length === n && who(one) === "maker/small", `what waits for one model takes nothing along to another ${tag}`, [who(one), who(two), prep(H, a.id).at(-1)]);
+      H.chats.retry(a.id, prep(H, a.id).at(-1).turn, { press: true, to: { agent: "open", model: Z } });
+    }
+    await until(() => who(two) !== ""); await quiet(H, a.id); const x = asked.findLast((y) => y.text.includes(two));
+    ok(x.model === (stays ? "maker/small" : "maker/large") && times(x.text, one) === 1 && times(x.text, two) === 1, `${stays ? "…" : "…once that's said: "}both, once ${tag}`, [x.model, x.text.slice(x.text.indexOf('"role":"user"') - 1)]); H.stop();
+  }
+  {
+    // (nothing failed, and nobody was told whose it is: what waits goes to the one chosen last)
+    fresh(); const H = open("i9u"), [A, Z] = models(H), a = H.chats.create("claude"); H.chats.set(a.id, { agent: "open", model: A });
+    const go = held(), n = asked.length; H.chats.send(a.id, { id: "m1", text: "at work on this" }); await until(() => asked.length > n);
+    H.chats.send(a.id, { id: "m2", text: "then this, wherever" }); H.chats.set(a.id, { model: Z }); go();
+    ok(await until(() => who("then this, wherever") === "maker/large"), "nothing failed, a message waits, another model is chosen: that one gets it, and nobody is asked", [who("then this, wherever"), prep(H, a.id)]);
+    await quiet(H, a.id); H.stop();
+  }
+  {
+    // (no model chosen: that's no one to send it to, whatever is chosen before the press arrives)
+    fresh(); const H = open("i9n"), [, Z] = models(H), a = H.chats.create("claude");
+    H.chats.send(a.id, { id: "m1", text: "to nobody yet" }); const turn = await failedTurn(H, a.id);
+    const no = (to) => { try { return H.chats.retry(a.id, turn, { press: true, to }); } catch (e) { return e.message; } };
+    H.chats.set(a.id, { agent: "open", model: "" });
+    ok([no({ agent: "open", model: "" }), no()].every((x) => /no model chosen/.test(x)), "an open model, none chosen: nothing goes, and it says so", H.chats.get(a.id).meta);
+    H.chats.set(a.id, { model: Z });
+    ok([no({ agent: "open", model: "" }), no({ agent: "open" })].every((x) => /another open model now/.test(x)) && who("to nobody yet") === "", "…nor to one chosen since the press, with none named, or none said", who("to nobody yet"));
+    H.stop();
+  }
+  // (killed at any moment while something said to be one model's waits: `kills` keeps what's on the disk after each thing the
+  //  chat writes down, and each of those is started on its own)
+  const kills = (dir, id, only) => {
+    const P = ConversationLog.prototype, was = { append: P.append, saveWaits: P.saveWaits }, all = [];
+    for (const how of Object.keys(was)) P[how] = function (...x) {
+      const r = was[how].apply(this, x);
+      if (this.meta.id === id && only(this, how, x)) { const to = `${dir}-k${all.length}`; cpSync(join(home, dir), join(home, to), { recursive: true }); all.push(to); }
+      return r;
+    };
+    return () => { Object.assign(P, was); return all; };
+  };
+  {
+    // (the turn that waits, for a model the chat no longer has)
+    fresh(); const dir = "i9w", H = open(dir), [A, Z] = models(H), a = H.chats.create("claude"), words = "waiting as the host is killed";
+    H.chats.send(a.id, { id: "m1", text: "/compact" }); H.chats.send(a.id, { id: "m2", text: words }); const turn = await failedTurn(H, a.id);
+    H.chats.set(a.id, { agent: "open", model: A }); const go = held(), n = asked.length; H.chats.retry(a.id, turn, { press: true, to: { agent: "open", model: A } }); await until(() => asked.length > n);
+    H.chats.set(a.id, { model: Z });
+    const end = kills(dir, a.id, (l, how, [, p]) => how === "append" && p?.event?.type === "turn_started" && !!l.waits?.turn);
+    go(); await until(() => prep(H, a.id).at(-1).state === "failed" && prep(H, a.id).at(-1).turn !== turn); const dirs = end(), named = prep(H, a.id).at(-1).program; H.stop();
+    ok(dirs.length === 1 && named !== prep(H, a.id)[0].program, "(a turn that waits for one model, killed before it said why)", [dirs, named]);
+    for (const on of dirs) {
+      // (what this start read of the turn, just before it goes on with it)
+      const resume = Chats.prototype.resume; let read; Chats.prototype.resume = function () { read = this.ungiven.get(a.id)?.program; return resume.call(this); };
+      const K = open(on); Chats.prototype.resume = resume; ok(read === `open model ${Z}`, "killed while a turn waits for an open model: the next start knows which", read);
+      await failedTurn(K, a.id); await sleep(100); const last = prep(K, a.id).at(-1);
+      ok(who(words) === "" && !K.chats.isRunning(a.id) && last.program === named, "killed while a turn waits for one open model, another chosen since: it goes to neither, and says whose it was", [who(words), last, named]);
+      ok(K.chats.retry(a.id, last.turn, { press: true, to: { agent: "open", model: Z } }) && await until(() => who(words) === "maker/large"), "…and goes to the one said then, alone", who(words));
+      await quiet(K, a.id); K.stop();
+    }
+  }
+  {
+    // (a message of the person's own, sent where one failed: what was open beside it is kept from its first moment)
+    fresh(); const dir = "i9x", H = open(dir), [A] = models(H), a = H.chats.create("claude"), words = "with the notes, as the host is killed";
+    H.chats.send(a.id, { id: "m1", text: "this one failed" }); await failedTurn(H, a.id); H.chats.set(a.id, { agent: "open", model: A });
+    const go = held(), end = kills(dir, a.id, (l) => l.after(0, 1e9).some((e) => e.params.id === "m2") && !l.after(0, 1e9).some((e) => e.params.event?.type === "turn_started" && e.params.messages?.includes("m2")));
+    H.chats.send(a.id, { id: "m2", text: words, context: { open: [{ address: "notes.txt", shown: true }] } }); const dirs = end(); go(); await quiet(H, a.id); H.stop();
+    ok(dirs.length > 1, "(a message sent where one failed, killed at each step before its turn began)", dirs);
+    for (const on of dirs) {
+      const K = open(on), n = asked.length; await sleep(100);
+      if (!K.chats.isRunning(a.id) && asked.length === n) K.chats.retry(a.id, prep(K, a.id).at(-1).turn, { press: true, to: { agent: "open", model: A } });
+      await until(() => asked.slice(n).some((x) => x.text.includes(words))); await quiet(K, a.id); const its = asked.slice(n).filter((x) => x.text.includes(words));
+      ok(its.length === 1 && its[0].model === "maker/small" && its[0].text.includes("notes.txt"), `…it goes once, with what was open as it was written (${on})`, its); K.stop();
+    }
+  }
+  maker.stop(true);
+}
+{
+  // (the person's message, said again while an update waited, taken back: another chat's behind it goes)
+  fresh(); R.status = 404; const H = start("i8g"), a = H.chats.create("codex"), n = given().length;
+  H.chats.send(a.id, { id: "m1", text: "said twice, then not" }); await failedTurn(H, a.id); fresh();
+  H.chats.set(a.id, { agent: "claude" }); H.chats.paused = "the host is restarting";
+  H.chats.send(a.id, { id: "x1", text: "only this in the end", from: "tests" }); H.chats.send(a.id, { id: "m2", text: "said twice, then not" }); H.chats.paused = null; await sleep(200);
+  ok(since(n).length === 0 && H.chats.withdraw(a.id, "m2") === "withdrawn" && await until(() => since(n).join().includes("only this in the end")) && times("said twice, then not") === 0, "the person's message, sent again while an update waited, is taken back: what another chat sent behind it goes, alone", since(n));
+  await quiet(H, a.id); H.stop();
 }
 {
   // (cut off by an update now while its program is fetched: it's that agent's still, and goes to it)

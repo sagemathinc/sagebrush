@@ -81,15 +81,15 @@ try {
     await until(() => told().at(-1).includes("waits too") && !H.chats.isRunning(c), 20_000);
     ok(a.state === "queued" && b.state === "delivered" && near(told().at(-1), "Europe/Berlin") && told().at(-1).split("local time: ").length === 2, "…and where the person is by then: they've written from another zone since", [a, b, told().at(-1)]);
   }
-  // (into a running turn, which can be hours old: the person's own, and another agent's)
-  for (const agent of ["claude", "codex"]) for (const from of [undefined, "docs"]) {
+  // (into a running turn, which can be hours old: the person's own, another agent's, and what a watch or a sensor saw)
+  for (const agent of ["claude", "codex"]) for (const from of [undefined, "docs", "a watch"]) {
     const x = H.chats.list().find((y) => y.agent === agent).id, words = `into ${agent} ${from ?? "by the person"}`;
     await page("chat.send", { conversation: x, id: `m${++n}`, text: agent === "claude" ? "slow two" : "slower two", tz: LA }); await until(() => H.chats.isRunning(x)); await until(() => told().at(-1).startsWith("slow") && H.chats.running.get(x)?.canSteer());
-    const r = from ? H.chats.send(x, { id: `m${++n}`, from, text: words }) : (await page("chat.send", { conversation: x, id: `m${++n}`, text: words, steer: true, tz: "Europe/Berlin" })).state;
+    const r = from === "a watch" ? H.chats.wakeInto(x, { id: `m${++n}`, text: words }) && "delivered" : from ? H.chats.send(x, { id: `m${++n}`, from, text: words }) : (await page("chat.send", { conversation: x, id: `m${++n}`, text: words, steer: true, tz: "Europe/Berlin" })).state;
     await until(() => !H.chats.isRunning(x), 20_000);
     const z = from ? LA : "Europe/Berlin", given = steered(words);
     // (another agent's can wait a moment for Codex to take it)
-    ok((r === "delivered" || from && r === "queued") && given && near(given, z), `${agent}: ${from ? "another agent's message" : "the person's"} into a running turn has the time too`, [r, given]);
+    ok((r === "delivered" || from && r === "queued") && given && near(given, z), `${agent}: ${from === "a watch" ? "what a watch saw" : from ? "another agent's message" : "the person's"} into a running turn has the time too`, [r, given]);
   }
   // (an answer to a question says it too)
   await H.tools.call(c, "ask_person", { question: "Which?" });

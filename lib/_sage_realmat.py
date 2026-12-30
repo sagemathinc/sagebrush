@@ -2720,7 +2720,7 @@ class Eigen:
         try:
             zs = [complex(z) for z in sa.matrix(sa.RDF, [[x / k for x in r] for r in rows]).eigenvalues()]
         except (ImportError, ArithmeticError, NotImplementedError, TypeError, ValueError):
-            return []
+            return []  # (without NumPy too: _Poly.isolate finds its own starts)
         return [z for z in zs if abs(z) < 1]
 
     def vectors(self, left, F):
