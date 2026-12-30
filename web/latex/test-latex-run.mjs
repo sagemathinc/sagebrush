@@ -12,7 +12,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
-import { seenOf, driver, runnable, parseOutput, statesOf, BLOCKED, tally, resultsText, msgOf, MARK, RUN_LIMITS, RESULTS_FORMAT, runAndSave, sessionOf, sandboxEngine, SANDBOX_FAILED, folderFiles, runIn, DEPS_MARK, parseDeps, depsWith, wsReader, checkedResults, depsThere, sessionThere, unbroken } from "./run-core.mjs";
+import { seenOf, driver, runnable, parseOutput, statesOf, BLOCKED, tally, resultsText, msgOf, MARK, RUN_LIMITS, RESULTS_FORMAT, runAndSave, sessionOf, sandboxEngine, SANDBOX_FAILED, NO_NETWORK, folderFiles, runIn, DEPS_MARK, parseDeps, depsWith, wsReader, checkedResults, depsThere, sessionThere, unbroken } from "./run-core.mjs";
 import { Engine, installPythontex } from "./engine/pipeline.mjs";
 import { setKatex, installTables, installLengths } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
@@ -611,6 +611,27 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
   const ran = typeof third === "object" ? await new Promise((res) => third.execute("1", { mode: "sage" }, { start() {}, out() {}, display() {}, interact() {}, clear() {}, done: (ms, o) => res(!o?.error), stopped: () => res(false), skipped: () => res(false) })) : false;
   check("RUN-2: code runs in that runner; still no plain worker", ran === true && made.workers === 0 && made.runners.every((o) => !o || o.fallback === undefined) && made.runners.length === 3, made);
   third?.worker?.terminate?.();
+  // no network: every request fails (the service worker's kept files, `kept`, still answer), and the frame shows an error page
+  {
+    const net = globalThis.fetch, start = async () => { const t = Date.now(), s = sessionOf(eng, 5000); return [await s().then(() => "started", (e) => e.message), Date.now() - t]; };
+    let asked = 0, fails = Infinity, kept = true;
+    frameMode.answers = false;
+    globalThis.fetch = async (u, o) => (o?.method === "HEAD" ? asked++ < fails : !kept) ? Promise.reject(new TypeError("Failed to fetch")) : net(u);
+    const a = await start();
+    check("no network: a start fails at once, saying so", a[0] === NO_NETWORK && a[1] < 2500, a);
+    asked = 0; kept = false;
+    const b = await start();
+    check("no network, and a file of the sandbox's fails first: the same words", b[0] === NO_NETWORK && b[1] < 2500, b);
+    asked = 0; kept = true; fails = 1; frameMode.answers = true;
+    const slow = document.body.appendChild;
+    document.body.appendChild = (f) => { setTimeout(() => f.fire("load"), 1200); };
+    const c = await start();
+    check("one request that fails isn't no network: the sandbox starts", c[0] === "started" && c[1] >= 1100, c);
+    document.body.appendChild = slow; asked = 0; fails = Infinity;
+    const d = await start();
+    check("a sandbox that starts is used, whatever the requests say", d[0] === "started", d);
+    globalThis.fetch = net;
+  }
 }
 
 // ---- the .tex's folder (Codex friction: a helper beside the .tex): the working folder and last on sys.path, as real

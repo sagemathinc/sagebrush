@@ -42,8 +42,10 @@ const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "clo
 // (cloud/hostrelay: the relay for agent hosts, which cloud/share/server.ts imports for the purge; share/source.ts: its sourceOf)
 // (cloud/hostdrive, and the two files of cloud/store it signs with: hosts' folders, imported there for the same reason)
 // (cloud/fleet/purge.ts, cloud/auth/fresh.ts, share/files.ts and the server.ts whose types it names: an account's deletion there)
+// (cloud/share/paid.ts, shown.ts: which accounts have paid, which the grants, the share server and the relay token ask, and
+//  which versions of a share may be shown)
 // (../host/src/relay/wire.ts: outside web/, so the copy has web/ and host/ side by side, as the repository does)
-const EXTRA = ["cloud/billing/block.ts", "cloud/hostrelay/server.ts", "cloud/share/source.ts", "cloud/hostrelay/tokens.ts", "cloud/hostdrive/server.ts", "cloud/store/auth.ts", "cloud/store/backend.ts", "../host/src/relay/wire.ts", "cloud/site/src/admin/lti.ts", "cloud/site/src/admin/block.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/linux/src/ticket.ts", "cloud/fleet/purge.ts", "cloud/auth/fresh.ts", "share/files.ts", "share/server.ts"];
+const EXTRA = ["cloud/billing/block.ts", "cloud/share/paid.ts", "cloud/share/shown.ts", "cloud/hostrelay/server.ts", "cloud/share/source.ts", "cloud/hostrelay/tokens.ts", "cloud/hostdrive/server.ts", "cloud/store/auth.ts", "cloud/store/backend.ts", "../host/src/relay/wire.ts", "cloud/site/src/admin/lti.ts", "cloud/site/src/admin/block.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/linux/src/ticket.ts", "cloud/fleet/purge.ts", "cloud/auth/fresh.ts", "share/files.ts", "share/server.ts"];
 function build(subs = []) {
   const root = mkdtempSync(join(tmpdir(), "sb-active-")), dir = join(root, "web");
   for (const f of [...Object.values(FILES), ...EXTRA]) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }

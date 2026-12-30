@@ -154,6 +154,15 @@ class generic:
         """The scalar's bytes in memory, as a 0-d array of its dtype holds them."""
         return array(self).tobytes(order)
 
+    # (NumPy's pickle of one: its dtype and bytes, which numpy._core.multiarray.scalar makes it of again. An instance of a
+    # class made from one of these types keeps its class and attributes, as any object does)
+    def __reduce_ex__(self, protocol):
+        if type(self) not in _PLAIN:
+            return super().__reduce_ex__(protocol)
+        from numpy._core.multiarray import scalar
+        d = self.dtype
+        return scalar, (d, int(self).to_bytes(d.itemsize, "little", signed=d.kind == "i") if d.kind in "iu" else self.tobytes())
+
 
 class number(generic):
     __slots__ = ()

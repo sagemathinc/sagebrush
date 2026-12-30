@@ -247,6 +247,7 @@ export class KeysUI {
     if (v.state === "other-sync") return say("other", !v.other?.on ? "This browser has files of an earlier sync." : v.other.otherAccount ? "This browser's files are synced with another account, and only while it is signed in." : "This browser's files are synced by the notebook page.", act("Use My files here instead…", () => void this.useHere()));
     const d = this.keys.current;
     if (!d) return null;
+    if (this.keys.unfinished && this.keys.ofCode) return say("unfinished", this.keys.unfinished === "sign_in" ? "Sign in again to finish replacing your recovery code." : "Replacing your recovery code isn't finished yet.", act(this.keys.unfinished === "sign_in" ? "Finish" : "Try again", () => void this.finish()));
     if (this.keys.unfinished === "sign_in") return say("unfinished", "Removing a browser isn't finished: sign in again first.", act("Finish", () => void this.finish()));
     if (this.keys.unfinished) return say("unfinished", "Removing a browser isn't finished yet. Until it is, a new browser can't open your files.", act("Try again", () => void this.finish()));
     if (this.code) return say("code", `Your new recovery code isn't in use yet: ${this.opens(this.code)}`, act("Finish", () => void this.newCode()));
@@ -647,7 +648,7 @@ export class KeysUI {
     addEventListener("beforeunload", stay);
     try {
       const now = () => b.signedIn("Finishing…", async () => {
-        await this.keys.finish();
+        await this.keys.finish(true);
         if (this.keys.unfinished === "sign_in") throw Object.assign(new Error("sign in"), { code: "sign_in" });
       });
       const waits = () => !!this.keys.unfinished && this.keys.unfinished !== "unseen";
@@ -905,7 +906,7 @@ export class KeysUI {
         await this.keys.finish().catch((e) => console.warn("my files: keys", e));
         const waits = this.keys.unfinished === "unseen" || this.keys.unfinished === "failed";
         b.name(`Remove “${x.name}”?`);
-        if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p("It can't open your files any more. If it's opened again, it deletes its copies of what is in Cloud. What somebody took from it before stays theirs."), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : [])], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") continue;
+        if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p("It can't open your files any more. Files already on that device stay there."), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : [])], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") continue;
         await b.signedIn("Removing it…", () => this.drop(d, x.id));
         await this.lastStep(b);
         said = this.keys.unfinished ? `Removed “${x.name}”, but it isn't finished yet: a new browser can't open your files until it is. It's tried again by itself.` : `Removed “${x.name}”.`;
@@ -914,7 +915,7 @@ export class KeysUI {
   }
   /** Done here and now, if the sign-in is all it waits for. */
   private finish(): Promise<void> {
-    return this.flow("Finish removing a browser", async (b) => {
+    return this.flow(this.keys.ofCode ? "Finish replacing your recovery code" : "Finish removing a browser", async (b) => {
       await b.signedIn("Finishing…", async () => {
         await this.keys.finish();
         if (this.keys.unfinished === "sign_in") throw Object.assign(new Error("sign in"), { code: "sign_in" });
@@ -982,21 +983,33 @@ export class KeysUI {
     }
     this.code = left.length ? await rc.status() : null;
     await this.codeSaved(d);
-    b.name("New recovery code");
-    await b.ask([p(this.code ? `It isn't in use for everything yet: ${this.opens(this.code)}` : "Your new code works now. The old one opens nothing any more.")], [{ label: "Done", primary: true }]);
+    // (the code is in use whatever comes of this, which Files goes on asking for)
+    for (;;) {
+      try {
+        await b.signedIn("Putting it in use…", async () => {
+          await this.keys.finish(true);
+          if (this.keys.unfinished === "sign_in") throw Object.assign(new Error("sign in"), { code: "sign_in" });
+        });
+      } catch (e) {
+        if (b.over || b.closed) throw e;
+        if (codeOf(e) !== "cancelled") console.warn("my files: keys", e);
+      }
+      b.name("New recovery code");
+      const now = this.keys.unfinished, says = this.code ? `It isn't in use for everything yet: ${this.opens(this.code)}` : now ? "Your new code works. The old one isn't fully out of use yet: Files says when it is." : "Your new code works now. The old one opens nothing any more.";
+      // (`unseen`: another browser has to do it)
+      if ((await b.ask([p(says)], now && now !== "unseen" ? [{ label: "Done" }, { label: "Finish", primary: true }] : [{ label: "Done", primary: true }])) !== "Finish") return;
+    }
   }
 
   /** This browser was removed: what became of what it had. */
-  async removed(r: { wiped: number; kept: number; open?: string[] }): Promise<void> {
+  async removed(r: { kept: number }): Promise<void> {
     this.offered = true; // (this dialog leads to it)
     // (whatever was asked is over: this browser can't do it any more)
     this.box?.end();
     await this.ended;
     let again = false;
     return this.flow("This browser was removed", async (b) => {
-      const files = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
-      const text = [r.wiped ? `${files(r.wiped)} that ${r.wiped === 1 ? "is" : "are"} in Cloud ${r.wiped === 1 ? "was" : "were"} deleted here.` : "", r.kept ? `${files(r.kept)} that may be only here ${r.kept === 1 ? "is" : "are"} kept.` : ""].filter(Boolean).join(" ");
-      again = (await b.ask([p("One of your other browsers removed it, so it can't open your files."), ...(text ? [p(text)] : []), ...(r.open?.length ? [p("Kept too, for they're still open in a tab:"), ...names(r.open)] : [])], [{ label: "Close" }, { label: "Approve it again", primary: true }])) === "Approve it again";
+      again = (await b.ask([p("One of your other browsers removed it, so it can't open your files in Cloud any more."), ...(r.kept ? [p(`${r.kept === 1 ? "The file" : `The ${r.kept} files`} on it ${r.kept === 1 ? "stays" : "stay"}, because it can't check that Cloud has ${r.kept === 1 ? "it" : "them all"}.`)] : [])], [{ label: "Close" }, { label: "Approve it again", primary: true }])) === "Approve it again";
     }, "here").then(() => { if (again) void this.approve(); });
   }
 
@@ -1030,11 +1043,15 @@ export class KeysUI {
       // (clear sends it)
       if (leave && !(await leave())) return;
       const failed = (e: unknown) => { console.warn("my files: sign out", e); return false; };
-      const { done: cleared, open } = await this.mf.clear({ read: true, hold: true }).catch((e) => ({ done: failed(e), open: [] as string[] }));
+      const { done: cleared, open, why } = await this.mf.clear({ read: true, hold: true }).catch((e) => ({ done: failed(e), open: [] as string[], why: undefined }));
       const forgot = !forgets || (await this.keys.forget().then(() => true, failed));
       if (!cleared || !forgot) {
         const left = [...(cleared ? [] : ["its copies weren't deleted"]), ...(forgot ? [] : ["it wasn't forgotten"])].join(", and ");
-        if ((await b.ask([p(`This browser couldn't be cleared: ${left}. Close Sagebrush's other tabs and try again, or sign out all the same.`)], [{ label: "Stay" }, { label: "Sign out all the same", primary: true }])) === "Stay") {
+        const what = cleared || !why ? `This browser couldn't be cleared: ${left}. Close Sagebrush's other tabs and try again, or sign out all the same.`
+          : { missing: "Some of your files are missing or damaged in Cloud, so every copy in this browser stays. They may be the only ones: don't delete this site's data.",
+            asked: "Cloud couldn't be asked whether it has all of your files, so every copy in this browser stays. Try again once you're connected, or sign out all the same.",
+            closed: "This browser can't open your files in Cloud, so it can't check that they're all there. Every copy in it stays." }[why] + (forgot ? "" : " This browser wasn't forgotten either.");
+        if ((await b.ask([p(what)], [{ label: "Stay" }, { label: "Sign out all the same", primary: true }])) === "Stay") {
           location.reload();
           return;
         }

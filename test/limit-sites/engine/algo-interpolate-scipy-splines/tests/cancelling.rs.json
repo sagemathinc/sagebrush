@@ -1,0 +1,12 @@
+{
+ "engine/algo-interpolate-scipy-splines/tests/cancelling.rs :: a_long_search_asks_whether_to_stop :: assert!(if most == usize::MAX { r == Ok(14) && n > 500 } else { (r, n) == (Err(Error::Cancelled), most + 1) }, \"{n}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/tests/cancelling.rs :: a_long_search_asks_whether_to_stop :: for (degree, most) in [(100, usize::MAX), (511, 20)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

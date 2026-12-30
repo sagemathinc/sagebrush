@@ -1666,6 +1666,12 @@ class _Unpickler:
     def load_newobj(self):
         args = self.stack.pop()
         cls = self.stack.pop()
+        # (Sagebrush wrote arrays and dtypes this way until Dec 30, 2026: the class's name only. NumPy never does)
+        if not args and getattr(cls, "__module__", None) in ("numpy", "numpy.dtypes") and (
+                cls.__name__ == "ndarray" or cls.__name__.endswith("DType")):
+            raise UnpicklingError(
+                f"this pickle was written by an earlier Sagebrush, which kept only the name of the {'array' if cls.__name__ == 'ndarray' else 'dtype'}'s "
+                "class: its values aren't in it and can't be read back. Make it again and save it with this version")
         obj = cls.__new__(cls, *args)
         self.append(obj)
     dispatch[NEWOBJ[0]] = load_newobj
@@ -1741,7 +1747,12 @@ class _Unpickler:
                 module, name = _compat_pickle.NAME_MAPPING[(module, name)]
             elif module in _compat_pickle.IMPORT_MAPPING:
                 module = _compat_pickle.IMPORT_MAPPING[module]
-        __import__(module, level=0)
+        try:
+            __import__(module, level=0)
+        except ModuleNotFoundError as e:
+            if module.partition(".")[0] != "numpy":
+                raise
+            raise ModuleNotFoundError(f"this pickle needs {module}.{name}, which is not in Sagebrush yet", name=e.name) from None
         if self.proto >= 4 and '.' in name:
             dotted_path = name.split('.')
             try:

@@ -9,7 +9,7 @@
 //   - a second one: nothing is answered before Show code; wrong digits add nothing; the right ones, typed in the first and
 //     confirmed in the second, do, and its files are there; after a reload it opens without a question;
 //   - removed from the first, whose last step fails: said there, over a reload, and finished with Try again; the second says
-//     it was removed: its copies of what is in Cloud are gone, what never got there is kept; approved again, all is back;
+//     it was removed: every file on it stays; approved again, it goes on, and what was only there goes up;
 //   - signed out: the copies go, what isn't in Cloud stays; signed in again it opens by itself, and after Forget this
 //     browser it has to be approved;
 //   - every browser lost: a third one with the recovery code; the others ticked, and removed, before it opens or sends
@@ -409,18 +409,23 @@ try {
   await title(b, "This browser was removed", 60000);
   const still = await unsaid(b);
   const told = await text(b);
-  ok((await get(b, "/first.txt")) === null && (await get(b, "/second.txt")) === null && (await get(b, "/only-here.txt")) === "never got to Cloud", "b: told it was removed: its copies of what is in Cloud are gone, what never got there is kept", { told, files: [await get(b, "/first.txt"), await get(b, "/second.txt"), await get(b, "/only-here.txt")] });
+  ok((await get(b, "/first.txt")) === "from the first browser" && (await get(b, "/second.txt")) !== null && (await get(b, "/only-here.txt")) === "never got to Cloud", "b: told it was removed: every file on it stays, those in Cloud too", { told, files: [await get(b, "/first.txt"), await get(b, "/second.txt"), await get(b, "/only-here.txt")] });
   await b.ev(`(clearInterval(window.typing), true)`);
-  const words = [await get(b, "/open (copy).txt"), await get(b, "/open.txt"), (await get(b, "/typing.txt")) ?? (await get(b, "/typing (copy).txt")), "one line, and more " + "x".repeat(await b.ev(`window.typed`))];
-  ok(words[0] === "typed over it" && words[1] === null && words[2] === words[3], "b: …the files open there were let go of first: an edit that wasn't saved is in a copy, never deleted with the file; one being typed is saved, to the last letter", words);
-  ok(/3 files that are in Cloud were deleted here/.test(told) && /3 files that may be only here are kept/.test(told), "b: and how many", told);
+  // (saved a moment after the last letter)
+  await b.until(`${W}.read("/typing.txt").then((r) => new TextDecoder().decode(r.content) === "one line, and more " + "x".repeat(window.typed), () => false)`, 10000).catch(() => {});
+  const words = [await get(b, "/open.txt"), (await get(b, "/typing.txt")) ?? (await get(b, "/typing (copy).txt")), "one line, and more " + "x".repeat(await b.ev(`window.typed`))];
+  ok(words[0] === "changed elsewhere" && words[1] === words[2], "b: …the files open there too, one being typed to the last letter", words);
+  const on = await b.ev(`(async () => (await ${W}.list("/", { recursive: true })).filter((e) => e.kind !== "folder").length)()`);
+  ok(new RegExp(`The \\d+ files on it stay, because it can't check that Cloud has them all`).test(told) && on > 0, "b: and that they stay, and why", { told, on });
   await a.until(`Promise.all(["/first.txt", "/second.txt"].map((p) => ${W}.stat(p))).then((x) => x.every(Boolean))`);
   await press(b, "Approve it again");
   await approveFrom(a, b);
   ok(still === 1 && (await unsaid(b)) === 0, "b: a recovery begun in another tab still asks which browsers stay after this one was found removed, and no more once it's approved", { still, now: await unsaid(b) });
   await b.until(`${W}.stat("/second.txt").then((e) => !!e)`, 30000);
   await a.until(`${W}.stat("/only-here.txt").then((e) => !!e)`, 30000);
-  await a.until(`${W}.read("/open (copy).txt").then((r) => new TextDecoder().decode(r.content) === "typed over it", () => false)`, 30000);
+  // (what was typed and refused is still in its editor)
+  await b.ev(`([...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.querySelector(".ft-name")?.textContent === "open.txt").click(), true)`);
+  await b.until(`[...document.querySelectorAll("#artifacts .code-edit")].some((x) => x.value === "typed over it")`, 30000);
   ok((await get(b, "/first.txt")) === "from the first browser" && (await get(a, "/only-here.txt")) === "never got to Cloud" && (await get(a, "/first.txt")) !== null, "b: approved again, all is back, and what was only there has gone up; nothing was removed on a");
 
   // ---- signing out
@@ -630,7 +635,7 @@ try {
   ok((await unsaid(c)) === 0, "c: …said: it's kept no longer");
   await c1.send("Page.close");
   await title(a, "This browser was removed", 60000);
-  ok((await get(a, "/first.txt")) === null, "a: removed with the rest, its copies gone");
+  ok((await get(a, "/first.txt")) === "from the first browser", "a: removed with the rest, its files stay on it");
   await press(a, "Approve it again");
   await title(a, "Approve this browser");
   await has(a, "Open Sagebrush in a browser you already use");

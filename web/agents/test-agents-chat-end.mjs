@@ -49,6 +49,14 @@ try {
   await press(P, "#to-end");
   ok((await seen(P, `${LEFT} < 5 && !${SHOWN}`)) && (await P.ev(`!!document.activeElement.closest('#editor')`)), "clicked: the end, the button gone, the keyboard still in the message box", [await P.ev(LEFT), await P.ev(`document.activeElement.outerHTML.slice(0, 80)`)]);
 
+  // ---- and to its first message
+  await P.ev(`(document.querySelector('#log').scrollTop = 300, true)`);
+  ok(await seen(P, `document.querySelector('#to-start').getClientRects().length > 0 && ${SHOWN}`) && await P.ev(`(() => { const [a, b] = ['#to-start', '#to-end'].map((q) => document.querySelector(q).getBoundingClientRect()); return a.right <= b.left; })()`), "away from the end: a button to the first message beside it, not over it");
+  await press(P, "#to-start");
+  ok((await P.ev(`document.querySelector('#log').scrollTop`)) === 0 && (await P.ev(`!!document.activeElement.closest('#editor')`)), "clicked: the first message, the keyboard still in the message box");
+  await press(P, "#to-end");
+  ok(await seen(P, `${LEFT} < 5 && !document.querySelector('#to-start').getClientRects().length`), "at the end: neither button");
+
   // ---- something new while reading above
   await P.draft("Please fix the failing tests in src/stats.py");
   await click(P, "#send");
