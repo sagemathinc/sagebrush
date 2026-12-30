@@ -10,7 +10,7 @@ import { messageLink } from "../message-link";
 import { agentText, type Answered, questionText, SIGNED_MAX, type Stamp, type Where, wordsText } from "./signed-words";
 import type { SignKey } from "./sign-key";
 
-export type Pressed = { /** the account whose page it was pressed in */ of: string; pressed: number; answered: Answered; many?: Stamp["many"]; stamp?: Stamp; /** being signed: as long as this isn't over */ run?: Promise<void> };
+export type Pressed = { /** the account whose page it was pressed in */ of: string; pressed: number; answered: Answered; many?: Stamp["many"]; stamp?: Stamp; /** being signed: as long as this isn't over */ run?: Promise<void>; /** told its signature, whenever it's made, before anything goes with it */ signed?: (s: Stamp) => void };
 type Asked = Parameters<typeof questionText>[0];
 /** the longest a message waits for its signature */
 export const SIGN_MS = 1500;
@@ -48,6 +48,7 @@ export function sign(p: Pressed, w: Where, text: string, key: (of: string) => Si
     try {
       const s: Omit<Stamp, "sig"> = { key: k.key, pressed: p.pressed, signed: Date.now(), ...(p.many ? { many: p.many } : {}), answered: p.answered };
       p.stamp = { ...s, sig: await k.sign(wordsText(w, text, s)) };
+      p.signed?.(p.stamp);
     } catch {}
   })();
   void (p.run = run).then(() => { if (p.run === run) delete p.run; });

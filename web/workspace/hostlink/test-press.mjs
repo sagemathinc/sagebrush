@@ -39,6 +39,19 @@ store.delete("sb-hosts-owner"); ok(!isHere("one") && !isHere(""), "nobody known 
   ok(of(answers(thread(done, runs(m("b", "Whole."), { kind: "tool", call: "x" })), 7)).join() === "after,t2,true", "…with a tool's call after it, it's whole");
   ok(of(answers(thread(done, turn("t3", [m("c", "A sensor's")], { fresh: true })), 8)).join() === "after,t1,false", "a session of a sensor's own isn't the chat's agent");
 }
+// ---- an answer whose key is there only after the press, its reply lost, sent again as a reload has it: one id, time and signature
+{
+  store.set("sb-hosts-owner", "one"); const { HostChats } = await import("./host-chats.ts"), calls = [], W = { host: "h", hostKey: "k", chat: "aaaaaaaaaaaaaaaa", id: "a1" };
+  let there = null, n = 0, kept, keptFirst;
+  const slow = { key: "A", sign: async () => `sig ${++n}` }, q = { id: "q1", text: "Which?", at: 1 };
+  const client = { dated: true, call: async (m, x) => { if (m !== "chat.answer") return { result: { events: [], last: 0 } }; keptFirst ??= kept?.sig === x.signed?.sig; calls.push(structuredClone(x)); return calls.length === 1 ? { timeout: true } : { result: { state: "started" } }; } };
+  const chats = () => new HostChats(client, { sign: (p, at, text) => sign(p, W, text, () => there) });
+  const C = chats(), p = C.press(W.chat, "Red", "a1", q); p.signed = (s) => { kept = structuredClone(s); };
+  const none = !p.stamp && !p.run; there = slow; const lost = await C.answer(W.chat, "q1", "Red", "a1", undefined, p);
+  await new Promise((r) => setTimeout(r, 5));
+  const again = await chats().answer(W.chat, "q1", "Red", "a1", undefined, signedBefore("one", kept).press);
+  ok(none && lost.unsure && keptFirst && again.state === "started" && n === 1 && calls.length === 2 && !!calls[0].signed && JSON.stringify(calls[0]) === JSON.stringify(calls[1]), "a key that comes after the press: the answer's signature is kept before it goes, and sent again it's the same answer", { none, lost, again, n, calls });
+}
 // ---- taken back while it waits for its signature: it doesn't go
 {
   store.set("sb-hosts-owner", "one"); const { HostChats } = await import("./host-chats.ts"), calls = [];

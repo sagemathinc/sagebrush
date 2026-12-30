@@ -327,7 +327,8 @@ async function send(b: Box) {
   delete b.sent.lost;
   // (signed as what its card shows: one whose question isn't here whole goes without)
   const sent = b.sent, press = b.whole || sent.signed ? A.press(b.chat, b.q, text, sent.id, sent.signed) : undefined;
-  void press?.run?.then(() => { if (press.stamp && b.sent === sent && !sent.signed) { sent.signed = press.stamp; if (b.busy) keep(b, true); } });
+  // (its signature is kept with it before it goes, also one begun only as it goes: sent again, it has the same)
+  if (press) press.signed = (s) => { if (b.sent === sent && !sent.signed) { sent.signed = s; if (b.busy) keep(b, true); } };
   // (kept with its id before it goes: after a reload in the middle, it's known if the host has it, and goes again as one)
   keep(b, true);
   const typing = b.el.contains(document.activeElement);
