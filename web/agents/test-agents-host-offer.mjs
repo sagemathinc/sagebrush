@@ -25,10 +25,11 @@ const home = tempHome("sb-agents-hostoffer-"), MB = 5;
 const R = await registry(home, { mb: MB }), bytes = R.files.claude.length, mb = Math.round(bytes / 1e6);
 // (a stand-in for OpenRouter as the host calls it: what each model was asked)
 const asked = [];
+let hold = null; // (while set, an answer waits for it)
 const provider = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (new URL(req.url).pathname.endsWith("/key")) return Response.json({ data: { limit: 2, limit_remaining: 1, usage: 1, expires_at: null } });
   if (req.method === "GET") return Response.json({ data: [] });
-  const b = await req.json(); asked.push({ model: b.model, text: JSON.stringify(b.messages) });
+  const b = await req.json(); asked.push({ model: b.model, text: JSON.stringify(b.messages) }); await hold;
   const c = (delta, finish_reason = null) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: b.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
   return new Response(c({ role: "assistant", content: `${b.model} answers.` }) + c({}, "stop") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
 } });
@@ -88,6 +89,17 @@ try {
   ok(await seen(`${buttons} === "Send it to Large One|Another model…" && /“first question” and 1 more wait here\\. Large One gets them once you say so, or with your next message\\./.test(${log})`) && asked.length === 0, "HO-says: another one chosen: which messages go where, and when; and nothing went yet", [await P.ev(log), await P.ev(buttons), asked.length]);
   await shot(P, "offer-wide-3-says"); await size(P, 390, 844, true); await shot(P, "offer-phone-3-says");
   ok(await P.ev(`(() => { const r = [...document.querySelectorAll("#log .turn:last-of-type .retry")].map((b) => b.getBoundingClientRect()); return r.length === 2 && r.every((x) => x.left >= 0 && x.right <= innerWidth); })()`), "HO-phone: both buttons whole on a phone"); await size(P, 1280, 900);
+  // (pressed, and before it's let go the chat's model is another, chosen in another browser: that one gets nothing by it)
+  for (const how of ["mouse", "finger"]) { const id = await P.ev(`document.querySelector("#threads .thread.on").dataset.thread`), sel = `#log .turn:last-of-type [data-retry="same"]`;
+    await P.ev(`(document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: "center" }), true)`); await sleep(200);
+    const at = await P.ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const press = (down) => how === "mouse" ? P.send("Input.dispatchMouseEvent", { type: down ? "mousePressed" : "mouseReleased", ...at, button: "left", clickCount: 1 }) : P.send("Input.dispatchTouchEvent", { type: down ? "touchStart" : "touchEnd", touchPoints: down ? [at] : [] });
+    await press(true); H.chats.set(id, { model: A.id });
+    const heard = await seen(`${who}.includes("Small One")`); await sleep(400);
+    const held = await P.ev(buttons); await press(false);
+    const now = await seen(`${buttons} === "Send it to Small One|Another model…"`); await sleep(1000);
+    ok(heard && held === "Send it to Large One|Another model…" && now && asked.length === 0, `HO-held-${how}: the model changed elsewhere while the button is pressed: nothing is sent to one it didn't name`, [heard, held, await P.ev(buttons), asked.length]);
+    H.chats.set(id, { model: Z.id }); await seen(`${buttons} === "Send it to Large One|Another model…"`); }
   // (its host's list of models comes after the page has drawn that)
   { const list = H.models.list, chat = await P.ev(`new URLSearchParams(location.search).get("chat")`); H.models.list = () => { throw new Error("not yet"); };
     await P.navigate(`${site}/agents/?speed=20&n=late${chat ? `&chat=${chat}` : ""}`); const early = await seen(`${buttons} === "Send it to Open model|Another model…"`);
@@ -123,6 +135,21 @@ try {
     await P.ev(`([...document.querySelectorAll(".om-menu button")].find((b) => b.textContent.startsWith(${JSON.stringify(name)})).click(), true)`); await P.until(`${who}.startsWith(${JSON.stringify(`Open model · ${name}`)})`); };
   await menu("Small One"); await say("third question"); await seen(`/maker\\/small answers/.test(${log}) && !/Working/.test(${log})`); await fresh();
   ok(await seen(`/^Open model · Small One/.test(${who})`) && toModels("third question") === "maker/small", "HO-next-menu: a new chat is on the model chosen last in a chat's own menu", [await P.ev(who), toModels("third question")]);
+  // (a message that waits behind a running turn says which open model gets it, whichever is chosen meanwhile)
+  { const LONG = "A model with a name far longer than any phone of ours is wid", L = H.models.add({ provider: "openrouter", model: "maker/long", name: LONG, key: KEY });
+    const chat = H.chats.create("open").id; H.chats.set(chat, { model: A.id }); let go; hold = new Promise((r) => { go = r; });
+    H.chats.send(chat, { id: "g1", text: "a question at work" }); await open(chat); await seen(`/Working/.test(${log})`); H.chats.send(chat, { id: "g2", text: "a question behind it" });
+    const tag = text("#log .user.queued .tag"), at = (n) => `${tag} === ${JSON.stringify(`Queued: sent to ${n} when the current turn ends`)}`;
+    ok(await seen(at("Small One")), "HO-goes-to: a message waiting behind a running turn says which open model gets it", await P.ev(tag));
+    await menu("Large One"); ok(await seen(at("Large One")), "HO-goes-to-other: another one chosen while it waits: that one", await P.ev(tag)); await shot(P, "goes-to");
+    H.chats.set(chat, { model: L.id }); await size(P, 390, 844, true); const named = await seen(at(LONG)), box = await P.ev(`(() => { const t = document.querySelector("#log .user.queued .tag"), r = t.getBoundingClientRect(), n = t.querySelector(".name"), end = t.querySelector(".goes-to").lastChild.getBoundingClientRect(); return { left: r.left, right: r.right, end: end.right, high: r.height, line: parseFloat(getComputedStyle(t).lineHeight) || 20, cut: n.scrollWidth > n.clientWidth && n.clientWidth > 30, title: n.title, wide: innerWidth }; })()`);
+    ok(named && box.left >= 0 && box.right <= box.wide && box.end <= box.right + 1 && box.high < box.line * 1.6 && box.cut && box.title === LONG, "HO-goes-to-long: a long name is cut on a phone, and the line stays one line with its last words", box); await shot(P, "goes-to-long");
+    { const at223 = async () => P.ev(`(() => { const t = document.querySelector("#log .user.queued .tag"), n = t.querySelector(".name"), log = document.querySelector("#log").getBoundingClientRect(), rs = [...t.querySelectorAll(".goes-to > span")].flatMap((s) => [...s.getClientRects()]); return { whole: n.scrollWidth <= n.clientWidth + 1 && n.getClientRects().length > 0 && n.getBoundingClientRect().width > 30, left: Math.min(...rs.map((r) => r.left)) - log.left, right: log.right - Math.max(...rs.map((r) => r.right)), wide: innerWidth, high: t.getBoundingClientRect().height }; })()`);
+      const fits = (b) => b.whole && b.left >= 0 && b.right >= 0 && b.wide === 223, got = [];
+      await size(P, 223, 480, true); got.push(await at223()); await shot(P, "goes-to-long-223"); H.chats.set(chat, { model: A.id }); const short = await seen(at("Small One")); got.push(await at223()); await shot(P, "goes-to-223");
+      ok(short && got.every(fits), "HO-goes-to-narrow: on a very narrow screen the line wraps, with the whole name, short or long", got); }
+    await size(P, 1280, 900); H.chats.set(chat, { model: Z.id }); await seen(at("Large One")); hold = null; go(); ok(await seen(`!document.querySelector("#log .user.queued") && !/Working/.test(${log})`, 30_000) && toModels("a question behind it") === "maker/large", "HO-goes-to-gets: …and it does", [toModels("a question behind it"), await P.ev(log)]);
+    H.models.remove(L.id); await fresh(); }
   // (one taken away while the person writes: the offer stays, and what's wrong is said; with nothing written it's another)
   { const Y = H.models.add({ provider: "openrouter", model: "maker/brief", name: "Brief One", key: KEY });
     await settings(); await row("Agent", "open"); await P.until(`[...document.querySelectorAll("${D}option")].some((o) => o.textContent.includes("Brief One"))`); await row("Model", Y.id); await button("Save"); await say("fourth question"); await seen(`/maker\\/brief answers/.test(${log}) && !/Working/.test(${log})`);

@@ -18,7 +18,7 @@ import { HANDLE_RE } from "../memory/store.ts";
 import { ERR } from "../protocol.ts";
 import { hasCredential } from "../secrets.ts";
 import { type AgentNow, stateOf, type Wants } from "./ends.ts";
-import { type As, AWAY_MAX, type Core, type Held, HOST_DAY, HOST_MINUTE, MASKED, MAX_HELD, MAX_TAGS, type Named, thatOne } from "./messages.ts";
+import { type As, AWAY_MAX, type Core, type Held, HOLD, HOST_MINUTE, HOST_SAID, MASKED, MAX_HELD, MAX_TAGS, type Named, thatOne } from "./messages.ts";
 
 type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown };
 /** The person's other hosts that work with this one. place: this one's name (address.ts placeOf); secret: what only that
@@ -36,7 +36,10 @@ const oneOf = (l: Record<string, string>, k: unknown) => (typeof k === "string" 
 export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number; /** (with "started", which is all that a host from before this knows) nobody can say whether its agent got it */ unsure?: true; /** "stopped", as it was too old before its agent got to it (an older host says that the person stopped it) */ late?: true; /** it went into a turn, whose agent hasn't read it yet */ unread?: true };
 /** ends: that host says how the turn that had it ends (ends.ts); an older one doesn't */
 export type Told = Became & { ends?: true };
-export type Received = Told & { /** it keeps the group that this is for */ group?: true } | { no: keyof typeof NO } | { later: keyof typeof LATER };
+/** At this part of the day's limit it's said that it comes near. */
+const NEAR = 0.8, MORE = "Only the person can have it take more: on this host's page, under Details.";
+const utc = (t: number) => `${new Date(t).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+export type Received = Told & { /** it keeps the group that this is for */ group?: true } | { no: keyof typeof NO } | { later: keyof typeof LATER; /** many: as many as in a day */ day?: true };
 /** What became of one here: over (ok, no), there (and waiting: queued), or waiting here (why; all: so does all else that goes there). */
 type Over = { ok: true; ago?: number } | { no: string; /** nor is that known */ unsure?: true };
 type End = Over | { there: true; queued: boolean; /** for a group, on a host from before messages kept theirs */ loose?: true } | { later: string; all?: true; order?: true };
@@ -299,6 +302,7 @@ export function openAway(c: Core, others: Others | undefined) {
       if (!still(m)) return { no: "it isn't held any more." };
     }
     if (typeof x?.no === "string") { back.add(m.id); return end({ no: `${place} didn't take it: ${oneOf(NO, x.no) ?? "it gave no reason"}.` }); }
+    if (x?.later === "many" && x.day === true) c.limit({ key: `there:@${id}`, tags: tags(), text: `Messages from the agents on this host to ${place} wait here now: ${place} has taken as many from this host as it may in 24 hours. They aren't lost, and go on by themselves as room comes free there. Only the person can have it take more, on the page of ${place}, under Details.` });
     if (typeof x?.later === "string") { back.add(m.id); return { later: `on ${place}, ${oneOf(LATER, x.later) ?? "it can't be taken now"}`, ...(x.later === "paused" || x.later === "many" ? { all: true as const } : {}), ...(x.later === "order" ? { order: true as const } : {}) }; }
     if (r.error?.code === ERR.LATE) { back.add(m.id); if (late(m)) return end({ no: "its deadline passed." }); }
     return r.closed || !connected(id) ? away : { later: `${place} couldn't take it now` };
@@ -504,9 +508,15 @@ export function openAway(c: Core, others: Others | undefined) {
     const again = chats.became(to, id) === "dropped";
     let count = () => {};
     if (!again) {
-      if (minute >= HOST_MINUTE || all.length >= HOST_DAY) {
-        const day = all.length >= HOST_DAY, why = day ? `more than ${HOST_DAY.toLocaleString("en")} messages in a day` : `more than ${HOST_MINUTE} messages in a minute`;
-        if (c.alertOnce(`${day ? "day" : "min"}:${key}`, day ? DAY : HOUR, to, `Messages from the agents on ${place} wait there for now: ${why} came from that host. They go on by themselves as it's under the limit.`)) log(`[messages] ${place} waits: ${why}`);
+      const max = c.hostDay(), tags = c.entry(to)!.tags;
+      if (all.length >= max) {
+        // (the time at which the next is taken: the one that is `max` back is a day old then)
+        const from = [...all].sort((a, b) => a - b)[all.length - max] + DAY;
+        c.limit({ key: `day${max}:${key}`, tags, chat: to, text: `Messages from the agents on ${place} wait there now: this host has taken ${max.toLocaleString("en")} from it in 24 hours, as many as it may. They aren't lost, and go on by themselves from ${utc(from)} on, as room comes free. ${MORE}` });
+        return { later: "many", day: true };
+      }
+      if (minute >= HOST_MINUTE) {
+        if (c.alertOnce(`min:${key}`, HOUR, to, `Messages from the agents on ${place} wait there for now: more than ${HOST_MINUTE} messages in a minute came from that host. They go on by themselves as it's under the limit.`)) log(`[messages] ${place} waits: more than ${HOST_MINUTE} messages in a minute`);
         return { later: "many" };
       }
       const g = c.guard({ key: `${p.from}@${host}`, shown: from }, { key: to, shown: p.to }, p.text, to);
@@ -516,7 +526,12 @@ export function openAway(c: Core, others: Others | undefined) {
         c.sentAt.set(key, [...all, t]); c.keepRates();
         return { no: "repeat" };
       }
-      count = () => { c.sentAt.set(key, [...all, t]); g.count(); };
+      count = () => {
+        c.sentAt.set(key, [...all, t]); g.count();
+        const n = all.length + 1;
+        if (n >= HOST_SAID && n < max * NEAR) c.alertOnce(`many:${key}`, DAY, to, `${HOST_SAID.toLocaleString("en")} messages from the agents on ${place} in a day. ${HOLD}`);
+        if (n >= max * NEAR) c.limit({ key: `near${max}:${key}`, tags, chat: to, text: `The agents on ${place} have sent this host ${n.toLocaleString("en")} of the ${max.toLocaleString("en")} messages that it takes from one other host in 24 hours. Once that's full, their messages wait there. ${MORE}` });
+      };
     }
     try { c.ends?.took({ id, host, orig: p.id, from: p.from, ...(p.by ? { by: p.by } : {}), chat: to }); } catch (e) { log(`[messages] one from ${from} couldn't be written down: ${(e as Error).message}`); return { later: "failed" }; }
     const r = c.deliver({ id, from, to: p.to, text: p.text, at: t, fromConversation: "", toConversation: to, ...(p.group ? { tag: c.entry(to)!.tags.find((x) => theirs(host, [x], p.tags).length) } : {}) }, { host, ...(p.left !== undefined ? { until: t + p.left } : {}) });
@@ -535,6 +550,8 @@ export function openAway(c: Core, others: Others | undefined) {
   }
 
   return {
+    /** How many messages each other host's agents sent here in the last day. */
+    taken: () => places().map((h) => ({ place: h.place, sent: (c.sentAt.get(`@${h.id}`) ?? []).filter((x) => Math.abs(now() - x) < DAY).length })),
     /** Whether a host works with this one: by its id; or by whom an agent of its is called here. */
     works: (id: string | undefined, from: string) => id !== undefined ? isOther(id) : places().some((h) => h.id === from.split("@").at(-1) || h.names.includes(from.split("@").at(-1)!)),
     /** An agent here has a tag that none had: the others say who has it there, before its next turn is told of them. */

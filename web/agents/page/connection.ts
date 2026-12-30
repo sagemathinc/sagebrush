@@ -280,6 +280,8 @@ export function mountPairing(ws: Workspace) {
   hooks.prefaceEnd = (key, ok) => delegateTasks.newsSettled(key, ok);
   agentUi = mountAgentPairing(ws, {
     program: "sagebrush-agent",
+    // The help box has the release command, including this site's origin (ownClaudeCommand in page.ts).
+    command: () => $("#help pre").textContent!.trim(),
     grantExtra: grantField,
     // (the Connect dialog says so while another tab of this browser has the agent, #1550)
     otherTab: () => (otherTabLive ? OTHER_TAB : null),

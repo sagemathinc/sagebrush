@@ -60,11 +60,15 @@ try {
   // ---- adding one, from a build that names no installer
   await P.navigate(`${site}/agents/?speed=20`);
   await P.until(`!!document.getElementById("sb-hosts-btn")`);
+  // (the site is asked first whether it serves a relay, "…" meanwhile: its answer takes a while here)
+  await P.ev(`(() => { const f = window.fetch; window.fetch = async (u, ...o) => { if (String(u) === "/api/share/me") await new Promise((r) => setTimeout(r, 1000)); return f(u, ...o); }; return true; })()`);
   await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
+  const waited = await P.ev(`!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-add > .sb-hosts-wait")`);
+  await P.until(`!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-add")?.innerText && !document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-wait")`);
   const add = await P.ev(`({ text: document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-add").innerText, copy: !!document.querySelector("dialog.sb-hosts-dlg .sb-copy") })`);
   // (a preview build serves its own beside the page, and says that one line)
   const its = `curl -fsSL ${site}/host/install.sh | sh`, bare = add.text.replace(its, "");
-  ok((bare === add.text ? /can't be added from this site yet/.test(bare) && !add.copy : add.copy) && !/curl|sagebrush host\b/.test(bare), "HU-add-none: a build that names no installer: hosts can't be added from here yet, and no command that wouldn't work", add);
+  ok(waited && (bare === add.text ? /can't be added from this site yet/.test(bare) && !add.copy : add.copy) && !/curl|sagebrush host\b/.test(bare), "HU-add-none: a build that names no installer: hosts can't be added from here yet, and no command that wouldn't work", add);
   await shot("add-none");
   await close();
 

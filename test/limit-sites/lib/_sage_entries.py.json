@@ -1,0 +1,102 @@
+{
+ "lib/_sage_entries.py ::  :: _FAILS = (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a caught refusal of another conversion: refuses nothing itself"
+ },
+ "lib/_sage_entries.py :: _find_common :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a caught refusal of another conversion: refuses nothing itself"
+ },
+ "lib/_sage_entries.py :: _numbers_meet :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: ....: except (TypeError, NotImplementedError) as e: return type(e).__name__ #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: NotImplementedError: a matrix over the Complex Interval Field with 53 bits of precision is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: TypeError: unsupported operand parent(s) for *: 'Full MatrixSpace of 0 by 1 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Ambient free module of rank 1 over the principal ideal domain Univariate Polynomial Ring in x over Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: TypeError: unsupported operand parent(s) for *: 'Full MatrixSpace of 1 by 0 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 0 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Full MatrixSpace of 1 by 0 dense matrices over Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: [{'NotImplementedError'}, {'NotImplementedError'}] #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: raise NotImplementedError(\"a matrix over the Complex Interval Field with %d bits of precision is not available in sagebrush yet\" % N.precision()) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "two rings that meet only in one we do not have: an unsupported feature, not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, *(repr(x.parent() if hasattr(x, \"parent\") else X) for x, X in zip((A, B), (R, S))))) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_entries.py :: common :: raise NotImplementedError(\"a matrix with entries of %s and %s is not available in sagebrush yet\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "two rings that meet only in one we do not have: an unsupported feature, not a cap"
+ },
+ "lib/_sage_entries.py :: empty_product_ring :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (A.parent(), B.parent())) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_entries.py :: from_constants :: raise NotImplementedError(\"%s of a matrix over %r is not available in sagebrush yet\" % (f.__name__, R)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_entries.py :: held_entry :: raise NotImplementedError(\"an interval in place of the only symbolic entry of a matrix over %s is not available in sagebrush yet\" % (SR,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_entries.py :: meets_rationals :: TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 2 dense matrices over Rational Field' and 'Full MatrixSpace of 1 by 2 dense matrices over Power Series Ring in t over Finite Field of size 5' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: meets_rationals :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, A.parent(), B.parent())) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_entries.py :: met :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, *(names[::-1] if left else names))) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_entries.py :: without_entries :: TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 0 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Full MatrixSpace of 1 by 0 dense matrices over Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: without_entries :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, A.parent(), B.parent() if isinstance(B, _sm.Matrix) else S)) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ }
+}

@@ -206,16 +206,33 @@ const PENDING = { stream: 1 << 20, connection: 4 << 20, wsOut: 8 << 20 };
 // (a packet of a few bytes costs the relay hundreds while it waits, so packets are counted too: with this many answers
 //  unsent, the relay reads nothing more from this client or its streams until half of them are out)
 const UNSENT = 1024;
+// (a client's turn: with this many packets and pings in one turn of the event loop, the relay reads nothing more from it for
+//  REST_MS, and the others have theirs.  A client that keeps to its credit can't get there: 32 streams of at most 12 packets)
+const TURN = 512, REST_MS = 50;
+// (a client also rests when this many more bytes have come in than its packets account for: twice the largest packet, which may
+//  still be on its way)
+const FRAMING = 2 * (5 + MAX_PACKET);
+// (the most bytes one unfinished packet can take: each byte of the largest in a piece of its own, with the longest header of 14,
+//  and the start of a ping.  Only pieces without content go beyond it)
+const UNFINISHED = 15 * (5 + MAX_PACKET) + 131;
 const TIMEOUTS = { dnsMs: test("TEST_DNS_TIMEOUT_MS", "10000"), connectMs: 10_000 };
-// (tests: STALL, lookups that never settle; FAIL, ones that fail after FAIL_MS; PIN, a host's address, not checked, for a local sink; DNS, a host's lookup
+// A stream that is closed while its host may still be reading: the host gets every byte, and then the end.  The relay lets go of
+// the socket when the host has closed too, or else
+//   idleMs  after the system last took a byte, while the relay still has some for it (long: it takes a slow host's in lumps)
+//   endMs   after it took the last one
+// Nothing the host sends moves either.  It is thrown away: `fast` bytes at once, then `slow` bytes every slowMs.  The host isn't cut
+// off for it, since that would also take what it hasn't read, unless it was never sent anything.
+// gone: the times from when the client itself has gone.  most: such streams for one connection
+const LEAVING = { ...(test("TEST_LEAVING", "null") ?? { idleMs: 300_000, endMs: 300_000, gone: { idleMs: 60_000, endMs: 10_000 } }), fast: 256 << 10, slow: 64 << 10, slowMs: 250, lookMs: 500, most: 32 };
+// (tests: STALL, lookups that never settle; FAIL, ones that fail after FAIL_MS; PIN, a host's address, not checked, for a local sink, known after PIN_MS; DNS, a host's lookup
 //  result, checked like a real one)
 const STALL = new Set(test("TEST_STALL_DNS", "[]"));
-const PIN = new Map(Object.entries(test("TEST_RESOLVE", "{}")));
+const PIN = new Map(Object.entries(test("TEST_RESOLVE", "{}"))), PIN_MS = test("TEST_RESOLVE_MS", "0");
 const DNS = new Map(Object.entries(test("TEST_DNS", "{}")));
 const FAIL = new Set(test("TEST_FAIL_DNS", "[]")), FAIL_MS = test("TEST_FAIL_DNS_MS", "0");
 const resolve4 = (host) => STALL.has(host) ? new Promise(() => {})
   : FAIL.has(host) ? new Promise((_, no) => setTimeout(() => no(new Error("no such name")), FAIL_MS))
-  : PIN.has(host) ? Promise.resolve([{ address: PIN.get(host) }])
+  : PIN.has(host) ? new Promise((yes) => { const a = [{ address: PIN.get(host) }]; PIN_MS ? setTimeout(yes, PIN_MS, a) : yes(a); })
   : DNS.has(host) ? Promise.resolve(DNS.get(host).map((address) => ({ address })))
   : lookup(host, { all: true, family: 4 });
 const LIMITS = {
@@ -344,14 +361,16 @@ server.on("upgrade", (req, socket, head) => {
   //  that is ending, or a client that never answers the close, still holds its slots while its memory exists)
   open.set(acct, (open.get(acct) ?? 0) + 1);
   live++;
-  socket.once("close", () => { open.set(acct, Math.max(0, (open.get(acct) ?? 1) - 1)); live--; });
+  // (rest: calls back once no bytes of this connection wait for a host any more, since those take memory as well)
+  let rest = (f) => f();
+  socket.once("close", () => rest(() => { open.set(acct, Math.max(0, (open.get(acct) ?? 1) - 1)); live--; }));
   const letIn = (yes) => wss.handleUpgrade(req, socket, head, (ws) => {
     // (a prototype connection ends when its key expires, even if it opened just before)
     if (allow === PROTO_ALLOW) {
       const t = setTimeout(() => { log({ closed: "proto key expired" }); ws.terminate(); }, Math.max(0, PROTO.expiresMs - Date.now()));
       ws.once("close", () => clearTimeout(t));
     }
-    relay(ws, acct, allow, yes);
+    rest = relay(ws, socket, acct, allow, yes);
   });
   if (!SITE || allow !== ALLOW) return letIn();
   // (the slots are held meanwhile, so what waits for the site is bounded too)
@@ -365,15 +384,38 @@ server.on("upgrade", (req, socket, head) => {
   });
 });
 
-function relay(ws, acct, allow, yes) {
+function relay(ws, socket, acct, allow, yes) {
   const t0 = Date.now(), use = { account: acct, up: 0, down: 0, streams: 0, blocked: 0, hosts: {} };
   const streams = new Map(), names = LOG_BLOCKED ? new Set() : null;
   let ended = false, last = Date.now(), unsent = 0, full = false, lookups = 0;
   // (what waits to go out to the client, in packets and in bytes; see UNSENT)
   const out = () => {
     unsent--;
-    if (full && unsent < UNSENT / 2) { full = false; ws.resume(); flow(); }
+    if (full && unsent < UNSENT / 2) { full = false; read(); flow(); }
   };
+  const read = () => { if (!full && !resting) ws.resume(); };
+  // (what this client has sent in this turn of the event loop)
+  let sentNow = 0, resting = null, framing = 0, unfinished = 0;
+  const rest = () => {
+    framing = 0;
+    if (resting || ended) return;
+    ws.pause();
+    resting = setTimeout(() => { resting = null; read(); }, REST_MS);
+  };
+  // (counted before `ws` hands out the packets of these bytes, and looked at after it has)
+  socket.prependListener("data", (b) => { framing += b.length; unfinished += b.length; });
+  socket.on("data", () => {
+    if (unfinished > UNFINISHED) end("frames without content", true);
+    else if (framing > FRAMING) rest();
+  });
+  const turn = (data) => {
+    // (128: this packet's own header, and a few more if it came in pieces)
+    framing = Math.max(0, framing - data.length - 128);
+    if (!sentNow++) setImmediate(() => { sentNow = 0; });
+    if (sentNow >= TURN) rest();
+  };
+  // (a ping or pong may come between the pieces of a packet, and isn't part of it: 6, its header)
+  const control = (data) => { unfinished = Math.max(0, unfinished - data.length - 6); turn(data); };
   const queued = () => {
     if (++unsent < UNSENT || full) return;
     full = true;
@@ -383,26 +425,79 @@ function relay(ws, acct, allow, yes) {
   const flow = () => {
     if (!full && ws.bufferedAmount < 1 << 20) for (const s of streams.values()) if (s.paused) { s.paused = false; s.socket?.resume(); }
   };
+  // (small answers: all that one read from the client asks for go out in one write)
+  let gathering = false;
+  const gather = () => {
+    if (gathering) return;
+    gathering = true;
+    socket.cork();
+    process.nextTick(() => { gathering = false; socket.uncork(); });
+  };
   const send = (type, id, payload) => {
     if (ended || ws.readyState !== 1) return;
     const b = Buffer.allocUnsafe(5 + (payload?.length ?? 0));
     b[0] = type; b.writeUInt32LE(id, 1);
     if (payload) b.set(payload, 5);
     queued();
+    if (type !== 0x02) gather();
     ws.send(b, out);
   };
   const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
   // (of: the stream it is about, since the client may have closed it and given its number to another)
-  const closeStream = (id, reason, of = streams.get(id)) => {
+  const closeStream = (id, reason, of = streams.get(id), letGo = drop) => {
     const s = streams.get(id);
     if (!s || s !== of) return;
     streams.delete(id);
-    drop(s);
+    letGo(s);
     send(0x04, id, Buffer.from([reason]));
   };
   // (a stream's bytes held here: queued before its socket exists, and written but not yet out of the socket)
   const held = (s) => s.queued + (s.socket?.writableLength ?? 0);
-  const drop = (s) => { clearTimeout(s.timer); s.queue = []; s.queued = 0; s.socket?.destroy(); };
+  // (bytes for the host that are lost: it sees a reset, never an end that looks like the real one)
+  const drop = (s) => {
+    const lost = held(s) > 0;
+    clearTimeout(s.timer);
+    s.queue = []; s.queued = 0;
+    if (lost && s.socket && !s.socket.connecting) s.socket.resetAndDestroy(); else s.socket?.destroy();
+    left(s);
+  };
+  // (closed streams whose hosts still get their last bytes: LEAVING.  Their numbers may be other streams' by now)
+  const leaving = new Set();
+  let emptied = null;
+  const left = (s) => { clearInterval(s.look); if (leaving.delete(s) && !leaving.size && emptied) { emptied(); emptied = null; } };
+  const leave = (s) => {
+    const { socket } = s;
+    if (socket ? socket.destroyed || (socket.connecting && !held(s)) : !held(s)) return drop(s);
+    leaving.add(s);
+    // (without a socket yet: once its host's name is known)
+    if (socket) finish(s);
+    if (leaving.size > LEAVING.most) drop([...leaving].find((t) => !held(t)) ?? leaving.values().next().value);
+  };
+  let goneAt = 0;
+  const finish = (s) => {
+    const { socket } = s;
+    if (!socket.connecting) clearTimeout(s.timer);
+    s.thrown = 0;
+    // (the relay's own idle limit would count what the host sends; this looks at what the system still has to take)
+    socket.setTimeout(0);
+    socket.end(() => { s.ended = Date.now(); });
+    const toTake = () => socket.writableLength + (socket._handle?.writeQueueSize ?? 0);
+    let was = toTake(), moved = Date.now();
+    s.look = setInterval(() => {
+      const n = toTake(), now = Date.now(), t = goneAt ? LEAVING.gone : LEAVING;
+      if (n !== was) { was = n; moved = now; }
+      if (now - Math.max(s.ended ?? moved, goneAt) > (s.ended ? t.endMs : t.idleMs)) drop(s);
+    }, LEAVING.lookMs).unref();
+    socket.resume();
+  };
+  const throwAway = (s, n) => {
+    if ((s.thrown += n) <= LEAVING.fast) return;
+    if (!s.wrote) return drop(s);
+    s.thrown -= LEAVING.slow;
+    s.socket.pause();
+    clearTimeout(s.timer);
+    s.timer = setTimeout(() => s.socket.resume(), LEAVING.slowMs);
+  };
   const count = (n, dir) => {
     use[dir] += n; usage.add(acct, n); last = Date.now();
     const day = usage.read(acct);
@@ -414,12 +509,15 @@ function relay(ws, acct, allow, yes) {
   };
   // (hard: a resource failure; the socket is destroyed at once. Otherwise a close, and the socket destroyed if the client
   //  hasn't finished it within 5 s)
-  const end = (why, hard = false, code = 1000) => {
+  const end = (why, hard = false, code = 1000, itself = false) => {
     if (ended) return;
     conns.delete(conn);
     for (const id of [...streams.keys()]) closeStream(id, REASON.voluntary);
     ended = true;
-    if (full) ws.resume();
+    // (itself: the client has gone of its own accord, so what it sent still goes out; else it was let go, and nothing does)
+    for (const s of leaving) if (!itself) drop(s); else goneAt = Date.now();
+    clearTimeout(resting);
+    if (full || resting) ws.resume();
     clearInterval(timer);
     clearTimeout(trusted);
     if (hard) ws.terminate();
@@ -458,11 +556,15 @@ function relay(ws, acct, allow, yes) {
   // (to the host; writes: packets not yet out, so that empty or tiny ones can't pile up without counting)
   const write = (id, s, b) => {
     s.writes++;
+    s.wrote ||= b.length > 0;
     if (!s.socket.write(b, () => { s.writes--; grant(id, s); })) s.waiting = true;
   };
 
-  ws.on("ping", (data) => { if (!ended && ws.readyState === 1) { queued(); ws.pong(data, false, out); } });
+  ws.on("pong", control);
+  ws.on("ping", (data) => { control(data); if (!ended && ws.readyState === 1) { queued(); gather(); ws.pong(data, false, out); } });
   ws.on("message", (data, isBinary) => {
+    unfinished = 0;
+    turn(data);
     if (!isBinary) return end("text frames aren't Wisp", true);
     const m = Buffer.isBuffer(data) ? data : Buffer.concat(data);
     if (m.length < 5 || ended) return;
@@ -476,21 +578,23 @@ function relay(ws, acct, allow, yes) {
       // (a lookup goes on after its stream is closed, so those are counted as well)
       if (streams.size >= LIMITS.streams || lookups >= LIMITS.streams) return send(0x04, id, Buffer.from([REASON.throttled]));
       // (credit: the packets the client may still send on this stream; waiting: a write returned false, until drain)
-      const s = { socket: null, queue: [], queued: 0, credit: CREDIT, writes: 0, waiting: false, paused: full, timer: null };
+      const s = { socket: null, queue: [], queued: 0, credit: CREDIT, writes: 0, wrote: false, waiting: false, paused: full, timer: null };
       streams.set(id, s);
       use.streams++;
       use.hosts[host] = (use.hosts[host] ?? 0) + 1;
       // (the relay resolves the name itself and connects to that address: public addresses only, all of them checked)
-      s.timer = setTimeout(() => closeStream(id, REASON.unreachable, s), TIMEOUTS.dnsMs);
+      // (its client may have closed it meanwhile: then its bytes still go out, or there is nobody left to tell)
+      const fail = (reason) => { if (leaving.has(s)) drop(s); else closeStream(id, reason, s); };
+      s.timer = setTimeout(() => fail(REASON.unreachable), TIMEOUTS.dnsMs);
       lookups++;
       resolve4(host).finally(() => lookups--).then((addrs) => {
-        if (streams.get(id) !== s) return;
+        if (streams.get(id) !== s && !leaving.has(s)) return;
         clearTimeout(s.timer);
-        if (!addrs.length || (!PIN.has(host) && !addrs.every((a) => publicV4(a.address)))) { use.blocked++; return closeStream(id, REASON.blocked); }
+        if (!addrs.length || (!PIN.has(host) && !addrs.every((a) => publicV4(a.address)))) { use.blocked++; return fail(REASON.blocked); }
         const socket = net.connect({ host: addrs[0].address, port });
         s.socket = socket;
         socket.setNoDelay(true);
-        s.timer = setTimeout(() => closeStream(id, REASON.unreachable, s), TIMEOUTS.connectMs);
+        s.timer = setTimeout(() => fail(REASON.unreachable), TIMEOUTS.connectMs);
         socket.once("connect", () => clearTimeout(s.timer));
         // (the one drain listener: writing may go on, and the client may have more credit)
         socket.on("drain", () => { s.waiting = false; grant(id, s); });
@@ -500,15 +604,17 @@ function relay(ws, acct, allow, yes) {
         if (s.paused) socket.pause();
         grant(id, s);
         socket.on("data", (b) => {
+          if (leaving.has(s)) return throwAway(s, b.length);
           count(b.length, "down");
           send(0x02, id, b);
           if (ws.bufferedAmount > 4 << 20) { s.paused = true; socket.pause(); }
         });
-        socket.on("end", () => closeStream(id, REASON.voluntary, s));
+        socket.on("end", () => closeStream(id, REASON.voluntary, s, leave));
         socket.on("error", (e) => closeStream(id, e.code === "ECONNREFUSED" ? REASON.refused : REASON.network, s));
         socket.setTimeout(LIMITS.idleSeconds * 1000, () => closeStream(id, REASON.timeout, s));
-        socket.on("close", () => clearTimeout(s.timer));
-      }, () => closeStream(id, REASON.unreachable, s));
+        socket.on("close", () => { clearTimeout(s.timer); left(s); });
+        if (leaving.has(s)) finish(s);
+      }, () => fail(REASON.unreachable));
       return;
     }
     if (type === 0x02) {
@@ -521,7 +627,9 @@ function relay(ws, acct, allow, yes) {
       if (--s.credit < 0) return end("the client ignored its credit", true);
       if (held(s) + b.length > PENDING.stream) return end("too much pending in one stream", true);
       let all = b.length;
-      for (const t of streams.values()) all += held(t);
+      for (const t of [...streams.values(), ...leaving]) all += held(t);
+      // (first the closed ones go, the oldest first, and their hosts see a reset)
+      for (const t of leaving) if (all > PENDING.connection) { all -= held(t); drop(t); }
       if (all > PENDING.connection) return end("too much pending in the connection", true);
       if (!s.socket) { s.queue.push(b); s.queued += b.length; return; }
       write(id, s, b);
@@ -530,11 +638,12 @@ function relay(ws, acct, allow, yes) {
     }
     if (type === 0x04) {
       const s = streams.get(id);
-      if (s) { streams.delete(id); drop(s); }
+      if (s) { streams.delete(id); leave(s); }
     }
   });
-  ws.on("close", () => end("the client closed"));
+  ws.on("close", () => end("the client closed", false, 1000, true));
   ws.on("error", () => end("the WebSocket failed", true));
+  return (f) => { if (leaving.size) emptied = f; else f(); };
 }
 
 // (run as the program, through a symbolic link too: a deployment's "current")

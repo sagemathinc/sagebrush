@@ -8,6 +8,8 @@ the relay copies bytes and can't read them.
 - `server.mjs`: the relay (Node 24 or later, and `ws`). One source for a VM and for a container.
 - `usage.mjs`: the day's byte counts, behind three functions (`read`, `add`, `save`).
 - `test-wisp.mjs`: its tests, with nothing outside the machine.
+- `test-floods.mjs`: many tiny frames at once from one client.
+- `test-last-bytes.mjs`: a stream that is closed right after its last bytes.
 - `load.mjs`: many clients at once, some of which don't read; it reports the relay's memory.
 
 Nothing here is deployed by a workflow.
@@ -85,6 +87,32 @@ ends the wait. Without `DRAIN_S` it is the same, with no wait.
 What waits for it is counted in bytes and in packets. At 1,024 packets or 4 MiB the relay stops reading its streams, and at
 1,024 packets the client too, until it has read. Pings count like any packet. At most 32 name lookups run at once for
 one connection, closed streams' included.
+
+## A closed stream's last bytes
+
+When a client closes a stream, or the host ends its side, the host still gets every byte the client sent, and then the end:
+also when the host's name isn't known yet. (Wisp says that a CLOSE closes the stream and its socket at once, and nothing of
+bytes still on their way; a program that sends something and closes means it to arrive.) The relay lets go of the socket when
+the host has closed too, or else:
+
+- while it still has bytes for the host: 5 minutes after the system last took one. A slow host that goes on reading has as long as it needs;
+- once the system has them all: 5 minutes after the last one.
+
+If the client itself has gone, these are 1 minute and 10 seconds. Nothing the host sends makes them longer. If the relay ends the
+connection (an account that is switched off, a limit), nothing more goes out for it.
+
+What the host still sends is thrown away: 256 KiB at once, then 256 KiB a second. It isn't cut off for sending, as it would lose what
+it hasn't read yet; only a host that was never sent anything is.
+
+Until then the bytes count for the client's connection, 4 MiB in all, and the connection keeps its place. At most 32
+closed streams wait for one connection. Where the relay gives up with bytes left, the host sees a reset, never an end that
+looks like the real one.
+
+## Many tiny frames
+
+Small answers to one read go out in one write. After 512 packets and pings in one turn of the event loop the relay reads
+nothing more from that client for 50 ms, so that the others have their turn. A client that keeps to its credit doesn't get
+there. A message in empty pieces that never ends, which no browser sends, closes the connection.
 
 ## What the host list is, and what it is not
 

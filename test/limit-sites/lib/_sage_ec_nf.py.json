@@ -1,0 +1,22 @@
+{
+ "lib/_sage_ec_nf.py :: EllipticCurve_number_field.change_ring :: raise NotImplementedError(\"change_ring of an elliptic curve over %s to %s is not available in Sagebrush yet\" % (K, R)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "the curve over a field with no map from the number field that we have (RR, CC, a p-adic field): unsupported there; not a cap"
+ },
+ "lib/_sage_ec_nf.py :: EllipticCurve_number_field.has_cm :: NotImplementedError: complex multiplication is likely, by QQ(sqrt(-15)), but proving it is not available in Sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "a proof of complex multiplication for an irrational integral j-invariant needs class polynomials: refused in words when the reductions don't exclude it; not a cap"
+ },
+ "lib/_sage_ec_nf.py :: EllipticCurve_number_field.has_cm :: field, nothing is proved, and that is a NotImplementedError. #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "a proof of complex multiplication for an irrational integral j-invariant needs class polynomials: refused in words when the reductions don't exclude it; not a cap"
+ },
+ "lib/_sage_ec_nf.py :: EllipticCurve_number_field.has_cm :: raise NotImplementedError(\"complex multiplication is likely, by QQ(sqrt(%d)), but proving it is not available in Sagebrush yet\" % found) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "a proof of complex multiplication for an irrational integral j-invariant needs class polynomials: refused in words when the reductions don't exclude it; not a cap"
+ }
+}

@@ -1,7 +1,8 @@
 // The Agents page (web/agents/page.ts): nobody is signed in here any more, and this browser's computers are an account's.
 // Their chats are hidden then (hostlink/sign-out.ts hostsHidden: no list, title, preview, text or search of them, in any
 // tab, and none is connected), and nothing is deleted: the same account signed in again has them all back, another one's
-// sign-in deletes them, as ever. No answer from the site hides nothing.
+// sign-in deletes them, but for the drafts, typed answers and sent messages that say whose they are: they wait for that
+// account; they go after 30 days, at the next write. No answer from the site hides nothing.
 // - Noticed as a computer's connection is refused for want of a sign-in, as the page is looked at again or the network is
 //   back, while the person uses it (asked every two minutes at most: never by itself, for a question is the account's
 //   activity), and at once when another tab of this browser has noticed.
@@ -17,6 +18,7 @@ import { ACCOUNT_READ, askSite, loadAgain, lookUp, STAYS } from "../../workspace
 import { signInUrl } from "../../share-client/upload";
 import { DOUBT_EVENT, DOUBT_KEY, setSignedInHere, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { accountHash } from "../../sync-protocol/protocol";
+import { linksHere } from "../../share-client/link-keys";
 import { askOwner, copyHidden, copyKept, forgetHosts, hostsHidden, HOSTS_FORGOTTEN, inDoubt, isHostChat, isNewHostChat, linkEpoch, onlyHere, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { asks } from "./afresh";
@@ -34,7 +36,7 @@ import { uiNext } from "./ui-flag";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 /** Which chat and answers this tab had words in as the page noticed, and whose they are: for the notice, which reads the
- *  words themselves where they're kept (unsent.ts). Another account's are neither shown nor kept. */
+ *  words themselves where they're kept (unsent.ts). Another account's aren't shown. */
 const TEXT_KEY = "sb-signed-out-text";
 const EVERY_MS = 120_000, SOON_MS = 5000, HUSH_MS = 2000;
 const text = {
@@ -107,6 +109,8 @@ function closeAll(link = false) {
   hushToasts(HUSH_MS);
 }
 
+/** Said there where this browser has keys of private links, or can't tell: they go with the rest (hostlink/sign-out.ts). */
+const LINK_KEYS_GO = "The keys of private links made in this browser are deleted too: from here those links can't be copied or updated any more.";
 const its = (id: string) => isHostChat(id) || isNewHostChat(id);
 /** What the person wrote for the computers and hasn't sent or saved, in words for a question; "" none. */
 const unsent = (): string => { const l = unsentSaid(); return l && `\n\nThis goes too, not sent or saved yet: ${l}.`; };
@@ -118,11 +122,11 @@ function keepTyped() {
 }
 async function remove(b: HTMLButtonElement) {
   b.disabled = true;
-  const here = await onlyHere(), notes = here === false ? "" : here ? "\n\nSome bookmarks, notes or board posts are only in this browser: none of your computers has them yet. They are deleted too." : "\n\nThis browser can't tell now whether your computers have all your bookmarks, notes and board posts. Any that are only here are deleted too.";
+  const here = await onlyHere(), l = await linksHere(), keys = l && !l.length ? "" : `\n\n${LINK_KEYS_GO}`, notes = here === false ? "" : here ? "\n\nSome bookmarks, notes or board posts are only in this browser: none of your computers has them yet. They are deleted too." : "\n\nThis browser can't tell now whether your computers have all your bookmarks, notes and board posts. Any that are only here are deleted too.";
   b.disabled = false;
   if (!b.isConnected || !hidden()) return;
   const alone = !paired(), what = here === false ? "Each of them is on a computer of yours too, and stays there." : here ? "Some of them are only in this browser: none of your computers has them. They are deleted for good." : "This browser can't tell now whether your computers have all of them. Any that are only here are deleted for good.";
-  if (!confirm(alone ? `Remove your bookmarks, notes and board posts from this browser? ${what}${unsent()}` : `Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${notes}${unsent()}`)) return;
+  if (!confirm(alone ? `Remove your bookmarks, notes and board posts from this browser? ${what}${keys}${unsent()}` : `Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${notes}${keys}${unsent()}`)) return;
   b.disabled = true; b.textContent = "Removing…";
   await forgetHosts();
   text.set([]);

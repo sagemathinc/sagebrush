@@ -6445,6 +6445,8 @@ class RealIntervalField_:
         if x is None:
             raise TypeError("unable to convert None to real interval")
         if y is None and isinstance(x, (tuple, list)):
+            if type(x).__name__ == "_ContinuedFraction":
+                return x._element_of(self)
             if len(x) != 2:
                 raise TypeError("list defining an interval must have length 2")
             return self._join(*map(placed, x))
@@ -6697,6 +6699,9 @@ class RealIntervalElement:
             Real Interval Field with 53 bits of precision
         """
         return self._F_
+
+    def _latex_(self):
+        return str(self)
 
     def __repr__(self):
         """As Sage prints an interval: sage.rings.real_mpfi.printing_style
@@ -6960,6 +6965,9 @@ class RealIntervalElement:
         return self._o(o) - self
 
     def __mul__(self, o):
+        if callable(getattr(o, "nrows", None)) and not (o.nrows() and o.ncols()):
+            # (a matrix without entries: its own product, _sage_entries.beside_none)
+            return NotImplemented
         o = self._o(o)
         p = [self._lo * o._lo, self._lo * o._hi, self._hi * o._lo, self._hi * o._hi]
         r = self._F_._mk(min(p), max(p))

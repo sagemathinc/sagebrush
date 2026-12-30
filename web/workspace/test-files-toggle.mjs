@@ -169,12 +169,13 @@ try {
       // (the room refused: Run all moved right of the button by hand changes the bar's rows)
       let full = null;
       if (under.length) { const s0 = shape(), m = runEl.style.marginLeft; runEl.style.marginLeft = Math.ceil(b.right + 8 - run.left + (parseFloat(m) || 0)) + "px"; full = shape() !== s0; runEl.style.marginLeft = m; }
-      return { phone: document.documentElement.classList.contains("phone"), y: Math.round(scrollY), stuck: bar.classList.contains("stuck"), shape: shape(),
+      return { phone: document.documentElement.classList.contains("phone"), y: Math.round(scrollY), max: document.documentElement.scrollHeight - innerHeight, stuck: bar.classList.contains("stuck"), shape: shape(),
         fit: [...bar.classList].filter((c) => c.startsWith("fit")).join(" "), connect: !!document.getElementById("agentbtn")?.offsetParent, run: [run.left, run.top].map(Math.round),
         column: Math.round(main.getBoundingClientRect().left + parseFloat(getComputedStyle(main).paddingLeft)), gap: Math.round(run.left - b.right), under, full,
         pressable: hits.every((hit) => !!hit && (hit.id === "runall" || !!hit.closest?.("#runall"))) }; })()`);
     const top = await bar(0), down = await bar(500), near = await bar("near"), back = await bar(0);
-    if (top.phone || top.stuck || !down.stuck || down.y !== 500 || down.run[1] > 40) notStuck.push({ width, top, down });
+    // (500 px, or the page's end where it is shorter: a bar with a row less, as without Run stale, can end it before)
+    if (top.phone || top.stuck || !down.stuck || down.y !== Math.min(500, Math.round(down.max)) || down.run[1] > 40) notStuck.push({ width, top, down });
     for (const s of [top, back]) if (s.run[0] !== s.column) atColumn.push({ width, s });
     const same = (s) => s.shape === top.shape && s.fit === top.fit && s.connect === top.connect;
     if (!same(down) || !same(near) || !same(back) || (width >= 1000 && down.run[0] !== top.run[0])) changed.push({ width, top, down, near, back });

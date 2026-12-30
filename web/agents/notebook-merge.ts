@@ -46,18 +46,19 @@ function ran(b: Side, x: Side, id: string, runs = false): boolean {
   return wrote(c) !== wrote(was) || (count(c) !== count(was) && count(c) !== x.place.get(id)) || (runs && count(c) !== count(was) && count(was) !== "" && count(was) !== b.place.get(id)) || (c.ms != null && (c.ms !== was?.ms || c.code !== was?.code)) || !!x.ended?.has(id);
 }
 const ASK = Symbol("the person chooses");
-/** How a cell's text edited on both sides is put together, or null; and `cells`, the ids of those that were. */
-export type Texts = { merge(base: string, mine: string, theirs: string): string | null; cells: string[] };
+/** How a cell's text edited on both sides is put together, or null; `own`: a cell's metadata without what was
+ *  noted of its text's line ends (nbformat.js) and of a run that failed; and `cells`, the ids of those that were. */
+export type Texts = { merge(base: string, mine: string, theirs: string): string | null; own(metadata: unknown): unknown; cells: string[] };
 /** The cell `was`, its text edited on both sides, as one: with no result. Whatever else of it changed on both: asked. */
 function joined(was: Cell, mine: Cell, there: Cell, texts: Texts): Cell | typeof ASK {
-  const [b, m, t] = [was, mine, there].map((c) => c.code), rest = (c: Cell) => words({ ...c, code: "" });
+  const [b, m, t] = [was, mine, there].map((c) => c.code), rest = (c: Cell) => words({ ...c, code: "", metadata: texts.own(c.metadata) });
   if (typeof b !== "string" || typeof m !== "string" || typeof t !== "string" || m === b || t === b || m === t) return ASK;
   const from = rest(there) === rest(was) || rest(there) === rest(mine) ? mine : rest(mine) === rest(was) ? there : null;
   const code = from && texts.merge(b, m, t);
   if (!from || code === null) return ASK;
   texts.cells.push(was.id);
-  const { ms: _t, metadata, ...cell } = from, { ms: _m, failed: _f, ...sagebrush } = markOf(from);
-  return { ...cell, code, outputs: [], n: null, ...(isObj(metadata) ? { metadata: isObj(metadata.sagebrush) ? { ...metadata, sagebrush } : metadata } : {}) };
+  const { ms: _t, metadata, ...cell } = from, own = texts.own(metadata);
+  return { ...cell, code, outputs: [], n: null, ...(isObj(own) && Object.keys(own).length ? { metadata: own } : {}) };
 }
 /** Cell `id` as both sides leave it (undefined: gone). */
 function one(b: Side, m: Side, t: Side, id: string, own: boolean, runs: boolean, texts?: Texts): Cell | undefined | typeof ASK {

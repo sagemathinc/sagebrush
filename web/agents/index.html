@@ -110,7 +110,7 @@
   #threads .tnew-host { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; line-height: 20px; width: 26px; padding: 0; cursor: pointer; }
   #threads .tnew-host:hover { background: light-dark(#e8e5db, #2c302d); }
   #threads .thost-upd { flex: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 7px; cursor: pointer; } #threads .thost-upd:hover { color: var(--ink); text-decoration: underline; }
-  /* (the next UI: one way to begin a chat stands out, "+ New chat". A section's own "+", and "+ Host", are quiet: the first
+  /* (the next UI: one way to begin a chat stands out, "+ New chat". A section's own "+", and "Connect a computer", are quiet: the first
      is there under the pointer or the keyboard, and always on a touch screen) */
   body.ui-next #threads .tnew-host { border-color: transparent; background: transparent; color: var(--muted); } body.ui-next #threads .tnew-host:is(:hover, :focus-visible) { background: light-dark(#e8e5db, #2c302d); color: var(--ink); }
   @media (hover: hover) and (pointer: fine) { body.ui-next #threads .thost:not(:hover, :focus-within) .tnew-host { opacity: 0; } }
@@ -145,7 +145,7 @@
   #in-project { border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 4px 8px; border-radius: 8px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #in-project:hover { background: light-dark(rgba(0, 0, 0, .06), rgba(255,255,255,.081)); color: var(--ink); } #in-project[hidden] { display: none; }
   @media (max-width: 700px) { #in-project { padding: 4px 0; } #in-project span:not(.ip-as) { display: none; } #in-project:not(:has(.ip-as)) { display: none; } }
   /* (its name for messages beside its title, where the two differ: in the same line, cut before the title is gone) */
-  #threads .thread:has(.tas) .tname { flex-shrink: 1000; min-width: 40px; } #threads .tas { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
+  #threads .thread:has(.tas) .tname { flex-shrink: 1000000000; min-width: 40px; } #threads .thread:has(.tas) .tplace:not(.tagain) { flex-shrink: 1000000; min-width: 0; } #threads .tas { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
   /* (when it goes on, beside it, whole: the chat's name gives way, its name for messages is in the tip) */
   #threads .thread:has(.tagain) .tas { display: none; } #threads .thread:has(.tagain) .tname { flex-shrink: 1000; min-width: 40px; } #threads .tplace.tagain { flex: 0 1 auto; min-width: 0; max-width: none; }
   dialog.project-dlg.host-chat-dlg .hcs-row { grid-template-columns: 145px 1fr; } dialog.project-dlg .pj-also { display: grid; grid-template-columns: 145px 1fr; gap: 10px; margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-also[hidden] { display: none; } dialog.project-dlg .muted { color: var(--muted); font-size: 13px; } button.linkish { border: 0; padding: 0; background: none; font: inherit; color: var(--accent2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; border-radius: 3px; } @media (max-width: 480px) { dialog.project-dlg.host-chat-dlg :is(.hcs-row, .pj-also) { grid-template-columns: 1fr; gap: 4px; } } dialog.project-dlg .hcs-row[hidden] { display: none; } dialog.project-dlg p { margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-says { min-height: 2.9em; color: var(--muted); } dialog.project-dlg .pj-no { color: light-dark(#b3261e, #f08779); } dialog.project-dlg .pj-no:empty { display: none; }
@@ -432,6 +432,8 @@
   /* (in line with the box under it, and where it was as its scrollbar comes) */
   body.ui-next #log { scrollbar-gutter: stable both-edges; }
   .msg, .doc { overflow-wrap: anywhere; }
+  /* (each piece of Markdown is drawn between its own top and bottom) */
+  :where(.msg, .user .bubble, .doc, .hc-doc, .host-md, .host-nb-md, .ask-q, .ask-q > .board-text) { display: flow-root; overflow-y: clip; }
   .msg table { display: block; overflow-x: auto; max-width: 100%; }
   #log > * { max-width: 760px; margin-left: auto; margin-right: auto; }
   #empty { max-width: 640px; margin: 10vh auto 0; text-align: center; color: var(--muted); }
@@ -467,6 +469,11 @@
   @media (hover: none) { .user:has(> .copy-msg) { margin-bottom: 6px; } }
   .user.note .bubble { background: transparent; border: 1px dashed light-dark(#c9c5b8, #4e514e); }
   .user.queued .bubble { opacity: .75; }
+  .user .tag:has(> .goes-to) { max-width: 100%; }
+  .goes-to { display: flex; white-space: pre; } .goes-to > .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* (where the name would have no room beside the words, the line wraps) */
+  .user.queued { container: sb-queued / inline-size; }
+  @container sb-queued (max-width: 330px) { .user .tag:has(> .goes-to) { max-width: 100cqw; justify-self: start; } .goes-to { display: block; white-space: normal; overflow-wrap: anywhere; } }
   .user .bubble > :first-child, .msg > :first-child { margin-top: 0; }
   .user .bubble > :last-child, .msg > :last-child { margin-bottom: 0; }
   .tag { font-size: 12px; color: var(--muted); margin-top: 3px; }
@@ -510,7 +517,8 @@
   .diff .del { background: light-dark(#fbe7e3, #372623); color: light-dark(#8a2a1a, #f79b89); }
   .diff .note { white-space: normal; color: light-dark(#6b6458, #a5a9a6); font-style: italic; padding: 4px 10px; }
 
-  .attention { border: 1px solid light-dark(#e5b567, #714f0d); background: light-dark(#fff8ea, #222522); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+  .attention { border: 1px solid light-dark(#e5b567, #714f0d); background: light-dark(#fff8ea, #222522); border-radius: 10px; padding: 10px 12px; margin: 8px 0; position: relative; z-index: 1; }
+  #log, #task-view, .hc-log { isolation: isolate; }
   .attention.approved { border-color: light-dark(#b9d7b5, #3c5039); background: light-dark(#f2f8f0, #222720); }
   .attention.denied { border-color: light-dark(#e2b9b0, #654a44); background: light-dark(#fbf1ee, #2d2422); }
   .att-title { font-weight: 600; }
@@ -570,11 +578,11 @@
   .composer-wrap { flex: none; padding: 8px 16px 14px; }
   /* (the end of the chat isn't in view: a round button back down, with a dot once something new came there) */
   .to-end-at { flex: none; height: 0; position: relative; }
-  #to-end { position: absolute; left: 50%; bottom: 6px; width: 34px; height: 34px; margin-left: -17px; padding: 0; display: grid; place-items: center; border: 1px solid light-dark(#d5d1c4, #444744); border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 1px 6px #0002; cursor: pointer; z-index: 2; }
-  #to-end[hidden], body.task-shown .to-end-at { display: none; }
-  #to-end:hover { background: light-dark(#e8e5db, #2c302d); } #to-end:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+  :is(#to-start, #to-end) { position: absolute; left: 50%; bottom: 6px; width: 34px; height: 34px; margin-left: 4px; padding: 0; display: grid; place-items: center; border: 1px solid light-dark(#d5d1c4, #444744); border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 1px 6px #0002; cursor: pointer; z-index: 2; }
+  #to-start { margin-left: -38px; } #to-start[hidden] + #to-end { margin-left: -17px; } :is(#to-start, #to-end)[hidden], body.task-shown .to-end-at { display: none; } #to-start:disabled { color: var(--muted); cursor: progress; }
+  :is(#to-start, #to-end):hover { background: light-dark(#e8e5db, #2c302d); } :is(#to-start, #to-end):focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
   #to-end.new::after { content: ""; position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
-  @media (pointer: coarse) { #to-end { width: 44px; height: 44px; margin-left: -22px; } }
+  @media (pointer: coarse) { :is(#to-start, #to-end) { width: 44px; height: 44px; } #to-start { margin-left: -48px; } #to-start[hidden] + #to-end { margin-left: -22px; } }
   main.drop-files .composer { border-color: var(--accent2); box-shadow: 0 0 0 2px var(--accent2); }
   .composer { max-width: 760px; margin: 0 auto; border: 1px solid light-dark(#d5d1c4, #444744); background: var(--card); border-radius: 14px; box-shadow: 0 1px 6px #0000000d; padding: 8px 10px 8px 12px; }
   .composer:focus-within { border-color: light-dark(#b5b0a0, #606461); }
@@ -963,15 +971,17 @@
   /* (a section's heading row: the heading, and room beside it for the section's own buttons; in the classic page the row
      isn't a box at all, the heading laid out as before) */
   nav.side .sec-hrow { display: contents; }
+  nav.side .sec-hrow > #sb-hosts-btn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.ui-next nav.side .sec-hrow { display: flex; align-items: center; gap: 2px; flex: none; } body.ui-next nav.side .sec-hrow .sec-h { flex: 1; }
-  /* (hosts, behind the preview switch (page/hosts.ts): "+ Host" beside the Files heading; the dialog's command) */
+  /* (hosts, behind the preview switch (page/hosts.ts): "Connect a computer" beside the Files heading; the dialog's command) */
   .sb-hosts-plus { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; font: inherit; font-size: 12.5px; padding: 3px 9px; margin-right: 6px; cursor: pointer; }
   .sb-hosts-plus:hover { border-color: currentColor; }
   .sb-hosts-cmd { display: flex; align-items: center; gap: 8px; } .sb-hosts-cmd code { flex: 1; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; overflow-wrap: anywhere; user-select: all; }
   /* (a relay token for a host (page/relay-tokens.ts): made in the row that asks for it, in the same room, on one line) */
   .sb-relay-row { display: flex; align-items: center; gap: 8px; height: 36px; } .sb-relay-row code { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: all; }
   .sb-relay-msg { margin: 2px 0 12px; min-height: 1.4em; } .sb-relay-tokens { margin: 10px 0; } .sb-relay-tokens summary { cursor: pointer; color: var(--muted); }
-  .sb-hosts-add { position: relative; display: flow-root; } .sb-hosts-room { visibility: hidden; } .sb-hosts-wait { position: absolute; margin: 0; }
+  .sb-hosts-add { position: relative; display: flow-root; min-height: var(--installer-height, 0); } .sb-hosts-room { visibility: hidden; } .sb-hosts-wait { position: absolute; margin: 0; }
+  @media (max-width: 480px) { .sb-hosts-add:has(> .sb-hosts-signin) { min-height: 0; } }
   .sb-hosts-closed, .sb-hosts-msg { overflow-wrap: anywhere; }
   .sb-hosts-signin button { margin-left: 4px; border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 13px; padding: 4px 11px; cursor: pointer; }
   .sb-relay-list { max-height: 30vh; overflow-y: auto; } .sb-relay-one { display: flex; align-items: center; gap: 8px; min-height: 34px; } .sb-relay-one > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .sb-relay-acts { display: flex; gap: 6px; flex: none; }
@@ -1226,9 +1236,10 @@
   .code-more:hover { background: var(--code); }
   .copy-code[hidden] { display: none; }
   .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .retry-row button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  .turn-afresh { margin-top: 6px; font-size: 14px; } .turn-afresh p { margin: 0 0 6px; } .turn-afresh label { display: block; margin: 6px 0 0; font-size: 13px; } .turn-afresh small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; } .turn-afresh details { margin-top: 6px; } .turn-afresh summary { color: var(--muted); font-size: 13px; cursor: pointer; width: fit-content; } .turn-afresh details[open] summary { margin-bottom: 6px; }
+  :is(.retry-row, .turn-afresh) button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
   .retry-row a.credit-link { font-size: 13px; padding: 4px 6px; align-self: center; color: inherit; } .hcs-key a { color: inherit; }
-  .retry-row button.retry:hover { border-color: light-dark(#b5b0a0, #606461); }
+  :is(.retry-row, .turn-afresh) button.retry:hover { border-color: light-dark(#b5b0a0, #606461); }
   .status.retried { color: var(--muted); }
   .avatar[data-agent="open"] { color: inherit; font-size: 14px; }
   .pi-mark { vertical-align: -0.12em; }
@@ -1268,7 +1279,7 @@
     .place-head > .place-copy::before { content: "\29C9"; } .place-head > .place-reload::before { content: "\21BB"; } .place-head > .md-plain::before { content: "M\2193"; } .place-head > .host-dl:enabled::before { content: "\2913"; }
     .place-head > .place-name { min-width: 2.5em; } .place-head > .saved { min-width: 3em; }
   }
-  @container sb-place-head (max-width: 340px) { .place-head > button { padding-inline: 4px; } .place-head > .place-where { margin-left: -6px; } }
+  @container sb-place-head (max-width: 340px) { .place-head > button { padding-inline: 4px; } .place-head > .place-where { margin-left: -6px; } .place-head > .place-name { min-width: 0; } } /* (the name, which its tab has too, gives way before a button) */
   /* (a text: its head stays as it's scrolled, View and Edit and how it is always at hand) */
   .pane-host:not([hidden]):has(> .place-head + .file-body > :is(.doc, .code-view, .place-view)) { display: flex; flex-direction: column; overflow: hidden; }
   .pane-host:has(> .place-head + .file-body > :is(.doc, .code-view, .place-view)) > .place-head { flex: none; padding-bottom: 6px; }
@@ -1292,7 +1303,7 @@
   .host-file { padding: 12px 18px; } .host-file .host-md { padding: 0 12px; }
   .host-file .host-nb-cell { margin: 10px 0; } .host-file .host-nb-in { font-size: 11px; color: var(--muted); font-family: monospace; }
   .host-file .host-nb-out pre.out { margin: 4px 0; padding: 6px 8px; background: transparent; border-left: 2px solid var(--line); white-space: pre-wrap; } .host-file pre.out.err { color: var(--bad, #b42318); }
-  .host-file .host-nb-img, .host-file .host-img { max-width: 100%; display: block; margin: 6px 0; } .host-file .host-nb-md { margin: 10px 0; }
+  .host-file .host-nb-img, .host-file .host-img { max-width: 100%; display: block; margin: 6px 0; } .host-file .host-nb-md { margin: 1em 0; } .host-file .host-nb-md > :first-child { margin-top: 0; } .host-file .host-nb-md > :last-child { margin-bottom: 0; }
   .place-body.too-large > :not(.place-over) { display: none !important; }
   .host-pdf { display: flex; gap: 10px; align-items: center; } .host-pdf p { margin: 0; }
   /* (tabs: a preview tab (a single click in Files) in italics, the next one replaces it; dragged into another order) */
@@ -1541,6 +1552,34 @@
     .pane-body .file-body:has(> .code-wrap, > .code-view), .pane-body .place-view:has(> .code-wrap, > .code-view) { overflow-x: auto; }
     #reader-list .rl-head { flex-wrap: wrap; row-gap: 6px; } #reader-list .rl-head > * { white-space: nowrap; }
   }
+  /* (a phone, or a finger: an agent's whole @name, with its signs, over its title and where it is. A row is as high whatever
+     its agent does, so none moves under the finger) */
+  @media (max-width: 900px), (pointer: coarse) {
+    body.ui-next #threads .trow .thread { flex-wrap: wrap; align-content: center; gap: 0 6px; min-height: 44px; box-sizing: border-box; padding-block: 3px; line-height: 20px; }
+    body.ui-next #threads .trow .thread-more { min-width: 40px; min-height: 44px; }
+    #threads .thread .tname { flex: 1 1 0; }
+    #threads .thread :is(.tlead, .tpin, .twait, .tstop, .tend) { order: 1; margin-left: 0; }
+    #threads .thread .tend { order: 2; }
+    #threads .thread:has(.tas)::after { content: ""; order: 3; flex: 0 0 100%; }
+    #threads .thread .tplace { order: 5; flex: 0 1 auto; min-width: 0; max-width: 60%; line-height: 16px; } #threads .thread:not(:has(.tas)) .tplace { order: 1; }
+    /* (the room of a sign, there or not: one that comes doesn't break a long name elsewhere) */
+    #threads .thread:has(.tas) .twait { margin-left: -23px; }
+    /* (it asks, and its last turn didn't end well: the ? alone, the end is in words under it) */
+    #threads .thread:has(.tas):has(.twait:not(.tstop)) .tstop { display: none; }
+    body.ui-next #threads .thread:has(.tas) .tas { display: block; flex: 1 1 0; max-width: none; padding-right: 23px; white-space: normal; overflow-wrap: anywhere; color: inherit; font-size: 15px; font-weight: 500; }
+    #threads .thread:has(.tas) .tname { order: 4; min-width: 0; color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 16px; }
+    #threads .thread:not(:has(.tas)) .tname { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 19px; }
+    #threads .thread:has(.tnew) .tas { font-weight: 650; }
+  }
+  /* (the list over the page: nearly as wide as a phone, a strip beside it to press it shut, and most of its height is the
+     chats': the board, the memory and the bookmarks are one line of icons) */
+  @media (max-width: 900px) {
+    body.ui-next nav.side { width: min(calc(100vw - 44px), 380px); box-sizing: border-box; }
+    body.ui-next #side-places { display: flex; flex-wrap: nowrap; flex: none; } body.ui-next #side-places > button { position: relative; flex: 1; width: auto; min-width: 0; min-height: 40px; justify-content: center; }
+    body.ui-next #side-places > button > span:not(.bcount) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    body.ui-next #side-places > button > svg { display: block; flex: none; width: 18px; height: 18px; } #side-places > button > .bcount { margin-left: 0; }
+    body.ui-next nav.side .brand #brand { min-width: 0; overflow: hidden; text-overflow: ellipsis; } body.ui-next nav.side .sec-hrow > .sec-h { min-width: 0; overflow: hidden; }
+  }
 </style>
 </head>
 <body class="agents-host first first-chat">
@@ -1626,7 +1665,7 @@
         </div>
       </div>
     </div>
-    <div class="to-end-at"><button id="to-end" type="button" hidden title="To the latest message" aria-label="To the latest message"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg></button></div>
+    <div class="to-end-at"><button id="to-start" type="button" hidden title="To the first message" aria-label="To the first message"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg></button><button id="to-end" type="button" hidden title="To the latest message" aria-label="To the latest message"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg></button></div>
     <div class="composer-wrap">
       <!-- (the agent's bar, where the composer's footer row isn't shown (a task's view): a row above the composer; empty,
            and so of no height, otherwise. The footer's slot is numbered higher, so it wins wherever it shows) -->
@@ -1681,7 +1720,7 @@
     <h2><span>Sagebrush</span> · Math ecosystems, rewritten to run anywhere</h2>
     <p class="ltag">A lightweight, open-source rewrite of the most-used parts of Python, LaTeX, Magma, MATLAB, R and Mathematica-style symbolic math, with research mathematics at its core. Built for AI agents and the people they work with.</p>
     <nav class="links" aria-label="Site"><a href="/blog/">Blog</a><a href="/articles/">How it is built</a><a href="https://github.com/sagemathinc/sagebrush">Source on GitHub</a><a href="/llms.txt">llms.txt (for agents)</a></nav>
-    <div class="start" role="group" aria-label="Start"><button class="primary" type="button" data-home="notebook" title="A new Jupyter notebook (.ipynb)">New notebook</button><button type="button" data-home="latex" title="A new LaTeX document (.tex)">New LaTeX document</button><button type="button" data-home="board" title="A new whiteboard (.board.json)">New whiteboard</button><button type="button" data-home="space" title="A new whitespace, a board in 3D (.space.json)" hidden>New whitespace (3D)</button><button type="button" data-home="chat">New agent</button><button type="button" data-home="examples">Examples…</button><button id="sb-hosts-home" type="button" title="Use Claude Code or Codex on a machine of yours from here" hidden>Add a host</button></div>
+    <div class="start" role="group" aria-label="Start"><button class="primary" type="button" data-home="notebook" title="A new Jupyter notebook (.ipynb)">New notebook</button><button type="button" data-home="latex" title="A new LaTeX document (.tex)">New LaTeX document</button><button type="button" data-home="board" title="A new whiteboard (.board.json)">New whiteboard</button><button type="button" data-home="space" title="A new whitespace, a board in 3D (.space.json)" hidden>New whitespace (3D)</button><button type="button" data-home="chat">New agent</button><button type="button" data-home="examples">Examples…</button><button id="sb-hosts-home" type="button" title="Use Claude Code or Codex on a machine of yours from here" hidden>Connect a computer</button></div>
     <!-- (the 3D view, where this page offers it (first-paint.js and page/home.ts unhide it): your files as a space to walk or fly through) -->
     <button type="button" class="explore3d" data-home="explore3d" hidden><b>Explore in 3D</b><span>Your files and notebooks as a 3D space: walk through them, enter a notebook and see its cells laid out by what each one uses</span></button>
     <p id="home-open" hidden></p>

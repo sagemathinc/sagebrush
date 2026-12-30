@@ -81,6 +81,25 @@ class matrix:
                 given.__array_finalize__(data)
             self.__array_finalize__(given if isinstance(given, (ndarray, matrix)) else None)
 
+    # (NumPy's pickle of one, which names the class and has the elements as an ndarray's: numpy._core.multiarray)
+    def __reduce__(self):
+        from numpy._core.multiarray import _array_state, _reconstruct
+        return _reconstruct, (type(self), (0,), b"b"), _array_state(self._a)
+
+    def __reduce_ex__(self, protocol):
+        return self.__reduce__()
+
+    def __setstate__(self, state):
+        from numpy._core.multiarray import _state_array
+        self._a = _state_array(state)
+
+    def __copy__(self):
+        return kept(self, self._a.copy())
+
+    def __deepcopy__(self, memo):
+        from copy import deepcopy
+        return kept(self, deepcopy(self._a, memo))
+
     def __array_finalize__(self, obj):
         pass
 

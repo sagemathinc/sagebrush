@@ -8,7 +8,8 @@
 //   /v1/host[?host=I]   a host's control socket. The relay sends {"t":"challenge","nonce","origin"}; the host answers
 //                       {"t":"register","pub","sig","token"}: its Ed25519 public key, its signature over
 //                       registerText(origin, nonce) (wire.ts; the origin is the one the host dialed, so a signature
-//                       made for another relay fails here), and its sign-in token for admission. The host's id is
+//                       made for another relay fails here), and its sign-in token for admission ("signs":1 beside
+//                       them: as a client it signs too, below; nothing is asked of that yet). The host's id is
 //                       idOf(pub). One live registration per id: a newer one (proved again) replaces the older,
 //                       which is closed with 4409. Then the relay sends {"t":"open","pipe"} for each client asking.
 //                       (?host=I, the id the host will prove, is what the hosted relay routes by: web/cloud/hostrelay;
@@ -18,6 +19,10 @@
 //   /v1/connect?host=I  a client's side: its first message is {"t":"connect","token"}, its sign-in token. Only once
 //                       that's admitted does a pipe open (and the host hear of it); every later message is forwarded
 //                       to the host's side once it accepts (held until then, at most heldBytes, for at most acceptMs).
+//                       A client that is a host itself may name its key too, {"t":"connect","token","key"}: the relay
+//                       sends {"t":"challenge","nonce","origin"} and takes {"t":"connect","token","key","sig"} over
+//                       reachText(origin, I, nonce). It needn't wait for that: its binary messages before the
+//                       signature are held (UNSIGNED_BYTES), and nothing is looked up before it's right.
 // Admission (the relay is gated): every host's registration and every client's connect carries a sign-in token for
 // the `admit` hook, which says which account it is or refuses it, before any pipe opens; a pipe's bytes are metered
 // to its host's account (the `meter` hook).
@@ -36,7 +41,7 @@ import type { Server, ServerWebSocket } from "bun";
 import { DEFAULTS } from "../defaults.ts";
 import { answered, ask, dueAt, settled, share, told, windowOf, type Flow } from "./marks.ts";
 import { Readers } from "./readers.ts";
-import { acceptText, ID_RE, idOf, PIPE_RE, registerText, relayOrigin, unb64u, verifySig } from "./wire.ts";
+import { acceptText, ID_RE, idOf, PIPE_RE, reachText, registerText, relayOrigin, unb64u, UNSIGNED_BYTES, UNSIGNED_FRAMES, verifySig } from "./wire.ts";
 
 export type Limits = { -readonly [K in keyof typeof DEFAULTS.relay]: number };
 export const DEFAULT_LIMITS: Limits = { ...DEFAULTS.relay };
@@ -65,7 +70,7 @@ type Pipe = { pipe: string; id: string; account: string; client: Sock; host?: So
 type Data = { ip: string; timer?: ReturnType<typeof setTimeout> } & (
   | { kind: "host"; nonce: string; state: "new" | "checking" | "registered" | "closed"; id?: string; want?: string }
   | { kind: "accept"; pipe: string; want?: string; p?: Pipe }
-  | { kind: "connect"; id: string; state: "new" | "checking" | "open" | "closed"; pre: (string | Uint8Array)[]; preBytes: number; p?: Pipe });
+  | { kind: "connect"; id: string; state: "new" | "checking" | "open" | "closed"; pre: (string | Uint8Array)[]; preBytes: number; /** the key it named, and what it's to sign */ key?: string; nonce?: string; p?: Pipe });
 type Sock = ServerWebSocket<Data>;
 
 export function startRelay(o: RelayOptions) {
@@ -94,7 +99,11 @@ export function startRelay(o: RelayOptions) {
   const size = (m: string | Uint8Array) => (typeof m === "string" ? Buffer.byteLength(m) : m.byteLength);
   const UNSURE = "couldn't be checked: try again";
   const json = (m: string | Uint8Array) => { if (typeof m !== "string" || m.length > 16_384) return null; try { const v = JSON.parse(m); return v && typeof v === "object" ? v : null; } catch { return null; } };
-  const close = (ws: Sock | undefined, code: number, reason: string) => { try { ws?.close(code, reason); } catch {} };
+  /** the clients asked for a signature that hasn't come */
+  const asked = new Set<Sock>();
+  /** What a client sent before a pipe opened isn't kept once it's closed, though it may be slow to go */
+  const letGo = (ws: Sock) => { const d = ws.data; asked.delete(ws); if (d.kind === "connect") { d.pre = []; d.preBytes = 0; } };
+  const close = (ws: Sock | undefined, code: number, reason: string) => { if (ws) letGo(ws); try { ws?.close(code, reason); } catch {} };
 
   function endPipe(p: Pipe, code: number, reason: string) {
     if (p.done) return;
@@ -228,6 +237,14 @@ export function startRelay(o: RelayOptions) {
   async function connect(ws: Sock, d: Extract<Data, { kind: "connect" }>, m: string | Uint8Array) {
     const r = json(m);
     if (r?.t !== "connect") { d.state = "closed"; close(ws, 4400, "say connect first"); return; }
+    if (d.nonce === undefined && r.key !== undefined) {
+      if (!unb64u(r.key, 32)) { d.state = "closed"; close(ws, 4401, "bad key"); return; }
+      d.key = r.key as string; d.nonce = randomBytes(24).toString("base64url"); d.state = "new"; asked.add(ws);
+      ws.send(JSON.stringify({ t: "challenge", nonce: d.nonce, origin }));
+      return;
+    }
+    if (d.nonce !== undefined && (r.key !== d.key || !verifySig(unb64u(d.key, 32)!, reachText(origin, d.id, d.nonce), r.sig))) { d.state = "closed"; close(ws, 4401, "bad signature"); return; }
+    asked.delete(ws);
     let who: { account: string } | null = null, unsure = false;
     try { who = await o.admit({ role: "client", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id: d.id, ip: d.ip }); } catch { unsure = true; }
     if (d.state !== "checking") return; // (the socket closed, or ran out of time, while admission was asked)
@@ -307,11 +324,13 @@ export function startRelay(o: RelayOptions) {
           accept(ws, d, m);
           return;
         }
-        if (d.state === "new") { d.state = "checking"; void connect(ws, d, m); return; }
-        if (d.state === "checking") {
+        // (before the signature it was asked for: held, but only a little)
+        const unsigned = d.state === "new" && d.nonce !== undefined && typeof m !== "string";
+        if (d.state === "new" && !unsigned) { d.state = "checking"; void connect(ws, d, m); return; }
+        if (d.state === "checking" || unsigned) {
           // (what a client sends while it's admitted: held, within the same heldBytes)
           d.preBytes += size(m);
-          if (d.preBytes > L.heldBytes) { d.state = "closed"; close(ws, 4413, "too much before the host answered"); return; }
+          if (d.preBytes > (unsigned ? Math.min(UNSIGNED_BYTES, L.heldBytes) : L.heldBytes) || (unsigned && d.pre.length >= UNSIGNED_FRAMES)) { d.state = "closed"; close(ws, 4413, "too much before the host answered"); return; }
           d.pre.push(typeof m === "string" ? m : Uint8Array.from(m));
           return;
         }
@@ -329,7 +348,7 @@ export function startRelay(o: RelayOptions) {
         const n = (connsOf.get(d.ip) ?? 1) - 1;
         if (n > 0) connsOf.set(d.ip, n); else connsOf.delete(d.ip);
         clearTimeout(d.timer);
-        if (d.kind === "connect") d.state = "closed";
+        if (d.kind === "connect") { d.state = "closed"; letGo(ws); }
         if (d.kind === "host") {
           d.state = "closed";
           if (d.id && hosts.get(d.id)?.ws === ws) { hosts.delete(d.id); log(`host ${d.id} gone`); }
@@ -345,8 +364,8 @@ export function startRelay(o: RelayOptions) {
     origin,
     port: server.port as number,
     url: `ws://${o.hostname ?? "127.0.0.1"}:${server.port}`,
-    /** what the relay holds now: counts only (waiting: the bytes that wait for a reader) */
-    stats: () => ({ hosts: hosts.size, pipes: pipes.size, conns, waiting: [...pipes.values()].reduce((t, p) => t + waiting(p), 0) }),
+    /** what the relay holds now: counts only (waiting: the bytes that wait for a reader; early: those sent before a signature) */
+    stats: () => ({ early: [...asked].reduce((t, w) => t + (w.data as { preBytes: number }).preBytes, 0), hosts: hosts.size, pipes: pipes.size, conns, waiting: [...pipes.values()].reduce((t, p) => t + waiting(p), 0) }),
     has: (id: string) => hosts.has(id),
     stop() { clearInterval(sweep); server.stop(true); },
   };

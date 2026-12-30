@@ -201,3 +201,46 @@ test("sets of 4,000 real numbers with one repeat, and of tuples and sequences wi
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, "4000 4000 4000 4001 4000\n2000 2000 2000 4000\n");
 });
+
+test("a real or complex number among rings that are themselves the elements is refused, among numbers of a ring it is false", () => {
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: [
+    "1.5 in [Rationals()];",
+    "1.5 notin [Rationals()];",
+    "1.5 in {PolynomialRing(Rationals())};",
+    "C<i> := ComplexField(); i in [Integers()];",
+    "[1.5] in [[Rationals()]];",
+    "1.5 in [Rationals()|1/2]; 1.5 in [Rationals()|]; i in [Integers()|1]; <1.5,1> in [<1/2,1>];",
+  ].join("\n") + "\n", encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.stdout, [
+    "",
+    ">> 1.5 in [Rationals()];",
+    "       ^",
+    "Runtime error in 'in': No valid universe containing all elements",
+    "",
+    "",
+    ">> 1.5 notin [Rationals()];",
+    "       ^",
+    "Runtime error in 'notin': No valid universe containing all elements",
+    "",
+    "",
+    ">> 1.5 in {PolynomialRing(Rationals())};",
+    "          ^",
+    "Runtime error in { ... }: Invalid set universe (no hashing algorithm)",
+    "",
+    "",
+    ">> C<i> := ComplexField(); i in [Integers()];",
+    "                             ^",
+    "Runtime error in 'in': No valid universe containing all elements",
+    "",
+    "",
+    ">> [1.5] in [[Rationals()]];",
+    "         ^",
+    "Runtime error in 'in': No valid universe containing all elements",
+    "",
+    "false",
+    "false",
+    "false",
+    "false",
+    "",
+  ].join("\n"));
+});

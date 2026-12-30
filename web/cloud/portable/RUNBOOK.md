@@ -61,10 +61,13 @@ It prints the admin's one-time password (once), and what to do next: sign in, an
 - **Agent hosts installed from your site:** `--agent-host DIR`, a folder with an agent host release (there is no public download for these yet). Your site then serves it at `/agent-host/`, and the script prints the commands for connecting a host.
 - **If Caddy already runs here,** the script adds one `import` line to its Caddyfile and leaves the rest as it is. If you set the site up by hand and both its names are in the Caddyfile (section 6), the script leaves Caddy alone.
 - **To upgrade:**
-  - Take a backup first (section 12). A new release may change the databases when it starts, and only a backup takes that back.
-  - The site is away for a few seconds. People stay signed in; tabs already open go on working until they are reloaded.
+  - Take a backup first (section 12). A new release may change the databases when it starts. Only a backup takes that back.
+  - The script first tries the new release on a copy of the site, which nobody can reach. Only if that works does the site change over to it. The copy needs free disk space for the databases twice over; the files people stored aren't copied.
+  - The site is off twice: while its databases are copied, and while the new release starts. People stay signed in; tabs already open go on working until they are reloaded.
   - Run the same commands with the newer release's number, leaving out `--site`, `--files` and `--admin-email`.
-  - If the new release doesn't start, or the site doesn't answer with it, the script puts the one before back.
+  - A new release that gives no answer for 3 minutes has failed. While it is at work on the databases, or once it has changed them so that the release before can't go on, it gets up to half an hour.
+  - If the new release doesn't work on the copy, or the machine stops meanwhile, the site goes on with the release before.
+  - The script never puts older data in place of the site's: what people save during an upgrade stays. If the new release works on the copy and then doesn't start on the site, the release before goes on if it can use the databases as they are now. If it can't, the script says so, and you need the backup.
   - It keeps the release before it for tabs still open (`--previous`). Older ones stay in `/opt/sagebrush/releases` until you delete them.
 
 The sections below are the same steps by hand, and explain each one.

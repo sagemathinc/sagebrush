@@ -70,6 +70,7 @@ const EVENTS: Record<string, Record<string, Kind>> = {
   "chat.receipt": { id: "s", state: "s", reason: "s", turn_id: "s" },
   "chat.notice": { text: "s" },
   "chat.cleared": {},
+  "chat.back": { to: "s", at: "n" },
   "chat.ask": { id: "s", text: "s", title: "s", options: "l", multiple: "b", turn_id: "s" },
   "chat.dismiss": { question: "s", by: "s", theirs: "b" },
   "turn.event": { turn_id: "s", agent: "s", event: "o", messages: "l" },
