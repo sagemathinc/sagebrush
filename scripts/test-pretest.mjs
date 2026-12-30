@@ -2112,6 +2112,9 @@ try {
       const tl = Number(jobText(n).match(/^ {4}timeout-minutes: \$\{\{ needs\.changes\.outputs\.long == 'true' && (\d+) \|\| /m)?.[1] ?? t);
       ok(JSON.stringify(added) === JSON.stringify(beyond) && tl === (x.timeout_minutes_long ?? x.timeout_minutes) && Object.values(x.long ?? {}).every((v) => v > 0 && v <= tl * 60),
         `... and the parts the long tier adds, under its timeout (${JSON.stringify(added)}, ${tl})`);
+      // (after a refresh of durations.json the row no longer holds, and the long tier's parts would weigh the short tier's
+      //  median, too little, with no other sign of it)
+      if (x.long) ok(C.DURATIONS.window?.last < x.since, `... and its long tier's seconds still count: a refresh of durations.json gives them new numbers and a new since (${C.DURATIONS.window?.last} < ${x.since})`);
       const sum = Object.values(x.parts).reduce((a, b) => a + b, 0);
       // (a setup is under a sixth of the whole: one more for each part after the first)
       ok(sum >= x.whole && sum < (1 + (parts.length - 1) / 6) * x.whole, `... which add up to the whole and ${parts.length - 1} more setups (${sum} of ${x.whole} s)`);

@@ -73,7 +73,8 @@ export const DURATIONS = (() => {
 // (long: the seconds of the long tier's parts where they aren't the short tier's: a part it adds after the others, or one it
 //  gives more to do; timeout_minutes_long: its timeout, where it is another.  From the nightly runs of Dec 26 to 30 2026:
 //  share-dialog-2 grew from 531 to 729 s, its last; of web-artifacts, split since Dec 28, part 1 took
-//  1673 s on Dec 30, a whole run with one red row, and part 2 1899 s)
+//  1673 s on Dec 30, a whole run with one red row, and part 2 1899 s.  A refresh of durations.json gives these rows new
+//  seconds and a new since in the same commit: without them the long parts weigh the short tier's median, too little)
 // (web-runner: master's run of Dec 30 2026, 06:40, three suites at a time and 108 s of setup in each part)
 export const SPLITS = {
   "engine-modes": { since: "2026-12-28T06:30", timeout_minutes: 35, runs: 3, whole: 3998, parts: { "sage-1": 1081, "sage-2": 1081, "sage-3": 1081, "magma, matlab": 802 } },
