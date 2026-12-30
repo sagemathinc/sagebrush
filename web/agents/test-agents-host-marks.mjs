@@ -51,6 +51,27 @@ await rig("agents-host-marks", async (K) => {
   const again = await shows("read,read,read star");
   ok(again === "read,read,read star", "HM-again: …and after a reload", again);
 
+  // (the chat open here while another page writes the record)
+  const unread = async (k) => { await P.ev(`(document.querySelectorAll("#reader-list .rl-row")[${k}].click(), true)`); await P.until(`!document.querySelector("#reader-bar").hidden`); await P.ev(`(document.querySelector("#reader-bar .rb-mark").click(), true)`); await P.until(`document.querySelectorAll("#reader-list .rl-row").length === 3`); await sleep(1500); };
+  const base = { v: "turns", w: Date.now() + 60_000, s: ["u:said-1"] };
+  await aside(); await put({ another: OTHER, [id]: base }); await open(); await shows("read star,read,read"); await sleep(1500);
+  await put({ ...(await record()), [id]: { ...base, s: ["u:said-1", "u:said-2"] } });
+  await unread(2);
+  const both = await P.ev(LOOK), rec = (await record())[id];
+  ok(both === "read star,read star,unread" && js(rec.s) === js(["u:said-1", "u:said-2"]) && js(rec.u) === js(["u:said-3"]), "HM-other-gives: a star given by another page while this one has the chat open, then a mark here: both stay", { both, rec });
+  await put({ ...(await record()), [id]: { ...rec, s: ["u:said-2"] } });
+  await unread(0);
+  const less = await P.ev(LOOK), rec2 = (await record())[id];
+  ok(less === "unread,read star,unread" && js(rec2.s) === js(["u:said-2"]), "HM-other-takes: …and one it took off stays off", { less, rec2 });
+  await open(); const kept = await shows("unread,read star,unread");
+  ok(kept === "unread,read star,unread", "HM-other-again: …after a reload too", kept);
+  // (no copy here yet: a star of the record's taken off before the first is kept)
+  await aside(); await db(`chats.clear(); seen.clear()`); await put({ another: OTHER, [id]: base }); await open(); await shows("read star,read,read"); await star(0); await sleep(2500);
+  const early = await P.ev(LOOK), rec3 = (await record())[id];
+  await open(); const early2 = await shows("read,read,read");
+  ok(early === "read,read,read" && !rec3.s && early2 === early, "HM-early-off: with no copy of the chat here, a star taken off at once stays off", { early, rec3, early2 });
+  await star(2); await sleep(1500);
+
   await aside(); await P.ev(`(localStorage.removeItem("sb-host-reads-v1"), true)`);
   await open(); await shows("read,read,read star"); await star(0); await sleep(1500);
   ok((await record()) === null && (await shows("read star,read,read star")) === "read star,read,read star", "HM-none: where there's no record, none is made");

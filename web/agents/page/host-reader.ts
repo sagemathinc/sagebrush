@@ -42,17 +42,37 @@ export function dropMarks(page: string) { const all = read(), rest = all.filter(
 const RECORDED = 200;
 type Recorded = Record<string, ReaderState>;
 const recorded = (): Recorded | null => { try { const v = JSON.parse(localStorage.getItem(HOST_READS) ?? "null"); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch { return null; } };
-/** A chat's marks as the record has them; undefined: it has none. */
-export function recordedMarks(chat: string): ReaderState | undefined {
-  const all = recorded();
-  return all && Object.hasOwn(all, chat) && all[chat] ? mergeReader({}, all[chat], {}) : undefined;
+/** each chat's marks in the record as this page last read or wrote them: what differs there since is another page's doing, and
+ *  what differs here is this one's */
+const seen = new Map<string, ReaderState>();
+const entry = (all: Recorded | null, chat: string) => (all && Object.hasOwn(all, chat) && all[chat] ? mergeReader({}, all[chat], {}) : undefined);
+/** A chat's marks `now` here with what other pages did to those in the record since this one last read it; `base`: the marks
+ *  both began from, where it hasn't yet. */
+export function withRecorded(chat: string, now: ReaderState | undefined, base: ReaderState = {}): ReaderState | undefined {
+  const there = entry(recorded(), chat);
+  if (!there) return now;
+  const all = mergeReader(seen.get(chat) ?? base, now ?? {}, there);
+  seen.set(chat, there);
+  return all;
 }
-/** A chat's marks as they're kept now, there too (undefined: the chat goes). */
-export function recordMarks(chat: string, now: ReaderState | undefined) {
+/** What this page last read or wrote of a chat's there. */
+export const lastRecorded = (chat: string) => seen.get(chat);
+/** A chat's marks as they're kept now, there too, with what other pages have done meanwhile. */
+export function recordMarks(chat: string, now: ReaderState): ReaderState {
   const all = recorded();
-  if (!all || (!now && !Object.hasOwn(all, chat))) return;
+  if (!all) return now;
+  const there = entry(all, chat), next = there ? mergeReader(seen.get(chat) ?? {}, now, there) ?? {} : now;
   const { [chat]: was, ...rest } = all, { v: _v, w: _w, o: _o, u: _u, s: _s, ...more } = was ?? {};
-  const put = (r: Recorded) => localStorage.setItem(HOST_READS, JSON.stringify(Object.fromEntries(Object.entries(r).slice(-RECORDED))));
   // (no room: without the chat's, which would be older than those kept with it)
-  try { put(now ? { ...rest, [chat]: { ...more, ...now } } : rest); } catch { try { put(rest); } catch {} }
+  if (putRecorded({ ...rest, [chat]: { ...more, ...next } })) seen.set(chat, next); else { putRecorded(rest); seen.delete(chat); }
+  return next;
 }
+/** A chat goes from this page (`all`: from the browser), and its marks there with it. */
+export function dropRecorded(chat: string, all = false) {
+  seen.delete(chat);
+  const r = all ? recorded() : null;
+  if (!r || !Object.hasOwn(r, chat)) return;
+  delete r[chat];
+  putRecorded(r);
+}
+function putRecorded(r: Recorded): boolean { try { localStorage.setItem(HOST_READS, JSON.stringify(Object.fromEntries(Object.entries(r).slice(-RECORDED)))); return true; } catch { return false; } }
