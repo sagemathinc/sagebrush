@@ -37,7 +37,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
   | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string; /** on a host, in a folder of the chat's own: its whole path there */ file?: string; /** the agent opened it for the person: shown, though it was there before */ open?: boolean }
-  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number }; models?: ModelUse[]; paid?: Paid; duration_ms?: number }
+  | { type: "turn_usage"; subscription?: Turn["subscription"]; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number }; models?: ModelUse[]; paid?: Paid; duration_ms?: number }
   // (a model getting ready on this browser's GPU (WebLLM): its download, its load onto the GPU, its shaders; then ready
   //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
   //  its line and bar replaced by each event, never appended; nothing of it in Thinking)
@@ -212,6 +212,8 @@ export interface Turn {
   /** (a chat on one of the person's hosts) who ended a turn that was cut off, as the host's log says: the person (Stop), the
    *  host, the agent's program, or nobody (the host was killed); `why` for the middle two */
   cut?: { by: "person" | "host" | "program" | "nobody"; why?: string };
+  /** A multi-sign-in host's choice for this turn. Only that host knows the identity's display text. */
+  subscription?: { id: string; identity?: string };
   usage?: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number };
   /** what each model it used took of that (usage.ts), and how it was paid for: only of a turn whose agent says */
   models?: ModelUse[]; paid?: Paid;
@@ -575,6 +577,10 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
         const usd = typeof e.usage.cost_usd === "number" && Number.isFinite(e.usage.cost_usd) && e.usage.cost_usd >= 0 && e.usage.cost_usd < 1e4 ? e.usage.cost_usd : undefined;
         const pt = count(e.usage.prefill_tps), dt = count(e.usage.decode_tps);
         turn.usage = { input_tokens: count(e.usage.input_tokens) ?? 0, output_tokens: count(e.usage.output_tokens)!, ...(cr !== undefined ? { cache_read_tokens: cr } : {}), ...(cw !== undefined ? { cache_write_tokens: cw } : {}), ...(usd !== undefined ? { cost_usd: usd } : {}), ...(pt && pt < 1e6 ? { prefill_tps: pt } : {}), ...(dt && dt < 1e6 ? { decode_tps: dt } : {}) };
+        const sub = e.subscription;
+        if (typeof sub?.id === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(sub.id)) {
+          turn.subscription = { id: sub.id, ...(typeof sub.identity === "string" && /^[a-f0-9]{32}$/.test(sub.identity) ? { identity: sub.identity } : {}) };
+        }
         const models = modelsOf(e.models), paid = paidOf(e.paid);
         if (models.length) turn.models = models; else delete turn.models;
         if (paid) turn.paid = paid; else delete turn.paid;
