@@ -53,7 +53,13 @@ export function placeHead(o: { name: string; place: string | (() => string); pat
   head.append(name, where, toggle, " ", status, " ", copyB, " ", reloadB);
   // (named again, where its place's name may have changed)
   if (typeof o.place === "function") heads.set(head, named);
-  return { head, moved, status, toggle, copyB, reloadB, say: (t: string) => { status.textContent = t; } };
+  /** a notebook that can be shared: Share in Copy address's place (that's in its File menu) */
+  const shares = (run: () => void) => {
+    const b = Object.assign(el("button", "mode-toggle place-share", "Share"), { type: "button", title: "Share this notebook: a link anyone can open", onclick: run });
+    b.setAttribute("aria-label", "Share");
+    copyB.replaceWith(b);
+  };
+  return { head, moved, shares, status, toggle, copyB, reloadB, say: (t: string) => { status.textContent = t; } };
 }
 /** A place's file's address, as shown and copied (null: the place has none). */
 export const placeAddress = (loc: FileLocation, path: string) => addressOf(loc, path);
