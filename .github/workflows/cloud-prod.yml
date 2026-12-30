@@ -212,10 +212,10 @@ jobs:
           CF_SEND_TELEMETRY: "false"
         run: |
           set -o pipefail
-          CHECK=.workflow/web/cloud/deploy/prod-settings.mjs once=
+          CHECK=.workflow/web/cloud/deploy/prod-settings.mjs once= deployed=
           if [ -n "$PAST_STRICT_ONCE" ] && [ "$PAST_STRICT_ONCE" = "$COMMIT" ]; then
             echo settings-before > "$RUNNER_TEMP/step"
-            echo "4d38ff93f9f0584b1ae35e4fa8d7e4cd5a0f62e4f7bbd8d402f4a205b865644c  $CHECK" | sha256sum -c -
+            echo "42818eb67aec607697933fcf36a69e4edc4dcca4674380322f504dcf3f9ae2ff  $CHECK" | sha256sum -c -
             node "$CHECK" before "$RUNNER_TEMP/release"
             once=1
           fi
@@ -228,7 +228,7 @@ jobs:
             rc=0; (cd "$dir" && npx cf deploy --prebuilt --message "$PROD_MESSAGE") > "$LOG" 2>&1 || rc=$?
             node web/cloud/deploy/scan-log.mjs "$LOG"
             # (past its refusal cf prints its whole comparison, values too: then its log stays unseen)
-            if [ "$rc" = 0 ]; then if [ "$once" ]; then echo "${w%%:*}: deployed"; else tail -20 "$LOG"; fi; continue; fi
+            if [ "$rc" = 0 ]; then deployed="$deployed ${w%%:*}"; if [ "$once" ]; then echo "${w%%:*}: deployed"; else tail -20 "$LOG"; fi; continue; fi
             # a refused deploy (settings changed in Cloudflare's dashboard since the last one): what differs.  No line of cf's is
             # copied: each is rebuilt from the words below and the names that stand in this Worker's public cloudflare.config.ts;
             # whatever else a line holds, a value above all, is only said to be there.  (Written here and not as a file of
@@ -248,11 +248,13 @@ jobs:
             console.log(`${mark}${key}: ${/^[[{]$/.test(value) || known ? value : "(a value)"}`);
           }
           NAMES
+            # (what did go out is still read and compared; the job fails either way)
+            if [ "$once" ]; then node "$CHECK" after "$RUNNER_TEMP/release" $deployed || true; fi
             exit "$rc"
           done
           if [ "$once" ]; then
             echo cf-deploy-settings-after > "$RUNNER_TEMP/step"
-            node "$CHECK" after "$RUNNER_TEMP/release"
+            node "$CHECK" after "$RUNNER_TEMP/release" $deployed
           fi
       - name: PROD serves the artifact's n and exactly its stamp
         run: |
