@@ -1254,6 +1254,9 @@
   .at-menu button b, .at-menu button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .at-menu .at-sec { font-size: 11px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 6px 12px 2px; }
   .at-menu .at-hint { font-size: 12.5px; color: var(--muted); padding: 4px 12px 8px; }
+  /* (Quote beside text selected in an answer: quote.ts) */
+  #quote-sel { position: fixed; z-index: 40; padding: 3px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg, #fff); color: var(--ink); font: inherit; font-size: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.12); cursor: pointer; } #quote-sel[hidden] { display: none; }
+  @media (pointer: coarse) { #quote-sel { min-height: 44px; min-width: 64px; font-size: 15px; } }
   /* ==== end of the next UI's file addresses ==== */
 </style>
 <style id="file-views">

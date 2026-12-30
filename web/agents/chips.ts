@@ -218,8 +218,8 @@ function texOf(m: HTMLElement): string {
 }
 /** The selection without a formula or an address at either end of it that nothing is selected of, and with the whole of
  *  one that something is; and its formulas. */
-function withFormulas(s: Selection): { range: Range; math: HTMLElement[] } {
-  const was = s.getRangeAt(0), r = was.cloneRange(), WHOLE = `${MATH}, .sb-chip`, from = elementAt(r.startContainer)?.closest(WHOLE), to = elementAt(r.endContainer)?.closest(WHOLE);
+export function withFormulas(was: Range): { range: Range; math: HTMLElement[] } {
+  const r = was.cloneRange(), WHOLE = `${MATH}, .sb-chip`, from = elementAt(r.startContainer)?.closest(WHOLE), to = elementAt(r.endContainer)?.closest(WHOLE);
   const some = (m: Element) => { const x = document.createRange(); x.selectNodeContents(m); if (m === from) x.setStart(was.startContainer, was.startOffset); if (m === to) x.setEnd(was.endContainer, was.endOffset); return x.toString() !== ""; };
   const start = !!from && some(from), end = !!to && some(to);
   if (from) if (start) r.setStartBefore(from); else r.setStartAfter(from);
@@ -236,7 +236,7 @@ export function installChipCopy() {
     const r = s.getRangeAt(0);
     const whole = elementAt(r.commonAncestorContainer)?.closest<HTMLElement>(".sb-chip");
     if (whole) { e.preventDefault(); e.clipboardData.setData("text/plain", whole.dataset.addr ?? ""); return; }
-    const { range, math } = withFormulas(s);
+    const { range, math } = withFormulas(r);
     if (math.length) return copyDrawn(s, range, math);
     const frag = range.cloneContents();
     const chips = frag.querySelectorAll<HTMLElement>(".sb-chip");
