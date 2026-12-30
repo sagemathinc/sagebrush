@@ -11,6 +11,7 @@
 # (the addon's ABI, panic, host and gateway rows, the doctests); all, the default, runs every row.  Each part builds
 # the addon and checks the backend and the goldens.
 set -eu
+unset CDPATH
 cd "$(dirname "$0")/.."
 # (all only when no part is given: an empty one, like any unknown part, is refused)
 PART=${1-all}
@@ -40,8 +41,10 @@ stacks_on "$dir/cores" "$SAGEBRUSH_ADDON"
 if in_part node; then
   (cd engine/node && cargo build --release -p sagebrush-node --features test-hooks)
   # (the library is .dylib on macOS, .so on Linux)
-  lib=engine/target/release/libsagebrush_node.dylib
-  [ -f "$lib" ] || lib=engine/target/release/libsagebrush_node.so
+  # (where cargo put it: a relative CARGO_TARGET_DIR is relative to the folder cargo ran in)
+  out=$(cd engine/node && cd "${CARGO_TARGET_DIR:-../target}/release" && pwd)
+  lib=$out/libsagebrush_node.dylib
+  [ -f "$lib" ] || lib=$out/libsagebrush_node.so
   install -m 755 "$lib" "$dir/hooks.node"
   SAGEBRUSH_TEST_HOOKS_ADDON="$dir/hooks.node"
   export SAGEBRUSH_TEST_HOOKS_ADDON
