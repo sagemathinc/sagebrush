@@ -44,7 +44,9 @@ export const KINDS = ["pr", "repo", "time", "file"] as const;
 export type WatchKind = (typeof KINDS)[number];
 export const PR_EVENTS = ["head", "checks", "closed", "comment", "label"] as const;
 export const REPO_EVENTS = ["issue", "pr", "release", "push"] as const;
-const PAGE = 100, WAKE_CHARS = 32_000, MESSAGE_CHARS = 56_000, MAX_HELD = 300, FILE_WAKES_PER_HOUR = 12, MAX_LINES = 20, MAX_ENDED = 500, MAX_TAKEN = 5000, MAX_TRIES = 4;
+/** one wake's line, at most */
+export const WAKE_CHARS = 32_000;
+const PAGE = 100, MESSAGE_CHARS = 56_000, MAX_HELD = 300, FILE_WAKES_PER_HOUR = 12, MAX_LINES = 20, MAX_ENDED = 500, MAX_TAKEN = 5000, MAX_TRIES = 4;
 /** One conversation's live watches at most (one agent's runaway can't use the host's backstop alone). */
 export const PER_CONVERSATION = 200;
 
@@ -74,14 +76,14 @@ const isWatch = (w: any) => isObj(w) && /^w[0-9a-f]{8}$/.test(w.id) && typeof w.
 const specOk = (kind: string, s: Record<string, any>) => kind === "pr" ? typeof s.repo === "string" && Number.isSafeInteger(s.number) && Array.isArray(s.events) : kind === "repo" ? typeof s.repo === "string" && Array.isArray(s.events) : kind === "file" ? typeof s.path === "string" : true;
 const isFrom = (f: any) => isObj(f) && typeof f.watch === "string" && (KINDS as readonly string[]).includes(f.kind) && (f.path === undefined || typeof f.path === "string");
 /** What a held line came from, for the budget: a watch's or a sensor's id, or a kind. */
-const sourceOf = (h: Held) => h.from?.watch ?? /^\[(?:watch|sensor) (\w+)/.exec(h.line)?.[1] ?? (/^\[job /.test(h.line) ? "jobs" : h.line.startsWith("[the message board]") ? "board" : "other");
+const sourceOf = (h: Held) => h.from?.watch ?? /^\[(?:watch|sensor) (\w+)/.exec(h.line)?.[1] ?? (/^\[job /.test(h.line) ? "jobs" : h.line.startsWith("[the message board]") ? "board" : h.line.startsWith("[program ") ? "programs" : "other");
 /** …and its cause, as it is now, whatever becomes of that source (WakeBudget.record). A sensor's says its own; one an older
  *  host held doesn't, and has its source alone. */
 const causeOf = (h: Held) => {
   const s = sourceOf(h);
-  return h.cause ?? (s === "jobs" ? `${/^job:\w+:quiet$/.test(h.key) ? "quiet" : "end"}:jobs` : s === "board" ? "news:board" : s === "other" ? "other:other" : /^w/.test(s) ? `${h.from?.kind === "time" ? "time" : "news"}:${s}` : s);
+  return h.cause ?? (s === "jobs" ? `${/^job:\w+:quiet$/.test(h.key) ? "quiet" : "end"}:jobs` : s === "board" || s === "programs" ? `news:${s}` : s === "other" ? "other:other" : /^w/.test(s) ? `${h.from?.kind === "time" ? "time" : "news"}:${s}` : s);
 };
-const SOURCES: Record<string, string> = { jobs: "jobs that ended or were quiet", board: "posts on the message board", other: "other wakes" };
+const SOURCES: Record<string, string> = { jobs: "jobs that ended or were quiet", board: "posts on the message board", programs: "messages from programs on this computer", other: "other wakes" };
 const isHeld = (h: any) => isObj(h) && typeof h.line === "string" && typeof h.key === "string" && Number.isFinite(h.at) && (h.from === undefined || isFrom(h.from)) && (h.fresh === undefined || isFresh(h.fresh)) && (h.cause === undefined || typeof h.cause === "string");
 export const WATCHES_STATE: StateFormat<State> = {
   name: "watches", version: 1, initial: () => ({ watches: [], paused: false, held: {}, lost: {}, sending: {} }),

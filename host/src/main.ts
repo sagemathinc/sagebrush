@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
+import { type FromProgram, openFromProgram } from "./messages/from-program.ts";
 import { type MakeAgents, openMakeAgents } from "./agents/make-agents.ts";
 import { claudeModel } from "./agents/claude-models.ts";
 import { agentFolders } from "./agents/folder.ts";
@@ -266,7 +267,7 @@ export function startHost(o: HostOptions) {
   const openText = (tools: ReadonlySet<string>) => systemText(null, (t) => tools.has(t));
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
-  let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null, imports: Import | null = null, makeAgents: MakeAgents | null = null, agentFiles: AgentFiles | null = null;
+  let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null, imports: Import | null = null, makeAgents: MakeAgents | null = null, fromProgram: FromProgram | null = null, agentFiles: AgentFiles | null = null;
   // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
   //  note or a message)
   const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
@@ -555,6 +556,7 @@ export function startHost(o: HostOptions) {
     imports = openImport({ dir: o.dir, work, chats, messages, host: o.name, attachments: join(workIn(home, work).home, "Attachments"), log });
     agentFiles = openAgentFiles({ dir: o.dir, chats, messages, imports, host: o.name, hostId: hostKeys.id, version: o.release?.version ?? "", attachments: join(workIn(home, work).home, "Attachments"), known: knownSecrets, log });
     registerAgentFileVerbs(verbs, agentFiles);
+    fromProgram = openFromProgram({ chats, messages, watches, known: knownSecrets, log });
     makeAgents = openMakeAgents({ chats, messages, accounts, known: knownSecrets, log });
     registerModelVerbs(verbs, { models, strict: hostStrict, log });
     if (o.release) {
@@ -564,6 +566,7 @@ export function startHost(o: HostOptions) {
         pair: async () => { const t = transport; await t?.link?.known(RELAY_SAYS_MS); return t && t === transport ? pairAnswer(t) : null; },
         agentFiles: () => agentFiles,
         makeAgents: () => makeAgents,
+        fromProgram: () => fromProgram,
         browsers: () => { const l = transport?.sessions.list(); return l ? [...l.devices, ...l.left] : null; },
         remove: (code) => {
           if (!transport) return { ok: false, error: "the host isn't up yet" };

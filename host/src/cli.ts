@@ -3,6 +3,7 @@
 //   sagebrush-host install | uninstall | adopt | pair | upgrade | rollback ...   (release/service.ts)
 //   sagebrush-host browsers [remove CODE]     the browsers paired with it (release/browsers.ts)
 //   sagebrush-host agent new NAME, list       agents made here, one or many at once (agents/make-agents-cli.ts)
+//   sagebrush-host agent send NAME ...        a script's message to an agent here (messages/from-program-cli.ts)
 //   sagebrush-host agent export CHAT [FILE]   an agent of this host as a file (agentfile/cli.ts)
 //   sagebrush-host agent import FILE          an agent's file, taken in here (agentfile/cli.ts)
 //   sagebrush-host agent from-cocalc CHAT     such a file, from a CoCalc chat, in its project (agentfile/from-cocalc.ts)
@@ -28,6 +29,7 @@ const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
                            [--account A] [--tags a,b] [--first FILE | --first-text TEXT] [--dry-run] [--dir D]
   sagebrush-host agent new --from LIST.json [--dry-run] [--dir D]
   sagebrush-host agent list [--json] [--dir D]
+  sagebrush-host agent send NAME[,NAME...] (--file F | --text T | -) [--from WORD] [--wait SECONDS] [--dir D]
   sagebrush-host agent export CHAT [FILE] [--for-other [--context]] [--dir D]
   sagebrush-host agent import FILE [--mine (--copy | --moved) | --theirs [--as-mine]] [--name NAME] [--again] [--dir D]
   sagebrush-host agent from-cocalc CHAT [--thread ID] [--name NAME] [--out FILE] [--site URL] [--no-pictures]

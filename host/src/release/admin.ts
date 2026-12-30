@@ -20,6 +20,7 @@
 //     person can close them, or choose "now". Only under a service (SB_HOST_SERVICE, set by the units service.ts writes, and
 //     by the Docker entrypoint): without one, nothing would start the host again.
 import type { AgentFiles } from "../agentfile/files.ts";
+import type { FromProgram } from "../messages/from-program.ts";
 import type { MakeAgents } from "../agents/make-agents.ts";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, rmdirSync, unlinkSync } from "node:fs";
@@ -74,6 +75,8 @@ export type AdminOptions = {
   agentFiles?: () => AgentFiles | null;
   /** agents made from a list (agents/make-agents.ts) */
   makeAgents?: () => MakeAgents | null;
+  /** a program's message to agents here (messages/from-program.ts) */
+  fromProgram?: () => FromProgram | null;
   /** the status changed (an upgrade started, cancelled, waiting for fewer turns) */
   onStatus?: (s: ReturnType<Admin["status"]>) => void;
   /** before the restart (the transport closed, the agents stopped) */
@@ -235,8 +238,8 @@ export function startAdmin(o: AdminOptions) {
       if (req.method !== "POST" || !path.startsWith("/admin/")) return new Response("not found", { status: 404 });
       if (!authorized(req.headers.get("authorization"))) return new Response("forbidden", { status: 403 });
       let body: any = {};
-      // (a list of agents has their first messages in it)
-      try { const t = await req.text(); body = t.length > 4096 && path !== "/admin/agents" ? {} : t ? JSON.parse(t) : {}; } catch {}
+      // (a list of agents has their first messages in it, and a message its text)
+      try { const t = await req.text(); body = t.length > 4096 && path !== "/admin/agents" && path !== "/admin/send" ? {} : t ? JSON.parse(t) : {}; } catch {}
       // (started and turns: for an install over this host; a host without them is from before it could be asked to restart)
       if (path === "/admin/status") return Response.json({ ...status(), started, ...(o.port?.() ? { port: o.port() } : {}), ...(o.waiting ? { waiting: o.waiting } : {}) });
       if (path === "/admin/pair") {
@@ -266,6 +269,11 @@ export function startAdmin(o: AdminOptions) {
         if (!m) return new Response("not up yet", { status: 503 });
         try { return Response.json(body?.list === true ? { ok: true, list: m.list() } : await m.make(body?.make, body?.dry === true)); }
         catch (e) { return Response.json({ ok: false, error: (e as Error)?.message ?? String(e) }); }
+      }
+      if (path === "/admin/send") {
+        const m = o.fromProgram?.();
+        if (!m) return new Response("not up yet", { status: 503 });
+        try { return Response.json(m.send(body)); } catch (e) { return Response.json({ ok: false, error: `not known to be sent: ${(e as Error)?.message ?? e}` }); }
       }
       if (path === "/admin/restart") return Response.json(upgrade({ when: body?.when, install: String(body?.to ?? "") }));
       if (path === "/admin/check") { await o.updater?.check(); return Response.json({ ...status(), started }); }
