@@ -10,7 +10,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CF, SOURCES, WORKERS, compare, observed, ours, pastStrict, read, run } from "./prod-settings.mjs";
+import { CF, MAY, SOURCES, WORKERS, compare, observed, ours, pastStrict, read, run } from "./prod-settings.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const S = "sagebrush-site", F = "sagebrush-files", M = "a".repeat(40), V = (c) => `${c.repeat(8)}-1111-2222-3333-${c.repeat(12)}`, PLANT = "planted-value-7f3e";
@@ -93,6 +93,20 @@ test("only for the commit named: empty, missing, short, or another commit reads 
     const seen = [], r = await go("before", {}, { env, seen }); assert.match(r.error, /cf's refusal stands/); assert.deepEqual([r.past, seen.length], [[false, false], 0]);
   }
 });
+/** SITE_LICENCE_DOMAINS there, though our settings don't declare it */
+const more = (name, x, n = 1) => ({ [name]: (a) => { for (let k = 0; k < n; k++) a.bindings.push({ name: "SITE_LICENCE_DOMAINS", ...x }); } });
+test("a secret that may be there or not: equal with it on both Workers, on one, on none, and said which; never its value", async () => {
+  const x = { type: "secret_text", text: PLANT };
+  for (const on of [[S, F], [S], [F], []]) for (const phase of ["before", "after"]) {
+    const r = await go(phase, Object.assign({}, ...on.map((n) => more(n, x)))); assert.equal(r.error, "");
+    for (const n of [S, F]) assert.ok(r.said.includes(`${n}: SITE_LICENCE_DOMAINS, which may be there or not: ${on.includes(n) ? "there" : "not there"}`), r.text);
+  }
+  // (once our settings declare it, it must be there)
+  const art = (c) => { c.env.SITE_LICENCE_DOMAINS = { type: "secret" }; };
+  assert.equal((await go("before", { ...more(S, x), ...more(F, x) }, { art })).error, "");
+  const r = await go("before", more(S, x), { art }); assert.match(r.text, /sagebrush-files: SITE_LICENCE_DOMAINS \(secret_text\): not there/); assert.deepEqual(r.past, [false, false]);
+  assert.deepEqual([...MAY], [["SITE_LICENCE_DOMAINS", [S, F]]], "the reviewed names");
+});
 const DIFFERS = {
   "a secret saved as plain text": [bind("SECRET_ONE", { type: "plain_text", text: PLANT }), /SECRET_ONE: plain_text there, secret_text in ours/],
   "a secret missing": [site((a) => { a.bindings = a.bindings.filter((b) => b.name !== "SECRET_TWO"); }), /SECRET_TWO \(secret_text\): not there/],
@@ -100,6 +114,9 @@ const DIFFERS = {
   "one more, its name not said": [site((a) => a.bindings.push({ name: PLANT, type: "secret_text" })), /1 of kind secret_text there that ours doesn't name/],
   "one more of an unknown kind": [site((a) => a.bindings.push({ name: "X", type: PLANT })), /1 of kind a kind not known here/],
   "one of ours of an unknown kind": [bind("T", { type: PLANT }), /T: a kind not known here there/],
+  "a secret that may be there, as plain text": [more(S, { type: "plain_text", text: PLANT }), /sagebrush-site: SITE_LICENCE_DOMAINS: plain_text there, secret_text in ours/],
+  "the same on the files Worker": [more(F, { type: "plain_text", text: PLANT }), /sagebrush-files: SITE_LICENCE_DOMAINS: plain_text there, secret_text in ours/],
+  "a secret that may be there, twice": [more(S, { type: "secret_text" }, 2), /SITE_LICENCE_DOMAINS: there twice/],
   "one twice": [site((a) => a.bindings.push({ name: "T", type: "plain_text", text: "plain" })), /T: there twice/],
   "another bucket": [bind("B", { bucket_name: PLANT }), /B \(r2_bucket\): differs/], "a bucket's jurisdiction": [bind("B", { jurisdiction: "eu" }), /B \(r2_bucket\): differs/], "another database": [bind("D", { id: PLANT }), /D \(d1\): differs/],
   "a limit": [bind("L", { simple: { limit: 11, period: 60 } }), /L \(ratelimit\): differs/], "another Worker's object": [bind("O", { script_name: PLANT }), /O \(durable_object_namespace\): differs/],

@@ -167,6 +167,7 @@ A track gets current pins by merging master, whose CI alone commits them:
   again right before the deploy (`before`); only when all is equal does cf, in the runner's own copy, go on, and
   `after` compares again, once each Worker has another live version than before; after a failed
   deploy it still compares what went out.  Otherwise nothing is deployed.  It says names and kinds, never a value.  Empty: never.
+  A secret that may be set or not is named in its `MAY`, with the Workers that know it, before it is set.
 - **PROD's D1.** Before the Workers, the deploy job applies PROD's D1 migrations (`d1-migrate.mjs --mode prod`, the
   same script DEV's deploy runs), with its own secret `CF_PROD_D1_TOKEN`: D1 edit (account-scoped: Cloudflare can't
   narrow D1 tokens per database); used only by this step, for PROD's ids read from cloudflare.config.ts, and scanned

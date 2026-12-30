@@ -135,7 +135,8 @@ export interface ShareEnv {
    * adminSet: parsed exactly, any malformed entry means no admins); kept in the versioned Worker config */
   SAGEBRUSH_ADMINS?: string;
   /** with AUTH_PROVIDER "workos": the email domains that have a site licence, comma-separated (paid.ts siteDomains: exactly
-   * these; an entry that is no domain counts for nobody).  A secret set by hand, never in a file here: it names customers */
+   * these; an entry that is no domain counts for nobody).  A secret of the site's Worker and the
+   * files', never in a file here */
   SITE_LICENCE_DOMAINS?: string;
   /** the room of a paid plan (bytes, a whole number), which each account with a site licence has too (paid.ts sitesOf) */
   PLAN_BYTES?: string;
