@@ -2073,8 +2073,8 @@ try {
     // (#24002: a job split into parts after its median was recorded: the parts share the whole's weight, where each
     //  weighed all of it and the split looked like twice the work)
     const splits = { m: { since: "2026-12-24", timeout_minutes: 40, whole: 100, parts: { a: 60, b: 45 } } };
-    const pw = ({ runs = 2, timeout = 40, last = "2026-12-13T12:35:57Z", rec = 40, name = "m", units = true, before } = {}) =>
-      C.planShards({ units: true, jobs: [{ name, runs, timeout_minutes: timeout }] }, runs, { units, splits: before ? { m: { ...splits.m, runs: before } } : splits, durations: { minutes: { [name]: 20 }, timeout_minutes: { [name]: rec }, ...(last ? { window: { last } } : {}) } })
+    const pw = ({ runs = 2, timeout = 40, last = "2026-12-13T12:35:57Z", rec = 40, name = "m", units = true, before, long, added, limit } = {}) =>
+      C.planShards({ units: true, long, jobs: [{ name, runs, timeout_minutes: timeout }] }, runs, { units, splits: { m: { ...splits.m, ...(before ? { runs: before } : {}), ...(added ? { long: added } : {}), ...(limit ? { timeout_minutes_long: limit } : {}) } }, durations: { minutes: { [name]: 20 }, timeout_minutes: { [name]: rec }, timeout_minutes_long: { [name]: rec }, ...(last ? { window: { last } } : {}) } })
         .map((s) => `${s.jobs}:${s.weight}`).join(" ");
     const is = (got, want, what) => ok(got === want, `${what} (${got})`);
     is(pw(), "m.0:12 m.1+:9", "a job split since its median: each part weighs its share, in the matrix's order");
@@ -2085,6 +2085,13 @@ try {
     is(pw({ last: "2026-12-24T03:00:00Z" }), "m.0:20 m.1+:20", "... and with medians recorded since the split");
     is(pw({ last: null }), "m.0:20 m.1+:20", "... or with no window recorded");
     is(pw({ runs: 3 }), "m.0:20 m.1:20 m.2+:20", "... and with a part added");
+    is(pw({ runs: 3, long: true, added: { c: 30 } }), "m.0:12 m.1:9 m.2+:6", "a part that the long tier adds weighs its share too, and the others keep theirs");
+    is(pw({ runs: 3, added: { c: 30 } }), "m.0:20 m.1:20 m.2+:20", "... in the long tier's plan only");
+    is(pw({ runs: 2, long: true, added: { c: 30 } }), "m.0:20 m.1+:20", "... and only where the plan has it");
+    is(pw({ long: true, added: { a: 90 } }), "m.0:18 m.1+:9", "a part with more to do in the long tier weighs that there");
+    is(pw({ added: { a: 90 } }), "m.0:12 m.1+:9", "... and in the short tier as before");
+    is(pw({ long: true, added: { a: 90 }, timeout: 44, rec: 44, limit: 44 }), "m.0:18 m.1+:9", "... under the long tier's own timeout");
+    is(pw({ added: { a: 90 }, timeout: 44, rec: 44, limit: 44 }), "m.0:20 m.1+:20", "... which is no short tier's");
     is(pw({ name: "constructor" }), "constructor.0:20 constructor.1+:20", "... and another job's name, even one every object has, is no split");
     // (the table is ci.yml's: the same parts in the same order, under a timeout ci.yml has)
     const wf = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
@@ -2099,6 +2106,12 @@ try {
       // (web-artifacts' is the long tier's choice, `long == 'true' && 40 || 20`: the short tier's is the row's)
       const t = Number(jobText(n).match(/^ {4}timeout-minutes: (?:\$\{\{.* \|\| )?(\d+)/m)?.[1]);
       ok(parts.length > 1 && JSON.stringify(parts) === JSON.stringify(Object.keys(x.parts)) && t === x.timeout_minutes, `SPLITS.${n} has ci.yml's parts in its order, and its timeout (${JSON.stringify(parts)}, ${t})`);
+      // (the parts that ci-paths.mjs adds for the long tier, in its order)
+      const added = listed ? [...(readFileSync(join(root, "scripts/ci-paths.mjs"), "utf8").match(/web_sync_shards: JSON\.stringify\(\[.*?, \.\.\.\(long \? \[(.*?)\] : \[\]\)\]\)/)?.[1] ?? "").matchAll(/"([^"]*)"/g)].map((m) => m[1]) : [];
+      const beyond = Object.keys(x.long ?? {}).filter((p) => !Object.hasOwn(x.parts, p));
+      const tl = Number(jobText(n).match(/^ {4}timeout-minutes: \$\{\{ needs\.changes\.outputs\.long == 'true' && (\d+) \|\| /m)?.[1] ?? t);
+      ok(JSON.stringify(added) === JSON.stringify(beyond) && tl === (x.timeout_minutes_long ?? x.timeout_minutes) && Object.values(x.long ?? {}).every((v) => v > 0 && v <= tl * 60),
+        `... and the parts the long tier adds, under its timeout (${JSON.stringify(added)}, ${tl})`);
       const sum = Object.values(x.parts).reduce((a, b) => a + b, 0);
       // (a setup is under a sixth of the whole: one more for each part after the first)
       ok(sum >= x.whole && sum < (1 + (parts.length - 1) / 6) * x.whole, `... which add up to the whole and ${parts.length - 1} more setups (${sum} of ${x.whole} s)`);
