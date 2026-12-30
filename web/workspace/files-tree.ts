@@ -51,6 +51,11 @@ export interface TreeHooks {
   writes?(): { into(a: TreeAddr): void; not(): void };
   /** a file or folder about to be moved or renamed: what's open of it saved first (its tabs follow it after: moved) */
   moving?(a: TreeAddr, to: TreeAddr): Promise<(() => void) | undefined>;
+  /** a file or folder about to be deleted: nothing more can be typed in what's open of it till `release`. `saved`: what was
+   *  typed is saved, or can't be */
+  deleting?(a: TreeAddr): { saved: Promise<unknown>; release(): void };
+  /** A file or folder is back out of the Trash, where it was: what's still open of it goes on with it. */
+  back?(at: TreeAddr): void;
   /** a file or folder moved or renamed (`from` → `to`, either a place's): its open tabs follow it */
   moved?(from: TreeAddr, to: TreeAddr): void;
   /** The rows hidden while the move to Trash is in progress. */
@@ -1591,10 +1596,19 @@ export function createFiles(hooks: TreeHooks) {
     const going = new Set(rs.map((r) => r.key));
     for (const key of [...selected]) for (let x = key; x; x = x.slice(0, Math.max(0, x.lastIndexOf("/")))) if (going.has(x)) { selected.delete(key); break; }
     draw();
-    const undos: (() => Promise<unknown>)[] = [];
+    const undos: { r: Row; undo: () => Promise<unknown> }[] = [];
+    // (what's typed in it and not saved yet goes into it first, so that it's there if this is undone; one that can't be saved,
+    //  or not soon, is deleted as it is)
+    const trashOne = async (io: PlaceIO, r: Row) => {
+      const its = hooks.deleting?.(addrOf(r));
+      try {
+        await Promise.race([its?.saved, new Promise((ok) => setTimeout(ok, 3000))]).catch(() => {});
+        undos.push({ r, undo: await io.trash(r.path, expecting(r.entry?.id)) });
+      } finally { its?.release(); }
+    };
     const work = (async () => {
       for (let i = 0; i < rs.length; i++) {
-        undos.push(await ios[i]!.trash(rs[i].path, expecting(rs[i].entry?.id)));
+        await trashOne(ios[i]!, rs[i]);
         hooks.trashed?.(addrOf(rs[i]));
       }
     })();
@@ -1606,7 +1620,7 @@ export function createFiles(hooks: TreeHooks) {
     // (each put back on its own: one that can't be never keeps the others in the Trash)
     const putBack = async () => {
       const back = undos.splice(0).reverse(), wrong: string[] = [];
-      for (const u of back) try { await u(); } catch (e) { wrong.push(errText(e)); }
+      for (const { r, undo } of back) try { await undo(); hooks.back?.(addrOf(r)); } catch (e) { wrong.push(errText(e)); }
       hooks.toast(!wrong.length ? "Put back" : `Not put back${back.length > 1 ? ` (${wrong.length} of ${back.length})` : ""}: ${wrong[0]}`, { ms: wrong.length ? 5000 : 2000 });
       for (const r of rs) movingAway.delete(r.key);
       draw(); relistAll();
