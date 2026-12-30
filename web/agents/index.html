@@ -110,7 +110,7 @@
   #threads .tnew-host { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; line-height: 20px; width: 26px; padding: 0; cursor: pointer; }
   #threads .tnew-host:hover { background: light-dark(#e8e5db, #2c302d); }
   #threads .thost-upd { flex: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 7px; cursor: pointer; } #threads .thost-upd:hover { color: var(--ink); text-decoration: underline; }
-  /* (the next UI: one way to begin a chat stands out, "+ New chat". A section's own "+", and "+ Host", are quiet: the first
+  /* (the next UI: one way to begin a chat stands out, "+ New chat". A section's own "+", and "+ Computer", are quiet: the first
      is there under the pointer or the keyboard, and always on a touch screen) */
   body.ui-next #threads .tnew-host { border-color: transparent; background: transparent; color: var(--muted); } body.ui-next #threads .tnew-host:is(:hover, :focus-visible) { background: light-dark(#e8e5db, #2c302d); color: var(--ink); }
   @media (hover: hover) and (pointer: fine) { body.ui-next #threads .thost:not(:hover, :focus-within) .tnew-host { opacity: 0; } }
@@ -156,6 +156,9 @@
   /* (the agents waiting for the person, over the chats) */
   #threads .asks-h { display: flex; align-items: center; gap: 4px; border: 0; background: none; color: light-dark(#b45309, #dc8655); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 5px 3px; cursor: pointer; text-align: left; }
   #threads .asks-h .tcaret { color: inherit; }
+  /* (in sight also while the list is scrolled: somebody waits) */
+  #threads .asks-h { position: sticky; top: 0; z-index: 1; background: var(--side); } #threads:has(.asks-h) { scroll-padding-top: 30px; }
+  #threads .thost-off { flex: none; padding: 0 6px; font-size: 12px; font-weight: 400; }
   #threads .asks-n { margin-left: 4px; min-width: 17px; padding: 0 5px; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; line-height: 17px; text-align: center; }
   #threads .asks-row { flex: none; display: flex; flex-direction: column; border: 0; border-left: 3px solid light-dark(#e5b567, #714f0d); border-radius: 0 7px 7px 0; background: none; font: inherit; text-align: left; padding: 4px 8px; margin: 1px 0 1px 9px; cursor: pointer; min-width: 0; }
   #threads .asks-row > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -428,7 +431,7 @@
   .demo.live { color: var(--ok); border-color: light-dark(#b9d7b5, #3c5039); } body.ui-next .demo.live { color: var(--muted); border: 0; padding: 0; }
   /* (a lot of text is read here: on white, and in the dark on the darkest, which also shows where the log ends) */
   #log, #task-view { background: var(--paper); }
-  #log { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 24px 16px calc(8px + var(--kept, 0px)); }
+  #log { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 24px 16px calc(8px + var(--kept, 0px) + var(--off, 0px)); }
   /* (in line with the box under it, and where it was as its scrollbar comes) */
   body.ui-next #log { scrollbar-gutter: stable both-edges; }
   .msg, .doc { overflow-wrap: anywhere; }
@@ -570,7 +573,12 @@
   .composer-wrap { flex: none; padding: 8px 16px 14px; }
   /* (the end of the chat isn't in view: a round button back down, with a dot once something new came there) */
   .to-end-at { flex: none; height: 0; position: relative; }
-  #to-end { position: absolute; left: 50%; bottom: 6px; width: 34px; height: 34px; margin-left: -17px; padding: 0; display: grid; place-items: center; border: 1px solid light-dark(#d5d1c4, #444744); border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 1px 6px #0002; cursor: pointer; z-index: 2; }
+  /* (the chat's host is away: said over the chat's end, which gets that much more room (--off, page/header.ts), so that
+     nothing else on the page moves as it comes and goes) */
+  .off-at { flex: none; height: 0; position: relative; }
+  #host-off { position: absolute; left: max(16px, (100% - 760px) / 2); right: max(16px, (100% - 760px) / 2); bottom: 0; margin: 0; padding: 4px 0; font-size: 13px; color: var(--muted); background: var(--paper); overflow-wrap: anywhere; }
+  body.task-shown .off-at { height: auto; } body.task-shown #host-off { position: static; }
+  #to-end { position: absolute; left: 50%; bottom: calc(6px + var(--off, 0px)); width: 34px; height: 34px; margin-left: -17px; padding: 0; display: grid; place-items: center; border: 1px solid light-dark(#d5d1c4, #444744); border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 1px 6px #0002; cursor: pointer; z-index: 2; }
   #to-end[hidden], body.task-shown .to-end-at { display: none; }
   #to-end:hover { background: light-dark(#e8e5db, #2c302d); } #to-end:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
   #to-end.new::after { content: ""; position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
@@ -964,7 +972,7 @@
      isn't a box at all, the heading laid out as before) */
   nav.side .sec-hrow { display: contents; }
   body.ui-next nav.side .sec-hrow { display: flex; align-items: center; gap: 2px; flex: none; } body.ui-next nav.side .sec-hrow .sec-h { flex: 1; }
-  /* (hosts, behind the preview switch (page/hosts.ts): "+ Host" beside the Files heading; the dialog's command) */
+  /* (hosts, behind the preview switch (page/hosts.ts): "+ Computer" beside the Files heading; the dialog's command) */
   .sb-hosts-plus { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; font: inherit; font-size: 12.5px; padding: 3px 9px; margin-right: 6px; cursor: pointer; }
   .sb-hosts-plus:hover { border-color: currentColor; }
   .sb-hosts-cmd { display: flex; align-items: center; gap: 8px; } .sb-hosts-cmd code { flex: 1; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; overflow-wrap: anywhere; user-select: all; }
@@ -1627,6 +1635,7 @@
       </div>
     </div>
     <div class="to-end-at"><button id="to-end" type="button" hidden title="To the latest message" aria-label="To the latest message"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg></button></div>
+    <div class="off-at"><p id="host-off" hidden></p></div>
     <div class="composer-wrap">
       <!-- (the agent's bar, where the composer's footer row isn't shown (a task's view): a row above the composer; empty,
            and so of no height, otherwise. The footer's slot is numbered higher, so it wins wherever it shows) -->
@@ -1681,7 +1690,7 @@
     <h2><span>Sagebrush</span> · Math ecosystems, rewritten to run anywhere</h2>
     <p class="ltag">A lightweight, open-source rewrite of the most-used parts of Python, LaTeX, Magma, MATLAB, R and Mathematica-style symbolic math, with research mathematics at its core. Built for AI agents and the people they work with.</p>
     <nav class="links" aria-label="Site"><a href="/blog/">Blog</a><a href="/articles/">How it is built</a><a href="https://github.com/sagemathinc/sagebrush">Source on GitHub</a><a href="/llms.txt">llms.txt (for agents)</a></nav>
-    <div class="start" role="group" aria-label="Start"><button class="primary" type="button" data-home="notebook" title="A new Jupyter notebook (.ipynb)">New notebook</button><button type="button" data-home="latex" title="A new LaTeX document (.tex)">New LaTeX document</button><button type="button" data-home="board" title="A new whiteboard (.board.json)">New whiteboard</button><button type="button" data-home="space" title="A new whitespace, a board in 3D (.space.json)" hidden>New whitespace (3D)</button><button type="button" data-home="chat">New agent</button><button type="button" data-home="examples">Examples…</button><button id="sb-hosts-home" type="button" title="Use Claude Code or Codex on a machine of yours from here" hidden>Add a host</button></div>
+    <div class="start" role="group" aria-label="Start"><button class="primary" type="button" data-home="notebook" title="A new Jupyter notebook (.ipynb)">New notebook</button><button type="button" data-home="latex" title="A new LaTeX document (.tex)">New LaTeX document</button><button type="button" data-home="board" title="A new whiteboard (.board.json)">New whiteboard</button><button type="button" data-home="space" title="A new whitespace, a board in 3D (.space.json)" hidden>New whitespace (3D)</button><button type="button" data-home="chat">New agent</button><button type="button" data-home="examples">Examples…</button><button id="sb-hosts-home" type="button" title="Use Claude Code or Codex on a machine of yours from here" hidden>Connect a computer</button></div>
     <!-- (the 3D view, where this page offers it (first-paint.js and page/home.ts unhide it): your files as a space to walk or fly through) -->
     <button type="button" class="explore3d" data-home="explore3d" hidden><b>Explore in 3D</b><span>Your files and notebooks as a 3D space: walk through them, enter a notebook and see its cells laid out by what each one uses</span></button>
     <p id="home-open" hidden></p>

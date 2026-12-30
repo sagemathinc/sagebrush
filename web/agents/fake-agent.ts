@@ -297,7 +297,7 @@ async function chat(k: Kit) {
   await k.think(`Answer directly: "${k.prompt.slice(0, 120)}". No tools needed.`);
   await k.say(
     // (where the page offers one: page/hosts.ts)
-    (typeof document !== "undefined" && document.querySelector("#side-files #sb-hosts-btn") ? "To use your own Claude Code or Codex, add a host: **+ Host**, beside Files.\n\n" : "") +
+    (typeof document !== "undefined" && document.querySelector("#side-files #sb-hosts-btn") ? "To use your own Claude Code or Codex, connect a computer: **+ Computer**, beside Files.\n\n" : "") +
       "This preview runs a **scripted** stand-in for Claude, so my answers are canned, but everything you see is the real UI: " +
       "streamed text, thinking, tool calls with live output, approvals, and artifacts on the right.\n\n" +
       "Try one of these to see more:\n\n" +

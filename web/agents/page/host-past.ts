@@ -247,7 +247,7 @@ export function hostPast(g: PastGlue) {
       const s = document.createElement("style");
       s.textContent = `.past-over { position: relative; height: 0; flex: none; z-index: 3; } .past-over[hidden], body.task-shown .past-over { display: none; }
         .past-over > * { position: absolute; left: 50%; transform: translateX(-50%); font: inherit; font-size: 13.5px; border-radius: 999px; background: var(--card, #fff); white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
-        #past-jump button { bottom: 10px; padding: 7px 14px; border: 1px solid var(--line); color: var(--ink); box-shadow: 0 2px 8px rgba(0,0,0,.15); cursor: pointer; }
+        #past-jump button { bottom: calc(10px + var(--off, 0px)); padding: 7px 14px; border: 1px solid var(--line); color: var(--ink); box-shadow: 0 2px 8px rgba(0,0,0,.15); cursor: pointer; }
         #past-jump button:disabled { color: var(--muted); cursor: progress; } #past-jump button:focus-visible { outline: 2px solid var(--accent2); }
         #past-above span { top: 6px; padding: 2px 10px; color: var(--muted); font-size: 12px; }
         body.past-shown .rd-toggle[hidden] { display: inline-flex !important; visibility: hidden; }
