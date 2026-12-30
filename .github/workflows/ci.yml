@@ -108,6 +108,7 @@ jobs:
       web_groups: ${{ steps.paths.outputs.web_groups }}
       web_matrix: ${{ steps.paths.outputs.web_matrix }}
       web_runner: ${{ steps.paths.outputs.web_runner }}
+      web_runner_shards: ${{ steps.paths.outputs.web_runner_shards }}
       web_export: ${{ steps.paths.outputs.web_export }}
       web_lookalike: ${{ steps.paths.outputs.web_lookalike }}
       web_share: ${{ steps.paths.outputs.web_share }}
@@ -1378,7 +1379,13 @@ jobs:
     # (selected by its area's paths: scripts/ci-paths.mjs webAreas)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-runner,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_runner == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (one job, the CI capacity ruling, Nov 22 2026: its three shards were about 4-6 min each, mostly setup)
+    # (two shards, side by side, dealt by the suites' times (scripts/web-tests.mjs SECONDS): one job took 34 to 39 of its 40
+    # minutes in Dec 2026.  A fast pull request, which runs only the suites it changes, has one.  The matrix keeps the
+    # job's id: ci's needs.web-runner.result is success only when every shard's is)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.web_runner_shards) }}
     # (35 until Dec 25 2026: its slowest green run that day took 34.2 min, 5 of them in a stalled checkout; 31.2 without)
     timeout-minutes: 40
     steps:
@@ -1435,7 +1442,7 @@ jobs:
           # static census of every readwrite site.  The workspace suites re-run under the guard are nightly-ready only:
           # scripts/nightly-history-guard.sh, not wired (the CI-speed ruling, Nov 2))
           # (the board journal's store, Workspace.journalWrite and the kind)
-          node scripts/web-tests.mjs run web-runner
+          node scripts/web-tests.mjs run web-runner --shard ${{ matrix.shard }}
 
   # (the Storage panel's lookalike report, split from web-runner; its controls, which rebuild the site once
   # each, run in the long tier (lookalike-controls); the same setup and server)
@@ -3183,7 +3190,16 @@ jobs:
         env:
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+          STACKS_KEEP: ${{ runner.temp }}/native-stacks
         run: sh scripts/native-ci.sh ${{ matrix.part }}
+      # (every crash's stacks, as text; no core dump, which would hold the process's memory)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: native-stacks-${{ matrix.part }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/native-stacks/stacks-*.txt
+          retention-days: 7
+          if-no-files-found: ignore
 
   engine-cpython:
     # (wasm-modules: the CLI, which writes the package's documentation indexes, embeds the modules)
@@ -3281,6 +3297,7 @@ jobs:
           python3 -m pip install matplotlib==3.11.2
           python3 engine/py/test_sage_plot.py
           python3 engine/py/test_multiset_counts.py
+          python3 engine/py/test_graph_int.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py
           python3 engine/py/test_zz_gcd.py

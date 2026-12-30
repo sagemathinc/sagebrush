@@ -274,7 +274,7 @@ function memClient() {
     if (copied) return y !== x || have.includes(head) ? null : "mine was put aside, and Cloud's is gone";
     // (what is there was written by the sync when it is neither what the person had)
     const from = landed ? x : x === mine || x === typed || x === B ? B : there, want = right(from, y, head);
-    if (have.length > 1) return have.includes(head) ? (y === null || y === B || have.includes(y) ? null : "the person's isn't there") : "Cloud's isn't there";
+    if (have.length > 1) return have.includes(head) ? (y === null || (y === B && mine !== null) || have.includes(y) ? null : "the person's isn't there") : "Cloud's isn't there";
     if (y === null) return have.length === 0 || have[0] === head ? null : "deleted, and something else is there";
     // (written, and not known to be: as it was before is taken for the change not made)
     if (y === B && mine === B && have[0] === head) return null;
@@ -287,7 +287,10 @@ function memClient() {
   };
   const all = async () => {
     const wrong = []; let n = 0;
-    for (const [what, kind] of Object.entries({ "both changed": { mine: M, there: T }, "both changed, and Cloud's again": { mine: M, there: T, again: T2 }, "both changed, and here once more as it's written": { mine: M, there: T, meanwhile: T.replace("A", "C") }, "both changed, and Cloud's undone": { mine: M, there: T, again: B }, "both changed, and Cloud's undone, its time too": { mine: M, there: T, again: B, still: true }, "changed in Cloud, and undone, its time too": { mine: B, there: B.replace("0\n", ""), again: B, still: true }, "both changed, a line gone in Cloud and there again": { mine: M, there: B.replace("1\n", ""), again: B },
+    for (const [what, kind] of Object.entries({
+      "deleted here, a line added in Cloud": { mine: null, there: T },
+      "deleted here, a line removed in Cloud": { mine: null, there: B.replace("0\n", "") },
+      "both changed": { mine: M, there: T }, "both changed, and Cloud's again": { mine: M, there: T, again: T2 }, "both changed, and here once more as it's written": { mine: M, there: T, meanwhile: T.replace("A", "C") }, "both changed, and Cloud's undone": { mine: M, there: T, again: B }, "both changed, and Cloud's undone, its time too": { mine: M, there: T, again: B, still: true }, "changed in Cloud, and undone, its time too": { mine: B, there: B.replace("0\n", ""), again: B, still: true }, "both changed, a line gone in Cloud and there again": { mine: M, there: B.replace("1\n", ""), again: B },
       "both changed, and gone in Cloud": { mine: M, there: T, away: "removed" }, "both changed, and renamed in Cloud": { mine: M, there: T, away: "renamed" }, "changed in Cloud, and undone": { mine: B, there: B.replace("0\n", ""), again: B }, "changed in Cloud": { mine: B, there: B.replace("0\n", "") }, "changed in Cloud twice": { mine: B, there: B.replace("0\n", ""), again: T.replace("0\n", "") } }))
       for (const [name, act] of Object.entries(acts)) for (let stop = 0; ; stop++) {
         const r = await at(stop, act, kind);
@@ -545,7 +548,7 @@ async function round(seed, count, { merge = mergeBoth, plant = null, rows = fals
   };
   const waits = (t, at, names, kind) => { for (const m of names) { const f = at[m]; at[m] = async (...args) => { await wait(t, kind); const out = await f(...args); await wait(t, kind); return out; }; } return at; };
   const tab = async (d) => {
-    const t = { d, running: false, dead: false };
+    const t = { d, running: null, dead: false };
     t.closed = new Promise((r) => (t.close = r));
     const { files } = d, is = async (p) => (files.has(p) ? sha256(files.get(p)) : null);
     const still = async (p, expect) => { const was = files.get(p), s = was ? await sha256(was) : null; return expect === undefined || (files.get(p) === was && s === expect); };
@@ -568,9 +571,9 @@ async function round(seed, count, { merge = mergeBoth, plant = null, rows = fals
     return t;
   };
   const go = async (t) => {
-    t.running = true;
-    const s = await Promise.race([t.sync.sync(), t.closed]);
-    t.running = false;
+    t.running = Promise.race([t.sync.sync(), t.closed]);
+    const s = await t.running;
+    t.running = null;
     if (t.dead) await closed(t);
     if (s) log.push(`${t.d.name} synced: ${s.state} ${s.message ?? s.generation}: ${[...t.d.files].map(([p, b]) => p + "=" + parts(p, dec.decode(b)).map(([, x]) => x).join(" ")).join("; ")}`);
     return s;
@@ -586,6 +589,10 @@ async function round(seed, count, { merge = mergeBoth, plant = null, rows = fals
   for (let i = 0; i < 8; i++) { const d = pick(devices); for (let k = Math.floor(random() * 4); k > 0; k--) person(d); await go(pick(d.tabs)); }
   quiet = true;
   const fail = (what) => ({ seed, what, log });
+  const tabs = devices.flatMap((d) => d.tabs);
+  // A tab can close at its storage while waiting for a second tab's sync. That sync is still running.
+  await Promise.all(tabs.map((t) => t.running));
+  if (tabs.some((t) => t.running)) return fail("still syncing at the start of the checks at rest");
   for (let i = 0, was = ""; ; i++) {
     for (const t of devices.flatMap((d) => d.tabs)) { const s = await go(t); if (s.state !== "idle") return fail("at rest, not in sync: " + J(s)); }
     const now = J(devices.map((d) => [...d.files].map(([p, b]) => [p, dec.decode(b)]).sort()));
@@ -613,6 +620,11 @@ const run = async (first, rounds, o) => {
   return { count, wrong };
 };
 {
+  const overlap = await run(68049, 1, { rows: true });
+  ok(!overlap.wrong.length, "in rows, seed 68049: after a tab closes, the other finishes before checking the files", overlap.wrong[0]?.what);
+  // (b deleted k.md, then received it again and removed just the line a had added, after a close)
+  const retry = await run(66679, 1, { rows: true });
+  ok(!retry.wrong.length, "in rows, seed 66679: the edit after k.md came back is kept", retry.wrong[0]?.what);
   const first = Number(process.env.SEED ?? 1), rounds = Number(process.env.ROUNDS ?? 600), t0 = Date.now(), { count, wrong } = await run(first, rounds);
   console.log(`two browsers: seeds ${first} to ${first + rounds - 1}, ${((Date.now() - t0) / 1000).toFixed(1)} s: ${J(count)}`);
   for (const w of wrong.slice(0, 4)) console.log(`SEED=${w.seed}: ${w.what}`);

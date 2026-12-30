@@ -94,7 +94,7 @@ try {
   await go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`);
   await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
   const ask = await ev(`(() => { const d = document.querySelector("dialog[open]"), y = d.querySelector(".sb-yes"), n = d.querySelector(".sb-no"), s = getComputedStyle(y), r = y.getBoundingClientRect(), q = n.getBoundingClientRect(); return { name: document.getElementById(d.getAttribute("aria-labelledby") ?? "")?.textContent ?? "", radius: parseFloat(s.borderTopLeftRadius), style: s.borderTopStyle, high: r.height, gap: r.left - q.right, bg: s.backgroundColor !== getComputedStyle(n).backgroundColor }; })()`);
-  ok("LO-pair", ask.name === "Pair this browser with a host?" && ask.radius >= 6 && ask.style === "solid" && ask.gap >= 8 && ask.bg, "the pairing dialog has its heading for a name, and buttons as the other dialogs'", ask);
+  ok("LO-pair", ask.name === "Pair this browser with a computer?" && ask.radius >= 6 && ask.style === "solid" && ask.gap >= 8 && ask.bg, "the pairing dialog has its heading for a name, and buttons as the other dialogs'", ask);
   await click("dialog[open] .sb-yes");
   await until(`!!document.querySelector("#threads .thost .conn.on") && /on lab box/.test(${who})`, 15000);
   await say("hello host");

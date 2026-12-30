@@ -132,6 +132,30 @@ const timed = async (p, ms = 5 * READ_WAIT_MS) => { const t = performance.now(),
   await sleep(5);
   ok((await C.get("h", "a"))?.last === 3 && (await C.list()).length === 1, "once it has answered, what's kept is given again");
 }
+{ // a chat of which only the end is here: kept as that, and nothing to a page from before there was such a thing
+  const R = rows(), C = chatCache(R), event = (seq) => ({ seq, t: 1, method: "chat.notice", params: { conversation: "p", text: "x" } });
+  const part = { ...chat("p"), last: 12, from: 10, events: [event(11), event(12)], lead: [event(4)] };
+  await C.put("h", "p", part);
+  const k = await C.get("h", "p"), r = await R.get("h", "p");
+  ok(k.last === 12 && k.from === 10 && JSON.stringify([k.events, k.lead]) === JSON.stringify([part.events, part.lead]), "the end of a chat is given back with where it begins", k);
+  ok(!Number.isSafeInteger(r.last), "…and its row has no last event's number: a page from before this reads the chat from its host", r.last);
+  await C.change("hello", (t) => { t.entries[0].text = "changed"; return true; });
+  ok((await C.get("h", "p")).from === 10 && (await C.get("h", "p")).thread.entries[0].text === "changed", "…changed as any other");
+  for (const [what, l] of [["a gap", [event(11), event(13)]], ["one missing", [event(11)]]]) { await C.put("h", "p", { ...part, events: l }); ok((await C.get("h", "p")) === null, `…its events with ${what}: it's not taken`); }
+  R.leave = R.put; C.leave("h", "p", part); await sleep(5);
+  ok((await C.get("h", "p"))?.from === 10, "…also as the page goes");
+  await C.put("h", "p", chat("p"));
+  ok((await C.get("h", "p")).from === undefined && (await C.get("h", "p")).last === 3, "all of it is here since: kept as ever");
+  // (a file opened beside it in one tab, another in the other: both are given back with the part)
+  const own = (id) => ({ id, path: `/${id}`, title: id }), beside = (id) => { const x = { ...part, thread: { ...part.thread, artifacts: [own(id)] } }; return [x, undefined, marksOf(x.thread, { seen: new Map() }, 100)]; };
+  R.m.clear(); await C.put("h", "p", ...beside("a")); await C.put("h", "p", ...beside("b"));
+  const two = await C.get("h", "p");
+  ok(two?.from === 10 && two.last === 12 && two.events.length === 2 && two.lead.length === 1 && two.thread.artifacts.map((a) => a.id).sort().join() === "a,b" && two.files.length === 2, "the end of a chat, with files opened beside it in two tabs: all of it is given back", two);
+  const t = { ...chat("p"), thread: { ...chat("p").thread, entries: [{ kind: "turn", turn_id: "t", parts: [], tools: { c: { call: "c", tool: "Bash", left: { out: 2 } } } }] } };
+  await C.put("h", "p", t);
+  const g = await C.get("h", "p");
+  ok(!Number.isSafeInteger((await R.get("h", "p")).last) && g?.last === 3 && g.from === undefined && g.thread.entries[0].tools.c.left.out === 2, "all its turns, but not a tool's output: kept, and nothing to such a page either", g);
+}
 { // …nor does it answer the list first; and one that fails
   const R = rows({ wait: new Promise(() => {}) }), C = chatCache(R), l = await timed(C.list());
   ok(l && !l.v.length && l.ms < 2 * READ_WAIT_MS, "the list asked first: a moment too", l);
