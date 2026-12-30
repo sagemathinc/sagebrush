@@ -5,7 +5,9 @@
 //   node scripts/test-native-addon-check.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FLOOR, PLATFORMS, elfProblems, machoProblems, newer, sumOf } from "./native-addon-check.mjs";
@@ -84,7 +86,7 @@ for (const args of [["linux-x64-gnu"], ["linux-x86", "/nowhere/x"], ["a", "b", "
 const wfText = read(".github/workflows/native-addons.yml"), wf = yaml(".github/workflows/native-addons.yml");
 eq(wf.permissions, { contents: "read" }, "it only reads the repository");
 eq(Object.keys(wf.on).sort(), ["pull_request", "workflow_call", "workflow_dispatch"], "what starts it");
-eq([Object.keys(wf.on.workflow_call), Object.values(wf.on.workflow_call.inputs).map((i) => [i.type, i.default, "required" in i])], [["inputs"], [["boolean", false, false], ["boolean", false, false]]], "it asks its caller for no secret");
+eq([Object.keys(wf.on.workflow_call), Object.values(wf.on.workflow_call.inputs).map((i) => [i.type, i.default, "required" in i])], [["outputs", "inputs"], [["boolean", false, false], ["boolean", false, false]]], "it asks its caller for no secret");
 assert.ok(!/\bsecrets\b|github\.token|GITHUB_TOKEN|id-token|\bwrite\b/.test(wfText.replace(/^\s*#.*$/gm, "").replace(/write down the sha256/g, "")), "no secret and no right to write");
 n++;
 const ACTIONS = ["actions/checkout", "actions/download-artifact", "actions/setup-node", "actions/setup-python", "actions/upload-artifact", "dtolnay/rust-toolchain"];
@@ -113,12 +115,20 @@ assert.ok(release.jobs.release.needs.includes("native-addons"), "the release wai
 const steps = release.jobs.release.steps;
 const at = (f) => steps.findIndex(f);
 const got = at((s) => s.uses?.startsWith("actions/download-artifact@") && s.with.name === "native-addons");
-eq(steps[got + 1].run, "cd native && sha256sum --strict -c SHA256SUMS", "the sums, right after the download");
+eq([steps[got + 1].run, steps[got + 1].env], ["node scripts/exact-files.mjs native", { SUMS: "${{ needs.native-addons.outputs.addons }}" }], "exactly those files, right after the download");
 assert.ok(!steps[got].if && !steps[got + 1].if && got + 1 < at((s) => s.name === "build the bundle, and pack the executables"), "always, before anything is built");
 n++;
 // the job that can publish takes the programs as they were tested, checks them, and starts nothing with the engine in it
 const took = at((s) => s.uses?.startsWith("actions/download-artifact@") && s.with.name === "programs"), pack = at((s) => s.name === "build the bundle, and pack the executables");
-eq(steps[took + 1].run, "cd programs && sha256sum --strict -c SHA256SUMS", "the programs' sums, right after the download");
+eq([steps[took + 1].run, steps[took + 1].env], ["node scripts/exact-files.mjs programs", { SUMS: "${{ needs.native-addons.outputs.programs }}" }], "exactly the programs, right after the download");
+// (the sums come from the jobs that made the files, not from the artifact)
+eq(Object.fromEntries(Object.entries(wf.on.workflow_call.outputs).map(([k, o]) => [k, o.value])), { addons: "${{ jobs.collect.outputs.sums }}", programs: "${{ jobs.programs.outputs.sums }}" }, "what it hands over beside the files");
+for (const [job, of, folder] of [["programs", "collect", "native"], ["program", "programs", "programs"]]) {
+  const ss = wf.jobs[job].steps, d = ss.findIndex((s) => s.uses?.startsWith("actions/download-artifact@"));
+  eq([ss[d].with.path, ss[d + 1].run, ss[d + 1].env], [folder, `node scripts/exact-files.mjs ${folder}`, { SUMS: `\${{ needs.${of}.outputs.sums }}` }], `${job}: exactly what ${of} made`);
+  const m = wf.jobs[of].steps.find((s) => s.id === "sums");
+  eq([wf.jobs[of].outputs, m.run.includes(`{ echo 'sums<<END'; cat SHA256SUMS; echo END; } >> "$GITHUB_OUTPUT"`)], [{ sums: "${{ steps.sums.outputs.sums }}" }, true], `${of} gives its sums`);
+}
 assert.ok(!steps[took].if && !steps[took + 1].if && took + 1 < pack, "always, before they're packed");
 eq(steps[pack].env, { SAGEBRUSH_ENGINE: "wasm" }, "the bundle alone");
 for (const s of steps) assert.ok(!/--bun\b|--addon=|test-bun-exe|ways-in|SAGEBRUSH_PROGRAM|SAGEBRUSH_ADDON/.test(String(s.run).replace(/^ *#.*$/gm, "")), `${s.name ?? s.run}: no program is made or started here`);
@@ -128,4 +138,28 @@ assert.ok(made.indexOf("cp build/cli/BUN-NOTICES.txt programs/") > 0 && made.ind
 n += 3;
 const packs = steps.find((s) => String(s.run).startsWith("node scripts/native-packages.mjs"));
 eq([...packs.run.matchAll(/--addon (\S+)=native\/(\S+)\/sagebrush\.node/g)].map((m) => (assert.equal(m[1], m[2]), m[1])).sort(), Object.keys(PLATFORMS).sort(), "a package for each platform, from its own folder");
+// scripts/exact-files.mjs: exactly the files whose sums the job gave
+{
+  const dir = mkdtempSync(join(tmpdir(), "exact-files-")), put = (f, t) => { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), t); };
+  const sum = (t) => createHash("sha256").update(t).digest("hex"), files = { "a/x.node": "one", "b/x.node": "two", "program-1": "three" };
+  const text = (o) => Object.entries(o).map(([f, t]) => `${sum(t)}  ${f}\n`).join(""), sums = text(files);
+  const fresh = () => { rmSync(dir, { recursive: true, force: true }); for (const [f, t] of Object.entries({ ...files, SHA256SUMS: sums })) put(f, t); };
+  const run = (given) => { const r = spawnSync(process.execPath, [join(root, "scripts/exact-files.mjs"), dir], { encoding: "utf8", env: given === undefined ? {} : { SUMS: given } }); return [r.status, r.stderr]; };
+  const refused = (why, given, change = () => {}) => { fresh(); change(); const [code, said] = run(given); assert.ok(code === 1 && why.test(said), `${why}: ${code} ${said}`); n++; };
+  try {
+    fresh();
+    eq(run(sums), [0, ""], "the files as they were made");
+    eq(run(sums.trimEnd()), [0, ""], "an output loses its last line's end");
+    refused(/b\/x\.node isn't the file that was made/, sums, () => { put("b/x.node", "other"); put("SHA256SUMS", text({ ...files, "b/x.node": "other" })); }); // (exchanged together with its SHA256SUMS)
+    refused(/program-1 isn't the file/, sums, () => put("program-1", "threE"));
+    refused(/program-2 is new/, sums, () => { put("program-2", "more"); put("SHA256SUMS", text({ ...files, "program-2": "more" })); });
+    refused(/a\/x\.node is missing/, sums, () => rmSync(join(dir, "a/x.node")));
+    refused(/neither a file nor a folder/, sums, () => { rmSync(join(dir, "program-1")); symlinkSync("a/x.node", join(dir, "program-1")); });
+    refused(/its SHA256SUMS says something else/, sums, () => put("SHA256SUMS", "nothing"));
+    for (const none of [undefined, "", "\n"]) refused(/there are no sums/, none);
+    for (const bad of [`${sum("x")}  ../x\n`, `${sum("x")}  /etc/x\n`, "abc  x\n", sums + sums]) refused(/not a line of sums/, bad);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 console.log(`native addon check: ${n} checks pass`);

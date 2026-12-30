@@ -8,6 +8,14 @@ name: native-addons
 
 on:
   workflow_call:
+    # (the sums apart from the files: scripts/exact-files.mjs)
+    outputs:
+      addons:
+        description: "the text of the artifact native-addons' SHA256SUMS"
+        value: ${{ jobs.collect.outputs.sums }}
+      programs:
+        description: "the text of the artifact programs' SHA256SUMS"
+        value: ${{ jobs.programs.outputs.sums }}
     inputs:
       program:
         description: "also make the one-file programs and try each on its own platform"
@@ -120,6 +128,8 @@ jobs:
     needs: start
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -127,11 +137,13 @@ jobs:
           merge-multiple: true
           path: native
       - name: one SHA256SUMS for the four
+        id: sums
         run: |
           cd native
           cat SHA256SUMS.linux-x64-gnu SHA256SUMS.linux-arm64-gnu SHA256SUMS.darwin-arm64 SHA256SUMS.darwin-x64 > SHA256SUMS
           rm SHA256SUMS.*
           sha256sum --strict -c SHA256SUMS
+          { echo 'sums<<END'; cat SHA256SUMS; echo END; } >> "$GITHUB_OUTPUT"
           { echo '```'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -144,6 +156,8 @@ jobs:
     needs: collect
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -169,11 +183,15 @@ jobs:
         with:
           name: native-addons
           path: native
+      - name: exactly the engines that were built and started
+        env:
+          SUMS: ${{ needs.collect.outputs.sums }}
+        run: node scripts/exact-files.mjs native
       - name: the programs that a release publishes
+        id: sums
         env:
           SAGEBRUSH_ENGINE: wasm # (the bundle alone: no native engine is beside it)
         run: |
-          (cd native && sha256sum --strict -c SHA256SUMS)
           node scripts/build-cli.mjs
           bun web/build.ts
           node scripts/build-cli.mjs
@@ -186,6 +204,7 @@ jobs:
           for f in build/cli/pyjs-bun-*; do mv "$f" "programs/sagebrush-${f#build/cli/pyjs-bun-}"; done
           cp build/cli/BUN-NOTICES.txt programs/
           cd programs && sha256sum sagebrush-* BUN-NOTICES.txt | tee SHA256SUMS
+          { echo 'sums<<END'; cat SHA256SUMS; echo END; } >> "$GITHUB_OUTPUT"
           { echo '```'; cat SHA256SUMS; ls -l; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -224,9 +243,12 @@ jobs:
         with:
           name: programs
           path: programs
-      - name: its sha256, its own suite, and each way of starting it
+      - name: exactly the programs that were made
+        env:
+          SUMS: ${{ needs.programs.outputs.sums }}
+        run: node scripts/exact-files.mjs programs
+      - name: its own suite, and each way of starting it
         run: |
-          (cd programs && grep " sagebrush-${{ matrix.target }}\$" SHA256SUMS | shasum -a 256 -c -)
           chmod +x "$PROGRAM"
           node scripts/test-bun-exe.mjs "$PROGRAM" --native
           SAGEBRUSH_PROGRAM="$PROGRAM" node --test dist/test/ways-in.test.js

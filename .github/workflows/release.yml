@@ -131,13 +131,17 @@ jobs:
           name: native-addons
           path: native
       - name: the native addons are the ones this run built and started
-        run: cd native && sha256sum --strict -c SHA256SUMS
+        env:
+          SUMS: ${{ needs.native-addons.outputs.addons }}
+        run: node scripts/exact-files.mjs native
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: programs
           path: programs
       - name: the programs are the ones this run built and tested, each on its own platform
-        run: cd programs && sha256sum --strict -c SHA256SUMS
+        env:
+          SUMS: ${{ needs.native-addons.outputs.programs }}
+        run: node scripts/exact-files.mjs programs
       # (this job can publish: nothing that has the native engine in it is started here)
       - name: build the bundle, and pack the executables
         env:
