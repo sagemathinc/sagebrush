@@ -5,6 +5,7 @@
 import { disableAccount, handleShare, onAccountPurge, onAccountPurgeWaits, scheduled as shareScheduled, setPlanSeam } from "../share/server.ts";
 import { handleSync, handleSyncFiles, register, stallCancels, syncAccountPurge, syncScheduled, verifyIO, volumesLeft, type Env } from "./server.ts";
 import { handleCloud, type CloudEnv } from "./cloud-route.ts";
+import { handleHostDrive, type HostDriveEnv } from "../hostdrive/server.ts";
 export { SyncVolume } from "./volume.ts";
 import { accountHash } from "../../sync-protocol/protocol.ts";
 import { setGate } from "../../sync/env.ts";
@@ -326,7 +327,8 @@ export default {
       return Response.json({ ok: true });
     }
     if (url.hostname.endsWith("files.test")) return (await handleSyncFiles(req, env)) ?? new Response("not found", { status: 404 });
-    return (await handleCloud(req, env as unknown as CloudEnv)) ?? (await handleSync(req, env, ctx)) ?? (await handleShare(req, env, ctx)) ?? new Response("not the API", { status: 404 });
+    // (hosts' folders, where the suite binds their store: test-harness.mjs `drives`)
+    return (await handleHostDrive(req, env as unknown as HostDriveEnv, ctx)) ?? (await handleCloud(req, env as unknown as CloudEnv)) ?? (await handleSync(req, env, ctx)) ?? (await handleShare(req, env, ctx)) ?? new Response("not the API", { status: 404 });
   },
   async scheduled(_e: unknown, env: Env) {
     await syncScheduled(env);

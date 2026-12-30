@@ -33,8 +33,8 @@ function browserHead(path: string, place: string | (() => string) = hereName) {
   return placeHead({ name: path.split("/").pop() || path, place, path, address: loc ? placeAddress(loc, path) : null });
 }
 // (a file open as My files comes on, or goes)
-let called = hereName();
-onMyFiles(() => { if (called !== (called = hereName())) nameHeads(); });
+let called: string | null = null;
+onMyFiles(() => { if ((called ?? "This browser") !== (called = hereName())) nameHeads(); });
 import { agentCellsByPath, filesWait, hosts, workspace } from "./state";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)

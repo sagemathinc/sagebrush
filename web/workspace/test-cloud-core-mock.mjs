@@ -288,6 +288,17 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   // times: a fraction is refused before staging; negative times round trip
   ok((await kindOf(r.edit(null, [{ path: "n", bytes: enc.encode("hello"), mtime_ms: 1770000000000.25 }], bk.fetch, o))) === "Unsupported", `${name}: a fractional mtime_ms is Unsupported`);
   ok((await kindOf(r.edit(null, [{ path: "n", bytes: enc.encode("hello"), mtime_ms: 1 }], bk.fetch, { device: "d", time_ms: 1.5 }))) === "Unsupported", `${name}: a fractional time_ms is Unsupported`);
+  // a folder of 5,000 files, each asked about in turn as before a sign-out: in step with their number, not with its square
+  if (core === wasmCore) {
+    const many = Array.from({ length: 5000 }, (_, i) => ({ path: `many/f${i}.txt`, bytes: enc.encode(`file ${i}`), mtime_ms: 1 })), mb = bucket(), st = await (await open()).edit(null, many, mb.fetch, o);
+    mb.put(st);
+    const asker = await open(), t0 = performance.now(), took = () => (performance.now() - t0) / 1000;
+    await asker.loadIndex(st.index, mb.fetch);
+    const snap = await asker.snapshot(st.snapshot, mb.fetch);
+    let n = 0;
+    while (n < many.length && took() < 15 && (await asker.packs(snap, many[n].path, mb.fetch))?.length && (await asker.holds(snap, many[n].path, many[n].bytes, mb.fetch))) n++;
+    ok(n === many.length, `${name}: which packs hold each of 5,000 files of one folder, and that they do: ${n} files in ${took().toFixed(1)} s (at most 15)`);
+  }
   // two pushes in a row on one repo, no loadIndex between them
   const p1 = await r.edit(null, [{ path: "a", bytes: enc.encode("one"), mtime_ms: -1000 }], bk.fetch, { device: "d", time_ms: -5 });
   const z1 = await commit(p1);

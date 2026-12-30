@@ -6,7 +6,7 @@ person turns it on. The host is the only writer: the copy follows the folder, ne
 
 The parts: `host/src/drive/` (the host), `web/cloud/hostdrive/` (the site's account side, the same code on the hosted
 site and on a self-hosted one), `web/cloud/store/` (the store, sb-store), and the page's
-part: `web/agents/page/host-drive.ts` and `web/workspace/hostlink/{copy-access,host-copy}.ts`.
+part: `web/agents/page/host-drive.ts` and `web/workspace/hostlink/{copy-access,copy-keys,host-copy}.ts`.
 
 ## Who makes the volume, who holds its key
 
@@ -32,26 +32,43 @@ part: `web/agents/page/host-drive.ts` and `web/workspace/hostlink/{copy-access,h
 - **The browser reads** through the site, by the person's session (`GET /api/drive/v1/object?host=…&key=…`): the
   site has the read access, and the browser never holds a store credential. The bytes are ciphertext.
 - **The browser's key**: a paired browser asks the host for the password (`drive.access`) while the host is on, and keeps
-  it on this device, sealed with a key that can't be exported. It's forgotten with the host, and at sign-out. A browser
-  that never met the host can't open its folder; passing the key on through the account's key chain is for later.
+  it on this device, sealed with a key that can't be exported. It's forgotten with the host, and at sign-out.
+- **The account's key chain**, where the account has one (Settings, "Browsers and recovery"): a paired browser that has
+  the account's keys seals the password under them too (`hostlink/copy-keys.ts`), as My files' own key is kept: a row at
+  the site for each time the keys changed (`web/workspace/e2e/volume-key.mjs`), signed by the browser. Every approved
+  browser opens the copy with it, whether it ever met the host or not, and so does one that came in with the recovery
+  code. When a browser is removed, or the code replaced, it's sealed again for those that stay. What is sealed names the
+  host it's for (`e2e/host-secret.ts`): it opens as that host's copy only, and never as a key of anything browsers write
+  to. The site takes such a row for the account's own copies only, with a sign-in confirmed in the last 15 minutes; until
+  then the page says that only paired browsers open the copy, and asks. The rows go when the copy is deleted. An account
+  without a key chain: nothing of this, only paired browsers open its copies.
 
 ## What the server can see
 
-That this account has a host with this id, when it saves, from which address, how many objects of which size, and which
-objects a browser reads. Not the folder's name, any file's name, size or bytes: everything stored is encrypted and
+That this account has a host with this id, when it saves, from which address, how many objects of which size, which
+objects a browser reads, and how many times the copy's password is sealed under the account's keys, never what's in
+there. Not the host's name, the folder's name, any file's name, size or bytes: everything stored is encrypted and
 authenticated (the restic v2 format) with keys made on the host. A server that lies can withhold the newest version or
 show an older one; it can't change a file. Each version has its time inside it, later than that of the one before, so an
 older one under a newer number is known for what it is. The browser refuses a version older than one it has seen, in any of
 its tabs, also where the site says that nothing changed since. A host doesn't put one back that's older than the browser
 knows of; the host that saved it goes by its own last save, too.
 
+What a copy is of (the host's name, the folder, the home folder) and its number and time are sealed in HEAD with the
+copy's password, bound to that version (`host/src/drive/about.ts`): a browser that never met the host goes by it, and
+notes the newest time it has seen for each host. One that's older isn't opened, and Files says so. A browser that never saw
+this host's copy before has nothing to compare with: it shows the time that's inside the copy, for the person to judge.
+
 ## When something is lost
 
 - **A stolen host**: "Turn off" in the page (it needs only the site) ends the host's access.
 - **A removed host** (forgotten in the browser): the page asks whether to delete the saved copy too. Kept, it still takes
-  its place at the site, and opens only in another browser paired with that host.
-- **The host and every paired browser** (or a sign-out in each): the password was only there, so nobody can open the
-  copy, the site's owner included.
+  its place at the site, and opens in the other browsers paired with that host, and with the account's keys in this one.
+- **The host and every browser**: with a key chain, a new browser and the recovery code open the copy, and it can be put
+  back on another host. Without one (or without the code) the password was only there, so nobody can open the copy, the
+  site's owner included.
+- **A browser removed from the account** has no session, so it reads nothing from the site, and nothing is sealed for it
+  any more. The password of a copy it had stays the same: to change that too, delete the saved copy and save again.
 - **A sign-out everywhere** ends what was given for putting a copy back, too. A host that saves its folder goes on: "Turn
   off" ends that.
 - **A signed-out browser** has no session, so it reads nothing from the site, and the kept password is gone from it.
@@ -78,6 +95,7 @@ its place below the home folder, its files open read only and can be downloaded.
 - A file is fetched in the store's own objects, up to 16 MB each, even when the file is small; what was fetched is kept
   in memory (48 MB at most) while the page is open.
 - When the copy was saved, as the host's line says it before the copy is opened, is the site's word.
+- The copies of hosts that aren't paired with this browser have a place there too, when the account's keys open them.
 - Where the site has no place for hosts' folders, or not for this account, nothing of all this is shown, also when a host
   has a folder saved.
 
@@ -178,7 +196,7 @@ neither. The saving process does the work, at 5 MB/s at most.
 - The host it's put back on doesn't go on saving there: only the host that made a copy writes to it. A host that takes
   another's place is turned on by itself, with a copy of its own.
 - It takes a browser that has the password: one that was paired with the host that saved it, and hasn't signed out or
-  forgotten it.
+  forgotten it, or one that has the account's keys.
 
 ## At the storage limit
 
@@ -191,7 +209,7 @@ nothing prunes them yet. Until then, room is made by deleting the saved copy and
 ## Turning it off, deleting
 
 Pause stops saving and keeps everything. Turn off ends the host's access as well; the saved copy stays, readable from
-the browsers that have its key. Delete removes the copy from the store; a write that was on its way then is waited for, by
+the browsers that have its key. Delete removes the copy from the store, and what opens it from the account's keys; a write that was on its way then is waited for, by
 the site's daily job, before the copy counts as gone. When the store can't be told, the site says so and keeps note of it:
 the same asked again, the host's next access or the daily job tells it. Deleting the account deletes every host's copy,
 also while this is turned off for the site. Deleting everything one has shared doesn't: the account goes on, and so do they.

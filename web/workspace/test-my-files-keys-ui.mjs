@@ -123,6 +123,24 @@ try {
   await press("Close");
   await gone();
 
+  // ---- a sign-out that leaves the copies here, "Forget this browser too" ticked: forgotten only once that's said again
+  for (const [why, words] of [["missing", /missing or damaged in Cloud.*may be needed to repair your files/s], ["asked", /couldn't be asked/], ["page", /Reload the page and try again/], ["closed", /can't open your files in Cloud(?!.*can still open).*wasn't forgotten either.*Its keys stay here/s]]) for (const both of [false, true]) {
+    await P.ev(`(window.forgets = 0, ui.keys.forget = async () => { window.forgets++; }, ui.forgets = async () => true, ui.mf.clear = async () => ({ done: false, wiped: 0, kept: 2, open: [], why: ${J(why)} }), window.outs = ui.signOut(0), true)`);
+    await has("Forget this browser too"); await P.ev(`(dlg().querySelector("input[type=checkbox]").checked = true, true)`); await press("Sign out");
+    await has("Sign out all the same");
+    const told = await P.ev(`dlg().innerText`), before = await P.ev(`forgets`);
+    await press(both ? "Forget it and sign out" : "Sign out all the same");
+    ok(words.test(told) && before === 0 && (await P.ev(`outs`)) === true && (await P.ev(`forgets`)) === (both ? 1 : 0), `a sign-out that keeps the copies (${why}): this browser isn't forgotten ${both ? "until that's said again" : "unless that's said again"}`, { told, before });
+    await gone();
+  }
+  // ---- a sign-out that leaves a file whose name is too long to go through Trash
+  for (const trash of [["/a long name.txt"], []]) {
+    await P.ev(`(ui.mf.clear = async () => ({ done: true, wiped: 2, kept: 1, open: [], long: ["/a long name.txt"], trash: ${J(trash)} }), window.outs = ui.signOut(0), true)`);
+    await has("Sign out?"); await press("Sign out");
+    await has("too long to delete here"); const told = await P.ev(`dlg()?.innerText`);
+    ok(/This file stays/.test(told) && /a long name\.txt/.test(told) && /Rename it.* and try again/.test(told) && /empty Trash/.test(told) === !!trash.length, `a sign-out that leaves a file whose name is too long: said, with its name, and ${trash.length ? "that emptying Trash helps" : "nothing of Trash, where that isn't why"}`, told);
+    await press("Sign out"); ok((await P.ev(`outs`)) === true, "…and signed out all the same"); await gone();
+  }
   // ---- an account with files in the notebook page's sync, which can't set My files up yet
   {
     const r = await P.ev(`(async () => {
@@ -170,6 +188,15 @@ try {
   await press("Done"); await gone();
   await P.ev(`(async () => { window.seal = { left: 0 }; await keys.finish(); Object.assign(keys.current, { ofCode: false }); ui.mf.view = { state: "locked", need: "unseen", pending: 0, conflicts: [] }; return true; })()`);
 
+  // ---- …and where this browser couldn't be forgotten either: both are said, with the files' names
+  for (const [what, r, words] of [["a name too long", { open: [], long: ["/a long name.txt"], trash: [] }, /too long to delete here.*a long name\.txt/s], ["still open in a tab", { open: ["/open.txt"] }, /still open in a tab.*open\.txt/s],
+    ["one of each", { open: ["/open.txt"], long: ["/a long name.txt"], trash: [] }, /still open in a tab.*open\.txt.*too long to delete here.*a long name\.txt/s]]) {
+    await P.ev(`(ui.keys.forget = async () => { throw new Error("no"); }, ui.forgets = async () => true, ui.mf.clear = async () => (${J({ done: true, wiped: 2, kept: 1, ...r })}), window.outs = ui.signOut(0), true)`);
+    await has("Forget this browser too"); await P.ev(`(dlg().querySelector("input[type=checkbox]").checked = true, true)`); await press("Sign out");
+    await has("Sign out all the same"); const told = await P.ev(`dlg()?.innerText`);
+    ok(/it wasn't forgotten/.test(told) && words.test(told), `a sign-out that leaves a file (${what}) and can't forget this browser: both are said, with the file's name`, told);
+    await press("Sign out all the same"); ok((await P.ev(`outs`)) === true, "…and signed out all the same"); await gone();
+  }
   // ---- a sign-out while something begun here may still finish
   const out = await P.ev(`(async () => {
     const asks = [], go = (begun) => { globalThis.__sbAccountHooks = { signOut: () => null, unsent: async () => 0, begun: async () => begun }; return signOutGuard(); };

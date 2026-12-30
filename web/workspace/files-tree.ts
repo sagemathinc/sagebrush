@@ -30,7 +30,9 @@ export type Expected = { id?: string; sha256?: string; folder?: FolderExpect };
  *  title), its icon (one of icons.ts's, or a character), and whether the person can change files there. */
 export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; quiet?: boolean; /** connected, but not answering just now, or not all right (its line says what) */ slow?: boolean; /** what an empty one says instead of "(empty)" */ none?: string; icon?: string; writable: boolean; kind?: string; /** what it takes where it's stored, in few words ("12 MB used"), and what that counts */ used?: { text: string; title: string };
   /** its files are its saved copy's now (locations.ts `copied`): listed and opened, though it's offline */
-  copied?: boolean };
+  copied?: boolean;
+  /** it can't be used until it's updated: said so, and never that it's offline */
+  old?: boolean };
 /** A file or folder of a place, as the tree names it: its place's key and its path there. */
 export type TreeAddr = { place: string; path: string };
 /** What the tree's Trash shows of a place's Trash: each entry's name, where it is in the Trash, the folder it was in
@@ -1365,7 +1367,7 @@ export function createFiles(hooks: TreeHooks) {
       void (p?.io.kept?.(r.path) ?? Promise.resolve(false)).catch(() => false).then((kept) => {
         if (n !== opens) return;
         if (kept) hooks.open(addrOf(r), how);
-        else hooks.toast(`${awayOf(r.place)}: its files open when it's back`, { ms: 4000 });
+        else hooks.toast(`${awayOf(r.place)}${placeOf(r.place)?.pl.old ? "" : ": its files open when it's back"}`, { ms: 4000 });
       });
       return;
     }
@@ -1377,8 +1379,8 @@ export function createFiles(hooks: TreeHooks) {
     if (t) noteRecent(t);
     hooks.open(a, how);
   }
-  /** Why nothing of a place can be had now: "studio is offline". */
-  const awayOf = (place: string) => `${labelOf(place)} is ${placeOf(place)?.pl.state === "connecting" ? "still connecting" : "offline"}`;
+  /** Why nothing of a place can be had now: "studio is offline", or what it needs. */
+  const awayOf = (place: string) => `${labelOf(place)} ${placeOf(place)?.pl.old ? "needs an update" : placeOf(place)?.pl.state === "connecting" ? "is still connecting" : "is offline"}`;
   const live = (place: string) => { const p = placeOf(place); if (p?.io.live()) return p.io; hooks.toast(awayOf(place), { ms: 4000 }); return null; };
   /** A place's files to change: live, and one the person can change files in (else said, and null). */
   const writable = (place: string) => { const io = live(place); if (!io) return null; if (placeOf(place)?.pl.writable === false || io.writable?.() === false) { hooks.toast(`${labelOf(place)} is read only here`, { ms: 4000 }); return null; } return io; };
@@ -1859,7 +1861,7 @@ export function createFiles(hooks: TreeHooks) {
    *  No Empty Trash yet: what's deleted is kept for the retention period. */
   async function showTrash(r: Row) {
     const p = placeOf(r.place);
-    if (!p?.io.live()) return hooks.toast(`${awayOf(r.place)}: its Trash shows once it's back`, { ms: 3000 });
+    if (!p?.io.live()) return hooks.toast(`${awayOf(r.place)}${placeOf(r.place)?.pl.old ? "" : ": its Trash shows once it's back"}`, { ms: 3000 });
     if (!p.io.trashList) return hooks.toast(`${labelOf(r.place)} has no Trash to show here`, { ms: 3000 });
     document.querySelector(".ft-trash")?.remove();
     const dlg = el("div", "host-dlg ft-trash");
@@ -2023,7 +2025,7 @@ export function createFiles(hooks: TreeHooks) {
   }
   /** A folder listed again. */
   async function refreshFolder(r: Row) {
-    if (!(await askAgain(r.place, r.path)) && r.off) hooks.toast(placeOf(r.place)?.pl.state === "connecting" ? awayOf(r.place) : `${labelOf(r.place)} is still offline`, { ms: 3000 });
+    if (!(await askAgain(r.place, r.path)) && r.off) hooks.toast(placeOf(r.place)?.pl.old || placeOf(r.place)?.pl.state === "connecting" ? awayOf(r.place) : `${labelOf(r.place)} is still offline`, { ms: 3000 });
   }
   /** A file changed by this page (a restore, its Undo, an agent's edit through the page): its folder listed again, if
    *  it's shown, and the editors showing it told, as for a place's own change */

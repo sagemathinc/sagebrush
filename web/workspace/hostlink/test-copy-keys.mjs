@@ -3,6 +3,7 @@
 // stand-in for the chain's rows: sealed once, opened by a browser that never met the host, only as that host's; the
 // host's word when what's there is another's, or is for an epoch that is over; and nothing at all without keys.
 //   bun web/workspace/hostlink/test-copy-keys.mjs
+import { readdirSync, readFileSync } from "node:fs";
 import { check } from "../../../host/test/kit.mjs";
 import { HOST_VOLUME_ID, KEYED_VOLUME_ID, VOLUME_ID } from "../e2e/volume-key.mjs";
 import { hostSecret, openHostSecret } from "../e2e/host-secret.ts";
@@ -64,4 +65,12 @@ unsaid = false; has = "server";
 ok((await K.seal(HOST, V, P)) === "failed" && (await K.open(HOST, V).then(() => false, () => true)), "the keys can't be read now: failed, never none");
 has = "keys";
 ok((await K.open(HOST, ids(26))) === null && (await K.seal(HOST, "vol", P)) === "none", "a name the store doesn't give: nothing");
+
+// ---- the copies that wait after a removal, in words; and that every removal looks at them first
+globalThis.localStorage = { getItem: (k) => (k === "sb-hosts-v1" ? JSON.stringify([{ id: HOST, name: "studio", key: "L".repeat(43), port: 7000, paired: 1 }]) : null) };
+const { copyWaitWords } = await import("./copy-waits.ts"), W = "v_" + ids(22), site = async () => ({ hosts: [{ host: HOST, volume: V }, { host: OTHER, volume: W }] });
+const words = [await copyWaitWords([{ vid: V, why: "unseen" }], site), await copyWaitWords([{ vid: V, why: "sign_in" }, { vid: W, why: "unseen" }], site), await copyWaitWords([{ vid: V, why: "failed" }], async () => { throw new Error("no answer"); }), await copyWaitWords([], site)];
+ok(/^Your saved copy of studio can't be opened in a new browser yet\. /.test(words[0]) && !/signed in there/.test(words[0]) && /^Your saved copies of studio and a host that isn't paired with this browser can't/.test(words[1]) && /signed in there again\.$/.test(words[1]) && /a host that isn't paired/.test(words[2]) && words[3] === "", "a copy that waits is named by its host, where that is known", words);
+const web = new URL("../../", import.meta.url).pathname, bare = readdirSync(web, { recursive: true }).filter((f) => /\.ts$/.test(f) && !/(^|\/)(node_modules|dist)\/|(^|\/)test-/.test(f) && /[kK]eys?!?\.removeDevice\(|\bk\.removeDevice\(/.test(readFileSync(web + f, "utf8"))).sort();
+ok(bare.join() === "workspace/e2e/volume-keys.ts,workspace/gpu-start.ts", "every removal goes through removeBrowser (gpu-start's is page-keys.ts's, which does)", bare);
 done();

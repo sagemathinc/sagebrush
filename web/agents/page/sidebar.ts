@@ -26,6 +26,8 @@ import { answered } from "./answered";
 import { arranged, byActivity, byHand, onAgentOrder, orderOf, type Place, place } from "./agent-order";
 import { listedIn as inKnown, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
+import { onAccountHosts } from "./host-follow";
+import { hideUntold, howToUpdate, UNTOLD, untold } from "./untold";
 import { openProjectPage } from "./project-page";
 import { activity, coordinatorOf, localActivity } from "./project-who";
 import { emptyProject, moveTo, newProject, projectMenu, projectWindow, retitled, sectionMenu } from "./projects";
@@ -285,6 +287,8 @@ function overList(e: PointerEvent) {
   clearTimeout(overTimer);
   overTimer = window.setTimeout(renderSidebar, overUntil ? 1510 : 0);
 }
+let wasUntold = false;
+onAccountHosts(() => { if (wasUntold !== (wasUntold = untold())) renderSidebar(); });
 export function renderSidebar() {
   for (const f of hooks.sideRender) f();
   sayTitle();
@@ -301,7 +305,7 @@ export function renderSidebar() {
   // Without a computer New chat runs here in one press. Offer New project beside it instead of in its menu.
   $("#new-project").hidden = !uiNext() || hosts.length > 0 || hostRecords().length > 0;
   const all = ownNow(chats), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned), parts: [string, { id: string; pinned?: boolean }[]][] = [["browser", pinned], ["browser", rest], ...hosts.map((h): [string, OnHost[]] => [`host:${h.id}`, onlyOn(h)]), ...groups.map((g): [string, Thread[]] => [`project:${g.id}`, g.its.map((x) => x.t)])], shown = parts.map(([part, l]) => [calm(part, l).map((t) => t.id), !!orderOf(part)]);
-  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), [...news], shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" || k === "typed" ? undefined : v));
+  const sayUntold = !hosts.length && untold(), asks = asksNow(), key = JSON.stringify([sayUntold, asks.map((x) => x.c.id), [...news], shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" || k === "typed" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -320,15 +324,22 @@ export function renderSidebar() {
   const blank = hosts.length ? [] : blankHosts();
   inbox();
   if (blank.length) list.append(...blankAsks());
+  // (no host here, and there may be some: how they come)
+  if (sayUntold) {
+    const hide = Object.assign(document.createElement("button"), { type: "button", className: "tnone-x", textContent: "×", title: "Don't say this again", onclick: hideUntold });
+    hide.setAttribute("aria-label", hide.title);
+    list.append(Object.assign(document.createElement("div"), { className: "tnone tuntold", textContent: UNTOLD }));
+    list.lastElementChild!.append(" ", hide);
+  }
   if (!hosts.length && !blank.length && !groups.length) mine();
   else {
-    const none = (text = "No chats yet") => list.append(Object.assign(document.createElement("div"), { className: "tnone", textContent: text }));
+    const none = (text = "No chats yet", how?: () => void) => { const e = Object.assign(document.createElement("div"), { className: "tnone", textContent: text }); if (how) e.append(". ", Object.assign(document.createElement("button"), { type: "button", className: "tnone-how", textContent: "How to update", onclick: how })); list.append(e); };
     const shut = folded(), sections = [
       ...blank.map((h) => ({ key: h.key, blank: h.n, name: "", title: "", dot: "", update: undefined as string | undefined, count: h.n, name2: "", open() {}, add: (): unknown => null, body() {} })),
       ...groups.map((g) => ({ key: `project:${g.id}`, blank: -1, name: g.name, title: `${g.name}: a project. Click for its agents and what it gives them; drag to move it.`, dot: "", update: undefined, count: g.its.length, name2: g.name, open: () => openProjectPage(g.id), add: () => { const at = [...list.querySelectorAll<HTMLElement>(".thost")].find((x) => x.dataset.key === `project:${g.id}`)!; if (!newChatMenu(at, () => newHere(g.id), g.id)) newHere(g.id); },
         body: () => { calm(`project:${g.id}`, g.its.map((x) => ({ ...x, id: x.t.id, pinned: x.t.pinned }))).forEach((x) => row(x.t, x.on, x.t.id === leads.get(g.id) ? g.name : "", x.on ? (hosts.length > 1 || g.its.some((y) => !y.on) ? x.at : "") : hosts.length ? "this browser" : "")); if (!g.its.length) none(); } })),
       ...hosts.map((h) => ({ ...h, all: h.chats.length, chats: onlyOn(h) })).map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
-        body: () => { calm(`host:${h.id}`, h.chats).forEach((c) => row(asThread(c), c)); if (!h.all) none(h.none); } })),
+        body: () => { calm(`host:${h.id}`, h.chats).forEach((c) => row(asThread(c), c)); if (!h.all) none(h.none, h.old ? howToUpdate(h.id) : undefined); } })),
       { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!state.threads.length) none(); } },
     ];
     // (one not dragged yet: a project above the others, anything else below)

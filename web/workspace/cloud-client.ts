@@ -34,6 +34,8 @@ export class CloudError extends Error {
   fromToken = false;
   /** the account's limits have no room for this push (code "full"): which one, what is used of it, and when a day's begins anew */
   full?: Full;
+  /** the index files a commit named that Cloud hasn't got (code "gone") */
+  absent?: string[];
   constructor(status: number, code: string, message: string, head?: ConflictHead) {
     super(message);
     this.name = "CloudError";
@@ -112,7 +114,7 @@ export class CloudClient {
 
   private async parse(r: Response): Promise<unknown> {
     if (r.ok) return r.json();
-    let e: { error?: { code?: string; message?: string; full?: Full }; head?: Head } = {};
+    let e: { error?: { code?: string; message?: string; full?: Full; absent?: unknown }; head?: Head } = {};
     try {
       e = (await r.json()) ?? {};     // (`null` is JSON too: #13440)
     } catch {
@@ -120,6 +122,7 @@ export class CloudClient {
     }
     const error = new CloudError(r.status, e.error?.code ?? "http", e.error?.message ?? `HTTP ${r.status}`, e.head);
     if (e.error?.full) error.full = e.error.full;
+    if (Array.isArray(e.error?.absent)) error.absent = e.error.absent.filter((x) => typeof x === "string");
     throw error;
   }
 
@@ -253,6 +256,6 @@ export class CloudClient {
     const said = r.status === 206 ? /^bytes (\d+)-(\d+)\/(\d+)$/.exec(r.headers.get("content-range") ?? "") : null;
     if (!said) { void r.body?.cancel().catch(() => {}); throw new CloudError(0, "invalid", "an object's length wasn't said"); }
     if ((await r.arrayBuffer()).byteLength !== 1) throw new CloudError(0, "invalid", "one byte was asked for");
-    return Number(said[1]) === last && Number(said[3]) === bytes;
+    return Number(said[1]) === last && Number(said[2]) === last && Number(said[3]) === bytes;
   }
 }

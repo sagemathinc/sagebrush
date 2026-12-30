@@ -71,6 +71,8 @@ export type Restoring = { folder: string; state: "running" | "done" | "stopped";
 export type DriveOptions = {
   /** the host's own folder, and its id */
   dir: string; host: string;
+  /** its name, which the saved copy says, sealed */
+  name?: string;
   home?: string;
   log: (s: string) => void;
   changed?: (s: Status) => void;
@@ -370,7 +372,7 @@ export class Drive {
     let mine: ChildProcess | null = null;
     // (whatever goes wrong here is said, and tried again: nothing waits for this)
     let r: { done: unknown } | { failed: Refusal };
-    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied }, volume: k.volume, rate: k.rate }, { started: (c) => { mine = this.child = c; }, progress: (p) => { if (this.child === mine) { this.progress = p; this.tell(); } } }); } catch (e) { r = wrong(e); }
+    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied, about: { name: (this.o.name ?? "").slice(0, 80), folder: k.folder, home: this.o.home ?? homedir() } }, volume: k.volume, rate: k.rate }, { started: (c) => { mine = this.child = c; }, progress: (p) => { if (this.child === mine) { this.progress = p; this.tell(); } } }); } catch (e) { r = wrong(e); }
     // (it was ended for another: what it says is of no use)
     if (this.child !== mine || this.closed) return;
     this.child = null; this.progress = undefined; this.lastEnd = Date.now();

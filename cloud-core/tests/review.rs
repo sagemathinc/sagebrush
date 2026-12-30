@@ -1495,3 +1495,50 @@ fn many_index_files_made_one() {
         .is_ok()
         .unwrap();
 }
+
+// The packs of every file of a folder are told from one reading of its list, and by turns with another folder's or another
+// version's they are each one's own.
+#[test]
+fn the_packs_of_a_folders_files_are_told_from_one_reading() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let (mut core, _, _) = fresh_core(b"packs");
+    let asked = Cell::new(0);
+    let mut fetch = async |key: String| {
+        asked.set(asked.get() + 1);
+        disk(root, &key)
+    };
+    let write = |at: &str, seed: u32| -> Vec<Change> {
+        let of = |i: u32| change(&format!("{at}/f{i}"), Some(pattern(300, seed + i)));
+        (0..1500).map(of).collect()
+    };
+    let first = run(core.edit(None, write("a/b", 0), "", 1, &mut fetch));
+    save(root, &first);
+    let changes = write("a/b", 5000)
+        .into_iter()
+        .chain(write("c", 9000))
+        .collect();
+    let second = run(core.edit(Some(&first.snapshot), changes, "", 2, &mut fetch));
+    save(root, &second);
+    run(core.load_index(second.index.clone(), &mut fetch));
+    let (one, two) = (first.snapshot.as_str(), second.snapshot.as_str());
+    let whole: Vec<_> = (0..1500)
+        .map(|i| run(core.packs(two, &format!("a/b/f{i}"), &mut fetch)).unwrap())
+        .collect();
+    assert!(asked.get() < 40, "{} parts", asked.get());
+    for i in [0, 7, 1499] {
+        let p = format!("a/b/f{i}");
+        // (another folder's read in between: nothing of this one's is kept)
+        assert_eq!(run(core.packs(two, "c/none", &mut fetch)), None);
+        assert_eq!(
+            run(core.packs(two, &p, &mut fetch)).as_ref(),
+            Some(&whole[i])
+        );
+        assert_ne!(
+            run(core.packs(one, &p, &mut fetch)).as_ref(),
+            Some(&whole[i])
+        );
+        assert_eq!(run(core.packs(one, &format!("c/f{i}"), &mut fetch)), None);
+        assert_eq!(run(core.packs(two, &format!("{p}/x"), &mut fetch)), None);
+    }
+}

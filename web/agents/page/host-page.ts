@@ -8,6 +8,7 @@
 //     it makes the window longer below everything else.
 import type { ChatSummary } from "../../workspace/hostlink/host-chats";
 import { openLink, type HostLink, whyAway } from "./host-live";
+import { needsUpdate } from "./host-state";
 import { signIns } from "./host-accounts";
 import { asYou, NOT_KNOWN } from "../../workspace/hostlink/deployment";
 import { pairedBrowsers } from "./host-browsers";
@@ -72,8 +73,9 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   function drawVersion() {
     const t = words || facts.version || (link.client ? "…" : "not known");
     version.textContent = t; version.title = words;
-    up.classList.toggle("new", !!updates.ready);
-    up.textContent = updates.ready ? "Update…" : "Updates…";
+    const old = needsUpdate(link);
+    up.classList.toggle("new", !!updates.ready || old);
+    up.textContent = old ? "How to update" : updates.ready ? "Update…" : "Updates…";
     none.textContent = words ? "" : link.client ? "Asking…" : `Shown when ${r.name} is connected.`;
   }
 
