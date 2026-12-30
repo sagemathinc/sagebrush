@@ -128,6 +128,9 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   }
   link.state.add(draw); link.notify.add(others.told); link.notify.add(wakes.told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
   d.addEventListener("close", () => { watch(false); link.state.delete(draw); link.notify.delete(others.told); link.notify.delete(wakes.told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
+  // (its times, "resets in 14 minutes", go on)
+  const ticks = setInterval(draw, 20_000);
+  d.addEventListener("close", () => clearInterval(ticks));
   const PARTS: Partial<Record<HostAt, HTMLElement>> = { wakes: wakes.box, "paid-wakes": wakes.paid, pause: wakes.pause, agents: may.reads, hold: may.holds, hosts: others.box, browsers: paired.el, forget }, part = PARTS[first];
   show(first in views ? first as HostView : "main"); draw();
   d.showModal();

@@ -13,7 +13,7 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
-import { chatId, synthChat } from "../../host/test/synth-chats.mjs";
+import { chatId, synthChat, turnEvents } from "../../host/test/synth-chats.mjs";
 import { titleFrom } from "../workspace/agent-chat/title.ts";
 import { hostSearch, KEEP_MAX } from "./page/host-search.ts";
 
@@ -99,6 +99,17 @@ synthChat(chatsDir, { id: SHORT, title: "Fleet plan", turns: 6, at: Date.now() -
 synthChat(chatsDir, { id: OTHER, title: "Another one", turns: 5, at: Date.now() - 3 * day, say: (i) => (i === 2 ? { agent: "nobody has moved the goalpost here" } : {}) });
 synthChat(chatsDir, { id: MADE, title: "Cobalt notebook", turns: 2, at: Date.now() - 6 * day, say: (i) => (i === 1 ? { person: "Cobalt notebook" } : {}) });
 synthChat(chatsDir, { id: PLAIN, title: "Plain", turns: 2, at: Date.now() - 5 * day });
+
+// (short chats this browser hasn't read: one reply continues across a wake, another is then revised as a whole)
+const wakes = [[chatId(5), "afterneedle", 1], [chatId(6), "finalneedle", 2], [chatId(7), "olderneedle", 1, true]];
+for (const [id, word, revision] of wakes) synthChat(chatsDir, { id, title: "Watching", turns: 1, at: Date.now() - 8 * day, events(i) {
+  const lines = turnEvents(i, { agent: "before", calls: 0 }), end = lines.pop();
+  const say = (event) => lines.push(["turn.event", { turn_id: "t1", agent: "claude", event }]);
+  lines.push(["chat.message", { id: "h1", author: "host", text: "a wake", steer: true }], ["chat.receipt", { id: "h1", state: "delivered", turn_id: "t1" }]);
+  if (revision === 2) say({ type: "message_revised", message: "m1", revision });
+  say({ type: "text_delta", message: "m1", revision, text: revision === 1 ? " " + word : "before " + word });
+  return [...lines, end];
+} });
 
 // (the host's calls: `at` one of them: held, or refused, before the host sees it)
 const at = {}, calls = [];
@@ -216,9 +227,9 @@ try {
   ok("HS-text", off.rows.some((r) => r.includes("<b>goalpost</b>")) && (await ev(`!document.querySelector(".sb-cs-hit b")`)), "…a snippet is text, never markup", off.rows);
   await ev(`(document.querySelectorAll(".sb-cs-hit")[1].click(), true)`);
   ok("HS-opens-kept", await seen(`!window.__sbFind.search().open && window.__sbFind.state().thread === "${SHORT}" && window.__sbFind.state().current?.entry === "t3" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].length === 1`), "…and opens in its chat, the match marked and the sidebar search closed", await ev(`window.__sbFind.state()`));
-  // Search again while offline. The chat is open now, so both tool outputs are searched too.
+  // Search again while offline: what's kept here. The two tool outputs are only on the host, as their rows weren't opened.
   await key("F", "KeyF", 70, 2 | 8);
-  const offline = await found("goalpost", `s.open && s.sources[1]?.status === "offline, 4 results kept here"`);
+  const offline = await found("goalpost", `s.open && s.sources[1]?.status === "offline, 2 results kept here"`);
   const keptRows = (await search()).rows;
   const scopes = await ev(`[...document.querySelector(".sb-cs select").options].map((x) => x.text)`);
   ok("HS-scopes", scopes.join() === "All chats,In this browser,On lab box", "the host is a place to search by itself", scopes);
@@ -228,8 +239,8 @@ try {
   const back = await found("goalpost", `s.groups.length === 2 && s.sources[1].hits === 5 && !s.sources[1].status.includes("offline")`);
   const joined = await search();
   const asked = calls.slice(before).some(([name, raw]) => name === "chat.search" && raw.query === "goalpost");
-  ok("HS-back", offline && asked && back && joined.open && joined.groups[0].chat === SHORT && joined.groups[0].hits === 4 && joined.groups[1].chat === OTHER
-    && keptRows.length === 4 && keptRows.every((row, i) => joined.rows[i] === row), "the host returns: asked for the open search, its other chat joins below the results already shown", { offline, asked, keptRows, joined });
+  ok("HS-back", offline && asked && back && joined.open && joined.groups[0].chat === SHORT && joined.groups[0].hits === 2 && joined.groups[0].later === 2 && joined.groups[1].chat === OTHER
+    && keptRows.length === 2 && keptRows.every((row, i) => joined.rows[i] === row), "the host returns: asked for the open search, its other chat joins below the results already shown, and what it finds in tool outputs is '2 more' of theirs", { offline, asked, keptRows, joined });
 
   // ---- a chat of its found by name, opened: the chat itself, with no words to find in it
   await key("F", "KeyF", 70, 2 | 8);
@@ -237,6 +248,23 @@ try {
   await found("another one", `s.groups.length === 1 && s.groups[0].chat === "${OTHER}"`);
   await click(`.sb-cs-group[data-chat="${OTHER}"] .sb-cs-hit`);
   ok("HS-name-opens", await seen(`new URLSearchParams(location.search).get("chat") === "${OTHER}" && /nobody has moved/.test(${log}) && !window.__sbFind.state().open`), "a result that is a chat's name opens that chat, at its messages", await ev(`[location.search, window.__sbFind.state()]`));
+
+  // (an older host reading the same log reports a single piece across a wake)
+  for (const [id, word, revision, older] of wakes) {
+    if (older) at["chat.search"] = async (raw) => {
+      const { table, ctx } = line0, r = await call0.call(table, "chat.search", raw, ctx);
+      delete r.result.wakePieces;
+      for (const h of r.result.hits) delete h.piece;
+      return r;
+    };
+    await key("F", "KeyF", 70, 2 | 8);
+    await typed(word);
+    const remote = await found(word, `s.groups.length === 1 && s.groups[0].chat === "${id}" && s.sources[1].status === "1 result"`);
+    await click(`.sb-cs-group[data-chat="${id}"] .sb-cs-hit`);
+    const marked = await seen(`window.__sbFind.state().thread === "${id}" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].some(r => r.toString() === "${word}")`, 5000);
+    delete at["chat.search"];
+    ok(`HS-wake-${older ? "old" : revision}`, remote && marked, "a host result after a wake in the same message opens at the matching words", await ev("window.__sbFind.state()"));
+  }
 
   // ---- a chat never opened here, whose name its host made of its first message: the message alone, not its name too
   await key("F", "KeyF", 70, 2 | 8);

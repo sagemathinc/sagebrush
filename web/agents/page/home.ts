@@ -506,7 +506,7 @@ async function newHere(base: string, ext: string, content?: string) {
     // Home's New notebook: ready to type in as soon as the cells show, unless the person went elsewhere meanwhile.
     const nb = e.kind === "notebook" && hosts.get(hostKey(FILES.id, e.path))?.nb;
     if (nb) await nb.drawn;
-    const first = nb && nb.el.querySelector<HTMLTextAreaElement>(".cell .ed textarea");
+    const first = nb && !nb.shut() && nb.el.querySelector<HTMLTextAreaElement>(".cell .ed textarea");
     if (first) await early?.into(first, shownHost()?.nb !== nb); else early?.lost();
   } catch (err) { early?.lost(); toast(`Couldn't make it: ${String((err as Error)?.message ?? err)}`, 6000); }
 }

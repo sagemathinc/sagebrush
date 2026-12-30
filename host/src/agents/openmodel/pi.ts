@@ -237,6 +237,12 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const says = [j?.error, j?.detail, j === null ? raw : j].map(words).find((x) => x.trim());
       // (…of a provider's behind OpenRouter: its bill isn't the person's)
       const src = String(j?.error?.metadata?.limit_source ?? ""), theirs = (j?.error?.metadata?.raw ?? null) !== null || !!j?.error?.metadata?.provider_name;
+      // (a 401, before any of its words are read: with a provider's name it's that provider's failure (it refuses OpenRouter,
+      //  not the person's key: another key changes nothing), else the person's key is refused. Neither is tried again)
+      if (r.status === 401) {
+        retryAt = undefined;
+        fail(isOR && theirs ? new Error(providerFailure(who, 401, j, attempts, performance.now() - t0)) : new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
+      }
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new WordsError("no_provider", NO_PROVIDER));
       // (what's left of the credits, or of the key's limit, pays for less than the whole room: asked for what it does pay)
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(msg)?.[1])) : 0;
@@ -261,7 +267,6 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       // (another endpoint's 402 is its own error, in its own words)
       const spent = isOR ? creditOf(r.status, src, msg, theirs) : null;
       if (spent) fail(spent === "key" ? new WordsError("credit_limit", CREDIT_LIMIT) : spent === "account" ? new WordsError("no_credits", NO_CREDITS) : new WordsError("credit", CREDIT_SAID + msg));
-      if (r.status === 401) fail(new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
       // An endpoint may name the field in a validation error or pass on its provider's refusal.
       const why = refusalOf(r.status, [j?.error?.message, j?.message, typeof j?.error === "string" ? j.error : "", j?.detail, j?.error?.metadata?.raw, !j || typeof j === "string" ? raw.slice(0, 1000) : "", j?.error?.code, j?.error?.type, j?.code, j?.type], askedRoom());

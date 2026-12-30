@@ -100,11 +100,12 @@ export const HOST_KERNELS = "sb-host-kernels-v1";
 export const FILES_MOVED = "sb-files-moved-v1";
 /** Dispatched on window when the person moves a section of the chat list. */
 export const HOSTS_ARRANGED = "sb-hosts-arranged";
-/** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
+/** The Agents page's own records, in which some of it is of the hosts: the drafts by chat, and when each was
+ *  typed (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). FILE_KEPT_PREFIX: the same of the
  *  hosts' files in localStorage, for after the tab is closed (kept-files.ts; the draft's id third in the JSON). */
-export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", HOME_TABS_KEY = "sb-home-tabs-v1", SIDE_ORDER_KEY = "sb-side-order", SIDE_FOLDED_KEY = "sb-side-folded", UNSAVED_PREFIX = "sb-location-unsaved:", FILE_KEPT_PREFIX = "sb-host-file-kept:";
+export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", DRAFTS_AT_KEY = "sb-drafts-at-v1", HOME_TABS_KEY = "sb-home-tabs-v1", SIDE_ORDER_KEY = "sb-side-order", SIDE_FOLDED_KEY = "sb-side-folded", UNSAVED_PREFIX = "sb-location-unsaved:", FILE_KEPT_PREFIX = "sb-host-file-kept:";
 /** The Files tree's own (files-tree.ts): the listings last seen, the folders open, the places seen, the large folders,
  *  and the addresses of the files opened last. */
 export const FILES_KEEP_KEY = "sb-files-v1", FILES_OPEN_KEY = "sb-files-open-v1", FILES_SEEN_KEY = "sb-files-seen-v1", FILES_BIG_KEY = "sb-files-big-v1", FILES_RECENT_KEY = "sb-files-recent-v1";
@@ -185,7 +186,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(PANE_TAB, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))), () => sessionStorage);
   edit(READ_PLACES, (v) => (Array.isArray(v) ? v.filter((x) => typeof x?.[0] === "string" && !(ids.has(x[0]) || chat(x[0]) || (host === undefined && (isNewHostChat(x[0]) || isHostChat(x[0]))))) : []), () => sessionStorage);
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
-  edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
+  for (const k of [DRAFTS_KEY, DRAFTS_AT_KEY]) edit(k, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
   // (at a sign-out this browser's own chats' too: which panels were closed is the person's who closed them)
   edit(PANE_SHUT, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
   edit(HOST_ANSWERS, (v) => without(v, (k) => host === undefined || ids.has(k.split("/")[0]) || chat(k.split("/")[0])));

@@ -2090,7 +2090,11 @@ try {
     const wf = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
     const jobText = (n) => wf.split(`\n  ${n}:\n`)[1]?.split(/\n  [a-z0-9-]+:\n/)[0] ?? "";
     for (const [n, x] of Object.entries(C.SPLITS)) {
-      const line = jobText(n).match(/^ {8}(?:part|shard): \[(.*)\]$/m)?.[1] ?? "";
+      // (web-sync's are ci-paths.mjs's list, web_sync_shards: the short tier's, before what the long tier adds)
+      const listed = jobText(n).includes("shard: ${{ fromJSON(needs.changes.outputs.web_sync_shards) }}") && readFileSync(join(root, "scripts/ci-paths.mjs"), "utf8").match(/web_sync_shards: JSON\.stringify\(\[(.*?), \.\.\.\(long/)?.[1];
+      // (web-runner's too, web_runner_shards: a whole run's, not the one of a fast pull request)
+      const halves = jobText(n).includes("shard: ${{ fromJSON(needs.changes.outputs.web_runner_shards) }}") && readFileSync(join(root, "scripts/ci-paths.mjs"), "utf8").match(/web_runner_shards = JSON\.stringify\(prFast \? \["1\/1"\] : \[(.*?)\]\)/)?.[1];
+      const line = listed || halves || (jobText(n).match(/^ {8}(?:part|shard): \[(.*)\]$/m)?.[1] ?? "");
       const parts = [...line.matchAll(/"([^"]*)"|([^\s,"][^,"]*)/g)].map((m) => m[1] ?? m[2]);
       // (web-artifacts' is the long tier's choice, `long == 'true' && 40 || 20`: the short tier's is the row's)
       const t = Number(jobText(n).match(/^ {4}timeout-minutes: (?:\$\{\{.* \|\| )?(\d+)/m)?.[1]);

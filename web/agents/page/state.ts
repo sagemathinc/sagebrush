@@ -91,6 +91,14 @@ export type HostAgents = {
   /** whether all its host has of a chat is here; and the rest read: null once it is, else why it isn't */
   whole(id: string): boolean;
   read(id: string): Promise<string | null>;
+  /** whether only its end is here; more of it read, all of it, some, or back to a turn's beginning; and what was left out of an event (a
+   *  tool's output, a file's text) put there: null once it is, else why not */
+  isPart(id: string): boolean;
+  more(id: string, how?: { turn: string } | "some"): Promise<string | null>;
+  fill(id: string, seq: number): Promise<string | null>;
+  /** the messages that define macros before what's here of a chat of which only the end is: asked of its host the first
+   *  time, and its math typeset again once they've come */
+  defines(id: string): string[];
   /** the event of its host's log that a message began with (workspace/message-link.ts); null: its host doesn't say */
   placeOf(id: string, entry: string, part?: string): Promise<number | null>;
   /** a new chat's id once its host has made it (any other id: itself) */
@@ -122,8 +130,11 @@ export type HostAgents = {
   ids(): string[];
   /** the chats with a turn running, on the computers connected now */
   running(): { id: string; title: string; agent: string; host: string; turn?: string }[];
-  /** a turn whose agent's program couldn't be installed on its host, or isn't signed in there, tried again */
-  retry(id: string, turn: import("../../workspace/agent-chat/events").Turn): Promise<void>;
+  /** a turn whose agent's program couldn't be installed on its host, or isn't signed in there, tried again. `install`,
+   *  `to`: what the button said as it was pressed: a yes to installing that agent's program, and whose its messages will be */
+  retry(id: string, turn: import("../../workspace/agent-chat/events").Turn, install: boolean, to?: { agent: string; model?: string }): Promise<void>;
+  /** the chat's agent now, and an open one's model ("": none is chosen) */
+  whose(id: string): { agent: string; model?: string } | undefined;
   /** the agent or model chosen for the chat since that turn, which has its message: its name, and what installing it there
    *  first downloads; null: still the turn's own */
   /** the chat's open model isn't on its host any more */
@@ -160,9 +171,11 @@ export type HostAgents = {
   readonly placesChanged: Set<() => void>;
   /** a chat looked at far back, with only a part of it loaded (host-past.ts) */
   readonly past: {
-    open(chat: string, seq: number): Promise<{ show(): void } | string>;
+    open(chat: string, seq: number, hit?: { entry: string; field: import("../../workspace/agent-chat/search").Field; key: string }): Promise<{ show(): void } | string>;
     thread(): import("../../workspace/agent-chat/events").Thread | null;
     whole(): import("../chat-search-ui").WholeChat | null;
+    /** what loads the rest of the chat shown, when not all of its words are here */
+    lacking(): import("../chat-search-ui").Lacking | null;
     state(): { chat: string; from: number; to: number; last: number; latest: boolean; shown: boolean } | null;
   };
   /** the chat list's sections: each host's chats (`row` draws one; `all`: also the empty ones, which it doesn't list), and

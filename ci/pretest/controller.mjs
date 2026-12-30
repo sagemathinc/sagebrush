@@ -67,11 +67,16 @@ export const DURATIONS = (() => {
 // (web-artifacts: the same, in 18 runs, with 130 s of setup and builds in each.  language-node: three shards' medians of
 //  that day, 60 s of setup in each, in four.  engine-modes: the medians of 20 runs, 53 s of setup in each; the .sage
 //  files in three parts for two)
+// (web-sync: the parts' medians in five green master runs of Dec 29 2026, about 110 s of setup in each; hosted-long took two
+//  suites, 13 and 8 minutes, from hosted-sync and hosted-ui.  The short tier's parts: the long tier has one more)
+// (web-runner: master's run of Dec 30 2026, 06:40, three suites at a time and 108 s of setup in each part)
 export const SPLITS = {
   "engine-modes": { since: "2026-12-28T06:30", timeout_minutes: 35, runs: 3, whole: 3998, parts: { "sage-1": 1081, "sage-2": 1081, "sage-3": 1081, "magma, matlab": 802 } },
   "language-node": { since: "2026-12-28T06:30", timeout_minutes: 30, runs: 3, whole: 3924, parts: { 1: 996, 2: 996, 3: 996, 4: 996 } },
   "web-artifacts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1060, parts: { 1: 633, 2: 594 } },
   "web-hosts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1163, parts: { 1: 643, 2: 621 } },
+  "web-runner": { since: "2026-12-30T06:40", timeout_minutes: 40, whole: 2040, parts: { "1/2": 1102, "2/2": 1113 } },
+  "web-sync": { since: "2026-12-29T19:00", timeout_minutes: 40, runs: 11, whole: 11161, parts: { core: 730, "core-b": 498, client: 396, pwa: 951, lti: 933, "lti-b": 795, "hosted-sync": 990, "hosted-site": 1054, "hosted-ui": 1470, "hosted-tiered": 1384, "hosted-long": 1410, "hosted-portable": 734 } },
 };
 // (a job newer than durations.json's window: it has no median, so until the next refresh it weighs these minutes, an
 //  estimate, instead of its timeout.  from: what they are.  It holds only without a median of its own, for medians

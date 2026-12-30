@@ -593,9 +593,10 @@ try {
       const over = await seen(`/on\\s+over/.test(${out(l4)}) && ${idle(l4)}`, 20000);
       await sleep(1500);
       const more = wrote("used").slice(used.length).trim();
-      ok(id, on && over && wrote("made") === made && (change ? !more && (await ev(stale(l2))) : /^\d+$/.test(more)) && (await ev(stale(l4))) === (id === "NB-on-text"),
+      const counted = await ev(`[...document.querySelectorAll('#artifacts [data-nb="runstale"]')].find((b) => b.offsetParent)?.textContent ?? ""`);
+      ok(id, on && over && wrote("made") === made && (change ? !more && (await ev(stale(l2))) : /^\d+$/.test(more)) && (await ev(stale(l4))) === (id === "NB-on-text") && (!change || /^Run \d stale/.test(counted)),
         { "NB-on": "the page left and back while a cell runs: it goes on, the cell whose list it changes isn't run again, and what depends on it runs after it", "NB-on-reader": "…a cell that depends on it changed in the file meanwhile isn't run", "NB-on-text": "…and one whose own text was changed ends, all it wrote there, and is shown as not up to date" }[id],
-        { on, over, made: [made, wrote("made")], used: [used, wrote("used")], l4: await ev(`[${cell(l4)}?.className, ${out(l4)}]`), l2: await ev(`${cell(l2)}?.className`) });
+        { on, over, counted, made: [made, wrote("made")], used: [used, wrote("used")], l4: await ev(`[${cell(l4)}?.className, ${out(l4)}]`), l2: await ev(`${cell(l2)}?.className`) });
     }
     // A single cell with its source cleared on disk still owns the output of its earlier run.
     late("e1");

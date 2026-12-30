@@ -58,6 +58,21 @@ const caret = (k) => ev(`(() => { const t = document.activeElement; t.setSelecti
 // (a block's middle, the board panned to show it first)
 const blockAt = (i) => ev(`(() => { const v = document.querySelector('.board-editing .mb').children[${i}]; let r = v.getBoundingClientRect(); if (r.bottom > innerHeight - 20) { window.board.panBy(0, r.bottom - innerHeight + 120); window.board.render(); r = v.getBoundingClientRect(); } return { x: r.left + 4, y: r.top + r.height / 2 }; })()`);
 
+// nothing painted is cut off: the block being written looks the same with every clip from its copy up to WITHIN taken off
+// (a glyph can stand higher than its text's rectangle, so the picture is asked, and that the text is in it)
+const whole = async (within) => {
+  const at = await ev(`(() => { const box = document.activeElement.closest('.mb-edit'), pre = box.querySelector('pre'), r = pre.getBoundingClientRect(), em = parseFloat(getComputedStyle(pre).fontSize); box.querySelector('textarea').style.caretColor = 'transparent'; return { x: r.left + scrollX, y: Math.max(0, r.top - em) + scrollY, width: r.width, height: r.height + 2 * em, scale: 1 }; })()`);
+  const shot = async (css) => {
+    await ev(`(() => { const s = document.createElement('style'); s.id = 'whole-test'; s.textContent = ${JSON.stringify(css)}; document.head.append(s); for (let e = document.activeElement.closest('.mb-edit').querySelector('pre'); e; e = e.matches(${JSON.stringify(within)}) ? null : e.parentElement) e.classList.add('unclipped'); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1)))); })()`);
+    const d = (await send("Page.captureScreenshot", { format: "png", clip: at })).data;
+    await ev("document.getElementById('whole-test').remove(), document.querySelectorAll('.unclipped').forEach((e) => e.classList.remove('unclipped')), 1");
+    return d;
+  };
+  const shown = await shot(""), free = await shot(".unclipped { overflow: visible !important; }"), none = await shot(".mb-edit > pre { visibility: hidden !important; }");
+  await ev("document.activeElement.style.caretColor = '', 1");
+  return !shown || shown === none ? "no text in the picture" : shown === free ? "" : "cut off";
+};
+
 const RICH = "# Heading\n\nA paragraph with $x^2$ and [a link](https://example.org).\n\n- one\n- two\n\n> a quote\n\n$$\n\\int_0^1 x\\,dx\n$$\n\n```python\nprint(1)\n\nprint(2)\n```";
 const TRICKY = [
   "Tight\n- a\n  more of a\n- b\n\n\n1. x\n2. y",
@@ -72,6 +87,7 @@ const DOC = {
     { id: "r", title: "Rich", text: RICH, x: 0, y: 0, w: 420 },
     ...TRICKY.map((t, i) => ({ id: "t" + i, title: "T" + i, text: t, x: 600 + 400 * i, y: 0, w: 320 })),
     { id: "m", title: "Area $\\pi r^2$ of a disc", text: "x", x: 0, y: 900, w: 300 },
+    { id: "k", title: "Tall", text: "# កម្ពុជា\n\n##### ที่นี่\n\n# Ắ ệ gj", x: 0, y: 1200, w: 320 },
   ],
   edges: [],
 };
@@ -109,6 +125,16 @@ try {
     await outside();
     check((await text(id)) === before, `${id}: left unchanged, its Markdown is the same: ${JSON.stringify(await text(id))}`);
   }
+
+  // a heading's line is close, and the marks of tall scripts stand over it: written in, they are painted whole
+  check(await open("k"), "the note with tall letters is being edited");
+  for (const [i, src] of ["# កម្ពុជា", "##### ที่นี่", "# Ắ ệ gj"].entries()) {
+    const at = await blockAt(i);
+    await click(at.x + 10, at.y);
+    const now = (await active())?.[0], cut = now === src ? await whole(".board-item") : "not the block being written";
+    check(cut === "", `${src}, written in: nothing of its letters is cut off: ${cut} ${JSON.stringify(now)}`);
+  }
+  await outside();
 
   // the blocks, rendered; a click on one writes in it, the others stay rendered
   check(await open("r", { dx: 40, dy: 10 }), "the rich note is being edited");

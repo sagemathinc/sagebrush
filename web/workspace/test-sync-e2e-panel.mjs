@@ -294,7 +294,7 @@ try {
         return { text: text(), enabled: T.enabled - n0, dialog: !!document.querySelector(".e2e-code-dialog") };
       } finally { delete S.sign; }
     })()`);
-    ok(/Update it or use the desktop app\./.test(r.text) && r.enabled === 0 && !r.dialog, "a browser below the floor: the section says to update it or use the desktop app; no code shown, nothing turned on", r);
+    ok(/safely \(test: hmac\), so .*Update it or use the desktop app\./.test(r.text) && r.enabled === 0 && !r.dialog, "a browser below the floor: the section names the test it failed, and says to update it or use the desktop app; no code shown, nothing turned on", r);
     const gone = await P.ev(`(async () => {
       const n0 = T.enabled; await as("ONA");
       const none = { ...K, DeviceKeys: { create: (name, expect) => K.DeviceKeys.create(name, expect, async () => ({ status: 200, json: { aud: "https://sagebrush.space", account: expect, entries: [] } })), load: async () => null } };

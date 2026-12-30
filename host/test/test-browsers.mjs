@@ -116,6 +116,24 @@ const cli = async (...args) => { const p = Bun.spawn([process.execPath, new URL(
   ok((await again(L.device)).reply?.error?.data?.reason === "removed" && !/Safari/.test((await cli()).out), "…it isn't let in again, nor listed");
   for (const d of H.transport.sessions.list().devices) await cli("remove", d.fingerprint);
   ok(/^No browser is paired with this host/.test((await cli()).out), "the last one removed: it says none is paired, and how to pair one");
+  // (one that let in others: they stay, and it says so, with the command for them)
+  {
+    const S = H.transport.sessions, W = await pair("a wall screen"), k = keyOf(W.device), its = [1, 2].map((i) => { const x = keyOf(newDevice()); S.requestAdd(k, x, { name: `let in ${i}`, kind: "cli" }); S.confirmAdd(k, x, S.list().waiting.find((w) => w.key === x).fingerprint); return x; }), codeOf = (x) => S.list().devices.find((d) => d.key === x)?.fingerprint;
+    const [c0, c1, c2] = [k, ...its].map(codeOf), r = await cli("remove", c0);
+    ok(r.code === 0 && /Let in by it, and still paired:/.test(r.out) && r.out.includes(`${c1}  let in 1`) && r.out.includes(`${c2}  let in 2`) && r.out.includes(`remove ${c1} ${c2}`) && its.every((x) => S.allowed(x)), "browsers remove: what that one let in is named, with the command that removes it too", r);
+    const r2 = await cli("remove", c1, c2);
+    ok(r2.code === 0 && !/still paired/.test(r2.out) && !its.some((x) => S.allowed(x)), "…and that command removes them", r2);
+  }
+  // (…and of those that can't connect any more, that they can't)
+  {
+    const S = H.transport.sessions, W = await pair("a wall screen"), k = keyOf(W.device), its = ["used", "unused", "signed out"].map((name) => { const x = keyOf(newDevice()); S.requestAdd(k, x, { name, kind: "cli" }); S.confirmAdd(k, x, S.list().waiting.find((w) => w.key === x).fingerprint); return x; });
+    S.devices.get(its[1]).lastUsed -= 91 * 86_400_000; S.leave(its[2]);
+    const l = S.list(), [c0, ...c] = [k, ...its].map((x) => [...l.devices, ...l.left].find((d) => d.key === x).fingerprint), r = await cli("remove", c0);
+    ok(r.code === 0 && r.out.includes(`Let in by it, and still paired:\n  ${c[0]}  used\nLet in by it, and no longer able to connect:\n`) && new RegExp(`${c[1]}  unused, last used .*: it has to be paired again to come back\n`).test(r.out) && new RegExp(`${c[2]}  signed out, signed out `).test(r.out) && c.every((x) => r.out.split("remove ").at(-1).includes(x)), "browsers remove: of those that one let in, the ones that can't connect any more are said to be so", r);
+    const r2 = await cli("remove", c[2]), r3 = await cli("remove", c[0]);
+    ok(r2.code === 0 && r2.out.trim() === `Removed signed out (${c[2]}): what it said of your other hosts no longer counts here.` && r3.out.trim() === `Removed used (${c[0]}): it's disconnected, and has to be paired again to come back.`, "…and of each that's removed, what comes of that: one signed out is no more disconnected", [r2, r3]);
+    S.removeHere(its[1]);
+  }
   const raw = await adminCall(dir, "remove", { code: "x" });
   ok(raw?.ok === false, "the endpoint refuses what isn't a code it has", raw);
   H.stop();
