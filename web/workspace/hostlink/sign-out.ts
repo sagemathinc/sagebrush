@@ -95,7 +95,17 @@ export const HOST_FACTS = "sb-host-facts-v1";
 export const HOST_KERNELS = "sb-host-kernels-v1";
 /** The files moved whose other traces here haven't all followed yet (agents/moves.ts): a list, each with where it was and is. */
 export const FILES_MOVED = "sb-files-moved-v1";
-/** Dispatched on window when the person moves a section of the chat list. */
+/** What this browser knows of its hosts in the account's own list (account-local.ts): with it, the list this browser took
+ *  last tells what changed here since. Gone at a sign-out, so that hosts gone from here then are never taken for hosts the
+ *  person removed. */
+export const HOSTS_ACCOUNT = "sb-hosts-account-v1";
+/** The hosts paired here while nobody was signed in, by id, with when: this browser's own till the person says otherwise. */
+export const HOSTS_ALONE = "sb-hosts-alone-v1";
+/** Not read or written: a sign-out deletes what may be there. */
+export const HOSTS_LET_IN = "sb-hosts-let-in-v1";
+/** The browsers in by the recovery code that the person was told of here, by id, and the hosts those added: not told again. */
+export const HOSTS_TOLD = "sb-hosts-told-v1";
+/** Dispatched on window when the person moves a section of the chat list or pins a host's chat. */
 export const HOSTS_ARRANGED = "sb-hosts-arranged";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat, and when each was
  *  typed (agents/page/drafts.ts), Home's
@@ -583,7 +593,7 @@ function forgetNow(id?: string) {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept(undefined, false, undefined, out);
-  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_ANSWERED, HOST_CHAT_CHOICE, HOST_NEW, HOST_READER, ...(out ? [HOST_ANSWERS] : []), HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
+  for (const k of [HOSTS_ACCOUNT, HOSTS_ALONE, HOSTS_LET_IN, HOSTS_TOLD, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_ANSWERED, HOST_CHAT_CHOICE, HOST_NEW, HOST_READER, ...(out ? [HOST_ANSWERS] : []), HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
