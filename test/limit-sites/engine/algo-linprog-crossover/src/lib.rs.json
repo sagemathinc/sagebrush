@@ -1,0 +1,72 @@
+{
+ "engine/algo-linprog-crossover/src/lib.rs ::  :: IndexOutOfRange { index: usize, limit: usize }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/lib.rs ::  :: PivotLimit, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/lib.rs ::  :: TooLarge { size: usize, limit: usize }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/lib.rs :: cols :: pub max_cleanup: Option<usize>, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/lib.rs :: cols :: pub max_entries: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/lib.rs :: crossover :: if opts.max_entries == 0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/lib.rs :: crossover :: return Err(Error::BadOption(\"max_entries must be positive\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/lib.rs :: default :: Options { tol: 1e-7, max_cleanup: None, far_share: 0.1, max_entries: lp_basis_lu::Options::default().max_entries } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/lib.rs :: fmt :: Error::IndexOutOfRange { index, limit } => write!(f, \"index {index} is not below {limit}\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/lib.rs :: fmt :: Error::TooLarge { size, limit } => write!(f, \"size {size} is over the limit {limit}\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/lib.rs :: from :: L::IndexOutOfRange { index, limit } => Error::IndexOutOfRange { index, limit }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/lib.rs :: from :: L::TooLarge { size, limit } => Error::TooLarge { size, limit }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/lib.rs :: new :: if n.checked_add(m).is_none_or(|t| t >= u32::MAX as usize) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/lib.rs :: new :: return Err(Error::TooLarge { size: n, limit: u32::MAX as usize - 1 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

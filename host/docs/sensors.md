@@ -60,6 +60,8 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - once half of it is used, a conversation that had 3× its share waits;
   - each chat using a paid OpenRouter model also has a limit of 100 wakes in a rolling 24 hours. In Activity, the host's ⋯ menu, **Paid OpenRouter wakes per chat** sets it for each such chat on that host (`paidDaily`, 100 to 100,000). Raising the host's budget leaves it unchanged;
   - reminders for a paid OpenRouter chat are at least five minutes apart: nearby ones wait and go together. Free models and a person's own servers keep their usual schedules;
+  - while a chat's provider refuses whatever its agent is asked, wakes are held, which the chat says once; they go after its
+    context is cleared, or a message gets through;
   - past a limit, wakes are held, with the reason shown, and sent once there's room;
   - the person (a line in the chat) and the agent (with its next turn) are told of a limit reached, once a day for each, and which watch or sensor most of that chat's wakes came from;
   - every wake is counted, however big the budget (a conversation's wakes within a minute are kept as one count, for 24 hours after the last of them, so no 24 hours ever have more than the budget);

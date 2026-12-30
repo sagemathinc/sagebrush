@@ -3,11 +3,15 @@
 #![cfg(target_arch = "wasm32")]
 
 mod active_set;
+mod bound_constrained;
+mod goldfarb_idnani;
 mod ipm;
 
 /// The module's kernels, a line each.
 const KERNELS: &[algohost::Kernel] = &[
     active_set::SOLVE,
+    bound_constrained::SOLVE,
+    goldfarb_idnani::SOLVE,
     ipm::NEEDS,
     ipm::SOLVE,
 ];

@@ -1,0 +1,102 @@
+{
+ "engine/algo-linprog-crossover/src/exact.rs :: abs :: IndexOutOfRange { index: usize, limit: usize }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: abs :: TooLarge { bytes: usize, limit: usize }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: bytes :: let bytes = |b: u64| usize::try_from(b / 8).unwrap_or(usize::MAX).saturating_add(ENTRY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: crossover_exact :: let mut s = State::new(p, (x, y), limit, cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: crossover_exact :: pub fn crossover_exact(p: &ExactProblem, x: &[BigRational], y: &[BigRational], limit: usize, cancel: &dyn Fn() -> bool) -> Result<ExactCrossover, ExactError> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: exact_vertex :: let mut s = State::new(p, (&[], &[]), limit, cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: exact_vertex :: pub fn exact_vertex(p: &ExactProblem, cols: &[Status], rows: &[Status], limit: usize, cancel: &dyn Fn() -> bool) -> Result<ExactVertex, ExactError> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: fmt :: IndexOutOfRange { index, limit } => write!(f, \"index {index} is not below {limit}\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: fmt :: TooLarge { bytes, limit } => write!(f, \"about {bytes} bytes are needed, over the limit {limit}\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: from_float :: Self::new(m, n, &ptr, &row, &val, &c, &list(&p.rl), &list(&p.ru), &list(&p.l), &list(&p.u), limit, cancel) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: from_float :: pub fn from_float(p: &Problem, limit: usize, cancel: &dyn Fn() -> bool) -> Result<Self, ExactError> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: new :: fn new(p: &'a ExactProblem, given: (&[Q], &[Q]), limit: usize, cancel: &'a dyn Fn() -> bool) -> Result<Self, ExactError> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: new :: if bytes > limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: new :: if bytes > limit { Err(ExactError::TooLarge { bytes, limit }) } else { Ok(()) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: new :: if n.checked_add(m).is_none_or(|t| t >= u32::MAX as usize) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: new :: let bytes = usize::try_from(bits / 8).unwrap_or(usize::MAX).saturating_add(row.len().saturating_mul(ENTRY)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: new :: let mut last = vec![usize::MAX; m]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: new :: return Err(ExactError::IndexOutOfRange { index: i, limit: m }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: new :: return Err(ExactError::TooLarge { bytes, limit }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/exact.rs :: new :: rl: &[Option<Q>], ru: &[Option<Q>], l: &[Option<Q>], u: &[Option<Q>], limit: usize, cancel: &dyn Fn() -> bool, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -133,7 +133,8 @@ class rv_frozen:
         return names.union(self.dist._frozen_methods)
 
     def __getattr__(self, name):
-        if name not in self.dist._frozen_methods:
+        # ("dist" itself is asked for here only before it's set, as when unpickling)
+        if name == "dist" or name not in self.dist._frozen_methods:
             raise AttributeError(name)
         method = getattr(self.dist, name)
         if name in ("pdf", "logpdf", "pmf", "logpmf", "cdf", "logcdf", "sf", "logsf", "ppf", "isf"):
@@ -403,6 +404,8 @@ class rv_continuous(_Dist):
     _pdf, _cdf, _sf, _ppf, _isf (and their logs where they lose digits) of
     each subclass, with loc and scale applied here"""
     _pdf_at_ends = False
+    # (the density goes to 0 at -inf and inf: True of all but a density with a period on the whole line)
+    _pdf_dies_out = True
     _frozen_methods = _Dist._frozen_methods + ("pdf", "logpdf")
 
     def __init__(self, momtype=1, a=None, b=None, xtol=1e-14, badvalue=None, name=None,
@@ -551,13 +554,18 @@ class rv_continuous(_Dist):
             mid = ok & self._support_mask(z, *shp)
             out[ok & (z == z) & ~mid] = below
         if self._pdf_at_ends and which in ("pdf", "logpdf"):
-            # (SciPy evaluates these distributions' density formula at the support's ends, 0 and inf: inf, a
-            # value, 0 or nan by the shape, as chi2.pdf(0, 1) = inf, f.pdf(inf, 3, 7.5) = nan)
-            ends = ok & ((z == a) | (z == b))
+            # (SciPy evaluates these distributions' density formula at the support's end 0: inf, a
+            # value or 0 by the shape, as chi2.pdf(0, 1) = inf)
+            ends = ok & ((z == a) | (z == b)) & np.isfinite(z)
             if np.any(ends):
                 with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
                     v = np.asarray(self._logpdf(z[ends], *[s_[ends] for s_ in shp]), dtype=float)
                     out[ends] = np.exp(v) / scale[ends] if which == "pdf" else v - np.log(scale[ends])
+        if self._pdf_dies_out and which in ("pdf", "logpdf"):
+            # (a formula makes inf - inf of these points, as SciPy's do for some 30 laws: gamma.pdf(inf, 2) = nan there)
+            far = ok & np.isinf(z)
+            out[far] = below
+            mid &= ~far
         if np.any(mid):
             sub = [s[mid] for s in shp]
             v = inside(z[mid], *sub)
@@ -3068,7 +3076,45 @@ class _OrthoGroup:
 ortho_group = _OrthoGroup()
 
 
+# (the laws of _scipy_laws.py, _scipy_laws_more.py and _scipy_laws_discrete.py: each file is loaded when one of its laws is
+# first asked for)
+_LAWS = frozenset("""
+alpha anglit arcsine betaprime bradford burr burr12 chi dgamma dweibull erlang exponpow exponweib fatiguelife fisk
+foldcauchy foldnorm gengamma genhalflogistic genlogistic gennorm gibrat gompertz halfcauchy halfgennorm
+halflogistic hypsecant invgamma invweibull johnsonsb johnsonsu kappa3 kappa4 laplace laplace_asymmetric levy_l
+loggamma loglaplace loguniform lomax maxwell mielke moyal pareto powerlaw powerlognorm powernorm rdist reciprocal
+semicircular skewcauchy trapezoid triang truncexpon truncpareto truncweibull_min weibull_max wrapcauchy
+""".split())
+_LAWS_MORE = frozenset("""
+argus cosine crystalball dpareto_lognorm exponnorm gausshyper genexpon genhyperbolic geninvgauss invgauss irwinhall
+jf_skew_t ksone landau ncf nct norminvgauss pearson3 recipinvgauss rel_breitwigner skewnorm vonmises vonmises_line wald
+""".split())
+_LAWS_DISCRETE = frozenset("""
+bernoulli betabinom betanbinom boltzmann dlaplace logser nchypergeom_fisher nchypergeom_wallenius nhypergeom planck
+poisson_binom skellam yulesimon zipf zipfian
+""".split())
+
+
+__all__ += sorted(_LAWS | _LAWS_MORE | _LAWS_DISCRETE)
+
+
+def __dir__():
+    return sorted(set(globals()) | _LAWS | _LAWS_MORE | _LAWS_DISCRETE)
+
+
 def __getattr__(name):
+    if name in _LAWS:
+        import _scipy_laws
+        globals()[name] = law = getattr(_scipy_laws, name)
+        return law
+    if name in _LAWS_MORE:
+        import _scipy_laws_more
+        globals()[name] = law = getattr(_scipy_laws_more, name)
+        return law
+    if name in _LAWS_DISCRETE:
+        import _scipy_laws_discrete
+        globals()[name] = law = getattr(_scipy_laws_discrete, name)
+        return law
     # (the bootstrap's result and warning classes, from the statistics chunk when first asked for)
     if name == "FitError":
         from _scipy_rv import FitError

@@ -188,6 +188,8 @@ async function fetchChain(t: Transport, expect: string | null): Promise<{ accoun
   let out: { account: string; aud: string; entries: string[]; times: (number | null)[] } | null = null, from = 0;
   for (;;) {
     const r = await t("GET", `${API}/chain?from=${from}`);
+    // (the server's own reason: none begins while the account has files in the notebook page's sync)
+    if (r.status === 404 && (r.json as { reason?: unknown } | null)?.reason === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account has files in the notebook page's sync: no key chain begins yet", 404);
     if (r.status !== 200) throw new DeviceKeysError("server", `the key chain couldn't be read (${r.status})`, r.status);
     const { account, aud, entries, times, head } = r.json as { account?: unknown; aud?: unknown; entries?: unknown; times?: unknown; head?: { seq?: unknown } | null };
     if (typeof account !== "string" || typeof aud !== "string" || !E.AUDIENCES.includes(aud) || !isEntries(entries)) throw notOne();
@@ -447,8 +449,8 @@ export class DeviceKeys implements OpKeys {
       if (mine !== rec.id) {
         if (mine !== undefined) throw exists();
         if (status === 401) throw signIn();
-        // (the server's own reason, when it refused genesis because the account already syncs in the clear)
-        if (refused && why === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account's sync already holds files in the clear: delete your synced data first");
+        // (the server's own reason, when it refused genesis because the account has files synced in the clear)
+        if (refused && why === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account has files in the notebook page's sync: no key chain begins yet");
         throw new DeviceKeysError("server", "the key chain couldn't be started; try again");
       }
       await advance(c.account, E.pinOf(state), state.hashes, state.base);

@@ -1,0 +1,12 @@
+{
+ "engine/algos-linprog/src/ipm.rs :: linear :: let [m, n, eps, max_iter, bytes, timed] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-linprog/src/ipm.rs :: linear :: let s = lp::solve(&p, &lp::Options { eps, max_iter: max_iter as usize, memory }, &cancel).map_err(|e| if late.get() { LATE } else { code(e) })?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

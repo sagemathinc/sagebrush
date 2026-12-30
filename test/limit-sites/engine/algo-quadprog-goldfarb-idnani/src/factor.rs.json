@@ -1,0 +1,37 @@
+{
+ "engine/algo-quadprog-goldfarb-idnani/src/factor.rs ::  :: const MAX_CONDITION: f64 = 1e24; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/src/factor.rs ::  :: use crate::{outside, poll, Cancel, Error, MAX_ABS, MIN_ABS}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/src/factor.rs :: cholesky :: if col[0].is_nan() || col[0] <= limit[j] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/src/factor.rs :: cholesky :: let limit: Vec<f64> = (0..n).map(|j| n as f64 * EPS * l[j * n + j]).collect(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/src/factor.rs :: new :: if !row.iter().zip(&diag).all(|(r, g)| r * g <= MAX_CONDITION) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/src/factor.rs :: new :: if col.iter().any(|&v| outside(v) || v.abs() > MAX_ABS.sqrt()) || col[0] < MIN_ABS.sqrt() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/src/factor.rs :: new :: if n > crate::columns::MAX_N { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

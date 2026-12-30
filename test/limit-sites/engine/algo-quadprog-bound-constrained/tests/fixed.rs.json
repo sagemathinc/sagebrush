@@ -1,0 +1,47 @@
+{
+ "engine/algo-quadprog-bound-constrained/tests/fixed.rs :: as_the_specification_warns :: (Hessian::Dense(&h), Status::Unbounded), (f(Some(&diagonal), None), Status::NearlyUnbounded), (f(None, None), Status::IterationLimit), (f(None, Some(1e-14)), Status::IterationLimit), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/fixed.rs :: as_the_specification_warns :: let s = solve(&p, &Options { max_products: 2000, ..Options::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/fixed.rs :: at_start :: Options { max_products: 1, ..Options::default() } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/fixed.rs :: every_number_of_a_point :: assert_eq!((s.status, &s.convexity, s.gap_promised, s.ray.is_none()), (Status::IterationLimit, &Convexity::Proved, false, true)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/fixed.rs :: limits_of_rounding :: fn limits_of_rounding() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/fixed.rs :: the_way_to_the_answer :: let few = solve(&p, &Options { curvature, max_products: 9, ..Options::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/fixed.rs :: where_each_tolerance_begins :: assert_eq!(status(&p, Options { tol: 0.03125 * (1.0 - e), ..Options::default() }), Status::IterationLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/fixed.rs :: where_each_tolerance_begins :: assert_eq!(status(&p, Options { tol_abs: pg * (1.0 - e), ..o }), Status::IterationLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/fixed.rs :: where_each_tolerance_begins :: let status = |p: &Problem, o: Options| solve(p, &Options { max_products: 1, ..o }).unwrap().status; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

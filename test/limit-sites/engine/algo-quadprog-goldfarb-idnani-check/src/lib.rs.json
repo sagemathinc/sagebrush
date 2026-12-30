@@ -1,0 +1,47 @@
+{
+ "engine/algo-quadprog-goldfarb-idnani-check/src/lib.rs :: check_sensitivity :: if s <= limit { Ok(()) } else { Err(format!(\"x moves by {s:e} of its size at least\")) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani-check/src/lib.rs :: check_sensitivity :: pub fn check_sensitivity(&self, x: &[f64], u: &[f64], limit: f64) -> Result<(), String> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani-check/src/lib.rs :: gap_ratio :: let mut size = (0..n).map(|j| self.a[j].abs() / root[j]).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani-check/src/lib.rs :: large_answers_are_refused :: assert!(q.check_optimal(&[x], &[u], 1e-5, limit * (1.0 + 1e-9)).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani-check/src/lib.rs :: large_answers_are_refused :: assert!(q.check_optimal(&[x], &[u], 1e-5, limit * (1.0 - 1e-9)).unwrap_err().contains(\"gap ratio\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani-check/src/lib.rs :: large_answers_are_refused :: let limit = top / (1.0 + 0.5 * x * x); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani-check/src/lib.rs :: least_sensitivity :: let top = (0..n).map(|j| root[j] * x[j].abs().max(start[j].abs())).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani-check/src/lib.rs :: the_limits_are_sharp :: fn the_limits_are_sharp() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani-check/src/lib.rs :: whole :: let most = x.iter().enumerate().map(|(k, x)| root(k) * x.abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

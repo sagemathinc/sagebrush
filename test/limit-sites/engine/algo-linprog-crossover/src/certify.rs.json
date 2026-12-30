@@ -1,0 +1,7 @@
+{
+ "engine/algo-linprog-crossover/src/certify.rs :: the_error_of_a_product_is_that_of_a_fused_multiply_add :: let special = [0.0, -0.0, 1.0, -1.0, 1e120, 1e-120, -1.1e120, 0.9e-120, f64::MAX, f64::MIN_POSITIVE, 5e-324]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -55,6 +55,7 @@
    "algos-forecast",
    "algos-frames",
    "algos-glm",
+   "algos-graphcore",
    "algos-hazards",
    "algos-hulls",
    "algos-hypergeo",
@@ -499,6 +500,12 @@
    "item": "fn alg_entry",
    "hash": "c256536eb4fead97025f8082633438642b3289388c1aad070cdd568bdc420a1c",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos-glm (its own wasm module; its dependencies are algohost, packs, engine/algo-*, and what those are built on: engine crates that don't reach sagebrush-ledger) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it hands the module's constant table of kernels to algohost::entry, a safe function. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure; and by scripts/packs.mjs, in test/packs.test.ts: no pack is built on a crate that reaches the ledger.)"
+  },
+  {
+   "file": "engine/algos-graphcore/src/lib.rs",
+   "item": "fn alg_entry",
+   "hash": "c256536eb4fead97025f8082633438642b3289388c1aad070cdd568bdc420a1c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos-graphcore (its own wasm module; its dependencies are algohost, packs, engine/algo-*, and what those are built on: engine crates that don't reach sagebrush-ledger) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it hands the module's constant table of kernels to algohost::entry, a safe function. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure; and by scripts/packs.mjs, in test/packs.test.ts: no pack is built on a crate that reaches the ledger.)"
   },
   {
    "file": "engine/algos-hazards/src/lib.rs",
@@ -1271,8 +1278,8 @@
   {
    "file": "engine/interrupt/src/lib.rs",
    "item": "fn poll_host_now",
-   "hash": "fc43602639521464e069f88364562e709fc4f43255a65b31f6467e1149f4c10a",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-interrupt (no workspace deps) does not depend on sagebrush-ledger, so it cannot name those types, and it calls the host import `interrupted()` (no arguments, returns a flag). (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "hash": "ba338773aa60e2f628a7209c503b27c474f7075dbf06c684cdb54f8ef47acd77",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-interrupt (no workspace deps) does not depend on sagebrush-ledger, so it cannot name those types, and it calls the host import `interrupted()` (no arguments, returns a flag) or, in a module without that import, module_host::poll, a safe function that asks a function pointer and sets the same flag. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/interrupt/src/lib.rs",

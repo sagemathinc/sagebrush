@@ -1,5 +1,7 @@
 // This host as the caller of another of the person's (peers/peers.ts): a pipe through its own relay, asked for with its
-// own token as a client's is (relay/relay.ts), the Noise channel on it with both hosts' keys (channel.mjs; the other's is
+// own token as a client's is (relay/relay.ts), with its key named beside the token: a relay that wants to know that it's
+// this host says a nonce, and gets this host's signature (an older one lets the token in by itself, and nothing here waits
+// to learn which it is). Then the Noise channel on it with both hosts' keys (channel.mjs; the other's is
 // known, so nothing in the path can stand in for it), then hello as the kind "host" and JSON-RPC calls. The other host
 // makes no calls over it: it answers, and tells (onNote). Any fault, or an answer that doesn't come, ends the connection.
 import { makeNoise } from "../../../web/workspace/fleet/channel/noise-core.mjs";
@@ -7,7 +9,7 @@ import { nobleCrypto } from "../../../web/workspace/fleet/channel/crypto-noble.m
 import { type Beat, MARGIN_MS } from "../beat.ts";
 import { ERR, PROTOCOL } from "../protocol.ts";
 import { relayBase, relayUrl } from "../relay/address.ts";
-import { unb64u } from "../relay/wire.ts";
+import { b64u, reachText, relayOrigin, unb64u } from "../relay/wire.ts";
 import { initiate } from "./channel.mjs";
 import type { HostKeys } from "./keys.ts";
 import { dial, tokenGoesSafely } from "./relaylink.ts";
@@ -15,6 +17,8 @@ import { dial, tokenGoesSafely } from "./relaylink.ts";
 const noise = makeNoise(nobleCrypto);
 /** the largest message taken from another host: more than any answer it gives (records.ts CALL_BYTES) */
 const LIMIT = 5 << 20;
+/** a relay's nonce: base64url, so that what is signed has one reading */
+const NONCE_RE = /^[A-Za-z0-9_-]{16,128}$/;
 
 export type Closed = { code: number; reason: string };
 export type Reply = { result?: any; error?: { code: number; message: string; data?: any }; closed?: Closed };
@@ -30,7 +34,7 @@ export async function dialHost(o: DialOptions): Promise<HostCall | { failed: Clo
   const hs = initiate(noise, { s: o.keys.noise, rs, hostId: o.to.id });
   const ws = dial(relayUrl(relayBase(o.relay.url), `/v1/connect?host=${o.to.id}`));
   ws.binaryType = "arraybuffer";
-  let ch: ReturnType<typeof hs.finish> | null = null, n = 0, ended: Closed | null = null;
+  let ch: ReturnType<typeof hs.finish> | null = null, signed = false, n = 0, ended: Closed | null = null;
   const waiting = new Map<number, (r: Reply) => void>();
   // (the other host's time, as it last gave it, and when that came: by both clocks, as either may stand still or be set)
   let beat: (Beat & { steady: number; wall: number }) | null = null;
@@ -52,12 +56,22 @@ export async function dialHost(o: DialOptions): Promise<HostCall | { failed: Clo
     waiting.set(id, (r) => { clearTimeout(t); if (method === "hello" || method === "ping") learn(r.result?.beat); else if (r.error?.code === ERR.LATE) learn(r.error.data?.beat); resolve(r); });
     try { for (const m of ch.seal(JSON.stringify({ jsonrpc: "2.0", id, method, params, ...(within === undefined ? {} : { by: by(within) }) }))) ws.send(m); } catch { end(4400, "it couldn't be sent"); }
   });
-  ws.onopen = () => { ws.send(JSON.stringify({ t: "connect", ...(o.relay.token ? { token: o.relay.token } : {}) })); ws.send(hs.message); };
+  const connect = o.relay.token ? { t: "connect", token: o.relay.token, key: b64u(o.keys.signPub) } : { t: "connect" };
+  ws.onopen = () => { ws.send(JSON.stringify(connect)); ws.send(hs.message); };
   ws.onclose = (e) => end(e.code, e.reason);
   ws.onerror = () => {};
   ws.onmessage = (e) => {
     if (ended) return;
     try {
+      // (the relay's own word, the only text there is, once and before the other host is heard: signed for the relay this host
+      // dialed and the host it asked for, whatever the relay says of itself)
+      if (typeof e.data === "string") {
+        const m = JSON.parse(e.data);
+        if (m?.t !== "challenge" || typeof m.nonce !== "string" || !NONCE_RE.test(m.nonce) || !("key" in connect) || signed || ch) throw new Error("not a challenge");
+        signed = true;
+        ws.send(JSON.stringify({ ...connect, sig: o.keys.sign(reachText(relayOrigin(o.relay.url), o.to.id, m.nonce)) }));
+        return;
+      }
       const b = new Uint8Array(e.data as ArrayBuffer);
       if (!ch) { ch = hs.finish(b); ch.setLimit(LIMIT); up(); return; }
       const text = ch.open(b);

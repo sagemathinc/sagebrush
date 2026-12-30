@@ -3,12 +3,17 @@
 #![cfg(target_arch = "wasm32")]
 
 mod basis_lu;
+mod crossover;
 mod dual_simplex;
+mod ipm;
 
 /// The module's kernels, a line each.
 const KERNELS: &[algohost::Kernel] = &[
     basis_lu::SOLVE,
+    crossover::CROSSOVER,
     dual_simplex::SOLVE,
+    ipm::COST,
+    ipm::SOLVE,
 ];
 
 #[no_mangle]

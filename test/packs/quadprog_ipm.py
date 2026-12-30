@@ -63,6 +63,7 @@ H3, f3, bounds = [[5, 4, 4], [4, 6, 5], [4, 5, 7]], [-2, 2, 3.5], dict(Aeq=[[-3,
 *got, out, lam = quadprog(H3, f3, **bounds)
 g = np.array(H3) @ got[0] + f3 + np.array(bounds["Aeq"][0]) * np.ravel(_md(lam["eqlin"])) - np.ravel(_md(lam["lower"])) + np.ravel(_md(lam["upper"]))
 show("bounds", got)
+print({k: np.round(np.ravel(_md(v)), 5).tolist() for k, v in lam.items()})
 print("H*x + f + ... = 0", bool(np.max(np.abs(g)) < 1e-6))
 
 # ---- what the flags say
@@ -106,8 +107,9 @@ got = q.solve(P, c, A, ax - np.where(y > 0, 0, 1), np.full(k, np.inf), lower, np
 print("large", got.status, bool(np.max(np.abs(got.x - x)) < 1e-5), bool(np.max(np.abs(got.y - y)) < 1e-4), bool(np.max(np.abs(got.z - z)) < 1e-4))
 
 # ---- arrays of every kind give the same bits; the wrong ones a message
-small = (([2.0, 2.0], [0, 1, 2], [0, 1]), [-2.0, -5.0], ([1.0, -1.0, -1.0, 2.0, 2.0, -2.0], [0, 3, 6], [0, 1, 2, 0, 1, 2]),
-         [-np.inf] * 3, [6.0, 2.0, 2.0], [0.0, 0.0], [np.inf, np.inf])
+# (x = (1.25, 0.75), on the first row with the multiplier 1)
+small = (([2.0, 4.0], [0, 1, 2], [0, 1]), [-3.5, -4.0], ([1.0, 2.0, -1.0, 1.0, -1.0, 3.0], [0, 3, 6], [0, 1, 2, 0, 1, 2]),
+         [-np.inf] * 3, [2.0, 3.0, 2.0], [0.0, 0.0], [np.inf, np.inf])
 def frozen(v):
     v = np.repeat(np.array(v, dtype=np.float32), 3)[::3]
     v.flags.writeable = False

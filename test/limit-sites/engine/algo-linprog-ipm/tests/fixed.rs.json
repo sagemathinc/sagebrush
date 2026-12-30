@@ -1,0 +1,62 @@
+{
+ "engine/algo-linprog-ipm/tests/fixed.rs :: minimax_lines :: fn minimax_lines() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/fixed.rs :: minimax_lines :: let e = t.iter().map(|&t| (f(0.0) + (f(1.0) - f(0.0)) * t - f(t)).abs()).fold(0.0, f64::max) / 2.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/fixed.rs :: minimax_polynomials :: fn minimax_polynomials() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/fixed.rs :: one_tiny_entry :: let e = t.iter().map(|&t| f(0.0) + (f(1.0) - f(0.0)) * t - f(t)).fold(0.0, f64::max) / 2.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/fixed.rs :: the_ends_of_the_range :: let p = lp(&[&[-0.25, -0.25], &[-0.125, 1e300]], &[f64::MAX; 2], &[(-INF, -0.25), (-INF, -0.5)], &[POS, POS]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/fixed.rs :: the_iterates :: let o = Options { max_iter: k, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/fixed.rs :: the_iterates_from_a_start_outside :: let r = run(&p, Options { max_iter: 2, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/fixed.rs :: the_limits_of_certificates :: fn the_limits_of_certificates() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/fixed.rs :: the_tolerance_and_the_counts :: assert!(solve(&mixed(), &Options { max_iter: 10_000, ..o }, &|| false).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/fixed.rs :: the_tolerance_and_the_counts :: assert_eq!((o.eps, o.max_iter, o.memory), (1e-8, 200, 2_147_483_648)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/fixed.rs :: the_tolerance_and_the_counts :: assert_eq!(run(&mixed(), Options { eps, max_iter: k - 1, ..Options::default() }).status, Status::Numerical); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/fixed.rs :: the_tolerance_and_the_counts :: assert_eq!(run(&mixed(), Options { eps, max_iter: k, ..Options::default() }).status, Status::Optimal); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

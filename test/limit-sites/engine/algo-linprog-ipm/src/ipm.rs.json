@@ -1,0 +1,47 @@
+{
+ "engine/algo-linprog-ipm/src/ipm.rs :: full_memory :: full_room(m).saturating_add(apart_bytes(m, APART.min(m / 2)).unwrap_or(usize::MAX)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/src/ipm.rs :: parts :: let heavy = |j: usize| (p.ptr[j + 1] - p.ptr[j]) as f64 > limit; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/src/ipm.rs :: parts :: let limit = (10.0 * (p.m as f64).sqrt()).min(0.5 * p.m as f64); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/src/ipm.rs :: recession :: let side = if big > 0.0 { (1.0 / big).min(f64::MAX) } else { 1.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/src/ipm.rs :: run :: if iterations >= opt.max_iter || since > if done { AFTER } else { PATIENCE } { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/src/ipm.rs :: single :: if let Some(j) = (0..lp.n).filter(|&j| free(j)).max_by(|&a, &b| lp.c[a].abs().total_cmp(&lp.c[b].abs())) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/src/ipm.rs :: solve :: if s.status == Status::Numerical && s.iterations < opt.max_iter { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/src/ipm.rs :: the_second_scaling :: let one = |max_iter: usize, lp: &Lp, spread: f64, eps: f64, goal: Goal| run(lp, &Scaled::new(lp, spread), &Options { max_iter, eps, ..Options::default() }, goal, GO).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/src/ipm.rs :: the_second_scaling :: let s = solve(&p, &Options { max_iter: 5, ..Options::default() }, GO).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

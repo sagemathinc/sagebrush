@@ -6,4 +6,3 @@
 - `1.00000000000000*u` in the labels is printed with a leading `0.000000000000000 + ` in Sage.
 - Over `SR[['q']]`, `N` the inverse of `[[1 + a*q + O(q^3), 1], [0, 1]]`: entries that are exactly 1 in Sage are `1 + O(q^3)` here, in `N^-1`, `N^2`, `N*v` and `N.solve_right(v)`. The inverse is the adjugate over the determinant, whose precision every entry gets.
 - `matrix([[u, a*u], [u, a*u]]).is_singular()` over Laurent series over SR is True here; Sage raises NotImplementedError, as for the other series rings.
-- `matrix([[2 + q, RR(1)], [0, RR(1)]])` with `q` in `ZZ[['q']]` is refused here (NotImplementedError); Sage has it over `RR[['q']]`.

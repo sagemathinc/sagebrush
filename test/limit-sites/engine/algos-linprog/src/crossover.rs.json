@@ -1,0 +1,12 @@
+{
+ "engine/algos-linprog/src/crossover.rs :: number :: Reason::PivotLimit => 3.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-linprog/src/crossover.rs :: number :: let options = Options { tol, max_cleanup: (most >= 0.0).then_some(most as usize), far_share, max_entries: entries as usize }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

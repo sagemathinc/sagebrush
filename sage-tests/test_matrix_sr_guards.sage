@@ -68,7 +68,7 @@ print(spied('_derivative', lambda: S.jacobian([x] * 2049, [x] * 2048)))
 print(spied('_derivative', lambda: S.jacobian([x] * 2048, [x] * 2048)))
 # the expression-size check after each step (the measure: the engine strings' total length)
 M = matrix([[x, 1, 2], [3, x, 4], [5, 6, x]])
-size = lambda a: sum(S._chars(e) for e in a.list())
+size = lambda a: sum(S._chars(e) for r in a._rows for e in r)  # (as they are stored: list() has the elements of SR)
 print(S._SR_MAX_CHARS, size(M))
 for f in ('echelon_form', 'inverse', 'det', 'charpoly', 'adjugate', 'rank', 'pivots', 'right_kernel', 'left_kernel'):
     print(f, limited(size(M) // 2, lambda: getattr(M, f)()), limited(10**6, lambda: getattr(M, f)()))

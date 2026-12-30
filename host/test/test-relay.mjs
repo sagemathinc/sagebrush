@@ -9,10 +9,15 @@ import { chmodSync, utimesSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { openAdmission, tokenHash, tokensAdmission, TOKENS } from "../src/relay/admission.ts";
+import { dialHost } from "../src/link/dialhost.ts";
+import { respond } from "../src/link/channel.mjs";
+import { makeNoise } from "../../web/workspace/fleet/channel/noise-core.mjs";
+import { nobleCrypto } from "../../web/workspace/fleet/channel/crypto-noble.mjs";
+import { loadKeys } from "../src/link/keys.ts";
 import { startRelay } from "../src/relay/relay.ts";
-import { b64u, idOf, registerText, relayOrigin, unb64u, verifySig } from "../src/relay/wire.ts";
+import { b64u, connectText, idOf, joinText, reachText, registerText, relayOrigin, unb64u, UNSIGNED_BYTES, UNSIGNED_FRAMES, verifySig } from "../src/relay/wire.ts";
 import { writeState } from "../src/state-file.ts";
-import { check, tempHome, until } from "./kit.mjs";
+import { check, freePort, tempHome, until } from "./kit.mjs";
 import { acceptRaw, connectRaw, newSigner, registerRaw, sleep, sock, watchdog } from "./relay-kit.mjs";
 
 const c0 = check("relay");
@@ -229,6 +234,113 @@ const B = relay({ origin: "ws://relay-b.example" });
   ok((await sa.c.closed).code === 4408, "an admission check slower than the deadline: closed, never registered late");
   const mute = sock(`${at(slowAdmit)}/v1/connect?host=${"a".repeat(26)}`);
   ok((await mute.closed).code === 4408, "a client that doesn't say connect in time: 4408");
+}
+
+// ---- a client that names its key beside its token, as a host that reaches another does
+{
+  const asked = [];
+  const R = relay({ admit: (a) => { asked.push(a); return a.token === "good-token-0123456789" ? { account: "acct-1" } : null; }, limits: { registerMs: 1500 } });
+  const s = newSigner(), id = idOf(s.pub), h = await registerRaw(at(R), s, { token: "good-token-0123456789" }), K = newSigner(), key = b64u(K.pub), token = "good-token-0123456789";
+  asked.length = 0;
+  /** It says its key and its first messages at once, and signs when it's asked (o.sig: what it sends in place of that) */
+  const byKey = async (o = {}) => {
+    const c = sock(`${at(R)}/v1/connect?host=${id}`);
+    await c.opened;
+    c.send(JSON.stringify({ t: "connect", token, key }));
+    for (const m of o.early ?? [new Uint8Array([1]), new Uint8Array([2])]) c.send(m);
+    const ch = o.mute ? null : await c.json();
+    if (ch) c.send(JSON.stringify({ t: "connect", token, key, sig: K.sign(reachText(R.origin, id, ch.nonce)), ...o.more?.(ch) }));
+    return { c, ch };
+  };
+  const { c, ch } = await byKey(), o = await h.c.json(), hs = await acceptRaw(at(R), s, id, o?.pipe, R.origin);
+  c.send(new Uint8Array([3]));
+  const got = [await hs.next(), await hs.next(), await hs.next()].map((m) => m?.[0]);
+  hs.send(new Uint8Array([9]));
+  ok(ch?.t === "challenge" && ch.origin === R.origin && o?.t === "open" && got.join() === "1,2,3" && (await c.next())?.[0] === 9, "asked to sign, it's let in by its token, and what it said before it signed comes first and in order", { ch, o, got });
+  ok(asked.length === 1 && asked[0].role === "client", "…and its token was looked at once, after the signature", asked);
+  c.close(); await hs.closed;
+  asked.length = 0;
+  const other = newSigner(), bad = [
+    await byKey({ more: (x) => ({ sig: other.sign(reachText(R.origin, id, x.nonce)) }) }),
+    await byKey({ more: (x) => ({ key: b64u(other.pub), sig: other.sign(reachText(R.origin, id, x.nonce)) }) }),
+    await byKey({ more: (x) => ({ sig: K.sign(reachText("wss://other.example", id, x.nonce)) }) }),
+    await byKey({ more: (x) => ({ sig: K.sign(reachText(R.origin, idOf(other.pub), x.nonce)) }) }),
+    await byKey({ more: () => ({ sig: K.sign(reachText(R.origin, id, ch.nonce)) }) }),
+    await byKey({ more: () => ({ sig: undefined }) }),
+    await byKey({ more: (x) => ({ sig: K.sign(connectText(R.origin, id, x.nonce)) }) }),
+    await byKey({ more: (x) => ({ sig: K.sign(registerText(R.origin, x.nonce)) }) }),
+    await byKey({ more: (x) => ({ sig: K.sign(joinText(R.origin, Date.now() + 60_000)) }) }),
+    await byKey({ more: (x) => ({ key: undefined, sig: undefined }) }),
+  ];
+  const codes = await Promise.all(bad.map(async (b) => (await b.c.closed).code));
+  ok(codes.every((x) => x === 4401) && !asked.length, "another's signature, another key than it named, another relay, another host, an earlier nonce, none, one for a connect, a registration or a join, and the token alone after a key was named: 4401, and no token looked at", { codes, asked });
+  ok(R.stats().early === 0 && (await h.c.next(100)) === null, "…what they sent before is thrown away, and no pipe opened for it", R.stats());
+  const junk = sock(`${at(R)}/v1/connect?host=${id}`); await junk.opened; junk.send(JSON.stringify({ t: "connect", token, key: "x" }));
+  ok((await junk.closed).code === 4401, "a key that isn't one: 4401");
+  const no = await byKey({ more: () => ({ token: "wrong-token-0123456789" }) });
+  ok((await no.c.closed).code === 4403, "a right signature with a wrong token: 4403, as a key alone lets nobody in");
+  const much = await byKey({ mute: true, early: [new Uint8Array(1000), new Uint8Array(100)] }), many = await byKey({ mute: true, early: Array.from({ length: 5 }, () => new Uint8Array(0)) });
+  ok((await much.c.closed).code === 4413 && (await many.c.closed).code === 4413, "more than a little before the signature: 4413");
+  // (what a real host sends before it has an answer, to a relay that never gives one)
+  {
+    const heard = [], srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (q, v) => (v.upgrade(q) ? undefined : new Response("no")), websocket: { message(_, m) { heard.push(typeof m === "string" ? "text" : m.byteLength); } } });
+    const mine = loadKeys(join(home, "dial-a")), to = loadKeys(join(home, "dial-b"));
+    const r = await dialHost({ relay: { url: `ws://127.0.0.1:${srv.port}`, token }, keys: mine, to: { id: to.id, key: b64u(to.noise.raw) }, onNote() {}, openMs: 500 });
+    srv.stop(true);
+    ok("failed" in r && heard.join() === "text,96" && 96 * 4 < UNSIGNED_BYTES && UNSIGNED_FRAMES >= 4, "a real host says its connect and one message of 96 bytes, and no more until it's answered: far less than is held", { heard, r });
+  }
+  // (each holds as much as it may; the bound in all is that times the connections)
+  const idle = await Promise.all(Array.from({ length: 200 }, () => byKey({ mute: true, early: [new Uint8Array(1000)] })));
+  const full = await until(() => R.stats().early === 200_000, 1000), ends = await Promise.all(idle.map(async (x) => (await x.c.closed).code));
+  ok(full && ends.every((x) => x === 4408) && (await until(() => R.stats().early === 0 && R.stats().conns === 1, 2000)), "200 at once that never sign: each closed in time (4408), and nothing of what they sent is held any more", { full, ends: [...new Set(ends)], stats: R.stats() });
+  ok((await h.c.next(200)) === null, "…and the host was told of none of them");
+  const old = connectRaw(at(R), id, token, { pub: key });
+  ok((await h.c.json())?.t === "open" && (await old.next(200)) === null, "a client that names no key is asked for nothing, as before");
+  old.close(); h.c.close();
+}
+
+// ---- a real host as the caller (link/dialhost.ts), with relays of before and of now
+{
+  const noise = makeNoise(nobleCrypto), token = "good-token-0123456789", texts = [], real = loadKeys(join(home, "call-a")), to = loadKeys(join(home, "call-b")), key = b64u(real.signPub);
+  const keys = { ...real, sign: (t) => { texts.push(t); return real.sign(t); } };
+  /** the other host on its side of the pipe: the channel, and an answer to hello */
+  const other = (send) => { let ch = null; return (m) => {
+    if (!ch) { const r = respond(noise, { s: to.noise, hostId: to.id }, m); ch = r.channel; send(r.message); return; }
+    const q = JSON.parse(ch.open(m)); for (const x of ch.seal(JSON.stringify({ jsonrpc: "2.0", id: q.id, result: { host: { id: to.id }, method: q.method } }))) send(x);
+  }; };
+  const call = (url, more = {}) => dialHost({ relay: { url, token }, keys, to: { id: to.id, key: b64u(to.noise.raw) }, onNote() {}, openMs: 2500, ...more });
+  // (the self-hosted relay as it is now, and a host on it)
+  const port = await freePort(), R = relay({ origin: `ws://127.0.0.1:${port}`, port, admit: (a) => (a.token === token ? { account: "acct-1" } : null) }), h = await registerRaw(at(R), { pub: to.signPub, sign: to.sign }, { token });
+  const serve = async () => { const o = await h.c.json(), a = await acceptRaw(at(R), to, to.id, o.pipe, R.origin), f = other((m) => a.send(m)); for (let m; (m = await a.next(4000)); ) f(m); };
+  void serve();
+  const c = await call(at(R)), pong = await c.call?.("ping");
+  ok(pong?.result?.method === "ping" && texts.length === 1 && texts[0].startsWith(`sb-relay/1 reach ${R.origin} ${to.id} `), "through a relay that asks: it signs once, for that relay and that host, and its calls are answered", { c, texts });
+  c.close?.();
+  // (a relay played here: o.ask, what it says after the connect; o.late, after the other host's first answer)
+  const played = async (o, more) => {
+    texts.length = 0;
+    const got = [], srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (q, v) => (v.upgrade(q) ? undefined : new Response("no")), websocket: {
+      open(ws) { ws.binaryType = "uint8array"; const f = other((m) => ws.send(m)); ws.data = { f: (m) => { f(m); if (o.late) { ws.send(o.late); o.late = null; } }, held: [], open: !o.ask }; },
+      message(ws, m) {
+        if (typeof m !== "string") { if (ws.data.open) ws.data.f(new Uint8Array(m)); else ws.data.held.push(new Uint8Array(m)); return; }
+        const j = JSON.parse(m); got.push(j);
+        if (o.ask && !j.sig) for (const x of o.ask) ws.send(x);
+        if (o.ask && j.sig) { ws.data.open = true; for (const x of ws.data.held.splice(0)) ws.data.f(x); }
+      } } });
+    const url = `ws://127.0.0.1:${srv.port}`, t0 = performance.now(), r = await call(url, more), ms = performance.now() - t0;
+    const res = { got, texts: [...texts], url, r, ms, ping: await r.call?.("ping") };
+    r.close?.(); srv.stop(true);
+    return res;
+  };
+  const N = "n".repeat(32), ch = (o = {}) => JSON.stringify({ t: "challenge", nonce: N, origin: "wss://x.example", ...o });
+  const old = await played({});
+  ok(old.ping?.result && !old.texts.length && old.got.length === 1 && old.got[0].token === token && old.got[0].key === key && old.got[0].pub === undefined && old.ms < 2000, "through a relay of before, that never asks: in by its token, at once, and nothing is signed; it doesn't come as an agent outside (pub)", old);
+  const lies = await played({ ask: [ch({ origin: "wss://other.example" })] });
+  ok(lies.texts.join() === `sb-relay/1 reach ${lies.url} ${to.id} ${N}` && verifySig(real.signPub, lies.texts[0], lies.got[1]?.sig) && lies.got[1].token === token && lies.got[1].key === key, "a relay that names another origin: signed for the one that was dialed", lies);
+  const no = [];
+  for (const o of [{ ask: [ch(), ch({ nonce: "m".repeat(32) })] }, { ask: [ch({ nonce: "a b" })] }, { ask: [ch({ nonce: 5 })] }, { ask: ["{}"] }, { ask: ["hello"] }, { late: ch() }]) { const x = await played(o); no.push([x.r.failed?.code ?? (x.ping?.closed?.code || "open"), x.texts.length]); }
+  ok(no.map((x) => x.join()).join(" ") === "4400,1 4400,0 4400,0 4400,0 4400,0 4400,0", "a second challenge, a nonce that isn't one, other text, and a challenge once the other host was heard: the connection ends, and nothing more is signed", no);
+  h.c.close();
 }
 
 // ---- limits

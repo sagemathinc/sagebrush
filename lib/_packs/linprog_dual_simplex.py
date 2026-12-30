@@ -1,5 +1,6 @@
 """scipy.optimize.linprog, and large problems of MATLAB's linprog, over the dual simplex method of
-engine/algo-linprog-dual-simplex.
+engine/algo-linprog-dual-simplex; by the interior point method of linprog_ipm.py where that is asked for or much quicker, and with
+integers by the branch and bound of mip_mip_branch_bound.py.
 
 The arguments, their checks and messages, the warnings and the fields of the result are those of SciPy 1.18.1's
 scipy/optimize/_linprog.py, _linprog_util.py, _linprog_highs.py and _highspy/_highs_wrapper.py (BSD 3-Clause, see
@@ -64,6 +65,11 @@ def solve(columns, c, rl, ru, l, u, maxiter=None, primal_tol=1e-7, dual_tol=1e-7
             return None
         raise SystemError("linprog: the kernel refused the problem (%d)" % got)
     return got
+
+
+def _ipm():
+    from _packs import linprog_ipm
+    return linprog_ipm
 
 
 def _bounds_multipliers(z, places, l, u):
@@ -183,8 +189,8 @@ def _clean(c, A_ub, b_ub, A_eq, b_eq, bounds, x0, sps):
 
 
 def _options(options):
-    """(maxiter, primal tolerance, dual tolerance, time limit, presolve, disp), checked in the order and with the
-    warnings of SciPy and HiGHS's own checks"""
+    """(maxiter, primal tolerance, dual tolerance, time limit, presolve, disp, the interior point method's tolerance, most nodes, relative
+    gap), checked in the order and with the warnings of SciPy and HiGHS's own checks"""
     options = {k: v for k, v in options.items()}
     options.pop("_sparse_presolve", None)
     known = {k: options.pop(k, d) for k, d in (("time_limit", None), ("presolve", True), ("disp", False), ("maxiter", None),
@@ -221,18 +227,18 @@ def _options(options):
     presolve = flag("presolve", known["presolve"], True)
     time_limit = number("time_limit", 0)
     dual = number("dual_feasibility_tolerance", 1e-10)
-    number("ipm_optimality_tolerance", 1e-12)
+    eps = number("ipm_optimality_tolerance", 1e-12)
     disp = flag("log_to_console", known["disp"], False)
-    number("mip_max_nodes", 0, True)
+    nodes = number("mip_max_nodes", 0, True)
     flag("output_flag", known["disp"], False)
     primal = number("primal_feasibility_tolerance", 1e-10)
     maxiter = number("maxiter", 0, True)
     if known["maxiter"] is not None and maxiter is None:
         say("Invalid option value.")  # (said for the interior point method and for the simplex method)
-    number("mip_rel_gap", 0)
+    gap = number("mip_rel_gap", 0)
     for k, v in options.items():
         say(f"Unrecognized options detected: {dict({k: v})}")
-    return maxiter, primal, dual, time_limit, presolve, disp
+    return maxiter, primal, dual, time_limit, presolve, disp, eps, nodes, gap
 
 
 _NOTHING = (None, None, None, None, None)
@@ -251,9 +257,9 @@ def linprog(c, A_ub, b_ub, A_eq, b_eq, bounds, method, callback, options, x0, in
         raise ValueError(f"Unknown solver '{method}'")
     if x0 is not None and meth != "revised simplex":
         warn("x0 is used only when method is 'revised simplex'. ", OptimizeWarning, stacklevel=3)
-    if integrality is not None and np.any(integrality):
-        if meth == "highs":
-            _unsupported("linprog with integrality")
+    whole = integrality is not None and np.any(integrality)
+    if whole and meth != "highs":
+        whole = False
         warn("Only `method='highs'` supports integer constraints. Ignoring `integrality`.", OptimizeWarning, stacklevel=3)
     if not meth.startswith("highs"):
         _unsupported(f"linprog(method={method!r}), deprecated in SciPy (method='highs' solves the same problems),")
@@ -265,11 +271,13 @@ def linprog(c, A_ub, b_ub, A_eq, b_eq, bounds, method, callback, options, x0, in
     c, A_ub, b_ub, A_eq, b_eq, l, u = _clean(c, A_ub, b_ub, A_eq, b_eq, bounds, x0, sps)
     if callback is not None:
         raise NotImplementedError("HiGHS solvers do not support the callback interface.")
-    maxiter, primal_tol, dual_tol, time_limit, presolve, disp = _options(options)
+    maxiter, primal_tol, dual_tol, time_limit, presolve, disp, eps, nodes, gap = _options(options)
     n, m_ub = len(c), len(b_ub)
     ru = np.concatenate((b_ub, b_eq))
     rl = np.concatenate((np.full(m_ub, -np.inf), b_eq))
     m = len(ru)
+
+    by = "Dual simplex method"
 
     def result(status, message, nit, x=None, fun=None, slack=None, y=None, lower=None, upper=None, crossover=0):
         parts = (_NOTHING if x is None else (slack[:m_ub], slack[m_ub:], y[:m_ub], y[m_ub:], None))
@@ -283,7 +291,7 @@ def linprog(c, A_ub, b_ub, A_eq, b_eq, bounds, method, callback, options, x0, in
         if x is not None and np.any(x):
             r.update({"mip_node_count": 0, "mip_dual_bound": 0.0, "mip_gap": 0.0})
         if disp:
-            print(f"Dual simplex method: {m} rows, {n} columns, {len(columns[2])} nonzeros\n{message}\n"
+            print(f"{by}: {m} rows, {n} columns, {len(columns[2])} nonzeros\n{message}\n"
                   f"Iterations: {nit}" + ("" if fun is None else f"\nObjective value: {fun!r}"))
         return r
 
@@ -296,6 +304,21 @@ def linprog(c, A_ub, b_ub, A_eq, b_eq, bounds, method, callback, options, x0, in
     if np.any(l == np.inf) or np.any(u == -np.inf):
         return result(2, "(HiGHS Status 2: Model error)", 0, crossover=None)
 
+    if whole:
+        from _packs import mip_mip_branch_bound as side
+        by = "Branch and bound"
+        kinds = np.broadcast_to(integrality, c.shape)
+        limits = {"time_limit": time_limit, "node_limit": nodes, "mip_rel_gap": gap}
+        A = np.vstack((A_ub, A_eq)) if sps is None else A
+        r = side.milp(c, kinds, (l, u), (A, rl, ru), {k: v for k, v in limits.items() if v is not None})
+        if r.x is None:
+            return result(r.status, r.message, 0)
+        # (as in SciPy: there are no multipliers)
+        found = result(r.status, r.message, 0, r.x, r.fun, ru - next(_activity(columns, r.x, m)), np.zeros(m), np.zeros(n), np.zeros(n))
+        if np.any(r.x):
+            found.update({k: r[k] for k in ("mip_node_count", "mip_dual_bound", "mip_gap")})
+        return found
+
     clock = None
     if time_limit is not None and time_limit < INF:
         from time import monotonic
@@ -304,12 +327,18 @@ def linprog(c, A_ub, b_ub, A_eq, b_eq, bounds, method, callback, options, x0, in
         def clock():
             return monotonic() >= end
 
-    def attempt(tolerance):
-        # (the kernel takes tolerances up to 1e-3: a stricter answer is one for a looser tolerance too)
-        return solve(columns, c, rl, ru, l, u, maxiter, min(tolerance, 1e-3), min(1e-7 if dual_tol is None else dual_tol, 1e-3),
-                     clock)
-
-    got = attempt(1e-7 if primal_tol is None else primal_tol)
+    # (the kernels take tolerances up to 1e-3: a stricter answer is one for a looser tolerance too)
+    problem = columns, c, rl, ru, l, u
+    limits = maxiter, *(min(1e-7 if t is None else t, 1e-3) for t in (primal_tol, dual_tol)), clock
+    got, pushes = False, 0
+    if meth == "highs-ipm" or meth == "highs" and maxiter is None and _ipm().quicker(*problem):
+        by = "Interior point method"
+        got = _ipm().solve(*problem, *limits, 1e-8 if eps is None else eps)
+        if got:
+            got, pushes = got
+    if got is False:
+        by = "Dual simplex method"
+        got = solve(*problem, *limits)
     if got is None:
         return result(1, "Time limit reached. (HiGHS Status 13: model_status is Time limit reached; primal_status is None)", 0)
     x, y, z, places, (status, fun, nit, violation, _, proof) = got
@@ -347,19 +376,26 @@ def linprog(c, A_ub, b_ub, A_eq, b_eq, bounds, method, callback, options, x0, in
             "errors were raised and there is no certificate of infeasibility or unboundedness. Check whether the slack and "
             "constraint residuals are acceptable; if not, consider enabling presolve, adjusting the tolerance option(s), "
             "and/or using a different method. Please consider submitting a bug report.")
-    return result(status, message, nit, x, float(fun), slack, y, lower, upper)
+    return result(status, message, nit, x, float(fun), slack, y, lower, upper, pushes)
 
 
 # ---------------------------------------------------------------- MATLAB's linprog
 
-def matlab(c, A, b, Aeq, beq, lb, ub, maxiter, final):
+def matlab(c, A, b, Aeq, beq, lb, ub, maxiter, final, interior=False, columns=None):
     """(status, x, ineqlin, eqlin, (lower, upper), iterations) as _simplex in lib/_matlab_optim.py: 0 optimal, 1 infeasible,
     2 unbounded, 3 stopped by maxiter (None: no limit).  None where the method has no answer.  Its tolerance of 1e-9 is
     absolute, so the caller checks: an optimum by its basis, 1 by the multipliers, 2 by x (the ray from there is exact).
-    The places of x, A x and Aeq x in the optimal basis go into the list `final`, for _packs/mip_ranging.py."""
+    The places of x, A x and Aeq x in the optimal basis go into the list `final`, for _packs/mip_ranging.py.
+    interior: by the interior point method if it has an answer.  columns: A above Aeq, by columns, for matrices that aren't given full;
+    then there is always an answer: 7 means that no point up to a size of 1e7 or more is feasible, 8 that rounding hides
+    the answer, 9 that the objective falls without limit as far as rounding lets that be seen."""
     m = len(b)
     rl, ru = np.concatenate((np.full(m, -np.inf), beq)), np.concatenate((b, beq))
-    x, y, z, places, numbers = solve(_dense_columns(A, Aeq), c, rl, ru, lb, ub, maxiter, 1e-9, 1e-9)
+    problem = _dense_columns(A, Aeq) if columns is None else columns, c, rl, ru, lb, ub
+    got = False
+    if interior or maxiter is None and _ipm().quicker(*problem):
+        got = _ipm().solve(*problem, maxiter, 1e-9, 1e-9)
+    x, y, z, places, numbers = got[0] if got else solve(*problem, maxiter, 1e-9, 1e-9)
     status, nit = numbers[0], int(numbers[2])
     if status == OPTIMAL:
         lower, upper = _bounds_multipliers(z, places[:len(c)], lb, ub)
@@ -369,4 +405,9 @@ def matlab(c, A, b, Aeq, beq, lb, ub, maxiter, final):
         return 1, None, 0.0 - y[:m], 0.0 - y[m:], None, nit
     if status == UNBOUNDED:
         return 2, x, None, None, None, nit
-    return (3, None, None, None, None, nit) if status == LIMIT else None
+    if status == LIMIT:
+        return 3, None, None, None, None, nit
+    if columns is None:
+        return None
+    # (nothing else can decide a large sparse problem: what is known within a distance, or up to rounding)
+    return {INFEASIBLE_WITHIN: 7, NEAR_UNBOUNDED: 9}.get(status, 8), None, None, None, None, nit

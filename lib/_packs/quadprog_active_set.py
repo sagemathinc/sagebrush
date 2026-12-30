@@ -1,11 +1,14 @@
 """Quadratic programs over the kernel of engine/algo-quadprog-active-set: `solve`, for any front end, and MATLAB's quadprog.
 
 quadprog's arguments, exit flags, output and multipliers are those of its documentation page.  The method is an active-set
-method with a proof of what is claimed (engine/algo-quadprog-active-set/SPEC.md), whatever algorithm the options name.
+method with a proof of what is claimed (engine/algo-quadprog-active-set/SPEC.md), whatever algorithm the options name; larger problems
+that quadprog_quick.py has a special method for go there first.
 """
 
 import numpy as np
 import _algos
+
+from _packs import quadprog_quick as _quick
 
 GLOBAL, NEAR_GLOBAL, STRICT_LOCAL, KKT_POINT, UNBOUNDED, INFEASIBLE, ITERATION_LIMIT, UNRESOLVED, NOT_CONVEX = range(9)
 _EPS = 2.220446049250313e-16
@@ -446,9 +449,14 @@ def quadprog(nargout, *args):
     elif np.any(bi == -np.inf) or np.any(lo == np.inf) or np.any(hi == -np.inf):
         text = _INFEASIBLE_TEXT
     else:
+        problem = np.vstack([Ai, Ae]), np.concatenate([np.full(bi.size, -np.inf), be]), np.concatenate([bi, be]), lo, hi
         try:
-            s = minimize(H, f, np.vstack([Ai, Ae]), np.concatenate([np.full(bi.size, -np.inf), be]), np.concatenate([bi, be]), lo, hi,
-                         used, limit, algorithm == "trust-region-reflective")
+            if n + m >= _quick.FEW and not _o._user_set(options, "MaxIterations"):
+                s = _quick.quick(H, f, *problem, used, min(1e-8, _o._num(d, "OptimalityTolerance")))
+            if s is not None:
+                s.verdict, s.rounded, s.rows, s.bounds, s.nit = GLOBAL, False, s.violation, 0.0, s.iterations
+            else:
+                s = minimize(H, f, *problem, used, limit, algorithm == "trust-region-reflective")
         except ValueError as e:
             raise _m._err("quadprog: %s." % e) from None
     note = ""

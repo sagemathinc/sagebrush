@@ -8,13 +8,15 @@ fmincon, lsqcurvefit, lsqlin, quadprog, linprog, intlinprog, coneprog and second
 - fmincon: a filter SQP method, by the kernel that lib/_packs/nonlinear_sqp_filter.py calls (no MATLAB run was observed for this
   one: its flags and fields are the documentation's);
 - lsqcurvefit: the Levenberg-Marquardt method (Marquardt, J. SIAM 11, 1963), its steps projected onto the bounds;
-- lsqlin: an active set method for bounds (lib/_packs/bounded_nnls_bvls.py);
+- lsqlin: active set methods, for bounds (lib/_packs/bounded_nnls_bvls.py) and for general linear constraints
+  (lib/_packs/linmod_constrained_ls.py);
 - linprog: the two-phase simplex method with Bland's rule (Dantzig; Bland, Math. Oper. Res. 2, 1977), the
   Lagrange multipliers from the final basis; where these don't prove the answer, the same method on integers; larger
-  problems go to the kernels' dual simplex method (lib/_packs/linprog_dual_simplex.py);
+  problems go to the kernels' dual simplex method (lib/_packs/linprog_dual_simplex.py) or to an interior point method
+  that goes on to a vertex (linprog_ipm.py);
 - intlinprog: branch and bound (lib/_packs/mip_mip_branch_bound.py);
 - quadprog: an active-set method, an interior point method for sparse and large problems (lib/_packs/quadprog_active_set.py,
-  quadprog_ipm.py);
+  quadprog_ipm.py), and faster ones for large problems with bounds only or a positive definite H (quadprog_quick.py);
 - coneprog: an interior point method (lib/_packs/cones_socp_ipm.py).
 
 Texts have one of three origins.  A documentation page shows them; or, for optimoptions, fsolve, fminunc, lsqcurvefit
@@ -64,14 +66,14 @@ _SOLVER_OPTIONS = {
                    "MaxTime": 7200.0, "RelativeGapTolerance": 1e-4},
     "coneprog": {"ConstraintTolerance": 1e-6, "Display": "final", "LinearSolver": "auto", "MaxIterations": 200.0,
                  "MaxTime": _math.inf, "OptimalityTolerance": 1e-6},
-    "quadprog": {"Algorithm": "interior-point-convex", "ConstraintTolerance": 1e-8, "Display": "final",
+    "quadprog": {"Algorithm": "interior-point-convex", "ConstraintTolerance": 1e-8, "Display": "final", "HessianMultiplyFcn": None,
                  "LinearSolver": "auto", "MaxIterations": 200.0, "OptimalityTolerance": 1e-8, "StepTolerance": 1e-12},
 }
 
 # (the older names optimset uses, as the optimoptions page maps them)
 _ALIASES = {"tolfun": "FunctionTolerance", "tolx": "StepTolerance", "maxiter": "MaxIterations",
             "maxfunevals": "MaxFunctionEvaluations", "gradobj": "SpecifyObjectiveGradient",
-            "jacobian": "SpecifyObjectiveGradient", "tolcon": "ConstraintTolerance", "gradconstr": "SpecifyConstraintGradient"}
+            "jacobian": "SpecifyObjectiveGradient", "tolcon": "ConstraintTolerance", "gradconstr": "SpecifyConstraintGradient", "hessmult": "HessianMultiplyFcn"}
 
 
 class OptimOptions(HandleObj):
@@ -951,11 +953,10 @@ def _fill_bound(b, n, default, what):
 @_bi("lsqlin")
 def lsqlin_(nargout, C, d, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, x0=None, options=None):
     """[x, resnorm, residual, exitflag, output, lambda] = lsqlin(C, d, A, b, Aeq, beq, lb, ub, x0, options): x
-    minimizing norm(C*x - d) subject to lb <= x <= ub, with resnorm = norm(C*x - d)^2, residual = C*x - d and the
-    Lagrange multipliers lambda (lower, upper, eqlin, ineqlin). A, b, Aeq and beq must be empty: general linear
-    constraints aren't supported. x is the minimizer to rounding, with the active bounds met exactly, whatever the
-    tolerances, and x0 isn't needed. exitflag 1: optimal; 0: the MaxIterations given; -2: a lower bound above an
-    upper one; -8: rounding hides whether x is optimal."""
+    minimizing norm(C*x - d) subject to A*x <= b, Aeq*x = beq and lb <= x <= ub, with resnorm = norm(C*x - d)^2,
+    residual = C*x - d and the Lagrange multipliers lambda (lower, upper, eqlin, ineqlin). x is the minimizer to
+    rounding, whatever the tolerances, and x0 isn't needed. exitflag 1: optimal; 0: the MaxIterations given; -2: no
+    point satisfies the constraints; -8: rounding hides whether x is optimal."""
     from _packs import bounded_nnls_bvls as _bounded
     return _bounded.lsqlin(nargout, C, d, (A, b, Aeq, beq), lb, ub, x0, options)
 
@@ -967,6 +968,9 @@ _LP_UNBOUNDED = "\nProblem is unbounded.\n\n"
 _LP_INFEASIBLE = "\nNo feasible solution found.\n\nLinprog stopped because no point satisfies the constraints.\n\n"
 _LP_LOST = "\nSolver lost feasibility.\n\nThe solution was found without rounding, but x, rounded to doubles, breaks the constraints or misses the least cost.\n\n"
 _LP_UNSURE = "\nSolver lost feasibility.\n\nSome constraints depend on each other but for rounding, and the solution depends on that rounding.\n\n"
+_LP_FAR = "\nSolver lost feasibility.\n\nRounding errors keep x from the constraints or from the least cost, or hide the answer.\n\n"
+_LP_WITHIN = "\nNo feasible solution found.\n\nNo point whose elements are all below 1e7 in size satisfies the constraints.\n\n"
+_LP_FALLS = "\nProblem is unbounded.\n\nThe objective falls without limit along a direction that keeps to the constraints up to rounding errors.\n\n"
 _LP_MAX = "\nlinprog exceeded the iteration limit.\n\n"
 
 
@@ -987,7 +991,7 @@ def _lp_data(v, what, inf=False):
     """an input of linprog, refused when it is complex or holds NaN, or Inf where that has no meaning"""
     if v is None or _istext(v) or not _m._isnumlike(v) or _m._numel(v) == 0:
         return v
-    M = _md(v)
+    M = v.pr if type(v) is _m.Sparse else _md(v)
     if np.iscomplexobj(M) and np.any(M.imag != 0):
         raise _err("linprog: %s must be real." % what)
     if np.any(np.isnan(M)):
@@ -995,6 +999,60 @@ def _lp_data(v, what, inf=False):
     if not inf and np.any(np.isinf(M)):
         raise _err("linprog: %s must not contain Inf." % what)
     return v
+
+
+class _Columns:
+    """a sparse matrix by columns, for linear programs too large for full ones"""
+
+    def __init__(self, start, row, val, shape):
+        self.start, self.row, self.val, self.shape = start, row, val, shape
+
+    @staticmethod
+    def of(v, cols, what):
+        """linprog's argument v, checked as _mat checks it"""
+        if type(v) is not _m.Sparse:
+            return _Columns.those(_mat(v, None, cols, what))
+        if v.n != cols:
+            _mat(np.zeros((v.n, 1)), None, cols, what)  # (its error)
+        return _Columns(np.asarray(v.jc), np.asarray(v.ir), np.asarray(v.pr).real.astype(np.float64), (v.m, v.n))
+
+    @staticmethod
+    def those(M):
+        """a full matrix's"""
+        T = M.T
+        j, i = np.nonzero(T)
+        return _Columns(np.concatenate(([0], np.cumsum(np.bincount(j, minlength=len(T))))), i, T[j, i], M.shape)
+
+    def col(self):
+        return np.repeat(np.arange(self.shape[1]), np.diff(self.start))
+
+    def __matmul__(self, x):
+        return np.bincount(self.row, self.val * x[self.col()], self.shape[0])
+
+    def __neg__(self):
+        return _Columns(self.start, self.row, -self.val, self.shape)
+
+    def __getitem__(self, keep):
+        """the rows where `keep` is true"""
+        on = keep[self.row]
+        at = np.cumsum(keep) - 1
+        return _Columns(np.concatenate(([0], np.cumsum(on)))[self.start], at[self.row[on]], self.val[on], (int(np.sum(keep)), self.shape[1]))
+
+    def over(self, other):
+        """this matrix above another"""
+        col = np.concatenate((self.col(), other.col()))
+        order = np.argsort(col, kind="stable")
+        return _Columns(self.start + other.start, np.concatenate((self.row, other.row + self.shape[0]))[order],
+                        np.concatenate((self.val, other.val))[order], (self.shape[0] + other.shape[0], self.shape[1]))
+
+    def full(self):
+        M = np.zeros(self.shape)
+        M[self.row, self.col()] = self.val
+        return M
+
+
+def _above(A, B):
+    return A.over(B) if type(A) is _Columns else np.concatenate((A, B))
 
 
 def _vecarg(v, n, what):
@@ -1007,30 +1065,61 @@ def _vecarg(v, n, what):
 
 
 @_bi("linprog")
-def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, options=None):
+def linprog_(nargout, f=None, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, options=None):
     """[x, fval, exitflag, output, lambda, sensitivity] = linprog(f, A, b, Aeq, beq, lb, ub, options): x minimizing f'*x subject
     to A*x <= b, Aeq*x = beq and lb <= x <= ub (no bounds when lb and ub are empty, as the page says), by the
     two-phase simplex method, or by the dual one from 20 variables and constraints on; lambda the Lagrange multipliers
-    (lower, upper, eqlin, ineqlinLower, ineqlin), as f + A'*ineqlin + Aeq'*eqlin - lower + upper = 0;
+    (lower, upper, eqlin, ineqlinLower, ineqlin), as f + A'*ineqlin - A'*ineqlinLower + Aeq'*eqlin - lower + upper = 0;
+    b can be {bl, b} for bl <= A*x <= b, and linprog(problem) takes a structure. The option Algorithm 'interior-point' or
+    'interior-point-legacy' asks for an interior point method, which goes on to a vertex too; it is also taken by itself for some large
+    problems, where it is likely to be much quicker. Large sparse A and Aeq stay sparse.
     sensitivity (_sensitivity) for each number of f, lb, ub, b and beq the interval on which the optimal basis stays
     optimal, [] without a solution. exitflag 1: optimal; -2: no feasible point; -3: unbounded (x and fval are then
     empty); -9: the optimum can't be written in doubles, x is its rounding, or it depends on the constraints' rounding."""
-    if _istext(f) or not _m._isnumlike(f):
+    if type(f) is _m.Struct and _m._numel(f) == 1 and A is None:
+        given = f.a[0]
+        solver = given.get("solver")
+        if solver is not None and not (_istext(solver) and _text(solver) == "linprog"):
+            raise _err("linprog: the problem structure's solver must be 'linprog'.")
+        f, A, b, Aeq, beq, lb, ub, options = (given.get(k) for k in ("f", "Aineq", "bineq", "Aeq", "beq", "lb", "ub", "options"))
+    if f is None or _istext(f) or not _m._isnumlike(f):
         raise _err("linprog: f must be a numeric vector.")
+    bl = None
+    if type(b) is _m.Cell:
+        if len(b.a) != 2:
+            raise _err("linprog: b must be a vector, or {bl, b} for bl <= A*x <= b.")
+        bl, b = b.a
+        bl = None if _m._isnumlike(bl) and not _istext(bl) and _m._numel(bl) == 0 else bl
+        if _m._isnumlike(b) and not _istext(b) and _m._numel(b) == 0 and bl is not None:
+            b = _out(np.full((_m._numel(bl), 1), np.inf))
     for v, what in ((f, "f"), (A, "A"), (Aeq, "Aeq"), (beq, "beq")):
         _lp_data(v, what)
-    for v, what in ((b, "b"), (lb, "lb"), (ub, "ub")):
+    for v, what in ((b, "b"), (bl, "bl"), (lb, "lb"), (ub, "ub")):
         _lp_data(v, what, inf=True)
     c = _md(f).T.reshape(-1).astype(np.float64)
     n = c.size
-    Ai = _mat(A, None, n, "A")
+    large = any(type(M) is _m.Sparse and M.m + n >= 1000 for M in (A, Aeq))
+    matrix = _Columns.of if large else lambda v, cols, what: _mat(v, None, cols, what)
+    Ai = matrix(A, n, "A")
     bi = _vecarg(b, Ai.shape[0], "b")
-    Ae = _mat(Aeq, None, n, "Aeq")
+    m, below = bi.size, np.zeros(bi.size, dtype=bool)
+    if bl is not None:
+        # (bl <= A*x as -A*x <= -bl, more rows below the others)
+        least = _vecarg(bl, m, "b")
+        below = least > -np.inf
+        Ai, bi = _above(Ai, -Ai[below]), np.concatenate((bi, -least[below]))
+    Ae = matrix(Aeq, n, "Aeq")
     be = _vecarg(beq, Ae.shape[0], "beq")
     lo = _bound(lb, n, -np.inf, "lb")
     hi = _bound(ub, n, np.inf, "ub")
     d = _options(options, "linprog")
     display = _display(d)
+    algorithm = _text(d["Algorithm"]) if _istext(d["Algorithm"]) else ""
+    if algorithm not in ("dual-simplex-highs", "dual-simplex", "interior-point", "interior-point-legacy"):
+        raise _err("linprog: Algorithm must be 'dual-simplex-highs', 'interior-point' or 'interior-point-legacy'.")
+    interior = algorithm.startswith("interior")
+    if nargout > 5 and interior:
+        raise _err("linprog: the sensitivity output needs the Algorithm 'dual-simplex-highs'.")
     maxit = _num(d, "MaxIterations", Ai.shape[0] + Ae.shape[0] + n)
     # (a right side of Inf is no constraint, as a one-sided constraint is written; one of -Inf, a lower bound of Inf
     # and an upper bound of -Inf hold for no point)
@@ -1040,21 +1129,29 @@ def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, o
     else:
         A1, b1 = Ai[rows], bi[rows]
         user, final = _user_set(options, "MaxIterations"), []
-        large = _large_lp(c, A1, b1, Ae, be, lo, hi, maxit if user else None, final)
-        status, x, y_rows, y_eq, red, it = large or _solved(c, A1, b1, Ae, be, lo, hi, maxit, user, final)
-        lost = {4: _LP_LOST, 5: _LP_UNSURE}.get(status)
+        limit = maxit if user else None
+        res = None if large else _large_lp(c, A1, b1, Ae, be, lo, hi, limit, final, interior)
+        if res is None and (large or b1.size + be.size + n >= 1000):
+            # (_solved's tableau would take minutes or hours here)
+            res = _sparse_lp(c, *((A1, b1, Ae) if large else (_Columns.those(A1), b1, _Columns.those(Ae))), be, lo, hi,
+                             limit, final, interior)
+        res = res or _solved(c, A1, b1, Ae, be, lo, hi, maxit, user, final)
+        status, x, y_rows, y_eq, red, it = res
+        lost = {4: _LP_LOST, 5: _LP_UNSURE, 6: _LP_FAR}.get(status)
         status = 0 if lost else status
         if status == 0:
             y_ineq = np.zeros(bi.size)
             y_ineq[rows] = y_rows
     if status == 0:
         msg, flag = (lost, -9.0) if lost else (_LP_OPTIMAL, 1.0)
-    elif status == 2:
-        msg, flag = _LP_UNBOUNDED, -3.0
+    elif status in (2, 9):
+        msg, flag = _LP_UNBOUNDED if status == 2 else _LP_FALLS, -3.0
     elif status == 3:
         msg, flag = _LP_MAX, 0.0
+    elif status == 8:
+        msg, flag = _LP_FAR, -9.0
     else:
-        msg, flag = _LP_INFEASIBLE, -2.0
+        msg, flag = _LP_WITHIN if status == 7 else _LP_INFEASIBLE, -2.0
     _say(display, msg)
     if status != 0:
         xo, fv = _empty(), _empty()
@@ -1063,9 +1160,11 @@ def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, o
         viol = _empty()
     else:
         xo, fv = _out(x.reshape((-1, 1))), float(c @ x)
+        y_low = np.zeros(m)
+        y_low[below] = y_ineq[m:]
         lam = _struct([("lower", _out(red[0].reshape((-1, 1)))), ("upper", _out(red[1].reshape((-1, 1)))),
-                       ("eqlin", _out(y_eq.reshape((-1, 1)))), ("ineqlinLower", _out(np.zeros((y_ineq.size, 1)))),
-                       ("ineqlin", _out(y_ineq.reshape((-1, 1))))])
+                       ("eqlin", _out(y_eq.reshape((-1, 1)))), ("ineqlinLower", _out(y_low.reshape((-1, 1)))),
+                       ("ineqlin", _out(y_ineq[:m].reshape((-1, 1))))])
         v = [0.0]
         if n:
             v += [float(np.max(lo - x)), float(np.max(x - hi))]
@@ -1078,33 +1177,72 @@ def linprog_(nargout, f, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, o
         return xo
     out = [xo, fv, flag,
            _struct([("iterations", float(it)), ("constrviolation", viol), ("message", Char(msg.strip("\n"))),
-                    ("algorithm", Char("dual-simplex-highs")), ("firstorderopt", 0.0 if status == 0 else _empty())]),
+                    ("algorithm", Char(algorithm)), ("firstorderopt", 0.0 if status == 0 else _empty())]
+                   + ([("cgiterations", 0.0)] if interior else [])),
            lam]
     if nargout > 5:
+        if bl is not None:
+            raise _err("linprog: no sensitivity output for b = {bl, b} in Sagebrush.")
+        if large:
+            Ai, Ae = Ai.full(), Ae.full()
         out.append(_sensitivity(c, Ai, bi, Ae, be, lo, hi, final) if status == 0 and not lost else _empty())
     return out[:nargout]
 
 
-def _large_lp(c, Ai, bi, Ae, be, lo, hi, maxit, final):
-    """_simplex's result by the dual simplex method of the kernels, for a problem large enough to be worth loading them;
-    None if it is smaller, if they can't be had, or if the method has no answer that is proved"""
+def _large_lp(c, Ai, bi, Ae, be, lo, hi, maxit, final, interior=False):
+    """_simplex's result by the kernels, for a problem large enough to be worth loading them: the dual simplex method, or if interior the
+    interior point method and then that one.  None if it is smaller, if they can't be had, or if there is no answer that is proved"""
     if c.size + bi.size + be.size < 20:
         return None
-    try:
-        from _packs.linprog_dual_simplex import matlab
-        res = matlab(c, Ai, bi, Ae, be, lo, hi, maxit, final)
-    except (ImportError, RuntimeError):
-        return None
-    # (the kernel's tolerance is the same for data of every size: each answer is proved here, as in _solved)
     given = Ai, bi, Ae, be, lo, hi
-    if not res or res[0] == 3:
-        return res
-    if res[0] != 0:
-        return res if (_impossible(res, *given) if res[0] == 1 else _satisfies(res[1], *given, 1e-12)) else None
-    n, at = c.size, final[0]
-    rows, eqs = np.nonzero(at[n:n + bi.size])[0], np.nonzero(at[n + bi.size:])[0]
-    fixed = (at[:n] != 0) & (lo == hi)
-    return _optimal((*res, (rows, eqs, (at[:n] == 1) | fixed, (at[:n] == 2) | fixed, at[:n] == 3)), c, *given)
+    for first in (True, False) if interior else (False,):
+        try:
+            from _packs.linprog_dual_simplex import matlab
+            res = matlab(c, *given, maxit, final, first)
+        except (ImportError, RuntimeError):
+            return None
+        # (the kernel's tolerance is the same for data of every size: each answer is proved here, as in _solved)
+        if not res:
+            continue
+        if res[0] == 0:
+            n, at = c.size, final[0]
+            rows, eqs = np.nonzero(at[n:n + bi.size])[0], np.nonzero(at[n + bi.size:])[0]
+            fixed = (at[:n] != 0) & (lo == hi)
+            proved = _optimal((*res, (rows, eqs, (at[:n] == 1) | fixed, (at[:n] == 2) | fixed, at[:n] == 3)), c, *given)
+            if proved:
+                return proved
+        elif res[0] == 3 or (_impossible(res, *given) if res[0] == 1 else _satisfies(res[1], *given, 1e-12)):
+            return res
+    return None
+
+
+def _sparse_lp(c, Ai, bi, Ae, be, lo, hi, maxit, final, interior):
+    """The same for matrices that are _Columns, where a proof by an inverse would take too long: here each constraint and each reduced cost
+    is looked at by itself, against the size of its own terms.  status 6: x is no more than close; 7: no feasible point up to 1e7
+    in size; 8: no answer; 9: unbounded, up to rounding"""
+    from _packs.linprog_dual_simplex import matlab
+    A, b, m = Ai.over(Ae), np.concatenate((bi, be)), bi.size
+    size = _Columns(A.start, A.row, np.abs(A.val), A.shape)
+    col = A.col()
+    near = None
+    for first in (True, False) if interior else (False,):
+        res = matlab(c, None, bi, None, be, lo, hi, maxit, final, first, (A.start, A.row, A.val))
+        if res[0] == 0:
+            _, x, y, z, (low, high), it = res
+            x = np.minimum(np.maximum(x, lo), hi)
+            y, v = np.maximum(y, 0.0), np.abs(x)
+            w = np.concatenate((y, z))
+            off, ends = A @ x - b, size @ v + np.abs(b)
+            left = c + np.bincount(col, A.val * w[A.row], c.size) - low + high
+            cost = np.abs(c) + np.bincount(col, size.val * np.abs(w)[A.row], c.size)
+            tight = np.abs(off) <= _allowed(ends)
+            good = (np.all(tight[m:]) and np.all(tight[:m] | (off[:m] < 0) & (y == 0)) and np.all(np.abs(left) <= 1e-9 * cost)
+                    and np.all((low == 0) | (x - lo <= _allowed(v))) and np.all((high == 0) | (hi - x <= _allowed(v))))
+            res = (0 if good else 6, x, y, z, (low, high), it)
+        if res[0] not in (6, 8):
+            return res
+        near = near if near and near[0] == 6 else res
+    return near
 
 
 class SensitivityAnalysis(HandleObj):
@@ -2001,13 +2139,18 @@ def quadprog_(nargout, *args):
 
 
 def _large_qp(H=None, f=None, A=None, b=None, Aeq=None, options=None):
-    """whether quadprog is asked of the interior point method: with the default algorithm, from 1000 variables on, or 100 if a
-    matrix is sparse.  The active-set method is the more exact one, but computes with full matrices"""
+    """whether quadprog is asked of the methods for large problems (quadprog_ipm.py): from 1000 variables on, or 100 if a matrix is sparse,
+    for the default algorithm, and for 'trust-region-reflective' with bounds only or with H as a function.  The active-set method
+    is the more exact one, but computes with full matrices"""
+    d = _options(options, "quadprog")
+    algorithm, product = _text(d["Algorithm"]) if _istext(d["Algorithm"]) else "", d["HessianMultiplyFcn"]
+    if _istext(product) or not _m._isnumlike(product) or _m._numel(product):
+        return True
     n = _m._dims(H)[0] or (0 if f is None else _m._numel(f)) if H is not None else 0
     if n < 100 or n < 1000 and not any(type(M) is _m.Sparse for M in (H, A, Aeq)):
         return False
-    d = _options(options, "quadprog")["Algorithm"]
-    return _istext(d) and _text(d) == "interior-point-convex"
+    rows = any(M is not None and (_istext(M) or not _m._isnumlike(M) or _m._numel(M)) for M in (A, Aeq))
+    return algorithm == "interior-point-convex" or algorithm == "trust-region-reflective" and not rows
 
 
 _m._lazy_loaded(__name__)

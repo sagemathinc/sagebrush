@@ -1,0 +1,14 @@
+[package]
+name = "sagebrush-algos-quadprog-goldfarb-idnani"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "goldfarb_idnani"
+
+[dev-dependencies]
+qp_check = { path = "../algo-quadprog-goldfarb-idnani-check", package = "sagebrush-algos-quadprog-goldfarb-idnani-check" }
+
+[lints]
+workspace = true

@@ -63,6 +63,7 @@ random 59 -2
 inequalities 1 -73.00000 2.50000 -2.00000
 {'ineqlin': [3.0, 2.5, 0.0], 'eqlin': [], 'lower': [0.0, 0.0], 'upper': [0.0, 0.0]} ['message', 'algorithm', 'firstorderopt', 'constrviolation', 'iterations', 'linearsolver', 'cgiterations']
 bounds 1 1.87500 -0.50000 0.50000 -1.00000
+{'ineqlin': [], 'eqlin': [-1.5], 'lower': [0.0, 2.5, 0.0], 'upper': [2.0, 0.0, 0.0]}
 H*x + f + ... = 0 True
 unbounded -3
 not convex -6
@@ -74,7 +75,7 @@ pinned 1 0.00005 0.00000 4.00000
 far bounds True
 tiny variable 1 2.12500 5.00000e-18
 large 0 True True True
-lists, float32 [1.4, 1.7] True
+lists, float32 [1.25, 0.75] True
 empty 0
 MatlabError quadprog: the input must be a problem structure or at least H and f.
 MatlabError quadprog: f must not contain NaN.

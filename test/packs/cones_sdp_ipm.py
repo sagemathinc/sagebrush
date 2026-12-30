@@ -112,14 +112,12 @@ n = 7
 program("Lovasz theta of the 7-gon", theta, n * math.cos(math.pi / n) / (1 + math.cos(math.pi / n)), "confirmed")
 
 
-def manual(third):
-    # (the examples of Sage's manual, and the values printed there)
+def no_interior(*costs):
+    # [0 p0-2; p0-2 p1] >= 0 only where p0 = 2, so that no slack is positive definite; and p1 <= 1.  With costs above 0: (2, 1)
     p = SemidefiniteProgram()
-    p.set_objective(p[1] - p[0])
-    p.add_constraint(matrix([[1, 2], [2, 3]]) * p[0] + matrix([[3, 4], [4, 5]]) * p[1] <= matrix([[5, 6], [6, 7]]))
-    p.add_constraint(matrix([[1, 1], [1, 1]]) * p[0] + matrix([[2, 2], [2, 2]]) * p[1] <= matrix([[3, 3], [3, 3]]))
-    if third:
-        p.add_constraint(matrix([[1, 0], [0, 0]]) * p[0] + matrix([[0, 0], [0, 1]]) * p[1] >= 0)
+    p.add_constraint(matrix([[0, 1], [1, 0]]) * p[0] + matrix([[0, 0], [0, 1]]) * p[1] >= matrix([[0, 2], [2, 0]]))
+    p.add_constraint(p[1] <= 1)
+    p.set_objective(p.sum(c * p[i] for i, c in enumerate(costs)))
     return p
 
 
@@ -129,8 +127,8 @@ def digits(tag, make, value, how, places):
     show(tag, *((round(got[0], places), got[1]) if len(got) == 2 else got))
 
 
-digits("the manual's first example", lambda: manual(True), 1.0, "warned", 4)
-digits("without its third constraint", lambda: manual(False), 3.0, "warned", 5)
+digits("no interior, the fixed variable", lambda: no_interior(1, 0), 2.0, "warned", 5)
+digits("no interior, both variables", lambda: no_interior(3, 1), 7.0, "warned", 5)
 
 
 def far_apart(rows, costs, right, equal, *others):

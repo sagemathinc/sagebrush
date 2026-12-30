@@ -69,6 +69,10 @@ def main():
     for R in (S.ZZ, S.QQ):
         for m in (S.matrix(R, [span]), S.matrix(R, len(span), 1, span)):
             assert m.str().replace("[", " ").replace("]", " ").split() == [str(v) for v in span], R
+    if S.__name__ == "sagebrush.sage":
+        # (in pyjs, where an Integer is an int, ~c of an argument is Python's)
+        m = S.matrix(S.ZZ, [[2, 3]])
+        assert m.apply_map(lambda c: ~c).list() == [~m[0, 0], ~m[0, 1]] == [S.QQ(1)/2, S.QQ(1)/3]
     print("matrix checks against Sage: %d cases ok" % len(DATA["cases"]))
 
 
