@@ -22,9 +22,10 @@ function clearOfBox() {
 }
 /** A line for a moment at the foot of the page; with `action`, a button of its own (Undo); `near`: beside the side
  *  panel's foot, out of the document's way, with its ✕ (the prototype's toast); `files`: it's of the files, as the last
- *  Undo is, which it may have ended (what was deleted is put back, or wasn't): in that one's place. */
-export function toast(text: string, ms = 1500, action?: { label: string; run: () => unknown }, near = false, files = false) {
-  if (hushed()) return;
+ *  Undo is, which it may have ended (what was deleted is put back, or wasn't): in that one's place. Answers whether it's
+ *  still shown. */
+export function toast(text: string, ms = 1500, action?: { label: string; run: () => unknown }, near = false, files = false): () => boolean {
+  if (hushed()) return () => false;
   const t = $("#toast");
   // (the next UI, whose Files tree says its messages here: read out by a screen reader, as they were in a box of their own)
   if (uiNext()) t.setAttribute("role", "status");
@@ -55,6 +56,7 @@ export function toast(text: string, ms = 1500, action?: { label: string; run: ()
     line.remove();
     toastTimer = window.setTimeout(() => (t.hidden = true), left);
   }, ms);
+  return () => !t.hidden && line.parentNode === t;
 }
 
 let hush = 0;
