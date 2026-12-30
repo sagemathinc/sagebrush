@@ -26,7 +26,8 @@ await hostPage("host-part", { ms: 0 }, async (K) => {
   const ECHO = made("Three of them", { turns: 1, say: () => ({ calls: 1, person: "Question 1: an echoterm", output: `${filler(1, 60)} echoterm ${filler(2, 20)}`, agent: "Answer 1: the echoterm" }) });
   const SOLE = made("One in an output", { say: (i) => (i === T - 1 ? { calls: 1, output: `${filler(1, 90)} soleword ${filler(2, 90)}` } : {}) });
   const PIECES = made("In small pieces", { turns: 1, events: () => { const all = turnEvents(1, { calls: 1, output: `${filler(3, 80)} the end of it` }), end = all.pop(), call = all.splice(2, 2); return [...all.slice(0, 3), ...Array.from({ length: 4000 }, (_, j) => ev1(1, { type: "text_delta", message: "m1", revision: 1, text: `${j ? "" : "Answer 1: "}w${j} ` })), ...call, end]; } });
-  const FILE = made("With a file", { events: (i) => { const all = turnEvents(i); if (i === 2) all.splice(-1, 0, ev1(2, { type: "artifact", id: "f1", kind: "markdown", title: "The plan", body: "# The plan\n\nstep one of it" })); return all; } });
+  const withFile = { events: (i) => { const all = turnEvents(i); if (i === 2) all.splice(-1, 0, ev1(2, { type: "artifact", id: "f1", kind: "markdown", title: "The plan", body: "# The plan\n\nstep one of it" })); return all; } };
+  const FILE = made("With a file", withFile), FILE2 = made("With a file, opened once", withFile);
   synthChat(chats, { id: SMALL, title: "Small one", turns: 1, at: Date.now() });
   const calls = [], call0 = VerbTable.prototype.call;
   // (`reading`: its host is still reading its chats, and finds nothing yet)
@@ -106,19 +107,20 @@ await hostPage("host-part", { ms: 0 }, async (K) => {
 
   // ---- its host off, the page loaded anew: what's kept of the chat shows its file
   const file = `/step one of it/.test(document.querySelector("#artifacts")?.textContent ?? "") && !!document.querySelector("#artifacts").getClientRects().length`;
-  // (the small one too: what this page kept was let go of above)
+  // (the small one too: what this page kept was let go of above; and one of which only the end has ever been here)
   await pick(SMALL); await sleep(1000);
+  await pick(FILE2); const had2 = await seen(file, 6000); await sleep(1500);
   await pick(FILE); const had = await seen(file, 6000); await sleep(1500);
   await H.stop();
   await ev(`(location.reload(), true)`); await sleep(500);
   await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${FILE}" && /Answer \\d+:/.test(${log}.textContent)`, 15000);
   ok("PA-file-off", had && await seen(file, 15000), "a long chat kept here, its host off: the file made at its beginning is beside it", await ev(`[document.querySelector("#artifacts")?.textContent.slice(0, 200), document.querySelector("#artifacts")?.getClientRects().length]`));
   // ---- …and opened from the list, the page having started on another chat: nothing but the lost connection says that no more of it comes
-  const kept = await ev(`(async () => { const n = (await indexedDB.databases()).find((d) => /host-chats/.test(d.name))?.name; const db = await new Promise((yes) => { const r = indexedDB.open(n); r.onsuccess = () => yes(r.result); }); try { const all = await new Promise((yes) => { const r = db.transaction("chats").objectStore("chats").getAll(); r.onsuccess = () => yes(r.result); }); return JSON.parse(all.find((r) => r.chat === "${FILE}")?.part ?? "{}").from ?? 0; } finally { db.close(); } })()`);
+  const kept = await ev(`(async () => { const n = (await indexedDB.databases()).find((d) => /host-chats/.test(d.name))?.name; const db = await new Promise((yes) => { const r = indexedDB.open(n); r.onsuccess = () => yes(r.result); }); try { const all = await new Promise((yes) => { const r = db.transaction("chats").objectStore("chats").getAll(); r.onsuccess = () => yes(r.result); }); return JSON.parse(all.find((r) => r.chat === "${FILE2}")?.part ?? "{}").from ?? 0; } finally { db.close(); } })()`);
   await pick(SMALL); await sleep(500);
   await ev(`(location.reload(), true)`); await sleep(500);
   await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${SMALL}" && /Answer \\d+:/.test(${log}.textContent)`, 15000);
-  await pick(FILE);
-  ok("PA-file-side", kept > 0 && await seen(file, 15000), "…also when it's opened from the list after the page has started on another chat", [kept, await ev(`[document.querySelector("#artifacts")?.textContent.slice(0, 200), document.querySelector("#artifacts")?.getClientRects().length]`)]);
+  await pick(FILE2);
+  ok("PA-file-side", had2 && kept > 0 && await seen(file, 15000), "…also when it's opened from the list after the page has started on another chat", [kept, await ev(`[document.querySelector("#artifacts")?.textContent.slice(0, 200), document.querySelector("#artifacts")?.getClientRects().length]`)]);
   VerbTable.prototype.call = call0;
 });
