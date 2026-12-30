@@ -5,6 +5,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-project-window.mjs
 import { MOUSE, rig, sleep, until } from "./projects-kit.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
+import { unheard } from "../../host/test/told.mjs";
 
 await rig("agents-project-window", async (K) => {
   const { ok, P, H1, H2, seen } = K;
@@ -101,7 +102,7 @@ await rig("agents-project-window", async (K) => {
   await K.has("CoCalc", []);
   // (…and where this page hasn't heard of it: a host from before it told of that)
   await sleep(1500);
-  { const tell = H2.transport.notify; H2.transport.notify = () => {}; H2.messages.setAgent(up, { tags: [C] }); H2.transport.notify = tell; }
+  unheard(H2.transport, () => H2.messages.setAgent(up, { tags: [C] }));
   await P.ev(`(document.querySelector("#toast").hidden = true, true)`);
   await K.press(`${K.sec(C)} .thread-more`); await K.item("Remove");
   ok(await seen(`!document.querySelector("#toast").hidden && /has agents/.test(document.querySelector("#toast").innerText)`, 4000) && !K.names(H2).find(p => p.id === C)?.gone, "PW-unheard: Remove asks the hosts first: an agent added elsewhere, which this page hasn't heard of, keeps the project", await K.said());

@@ -16,6 +16,7 @@ import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 import { registry } from "./registry.mjs";
+import { hears } from "./told.mjs";
 
 const { ok, done } = check("install");
 const home = tempHome("sbhost-install-"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -926,9 +927,9 @@ for (const how of ["stopped", "killed", "an update now"]) {
 {
   // (a wake, stopped while it waits, the host gone as the Stop is written: it isn't given again)
   fresh(); R.limit = 1_000_000; let H = start("i12"), at = null;
-  const w = H.chats.create("codex"), say = H.transport.notify, n = given().length;
+  const w = H.chats.create("codex"), n = given().length;
   H.chats.wake(w.id, { id: "w1", text: "a wake stopped" }); await partWay(H, w.id);
-  H.transport.notify = (m, p) => { if (!at && p?.event?.method === "chat.stop") { at = join(home, "i12-2"); cpSync(join(home, "i12"), at, { recursive: true }); } return say.call(H.transport, m, p); };
+  hears(H.transport, (m, p) => { if (!at && p?.event?.method === "chat.stop") { at = join(home, "i12-2"); cpSync(join(home, "i12"), at, { recursive: true }); } });
   H.chats.interrupt(w.id); await idle(H, w.id); H.stop();
   fresh(); H = start("i12-2"); await sleep(800); const had = H.chats.had(w.id, "w1"); H.stop();
   H = start("i12-2"); await sleep(300);
@@ -952,9 +953,9 @@ for (const how of ["stopped", "killed", "an update now"]) {
 {
   // (Stop while it waits, and the host gone as soon as what waited behind it is dropped)
   fresh(); R.limit = 1_000_000; let H = start("i11"), at = null;
-  const a = H.chats.create("codex"), say = H.transport.notify, n = given().length;
+  const a = H.chats.create("codex"), n = given().length;
   H.chats.send(a.id, { id: "m1", text: "stopped in time" }); await partWay(H, a.id); H.chats.send(a.id, { id: "m2", text: "behind it" });
-  H.transport.notify = (m, p) => { if (!at && p?.event?.method === "chat.receipt" && p.event.params.state === "dropped") { at = join(home, "i11-2"); cpSync(join(home, "i11"), at, { recursive: true }); } return say.call(H.transport, m, p); };
+  hears(H.transport, (m, p) => { if (!at && p?.event?.method === "chat.receipt" && p.event.params.state === "dropped") { at = join(home, "i11-2"); cpSync(join(home, "i11"), at, { recursive: true }); } });
   H.chats.interrupt(a.id); await idle(H, a.id); H.stop();
   fresh(); H = start("i11-2"); await sleep(1500);
   const last = turnEvents(H, a.id).at(-1);
@@ -964,8 +965,8 @@ for (const how of ["stopped", "killed", "an update now"]) {
 {
   // (an install that ends with nobody waiting for it)
   fresh(); R.limit = 1_000_000; const told = [];
-  const H = start("i10"), a = H.chats.create("codex"), say = H.transport.notify;
-  H.transport.notify = (m, p) => { told.push(m); return say.call(H.transport, m, p); };
+  const H = start("i10"), a = H.chats.create("codex");
+  hears(H.transport, (m) => { told.push(m); });
   H.chats.send(a.id, { id: "m1", text: "stopped early" }); await partWay(H, a.id); H.chats.interrupt(a.id); await idle(H, a.id);
   ok(!told.includes("accounts.changed"), "(nothing said before it's there)");
   R.limit = Infinity; await until(() => told.includes("accounts.changed"));

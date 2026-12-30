@@ -84,6 +84,9 @@ export function startTransport(o: TransportOptions) {
   const whose = (key: string) => { const linked = !!o.hosts?.linked(key), known = sessions.knows(key); return linked && known ? "both" as const : linked ? "host" as const : "device" as const; };
   const isHost = (l: Live) => whose(l.conn.key) === "host";
   const notify = (method: string, params: unknown, except?: Live) => { for (const l of states.values()) if (l.paired && l !== except && (l.kind !== "host" || (TOLD.has(method) && isHost(l)))) send(l, { jsonrpc: "2.0", method, params }); };
+  /** To each of the person's own windows and programs what is meant for it (null: nothing), by its connection's id; never to
+   *  another host. */
+  const each = (make: (id: string) => { method: string; params: unknown } | null) => { for (const l of states.values()) if (l.paired && l.kind !== "host") { const m = make(l.id); if (m) send(l, { jsonrpc: "2.0", ...m }); } };
   const kill = (l: Live, code: number, reason: string) => { l.conn.close(code, reason); };
   /** One call of another host's, from its budget; false: it's used up. */
   function afford(key: string): boolean {
@@ -245,7 +248,7 @@ export function startTransport(o: TransportOptions) {
       const query = pairingQuery({ code, host: keys.id, key: b64u(keys.noise.raw), relay: o.relay?.url, port: loop?.port });
       return { code, expires, query };
     },
-    notify,
+    notify, each,
     /** who works with this host has changed: the connections of those that don't any more end */
     hostsChanged() { for (const l of [...states.values()]) if (l.kind === "host" ? !isHost(l) : l.paired && whose(l.conn.key) !== "device") kill(l, 4403, l.kind === "host" ? "that host doesn't work with this one any more" : "its key is another host's too"); },
     /** connections open now, paired or not */
