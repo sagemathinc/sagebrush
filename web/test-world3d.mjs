@@ -174,6 +174,22 @@ try {
   ok((await answer()) === 0, "a finger elsewhere is answered by none");
   await finger("touchEnd");
 
+  // a point's light by the distance from it, in its own radii: as strong as in the picture it is taken from, and gone at 3.4 of them
+  await mount(scene([{ type: "points", pos: [0, 0, 0], color: "#ffffff", size: 100, glow: 1 }], { background: "#000000", ink: "#ffffff", alive: false }));
+  const halo = await ev(`(() => { const [w, h, p] = ${PIXELS}, s = 13 * devicePixelRatio; return [1.5, 2, 2.5, 3, 3.6].map((r) => p[4 * ((h >> 1) * w + Math.round(w / 2 + r * s)) + 1] / 255); })()`);
+  ok(halo.every((v, i) => Math.abs(v - [0.319, 0.235, 0.151, 0.067, 0][i]) < 0.02), `a point's light falls off evenly to nothing (${halo.map((v) => v.toFixed(3))})`);
+
+  // a pearl sits whole on its curve, however the curve runs through it, and what is in front of it hides it
+  for (const projection of ["perspective", "orthographic"]) {
+    const pearl = { type: "points", pos: [0, 0, 0], color: "#ffd9a0", size: 100, glow: 1 }, seen = async (...others) => {
+      await mount(scene([...others, pearl], { projection, background: "#000000", ink: "#ffffff", alive: false }));
+      return ev(`(() => { const [w, h, p] = ${PIXELS}, n = [0, 0, 0]; for (let y = -8; y <= 8; y++) for (let x = -8; x <= 8; x++) if (x * x + y * y <= 64) { const i = 4 * (((h >> 1) + y) * w + (w >> 1) + x); n[p[i + 1] > p[i] + 30 ? 1 : p[i + 2] > p[i] + 30 ? 2 : 0]++; } return n; })()`);
+    };
+    const [bead, green] = await seen({ type: "lines", pos: [0, -1, 0, 0, 1, 0], color: "#00ff40", width: 3 }), [left, ...over] = await seen(ball(0.5));
+    ok(bead > 150 && green === 0, `${projection}: a curve through a pearl doesn't cross it (${green} of ${bead + green} pixels)`);
+    ok(over[0] + over[1] > 150 && left === 0, `${projection}: a pearl inside a ball is hidden by it (${left} pixels of it seen)`);
+  }
+
   // what the light costs is bounded: many pieces have a narrower one, a slow device too
   const [few, many, most, fast, slowly, least] = await ev(`(() => {
     const G = SagebrushGlow3d, run = (gap, n) => { const p = G.pace(); let part = 1; for (let i = 0; i < n; i++) part = p(1000 + gap * i); return part; };

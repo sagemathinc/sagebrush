@@ -397,7 +397,7 @@ void main(){
 precision highp float;flat in vec2 sa,sb;flat in vec4 fa,fb;flat in float s,pt;in vec2 at;uniform vec3 ground;uniform float full;out vec4 o;
 void main(){
   vec2 d=sb-sa;float k=clamp(dot(at-sa,d)/max(dot(d,d),1e-9),0.,1.),r=length(at-sa-d*k)/s;vec4 c=mix(fa,fb,k);
-  float l=pt>.5?.62*pow(max(1.-r/3.4,0.),1.7):(.32*exp(-r*r*.214)+.36*exp(-r*r*2.4))*smoothstep(4.57,3.,r);
+  float l=pt>.5?max(min(1.-.59*r,1.)*step(r,1.02),.168*(3.4-r)*step(1.02,r)):(.32*exp(-r*r*.214)+.36*exp(-r*r*2.4))*smoothstep(4.57,3.,r);
   l=min(l*c.a*full,1.);if(l<.004)discard;
   // (into the ground's colour, so that it keeps its hue as it fades)
   vec3 v=c.rgb*l;o=vec4(v+ground*(1.-l),max(max(ground.r,max(ground.g,ground.b)),max(v.r,max(v.g,v.b))));
@@ -1312,10 +1312,12 @@ void main(){
 
   // The main program: lit triangles (smooth, or flat from screen-space
   // derivatives), unlit lines, and points (discs, or shaded as spheres).
-  const VS = "attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute float s;uniform mat4 M;uniform mat4 P;uniform float ps;uniform float psScale;" +
+  const VS = "attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute float s;uniform mat4 M;uniform mat4 P;uniform float ps;uniform float psScale;uniform float bead;" +
     "varying vec3 vn;varying vec3 vc;varying vec3 vp;" +
     "void main(){vec4 q=M*vec4(p,1.0);vp=q.xyz;vn=(M*vec4(n,0.0)).xyz;vc=c;gl_Position=P*q;" +
-    "gl_PointSize=psScale>0.0?max(1.0,ps*s*psScale/max(-q.z,0.01)):ps*s;}";
+    "float z=psScale>0.0?max(1.0,ps*s*psScale/max(-q.z,0.01)):ps*s;gl_PointSize=z;" +
+    // (a pearl is as near as its front, so that a curve through it doesn't cross it; bead: a pixel's size, at distance 1)
+    "if(bead>0.0&&gl_Position.z>-gl_Position.w){z=q.z+0.5*z*bead*(P[3][3]>0.5?1.0:-q.z);if(P[3][3]<0.5)z=min(z,max(q.z,-0.02));vec4 y=P*vec4(q.xy,z,1.0);gl_Position.z=max(y.z/y.w,-1.0)*gl_Position.w;}}";
   const FS = "varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform float lit;uniform float alpha;uniform float pt;uniform float flatN;uniform float light;" +
     "void main(){vec3 col=vc;" +
     "if(pt>0.5){vec2 d=gl_PointCoord-0.5;float r2=dot(d,d);if(r2>0.25)discard;" +
@@ -2675,6 +2677,7 @@ void main(){
         gl.uniform1f(prog.lit, d.lit);
         gl.uniform1f(prog.alpha, d.alpha);
         gl.uniform1f(prog.pt, d.mode === gl.POINTS ? d.pt || 1 : 0);
+        gl.uniform1f(prog.bead, d.mode === gl.POINTS && d.pt === 3 ? 2 / (height * P[5]) : 0);
         gl.uniform1f(prog.flatN, d.flat || (d.lit && !d.nn) ? 1 : 0);
         if (d.world) {
           gl.uniform1f(prog.ps, d.world);
@@ -3018,7 +3021,7 @@ void main(){
     return { p, ap: gl.getAttribLocation(p, "p"), an: gl.getAttribLocation(p, "n"), ac: gl.getAttribLocation(p, "c"),
       as: gl.getAttribLocation(p, "s"),
       M: u("M"), P: u("P"), ps: u("ps"), psScale: u("psScale"), lit: u("lit"), alpha: u("alpha"), pt: u("pt"), flatN: u("flatN"),
-      light: u("light") };
+      light: u("light"), bead: u("bead") };
   }
 
   function volumeProgram(gl, compile) {
