@@ -191,7 +191,7 @@
 .board-editor input, .board-editor textarea { font: inherit; border: 1px solid var(--board-border-strong); border-radius: 6px; padding: 5px 8px; box-sizing: border-box; width: 100%; }
 .board-editor textarea { min-height: 120px; resize: vertical; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* Markdown fields: highlighted text under a clear textarea (edit.ts markdownOverlay; the notebook's colours) */
-.be-md { position: relative; }
+.be-md { position: relative; display: flow-root; }
 .be-md:has(> textarea[hidden]) { display: none; }
 .be-md > pre { position: absolute; inset: 0; margin: 0; box-sizing: border-box; border: 1px solid transparent; padding: 5px 8px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; scrollbar-gutter: stable; pointer-events: none; color: var(--board-editor-ink); }
 .be-md > textarea { position: relative; display: block; background: transparent; color: transparent; caret-color: var(--board-editor-ink); overflow-wrap: anywhere; scrollbar-gutter: stable; }
@@ -230,13 +230,16 @@
 .board-editing .mb > .mb-edit.mb-h4 { margin: 1.33em 0; } .board-editing .mb > .mb-edit.mb-h5 { margin: 1.67em 0; } .board-editing .mb > .mb-edit.mb-h6 { margin: 2.33em 0; }
 .board-editing .mb > .mb-edit.mb-item > :is(pre, textarea) { padding-left: 18px; }
 .board-editing .mb > .mb-edit.mb-quote { margin: 1em 40px; }
+/* (code between its ``` lines: the lines themselves in its ground's space above and below; a press below them is what's there) */
+.board-editing .mb > .mb-edit.mb-fenced { margin: calc(4px - 1.45em) 0 calc(10px - 1.45em); } .board-editing .mb > .mb-edit.mb-fenced:first-child { margin-top: 0; } .board-editing .mb > .mb-edit.mb-fenced:last-child { margin-bottom: 0; }
+.board-editing .mb > .mb-edit.mb-fenced > :is(pre, textarea) { padding: 0 6px; } .board-editing .mb > .mb-edit.mb-fenced > textarea { clip-path: inset(0 0 .4em); }
 .board-editing .mb-block { border-radius: 3px; }
 .board-editing .mb-block:hover { background: var(--board-block-hover); }
 .board-editing .be-ref { margin-top: 6px; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--board-accent); }
 .board-editing .be-md:focus-within, .board-editing .be-title:focus, .board-editing .be-ref:focus { background: var(--board-block-focus); }
 .board-editing .be-pic { position: relative; }
 .be-unpic { position: absolute; top: 6px; right: 6px; padding: 0 7px; font-size: 12px; line-height: 22px; background: var(--board-float-bg); }
-.board-editing .be-codebox { position: relative; margin: 0 0 6px; background: var(--board-code-bg); border-radius: 5px; }
+.board-editing .be-codebox { position: relative; display: flow-root; margin: 0 0 6px; background: var(--board-code-bg); border-radius: 5px; }
 .board-editing .be-codebox pre, .board-editing .be-codebox textarea { margin: 0; padding: 6px 8px; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 4; white-space: pre-wrap; word-break: break-word; }
 .board-editing .be-codebox pre { position: absolute; inset: 0; pointer-events: none; overflow: hidden; background: none; border-radius: 0; color: var(--board-editor-ink); }
 .board-editing .be-codebox textarea { position: relative; color: transparent; caret-color: var(--board-editor-ink); }

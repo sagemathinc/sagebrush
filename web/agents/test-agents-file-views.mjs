@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { TEXT as WRITTEN, words as wordsOf, writtenWhereRead } from "../board/written-where-read.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KEY = "sb-agents-layout-v1";
@@ -800,8 +801,43 @@ try {
   await until(`!!${shown}.querySelector('.mb, .me')`, 5000).catch(() => {});
   const touch = await ev(`({ coarse: matchMedia("(pointer: coarse)").matches, plain: !!${shown}.querySelector('.mb-edit textarea'), menu: !${shown}.querySelector('.md-format').hidden || !${plain}.hidden })`);
   ok("FV-md-touch", touch.coarse && touch.plain && !touch.menu, "a touch screen: the plain editor", touch);
-  const line = await ev(`(() => { const e = ${shown}.querySelector('.mb-edit'), p = e?.querySelector('pre'), c = p && getComputedStyle(p); return e && { box: e.clientHeight, text: p.scrollHeight, bg: c.backgroundColor }; })()`);
+  const line = await ev(`(() => { const e = ${shown}.querySelector('.mb-edit'), p = e?.querySelector('pre'), c = p && getComputedStyle(p); return e && { box: e.clientHeight, text: p.scrollHeight * p.getBoundingClientRect().width / p.offsetWidth, bg: c.backgroundColor }; })()`);
   ok("FV-md-line", !!line && line.text <= line.box + 1 && /, 0\)$/.test(line.bg), "…the block being written isn't cut off, nor on grey", line);
+
+  // (what is written stands where it's read: a file, a notebook's text cell, the message box; at a phone's width and a tablet's)
+  const tap = async (x, y) => { await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
+  const cellBook = JSON.stringify({ cells: [{ cell_type: "markdown", id: "t1", metadata: {}, source: [WRITTEN] }, { cell_type: "code", id: "t2", metadata: {}, execution_count: null, outputs: [], source: ["value = 12345678901234567890"] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 });
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: width < 900 });
+    await fresh(width, "&ui=next"); await register(); await make("written.md", WRITTEN); await make("written.ipynb", cellBook);
+    const at = width < 900 ? "390 wide" : "1440 wide";
+    await look("written.md"); await sleep(300);
+    let read = await wordsOf(ev, `${shown}.querySelector(".place-view")`);
+    await edit(".mb-edit textarea"); await sleep(300);
+    let r = await writtenWhereRead({ ev, tap, sleep, root: `${shown}.querySelector(".mb")`, read });
+    ok(`FV-touch-file-${width}`, r.looked > 100 && !r.off.length, `a touch screen, ${at}: every block of a Markdown file is written where it's read, the caret at its letters`, r.off);
+    await press(row("written.ipynb")); await until(`!!${shown}?.querySelector('.cell.markdown .mdout h1')`, 10000); await sleep(500);
+    read = await wordsOf(ev, `${shown}.querySelector(".cell.markdown .mdout")`);
+    await ev(`(${shown}.querySelector(".cell.markdown .mdout h1").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2, clientX: ${read.Big0[1]} + 2, clientY: ${read.Big0[0]} })), true)`);
+    await until(`!!${shown}.querySelector(".cell.markdown .mb-edit textarea")`, 5000); await sleep(300);
+    r = await writtenWhereRead({ ev, tap, sleep, root: `${shown}.querySelector(".cell.markdown .mb")`, read });
+    ok(`FV-touch-cell-${width}`, r.looked > 100 && !r.off.length, `…of a notebook's text (${at})`, r.off);
+    // (a finger on a digit of the code is on that digit)
+    const digit = await ev(`(() => { const ed = ${shown}.querySelector(".cell:not(.markdown) .ed"); ed.scrollIntoView({ block: "center" }); const w = document.createTreeWalker(ed.querySelector("pre"), 4); let k = 0; for (let t; (t = w.nextNode()); k += t.data.length) if (k + t.data.length > 26) { const g = document.createRange(); g.setStart(t, 26 - k); g.setEnd(t, 27 - k); const r = g.getBoundingClientRect(); return { x: r.left + 1, y: r.top + r.height / 2, is: g.toString() }; } })()`);
+    await tap(digit.x, digit.y); await sleep(300); await send("Input.insertText", { text: "X" });
+    const code = await ev(`${shown}.querySelector(".cell:not(.markdown) .ed textarea").value`);
+    ok(`FV-touch-code-${width}`, code === "value = 123456789012345678X90", `…and in its code, what's typed is where the finger was (${at})`, { digit, code });
+  }
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: width < 900 });
+    await fresh(width, "&ui=next"); await until(`!!document.querySelector("#editor .mb-edit textarea, #editor .mb-block")`, 10000);
+    await ev(`(document.body.classList.contains("has-artifact") && document.querySelector("#artifacts #close")?.click(), true)`); await sleep(300);
+    await ev(`(document.querySelector("#editor").style.maxHeight = "none", document.querySelector("#editor .mb-edit textarea")?.focus(), true)`);
+    await send("Input.insertText", { text: WRITTEN.trim() }); await sleep(200); await ev(`(document.activeElement.blur(), true)`); await sleep(400);
+    // (read as it's shown once it's left)
+    const read = await wordsOf(ev, `document.querySelector("#editor .mb")`), r = await writtenWhereRead({ ev, tap, sleep, root: `document.querySelector("#editor .mb")`, read });
+    ok(`FV-touch-box-${width}`, r.looked > 100 && !r.off.length, `…of the message box (${width} wide)`, r.off);
+  }
 
   // ---- the new editor can't be fetched: the plain one opens, at once, and the next Edit tries again; turned off: the plain one
   await send("Emulation.setTouchEmulationEnabled", { enabled: false }); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true }); await send("Network.setBlockedURLs", { urls: ["*/md-editor.js*"] });

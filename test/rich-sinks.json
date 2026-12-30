@@ -223,18 +223,6 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/header.ts :: renderHeader :: who.innerHTML = `<span class=\"conn demo\"></span>Claude <small>scripted demo</small>`; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/page/header.ts :: renderHeader :: who.innerHTML = `<span class=\"conn on\"></span>${esc(agentName())} <small>on your computer</small>`; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/agents/page/header.ts :: renderHeader :: who.innerHTML = `<span class=\"conn\"></span>Claude <small>not connected</small>`; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
   "web/agents/page/sidebar.ts :: renderSidebar :: list.innerHTML = \"\"; #0": {
    "kind": "host",
    "owner": "host"
