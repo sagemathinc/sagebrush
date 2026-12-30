@@ -397,6 +397,16 @@ try {
   await seen(P, `${HID} && document.readyState === "complete"`, 6000);
   // (it loads again: the button of the page that stays)
   await sleep(1500); await seen(P, `${HID} && document.readyState === "complete"`, 6000);
+  // (text of a .tex in this browser's database, and a database that fails: said beside the message, and no removes nothing)
+  for (const fails of [false, true]) {
+    const q = await P.ev(`(async () => { const l = [], c = window.confirm, open = IDBFactory.prototype.open;
+      await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-tex-kept", 1); r.onupgradeneeded = () => r.result.createObjectStore("drafts", { keyPath: ["file", "id"] }); r.onerror = no; r.onsuccess = () => { const t = r.result.transaction("drafts", "readwrite"); t.objectStore("drafts").put({ file: "f", id: "d-1", at: 5, place: "machine:x", text: "typed" }); t.oncomplete = () => { r.result.close(); ok(); }; }; });
+      window.confirm = (t) => (l.push(t), false);
+      if (${fails}) IDBFactory.prototype.open = function (n, ...v) { if (/^sagebrush-tex-kept/.test(n)) throw new Error("no"); return open.call(this, n, ...v); };
+      try { document.querySelector("#signed-out .so-remove").click(); for (let i = 0; i < 160 && !l.length; i++) await new Promise((r) => setTimeout(r, 50)); await new Promise((r) => setTimeout(r, 200)); } finally { window.confirm = c; IDBFactory.prototype.open = open; }
+      return l; })()`);
+    ok(q.length === 1 && /not sent or saved yet: a message\./.test(q[0]) && (fails ? /can't tell now whether text you typed in \.tex files is only here/ : /typed in a \.tex file is only in this browser/).test(q[0]) && await P.ev(`!!${NOTICE}`), `Remove these chats: ${fails ? "that there may be text typed in .tex files is said where it can't be told" : "text typed in a .tex is named beside the message"}`, q);
+  }
   asks.length = 0;
   await P.ev(`(document.querySelector("#signed-out .so-remove").click(), true)`);
   ok(await seen(P, `!${NOTICE}`, 8000) && asks.length === 1 && /stay on your computers/.test(asks[0]) && /This goes too, not sent or saved yet: a message\./.test(asks[0]), "Remove these chats from this browser: asks first, and names what wasn't sent", { said, asks });
