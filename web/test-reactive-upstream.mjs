@@ -287,6 +287,9 @@ try {
     await fresh("python", ["print(4)"]); await run(0); await again(); await set([""]);
     const e4 = [await say(0), await out(0), await bar()];
     ok(e4[0][0] && e4[1] === "4" && e4[2] === "Run 1 stale", `erased, with the output of its last run still there: that is stale (${JSON.stringify(e4)})`);
+    await press();
+    const e5 = [await say(0), await out(0), await ev("sagebrush.notebook.cells()[0].ta.value"), await bar()];
+    ok(!e5[0][0] && e5[1] === "" && e5[2] === "" && e5[3] === null, `…and Run stale clears it, and brings no code back (${JSON.stringify(e5)})`);
     // (a saved notebook: a cell that never ran, and one with a result that needs it)
     await fresh("python", ["a = 1", "print(a)"]);
     await ev("(() => { const s = sagebrush.notebook.snapshot(); s.cells[1].outputs = [{ output_type: 'stream', name: 'stdout', text: '9\\n' }]; sagebrush.kernel.reactive = null; sagebrush.notebook.load(s); return 1; })()"); await sleep(800);
