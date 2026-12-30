@@ -57,7 +57,7 @@ type Kernel = {
   /** its id there, and the next number for a run on it */
   id: string; next: number; version?: string;
   /** the cells it ran to their end without an error, each with what it ran (ranMark): a page that takes it back runs
-   *  none of them again to use its variables */
+   *  none of them again to use its variables. "-": it has run, and its result isn't its code's any more */
   ran?: Record<string, string>;
   /** the runs it hasn't ended: each run's number there, its cell, and the last message that had come when it was sent. A
    *  page that takes it back shows what they wrote meanwhile, and what they write on */
