@@ -1,6 +1,7 @@
 # The host's published stable release, updated to a newer version and put back (host/test/from-stable.mjs): what a person
 # has with one is there with the other, on Linux and on both kinds of Mac.
 #   source: this commit from source, started on the stable release's folder, then the stable release again, and once more
+#   adopted: the published programs, the one updating itself to the other in mid-turn and put back, with no service
 #   installed: the stable release as a service, which takes the release that's on the dev channel by itself, in the middle
 #     of a turn, and is put back in the middle of another
 # On pull requests that change the test, and by hand (before a version is published as stable). No secret; it may only read
@@ -43,6 +44,9 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: from source
         run: bun host/test/from-stable.mjs
+      - name: updating itself, with no service
+        if: ${{ !cancelled() }}
+        run: bun host/test/from-stable.mjs --adopted
       - name: installed, from the channels
         if: ${{ !cancelled() }}
         shell: bash

@@ -1,18 +1,21 @@
 // An update from the published stable release to this version, and back: what a person has with the one is there with the
 // other, and the older one still starts and works after the newer one has written.
-//   bun host/test/from-stable.mjs            the stable release for this system, downloaded, and this tree from source
+//   bun host/test/from-stable.mjs            the stable release for this system, downloaded (on a runner of GitHub's; else
+//                                            OLD= says where it is), and this tree from source
 //   OLD=/path NEW=/path bun host/test/…      two programs that are here already, either or both
 //   bun host/test/from-stable.mjs --installed
 //                                            the stable release installed as a service (systemd's, or a LaunchAgent), which
 //                                            then takes the release the dev channel has by itself (`upgrade --now`) and goes
 //                                            back (`rollback --now`). On a runner of GitHub's only: it makes a service
+//   bun host/test/from-stable.mjs --adopted  the same updates with no service: a loop that starts the host again, as
+//                                            the Docker image's entrypoint does. Anywhere
 // Not one of ci's suites: it downloads a release (about 100 MB) from https://get.sagebrush.space/host/stable, its sha256
 // the manifest's. .github/workflows/host-from-stable.yml runs it on Linux and on both kinds of Mac.
 // A home, chats and an agent (host/test/stubs/claude) of its own; nothing of the person's is read. Each version is started as the
 // service starts it and asked to end as the service asks it (SIGTERM), or updated, once in the middle of a turn each way.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check, freePort, spawnTracked, tempHome, until as wait } from "./kit.mjs";
@@ -20,18 +23,22 @@ import { homedir } from "node:os";
 import { newDevice, pairedClient } from "./client.mjs";
 import { unb64u } from "../src/relay/wire.ts";
 
-const { ok, done } = check("from-stable");
+const { ok: row, done } = check("from-stable");
 const HERE = dirname(fileURLToPath(import.meta.url)), STABLE = "https://get.sagebrush.space/host/stable";
 const home = tempHome("sbhost-stable-"), dir = join(home, "H"), bin = join(home, "bin"), port = await freePort();
-const INSTALLED = process.argv.includes("--installed"), DEV = "https://get.sagebrush.space/host/dev";
+const INSTALLED = process.argv.includes("--installed"), ADOPTED = process.argv.includes("--adopted"), UPDATES = INSTALLED || ADOPTED, DEV = "https://get.sagebrush.space/host/dev";
 if (INSTALLED && !(process.env.GITHUB_ACTIONS === "true" && process.env.RUNNER_ENVIRONMENT === "github-hosted")) { console.error("--installed makes a service, and is for a runner of GitHub's that's thrown away: nothing was done"); process.exit(2); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (what's printed never has a pairing link in it, nor a part of one: always taken out first, and cut to length after)
 const plain = (s) => String(s).replace(/https?:\S*#\S*/g, "(link)").replace(/\b(pair|key|host)=[^\s&]+/g, "$1=…");
+/** A row; what it says of a failure is made plain before it's cut to length. */
+const ok = (is, what, detail) => row(is, what, detail === undefined ? undefined : plain(typeof detail === "string" ? detail : JSON.stringify(detail)));
 const until = (fn, ms = 40_000) => wait(async () => { try { return await fn(); } catch { return false; } }, ms, 150).catch(() => false);
 
 async function stable() {
   if (process.env.OLD) return process.env.OLD;
+  // (its sum is the manifest's, whose signature isn't looked at here: only where nothing of anybody's is)
+  if (process.env.GITHUB_ACTIONS !== "true") { console.error("OLD=/path of the stable release's program is needed here: it's downloaded only on a runner of GitHub's"); process.exit(2); }
   const get = async (name) => { const r = await fetch(`${STABLE}/${name}`); if (!r.ok) throw new Error(`${name}: ${r.status}`); return Buffer.from(await r.arrayBuffer()); };
   const m = JSON.parse((await get("manifest.json")).toString("utf8")), f = m.files[`${process.platform}-${process.arch}`];
   if (!f) throw new Error(`the stable release has nothing for ${process.platform}-${process.arch}`);
@@ -52,8 +59,11 @@ const NEW = { name: "this version", cmd: process.env.NEW ? [process.env.NEW] : [
 /** The installed host's own command: {code, out}. */
 const host = (args, exe = join(dir, "bin/current")) => { const r = spawnSync(exe, [...args, "--dir", dir], { env, encoding: "utf8", timeout: 240_000 }); return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` }; };
 /** The two versions' numbers: what's installed first, and what the dev channel has. */
-const V = INSTALLED ? { stable: spawnSync(OLD.cmd[0], ["version"], { env, encoding: "utf8" }).stdout.trim(), dev: (await (await fetch(`${DEV}/manifest.json`)).json()).version } : {};
+const V = UPDATES ? { stable: spawnSync(OLD.cmd[0], ["version"], { env, encoding: "utf8" }).stdout.trim(), dev: (await (await fetch(`${DEV}/manifest.json`)).json()).version } : {};
 const version = () => /^sagebrush-host (\S+) on /.exec(host(["upgrade", "--status"]).out)?.[1];
+
+/** Releases that end a turn for an update and leave nothing for the next version to go on with. */
+const STAYS_CUT = new Set(["0.1.22"]);
 
 let child, log = "", c, way;
 const device = newDevice();
@@ -64,6 +74,12 @@ async function start(v) {
     const r = host(["install", "--name", "sagebrush-host-trial", "--update-url", DEV, "--channel", "dev", ...OPTS], v.cmd[0]);
     ok(r.code === 0, "installed, under its service", plain(r.out).slice(-600));
     log = r.out;
+  } else if (ADOPTED) {
+    const r = host(["adopt"], v.cmd[0]);
+    ok(r.code === 0, "put in its folder", plain(r.out).slice(-600));
+    const loop = 'while :; do code=0; x="$0/start"; [ -x "$x" ] || x="$0/current"; "$x" run "$@" || code=$?; [ "$code" = 75 ] || exit "$code"; done';
+    child = spawnTracked("/bin/sh", ["-c", loop, join(dir, "bin"), `--dir=${dir}`, "--name=lab", `--update-url=${DEV}`, "--channel=dev", ...OPTS], { env: { ...env, SB_HOST_SERVICE: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+    for (const s of [child.stdout, child.stderr]) s.on("data", (b) => { log += b; });
   } else {
     child = spawnTracked(v.cmd[0], [...v.cmd.slice(1), `--dir=${dir}`, "--name=lab", ...OPTS, ...v.more], { env, stdio: ["ignore", "pipe", "pipe"] });
     for (const s of [child.stdout, child.stderr]) s.on("data", (b) => { log += b; });
@@ -77,7 +93,7 @@ async function connect() {
     return;
   }
   // (the link the host prints itself once it's up)
-  const link = await until(() => /https?:\/\/\S+#\S+(?=\s)/.exec(log)?.[0]);
+  const link = await until(async () => { if (ADOPTED) { await sleep(500); log += host(["pair"]).out; } return /https?:\/\/\S+#\S+(?=\s)/.exec(log)?.[0]; });
   if (!link) throw new Error(`no link: ${plain(log).slice(-600)}`);
   const q = new URLSearchParams(link.slice(link.indexOf("#") + 1));
   way = { url: `ws://127.0.0.1:${port}/sagebrush`, hostId: q.get("host"), hostKey: unb64u(q.get("key"), 32), device };
@@ -94,7 +110,7 @@ async function stop() {
 }
 /** From `from` to `to`: stopped and started, or as its own update and its way back. */
 async function change(from, to) {
-  if (!INSTALLED) { await stop(); files(`after ${from.name}`); return start(to); }
+  if (!UPDATES) { await stop(); files(`after ${from.name}`); return start(to); }
   const was = version(), r = host([to === NEW ? "upgrade" : "rollback", "--now", "--wait", "200"]), is = version();
   console.log(`\n${to.name} (${was} -> ${is})\n     ${plain(r.out.trim()).replaceAll("\n", "\n     ")}`);
   const [a, b] = to === NEW ? [V.stable, V.dev] : [V.dev, V.stable];
@@ -111,6 +127,19 @@ async function after(id, text) {
   const all = await events(id), mine = (e) => e.method === "chat.message" && e.params.text === text, at = all.findIndex(mine), rest = at < 0 ? [] : all.slice(at + 1);
   const of = (type) => rest.map((e) => e.params.event).filter((v) => v?.type === type);
   return { times: all.filter(mine).length, outcomes: of("turn_finished").map((v) => v.outcome), reply: of("text_delta").map((v) => v.text ?? "").join(""), errors: of("turn_error").map((v) => v.message ?? ""), running: !!(await call("chat.list")).chats.find((x) => x.id === id)?.running };
+}
+/** The turns from the message `text` on: which messages each was given, how it ended and who by, and its reply; and the
+ *  host's own messages that have a cut turn go on. */
+async function turnsOf(id, text) {
+  const all = await events(id), at = all.findIndex((e) => e.method === "chat.message" && e.params.text === text), rest = at < 0 ? [] : all.slice(at), turns = new Map();
+  for (const { method, params: p } of rest) {
+    if (method === "chat.message" && p.turn_id || method === "turn.event") { if (!turns.has(p.turn_id)) turns.set(p.turn_id, { turn: p.turn_id, of: [], reply: "" }); }
+    const t = turns.get(p.turn_id), v = p.event;
+    if (method === "chat.message" && t) t.of.push(p.id);
+    if (v?.type === "text_delta") t.reply += v.text ?? "";
+    if (v?.type === "turn_finished") Object.assign(t, { outcome: v.outcome, by: v.ended?.by, why: v.ended?.why });
+  }
+  return { times: rest.filter((e) => e.method === "chat.message" && e.params.text === text).length, turns: [...turns.values()], goesOn: rest.filter((e) => e.method === "chat.message" && e.params.author === "host").map((e) => e.params.id), running: !!(await call("chat.list")).chats.find((x) => x.id === id)?.running };
 }
 async function talk(id, mid, text) {
   await call("chat.send", { conversation: id, id: mid, text });
@@ -152,7 +181,7 @@ const watches = async () => readFileSync(join(dir, "watches/watches.json"), "utf
 const board = async () => JSON.stringify(await call("board.list")) + JSON.stringify(await call("board.thread", { thread }));
 /** The service looks for its channel's release now, rather than at its own time, and downloads it. */
 async function download() {
-  if (!INSTALLED) return;
+  if (!UPDATES) return;
   const r = host(["upgrade", "--check"]);
   ok(r.code === 0, "it finds the newer release and downloads it", plain(r.out));
   console.log(`     ${plain(r.out.trim())}`);
@@ -176,8 +205,8 @@ async function second() {
   await has("its question", async () => JSON.stringify(await call("chat.questions", { conversation: B })), "Red or grey");
   await has("its note, thread and watch", async () => JSON.stringify(await call("memory.list")) + JSON.stringify(await call("board.list")) + (await watches()), "Wombats dig", "The kiln is hot", "look at the oven");
 }
-/** A turn that's running as `from` gives way to `to`. An update (or its way back) that couldn't wait: the turn goes on after it by
- *  itself, and comes to its reply. Just stopped and started: it's over, said to have been cut off, and isn't run again. */
+/** A turn that's running as `from` gives way to `to`. An update (or its way back) that couldn't wait: it's cut off, and after an
+ *  update (but for STAYS_CUT) goes on by itself in one more turn, to its reply; after going back it doesn't. Just stopped and started: it's over, said to have been cut off, and isn't run again. */
 async function midTurn(from, to, id, mid, words) {
   const text = `slower ${words}`;
   await call("chat.send", { conversation: id, id: mid, text });
@@ -186,15 +215,23 @@ async function midTurn(from, to, id, mid, words) {
   ok(x.times === 1 && x.running && !x.outcomes.length && !x.reply, `a turn is running ("${text}")`, x);
   await change(from, to);
   let y;
-  if (INSTALLED) {
-    await until(async () => (y = await after(id, text)).outcomes.at(-1) === "completed" && !y.running, 60_000);
-    ok(y?.outcomes.at(-1) === "completed" && y.reply.includes("stub reply to: ") && !y.running, "…and goes on by itself after it, to its reply", y);
+  const over = (z) => z.turns.length > 0 && z.turns.every((t) => t.outcome) && !z.running;
+  if (UPDATES) {
+    const goes = to === NEW && !STAYS_CUT.has(V.stable);
+    await until(async () => (y = await turnsOf(id, text)).turns.length === (goes ? 2 : 1) && over(y), 60_000);
+    // (one turn more than there should be has time to begin)
+    await sleep(3000); y = await turnsOf(id, text);
+    const [cut, next] = y.turns;
+    ok(/^(interrupted|error)$/.test(cut?.outcome) && cut.by === "host" && cut.why === "upgrade" && !cut.reply, "…the update cuts it off, and the chat says so", y);
+    if (goes) ok(y.turns.length === 2 && y.goesOn.join() === `on-${cut.turn}` && next.of.join() === y.goesOn.join() && next.outcome === "completed" && next.reply.includes("stub reply to: ") && !y.running, "…and the host has it go on after it, once, to a reply of its own", y);
+    else ok(y.turns.length === 1 && !y.goesOn.length && !y.running, to === NEW ? `…and after ${V.stable} it stays so: nothing begins by itself` : "…and going back it stays so: nothing begins by itself", y);
   } else {
-    await until(async () => (y = await after(id, text)).outcomes.length && !y.running);
-    await sleep(3000); y = await after(id, text);
-    ok(y.outcomes.length === 1 && /^(interrupted|error)$/.test(y.outcomes[0]) && !y.reply && !y.running, "…it's cut off, once, and not run again", y);
+    await until(async () => over(y = await turnsOf(id, text)));
+    await sleep(3000); y = await turnsOf(id, text);
+    const [cut] = y.turns;
+    ok(y.turns.length === 1 && /^(interrupted|error)$/.test(cut.outcome) && cut.by === "host" && cut.why === "stopped" && !cut.reply && !y.running, "…it's cut off by the host's stop, once, and not run again", y);
   }
-  console.log("     how it went:", JSON.stringify(y));
+  console.log("     how it went:", plain(JSON.stringify(y)));
   ok(y?.times === 1, "…the person's message there once", y);
 }
 
@@ -235,7 +272,11 @@ try {
   await has("what stable wrote in between", async () => (await said(A)) + (await said(C)), "count poppies", "count violets", "letter-three");
   await count("…its message once", A, "letter-three");
   await talk(A, "m11", "count irises");
-  if (INSTALLED) { const r = host(["uninstall"]); ok(r.code === 0, "uninstalled", plain(r.out)); } else await stop();
+  if (!INSTALLED) await stop();
   files("at the end");
 } catch (e) { ok(false, "it went through to the end", plain(e.stack).slice(0, 600)); console.log(plain(log).slice(-800)); }
+finally {
+  // (its service isn't among what the kit ends, and an install that stopped half-way may have made it)
+  if (INSTALLED) { const r = [join(dir, "bin/current"), OLD.cmd[0]].map((exe) => existsSync(exe) && host(["uninstall", "--name", "sagebrush-host-trial"], exe)).find((x) => x && x.code === 0); ok(r, "uninstalled", "its service may still be there"); }
+}
 done();
