@@ -5341,7 +5341,7 @@ class EllipticCurve_rational_field:
             import _sage_ec_rr
             return _sage_ec_rr.elliptic_curve(self._a)
         import _sage_ec_ff
-        if type(R).__name__ == "FiniteField_ext":
+        if type(R).__name__ in ("FiniteField_ext", "NumberField_absolute"):
             return EllipticCurve(R, self.a_invariants())
         if not _sage_ec_ff._is_modp_ring(R):
             raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (R,))
