@@ -883,8 +883,8 @@ async function purgeStatus(rid) {
     const colsOk = cols.map((c) => c.name).join() === "owner,attempt_hash,request_digest,collection,version,state,created,retired" && cols.slice(0, 7).every((c) => c.notnull === 1) && cols[7].notnull === 0 && cols[0].pk === 1 && cols[1].pk === 2;
     const ix = (await db.prepare("PRAGMA index_list(upload_receipts)").all()).results.map((i) => `${i.name}:${i.origin}:${i.partial}`).sort();
     const cx = (await db.prepare("PRAGMA index_list(collections)").all()).results.map((i) => `${i.name}:${i.origin}`).sort();
-    ok(objs.join() === "table upload_receipts upload_receipts,index upload_receipts_collection upload_receipts,index upload_receipts_retired upload_receipts" && colsOk && ix.join() === "sqlite_autoindex_upload_receipts_1:pk:0,upload_receipts_collection:c:0,upload_receipts_retired:c:1" && cx.join() === "collections_owner:c,sqlite_autoindex_collections_1:pk",
-      "S7a 0005's post-check: the table and its 2 indexes, its columns and key, and collections' indexes unchanged: " + JSON.stringify({ objs, ix, cx }));
+    ok(objs.join() === "table upload_receipts upload_receipts,index upload_receipts_collection upload_receipts,index upload_receipts_retired upload_receipts" && colsOk && ix.join() === "sqlite_autoindex_upload_receipts_1:pk:0,upload_receipts_collection:c:0,upload_receipts_retired:c:1" && cx.join() === "collections_owner:c,collections_taken:c,sqlite_autoindex_collections_1:pk",
+      "S7a 0005's post-check: the table and its 2 indexes, its columns and key, and collections' own indexes, 0030's with them: " + JSON.stringify({ objs, ix, cx }));
     const { Miniflare: M2 } = require("miniflare");
     const m2 = new M2(convertV4MiniflareOptions({ workers: [{ name: "m", modules: true, script: "export default { fetch() { return new Response(null, { status: 404 }); } }", compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"] }] }));
     const d2 = await m2.getD1Database("SHARE_DB");

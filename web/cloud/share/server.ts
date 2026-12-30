@@ -22,6 +22,7 @@
 //                                      plan_required; 503 plan_unknown.  A link keeps its kind: 409 other_kind)
 //   GET  /api/share/collections/<id>/versions   yours: its versions, oldest first -> {versions: [{hash, created, size, title}]}
 //   GET  /api/share/c/<id>[?at=hash]   a collection's (latest) manifest
+//   GET  /api/share/held               -> {held: true|false}: whether any share is held back from its readers (503: not known)
 //   DELETE /api/share/collections/<id> delete a collection and its files
 //   POST /api/share/delete-everything  {confirm: "delete"}: all of yours
 //   POST /api/share/delete-account     {confirm: "delete my account", account}: the account itself and all it has here,
@@ -69,6 +70,7 @@ import { endReading, purgeHostDrives, readingEnded, type HostDriveEnv } from "..
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
 import { shutOut } from "../billing/block.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
+import { FIRST_STATE, HELD, latestShown, versionAt } from "./shown.ts";
 import { domainsValue, freshAfter, NO_SITES, PAID, paidNow } from "./paid.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { purgeFleet } from "../fleet/purge.ts";
@@ -1661,7 +1663,7 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
           ...guard(db, "(SELECT COUNT(*) FROM collections WHERE owner = ?1) <= ?2", id, MAX_COLLECTIONS),
         ]
       : []),
-    db.prepare("INSERT INTO versions (hash, collection, owner, created, size, manifest_key, manifest_bytes, title) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(hash) DO NOTHING").bind(hash, cid, id, t, size, key, bytes, title),
+    db.prepare(`INSERT INTO versions (hash, collection, owner, created, size, manifest_key, manifest_bytes, title, state) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ${FIRST_STATE("?9")}) ON CONFLICT(hash) DO NOTHING`).bind(hash, cid, id, t, size, key, bytes, title, kind),
   ];
   for (let i = 0; i < shas.length; i += 500) {
     const part = shas.slice(i, i + 500);
@@ -1722,10 +1724,11 @@ export async function sharePreview(env: ShareEnv, cid: string, at: string | null
     if (!db || !/^[a-z2-7]{12}$/.test(cid) || (at !== null && !/^[0-9a-f]{8,64}$/.test(at))) return null;
     const col = await db.prepare(`SELECT latest FROM collections c WHERE id = ?1 AND ${OWNER_PUBLIC} AND NOT ${ownerBlocked(env)}`).bind(cid).first<{ latest: string | null }>();
     if (!col?.latest) return null;
-    const v = await db.prepare("SELECT hash, title FROM versions WHERE collection = ?1 AND substr(hash, 1, length(?2)) = ?2 LIMIT 2").bind(cid, at ?? col.latest).all<{ hash: string; title: string | null }>();
-    if (v.results.length !== 1) return null;
-    const title = `${v.results[0].title ?? ""}`.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200);
-    return title ? { title, version: v.results[0].hash } : null;
+    // (only a version that may be shown: shown.ts)
+    const v = at === null ? await latestShown(db, cid) : await versionAt(db, cid, at).then((x) => (x?.shown ? x : null));
+    if (!v) return null;
+    const title = `${v.title ?? ""}`.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200);
+    return title ? { title, version: v.hash } : null;
   } catch {
     return null;
   }
@@ -1738,11 +1741,15 @@ async function getCollection(env: ShareEnv, cid: string, at: string | null): Pro
   // (not a 404, which tells the owner's own page that the share is gone for good, and to forget it)
   if (col.blocked) return err(403, "this collection isn't available");
   if (at && !/^[0-9a-f]{8,64}$/.test(at)) return err(400, "bad version");
-  const v = await db.prepare("SELECT hash, manifest_key FROM versions WHERE collection = ?1 AND substr(hash, 1, length(?2)) = ?2 LIMIT 2").bind(cid, at ?? col.latest).all<{ hash: string; manifest_key: string }>();
-  if (v.results.length !== 1) return err(404, "no such version");
-  const o = await env.SHARE_BUCKET!.get(v.results[0].manifest_key);
+  // (a reader's latest is the newest version that may be shown (shown.ts), the author's own newest or one before it)
+  const latest = await latestShown(db, cid);
+  const v = at === null ? latest : await versionAt(db, cid, at);
+  if (at !== null && !v) return err(404, "no such version");
+  // (as for a blocked owner, not a 404: the share is still there, and its author's page must not forget it)
+  if (!v || !latest || ("shown" in v && !v.shown)) return err(403, "this collection isn't available");
+  const o = await env.SHARE_BUCKET!.get(v.manifest_key);
   if (!o) return err(404, "no such version");
-  return json({ id: cid, version: v.results[0].hash, latest: col.latest, kind: col.kind, files_origin: env.FILES_ORIGIN ?? null, manifest: JSON.parse(await new Response(o.body).text()) });
+  return json({ id: cid, version: v.hash, latest: latest.hash, kind: col.kind, files_origin: env.FILES_ORIGIN ?? null, manifest: JSON.parse(await new Response(o.body).text()) });
 }
 
 /** one of the account's collections, its versions oldest first (the n-th is version n); 404 for a collection that isn't theirs */
@@ -2402,6 +2409,12 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
   }
   g = p.match(/^\/api\/share\/c\/([a-z2-7]{12})$/);
   if (g && m === "GET") return getCollection(env, g[1], url.searchParams.get("at"));
+  // (public, and only yes or no: whether a share is held back from its readers, asked before a deploy; never a "no" that
+  //  wasn't read)
+  if (p === "/api/share/held" && m === "GET") {
+    const r = await env.SHARE_DB.prepare(`SELECT ${HELD} AS held`).first<{ held: number }>().catch(() => null);
+    return r?.held === 0 || r?.held === 1 ? json({ held: r.held === 1 }) : err(503, "not known now");
+  }
   if (m !== "GET" && !sameSite(req)) return err(403, "cross-site request");
   if (p === "/auth/dev" && m === "POST") {
     if (!devGates(env)) return err(404, "not found");
