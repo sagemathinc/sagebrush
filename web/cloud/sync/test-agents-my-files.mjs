@@ -250,11 +250,15 @@ try {
     await put(b, "/both.txt", "one\ntwo\nthree\nfour\nFIVE\nsix\n");
     await nb(b, [["p", "x = 1"], ["q", "y = 2"], ["r", "z = 3"]]);
     for (const P of [a, b]) { await offline(P, false); await P.until(`(${PLACE}).line === "saved"`, 30000); }
-    const all = `${W}.read("/both.txt").then((r) => new TextDecoder().decode(r.content) === ${J("ONE\ntwo\nthree\nfour\nFIVE\nsix\n")})`;
-    for (const P of [a, b]) await P.until(all, 30000).catch(() => {});
-    const now = [];
-    for (const P of [a, b]) now.push([await names(P), await get(P, "/both.txt"), await cellsOf(P)]);
     const want = [["/both.ipynb", "/both.txt"], "ONE\ntwo\nthree\nfour\nFIVE\nsix\n", "p:x = 10 q:y = 2 r:z = 3"];
+    // (a file comes at a time: the notebook may be there a moment after the text. Each device gets as long for all of it)
+    const holds = async (P) => [await names(P), await get(P, "/both.txt"), await cellsOf(P)], now = [];
+    for (const P of [a, b]) {
+      const t = Date.now();
+      let x = await holds(P);
+      while (J(x) !== J(want) && Date.now() - t < 30000) { await new Promise((r) => setTimeout(r, 100)); x = await holds(P); }
+      now.push(x);
+    }
     ok(J(now) === J([want, want]), "a text and a notebook changed on both devices offline, in different places: both have both changes, and no conflict copy", now);
   }
 
