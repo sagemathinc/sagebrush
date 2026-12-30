@@ -553,11 +553,32 @@ def _identify(f, *balls):
 def _sorted_roots(g, digits=40):
     """(roots, d): the roots of g as Sage orders them (the real roots
     increasing, then the others by real part, then imaginary part), to d
-    digits, separated (_separated_roots)."""
+    digits, separated (_separated_roots).
+
+    The two roots of a conjugate pair get the same real part and radius.
+    The real parts of two pairs count as equal where their disks don't tell
+    them apart: the engine gives a real part 0 as 0 or as 10^-70.
+
+    EXAMPLES::
+
+        sage: from _sage_qqbar import _sorted_roots
+        sage: [r[1] > 0 for r in _sorted_roots([10^17 + 7, 0, 1])[0]]
+        [False, True]
+        sage: [round(float(r[1]), 3) for r in _sorted_roots([3, 0, 5, 0, 1])[0]]
+        [-2.074, -0.835, 0.835, 2.074]
+    """
     rs, d = _separated_roots(g, digits)
-    real = sorted([r for r in rs if r[1] == 0])
-    cx = sorted([r for r in rs if r[1] != 0])
-    return real + cx, d
+    real = sorted(r for r in rs if r[1] == 0)
+    column, columns = [], []
+    # (left to right; a column is the pairs with one real part, as far as their disks can tell)
+    for x, y, r in sorted(r for r in rs if r[1] > 0):
+        if column and x - r > max(a + e for a, _, e in column):
+            columns.append(column)
+            column = []
+        column.append((x, y, r))
+    columns.append(column)
+    # (the disk of a root, mirrored in the real axis, is one of its conjugate)
+    return real + [z for c in columns for z in sorted(((x, s * y, r) for x, y, r in c for s in (1, -1)), key=lambda z: z[1])], d
 
 
 # ------------------------------------------------------------------ the fields

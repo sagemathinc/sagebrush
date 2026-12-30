@@ -117,14 +117,15 @@ await part("codex exits before replying to turn/steer", async () => {
 for (const agent of ["claude", "codex"]) {
   await part(`${agent}: into its turn`, async () => {
     const h = open(`into-${agent}`), [id, a, b] = h.three(agent);
-    // (Claude Code's reply to the first one waits till the others went in)
-    const hold = process.env.STUB_HOLD = join(home, "reply-waits"); writeFileSync(hold, "> one");
+    // (Claude Code's reply to the first one waits till the others went in, and so does Codex's next command)
+    const hold = process.env.STUB_HOLD = process.env.STUB_STEPS_HOLD = join(home, "reply-waits"); writeFileSync(hold, "> one");
     h.C.send(id, { id: "m1", text: agent === "codex" ? "steps on" : "hold the build" });
     await h.takes(id); await nap(100);
     const said = [h.M.send(a, "kay", "one"), h.M.send(b, "kay", "two"), h.M.send(a, "kay", "three")];
     ok(said.every((s) => s === "Delivered to @kay.") && h.C.isRunning(id) && h.states(id, h.of(id, "one")) === "dispatching,delivered", "a message while it works goes into that turn at once", [said, h.states(id, h.of(id, "one"))]);
     ok(["one", "two", "three"].every((x) => h.states(id, h.of(id, x)) === "dispatching,delivered") && !h.C.queued.get(id), "…those that come before it was read too, each at once", ["two", "three"].map((x) => h.states(id, h.of(id, x))));
     ok(/already waits/.test(h.M.send(a, "kay", "one")) && h.theirs(id).length === 3, "…and the same one sent again, not read yet, isn't a second one", h.theirs(id).length);
+    if (agent === "codex") await until(() => jsonl(LOG).filter((x) => /> (one|two|three)$/m.test(x.turnSteer?.text ?? "")).length === 3, 15_000);
     rmSync(hold);
     await h.idle(id);
     const s = ["one", "two", "three"].map((x) => h.states(id, h.of(id, x)));
@@ -318,11 +319,13 @@ await part("the person's own message, their pause, and a full disk", async () =>
 await part("from another host, and as the turn begins", async () => {
   const secret = Buffer.alloc(32, 7), far = "f".repeat(26), tag = createHmac("sha256", secret).update("t").digest("hex").slice(0, 32);
   const h = open("far", undefined, { others: { place: "here", list: () => [{ id: far, name: "far", connected: true }], secret: () => secret, call: async () => ({ closed: { code: 4404, reason: "" } }) } }), [id, a] = h.three("codex");
+  const hold = process.env.STUB_STEPS_HOLD = join(home, "command-waits"); writeFileSync(hold, "");
   h.C.send(id, { id: "m1", text: "steps on" });
   h.M.send(a, "kay", "early"); // (its program isn't up yet)
   await until(() => /delivered$/.test(h.states(id, h.of(id, "early"))), 20_000);
   const bring = () => h.M.receive(far, { id: "x1", from: "remote", tags: [tag], to: "kay", text: "from far" }), one = bring(), two = bring();
   const early = h.states(id, h.of(id, "early"));
+  await until(() => jsonl(LOG).filter((x) => /> (early|from far)$/m.test(x.turnSteer?.text ?? "")).length === 2, 15_000); rmSync(hold);
   await h.idle(id);
   ok(early === "queued,dispatching,delivered" && h.states(id, h.of(id, "early")).endsWith("read"), "sent as the turn began: it goes in once the turn takes it", early);
   ok(["queued", "starting"].includes(one.state) && two.state === one.state && h.theirs(id).filter((m) => m.text === "from far").length === 1, "another host's agent's: here, not read yet, and brought again it's the same one", [one, two]);
