@@ -28,5 +28,10 @@
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-modes-kde-meanshift/tests/pack.rs :: window_edge_on_a_lattice :: let o = FlatOptions { seeds: Seeds::Given(q), max_iter: 0, cluster_all: true }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
  }
 }
