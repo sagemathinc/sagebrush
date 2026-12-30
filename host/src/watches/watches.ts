@@ -73,7 +73,7 @@ type Held = { line: string; key: string; at: number; from?: From; once?: true; /
  *  after a crash the same wakes go again as the same message, which the conversation takes once) */
 type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; lost: Record<string, number>; sending: Record<string, number>;
   /** the senders' own keys of wakes delivered in the last two days */
-  taken?: { key: string; at: number }[];
+  taken?: { key: string; at: number; /** its agent is known to have read it */ read?: true }[];
   /** per conversation, the last message delivered, until its agent is known to have had it (Chats.had) */
   sent?: Record<string, Sent>;
   /** per conversation, how many times the message on its way has gone, and when it last went (saved before it goes) */
@@ -115,7 +115,7 @@ export const WATCHES_STATE: StateFormat<State> = {
     const sending = d.sending ?? {};
     if (!isObj(sending) || !Object.values(sending).every((n) => Number.isSafeInteger(n) && (n as number) > 0)) throw new Error("sending isn't counts");
     const taken = d.taken ?? [];
-    if (!Array.isArray(taken) || !taken.every((x: any) => isObj(x) && typeof x.key === "string" && Number.isFinite(x.at))) throw new Error("taken isn't keys");
+    if (!Array.isArray(taken) || !taken.every((x: any) => isObj(x) && typeof x.key === "string" && Number.isFinite(x.at) && (x.read === undefined || x.read === true))) throw new Error("taken isn't keys");
     const sent = d.sent ?? {};
     if (!isObj(sent) || !Object.values(sent).every((x) => isObj(x) && typeof x.id === "string" && Array.isArray(x.lines) && x.lines.length > 0 && x.lines.every(isHeld) && (x.lost === undefined || Number.isSafeInteger(x.lost)))) throw new Error("sent isn't messages");
     const goes = d.goes ?? {};
@@ -157,6 +157,8 @@ export type WatchesOptions = {
    *  first: it goes again); "unread", it went into a turn that ended without its agent known to have it (it goes again,
    *  saying so); null, not known now */
   had?: (chat: string, id: string) => boolean | null | "unread" | "paused";
+  /** whether its agent is known to have read it: had() is true, too, of one that never will be */
+  hasRead?: (chat: string, id: string) => boolean;
   /** a wake is given up: the host stopped each time its turn began. Said to the person, in its conversation, once;
    *  false: it can't be said now (it's kept until it can) */
   gaveUp?: (chat: string, id: string, tries: number) => boolean;
@@ -465,13 +467,14 @@ export function openWatches(o: WatchesOptions) {
     return text;
   }
   /** Whether one with this key is held, or was delivered (as far back as those are kept). */
-  /** What became of the one with this key: it waits here; it was given to its agent, which may not have read it; its agent
-   *  had it. null: none is known. */
+  /** What became of the one with this key: it waits here; it was given to its agent, which isn't known to have read it; its
+   *  agent has read it. null: none is known. */
   function fateOf(chat: string, key: string): "waits" | "given" | "read" | null {
     if (st.sent?.[chat] || st.sending[chat]) settle();
     if (st.held[chat]?.some((h) => h.key === key)) return "waits";
     if (st.sent?.[chat]?.lines.some((h) => h.key === key)) return "given";
-    return st.taken?.some((x) => x.key === key) ? "read" : null;
+    const x = st.taken?.find((x) => x.key === key);
+    return x ? (x.read ? "read" : "given") : null;
   }
   const hasWake = (chat: string, key: string) => !!st.held[chat]?.some((h) => h.key === key) || !!st.taken?.some((x) => x.key === key);
   function hold(chat: string, lines: Held[]) {
@@ -519,6 +522,8 @@ export function openWatches(o: WatchesOptions) {
         st = { ...st, goes, held: { ...st.held, [chat]: [...m.lines.filter((h) => !known.delete(`${chat}/${h.key}`)).map((h) => ({ ...h, again: true as const })), ...(st.held[chat] ?? [])] }, lost: m.lost ? { ...st.lost, [chat]: (st.lost[chat] ?? 0) + m.lost } : st.lost };
         continue;
       }
+      // (had also says true of one that its agent never will have: what's told to its sender goes by the log)
+      if (had === true && m.lines.some((h) => h.once) && o.hasRead?.(chat, m.id)) { const its = new Set(m.lines.map((h) => h.key)); st = { ...st, taken: st.taken?.map((x) => (its.has(x.key) ? { ...x, read: true as const } : x)) }; }
       if (had === true) { const { [chat]: _g, ...goes } = st.goes ?? {}; st = { ...st, goes }; continue; }
       // (this host didn't stop, so it isn't one of its goes: it was held back while wake-ups are paused, and goes once they
       //  aren't; or its conversation's log couldn't be written, and it goes again in a minute)

@@ -172,9 +172,9 @@ const isOf = (x: unknown): Sent["is"] | null => (x === "sent" ? "waiting" : ["wa
 export function checkSent(x: unknown): SentAll {
   const a = map(x);
   if (a.ok !== true) return { ok: false, error: plain(a.error, 2000) || "no reason given" };
-  return { ok: true, sent: (Array.isArray(a.sent) ? a.sent : bad("list")).map(map).map((s: Record<string, unknown>) => ({ name: plain(s.name, 40), is: isOf(s.is) ?? bad("outcome"), ...(s.why === undefined ? {} : { why: plain(s.why, 300) }) })) };
+  return { ok: true, sent: (Array.isArray(a.sent) ? a.sent : bad("list")).map(map).map((s: Record<string, unknown>) => ({ name: plain(s.name, 40), is: isOf(s.is) ?? bad("outcome"), ...(s.why === undefined ? {} : { why: plain(s.why, 300) }), ...(s.chat === undefined ? {} : { chat: plain(s.chat, 16) }) })) };
 }
-const CHECKS = { agentfile: checkFile, agents: checkAgents, send: checkSent, browsers: checkBrowsers, remove: checkRemoved, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
+const CHECKS = { agentfile: checkFile, agents: checkAgents, send: checkSent, sent: checkSent, browsers: checkBrowsers, remove: checkRemoved, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };
 
 /** The host running on `dir`, asked; null: none answers there, or not as one would. */

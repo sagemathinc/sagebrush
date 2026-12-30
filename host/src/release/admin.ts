@@ -275,6 +275,12 @@ export function startAdmin(o: AdminOptions) {
         if (!m) return new Response("not up yet", { status: 503 });
         try { return Response.json(m.send(body)); } catch (e) { return Response.json({ ok: false, error: `not known to be sent: ${(e as Error)?.message ?? e}` }); }
       }
+      // (a path of its own: a host that doesn't know it says so, and never takes it for a message)
+      if (path === "/admin/sent") {
+        const m = o.fromProgram?.();
+        if (!m) return new Response("not up yet", { status: 503 });
+        return Response.json(m.stand(body));
+      }
       if (path === "/admin/restart") return Response.json(upgrade({ when: body?.when, install: String(body?.to ?? "") }));
       if (path === "/admin/check") { await o.updater?.check(); return Response.json({ ...status(), started }); }
       if (path === "/admin/upgrade") return Response.json(upgrade({ when: body?.when, rollback: body?.rollback === true, cancel: body?.cancel === true }));

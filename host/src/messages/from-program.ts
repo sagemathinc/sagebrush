@@ -3,7 +3,8 @@
 //   - It goes the way of every wake (watches.ts wakeSaved): on disk before it's said to be taken, sent once whatever
 //     stops in between, to an idle agent at once and to one at work into its running turn (one that can't take it now gets
 //     it once it can, or as the turn ends). The person's pause of wake-ups and the wake budget hold it, and never drop it.
-//   - The program is told where it stands, never more: written down here, given, or read (Sent). It may ask again.
+//   - The program is told where it stands, never more: written down here, given, or read (Sent). It may ask again, by its
+//     key and the chats it went to: that's a call of its own (stand), which can't send anything, on any host.
 //   - So it's the host's message, never the person's word nor another agent's. The agent is told which program it says it
 //     is, and that this isn't known: any program of this user can send one, an agent's too. Its text is quoted line by
 //     line, so that none of it reads as the host's own.
@@ -11,6 +12,7 @@
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { quoted } from "../board/words.ts";
 import type { Chats } from "../chats/chats.ts";
+import { CHAT_ID_RE } from "../chats/log.ts";
 import { type Watches, WAKE_CHARS } from "../watches/watches.ts";
 import type { Messages } from "./messages.ts";
 
@@ -21,18 +23,34 @@ export const FROM_RE = /^[A-Za-z0-9](?:[A-Za-z0-9 ._-]{0,38}[A-Za-z0-9])?$/, KEY
  *  `given`: its agent's program has it, and isn't known to have read it; `read`: it is; `failed`: it isn't written down;
  *  `unknown`: (only asked after) this host knows none with that key */
 export const IS = ["waiting", "held", "given", "read", "failed", "unknown"] as const;
-export type Sent = { name: string; is: (typeof IS)[number]; why?: string };
+export type Sent = { name: string; is: (typeof IS)[number]; why?: string; /** its chat: what's asked about later */ chat?: string };
 export type SentAll = { ok: true; sent: Sent[] } | { ok: false; error: string };
 export type FromProgram = ReturnType<typeof openFromProgram>;
 
 export function openFromProgram(o: { chats: Pick<Chats, "get">; messages: Pick<Messages, "directory">; watches: Pick<Watches, "wakeSaved" | "hasWake" | "fateOf" | "held">; known?: () => readonly string[]; now?: () => number; log?: (s: string) => void }) {
-  const now = o.now ?? Date.now, no = (error: string): SentAll => ({ ok: false, error: `nothing was sent: ${error}` });
+  const now = o.now ?? Date.now, keyIn = (key: string, chat: string) => `program-${key}-${chat}`, no = (error: string): SentAll => ({ ok: false, error: `nothing was sent: ${error}` });
   let lately: number[] = [];
+  /** Where each stands, as this host knows it now. */
+  const where = (key: string, chats: string[], names = chats): Sent[] => {
+    const held = new Map(o.watches.held().map((h) => [h.conversation, h]));
+    return chats.map((chat, i) => {
+      const name = names[i], is = o.watches.fateOf(chat, keyIn(key, chat)), h = held.get(chat);
+      if (is !== "waits") return { name, is: is ?? "unknown", chat };
+      if (h && ["paused", "limit", "failing", "refused"].includes(h.reason)) return { name, is: "held", why: h.why, chat };
+      return { name, is: "waiting", why: h?.reason === "restart" ? "the host restarts" : h?.reason !== "busy" ? "it goes in a moment" : h.minute ? "its agent is at work, and gets it into that turn in a moment" : "its agent is at work, and can't take it into that turn now", chat };
+    });
+  };
   return {
-    /** `key`: the caller's own for this message: asked again with it (its answer was lost), it's still sent once. `look`:
-     *  nothing is sent, only said what became of the one with that key. */
-    send(raw: { to?: unknown; text?: unknown; from?: unknown; key?: unknown; look?: unknown }): SentAll {
-      const { to, text, from, key, look } = raw ?? {}, known = o.known?.() ?? [];
+    /** What became of the one with this key, in those chats. Nothing is sent. */
+    stand(raw: { key?: unknown; chats?: unknown }): SentAll {
+      const { key, chats } = raw ?? {};
+      if (typeof key !== "string" || !KEY_RE.test(key) || !Array.isArray(chats) || !chats.length || chats.length > LIMITS.names || !chats.every((x) => typeof x === "string" && CHAT_ID_RE.test(x))) return { ok: false, error: "which message: its key, and its chats" };
+      return { ok: true, sent: where(key, chats) };
+    },
+    /** `key`: the caller's own for this message: asked again with it (its answer was lost), it's still sent once. `states`:
+     *  the caller knows all of IS; a command from before 0.1.35 knows only "sent", "held" and "failed", and is told those. */
+    send(raw: { to?: unknown; text?: unknown; from?: unknown; key?: unknown; states?: unknown }): { ok: true; sent: (Sent | { name: string; is: "sent" })[] } | { ok: false; error: string } {
+      const { to, text, from, key, states } = raw ?? {}, known = o.known?.() ?? [];
       if (!Array.isArray(to) || !to.length || !to.every((x) => typeof x === "string")) return no("to: the agents' names");
       const names = [...new Set((to as string[]).map((x) => x.trim().replace(/^@/, "").toLowerCase()))];
       if (names.length > LIMITS.names) return no(`at most ${LIMITS.names} agents at once`);
@@ -49,18 +67,7 @@ export function openFromProgram(o: { chats: Pick<Chats, "get">; messages: Pick<M
         else wrong.push(it.length ? `${it.length} agents are called @${name}: give the chat's id instead (agent list --json)` : `there's no agent @${name.replace(/[^\w-]/g, "?").slice(0, 40)} here (agent list says who is)`);
       }
       if (wrong.length) return no(wrong.join("; "));
-      const at = now(), keys = chats.map((c) => `program-${key}-${c}`);
-      // (where each stands, as this host knows it now)
-      const stand = (): Sent[] => {
-        const held = new Map(o.watches.held().map((h) => [h.conversation, h]));
-        return names.map((name, i) => {
-          const is = o.watches.fateOf(chats[i], keys[i]), h = held.get(chats[i]);
-          if (is !== "waits") return { name, is: is ?? "unknown" };
-          if (h && ["paused", "limit", "failing", "refused"].includes(h.reason)) return { name, is: "held", why: h.why };
-          return { name, is: "waiting", why: h?.reason === "restart" ? "the host restarts" : h?.reason !== "busy" ? "it goes in a moment" : h.minute ? "its agent is at work, and gets it into that turn in a moment" : "its agent is at work, and can't take it into that turn now" };
-        });
-      };
-      if (look === true) return { ok: true, sent: stand() };
+      const at = now(), keys = chats.map((c) => keyIn(key, c));
       const fresh = chats.filter((c, i) => !o.watches.hasWake(c, keys[i]));
       lately = lately.filter((t) => at - t < 60_000);
       if (lately.length + fresh.length > LIMITS.minute) return no(`more than ${LIMITS.minute} messages from programs in a minute: wait a minute`);
@@ -69,9 +76,9 @@ export function openFromProgram(o: { chats: Pick<Chats, "get">; messages: Pick<M
       if (full.length) return no(`${LIMITS.waiting} wait already for ${full.map((n) => `@${n}`).join(", ")}`);
       lately.push(...fresh.map(() => at));
       const saved = chats.map((c, i) => o.watches.wakeSaved(c, line, keys[i]));
-      const sent = stand().map((s, i): Sent => (saved[i] ? s : { name: s.name, is: "failed", why: "this host couldn't write it down" }));
+      const sent = where(key, chats, names).map((s, i): Sent => (saved[i] ? s : { name: s.name, is: "failed", why: "this host couldn't write it down" }));
       o.log?.(`[messages] from the program ${from}: to ${names.map((n) => `@${n}`).join(", ")}${saved.every(Boolean) ? "" : " (not all written down)"}`);
-      return { ok: true, sent };
+      return { ok: true, sent: states === true ? sent : sent.map(({ name, is, why }) => (is === "held" || is === "failed" ? { name, is, why } : { name, is: "sent" as const })) };
     },
   };
 }

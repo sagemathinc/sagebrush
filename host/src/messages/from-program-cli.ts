@@ -32,7 +32,7 @@ export async function fromProgramCli(argv: string[]): Promise<void> {
     const f = stdin ? 0 : expand(String(got["--file"]));
     try { text = readFileSync(f, "utf8"); } catch (e) { throw new Error(`nothing was sent: ${stdin ? "what was piped in" : f} couldn't be read (${(e as NodeJS.ErrnoException).code ?? "no code"})`); }
   }
-  const body = { to: names[0].split(",").map((s) => s.trim()).filter(Boolean), text, from: String(got["--from"] ?? "a script"), key: randomBytes(12).toString("hex") };
+  const body = { to: names[0].split(",").map((s) => s.trim()).filter(Boolean), text, from: String(got["--from"] ?? "a script"), key: randomBytes(12).toString("hex"), states: true };
   // (a host that restarts is away for some seconds: asked again with the same key, which sends it once)
   const until = Date.now() + wait * 1000;
   let r = await adminCall(dir, "send", body);
@@ -42,14 +42,17 @@ export async function fromProgramCli(argv: string[]): Promise<void> {
   let sent = r.sent;
   const end = Date.now() + reads * 1000;
   const failed = new Set(sent.filter((s) => s.is === "failed").map((s) => s.name)), over = () => sent.every((s) => s.is === "read" || failed.has(s.name));
-  // (asked only what became of it: a look sends nothing. A host that restarts meanwhile still has it)
-  while (waits && !over() && Date.now() < end) {
+  // (asked by its key and the chats it went to, whatever they're called by then, over a path that sends nothing. A host that
+  //  restarts meanwhile still has it. One from before 0.1.35 names no chats: it can't say what became of it)
+  const old = waits && !over() && sent.some((s) => !failed.has(s.name) && !s.chat), ask = sent.filter((s) => s.chat);
+  while (waits && !old && !over() && Date.now() < end) {
     await new Promise((ok) => setTimeout(ok, Math.min(1000, Math.max(50, end - Date.now()))));
-    const l = await adminCall(dir, "send", { ...body, look: true });
-    if (l?.ok && l.sent.length === sent.length) sent = l.sent.map((s, i) => (failed.has(s.name) || s.is === "unknown" ? sent[i] : s));
+    const l = await adminCall(dir, "sent", { key: body.key, chats: ask.map((s) => s.chat) }), by = new Map((l?.ok ? l.sent : []).map((s) => [s.chat, s]));
+    sent = sent.map((s) => { const x = s.chat ? by.get(s.chat) : undefined; return x && x.is !== "unknown" ? { ...x, name: s.name } : s; });
   }
   const SAYS: Record<(typeof sent)[number]["is"], string> = { read: "read", given: "given to it, and not known to be read yet", waiting: "written down, and waiting", held: "written down, and held for now", failed: "NOT sent", unknown: "not known here" };
   for (const s of sent) (s.is === "failed" ? console.error : console.log)(`@${s.name}  ${SAYS[s.is]}${s.why ? `: ${s.why}` : ""}`);
+  if (old) console.error("sagebrush-host: this host is from before 0.1.35 and can't say whether an agent has read it");
   if (failed.size || !sent.length) process.exitCode = 1;
   else if (waits && !over()) process.exitCode = 3;
 }

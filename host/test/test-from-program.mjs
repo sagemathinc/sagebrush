@@ -73,6 +73,45 @@ try {
   ok(read.code === 0 && /^@busy  read$/m.test(read.out) && told().includes("news one"), "--until-read: it ends with 0 once its agent has read it", read);
   ok(await until(() => !H.chats.isRunning(S), 25_000) && times(texts(S), "news one") === 1 && times(texts(S), "news zero") === 1, "…each once", got(S).map((e) => e.params.id));
   delete process.env.STUB_TAKE_MS;
+
+  // ================= "read" only where its agent is known to have read it
+  for (const kind of ["claude", "codex"]) {
+    const X = agent(kind, `cut-${kind}`), stop = join(home, `before-${kind}`); writeFileSync(stop, ""); process.env.STUB_BEFORE_TAKE = stop;
+    const asked = cli([`cut-${kind}`, "--text", "c3 before stop", "--until-read", "4"]);
+    await until(() => H.chats.isRunning(X), 10_000); if (kind === "claude") await Bun.sleep(320); H.chats.interrupt(X);
+    const r = await asked, had = kind === "claude" ? false : H.chats.get(X).after(0, 1e9).some((e) => ["text_delta", "tool_call_started"].includes(e.params.event?.type));
+    delete process.env.STUB_BEFORE_TAKE;
+    ok(had || (r.code === 3 && !/  read$/m.test(r.out)), `${kind}: stopped before it took the message: never said to be read`, [r, H.chats.get(X).after(0, 1e9).map((e) => e.params.state ?? e.params.event?.type ?? e.method)]);
+  }
+  // (as the host is started anew: what was read stays so, and what wasn't)
+  const keyR = "stay-read-1", keyN = "stay-not-1", N = H.messages.directory().find((x) => x.handle === "cut-claude").conversation;
+  await adminCall(dir, "send", { to: ["quiet"], text: "stays read", from: "x", key: keyR, states: true });
+  const isRead = async (key, chat) => (await adminCall(dir, "sent", { key, chats: [chat] }))?.sent?.[0].is;
+  ok(await until(async () => (await isRead(keyR, C)) === "read", 20_000), "asked by its key and chat: read, once its agent has answered", await isRead(keyR, C));
+  writeFileSync(join(home, "before-again"), ""); process.env.STUB_BEFORE_TAKE = join(home, "before-again");
+  await adminCall(dir, "send", { to: ["cut-claude"], text: "stays unread", from: "x", key: keyN, states: true }); await until(() => H.chats.isRunning(N), 10_000); await Bun.sleep(320); H.chats.interrupt(N); await until(() => !H.chats.isRunning(N), 10_000); delete process.env.STUB_BEFORE_TAKE;
+  await Bun.sleep(600); H.stop(); H = startHost(opts); await until(async () => (await isRead(keyR, C)) !== undefined, 10_000);
+  ok((await isRead(keyR, C)) === "read" && (await isRead(keyN, N)) === "given", "…the same after the host's restart, and one that never was isn't", [await isRead(keyR, C), await isRead(keyN, N)]);
+
+  // ================= a command and a host of two versions
+  const oldAsk = await adminCall(dir, "send", { to: ["quiet"], text: "from an older command", from: "x", key: "older-command" }), oldFile = JSON.parse(readFileSync(join(dir, "state/admin.json"), "utf8"));
+  const raw = async (path, body) => (await fetch(`http://sagebrush-host/admin/${path}`, { unix: oldFile.socket, method: "POST", headers: { authorization: `Bearer ${oldFile.token}`, "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+  const plain = await raw("send", { to: ["quiet"], text: "from an older command", from: "x", key: "older-command" });
+  ok(oldAsk.ok && JSON.stringify(plain) === '{"ok":true,"sent":[{"name":"quiet","is":"sent"}]}', "a command from before 0.1.35 is answered in the words it knows", plain);
+  // (the name goes to another agent while the command waits: that one gets nothing)
+  process.env.STUB_TAKE_MS = "2500"; const F1 = agent("claude", "moves"), F2 = agent("claude", "other-one"); H.chats.send(F1, { id: "busy", text: "work a while" });
+  const moved = cli(["moves", "--text", "for the first", "--until-read", "30"]); await until(() => H.watches.held().some((h) => h.conversation === F1) || texts(F1).includes("for the first"), 20_000);
+  H.messages.setAgent(F1, { handle: "earlier", tags: [] }); H.messages.setAgent(F2, { handle: "moves", tags: [] });
+  const mv = await moved; await Bun.sleep(300); delete process.env.STUB_TAKE_MS;
+  ok(mv.code === 0 && times(texts(F1), "for the first") === 1 && !got(F2).length, "its name goes to another agent meanwhile: sent once, to the first, and nothing to the other", [mv, texts(F2)]);
+  // (a host from before 0.1.35: it knows no question about a message, and answers a second "send" by the names of then)
+  {
+    const { createServer } = await import("node:http"), sends = [], home2 = join(home, "older"), st = join(home2, "state"), sock = join(home2, "sock"); mkdirSync(st, { recursive: true, mode: 0o700 }); mkdirSync(sock, { mode: 0o700 });
+    const srv = createServer((q, a) => { let b = ""; q.on("data", (x) => { b += x; }); q.on("end", () => { if (q.url !== "/admin/send") { a.statusCode = 404; return a.end("not found"); } sends.push(JSON.parse(b)); a.setHeader("content-type", "application/json"); a.end('{"ok":true,"sent":[{"name":"lead","is":"sent"}]}'); }); });
+    await new Promise((r) => srv.listen(join(sock, "admin.sock"), r)); writeFileSync(join(st, "admin.json"), JSON.stringify({ ...oldFile, socket: join(sock, "admin.sock"), token: "t".repeat(43) }), { mode: 0o600 });
+    const p = Bun.spawn(["bun", CLI, "agent", "send", "lead", "--text", "to an older host", "--until-read", "3", "--dir", home2], { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, HOME: home } }), [o, e] = [await new Response(p.stdout).text(), await new Response(p.stderr).text()], code = await p.exited;
+    ok(code === 3 && sends.length === 1 && /written down, and waiting/.test(o) && /before 0\.1\.35 and can't say/.test(e), "an older host: asked to send once, never again, and it's said that it can't say more", [code, o, e, sends.length]); srv.close();
+  }
   H.watches.setPaused(true);
   const held = await cli(["busy", "--text", "news two"]);
   ok(held.code === 0 && /^@busy  written down, and held for now: wake-ups are paused$/m.test(held.out), "the person paused wake-ups: written down, and said to be held", held);
@@ -84,7 +123,7 @@ try {
   ok(came.code === 0 && /held for now: wake-ups are paused/.test(came.out) && H.watches.held()[0]?.n === 2, "a host that restarts: the command waits for it, says that it's held, and the one from before is still there", [came, H.watches.held()]);
   H.watches.setPaused(false);
   ok(await until(() => texts(S).includes("news two") && texts(S).includes("news three") && !H.chats.isRunning(S), 20_000) && times(texts(S), "news two") === 1 && times(texts(S), "news three") === 1, "…and both go once, when the person lets them", got(S).slice(-3));
-  const body = { to: ["busy"], text: "news four", from: "x", key: "samekey-1" }, twice = [await adminCall(dir, "send", body), await adminCall(dir, "send", body)];
+  const body = { to: ["busy"], text: "news four", from: "x", key: "samekey-1", states: true }, twice = [await adminCall(dir, "send", body), await adminCall(dir, "send", body)];
   await until(() => texts(S).includes("news four") && !H.chats.isRunning(S), 20_000);
   const thrice = await adminCall(dir, "send", body); await Bun.sleep(500);
   ok([...twice, thrice].every((r) => r.ok && ["waiting", "given", "read"].includes(r.sent[0].is)) && thrice.sent[0].is === "read" && times(texts(S), "news four") === 1, "asked again with its key, before or after it went: sent once", [twice, thrice]);
