@@ -348,7 +348,7 @@ try {
   await say('both <img src="/Attachments/c1/two.png" width=30> ![gone](/Attachments/c1/gone.png) ![web](https://example.com/Attachments/c1/three.png) ![up](/Attachments/c1/../../pics/wide.png)');
   tp = await nextTurn();
   ok("LF-pics-turn", JSON.stringify(tp.pictures?.map((p) => p.name)) === JSON.stringify(["/Attachments/c1/two.png"]) && /not shown to you with this message: \/Attachments\/c1\/gone\.png \(it couldn't be read/.test(tp.prompt) && !/not shown[\s\S]*(three|wide)/.test(tp.prompt), "  ...only this browser's attachments that the message names; one that's gone is said to the agent", { prompt: tp.prompt, names: tp.pictures?.map((p) => p.name) });
-  ok("LF-pics-said", await ev(`/A picture in your message couldn't be shown to the agent/.test(document.body.innerText)`), "  ...and to the person");
+  ok("LF-pics-said", await ev(`/A picture in your message couldn't be shown to the agent: it couldn't be read: is it still there\\?(?!\\.)/.test(document.body.innerText)`), "  ...and to the person, with one mark at its end");
 
   // ---- >_ : the panel, and the terminal asked for
   await ev(`(document.getElementById('lp-term-btn').click(), true)`);
