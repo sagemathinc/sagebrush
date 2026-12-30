@@ -1,0 +1,236 @@
+Laurent over ZZ | [[], []]
+Laurent over QQ | [[], []]
+Laurent over GF2 | [[], []]
+Laurent over GF5 | [[], []]
+Laurent over GF7 | [[], []]
+Laurent over GF4 | [[], []]
+Laurent over GF25 | [[], []]
+Laurent over Z6 | [[], []]
+Laurent over RR | [[], []]
+Laurent over RR100 | [[], []]
+Laurent over RDF | [[], []]
+Laurent over CC | [[], []]
+Laurent over CDF | [[], []]
+Laurent over AA | [[], []]
+Laurent over QQbar | [[], []]
+Laurent over Qs2 | [[], []]
+Laurent over Qi | [[], []]
+Laurent over C5 | [[], []]
+Laurent over RIF | [[], []]
+Laurent over Qp5 | [[], []]
+Laurent over Zp5 | [[], []]
+series over QQ, change_ring itself | (Power Series Ring in q over Rational Field, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+series over QQ, change_ring base_ring | (Power Series Ring in q over Rational Field, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+series over QQ, change_ring Laurent | (Laurent Series Ring in q over Rational Field, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+Laurent over QQ, change_ring itself | (Laurent Series Ring in q over Rational Field, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+Laurent over QQ, change_ring base_ring | (Laurent Series Ring in q over Rational Field, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+Laurent over QQ, change_ring Laurent | (Laurent Series Ring in q over Rational Field, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+series over ZZ, change_ring itself | (Power Series Ring in q over Integer Ring, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+series over ZZ, change_ring base_ring | (Power Series Ring in q over Integer Ring, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+series over ZZ, change_ring Laurent | (Laurent Series Ring in q over Integer Ring, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+Laurent over ZZ, change_ring itself | (Laurent Series Ring in q over Integer Ring, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+Laurent over ZZ, change_ring base_ring | (Laurent Series Ring in q over Integer Ring, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+Laurent over ZZ, change_ring Laurent | (Laurent Series Ring in q over Integer Ring, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+series over GF7, change_ring itself | (Power Series Ring in q over Finite Field of size 7, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+series over GF7, change_ring base_ring | (Power Series Ring in q over Finite Field of size 7, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+series over GF7, change_ring Laurent | (Laurent Series Ring in q over Finite Field of size 7, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+Laurent over GF7, change_ring itself | (Laurent Series Ring in q over Finite Field of size 7, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+Laurent over GF7, change_ring base_ring | (Laurent Series Ring in q over Finite Field of size 7, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+Laurent over GF7, change_ring Laurent | (Laurent Series Ring in q over Finite Field of size 7, [q, 1, 1, 0, 1 + q, 2, 0, 1], True)
+Qp[x], change_ring | (Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 6, True)
+Qp[x] beside 1/2 | (Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 6, [(1 + O(5^6))*x, 1 + O(5^6), 3 + 2*5 + 2*5^2 + 2*5^3 + 2*5^4 + 2*5^5 + O(5^6), 3 + O(5^6)])
+Qp[x] beside 1/5 | (Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 6, [(1 + O(5^6))*x, 1 + O(5^6), 5^-1 + O(5^5), 3 + O(5^6)])
+Qp[x] beside a vector | (Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 6, [(1 + O(5^6))*x, 1 + O(5^6), 3 + 2*5 + 2*5^2 + 2*5^3 + 2*5^4 + 2*5^5 + O(5^6), 3 + O(5^6)])
+Qp[x] beside Zp | (Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 6, [(1 + O(5^6))*x, 1 + O(5^6), 2 + O(5^6), 3 + O(5^6)])
+Qp[x] beside Qp | (Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 6, [(1 + O(5^6))*x, 1 + O(5^6), 2 + O(5^6), 5^-1 + O(5^5)])
+Zp[x], change_ring | (Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 6, True)
+Zp[x] beside 1/2 | (Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 6, [(1 + O(5^6))*x, 1 + O(5^6), 3 + 2*5 + 2*5^2 + 2*5^3 + 2*5^4 + 2*5^5 + O(5^6), 3 + O(5^6)])
+Zp[x] beside 1/5 | (Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 6, [(1 + O(5^6))*x, 1 + O(5^6), 5^-1 + O(5^5), 3 + O(5^6)])
+Zp[x] beside a vector | (Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 6, [(1 + O(5^6))*x, 1 + O(5^6), 3 + 2*5 + 2*5^2 + 2*5^3 + 2*5^4 + 2*5^5 + O(5^6), 3 + O(5^6)])
+Zp[x] beside Zp | (Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 6, [(1 + O(5^6))*x, 1 + O(5^6), 2 + O(5^6), 3 + O(5^6)])
+Zp[x] beside Qp | (Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 6, [(1 + O(5^6))*x, 1 + O(5^6), 2 + O(5^6), 5^-1 + O(5^5)])
+series over RR, M/2 | (Power Series Ring in q over Real Field with 53 bits of precision, [[0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [0.500000000000000, 0.000000000000000], [0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000]])
+series over RR, M/(-4) | (Power Series Ring in q over Real Field with 53 bits of precision, [[0.000000000000000, -0.250000000000000], [-0.250000000000000, 0.000000000000000], [-0.250000000000000, 0.000000000000000], [0.000000000000000, -0.250000000000000], [-0.250000000000000, 0.000000000000000], [-0.500000000000000, 0.000000000000000]])
+series over RR, M/int(2) | (Power Series Ring in q over Real Field with 53 bits of precision, [[0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [0.500000000000000, 0.000000000000000], [0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000]])
+series over RR, -M/2 | (Power Series Ring in q over Real Field with 53 bits of precision, [[0.000000000000000, -0.500000000000000], [-0.500000000000000, 0.000000000000000], [-0.500000000000000, 0.000000000000000], [0.000000000000000, -0.500000000000000], [-0.500000000000000, 0.000000000000000], [-1.00000000000000, 0.000000000000000]])
+series over RR, (M+M)/2 | (Power Series Ring in q over Real Field with 53 bits of precision, [[0.000000000000000, 1.00000000000000], [1.00000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000], [0.000000000000000, 1.00000000000000], [1.00000000000000, 0.000000000000000], [2.00000000000000, 0.000000000000000]])
+series over RR, (M*M)/4 | (Power Series Ring in q over Real Field with 53 bits of precision, [[0.250000000000000, 0.000000000000000], [0.000000000000000, 0.500000000000000], [0.000000000000000, 0.500000000000000], [0.250000000000000, 0.000000000000000]])
+series over RR, rings | [True, True, True, True, True, True, True, True]
+Laurent over RR, M/2 | (Laurent Series Ring in q over Real Field with 53 bits of precision, [[0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [0.500000000000000, 0.000000000000000], [0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000]])
+Laurent over RR, M/(-4) | (Laurent Series Ring in q over Real Field with 53 bits of precision, [[0.000000000000000, -0.250000000000000], [-0.250000000000000, 0.000000000000000], [-0.250000000000000, 0.000000000000000], [0.000000000000000, -0.250000000000000], [-0.250000000000000, 0.000000000000000], [-0.500000000000000, 0.000000000000000]])
+Laurent over RR, M/int(2) | (Laurent Series Ring in q over Real Field with 53 bits of precision, [[0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [0.500000000000000, 0.000000000000000], [0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000]])
+Laurent over RR, -M/2 | (Laurent Series Ring in q over Real Field with 53 bits of precision, [[0.000000000000000, -0.500000000000000], [-0.500000000000000, 0.000000000000000], [-0.500000000000000, 0.000000000000000], [0.000000000000000, -0.500000000000000], [-0.500000000000000, 0.000000000000000], [-1.00000000000000, 0.000000000000000]])
+Laurent over RR, (M+M)/2 | (Laurent Series Ring in q over Real Field with 53 bits of precision, [[0.000000000000000, 1.00000000000000], [1.00000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000], [0.000000000000000, 1.00000000000000], [1.00000000000000, 0.000000000000000], [2.00000000000000, 0.000000000000000]])
+Laurent over RR, (M*M)/4 | (Laurent Series Ring in q over Real Field with 53 bits of precision, [[0.250000000000000, 0.000000000000000], [0.000000000000000, 0.500000000000000], [0.000000000000000, 0.500000000000000], [0.250000000000000, 0.000000000000000]])
+Laurent over RR, rings | [True, True, True, True, True, True, True, True]
+series over RDF, M/2 | (Power Series Ring in q over Real Double Field, [[0.0, 0.5], [0.5, 0.0], [0.5, 0.0], [0.0, 0.5], [0.5, 0.0], [1.0, 0.0]])
+series over RDF, M/(-4) | (Power Series Ring in q over Real Double Field, [[0.0, -0.25], [-0.25, 0.0], [-0.25, 0.0], [0.0, -0.25], [-0.25, 0.0], [-0.5, 0.0]])
+series over RDF, M/int(2) | (Power Series Ring in q over Real Double Field, [[0.0, 0.5], [0.5, 0.0], [0.5, 0.0], [0.0, 0.5], [0.5, 0.0], [1.0, 0.0]])
+series over RDF, -M/2 | (Power Series Ring in q over Real Double Field, [[0.0, -0.5], [-0.5, 0.0], [-0.5, 0.0], [0.0, -0.5], [-0.5, 0.0], [-1.0, 0.0]])
+series over RDF, (M+M)/2 | (Power Series Ring in q over Real Double Field, [[0.0, 1.0], [1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 0.0], [2.0, 0.0]])
+series over RDF, (M*M)/4 | (Power Series Ring in q over Real Double Field, [[0.25, 0.0], [0.0, 0.5], [0.0, 0.5], [0.25, 0.0]])
+series over RDF, rings | [True, True, True, True, True, True, True, True]
+Laurent over RDF, M/2 | (Laurent Series Ring in q over Real Double Field, [[0.0, 0.5], [0.5, 0.0], [0.5, 0.0], [0.0, 0.5], [0.5, 0.0], [1.0, 0.0]])
+Laurent over RDF, M/(-4) | (Laurent Series Ring in q over Real Double Field, [[0.0, -0.25], [-0.25, 0.0], [-0.25, 0.0], [0.0, -0.25], [-0.25, 0.0], [-0.5, 0.0]])
+Laurent over RDF, M/int(2) | (Laurent Series Ring in q over Real Double Field, [[0.0, 0.5], [0.5, 0.0], [0.5, 0.0], [0.0, 0.5], [0.5, 0.0], [1.0, 0.0]])
+Laurent over RDF, -M/2 | (Laurent Series Ring in q over Real Double Field, [[0.0, -0.5], [-0.5, 0.0], [-0.5, 0.0], [0.0, -0.5], [-0.5, 0.0], [-1.0, 0.0]])
+Laurent over RDF, (M+M)/2 | (Laurent Series Ring in q over Real Double Field, [[0.0, 1.0], [1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 0.0], [2.0, 0.0]])
+Laurent over RDF, (M*M)/4 | (Laurent Series Ring in q over Real Double Field, [[0.25, 0.0], [0.0, 0.5], [0.0, 0.5], [0.25, 0.0]])
+Laurent over RDF, rings | [True, True, True, True, True, True, True, True]
+series over RR100, M/2 | (Power Series Ring in q over Real Field with 100 bits of precision, [[0.00000000000000000000000000000, 0.50000000000000000000000000000], [0.50000000000000000000000000000, 0.00000000000000000000000000000], [0.50000000000000000000000000000, 0.00000000000000000000000000000], [0.00000000000000000000000000000, 0.50000000000000000000000000000], [0.50000000000000000000000000000, 0.00000000000000000000000000000], [1.0000000000000000000000000000, 0.00000000000000000000000000000]])
+series over RR100, M/(-4) | (Power Series Ring in q over Real Field with 100 bits of precision, [[0.00000000000000000000000000000, -0.25000000000000000000000000000], [-0.25000000000000000000000000000, 0.00000000000000000000000000000], [-0.25000000000000000000000000000, 0.00000000000000000000000000000], [0.00000000000000000000000000000, -0.25000000000000000000000000000], [-0.25000000000000000000000000000, 0.00000000000000000000000000000], [-0.50000000000000000000000000000, 0.00000000000000000000000000000]])
+series over RR100, M/int(2) | (Power Series Ring in q over Real Field with 100 bits of precision, [[0.00000000000000000000000000000, 0.50000000000000000000000000000], [0.50000000000000000000000000000, 0.00000000000000000000000000000], [0.50000000000000000000000000000, 0.00000000000000000000000000000], [0.00000000000000000000000000000, 0.50000000000000000000000000000], [0.50000000000000000000000000000, 0.00000000000000000000000000000], [1.0000000000000000000000000000, 0.00000000000000000000000000000]])
+series over RR100, -M/2 | (Power Series Ring in q over Real Field with 100 bits of precision, [[0.00000000000000000000000000000, -0.50000000000000000000000000000], [-0.50000000000000000000000000000, 0.00000000000000000000000000000], [-0.50000000000000000000000000000, 0.00000000000000000000000000000], [0.00000000000000000000000000000, -0.50000000000000000000000000000], [-0.50000000000000000000000000000, 0.00000000000000000000000000000], [-1.0000000000000000000000000000, 0.00000000000000000000000000000]])
+series over RR100, (M+M)/2 | (Power Series Ring in q over Real Field with 100 bits of precision, [[0.00000000000000000000000000000, 1.0000000000000000000000000000], [1.0000000000000000000000000000, 0.00000000000000000000000000000], [1.0000000000000000000000000000, 0.00000000000000000000000000000], [0.00000000000000000000000000000, 1.0000000000000000000000000000], [1.0000000000000000000000000000, 0.00000000000000000000000000000], [2.0000000000000000000000000000, 0.00000000000000000000000000000]])
+series over RR100, (M*M)/4 | (Power Series Ring in q over Real Field with 100 bits of precision, [[0.25000000000000000000000000000, 0.00000000000000000000000000000], [0.00000000000000000000000000000, 0.50000000000000000000000000000], [0.00000000000000000000000000000, 0.50000000000000000000000000000], [0.25000000000000000000000000000, 0.00000000000000000000000000000]])
+series over RR100, rings | [True, True, True, True, True, True, True, True]
+Laurent over RR100, M/2 | (Laurent Series Ring in q over Real Field with 100 bits of precision, [[0.00000000000000000000000000000, 0.50000000000000000000000000000], [0.50000000000000000000000000000, 0.00000000000000000000000000000], [0.50000000000000000000000000000, 0.00000000000000000000000000000], [0.00000000000000000000000000000, 0.50000000000000000000000000000], [0.50000000000000000000000000000, 0.00000000000000000000000000000], [1.0000000000000000000000000000, 0.00000000000000000000000000000]])
+Laurent over RR100, M/(-4) | (Laurent Series Ring in q over Real Field with 100 bits of precision, [[0.00000000000000000000000000000, -0.25000000000000000000000000000], [-0.25000000000000000000000000000, 0.00000000000000000000000000000], [-0.25000000000000000000000000000, 0.00000000000000000000000000000], [0.00000000000000000000000000000, -0.25000000000000000000000000000], [-0.25000000000000000000000000000, 0.00000000000000000000000000000], [-0.50000000000000000000000000000, 0.00000000000000000000000000000]])
+Laurent over RR100, M/int(2) | (Laurent Series Ring in q over Real Field with 100 bits of precision, [[0.00000000000000000000000000000, 0.50000000000000000000000000000], [0.50000000000000000000000000000, 0.00000000000000000000000000000], [0.50000000000000000000000000000, 0.00000000000000000000000000000], [0.00000000000000000000000000000, 0.50000000000000000000000000000], [0.50000000000000000000000000000, 0.00000000000000000000000000000], [1.0000000000000000000000000000, 0.00000000000000000000000000000]])
+Laurent over RR100, -M/2 | (Laurent Series Ring in q over Real Field with 100 bits of precision, [[0.00000000000000000000000000000, -0.50000000000000000000000000000], [-0.50000000000000000000000000000, 0.00000000000000000000000000000], [-0.50000000000000000000000000000, 0.00000000000000000000000000000], [0.00000000000000000000000000000, -0.50000000000000000000000000000], [-0.50000000000000000000000000000, 0.00000000000000000000000000000], [-1.0000000000000000000000000000, 0.00000000000000000000000000000]])
+Laurent over RR100, (M+M)/2 | (Laurent Series Ring in q over Real Field with 100 bits of precision, [[0.00000000000000000000000000000, 1.0000000000000000000000000000], [1.0000000000000000000000000000, 0.00000000000000000000000000000], [1.0000000000000000000000000000, 0.00000000000000000000000000000], [0.00000000000000000000000000000, 1.0000000000000000000000000000], [1.0000000000000000000000000000, 0.00000000000000000000000000000], [2.0000000000000000000000000000, 0.00000000000000000000000000000]])
+Laurent over RR100, (M*M)/4 | (Laurent Series Ring in q over Real Field with 100 bits of precision, [[0.25000000000000000000000000000, 0.00000000000000000000000000000], [0.00000000000000000000000000000, 0.50000000000000000000000000000], [0.00000000000000000000000000000, 0.50000000000000000000000000000], [0.25000000000000000000000000000, 0.00000000000000000000000000000]])
+Laurent over RR100, rings | [True, True, True, True, True, True, True, True]
+series over CC, M/2 | (Power Series Ring in q over Complex Field with 53 bits of precision, [[0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [0.500000000000000, 0.000000000000000], [0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000]])
+series over CC, M/(-4) | (Power Series Ring in q over Complex Field with 53 bits of precision, [[0.000000000000000, -0.250000000000000], [-0.250000000000000, 0.000000000000000], [-0.250000000000000, 0.000000000000000], [0.000000000000000, -0.250000000000000], [-0.250000000000000, 0.000000000000000], [-0.500000000000000, 0.000000000000000]])
+series over CC, M/int(2) | (Power Series Ring in q over Complex Field with 53 bits of precision, [[0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [0.500000000000000, 0.000000000000000], [0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000]])
+series over CC, -M/2 | (Power Series Ring in q over Complex Field with 53 bits of precision, [[0.000000000000000, -0.500000000000000], [-0.500000000000000, 0.000000000000000], [-0.500000000000000, 0.000000000000000], [0.000000000000000, -0.500000000000000], [-0.500000000000000, 0.000000000000000], [-1.00000000000000, 0.000000000000000]])
+series over CC, (M+M)/2 | (Power Series Ring in q over Complex Field with 53 bits of precision, [[0.000000000000000, 1.00000000000000], [1.00000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000], [0.000000000000000, 1.00000000000000], [1.00000000000000, 0.000000000000000], [2.00000000000000, 0.000000000000000]])
+series over CC, (M*M)/4 | (Power Series Ring in q over Complex Field with 53 bits of precision, [[0.250000000000000, 0.000000000000000], [0.000000000000000, 0.500000000000000], [0.000000000000000, 0.500000000000000], [0.250000000000000, 0.000000000000000]])
+series over CC, M/I | Power Series Ring in q over Complex Field with 53 bits of precision
+series over CC, I*(M/I) | True
+series over CC, rings | [True, True, True, True, True, True, True, True]
+Laurent over CC, M/2 | (Laurent Series Ring in q over Complex Field with 53 bits of precision, [[0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [0.500000000000000, 0.000000000000000], [0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000]])
+Laurent over CC, M/(-4) | (Laurent Series Ring in q over Complex Field with 53 bits of precision, [[0.000000000000000, -0.250000000000000], [-0.250000000000000, 0.000000000000000], [-0.250000000000000, 0.000000000000000], [0.000000000000000, -0.250000000000000], [-0.250000000000000, 0.000000000000000], [-0.500000000000000, 0.000000000000000]])
+Laurent over CC, M/int(2) | (Laurent Series Ring in q over Complex Field with 53 bits of precision, [[0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [0.500000000000000, 0.000000000000000], [0.000000000000000, 0.500000000000000], [0.500000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000]])
+Laurent over CC, -M/2 | (Laurent Series Ring in q over Complex Field with 53 bits of precision, [[0.000000000000000, -0.500000000000000], [-0.500000000000000, 0.000000000000000], [-0.500000000000000, 0.000000000000000], [0.000000000000000, -0.500000000000000], [-0.500000000000000, 0.000000000000000], [-1.00000000000000, 0.000000000000000]])
+Laurent over CC, (M+M)/2 | (Laurent Series Ring in q over Complex Field with 53 bits of precision, [[0.000000000000000, 1.00000000000000], [1.00000000000000, 0.000000000000000], [1.00000000000000, 0.000000000000000], [0.000000000000000, 1.00000000000000], [1.00000000000000, 0.000000000000000], [2.00000000000000, 0.000000000000000]])
+Laurent over CC, (M*M)/4 | (Laurent Series Ring in q over Complex Field with 53 bits of precision, [[0.250000000000000, 0.000000000000000], [0.000000000000000, 0.500000000000000], [0.000000000000000, 0.500000000000000], [0.250000000000000, 0.000000000000000]])
+Laurent over CC, M/I | Laurent Series Ring in q over Complex Field with 53 bits of precision
+Laurent over CC, I*(M/I) | True
+Laurent over CC, rings | [True, True, True, True, True, True, True, True]
+series over CDF, M/2 | (Power Series Ring in q over Complex Double Field, [[0.0, 0.5], [0.5, 0.0], [0.5, 0.0], [0.0, 0.5], [0.5, 0.0], [1.0, 0.0]])
+series over CDF, M/(-4) | (Power Series Ring in q over Complex Double Field, [[0.0, -0.25], [-0.25, 0.0], [-0.25, 0.0], [0.0, -0.25], [-0.25, 0.0], [-0.5, 0.0]])
+series over CDF, M/int(2) | (Power Series Ring in q over Complex Double Field, [[0.0, 0.5], [0.5, 0.0], [0.5, 0.0], [0.0, 0.5], [0.5, 0.0], [1.0, 0.0]])
+series over CDF, -M/2 | (Power Series Ring in q over Complex Double Field, [[0.0, -0.5], [-0.5, 0.0], [-0.5, 0.0], [0.0, -0.5], [-0.5, 0.0], [-1.0, 0.0]])
+series over CDF, (M+M)/2 | (Power Series Ring in q over Complex Double Field, [[0.0, 1.0], [1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 0.0], [2.0, 0.0]])
+series over CDF, (M*M)/4 | (Power Series Ring in q over Complex Double Field, [[0.25, 0.0], [0.0, 0.5], [0.0, 0.5], [0.25, 0.0]])
+series over CDF, M/I | Power Series Ring in q over Complex Double Field
+series over CDF, I*(M/I) | True
+series over CDF, rings | [True, True, True, True, True, True, True, True]
+Laurent over CDF, M/2 | (Laurent Series Ring in q over Complex Double Field, [[0.0, 0.5], [0.5, 0.0], [0.5, 0.0], [0.0, 0.5], [0.5, 0.0], [1.0, 0.0]])
+Laurent over CDF, M/(-4) | (Laurent Series Ring in q over Complex Double Field, [[0.0, -0.25], [-0.25, 0.0], [-0.25, 0.0], [0.0, -0.25], [-0.25, 0.0], [-0.5, 0.0]])
+Laurent over CDF, M/int(2) | (Laurent Series Ring in q over Complex Double Field, [[0.0, 0.5], [0.5, 0.0], [0.5, 0.0], [0.0, 0.5], [0.5, 0.0], [1.0, 0.0]])
+Laurent over CDF, -M/2 | (Laurent Series Ring in q over Complex Double Field, [[0.0, -0.5], [-0.5, 0.0], [-0.5, 0.0], [0.0, -0.5], [-0.5, 0.0], [-1.0, 0.0]])
+Laurent over CDF, (M+M)/2 | (Laurent Series Ring in q over Complex Double Field, [[0.0, 1.0], [1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 0.0], [2.0, 0.0]])
+Laurent over CDF, (M*M)/4 | (Laurent Series Ring in q over Complex Double Field, [[0.25, 0.0], [0.0, 0.5], [0.0, 0.5], [0.25, 0.0]])
+Laurent over CDF, M/I | Laurent Series Ring in q over Complex Double Field
+Laurent over CDF, I*(M/I) | True
+Laurent over CDF, rings | [True, True, True, True, True, True, True, True]
+series over QQbar, M/2 | (Power Series Ring in q over Algebraic Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+series over QQbar, M/(-4) | (Power Series Ring in q over Algebraic Field, [[0, -1/4], [-1/4, 0], [-1/4, 0], [0, -1/4], [-1/4, 0], [-1/2, 0]])
+series over QQbar, M/int(2) | (Power Series Ring in q over Algebraic Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+series over QQbar, -M/2 | (Power Series Ring in q over Algebraic Field, [[0, -1/2], [-1/2, 0], [-1/2, 0], [0, -1/2], [-1/2, 0], [-1, 0]])
+series over QQbar, (M+M)/2 | (Power Series Ring in q over Algebraic Field, [[0, 1], [1, 0], [1, 0], [0, 1], [1, 0], [2, 0]])
+series over QQbar, (M*M)/4 | (Power Series Ring in q over Algebraic Field, [[1/4, 0], [0, 1/2], [0, 1/2], [1/4, 0]])
+series over QQbar, rings | [True, True, True, True, True, True, True, True]
+Laurent over QQbar, M/2 | (Laurent Series Ring in q over Algebraic Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+Laurent over QQbar, M/(-4) | (Laurent Series Ring in q over Algebraic Field, [[0, -1/4], [-1/4, 0], [-1/4, 0], [0, -1/4], [-1/4, 0], [-1/2, 0]])
+Laurent over QQbar, M/int(2) | (Laurent Series Ring in q over Algebraic Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+Laurent over QQbar, -M/2 | (Laurent Series Ring in q over Algebraic Field, [[0, -1/2], [-1/2, 0], [-1/2, 0], [0, -1/2], [-1/2, 0], [-1, 0]])
+Laurent over QQbar, (M+M)/2 | (Laurent Series Ring in q over Algebraic Field, [[0, 1], [1, 0], [1, 0], [0, 1], [1, 0], [2, 0]])
+Laurent over QQbar, (M*M)/4 | (Laurent Series Ring in q over Algebraic Field, [[1/4, 0], [0, 1/2], [0, 1/2], [1/4, 0]])
+Laurent over QQbar, rings | [True, True, True, True, True, True, True, True]
+series over AA, M/2 | (Power Series Ring in q over Algebraic Real Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+series over AA, M/(-4) | (Power Series Ring in q over Algebraic Real Field, [[0, -1/4], [-1/4, 0], [-1/4, 0], [0, -1/4], [-1/4, 0], [-1/2, 0]])
+series over AA, M/int(2) | (Power Series Ring in q over Algebraic Real Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+series over AA, -M/2 | (Power Series Ring in q over Algebraic Real Field, [[0, -1/2], [-1/2, 0], [-1/2, 0], [0, -1/2], [-1/2, 0], [-1, 0]])
+series over AA, (M+M)/2 | (Power Series Ring in q over Algebraic Real Field, [[0, 1], [1, 0], [1, 0], [0, 1], [1, 0], [2, 0]])
+series over AA, (M*M)/4 | (Power Series Ring in q over Algebraic Real Field, [[1/4, 0], [0, 1/2], [0, 1/2], [1/4, 0]])
+series over AA, rings | [True, True, True, True, True, True, True, True]
+Laurent over AA, M/2 | (Laurent Series Ring in q over Algebraic Real Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+Laurent over AA, M/(-4) | (Laurent Series Ring in q over Algebraic Real Field, [[0, -1/4], [-1/4, 0], [-1/4, 0], [0, -1/4], [-1/4, 0], [-1/2, 0]])
+Laurent over AA, M/int(2) | (Laurent Series Ring in q over Algebraic Real Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+Laurent over AA, -M/2 | (Laurent Series Ring in q over Algebraic Real Field, [[0, -1/2], [-1/2, 0], [-1/2, 0], [0, -1/2], [-1/2, 0], [-1, 0]])
+Laurent over AA, (M+M)/2 | (Laurent Series Ring in q over Algebraic Real Field, [[0, 1], [1, 0], [1, 0], [0, 1], [1, 0], [2, 0]])
+Laurent over AA, (M*M)/4 | (Laurent Series Ring in q over Algebraic Real Field, [[1/4, 0], [0, 1/2], [0, 1/2], [1/4, 0]])
+Laurent over AA, rings | [True, True, True, True, True, True, True, True]
+series over Qs2, M/2 | (Power Series Ring in q over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+series over Qs2, M/(-4) | (Power Series Ring in q over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?, [[0, -1/4], [-1/4, 0], [-1/4, 0], [0, -1/4], [-1/4, 0], [-1/2, 0]])
+series over Qs2, M/int(2) | (Power Series Ring in q over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+series over Qs2, -M/2 | (Power Series Ring in q over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?, [[0, -1/2], [-1/2, 0], [-1/2, 0], [0, -1/2], [-1/2, 0], [-1, 0]])
+series over Qs2, (M+M)/2 | (Power Series Ring in q over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?, [[0, 1], [1, 0], [1, 0], [0, 1], [1, 0], [2, 0]])
+series over Qs2, (M*M)/4 | (Power Series Ring in q over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?, [[1/4, 0], [0, 1/2], [0, 1/2], [1/4, 0]])
+series over Qs2, rings | [True, True, True, True, True, True, True, True]
+Laurent over Qs2, M/2 | (Laurent Series Ring in q over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+Laurent over Qs2, M/(-4) | (Laurent Series Ring in q over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?, [[0, -1/4], [-1/4, 0], [-1/4, 0], [0, -1/4], [-1/4, 0], [-1/2, 0]])
+Laurent over Qs2, M/int(2) | (Laurent Series Ring in q over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+Laurent over Qs2, -M/2 | (Laurent Series Ring in q over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?, [[0, -1/2], [-1/2, 0], [-1/2, 0], [0, -1/2], [-1/2, 0], [-1, 0]])
+Laurent over Qs2, (M+M)/2 | (Laurent Series Ring in q over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?, [[0, 1], [1, 0], [1, 0], [0, 1], [1, 0], [2, 0]])
+Laurent over Qs2, (M*M)/4 | (Laurent Series Ring in q over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?, [[1/4, 0], [0, 1/2], [0, 1/2], [1/4, 0]])
+Laurent over Qs2, rings | [True, True, True, True, True, True, True, True]
+series over QQ, M/2 | (Power Series Ring in q over Rational Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+series over QQ, M/(-4) | (Power Series Ring in q over Rational Field, [[0, -1/4], [-1/4, 0], [-1/4, 0], [0, -1/4], [-1/4, 0], [-1/2, 0]])
+series over QQ, M/int(2) | (Power Series Ring in q over Rational Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+series over QQ, -M/2 | (Power Series Ring in q over Rational Field, [[0, -1/2], [-1/2, 0], [-1/2, 0], [0, -1/2], [-1/2, 0], [-1, 0]])
+series over QQ, (M+M)/2 | (Power Series Ring in q over Rational Field, [[0, 1], [1, 0], [1, 0], [0, 1], [1, 0], [2, 0]])
+series over QQ, (M*M)/4 | (Power Series Ring in q over Rational Field, [[1/4, 0], [0, 1/2], [0, 1/2], [1/4, 0]])
+series over QQ, rings | [True, True, True, True, True, True, True, True]
+Laurent over QQ, M/2 | (Laurent Series Ring in q over Rational Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+Laurent over QQ, M/(-4) | (Laurent Series Ring in q over Rational Field, [[0, -1/4], [-1/4, 0], [-1/4, 0], [0, -1/4], [-1/4, 0], [-1/2, 0]])
+Laurent over QQ, M/int(2) | (Laurent Series Ring in q over Rational Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+Laurent over QQ, -M/2 | (Laurent Series Ring in q over Rational Field, [[0, -1/2], [-1/2, 0], [-1/2, 0], [0, -1/2], [-1/2, 0], [-1, 0]])
+Laurent over QQ, (M+M)/2 | (Laurent Series Ring in q over Rational Field, [[0, 1], [1, 0], [1, 0], [0, 1], [1, 0], [2, 0]])
+Laurent over QQ, (M*M)/4 | (Laurent Series Ring in q over Rational Field, [[1/4, 0], [0, 1/2], [0, 1/2], [1/4, 0]])
+Laurent over QQ, rings | [True, True, True, True, True, True, True, True]
+series over ZZ, M/2 | (Power Series Ring in q over Rational Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+series over ZZ, M/(-4) | (Power Series Ring in q over Rational Field, [[0, -1/4], [-1/4, 0], [-1/4, 0], [0, -1/4], [-1/4, 0], [-1/2, 0]])
+series over ZZ, M/int(2) | (Power Series Ring in q over Rational Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+series over ZZ, -M/2 | (Power Series Ring in q over Rational Field, [[0, -1/2], [-1/2, 0], [-1/2, 0], [0, -1/2], [-1/2, 0], [-1, 0]])
+series over ZZ, (M+M)/2 | (Power Series Ring in q over Rational Field, [[0, 1], [1, 0], [1, 0], [0, 1], [1, 0], [2, 0]])
+series over ZZ, (M*M)/4 | (Power Series Ring in q over Rational Field, [[1/4, 0], [0, 1/2], [0, 1/2], [1/4, 0]])
+series over ZZ, rings | [True, True, True, True, True, True, True, True]
+Laurent over ZZ, M/2 | (Laurent Series Ring in q over Rational Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+Laurent over ZZ, M/(-4) | (Laurent Series Ring in q over Rational Field, [[0, -1/4], [-1/4, 0], [-1/4, 0], [0, -1/4], [-1/4, 0], [-1/2, 0]])
+Laurent over ZZ, M/int(2) | (Laurent Series Ring in q over Rational Field, [[0, 1/2], [1/2, 0], [1/2, 0], [0, 1/2], [1/2, 0], [1, 0]])
+Laurent over ZZ, -M/2 | (Laurent Series Ring in q over Rational Field, [[0, -1/2], [-1/2, 0], [-1/2, 0], [0, -1/2], [-1/2, 0], [-1, 0]])
+Laurent over ZZ, (M+M)/2 | (Laurent Series Ring in q over Rational Field, [[0, 1], [1, 0], [1, 0], [0, 1], [1, 0], [2, 0]])
+Laurent over ZZ, (M*M)/4 | (Laurent Series Ring in q over Rational Field, [[1/4, 0], [0, 1/2], [0, 1/2], [1/4, 0]])
+Laurent over ZZ, rings | [True, True, True, True, True, True, True, True]
+series over RIF, M/2 | (Power Series Ring in q over Real Interval Field with 53 bits of precision, [[0, 0.50000000000000000?], [0.50000000000000000?, 0], [0.50000000000000000?, 0], [0, 0.50000000000000000?], [0.50000000000000000?, 0], [1, 0]])
+series over RIF, M/(-4) | (Power Series Ring in q over Real Interval Field with 53 bits of precision, [[0, -0.25000000000000000?], [-0.25000000000000000?, 0], [-0.25000000000000000?, 0], [0, -0.25000000000000000?], [-0.25000000000000000?, 0], [-0.50000000000000000?, 0]])
+series over RIF, M/int(2) | (Power Series Ring in q over Real Interval Field with 53 bits of precision, [[0, 0.50000000000000000?], [0.50000000000000000?, 0], [0.50000000000000000?, 0], [0, 0.50000000000000000?], [0.50000000000000000?, 0], [1, 0]])
+series over RIF, -M/2 | (Power Series Ring in q over Real Interval Field with 53 bits of precision, [[0, -0.50000000000000000?], [-0.50000000000000000?, 0], [-0.50000000000000000?, 0], [0, -0.50000000000000000?], [-0.50000000000000000?, 0], [-1, 0]])
+series over RIF, (M+M)/2 | (Power Series Ring in q over Real Interval Field with 53 bits of precision, [[0, 1], [1, 0], [1, 0], [0, 1], [1, 0], [2, 0]])
+series over RIF, (M*M)/4 | (Power Series Ring in q over Real Interval Field with 53 bits of precision, [[0.25000000000000000?, 0], [0, 0.50000000000000000?], [0, 0.50000000000000000?], [0.25000000000000000?, 0]])
+series over RIF, rings | [True, True, True, True, True, True, True, True]
+Laurent over RIF, M/2 | (Laurent Series Ring in q over Real Interval Field with 53 bits of precision, [[0, 0.50000000000000000?], [0.50000000000000000?, 0], [0.50000000000000000?, 0], [0, 0.50000000000000000?], [0.50000000000000000?, 0], [1, 0]])
+Laurent over RIF, M/(-4) | (Laurent Series Ring in q over Real Interval Field with 53 bits of precision, [[0, -0.25000000000000000?], [-0.25000000000000000?, 0], [-0.25000000000000000?, 0], [0, -0.25000000000000000?], [-0.25000000000000000?, 0], [-0.50000000000000000?, 0]])
+Laurent over RIF, M/int(2) | (Laurent Series Ring in q over Real Interval Field with 53 bits of precision, [[0, 0.50000000000000000?], [0.50000000000000000?, 0], [0.50000000000000000?, 0], [0, 0.50000000000000000?], [0.50000000000000000?, 0], [1, 0]])
+Laurent over RIF, -M/2 | (Laurent Series Ring in q over Real Interval Field with 53 bits of precision, [[0, -0.50000000000000000?], [-0.50000000000000000?, 0], [-0.50000000000000000?, 0], [0, -0.50000000000000000?], [-0.50000000000000000?, 0], [-1, 0]])
+Laurent over RIF, (M+M)/2 | (Laurent Series Ring in q over Real Interval Field with 53 bits of precision, [[0, 1], [1, 0], [1, 0], [0, 1], [1, 0], [2, 0]])
+Laurent over RIF, (M*M)/4 | (Laurent Series Ring in q over Real Interval Field with 53 bits of precision, [[0.25000000000000000?, 0], [0, 0.50000000000000000?], [0, 0.50000000000000000?], [0.25000000000000000?, 0]])
+Laurent over RIF, rings | [True, True, True, True, True, True, True, True]
+M*RIF(3) | [3*q   3] [  3 3*q]
+QQ, Laurent, N/l | [       1     l^-1] [l^-1 + 1   3*l^-1]
+QQ, Laurent, N/(1/l) | [    l^2       l] [l + l^2     3*l]
+QQ, J(2) | [2 1] [3 3]
+QQ, J(q=2) | [2 1] [3 3]
+QQ, J.subs(q=2) | [2 1] [3 3]
+QQ, apply_map | [          q^2             1] [1 + 2*q + q^2             9]
+QQ, J/J | True
+GF7, Laurent, N/l | [       1     l^-1] [l^-1 + 1   3*l^-1]
+GF7, Laurent, N/(1/l) | [    l^2       l] [l + l^2     3*l]
+GF7, J(2) | [2 1] [3 3]
+GF7, J(q=2) | [2 1] [3 3]
+GF7, J.subs(q=2) | [2 1] [3 3]
+GF7, apply_map | [          q^2             1] [1 + 2*q + q^2             2]
+GF7, J/J | True
+solutions over QQ | (1/4, 1/2)
+a quotient and its polynomials | [[    0 w + 2] [w + 2     5], [    0 w + 2] [w + 2     5], [2*w   2] [  2   4], [0 0] [0 0], [1 0] [0 1]]
+set 2 | (Power Series Ring in q over Rational Field, [2 1] [1 q])
+set 1/2 | (Power Series Ring in q over Rational Field, [1/2   1] [  1   q])
+set q + q^2 | (Power Series Ring in q over Rational Field, [q + q^2       1] [      1       q])
+set pi | !TypeError
+set CC | !TypeError
+set 1/q | !TypeError

@@ -48,6 +48,7 @@ export function allSettings(here: Setting[], { hosts, hostAgents, hostPanel, men
     at("pause", "Pause all wake-ups", "stop wakes watches sensors schedules automatic resume quiet");
     at("agents", "Agents may read each other's chats", "permission private allow");
     at("hold", "Hold agents' messages to each other", "pause stop send permission write");
+    at("message-limit", "Messages a day from each other host", "limit maximum raise more agents wait send");
     at("hosts", "Works with your other hosts", "computers share notes board together connect");
     at("browsers", "Paired browsers", "remove browser phone device access devices");
     at("forget", "Forget this host", "remove delete computer unpair disconnect");

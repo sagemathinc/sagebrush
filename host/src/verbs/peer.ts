@@ -19,8 +19,9 @@ import { isEndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 import { ERR } from "../protocol.ts";
 import { type CallContext, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 
-const LIST_MAX = 100;
-const listOf = <T>(raw: unknown, what: string, one: (x: unknown) => T): T[] => { if (!Array.isArray(raw) || raw.length > LIST_MAX) throw new VerbError(ERR.BAD_PARAMS, `${what}: at most ${LIST_MAX}`); return raw.map(one); };
+/** (ENDED_MAX: the messages of one turn, as a host from before 0.1.31 tells of them at once) */
+const LIST_MAX = 100, ENDED_MAX = 500;
+const listOf = <T>(raw: unknown, what: string, one: (x: unknown) => T, max = LIST_MAX): T[] => { if (!Array.isArray(raw) || raw.length > max) throw new VerbError(ERR.BAD_PARAMS, `${what}: at most ${max}`); return raw.map(one); };
 const tagsOf = (raw: unknown) => listOf(raw, "tags", (t) => { if (typeof t !== "string" || !/^[0-9a-f]{32}$/.test(t)) throw new VerbError(ERR.BAD_PARAMS, "tags: as hashes"); return t; });
 const maybe = (o: Record<string, unknown>, k: string) => (o[k] === undefined ? {} : { [k]: str(o, k, { max: 40 }) });
 
@@ -49,7 +50,7 @@ export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Mes
     name: "peer.ended",
     peers: ["host"],
     params: (raw) => ({ ends: listOf(obj(raw).ends, "ends", (x) => {
-      const o = obj(x), num = (k: string) => (Number.isFinite(o[k]) && (o[k] as number) >= 0 && (o[k] as number) <= 8e15 ? { [k]: o[k] } : {}), yes = (k: string) => (o[k] === true ? { [k]: true } : {}), ids = (k: string) => listOf(o[k], k, (id) => { if (typeof id !== "string" || id.length > 40) throw new VerbError(ERR.BAD_PARAMS, `${k}: ids`); return id; });
+      const o = obj(x), num = (k: string) => (Number.isFinite(o[k]) && (o[k] as number) >= 0 && (o[k] as number) <= 8e15 ? { [k]: o[k] } : {}), yes = (k: string) => (o[k] === true ? { [k]: true } : {}), ids = (k: string) => listOf(o[k], k, (id) => { if (typeof id !== "string" || id.length > 40) throw new VerbError(ERR.BAD_PARAMS, `${k}: ids`); return id; }, ENDED_MAX);
       return { turn: str(o, "turn", { max: 120 }), kind: o.kind === null ? null : isEndKind(o.kind) ? o.kind : "unknown", at: 0, ...num("at"), ...num("steps"), ...num("again"), ...yes("never"), ...yes("waits"), ...yes("asks"), ...yes("stuck"), ...yes("unsure"), ...(typeof o.says === "string" ? { says: o.says.slice(0, 1000) } : {}), ids: ids("ids"), ...(o.answered === undefined ? {} : { answered: ids("answered") }) } as EndReport;
     }) }),
     handler: (p, ctx) => { w.ends.receive(from(ctx), p.ends); return {}; },

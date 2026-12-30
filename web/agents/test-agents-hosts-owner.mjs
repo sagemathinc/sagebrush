@@ -401,7 +401,8 @@ try {
     ok(!HERS.test(before) && !HERS.test(await words()) && !(await left()).drafts.includes("vault"), "…what was typed is never shown to it, before the answer or after");
     await go(`&chat=${CHAT}`);
     await new Promise((r) => setTimeout(r, 500));
-    const k = JSON.parse((await early()) || "[]");
+    // (and a draft of theirs for a new chat: it waits for them the same way)
+    const its = async () => JSON.parse((await early()) || "[]").filter((e) => e.chat === CHAT), k = await its();
     ok(!HERS.test(await words()) && k.length === 1 && k[0].of === "acct-1" && k[0].text === "the vault on the right", "…nor after a reload; it stays kept for the first one", k);
     // (typed by whoever is there when the answer comes, which is another account's: kept for nobody)
     await seed();
@@ -412,12 +413,12 @@ try {
     await seed();
     await P.ev(`(localStorage.setItem("sb-hosts-owner", "acct-2"), true)`);
     await go(`&chat=${CHAT}`);
-    ok(await seen(P, `/words for the lab box/.test(document.querySelector("#editor").innerText)`) && !/vault on/.test(await box(P)) && !(await left()).drafts.includes("vault on") && JSON.parse(await early()).length === 1, "…nor where the other account has the same host and chat; still kept", { box: await box(P), early: await early() });
+    ok(await seen(P, `/words for the lab box/.test(document.querySelector("#editor").innerText)`) && !/vault on/.test(await box(P)) && !(await left()).drafts.includes("vault on") && (await its()).length === 1, "…nor where the other account has the same host and chat; still kept", { box: await box(P), early: await early() });
     // (that person again, the host paired anew)
     who = "acct-1";
     await seed();
     await go(`&chat=${CHAT}`);
-    ok(await seen(P, `/words for the lab box\\s+the vault on the right/.test(document.querySelector("#editor").innerText)`) && (await early()) === "", "…who gets it back", await box(P));
+    ok(await seen(P, `/words for the lab box\\s+the vault on the right/.test(document.querySelector("#editor").innerText)`) && !(await its()).length, "…who gets it back", await box(P));
   }
   {
     // (a page that came up with another account's hosts recorded; its own words are the present account's)

@@ -432,6 +432,8 @@
   /* (in line with the box under it, and where it was as its scrollbar comes) */
   body.ui-next #log { scrollbar-gutter: stable both-edges; }
   .msg, .doc { overflow-wrap: anywhere; }
+  /* (each piece of Markdown is drawn between its own top and bottom) */
+  :where(.msg, .user .bubble, .doc, .hc-doc, .host-md, .host-nb-md, .ask-q, .ask-q > .board-text) { display: flow-root; overflow-y: clip; }
   .msg table { display: block; overflow-x: auto; max-width: 100%; }
   #log > * { max-width: 760px; margin-left: auto; margin-right: auto; }
   #empty { max-width: 640px; margin: 10vh auto 0; text-align: center; color: var(--muted); }
@@ -510,7 +512,8 @@
   .diff .del { background: light-dark(#fbe7e3, #372623); color: light-dark(#8a2a1a, #f79b89); }
   .diff .note { white-space: normal; color: light-dark(#6b6458, #a5a9a6); font-style: italic; padding: 4px 10px; }
 
-  .attention { border: 1px solid light-dark(#e5b567, #714f0d); background: light-dark(#fff8ea, #222522); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+  .attention { border: 1px solid light-dark(#e5b567, #714f0d); background: light-dark(#fff8ea, #222522); border-radius: 10px; padding: 10px 12px; margin: 8px 0; position: relative; z-index: 1; }
+  #log, #task-view, .hc-log { isolation: isolate; }
   .attention.approved { border-color: light-dark(#b9d7b5, #3c5039); background: light-dark(#f2f8f0, #222720); }
   .attention.denied { border-color: light-dark(#e2b9b0, #654a44); background: light-dark(#fbf1ee, #2d2422); }
   .att-title { font-weight: 600; }
@@ -1227,9 +1230,10 @@
   .code-more:hover { background: var(--code); }
   .copy-code[hidden] { display: none; }
   .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .retry-row button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  .turn-afresh { margin-top: 6px; font-size: 14px; } .turn-afresh p { margin: 0 0 6px; } .turn-afresh label { display: block; margin: 6px 0 0; font-size: 13px; } .turn-afresh small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; } .turn-afresh details { margin-top: 6px; } .turn-afresh summary { color: var(--muted); font-size: 13px; cursor: pointer; width: fit-content; } .turn-afresh details[open] summary { margin-bottom: 6px; }
+  :is(.retry-row, .turn-afresh) button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
   .retry-row a.credit-link { font-size: 13px; padding: 4px 6px; align-self: center; color: inherit; } .hcs-key a { color: inherit; }
-  .retry-row button.retry:hover { border-color: light-dark(#b5b0a0, #606461); }
+  :is(.retry-row, .turn-afresh) button.retry:hover { border-color: light-dark(#b5b0a0, #606461); }
   .status.retried { color: var(--muted); }
   .avatar[data-agent="open"] { color: inherit; font-size: 14px; }
   .pi-mark { vertical-align: -0.12em; }
@@ -1293,7 +1297,7 @@
   .host-file { padding: 12px 18px; } .host-file .host-md { padding: 0 12px; }
   .host-file .host-nb-cell { margin: 10px 0; } .host-file .host-nb-in { font-size: 11px; color: var(--muted); font-family: monospace; }
   .host-file .host-nb-out pre.out { margin: 4px 0; padding: 6px 8px; background: transparent; border-left: 2px solid var(--line); white-space: pre-wrap; } .host-file pre.out.err { color: var(--bad, #b42318); }
-  .host-file .host-nb-img, .host-file .host-img { max-width: 100%; display: block; margin: 6px 0; } .host-file .host-nb-md { margin: 10px 0; }
+  .host-file .host-nb-img, .host-file .host-img { max-width: 100%; display: block; margin: 6px 0; } .host-file .host-nb-md { margin: 1em 0; } .host-file .host-nb-md > :first-child { margin-top: 0; } .host-file .host-nb-md > :last-child { margin-bottom: 0; }
   .place-body.too-large > :not(.place-over) { display: none !important; }
   .host-pdf { display: flex; gap: 10px; align-items: center; } .host-pdf p { margin: 0; }
   /* (tabs: a preview tab (a single click in Files) in italics, the next one replaces it; dragged into another order) */

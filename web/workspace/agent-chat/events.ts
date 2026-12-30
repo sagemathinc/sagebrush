@@ -113,7 +113,8 @@ export interface UserEntry {
   //  with or without the conversation so far; a note entry, so nothing that sends or exports messages takes it)
   //  ("woken": a message of its host's own, which a watch, a sensor or a schedule there made: what started the turn after it;
   //  "notice": what its host tells the person, and its agent doesn't have)
-  marker?: "context-cleared" | "agent-switched" | "woken" | "notice";
+  //  ("context-back": its agent's context is that of an earlier turn's end from here on)
+  marker?: "context-cleared" | "context-back" | "agent-switched" | "woken" | "notice";
   /** (woken) a new session answers it, not the chat's agent */
   fresh?: true;
   /** the question of the agent's this answers, in short (a chat on one of the person's hosts) */

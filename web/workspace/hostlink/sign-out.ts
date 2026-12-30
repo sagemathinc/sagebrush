@@ -160,10 +160,105 @@ export function forgetSeen(host: string) {
   forgetFiles(host, edit);
 }
 
+/** Whose the draft of a host's chat is, beside it in the drafts' record: "of:<chat>", the account that typed it ("": none was
+ *  known) and what its text adds up to. A page from before this leaves such a mark as its text changes, or takes it away:
+ *  one that isn't its text's counts as none, and a draft without one is the hosts' account's. */
+export const DRAFT_OF = "of:";
+export const draftMark = (account: string, text: string): string => {
+  let a = 0x811c9dc5, b = 0x9e3779b9;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x5bd1e995) ^ (b >>> 13); }
+  return `${account} ${text.length}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`;
+};
+/** Whether a draft in that record is for this account (null: none known now), and not one that another account typed. */
+export function draftFor(d: Record<string, unknown>, id: string, account: string | null): boolean {
+  const of = draftOwner(d, id);
+  return !of || of === account;
+}
+/** The account that typed it, if it says so ("": it doesn't). */
+function draftOwner(d: Record<string, unknown>, id: string): string {
+  const mark = d[DRAFT_OF + id], text = d[id];
+  if (typeof mark !== "string" || typeof text !== "string") return "";
+  const of = mark.slice(0, mark.lastIndexOf(" "));
+  return mark === draftMark(of, text) ? of : "";
+}
+/** Whose what a page keeps of the hosts in the storage all tabs share is (`of`): marked at each write with the account its
+ *  page is of, and read by a page of that account's. */
+export const withWhose = <T extends object>(x: T): T => { const of = (x as { of?: string }).of || tabOwner(); return of ? { ...x, of } : x; };
+export const notOthers = (x: unknown): boolean => { const of = (x as { of?: unknown } | null)?.of, who = ownerNow(); return typeof of !== "string" || !of || of === (who ?? tabOwner()); };
+/** When this browser paired a host (none named: the first of them). */
+export const pairedAt = (host?: string): number => { try { const l = JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]").filter((r: any) => (host === undefined || r?.id === host) && typeof r?.paired === "number").map((r: any) => r.paired); return l.length ? Math.min(...l) : 0; } catch { return 0; } };
+/** The sent messages as another account comes: those that say whose they are stay, for that account (sent-record.ts). Once
+ *  the person signs out, all go. `host`: the person forgets that one, and theirs to it go. */
+export function forgetSent(host?: string) {
+  try {
+    const v = JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]"), who = ownerNow(), all = !Array.isArray(v) || (who === null && !!leaving());
+    const its = all ? [] : v.filter((x: any) => (host !== undefined ? x?.host !== host || (typeof x.of === "string" && !!x.of && x.of !== who) : typeof x?.of === "string" && !!x.of && !x.done));
+    if (its.length) localStorage.setItem(HOST_SENT, JSON.stringify(its)); else localStorage.removeItem(HOST_SENT);
+  } catch {}
+}
+/** The drafts of hosts' chats that say whose they are, those of them that `which` names, wait apart from now on, for that
+ *  account alone (HOST_EARLY: its words are put in their chat's box, and those for a chat that wasn't made in a new one's).
+ *  False: the storage has no room for that, and they're where they were. */
+function setApart(which: (id: string, of: string) => boolean): boolean {
+  let was: string | null = null;
+  try {
+    was = localStorage.getItem(DRAFTS_KEY);
+    const v = JSON.parse(was ?? "{}"), its = Object.keys(v).flatMap((id) => { const of = id.startsWith(DRAFT_OF) ? "" : draftOwner(v, id); return of && which(id, of) ? [{ id, of }] : []; });
+    if (!its.length) return true;
+    const had = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]");
+    let l: any[] = Array.isArray(had) ? had : [];
+    for (const { id, of } of its) {
+      const text: string = v[id], chat = isNewHostChat(id) ? "" : id, same = (e: any) => e?.chat === chat && e.of === of && typeof e.text === "string";
+      if (!text.trim() || l.some((e) => same(e) && e.text.startsWith(text))) continue;
+      // (it was typed on since it was set apart)
+      l = [...l.filter((e) => !(same(e) && e.page === APART && text.startsWith(e.text))), { chat, page: APART, of, at: Date.now(), text }];
+    }
+    const ids = new Set(its.map((x) => x.id));
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(without(v, (k) => ids.has(k.startsWith(DRAFT_OF) ? k.slice(DRAFT_OF.length) : k))));
+    localStorage.setItem(HOST_EARLY, JSON.stringify(l));
+    return true;
+  } catch { try { if (was !== null) localStorage.setItem(DRAFTS_KEY, was); } catch {} return false; }
+}
+/** (no page has this name: what's set apart is as a closed page's) */
+const APART = "apart";
+/** Words for a chat that wasn't made, the same: false where there's no room for them. */
+export function waitApart(of: string, text: string): boolean {
+  try {
+    const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"), l: any[] = Array.isArray(v) ? v : [];
+    if (!l.some((e) => e?.of === of && e.chat === "" && e.text === text)) localStorage.setItem(HOST_EARLY, JSON.stringify([...l, { chat: "", page: APART, of, at: Date.now(), text }]));
+    return true;
+  } catch { return false; }
+}
+/** Does `f` once this page sees all that the tab wrote that said HOSTS_FORGOTTEN: the word may come by the channel before the
+ *  storage shows it, and what's written from an older view would undo it. The mark in the storage comes after all of it. */
+export function onceSeen(f: () => void): void {
+  if (!links.ahead) return f();
+  const go = () => { clearTimeout(t); window.removeEventListener("storage", mark); window.removeEventListener("pagehide", go); f(); };
+  const mark = (e: StorageEvent) => { if (e.key === FORGET_MARK) go(); }, t = setTimeout(go, 2000);
+  window.addEventListener("storage", mark); window.addEventListener("pagehide", go);
+}
+/** …those another account typed, once it's known whose the hosts are. */
+export function othersApart() { const who = ownerNow(); if (who !== null) setApart((_, of) => of !== who); }
+/** Words typed for a host's chat, or a new one, and messages sent, while nobody was known to be signed in are the first account's that is, as
+ *  the hosts paired then are. */
+function giveEarly(id: string) {
+  try {
+    const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"), its = (x: any) => x?.of === "" && typeof x.chat === "string" && (!x.chat || isNewHostChat(x.chat) || isHostChat(x.chat));
+    if (v.some(its)) localStorage.setItem(HOST_EARLY, JSON.stringify(v.map((x: any) => (its(x) ? { ...x, of: id } : x))));
+    const sent = JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]");
+    if (sent.some((x: any) => x?.of === "")) localStorage.setItem(HOST_SENT, JSON.stringify(sent.map((x: any) => (x?.of === "" ? { ...x, of: id } : x))));
+  } catch {}
+}
+
+/** The hosts the person is forgetting now, in this tab. */
+export const byHand = new Set<string>();
+/** The chats of a host that this browser's list of them has. */
+export const chatsKept = (host: string): string[] => { try { return (JSON.parse(localStorage.getItem(HOST_CHAT_LISTS) ?? "{}")[host] ?? []).flatMap((c: any) => (typeof c?.id === "string" ? [c.id] : [])); } catch { return []; } };
 /** Take out of this browser's records what's of a host's chats and files: `host`'s when it's forgotten (text typed in its
  *  files and not saved stays in its tab: only here is it still), every host's at a sign-out, that text too. `tab`: only what's this tab's own. `chat`: more chats that are the host's, by
- *  their ids, whose drafts go. */
-export function forgetKept(host?: string, tab = false, chat: (id: string) => boolean = () => false): void {
+ *  their ids, whose drafts go. `out`: the person signs out, or forgets that host: their own go. Else drafts, answers and
+ *  words typed that say whose they are stay, for that account. */
+export function forgetKept(host?: string, tab = false, chat: (id: string) => boolean = () => false, out = false): void {
   try { localStorage.removeItem(FIRST_PAINT_KEY); } catch {}
   const edit = editor(tab);
   const ids = new Set<string>();
@@ -183,12 +278,17 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(PANE_TAB, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))), () => sessionStorage);
   edit(READ_PLACES, (v) => (Array.isArray(v) ? v.filter((x) => typeof x?.[0] === "string" && !(ids.has(x[0]) || chat(x[0]) || (host === undefined && (isNewHostChat(x[0]) || isHostChat(x[0]))))) : []), () => sessionStorage);
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
-  for (const k of [DRAFTS_KEY, DRAFTS_AT_KEY]) edit(k, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
+  const who = ownerNow(), whose = (x: any): string => (typeof x?.of === "string" ? x.of : ""), goes = (of: string) => !of || (out && (host === undefined || of === who));
+  // (no room to set them apart: those that say whose they are stay where they are)
+  const all = host === undefined && (tab || out || setApart((id) => ids.has(id) || chat(id) || isNewHostChat(id) || isHostChat(id)));
+  edit(DRAFTS_KEY, (v) => without(v, (k) => { const id = k.startsWith(DRAFT_OF) ? k.slice(DRAFT_OF.length) : k; return (ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))) && (all || goes(draftOwner(v, id))); }));
+  edit(DRAFTS_AT_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
   // (at a sign-out this browser's own chats' too: which panels were closed is the person's who closed them)
   edit(PANE_SHUT, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
-  edit(HOST_ANSWERS, (v) => without(v, (k) => host === undefined || ids.has(k.split("/")[0]) || chat(k.split("/")[0])));
-  if (host !== undefined) edit(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !ids.has(x?.chat) && !chat(x?.chat)) : []));
-  for (const k of [HOST_SENT, HOST_READER]) edit(k, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []));
+  edit(HOST_ANSWERS, (v) => without(v, (k) => goes(whose(v[k])) && (host === undefined || ids.has(k.split("/")[0]) || chat(k.split("/")[0]))));
+  if (host !== undefined) edit(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !goes(whose(x)) || (!ids.has(x?.chat) && !chat(x?.chat))) : []));
+  // (a sent one that says whose it is stays, for that account. Forgotten by the person: forgetSent)
+  if (host !== undefined) for (const k of [HOST_SENT, HOST_READER]) edit(k, (v) => (Array.isArray(v) ? v.filter((x) => x?.host !== host || (k === HOST_SENT && !!x.of && !x.done)) : []));
   // (a file's tab with text typed and not saved stays, as the text does)
   const unsaved = (place: string, path: unknown) => { try { const k = UNSAVED_PREFIX + JSON.stringify([place, path]); return Object.keys(sessionStorage).some((x) => x === k || x.startsWith(`${k.slice(0, -1)},`)); } catch { return false; } };
   const at = (p: unknown) => typeof p === "string" && (host === undefined ? p.startsWith("machine:") : p === `machine:${host}`);
@@ -260,6 +360,8 @@ type Links = { open: Set<() => void>; undo: (() => unknown)[]; undoNow: (() => u
   named?: string;
   /** the last words of other tabs' that were heard (each comes twice, by the channel and by the storage) */
   words: string[];
+  /** a word of another tab's is being heard by the channel, which may be ahead of the storage */
+  ahead?: boolean;
   /** how many sign-outs are known to be over (settled, signedOut) */
   outs: number;
   /** how many times this page was left */
@@ -309,7 +411,7 @@ function dropLinks(heard = false, why: "signed out" | "taken over" | "other" = "
   //  since (heard late, or this tab was somebody else's till now): only this tab's own)
   let anew = false;
   try { anew = localStorage.getItem(HOSTS_KEY) !== null; } catch {}
-  forgetKept(undefined, anew);
+  forgetKept(undefined, anew, undefined, why === "signed out");
   setTabOf("");
 }
 
@@ -346,7 +448,7 @@ function listen() {
   try {
     if (typeof BroadcastChannel !== "undefined") {
       links.chan = new BroadcastChannel(FORGET_CHANNEL);
-      links.chan.onmessage = (e) => heard(e.data);
+      links.chan.onmessage = (e) => { links.ahead = true; try { heard(e.data); } finally { links.ahead = false; } };
       // (outside a page (Bun, Node: the tests) the channel doesn't hold the process open)
       (links.chan as any).unref?.();
     }
@@ -480,11 +582,12 @@ function forgetNow(id?: string) {
   const other = id !== undefined, out = !id && (!other || !!leaving());
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
-  forgetKept();
-  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_ANSWERED, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_READER, HOST_ANSWERS, HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
+  forgetKept(undefined, false, undefined, out);
+  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_ANSWERED, HOST_CHAT_CHOICE, HOST_NEW, HOST_READER, ...(out ? [HOST_ANSWERS] : []), HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
+    try { localStorage.removeItem(HOST_SENT); } catch {}
     copySettled(); links.unmarked = undefined;
     try { localStorage.removeItem(COPY_TOLD); } catch {}
     // (this browser's own chats' words in it stay, as their drafts do; those for a chat that wasn't made yet, a host's
@@ -493,6 +596,7 @@ function forgetNow(id?: string) {
     try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); if (Array.isArray(v)) own = v.filter((x) => typeof x?.chat === "string" && !!x.chat && !isNewHostChat(x.chat) && !isHostChat(x.chat)); } catch {}
     try { if (own.length) localStorage.setItem(HOST_EARLY, JSON.stringify(own)); else localStorage.removeItem(HOST_EARLY); } catch {}
   }
+  if (!out) forgetSent();
   dropLinks(false, other ? "other" : "signed out");
   const when = `${Date.now()}-${Math.random()}`;
   tell(other ? `other ${when} ${id}` : `forget ${when}`);
@@ -600,6 +704,7 @@ const tabNow = () => { if (!tabOf()) setTabOf(ownerNow() ?? ""); };
 if (typeof window !== "undefined") {
   if (tabOf() && tabOf() !== ownerNow()) { forgetKept(undefined, true); setTabOf(""); }
   tabNow();
+  othersApart();
   window.addEventListener("storage", (e) => { if (e.key === OWNER_KEY) tabNow(); });
   window.addEventListener("pagehide", tabNow);
 }
@@ -665,6 +770,8 @@ const ownerSeen = (id: string, at: string) => inTurn<boolean | "changed">(async 
   }
   // (a full storage: the last one's id goes all the same, and the hosts are the first account's seen after)
   if (kept !== id && !(nobodys && links.unmarked?.waits)) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
+  if (was === null) giveEarly(id);
+  othersApart();
   if (of === id) try { if (typeof window !== "undefined") window.dispatchEvent(new Event(COPY_ASK)); } catch {}
   tabNow();
   if (p && (other || Date.now() - p.at > LEAVING_MS)) stay();
