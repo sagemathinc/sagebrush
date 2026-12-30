@@ -7,7 +7,7 @@
 // The account's own object of this class ("own:<owner>") also holds its browsers' feed sockets, told of each commit
 // (feed.ts).
 //
-// DEV only, behind CLOUD_VOLUMES (web/cloud/sync/cloud-route.ts).  Not here yet (A1's, later): the prune lease, the calls to sweep and
+// Behind CLOUD_VOLUMES, for the accounts that may have volumes (web/cloud/sync/cloud-route.ts).  Not here yet (A1's, later): the prune lease, the calls to sweep and
 // purge, and billing beyond recording declared_bytes.
 import { DurableObject } from "cloudflare:workers";
 import { deleteBatch, deleteVolume } from "./r2-delete.mjs";
@@ -16,7 +16,8 @@ import { pastEnd, sessionEnd, SESSION_CHECK_DUE } from "./session-end.ts";
 import { wireText } from "./wire.ts";
 import { VolumeFeed, ofAccount } from "./feed.ts";
 import { AccountUse, VolumeUse, limitsOf, type Full, type LimitsEnv, type More, type Told } from "./cloud-limits.ts";
-import { testMode, type Namespace, type SyncEnv } from "../../sync/env.ts";
+import { testMode, type Namespace } from "../../sync/env.ts";
+import type { MyFilesEnv } from "./my-files-on.ts";
 
 /** The account object's methods called here (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
 /** what a volume asks of its account's object: what a device is to it now (and, for the feed, its session; with
@@ -122,9 +123,8 @@ export interface CloudBucket {
   list(o: { prefix: string; cursor?: string; limit?: number }): Promise<{ objects: R2Obj[]; truncated: boolean; cursor?: string }>;
   delete(keys: string | string[]): Promise<void>;
 }
-export interface VolumeEnv extends SyncEnv, LimitsEnv {
+export interface VolumeEnv extends MyFilesEnv, LimitsEnv {
   CLOUD_BUCKET?: CloudBucket;
-  CLOUD_VOLUMES?: string;
   /** "1": the deletion of an account deletes its volumes; otherwise its purge only waits */
   CLOUD_DELETES?: string;
   /** "1": a registry's alarm sweeps the volumes nothing was ever committed to; otherwise they stay */
@@ -133,6 +133,8 @@ export interface VolumeEnv extends SyncEnv, LimitsEnv {
   R2_ACCOUNT_ID?: string;
   R2_PARENT_ACCESS_KEY_ID?: string;
   R2_PARENT_SECRET_ACCESS_KEY?: string;
+  /** the bucket those are for, where it isn't DEV's (r2-auth.mjs) */
+  CLOUD_BUCKET_NAME?: string;
 }
 
 type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; packs: string[]; locator: unknown; declared_bytes: number; on_conflict?: string; leave?: unknown };

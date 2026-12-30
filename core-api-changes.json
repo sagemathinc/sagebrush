@@ -1132,6 +1132,34 @@
    "pr": 25083
   },
   {
+   "name": "sage_all.DiGraph.delete_vertex",
+   "old": "(self, v)",
+   "new": "(self, vertex, in_order=)",
+   "reason": "Sage's own parameter names, by which the manual's calls are written: delete_vertex(vertex=1) works in Sage 10.10 and delete_vertex(v=1) is a TypeError there. A call without a keyword means what it meant.",
+   "pr": 25468
+  },
+  {
+   "name": "sage_all.DiGraph.set_edge_label",
+   "old": "(self, u, v, label)",
+   "new": "(self, u, v, l)",
+   "reason": "Sage's own parameter name: set_edge_label(0, 1, l=7) works in Sage 10.10 and label=7 is a TypeError there. A call without a keyword means what it meant.",
+   "pr": 25468
+  },
+  {
+   "name": "sage_all.Graph.delete_vertex",
+   "old": "(self, v)",
+   "new": "(self, vertex, in_order=)",
+   "reason": "Sage's own parameter names, by which the manual's calls are written: delete_vertex(vertex=1) works in Sage 10.10 and delete_vertex(v=1) is a TypeError there. A call without a keyword means what it meant.",
+   "pr": 25468
+  },
+  {
+   "name": "sage_all.Graph.set_edge_label",
+   "old": "(self, u, v, label)",
+   "new": "(self, u, v, l)",
+   "reason": "Sage's own parameter name: set_edge_label(0, 1, l=7) works in Sage 10.10 and label=7 is a TypeError there. A call without a keyword means what it meant.",
+   "pr": 25468
+  },
+  {
    "name": "sympy.Float.is_integer",
    "kind": true,
    "old": "(function)",

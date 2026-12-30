@@ -1,6 +1,16 @@
 """Procedural fits, knot insertion and cubic zeros. Ported from SciPy
 1.18.1's scipy/interpolate/_fitpack_impl.py, _fitpack_py.py and
 src/dfitpack.c (Dierckx FITPACK, BSD 3-Clause, see NOTICE.md).
+
+_fitpack_impl.py has this notice at its head:
+
+    Copyright 2002 Pearu Peterson all rights reserved,
+    Pearu Peterson <pearu@cens.ioc.ee>
+    Permission to use, modify, and distribute this software is given under the
+    terms of the SciPy (BSD style) license. See LICENSE.txt that came with
+    this distribution for specifics.
+
+    NO WARRANTY IS EXPRESSED OR IMPLIED.  USE AT YOUR OWN RISK.
 """
 import math
 import warnings
