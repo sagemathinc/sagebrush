@@ -25,6 +25,8 @@ await hostPage("agents-turns-stay", { ms: 5 }, async (K) => {
   const read = async (n) => {
     if (await ev(`!document.querySelector("#reader-bar").hidden`)) await press("#reader-bar .rb-back");
     await until(`document.querySelectorAll("#reader-list .rl-row").length >= ${n}`);
+    // (a long list draws only the rows in view)
+    await ev(`(document.querySelector("#reader-list").scrollTop = 0, true)`); await until(`document.querySelector("#reader-list .rl-row .rl-num")?.textContent === "1"`, 5000);
     await ev(`(document.querySelectorAll("#reader-list .rl-row")[${n - 1}].click(), true)`);
     await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("${n} of")`, 5000); await sleep(150);
     await ev(`(() => { const l = document.querySelector("#log"); l.dispatchEvent(new WheelEvent("wheel")); l.scrollTop = 300; return true; })()`); await sleep(150);
@@ -64,6 +66,11 @@ await hostPage("agents-turns-stay", { ms: 5 }, async (K) => {
     const d = await look(); ok(`TS-back-${w}`, d.pos.includes("3 of") && Math.abs(d.top - 300) <= 1 && /^Answering/.test(d.go), "pressed there: back at the turn, at the same place", d);
     await idle(id); await goes(/^Answered/); const e = await look();
     ok(`TS-answered-${w}`, e.go === `Answered in turn ${total + 1}` && e.pos.includes("3 of") && e.top === 300 && !e.unread, "the answer there: the button says so, once, and nothing moves", e);
+    await press("#reader-bar .rb-back"); await sleep(300);
+    // (a phone so small that the list has no room for a whole row under its head: the row's first line at least)
+    const l = await ev(`(() => { const s = document.querySelector("#reader-list .rl-row.sel"), n = s?.querySelector(".rl-num"), r = s?.getBoundingClientRect(), b = document.querySelector("#reader-list").getBoundingClientRect(), head = document.querySelector("#reader-list .rl-head").getBoundingClientRect().height + 4, all = [...document.querySelectorAll("#reader-list .rl-row")]; return { n: n?.textContent, seen: !!r && r.top >= b.top && (r.bottom <= b.bottom + 1 || (b.height - head < r.height && b.bottom - r.top >= 40 && !!s.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 20)))), all: all.every((x) => +x.querySelector(".rl-num").textContent === +x.dataset.k + 1), wide: Math.max(...all.map((x) => x.scrollWidth - x.clientWidth)), words: s?.querySelector(".rl-main").clientWidth }; })()`);
+    ok(`TS-list-${w}`, l.n === "3" && l.seen && l.all && l.wide <= 0 && l.words >= 60, "back to the list after a message was sent: it stands at the turn just read, selected; each row has the number of its turn", l); await shot(`list-${w}`);
+    await ev(`(document.querySelector("#reader-list .rl-row.sel").click(), true)`); await sleep(300);
     await press("#reader-bar .rb-next"); await sleep(300);
     ok(`TS-down-${w}`, (await look()).pos.includes("4 of"), "Down goes to the turn after it", await look());
   }
@@ -88,6 +95,17 @@ await hostPage("agents-turns-stay", { ms: 5 }, async (K) => {
     ok("TS-running-earlier", a.pos.startsWith(`Turn ${run + 1} of`) && said, "sent into the running turn from one that waits after it: the button names the running turn", { a, b: await look() });
     for (let i = 0; i < 3; i++) await idle(id);
   }
+  // ---- two that wait are answered in ONE turn: the button names it, each answer stands under its own messages, and Down goes on from the turn read
+  {
+    await read(3); const n = Number((await look()).pos.match(/of (\d+)/)[1]), t = Math.random().toString(36).slice(2, 7), at = () => ev(`(() => { const r = [...document.querySelectorAll("#reader-list .rl-row")].map((x) => [x.querySelector(".rl-start").textContent, x.querySelector(".rl-reply").textContent]); return r.slice(${n}); })()`);
+    H.chats.send(id, { id: `m-one-${t}`, text: "slower running for two" }); await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("of ${n + 1}")`);
+    await wait("slow pair one"); await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("of ${n + 2}")`); await wait("slow pair two");
+    const said = await goes(new RegExp(`^Answering in turn ${n + 2}$`), 20000), a = await look(); for (let i = 0; i < 3; i++) await idle(id); await goes(/^Answered/); const b = await look();
+    ok("TS-pair", said && b.go === `Answered in turn ${n + 2}` && b.pos === `Turn 3 of ${n + 2}` && b.top === 300, "two messages that waited, answered in one turn: one turn, named by the button; the turn read stays", { a, b, n });
+    H.chats.send(id, { id: `m-after-${t}`, text: "after the pair" }); await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("of ${n + 3}")`); await idle(id);
+    await press("#reader-bar .rb-next"); await sleep(300); const down = await look(); await press("#reader-bar .rb-back"); await sleep(200); const rows = await at();
+    ok("TS-pair-down", down.pos.startsWith("Turn 4 of") && rows.length === 3 && /pair one/.test(rows[1][0]) && /after the pair/.test(rows[2][0]) && /after the pair/.test(rows[2][1]) && !(await ev(`!!document.querySelector("#reader-list .rl-chip.running")`)), "…Down goes to the turn after the one read, and the next answer stands under its own message", { down, rows });
+  }
   // ---- from the very top of a turn: back at its top
   {
     await press("#reader-bar .rb-back"); await press("#reader-list .rl-allread"); await read(3); await ev(`(document.querySelector("#log").scrollTop = 0, true)`); await sleep(150);
@@ -111,6 +129,30 @@ await hostPage("agents-turns-stay", { ms: 5 }, async (K) => {
     const b = await look(); ok("TS-newest", (await last()) && b.pos !== before && !b.go && b.end, "sent from the newest turn: the new one is opened, with no button", { before, b });
     await idle(id); await press("#reader-bar .rb-back"); await sleep(200);
     await K.say("slow from the list"); await sleep(700); const c = await look(); ok("TS-list", (await last()) && !c.go, "sent from the list: the new one is opened", c);
+    await idle(id);
+  }
+  // ---- the button fades away by itself after 8 s in sight, and the bar's count leads to the answer; not in the background, nor under the pointer
+  {
+    await press("#reader-bar .rb-back"); await press("#reader-list .rl-allread"); await read(3);
+    const n = Number((await look()).pos.match(/of (\d+)/)[1]), there = () => ev(`(() => { const g = document.querySelector("#turn-go"); return !g.hidden && !g.classList.contains("fades"); })()`), mouse = (x, y) => K.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    /** how long it stays from now on, in ms (at most `max`) */
+    const stays = async (max) => { const t = Date.now(); while (Date.now() - t < max && await there()) await sleep(50); return Date.now() - t; };
+    await K.say("slow, then left alone"); await goes(/^Answering/); const t = await stays(12000); await sleep(700); const a = await look();
+    ok("TS-fades", t > 7000 && t < 9500 && !a.go && a.pos.includes("3 of") && a.top === 300, "not pressed: gone after 8 s, and nothing moves", { t, a });
+    await idle(id); await sleep(500); const b = await look();
+    ok("TS-faded-answered", !b.go && b.unread === "1 unread", "…it doesn't come back with the answer: the bar says 1 unread", b);
+    await press("#reader-bar .rb-unreadn"); await sleep(300); const c = await look();
+    ok("TS-faded-there", c.pos.startsWith(`Turn ${n + 1} of`) && !c.go, "…which goes to it", c);
+    await read(3); await K.say("slow, looked at"); await goes(/^Answering/);
+    await ev(`(Object.defineProperty(document, "hidden", { configurable: true, get: () => true }), true)`); const hid = await stays(9500); await ev(`(delete document.hidden, true)`);
+    const [x, y] = await ev(`(() => { const r = document.querySelector("#turn-go").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await mouse(x, y); await mouse(x + 2, y); const over = await stays(9500); await mouse(5, 5); const after = await stays(12000);
+    ok("TS-fades-waits", hid >= 9500 && over >= 9500 && after < 9500, "the page in the background, or the pointer on it: it waits, then goes", { hid, over, after });
+    await K.say("slow, the next one"); const again = await goes(/^Answer(ing|ed) in turn/); const d = await look();
+    ok("TS-fades-next", again && d.pos.includes("3 of"), "the next message sent has its button again", d);
+    await press("#turn-go"); await sleep(300); const back = await stays(12000); await sleep(600);
+    await ev(`(() => { const l = document.querySelector("#log"); l.dispatchEvent(new WheelEvent("wheel")); l.scrollTop = 0; return true; })()`); await sleep(300); const up = await look();
+    ok("TS-back-fades", back > 7000 && back < 9500 && !up.go, "the way back goes too", { back, up });
     await idle(id);
   }
   // ---- gone elsewhere from there: no way back that is out of date

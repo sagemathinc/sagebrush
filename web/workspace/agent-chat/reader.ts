@@ -17,7 +17,8 @@
 //     back to the list, u the next unread (high first), m mark unread, s star;
 //   - the composer stays below. A message sent from the newest item, or from the list, opens its item. Sent from an older one,
 //     that one stays as it is, at its place (for whoever goes through the turns one by one, answering as they go);
-//     a button over the composer says where the answer comes ("Answering in turn 173"), goes there, and from there back.
+//     a button over the composer says where the answer comes ("Answering in turn 173"), goes there, and from there back. It fades
+//     away by itself; the bar's "1 unread" then leads there;
 // Its state (watermark, opened, unread marks, starred, the view) is the chat's own (thread.reader): kept with the chat,
 // so it survives reloads, and merged across tabs with it (thread-merge.ts). The open item is this tab's.
 // In CoCalc's reader's spirit (cocalc-ai src/packages/frontend/chat/reader-view.tsx, © 2026 Sagemath, Inc., MS-RSL,
@@ -29,6 +30,9 @@ import {
   entryKey, findItem, isMarkedUnread, isRead, isStarred, itemDuration, itemMeta, itemPriority, itemState, itemTokens, markAllRead, markRead, markUnread, needsYou, origin,
   originLabel, readerItems, replyLine, setStarred, startLine, viewOf, type Entry, type ReaderItem, type ReaderState,
 } from "./reader-model";
+
+/** how long the button over the composer stays in sight, and its fading, in ms */
+const GO_MS = 8000, FADE_MS = 400;
 
 export interface ReaderDeps {
   /** where the Turns | Chat toggle goes (the header's slot for the chat's own tools) */
@@ -84,7 +88,9 @@ const CSS = `
   .top .rd-toggle button { border: 0; border-radius: 0; background: var(--card); font: inherit; font-size: 12.5px; padding: 3px 10px; cursor: pointer; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
   .top .rd-toggle button + button { border-left: 1px solid var(--line); }
   .top .rd-toggle button[aria-pressed="true"] { background: var(--side); color: var(--ink); font-weight: 600; }
-  .rd-toggle .rd-n { font-size: 11px; background: var(--accent); color: light-dark(#fff, #10140f); border-radius: 8px; padding: 0 5px; font-weight: 600; }
+  .rd-toggle .rd-n { font-size: 11px; background: var(--accent); color: light-dark(#fff, #10140f); border-radius: 8px; padding: 0 3px; box-sizing: border-box; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+  /* (as wide as the most it says, in whatever font: its room is there from the first) */
+  .rd-toggle .rd-n:not([hidden]) { display: inline-block; } .rd-toggle .rd-n::before { content: "99+"; display: block; height: 0; overflow: hidden; visibility: hidden; }
   .rd-toggle .rd-n[hidden] { display: none; }
   body.reader-list #log { display: none !important; }
   #reader-list[hidden], #reader-bar[hidden] { display: none !important; }
@@ -113,6 +119,8 @@ const CSS = `
   #reader-list .rl-head .rl-high { flex: none; display: inline-flex; align-items: center; gap: 4px; }
   #reader-list .rl-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   #reader-list .rl-row.unread .rl-dot { background: var(--accent); }
+  /* (the number the open turn has above it: Turn 3 of 9) */
+  #reader-list .rl-num { flex: none; text-align: right; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--muted); margin-right: -4px; }
   #reader-list .rl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   #reader-list .rl-l1, #reader-list .rl-l2 { display: flex; gap: 7px; align-items: baseline; min-width: 0; white-space: nowrap; }
   #reader-list .rl-who { flex: none; font-size: 12px; color: var(--muted); min-width: 0; }
@@ -127,18 +135,29 @@ const CSS = `
   #reader-list .rl-chip.high, #reader-bar .rl-chip.high { border-color: light-dark(#e2a08c, #825345); color: light-dark(#a3361c, #f08d74); background: light-dark(#fff2ec, #2e231e); font-weight: 650; }
   #reader-list .rl-chip.low, #reader-bar .rl-chip.low { color: var(--muted); }
   #reader-list .rl-meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; color: var(--muted); }
+  @media (max-width: 280px) { #reader-list .rl-stats { display: none; } #reader-list .rl-row { gap: 6px; } }
   #reader-list .rl-row.unread .rl-time { color: var(--ink); font-weight: 600; }
   #reader-list .rl-star { flex: none; border: 0; background: none; font-size: 15px; color: light-dark(#c9c5b8, #7d817e); cursor: pointer; padding: 2px 4px; border-radius: 6px; }
   #reader-list .rl-star.on { color: light-dark(#d19a00, #a47800); }
   #reader-list .rl-star:hover { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); }
   #reader-list .rl-none { max-width: 860px; margin: 40px auto; text-align: center; color: var(--muted); font-size: 14px; }
-  #reader-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px max(16px, calc((100% - 860px) / 2)); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+  #reader-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px max(16px, calc((100% - 860px) / 2)); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); white-space: nowrap; container: sb-rbar / inline-size; font-variant-numeric: tabular-nums; }
+  /* (one line, whatever is in it: the words of its buttons go first, then "low", then the buttons the list has too) */
+  #reader-bar > * { flex: none; } #reader-bar .rb-pos { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } #reader-bar .rb-state { flex: 0 1000 auto; min-width: 0; overflow: hidden; }
+  #reader-bar .rb-i { display: none; }
+  @container sb-rbar (max-width: 560px) {
+    #reader-bar .rb-i { display: inline; } #reader-bar .rb-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #reader-bar .rl-chip.low { display: none; }
+  }
+  @container sb-rbar (max-width: 330px) { #reader-bar .rb-star, #reader-bar .rb-t { display: none; } }
+  /* (the narrowest: less room between them and in them; Mark unread stays, a finger has no other way to it) */
+  @container sb-rbar (max-width: 230px) { #reader-bar .rb-state { display: none; } #reader-bar > * { margin-right: -3px; } #reader-bar > button { padding-inline: 5px; } }
   body.reader-item #log:focus { outline: none; }
   body.reader-item #log-tools { display: none !important; }
   #reader-bar button { font: inherit; font-size: 12.5px; padding: 2px 9px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; cursor: pointer; color: var(--ink); }
   #reader-bar button:disabled { color: var(--muted); cursor: default; opacity: .6; }
   #reader-bar .rb-back { font-weight: 600; }
-  #reader-bar .grow { flex: 1; }
+  #reader-bar .grow { flex: 1 0 0; }
   #reader-bar .rb-star.on { color: light-dark(#d19a00, #a47800); }
   #reader-bar .rb-unreadn:not([hidden]) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   #reader-bar [hidden] { display: none; }
@@ -150,6 +169,7 @@ const CSS = `
   #turn-go[hidden], #turn-go[data-go="there"]:not([hidden]) + #to-end { display: none; }
   #turn-go:hover { background: light-dark(#e8e5db, #2c302d); } #turn-go:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
   #turn-go[data-go="back"]:has(+ #to-end:not([hidden])) { bottom: 46px; }
+  #turn-go { transition: opacity .4s; } #turn-go.fades { opacity: 0; } @media (prefers-reduced-motion: reduce) { #turn-go { transition: none; } }
   @media (pointer: coarse) { #turn-go { min-height: 44px; border-radius: 22px; } #turn-go[data-go="back"]:has(+ #to-end:not([hidden])) { bottom: 56px; } }
 `;
 
@@ -169,7 +189,7 @@ export function mountReader(d: ReaderDeps) {
   const bar = el("div", { id: "reader-bar", hidden: true });
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("aria-label", "This turn");
-  bar.innerHTML = `<button type="button" class="rb-back" title="Back to the list (Esc)">← Turns</button><button type="button" class="rb-prev" title="The previous turn (↑ or k)" aria-label="Previous turn">↑</button><button type="button" class="rb-next" title="The next turn (↓ or j)" aria-label="Next turn">↓</button><span class="rb-pos"></span><span class="rb-state"></span><span class="grow"></span><button type="button" class="rb-unreadn" hidden title="The next unread turn (u)"></button><button type="button" class="rb-star" title="Star it (s)">☆ Star</button><button type="button" class="rb-mark" title="Mark it unread and go back to the list (m)">Mark unread</button>`;
+  bar.innerHTML = `<button type="button" class="rb-back" title="Back to the list (Esc)">←<span class="rb-w"> Turns</span></button><button type="button" class="rb-prev" title="The previous turn (↑ or k)" aria-label="Previous turn">↑</button><button type="button" class="rb-next" title="The next turn (↓ or j)" aria-label="Next turn">↓</button><span class="rb-pos"></span><span class="rb-state"></span><span class="grow"></span><button type="button" class="rb-unreadn" hidden title="The next unread turn (u)"></button><button type="button" class="rb-star" title="Star it (s)"><span class="rb-s">☆</span><span class="rb-w"> Star</span></button><button type="button" class="rb-mark" title="Mark it unread and go back to the list (m)"><span class="rb-i" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" style="vertical-align: -2px"><path d="M1.8 3.5h12.4v9H1.8zM1.8 4l6.2 5 6.2-5"/></svg></span><span class="rb-w">Mark unread</span></button>`;
   log.before(bar);
   const list = el("div", { id: "reader-list", hidden: true, tabIndex: 0 });
   list.setAttribute("role", "listbox");
@@ -190,6 +210,9 @@ export function mountReader(d: ReaderDeps) {
   let sending: { chat: string; text: string; had: Set<string>; open: string | undefined; follow: boolean }[] = [];
   /** the messages sent from an older item, by chat; and the item gone to from there, with where the person was */
   const sentFrom = new Map<string, string[]>(), camefrom = new Map<string, { at: string; id: string; top: number }>();
+  /** how many were sent from an older item, by chat; and how long each such button has been in sight, in ms */
+  const sentNo = new Map<string, number>(), spent = new Map<string, number>();
+  let goKey = "", goOver = false, goClock = 0;
   // (what the last paint drew, for the keys and the buttons)
   let cur: { t: Thread; items: ReaderItem[]; vis: ReaderItem[]; open: ReaderItem | null } | null = null;
   let listOf = "", rowsSig = "", pendingScroll: "top" | "end" | number | null = null, listScroll: "end" | "sel" | null = null;
@@ -273,6 +296,7 @@ export function mountReader(d: ReaderDeps) {
         continue;
       }
       sentFrom.set(t.id, [...(sentFrom.get(t.id) ?? []), entryKey(u)].slice(-50));
+      sentNo.set(t.id, (sentNo.get(t.id) ?? 0) + 1);
       // (their own words, with no answer yet, are nothing unread)
       if (!it.turns.length) { st = markRead(items, it, st); setState(t, st); }
     }
@@ -300,20 +324,38 @@ export function mountReader(d: ReaderDeps) {
     const { t, items, open } = cur!, f = camefrom.get(t.id), it = f && open && find(items, f.at) === open ? find(items, f.id) : null;
     return f && it ? { it, top: f.top } : null;
   }
-  function drawGo(to: ReaderItem | null) {
-    const b = wasAt(), it = b?.it ?? to;
-    go.hidden = !it;
-    if (!it) return;
+  /** Whether the button names a turn now. It fades away after GO_MS in sight, and comes for the next message sent (the way
+   *  back: when the turn's end is reached). One that needs the person stays. */
+  function drawGo(to: ReaderItem | null): boolean {
+    const b = wasAt(), it = b?.it ?? to, id = cur!.t.id;
+    const key = !it ? "" : b ? `back ${id} ${camefrom.get(id)!.at}` : needsYou(it) ? "" : `there ${id} ${sentNo.get(id)}`;
+    const gone = !!key && (spent.get(key) ?? 0) >= GO_MS + FADE_MS;
+    if (key !== goKey) { goKey = key; goOver = false; go.classList.toggle("fades", !gone && (spent.get(key) ?? 0) >= GO_MS); }
+    go.hidden = !it || gone;
+    if (!it || gone) return false;
+    if (key && !goClock) { let at = performance.now(); goClock = window.setInterval(() => { const now = performance.now(); goTick(Math.min(now - at, 1000)); at = now; }, 200); }
     const n = numberOf(it), s = itemState(it);
     go.dataset.go = b ? "back" : "there";
     const words = b ? `Back to turn ${n}` : needsYou(it) ? `Turn ${n} needs you` : s === "running" ? `Answering in turn ${n}` : s === "waiting" ? `Waiting in turn ${n}` : s === "done" ? `Answered in turn ${n}` : `Turn ${n}: ${STATE_WORDS[s] ?? "sent"}`;
     if (go.textContent !== words) go.textContent = words;
+    return true;
+  }
+  /** The button's time in sight: not while the page is in the background, nor while the pointer or the keyboard is on it. */
+  function goTick(ms: number) {
+    if (go.hidden || !goKey || !cur?.open) { clearInterval(goClock); goClock = 0; return; }
+    if (document.hidden) return;
+    let n = spent.get(goKey) ?? 0;
+    if (goOver || go.matches(":focus-visible")) n = Math.min(n, GO_MS - 2000); else n += ms;
+    spent.set(goKey, n);
+    go.classList.toggle("fades", n >= GO_MS);
+    // (the bar's count of unread ones has its turn too, from now on)
+    if (n >= GO_MS + FADE_MS) drawBar(cur.open, stateOf(cur.t));
   }
 
   function countBadge(n: number, high: number) {
     const b = bTurns.querySelector<HTMLElement>(".rd-n")!;
     b.hidden = !n;
-    b.textContent = high ? `${n}!` : String(n);
+    b.textContent = n > 99 ? "99+" : high ? `${n}!` : String(n);
     bTurns.title = n ? `One row per turn: ${unreadWords(n, high)}` : "One row per turn, unread ones in bold: open one to read it (j/k to move, Esc back)";
   }
   const unreadWords = (n: number, high: number) => (n ? `${n} unread${high ? `, ${high} high` : ""}` : "No unread");
@@ -328,21 +370,21 @@ export function mountReader(d: ReaderDeps) {
 
   function drawBar(it: ReaderItem, st: ReaderState) {
     const vis = cur!.vis, k = vis.indexOf(it);
-    (bar.querySelector(".rb-pos") as HTMLElement).textContent = `Turn ${k + 1} of ${cur && d.before?.(cur.t) ? "the latest " : ""}${vis.length}`;
+    (bar.querySelector(".rb-pos") as HTMLElement).innerHTML = `<span class="rb-t">Turn </span>${k + 1} of ${cur && d.before?.(cur.t) ? "the latest " : ""}${vis.length}`;
     (bar.querySelector(".rb-state") as HTMLElement).innerHTML = chip(it, true);
     (bar.querySelector(".rb-prev") as HTMLButtonElement).disabled = k <= 0;
     (bar.querySelector(".rb-next") as HTMLButtonElement).disabled = k >= vis.length - 1;
     const star = bar.querySelector<HTMLButtonElement>(".rb-star")!, on = isStarred(it, st);
     star.classList.toggle("on", on);
-    star.textContent = on ? "★ Starred" : "☆ Star";
+    star.innerHTML = `<span class="rb-s">${on ? "★" : "☆"}</span><span class="rb-w"> ${on ? "Starred" : "Star"}</span>`;
     star.setAttribute("aria-pressed", String(on));
     const un = bar.querySelector<HTMLButtonElement>(".rb-unreadn")!;
     const to = answering(st);
-    drawGo(to);
+    const named = drawGo(to);
     // (the one that button names is said there)
-    const others = vis.filter((x) => x !== it && x !== to && !isRead(x, st)), oh = others.filter(isHigh).length;
+    const others = vis.filter((x) => x !== it && !(named && x === to) && !isRead(x, st)), oh = others.filter(isHigh).length;
     un.hidden = !others.length;
-    un.textContent = unreadWords(others.length, oh);
+    un.innerHTML = `${others.length}<span class="rb-w">${unreadWords(others.length, oh).slice(String(others.length).length)}</span>`;
   }
 
   function drawList(t: Thread, vis: ReaderItem[], st: ReaderState, unread: ReaderItem[], high: number) {
@@ -408,6 +450,7 @@ export function mountReader(d: ReaderDeps) {
       //  without one, what started it, and the reply)
       const title = subject || startT, second = subject && (itemState(it) !== "error" || replyLine(it)) ? startT : reply;
       html.push(`<div class="rl-row${read ? "" : " unread"}${it.id === sel ? " sel" : ""}${needs ? " needs" : ""} ${pri}" role="option" aria-selected="${it.id === sel}" data-k="${k}" data-id="${esc(it.id)}" style="top:${k * ROW}px">` +
+        `<span class="rl-num" style="min-width:${String(vis.length).length}ch">${k + 1}</span>` +
         `<span class="rl-dot"${read ? "" : ` aria-label="unread"`}></span>` +
         `<div class="rl-main"><div class="rl-l1"><span class="rl-who k-${o}">${esc(originLabel(it))}</span><span class="rl-start${subject ? " subj" : ""}">${esc(title)}</span></div>` +
         `<div class="rl-l2">${chip(it)}<span class="rl-reply">${esc(second)}</span></div></div>` +
@@ -499,7 +542,18 @@ export function mountReader(d: ReaderDeps) {
 
   // (pressed with the mouse or a finger, the keyboard stays where it was)
   go.addEventListener("mousedown", (e) => e.preventDefault());
+  // (moved over it, not only there as it came under the pointer)
+  go.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") goOver = true; });
+  go.addEventListener("pointerleave", () => { goOver = false; });
+  // (the end of the turn gone to is reached: the way back once more)
+  let goEnd = true;
+  log.addEventListener("scroll", () => {
+    const end = log.scrollHeight - log.clientHeight - log.scrollTop < 40, came = end && !goEnd;
+    goEnd = end;
+    if (came && cur?.open && wasAt() && goKey) { spent.delete(goKey); go.classList.remove("fades"); drawBar(cur.open, stateOf(cur.t)); }
+  }, { passive: true });
   go.onclick = () => {
+    goOver = false;
     if (!cur?.open) return;
     const { t, open } = cur, b = wasAt(), focus = document.activeElement === go;
     if (b) return openItem(b.it, b.top, focus);
@@ -508,6 +562,7 @@ export function mountReader(d: ReaderDeps) {
     if (!cur.vis.includes(it)) highOnly = false;
     openItem(it, "end", focus);
     camefrom.set(t.id, { at: it.id, id: open.id, top });
+    spent.delete(`back ${t.id} ${it.id}`);
     drawGo(null);
   };
   bTurns.onclick = () => setView("turns");
