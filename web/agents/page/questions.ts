@@ -505,7 +505,7 @@ export function answersIn(chat: string): string[] {
   return [...its.map((b) => of(textOf(b), b.sent)), ...Object.entries(kept()).filter(([k]) => k.startsWith(`${chat}/`) && !boxes.has(k)).map(([, v]) => of(answerText(v.picks, v.text), v.sent))].filter(Boolean);
 }
 /** What's typed in its boxes a moment ago is written down now: the chat is about to go from this page. */
-export function keepAnswers(chat: string) { for (const b of boxes.values()) if (b.chat === chat && b.timer) keep(b, true); }
+export function writeAnswers(chat: string) { for (const b of boxes.values()) if (b.chat === chat && b.timer) keep(b, true); }
 /** A chat goes from this page: its boxes too. `forever`: what's kept as well. */
 export function forgetAnswers(chat: string, forever = false) {
   for (const b of [...boxes.values()].filter((x) => x.chat === chat)) { clearTimeout(b.timer); b.late.length = 0; boxes.delete(b.key); b.el.remove(); }

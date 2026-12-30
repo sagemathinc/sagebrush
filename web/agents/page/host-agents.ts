@@ -54,7 +54,7 @@ import { current, save, session, state } from "./session";
 import { afterReload, before, draftsPending, dropDraft, dropOwnEarly, earlyDrafts, hasDraft, holdNew, left as closed, notOpened, openedDraft, page, putDraft, readDrafts, setUnlisted, setUnsent, addUnsent, changeUnsent, showDraft, typedAt, unsentIn, wordsKept } from "./drafts";
 import { listPlace, renderSidebar } from "./sidebar";
 import { betterTitle, titleFrom } from "../../workspace/agent-chat/title";
-import { answersIn, bar, forgetAnswers, keepAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
+import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions, writeAnswers } from "./questions";
 import { LINUX_PROTO, delegateUi, draftOf, editor, hosts, openArtifact, paneChanges, setHostAgents, setOpenArtifact } from "./state";
 import type { TabArt } from "./tabs";
 import { renderHeader } from "./header";
@@ -615,7 +615,7 @@ function listed(l: Live) {
   const off = new Set(l.chats.archived.map((c) => c.id));
   const left = [...new Set([...was.keys(), ...l.known])].filter((c) => !there.has(c) && !(off.has(c) && was.get(c)?.archived !== undefined));
   l.known = there;
-  for (const c of left) keepAnswers(c);
+  for (const c of left) writeAnswers(c);
   for (const c of off) l.doubted.delete(c);
   // (a host from before archiving, put back: it can't say of one that it's archived, so what isn't in its list may be. What
   //  the person wrote for it stays, and so its place in the kept list)
