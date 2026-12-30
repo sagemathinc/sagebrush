@@ -42,8 +42,10 @@ import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
-import { ONLY_ITS_LOG, storeCounts, storeLost } from "./store-check.ts";
-import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, onlyItsLog, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
+import { hashOf } from "./auth/deletion-begun.ts";
+import { aheadNoted, aheadSaid, storeAhead } from "./store-age.ts";
+import { ONLY_ITS_LOG, OLDER, storeCounts, storeLost, SWEEP_OWED, sweepHeld, syncedCounts } from "./store-check.ts";
+import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, onlyItsLog, openDatabase, openToRead, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
 
 export interface SiteConfig {
   v: 1;
@@ -521,7 +523,7 @@ async function serve(argv: string[]) {
       trustedProxy: c.trusted_proxy ?? undefined,
       // (nobody's files are synced on a self-hosted site: they would be readable on its server.  What an earlier release
       // synced stays stored: SYNC_PLAN keeps sync on, as an account that reads a plan without it takes its membership as
-      // ended, and its synced files are deleted 90 days later)
+      // ended, and is read-only from then on)
       sync: false,
       relay: c.relay,
       drives: c.drives && { ...c.drives, off: !c.drives.on },
@@ -691,18 +693,20 @@ async function forget(argv: string[]) {
   const rec = readRecord(p.state);
   if (rec?.state !== "clean") die(`this site's disk-state record isn't "clean" (${rec?.state ?? "none"}): start the server first, which checks it (RUNBOOK.md, "After a disk error")`);
   if (!setUp(dir)) die(UNFINISHED);
-  let lost: ReturnType<typeof lostFiles>;
+  let lost: ReturnType<typeof lostFiles>, synced: number;
   try {
     lost = lostFiles(shareDb, p.bucket);
+    synced = syncedCounts(shareDb, p.bucket).gone;
   } catch (e) {
     return die(`the site's files can't be looked at, so nobody can say what is gone: ${(e as Error).message}. Nothing was changed`);
   }
   if (typeof lost === "string") return die(lost);
   const kept = lost.kept.length ? `  ${lost.kept.length} version(s) of shares have lost their list of files, but not the files: they are left as they are, their links don't work, and check goes on counting their lists as missing until their owners delete those shares.` : "";
   const cut = lost.cut.length ? `\n${lost.cut.length} more file(s) are there with another size than they were stored with, and are left as they are. To go on without them for good, move them to a folder outside the site's directory and run this again:\n${lost.cut.map((f) => `  ${f}`).join("\n")}` : "";
-  if (!lost.count) return console.log(`${lost.kept.length ? "Nothing more can be taken out of the site's lists." : "No file is missing: nothing to do."}${kept}${cut}`);
+  const old = synced ? `\n${synced} file(s) that people synced on an earlier release aren't where the site's index says. They stay listed, in their accounts' own databases, until those accounts are deleted.` : "";
+  if (!lost.count) return console.log(`${lost.kept.length || synced ? "Nothing more can be taken out of the site's lists." : "No file is missing: nothing to do."}${kept}${cut}${old}`);
   const what = `${lost.count} file(s) of this site are gone (looked for in ${p.bucket})`;
-  if (given === undefined) return die(`${what}.${kept}${cut}\nIf they are on a disk that isn't mounted, or in a backup, stop here: mount it, or restore the backup.\nTo go on without them for good, run the same command with --count ${lost.count}`);
+  if (given === undefined) return die(`${what}.${kept}${cut}${old}\nIf they are on a disk that isn't mounted, or in a backup, stop here: mount it, or restore the backup.\nTo go on without them for good, run the same command with --count ${lost.count}`);
   if (given !== String(lost.count)) die(`${what}, not ${given}: nothing was changed`);
   const g = new DiskGate(p.state);
   setGate(g);
@@ -717,7 +721,7 @@ async function forget(argv: string[]) {
   g.closeAll();
   setGate(null);
   for (const l of locks) l.close();
-  console.log(`The site no longer lists ${lost.count} file(s) that are gone. No file was removed.${kept}${cut}\nAs it was before: ${copies.join(", ")}. Delete ${copies.length > 1 ? "these copies" : "this copy"} when all is well: people deleted later are still in it.`);
+  console.log(`The site no longer lists ${lost.count} file(s) that are gone. No file was removed.${kept}${cut}${old}\nAs it was before: ${copies.join(", ")}. Delete ${copies.length > 1 ? "these copies" : "this copy"} when all is well: people deleted later are still in it.`);
 }
 
 /**
@@ -792,9 +796,29 @@ async function check(argv: string[]) {
     if (lost) say(false, `${lost}: restore the site from a backup, or see RUNBOOK.md, section 12`);
     if (diskGood) {
       const n = storeCounts(dbFile, store);
-      if (!lost || n.missing) say(n.missing === 0, n.missing ? `${n.missing} of the ${n.listed} files the site's database lists aren't in ${store}: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file the site's database lists is in its store (${n.listed})`);
+      // (one that is there, but not whole: the next line says so)
+      if (n.missing || (!lost && !n.notWhole)) say(n.missing === 0, n.missing ? `${n.missing} of the ${n.listed} files the site's database lists aren't in ${store}: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file the site's database lists is in its store (${n.listed})`);
       if (!lost || n.damaged) say(n.damaged === 0, n.damaged ? `${n.damaged} of the ${n.indexed} files in ${store} are missing or have another size than they were stored with: restore the site from a backup, or see RUNBOOK.md, section 12` : `every file in its store has its size (${n.indexed})`);
-      if (n.unnamed) console.log(`note ${n.unnamed} file(s) in ${join(store, "data")} that its index doesn't name (${n.missing + n.damaged ? "its index may be older than they are: RUNBOOK.md, section 12, before anything else" : "an upload or a deletion that was cut short leaves such files; the next deletion of an account removes them"})`);
+      // (it can fail by itself, on one account's database: the rest is said all the same)
+      let s = { listed: 0, gone: 0, notWhole: 0 }, of = "";
+      try {
+        const c = syncedCounts(dbFile, store);
+        s = c;
+        if (c.gone) of = `: ${whose(dbFile, c.of)}`;
+        // (with nothing in the store that could be them they are gone for good, and must not hold up an upgrade)
+        if (s.gone && n.unnamed) say(false, `${s.gone} of the ${s.listed} files that people synced on an earlier release aren't where the index of ${store} says, and it has files that the index doesn't name: they may be the same ones${of}. See RUNBOOK.md, section 12`);
+        else if (s.gone) console.log(`note ${s.gone} of the ${s.listed} files that people synced on an earlier release are gone from ${store}: only a backup can have them${of} (RUNBOOK.md, section 12)`);
+        // (one that is there with another size: said above, with the rest of the store)
+        else if (s.listed && !s.notWhole) say(true, `every file that people synced on an earlier release is in its store (${s.listed})`);
+      } catch (e) {
+        say(false, `what people synced on an earlier release can't be compared with ${store}: ${(e as Error).message}`);
+      }
+      if (n.unnamed) console.log(`note ${n.unnamed} file(s) in ${join(store, "data")} that its index doesn't name (${n.missing + n.damaged + s.gone ? "its index may be older than they are: RUNBOOK.md, section 12, before anything else" : "an upload or a deletion that was cut short leaves such files; the next deletion of an account removes them"})`);
+      const older = databaseOlder(dbFile, store);
+      if (older) console.log(`note ${older} If you have the right share.sqlite, stop the server and put it back, with its -wal if there is one (RUNBOOK.md, section 12)`);
+      const held = sweepHeld(dbFile, store) ?? (older ? OLDER : null), owed = sweepOwed(dbFile);
+      if (held) console.log(`note while ${held}, the site removes none of the files that its index doesn't name${owed ? `. A cleanup has waited for this since ${owed}` : ""}. It ends when ${held === OLDER ? "the right share.sqlite is back" : "the right index is back, the files are taken out of the site's lists, or the accounts that synced them are deleted"} (RUNBOOK.md, section 12)`);
+      else if (owed) console.log(`note files that the index doesn't name have waited since ${owed} to be removed, and nothing holds that back any more: the server does it at its next start, or with its daily jobs`);
     }
   } catch (e) {
     say(false, `${store}: ${(e as Error).message}`);
@@ -804,7 +828,7 @@ async function check(argv: string[]) {
   else if (!setUp(dir)) say(false, UNFINISHED);
   else {
     say(true, "init finished: the first admin was made");
-    const db = new Database(dbFile, { readonly: true });
+    const db = openToRead(dbFile);
     const names = new Set((db.query("SELECT name FROM portable_migrations").all() as { name: string }[]).map((r) => r.name));
     const want: string[] = [];
     for (const l of ["share", "selfhost", "site"] as const) for (const m of await migrationsOf(l)) want.push(`${l}/${m.name}`);
@@ -903,7 +927,7 @@ function setUp(dir: string, email?: string): boolean {
   const f = join(paths(dir).data, "share.sqlite");
   if (!existsSync(f)) return false;
   if (onlyItsLog(f)) die(ONLY_ITS_LOG(f));
-  const db = new Database(f, { readonly: true });
+  const db = openToRead(f);
   try {
     const has = (t: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
     if (!has("selfhost_meta") || !has("selfhost_accounts") || !db.query("SELECT 1 FROM selfhost_meta WHERE k = 'bootstrapped'").get()) return false;
@@ -912,6 +936,44 @@ function setUp(dir: string, email?: string): boolean {
     // (init killed in the database's first write, before anything was in it)
     if (halfMade(f, e)) return false;
     throw e;
+  } finally {
+    db.close();
+  }
+}
+/** How many files of which accounts: of the ten with the most, by email */
+function whose(shareDb: string, of: Map<string, number>): string {
+  const names = new Map<string, string>(), db = openToRead(shareDb);
+  try {
+    if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'selfhost_accounts'").get())
+      for (const r of db.query("SELECT account_id, email_canon FROM selfhost_accounts").all() as { account_id: string; email_canon: string }[]) names.set(hashOf(r.account_id).slice(0, 32), r.email_canon);
+  } finally {
+    db.close();
+  }
+  const all = [...of].sort((a, b) => b[1] - a[1]);
+  return all.slice(0, 10).map(([h, n]) => `${n} of ${names.get(h) ?? `an account that isn't here any more (${h})`}`).join(", ") + (all.length > 10 ? `, and of ${all.length - 10} more accounts` : "");
+}
+/** That the site's database is older than its files (store-age.ts), as a server noted it, or as the next start would */
+function databaseOlder(shareDb: string, bucket: string): string | null {
+  if (!setUp(dirname(dirname(shareDb)))) return null;
+  const db = openToRead(shareDb);
+  try {
+    const noted = aheadNoted(db);
+    if (noted) return aheadSaid(noted);
+    // (beside a running server, what was on its way out just then: only what is so twice counts)
+    let a = storeAhead(db, bucket);
+    if (a.files) a = storeAhead(db, bucket);
+    return a.files ? aheadSaid({ ...a, since: Date.now() }) : null;
+  } finally {
+    db.close();
+  }
+}
+/** Since when a cleanup of the store waits (auth/delete.ts); null: none does */
+function sweepOwed(shareDb: string): string | null {
+  const db = openToRead(shareDb);
+  try {
+    if (!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'selfhost_meta'").get()) return null;
+    const r = db.query("SELECT v FROM selfhost_meta WHERE k = ?").get(SWEEP_OWED) as { v: string } | null;
+    return r && new Date(Number(r.v) * 1000).toISOString();
   } finally {
     db.close();
   }

@@ -127,7 +127,7 @@ export function notebookWorker(data: { dir: string }) {
       // the notebook's directory (a virtual working directory: worker
       // threads cannot chdir), and on sys.path, as in Jupyter
       R.importModule("os").chdir(data.dir);
-      R.importModule("sys").path.push(data.dir);
+      R.importModule("sys").path.push((R.loader.folder = data.dir));
     },
   });
   port.on("message", (m: any) => m?.init === undefined && session.handle(m));

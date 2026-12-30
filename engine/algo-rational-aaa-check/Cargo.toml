@@ -1,0 +1,16 @@
+[package]
+name = "sagebrush-algos-rational-aaa-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent check of an AAA approximation, its error, poles, residues and zeros, in double-double arithmetic"
+
+[lib]
+name = "aaa_check"
+
+[features]
+default = ["std"]
+std = []
+
+[lints]
+workspace = true

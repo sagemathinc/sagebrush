@@ -1,7 +1,7 @@
 // A .tex in a place (a host's folders, or Cloud's My files) in the LaTeX editor's own page (William, Dec 19: "I just
 // tried latex and again all the controls are missing"): the page (page.ts mount) binds to a workspace, and this is one,
 // for the one document, over the Agents page's own connection to that place. The editor's page runs in a frame of the
-// Agents page (/?tex=<fid>&place=1&embed=1, this site's own); each read, write, stat and listing is asked of the
+// Agents page (/tex-frame/?tex=<fid>&place=1&embed=1, this site's own); each read, write, stat and listing is asked of the
 // page around it by message (placeBridge below), which does it with the place's own verbs (fs.read, fs.write with
 // etags, ... on a host; My files' volume) and only for the document's folder and what is under it. Compiling stays here,
 // in this browser: the files a document reads (\input, \include, its pictures, its results) are read the same way, from
@@ -25,6 +25,9 @@ export type PlaceBridge = {
   act(what: string): void;
   /** told when a file of the place changed (by anyone: this page's own writes too) */
   onChange(f: (path: string) => void): () => void;
+  /** a verb of this browser's own files' workspace, and what changes there (pageWorkspace) */
+  files(verb: string, args: unknown[]): Promise<any>;
+  onOps(f: (ops: FileOp[]) => void): () => void;
 };
 export type PlaceInfo = {
   path: string; address: string; place: string; label: string;
@@ -32,7 +35,13 @@ export type PlaceInfo = {
   acts: { key: string; label: string; title: string }[];
   /** the document's own id (16 hex), the same each time it's opened there (none: the frame's stands for it) */
   doc?: string;
+  /** a file of this browser's own: its id in the workspace there, which is asked for it by that id (pageWorkspace) */
+  file?: string;
 };
+/** What a change did, of an operation of the workspace's (api.ts Op), as much as the editor asks */
+export type FileOp = { path: string; to?: string; fid?: string; by?: string; origin?: string };
+/** The workspace's verbs the page around does for the editor of a file of this browser's own. */
+export const FILE_VERBS = ["pathOfFile", "stat", "readUpTo", "write", "createByPerson", "keepVersion", "list"] as const;
 
 const err = (code: string, message: string) => Object.assign(new Error(message), { code });
 const hash = (b: Uint8Array) => { let h = 2166136261 >>> 0; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619) >>> 0; return `h:${b.length}:${h.toString(16)}`; };
@@ -60,10 +69,10 @@ export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo
   // (every path this page asked about, there or not: a file made where the document looked for one is noticed too)
   const looked = new Set<string>([docPath]);
   const watchers = new Set<(c: { ops: { path: string; fid?: string; by?: string; origin?: string }[] }) => void>();
-  // (a change told of a file, or of its folder (a host tells a folder's): an op for it, or for each file of that folder
-  //  this page has read, so what reads them (the document, its inputs, its pictures) looks again)
+  // (a change told of a file, or of its folder (a host tells a folder's): an op for it, or for each file of that folder,
+  //  and of those in it, this page has read, so what reads them (the document, its inputs, its pictures) looks again)
   bridge.onChange((p) => {
-    const paths = looked.has(p) ? [p] : [...looked].filter((x) => x.slice(0, x.lastIndexOf("/")) === (p === "/" ? "" : p));
+    const paths = looked.has(p) ? [p] : [...looked].filter((x) => x.startsWith(p === "/" ? p : p + "/"));
     if (!paths.length) return;
     const ops = paths.map((x) => ({ path: x, fid: fids.get(x), by: "agent:elsewhere" })); // (it doesn't say who)
     for (const f of watchers) f({ ops });
@@ -147,17 +156,40 @@ export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo
   };
 }
 
+/** The workspace the LaTeX page binds to, for a file of this browser's own: the one the page around has open. So the editor
+ *  has the file by its id, wherever it is now, and never another that has its name; every file there, as \\input{../x}
+ *  needs; and each change as it is. */
+export function pageWorkspace(bridge: PlaceBridge) {
+  const call = (verb: (typeof FILE_VERBS)[number]) => (...args: unknown[]) => bridge.files(verb, args);
+  // (a Run's own checks, and its Stop, are functions of this page: asked as the write is sent)
+  const sent = (o: any = {}) => { const { admit, signal, ...rest } = o; signal?.throwIfAborted(); admit?.(); return rest; };
+  const shut = (): string | null => (globalThis as any).__sbOthersWhy?.() ?? null;
+  return {
+    pathOfFile: call("pathOfFile"), stat: call("stat"), readUpTo: call("readUpTo"), list: call("list"), keepVersion: call("keepVersion"),
+    async write(p: string, bytes: Uint8Array, o?: object) { return bridge.files("write", [p, bytes, sent(o)]); },
+    async createByPerson(p: string, o?: object) { return bridge.files("createByPerson", [p, sent(o)]); },
+    watch: (f: (c: { ops: FileOp[] }) => void) => bridge.onOps((ops) => f({ ops })),
+    // (as a place's, above)
+    async agentGrants() { return {}; },
+    async rename() { throw err("unsupported", "rename it in Files"); },
+    // (another account in since that page opened them: nothing more is kept or written from here)
+    get othersWhy() { return shut(); },
+    get others() { return shut() !== null; },
+  };
+}
+
 /** The bridge to the page around this frame (the Agents page), by message: each request answered by its id, only by
  *  that page, of this very origin; changes told by it. */
 export function frameBridge(target: Window, fid: string): PlaceBridge {
   let seq = 0;
   const waiting = new Map<number, (v: any) => void>();
-  const changes = new Set<(p: string) => void>();
+  const changes = new Set<(p: string) => void>(), watching = new Set<(ops: FileOp[]) => void>();
   addEventListener("message", (e: MessageEvent) => {
     if (e.source !== target || e.origin !== location.origin) return;
     const d = e.data;
     if (d?.t === "place-reply" && d.fid === fid && waiting.has(d.id)) { const f = waiting.get(d.id)!; waiting.delete(d.id); f(d); }
     else if (d?.t === "place-changed" && d.fid === fid && typeof d.path === "string") for (const f of changes) f(d.path);
+    else if (d?.t === "place-ops" && d.fid === fid && Array.isArray(d.ops)) for (const f of watching) f(d.ops);
   });
   const ask = (op: string, args: Record<string, unknown> = {}): Promise<any> => new Promise((ok, no) => {
     const id = ++seq;
@@ -172,5 +204,7 @@ export function frameBridge(target: Window, fid: string): PlaceBridge {
     list: (path) => ask("list", { path }),
     act: (what) => void ask("act", { what }).catch(() => {}),
     onChange: (f) => { changes.add(f); return () => changes.delete(f); },
+    files: (verb, args) => ask("files", { verb, args }),
+    onOps: (f) => { watching.add(f); return () => watching.delete(f); },
   };
 }

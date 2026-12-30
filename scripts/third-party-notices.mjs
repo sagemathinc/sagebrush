@@ -225,8 +225,8 @@ function webSection() {
   const depsText = readFileSync(join(root, "web", "js-dependencies.json"), "utf8");
   const hash = createHash("sha256").update(depsText).digest("hex").slice(0, 16);
   const deps = JSON.parse(depsText).packages;
-  // (the packages only the Agents page's own chunks contain: a section of their own, last, which the engine worker's
-  //  copy of these notices leaves out: scripts/agents-notices.mjs)
+  // (the packages only the Agents page's own chunks contain: a section of their own, last:
+  //  scripts/agents-notices.mjs)
   const pageDeps = deps.filter((d) => !agentsOnly(d)), agentDeps = deps.filter(agentsOnly);
   const out = ["== JavaScript packages in the notebook page's bundles (" + pageDeps.length + ") ==", "", `(from web/js-dependencies.json ${hash})`, ""];
   out.push(...packageNotices(pageDeps));

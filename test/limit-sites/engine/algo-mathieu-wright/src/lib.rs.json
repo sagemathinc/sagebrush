@@ -1,0 +1,17 @@
+{
+ "engine/algo-mathieu-wright/src/lib.rs ::  :: Limit, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-wright/src/lib.rs ::  :: pub use ball::{keep_constants, log_wright_bessel_ball, wright_bessel_ball, wright_omega_ball, MAX_PREC, MAX_PREC_OMEGA, MIN_PREC}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mathieu-wright/src/lib.rs :: fmt :: Error::Limit => \"the accuracy promised can't be reached\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

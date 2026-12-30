@@ -1,0 +1,17 @@
+{
+ "engine/algo-orthogonal-golub-welsch/tests/fixed.rs :: limits_and_messages :: assert!(rule(&Weight::Hermite { s: MAX_PARAMETER }, 2, Ends::Free, Mass::Unit, &mut || false).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-golub-welsch/tests/fixed.rs :: limits_and_messages :: assert_eq!((MAX_N, MAX_PARAMETER, MAX_JACOBI), (1 << 30, 1e12, 1e10)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-golub-welsch/tests/fixed.rs :: limits_and_messages :: fn limits_and_messages() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

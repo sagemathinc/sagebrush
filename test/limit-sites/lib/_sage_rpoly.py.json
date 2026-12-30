@@ -28,20 +28,13 @@
   "owner": "polynomials over inexact fields",
   "reason": "Unsupported target ring or missing section from a complex field to the rationals."
  },
- "lib/_sage_rpoly.py :: _refuse_foreign :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (sym, a, b)) #0": {
-  "class": "none",
-  "owner": "polynomials over inexact fields",
-  "reason": "Sage's coercion refusal (TypeError) for polynomials over an inexact field with another ring or a Python complex, in Sage's text; refuses nothing for size"
- },
- "lib/_sage_rpoly.py :: _refuse_foreign :: raise TypeError(\"unsupported operand type(s) for /: '%s' and '%s'\" % (ca, cb)) #0": {
-  "class": "none",
-  "owner": "polynomials over inexact fields",
-  "reason": "Sage's coercion refusal (TypeError) for polynomials over an inexact field with another ring or a Python complex, in Sage's text; refuses nothing for size"
- },
- "lib/_sage_rpoly.py :: _refuse_mixed :: raise NotImplementedError(\"arithmetic with %s and %s together is not available in sagebrush yet\" % (a, b)) #0": {
+ "lib/_sage_rpoly.py :: _foreign_pair :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (sym, a, b)) #0": {
   "class": "coverage",
-  "owner": "polynomials over inexact fields",
-  "reason": "polynomials over an inexact field with a number field that has an embedding (Sage computes in the common ring): L33, not a cap"
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_rpoly.py :: _foreign_pair :: raise TypeError(\"unsupported operand type(s) for /: '%s' and '%s'\" % (ca, cb)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
  },
  "lib/_sage_rpoly.py :: _refuse_types :: raise TypeError(\"unsupported operand type(s) for /: '%s' and '%s'\" % (ca, cb)) #0": {
   "class": "none",

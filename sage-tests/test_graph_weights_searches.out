@@ -1,0 +1,106 @@
+D=Graph([(0,1,-1),(2,3,1)]) ;; D.shortest_path_lengths(2,by_weight=True) -> {2: 0, 3: 1}
+D=Graph([(0,1,-1),(2,3,1)]) ;; D.shortest_path_lengths(0,by_weight=True) -> ValueError
+Graph([(0,1,-1)]).shortest_path_lengths(0,by_weight=True) -> ValueError
+P=graphs.PathGraph(3) ;; P.diameter(algorithm='Floyd-Warshall-Cython'), P.radius(algorithm='Floyd-Warshall-Cython'), P.eccentricity(algorithm='Floyd-Warshall-Cython') -> (2, 1, [2, 1, 2])
+P=graphs.PathGraph(3) ;; P.shortest_path_lengths((0,1),by_weight=True) -> ValueError
+P=graphs.PathGraph(3) ;; P.shortest_path_lengths(3,algorithm='Dijkstra_Boost') -> ValueError
+Graph().center(by_weight=True,algorithm='BFS') -> ValueError
+Graph([(0,1,1),(0,1,float('nan'))],multiedges=True).wiener_index(by_weight=True) -> 1
+Graph([(0,1,1),(0,1,float('nan'))],multiedges=True).shortest_path_lengths(0,by_weight=True) -> {0: 0.0, 1: 1.0}
+Graph([(0,1,1),(2,2,-1)],weighted=True,loops=True).shortest_path_lengths(0,by_weight=True) -> {0: 0, 1: 1}
+Graph([(0,1,1),(1,1,-1)],weighted=True,loops=True).shortest_path_lengths(0,by_weight=True) -> ValueError
+Graph([(0,1,1),(2,3,-1)]).shortest_path_lengths(0,by_weight=True,algorithm='Dijkstra_Boost') -> {0: 0, 1: 1}
+graphs.PathGraph(3).eccentricity([0],algorithm='Floyd-Warshall-Cython') -> ValueError
+graphs.PathGraph(3).eccentricity([0,1,2],algorithm='Floyd-Warshall-Cython',with_labels=True) -> {0: 2, 1: 1, 2: 2}
+Graph([(0,1,2)]).eccentricity(algorithm='Floyd-Warshall-Cython',by_weight=True) -> ValueError
+Graph([(0,1,2)]).diameter(algorithm='Floyd-Warshall-Cython',by_weight=True) -> ValueError
+Graph([(0,1,2)]).shortest_path_lengths(0,algorithm='Floyd-Warshall-Cython') -> ValueError
+Graph(1).diameter(algorithm='Floyd-Warshall-Cython') -> TypeError
+Graph(1).radius(algorithm='Floyd-Warshall-Cython') -> TypeError
+Graph(1).eccentricity(algorithm='Floyd-Warshall-Cython') -> 0
+Graph(2).eccentricity(algorithm='Floyd-Warshall-Cython') -> [+Infinity, +Infinity]
+Graph(2).diameter(algorithm='Floyd-Warshall-Cython'), Graph(2).radius(algorithm='Floyd-Warshall-Cython') -> (+Infinity, +Infinity)
+graphs.PathGraph(3).center(algorithm='Floyd-Warshall-Cython'), graphs.PathGraph(3).periphery(algorithm='Floyd-Warshall-Cython') -> ([1], [0, 2])
+graphs.PathGraph(3).wiener_index(algorithm='Floyd-Warshall-Cython'), graphs.PathGraph(3).average_distance(algorithm='Floyd-Warshall-Cython') -> (4, 4/3)
+Graph([(0,1,2),(1,2,3)]).wiener_index(algorithm='Floyd-Warshall-Cython',by_weight=True) -> ValueError
+Graph().periphery(by_weight=True,algorithm='BFS') -> ValueError
+Graph([(0,1,-1),(2,3,1)]).shortest_path_lengths(9,by_weight=True) -> ValueError
+Graph([(0,1,-1),(2,3,1/2)]).shortest_path_lengths(2,by_weight=True) -> TypeError
+Graph([(0,1,-1),(2,3,1)]).shortest_path_lengths(2,weight_function=lambda e:e[2]) -> {2: 0, 3: 1}
+Graph([(0,1,float('nan')),(0,2,1),(1,2,2)],weighted=True).min_spanning_tree() -> [(1, 2, 2), (2, 0, 1)]
+Graph([(0,1,float('nan')),(0,2,1),(1,2,2)],weighted=True).min_spanning_tree(algorithm='Prim_Boost') -> [(1, 2, 2), (2, 0, 1)]
+Graph([(0,1,oo)],weighted=True).min_spanning_tree() -> []
+Graph([(0,1,float('nan'))],weighted=True).min_spanning_tree() -> []
+Graph([(0,1,1),(1,2,oo)],weighted=True).min_spanning_tree() -> []
+Graph([[0,1,2],[(1,2,-1)]],weighted=True).min_spanning_tree() -> []
+Graph([(0,1,1),(2,3,-1)],weighted=True).min_spanning_tree() -> []
+Graph([(0,0,-1),(0,1,2)],weighted=True,loops=True).min_spanning_tree() -> [(1, 0, 2)]
+Graph([(0,1,1),(1,2,1),(3,4,-1)],weighted=True).min_spanning_tree() -> []
+Graph([(0,1,2),(1,2,3)],weighted=True).min_spanning_tree(weight_function=lambda e:oo) -> []
+Graph([(QQ(1),'x')]).subgraph(edge_property=lambda e:e[0]=='x').size() -> 0
+list(Graph(1).depth_first_search(1,neighbors=lambda v:[0])) -> [1, 0]
+list(Graph(1).breadth_first_search(1,neighbors=lambda v:[0])) -> LookupError
+list(Graph(2).depth_first_search(5,neighbors=lambda v:[])) -> [5]
+list(Graph(2).depth_first_search([5,0],neighbors=lambda v:[1])) -> [5, 1, 0]
+list(Graph(1).breadth_first_search(1,neighbors=lambda v:[])) -> LookupError
+G=Graph([(QQ(1),QQ(2)),(QQ(0),QQ(1))]) ;; list(G), list(G.edges()) -> ([0, 1, 2], [(0, 1, None), (1, 2, None)])
+G=Graph([(0,QQ(1)),(1,2)]) ;; list(G), G.order() -> ([0, 1, 2], 3)
+G=Graph([(QQ(5),'x')]) ;; list(G), list(G.edges()) -> (['x', 5], [(5, 'x', None)])
+list(Graph(1).depth_first_search([1],neighbors=lambda v:[0])) -> [1, 0]
+list(Graph(1).depth_first_search('a',neighbors=lambda v:[0])) -> ['a', 0]
+list(Graph(3).depth_first_search(7,neighbors=lambda v:[8,9] if v==7 else [])) -> [7, 9, 8]
+list(Graph(3).depth_first_search(7,neighbors=lambda v:[8] if v==7 else [],edges=True)) -> [(7, 8)]
+G=Graph(); G.add_vertex(QQ(3)); G.add_vertex(QQ(1)); G.add_vertex('a'); G.add_vertex(QQ(20)); G.add_vertex(QQ(-1)) ;; list(G) -> ['a', 20, -1, 1, 3]
+G=DiGraph([(QQ(2),QQ(1)),(QQ(0),QQ(2))]) ;; list(G), list(G.edges()) -> ([0, 1, 2], [(0, 2, None), (2, 1, None)])
+G=Graph({QQ(2):[QQ(0)], QQ(1):[QQ(2)]}) ;; list(G), list(G.edges()) -> ([0, 1, 2], [(0, 2, None), (1, 2, None)])
+G=Graph([[QQ(2),QQ(0),QQ(1)],[(QQ(2),QQ(0))]]) ;; list(G), list(G.edges()), G.relabel(inplace=False).edges() -> ([0, 1, 2], [(0, 2, None)], [(0, 2, None)])
+g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')]).plot(color_by_label={'a':'red','b':'blue'}) ;; sorted(t.options()['rgbcolor'] for t in g if type(t).__name__=='Line') -> ['blue', 'blue', 'red']
+len(Graph(1,pos={0:(0,0)}).plot(vertex_labels=lambda v:None)), len(Graph(1,pos={0:(0,0)}).plot(vertex_labels=lambda v:'')), len(Graph(1,pos={0:(0,0)}).plot(vertex_labels=False)), len(Graph(1,pos={0:(0,0)}).plot()) -> (2, 2, 1, 2)
+g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label={'a':'red','b':'blue'}) ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line') -> [([0.0, 1.0], 'blue'), ([1.0, 2.0], 'red'), ([2.0, 3.0], 'blue')]
+g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label={'a':'red'}) ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line') -> [([0.0, 1.0], 'black'), ([1.0, 2.0], 'red'), ([2.0, 3.0], 'black')]
+g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(color_by_label=lambda l:'red' if l=='a' else 'green') ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line') -> [([0.0, 1.0], 'green'), ([1.0, 2.0], 'red'), ([2.0, 3.0], 'green')]
+g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(edge_colors={'green':[(0,1)],'red':[(2,3)]}) ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line') -> [([0.0, 1.0], 'green'), ([1.0, 2.0], 'black'), ([2.0, 3.0], 'red')]
+g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}).plot(edge_colors={'red':[(2,3)],'green':[(0,1)]},edge_color='blue') ;; sorted((t.xdata,t.options()['rgbcolor']) for t in g if type(t).__name__=='Line') -> [([0.0, 1.0], 'green'), ([1.0, 2.0], 'blue'), ([2.0, 3.0], 'red')]
+P={0:(0,0),1:(1,0),2:(2,0),3:(3,0)}; g=Graph([(0,1,'b'),(1,2,'a'),(2,3,'b')],pos=P).plot(edge_labels=True,edge_colors={'red':[(2,3)]}) ;; sorted(t.string for t in g if hasattr(t,'string')) -> ['0', '1', '2', '3', 'a', 'b', 'b']
+P=graphs.PathGraph(3) ;; P.vertex_connectivity(solver='GLPK') -> 1
+P=graphs.PathGraph(3) ;; P.edge_connectivity(solver='GLPK') -> 1
+P=graphs.PathGraph(3) ;; P.vertex_connectivity(k=1/2) -> ValueError
+Graph([(0,1)],loops=True).is_triangle_free(algorithm='bitset') -> True
+Graph([(0,1),(1,2),(0,2)],loops=True).is_triangle_free(algorithm='bitset') -> False
+Graph([(0,1)]).vertex_connectivity(k=1/2), Graph([(0,1)]).vertex_connectivity(k=1.0) -> ValueError
+Graph([(0,1)]).vertex_connectivity(solver='GLPK',k=1), Graph([(0,1)]).edge_connectivity(solver='GLPK') -> (True, 1)
+Graph([(0,1)]).edge_connectivity(solver='GLPK',vertices=True) -> [1, [(0, 1)], [{0}, {1}]]
+Graph([(0,1)]).has_perfect_matching(algorithm='LP',solver='GLPK'), Graph([(0,1)]).has_perfect_matching(solver='GLPK'), Graph([(0,1)]).matching(solver='GLPK'), Graph([(0,1)]).matching(algorithm='LP',solver='GLPK') -> (True, True, [(0, 1, None)], [(0, 1, None)])
+Graph([(0,1),(1,1)],loops=True).is_triangle_free(algorithm='bitset') -> True
+Graph([(0,1),(1,1)],loops=True).is_triangle_free(algorithm='matrix') -> True
+Graph([(0,1),(0,1)],multiedges=True).is_triangle_free(algorithm='bitset') -> True
+Graph([(0,1),(0,1)],multiedges=True).is_triangle_free(algorithm='matrix') -> True
+Graph([(0,1)],multiedges=True).is_triangle_free(algorithm='bitset') -> True
+Graph([(0,1),(1,2),(0,2),(0,0)],loops=True).is_triangle_free(algorithm='bitset',certificate=True)[0] -> False
+Graph([(0,0)],loops=True).is_triangle_free(algorithm='matrix'), Graph([(0,0)],loops=True).is_triangle_free(algorithm='bitset',certificate=True) -> (True, (True, []))
+Graph([(0,1)]).clique_number(solver='GLPK'), Graph([(0,1)]).clique_number(algorithm='MILP',solver='GLPK') -> (2, 2)
+Graph([(0,1)]).vertex_connectivity(k=0.5) -> ValueError
+Graph([(0,1)]).vertex_connectivity(k=1/2) -> ValueError
+graphs.PathGraph(3).minor(DiGraph([(0,1),(1,0)])).keys() -> dict_keys([0, 1])
+g=Graph([('b','c',1),('a','b',2)],pos={'a':(0,0),'b':(1,0),'c':(2,0)}).plot(color_by_label=True) ;; sorted((sorted(t.xdata),t.options()['rgbcolor']) for t in g if type(t).__name__=='Line') -> [([0.0, 1.0], '#00ffff'), ([1.0, 2.0], '#ff0000')]
+graphs.CompleteGraph(3).minor(DiGraph([(0,1)]),induced=True) -> ValueError
+sorted(graphs.CompleteGraph(3).minor(DiGraph([(0,1),(1,0)]),induced=True)), sorted(graphs.PathGraph(3).minor(DiGraph([(0,1),(2,1)]))) -> ([0, 1], [0, 1, 2])
+Graph(1).minor(DiGraph([(0,0)],loops=True)) -> ValueError
+graphs.PathGraph(3).minor(DiGraph([(0,1),(0,1)],multiedges=True)) -> ValueError
+graphs.PathGraph(3).minor(Graph([(0,1),(0,1)],multiedges=True)) -> ValueError
+Graph([(0,1,-1),(2,3,1),(3,4,1)]).wiener_index(by_weight=True), Graph([(0,1,-1),(2,3,1),(3,4,1)]).average_distance(by_weight=True) -> (+Infinity, +Infinity)
+Graph([(0,1,1),(1,2,1),(3,4,-1)]).wiener_index(by_weight=True), Graph([(0,1,-1),(2,3,1),(3,4,1)]).wiener_index(by_weight=True,algorithm='Floyd-Warshall-Python') -> (+Infinity, +Infinity)
+Graph([(0,1,oo),(1,2,-1)],weighted=True).min_spanning_tree() -> RuntimeError
+Graph([(0,1,float('nan')),(1,2,-1)],weighted=True).min_spanning_tree() -> RuntimeError
+Graph([(0,1,1),(1,2,float('nan')),(2,3,-1)]).shortest_path_lengths(0,by_weight=True) -> {0: 0, 1: 1}
+Graph([(0,1,oo)]).wiener_index(by_weight=True,algorithm='Floyd-Warshall-Python') -> +Infinity
+Graph().center(by_weight=True,algorithm='Floyd-Warshall-Cython') -> ValueError
+Graph(1).diameter(by_weight=True,algorithm='Floyd-Warshall-Cython') -> ValueError
+Graph(2).wiener_index(by_weight=True,algorithm='Floyd-Warshall-Cython') -> ValueError
+G=graphs.CycleGraph(4) ;; G.is_hamiltonian(solver='GLPK'), G.hamiltonian_cycle(solver='GLPK').order(), sorted(map(sorted,G.coloring(solver='GLPK'))), G.minor(Graph(1),solver='GLPK'), G.minor(Graph(1),'GLPK',0,True) -> (True, 4, [[0, 2], [1, 3]], {0: [0]}, {0: [0]})
+Graph([(0,1)]).matching(True,'Edmonds',False,'GLPK') -> ValueError
+Graph([(0,1)]).matching(True,'Edmonds',False,None,True,'GLPK'), Graph([(0,1)]).edge_connectivity(True,None,False,None,True,False,'GLPK') -> (1, 1)
+Graph([(0,1)]).edge_connectivity(True,None,False,'GLPK') -> ValueError
+Graph([(0,1)]).vertex_connectivity(k=3/2) -> False
+Graph([(0,1,1),(1,2,-1),(3,4,1)]).wiener_index(by_weight=True), Graph([(0,1,1),(1,2,-1),(3,4,1)]).average_distance(by_weight=True) -> (+Infinity, +Infinity)
+sorted(graphs.CycleGraph(5).minor(DiGraph([('p','q'),('q','p')]),induced=True)) -> ['p', 'q']

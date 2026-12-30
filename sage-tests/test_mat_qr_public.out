@@ -1,0 +1,41 @@
+(2, 2) (2, 3) True True
+True True True
+(3, 3) (3, 2) True True
+True True True
+(2, 2) (2, 2) True True
+True True True
+(2, 2) (2, 2) True True
+True True True
+(0, 0) (0, 3) False False
+(3, 3) (3, 0) False False
+(2, 2) (2, 1) True True
+True True True
+(2, 2) (2, 1) True True
+True True True
+(2, 2) (2, 1) True True
+True True True
+(1, 1) (1, 1) True True
+True True True
+ValueError array must not contain infs or NaNs
+ValueError array must not contain infs or NaNs
+(2, 2) (2, 3) True True
+True True True
+(3, 3) (3, 2) True True
+True True True
+(2, 2) (2, 2) True True
+True True True
+(2, 2) (2, 2) True True
+True True True
+(0, 0) (0, 3) False False
+(3, 3) (3, 0) False False
+(2, 2) (2, 1) True True
+True True True
+(2, 2) (2, 1) True True
+True True True
+(2, 2) (2, 1) True True
+True True True
+(1, 1) (1, 1) True True
+True True True
+ValueError array must not contain infs or NaNs
+ValueError array must not contain infs or NaNs
+True True True True

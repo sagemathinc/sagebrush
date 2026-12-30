@@ -1,0 +1,95 @@
+nodes and weights off by more than a unit in the last place: 0
+rules whose table, mirror image or stretches differ from the kernel's nodes: 0
+refused after the start: 0 (some started: True, some not: True)
+roots_legendre 1 ndarray float64 float64 (1,) (1,) True True True 0.000000000 2.0000000 2.0000000000 2.0000000000 False
+leggauss 1 ndarray float64 float64 (1,) (1,) True True True 0.000000000 2.0000000 2.0000000000 2.0000000000 False
+roots_legendre 2 ndarray float64 float64 (2,) (2,) True True True -0.577350269 4.0000000 2.0000000000 2.0000000000 False
+leggauss 2 ndarray float64 float64 (2,) (2,) True True True -0.577350269 4.0000000 2.0000000000 2.0000000000 False
+roots_legendre 3 ndarray float64 float64 (3,) (3,) True True True -0.774596669 5.0000000 2.0000000000 2.0000000000 False
+leggauss 3 ndarray float64 float64 (3,) (3,) True True True -0.774596669 5.0000000 2.0000000000 2.0000000000 False
+roots_legendre 5 ndarray float64 float64 (5,) (5,) True True True -0.906179846 5.9231721 2.0000000000 2.0000000000 False
+leggauss 5 ndarray float64 float64 (5,) (5,) True True True -0.906179846 5.9231721 2.0000000000 2.0000000000 False
+roots_legendre 20 ndarray float64 float64 (20,) (20,) True True True -0.993128599 7.0456029 2.0000000000 2.0000000000 False
+leggauss 20 ndarray float64 float64 (20,) (20,) True True True -0.993128599 7.0456029 2.0000000000 2.0000000000 False
+roots_legendre 21 ndarray float64 float64 (21,) (21,) True True True -0.993752171 7.0635977 2.0000000000 2.0000000000 False
+leggauss 21 ndarray float64 float64 (21,) (21,) True True True -0.993752171 7.0635977 2.0000000000 2.0000000000 False
+roots_legendre 64 ndarray float64 float64 (64,) (64,) True True True -0.999305042 7.3043178 2.0000000000 2.0000000000 False
+leggauss 64 ndarray float64 float64 (64,) (64,) True True True -0.999305042 7.3043178 2.0000000000 2.0000000000 False
+roots_legendre 101 ndarray float64 float64 (101,) (101,) True True True -0.999719340 7.3470836 2.0000000000 2.0000000000 False
+leggauss 101 ndarray float64 float64 (101,) (101,) True True True -0.999719340 7.3470836 2.0000000000 2.0000000000 False
+roots_legendre 300 ndarray float64 float64 (300,) (300,) True True True -0.999967978 7.3960014 2.0000000000 2.0000000000 False
+leggauss 300 ndarray float64 float64 (300,) (300,) True True True -0.999967978 7.3960014 2.0000000000 2.0000000000 False
+roots_legendre(0) ValueError n must be a positive integer.
+leggauss(0) ValueError deg must be a positive integer
+roots_legendre(-1) ValueError n must be a positive integer.
+leggauss(-1) ValueError deg must be a positive integer
+roots_legendre(2.5) ValueError n must be a positive integer.
+leggauss(2.5) TypeError deg must be an integer, received 2.5
+roots_legendre(5.0) [('ndarray', dtype('float64'), (5,), ['-0.90618', '-0.538469', '0', '0.538469', '0.90618']), ('ndarray', dtype('float64'), (5,), ['0.236927', '0.478629', '0.568889', '0.478629', '0.236927'])]
+leggauss(5.0) TypeError deg must be an integer, received 5.0
+roots_legendre(np.float64(2.0)) [('ndarray', dtype('float64'), (2,), ['-0.57735', '0.57735']), ('ndarray', dtype('float64'), (2,), ['1', '1'])]
+leggauss(np.float64(2.0)) TypeError deg must be an integer, received 2.0
+roots_legendre('a') ValueError invalid literal for int() with base 10: 'a'
+leggauss('a') TypeError deg must be an integer, received a
+roots_legendre('3') TypeError '<' not supported between instances of 'str' and 'int'
+leggauss('3') TypeError deg must be an integer, received 3
+roots_legendre(None) TypeError int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+leggauss(None) TypeError deg must be an integer, received None
+roots_legendre(nan) ValueError cannot convert float NaN to integer
+leggauss(nan) TypeError deg must be an integer, received nan
+roots_legendre(inf) OverflowError cannot convert float infinity to integer
+leggauss(inf) TypeError deg must be an integer, received inf
+roots_legendre(True) [('ndarray', dtype('float64'), (1,), ['0']), ('ndarray', dtype('float64'), (1,), ['2'])]
+leggauss(True) [('ndarray', dtype('float64'), (1,), ['0']), ('ndarray', dtype('float64'), (1,), ['2'])]
+roots_legendre([2]) TypeError int() argument must be a string, a bytes-like object or a real number, not 'list'
+leggauss([2]) TypeError deg must be an integer, received [2]
+roots_legendre(array([2])) TypeError only 0-dimensional arrays can be converted to Python scalars
+leggauss(array([2])) TypeError deg must be an integer, received [2]
+roots_legendre((2+0j)) TypeError int() argument must be a string, a bytes-like object or a real number, not 'complex'
+leggauss((2+0j)) TypeError deg must be an integer, received (2+0j)
+roots_legendre(np.int8(3)) [('ndarray', dtype('float64'), (3,), ['-0.774597', '0', '0.774597']), ('ndarray', dtype('float64'), (3,), ['0.555556', '0.888889', '0.555556'])]
+leggauss(np.int8(3)) [('ndarray', dtype('float64'), (3,), ['-0.774597', '0', '0.774597']), ('ndarray', dtype('float64'), (3,), ['0.555556', '0.888889', '0.555556'])]
+mu [('ndarray', dtype('float64'), (3,), ['-0.774597', '0', '0.774597']), ('ndarray', dtype('float64'), (3,), ['0.555556', '0.888889', '0.555556']), ('float', '', (), ['2'])]
+shifted [('ndarray', dtype('float64'), (3,), ['0.112702', '0.5', '0.887298']), ('ndarray', dtype('float64'), (3,), ['0.277778', '0.444444', '0.277778']), ('float', '', (), ['1'])]
+fixed_quad x**8 [('float64', dtype('float64'), (), ['0.111111']), None]
+fixed_quad n=4 [('float64', dtype('float64'), (), ['0.111088']), None]
+fixed_quad n=100 [('float64', dtype('float64'), (), ['1.71828']), None]
+fixed_quad args [('float64', dtype('float64'), (), ['0.5']), None]
+fixed_quad list args [('float64', dtype('float64'), (), ['0.25']), None]
+fixed_quad reversed [('float64', dtype('float64'), (), ['-0.841471']), None]
+fixed_quad empty interval [('float64', dtype('float64'), (), ['0']), None]
+fixed_quad nan [('float64', dtype('float64'), (), ['nan']), None]
+fixed_quad inf ValueError Gaussian quadrature is only available for finite limits.
+fixed_quad -inf ValueError Gaussian quadrature is only available for finite limits.
+fixed_quad constant [('float64', dtype('float64'), (), ['6']), None]
+fixed_quad list [('float64', dtype('float64'), (), ['3']), None]
+fixed_quad bool [('float64', dtype('float64'), (), ['0.357778']), None]
+fixed_quad vector [('ndarray', dtype('float64'), (2,), ['0.5', '0.333333']), None]
+fixed_quad 3-d [('ndarray', dtype('float64'), (3, 1), ['0.5', '1', '1.5']), None]
+fixed_quad none [('ndarray', dtype('float64'), (0,), []), None]
+fixed_quad fortran [('ndarray', dtype('float64'), (2,), ['0.5', '1']), None]
+fixed_quad strided [('float64', dtype('float64'), (), ['0.5']), None]
+fixed_quad erased [('float64', dtype('float64'), (), ['3']), None]
+fixed_quad again [('float64', dtype('float64'), (), ['1.71828']), None]
+fixed_quad wrong length ValueError operands could not be broadcast together with shapes (5,) (4,)
+fixed_quad wrong axis ValueError operands could not be broadcast together with shapes (5,) (5,2)
+fixed_quad complex [('complex128', dtype('complex128'), (), ['0.5, 1']), None]
+fixed_quad path [('complex128', dtype('complex128'), (), ['1, 0']), None]
+fixed_quad float32 [('float32', dtype('float32'), (), ['0.5']), None]
+fixed_quad float32 and int [('float32', dtype('float32'), (), ['0.5']), None]
+fixed_quad float32 and float64 [('float64', dtype('float64'), (), ['0.5']), None]
+fixed_quad complex64 [('complex64', dtype('complex64'), (), ['1, 0']), None]
+fixed_quad int8 [('float64', dtype('float64'), (), ['0.5']), None]
+fixed_quad 0-d [('float64', dtype('float64'), (), ['0.5']), None]
+fixed_quad [0] [('ndarray', dtype('float64'), (1,), ['0.5']), None]
+fixed_quad arrays ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+fixed_quad n=0 ValueError n must be a positive integer.
+fixed_quad n=2.5 ValueError n must be a positive integer.
+fixed_quad n=2.0 [('float64', dtype('float64'), (), ['0.5']), None]
+fixed_quad n=None TypeError int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+fixed_quad huge OverflowError int too large to convert to float
+fixed_quad n=0 and inf ValueError n must be a positive integer.
+fixed_quad no function TypeError 'int' object is not callable
+[('ndarray', dtype('float32'), (7,), True)]
+keywords [('float64', dtype('float64'), (), ['2']), None]
+without the kernels' files: 1.718281828458 2.000000000000 64 64 ImportError

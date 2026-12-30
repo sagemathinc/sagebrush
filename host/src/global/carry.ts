@@ -3,6 +3,7 @@
 // it carries them between the person's hosts; a host only takes (peers/peers.ts). One exchange at a time with each. A host
 // that lies, or floods, is held to the copy's limits; one too old for it is left alone until it connects again.
 import { theirLine } from "../memory/read.ts";
+import { isWord } from "./hostword.ts";
 import { bytesOf, CALL_BYTES, CALL_MAX, COPY_MAX, inThread, isSigned, type Rec, REC_ID, WORDS_MAX } from "./records.ts";
 
 export type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown; timeout?: unknown };
@@ -86,9 +87,9 @@ export function openCarry(copy: Carried, laterMs = LATER_MS, log: (s: string) =>
     await has((id) => theirs.has(id));
     const all = await take(w, theirs);
     if (!rows) return words ?? all;
-    // ---- and here that aren't there: what the person says of their browsers and hosts, what they signed, then the rest, the
+    // ---- and here that aren't there: what the person says of their browsers, hosts and agents outside, what they signed, then the rest, the
     // latest first: so an end comes before what it ends, and nothing that no longer holds stands as an instruction in between
-    const rank = ({ rec: { by, kind } }: Row) => (!isSigned(by) ? 0 : kind === "browser" || kind === "host" ? 2 : 1), give = inTurn([...rows()].filter((r) => !theirs.has(r.id) && !w.refused.has(r.id) && !w.had.has(r.id)).sort((a, b) => rank(b) - rank(a) || b.rec.n - a.rec.n), (r) => r.id, w.held);
+    const rank = ({ rec }: Row) => (!isSigned(rec.by) ? 0 : isWord(rec) ? 2 : 1), give = inTurn([...rows()].filter((r) => !theirs.has(r.id) && !w.refused.has(r.id) && !w.had.has(r.id)).sort((a, b) => rank(b) - rank(a) || b.rec.n - a.rec.n), (r) => r.id, w.held);
     for (let i = 0, none = 0; i < give.length && none < IDLE; ) {
       const batch: typeof give = [];
       for (let size = 0; i < give.length && batch.length < CALL_MAX; i++) { const n = bytesOf(JSON.stringify(give[i].rec)); if (batch.length && size + n > CALL_BYTES / 2) break; size += n; batch.push(give[i]); }

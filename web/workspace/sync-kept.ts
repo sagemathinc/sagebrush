@@ -128,6 +128,9 @@ async function asMade(w: Workspace, e: Entry | undefined, first = false): Promis
   } finally { hdb.close(); }
 }
 
+/** (My files' question, my-files.ts) The same: nobody has done anything to it. */
+export const untouched = (w: Workspace, e: Entry): Promise<boolean> => asMade(w, e);
+
 const entryOf = (w: Workspace, ref: string) => inTx(w.ws, "entries", "readonly", async (tx) => (await entriesOf(tx)).byIdent(ref));
 /** Lets a kept notebook sync unless it is still as it was made, or in Trash: a read that fails lets it too. */
 async function recheck(w: Workspace, ref: string): Promise<void> {

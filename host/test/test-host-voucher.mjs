@@ -1,0 +1,442 @@
+// ci: checks.1 order=59 runner=bun
+// A browser's identity at a host, and the vouchers by which one browser lets another in (host/src/link/vouch.ts,
+// sessions.ts, verbs/device.ts): what each signature is bound to, who may vouch and for whom, how old a voucher may be,
+// what is refused for good and what the host's own code lets in again, a new channel key in the old one's place, and
+// what a host or a page from before this makes of it. First on the sessions alone, with a clock of the suite's own;
+// then through a real host's channel.
+//   bun host/test/test-host-voucher.mjs
+import { randomBytes } from "node:crypto";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { checkPublicKey } from "../../web/workspace/fleet/core/ed25519.mjs";
+import { parse, signedBytes, TYPES } from "../../web/workspace/e2e/core/envelope.mjs";
+import { LABELS } from "../../web/workspace/e2e/labels.ts";
+import { CHANNEL_LABEL, channelText, readIdentity, readVoucher, VOUCHER_LABEL, voucherText } from "../src/link/vouch.ts";
+import { ERR } from "../src/protocol.ts";
+import { b32lower, b64u, signer, unb64u, verifySig } from "../src/relay/wire.ts";
+import { DeviceError, fingerprint, Sessions } from "../src/sessions.ts";
+import { startTransport } from "../src/transport.ts";
+import { VerbTable } from "../src/verbs.ts";
+import { connectClient, keyOf, newDevice, pairedClient } from "./client.mjs";
+import { check, freePort, tempHome, until } from "./kit.mjs";
+import { sleep, watchdog } from "./relay-kit.mjs";
+
+const c0 = check("host-voucher");
+const ok = watchdog(c0.ok), done = c0.done;
+const home = tempHome(), DAY = 86_400_000;
+let t = 1_800_000_000_000, n = 0;
+const now = () => t;
+const key = () => b64u(randomBytes(32));
+const hostOf = () => ({ id: b32lower(randomBytes(20)).slice(0, 26), key: key() });
+const id26 = () => `${b32lower(randomBytes(20)).slice(0, 25)}a`;
+const H = hostOf(), OF = { site: "https://sagebrush.space", account: id26(), generation: key() };
+const events = [];
+const S = (o = {}) => new Sessions({ path: join(home, `s${++n}.json`), now, host: H, onChange: (e) => events.push(e), ...o });
+const browser = (name = "a browser") => { const s = signer(randomBytes(32)); return { name, id: b64u(s.pub), sign: s.sign }; };
+/** What browser `b` says at hello with the channel key `ch`. */
+const says = (b, ch, { of = OF, host = H, kind = "browser", voucher } = {}) => ({ of, key: b.id, sig: b.sign(channelText(of, host, ch, b.id, kind)), ...(voucher ? { voucher } : {}) });
+/** A voucher by `a` for `b`; `o` changes what it says before it's signed. */
+const vouch = (a, b, o = {}) => { const v = { of: OF, host: H.id, hostKey: H.key, identity: b.id, kind: "browser", name: b.name, by: a.id, at: t, ...o }; return { ...v, sig: a.sign(voucherText(v)) }; };
+/** `b` paired with `s` by its code; its channel key. */
+const pair = (s, b, kind = "browser") => { const ch = key(); const r = s.hello(ch, { kind, code: s.newCode().code, identity: says(b, ch, { kind }) }); if (!r.ok) throw new Error(r.message); return ch; };
+const enter = (s, b, voucher, o = {}) => { const ch = o.ch ?? key(); return { ch, ...s.hello(ch, { kind: o.kind ?? "browser", name: "what it calls itself", identity: says(b, ch, { kind: o.kind, of: o.of, voucher }) }) }; };
+const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; } ok(e instanceof DeviceError && re.test(e.message), what, e?.message); };
+const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, what, r.reason ?? r);
+
+// ---- the voucher: good, and every way it isn't
+{
+  const s = S(), A = browser("A"), B = browser("Firefox on Linux"), chA = pair(s, A);
+  ok(s.list().devices[0].identity === A.id, "paired with the code and an identity: kept with the device");
+  events.length = 0;
+  const v = vouch(A, B), r = enter(s, B, v);
+  ok(r.ok && r.paired === "new" && r.device.via === "device" && r.device.name === "Firefox on Linux" && r.device.identity === B.id && r.device.letInBy === A.id && r.device.addedBy === fingerprint(chA),
+    "a voucher from a browser the host knows: let in, by the name in the voucher, and by whom", r);
+  ok(events.length === 1 && events[0].type === "added" && s.allowed(r.ch) !== null, "…announced as any new device, and it may call");
+  const C = browser("C");
+  refused(enter(s, C), "unknown", "an identity nobody vouched for: refused as any unknown device");
+  for (const [what, o] of [["another host's id", { host: hostOf().id }], ["another host's key", { hostKey: key() }], ["another browser", { identity: browser().id }], ["another kind of client", { kind: "app" }]])
+    refused(enter(s, C, vouch(A, C, o)), "voucher", `a voucher for ${what}, rightly signed: refused`);
+  refused(enter(s, C, vouch(browser("a stranger"), C)), "voucher", "signed by a browser the host doesn't know: refused");
+  refused(enter(s, C, vouch(C, C)), "voucher", "signed by the new browser itself: refused");
+  refused(enter(s, C, { ...vouch(browser(), C), by: A.id }), "voucher", "in a known browser's name, signed by another: refused");
+  const good = vouch(A, C);
+  const other = (x) => (x[5] === "A" ? `${x.slice(0, 5)}B${x.slice(6)}` : `${x.slice(0, 5)}A${x.slice(6)}`);
+  for (const f of ["name", "at", "sig"]) refused(enter(s, C, { ...good, [f]: f === "at" ? good.at - 1 : f === "name" ? "D" : other(good.sig) }), "voucher", `its ${f} changed after it was signed: refused`);
+  ok(enter(s, C, good).ok, "(the same voucher as it was signed: let in)");
+}
+// ---- its age, by the host's clock
+{
+  const s = S(), A = browser(), B = browser(), C = browser();
+  let chA = pair(s, A);
+  const v = vouch(A, B), late = vouch(A, C);
+  t += 14 * DAY;
+  s.allowed(chA);
+  ok(enter(s, B, v).ok, "a voucher 14 days old: let in");
+  t += 1;
+  refused(enter(s, C, late), "voucher-old", "a moment older: refused");
+  ok(enter(s, C, vouch(A, C, { at: t + DAY })).ok, "dated a day ahead of the host's clock: let in");
+  refused(enter(s, browser(), undefined), "unknown", "(no voucher)");
+  const D = browser();
+  refused(enter(s, D, vouch(A, D, { at: t + DAY + 1 })), "voucher-old", "dated more than a day ahead: refused");
+}
+// ---- who has signed counts now, not then
+{
+  const s = S(), A = browser(), B = browser(), C = browser(), D = browser();
+  const chA = pair(s, A), chB = pair(s, B), v = vouch(A, C);
+  ok(s.remove(chB, chA) === true, "(the browser that vouched is removed)");
+  refused(enter(s, C, v), "voucher", "a voucher from a browser removed since: refused");
+  const s2 = S(), a2 = pair(s2, A);
+  t += 90 * DAY + 1;
+  refused(enter(s2, D, vouch(A, D)), "voucher", "…and from one let go as unused");
+  ok(s2.allowed(a2) === null, "(it was let go)");
+  const s3 = S({ maxDevices: 2 });
+  pair(s3, A); pair(s3, B);
+  refused(enter(s3, C, vouch(A, C)), "full", "at the cap: refused, saying so");
+  ok(enter(s3, A).ok, "…and a browser it knows still comes back with a new key: it takes no second place");
+}
+// ---- names of characters that count as two, as the list of devices keeps them
+{
+  const s = S(), A = browser(), face = "\u{1f600}";
+  pair(s, A);
+  const names = [face.repeat(40), face.repeat(41), face.repeat(80), `x${face.repeat(79)}`, "x".repeat(80)].map((name) => { const b = browser(name); if (!enter(s, b, vouch(A, b)).ok) throw new Error("not let in"); return s.list().devices.find((d) => d.identity === b.id).name; });
+  ok(names.join() === [face.repeat(40), face.repeat(40), face.repeat(40), `x${face.repeat(39)}`, "x".repeat(80)].join(), "a voucher with a long name of emoji: let in, the name cut between two of them", names);
+  let again = null, e = null; try { again = new Sessions({ path: s.o.path, now, host: H }); } catch (x) { e = x; }
+  ok(again?.list().devices.length === 6 && again.list().devices.slice(1).every((d, i) => d.name === names[i]), "…and the list has them so when it's read again", e?.message);
+}
+// ---- signed out (device.leave), and in again
+{
+  const s = S(), A = browser("A"), B = browser("B"), C = browser("C"), D = browser("D"), chA = pair(s, A), chB = pair(s, B);
+  const sign1 = b64u(Uint8Array.from([4, ...randomBytes(64)])), sign2 = b64u(Uint8Array.from([4, ...randomBytes(64)]));
+  s.setSigner(chB, sign1); s.leave(chB);
+  ok(s.allowed(chB) === null && !s.ours(chB) && s.list().left.length === 1, "(signed out: no way in with that key)");
+  refused(s.hello(key(), { kind: "browser" }), "unknown", "…nor for a key that doesn't say whose it is");
+  ok(enter(s, C, vouch(B, C)).ok, "what it signed for another browser before that still lets that one in");
+  events.length = 0;
+  const b = enter(s, B);
+  ok(b.ok && b.paired === "known" && s.allowed(b.ch) !== null && s.ours(chB) && s.list().left.length === 0 && s.list().devices.length === 3, "signed in again: it's back with a new channel key, once, without a voucher or a link", b);
+  ok(events.length === 1 && events[0].type === "added" && events[0].back === true, "…and the others hear of it");
+  refused(s.hello(chB, { kind: "browser" }), "removed", "…its old key stays out");
+  s.setSigner(b.ch, sign2);
+  ok(s.signers().includes(sign2) && s.signersLeft().includes(sign1), "…what it had signed is still the person's");
+  s.leave(b.ch);
+  ok(s.refuse(chA, [B.id]) === 1 && s.list().left.length === 0 && !s.signersLeft().includes(sign2), "removed from the account while it's signed out: gone from the host, with what it had signed");
+  refused(enter(s, B), "browser-removed", "…and it doesn't come back by itself");
+  refused(enter(s, B, vouch(A, B)), "browser-removed", "…nor with a voucher");
+  refused(enter(s, D, vouch(B, D)), "voucher", "…and lets in nobody");
+  // (the same through the host's own list, where a browser that left is shown too)
+  const d = enter(s, D, vouch(A, D)); s.leave(d.ch); s.remove(chA, d.ch);
+  refused(enter(s, D), "browser-removed", "removed from a host's window while it's signed out: refused");
+  // (let go as unused is not a sign-out)
+  const s2 = S(), x = browser("X"), y = browser("Y"), chX = pair(s2, x);
+  t += 60 * DAY; const chY = pair(s2, y); t += 40 * DAY; s2.allowed(chY);
+  ok(s2.list().left.length === 1 && s2.allowed(chX) === null, "(one let go as unused)");
+  refused(enter(s2, x), "unknown", "…doesn't come back by itself");
+  ok(enter(s2, x, vouch(y, x)).ok && s2.list().left.length === 0 && s2.list().devices.length === 2, "…but by a voucher, and is listed once");
+  // (nor is one that signed out as long ago as that)
+  const s3 = S(), z = browser("Z"), w = browser("W"), v = browser("V"), chZ = pair(s3, z), chW = pair(s3, w);
+  s3.leave(chZ);
+  t += 60 * DAY; s3.allowed(chW); t += 30 * DAY;
+  const at90 = enter(s3, v, vouch(z, v)), z90 = enter(s3, z); s3.leave(z90.ch);
+  ok(at90.ok && z90.ok && z90.paired === "known", "signed out 90 days ago: it still comes back by itself, and what it signs still counts", [at90, z90]);
+  t += 60 * DAY; s3.allowed(chW); t += 30 * DAY + 1;
+  refused(enter(s3, z), "unknown", "a moment longer: it doesn't come back by itself");
+  const u = browser("U");
+  refused(enter(s3, u, vouch(z, u)), "voucher", "…and lets in nobody");
+  ok(enter(s3, z, vouch(w, z)).ok && s3.list().left.every((d) => d.identity !== z.id), "…but by a voucher it's let in, and is listed once");
+}
+// ---- no older copy of the list comes back over a removal
+{
+  let over = 0;
+  const s = S({ beforeRemove: () => { over++; } }), A = browser(), B = browser(), chA = pair(s, A); pair(s, B);
+  s.refuse(chA, [B.id]); const once = over; s.refuse(chA, [B.id]);
+  ok(once === 1 && over === 1, "browsers refused for the first time: an update's older copy of the list is let go of first; said again: nothing");
+}
+// ---- the identity's own signature: this channel key, this host
+{
+  const s = S(), A = browser(), B = browser(), v = () => vouch(A, B);
+  pair(s, A);
+  const ch = key(), stolen = says(B, key(), { voucher: v() });
+  refused(s.hello(ch, { kind: "browser", identity: stolen }), "identity", "an identity signed for another channel key: refused, whatever the voucher");
+  refused(s.hello(ch, { kind: "browser", identity: says(B, ch, { host: hostOf(), voucher: v() }) }), "identity", "…for another host: refused");
+  refused(s.hello(ch, { kind: "browser", identity: says(B, ch, { host: { id: H.id, key: key() }, voucher: v() }) }), "identity", "…for this host's id with another key: refused");
+  refused(s.hello(ch, { kind: "app", identity: says(B, ch, { voucher: v() }) }), "identity", "…for another kind of client: refused");
+  refused(s.hello(ch, { kind: "browser", identity: { ...says(browser(), ch), key: A.id } }), "identity", "a known browser's identity, signed by another: refused");
+  refused(s.hello(ch, { kind: "browser", code: s.newCode().code, identity: { ...says(browser(), ch), key: B.id } }), "identity", "…with the host's own code too");
+  // (the point of order 1, under which any message has a signature)
+  const weak = b64u(Uint8Array.from({ length: 32 }, (_, i) => (i === 0 ? 1 : 0))), sig = b64u(Uint8Array.from({ length: 64 }, (_, i) => (i === 0 ? 1 : 0)));
+  refused(s.hello(ch, { kind: "browser", identity: { of: OF, key: weak, sig, voucher: vouch(A, { id: weak, name: "" }) } }), "identity", "a key for which every signature holds: refused");
+  ok(new Sessions({ path: join(home, "nohost.json"), now }).hello(ch, { kind: "browser", identity: says(B, ch) }).reason === "identity", "a host that doesn't know its own name takes no identity");
+}
+// ---- only browsers and the app
+{
+  const s = S(), A = browser(), M = browser("a machine");
+  pair(s, A);
+  const cli = key();
+  refused(s.hello(cli, { kind: "cli", code: s.newCode().code, identity: { of: OF, key: M.id, sig: M.sign(channelText(OF, H, cli, M.id, "cli")) } }), "identity", "a command-line client has no identity here, though rightly signed");
+  for (const kind of ["cli", "host", "vm", "computer", "provisioned", "server", ""]) {
+    const v = vouch(A, M, { kind });
+    if (readVoucher(v) !== null || readIdentity({ of: OF, key: M.id, sig: "A".repeat(86), voucher: v }) !== null) ok(false, `a voucher for a ${kind || "nameless"} client is no voucher`);
+    if (["cli"].includes(kind)) refused(enter(s, M, v), "voucher", "…and past the form it's refused by what it says");
+  }
+  ok(readVoucher(vouch(A, M)) !== null && readVoucher(vouch(A, M, { kind: "app" })) !== null, "a voucher is for a browser or the app: for a command line, a host, a machine or a server there is none");
+  ok(enter(s, M, vouch(A, M, { kind: "app" }), { kind: "app" }).ok, "the app: let in");
+}
+// ---- its form
+{
+  const A = browser(), B = browser(), v = vouch(A, B);
+  const bad = [null, [], "x", { ...v, more: 1 }, { ...v, at: "1" }, { ...v, at: -1 }, { ...v, at: 1.5 }, { ...v, name: "x".repeat(81) }, { ...v, name: "a\nb" }, { ...v, name: "a\u202eb" }, { ...v, name: "\ud800" }, { ...v, host: "x" }, { ...v, hostKey: `${v.hostKey}=` }, { ...v, sig: v.sig.slice(1) }, { ...v, by: undefined },
+    { ...v, of: undefined }, { ...v, of: { ...OF, more: 1 } }, { ...v, of: { ...OF, site: "sagebrush.space" } }, { ...v, of: { ...OF, site: "https://sagebrush.space/x" } }, { ...v, of: { ...OF, account: "x" } }, { ...v, of: { ...OF, generation: "" } }];
+  ok(readVoucher(v) && bad.every((x) => readVoucher(x) === null), "a voucher of another form (a field more or less, a name with a line break or a hidden character): none", bad.map((x) => readVoucher(x) === null));
+  const id = says(B, key());
+  ok(readIdentity(id) && [null, { ...id, more: 1 }, { ...id, sig: "" }, { ...id, key: "x" }, { ...id, of: undefined }, { ...id, voucher: null }, { ...id, voucher: { ...v, more: 1 } }].every((x) => readIdentity(x) === null), "…and an identity likewise");
+  const ch = channelText(OF, H, key(), A.id, "browser"), vt = voucherText(v);
+  ok(ch.startsWith("sagebrush.e2e.host-channel.v1\n[") && vt.startsWith("sagebrush.e2e.host-voucher.v1\n[") && LABELS.hostChannel === CHANNEL_LABEL && LABELS.hostVoucher === VOUCHER_LABEL, "each text it signs begins with a label of its own, which is in the list of them all");
+  // (the exact bytes: another version of the page or the host must sign and check the same)
+  const I = "i".repeat(43), of = { site: "https://sagebrush.space", account: "a".repeat(26), generation: "g".repeat(43) }, h = { id: "h".repeat(26), key: "k".repeat(43) };
+  ok(channelText(of, h, "c".repeat(43), I, "app") === `sagebrush.e2e.host-channel.v1\n["https://sagebrush.space","${of.account}","${of.generation}","${h.id}","${h.key}","${"c".repeat(43)}","${I}","app"]`
+    && voucherText({ of, host: h.id, hostKey: h.key, identity: I, kind: "browser", name: 'Ann\'s "Firefox"', by: "b".repeat(43), at: 1_800_000_000_000 }) === `sagebrush.e2e.host-voucher.v1\n["https://sagebrush.space","${of.account}","${of.generation}","${h.id}","${h.key}","${I}","browser","Ann's \\"Firefox\\"","${"b".repeat(43)}",1800000000000]`, "both texts, byte for byte");
+  ok(voucherText({ ...v, name: 'a","b' }) !== voucherText({ ...v, name: "a", by: 'b' }) && JSON.parse(voucherText({ ...v, name: 'a","b' }).split("\n")[1]).length === 10, "no value reads as two");
+}
+// ---- of one account: the site, the id there, and the key chain's generation
+{
+  const others = [["another account's", { account: id26() }], ["another site's", { site: "https://dev.sagebrush.space" }], ["another chain's", { generation: key() }]].map(([w, x]) => [w, { ...OF, ...x }]);
+  for (const [w, of] of others) {
+    const s = S(), A = browser(), B = browser(), chA = pair(s, A);
+    refused(enter(s, B, vouch(A, B, { of }), { of }), "voucher", `a browser of ${w}, with a voucher that says so from one that isn't: refused`);
+    refused(enter(s, B, vouch(A, B), { of }), "voucher", `…with a voucher for this account: refused`);
+    refused(enter(s, B, vouch(A, B, { of })), "voucher", `a browser of this account with a voucher of ${w}: refused`);
+    refused(enter(s, A, undefined, { of }), "identity", `a known browser that says it's ${w}: refused, with a new channel key`);
+    refused(s.hello(chA, { kind: "browser", identity: says(A, chA, { of }) }), "identity", "…and with its own");
+    const X = browser(), chX = key();
+    ok(s.hello(chX, { kind: "browser", code: s.newCode().code, identity: says(X, chX, { of }) }).ok && enter(s, B, vouch(X, B, { of }), { of }).ok, `(${w} browser, paired by the host's code, lets in its own)`);
+    refused(enter(s, browser(), vouch(X, browser())), "voucher", "(but none of this one)");
+  }
+}
+// ---- no signature stands for another
+{
+  const s = S(), A = browser(), B = browser();
+  pair(s, A);
+  const ch = key(), v = vouch(A, B), said = says(B, ch);
+  refused(s.hello(ch, { kind: "browser", identity: { ...said, sig: vouch(B, B).sig } }), "identity", "a voucher's signature isn't an identity's");
+  refused(s.hello(ch, { kind: "browser", identity: { ...said, voucher: { ...v, sig: says(A, ch).sig } } }), "voucher", "an identity's isn't a voucher's");
+  const ctx = { aud: OF.site, account: OF.account }, raw = unb64u(A.id, 32);
+  checkPublicKey(raw);
+  for (const [type, { prefix }] of Object.entries(TYPES)) {
+    const who = { kind: "device", id: id26(), alg: "ed25519", key: b64u(randomBytes(16)) }, chain = new TextDecoder().decode(signedBytes(type, who, { ...ctx, op: "add" })), sig = A.sign(chain);
+    refused(s.hello(ch, { kind: "browser", identity: { ...said, key: A.id, sig } }), "identity", `a signature under ${prefix} isn't an identity's`);
+    refused(s.hello(ch, { kind: "browser", identity: { ...said, voucher: { ...v, sig } } }), "voucher", "…nor a voucher's");
+    ok(verifySig(raw, chain, sig) && !verifySig(raw, chain, v.sig) && !verifySig(raw, chain, says(A, ch).sig), "…and neither of these is one of its");
+  }
+  ok([channelText(OF, H, ch, A.id, "browser"), voucherText(v)].every((x) => { try { parse(new TextEncoder().encode(x), ctx); return false; } catch { return true; } }), "neither text reads as an entry of the key chain");
+}
+// ---- the same browser with a new channel key: signed out, and in again
+{
+  const s = S(), A = browser("A"), ch1 = pair(s, A), added = s.list().devices[0].added;
+  events.length = 0; t += 1000;
+  const r = enter(s, A);
+  const l = s.list().devices;
+  ok(r.ok && r.paired === "known" && l.length === 1 && l[0].key === r.ch && l[0].added === added && l[0].via === "pair" && l[0].name === "", "a browser the host knows, with a new channel key: known, in its old place, with no voucher or code", l);
+  ok(events.length === 1 && events[0].type === "rekeyed" && events[0].was === ch1, "…said to the transport, which ends the old key's connections");
+  ok(s.allowed(ch1) === null && s.hello(ch1, { kind: "browser", identity: says(A, ch1) }).reason === "removed", "…and the old key is refused, though its statement still holds");
+  ok(s.knows(ch1) && s.knows(r.ch) && !s.knows(key()), "what the old key did here is still this browser's");
+  refused(enter(s, A, undefined, { kind: "app" }), "kind", "the same identity as another kind of client: refused");
+  let last; for (let i = 0; i < 30; i++) last = enter(s, A).ch;
+  ok(s.list().devices[0].was.length === 20 && s.allowed(last) !== null, "of its earlier keys the last 20 are kept");
+}
+// ---- a browser paired before it said who it is
+{
+  const s = S(), A = browser(), ch = key();
+  s.hello(ch, { kind: "browser", code: s.newCode().code, name: "Chrome" });
+  ok(s.list().devices[0].identity === undefined, "(paired by a page from before this)");
+  ok(s.hello(ch, { kind: "browser", identity: says(A, ch) }).paired === "known" && s.list().devices[0].identity === A.id, "it says who it is over its own channel: kept, and nothing asked");
+  refused(s.hello(ch, { kind: "browser", identity: says(browser(), ch) }), "identity", "from then on it can't say it's another");
+  ok(s.hello(ch, { kind: "browser" }).ok, "a hello without an identity: as before");
+  const ch2 = key();
+  s.hello(ch2, { kind: "browser", code: s.newCode().code });
+  events.length = 0;
+  ok(s.hello(ch2, { kind: "browser", identity: says(A, ch2) }).ok && s.list().devices.length === 1 && s.list().devices[0].key === ch2 && events[0]?.type === "rekeyed", "the same browser known by two keys: it's one from then on, and the older key ends");
+  // (saying who it is for the first time is a use as any other)
+  const s2 = S(), old = key(), day0 = t, day = () => (t - day0) / DAY;
+  s2.hello(old, { kind: "browser", code: s2.newCode().code });
+  t = day0 + 89 * DAY;
+  const r = s2.hello(old, { kind: "browser", identity: says(browser(), old) });
+  t = day0 + 91 * DAY;
+  const l = new Sessions({ path: s2.o.path, now, host: H }).list();
+  ok(r.ok && day() === 91 && l.left.length === 0 && l.devices.length === 1 && l.devices[0].lastUsed === day0 + 89 * DAY, "unused for 89 days, it says who it is: that is its last use, also in the file, and it isn't let go two days later", l);
+}
+// ---- removed from the account, or from this host
+{
+  const s = S(), A = browser(), B = browser(), C = browser(), chA = pair(s, A);
+  const v = vouch(A, B), rB = enter(s, B, v);
+  events.length = 0;
+  ok(s.refuse(chA, [B.id, C.id]) === 1 && events.length === 1 && events[0].key === rB.ch && s.allowed(rB.ch) === null, "device.refuse: a browser the account removed is gone here, and its connections end");
+  refused(s.hello(rB.ch, { kind: "browser", identity: says(B, rB.ch) }), "removed", "its channel key is refused");
+  refused(enter(s, B), "browser-removed", "a new channel key of the same identity too");
+  refused(enter(s, B, v), "browser-removed", "…also with a voucher that is still good");
+  refused(enter(s, B, vouch(A, B)), "browser-removed", "…or a new one");
+  refused(enter(s, C, vouch(A, C)), "browser-removed", "one refused before this host ever saw it: never let in");
+  const file = () => `${statSync(s.o.path).ino} ${readFileSync(s.o.path, "utf8")}`, before = file();
+  events.length = 0;
+  ok(s.refuse(chA, [B.id, C.id]) === 0 && events.length === 0 && file() === before, "said again at each connection: nothing changes, nothing is written");
+  throws(() => s.refuse(chA, [A.id]), /can't refuse itself/, "a browser can't refuse itself");
+  ok(s.allowed(chA) !== null, "…and is still there");
+  throws(() => s.refuse(key(), [A.id]), /only a device this host knows/, "a device the host doesn't know can refuse nobody");
+  ok(new Sessions({ path: s.o.path, now, host: H }).hello(rB.ch, { kind: "browser" }).reason === "removed" && enter(new Sessions({ path: s.o.path, now, host: H }), B, vouch(A, B)).reason === "browser-removed", "a host started again refuses them still");
+  const chB = pair(s, B);
+  ok(s.allowed(chB) !== null, "the host's own one-time code lets it in again");
+  s.remove(chA, chB, { forget: true });
+  const rB2 = enter(s, B, vouch(A, B));
+  ok(rB2.ok, "…and it isn't refused any more: forgotten since, it can be vouched for");
+  ok(s.refuse(chA, [B.id]) === 1 && enter(s, B, vouch(A, B)).reason === "browser-removed", "…until it's refused again");
+}
+{
+  const s = S(), A = browser(), B = browser(), chA = pair(s, A), chB = pair(s, B);
+  s.remove(chA, chB);
+  refused(enter(s, B, vouch(A, B)), "browser-removed", "device.remove: that browser isn't let in again by the others");
+  const s2 = S(), a2 = pair(s2, A), b2 = pair(s2, B);
+  s2.remove(a2, b2, { forget: true });
+  refused(enter(s2, B), "unknown", "device.remove to forget the host: the browser isn't known any more…");
+  ok(enter(s2, B, vouch(A, B)).ok, "…and may be vouched for again");
+  // (a device that never said who it is, then does, and is refused)
+  const s3 = S(), a3 = pair(s3, A), old = key();
+  s3.hello(old, { kind: "browser", code: s3.newCode().code });
+  s3.refuse(a3, [B.id]);
+  refused(s3.hello(old, { kind: "browser", identity: says(B, old) }), "browser-removed", "a paired device that says it's a refused browser: refused");
+  ok(s3.allowed(old) === null, "…and gone");
+}
+// ---- removed by a key it had before: whoever asks may have seen the list before it came back with a new one
+{
+  const s = S(), A = browser(), B = browser(), C = browser(), chA = pair(s, A), b1 = pair(s, B), b2 = enter(s, B).ch, b3 = enter(s, B).ch;
+  events.length = 0;
+  ok(s.remove(chA, b1) === true && s.allowed(b3) === null && s.list().devices.length === 1 && events.length === 1 && events[0].type === "removed" && events[0].key === b3, "device.remove with an earlier key: the browser that had it is gone, and its connections end", events);
+  ok([b1, b2, b3].every((k) => s.hello(k, { kind: "browser" }).reason === "removed") && enter(s, B, vouch(A, B)).reason === "browser-removed", "…with every key it had, and its identity");
+  const c1 = pair(s, C), c2 = enter(s, C).ch; s.leave(c2);
+  ok(s.remove(chA, c1) === true && s.list().left.length === 0 && enter(s, C).reason === "browser-removed", "…also one that is signed out");
+  ok(s.remove(chA, key()) === false, "a key no browser had: nothing was removed, and it says so");
+}
+// ---- what is refused stays so, however often the others come back with a new key
+{
+  const s = S(), A = browser(), B = browser(), chA = pair(s, A), plain = key();
+  s.hello(plain, { kind: "browser", code: s.newCode().code });
+  s.remove(chA, plain); s.refuse(chA, [B.id]);
+  let last; for (let i = 0; i < 1100; i++) last = enter(s, A).ch;
+  refused(enter(s, B, vouch(A, B)), "browser-removed", "a refused browser, after another came back 1100 times: refused still, with a good voucher");
+  refused(s.hello(plain, { kind: "browser" }), "removed", "…and so is a removed channel key");
+  const again = () => new Sessions({ path: s.o.path, now, host: H }), f = JSON.parse(readFileSync(s.o.path, "utf8"));
+  refused(enter(again(), B, vouch(A, B)), "browser-removed", "…by a host started again");
+  ok(f.data.removed.length === 2 && s.list().devices[0].key === last, "the keys a browser had are kept with it alone", f.data.removed.length);
+  // (a file whose writer didn't say which are identities: none of them is forgotten)
+  delete f.data.refused; writeFileSync(s.o.path, JSON.stringify(f));
+  const o = again(), many = Array.from({ length: 6 }, () => Array.from({ length: 200 }, key));
+  for (const l of many) o.refuse(last, l);
+  const kept = JSON.parse(readFileSync(s.o.path, "utf8")).data;
+  ok([plain, B.id, ...many.flat()].every((k) => kept.refused.includes(k) && kept.removed.includes(k)) && kept.removed.length === 1202 && enter(again(), B, vouch(A, B)).reason === "browser-removed", "more than a thousand refused: all of them stay, and those from an older file");
+}
+// ---- what one browser let in is said, so that a person who removes it can look
+{
+  const s = S(), A = browser(), B = browser(), chA = pair(s, A), k = key(), k2 = key();
+  enter(s, B, vouch(A, B));
+  s.confirmAdd(chA, k, s.requestAdd(chA, k).fingerprint);
+  const plain = key(); s.hello(plain, { kind: "browser", code: s.newCode().code });
+  s.confirmAdd(plain, k2, s.requestAdd(plain, k2).fingerprint);
+  const by = (x) => s.list().devices.find(x)?.letInBy;
+  ok(by((d) => d.identity === B.id) === A.id && by((d) => d.key === k) === A.id && by((d) => d.key === k2) === undefined, "device.list says which identity let a device in, by voucher or by fingerprint");
+}
+// ---- a write that fails changes nothing
+{
+  const s = S(), A = browser(), B = browser(), chA = pair(s, A), path = s.o.path;
+  s.o.path = join(home, "no", "such", "folder.json");
+  const fails = (f) => { try { f(); return false; } catch (e) { return !(e instanceof DeviceError); } };
+  events.length = 0;
+  ok(fails(() => enter(s, B, vouch(A, B))) && fails(() => enter(s, A)) && fails(() => s.refuse(chA, [B.id])) && events.length === 0 && s.list().devices.length === 1 && s.allowed(chA) !== null, "the file can't be written: an error, nobody let in, replaced or refused");
+  s.o.path = path;
+  ok(enter(s, B, vouch(A, B)).ok, "…and it can again: let in");
+}
+// ---- the file, by a host from before this and back
+{
+  const s = S(), A = browser(), B = browser(), C = browser(), chA = pair(s, A);
+  const rB = enter(s, B, vouch(A, B)), chA2 = enter(s, A).ch;
+  s.refuse(chA2, [C.id]);
+  const f = JSON.parse(readFileSync(s.o.path, "utf8")), KEY = /^[A-Za-z0-9_-]{43}$/;
+  // (its check of the file, word for word)
+  const isDevice = (d) => !!d && KEY.test(d.key) && ["browser", "cli", "app"].includes(d.kind) && typeof d.name === "string" && d.name.length <= 80 && (d.via === "pair" || d.via === "device") && Number.isSafeInteger(d.added) && Number.isSafeInteger(d.lastUsed) && (d.addedBy === undefined || typeof d.addedBy === "string");
+  ok(f.v === 1 && f.data.devices.every(isDevice) && f.data.removed.every((k) => KEY.test(k)) && Object.keys(f.data).sort().join() === "devices,left,refused,removed,signed" && f.data.refused.join() === C.id && f.data.removed.at(-1) === C.id, "an older host reads the file: the same version and lists, every device and refused key in its form");
+  writeFileSync(s.o.path, JSON.stringify({ v: 1, data: { devices: f.data.devices.map((d) => ({ ...d })), removed: [...f.data.removed] } }));
+  const back = new Sessions({ path: s.o.path, now, host: H });
+  ok(back.allowed(rB.ch) && enter(back, B).ok && enter(back, C, vouch(A, C)).reason === "browser-removed" && back.knows(chA), "written by it and read again here: the same identities known and refused");
+  f.data.devices[0].identity = "x"; writeFileSync(s.o.path, JSON.stringify(f));
+  let e = null; try { new Sessions({ path: s.o.path, now, host: H }); } catch (x) { e = x; }
+  ok(/a list of devices/.test(e?.message), "a file whose identity isn't one: refused, never half read", e?.message);
+}
+
+// ---- through a real host's channel
+const lines = [], verbs = new VerbTable();
+const ended = [];
+const T = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "test host" }, loopback: { port: await freePort(), origins: ["https://sagebrush.example"] }, log: (l) => lines.push(l), onDeviceRemoved: (k) => ended.push(k) });
+const at = { url: `ws://127.0.0.1:${T.loopbackPort}/sagebrush`, hostId: T.keys.id, hostKey: T.keys.noise.raw }, real = { id: T.keys.id, key: b64u(T.keys.noise.raw) };
+const within = (p, ms = 5000) => Promise.race([p, sleep(ms).then(() => ({ code: "timeout" }))]);
+const come = async (b, o = {}) => { const device = o.device ?? newDevice(); return { device, ...(await pairedClient({ ...at, device }, { ...(o.code ? { code: o.code } : {}), identity: says(b, keyOf(device), { host: real, voucher: o.voucher }) })) }; };
+const vouchReal = (a, b, o = {}) => vouch(a, b, { host: real.id, hostKey: real.key, at: Date.now(), ...o });
+{
+  const A = browser("A"), B = browser("Firefox on Linux");
+  const a = await come(A, { code: T.pairing().code });
+  ok(a.reply.result?.paired === "new" && a.reply.result.identities === 1, "paired over the channel with an identity; the host says it takes them", a.reply);
+  const v = vouchReal(A, B);
+  a.client.close(); await within(a.client.closed);
+  const b = await come(B, { voucher: v });
+  ok(b.reply.result?.paired === "new" && b.reply.result.device.via === "device", "the first browser closed, the second comes with its voucher: in", b.reply);
+  ok(lines.some((l) => l.includes(`let in by a voucher from ${fingerprint(keyOf(a.device))}`)), "the host's log says by whose voucher");
+  const no = await come(browser(), {});
+  ok(no.reply.error?.code === ERR.NOT_ALLOWED && no.reply.error.data.reason === "unknown" && no.reply.error.data.identities === 1 && (await within(no.client.closed)).code === 4401, "one without: refused and closed, and told that this host takes vouchers", no.reply);
+  const a2 = await come(A);
+  ok(a2.reply.result?.paired === "known" && await until(() => b.client.notes.some((n) => n.method === "device.removed" && n.params.fingerprint === fingerprint(keyOf(a.device))), 3000) && !b.client.notes.some((n) => n.method === "device.added"), "the first again, with a new channel key: known; the others hear that its old key is gone, not of a new device", { r: a2.reply, notes: b.client.notes });
+  const a3 = await come(A);
+  ok((await within(a2.client.closed)).code === 4409 && a3.reply.result?.paired === "known", "a newer key: the older one's connection ends, with a code of its own (not \"removed\")", a2.client.closeInfo);
+  ok(ended.join() === [a, a2].map((x) => keyOf(x.device)).join(), "…and what it had running here under that key, its terminals say, ends as a removed one's does", ended);
+  const note = browser("C"), c = await come(note, { voucher: vouchReal(A, note) });
+  ok(await until(() => a3.client.notes.some((m) => m.method === "device.added" && m.params.name === "C" && m.params.via === "device"), 3000), "the others are told who came", a3.client.notes);
+  const list = (await a3.client.call("device.list", {})).result.devices;
+  ok(list.length === 3 && list.find((d) => d.current).identity === A.id, "device.list has the identities");
+  const r = await a3.client.call("device.refuse", { identities: [B.id] });
+  ok(r.result?.removed === 1 && (await within(b.client.closed)).code === 4403, "device.refuse: the removed browser's live connection ends at once", r);
+  const back = await come(B, { voucher: v });
+  ok(back.reply.error?.data?.reason === "browser-removed", "…and its voucher doesn't bring it back", back.reply);
+  const forgot = await a3.client.call("device.remove", { key: keyOf(c.device), forget: true });
+  ok(forgot.result?.removed === true && (await come(note, { voucher: vouchReal(A, note) })).reply.result?.paired === "new", "device.remove with forget: gone, and it may be vouched for again");
+  for (const [what, m, p] of [["an identity of another form", "device.refuse", { identities: ["x"] }], ["more than 200", "device.refuse", { identities: Array.from({ length: 201 }, key) }], ["no list", "device.refuse", {}], ["forget that isn't yes or no", "device.remove", { key: key(), forget: "yes" }]])
+    ok((await a3.client.call(m, p)).error?.code === ERR.BAD_PARAMS, `${m} with ${what}: refused`);
+  const d = newDevice(), bad = await pairedClient({ ...at, device: d }, { identity: { key: "x" } });
+  ok(bad.reply.error?.code === ERR.BAD_PARAMS, "a hello whose identity isn't one: refused, never read as none", bad.reply);
+
+  // a page from before this: exactly its hello
+  const old = newDevice(), first = await pairedClient({ ...at, device: old }, { code: T.pairing().code });
+  ok(first.reply.result?.paired === "new", "a page from before this pairs as it did");
+  // …updated while it's connected, its keys here only after its hello
+  const X = browser("X"), late = (o = {}) => first.client.call("device.identify", { identity: says(o.as ?? X, o.ch ?? keyOf(old), { host: real }) });
+  ok((await late({ ch: key() })).error?.code === ERR.NOT_ALLOWED && (await first.client.call("device.identify", {})).error?.code === ERR.BAD_PARAMS && (await a3.client.call("device.list", {})).result.devices.every((x) => x.identity !== X.id),
+    "device.identify signed for another channel key, or with no identity: refused");
+  const said = await late();
+  ok(!!said.result && (await a3.client.call("device.list", {})).result.devices.find((x) => x.key === keyOf(old))?.identity === X.id && !first.client.closeInfo, "device.identify: kept with the device, and its connection goes on", said);
+  ok(!!(await late()).result && (await late({ as: browser() })).error?.code === ERR.NOT_ALLOWED, "…said again: the same; another than before: refused");
+  const Y = browser("Y"), y = await come(Y, { voucher: vouchReal(X, Y) });
+  ok(y.reply.result?.paired === "new", "…and it can vouch for another now", y.reply);
+  const { client: none } = await connectClient({ ...at, device: newDevice() });
+  const early = await none.call("device.identify", { identity: says(X, keyOf(old), { host: real }) });
+  ok(!early.result && !early.timeout && (early.error || early.closed), "…never before hello", early);
+  first.client.close(); await within(first.client.closed);
+  const again = await pairedClient({ ...at, device: old }, {});
+  ok(again.reply.result?.paired === "known" && ["protocol", "host", "client", "device", "paired", "beat"].every((k) => k in again.reply.result), "…and comes back, with all it reads in the answer");
+  ok((await again.client.call("device.remove", { key: keyOf(old) })).result?.removed === true || again.client.closeInfo?.code === 4403, "…and forgets the host as it did");
+}
+// ---- a host from before this: its table has hello without the field, and no device.refuse
+{
+  const t2 = new VerbTable(), s = new Sessions({ path: join(home, "before.json"), now });
+  t2.register({ name: "hello", params: (raw) => ({ kind: raw.client.kind, code: raw.code }), handler: (p, ctx) => { const r = s.hello(ctx.conn.key, p); return r.ok ? { paired: r.paired } : { reason: r.reason }; } });
+  const A = browser(), B = browser(), ch = key(), chB = key();
+  const hello = (k, extra) => t2.call("hello", { client: { kind: "browser" }, ...extra }, { peer: { kind: "browser", id: k }, conn: { key: k } });
+  const a = await hello(ch, { code: s.newCode().code, identity: says(A, ch) }), b = await hello(chB, { identity: says(B, chB, { voucher: vouch(A, B) }) });
+  ok(a.result.paired === "new" && a.result.identities === undefined && b.result.reason === "unknown" && b.result.identities === undefined, "a host from before this reads past the identity: the code pairs, a voucher doesn't, and neither answer says it takes them", [a, b]);
+  ok((await t2.call("device.refuse", { identities: [B.id] }, { peer: { kind: "browser", id: ch } })).error?.code === ERR.UNKNOWN_METHOD, "…and it has no device.refuse: an unknown method, which the page can tell from a no");
+}
+T.stop();
+done();

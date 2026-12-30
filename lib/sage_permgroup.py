@@ -148,6 +148,8 @@ _BAD_TEXT = "invalid string to initialize a permutation"
 
 # (the usual short texts; everything else goes through the loops below)
 _USUAL_TEXT = _re.compile(r"(?:\((?:0|[1-9][0-9]{0,14})(?:,(?:0|[1-9][0-9]{0,14}))*\))+")
+# (a list of images in a text: 2,1)
+_IMAGES = _re.compile(r"\s*(?:0|[1-9][0-9]*)\s*,(\s*(?:0|[1-9][0-9]*)\s*,)*(\s*(?:0|[1-9][0-9]*))?\s*")
 _INTEGER = _re.compile(r"[+-]?(?:0(?:_?0)*|[1-9][0-9]*(?:_[0-9]+)*)")
 _RATIO = _re.compile(r"([+-]?[0-9]+(?:_[0-9]+)*)/([0-9]+(?:_[0-9]+)*)")
 _DECIMAL = _re.compile(r"[+-]?(?:[0-9]+\.[0-9]*|\.[0-9]+|[0-9]+(?=[eE]))(?:[eE][+-]?[0-9]+)?")
@@ -382,7 +384,7 @@ def _group_text(s):
     m = _re.fullmatch(r"\s*Group\s*\((.*)\)\s*", s, _re.S)
     body = m.group(1).strip() if m and s.isascii() and "_" not in s else ""
     if body[:1] == "[" and body[-1:] == "]":
-        body = body[1:-1]
+        body = _re.sub(r",\s*$", "", body[1:-1])  # ([(1,2),] is GAP's list of one permutation)
     body = _re.sub(r"\(\s*\)", "()", body)
     out, depth, start = [], 0, 0
     for i, c in enumerate(body + ","):
@@ -700,9 +702,11 @@ def _ordered(points):
         return [None] + _ordered(others)
     try:
         out = sorted(points)
-        # (two unequal Sets are each less than the other, as in Sage)
-        if all(bool(x < y) and not bool(y < x) for x, y in zip(out, out[1:])):
-            return out
+        # (two unequal Sets are each less than the other, as in Sage; 0.5 and 1/2 are equal: such numbers go by their
+        # printed form, a choice of our own)
+        pairs = [*zip(out, out[1:])]
+        if all((bool(x < y) or bool(x == y)) and not bool(y < x) for x, y in pairs):
+            return sorted(sorted(points, key=_printed)) if any(bool(x == y) for x, y in pairs) else out
     except TypeError:
         pass
     return sorted(points, key=_printed)
@@ -739,12 +743,12 @@ def _twins(points):
     return twins
 
 
-def _collected_domain(points, twins=None):
+def _collected_domain(points):
     """The domain for the points that the generators name, in the order read.
 
     Integers only: a range from min(1, least) to max(1, greatest). Otherwise the
-    list of the points themselves, each once (the first of equal ones), in order.
-    twins: a dictionary, which gets the points left out as {point: the one kept}.
+    list of the points themselves, each once, in order. As in a set, 1 and 1.0
+    are one point, 1/2 and 0.5 are two.
     """
     low = high = 1
     for x in points:
@@ -763,11 +767,6 @@ def _collected_domain(points, twins=None):
             seen.add(x)
             first.append(x)
     points = first
-    same = _twins(points)
-    if same:
-        points = [x for x in points if x not in same]
-        if twins is not None:
-            twins.update(same)
     if all(isinstance(x, int) for x in points):
         return range(min(1, int(min(points))), max(1, int(max(points))) + 1)
     return _ordered(points)
@@ -787,6 +786,41 @@ def _count(domain):
         return None
 
 
+class _SetPoints(list):
+    """The points of a set whose order in Python isn't known: nothing can be read by their places."""
+
+
+def _python_order(points):
+    """Whether Python lists a set of these points in this order, however it was made without removing any.
+
+    An integer x stands in slot x modulo the size of the table, a power of 2, unless that slot is taken. Up to four
+    members have a table of 8 slots (a larger one only after a union of sets with common members). For n > 4 members
+    every table is tried that is less than three fifths full, up to the first with more than 4 n slots.
+
+    EXAMPLES::
+
+        sage: from sage_permgroup import _python_order
+        sage: [_python_order(L) for L in ([1, 2, 3], [8, 1, 2], [3, 1, 2], [1, 8], [1, 9], [1, 1/2])]
+        [True, True, False, False, False, False]
+        sage: _python_order(range(1, 13)), _python_order([1, 2, 4, 8, 16]), _python_order([16, 1, 2, 4, 8])
+        (True, False, False)
+    """
+    n, size = len(points), 8
+    if n < 2:
+        return True
+    if not all(isinstance(x, int) and 0 <= x < 2**30 for x in points):
+        return False
+    while 5 * n >= 3 * (size - 1):
+        size *= 2
+    while True:
+        places = [x % size for x in points]
+        if any(a >= b for a, b in zip(places, places[1:])):
+            return False
+        if n < 5 or size > 4 * n:
+            return True
+        size *= 2
+
+
 def _given_domain(domain):
     """The points of domain=, as a list or a range, in the order in which it gives them."""
     finite = getattr(domain, "is_finite", None)
@@ -797,7 +831,17 @@ def _given_domain(domain):
         _admit_images(count)
     if type(domain) is range:
         return domain
-    out = []
+    if type(domain) in (set, frozenset) and [*{1, 8}] != [8, 1]:
+        # The command line's sets keep the order of insertion: {1, 8} is 8, 1 in Python. Lists of images are read only
+        # where the two orders agree, so that [*D] and a list written out mean the same.
+        points = [*domain]
+        if _python_order(points):
+            return points
+        if all(isinstance(x, int) for x in points):
+            from _sage_combinat import _occupied, _set_slots
+            points = _occupied(_set_slots(points))
+        return _SetPoints(points)
+    out = _SetPoints() if getattr(domain, "_of_set", False) else []
     for x in domain:
         out.append(x)
         if not len(out) & 65535:
@@ -805,6 +849,14 @@ def _given_domain(domain):
             # smallest kind of point, then the 40 of _admit_images.
             _admit("A domain of %d points and more" % len(out), 72 * len(out))
     return out
+
+
+def _placed(group):
+    """Raise unless the order of the group's domain is known."""
+    if group is not None and group._of_set:
+        # (no ValueError: `in` would make False of it)
+        raise RuntimeError("a list is read in the order of the domain, and the order of this set is not known: "
+                           "give the domain as a list, or the permutation in cycles")
 
 
 def _is_standard(domain):
@@ -823,8 +875,6 @@ def _domain_table(domain):
     for i, x in enumerate(domain):
         if table.setdefault(x, i) != i:
             raise ValueError("the point %s is given twice in the domain" % _point_text(x))
-    for x in () if type(domain) is range else _twins(domain):
-        raise ValueError("the point %s is given twice in the domain" % _point_text(x))
     return table
 
 
@@ -1134,7 +1184,7 @@ class PermutationGroupElement:
                     # Sage, a KeyError if the right factor moves another point.
                     b = left._images(other)
                     return left._elt(b[x] for x in self._im)
-                domain = list(dict.fromkeys(list(left.domain()) + list(right.domain())))
+                domain = _joined_domain(left, right)
                 if len(domain) == left._n and right.is_subgroup(left):
                     parent = left
                 elif len(domain) == right._n and left.is_subgroup(right):
@@ -1157,7 +1207,8 @@ class PermutationGroupElement:
             return left
         if left.is_subgroup(right):
             return right
-        domain = left.domain() if left._labels is not None else range(1, n + 1)
+        of_set = left._labels is not None or left._of_set or right._of_set
+        domain = _joined_domain(left, right) if of_set else range(1, n + 1)
         return PermutationGroup(list(left.gens()) + list(right.gens()), domain=domain)
 
     def inverse(self):
@@ -1233,9 +1284,11 @@ class PermutationGroupElement:
         if isinstance(x, int):
             return _Int(x) if type(x) is int else x
         if isinstance(x, str):
+            _placed(self._parent)
             return "".join([x[j] for j in self._im]) + str(x[len(self._im):])
         kind = tuple if isinstance(x, tuple) else list
         if _is_list(x, kind) and not callable(getattr(x, "universe", None)):
+            _placed(self._parent)
             return kind([x[j] for j in self._im]) + kind(x[len(self._im):])
         raise ValueError("must be in the domain or a list, tuple or string")
 
@@ -1534,41 +1587,59 @@ def _isomorphic(A, B, abelian):
     images = {}
 
     def extends(ims):
-        m, used = [None] * n, [False] * n
-        m[0], used[0], todo = 0, True, [0]
+        """The order of the group the first generators generate, if ims extend to an
+        injective homomorphism of it; else 0."""
+        # (most images fail after a few elements: nothing here is as long as the group)
+        m, used, todo = {0: 0}, {0}, [0]
         steps = [(A.right[k], images[h]) for k, h in zip(turn, ims)]
         for x in todo:
             z = B.elements[m[x]]
             for r, h in steps:
                 y, w = r[x], B.index[B.times(z, h)]
-                if m[y] is None:
-                    if used[w]:
-                        return False
-                    m[y], used[w] = w, True
+                if y not in m:
+                    if w in used:
+                        return 0
+                    m[y] = w
+                    used.add(w)
                     todo.append(y)
                 elif m[y] != w:
-                    return False
-        return len(todo) == n
+                    return 0
+        return len(todo)
 
-    def search(ims):
+    def left(T, i):
+        """x -> i*x, as a list."""
+        out = [i]
+        for j, k in T.word[1:]:
+            out.append(T.right[k][out[j]])
+        return out
+
+    def fits(g, h, lefts):
+        # (with a -> b already, the products a^e*g keep their kinds)
+        for l, r in lefts:
+            x, y = l[g], r[h]
+            while A.kind[x] == B.kind[y] and x != g:
+                x, y = l[x], r[y]
+            if x != g or y != h:
+                return False
+        return True
+
+    def search(ims, lefts):
         k = len(ims)
-        if k == len(gens):
-            return extends(ims)
-        g = turn[k]
+        g = at[turn[k]]
         for h in range(n) if k else B.first:
-            if B.kind[h] != A.kind[at[g]]:
+            if B.kind[h] != A.kind[g] or not fits(g, h, lefts):
                 continue
             if h not in images:
                 images[h] = B.image(h)
-            # (a product of two generators keeps its kind)
-            if all(A.kind[A.right[g][at[turn[j]]]] == B.kind[B.index[B.times(B.elements[i], images[h])]]
-                   for j, i in enumerate(ims)) and search(ims + [h]):
+            # (wrong images are found here, before the next generator's are tried)
+            size = extends(ims + [h])
+            if size == n or size and search(ims + [h], lefts + [(left(A, g), left(B, h))]):
                 return True
             if h not in ims:
                 del images[h]
         return False
 
-    return search([])
+    return search([], [])
 
 
 def _partitions(n):
@@ -1690,6 +1761,14 @@ class _PermutationDomain(list):
     """Keep generic domains list-compatible and distinguish them from image lists."""
 
 
+def _joined_domain(left, right):
+    """The points of the left group, then the others of the right one."""
+    points = _PermutationDomain(dict.fromkeys(list(left.domain()) + list(right.domain())))
+    if left._of_set or right._of_set:
+        points._of_set = True
+    return points
+
+
 class PermutationGroup:
     """The group generated by permutations of 1..n (Sage's PermutationGroup).
 
@@ -1705,12 +1784,14 @@ class PermutationGroup:
 
     # (whether gens() are the caller's own: see _bare in _sage_permgroup_more)
     _given = True
+    _of_set = False  # (whether the points are a _SetPoints)
     _labels = None  # (the points, when they are not 1..n; pickles made before labels have none)
 
     def __new__(cls, *args, **keywords):
         return object.__new__(_Generated if cls is PermutationGroup else cls)
 
-    def __init__(self, gens=None, *more, gap_group=None, domain=None, canonicalize=True, category=None, action=None):
+    def __init__(self, gens=None, *more, gap_group=None, domain=None, canonicalize=True, category=None, action=None,
+                 names=None):
         """The group generated by gens, a list or tuple of permutations.
 
         Each generator is written as for PermutationGroupElement. domain gives
@@ -1766,16 +1847,13 @@ class PermutationGroup:
             ims = self._from_places(forms, domain)
             canonicalize = False
         else:
-            twins = {}
             if domain is None:
-                gens, domain, twins = self._forms(gens)
+                gens, domain = self._forms(gens)
             combinat = _sys.modules.get("_sage_combinat")
             if combinat is not None and isinstance(domain, combinat.Subsets):
                 from _sage_enumerated import _admit_list
                 _admit_list(int(domain.cardinality()), domain._k or domain._n)
             self._take_domain(domain, len(gens))
-            for x, y in twins.items() if self._labels is not None else ():
-                self._positions[x] = self._positions[y]
             ims = [self._images(g) for g in gens]
         self._gens = [tuple(im) for im in ims]
         # Compare images in domain order, regardless of the input notation.
@@ -1783,20 +1861,26 @@ class PermutationGroup:
         if canonicalize:
             self._gens = _sorted_generators(self._gens)
 
+    def _first_ngens(self, k):
+        """The first k generators, for the notation G.<a,b> = PermutationGroup([(1,2), (1,2,3)]).
+
+        The names are for the variables only: names= changes nothing in the group, as in Sage.
+        """
+        return tuple(self.gens())[:k]
+
     def _take_domain(self, domain, m):
         """Set the points for a group with m generators."""
         points = _given_domain(domain)
         n = len(points)
         _admit_images(n, m or 1)
-        self._n, self._labels = n, None
+        self._n, self._labels, self._of_set = n, None, type(points) is _SetPoints
         if not _is_standard(points):
             self._set_domain(points)
 
     @staticmethod
     def _forms(gens):
         """Generators without a given domain: each as a list of cycles or as
-        a _Moved, the domain for all of them, and {point: the equal one that
-        stands in the domain} for numbers written in two ways."""
+        a _Moved, and the domain for all of them."""
         forms, points = [], []
         for g in gens:
             if isinstance(g, PermutationGroupElement):
@@ -1806,8 +1890,11 @@ class PermutationGroup:
                 points.extend(pairs)
                 continue
             if isinstance(g, str):
-                # (the number 1 alone: the list of images [1], as in Sage)
-                form = (None, [1]) if g.strip() == "1" else (_text_cycles(g, commas=True), None)
+                # (the number 1 alone, or numbers with commas between them, '2,1': a list of images, as in Sage)
+                if g.strip() == "1" or _IMAGES.fullmatch(g):
+                    form = None, [int(x) for x in g.split(",") if x.strip()]
+                else:
+                    form = _text_cycles(g, commas=True), None
             else:
                 form = (None, list(g)) if _is_combinatorial_permutation(g) else _split(g)
             if form is None:
@@ -1827,14 +1914,15 @@ class PermutationGroup:
                 forms.append(cycles)
                 for c in cycles:
                     points.extend(c)
-        twins = {}
-        return forms, _collected_domain(points, twins), twins
+        return forms, _collected_domain(points)
 
     def _from_places(self, permutations, domain):
         """Images of cycles of places 1, 2, ... in the domain; cycles wholly outside of it are passed over."""
         if domain is None:
             domain = _collected_domain([x for g in permutations for c in g for x in c])
         self._take_domain(domain, len(permutations))
+        if any(permutations):
+            _placed(self)
         return [_cycle_images([c for c in g if min(c) <= self._n], self._n) for g in permutations]
 
     # rewritten from public sources: Holt, Eick and O'Brien, ch. 4, Macdonald, I.7, Sage 10.10 printed answers.
@@ -1988,7 +2076,7 @@ class PermutationGroup:
             places, n = [], self._n
             for i in range(degree):
                 point = i + 1 if labels is None else labels[i]
-                j = _found(twins.get(point, point), self._n, table)
+                j = _found(point if not twins or point in table else twins.get(point, point), self._n, table)
                 if j is None:
                     j = n
                     n += 1
@@ -2044,6 +2132,7 @@ class PermutationGroup:
     def _set_domain(self, dom):
         self._positions = _domain_table(dom)
         self._labels = tuple(dom)
+        self._of_set = type(dom) is _SetPoints
 
     def _images(self, g):
         """The images of g as positions in the domain, a list; whether g lies in the group isn't asked."""
@@ -2073,6 +2162,8 @@ class PermutationGroup:
         if form is None:
             raise ValueError(_BAD_DATA)
         cycles, images = form
+        if cycles is None and len(images):
+            _placed(self)
         return _list_images(images, n, table) if cycles is None else _cycle_images(cycles, n, table)
 
     def _position(self, point, text="%r does not belong to the domain"):
@@ -2192,7 +2283,10 @@ class PermutationGroup:
             sage: PermutationGroup(['(1,2,3)']).domain()
             [1, 2, 3]
         """
-        return _PermutationDomain(self._labels) if self._labels is not None else _PermutationDomain(_Int(i) for i in range(1, self._n + 1))
+        points = _PermutationDomain(self._labels if self._labels is not None else (_Int(i) for i in range(1, self._n + 1)))
+        if self._of_set:
+            points._of_set = True  # (for the groups made on it)
+        return points
 
     def gens(self):
         """The generators.
@@ -2517,13 +2611,17 @@ class PermutationGroup:
         return _PermutationTables(self, gens)
 
     def is_subgroup(self, other):
-        """Is self a subgroup of other?
+        """Is self a subgroup of other? For anything but a permutation group: are the generators in it?
 
         EXAMPLES::
 
             sage: AlternatingGroup(4).is_subgroup(SymmetricGroup(4)), SymmetricGroup(4).is_subgroup(AlternatingGroup(4))
             (True, False)
+            sage: G = SymmetricGroup(3); G.is_subgroup(G.list()), G.is_subgroup([G.gen(0)])
+            (True, False)
         """
+        if not isinstance(other, PermutationGroup):
+            return all(g in other for g in self.gens())
         result = self._subgroup_query(other, "is_subgroup")
         if isinstance(other, _Projective) and self._n <= other._n:
             # Testing inclusion sifts the subgroup generators in the
@@ -2823,22 +2921,30 @@ class PermutationGroup:
         return _Int(self._cached("transitivity", "transitivity"))
 
     def blocks_all(self, representatives=True):
-        """For a transitive group, the block containing 1 of each nontrivial
-        block system (or, with representatives=False, the systems).
+        """The block containing the least moved point of each nontrivial block system (or, with
+        representatives=False, the systems), for the action on the orbit of that point. The choice of the block is
+        that of AllBlocks in GAP's manual (41.11-4); the order of the list is our own.
 
         EXAMPLES::
 
             sage: DihedralGroup(6).blocks_all()
             [[1, 4], [1, 3, 5]]
+            sage: PermutationGroup([(2,3,4,5)]).blocks_all(representatives=False)
+            [[[2, 4], [3, 5]]]
         """
-        # (none for an intransitive group or one on at most one point, as
-        # Sage answers, B102-3)
-        if self._n <= 1 or not self.is_transitive():
+        start = next((i for i in range(self._n) if any(g[i] != i for g in self._gens)), None)
+        if start is None:
             return []
-        bs = self._q("blocks", point=0)
+        points = sorted(_orbit_positions(self._gens, start))
+        group = self
+        if len(points) < self._n:
+            place = {p: i for i, p in enumerate(points)}
+            group = PermutationGroup([PermutationGroupElement._make([place[g[p]] for p in points]) for g in self._gens],
+                                     domain=range(1, len(points) + 1), canonicalize=False)
+        blocks = group._q("blocks", point=0)
         if representatives:
-            return [[self._point(x) for x in b] for b in bs]
-        return [[[self._point(x) for x in c] for c in self._q("block_system", block=b)] for b in bs]
+            return [[self._point(points[x]) for x in b] for b in blocks]
+        return [[[self._point(points[x]) for x in c] for c in group._q("block_system", block=b)] for b in blocks]
 
     def minimal_block(self, points):
         """the smallest block containing the given points (Sagebrush)
@@ -3126,12 +3232,12 @@ class _ClassOrbit:
         parent = rep.parent()
         if parent._labels != group._labels:
             # Keep the acting group's positions and append any extra points.
-            domain = list(dict.fromkeys(list(group.domain()) + list(parent.domain())))
+            domain = _joined_domain(group, parent)
             n, parent = len(domain), SymmetricGroup(domain)
             first = tuple(parent._images(rep))
         else:
             if parent is not group and not (isinstance(parent, SymmetricGroup) and parent._n == n):
-                parent = SymmetricGroup(group._labels if group._labels is not None else n)
+                parent = SymmetricGroup(group.domain() if group._labels is not None or group._of_set else n)
             first = rep._im + tuple(range(len(rep._im), n))
         _admit_images(n, len(group._gens) + 1)
         generators = [g + tuple(range(len(g), n)) for g in group._gens]
@@ -3267,14 +3373,19 @@ def _on_points(name, n, cls, text):
         if isinstance(n, (set, frozenset)):
             raise TypeError("the points of %s %s group need an order: give a list, not a %s"
                             % ("a" if name == "symmetric" else "an", name, type(n).__name__))
-        labels = list(_given_domain(n))
+        labels = _given_domain(n)
+        if type(labels) is range:
+            labels = list(labels)
         n = len(labels)
     n = _named_degree(n, double=True)
-    if labels is not None and labels != list(range(1, n+1)):
+    of_set, standard = type(labels) is _SetPoints, labels is None or labels == list(range(1, n+1))
+    if of_set or not standard:
         # A relabelled group is changed after it is built, so it never
         # shares the cached group on 1..n.
         G = _named(name, n, cls, text % n)
-        G._set_domain(labels)
+        if not standard:
+            G._set_domain(labels)
+        G._of_set = of_set
         return G
     return _standard(name, n, cls, text % n)
 

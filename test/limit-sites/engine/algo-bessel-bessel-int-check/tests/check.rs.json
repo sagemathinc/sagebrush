@@ -1,0 +1,32 @@
+{
+ "engine/algo-bessel-bessel-int-check/tests/check.rs :: an_ulp_at_the_largest_double :: assert!(check(F::K, nu, x, false, f64::MAX, 2.0).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-int-check/tests/check.rs :: an_ulp_at_the_largest_double :: assert_eq!(call(F::K, nu, x, false), f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-int-check/tests/check.rs :: an_ulp_at_the_largest_double :: for w in [-f64::MAX, 0.0, 1.0, f64::MAX / 2.0, bump(f64::MAX, -300), f64::INFINITY] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-int-check/tests/check.rs :: broken_outputs_are_refused :: assert!(check(F::K, 400.0, 0.001, false, f64::MAX, 2.0).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-int-check/tests/check.rs :: relations_next_to_the_largest_double :: let m = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bessel-bessel-int-check/tests/check.rs :: the_partner_overflows :: for w in [-v, 0.0, v * (1.0 + 1e-6), v * (1.0 - 1e-6), 1.0, 2.0 * v, v * 1e-200, f64::MAX, -f64::MAX, f64::INFINITY] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

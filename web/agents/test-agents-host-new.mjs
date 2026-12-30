@@ -1,23 +1,24 @@
 // ci: web-runner-sync.1 order=55 runner=bun chrome
 // New chats for a paired host, half written and not sent (page/host-agents.ts keepDrafts, takeLeft), over several tabs of
 // one browser, in headless Chromium against the assembled host: each is in one tab at a time, whatever becomes of the tab
-// (loaded again, copied, closed, crashed); one sent or deleted in another tab stays away; the latest 50 are kept, in
-// 256 KiB; and what's typed for a host goes with it when it's forgotten, and all of it at a sign-out.
+// (loaded again, copied, closed, crashed); one sent or deleted in another tab stays away; the setup of up to 50 fits in
+// 256 KiB, with a link retained for every draft beyond that. What's typed for a host goes with it when it's forgotten, and all of it at a sign-out.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-new.mjs
 import "../own-home.mjs";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { inParts } from "./test-parts.mjs";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { startHost } from "../../host/src/main.ts";
 import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 41);
+const mine = await inParts(import.meta.url, 4, 60);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -299,10 +300,12 @@ try {
     const other = await A.fresh("the other's words", "other box"); await sleep(500); await A.close();
     const B = await tab(); await B.has(a[50]); await sleep(1000);
     const l = await B.list(), s = await B.stored();
-    // (the other host's is one of the latest 50)
-    ok("HN-many", [...a.slice(2), other].every((x) => l.includes(x)) && l.length === 50, "closed, and opened again: the latest 50", { n: l.length, first: a.map((x, i) => (l.includes(x) ? 0 : i + 1)).filter(Boolean) });
-    ok("HN-many-words", !(a[0] in s.drafts) && !(a[1] in s.drafts) && a.slice(2).every((x) => s.drafts[x]), "…no words are kept of one that isn't", Object.keys(s.drafts).length);
-    // (more of them than are kept, one of long ago, and one written by a page of before)
+    // (the first two have compact records in the shared list)
+    ok("HN-many", [...a, other].every((x) => l.includes(x)) && l.length === 52, "closed, and opened again: all of them, for each has words in it", { n: l.length, first: a.map((x, i) => (l.includes(x) ? 0 : i + 1)).filter(Boolean) });
+    ok("HN-many-words", a.every((x, i) => s.drafts[x] === `kept no ${i + 1}.`) && s.drafts[other] === "the other's words", "…with their own words", Object.keys(s.drafts).length);
+    if (l.includes(a[0])) await B.pick(a[0]);
+    ok("HN-many-box", (await B.box()) === "kept no 1.", "the oldest draft opens in the composer", await B.box());
+    // (two more, then a draft from an older page)
     await B.fresh("one more. "); await B.fresh("and one. "); await sleep(500);
     const old = `host-${(Date.now() - 9 * DAY).toString(36)}-longago`;
     await B.ev(`(() => { const r = JSON.parse(localStorage.getItem("${NEW}") ?? "[]"), d = JSON.parse(localStorage.getItem("${DRAFTS}")); r.push({ id: "${old}", host: "${H.transport.keys.id}", page: "gone", at: ${Date.now() - 8 * DAY}, key: "k", choice: { agent: "claude" }, artifacts: [] }); d["${old}"] = "kept no more"; localStorage.setItem("${NEW}", JSON.stringify(r)); localStorage.setItem("${DRAFTS}", JSON.stringify(d)); return true; })()`);
@@ -332,6 +335,16 @@ try {
     const one = await size(row(17, "a", 16240)), two = await size(row(17, "\u6f22", 6900));
     ok("HN-size", one.bytes <= 262144 && two.bytes <= 262144 && one.bytes > 200000 && two.bytes > 200000, "the new chats kept are 256 KiB at most as they're stored, in any script", [one.bytes, two.bytes]);
     ok("HN-size-ids", one.ids.length === 18 && two.ids.length === 18, "…and whose the others are stays known", [one.ids.length, two.ids.length]);
+    // Even the list of ids alone can exceed 256 KiB. Keep the link to each draft.
+    await A.ev(`(() => {
+      const rows = ${row(2200, "a", 0)};
+      localStorage.setItem("${NEW}", JSON.stringify(rows));
+      localStorage.setItem("${DRAFTS}", JSON.stringify(Object.fromEntries(rows.map(({ id }) => [id, id]))));
+      return true;
+    })()`);
+    const next = await A.fresh("more words"); await sleep(500);
+    const saved = await A.stored();
+    ok("HN-size-words", saved.ids.includes(next) && saved.ids.filter((id) => saved.drafts[id] === id).length === 2200, "every draft still has its host when the list of ids alone is over 256 KiB", saved.ids.length);
   });
 
   await part("HN-turns-kept", async () => {
@@ -371,7 +384,224 @@ try {
     ok("HN-kept-going", kept?.more && kept.done === "completed", "the page gone a moment after a reply: this browser's copy of the chat has it", kept);
     ok("HN-kept-going-marks", kept?.stars?.length === 1, "…and the star given in another tab that this one hadn't heard of", kept);
     await B.close();
+    // (marked in the moment a page goes, not in this browser's copy yet: left for the next page)
+    const D = await tab(); if ((await D.shown()) !== id) await D.pick(id); await D.ev(`(document.querySelector(".rd-toggle [data-view=turns]").click(), true)`); await D.until(`!!${row}`); await sleep(1700);
+    const marks = await D.ev(`(() => { const r = ${row}, on = !r.querySelector(".rl-star.on"); r.querySelector(".rl-star").click(); dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); const x = JSON.parse(localStorage.getItem("sb-host-reader-v1") ?? "[]").findLast((x) => x.chat === ${JSON.stringify(id)}), has = (m) => (m?.s ?? []).includes(r.dataset.id); return x ? has(x.mine) === on && has(x.base) !== on : null; })()`);
+    ok("HN-marks-going", marks === true, "a star given or taken in the moment the page goes is left for the next page", marks);
+    await D.close();
+    // (a page keeps a chat a second after its last word: here not, so that only the leaving does)
+    const C = await tab(); await C.ev(`(window.__later = window.setTimeout, window.setTimeout = (f, ms, ...a) => (ms === 1000 ? 0 : window.__later(f, ms, ...a)), true)`);
+    await C.fresh("asked for its host"); await C.enter(); await C.until(`!!document.querySelector("#log .turn .status.done")`); await sleep(300);
+    const other = await C.shown(), copy = () => K.ev(`new Promise((ok) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => { const c = q.result.transaction("chats").objectStore("chats").getAllKeys(); c.onsuccess = () => { q.result.close(); ok(c.result.some((x) => x[1] === ${JSON.stringify(other)})); }; }; })`);
+    const go = (paired) => C.ev(`(() => { const k = "sb-hosts-v1", was = localStorage.getItem(k); localStorage.setItem(k, JSON.stringify(JSON.parse(was).map((h) => ({ ...h, paired: h.paired + ${paired} })))); dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); localStorage.setItem(k, was); return true; })()`);
+    const first = await copy(); await go(1); await sleep(500);
+    ok("HN-kept-its-host", !!other && !first && !(await copy()), "a page that goes asks for its host first", { other, first, now: await copy() });
+    await C.close();
   });
+
+  await part("HN-choice", async () => {
+    // Start with 52 full drafts. Opening them writes the oldest two in compact form.
+    const folder = join(home, "project"); mkdirSync(folder);
+    const choice = { agent: "codex", model: "gpt-5", effort: "high", mode: "read-only/never", folder: realpathSync(folder) };
+    const kept = { agent: "open", kept: { agent: "claude", mode: "default" } };
+    const at = Date.now() - DAY, id = (i) => `host-${(at + i).toString(36)}-draft${i}`, key = id(99);
+    const rows = Array.from({ length: 52 }, (_, i) => ({
+      id: id(i), key: i ? id(i) : key, host: H.transport.keys.id, page: "closed", at, typed: at + i, artifacts: [],
+      choice: i === 0 ? choice : i === 1 ? kept : { agent: "claude" },
+      ...(i === 0 ? { tags: ["landing", "qa"], handle: "lab-tests", title: "My project draft" } : {}),
+    }));
+    const texts = Object.fromEntries(rows.map((r, i) => [r.id, `draft ${i}`]));
+    await K.ev(`(localStorage.setItem("${NEW}", JSON.stringify(${JSON.stringify(rows)})), localStorage.setItem("${DRAFTS}", JSON.stringify(${JSON.stringify(texts)})), true)`);
+    const A = await tab(); await A.has(id(0)); await A.close();
+    const short = await K.ev(`JSON.parse(localStorage.getItem("${NEW}")).filter((x) => x.only)`);
+    ok("HN-choice", short.length === 2 && short.some((x) => x.id === id(0) && x.key === key && x.choice?.mode === choice.mode) &&
+      short.some((x) => x.id === id(1) && x.choice?.kept?.agent === "claude" && x.choice.kept.mode === "default"),
+      "the two compact drafts keep their chosen and remembered modes and the separate creation key", short);
+    const B = await tab(); await B.has(id(0)); await B.pick(id(0));
+    const again = await K.ev(`JSON.parse(localStorage.getItem("${NEW}")).find((x) => x.id === "${id(0)}")`);
+    const project = (x) => x?.handle === "lab-tests" && x.tags?.join() === "landing,qa";
+    ok("HN-choice-project", short.some((x) => x.id === id(0) && x.page !== again?.page && project(x)) && project(again),
+      "the project, other tags and agent name survive compaction and reopening in another tab", again);
+    ok("HN-choice-title", again?.title === "My project draft" && await B.ev('document.querySelector("#threads .thread.on").textContent.includes("My project draft")'),
+      "the title given to the draft survives compaction and reopening", again?.title);
+    await B.ev(`(document.querySelector("#send").click(), true)`);
+    await B.until(`/^[a-z2-7]{16}$/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")`);
+    const log = H.chats.get(await B.shown());
+    for (let i = 0; i < 100 && !log.after(0, 100, 1 << 20).some((e) => e.method === "chat.message"); i++) await sleep(50);
+    const m = log.meta;
+    ok("HN-choice-sent", m.key === key && Object.entries(choice).every(([k, v]) => m[k] === v) &&
+      log.after(0, 100, 1 << 20).some((e) => e.method === "chat.message" && e.params.text === texts[id(0)]),
+      "the host receives the oldest draft with its agent, model, effort, mode and folder", [m.agent, m.model, m.effort, m.mode, m.folder, m.key]);
+  });
+
+  // Fifty older links without a saved choice and fifty complete records. Observe every write from another page.
+  await part("HN-room", async () => {
+    const rows = Array.from({ length: 100 }, (_, i) => {
+      const at = Date.now() - (i < 50 ? 10 : 1) * DAY + i, id = "host-" + at.toString(36) + "-room" + i;
+      return { id, host: H.transport.keys.id, page: "left", at, typed: at, ...(i < 50 ? { only: true } : { key: id, artifacts: [], choice: { agent: "claude" } }) };
+    });
+    const texts = Object.fromEntries(rows.map(({ id }, i) => [id, "still here " + i]));
+    await K.ev(`(() => {
+      localStorage.removeItem("sb-first-paint-v1");
+      localStorage.setItem("${NEW}", JSON.stringify(${JSON.stringify(rows)}));
+      localStorage.setItem("${DRAFTS}", JSON.stringify(${JSON.stringify(texts)}));
+      window.counts = [];
+      window.onstorage = (e) => { if (e.key === "${NEW}") counts.push(JSON.parse(e.newValue ?? "[]").length); };
+    })()`);
+    await fill(K, 400);
+    try {
+      const A = await tab(); await A.has(rows[0].id); await A.pick(rows[0].id);
+      const note = await A.ev('document.querySelector("#draft-unkept:not([hidden])")?.textContent');
+      ok("HN-room-note", /storage is full/.test(note) && /previous draft/.test(note), "no room to save the recovered setup: said at the box", note);
+      const other = await tab();
+      ok("HN-room-once", !(await other.list()).length && (await A.list()).length === 100 && (await K.stored()).ids.length === 100,
+        "another tab leaves all the drafts in the first while storage stays full", [(await A.list()).length, (await other.list()).length]);
+      await other.close(); await A.away();
+      const counts = await K.ev("counts"), kept = await K.stored();
+      ok("HN-room", counts.every((n) => n === 100) && rows.every((r) => kept.ids.includes(r.id)),
+        "400 characters free: leaving during recovery never removes a link to the 100 drafts", [counts, kept.ids.length]);
+    } finally { await K.ev('(window.onstorage = null, localStorage.removeItem("x-fill"), true)'); }
+    const [B, C] = await Promise.all([tab(), tab()]);
+    await sleep(2500);
+    const both = [...await B.list(), ...await C.list()];
+    await B.fresh("unrelated"); await sleep(700);
+    const s = await B.stored();
+    ok("HN-room-back", rows.every(({ id }) => both.filter((x) => x === id).length === 1 && s.drafts[id] === texts[id] && s.ids.includes(id)),
+      "space again, two tabs opening at once: every draft once, with its own words even after new typing", [both.length, s.ids.length, Object.keys(s.drafts).length]);
+  }, 0);
+
+  // (a new chat is offered what was used last on its host, and the other parts use Codex there: these are Claude Code's modes)
+  const claudeLast = `localStorage.setItem("sb-host-chat-choice-v1", '{"${H.transport.keys.id}":{"agent":"claude"}}')`;
+  const choose = async (T, mode) => {
+    const click = async (q) => { await T.until('!!document.querySelector(' + JSON.stringify(q) + ')'); await T.ev('document.querySelector(' + JSON.stringify(q) + ').click()'); };
+    await click("#attach-add"); await click("#plus-menu button:nth-child(2)");
+    await click('dialog.use-dlg input[value="' + mode + '"]');
+    await T.until('!document.querySelector("dialog.use-dlg")?.textContent.includes("Saving")');
+    await click("dialog.use-dlg .use-x");
+    await T.until('!document.querySelector("dialog.use-dlg")');
+  };
+  const rowOf = (T, id) => T.ev('JSON.parse(localStorage.getItem("' + NEW + '") ?? "[]").find((x) => x.id === "' + id + '")');
+  for (const [i, last] of ["default", "acceptEdits"].entries()) await part("HN-mode-" + last, async () => {
+    await K.ev(claudeLast);
+    const A = await tab(), a = await A.fresh("original words");
+    await choose(A, i ? "default" : "acceptEdits");
+    const C = await A.copy();
+    await A.front(); await choose(A, last);
+    await many(50, A, "lab box", "extra ");
+    await A.close();
+    const short = await rowOf(K, a);
+    await C.reload(); await C.has(a); await C.pick(a);
+    await C.ev('document.querySelector("#send").click()');
+    await C.until('/^[a-z2-7]{16}$/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")');
+    const chat = H.chats.get(await C.shown());
+    ok("HN-mode-" + last, short?.only && short.choice?.mode === last && chat.meta.mode === last,
+      "the duplicate sends the compact draft with the last mode chosen in the original, " + last, [short, chat.meta.mode]);
+  }, i + 1);
+
+  // The two stores can disagree in either direction. Individually fail saves of
+  // the shared list so that the tab's own choice is newer, even on a full record.
+  const blockList = (T) => T.ev(`(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (this === localStorage && k === "${NEW}") throw new DOMException("Full", "QuotaExceededError");
+      set.call(this, k, v);
+    };
+  })()`);
+  await part("HN-session", async () => {
+    await K.ev(claudeLast);
+    const A = await tab(), a = await A.fresh("another copy"); await choose(A, "acceptEdits");
+    await blockList(A); await choose(A, "default");
+    const warning = await A.ev('document.querySelector("#draft-unkept:not([hidden])")?.textContent');
+    await A.reload(); await A.has(a);
+    const row = await rowOf(A, a);
+    ok("HN-session", /storage is full/.test(warning) && row?.choice.mode === "default" && (await A.box()) === "another copy",
+      "the tab has the newer choice after a failed save, and says so before reload", [warning, row]);
+  }, 3);
+  await part("HN-tie", async () => {
+    const id = "host-" + (Date.now() - DAY).toString(36) + "-tie", x = { id, host: H.transport.keys.id, at: Date.now() - DAY, key: id, artifacts: [], page: "closed" };
+    const first = join(home, "project-a"), last = join(home, "project-b");
+    mkdirSync(first); mkdirSync(last);
+    const A = await tab(null);
+    await A.send("Page.navigate", { url: origin + "/favicon.ico" }); await sleep(300);
+    await A.ev(`(() => {
+      const x = ${JSON.stringify(x)};
+      localStorage.setItem("${NEW}", JSON.stringify([{ ...x, choice: { agent: "claude", mode: "acceptEdits", folder: ${JSON.stringify(realpathSync(last))} } }]));
+      localStorage.setItem("${DRAFTS}", JSON.stringify({ [x.id]: "keep this" }));
+      sessionStorage.setItem("sb-host-draft-v1", JSON.stringify([{ ...x, choice: { agent: "claude", mode: "default", folder: ${JSON.stringify(realpathSync(first))} } }]));
+    })()`);
+    await A.go(); await A.has(id);
+    await A.pick(id);
+    await A.ev('document.querySelector("#send").click()');
+    await A.until('/^[a-z2-7]{16}$/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")');
+    const m = H.chats.get(await A.shown()).meta;
+    ok("HN-tie", m.mode === "default" && m.folder === realpathSync(last),
+      "neither choice dated: send in the shared folder with Manual over Accept edits", [m.mode, m.folder]);
+  }, 3);
+
+  await part("HN-random", async () => {
+    let seed = 27266;
+    const random = (n) => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 8) % n;
+    const ids = [], words = {}, modes = {}, rows = [];
+    for (let i = 0; i < 54; i++) {
+      const at = Date.now() - DAY + i, id = "host-" + at.toString(36) + "-random" + i;
+      ids.push(id); words[id] = "words " + i; modes[id] = random(2) ? "default" : "acceptEdits";
+      rows.push({ id, key: id, host: H.transport.keys.id, page: "gone", at, artifacts: [], choice: { agent: "claude", mode: modes[id] } });
+    }
+    await K.ev(`(localStorage.setItem("${NEW}", JSON.stringify(${JSON.stringify(rows)})), localStorage.setItem("${DRAFTS}", JSON.stringify(${JSON.stringify(words)})), localStorage.removeItem("sb-host-chat-choice-v1"))`);
+    let A = await tab();
+    const wrong = [];
+    for (let i = 0; i < 6; i++) {
+      const id = ids[random(4)], full = i % 3 === 1;
+      await A.has(id); await A.pick(id);
+      const B = await A.copy();
+      await A.front();
+      const fresh = await A.fresh("extra " + i); words[fresh] = "extra " + i;
+      await A.pick(id);
+      if (full) await blockList(A);
+      modes[id] = modes[id] === "default" ? "acceptEdits" : "default";
+      await choose(A, modes[id]);
+      if (full || random(2)) { await B.close(); await A.reload(); }
+      else { await A.close(); A = B; await A.reload(); }
+      await A.has(id);
+      const s = await A.stored(), saved = await A.ev(`JSON.parse(localStorage.getItem("${NEW}") ?? "[]")`);
+      for (const [key, text] of Object.entries(words)) {
+        const r = saved.find((x) => x.id === key);
+        if (s.drafts[key] !== text || !r || (modes[key] && r.choice.mode !== modes[key])) wrong.push([i, key, text, s.drafts[key], modes[key], r?.choice.mode]);
+      }
+    }
+    ok("HN-random", !wrong.length, "seed 27266: compact drafts, typing, choosing, full storage, tab copies, closes and reloads keep all texts and last choices", wrong.slice(0, 4));
+  }, 2);
+
+  await part("HN-legacy", async () => {
+    const at = Date.now() - 10 * DAY, id = "host-" + at.toString(36) + "-legacy";
+    const old = { id, host: H.transport.keys.id, page: "gone", at, typed: at, only: true };
+    await K.ev(`(localStorage.setItem("${NEW}", JSON.stringify([${JSON.stringify(old)}])), localStorage.setItem("${DRAFTS}", JSON.stringify({"${id}":"original words"})))`);
+    const A = await tab(); await A.has(id); await A.pick(id);
+    await A.ev('document.querySelector("#send").click()');
+    await A.until('/^[a-z2-7]{16}$/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")');
+    const m = H.chats.get(await A.shown()).meta;
+    ok("HN-legacy", m.agent === "claude" && m.mode === "default", "an old compact record with no choice reaches the host in Manual mode", [m.agent, m.mode]);
+  }, 0);
+
+  await part("HN-folder", async () => {
+    const at = Date.now() - DAY, id = "host-" + at.toString(36) + "-folder";
+    const old = { id, host: H.transport.keys.id, page: "gone", at, typed: at, only: true, choice: { agent: "claude", mode: "default", folder: realpathSync(home) } };
+    await K.ev(`(localStorage.setItem("${NEW}", JSON.stringify([${JSON.stringify(old)}])), localStorage.setItem("${DRAFTS}", JSON.stringify({"${id}":"only in my folder"})))`);
+    const call = VerbTable.prototype.call, n = H.chats.list().length;
+    let listed = false;
+    try {
+      VerbTable.prototype.call = async function (name, ...a) {
+        const r = await call.call(this, name, ...a);
+        if (name === "chat.list" && r.result) { delete r.result.folder; listed = true; }
+        return r;
+      };
+      const A = await tab(); await A.has(id); await A.pick(id);
+      await A.ev('document.querySelector("#send").click()');
+      const said = await A.seen('/does not support choosing a folder/.test(document.body.innerText)');
+      ok("HN-folder", listed && said && await A.shown() === id && await A.box() === "only in my folder" && H.chats.list().length === n,
+        "a host without folders: nothing made, the reason given and the message back in its box", [listed, said, await A.box(), H.chats.list().length - n]);
+    } finally { VerbTable.prototype.call = call; }
+  }, 1);
 
   await part("HN-out", async () => {
     const A = await tab(), a = await A.fresh("signed out words"); await A.name(a, "signed out name"); await sleep(500);

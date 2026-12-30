@@ -1176,7 +1176,7 @@ test("ode45, ode23, odeset, odeget and deval: the pages' published examples, eve
   ]);
 });
 
-test("integral2 and integral3 reproduce their published examples by the iterated method, and refuse the tiled one", () => {
+test("integral2 and integral3 reproduce their published examples by the iterated method, and the tiled one where it is asked for", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "fun = @(x,y) 1./(sqrt(x+y).*(1+x+y).^2); fprintf('%.4f\\n', integral2(fun,0,1,0,@(x) 1 - x));",
@@ -1185,33 +1185,33 @@ test("integral2 and integral3 reproduce their published examples by the iterated
     "fprintf('%.4f\\n', integral2(@(x,y) log(x^2+y^2),0,2,0,2,Vectorized=false));",
     "fprintf('%.4f\\n', integral3(@(x,y,z) y.*sin(x)+z.*cos(x),0,pi,0,1,-1,1));",
     "fprintf('%.4f\\n', integral3(@(x,y,z) x.*cos(y)+x.^2.*cos(z),-1,1,@(x)-sqrt(1-x.^2),@(x) sqrt(1-x.^2),@(x,y)-sqrt(1-x.^2-y.^2),@(x,y) sqrt(1-x.^2-y.^2)));",
-    "try, integral2(@(x,y) x.*y,0,1,0,1,Method=\"tiled\"), catch e, disp(e.message), end",
+    "fprintf('%.4f\\n', integral2(fun,0,1,0,@(x) 1 - x,Method=\"tiled\"));",
+    "try, integral2(@(x,y) x.*y,0,Inf,0,1,Method=\"tiled\"), catch e, disp(e.message), end",
     "try, integral2(@(x,y) x.*y,0,1,0,1,Waypoints={0.5, 0.5}), catch e, disp(e.message), end",
     "try, integral2(@(x,y) 1,0,1,0,1), catch e, disp(e.message), end",
     "try, integral3(@(x,y,z) x,0,1,0,1,0,1,'Bogus',1), catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "0.2854", "0.2854", "1.666666666666667e+03", "2.6010", "2.0000", "0.7796",
-    "integral2: the \"tiled\" method is not supported in Sagebrush; use \"iterated\" (which \"auto\" uses).",
+    "0.2854", "0.2854", "1.666666666666667e+03", "2.6010", "2.0000", "0.7796", "0.2854",
+    "integral2: the \"tiled\" method needs finite limits; use \"iterated\".",
     "integral2: Waypoints are not supported in Sagebrush.",
     "integral2: the integrand and limit functions must return arrays the size of their inputs; use array operators (.*, ./, .^) or set Vectorized to false.",
     "integral3: unknown option 'Bogus'.",
   ]);
 });
 
-test("integral2 and integral3 refuse complex integrands and limits, and a Method that is not text, before integrating", () => {
+test("integral2 and integral3 take complex integrands, and refuse complex limits and a Method that is not text", () => {
   const out = require("node:child_process").execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "try, integral2(@(x,y) (1+2i)*ones(size(x)), 0, 1, 0, 1), catch e, disp(e.message), end",
-    "try, integral3(@(x,y,z) (1+2i)*ones(size(x)), 0, 1, 0, 1, 0, 1), catch e, disp(e.message), end",
-    "try, integral2(@(x,y) (1+2i), 0, 1, 0, 1, 'Vectorized', false), catch e, disp(e.message), end",
-    "try, integral3(@(x,y,z) (1+2i), 0, 1, 0, 1, 0, 1, 'Vectorized', false), catch e, disp(e.message), end",
+    "p = @(q) fprintf('%.10g %.10g\\n', real(q), imag(q));",
+    "p(integral2(@(x,y) (1+2i)*x, 0, 1, 0, 2)); p(integral2(@(x,y) (1+2i)*x, 0, 1, 0, 2, 'Method', 'tiled'));",
+    "p(integral3(@(x,y,z) (1+2i)*z, 0, 1, 0, 1, 0, 2, 'Method', 'tiled'));",
+    "p(integral2(@(x,y) (1+2i), 0, 1, 0, 1, 'Method', 'tiled', 'Vectorized', false));",
     "try, integral2(@(x,y) x.*y, 0, 1, @(x) 1i*x, 1), catch e, disp(e.message), end",
     "try, integral2(@(x,y) x.*y, 0, 1, 0, 1, 'Method', 17), catch e, disp(e.message), end",
     "try, integral3(@(x,y,z) x, 0, 1, 0, 1, 0, 1, 'Method', 17), catch e, disp(e.message), end",
     "fprintf('%.15g %.15g\\n', integral2(@(x,y) x.*y, 0, 1, 0, @(x) x), integral3(@(x,y,z) x + y + z, 0, 1, 0, 1, 0, 1, 'Method', 'iterated'));",
   ].join("\n")], { encoding: "utf8" });
-  const no = (s: string) => s + ": complex integrands and limits are not supported in Sagebrush.";
-  assert.deepEqual(out.trim().split("\n"), [no("integral2"), no("integral3"), no("integral2"), no("integral3"), no("integral2"),
+  assert.deepEqual(out.trim().split("\n"), ["1 2", "1 2", "2 4", "1 2", "integral2: complex limits are not supported in Sagebrush.",
     'integral2: Method must be "auto", "tiled" or "iterated".', 'integral3: Method must be "auto", "tiled" or "iterated".', "0.125 1.5"]);
 });
 
@@ -2564,7 +2564,7 @@ test("interp1's pchip and spline methods with single values are refused (their s
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [msg("pchip"), msg("spline"), "single", "4"]);
 });
 
-test("polyval, conv and interp1 in single: a double query distance stays double, the work is capped before the loops start (a large double interp1 is not), cubic setups are bounded, and makima gives its page's value", () => {
+test("polyval, conv and interp1 in single: a double query distance stays double, the work is capped before the loops start (a large double interp1 is not), cubic setups are bounded only for data the kernels don't take, and makima gives its page's value", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "y = interp1([0 2], single([0 3]), 1+2^-24); disp(sprintf('%s %.17g', class(y), y))",
@@ -2572,11 +2572,11 @@ test("polyval, conv and interp1 in single: a double query distance stays double,
     "try, y = conv(single(ones(1, 5000)), single(ones(1, 5000))); catch e, disp(e.message), end",
     "try, y = polyval(single(ones(1, 5000)), single(ones(1, 5000))); catch e, disp(e.message), end",
     "try, y = interp1([1 2], single(ones(2, 5000)), ones(1, 5000)); disp(all(y(:) == 1) && isequal(size(y), [5000 5000])); catch e, disp(e.message), end",
-    "try, y = interp1([1 2], ones(2, 1000), ones(1, 1001), 'pchip'); catch e, disp(e.message), end",
+    "try, y = interp1([1 2], ones(2, 1000), ones(1, 1001), 'pchip'); disp(mat2str([size(y) min(y(:)) max(y(:))])), catch e, disp(e.message), end",
     "disp(sprintf('%.6f', interp1([1 2 3], [4 5 7], 1.5, 'makima')))",
     "try, y = interp1([1:1000 Inf], 1:1001, 1.5, 'spline'); catch e, disp(e.message), end",
     "try, y = interp1([1:999 Inf], complex(1:1000, 1), 2.5, 'spline'); catch e, disp(e.message), end",
-    "try, y = interp1(1:1000001, 1:1000001, 2.5, 'pchip'); catch e, disp(e.message), end",
+    "try, y = interp1(1:1000001, 1:1000001, 2.5, 'pchip'); disp(y), catch e, disp(e.message), end",
     "disp(sprintf('%.6g', interp1(1:1000, (1:1000).^2, 2.5, 'spline')))",
     "y = interp1([1 2], ones(2, 4500), 1.5 * ones(1, 4500)); disp(mat2str(size(y))); disp(y(4500, 4500))",
     "c = conv(single(ones(1, 3)), single(ones(1, 4000))); disp(mat2str(double(c(1:4)))); disp(mat2str(interp1([1 2 3], [4 5 7], [0 1.5 NaN 3.5], 'linear', 9)))",
@@ -2585,23 +2585,22 @@ test("polyval, conv and interp1 in single: a double query distance stays double,
     "conv of single vectors of 5000 and 5000 elements is not supported in Sagebrush: too much work.",
     "polyval of a single polynomial with 5000 coefficients at 5000 points is not supported in Sagebrush: too much work.",
     "1" /* a large linear interp1, single as double, is computed */,
-    "interp1's 'pchip' method at 1001 query points for 1000 columns of values is not supported in Sagebrush: too much work.",
-    "4.384375"  /* the page's formula: slopes 0.375 and 1.3, so 4.5 + (0.375 - 1.3)/8 */,
+    "[1001 1000 1 1]", "4.384375"  /* the page's formula: slopes 0.375 and 1.3, so 4.5 + (0.375 - 1.3)/8 */,
     "interp1's 'spline' method with 1001 sample points for 1 column of values is not supported in Sagebrush: its dense solve would be too much work.",
     "interp1's 'spline' method with 1000 sample points for 1 column of values is not supported in Sagebrush: its dense solve would be too much work.",
-    "interp1's 'pchip' method with 1000001 sample points for 1 column of values is not supported in Sagebrush: too much work.",
+    "2.5000",
     "6.25", "[4500 4500]", "1", "[1 2 3 3]", "[9 4.5 NaN 9]"]);
 });
 
-test("spline and pchip refuse, before setting up slopes, more data sites times rows than they can set up, and splines whose dense solve (with a site that is not finite) would be too much work", () => {
+test("spline and pchip take a million data sites, and refuse, before setting up slopes, splines whose dense solve (with a site that is not finite) would be too much work", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "try, y = spline([1:1000 Inf], 1:1001, 1.5); catch e, disp(e.message), end",
     "try, y = spline([1:999 Inf], complex(1:1000, 1), 1.5); catch e, disp(e.message), end",
     "try, y = spline([1:1000 Inf], [0 1:1001 0], 1.5); catch e, disp(e.message), end",
     "try, y = spline([1:799 Inf], [1:800; 1:800], 1.5); catch e, disp(e.message), end",
-    "try, y = pchip(1:1000001, 1:1000001, 2.5); catch e, disp(e.message), end",
-    "try, y = pchip(1:500001, [1:500001; 1:500001], 2.5); catch e, disp(e.message), end",
+    "try, y = pchip(1:1000001, 1:1000001, 2.5); disp(y), catch e, disp(e.message), end",
+    "try, y = pchip(1:500001, [1:500001; 1:500001], 2.5); disp(mat2str(y)), catch e, disp(e.message), end",
     "try, y = spline(1:3, 1:4, 2); catch e, disp(e.message), end",
     "disp(sprintf('%.6g', spline(1:1000, (1:1000).^2, 2.5))); disp(sprintf('%.6g', spline(1:3, [1 4 9], 2.5))); disp(sprintf('%.6g', pchip(1:4, [1 2 3 4], 2.5)))",
     "y = pchip(1:400000, 1:400000, [2.5 7]); disp(mat2str(y))",
@@ -2609,7 +2608,7 @@ test("spline and pchip refuse, before setting up slopes, more data sites times r
   const msg = (f: string, n: number, rows: string, dense: boolean) => f + " with " + n + " data sites for " + rows + " of values is not supported in Sagebrush: " +
     (dense ? "its dense solve would be too much work." : "too much work.");
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [msg("spline", 1001, "1 row", true), msg("spline", 1000, "1 row", true),
-    msg("spline", 1001, "1 row", true), msg("spline", 800, "2 rows", true), msg("pchip", 1000001, "1 row", false), msg("pchip", 500001, "2 rows", false),
+    msg("spline", 1001, "1 row", true), msg("spline", 800, "2 rows", true), "2.5000", "[2.5;2.5]",
     "The number of sites, 3, is incompatible with the number of values, 4.", "6.25", "6.25", "2.5", "[2.5 7]"]);
 });
 
@@ -2643,14 +2642,15 @@ test("spline and interp1's spline solve their tridiagonal system in its band, wi
     "disp(spline(1:1001, 1:1001, 1.5)), disp(sprintf('%.4f ', spline(1:800, [1:800; 1:800], 1.5))), disp(sprintf('%.4f', spline(1:1001, [0 1:1001 0], 1.5)))",
     "x = linspace(0, 10, 100000); disp(abs(spline(x, sin(x), 2.5) - sin(2.5)) < 1e-9), disp(max(abs(interp1(x, sin(x), [2.5 7.25], 'spline') - sin([2.5 7.25]))) < 1e-9)",
     "try, y = spline([1:5 Inf], 1:6, 2.5); catch e, disp(e.message), end",
-    "try, y = spline(1:200001, 1:200001, 2.5); catch e, disp(e.message), end",
-    "try, y = interp1(1:100001, [1:100001; 1:100001]', 2.5, 'spline'); catch e, disp(e.message), end",
+    "try, y = spline(1:200001, 1:200001, 2.5); disp(y), catch e, disp(e.message), end",
+    "try, y = interp1(1:100001, [1:100001; 1:100001]', 2.5, 'spline'); disp(mat2str(y)), catch e, disp(e.message), end",
     "try, y = pchip(1:200001, 1:200001, [2.5 7]); disp(mat2str(y)), catch e, disp(e.message), end",
+    // (beyond a short last step, against rational arithmetic)
+    "x = [0:6 6+1e-8]; y = [.3 -1.2 .8 .1 1.4 -.6 .5 .9]; disp(sprintf('%.9g', spline(x, y, 12), interp1(x, y, 12, 'spline')))",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()).filter((s: string) => s !== ""),
     ["1.5000", "2.5000 + 1.0000i", "1.5000", "1.5000 1.5000", "1.3415", "1", "1", "Singular matrix",
-    "spline with 200001 data sites for 1 row of values is not supported in Sagebrush: too much work.",
-    "interp1's 'spline' method with 100001 sample points for 2 columns of values is not supported in Sagebrush: too much work.", "[2.5 7]"]);
+    "2.5000", "[2.5 2.5]", "[2.5 7]", "9.05900469e+099.05900469e+09"]);
 });
 
 test("atan2 at signed zeros as MATLAB gives them (0 for every pair of zeros, unlike IEEE and Octave; observed MATLAB R2026b, 2026-11-21, for (-0, 0)); deconv refused in words; gamma(-Inf) is Inf", () => {

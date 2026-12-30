@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-quadprog-ipm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Interior point method for sparse convex quadratic programs, with certificates"
+
+[lib]
+name = "qp_ipm"
+
+[dev-dependencies]
+qp_check = { path = "../algo-quadprog-ipm-check", package = "sagebrush-algos-quadprog-ipm-check" }
+
+[lints]
+workspace = true

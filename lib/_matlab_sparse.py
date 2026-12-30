@@ -3331,7 +3331,7 @@ disp display feval struct cell deal isfield whos exist clear jsonencode anynan a
 height width isStringScalar convertStringsToChars convertCharsToStrings
 plus minus times rdivide ldivide power mtimes mrdivide mldivide mpower eq ne lt le gt ge and or not uminus uplus
 transpose ctranspose cat horzcat vertcat
-pcg minres gmres bicgstab lsqr eigs subsref subsasgn containers.Map""".split())
+pcg minres gmres bicgstab lsqr eigs coneprog secondordercone quadprog subsref subsasgn containers.Map""".split())
 _FULL = {}  # the built-ins as they were, for full arguments
 _active = [False]
 # (isequal compares stored elements; complex of sparse parts is sparse; the two validators ask whether the value is)
@@ -3383,7 +3383,7 @@ def activate():
         return
     _active[0] = True
     for name, b in list(_m._B.items()):
-        if name in _NATIVE or name in _PASS or getattr(b.f, "_lazy_family", False):
+        if name in _NATIVE or name in _PASS or getattr(b.f, "_lazy_family", False) or getattr(b.f, "_takes_sparse", False):
             # a lazy family's stub stays as it is: its first call imports the family, whose real built-ins late()
             # wraps, so the real built-in's argument counts are checked before sparse arguments are expanded, as
             # when the family is loaded first (Codex on #17202: optimget(sparse(1e6,1e5)) must be MATLAB:minrhs)
@@ -3406,7 +3406,7 @@ def late(names):
         return
     for name in names:
         b = _m._B.get(name)
-        if b is None or name in _NATIVE or name in _PASS or getattr(b.f, "_expanding", False):
+        if b is None or name in _NATIVE or name in _PASS or getattr(b.f, "_expanding", False) or getattr(b.f, "_takes_sparse", False):
             continue
         _FULL[name] = b.f
         b.f = _expanding(name, b)
@@ -3469,3 +3469,4 @@ def _register():
 
 
 _register()
+_m._matlab_fn.overloads()

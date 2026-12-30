@@ -1,0 +1,145 @@
+1/2*x^2
+1/2*x^2
+8/3*x
+1/6*x^2
+-1/2*x^2
+x + 1/3
+TypeError
+TypeError
+1/3*y^3 + 1/3*x*y
+1/2*x^2 + x*y + 1/2*y^2
+ZeroDivisionError
+ZeroDivisionError
+1/2*x^4
+1/4*x^4
+TypeError
+TypeError
+1/20*x^20
+3/16
+1/2*x
+1/2*x^2 + 1/3*y^2
+25*x
+1/3*x^3
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+ZeroDivisionError
+ZeroDivisionError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+-3*x^2
+-3*x^2
+-x^2
+3*x^2
+-2*y^3 - 2*x*y
+-3*x^2 + x*y - 3*y^2
+ZeroDivisionError
+ZeroDivisionError
+-3*x^4
+2*x^4
+-x^20
+-3*x
+-3*x^2 - 2*y^2
+-2*x^3
+0.500000000000000*x^2
+0.500000000000000*x^2
+2.66666666666667*x
+0.166666666666667*x^2
+-0.500000000000000*x^2
+0.333333333333333*y^3 + 0.333333333333333*x*y
+0.500000000000000*x^2 + x*y + 0.500000000000000*y^2
+ZeroDivisionError
+ZeroDivisionError
+0.500000000000000*x^4
+0.250000000000000*x^4
+7.00000000000000*x
+0.0500000000000000*x^20
+0.187500000000000
+0.500000000000000*x
+0.500000000000000*x^2 + 0.333333333333333*y^2
+25.0000000000000*x
+0.333333333333333*x^3
+1/2*x^2
+1/2*x^2
+8/3*x
+1/6*x^2
+-1/2*x^2
+x + 1/3
+1/3*y^3 + 1/3*x*y
+1/2*x^2 + x*y + 1/2*y^2
+ZeroDivisionError
+ZeroDivisionError
+1/2*x^4
+1/4*x^4
+1/20*x^20
+3/16
+TypeError
+1/2*x
+1/2*x^2 + 1/3*y^2
+a*x
+(1/2*a)*x^2
+25*x
+1/3*x^3
+-x^2
+-x^2
+ZeroDivisionError
+x^2
+ZeroDivisionError
+-x^2 + x*y - y^2
+x^2
+ZeroDivisionError
+ZeroDivisionError
+-x^4
+x^4
+-x^20
+TypeError
+-x
+ZeroDivisionError
+b*x
+ZeroDivisionError
+1/2*x^2
+1/2*x^2
+8/3*x
+1/6*x^2
+x + 1/3
+1/2*x
+x + 3/2
+1/3*y^3 + 1/3*x*y
+1/2*x^2 + x*y + 1/2*y^2
+1/2*x
+ZeroDivisionError
+ZeroDivisionError
+1/2*x^4
+1/4*x^4
+100*x
+1/10*x
+7*x
+1/20*x^20
+3/16
+1/2*x
+1/2*x^2 + 1/3*y^2
+s*x
+1/2*s^2*x
+25*x
+1/3*x^3
+2/3
+245850922/78256779
+1/10
+1/10
+2/3*x
+245850922/78256779*x
+x + 1
+3/2*x*y + 1/10
+x + 1
+x + 2

@@ -39,9 +39,10 @@ import { authorOf, missedNotice, type Author } from "../../workspace/author";
 import { kindOf } from "../../workspace/paths";
 import { RESULT_MAX, type ToolOut, type ToolSpec, type Tools } from "./harness";
 import { markdownLines } from "./nb-check";
-import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
+import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookPlots, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
 import { formatRead, PAGE_READ_MAX } from "./read-format";
 import { IMAGE_NAME, imageType } from "../../workspace/image-store";
+import { BLIND_READ, CALL_MAX, fileId, plotOf, plotPicture } from "./pictures";
 import { modelPicture, pictureSize, pictureType } from "../../workspace/model-picture";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
 import { parseNotebook } from "../../../src/exact-json.ts";
@@ -77,6 +78,8 @@ export type FileToolsDeps = {
   seen?: Set<string>;
   /** the agent takes pictures (a tool's images reach its model): read shows it one; unset: it is told it can't see it */
   sees?: boolean;
+  /** …and the plots saved in a notebook it reads */
+  seesPlots?: boolean;
   /** notebook_check's code cells run on a copy, in order, in the notebook's language (`mode`, as nbformat.js modeOf has
    *  it; a fresh interpreter in this browser): each cell's result, or null if they can't be run here; none: code cells
    *  aren't run */
@@ -169,7 +172,9 @@ const said = (e: unknown) => (e instanceof AddressError || e instanceof EditErro
 const notALine = (r: Resolved) => `${r.shown}: an address's ":10" or ":10-20" is lines of a file, so it can't name the file to write. Nothing was written: give the file's own address, or another name.`;
 
 /** The file tools, and Python's way to keep what it made (save: the same rules as write). */
-export type FileTools = Tools & { save(path: string, bytes: Uint8Array, base: string | null, signal?: AbortSignal): Promise<{ shown: string; ok: boolean; why?: string }> };
+export type FileTools = Tools & { save(path: string, bytes: Uint8Array, base: string | null, signal?: AbortSignal): Promise<{ shown: string; ok: boolean; why?: string }>;
+  /** a picture an earlier call read or saved (`id`: pictures.ts fileId), drawn again if its file is as it was: a data URL, else null */
+  picture(p: { at: string; id: string; plot?: number }, signal?: AbortSignal): Promise<string | null> };
 /** The tools, run: each answers text (isError when refused), never throws. */
 export function fileTools(d: FileToolsDeps = {}): FileTools {
   const locs = () => (d.locations ?? locations)();
@@ -297,6 +302,9 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     return nb;
   };
 
+  /** A notebook's saved plots, numbered from its first cell on. */
+  const plotsOf = (r: Resolved, bytes: Uint8Array) => notebookPlots(nameOf(r.path), ipynbOf(r, bytes)).flatMap((c) => c.plots.map((p) => ({ cell: c.line.slice("+++ id=".length), p }))).map((x, i) => ({ ...x, n: i + 1 }));
+
   const run: Record<string, (a: Record<string, unknown>, signal?: AbortSignal) => Promise<string | ToolOut>> = {
     async volumes() {
       const shut = d.closed?.(), closedLine = () => (shut?.labels.length ? `\nNot open to this chat: ${shut.labels.slice(0, 20).map(quoted).join(", ")}. ${shut.how}` : "");
@@ -329,20 +337,41 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       if (kind) {
         // (its revision isn't one to change it on: write and edit are for text)
         const line = (s: { w: number; h: number } | null) => `${r.shown}: a picture (${kind}${s ? `, ${s.w} × ${s.h} pixels` : ""}, ${MB(now.bytes.length)}; revision ${now.rev})`;
-        if (!d.sees) return `${line(pictureSize(now.bytes))}. You can't see pictures here, so you know only this about it: never describe what it shows.`;
+        if (!d.sees) return `${line(pictureSize(now.bytes))}. ${BLIND_READ}`;
         const p = await modelPicture(now.bytes, { signal });
         if ("why" in p) throw new EditError(`${line(pictureSize(now.bytes))} that can't be shown to you: ${p.why}.`);
         const as = p.w === p.from.w && p.h === p.from.h ? "" : `, at ${p.w} × ${p.h}`;
-        return { text: `${line(p.from)}, shown to you${as}${kind === "GIF" ? " (its first frame)" : ""}.`, images: [`data:${p.mimeType};base64,${p.data}`] };
+        // (for the page's own loop, which may have to leave the picture out: whether it was shown is said in its place, pictures.ts)
+        return { text: `${line(p.from)}${d.seesPlots ? "; it comes after this" : ", shown to you"}${as}${kind === "GIF" ? " (its first frame)" : ""}.`, images: [`data:${p.mimeType};base64,${p.data}`], ...(d.seesPlots ? { kept: [{ at: format({ place: r.a.place, path: r.a.path }), id: fileId(now.sha256) }] } : {}) };
       }
       if (!isNotebook(r.path) && !isText(now.bytes)) return `${r.shown}: a binary file, ${MB(now.bytes.length)}: not read as text.`;
+      const plots = d.sees && d.seesPlots && isNotebook(r.path) ? plotsOf(r, now.bytes) : [], addr = format({ place: r.a.place, path: r.a.path });
+      // (saved plots, by their numbers from the first cell on: the first few of `list`, and what's said of them)
+      const show = async (list: typeof plots, where: string) => {
+        const images: string[] = [], kept: ToolOut["kept"] = [], cells: string[] = [], bad: string[] = [], more = list.slice(CALL_MAX);
+        for (const x of list.slice(0, CALL_MAX)) { const p = await plotPicture(x.p, signal); if (typeof p === "string") { images.push(p); kept.push({ at: addr, id: fileId(now.sha256, x.n), plot: x.n }); cells.push(x.cell.slice(0, 64)); } else bad.push(`${x.n} (cell ${x.cell.slice(0, 64)}: ${p.why})`); }
+        return { images, kept, note: [
+          images.length ? `After this: the saved plot${images.length === 1 ? "" : "s"} of cell ${cells.join(", ")}, in this order.` : "",
+          bad.length ? `Couldn't be shown to you: saved plot ${bad.join(", ")}.` : "",
+          more.length ? `${more.length} more saved plot${more.length === 1 ? "" : "s"} ${where}: read this notebook with plot: ${more[0].n} to see ${more.length === 1 ? "it" : "them"}.` : ""].filter(Boolean).join(" ") };
+      };
+      if (a.plot !== undefined && a.plot !== null && isNotebook(r.path) && d.sees && d.seesPlots) {
+        const k = Number(a.plot);
+        if (!Number.isInteger(k) || k < 1 || k > plots.length) throw new EditError(`${r.shown} has ${plots.length || "no"} saved plot${plots.length === 1 ? "" : "s"}${plots.length ? `: plot is a number from 1 to ${plots.length}` : ""}`);
+        const { images, kept, note } = await show(plots.slice(k - 1), "in this notebook");
+        return { text: `${r.shown}, from its saved plot ${k} of ${plots.length} on (its text: read it without plot).\n[${note}]`, images, kept };
+      }
       const text = asText(r, now.bytes);
       seen.add(seenKey(r, now.rev));
       // (its revision first, and the lines that fit in what the model reads of an answer, with where to read on last:
       //  never cut off. The file's address without the lines asked for (formatRead adds the lines it gives); what's
       //  said around the lines (the address up to three times) taken from the room for them)
-      const head = `(revision ${now.rev})`, addr = format({ place: r.a.place, path: r.a.path });
-      return `${head}\n${formatRead(addr, enc.encode(text), { offset: a.offset, limit: a.limit, lines: r.a.lines, column: a.column }, false, RESULT_MAX - head.length - 3 * addr.length - 400)}`;
+      const head = `(revision ${now.rev})`;
+      const shown = formatRead(addr, enc.encode(text), { offset: a.offset, limit: a.limit, lines: r.a.lines, column: a.column }, false, RESULT_MAX - head.length - 3 * addr.length - (plots.length ? 1000 : 400));
+      if (!plots.length) return `${head}\n${shown}`;
+      // (the plots of the cells that begin in these lines, the first few)
+      const lines = new Set(shown.split("\n").map((l) => l.replace(/^ *\d+\t/, ""))), { images, kept, note } = await show(plots.filter((x) => lines.has(`+++ id=${x.cell}`)), "in these lines");
+      return { text: `${head}${note ? `\n[${note}]` : ""}\n${shown}`, images, kept };
     },
     async write(a, signal) {
       const r = await where(arg(a, "path"));
@@ -493,6 +522,12 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
 
   return {
     save,
+    async picture(p, signal) {
+      const r = await where(p.at), now = await current(r);
+      if (!now || fileId(now.sha256, p.plot) !== p.id) return null;
+      const got = p.plot ? plotsOf(r, now.bytes)[p.plot - 1]?.p : plotOf(r.path, now.bytes), u = got ? await plotPicture(got, signal) : null;
+      return typeof u === "string" ? u : null;
+    },
     async call(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolOut> {
       const f = Object.hasOwn(run, name) ? run[name] : null;
       if (!f) return { text: `no tool ${name}`, isError: true };

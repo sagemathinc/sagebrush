@@ -152,6 +152,17 @@ async function settled(w, c) {
   return !(await all(w.ws, "outbox")).some((r) => r.ns === ns) && c.debug().inflight === 0;
 }
 
+/** What `c` was at, for a wait that ended; and, the first time, whether it settled by itself within a minute. */
+let lookedOn = false;
+async function wasAt(w, c) {
+  const at = async () => { const { cursor, target, pages, wakes, inflight, halted } = c.debug(), ns = nsOf(c); return { status: c.status, cursor, target, pages, wakes, inflight, halted, outbox: await outbox(w), scanned: await metaGet(w.ws, `sync:${ns}:scanned`), last: await w.lastSeq(), refused: await W.refusalsOf(w.ws, ns) }; };
+  const then = await at(), t = Date.now();
+  if (lookedOn) return J(then);
+  lookedOn = true;
+  const later = await until(() => settled(w, c), 60_000);
+  return J({ then, [later ? `settled ${Date.now() - t} ms later` : "not settled a minute later"]: await at() });
+}
+
 /** The op that made `path` is still to go: an undecided record, or past the scan's watermark. */
 async function unlost(w, ns, path, what) {
   const op = (await all(w.ws, "ops")).find((o) => o.path === path);
@@ -4074,6 +4085,10 @@ async function overtakenThree() {
       await emptied(d, () => {}, false);
       await d.c.write("/d/f.txt", "s2");
       await d.up(d.c);
+      // (…and all of it there: C is up before it has read B's deletion and made the folder again, which on a busy machine comes
+      //  as A connects. A's welcome doesn't name that then, and A makes the older text again, not knowing of C's copy)
+      const again = await until(async () => (await serverOps(d.c)).mine.some((o) => o.op === "adopt" && /\/g\.txt$/.test(o.path)), 20_000);
+      check(again, `${what("written after")}, ${how}: (C made the folder again)` + (again ? "" : ": " + (await wasAt(d.c, d.on.get(d.c)))));
       class ByOne extends WebSocket {
         set onmessage(f) {
           super.onmessage = (e) => {
@@ -4085,7 +4100,8 @@ async function overtakenThree() {
       if (how.startsWith("a rename")) await d.a.rename("/d/f.txt", "/d/latest.txt");
       const ca = viewClient(d.a, how === "the log an op at a time" ? { WebSocket: ByOne } : {});
       d.on.set(d.a, ca);
-      check(await until(() => settled(d.a, ca), 20_000), `${what("written after")}, ${how}: A up`);
+      const up = await until(() => settled(d.a, ca), 20_000);
+      check(up, `${what("written after")}, ${how}: A up` + (up ? "" : ": " + (await wasAt(d.a, ca))));
       const last = [];
       const ok = await until(async () => {
         for (const w of [d.a, d.b, d.c]) await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq });
@@ -4977,12 +4993,17 @@ async function s5Reasons() {
   const never = await fresh();
   check((await panel(never, { available: false, reason: "not_allowlisted", state: "off" })) === "", "reasons: not_allowlisted, this browser never synced: hidden");
   const used = await fresh();
-  await W.switchToIf(used, `${"a".repeat(64)}:1:${used.device}`);
+  await W.switchToIf(used, `${await hashOf("acct-reasons")}:1:${used.device}`);
   await W.syncOffIf(used);
   const t1 = await panel(used, { available: false, reason: "not_allowlisted", state: "off" });
   check(/Sync is off here: not available for this account/.test(t1) && /signed in as someone@example\.com/.test(t1) && !/not_allowlisted/.test(t1), "reasons: not_allowlisted, this browser synced before: said, as whom, never the code: " + J(t1));
   const t2 = await panel(used, { available: false, reason: "not_allowlisted", state: "off", message: "Sync isn't available yet" });
   check(/Sync isn't available yet \(signed in as someone@example\.com\)/.test(t2), "reasons: …with the server's own sentence when it gives one: " + J(t2));
+  const others = await fresh();
+  await W.switchToIf(others, `${await hashOf("acct-other")}:1:${others.device}`);
+  await W.syncOffIf(others);
+  const t3 = await panel(others, { available: false, reason: "not_allowlisted", state: "off" });
+  check(t3 === "", "reasons: not_allowlisted, this browser synced before for another account only: hidden: " + J(t3));
   // (a self-hosted site that syncs nobody's files any more, and a browser that had sync on there: it turns itself off, as
   //  "Turn off sync here" does, and lets go of what it kept to upload.  Any other answer, or none, leaves sync on.  The
   //  answer is about the site: it counts whoever is signed in, and with nobody signed in, as after a session's end)
@@ -11637,7 +11658,11 @@ async function sealedRefusedTwice() {
       check(await until(async () => (await contentOf(wb, p)) === there && (await contentOf(wa, p)) === here && (await both()), 20_000), `${t}: the last on both: ` + J([await short(wa), await short(wb), a.status]));
       const names = await Promise.all([wa, wb].map(async (w) => (await w.list("/")).map((e) => e.path).sort().join()));
       check(names.every((n) => n === p), `${t}: no copy: ` + J(names));
-      check((a.status.stays?.n ?? 0) === (last === null ? 1 : 0), `${t}: what stays here is said, else nothing: ` + J(a.status));
+      // (settled, and not in the rebuild that a refusal asks for, which may begin just after it was)
+      const said = async () => (await both()) && (a.status.stays?.n ?? 0) === (last === null ? 1 : 0), kept = async () => (await W.refusalsOf(wa.ws, nsOf(a))).map((r) => r.path).join();
+      const right = await until(said, 20_000);
+      check(right, `${t}: what stays here is said, else nothing` + (right ? "" : ": " + (await wasAt(wa, a))));
+      check((await kept()) === (last === null ? p : ""), `${t}: …and kept, else nothing: ` + J(await kept()));
       if (!later) {
         await stop(a);
         a = viewClient(wa, sealedWith(f));
@@ -11647,6 +11672,39 @@ async function sealedRefusedTwice() {
       await ctl("set", { set: { serverNotices: false, fakeHttp: [] } });
       await stop(a);
       await stop(b);
+    }
+  }
+}
+
+async function sealedRefusedRebuild() {
+  // (a file whose version stays here, and the page closed or loaded again in the middle of the rebuild that follows, in each
+  // of its phases: it is still kept, and said, and its text is here)
+  const phases = ["log", "capture", "done", "view", "retire", "announce"], text = "x".repeat(9000), p = "/f.txt";
+  for (const how of ["loaded again", "closed, and opened later"]) for (const phase of phases) {
+    const f = await sealedFixture(await account()), nm = names(), t = `sealed, a refused file, the page ${how} as the rebuild is at "${phase}"`;
+    await f.provider.chain(true);
+    let w = await fresh(nm), a = viewClient(w, sealedWith(f)), held = 0;
+    const list = async () => (await W.refusalsOf(w.ws, nsOf(a))).map((r) => [r.path, r.code]);
+    try {
+      await w.create(p, { content: "original" });
+      check(await until(() => settled(w, a), 15_000), `${t}: (synced)`);
+      await ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 413, body: { error: "too_large" }, times: 1000, over: 1000 }] } });
+      W.REBUILD.before = (at) => { if (at === phase) { held++; return new Promise(() => {}); } };
+      await w.write(p, text);
+      check(await until(() => held > 0, 15_000), `${t}: (it is there)`);
+      check(J(await list()) === J([[p, "too_large"]]), `${t}: kept meanwhile: ` + J(await list()));
+      check(a.status.state !== "synced" || a.status.stays?.n === 1, `${t}: not said to be synced meanwhile: ` + J(a.status));
+      await a.stop();
+      W.REBUILD.before = null;
+      if (how !== "loaded again") { w.close(); w = await W.Workspace.open(nm); used.push(w); }
+      a = viewClient(w, sealedWith(f));
+      const right = await until(async () => (await settled(w, a)) && a.status.stays?.n === 1, 20_000);
+      check(right, `${t}: said afterwards` + (right ? "" : ": " + (await wasAt(w, a))));
+      check(J(await list()) === J([[p, "too_large"]]) && (await contentOf(w, p)) === text, `${t}: kept, and its text here: ` + J([await list(), (await contentOf(w, p))?.length]));
+    } finally {
+      W.REBUILD.before = null;
+      await ctl("set", { set: { fakeHttp: [] } });
+      await a.stop();
     }
   }
 }
@@ -12719,7 +12777,10 @@ async function editInReusedFolder(kitOf) {
   const inTrash = async (w, fid) => (await w.list("/Trash", { recursive: true })).find((e) => e.fid === fid);
   const tree = async (w) => J(await Promise.all((await w.list("/", { recursive: true })).concat(await w.list("/Trash", { recursive: true })).map(async (e) => [e.path, e.kind === "file" ? await contentOf(w, e.path) : 0])));
   const end = async ({ wa, wb, a }, b2, t) => {
-    check(await until(async () => (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b2)) && a.debug().cursor === b2.debug().cursor && (await tree(wa)) === (await tree(wb)) && !(await tree(wa)).includes(",null]"), 20_000), `${t}: synced, the same on both, every file's bytes here: ` + J([b2.status, await tree(wa), await tree(wb)]));
+    // (both looked at in one reading: a copy is listed first and its text fetched after, on each device in its own time, so
+    // one of them read again can have the text while the other hasn't)
+    const same = async () => { const [p, q] = [await tree(wa), await tree(wb)]; return p === q && !p.includes(",null]"); };
+    check(await until(async () => (await outbox(wb)) === 0 && (await settled(wa, a)) && (await settled(wb, b2)) && a.debug().cursor === b2.debug().cursor && (await same()), 20_000), `${t}: synced, the same on both, every file's bytes here: ` + J([b2.status, await tree(wa), await tree(wb)]));
   };
   // (the same browser as an older copy of it left the account: a second one with its device made two changes, so this one
   // reads the log again and sends what it has as new)
@@ -13150,7 +13211,7 @@ const CASES = {
   sealedOtherAnswers,
   sealedFollowsNewest,
   sealedNothingDecided, sealedGoesOnFromAll, sealedOnlySealed, sealedOneCopy,
-  sealedRefusedEdit, sealedRefusedTwice, sealedRefusedHeld, sealedAddressLate, sealedRefusedSaid, sealedAgainRoom, sealedRebuildArrived, sealedRebuildRoot,
+  sealedRefusedEdit, sealedRefusedTwice, sealedRefusedRebuild, sealedRefusedHeld, sealedAddressLate, sealedRefusedSaid, sealedAgainRoom, sealedRebuildArrived, sealedRebuildRoot,
 };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
@@ -13268,6 +13329,9 @@ async function scaleRebuild() {
   }
 }
 const SCALE = { scaleRebuild };
+
+/** Every case's name, in their order (the runner's PART=K/N). */
+export const caseNames = () => Object.keys(CASES);
 
 export async function run(only = "", skip = "") {
   // (3b: diagnostic only when the page has budgets and the front answers the proof route's quiet; otherwise the loop

@@ -1,5 +1,5 @@
 // The DEV drive on the notebook page, loaded only for ?cloud=. (?cloud=mock: the mock Cloud in the Files section.)
-import type { Workspace } from "./api.ts";
+import type { Entry, Workspace } from "./api.ts";
 import { mockCore } from "./cloud-core-mock.ts";
 import { wasmCore } from "./cloud-core-wasm.ts";
 import { MAX_FILE_BYTES, type Core } from "./cloud-core.ts";
@@ -16,6 +16,7 @@ import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
 import { MyFiles, timedFetch, type MyFilesHost } from "./my-files.ts";
 import { DriveKeys } from "./my-files-keys.ts";
 import { KeysUI } from "./my-files-keys-ui.ts";
+import { bringFrom, ownSource } from "./bring-from.ts";
 export { showDeleted, showVersions } from "./files-history.ts";
 import type { Asker } from "./new-browser-ask.ts";
 
@@ -285,15 +286,20 @@ export async function bootAsker(hash: string): Promise<Asker | null> {
 /** My files for the signed-in account (my-files.ts), on the Agents page's next UI: the account's own volume, this
  *  browser's workspace as its copy, and what the person is asked about its keys (`ui`). Started here, in the Cloud chunk, so
  *  the core and the sync load only where it's used; the page shows its view (page/my-files.ts). */
-export function bootMyFiles(ws: Workspace, o: { account: string; email?: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: MyFilesHost["finishRead"]; device?: string; leave?: MyFilesHost["leave"] }): { mf: MyFiles; ui: KeysUI } {
+export function bootMyFiles(ws: Workspace, o: { account: string; email?: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: MyFilesHost["finishRead"]; chats?: MyFilesHost["chats"]; device?: string; leave?: MyFilesHost["leave"]; open?: MyFilesHost["open"] }): { mf: MyFiles; ui: KeysUI } {
   const client: CloudClient = new CloudClient("", { fetch: timedFetch, device: () => keys.device() }), keys = new DriveKeys({ account: o.account, core: CORE, client });
   const host: MyFilesHost = {
     ws, account: o.account, client, keys, device: o.device ?? deviceName(), ...(o.since !== undefined ? { since: o.since } : {}),
     removed: (r) => ui.removed(r),
     leave: (over) => { ui.clearing(over); return o.leave?.(over) ?? { files: [], left: Promise.resolve([]) }; },
-    ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}), ...(o.finishRead ? { finishRead: o.finishRead } : {}),
+    ...(o.open ? { open: o.open } : {}), bring: (e) => bringFile(ws, e, () => {}),
+    ...(o.chats ? { chats: o.chats } : {}), ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}), ...(o.finishRead ? { finishRead: o.finishRead } : {}),
   };
   const mf = new MyFiles(host), ui: KeysUI = new KeysUI(mf, keys, o.email);
   void mf.start().catch((e) => console.warn("my files:", e));
   return { mf, ui };
 }
+
+const own = ownSource(CORE);
+/** The contents of a file of My files that is listed here without them, fetched (bring.ts asks, on any page). */
+export const bringFile = (ws: Workspace, e: Entry, progress: (bytes: number) => void): Promise<void> => bringFrom(ws, e, own, progress);

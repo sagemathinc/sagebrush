@@ -32,12 +32,13 @@ export async function loopbackState(loc: Loc | undefined = here(), permissions: 
   try { return (await permissions!.query({ name: "loopback-network" as PermissionName })).state; } catch { return undefined; }
 }
 
-/** Begun before a socket to this device opens; asked, once it failed with the permission still "prompt", whether the
- *  person closed the browser's question without an answer: the page lost the focus to it while the socket waited (or before:
- *  the question an earlier way in brought up is still open), and has it again. Not so when nothing listens: the socket closes before the question is there, or with it still open. */
-export function unanswered(win: Pick<Window, "addEventListener"> | undefined = globalThis.window, doc: Pick<Document, "hasFocus"> | undefined = globalThis.document): () => Promise<boolean> {
-  let left = !!doc && !doc.hasFocus();
-  win?.addEventListener("blur", () => { left = true; }, { once: true });
+/** Begun as a socket to this device is made; asked, once it failed with the permission still "prompt", whether the
+ *  person closed the browser's question without an answer: the page lost the focus to it while the socket waited (or before: the
+ *  question an earlier way in brought up is still open), and has it again. A page without the focus as the socket is made is
+ *  otherwise one the person has left. `asked`: shared by the ways in of one pairing, `left` once the focus went to one's question. `signal`: ends the listening. Not so when nothing listens: the socket closes before the question is there, or with it still open. */
+export function unanswered({ asked = { left: false }, signal }: { asked?: { left: boolean }; signal?: AbortSignal } = {}, win: Pick<Window, "addEventListener"> | undefined = globalThis.window, doc: Pick<Document, "hasFocus"> | undefined = globalThis.document): () => Promise<boolean> {
+  let left = asked.left && !!doc && !doc.hasFocus();
+  win?.addEventListener("blur", () => { left = asked.left = true; }, { once: true, signal });
   return async () => {
     // (the focus comes back just after the socket's close event)
     for (let i = 0; left && i < 6 && !doc!.hasFocus(); i++) await new Promise((r) => setTimeout(r, 50));

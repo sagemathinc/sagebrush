@@ -51,6 +51,63 @@ async function cases(A, B) {
   const fresh = async () => { url = site(); await A.go(url); };
   const again = () => A.go(url);
   const X = "/x.ipynb", Y = "/y.ipynb";
+  // Chrome can close the open history database without a versionchange. The notebook stays open through sign-in.
+  for (const clear of ["history", "indexeddb", "all", "before-read"]) {
+    await fresh(); await A.T.opened("m", X); await A.T.settled();
+    if (clear === "before-read") {
+      // No event at all if the connection closes just as the first transaction starts.
+      await A.ev(`(() => {
+        const start = IDBDatabase.prototype.transaction;
+        IDBDatabase.prototype.transaction = function (...args) {
+          if (this.name === "sagebrush-history") { IDBDatabase.prototype.transaction = start; this.close(); }
+          return start.apply(this, args);
+        };
+      })()`);
+    } else {
+      const origin = new URL(url).origin;
+      const r = clear === "history"
+        ? await A.send("IndexedDB.deleteDatabase", { securityOrigin: origin, databaseName: "sagebrush-history" })
+        : await A.send("Storage.clearDataForOrigin", { origin, storageTypes: clear });
+      if (r.error) throw new Error(JSON.stringify(r.error));
+    }
+    await A.T.account("a");
+    await A.T.type("m", "first"); await A.T.settled();
+    await A.T.type("m", "second"); await A.T.settled();
+    await A.T.close("m"); await A.T.settled();
+    const kept = await A.T.look(X);
+    ok("HA-reopen-" + clear, has(kept, "first") && has(kept, "second"), "both edits after sign-in survive reopening the notebook", kept);
+  }
+
+  { // The same notebook in two tabs. Close it fifteen times here, including while still opening.
+    await fresh(); await B.go(url); await B.T.opened("other", X);
+    await A.ev(`(() => {
+      const open = indexedDB.open.bind(indexedDB), dbs = [];
+      indexedDB.open = (...args) => {
+        const r = open(...args);
+        if (args[0] === "sagebrush-history") r.addEventListener("success", () => dbs.push(r.result));
+        return r;
+      };
+      window.connections = () => [dbs.length, dbs.filter(db => {
+        try { db.transaction("history"); return true; }
+        catch (e) { if (e.name !== "InvalidStateError") throw e; return false; }
+      }).length];
+    })()`);
+    for (let i = 0; i < 15; i++) {
+      if (i % 3 === 0) await A.ev(`(T.open("m", ${J(X)}), T.close("m"), true)`);
+      else { await A.T.opened("m", X); await A.T.close("m"); }
+    }
+    await A.T.settled();
+    let counts;
+    for (let i = 0; i < 100; i++) {
+      counts = await A.ev("connections()");
+      if (counts[0] >= 15 && !counts[1]) break;
+      await sleep(25);
+    }
+    await B.T.type("other", "still open"); await B.T.settled();
+    const there = await A.T.look(X);
+    ok("HA-close", counts[0] >= 15 && !counts[1] && has(there, "still open"), "fifteen closes release the history connections here and the other tab can still write", { counts, there });
+  }
+
   /** `who` makes a version of `path`, and closes it. */
   const made = async (who, path, ...texts) => { if ((await A.T.ownerNow() ?? null) !== who) await A.T.account(who); await A.T.opened("m", path); for (const t of texts) { await A.T.type("m", ...[t].flat()); await sleep(3); } await A.T.settled(); await sleep(60); await A.T.close("m"); };
   const looks = async (who, path) => { if ((await A.T.ownerNow() ?? null) !== who) await A.T.account(who); return A.T.look(path); };
@@ -232,6 +289,39 @@ async function cases(A, B) {
     const g = [await A.T.seen("m"), await A.T.look(X)];
     ok("HA-read-anew-nobody", ["n1", "n2", "a1"].every((t) => g.every((l) => has(l, t))), "…also with nobody in, and an account signed in at once", g);
   }
+  { // ---- a version chosen in TimeTravel stays the one chosen, whatever comes to be there beside it
+    // (the file read as v1, v2 and v3; and what was asked for before any of that, or right after v1, comes in last)
+    const four = async () => {
+      await fresh(); await A.T.opened("m", X); await A.T.settled();
+      await A.T.asksFor("m", "first", null); await A.T.reads("first", null, "v1"); await A.T.asksFor("m", "old", null); await A.T.settled();
+      for (const [t, v, had] of [["two", "v2", "v1"], ["three", "v3", "v2"]]) { await A.T.asksFor("m", t, had); await A.T.reads(t, t, v); await A.T.settled(); await sleep(20); }
+    };
+    const came = async (n) => { for (let i = 0; i < 100 && !new RegExp(`of ${n} `).test(await A.T.shows("m")); i++) await sleep(20); return A.T.shows("m"); };
+    for (const [id, i, text, what] of [["first", 0, "", "the first"], ["middle", 1, "two", "a middle"], ["last", 2, "three", "the newest"]]) {
+      await four();
+      const was = await A.T.choose("m", i);
+      await A.T.reads("old", "zero", "v0", "v1");
+      const now = await came(4), took = await A.T.revert("m"), l = await A.T.seen("m");
+      ok(`HA-chosen-${id}`, was === `Version ${i + 1} of 3 at ${i}: ${text}` && now === `Version ${i + 2} of 4 at ${i + 1}: ${text}` && J(l) === J([["zero"], [], ["two"], ["three"]]) && (i === 2 || took === text), `${what} version chosen, and an earlier one is found: the same one stays shown${i === 2 ? "" : ", and Revert takes it"}`, { was, now, took, l });
+    }
+    // (newer ones: the newest is followed, any other isn't left)
+    for (const [i, then] of [[2, "Version 4 of 4 at 3: more"], [1, "Version 2 of 4 at 1: two"]]) {
+      await four(); await A.T.choose("m", i); await A.T.type("m", "more");
+      const now = await came(4);
+      ok(`HA-chosen-newer-${i}`, now === then, i === 2 ? "the newest chosen: a newer one is shown as it comes" : "…another one chosen: it stays", now);
+    }
+    // (cleared in another tab, which goes on with it)
+    await four(); await B.go(url); await B.T.opened("n", X); await B.T.settled(); await A.T.choose("m", 1);
+    await B.T.clear("n"); await B.T.settled(); await came(1); await B.T.type("n", "n1"); await sleep(5); await B.T.type("n", "n2"); await B.T.settled();
+    const left = await came(3), took = await A.T.revert("m");
+    ok("HA-chosen-gone", left === "Version 1 of 3 at 0: " && took === "", "the one chosen is gone: the nearest one is shown, and Revert takes that", { left, took });
+    // (…and one that says what it said is made there after that)
+    await fresh(); await A.T.opened("m", X); for (const t of ["x", "y"]) { await A.T.type("m", t); await sleep(5); } await A.T.settled(); await B.go(url); await B.T.opened("n", X); await B.T.settled();
+    const was = await A.T.choose("m", 1);
+    await B.T.clear("n"); await B.T.settled(); await came(1); for (const t of ["x", "z"]) { await B.T.type("n", t); await sleep(5); } await B.T.settled();
+    const same = await came(3), took2 = await A.T.revert("m");
+    ok("HA-chosen-same", was === "Version 2 of 3 at 1: x" && same === was && took2 === "x", "…and where there's one that says the same, that one", { was, same, took2 });
+  }
   { // ---- signed out
     await fresh(); await A.T.account("a"); await A.T.opened("m", X); await A.T.type("m", "a1"); await A.T.settled(); await A.T.account(null); await A.T.type("m", "late"); await sleep(100); await A.T.close("m");
     const none = await A.T.look(X), a = await looks("a", X);
@@ -243,12 +333,19 @@ async function cases(A, B) {
     const kept = async (...l) => { await fresh(); for (const [who, ...t] of l) await made(who, X, ...t); await A.T.asBefore(); };
     await kept(["a", "a1", "a2"], ["b", "b1"], ["a", "a3"]);
     const b = await looks("b", X), a = await looks("a", X), c = await looks("c", X);
+    await A.T.opened("m", X); ok("HA-set-aside-none", (await A.T.aside("m")) === null, "…nor one whose versions all went to those who made them");
     ok("HA-before-mixed", has(b, "b1") && !["a1", "a2", "a3"].some((t) => has(b, t)) && ["a1", "a2", "a3"].every((t) => has(a, t)) && !has(a, "b1") && all(c).length === 0, "versions of two accounts in one history from before: each has those of its own time, whole", { b, a, c });
     // (the notes begin with b's turn: nothing says whose a's were)
     await kept(["a", "a1"], ["b", "b1"]);
     await A.ev(`(() => { const k = "sagebrush-signed-in-turns", l = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(l.slice(1))); return true; })()`);
     const gone = [await looks("b", X), await looks("a", X), await looks("c", X)], left = (await A.T.rows()).filter(([nb]) => nb === `place:machine:a:${X}`).length;
     ok("HA-before-unknown", has(gone[0], "b1") && !gone.some((l) => has(l, "a1")) && left > 0, "what nobody can be named for is set aside: nobody is shown it, and it's still there", { gone, left });
+    await A.T.account("a"); await A.T.opened("m", X); await A.T.opened("n", Y); const said = [await A.T.aside("m"), await A.T.aside("n")]; await A.T.account("b"); said.push(await A.T.aside("m"));
+    ok("HA-set-aside", said[0] === "Versions from before this update are kept, but not shown: there's no note of whose they are." && said[1] === null && said[2] === null, "TimeTravel of a notebook with such versions says that they are kept, of another one nothing, and neither does a page left open", said);
+    await A.T.account("a"); await A.T.opened("m", "/q.ipynb"); const re = [await A.T.aside("m")];
+    for (const [from, to] of [["/q.ipynb", X], [X, "/z.ipynb"], ["/z.ipynb", "/d/z.ipynb"], ["/d", "/e"]]) { await A.T.rename(from, to); await A.T.settled(); await sleep(60); re.push(await A.T.aside("m")); }
+    await A.T.opened("m", "/q.ipynb"); await A.T.rename("/q.ipynb", "/w.ipynb"); await A.T.settled(); await sleep(60); re.push(await A.T.aside("m"));
+    ok("HA-set-aside-renamed", re[0] === null && re.slice(1, 5).every((x) => x === said[0]) && re[5] === null, "one that is open and gets the name of such a notebook says it from then on, and so it does under every later name, its folder's too", re);
     // (turns that were joined, and two that may both have been: neither one's)
     for (const [id, l] of [["joined", (t) => [{ who: "*", from: 0, read: 0, to: t }, { who: H.a, from: t + 1, read: t + 1, to: null }]], ["several", (t) => [{ who: H.a, from: 0, read: 0, to: t }, { who: H.b, from: 0, read: t, to: t }, { who: H.a, from: t + 1, read: t + 1, to: null }]]]) {
       await kept(["a", "a1"]); await turns(l(await now())); await sleep(5); await A.T.account("a"); await made("a", X, "a2");

@@ -1,0 +1,32 @@
+long runs 2000
+singular 0x1.ffffffffffff9p+0 0x1.a000000000000p-48 True 6 ['float', 'float', 'dict'] () 3754609121 [0, 1, 2] (50,) True
+half line 0x1.1c5831add6d7ep+1 0x1.224bad0000000p-26 True 14 ['float', 'float', 'dict'] () 3821822540 [0, 1, 2] (50,) True
+from -inf 0x1.dcbc9edcbd8dap+0 0x1.1349a9bb6c000p-43 True 4 ['float', 'float', 'dict'] () 743339561 [0, 1, 2] (50,) True
+line 0x1.1a3dd309d0375p+1 0x1.1f12200000000p-32 True 15 ['float', 'float', 'dict'] () 3821106486 [1, 0, 3] (20,) True
+points -0x1.6266e5a399ab9p+1 0x1.3e40000000000p-41 True 13 ['float', 'float', 'dict'] () 3786285341 [1, 0, 2] (50,) True
+limit 0x1.f36ddbf6c625cp-2 0x1.d4500701ed218p-3 True 20 ['float', 'float', 'dict', 'str'] The maximum number of subdivis 3264620087 [0, 5, 19] (20,) True
+divergent 0x1.7a7aeff0a15d8p+4 0x1.2b37ca633d290p+3 True 24 ['float', 'float', 'dict', 'str'] The maximum number of subdivis 246637210 [0, 23, 22] (24,) True
+long run 0x1.f9d027f5af538p-2 0x1.6bbee1a769730p-6 True 60 ['float', 'float', 'dict', 'str'] The maximum number of subdivis 219821611 [24, 18, 59] (60,) True
+long, line 0x1.8fdde31c844bap+0 0x1.4c7e27dcdee74p-2 True 60 ['float', 'float', 'dict', 'str'] The maximum number of subdivis 2690115834 [1, 0, 59] (60,) True
+long, points 0x1.02aee1a1b57d4p-1 0x1.64b4000c75b79p-3 True 60 ['float', 'float', 'dict', 'str'] The maximum number of subdivis 1759165778 [27, 16, 59] (60,) True
+repaired singularity beside a node right True
+repaired one value of 1e15 right True
+repaired one value of 1e30, half line right True
+repaired overflow of b - a right True
+repaired sum of the errors right True
+repaired sign of the error True True
+limit 1 [True] True
+True [1200] True
+True [1200] True
+True [1200] True
+repaired nested True
+TypeError 'float' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+ValueError Invalid 'limit' argument. There must be at least one subinterval
+ValueError If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine epsilon).
+(0.5, 5.551115123125783e-15)
+TypeError '<' not supported between instances of 'int' and 'str'
+ValueError invalid callable given
+True 0.0 True
+without the kernel (2.007337787222842, 6.661338147750939e-15) 0x1.f9d027f5af538p-2
+refused after the start: 0 True

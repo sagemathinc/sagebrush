@@ -3,7 +3,7 @@
 // on the way lacks a file that was moved, or is one that can't be put back. Rows, and then saves of a folder in which files
 // are written, moved and deleted at random (SEED, ROUNDS).
 //   bun web/cloud/hostdrive/test-drive-full.mjs
-// ci: checks.3 order=61 runner=bun
+// ci: checks.8 order=61 runner=bun
 import { chmodSync, mkdtempSync, renameSync, rmSync, truncateSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

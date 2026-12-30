@@ -24,5 +24,5 @@ True
 [-e, 0, e, e + 1] True True e
 True False True
 [Real Double Field, Complex Double Field] [Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
-[-1.41421356237309, 1.41421356237309]
+[-1.41421356237310, 1.41421356237310]
 [1.2599210498948731647672, -0.62996052494743658238361 + 1.0911236359717214035601*I]

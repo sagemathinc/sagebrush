@@ -76,7 +76,7 @@
   "owner": "Sage graphs",
   "reason": "a picture's protection: colouring parallel edges by edge_colors is bounded as the picture's edges are; no computation is limited"
  },
- "lib/_sage_graph_plot.py :: _plot_graph :: for c, es in _bounded((options.get(\"edge_colors\") or {}).items(), sp.MAX_EDGES, \"edge_colors\"): #0": {
+ "lib/_sage_graph_plot.py :: _plot_graph :: for c, es in _bounded(({} if cbl else options.get(\"edge_colors\") or {}).items(), sp.MAX_EDGES, \"edge_colors\"): #0": {
   "class": "1",
   "disposition": {
    "1": "shared"

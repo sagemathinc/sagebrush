@@ -71,8 +71,11 @@ try {
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
   const send = (method, params = {}) => new Promise((r) => { const i = ++n; waiting.set(i, r); cdp.send(JSON.stringify({ id: i, method, params })); });
-  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(`${String(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split("\n")[0]}, asked: ${expression.slice(0, 300)}`); return r.result?.value; };
   const seen = async (expr, ms = 15_000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await ev(expr).catch(() => false)) return true; return false; };
+  /** done as soon as what it's done to is there: the page draws its rows and dialogs anew at any time, and a press that comes
+   *  before is made once it has. (Only what isn't there throws here; past `ms` that's said) */
+  const act = async (expression, ms = 15_000) => { for (const end = Date.now() + ms; ; await sleep(50)) try { return await ev(expression); } catch (e) { if (Date.now() >= end) throw e; } };
   await send("Runtime.enable"); await send("Page.enable"); await send("Network.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
   await send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: join(root, "state") });
@@ -81,11 +84,11 @@ try {
   const ROWS = "#side-files-body .ft-row:not(.ft-place):not(.ft-trashrow):not(.ft-note)";
   const row = (name) => `[...document.querySelectorAll(${JSON.stringify(ROWS)})].find((r) => r.dataset.place === ${JSON.stringify(LOC)} && r.dataset.path.split("/").pop() === ${JSON.stringify(name)})`;
   /** a place or folder opened, if it isn't: it may be open and its rows still on their way, and a press would close it */
-  const unfold = (sel) => ev(`(() => { const r = ${sel}; if (r.getAttribute("aria-expanded") !== "true") r.click(); return true; })()`);
+  const unfold = (sel) => act(`(() => { const r = ${sel}; if (r.getAttribute("aria-expanded") !== "true") r.click(); return true; })()`);
   const place = `[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === ${JSON.stringify(LOC)})`;
   const line = () => ev(`(${place})?.textContent ?? ""`);
-  const press = (sel) => ev(`(${sel}.click(), true)`);
-  const menu = async (sel) => { await ev(`(() => { const r = ${sel}, b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`); return ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => b.textContent)`); };
+  const press = (sel) => act(`(${sel}.click(), true)`);
+  const menu = async (sel) => { await act(`(() => { const r = ${sel}, b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`); return ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => b.textContent)`); };
   const pick = (label) => press(`[...document.querySelectorAll('.ft-menu button')].find((b) => b.textContent.startsWith(${JSON.stringify(label)}))`);
   const dlg = `document.querySelector('dialog.sb-drive-dlg[open]')`, inDlg = (label) => `[...${dlg}.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)})`;
   const art = `document.querySelector('#artifacts')?.textContent ?? ""`;
@@ -516,7 +519,8 @@ try {
 
   // ---- it isn't certain who is signed in, or nobody is: the copy is out of sight, isn't asked for, and what opens it stays
   for (const [it, says] of [["it isn't certain who is signed in", [[200, { account_id: "somebody-else", name: "Ada", email: "ada@example.com", usage: 0, limits: null }], null]], ["nobody is signed in", [[401, { error: "sign in first" }]]]]) {
-    const notice = `!!document.getElementById("signed-out")`, text = `(document.body.innerText + [...document.querySelectorAll("textarea, dialog")].map((e) => e.value ?? e.textContent).join())`, look = async () => { await sleep(5100); await ev(`(window.dispatchEvent(new Event("focus")), true)`); };
+    // (signed out, the page loads itself again: for a moment it has no body)
+    const notice = `!!document.getElementById("signed-out")`, text = `((document.body?.innerText ?? "") + [...document.querySelectorAll("textarea, dialog")].map((e) => e.value ?? e.textContent).join())`, look = async () => { await sleep(5100); await ev(`(window.dispatchEvent(new Event("focus")), true)`); };
     const opened = async () => { await seen(`/read only copy/.test((${place})?.textContent ?? "")`, 40_000); await unfold(place); await seen(`!!${row("proj")}`); await unfold(row("proj")); await seen(`!!${row("notes.txt")}`); await press(row("notes.txt")); return seen(`(${art}).includes(${JSON.stringify(SECRET)}) || ${text}.includes(${JSON.stringify(SECRET)})`); };
     ok(await opened() && await versionsOf("notes.txt", 1), "(a file open from the copy, and its versions)", await ev(text));
     who = says; await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });

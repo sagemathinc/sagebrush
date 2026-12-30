@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-zeta-misc-elementary-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Checks values of the elementary helper functions against enclosures from their definitions in ball arithmetic; shares no code with the pack"
+
+[lib]
+name = "misc_check"
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+
+[lints]
+workspace = true

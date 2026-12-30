@@ -11,3 +11,7 @@ export { MemoryStore, IdbStore, IdbPatchStore, openDb, openHistoryDb } from "./s
 // TimeTravel (history.js, with patchflow: 170 kB) is its own bundle, sagebrush-history.js.
 export { toIpynb, fromFile, toScript, cellId } from "./ipynb.js";
 export { withMark } from "../../src/exact-json.ts";
+// (a notebook that is one part of a page, printed by itself)
+export { printAlone } from "./print-alone.ts";
+// (the interpreter of the Agents page's notebooks: in the sealed frame, with this browser's files)
+export { pageKernel, sealedWorker } from "./page-kernel.ts";

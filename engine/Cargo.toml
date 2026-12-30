@@ -4,6 +4,12 @@ members = [
     "interrupt", "ledger", "par", "bigint", "ball", "arith", "mpoly", "group", "galois", "sym", "modsym", "hmf", "ap", "poly", "classgroup", "flint", "oracle", "cli", "py", "node", "web", "raster", "wasmheap", "growth-probe", "nd", "mp", "glibm", "primes", "lfun", "wire", "skltree",
     # the packs' kernels and their modules, a block for each area (written by scripts/packs.mjs sync)
     "algo-host",
+    # airy
+    "algos-airy",
+    "algo-airy-airy",
+    "algo-airy-airy-check",
+    "algo-airy-fresnel",
+    "algo-airy-fresnel-check",
     # approx
     "algos-approx",
     "algo-approx-taylor-diff",
@@ -16,16 +22,28 @@ members = [
     "algos-bayes",
     # bessel
     "algos-bessel",
+    "algo-bessel-bessel-deriv-zeros",
+    "algo-bessel-bessel-int",
+    "algo-bessel-bessel-int-check",
     # biology
     "algos-biology",
     # boundary
     "algos-boundary",
+    # bounded
+    "algos-bounded",
+    "algo-bounded-nnls-bvls",
+    "algo-bounded-nnls-bvls-check",
     # causal
     "algos-causal",
+    # certify
+    "algos-certify",
+    "algo-certify-certify",
     # charts
     "algos-charts",
     # chebyshev
     "algos-chebyshev",
+    "algo-chebyshev-barycentric",
+    "algo-chebyshev-barycentric-check",
     # chemistry
     "algos-chemistry",
     # choice
@@ -40,20 +58,27 @@ members = [
     "algo-linkage-check",
     # cones
     "algos-cones",
+    "algo-cones-sdp-ipm",
+    "algo-cones-socp-ipm",
     # contour
     "algos-contour",
     # control
     "algos-control",
     # convex
     "algos-convex",
+    "algo-convex-transport",
     # counts
     "algos-counts",
     # cubature
     "algos-cubature",
+    "algo-cubature-cubature",
     # curves
     "algos-curves",
     # cylinder
     "algos-cylinder",
+    "algo-cylinder-bessel-complex",
+    "algo-cylinder-bessel-complex-check",
+    "algo-cylinder-kelvin-struve",
     # dates
     "algos-dates",
     # density
@@ -65,6 +90,7 @@ members = [
     # descent
     "algos-descent",
     "algo-descent-curve-fit",
+    "algo-descent-derivative-free",
     "algo-descent-large-unconstrained",
     # design
     "algos-design",
@@ -103,8 +129,16 @@ members = [
     "algos-hypothesis",
     # image
     "algos-image",
+    # interior
+    "algos-interior",
+    "algo-interior-interior-filter",
+    "algo-interior-interior-filter-check",
     # interpolate
     "algos-interpolate",
+    "algo-interpolate-bspline",
+    "algo-interpolate-gridded-nd",
+    "algo-interpolate-piecewise-cubic",
+    "algo-interpolate-scipy-splines",
     # kernels
     "algos-kernels",
     # krylov
@@ -121,6 +155,9 @@ members = [
     "algos-linmod",
     # linprog
     "algos-linprog",
+    "algo-linprog-basis-lu",
+    "algo-linprog-dual-simplex",
+    "algo-linprog-dual-simplex-check",
     # logits
     "algos-logits",
     # loops
@@ -131,14 +168,24 @@ members = [
     "algos-mateq",
     # matfun
     "algos-matfun",
+    # mathieu
+    "algos-mathieu",
+    "algo-mathieu-mathieu",
+    "algo-mathieu-wright",
+    "algo-mathieu-wright-check",
     # mesh
     "algos-mesh",
     # metrics
     "algos-metrics",
+    "algo-metrics-calibration",
+    "algo-metrics-calibration-check",
     "algo-metrics-cluster-metrics",
     "algo-metrics-rank-metrics",
     # mip
     "algos-mip",
+    "algo-mip-mip-branch-bound",
+    "algo-mip-mip-branch-bound-check",
+    "algo-mip-ranging",
     # mixed
     "algos-mixed",
     # mixtures
@@ -156,6 +203,7 @@ members = [
     "algos-neural",
     # nonlinear
     "algos-nonlinear",
+    "algo-nonlinear-sqp-filter",
     # normals
     "algos-normals",
     # ode
@@ -171,8 +219,16 @@ members = [
     "algo-optimize-qap-check",
     # orthogonal
     "algos-orthogonal",
+    "algo-orthogonal-gauss-legendre",
+    "algo-orthogonal-gauss-legendre-check",
+    "algo-orthogonal-golub-welsch",
+    "algo-orthogonal-golub-welsch-check",
     # panel
     "algos-panel",
+    # parabolic
+    "algos-parabolic",
+    "algo-parabolic-parabolic-cylinder",
+    "algo-parabolic-parabolic-cylinder-check",
     # partition
     "algos-partition",
     "algo-partition-birch",
@@ -186,16 +242,34 @@ members = [
     "algos-physics",
     # plant
     "algos-plant",
+    # polyfit
+    "algos-polyfit",
+    "algo-polyfit-lsq-polyfit",
+    "algo-polyfit-lsq-polyfit-check",
     # polygons
     "algos-polygons",
     # power
     "algos-power",
     # quadprog
     "algos-quadprog",
+    "algo-quadprog-active-set",
+    "algo-quadprog-ipm",
+    "algo-quadprog-ipm-check",
     # quadrature
     "algos-quadrature",
+    "algo-quadrature-adaptive-gk",
+    "algo-quadrature-fixed-rules",
+    "algo-quadrature-quadgk",
+    "algo-quadrature-tanhsinh",
+    "algo-quadrature-tanhsinh-check",
     # quality
     "algos-quality",
+    # rational
+    "algos-rational",
+    "algo-rational-aaa",
+    "algo-rational-aaa-check",
+    "algo-rational-pade-fh",
+    "algo-rational-pade-fh-check",
     # records
     "algos-records",
     "algo-records-quantiles",
@@ -219,6 +293,10 @@ members = [
     "algos-sampler",
     # scattered
     "algos-scattered",
+    "algo-scattered-rbf",
+    "algo-scattered-scattered",
+    "algo-scattered-sphere-lebedev",
+    "algo-scattered-spherical-harmonics",
     # season
     "algos-season",
     # segment
@@ -233,12 +311,17 @@ members = [
     "algos-smooth",
     # solvers
     "algos-solvers",
+    "algo-solvers-nonlinear-systems",
     # sparse
     "algos-sparse",
     # spatial
     "algos-spatial",
     # special
     "algos-special",
+    "algo-special-faddeeva",
+    "algo-special-faddeeva-check",
+    "algo-special-lambertw",
+    "algo-special-lambertw-check",
     "algo-special-tails",
     "algo-special-tails-check",
     # spectra
@@ -259,6 +342,9 @@ members = [
     "algo-text-difflib-check",
     # transforms
     "algos-transforms",
+    "algo-transforms-hankel-abel",
+    "algo-transforms-laplace-inversion",
+    "algo-transforms-oscillatory-weighted",
     # triangles
     "algos-triangles",
     # vision
@@ -277,6 +363,8 @@ members = [
     "algo-windows-roll-order-check",
     # zeta
     "algos-zeta",
+    "algo-zeta-misc-elementary",
+    "algo-zeta-misc-elementary-check",
 ]
 
 # Unsafe code is the trusted boundary of the engine ledger's safe-Rust proof

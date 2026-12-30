@@ -1,0 +1,12 @@
+{
+ "engine/algo-cones-sdp-ipm/check/verify.rs :: measures :: [e1, parts.iter().sum::<f64>() / (1.0 + cmax), gap.value() / den, xs.value() / den, rp, root(&mut parts.into_iter()) / c, self.primal_scale() * c, p[0].value(), dual.value()] #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/check/verify.rs :: measures :: let cmax = self.items.iter().filter(|e| e.0 == 0).fold(0.0f64, |m, e| m.max(e.4.abs())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

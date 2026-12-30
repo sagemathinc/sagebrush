@@ -1,6 +1,6 @@
 // WorkOS AuthKit as a sign-in provider: the authorize URL, the server-side code exchange, the access token's
-// verification, and a session's revocation.  The account is never WorkOS's: a verified token only names who signed
-// in, by (issuer, subject), and the caller maps that to an account of its own.
+// verification, a session's revocation, and a user's deletion.  The account is never WorkOS's: a verified token only
+// names who signed in, by (issuer, subject), and the caller maps that to an account of its own.
 //
 // The token check is jose's (a maintained verifier), with everything pinned by the caller's configuration, never
 // learned from the token: the exact issuer, RS256 only, this client's id, finite exp and iat (nbf honoured), and a
@@ -299,6 +299,44 @@ export async function revokeSession(c: WorkosConfig, sid: string, f: Fetch = def
       signal: AbortSignal.timeout(DEADLINE_MS),
     });
     return r.ok ? "revoked" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+/**
+ * Whether a 404's body says that WorkOS has no such user.  Its API description gives a 404 only a `message` in words
+ * ("Organization not found: 'org_…'." for an organization) and names the code `entity_not_found` for what isn't there; so
+ * that code, or that message with this user's id, and neither beside the id of anything else.  Any other 404 ("Route not
+ * found", a proxy's page) says nothing about the user.
+ */
+function saysNoUser(j: unknown, subject: string): boolean {
+  if (!j || typeof j !== "object" || Array.isArray(j)) return false;
+  const e = j as { code?: unknown; entity_id?: unknown; message?: unknown };
+  if (e.entity_id !== undefined && e.entity_id !== subject) return false;
+  // (WorkOS's ids are a kind, "_" and the rest: one in the words that isn't this user's is about something else. The code
+  //  itself may stand there too)
+  if (typeof e.message === "string" && (e.message.match(/\w+_\w+/g) ?? []).some((x) => x !== subject && x !== "entity_not_found")) return false;
+  return e.code === "entity_not_found" || (typeof e.message === "string" && new RegExp(`^User not found: ['"\`]?${subject}['"\`]?\\.?$`, "i").test(e.message.trim()));
+}
+
+/**
+ * Delete a WorkOS user for good, in this client's environment: "gone" on WorkOS's success; or, where it answers 404 (a
+ * repeat of a deletion whose answer was lost), once WorkOS, asked for that user, says that it has none.  Anything else is
+ * for the caller to retry.
+ */
+export async function deleteUser(c: WorkosConfig, subject: string, f: Fetch = defaultFetch): Promise<"gone" | "failed"> {
+  if (!SUBJECT.test(subject)) return "failed";
+  try {
+    const r = await f(`${api(c)}/user_management/users/${subject}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${c.apiKey}` },
+      signal: AbortSignal.timeout(DEADLINE_MS),
+    });
+    if (r.ok) return "gone";
+    if (r.status !== 404) return "failed";
+    const g = await f(`${api(c)}/user_management/users/${subject}`, { headers: { authorization: `Bearer ${c.apiKey}` }, signal: AbortSignal.timeout(DEADLINE_MS) });
+    return g.status === 404 && saysNoUser(await boundedJson(g, BODY_MAX_BYTES), subject) ? "gone" : "failed";
   } catch {
     return "failed";
   }

@@ -788,10 +788,21 @@ _Z_DEFAULT = {"image": 0, "table": 0, "points": 1, "polygon": 1, "bars": 1, "pat
               "segments": 2, "axline": 2, "text": 3}
 
 
+class NoZorder:
+    """an artist's zorder set to None (matplotlib's artist.zorder = None): the one it has, which no drawing can order"""
+
+
+def _none_ordered():
+    raise TypeError("'<' not supported between instances of 'float' and 'NoneType'")
+
+
 def _z_of(p):
-    # (_z_line: a line's markers alone, or errorbar's data line, at a line's zorder and not its kind's)
+    # (_z_line: a line's markers alone, or errorbar's data line, at a line's zorder and not its kind's; contourf's picture
+    # at a patch's)
     z = p.options.get("zorder")
-    return z if z is not None else getattr(p, "_z_line", None) or _Z_DEFAULT.get(p.kind, 2)
+    if z is not None:
+        return None if z is NoZorder else z
+    return getattr(p, "_z_line", None) or _Z_DEFAULT.get(p.kind, 2)
 
 
 def _z_order(prims, always=False):
@@ -807,7 +818,7 @@ class _GridAt:
     kind = "grid"
 
     def __init__(self, svg, z):
-        self._svg, self.options = svg, {"zorder": z}
+        self._svg, self.options, self.part = svg, {"zorder": z}, None
 
     def svg(self, P):
         return self._svg
@@ -3497,8 +3508,17 @@ class Panel:
         # (whether the y label's place is measured, _ylabel_start, rather than estimated)
         return False
 
+    _frame_apart = False  # (whether the frame is drawn by itself, not with the axes)
+
+    def _places(self, P, given):
+        # (None: drawn as added; else by zorder, given or not, and what of the rest has a place among them: pyplot's)
+        return {} if given else None
+
     def _title_lift(self, P, xt):
         return 0
+
+    def _x_inside(self):
+        return False
 
     def _turned_margins(self, guess, base, top, bottom, w, h):
         # (the bottom margin and the ranges, with the room x tick labels other than upright lines take; _top_room theirs
@@ -3919,10 +3939,13 @@ class Panel:
         # (ticks pointing into the plot area: at the grid's level, as matplotlib's axis: under everything, above images and
         # filled regions but below lines, or above the lines too, by axisbelow)
         level = o.get("grid_level") or 0.5
-        over = any(g[2] != "out" for g in (o.get("tick_geo") or {}).values()) and any(_z_of(p) < level for p in self.primitives)
+        over = (self._x_inside() or any(g[2] != "out" for g in (o.get("tick_geo") or {}).values())) and any(_z_of(p) < level for p in self.primitives)
         self._marks_over = [] if over and show_axes else None
         z_mode = _z_order(self.primitives) is not self.primitives or grid_z is not None or over \
             or any(p.options.get("free") for p in self.primitives)  # (one unclipped keeps its place in the order)
+        # (out of order without that: pyplot's by zorder all the same)
+        places = self._places(P, z_mode)
+        z_mode = places is not None
         if z_mode and grid_z is None and o.get("grid"):
             # (a zorder given: the grid at its own level, pyplot's 0.5 under everything or 2.5 over the lines)
             grid_z = o.get("grid_level")
@@ -3957,8 +3980,26 @@ class Panel:
                 grid = '<path d="%s" stroke="currentColor" stroke-opacity="0.15" stroke-width="1"/>' % "".join(g)
             if not o.get("grid_above") and grid_z is None:
                 out.append(grid)
+        # (each part with a place among the primitives: where, kept there for it, else after what is drawn before it)
+        slots, at = {k: _GridAt("", z) for k, z in (places or {}).items()}, {}
+
+        def put(part, s):
+            if part in at:
+                out[at[part]] += s
+            else:
+                out.append(s)
+        self._frame_apart = "frame" in slots
+        if "axes" in slots:
+            self._marks_over = None  # (all of the axes there)
         if show_axes:
-            out.append(self._axes_svg(P, xt, yt, frame))
+            axes = self._axes_svg(P, xt, yt, frame)
+            if "axes" in slots:
+                slots["axes"]._svg = axes
+            else:
+                out.append(axes)
+            if self._frame_apart and frame:
+                slots["frame"]._svg = self._frame_svg(P)
+
         def body(p):
             b = p.svg(P.of(p))
             if p.options.get("no_layout") and b:
@@ -3980,23 +4021,28 @@ class Panel:
             # an annotation's zorder among them, text's default 3, as matplotlib's)
             # (what is drawn under the rest (a table) taking its place by its zorder, unclipped)
             clipped = False
-            if grid_z is not None:
-                order = sorted(order + [_GridAt(grid, grid_z)], key=_z_of)
+            # (after those at the same one the frame, the grid, the axes, then the rest)
+            for k, s in slots.items():
+                s.part, s.options["clip"] = k, False
+            more = list(slots.values())
             if self._marks_over:
-                marks = _GridAt("".join(self._marks_over), level)
-                marks.options["clip"] = False
-                order = sorted(order + [marks], key=_z_of)
-            for p in order:
+                more.insert(0, _GridAt("".join(self._marks_over), level))
+                more[0].options["clip"] = False
+            if grid_z is not None:
+                more.insert(1 if self._frame_apart else 0, _GridAt(grid, grid_z))
+            for p in sorted(order + more, key=_z_of) if more else order:
                 c = p.options.get("clip") is not False and not p.options.get("under")
                 if c != clipped:
                     out.append('<g clip-path="url(#%s)">' % cid if c else "</g>")
                     clipped = c
+                if p.kind == "grid":
+                    at[p.part] = len(out)
                 out.append(body(p))
             if clipped:
                 out.append("</g>")
         if grid and o.get("grid_above") and grid_z is None:
             out.append(grid)
-        if show_axes and frame and any(isinstance(p, Patches) for p in self.primitives):
+        if show_axes and frame and not self._frame_apart and any(isinstance(p, Patches) for p in self.primitives):
             # filled regions reach the frame: draw it again on top
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="%s" stroke-width="%s"/>' % (
                 _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph), _esc(o.get("edgecolor") or "currentColor"), _fmt(o.get("frame_width", 0.8))))
@@ -4009,7 +4055,7 @@ class Panel:
                       if o.get("xaxis_side") == "top" else
                       P.top + ph + room + ls * 1.0 + float(o.get("xlabel_pad", 0)))
                 # (own_texts: pyplot's titles and labels with a place, color, turn or box of their own)
-                out.append(own["x"].svg(P, 0, by, o) if own.get("x") else
+                put("labels", own["x"].svg(P, 0, by, o) if own.get("x") else
                            '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s%s>%s</text>' % (
                     _fmt(P.left + pw / 2), _fmt(by), _fmt(ls), _BOLD if bx else "", _fill(o.get("label_color")), _rich(xlabel, True) if bx else rich(xlabel, ls)))
             if ylabel:
@@ -4022,15 +4068,17 @@ class Panel:
                 else:
                     cx, rot = P.left - (self._ylabel_start(P, yt) + yls / 2 if self._ylabel_measured(yt) else lwr + yls * 0.55) - pad, -90
                 cy, by = P.top + ph / 2, o.get("ylabel_weight") == "bold"
-                out.append(own["y"].svg(P, cx, cy, o) if own.get("y") else '<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s" transform="rotate(%s %s %s)"%s%s>%s</text>' % (
+                put("labels", own["y"].svg(P, cx, cy, o) if own.get("y") else '<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s" transform="rotate(%s %s %s)"%s%s>%s</text>' % (
                     _fmt(cx), _fmt(cy), _fmt(yls), rot, _fmt(cx), _fmt(cy), _BOLD if by else "", _fill(o.get("label_color")),
                     _rich(ylabel, True) if by else rich(ylabel, yls)))
         if title:
             ty = P.top - max(8, tts * 0.6 + 4)
             # (above x tick labels drawn above the plot, major and minor, as matplotlib's title clears them)
             ty -= self._title_lift(P, xt)
-            out.append("".join(t.svg(P, 0, ty, o) for t in own["title"]) if own.get("title") else
-                       '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s%s>%s</text>' % (
+            for k, t in enumerate(own.get("title") or ()):
+                put(("title", k), t.svg(P, 0, ty, o))
+            if not own.get("title"):
+                put(("title", 0), '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s%s>%s</text>' % (
                 _fmt(P.left + pw / 2), _fmt(ty - sub_h), _fmt(tts),
                 ' font-weight="%s"' % _esc(o.get("title_weight", "600")) if o.get("title_weight", "600") != "normal" else "",
                 _fill(o.get("title_color")),
@@ -4038,9 +4086,15 @@ class Panel:
             if sub:
                 out.append('<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
                     _fmt(P.left + pw / 2), _fmt(ty), _fmt(tts), ' font-weight="bold"' if sub[1] == "bold" else "", rich(sub[0], tts)))
-        out.append(self._legend_svg(P))
+        put("legend", self._legend_svg(P))
         out.append("</g>")
         return "".join(out), self.describe(xlo, xhi, ylo, yhi, xlog, ylog)
+
+    def _frame_svg(self, P):
+        o = self.options
+        return "" if o.get("frame_hidden") or o.get("frame_off") else \
+            '<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="%s" stroke-width="%s"/>' % (
+                _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h), _esc(o.get("edgecolor") or "currentColor"), _fmt(o.get("frame_width", 0.8)))
 
     def _axes_svg(self, P, xt, yt, frame):
         out = []
@@ -4050,9 +4104,8 @@ class Panel:
         o = self.options
         if frame:
             # (frame_hidden: matplotlib's frame off, its ticks still drawn, as a pie's set afterwards)
-            if not o.get("frame_hidden") and not o.get("frame_off"):
-                out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="%s" stroke-width="%s"/>' % (
-                    _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h), _esc(o.get("edgecolor") or "currentColor"), _fmt(o.get("frame_width", 0.8))))
+            if not self._frame_apart:
+                out.append(self._frame_svg(P))
             ax_y, ax_x = P.top + P.h, P.left
             skip_x = skip_y = None
         else:
@@ -4084,7 +4137,7 @@ class Panel:
                     tick.append("M%s %s%s" % (_fmt(p[0]), _fmt(P.top), self._mark("x", "major", -1, 4)))
                 if (o.get("xtick_label2") if o.get("xtick_label2") is not None else o.get("xtick_labels") is not False) \
                         and math.isfinite(xrot):
-                    labels.append(self._top_label_svg(s, p[0], P, ts, xrot) if xrot else
+                    labels.append(self._top_label_svg(s, p[0], P, ts, xrot) if xrot or o.get("xtick_place") else
                                   '<text x="%s" y="%s" text-anchor="middle">%s</text>' % (_fmt(p[0]), _fmt(P.top - xfar - ts * 0.6), s))
                 if o.get("xtick_labels") is True and math.isfinite(xrot):
                     # (labelbottom=True on a top axis: matplotlib's label1 below the plot too)
@@ -4502,11 +4555,12 @@ class Panel:
         if o.get("title"):
             parts.append('"%s"' % (plain(o["title"]) + ("\n" + plain(o["subtitle"][0]) if o.get("subtitle") else "")))
         shown = []
-        for p in self.primitives[:8]:
+        prims = [p for p in self.primitives if p.kind != "solid3d"]  # (a 3-D Axes' scene describes those)
+        for p in prims[:8]:
             d, lab = p.describe(), p.kind == "text" and getattr(p, "string", None) or p.legend()
             shown.append(d.replace('"%s"' % lab, '"%s"' % plain(lab), 1) if lab and o.get("markup") else d)
-        if len(self.primitives) > 8:
-            shown.append("%d more" % (len(self.primitives) - 8))
+        if len(prims) > 8:
+            shown.append("%d more" % (len(prims) - 8))
         parts.append(", ".join(shown) if shown else "empty")
         xl = (" (%s)" % plain(o["xlabel"])) if o.get("xlabel") else ""
         yl = (" (%s)" % plain(o["ylabel"])) if o.get("ylabel") else ""
@@ -4579,7 +4633,7 @@ def suptitle_place(size):
     return y, y + 10
 
 
-def render_frame(panels, width=640, height=480, title=None, markup=None, title_size=15, title_weight="600", title_own=None):
+def render_frame(panels, width=640, height=480, title=None, markup=None, title_size=15, title_weight="600", title_own=None, title_z=None):
     """The SVG body (without the <svg> element) and description of panels laid
     out as [(panel, (fx, fy, fw, fh)), ...] in fractions of the figure."""
     width, height = float(width), float(height)
@@ -4633,7 +4687,8 @@ def render_frame(panels, width=640, height=480, title=None, markup=None, title_s
             panel._mirror = (False, False)
         if panel.options.get("panel_hidden"):
             continue  # (a matplotlib Axes not visible: laid out, for a twin drawn in its place, and not drawn)
-        body.append((panel.options.get("panel_z", 0), s))
+        # (at one zorder the plots, the figure's title, its legends: matplotlib's order)
+        body.append((panel.options.get("panel_z", 0), bool(panel.options.get("overlay")), s))
         if panel.options.get("overlay"):
             continue  # (a figure's legend (Figure.legend), over the plots: not a plot of its own)
         # (a twin's (twinx) description goes with its host's: one plot with a second y axis)
@@ -4643,16 +4698,16 @@ def render_frame(panels, width=640, height=480, title=None, markup=None, title_s
         else:
             hosts[id(panel)] = len(descs)
             descs.append(d)
-    # (drawn in the order of matplotlib's zorders (panel_z), in the order given where they are equal)
-    body = [s for _, s in sorted(body, key=lambda b: b[0])]
     if title:
-        # (title_own: pyplot's figure title with a place, color, turn or box of its own; over the plots, as matplotlib's)
-        if title_own:
-            body.append(title_own.svg(width, height, title_y))
-        else:
-            body.insert(0, '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
-                _fmt(width / 2), _fmt(title_y), _fmt(title_size), "" if title_weight == "normal" else ' font-weight="%s"' % title_weight,
-                markup.svg(title, title_size) if markup else _rich(title, title_weight == "bold")))
+        # (title_own: pyplot's figure title with a place, color, turn or box of its own; over the plots, as matplotlib's,
+        # by its zorder title_z; a usual one first where it has its own room, the plots not placed exactly)
+        text = title_own.svg(width, height, title_y) if title_own else '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
+            _fmt(width / 2), _fmt(title_y), _fmt(title_size), "" if title_weight == "normal" else ' font-weight="%s"' % title_weight,
+            markup.svg(title, title_size) if markup else _rich(title, title_weight == "bold"))
+        roomy = title_z is None or title_z == 3 and not any(p.options.get("exact") for p, _ in panels)
+        body.append((-math.inf if roomy and not title_own else math.inf if title_z is None else title_z, False, text))
+    # (drawn in the order of matplotlib's zorders (panel_z), in the order given where they are equal)
+    body = [s for _, _, s in sorted(body, key=lambda b: b[:2])]
     kind = "Plot" if len(descs) == 1 else "Figure with %d plots" % len(descs)
     desc = kind + (' "%s"' % (markup.plain(title) if markup else title) if title else "") + ": " + " | ".join(descs)
     body = "".join(body)
@@ -4698,11 +4753,11 @@ def _svg_open(width, height, desc, cls="sb-plot", extra="", x0=0.0, y0=0.0):
             '<title>%s</title>') % (_fmt(x0), _fmt(y0), _fmt(width), _fmt(height), _fmt(width), _fmt(height), _esc(desc), cls, extra, _esc(desc))
 
 
-def render_svg(panels, width=640, height=480, title=None, markup=None, grow=False, title_size=15, title_weight="600", title_own=None):
+def render_svg(panels, width=640, height=480, title=None, markup=None, grow=False, title_size=15, title_weight="600", title_own=None, title_z=None):
     """SVG for panels laid out as [(panel, (fx, fy, fw, fh)), ...] in fractions of the figure. With grow, a
     legend placed outside the figure (bbox_to_anchor) widens it to show the legend, as a notebook's inline
     figure (bbox_inches="tight") does; without, it is cut off at the figure's edge, as savefig's."""
-    body, desc = render_frame(panels, width, height, title, markup, title_size, title_weight, title_own)
+    body, desc = render_frame(panels, width, height, title, markup, title_size, title_weight, title_own, title_z)
     x0, y0, x1, y1 = 0.0, 0.0, float(width), float(height)
     for panel, _ in panels:
         b = getattr(panel, "_legend_box", None) if grow else None
