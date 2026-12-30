@@ -118,12 +118,12 @@ export const STEP_REVIEWED = {
     ".github/actions/wasm-modules, fetch the modules: node scripts/wasm-fetch.mjs (REVIEWED), --release added by [ and echo in $( ) when RELEASE is true",
   "ae039083bcb79e22740be026f9375d1f6a26955be096d34012e26e05d2c6b8f5":
     "release.yml release, require green full CI: gh api and [ only",
-  "94a02dc26588be5cfba93a82a6a887f075194bf568d4b4f27a45875e602ceec9":
-    "release.yml release, build the bundle and executables: node scripts/build-cli.mjs, bun web/build.ts, node web/test-cli-assets.mjs (REVIEWED), the executables just built (build/), and mkdir, cp, zip, unzip, grep, xz, sha256sum, ls",
-  "60dfcae7164f42f426d04927085e2c700464235fd12b56c260f322655ca7a73e":
+  "f1c4c4d322034de593163fc6f98c76a30dee7d912de060627fbe6d7093861287":
+    "release.yml release, build the bundle and executables: node scripts/build-cli.mjs, also with --bun for four targets, each with the native engine this run built (native/, checked by sha256 in the step before), bun web/build.ts, node web/test-cli-assets.mjs, scripts/test-bun-exe.mjs and dist/test/ways-in.test.js (REVIEWED), which start the executable just built, and mkdir, cp, xz, sha256sum, ls",
+  "842ae4957a435037b77b7e4ebf3c6490569fa691c80a6c921a5471ee305d0cbe":
     "release.yml release, upload to R2: aws s3 (a shell function over it), curl of this release's own files from get.sagebrush.space, checked with sha256sum -c; awk only to list SHA256SUMS's names; nothing downloaded is run; scripts/install.sh and scripts/remote.sh copied up as text",
-  "1a2b4d72e63fb611d79ef7174731851d74b9c3f573aea713259f5153e5a2b8da":
-    "release.yml release, publish to npm: node cdn/build.mjs and cdn/smoke.mjs, bun build.mjs in packages/sagebrush-board (REVIEWED), node -p reading package.json, npm view and npm publish --provenance (a shell function over it), grep",
+  "74bc9a877186cf79b5083b0a7d72d38124ec5a4563738b1eae337c589a10d5c1":
+    "release.yml release, publish to npm: [ -s (the native packages' pins are there), node cdn/build.mjs and cdn/smoke.mjs, bun build.mjs in packages/sagebrush-board (REVIEWED), node -p reading package.json, npm view and npm publish --provenance (a shell function over it), grep",
   "413e7644bde74a4bb9a84a62c4b406669527e918a4d06075c7e0aed3f0916ac3":
     "release.yml release, GitHub release: gh release view, gh api (POST releases/generate-notes, which writes nothing), gh release create; head, tail, sed, wc and cp on that list in /tmp; nothing fetched is run",
   "dd042cc6ef2aedf8d920c1212dd674753b6284004a3c4341ab2ee740d80a949d":
