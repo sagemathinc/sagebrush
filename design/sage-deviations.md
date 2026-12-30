@@ -1967,6 +1967,15 @@ An interval that is no point neither equals a symbolic constant it contains nor 
 `bool(RIF(3, 4) != pi)` are `False`, a `TypeError` in Sage.
 `bool(RIF(1) == cos(1)^2 + sin(1)^2)` is `True` here if the equality is proved, and a `TypeError` in Sage.
 
+### An exact argument beside a cut
+
+`lambert_w`, `dilog`, `polylog` and `exp_integral_e1` take the side of a cut from the exact argument, also where the double of its imaginary
+part is zero. So does Sage 10.10, but for `lambert_w`. An argument on the cut has Sage's side, whatever the sign of a zero imaginary part. Pinned by `test/packs/sage_cuts.py`.
+
+| Input | Sage 10.10 | Sagebrush | Why |
+|---|---|---|---|
+| `lambert_w(-1 - I*10^(-400)).n()` | `-0.318131505204764 + 1.33723570143069*I` | `-0.318131505204764 - 1.33723570143069*I` | The argument is below the cut, and W(conj(z)) = conj(W(z)) |
+
 ## Norms and systems over RDF and CDF
 
 | Input | Sage 10.10 | Sagebrush |

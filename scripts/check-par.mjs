@@ -40,6 +40,7 @@ export const EXEMPT = [
     "test-only (#[cfg(test)] mod tests): a watcher thread reads a region's progress while the call runs",
   ],
   ["engine/algo-special-faddeeva/src/slow.rs", "std::thread::spawn(move || {", "inside #[cfg(test)] mod tests: a loop runs on another thread, so that the test can stop it"],
+  ["engine/algo-legendre-legendre/src/lib.rs", "let bad: Vec<String> = std::thread::scope(|s| {", "inside #[cfg(test)] mod tests: a long table of true values, read on four threads"],
   ["engine/algo-special-lambertw/src/elem.rs", "std::thread::spawn(|| {", "inside #[cfg(test)] mod tests: a thread with none of the constants kept yet"],
 ];
 

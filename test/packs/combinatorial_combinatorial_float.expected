@@ -1,0 +1,322 @@
+binom ints float64 float64 () 120
+binom list ndarray float64 (3,) 10 0 1
+binom real float64 float64 () 171.461136
+binom float32 ndarray float32 (2,) 12.375 21
+binom int8 ndarray float32 (2,) 10 36
+binom broadcast ndarray float64 (2, 2) 5.5 14.4375 8 42.1429428
+binom strided ndarray float64 (2, 2) -0.125 4.375 71.875 112.375
+binom read-only ndarray float64 (3,) 12.375 3 nan
+binom empty ndarray float64 (0,)
+binom 0-d float64 float64 () 15
+binom overflow float64 float64 () inf
+comb ints float64 float64 () 120
+comb list ndarray float64 (3,) 10 0 1
+comb real float64 float64 () 171.461136
+comb float32 ndarray float32 (2,) 12.375 21
+comb int8 ndarray float32 (2,) 10 36
+comb broadcast ndarray float64 (2, 2) 5.5 14.4375 8 42.1429428
+comb strided ndarray float64 (2, 2) 0 4.375 71.875 112.375
+comb read-only ndarray float64 (3,) 12.375 3 0
+comb empty ndarray float64 (0,)
+comb 0-d float64 float64 () 15
+comb overflow float64 float64 () inf
+comb shapes ValueError operands could not be broadcast together with shapes (3,) (2,)
+repetition ints float64 float64 () 220
+repetition list ndarray float64 (3,) 15 792 1
+repetition real float64 float64 () 346.776453
+repetition float32 ndarray float32 (2,) 17.875 28
+repetition int8 ndarray float32 (2,) 15 45
+repetition broadcast ndarray float64 (2, 2) 5.5 28.9732732 8 67.659668
+repetition strided ndarray float64 (2, 2) 0.375 7.875 84.375 127.875
+repetition read-only ndarray float64 (3,) 17.875 6 nan
+repetition empty ndarray float64 (0,)
+repetition 0-d float64 float64 () 21
+repetition overflow float64 float64 () inf
+repetition shapes ValueError operands could not be broadcast together with shapes (3,) (2,)
+perm ints float64 float64 () 720
+perm list ndarray float64 (3,) 20 0 1
+perm real float64 float64 () 1420.57011
+perm float32 ndarray float32 (2,) 24.75 42
+perm int8 ndarray float32 (2,) 20 72
+perm broadcast ndarray float64 (2, 2) 5.5 47.9808796 8 140.05579
+perm strided ndarray float64 (2, 2) 0 8.75 143.75 224.75
+perm read-only ndarray float64 (3,) 24.75 6 0
+perm empty ndarray float64 (0,)
+perm 0-d float64 float64 () 30
+perm overflow float64 float64 () inf
+perm shapes ValueError operands could not be broadcast together with shapes (3,) (2,)
+comb exact int int64 () 118264581564861424
+comb exact 5.5 ValueError Non-integer `N` and `k` with `exact=True` is not supported.
+repetition exact int object () 23720460024918645912
+perm exact int object () 132626429906095529318154240000000
+perm exact list ValueError `N` and `k` must be scalar integers with `exact=True`.
+comb outside ndarray float64 (3,) 0 0 0
+repetition of none ndarray float64 (3,) 1 0 1
+factorial at poles ndarray float64 (3,) nan nan -3.5449077
+perm outside ndarray float64 (3,) 0 0 0
+binom signs ndarray int64 (5,) 1 1 1 0 0
+binom endless ndarray float64 (3,) nan nan 0
+binom outside ndarray float64 (3,) 0 nan nan
+factorial int float64 float64 () 362880
+factorial exact int int int64 () 362880
+factorial extended int float64 float64 () 362880
+factorial 0 float64 float64 () 1
+factorial exact 0 int int64 () 1
+factorial extended 0 float64 float64 () 1
+factorial negative float64 float64 () 0
+factorial exact negative int int64 () 0
+factorial extended negative float64 float64 () nan
+factorial list ndarray float64 (4,) 6 40320 1 0
+factorial exact list ndarray int64 (4,) 6 40320 1 0
+factorial extended list ndarray float64 (4,) 6 40320 1 nan
+factorial int8 float32 float32 () 120
+factorial exact int8 int int64 () 120
+factorial extended int8 float32 float32 () 120
+factorial uint8 ndarray float64 (2,) 6 inf
+factorial exact uint8 ndarray object (2,) 6 788657867364790503552363213932185062295135977687173263294742533244359449963403342920304284011984623904177212138919638830257642790242637105061926624952829931113462857270763317237396988943922445621451664240254033291864131227428294853277524242407573903240321257405579568660226031904170324062351700858796178922222789623703897374720000000000000000000000000000000000000000000000000
+factorial extended uint8 ndarray float32 (2,) 6 inf
+factorial float float64 float64 () 52.3427778
+factorial exact float ValueError `exact=True` only supports integers, cannot use data type <class 'float'>
+factorial extended float float64 float64 () 52.3427778
+factorial floats ndarray float64 (4,) 52.3427778 0 nan 6
+factorial exact floats ValueError `exact=True` only supports integers, cannot use data type float64
+factorial extended floats ndarray float64 (4,) 52.3427778 1.77245385 nan 6
+factorial float32 float32 float32 () 52.343
+factorial exact float32 ValueError `exact=True` only supports integers, cannot use data type <class 'numpy.float32'>
+factorial extended float32 float32 float32 () 52.343
+factorial 0-d ndarray float64 () 5040
+factorial exact 0-d ndarray int64 () 5040
+factorial extended 0-d ndarray float64 () 5040
+factorial 0-d 0 ndarray float64 () 1
+factorial exact 0-d 0 ndarray int64 () 1
+factorial extended 0-d 0 ndarray float64 () 1
+factorial empty ndarray float64 (0,)
+factorial exact empty ValueError `exact=True` only supports integers, cannot use data type float64
+factorial extended empty ndarray float64 (0,)
+factorial None float64 float64 () nan
+factorial exact None float64 float64 () nan
+factorial extended None float64 float64 () nan
+factorial bool ValueError Unsupported data type for `n` in factorial: <class 'bool'> / Permitted data types are integers and floating point numbers, as well as complex numbers if `extend='complex' is passed.
+factorial exact bool ValueError Unsupported data type for `n` in factorial: <class 'bool'> / Permitted data types are integers and floating point numbers, as well as complex numbers if `extend='complex' is passed.
+factorial extended bool ValueError Unsupported data type for `n` in factorial: <class 'bool'> / Permitted data types are integers and floating point numbers, as well as complex numbers if `extend='complex' is passed.
+factorial text ValueError Unsupported data type for `n` in factorial: <class 'str'> / Permitted data types are integers and floating point numbers, as well as complex numbers if `extend='complex' is passed.
+factorial exact text ValueError Unsupported data type for `n` in factorial: <class 'str'> / Permitted data types are integers and floating point numbers, as well as complex numbers if `extend='complex' is passed.
+factorial extended text ValueError Unsupported data type for `n` in factorial: <class 'str'> / Permitted data types are integers and floating point numbers, as well as complex numbers if `extend='complex' is passed.
+factorial bools ValueError Unsupported data type for `n` in factorial: bool / Permitted data types are integers and floating point numbers, as well as complex numbers if `extend='complex' is passed.
+factorial exact bools ValueError Unsupported data type for `n` in factorial: bool / Permitted data types are integers and floating point numbers, as well as complex numbers if `extend='complex' is passed.
+factorial extended bools ValueError Unsupported data type for `n` in factorial: bool / Permitted data types are integers and floating point numbers, as well as complex numbers if `extend='complex' is passed.
+factorial complex ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0).
+factorial exact complex ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0).
+factorial extended complex complex128 complex128 () 0.112294242+0.323612886j
+factorial many ndarray float64 (40,) 1 1 2 6 24 120 720 5040 40320 362880 3628800 39916800 479001600 6.2270208e+09 8.71782912e+10 1.30767437e+12 2.09227899e+13 3.55687428e+14 6.40237371e+15 1.216451e+17 2.43290201e+18 5.10909422e+19 1.12400073e+21 2.58520167e+22 6.20448402e+23 1.551121e+25 4.03291461e+26 1.08888695e+28 3.04888345e+29 8.84176199e+30 2.6525286e+32 8.22283865e+33 2.63130837e+35 8.68331762e+36 2.95232799e+38 1.0333148e+40 3.71993327e+41 1.37637531e+43 5.23022617e+44 2.03978821e+46
+factorial exact many ndarray object (40,) 1 1 2 6 24 120 720 5040 40320 362880 3628800 39916800 479001600 6227020800 87178291200 1307674368000 20922789888000 355687428096000 6402373705728000 121645100408832000 2432902008176640000 51090942171709440000 1124000727777607680000 25852016738884976640000 620448401733239439360000 15511210043330985984000000 403291461126605635584000000 10888869450418352160768000000 304888344611713860501504000000 8841761993739701954543616000000 265252859812191058636308480000000 8222838654177922817725562880000000 263130836933693530167218012160000000 8683317618811886495518194401280000000 295232799039604140847618609643520000000 10333147966386144929666651337523200000000 371993326789901217467999448150835200000000 13763753091226345046315979581580902400000000 523022617466601111760007224100074291200000000 20397882081197443358640281739902897356800000000
+factorial extended many ndarray float64 (40,) 1 1 2 6 24 120 720 5040 40320 362880 3628800 39916800 479001600 6.2270208e+09 8.71782912e+10 1.30767437e+12 2.09227899e+13 3.55687428e+14 6.40237371e+15 1.216451e+17 2.43290201e+18 5.10909422e+19 1.12400073e+21 2.58520167e+22 6.20448402e+23 1.551121e+25 4.03291461e+26 1.08888695e+28 3.04888345e+29 8.84176199e+30 2.6525286e+32 8.22283865e+33 2.63130837e+35 8.68331762e+36 2.95232799e+38 1.0333148e+40 3.71993327e+41 1.37637531e+43 5.23022617e+44 2.03978821e+46
+factorial extend ValueError argument `extend` must be either 'zero' or 'complex', received: no
+factorial both ValueError Incompatible options: `exact=True` and `extend='complex'`
+factorial2 int float64 float64 () 945
+factorial2 exact int int int64 () 945
+factorial2 extended int float64 float64 () 945
+factorial2 0 float64 float64 () 1
+factorial2 exact 0 int int64 () 1
+factorial2 extended 0 float64 float64 () 1
+factorial2 negative float64 float64 () 0
+factorial2 exact negative int int64 () 0
+factorial2 extended negative float64 float64 () nan
+factorial2 list ndarray float64 (4,) 3 384 1 0
+factorial2 exact list ndarray int64 (4,) 3 384 1 0
+factorial2 extended list ndarray float64 (4,) 3 306.387671 0.797884561 nan
+factorial2 int8 float64 float64 () 15
+factorial2 exact int8 int int64 () 15
+factorial2 extended int8 float64 float64 () 15
+factorial2 uint8 ndarray float64 (2,) 3 1.18305033e+188
+factorial2 exact uint8 ndarray object (2,) 3 118305033024544857808171402556304773068330423943453950860219552506842483018552459750131300382609551649116952455583587373444882662176634718152559553931916976653860864000000000000000000000000
+factorial2 extended uint8 ndarray float64 (2,) 3 9.43937593e+187
+factorial2 float ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will rescale the values of the double factorial at even integers by a factor of sqrt(2/pi).
+factorial2 exact float ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will rescale the values of the double factorial at even integers by a factor of sqrt(2/pi).
+factorial2 extended float float64 float64 () 9.67544986
+factorial2 floats ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will rescale the values of the double factorial at even integers by a factor of sqrt(2/pi).
+factorial2 exact floats ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will rescale the values of the double factorial at even integers by a factor of sqrt(2/pi).
+factorial2 extended floats ndarray float64 (4,) 9.67544986 0.822178959 nan 3
+factorial2 float32 ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will rescale the values of the double factorial at even integers by a factor of sqrt(2/pi).
+factorial2 exact float32 ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will rescale the values of the double factorial at even integers by a factor of sqrt(2/pi).
+factorial2 extended float32 float64 float64 () 9.6754
+factorial2 0-d ndarray float64 () 105
+factorial2 exact 0-d ndarray int64 () 105
+factorial2 extended 0-d ndarray float64 () 105
+factorial2 0-d 0 ndarray float64 () 1
+factorial2 exact 0-d 0 ndarray int64 () 1
+factorial2 extended 0-d 0 ndarray float64 () 0.797884561
+factorial2 empty ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will rescale the values of the double factorial at even integers by a factor of sqrt(2/pi).
+factorial2 exact empty ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will rescale the values of the double factorial at even integers by a factor of sqrt(2/pi).
+factorial2 extended empty ndarray float64 (0,)
+factorial2 None float64 float64 () nan
+factorial2 exact None float64 float64 () nan
+factorial2 extended None float64 float64 () nan
+factorial2 bool ValueError Unsupported data type for `n` in factorial2: <class 'bool'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorial2 exact bool ValueError Unsupported data type for `n` in factorial2: <class 'bool'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorial2 extended bool ValueError Unsupported data type for `n` in factorial2: <class 'bool'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorial2 text ValueError Unsupported data type for `n` in factorial2: <class 'str'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorial2 exact text ValueError Unsupported data type for `n` in factorial2: <class 'str'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorial2 extended text ValueError Unsupported data type for `n` in factorial2: <class 'str'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorial2 bools ValueError Unsupported data type for `n` in factorial2: bool / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorial2 exact bools ValueError Unsupported data type for `n` in factorial2: bool / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorial2 extended bools ValueError Unsupported data type for `n` in factorial2: bool / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorial2 complex ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will rescale the values of the double factorial at even integers by a factor of sqrt(2/pi).
+factorial2 exact complex ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will rescale the values of the double factorial at even integers by a factor of sqrt(2/pi).
+factorial2 extended complex complex128 complex128 () 0.435770574+0.491363102j
+factorial2 many ndarray float64 (40,) 1 1 2 3 8 15 48 105 384 945 3840 10395 46080 135135 645120 2027025 10321920 34459425 185794560 654729075 3.7158912e+09 1.37493106e+10 8.17496064e+10 3.16234143e+11 1.96199055e+12 7.90585358e+12 5.10117544e+13 2.13458047e+14 1.42832912e+15 6.19028335e+15 4.28498737e+16 1.91898784e+17 1.37119596e+18 6.33265987e+18 4.66206626e+19 2.21643095e+20 1.67834385e+21 8.20079453e+21 6.37770664e+22 3.19830987e+23
+factorial2 exact many ndarray object (40,) 1 1 2 3 8 15 48 105 384 945 3840 10395 46080 135135 645120 2027025 10321920 34459425 185794560 654729075 3715891200 13749310575 81749606400 316234143225 1961990553600 7905853580625 51011754393600 213458046676875 1428329123020800 6190283353629375 42849873690624000 191898783962510625 1371195958099968000 6332659870762850625 46620662575398912000 221643095476699771875 1678343852714360832000 8200794532637891559375 63777066403145711616000 319830986772877770815625
+factorial2 extended many ndarray float64 (40,) 0.797884561 1 1.59576912 3 6.38307649 15 38.2984589 105 306.387671 945 3063.87671 10395 36766.5206 135135 514731.288 2027025 8235700.61 34459425 148242611 654729075 2.96485222e+09 1.37493106e+10 6.52267488e+10 3.16234143e+11 1.56544197e+12 7.90585358e+12 4.07014913e+13 2.13458047e+14 1.13964176e+15 6.19028335e+15 3.41892527e+16 1.91898784e+17 1.09405608e+18 6.33265987e+18 3.71979069e+19 2.21643095e+20 1.33912465e+21 8.20079453e+21 5.08867366e+22 3.19830987e+23
+factorial2 extend ValueError argument `extend` must be either 'zero' or 'complex', received: no
+factorial2 both ValueError Incompatible options: `exact=True` and `extend='complex'`
+factorialk int float64 float64 () 162
+factorialk exact int int int64 () 162
+factorialk extended int float64 float64 () 125.78623
+factorialk 0 float64 float64 () 1
+factorialk exact 0 int int64 () 1
+factorialk extended 0 float64 float64 () 1
+factorialk negative float64 float64 () 0
+factorialk exact negative int int64 () 0
+factorialk extended negative float64 float64 () -0.729011133
+factorialk list ndarray float64 (4,) 3 80 1 0
+factorialk exact list ndarray int64 (4,) 3 80 1 0
+factorialk extended list ndarray float64 (4,) 2.32937463 58.3208906 0.776458211 1
+factorialk int8 float64 float64 () 10
+factorialk exact int8 int int64 () 10
+factorialk extended int8 float64 float64 () 7.29011133
+factorialk uint8 ndarray float64 (2,) 3 6.1376956e+125
+factorialk exact uint8 ndarray object (2,) 3 613769560322580692915122723510981446581268479766572127097639413773614754452103687976390464532465440748732416000000000000000000
+factorialk extended uint8 ndarray float64 (2,) 2.32937463 4.47444843e+125
+factorialk float ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk exact float ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk extended float float64 float64 () 5.36335037
+factorialk floats ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk exact floats ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk extended floats ndarray float64 (4,) 5.36335037 0.729810132 nan 2.32937463
+factorialk float32 ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk exact float32 ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk extended float32 float64 float64 () 5.3634
+factorialk 0-d ndarray float64 () 28
+factorialk exact 0-d ndarray int64 () 28
+factorialk extended 0-d ndarray float64 () 28
+factorialk 0-d 0 ndarray float64 () 1
+factorialk exact 0-d 0 ndarray int64 () 1
+factorialk extended 0-d 0 ndarray float64 () 0.776458211
+factorialk empty ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk exact empty ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk extended empty ndarray float64 (0,)
+factorialk None float64 float64 () nan
+factorialk exact None float64 float64 () nan
+factorialk extended None float64 float64 () nan
+factorialk bool ValueError Unsupported data type for `n` in factorialk: <class 'bool'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk exact bool ValueError Unsupported data type for `n` in factorialk: <class 'bool'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk extended bool ValueError Unsupported data type for `n` in factorialk: <class 'bool'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk text ValueError Unsupported data type for `n` in factorialk: <class 'str'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk exact text ValueError Unsupported data type for `n` in factorialk: <class 'str'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk extended text ValueError Unsupported data type for `n` in factorialk: <class 'str'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk bools ValueError Unsupported data type for `n` in factorialk: bool / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk exact bools ValueError Unsupported data type for `n` in factorialk: bool / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk extended bools ValueError Unsupported data type for `n` in factorialk: bool / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk complex ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk exact complex ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk extended complex complex128 complex128 () 0.612088018+0.509343549j
+factorialk many ndarray float64 (40,) 1 1 2 3 4 10 18 28 80 162 280 880 1944 3640 12320 29160 58240 209440 524880 1106560 4188800 11022480 24344320 96342400 264539520 608608000 2.5049024e+09 7.14256704e+09 1.7041024e+10 7.26421696e+10 2.14277011e+11 5.28271744e+11 2.32454943e+12 7.07114137e+12 1.79612393e+13 8.135923e+13 2.54561089e+14 6.64565854e+14 3.09165074e+15 9.92788248e+15
+factorialk exact many ndarray int64 (40,) 1 1 2 3 4 10 18 28 80 162 280 880 1944 3640 12320 29160 58240 209440 524880 1106560 4188800 11022480 24344320 96342400 264539520 608608000 2.5049024e+09 7.14256704e+09 1.7041024e+10 7.26421696e+10 2.14277011e+11 5.28271744e+11 2.32454943e+12 7.07114137e+12 1.79612393e+13 8.135923e+13 2.54561089e+14 6.64565854e+14 3.09165074e+15 9.92788248e+15
+factorialk extended many ndarray float64 (40,) 0.776458211 1 1.45802227 2.32937463 4 7.29011133 13.9762478 28 58.3208906 125.78623 280 641.529797 1509.43476 3640 8981.41716 22641.5214 58240 152684.092 407547.386 1106560 3053681.83 8558495.11 24344320 70234682.2 205403883 608608000 1.82610174e+09 5.54590483e+09 1.7041024e+10 5.29569504e+10 1.66377145e+11 5.28271744e+11 1.69462241e+12 5.49044578e+12 1.79612393e+13 5.93117844e+13 1.97656048e+14 6.64565854e+14 2.25384781e+15 7.70858588e+15
+factorialk extend ValueError argument `extend` must be either 'zero' or 'complex', received: no
+factorialk both ValueError Incompatible options: `exact=True` and `extend='complex'`
+factorialk 0 ValueError For `extend='zero'`, k must be a positive integer, received: 0
+factorialk exact 0 ValueError For `extend='zero'`, k must be a positive integer, received: 0
+factorialk extended 0 ValueError Parameter k cannot be zero!
+factorialk -2 ValueError For `extend='zero'`, k must be a positive integer, received: -2
+factorialk exact -2 ValueError For `extend='zero'`, k must be a positive integer, received: -2
+factorialk extended -2 ndarray complex128 (2,) 0.0666666667+2.4492936e-17j 1.16273663+1.16273663j
+factorialk 2.5 ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk exact 2.5 ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk extended 2.5 ndarray float64 (2,) 47.7048409 1.95304043
+factorialk 'a' ValueError Unsupported data type for `k` in factorialk: <class 'str'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk exact 'a' ValueError Unsupported data type for `k` in factorialk: <class 'str'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk extended 'a' ValueError Unsupported data type for `k` in factorialk: <class 'str'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk None ValueError Unsupported data type for `k` in factorialk: <class 'NoneType'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk exact None ValueError Unsupported data type for `k` in factorialk: <class 'NoneType'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk extended None ValueError Unsupported data type for `k` in factorialk: <class 'NoneType'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk True ValueError Unsupported data type for `k` in factorialk: <class 'bool'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk exact True ValueError Unsupported data type for `k` in factorialk: <class 'bool'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk extended True ValueError Unsupported data type for `k` in factorialk: <class 'bool'> / Permitted data types are integers, as well as floating point numbers and complex numbers if `extend='complex' is passed.
+factorialk (1+1j) ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk exact (1+1j) ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk extended (1+1j) ndarray complex128 (2,) -82.3598857+74.3974161j 2.01574407-0.948607932j
+factorialk 12 ndarray float64 (2,) 7 728
+factorialk exact 12 ndarray object (2,) 7 728
+factorialk extended 12 ndarray float64 (2,) 3.22357142 1.3040617
+factorialk np.float32(1.5) ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk exact np.float32(1.5) ValueError In order to use non-integer arguments, you must opt into this by passing `extend='complex'`. Note that this changes the result for all negative arguments (which by default return 0). Additionally, it will perturb the values of the multifactorial at most positive integers `n`.
+factorialk extended np.float32(1.5) ndarray float64 (2,) 385 2.5
+factorialk np.int8(4) ndarray float64 (2,) 21 17297280
+factorialk extended np.int8(4) ndarray float64 (2,) 14.195543 1.66355701
+stirling2 ints float64 float64 () 7770
+stirling2 grid ndarray float64 (15, 15) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1 3 1 0 0 0 0 0 0 0 0 0 0 0 0 1 7 6 1 0 0 0 0 0 0 0 0 0 0 0 1 15 25 10 1 0 0 0 0 0 0 0 0 0 0 1 31 90 65 15 1 0 0 0 0 0 0 0 0 0 1 63 301 350 140 21 1 0 0 0 0 0 0 0 0 1 127 966 1701 1050 266 28 1 0 0 0 0 0 0 0 1 255 3025 7770 6951 2646 462 36 1 0 0 0 0 0 0 1 511 9330 34105 42525 22827 5880 750 45 1 0 0 0 0 0 1 1023 28501 145750 246730 179487 63987 11880 1155 55 1 0 0 0 0 1 2047 86526 611501 1379400 1323652 627396 159027 22275 1705 66 1 0 0 0 1 4095 261625 2532530 7508501 9321312 5715424 1899612 359502 39325 2431 78 1
+stirling2 0-d float64 float64 () 7770
+stirling2 empty ndarray float64 (0,)
+stirling2 float TypeError Argument `N` must contain only integers
+stirling2 K float TypeError Argument `K` must contain only integers
+stirling2 bool TypeError Argument `N` must contain only integers
+stirling2 shapes ValueError operands could not be broadcast together with shapes (2,) (3,)
+stirling2 uint8 float64 float64 () 7.59792161e+45
+stirling2 overflow float64 float64 () inf
+stirling2 exact int object () 120281916236912381487756662589369969654000960303911410263257815999750541384624790645
+stirling2 exact 0-d ndarray object () 7770
+stirling2 exact grid ndarray object (15, 15) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1 3 1 0 0 0 0 0 0 0 0 0 0 0 0 1 7 6 1 0 0 0 0 0 0 0 0 0 0 0 1 15 25 10 1 0 0 0 0 0 0 0 0 0 0 1 31 90 65 15 1 0 0 0 0 0 0 0 0 0 1 63 301 350 140 21 1 0 0 0 0 0 0 0 0 1 127 966 1701 1050 266 28 1 0 0 0 0 0 0 0 1 255 3025 7770 6951 2646 462 36 1 0 0 0 0 0 0 1 511 9330 34105 42525 22827 5880 750 45 1 0 0 0 0 0 1 1023 28501 145750 246730 179487 63987 11880 1155 55 1 0 0 0 0 1 2047 86526 611501 1379400 1323652 627396 159027 22275 1705 66 1 0 0 0 1 4095 261625 2532530 7508501 9321312 5715424 1899612 359502 39325 2431 78 1
+stirling2 exact far ndarray object (3,) 6046910892456636121800078418487534474025 301 6269303204311914748134162334536864545371195565612538411828535298444143498502249250
+factorial int8 ndarray float64 (4,) 1 6 24 120
+factorial uint8 ndarray float64 (4,) 1 6 24 120
+factorial int16 ndarray float64 (4,) 1 6 24 120
+factorial uint16 ndarray float64 (4,) 1 6 24 120
+factorial int32 ndarray float64 (4,) 1 6 24 120
+factorial uint32 ndarray float64 (4,) 1 6 24 120
+factorial int64 ndarray float64 (4,) 1 6 24 120
+factorial uint64 ndarray float64 (4,) 1 6 24 120
+stirling2 beyond the doubles int64 int64 () 120
+bernoulli 0 ndarray float64 (1,) 1
+bernoulli 1 ndarray float64 (2,) 1 -0.5
+bernoulli 2.7 ndarray float64 (3,) 1 -0.5 0.166666667
+bernoulli True ndarray float64 (2,) 1 -0.5
+bernoulli 30 ndarray float64 (31,) 1 -0.5 0.166666667 0 -0.0333333333 0 0.0238095238 0 -0.0333333333 0 0.0757575758 0 -0.253113553 0 1.16666667 0 -7.09215686 0 54.9711779 0 -529.124242 0 6192.12319 0 -86580.2531 0 1425517.17 0 -27298231.1 0 601580874
+bernoulli -1 ValueError n must be a non-negative integer.
+bernoulli nan ValueError cannot convert float NaN to integer
+bernoulli inf OverflowError cannot convert float infinity to integer
+bernoulli [3] ValueError n must be a non-negative integer.
+bernoulli None ValueError n must be a non-negative integer.
+bernoulli '3' TypeError '<' not supported between instances of 'str' and 'int'
+bernoulli (301,) 280 [0.0, -inf, 0.0, inf, 0.0, -inf]
+euler 0 ndarray float64 (1,) 1
+euler 1 ndarray float64 (2,) 1 0
+euler 2.7 ndarray float64 (3,) 1 0 -1
+euler True ndarray float64 (2,) 1 0
+euler 30 ndarray float64 (31,) 1 0 -1 0 5 0 -61 0 1385 0 -50521 0 2702765 0 -199360981 0 1.93915121e+10 0 -2.40487968e+12 0 3.70371188e+14 0 -6.93488744e+16 0 1.55145342e+19 0 -4.08707251e+21 0 1.25225964e+24 0 -4.41543893e+26
+euler -1 ValueError n must be a non-negative integer.
+euler nan ValueError cannot convert float NaN to integer
+euler inf OverflowError cannot convert float infinity to integer
+euler [3] ValueError n must be a non-negative integer.
+euler None ValueError n must be a non-negative integer.
+euler '3' TypeError '<' not supported between instances of 'str' and 'int'
+euler (301,) 244 [0.0, inf, 0.0, -inf, 0.0, inf]
+own
+binom 0x1.8fb4db5221a41p-661 0x1.2420dcb006a53p+995 -0x1.119da1b5f7d83p+2 0x1.a8b370027895ep+617
+binom True
+comb 0x1.8330c0c8aef36p+993 0x1.9d4965077dfecp+994 0x1.5d0a173b67104p+792
+comb True
+perm 0x1.e19eebf4d0f5cp+24 0x1.edafbd56f533fp+378 0x1.0ee84a4672f59p+98
+perm True
+factorial2 0x1.a400000000000p+6 0x1.5f88826700c36p+62 0x1.5611dabe37e61p+1018
+factorial2 True
+stirling2 0x1.ba80000000000p+10 0x1.522d7a97b6d55p+381 0x1.9630e4fb12dcbp+419 0x1.369642854d504p+433
+stirling2 True
+repetition 0x1.01afefa3376fbp+786 0x1.0000000000000p+119 0x1.56e1fc2f8f359p-998
+factorialk extended 0x1.43f9c56a9eae7p+2 0x1.7b086846e008ap+900 0x1.04476db1e77e2p+38
+limits inf inf inf inf
+bernoulli -0x1.0330330330330p-2 -0x1.882ea65d5f668p+260 0x1.e6c8ad47dd95ap+1016
+euler 0x1.50d9c31c24d50p+48 0x1.f35787ff8488ep+459 -0x1.27cbc8bc7b636p+1018
+whole True
+scipy.special.factorialk: an order k between 0 and 2**-20 is not supported in Sagebrush
+refused after the start: 0 True True

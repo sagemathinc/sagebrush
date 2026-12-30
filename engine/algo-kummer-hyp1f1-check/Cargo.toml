@@ -1,0 +1,16 @@
+[package]
+name = "sagebrush-algos-kummer-hyp1f1-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent checks of values of M, U and 0F1: identities evaluated on a rational series in 512-bit fixed point. Shares no code with the pack."
+
+[lib]
+name = "hyp1f1_check"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+num-traits = "0.2"
+
+[lints]
+workspace = true

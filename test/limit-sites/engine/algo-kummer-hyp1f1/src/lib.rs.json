@@ -1,0 +1,252 @@
+{
+ "engine/algo-kummer-hyp1f1/src/lib.rs ::  :: pub max_bits: u64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs ::  :: pub max_steps: u64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: cap :: Method::Large => (max_steps / 10).max(20_000), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: cap :: Method::Quadrature if p > 100 => max_steps.max(200_000).saturating_mul(25) / 2 / p, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: cap :: _ => u64::MAX, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: cap :: fn cap(m: Method, p: u64, max_steps: u64) -> u64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: cap :: limited: bool, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: cx :: EvalC { re: e.value, im, err: (e.err, if e.value.is_nan() { f64::INFINITY } else { 0.0 }), status: e.status, mant: (e.mant, im), exp: e.exp, mant_err: (e.mant_err, if e.value.is_nan() { f64::INFINITY } else { 0.0 }), method: e.method, bits: e.bits, steps: e.steps, limited: e.limited } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: default :: Options { max_steps: 200_000, max_bits: 12_000, scaled: false, stop: None } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: default :: pub limited: bool, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: default :: pub limited: bool, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: drive :: if next == u64::MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: drive :: let all = o.max_steps.saturating_mul(3000); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: drive :: let max_steps = o.max_steps; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: drive :: let mut next = u64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: drive :: let mut w = Work::new(max_steps, all, u64::MAX, o.stop); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: drive :: let mut w = Work::new(max_steps.min(max_steps.saturating_mul(1200) / p).min(cap(m, p, max_steps)).min(left / weight / share), all, p, o.stop); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: drive :: let mut w = Work::new(o.max_steps.min(100_000).min(cap(m, 100, o.max_steps)), all, 100, o.stop); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: drive :: let next = if p < GAMMA_BITS - 100 && next > GAMMA_BITS && next != u64::MAX { GAMMA_BITS - 100 } else { next }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: drive :: let top = o.max_bits.clamp(128, sagebrush_ball::PREC_MAX / 4); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: drive :: n.limited |= !live.is_empty() && top < sagebrush_ball::PREC_MAX / 4; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: drive :: n.limited |= w.limited; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: drive :: n.limited |= w.limited; #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: exact_diff :: x.iter().fold(Ball::zero(), |s, &y| Ball::add(&s, &Ball::from_f64_exact(y).unwrap_or_else(Ball::zero), sagebrush_ball::PREC_MAX - 64)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: exact_zeros_have_no_limit_of_their_own :: assert_eq!((exactly_zero(&a, Some(&c), Some(&c), &one, 150, false, &mut w), w.limited), (zero, !zero)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: exact_zeros_have_no_limit_of_their_own :: fn exact_zeros_have_no_limit_of_their_own() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: exact_zeros_have_no_limit_of_their_own :: for (max, zero) in [(200_000, false), (400_000, true)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: exact_zeros_have_no_limit_of_their_own :: let mut w = Work::new(max, 0, 128, None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: exactly_zero :: if n > (w.max / 2000).max(100) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: exactly_zero :: let p = sagebrush_ball::PREC_MAX - 64; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: exactly_zero :: w.limited |= n < 100_000; // (more bits than those the arithmetic has) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: f_methods :: if n.is_nan() || n > o.max_steps as f64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: f_methods :: spent.limited |= n < STEPS_MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: m_methods :: if fits(a, last, o.max_steps as f64) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: m_methods :: n.limited |= fits(a, last, STEPS_MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: only_a_lack_of_bits_is_tried_again :: let go = |a: f64, c: f64, x: f64, max: u64| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: only_a_lack_of_bits_is_tried_again :: let mut w = Work::new(max, u64::MAX, 128, None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: pack :: if n.stopped { Eval { steps: n.steps, ..special(f64::NAN, Status::Stopped) } } else { Eval { limited: refused && n.limited, ..e } } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: pack_any :: Eval { value, err, status, mant, exp, mant_err, method, bits: prec, steps, limited: false } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: pack_c :: if n.stopped { cx(Eval { steps: n.steps, ..special(f64::NAN, Status::Stopped) }) } else { EvalC { limited: refused && n.limited, ..e } } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: pack_c_any :: EvalC { re: vr, im: vi, err: (er, ei), status, mant, exp, mant_err: (qr, qi), method, bits: prec, steps, limited: false } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: quadratures_with_few_bits_keep_their_bounds :: let mut w = Work::new(100_000, u64::MAX, 128, None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: special :: Eval { value: v, err, status, mant: m, exp: e, mant_err: err, method: Method::Special, bits: 0, steps: 0, limited: false } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: u_methods :: if conn && !v.contains(&Connection) && terms(a, b, r) < 0.5 * o.max_steps.max(200_000) as f64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: u_methods :: if u_last(a, b).is_some_and(|n| n <= (o.max_steps / 100).max(3000)) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: u_methods :: let conn = !(int && u_last(a, b).is_some()) && terms(a, b, r) * 0.25 < o.max_steps as f64; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: u_methods :: let few = |t: f64| t >= 0.5 * o.max_steps as f64 && t < STEPS_MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: u_methods :: spent.limited |= u_last(a, b).is_some_and(|n| !v.contains(&Finite) && (n as f64) < STEPS_MAX) || !(int && u_last(a, b).is_some()) && few(terms(a, b, r)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: u_zero :: let mut w = Work::new(o.max_steps, 0, 200, o.stop); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-kummer-hyp1f1/src/lib.rs :: u_zero :: let n = Spent { steps: w.used, limited: w.limited, stopped: w.stopped }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
