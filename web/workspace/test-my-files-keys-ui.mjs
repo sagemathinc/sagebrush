@@ -163,7 +163,10 @@ try {
   }
   const both = async () => [await P.ev(`ui.unsafe()`), await Q.ev(`ui.unsafe()`)], unsaid = await both();
   // (as after "I have my code", and its last characters typed)
-  await P.ev(`(() => { const d = keys.current; void ui.saved(d, async () => { d.recoverySaved = true; localStorage.saved = 1; }); return true; })()`);
+  // (the stand-in keeps it in localStorage, which another tab may see later than a message: told once it's there)
+  await P.ev(`(() => { const d = keys.current; void ui.saved(d, async () => { d.recoverySaved = true; localStorage.saved = 1; await new Promise((r) => (window.goSaved = r)); }); return true; })()`);
+  await Q.until(`!!localStorage.saved`, 10000);
+  await P.ev(`(goSaved(), true)`);
   await Q.until(`ui.unsafe() === null`, 3000).catch(() => {});
   const said = await both();
   ok(J([unsaid, said]) === J([["check", "check"], [null, null]]), "the code found to be saved in one tab: another one of this browser knows at once, without being looked at", [unsaid, said]);
