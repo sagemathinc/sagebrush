@@ -141,13 +141,13 @@ try {
     ok(id, await seen(`[...(${block("Claude")}?.querySelectorAll(".pace-sub") ?? [])].some((x) => [...x.children].filter((y) => !y.matches(".pace-bar")).map((y) => y.innerText.trim()).join(", ") === ${J(want)})`), unsaid.unsaid ? "…a guess of its host's isn't told as one" : "limited until when, with the day", await rows("Claude"));
   }
 
-  // ---- times: near the end to the minute; a moment before midnight is the next day's; one of last week with its date
+  // ---- times: near the end to the minute; a moment before midnight is the next day's; one from days ago with its date
   const far = weeks["far box"]; weeks["far box"] = () => ({ now: NOW, since, subs: [] });
-  await shut(); labNow = [sub("claude", "default", "c1", 0.01, 148 - 1 / 3600, 0.6), { agent: "codex", id: "default", of: "x1", samples: [[NOW - 216 * HOUR, 0.5, NOW - 72 * HOUR]] }]; await open();
+  await shut(); labNow = [sub("claude", "default", "c1", 0.01, 148 - 1 / 3600, 0.6), { agent: "codex", id: "default", of: "x1", samples: [[NOW - 160 * HOUR, 0.5, NOW + 8 * HOUR]] }]; await open();
   ok("UR-minutes", await seen(`${block("Claude")}?.querySelector(".pace-state")?.innerText.trim() === "Runs out 8:24 PM"`), "24 minutes left: to the minute, never a time that's past", await words("Claude", ".pace-state"));
   ok("UR-midnight", (await rows("Claude"))[0] === "lab box's own, 1% left, resets Jan 5, 12 AM", "a second before midnight: the date and the hour are of the same moment", await rows("Claude"));
   await press("pace how codex");
-  ok("UR-date", await seen(`(${block("Codex")}?.querySelector(".pace-note")?.innerText ?? "").includes("the oldest number here is from Dec 20, 8 PM")`), "a number from more than a week ago: its date", await words("Codex", ".pace-note"));
+  ok("UR-date", await seen(`(${block("Codex")}?.querySelector(".pace-note")?.innerText ?? "").includes("the oldest number here is from Dec 23, 4 AM")`), "a number from most of a week ago: its date", await words("Codex", ".pace-note"));
 
   // ---- some of the use isn't known: a reset with no number for hours before it
   const gap = (agent, of, used) => ({ agent, id: "default", of, samples: [[NOW - 24 * HOUR, 0.6, NOW - 10 * HOUR], [NOW - 60_000, used, NOW + 158 * HOUR]] });
@@ -249,8 +249,8 @@ try {
   await shut(); since = NOW - 24 * HOUR; labNow = [at("close", [[24, 0.72], [0, 0.86]], 24)]; await open();
   ok("UR-close", (await seen(`${block("Claude")}?.querySelector(".pace-state")?.innerText.trim() === "Too close to say"`)) && (await words("Claude", ".pace-note")) === "At this rate it may or may not last the week: one percent more or less decides it.", "a day is noted, and a percent decides: that's said, and what it means", [await words("Claude", ".pace-state"), await words("Claude", ".pace-note")]);
   await shot("rate-close"); await size(223, 480, true); await sleep(200); const closeFits = await ev(beyond); ok("UR-close-fits", closeFits[0] <= 0 && closeFits[1] <= 0 && closeFits.length === 2, "…on a very narrow screen too", closeFits); await shot("rate-close-223"); await size(1280, 900);
-  await shut(); labNow = [at("asked", [[24, 0.5], [5, 0.6]], 70, { failing: NOW - 4 * HOUR }), at("quiet", [[24, 0.3], [3, 0.4]], 80), at("used", [[24, 0.4], [0, 0.6]], 90), { agent: "claude", id: "silent", samples: [], failing: NOW - 6 * HOUR }]; await open();
-  ok("UR-old-number", (await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 4`)) && J(await rows("Claude")) === J(["asked, 40% left, resets Fri 6 PM, no answer for 4 h", "quiet, 60% left, resets Sat 4 AM, from 3 h ago", "used, 40% left, resets Sat 2 PM", "silent, not reported yet, no answer for 6 h"]) && (await tiles("Claude"))[1] === "used, over 19 h: about 0.44 a day", "a number over an hour old says so on its row, or since when it was asked for in vain; the rate is \"about\"", [await rows("Claude"), await tiles("Claude")]);
+  await shut(); labNow = [at("asked", [[24, 0.5], [5, 0.6]], 70, { failing: NOW - 4 * HOUR }), at("quiet", [[24, 0.3], [3, 0.4]], 80), at("used", [[24, 0.4], [0, 0.6]], 90), { agent: "claude", id: "silent", samples: [], failing: NOW - 6 * HOUR }, at("off", [[33, 0.4], [9, 0.7]], -3)]; await open();
+  ok("UR-old-number", (await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 5`)) && J(await rows("Claude")) === J(["asked, 40% left, resets Fri 6 PM, no answer for 4 h", "quiet, 60% left, resets Sat 4 AM, from 3 h ago", "used, 40% left, resets Sat 2 PM", "silent, not reported yet, no answer for 6 h", "off, not heard since its reset"]) && (await tiles("Claude"))[1] === "used, over 19 h: about 0.44 a day", "a number over an hour old says so on its row, or since when it was asked for in vain; the rate is \"about\"; one that is off since before its reset has none", [await rows("Claude"), await tiles("Claude")]);
   const fit = fits.replace(".pace-sub > span", ".pace-sub > span:not(.unknown + span)"), oldFits = await ev(fit); // ("not reported yet" goes on over the empty place of the reset)
   await shot("rate-old"); await size(360, 740, true); await sleep(200);
   ok("UR-old-fits", oldFits && await ev(fit), "…and nothing of it is cut, on a phone either", oldFits); await shot("rate-old-phone"); await size(1280, 900); since = wasSince;

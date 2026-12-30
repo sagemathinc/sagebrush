@@ -12,6 +12,8 @@
 //     said holds for all between them: that they last, that they run out, "at least", "under" where no number rose. Where the
 //     bounds disagree on whether it lasts, nothing is said of it (`state` measuring). One subscription with no measured time
 //     yet has no upper bound, nor has the sum.
+//   - A number whose week is over, and that's over an hour old, is no number any more: nobody said what was used since. Its
+//     subscription is as one that never said any (`over`).
 //   - One percent less in the same week is the same number, by another rounding. More less is the truth from then on (a limit
 //     was raised, say), and that subscription is measured anew from there.
 //   - The forecast uses first what resets soonest, as the hosts choose (host/src/pool.ts); what's left at a reset is lost.
@@ -35,6 +37,8 @@ export type Sub = { name: string; who?: string; since: number; limited?: number;
 export type SubNow = { i: number; name: string; left?: number; resets?: number; at?: number; lost?: number; limited?: number; unsaid?: true;
   /** its number is over an hour old, or there's none; since when it was asked for in vain; in use now */
   old?: true; failing?: number; busy?: true;
+  /** its number was of a week that's over, and it wasn't heard of since: not known, as if it had never said any */
+  over?: true;
   /** from when on its use is counted */
   from?: number };
 /** none: no number is known. measuring: too little is noted for a rate. out: all are used up within a week, or are now.
@@ -142,17 +146,18 @@ export function weekRate(subs: readonly Sub[], now: number): Rate {
   const l = together(subs).map((s) => { const from = Math.max(now - DAY, s.since); return { ...s, from, ...followed(s.samples.filter((x) => x.t <= now), from) }; }), here = l.filter((s) => !s.gone);
   const full: (Bucket & { over: boolean })[] = [], shown: SubNow[] = [];
   // (not heard of since, or since its week was over if all of that was used)
-  const heard = (s: Sample) => (s.used < 1 ? s.t : Math.max(s.t, Math.min(now, s.resets))), silent = (s: Sample) => now - heard(s) > GAP;
+  const heard = (s: Sample) => (s.used < 1 ? s.t : Math.max(s.t, Math.min(now, s.resets))), silent = (s: Sample) => now - heard(s) > GAP, past = (s: Sample) => s.resets <= now && now - s.t > GAP;
   for (const s of here) {
     const limited = { ...((s.limited ?? 0) > now ? { limited: s.limited!, ...(s.unsaid ? { unsaid: true as const } : {}) } : {}), ...(!s.now || silent(s.now) ? { old: true as const, ...(s.failing !== undefined ? { failing: s.failing } : {}) } : {}), ...(s.rose !== undefined && now - s.rose < BUSY ? { busy: true as const } : {}) };
     if (!s.now) { shown.push({ i: s.i, name: s.name, ...limited }); continue; }
-    // (its reset has passed: all of it is there again, till a week later)
+    if (past(s.now)) { shown.push({ i: s.i, name: s.name, at: s.now.t, over: true, ...limited, old: true, ...(s.failing !== undefined ? { failing: s.failing } : {}) }); continue; }
+    // (its reset was within the hour: all of it is there again, till a week later)
     const { t, used, resets } = s.now, over = resets <= now;
     const b = { i: s.i, over, left: over ? 1 : Math.min(1, Math.max(0, 1 - used)), until: over ? resets + WEEK * (Math.floor((now - resets) / WEEK) + 1) : resets };
     full.push(b); shown.push({ i: s.i, name: s.name, left: b.left, resets: b.until, at: t, from: s.start, ...limited });
   }
   // (one that's gone goes on no longer: what it used is only a part of the day's)
-  const noted = l.filter((s) => s.now).map((s) => {
+  const noted = l.filter((s) => s.now && (s.gone || !past(s.now))).map((s) => {
     const start = s.gone ? s.from : s.start, to = s.gone ? now : heard(s.now!), old = !s.gone && silent(s.now!), ms = Math.max(0, (old ? to : now) - start), enough = ms >= LEAST, known = to - start - s.gap, late = !!s.gone && s.start > s.from;
     // (its rate a day; of one that's just begun to be noted, what it used)
     const a = (x: number, over: number) => (enough ? (Math.max(0, x) * DAY) / over : Math.max(0, x));
@@ -209,7 +214,8 @@ const percent = (x: number) => (x <= 0 ? "0%" : x >= 1 ? "100%" : `${Math.min(99
 /** What's said of it, a sentence or two for each of: what's left, the rate, whether it lasts, the most that does, the next
  *  reset, and what the numbers are from. `clock`: a time to come, as the reader has it. */
 export function rateLines(r: Rate, now: number, clock: (at: number) => string): string[] {
-  const names = r.unknown.length ? `No weekly number yet: ${r.unknown.join(", ")}.` : "";
+  const of = (over: boolean) => r.subs.filter((s) => s.left === undefined && !!s.over === over).map((s) => s.name).join(", ");
+  const names = [of(false) && `No weekly number yet: ${of(false)}.`, of(true) && `Not heard since its week was reset, so not known: ${of(true)}.`].filter(Boolean).join(" ");
   if (!r.known) return [names || "No subscription is signed in."];
   const when = (at: number) => `${clock(at)} (in ${long(at - now)})`, over = r.recorded >= DAY ? "over the last 24 hours" : `over the ${long(r.recorded)} noted so far`;
   const told = r.state !== "measuring", shown = ratesShown(r), lines = [`${r.room} of ${many(r.known, "subscription")} with room now. About ${num(r.left)} of ${many(r.known, "weekly limit")} left.${names && ` ${names}`}`];

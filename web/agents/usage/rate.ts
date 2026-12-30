@@ -37,7 +37,7 @@ const close = (r: Rate) => r.state === "measuring" && r.perDay !== null && !r.le
 /** The answer, in a few words. When they run out is a forecast: to the hour, to the minute in the last two; and of those with
  *  a number alone, where some have none. Where more was used, perhaps, than is known (`least`): only probably, or by then. */
 export const headline = (r: Rate, now: number) => r.state === "more" ? (r.least || r.old ? "Probably room to use more" : "Room to use more") : r.state === "right" ? (r.least || r.old ? "Probably about right" : "About right")
-  : r.state === "out" ? `${r.unknown.length ? `${r.known} of ${r.all} ` : ""}${r.out === null || r.out <= now ? "used up" : `${r.unknown.length && r.known > 1 ? "run" : "runs"} out ${r.old ? "about " : r.least ? "by " : ""}${soon(forecast(r.out, now, r.least && !r.old), now)}`}`.replace(/^[ru]/, (c) => c.toUpperCase()) : r.state === "none" ? "Not reported yet" : close(r) ? "Too close to say" : `Measuring since ${soon(r.since, now)}`;
+  : r.state === "out" ? `${r.unknown.length ? `${r.known} of ${r.all} ` : ""}${r.out === null || r.out <= now ? "used up" : `${r.unknown.length && r.known > 1 ? "run" : "runs"} out ${r.old ? "about " : r.least ? "by " : ""}${soon(forecast(r.out, now, r.least && !r.old), now)}`}`.replace(/^[ru]/, (c) => c.toUpperCase()) : r.state === "none" ? (r.subs.some((s) => s.over) ? "Not heard since the reset" : "Not reported yet") : close(r) ? "Too close to say" : `Measuring since ${soon(r.since, now)}`;
 
 /** One program's block. `open`: what the person opened of it, kept by who draws it anew; `redraw` once that changed. */
 export function pace(program: string, r: Rate, now: number, open: { how?: boolean; all?: boolean }, redraw: () => void, here?: number): HTMLElement {
@@ -74,7 +74,7 @@ export function pace(program: string, r: Rate, now: number, open: { how?: boolea
     if (known) fill.style.width = `${percent(s.left!)}%`;
     const reset = s.resets === undefined ? "" : `resets ${soon(s.resets, now)}`;
     return el("li", `pace-sub${s.i === here ? " here" : ""}`, s.i === here ? { tabIndex: -1, "data-key": "pace here", "aria-current": "true" } : {}, el("span", "pace-name", { title: s.name }, s.name), el("span", `pace-bar${known ? "" : " unknown"}`, { "aria-hidden": "true" }, known && fill),
-      el("span", "pace-left", {}, known ? (s.left! <= 0 ? "used up" : `${percent(s.left!)}% left`) : "not reported yet"), el("span", "pace-reset", {}, reset),
+      el("span", "pace-left", {}, known ? (s.left! <= 0 ? "used up" : `${percent(s.left!)}% left`) : s.over ? "not heard since its reset" : "not reported yet"), el("span", "pace-reset", {}, reset),
       // (its 5 hours are used up, say: no turn on it until then. An end that's its host's guess isn't told)
       waits ? el("span", "pace-lost", {}, icon("measuring"), s.unsaid ? "limited" : `limited until ${soon(s.limited!, now)}`) : lost && el("span", "pace-lost", { title: `At this pace, ${upTo}${lost} of it is still unused when it resets` }, icon("lost"), `${upTo}${lost} unused then`)
       // (an old number says so, and why where that's known; its 5 hours only say that it's in use)
