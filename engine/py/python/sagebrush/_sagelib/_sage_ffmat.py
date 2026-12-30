@@ -2877,6 +2877,11 @@ def _echelon(rows, base, ncols, want_rows=True, lim=None):
     nrows = len(rows)
     if not nrows:
         return [], [], base.one()
+    if lim is None:
+        X, p = _ext_route(base, nrows, min(nrows, ncols), ncols)
+        if p:
+            # (no determinant factor: det has its own way there)
+            return X.echelon(rows, base, p, ncols, want_rows) + (None,)
     B = _ech_bin(base, nrows, ncols)
     p = B._ech_bin_route(base, nrows, ncols, want_rows, B._ech_out_cost(base, nrows, ncols) if want_rows else 0) if B else None
     if p:
@@ -3776,6 +3781,9 @@ class FFMatrix(_ToNumPy):
                     if p == 2:
                         return _packed(A._base, r, c, rows)
                     return FFMatrix(A._base, rows, c)
+            X, p = _ext_route(A._base, r, k, c)
+            if p:
+                return FFMatrix(A._base, X.product(A._rows, o._rows, A._base, p, r, k, c), c)
             cols = o.columns()
             z = A._base.zero()
             out = []
@@ -4049,6 +4057,11 @@ class FFMatrix(_ToNumPy):
         res = _echelon_packed(self, False) if _packed_words(self) is not None else None
         if res is not None:
             return res[2] if len(res[1]) == self._nr else self._base.zero()
+        X, p = _ext_route(self._base, self._ncols, self._ncols, self._ncols)
+        if p:
+            return X.det(self._rows, self._base)
+        if isinstance(self._base, _ff.FiniteField_ext):
+            return _small_det(self._rows, self._base, self._ncols)
         m, piv, d = _echelon(self._rows, self._base, self._ncols, want_rows=False)
         return d if len(piv) == self.nrows() else self._base.zero()
 
@@ -4374,7 +4387,7 @@ class FFMatrix(_ToNumPy):
                     x[col] = got[i]
                 del got
                 return FFMatrix(base, x, k)
-            if k and _engine_echelon_route(self._base, self.nrows(), n + k):
+            if k and (_engine_echelon_route(self._base, self.nrows(), n + k) or _ext_route(self._base, self.nrows(), min(self.nrows(), n + k), n + k)[1]):
                 # all right-hand sides in one [A | B] (in Rust): a pivot in
                 # any of B's columns means that column has no solution
                 aug = [list(r) + [self._base(x) for x in br] for r, br in zip(self._rows, b._rows)]
@@ -4593,6 +4606,16 @@ class FFMatrix(_ToNumPy):
             (a, b), (c, d) = self._rows
             trace = a + d
             return _own_poly(R([d * trace - (b * c + d * d), -trace, self._base.one()]))
+        # (its many calls pay from a size that grows with the square of the
+        # field's degree, about here by measurement)
+        X, p = _ext_route(self._base, n, n, 2 * n)
+        if p and n >= max(8, self._base._n ** 2 // 8):
+            blocks = X.charpoly_blocks(self._rows, self._base, p)
+            if blocks is not None:
+                f = R(1)
+                for c in blocks:
+                    f = f * R(c)
+                return _own_poly(f)
         h = _hessenberg([list(r) for r in self._rows], self._base)
         # p_k(x) = (x - h_kk) p_{k-1} - sum_i h_ik (prod h_{j+1,j}) p_{i-1}
         x = R.gen()
@@ -4867,6 +4890,28 @@ def _engine_echelon(rows, base, ncols, p, want_rows):
 # (tests: False keeps every matrix off the binary route, for the JSON
 # route's own cases, test/ffmat_echelon_admission.py)
 _ECH_BIN_ENABLED = True
+
+
+def _ext_route(base, r, k, c):
+    """(lib/_sage_ffmat_ext.py, p) when it takes an r x k by k x c product
+    over base = GF(p^n), n > 1, or an echelon form of that work, else
+    (None, None)."""
+    if not isinstance(base, _ff.FiniteField_ext) or r * k * c < _EXT_MIN:
+        return None, None
+    import _sage_ffmat_ext
+    p = _sage_ffmat_ext.admits(base, r, k, c)
+    return (_sage_ffmat_ext, p) if p else (None, None)
+
+
+def _small_det(rows, base, n):
+    """The determinant of an n x n matrix over GF(p^n) by the loop (lim: the
+    way that gives the determinant's factor too)."""
+    m, piv, d = _echelon(rows, base, n, want_rows=False, lim=n)
+    return d if len(piv) == n else base.zero()
+
+
+# the least number of products of elements for which that route is asked
+_EXT_MIN = 200
 
 
 # (tests: False keeps every product on the loop)
