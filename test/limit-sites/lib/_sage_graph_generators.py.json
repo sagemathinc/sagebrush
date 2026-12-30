@@ -1,0 +1,12 @@
+{
+ "lib/_sage_graph_generators.py :: _GraphGenerators.__call__ :: raise NotImplementedError(\"the graphs of a given size are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "an option that isn't written yet: Sage's size=, the graphs with that many edges; the graphs on n vertices are given"
+ },
+ "lib/_sage_graph_generators.py :: _letters :: except (TypeError, ValueError, OverflowError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "an except clause: an entry or label that is no number is told apart, no size is limited"
+ }
+}

@@ -425,6 +425,10 @@
    "class": "NOT-SOURCE",
    "why": "the pairing key this tab made just before a sign-out, taken back out of that database: no source store"
   },
+  "workspace/hostlink/device-key.ts|1|try { await req(run(db.transaction(STORE, \"readwrite\").objectStore(STORE))); } finally { db.close(); }": {
+   "class": "NOT-SOURCE",
+   "why": "a key made only to try that database, put there and removed again: no source store"
+  },
   "workspace/hostlink/device-key.ts|2|const s = db.transaction(STORE, \"readwrite\").objectStore(STORE);": {
    "class": "NOT-SOURCE",
    "why": "the pairing key's one record removed from that database: no source store"

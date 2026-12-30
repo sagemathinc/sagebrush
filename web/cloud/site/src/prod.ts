@@ -6,15 +6,19 @@
 // signed-in account (SYNC_ADMIT "all", a reviewed text binding, sagebrush#4142) or SYNC_ACCOUNTS, a secret
 // (comma-separated account ids); who gets sync is an account with a plan (SYNC_EMAILS or an active class).  The kill
 // switch is both: unset SYNC_ADMIT (a config change) and empty SYNC_ACCOUNTS; production binds no
-// SYNC_TEST_ACCOUNTS (test-no-test-accounts-in-prod.mjs).  Its two object classes, and
-// connected computers' two and the host relay's one, are exported here, for the production config's bindings.
+// SYNC_TEST_ACCOUNTS (test-no-test-accounts-in-prod.mjs).  My files' cloud volumes (/api/cloud/v1/) answer before it, for
+// the accounts in CLOUD_ACCOUNTS only (web/cloud/sync/my-files-on.ts); unset, nobody, which is its kill switch.  Sync's
+// two object classes, the volumes' one, connected computers' two and the host relay's one are exported here, for the
+// production config's bindings.
 import { env } from "cloudflare:workers";
 import { handleSync, type Env as SyncSiteEnv } from "../../sync/server.ts";
+import { handleCloud, type CloudEnv } from "../../sync/cloud-route.ts";
 import site from "./index.ts";
 import { handleRelayAccounts, type RelayTokenEnv } from "./relay-token.ts";
 import { publicSignedWriteRefusal } from "../../share/signer.ts";
 export { SyncAccount } from "../../sync/account.ts";
 export { SyncDoc } from "../../sync/doc.ts";
+export { SyncVolume } from "../../sync/volume.ts";
 // (connected computers: the relay's and the account's object classes, for the production config's bindings)
 export { RemoteRelay } from "../../remote/relay.ts";
 export { RemoteAccount } from "../../remote/account.ts";
@@ -36,7 +40,8 @@ export default {
     // relay's own question)
     const relay = await handleRelayAccounts(request, env as unknown as RelayTokenEnv, ctx);
     if (relay) return relay;
-    return (await handleSync(request, env as unknown as SyncSiteEnv)) ?? site.fetch!(request, e, ctx);
+    // (cloud volumes: 404 but for the accounts in CLOUD_ACCOUNTS)
+    return (await handleCloud(request, env as unknown as CloudEnv)) ?? (await handleSync(request, env as unknown as SyncSiteEnv)) ?? site.fetch!(request, e, ctx);
   },
   scheduled: site.scheduled,
 } satisfies ExportedHandler;

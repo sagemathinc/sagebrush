@@ -93,7 +93,11 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   const db = env.SHARE_DB!;
   const s = await signedIn(req, env, ctx);
   if (s === "unavailable") return err(503, "sign-in can't be checked right now; try again soon");
-  if (!s) return err(401, "not signed in");
+  if (!s) {
+    // The sign-in prompt can describe the site's invitation policy before someone creates an account.
+    if (req.method === "GET" && url.pathname === "/api/relay/v1/tokens" && byInvitation(env)) return json({ error: "not signed in", invitation: true }, 401);
+    return err(401, "not signed in");
+  }
   if (!accountAllowed(env, s.id)) return json({ error: "the relay isn't enabled for this account", ...(byInvitation(env) ? { invitation: true } : {}) }, 403);
   const now = Math.floor(Date.now() / 1000);
   if (url.pathname === "/api/relay/v1/tokens" && req.method === "GET") {

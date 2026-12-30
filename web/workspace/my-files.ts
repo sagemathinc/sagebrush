@@ -95,6 +95,8 @@ export const MY_FILES = {
 export type Need =
   /** the account has no keys yet: the person sets My files up */
   | "setup"
+  /** the account has files in the notebook page's sync, and My files can't be set up beside them yet */
+  | "earlier"
   /** another of the person's browsers approves this one, or the recovery code does */
   | "approve"
   /** approved, and not yet added by the other browser */
@@ -257,6 +259,7 @@ const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
 const LOCKED: Record<Need, string> = {
   setup: "not in Cloud yet",
+  earlier: "not in Cloud yet: the notebook page syncs this account's files",
   approve: "not syncing yet: approve this browser",
   finishing: "not syncing yet: this browser is being added",
   others: "not syncing yet: which of your other browsers stay?",
