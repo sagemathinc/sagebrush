@@ -539,9 +539,21 @@ for (const offline of [false, true]) {
   W.halt(1); await W.start(1); const over = bring("n1", "who", "one more"), after = bring("n2", "who", "one more");
   ok(got.filter((r) => r.no === "repeat").length > 40 && got.at(-1).no === "repeat" && over.later === "many" && after.later === "many", "refused repeats count against that host's minute, also after this one started again", [over, after]);
   for (let i = 0; i < 20; i++) bring(`m${i}`, `more-${i}`, `more ${"abcdefghijklmnopqrst"[i]}`);
-  W.t += 61_000; for (let i = 0; i < HOST_MINUTE + 5; i++) bring(`k${i}`, `else-${i}`, `else ${i}`);
-  const said = B.chats.notices(b).filter((x) => /Messages from the agents on studio wait there for now: more than 60 messages in a minute/.test(x));
-  ok(said.length === 1, "the person is told that a host's limit holds messages up, once, not for each", B.chats.notices(b));
+  const said = () => B.chats.notices(b).filter((x) => /Messages from the agents on studio have had to wait there for ten minutes now: more than 120 messages in a minute/.test(x)), full = (k) => { W.t += 61_000; for (let i = 0; i < HOST_MINUTE + 5; i++) bring(`k${k}-${i}`, `else-${k}-${i}`, `else ${i}`); };
+  for (let k = 0; k < 9; k++) full(k);
+  const early = said().length; full(9); full(10);
+  ok(!early && said().length === 1, "a host's limit that holds messages up: the person is told once it has for ten minutes, not for each", [early, B.chats.notices(b)]);
+  W.end();
+}
+// ================= more than a minute's to an agent on another host
+{
+  const W = await two(), [A, B] = W.hosts, a = W.agent(0, 0), b = W.agent(1, 0), to = "a-1-0@big-server", L = "abcdefghijklmnopqrstuvwxyz", w = (i) => `word ${L[i % 26]}${L[Math.floor(i / 26)]}`, l = [];
+  const had = () => [...B.chats.texts(b), ...B.chats.all.get(b).queue.map((m) => m.text)];
+  for (let i = 0; i < 45; i++) l.push(await W.send(0, a, to, w(i)));
+  ok(l.slice(0, 40).every((x) => /^Delivered/.test(x)) && l.slice(40).every((x) => /^Held: more than 40 messages to @a-1-0@big-server in a minute, so it waits its turn and goes out by itself in about 60 seconds\. Don't send it again\./.test(x)) && B0(W) === 40, "to an agent on another host too: the 41st waits here, and its sender is told how long", [l.slice(38), B0(W)]);
+  W.halt(0); W.t += 60_000; await W.start(0); for (let i = 0; i < 60; i++) B.chats.finish(b);
+  await until(() => had().length === 45);
+  ok(had().join() === Array.from({ length: 45 }, (_, i) => w(i)).join(), "\u2026over a restart they go in their order, once each", had().slice(38));
   W.end();
 }
 // ================= the day's limit, which the person sets

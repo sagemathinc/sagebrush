@@ -15,6 +15,7 @@ import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSy
 import { join } from "node:path";
 import { BUSY_FOR_MS, busyWait, isBusy } from "../share.ts";
 import PINS from "./pins.json";
+import { agentEnv } from "./turn.ts";
 
 export type AgentKind = "claude" | "codex";
 export const AGENT_KINDS: readonly AgentKind[] = ["claude", "codex"];
@@ -58,7 +59,7 @@ export function atLeast(a: string, b: string): boolean {
 
 /** How long a program may take to answer: on a busy machine the same answer comes, only later, so a slow one is never
  *  taken for one that isn't there, or isn't signed in. Its version is asked again, once, before it's given up. */
-const STATUS_MS = 180_000, VERSION_MS = [60_000, 300_000];
+const LIMITS_MS = 30_000, STATUS_MS = 180_000, VERSION_MS = [60_000, 300_000];
 /** a program's output, or null if it couldn't run or took too long */
 function run(argv: string[], env?: Record<string, string>, timeout = STATUS_MS): { code: number | null; out: string; err: string } | null {
   try {
@@ -80,6 +81,17 @@ async function runAsync(argv: string[], env?: Record<string, string>, timeout = 
       await new Promise((r) => setTimeout(r, busyWait(tries)));
     } finally { clearTimeout(timer); }
   }
+}
+
+/** The last lines a program needs to be told on its input, and no more. */
+async function runWith(argv: string[], input: string, env: Record<string, string | undefined>, cwd: string, timeout: number): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const p = Bun.spawn(argv, { cwd, stdin: new TextEncoder().encode(input), stdout: "pipe", stderr: "ignore", env });
+    timer = setTimeout(() => { try { p.kill(9); } catch {} }, timeout);
+    const out = await new Response(p.stdout).text();
+    return (await p.exited) === 0 ? out : null;
+  } catch { return null; } finally { clearTimeout(timer); }
 }
 
 /** What a program's status command says: signed in or not, and who as, in words made here and never the program's line as
@@ -120,7 +132,7 @@ export type ProgramsOptions = {
   /** a program was installed, whoever waits for it (nobody may, any more) */
   installed?: (k: AgentKind) => void;
   /** shorter times (tests) */
-  stallMs?: number; retryMs?: number; versionMs?: number[];
+  stallMs?: number; /** how long Claude Code may take to say how much is used (default: half a minute) */ limitsMs?: number; retryMs?: number; versionMs?: number[];
 };
 
 export function agentPrograms(o: ProgramsOptions) {
@@ -313,6 +325,27 @@ export function agentPrograms(o: ProgramsOptions) {
     signedIn.set(cacheKey(k, env), { at: Date.now(), ok: st.signedIn });
     return st;
   }
+  /** How much of this Claude subscription is used, as Claude Code says it without a turn (its answer to get_usage: the
+   *  `rate_limits` of it, as they come), or null: not known. It reads no settings, hooks or tool servers for that, keeps no
+   *  session, and runs in an empty folder. Anthropic's SDK has this question as an experimental one, and no page of theirs
+   *  tells of it: it may change, or go. */
+  async function limitsAsync(env: Record<string, string> = {}): Promise<Record<string, unknown> | null> {
+    const f = await findAsync("claude");
+    if (!f || f.how === "given") return null;
+    // (with a key that pays for each request, another service, or one sign-in for all in the environment, the answer isn't
+    //  about this subscription)
+    const all = { ...agentEnv(), ...env, DISABLE_AUTOUPDATER: "1" };
+    if (Object.entries(all).some(([k, v]) => v && /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)|CLAUDE_CODE_(USE_\w+|OAUTH_TOKEN))$/.test(k))) return null;
+    const empty = join(o.dir, "state", "empty");
+    try { mkdirSync(empty, { recursive: true, mode: 0o700 }); if (readdirSync(empty).length) return null; } catch { return null; }
+    const out = await runWith([f.bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", ""],
+      JSON.stringify({ type: "control_request", request_id: "limits", request: { subtype: "get_usage", skip_behaviors: true } }) + "\n", all, empty, o.limitsMs ?? LIMITS_MS);
+    for (const l of out?.split("\n") ?? []) try {
+      const m = JSON.parse(l);
+      if (m?.type === "control_response" && m.response?.request_id === "limits") { const r = m.response.response?.rate_limits; return r && typeof r === "object" ? r : null; }
+    } catch {}
+    return null;
+  }
   /** Whether `k` is signed in, cached: a yes for 10 minutes, a no for 5 seconds (so signing in shows at once). */
   function isSignedIn(k: AgentKind, env: Record<string, string> = {}, fresh = false): boolean {
     const f = find(k);
@@ -349,6 +382,6 @@ export function agentPrograms(o: ProgramsOptions) {
   const forget = (k: AgentKind) => { found.delete(k); for (const key of [...signedIn.keys()]) if (key.startsWith(k + "|")) signedIn.delete(key); };
   /** The host stops: so does a download, what came of it kept for the next start. */
   const stop = () => ending.abort();
-  return { known, find, findAsync, install, allow, allowed, size, stop, status, statusAsync, isSignedIn, signOut, signOutAsync, signInCommand, pinned, hostCopy, forget };
+  return { known, find, findAsync, install, allow, allowed, size, stop, status, statusAsync, limitsAsync, isSignedIn, signOut, signOutAsync, signInCommand, pinned, hostCopy, forget };
 }
 export type AgentPrograms = ReturnType<typeof agentPrograms>;
