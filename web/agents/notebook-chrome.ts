@@ -803,7 +803,10 @@ export function notebookChrome(o: {
   keys.dataset.nb = "keys";
   keys.onclick = () => o.comp()?.showKeys();
   const howRuns = link("How cells run", "/articles/notebook/01-how-cells-run", "How the notebook runs cells: what reruns when, and why");
-  const helpItems: HTMLElement[] = [keys, howRuns, link("llms.txt (for agents)", "/llms.txt", "For agents: what Sagebrush is and how to drive it"), link("Support", "https://cocalc.ai/support/new", "Ask for help: CoCalc's support form, in a new tab")];
+  // (a mail to the help address, the address itself in the row, for who has no mail program: no new tab)
+  const support = Object.assign(el("a", "", "Support: help@sagemath.com"), { href: "mailto:help@sagemath.com", title: "Write to help@sagemath.com" });
+  support.setAttribute("role", "menuitem");
+  const helpItems: HTMLElement[] = [keys, howRuns, link("llms.txt (for agents)", "/llms.txt", "For agents: what Sagebrush is and how to drive it"), support];
   const helpGroup = menuGroup(M, "Help", "help", () => {});
   helpGroup.button.title = "Keyboard shortcuts, how cells run, and where to get help";
   helpGroup.box.append(...helpItems);
