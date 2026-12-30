@@ -93,6 +93,7 @@ test("only for the commit named: empty, missing, short, or another commit reads 
     const seen = [], r = await go("before", {}, { env, seen }); assert.match(r.error, /cf's refusal stands/); assert.deepEqual([r.past, seen.length], [[false, false], 0]);
   }
 });
+const SITE_ONLY = ["STRIPE_KEY", "STRIPE_SECRETS", "STRIPE_REFUND_KEY", "DAILY_HEARTBEAT"];
 /** SITE_LICENCE_DOMAINS there, though our settings don't declare it */
 const more = (name, x, n = 1) => ({ [name]: (a) => { for (let k = 0; k < n; k++) a.bindings.push({ name: "SITE_LICENCE_DOMAINS", ...x }); } });
 test("a secret that may be there or not: equal with it on both Workers, on one, on none, and said which; never its value", async () => {
@@ -105,7 +106,18 @@ test("a secret that may be there or not: equal with it on both Workers, on one, 
   const art = (c) => { c.env.SITE_LICENCE_DOMAINS = { type: "secret" }; };
   assert.equal((await go("before", { ...more(S, x), ...more(F, x) }, { art })).error, "");
   const r = await go("before", more(S, x), { art }); assert.match(r.text, /sagebrush-files: SITE_LICENCE_DOMAINS \(secret_text\): not there/); assert.deepEqual(r.past, [false, false]);
-  assert.deepEqual([...MAY], [["SITE_LICENCE_DOMAINS", [S, F]]], "the reviewed names");
+  assert.deepEqual([...MAY], [["SITE_LICENCE_DOMAINS", [S, F]], ...SITE_ONLY.map((n) => [n, [S]])], "the reviewed names");
+});
+for (const name of SITE_ONLY) test(`${name}, which the site alone may have: there or not is equal; on the files Worker, or as plain text, it stops; declared, it must be there`, async () => {
+  const on = (w, type = "secret_text") => ({ [w]: (a) => a.bindings.push({ name, type, text: PLANT }) }), art = (c) => { if (c.name === S) c.env[name] = { type: "secret" }; };
+  for (const phase of ["before", "after"]) {
+    for (const [edits, word] of [[on(S), "there"], [{}, "not there"]]) { const r = await go(phase, edits); assert.equal(r.error, ""); assert.deepEqual(r.said.filter((l) => l.includes(name)), [`${S}: ${name}, which may be there or not: ${word}`]); }
+    const f = await go(phase, on(F)); assert.match(f.text, /sagebrush-files: 1 of kind secret_text there that ours doesn't name/); assert.notEqual(f.error, "");
+    const p = await go(phase, on(S, "plain_text")); assert.ok(p.said.includes(`${S}: ${name}: plain_text there, secret_text in ours`)); assert.notEqual(p.error, "");
+    // (declared by our settings while it still stands in MAY)
+    const d = await go(phase, on(S), { art }); assert.equal(d.error, ""); assert.ok(!d.text.includes(`${name}, which may`)); assert.match(d.text, /sagebrush-site: \d+ bindings.*every secret ours declares is there: 3/);
+    const m = await go(phase, {}, { art }); assert.ok(m.said.includes(`${S}: ${name} (secret_text): not there`)); assert.notEqual(m.error, "");
+  }
 });
 const DIFFERS = {
   "a secret saved as plain text": [bind("SECRET_ONE", { type: "plain_text", text: PLANT }), /SECRET_ONE: plain_text there, secret_text in ours/],

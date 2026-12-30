@@ -24,7 +24,10 @@ export const WORKERS = [
 ];
 /** Secrets that a Worker may have or not, each with the Workers that know it.  None is declared in cloudflare.config.ts while it
  * may be unset, since a deploy refuses a declared secret without a value; cf's deploy keeps it.  There, it must be a secret. */
-export const MAY = new Map([["SITE_LICENCE_DOMAINS", ["sagebrush-site", "sagebrush-files"]]]);
+export const MAY = new Map([
+  ["SITE_LICENCE_DOMAINS", ["sagebrush-site", "sagebrush-files"]],
+  ...["STRIPE_KEY", "STRIPE_SECRETS", "STRIPE_REFUND_KEY", "DAILY_HEARTBEAT"].map((name) => [name, ["sagebrush-site"]]),
+]);
 const may = (name, worker) => MAY.get(name)?.includes(worker.name) === true;
 export const KINDS = new Set("ai analytics_engine assets browser d1 dispatch_namespace durable_object_namespace hyperdrive images inherit json kv_namespace mtls_certificate pipelines plain_text queue r2_bucket ratelimit secret_key secret_text secrets_store_secret send_email service vectorize version_metadata workflow".split(" "));
 /** A stop in our own words; any other error is only said to have happened. */
