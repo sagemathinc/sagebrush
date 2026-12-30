@@ -32,10 +32,12 @@ function icon(kind: keyof typeof SHAPES): SVGElement {
 
 /** (never a time that's past already; rounded up where it's the latest it can be) */
 const forecast = (out: number, now: number, latest?: boolean) => { const step = out - now < 2 * HOUR ? 60_000 : HOUR; return (latest ? Math.ceil(out / step) : Math.round(out / step)) * step; };
+/** Half a day is noted, and one percent more or less still decides whether it lasts. */
+const close = (r: Rate) => r.state === "measuring" && r.perDay !== null && !r.least && r.recorded > 12 * HOUR;
 /** The answer, in a few words. When they run out is a forecast: to the hour, to the minute in the last two; and of those with
  *  a number alone, where some have none. Where more was used, perhaps, than is known (`least`): only probably, or by then. */
 export const headline = (r: Rate, now: number) => r.state === "more" ? (r.least || r.old ? "Probably room to use more" : "Room to use more") : r.state === "right" ? (r.least || r.old ? "Probably about right" : "About right")
-  : r.state === "out" ? `${r.unknown.length ? `${r.known} of ${r.all} ` : ""}${r.out === null || r.out <= now ? "used up" : `${r.unknown.length && r.known > 1 ? "run" : "runs"} out ${r.old ? "about " : r.least ? "by " : ""}${soon(forecast(r.out, now, r.least && !r.old), now)}`}`.replace(/^[ru]/, (c) => c.toUpperCase()) : r.state === "none" ? "Not reported yet" : r.perDay !== null && !r.least && r.recorded > 12 * HOUR ? "Too close to say" : `Measuring since ${soon(r.since, now)}`;
+  : r.state === "out" ? `${r.unknown.length ? `${r.known} of ${r.all} ` : ""}${r.out === null || r.out <= now ? "used up" : `${r.unknown.length && r.known > 1 ? "run" : "runs"} out ${r.old ? "about " : r.least ? "by " : ""}${soon(forecast(r.out, now, r.least && !r.old), now)}`}`.replace(/^[ru]/, (c) => c.toUpperCase()) : r.state === "none" ? "Not reported yet" : close(r) ? "Too close to say" : `Measuring since ${soon(r.since, now)}`;
 
 /** One program's block. `open`: what the person opened of it, kept by who draws it anew; `redraw` once that changed. */
 export function pace(program: string, r: Rate, now: number, open: { how?: boolean; all?: boolean }, redraw: () => void, here?: number): HTMLElement {
@@ -88,7 +90,8 @@ export function pace(program: string, r: Rate, now: number, open: { how?: boolea
 
   return el("section", `pace ${r.state}`, { "aria-label": `${program} subscriptions` },
     el("header", "pace-head", {}, el("h4", "", {}, program), el("p", "pace-state", {}, icon(r.state), headline(r, now)), r.known > 0 && how),
-    open.how && r.known > 0 && el("p", "pace-note", {}, `1 is one subscription's whole week. Used is counted since ${soon(r.since, now)}${r.at ? `; the oldest number here is from ${soon(r.at, now)}` : ""}. “Renewed” is what resets in a week, by the day. “Would last the week” is the most that can be used a day without running out.${r.least ? " “At least”: some of the use isn't known, as a subscription has only just begun to be noted, or gave no number before its reset." : ""}${r.old ? " “About”: a number here is over an hour old, and the time since isn't counted." : ""}${told ? "" : !r.least ? " The numbers come in whole percents, and one more or less decides whether it lasts." : ""}`),
+    close(r) && el("p", "pace-note", {}, `At this rate ${r.known === 1 ? "it" : "they"} may or may not last the week: one percent more or less decides it.`),
+    open.how && r.known > 0 && el("p", "pace-note", {}, `1 is one subscription's whole week. Used is counted since ${soon(r.since, now)}${r.at ? `; the oldest number here is from ${soon(r.at, now)}` : ""}. “Renewed” is what resets in a week, by the day. “Would last the week” is the most that can be used a day without running out.${r.least ? " “At least”: some of the use isn't known, as a subscription has only just begun to be noted, or gave no number before its reset." : ""}${r.old ? " “About”: a number here is over an hour old, and the time since isn't counted." : ""}${told || close(r) ? "" : !r.least ? " The numbers come in whole percents, and one more or less decides whether it lasts." : ""}`),
     tiles, gauge,
     subs.length > 0 && el("ul", "pace-subs", {}, ...(open.all ? subs : subs.slice(0, FEW)).map(row)), subs.length > FEW && more);
 }

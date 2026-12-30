@@ -179,7 +179,7 @@ test("earliest reset first, including after renewal", [
   sub("B", read(24, .125, 4), read(0, .25, 4)), sub("A", read(24, .375, 1), read(0, .75, 1)),
 ], { left: 1, perDay: .5, next: { name: "A", at: after(1), left: .25 }, out: after(6), lasts: 3 / 7, times: 6 / 7 });
 
-// (What B used is told as the least, .115; what's left as the most it can be, so half a percent more.) A has .5 left at day 1. Between day 1 and day 2 only B is spent, leaving .625.
+// (What B used is told as the least, .115; what's left as the most it can be, so half a percent more.) A has .515 left at day 1. Between day 1 and day 2 only B is spent, leaving .64.
 test("losses follow the first reset, not the order listed", [
   { ...sub("B", read(24, .125, 2), read(0, .25, 2)), limited: now },
   sub("A", read(24, .375, 1)), sub("C"),

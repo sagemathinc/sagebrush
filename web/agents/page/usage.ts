@@ -72,7 +72,9 @@ async function show(for_?: import("../usage/weeks").At) {
 const lines = { its: new Map<string, Its[]>(), paid: new Map<string, string | null>(), clear() { this.its.clear(); this.paid.clear(); } };
 hooks.usageLine = ({ record, agent, signIn, model }) => {
   const open = agent === "open", k = JSON.stringify([record.id, model?.id]);
-  const words = () => (open ? lines.paid.get(k) : leftLine(agent === "claude" ? "Claude" : "Codex", numberOf(lines.its, { place: record.id, agent, id: signIn }))) ?? "Show usage";
+  // (only of computers that are linked now, as in the window: also an answer that comes after one was forgotten)
+  const mine = () => ourHosts() ?? [record], linked = () => { const l = mine(); for (const id of lines.its.keys()) if (!l.some((r) => r.id === id)) lines.its.delete(id); return lines.its; };
+  const words = () => (open ? lines.paid.get(k) : leftLine(agent === "claude" ? "Claude" : "Codex", numberOf(linked(), { place: record.id, agent, id: signIn }))) ?? "Show usage";
   return {
     t: words(),
     live(say) {
@@ -80,9 +82,9 @@ hooks.usageLine = ({ record, agent, signIn, model }) => {
       if (open ? !model : signIn === undefined) return;
       const d = new Date(), day = (by: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + by).getTime();
       // (its subscription may be signed in on others too, and heard of there since: as the window has it, all that are connected)
-      for (const r of open ? [record] : ourHosts() ?? [record]) void (open ? linkOf(r).client?.call("usage.get", { from: day(-6), to: day(1), tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, 30_000) : linkOf(r).client?.call("usage.weeks", {}, 30_000))?.then((x) => {
+      for (const r of open ? [record] : mine()) void (open ? linkOf(r).client?.call("usage.get", { from: day(-6), to: day(1), tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, 30_000) : linkOf(r).client?.call("usage.weeks", {}, 30_000))?.then((x) => {
         // (signed out meanwhile: it's nobody's here)
-        if (at !== forgotten || !x.result) return;
+        if (at !== forgotten || !x.result || !mine().some((h) => h.id === r.id)) return;
         if (open) lines.paid.set(k, paidLine(model!.name, x.result, model!.id)); else lines.its.set(r.id, weeksFrom(x.result, r.name));
         say(words());
       });
