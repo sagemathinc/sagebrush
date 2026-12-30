@@ -65,7 +65,7 @@ import { bare, modeWords, mountApprovals, neverAsks, showNoAsk, syncApprovals, s
 import { codexDefault, defaultLevel, modelsFrom, type Row, rowOf, rows, runsOn } from "./runs-on";
 import { drawLine, lineMenu, lineMenuStays, lineOf } from "../om/settings";
 import { importAgent, mountAgentFiles } from "./agent-file-menu";
-import { heardEvent, mountNotices, noticed, type Waits } from "./notices";
+import { heardEvent, mountNotices, noticed, seenIn, type Waits } from "./notices";
 import { type Cloner, cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { clearDialog } from "../chat-clear";
 import { openBeside } from "./open-beside";
@@ -428,6 +428,7 @@ let out = false;
 function gone(id: string, t: Thread | undefined) {
   for (const m of [looked, arts, loads, came, arrived, waits, restored, marksKept]) m.delete(id);
   past.gone(id);
+  seenIn(id);
   forgetPlace(id);
   // (the chat shown: what's written for its questions, taken before the record of them goes, is seen to in settle)
   if (id === state.current) answers = { chat: id, words: answersIn(id) }; else forgetAnswers(id);

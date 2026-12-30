@@ -53,7 +53,7 @@ const STAND_IN = `{
   window.__shown = []; window.__asked = 0; window.__own = window.Notification;
   window.Notification = class {
     static get permission() { return localStorage.getItem("t-permission") ?? "default"; }
-    static async requestPermission() { window.__asked++; const to = localStorage.getItem("t-says") ?? "granted"; if (to !== "default") localStorage.setItem("t-permission", to); return to; }
+    static async requestPermission() { window.__asked++; await window.__held; const to = localStorage.getItem("t-says") ?? "granted"; if (to !== "default") localStorage.setItem("t-permission", to); return to; }
     constructor(title, o = {}) {
       if (Notification.permission !== "granted") throw new Error("shown without permission");
       if (o.renotify && !o.tag) throw new TypeError("renotify without a tag");
@@ -63,6 +63,10 @@ const STAND_IN = `{
     }
     close() { if (!this.its.open) return; this.its.open = false; setTimeout(() => this.onclose?.()); }
   };
+  // (this tab's connections: cut, and none reaches anything while __cut)
+  const WS = window.WebSocket, open = new Set();
+  window.WebSocket = class extends WS { constructor(url, ...a) { super(window.__cut ? "ws://127.0.0.1:1/" : url, ...a); open.add(this); } };
+  window.cut = (on) => { window.__cut = on; if (on) for (const w of open) w.close(); if (on) open.clear(); return true; };
   localStorage.getItem("sagebrush-md-editor") ?? localStorage.setItem("sagebrush-md-editor", "0");
 }`;
 const B = await browser();
@@ -106,20 +110,23 @@ try {
   await P.click("#threads .asks-row");
   const LINE = "#ask-drawer .ask-desk";
   ok(await P.seen(`document.querySelector("${LINE} .ask-tell")?.textContent === "Tell me on the desktop when an agent asks"`), "the first question has one line that offers it");
+  const LISTED = (id) => `!!document.querySelector('#ask-drawer .ask[data-q="${id}"]')?.getClientRects().length`;
+  /** The questions opened from the side's row, till this one is there (the row may be drawn anew under a press). */
+  const opened = async (id) => { for (let i = 0; i < 20 && !(await P.ev(LISTED(id))); i++) { await P.ev(`(document.querySelector("#threads .asks-row")?.click(), true)`); if (await P.seen(LISTED(id), 1500)) break; } await P.until(LISTED(id)); };
   // (its cross: never again, under no question, nor after a reload)
-  const LISTED = (id) => `!!document.querySelector('#ask-drawer .ask[data-q="${id}"]')?.getClientRects().length`, noLine = async () => { await sleep(300); return !(await P.ev(`!!document.querySelector("${LINE}")`)); };
+  const noLine = async () => { await sleep(300); return !(await P.ev(`!!document.querySelector("${LINE}")`)); };
   await P.click(`${LINE} .ask-tell-no`);
   const gone = await noLine(), [q2] = await ask(L, "And which name?");
   await P.until(LISTED(q2)); H.chats.dismiss(L, q);
   await P.until(`!(${LISTED(q)})`); const under = await noLine();
   await P.go(`${origin}/agents/?speed=20&chat=${L}`); await P.front(true);
-  await P.until(`!!document.querySelector("#threads .asks-row")`, 15_000); await P.click("#threads .asks-row"); await P.until(LISTED(q2));
+  await opened(q2);
   ok(gone && under && await noLine(), "its cross is remembered: not offered under the next question, nor after a reload", { gone, under });
   // (as in a browser where it wasn't offered yet)
   H.chats.dismiss(L, q2); await P.ev(`(localStorage.removeItem("sb-notices-offered-v1"), true)`);
   await P.go(`${origin}/agents/?speed=20&chat=${L}`); await P.front(true);
   [q] = await ask(L, "Which branch?");
-  await P.until(`!!document.querySelector("#threads .asks-row")`, 15_000); await P.click("#threads .asks-row"); await P.until(`!!document.querySelector("${LINE} .ask-tell")`);
+  await opened(q); await P.until(`!!document.querySelector("${LINE} .ask-tell")`);
   if (process.env.SHOT) { await P.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 860, deviceScaleFactor: 1, mobile: false }); await sleep(500); writeFileSync(`${process.env.SHOT}-line.png`, Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); }
   ok(!(await P.ev(`window.__asked`)), "…the browser still not asked");
   await P.ev(`(localStorage.setItem("t-says", "denied"), true)`);
@@ -163,10 +170,29 @@ try {
   ok(await quiet(1), "…nor afterwards: it was there to see", last);
   H.chats.dismiss(L, q);
 
+  // ---- the tab that speaks loses the computer, another still has it
+  {
+    const ON = `!!document.querySelector("#threads .thost .conn.on")`;
+    let was = (await shown()).loud;
+    await P.ev(`cut(true)`); await P.until(`!${ON}`);
+    await Q.front(true);
+    [q] = await ask(L, "Seen in the other tab?");
+    await sleep(2200); await Q.front(false);
+    await P.ev(`(cut(false), dispatchEvent(new Event("online")))`); await P.until(ON, 20_000);
+    ok(await quiet(was), "the tab that speaks isn't connected, and a question is seen in one that is: none, nor once it's connected again", last);
+    H.chats.dismiss(L, q);
+    [q] = await ask(L, "Closed meanwhile?");
+    ok(await upTo((s) => s.now.length === 1 && s.loud === was + 1), "(connected again, it speaks)", last);
+    await P.ev(`cut(true)`); await P.until(`!${ON}`);
+    H.chats.dismiss(L, q);
+    ok(await upTo((s) => !s.now.length), "its connection lost again, and the question closed: it goes, as the other tab says so", last);
+    await P.ev(`(cut(false), dispatchEvent(new Event("online")))`); await P.until(ON, 20_000);
+  }
+
   // ---- several are one, with a number
   const two = await ask(L, ["First?", "Second?"]), [third] = await ask(M, "Third?");
   ok(await upTo((s) => s.now.length === 1 && s.now[0].title === "3 things wait for you" && s.now[0].body === "docs, tests"), "several at once: one, with their number and whose they are", last);
-  ok((await shown()).loud === 2, "…told of once", await shown());
+  ok((await shown()).loud === 3, "…told of once", await shown());
   H.chats.dismiss(L, two[0]); H.chats.dismiss(M, third);
   ok(await upTo((s) => s.now.length === 1 && s.now[0].title === "docs asks" && s.now[0].body === "Second?" && !s.now[0].loud), "two of them closed: it says what is left, without a sound", last);
 
@@ -197,6 +223,27 @@ try {
   say(M, "thanks"); await idle(M);
   ok(await upTo((s) => !s.now.length), "…gone once the person wrote there, from anywhere", last);
 
+  // (one with a question in it: the question tells of it)
+  {
+    loud = (await shown()).loud;
+    say(M, "slow work"); for (let i = 0; i < 200 && !H.chats.isRunning(M); i++) await sleep(10);
+    const [x] = await ask(M, "Which of the two?"); await H.tools.call(M, "turn_meta", { subject: "A choice", priority: "high" });
+    const one = await upTo((s) => s.now.length === 1 && s.now[0].title === "tests asks"); await idle(M); await sleep(500);
+    H.chats.dismiss(M, x);
+    ok(one && await quiet(loud + 1) && !last.now.length, "a question in a turn marked high: one for both, and nothing more once it is closed", last);
+  }
+  // (no longer allowed, and nobody has looked at the page since)
+  {
+    loud = (await shown()).loud;
+    await P.ev(`(localStorage.setItem("t-permission", "denied"), true)`);
+    const [x] = await ask(M, "Is it allowed?");
+    const none = await quiet(loud), told = await P.ev(`(localStorage.getItem("sb-notices-told-v1") ?? "").includes("${x}")`);
+    await P.ev(`(localStorage.setItem("t-permission", "granted"), true)`);
+    for (const T of tabs) await T.ev(`(document.dispatchEvent(new Event("visibilitychange")), true)`);
+    ok(none && !told && await upTo((s) => s.now.length === 1 && s.loud === loud + 1 && s.now[0].title === "tests asks"), "the browser's leave taken back: nothing counts as told; given again, what waits is told of", { none, told, last });
+    H.chats.dismiss(M, x); await upTo((s) => !s.now.length);
+  }
+
   // ---- a key, and hidden text
   await ask(L, `Is ${KEY} the right key?`);
   ok(await upTo((s) => s.now.length === 1 && s.now[0].title === "docs asks" && s.now[0].body === ""), "a question with a key in it: told of without its text", last);
@@ -223,6 +270,31 @@ try {
   await R.front(false); const before = (await shown()).loud;
   await ask(M, "For the first person?");
   ok(await quiet(before) && !last.now.length, "…and no question of the first person's is told of any more", last);
+  // (turned on by one person, and the browser's question answered once another is signed in)
+  {
+    await R.ev(`(localStorage.removeItem("t-permission"), window.__held = new Promise((r) => { window.__answer = r; }), true)`);
+    const asked = await R.ev(`window.__asked`);
+    await R.front(true); await R.ev(`(document.querySelector("#side-settings").click(), true)`); await R.until(`!!${DLG}`);
+    await R.ev(`(${box("set-notices")}.click(), true)`); await R.until(`window.__asked === ${asked + 1}`);
+    who = "acct-3";
+    const N = await tab(`${origin}/agents/?speed=20`, false); tabs.push(N);
+    await N.until(`localStorage.getItem("sb-hosts-owner") === "acct-3"`, 15_000); await sleep(500);
+    await R.ev(`(window.__answer(), true)`); await sleep(500);
+    ok(await R.ev(`localStorage.getItem("t-permission") === "granted" && ["sb-notices-v1", "sb-notices-told-v1"].every((k) => localStorage.getItem(k) === null)`), "turned on, and another account comes before the browser's question is answered: it stays off for them", await R.ev(`JSON.stringify({ ...localStorage })`));
+    // (a turn marked high, and its computer forgotten here)
+    await N.go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`); await N.front(true);
+    await N.until(`!!document.querySelector('dialog[open] .sb-yes')`); await N.click("dialog[open] .sb-yes");
+    await N.until(`!!document.querySelector('#threads .thread[data-thread="${L}"]')`, 15_000);
+    for (const id of [L, M]) for (const x of H.chats.openQuestions(id)) H.chats.dismiss(id, x.id);
+    await N.ev(`(document.querySelector("#side-settings").click(), true)`); await N.until(`!!${DLG}`); await N.ev(`(${box("set-notices")}.click(), true)`); await N.until(`${box("set-notices")}.checked`);
+    await N.ev(`(${DLG}.close(), true)`); await N.front(false); await sleep(500);
+    await turn({ subject: "Look at this", priority: "high" });
+    const came = await upTo((s) => s.now.length === 1 && s.now[0].title === "tests needs you");
+    await N.ev(`(window.confirm = () => true, document.querySelector("#threads .thost .thost-name").click(), true)`);
+    const PAGE = `document.querySelector("dialog.host-page-dlg[open]")`; await N.until(`!!${PAGE}`);
+    await N.ev(`([...${PAGE}.querySelectorAll("button")].find((b) => b.textContent === "Forget this host").click(), true)`);
+    ok(came && await upTo((s) => !s.now.length), "a turn marked high, and its computer forgotten here: it goes", { came, last });
+  }
   // (the browser's own takes what the page gives it)
   await B.send("Browser.grantPermissions", { origin, permissions: ["notifications"] });
   const own = await R.ev(`(() => { try { const n = new __own("docs asks", { body: "Which?", tag: "sb-notices", icon: "/icons/icon-192.png", silent: false, renotify: true }), m = new __own("docs asks", { body: "Which?", tag: "sb-notices", icon: "/icons/icon-192.png", silent: true }); n.close(); m.close(); return __own.permission; } catch (e) { return String(e); } })()`);

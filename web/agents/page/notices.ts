@@ -10,7 +10,7 @@
 //   is asked anew.
 import { hasCredential } from "../../../host/src/secrets";
 import { inShort } from "../../workspace/hostlink/host-chats";
-import { HOSTS_FORGOTTEN, NOTICES_KEY, NOTICES_OFFERED, NOTICES_TOLD } from "../../workspace/hostlink/sign-out";
+import { HOSTS_FORGOTTEN, linkEpoch, NOTICES_KEY, NOTICES_OFFERED, NOTICES_TOLD } from "../../workspace/hostlink/sign-out";
 
 export type Waits = { /** the same in every tab, and for good */ key: string; chat: string; who: string; kind: "ask" | "may" | "turn"; text: string; /** since when */ at: number; /** the question's id */ q?: string };
 export interface Source {
@@ -59,8 +59,11 @@ let said = "";
 /** Turned on, at the person's press alone: the browser asks them first, if it hasn't. */
 async function turnOn(): Promise<void> {
   said = "";
+  const epoch = linkEpoch();
   let p: NotificationPermission = "denied";
   try { p = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission; } catch {}
+  // (signed out, or another account came, while the browser asked: this press was the one's before)
+  if (linkEpoch() !== epoch) { for (const f of heard) f(); return; }
   if (p === "granted") {
     // (what waits already is on the page before them)
     remember(all().map((x) => x.key));
@@ -117,13 +120,20 @@ export function heardEvent(event: unknown, who: (chat: string) => string | null)
   marks.delete(turn);
   if (m?.high && name !== null && ev.outcome === "completed") { turns.set(`${chat}/t${turn}`, { key: `${chat}/t${turn}`, chat, who: name, kind: "turn", text: m.subject, at: Date.now() }); look(); }
 }
-function seenIn(chat: string) { let any = false; for (const [k, x] of turns) if (x.chat === chat) { turns.delete(k); any = true; } if (any) look(); }
-/** what the other tabs' own chats wait for, by tab */
-const others = new Map<string, Waits[]>();
+/** A chat was looked at, or is gone from this page: its turns need nobody any more. */
+export function seenIn(chat: string) { let any = false; for (const [k, x] of turns) if (x.chat === chat) { turns.delete(k); any = true; } if (any) look(); }
+type Host = ReturnType<Source["hosts"]>[number];
+/** what the other tabs say, by tab: what their own chats wait for, and the computers they are connected to. The last that spoke is last. */
+const others = new Map<string, { its: Waits[]; hosts: Host[] }>();
+/** The computers, as this tab knows them; one it isn't connected to now, as another tab that is does. */
+function hostsNow(): Host[] {
+  const theirs = new Map([...others.values()].flatMap((o) => o.hosts).map((h) => [h.id, h]));
+  return (S?.hosts() ?? []).map((h) => (h.sure ? h : theirs.get(h.id) ?? h));
+}
 /** All that waits, the longest first. */
 function all(): Waits[] {
   if (!S) return [];
-  const l = [...S.hosts().filter((h) => h.sure).flatMap((h) => h.its), ...S.own(), ...[...others.values()].flat()], asks = new Set(l.map((x) => x.chat));
+  const l = [...hostsNow().filter((h) => h.sure).flatMap((h) => h.its), ...S.own(), ...[...others.values()].flatMap((o) => o.its)], asks = new Set(l.map((x) => x.chat));
   // (a question asked in such a turn says it already)
   return [...new Map([...l, ...[...turns.values()].filter((x) => !asks.has(x.chat))].map((x) => [x.key, x])).values()].sort((a, b) => a.at - b.at);
 }
@@ -150,16 +160,16 @@ function hear(m: any) {
   else if (m?.front === "yes") for (const f of answered) f();
   else if (typeof m?.seen === "string") seenIn(m.seen);
   else if (m?.own === "?") tellOwn(true);
-  else if (typeof m?.own === "string" && Array.isArray(m.its)) { if (m.its.length) others.set(m.own, m.its); else others.delete(m.own); look(); }
+  else if (typeof m?.own === "string" && Array.isArray(m.its) && Array.isArray(m.hosts)) { others.delete(m.own); if (m.its.length || m.hosts.length) others.set(m.own, { its: m.its, hosts: m.hosts }); look(); }
 }
 /** Whether a tab of this page is in front: this one, or another that says so. */
 const anyFront = () => (inFront() ? Promise.resolve(true) : new Promise<boolean>((r) => { const yes = () => end(true), end = (y: boolean) => { answered.delete(yes); clearTimeout(t); r(y); }, t = setTimeout(() => end(inFront()), 300); answered.add(yes); channel?.postMessage({ front: "?" }); }));
-let ownSaid = "[]", seenSaid = "";
+let ownSaid = "", seenSaid = "";
 function tellOwn(again = false) {
-  const its = S?.own() ?? [], now = JSON.stringify(its);
+  const its = S?.own() ?? [], hosts = (S?.hosts() ?? []).filter((h) => h.sure), now = JSON.stringify([its, hosts]);
   if (!channel || (now === ownSaid && !again)) return;
   ownSaid = now;
-  channel.postMessage({ own: me, its });
+  channel.postMessage({ own: me, its, hosts });
 }
 /** The chat in sight has been seen: also by the tab that speaks. */
 function tellSeen() {
@@ -177,7 +187,7 @@ function apply() {
     if (!choice().on) try { localStorage.removeItem(NOTICES_TOLD); } catch {}
     return;
   }
-  if (!channel) { channel = new BroadcastChannel(LOCK); channel.onmessage = (e) => hear(e.data); ownSaid = "[]"; seenSaid = ""; }
+  if (!channel) { channel = new BroadcastChannel(LOCK); channel.onmessage = (e) => hear(e.data); ownSaid = ""; seenSaid = ""; }
   if (!wants) {
     const w = (wants = new AbortController());
     void navigator.locks.request(LOCK, { signal: w.signal }, () => (w.signal.aborted ? undefined : new Promise<void>((r) => { letGo = r; void begin(w); }))).catch(() => {});
@@ -188,7 +198,7 @@ function stop() {
   wants?.abort(); wants = null;
   up = []; carried.clear(); shut();
   letGo?.(); letGo = null;
-  if (channel) { channel.postMessage({ own: me, its: [] }); channel.close(); channel = null; }
+  if (channel) { channel.postMessage({ own: me, its: [], hosts: [] }); channel.close(); channel = null; }
   others.clear();
 }
 /** This tab speaks from now on: what another had on the screen goes on there, said again without a sound. */
@@ -204,12 +214,15 @@ let up: Waits[] = [], note: Notification | null = null, telling = false;
 const carried = new Set<string>();
 function look() {
   if (!letGo || !S) return;
-  const now = new Map(all().map((x) => [x.key, x])), hosts = S.hosts(), had = up.map((x) => x.key).join();
+  const now = new Map(all().map((x) => [x.key, x])), hosts = hostsNow(), had = up.map((x) => x.key).join();
   // (one of a computer that isn't connected may wait still: it stays till that has said)
   const away = new Set(hosts.filter((h) => !h.sure).flatMap((h) => h.its.map((x) => x.chat)));
   up = up.flatMap((x) => { const y = now.get(x.key); return y ? [y] : x.kind !== "turn" && away.has(x.chat) ? [x] : []; });
   for (const k of [...carried]) { const x = now.get(k); if (x) { carried.delete(k); up.push(x); } }
   if (up.map((x) => x.key).join() !== had) { remember([], up.map((x) => x.key)); draw(false); }
+  // (a question asked in such a turn tells of it too: nothing more is said once that is closed)
+  const asked = new Set([...now.values()].filter((x) => x.kind !== "turn").map((x) => x.chat)), same = [...turns.values()].filter((x) => asked.has(x.chat));
+  if (same.length) { for (const x of same) turns.delete(x.key); remember(same.map((x) => x.key)); }
   const { told } = record();
   if (!telling && [...now.keys()].some((k) => !Object.hasOwn(told, k))) { telling = true; void tell(wants).finally(() => { telling = false; }); }
 }
@@ -218,6 +231,8 @@ async function tell(w: AbortController | null) {
   await new Promise((r) => setTimeout(r, 700));
   const front = await anyFront();
   if (wants !== w || !letGo) return;
+  // (no longer allowed, in the browser's own settings: nothing was said, so nothing is told)
+  if (!isOn()) return changed();
   const { told } = record(), fresh = all().filter((x) => !Object.hasOwn(told, x.key));
   if (!front) up.push(...fresh);
   remember(fresh.map((x) => x.key), up.map((x) => x.key));
