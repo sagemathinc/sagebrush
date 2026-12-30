@@ -25,10 +25,11 @@ const home = tempHome("sb-agents-hostoffer-"), MB = 5;
 const R = await registry(home, { mb: MB }), bytes = R.files.claude.length, mb = Math.round(bytes / 1e6);
 // (a stand-in for OpenRouter as the host calls it: what each model was asked)
 const asked = [];
+let hold = null; // (while set, an answer waits for it)
 const provider = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (new URL(req.url).pathname.endsWith("/key")) return Response.json({ data: { limit: 2, limit_remaining: 1, usage: 1, expires_at: null } });
   if (req.method === "GET") return Response.json({ data: [] });
-  const b = await req.json(); asked.push({ model: b.model, text: JSON.stringify(b.messages) });
+  const b = await req.json(); asked.push({ model: b.model, text: JSON.stringify(b.messages) }); await hold;
   const c = (delta, finish_reason = null) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: b.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
   return new Response(c({ role: "assistant", content: `${b.model} answers.` }) + c({}, "stop") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
 } });
@@ -123,6 +124,17 @@ try {
     await P.ev(`([...document.querySelectorAll(".om-menu button")].find((b) => b.textContent.startsWith(${JSON.stringify(name)})).click(), true)`); await P.until(`${who}.startsWith(${JSON.stringify(`Open model · ${name}`)})`); };
   await menu("Small One"); await say("third question"); await seen(`/maker\\/small answers/.test(${log}) && !/Working/.test(${log})`); await fresh();
   ok(await seen(`/^Open model · Small One/.test(${who})`) && toModels("third question") === "maker/small", "HO-next-menu: a new chat is on the model chosen last in a chat's own menu", [await P.ev(who), toModels("third question")]);
+  // (a message that waits behind a running turn says which open model gets it, whichever is chosen meanwhile)
+  { const LONG = "A model with a name far longer than any phone of ours is wid", L = H.models.add({ provider: "openrouter", model: "maker/long", name: LONG, key: KEY });
+    const chat = H.chats.create("open").id; H.chats.set(chat, { model: A.id }); let go; hold = new Promise((r) => { go = r; });
+    H.chats.send(chat, { id: "g1", text: "a question at work" }); await open(chat); await seen(`/Working/.test(${log})`); H.chats.send(chat, { id: "g2", text: "a question behind it" });
+    const tag = text("#log .user.queued .tag"), at = (n) => `${tag} === ${JSON.stringify(`Queued: sent to ${n} when the current turn ends`)}`;
+    ok(await seen(at("Small One")), "HO-goes-to: a message waiting behind a running turn says which open model gets it", await P.ev(tag));
+    await menu("Large One"); ok(await seen(at("Large One")), "HO-goes-to-other: another one chosen while it waits: that one", await P.ev(tag)); await shot(P, "goes-to");
+    H.chats.set(chat, { model: L.id }); await size(P, 390, 844, true); const named = await seen(at(LONG)), box = await P.ev(`(() => { const t = document.querySelector("#log .user.queued .tag"), r = t.getBoundingClientRect(), n = t.querySelector(".name"), end = t.querySelector(".goes-to").lastChild.getBoundingClientRect(); return { left: r.left, right: r.right, end: end.right, high: r.height, line: parseFloat(getComputedStyle(t).lineHeight) || 20, cut: n.scrollWidth > n.clientWidth && n.clientWidth > 30, title: n.title, wide: innerWidth }; })()`);
+    ok(named && box.left >= 0 && box.right <= box.wide && box.end <= box.right + 1 && box.high < box.line * 1.6 && box.cut && box.title === LONG, "HO-goes-to-long: a long name is cut on a phone, and the line stays one line with its last words", box); await shot(P, "goes-to-long");
+    await size(P, 1280, 900); H.chats.set(chat, { model: Z.id }); await seen(at("Large One")); hold = null; go(); ok(await seen(`!document.querySelector("#log .user.queued") && !/Working/.test(${log})`, 30_000) && toModels("a question behind it") === "maker/large", "HO-goes-to-gets: …and it does", [toModels("a question behind it"), await P.ev(log)]);
+    H.models.remove(L.id); await fresh(); }
   // (one taken away while the person writes: the offer stays, and what's wrong is said; with nothing written it's another)
   { const Y = H.models.add({ provider: "openrouter", model: "maker/brief", name: "Brief One", key: KEY });
     await settings(); await row("Agent", "open"); await P.until(`[...document.querySelectorAll("${D}option")].some((o) => o.textContent.includes("Brief One"))`); await row("Model", Y.id); await button("Save"); await say("fourth question"); await seen(`/maker\\/brief answers/.test(${log}) && !/Working/.test(${log})`);

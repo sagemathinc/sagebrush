@@ -467,6 +467,8 @@
   @media (hover: none) { .user:has(> .copy-msg) { margin-bottom: 6px; } }
   .user.note .bubble { background: transparent; border: 1px dashed light-dark(#c9c5b8, #4e514e); }
   .user.queued .bubble { opacity: .75; }
+  .user .tag:has(> .goes-to) { max-width: 100%; }
+  .goes-to { display: flex; white-space: pre; } .goes-to > .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .user .bubble > :first-child, .msg > :first-child { margin-top: 0; }
   .user .bubble > :last-child, .msg > :last-child { margin-bottom: 0; }
   .tag { font-size: 12px; color: var(--muted); margin-top: 3px; }
