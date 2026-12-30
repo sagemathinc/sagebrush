@@ -9,6 +9,7 @@
 // - A recovery code is shown once, on a sheet to print or save, and is never kept here. Its last characters are typed back
 //   once it's saved, and all of it whenever the person checks it, from the list: there, what there is if this browser is lost.
 //   A dot on the account's button says when to look (needsLook); nothing opens by itself for it.
+import { failedTests } from "./e2e/floor-words";
 import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
 import { ROOM, type Setting } from "./my-files-room";
@@ -146,6 +147,7 @@ class Box {
   }
 }
 
+const EARLIER = "My files can't be set up for this account yet: it has files synced by the notebook page. They are still there, and nothing changes for them.";
 /** Words for what went wrong, by its code. */
 function wrong(e: unknown): string {
   switch (codeOf(e) ?? (e as { why?: string } | null)?.why) {
@@ -156,10 +158,11 @@ function wrong(e: unknown): string {
     case "none": return "That code isn't in use: another tab gave it up, or made a newer one.";
     case "limit": return "Too many tries at once. Try again in a few minutes.";
     case "keys_gone": return "The keys of this account's files are gone from the server, so nothing was set up. Every file here is kept.";
+    case "plaintext_log": return EARLIER;
     case "recovery_failed": return "That code doesn't open your files.";
     case "older_epoch_unseen": case "no_row_for_epoch": return "Removing a browser wasn't finished, so this can't go on yet. Open Sagebrush in a browser that has your files: it finishes by itself. Nothing was changed here, and your code stays good.";
     case "unconfirmed": return "It isn't known yet whether that worked. Reload this page to see.";
-    case "no_crypto": return "This browser can't keep keys safely. Update it, or use another.";
+    case "no_crypto": return `This browser can't keep keys safely${failedTests(e)}. Update it, or use another.`;
     case "forked": case "chain_fork": case "chain_reset": case "chain_unanchored": case "unsupported_op": return "This browser can't check your keys. Reload the page, and try again.";
     default: return navigator.onLine === false ? "This browser is offline. Try again once it isn't." : "That didn't work. Check your connection and try again.";
   }
@@ -232,6 +235,7 @@ export class KeysUI {
     const say = (key: string, text: string, ...acts: Notice["acts"]): Notice => ({ key: key + text, text, acts });
     if (v.state === "locked") switch (v.need) {
       case "setup": return say("setup", "Your files are only in this browser.", act("Set up My files", () => void this.setUp()));
+      case "earlier": return say("earlier", EARLIER);
       case "approve": case "removed": return say("approve", "Your files are in Cloud. Approve this browser to open them here." + kept, act("Approve this browser", () => void this.approve()));
       case "finishing": return say("finishing", "Your other browser is adding this one. Keep Sagebrush open there." + kept, act("Start over", () => void this.startOver()));
       case "others": return say("others", "Your files open here once you've said which of your other browsers stay." + kept, act("Choose", () => void this.choose()));
@@ -383,6 +387,7 @@ export class KeysUI {
               : `${files(o.away, "isn't", "aren't")} in this browser: ${o.away === 1 ? "it stays" : "they stay"} on the server.`)] : []),
           ], !canSayYes(o) ? [{ label: "Close", run: () => choose(null) }] : [{ label: no, run: () => choose(null) }, { label: yes, primary: true, run: () => choose(shown) }]);
         };
+        if ((await this.keys.need()) === "earlier") return void (await b.ask([p(EARLIER)], [{ label: "Close", primary: true }]));
         draw(await this.mf.lookOther());
         if (!said) return void (await this.mf.unlock()); // (none there any more)
         const again = setInterval(() => void this.mf.lookOther().then(draw, () => {}), KEYS_UI.pollMs);

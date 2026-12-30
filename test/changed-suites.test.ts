@@ -43,6 +43,7 @@ test("a fast pull request that changes a browser suite has the web-runner job, a
   for (const f of ["web/agents/test-agents-smoke.mjs", "web/workspace/hostlink/test-hostlink-page.mjs", "web/board/test-idb-left.mjs"]) {
     const o = classify([f]);
     assert.deepEqual([o.pr_fast, o.web_runner, o.web, o.full, o.web_matrix], ["true", "true", "false", "false", "[]"], f);
+    assert.equal(o.web_runner_shards, '["1/1"]', `${f}: one job`);
   }
   // (a source alone, a suite every pull request runs, one that is gone, one a workflow's own step runs, one of the long tier alone)
   for (const f of ["web/agents/page.ts", "host/test/test-load.mjs", "web/agents/test-agents-gone.mjs", "web/share/test-runner-engines.mjs", "web/agents/test-spoken.mjs"]) assert.equal(classify([f]).web_runner, "false", f);
@@ -106,9 +107,9 @@ test("in the job: a shallow checkout of the merge finds what the pull request ch
   const sha = git(up, "rev-parse", "HEAD");
   git(dir, "clone", "-q", "--depth=1", "-b", "merge", `file://${up}`, here);
   const env = { ...process.env, GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "pull_request", GITHUB_BASE_REF: "master", GITHUB_HEAD_REF: "pr", GITHUB_SHA: sha, GITHUB_EVENT_PATH: event };
-  const run = (e: Record<string, string> = {}, labels: string[] = []) => {
+  const run = (e: Record<string, string> = {}, labels: string[] = [], shard: string[] = ["--shard", "1/1"]) => {
     writeFileSync(event, JSON.stringify({ action: "opened", pull_request: { labels: labels.map((name) => ({ name })) } }));
-    const r = spawnSync(process.execPath, [join(root, "scripts", "web-tests.mjs"), "run", "web-runner"], { cwd: here, encoding: "utf8", env: { ...env, ...e } });
+    const r = spawnSync(process.execPath, [join(root, "scripts", "web-tests.mjs"), "run", "web-runner", ...shard], { cwd: here, encoding: "utf8", env: { ...env, ...e } });
     return { status: r.status, out: r.stdout + r.stderr };
   };
   const fast = run();
@@ -121,4 +122,8 @@ test("in the job: a shallow checkout of the merge finds what the pull request ch
     assert.match(r.out, /old suite/);
     assert.doesNotMatch(r.out, /new suite/);
   }
+  // (one of several shards is never the changed suites': they'd be run by none, or by each)
+  const halves = ["1/2", "2/2"].map((k) => run({}, [], ["--shard", k]).out);
+  assert.doesNotMatch(halves.join(""), /new suite/);
+  assert.equal(halves.join("").match(/^old suite$/gm)?.length, 1);
 });

@@ -3,6 +3,12 @@
 Construction, best-first search and rectangle tests follow SciPy 1.18.1
 spatial/ckdtree (see NOTICE.md). Both the median partition and the two
 priority queues affect the indices returned for equidistant neighbours.
+_kdtree.py and _ckdtree.pyx: Copyright Anne M. Archibald 2008,
+released under the SciPy license. _ckdtree.pyx also says: "Additional
+contributions by Patrick Varilly and Sturla Molden 2012", "Revision by Sturla
+Molden 2015", "Balanced kd-tree construction written by Jake Vanderplas for
+scikit-learn".
+(BSD 3-Clause, see NOTICE.md.)
 """
 
 import math

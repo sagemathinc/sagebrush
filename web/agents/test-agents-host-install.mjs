@@ -110,8 +110,8 @@ try {
   const asked0 = modelsAsked; H.programs.allow("codex");
   await say("write a haiku");
   ok(await seen(`${card} === "Couldn't install Codex: the registry answered 404"`), "HI-failed: why, in one short line", await P.ev(log));
-  // (the host says why, then that the turn has ended: the button is there from then on)
-  ok(await seen(`document.querySelector("#log .retry")?.textContent === "Try again"`) && !/didn't say why|Error:/.test(await P.ev(log)), "HI-again: with Try again, and nothing more", await P.ev(log));
+  // (the host says why, then that the turn has ended: the button is there from then on; and how it ended, in a line over it)
+  ok(await seen(`document.querySelector("#log .retry")?.textContent === "Try again" && /Stopped: its program ended/.test(${log})`) && !/didn't say why|Error:/.test(await P.ev(log)), "HI-again: with Try again, and nothing more", await P.ev(log));
   await shot(P, "install-wide-3-failed");
   if (process.env.SHOTS) { await front(Q); await Q.navigate(`${site}/agents/?speed=20&chat=${c}`); await seenIn(Q, `!!document.querySelector("#log .retry")`); await shot(Q, "install-phone-3-failed"); await front(P); }
   R.status = 200; R.limit = Math.round(bytes * 0.505);

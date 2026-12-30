@@ -428,7 +428,8 @@ try {
   const rt = await ev(`[...document.querySelectorAll('#log .turn button.retry')].map((b) => b.textContent)`);
   ok("RT-offered", (await interrupted()) && rt.join() === "Retry", "an interrupted turn: Retry (and no other model to choose for this agent)", rt);
   await click("#log .turn button.retry");
-  await maybe(`!document.querySelector('#stop').hidden && document.querySelectorAll('#log .turn').length === 2`, 5000);
+  // (the turn pressed stays as it's drawn until the click is done, and is drawn anew a moment after)
+  await maybe(`!document.querySelector('#stop').hidden && document.querySelectorAll('#log .turn').length === 2 && !!document.querySelector('#log .turn .status.retried')`, 5000);
   const after = await ev(`({ turns: document.querySelectorAll('#log .turn').length, users: document.querySelectorAll('#log .user').length, retried: document.querySelector('#log .turn .status.retried')?.textContent ?? null, buttons: document.querySelectorAll('#log button.retry').length, running: !document.querySelector('#stop').hidden })`);
   ok("RT-retried", after.turns === 2 && after.users === 1 && after.retried === "Retried below" && after.buttons === 0 && after.running, "Retry: a new turn below, the same message once, the old turn \"Retried below\"", after);
 

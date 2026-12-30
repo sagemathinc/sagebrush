@@ -8,6 +8,7 @@ import { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
 import { beat, daily, LATE_S } from "./src/daily.ts";
 import { syncScheduled } from "../sync/server.ts";
+import { billingScheduled } from "../billing/server.ts";
 
 let count = 0, bad = 0;
 const ok = (c, what, more) => { count++; if (!c) { bad++; console.log("FAIL " + what, more === undefined ? "" : JSON.stringify(more)); } };
@@ -76,6 +77,16 @@ is(lines, ['{"code":"daily_heartbeat_not_taken"}'], "...and the log says so");
   const well = await daily({}, [Promise.resolve(), Promise.resolve(sync), Promise.resolve()], tell).then(() => true, () => false);
   is(told, [true], "a part stopped at its deadline: the monitor is told that it failed");
   ok(well, "...and the run itself ends well, as before");
+  // (payments' own job, which can't read its table)
+  told.length = 0;
+  const down = { prepare: () => { throw new Error("no table"); } };
+  const pay = await daily({}, [Promise.resolve(), billingScheduled({ SHARE_DB: down, STRIPE_MODE: "test", STRIPE_KEY: "rk_test_" + "x".repeat(24), AUTH_ENV: "dev" })], tell).then(() => null, (x) => x);
+  is(told, [true], "payments' job failed: the monitor is told");
+  ok(pay instanceof AggregateError && pay.errors.map((x) => x.message).join() === "no table", "...and the run fails with its reason", String(pay));
+  // (the site gives every daily job it knows to this one place)
+  const site = readFileSync(new URL("./src/index.ts", import.meta.url), "utf8"), given = /await daily\(env as DailyEnv, \[(.*)\]\);/.exec(site)?.[1] ?? "";
+  const known = [...site.matchAll(/^import \{([^}]*)\}/gm)].flatMap((m) => m[1].split(",").map((x) => x.trim())).filter((x) => /^(\w+S|s)cheduled$/.test(x));
+  ok(known.length === 4 && known.every((x) => new RegExp(`(^|[ (])${x}\\(env as `).test(given)), "sharing's, sync's, the hosts' folders' and payments' jobs are all told of", { known, given });
 }
 console.log(`${count - bad}/${count} passed`);
 process.exit(bad ? 1 : 0);
