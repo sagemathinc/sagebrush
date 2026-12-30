@@ -60,13 +60,18 @@ async function contract(b: PortableR2Bucket, name: string): Promise<Row> {
   await b.put(P + "sha-meta", "other bytes");
   const none = [says(put), says(await b.head(P + "a.txt")), says(await b.head(P + "sha-meta"))];
   check(none.every((x) => x === null), "no checksum where the put was given none", none);
-  // (custom metadata under the very names an adapter keeps the checksum by: the person's own, with a checksum or without)
-  const names = { "sagebrush-checked-sha256": "sha256:" + "0".repeat(64), "sagebrush-checked-sha256-own": "mine", "sagebrush-sha256": "0".repeat(64) };
+  // (custom metadata under names like the checksum's own: the person's, with a checksum or without)
+  const names = { "sagebrush-checked-sha256": "sha256:" + "0".repeat(64), "sagebrush-checked-sha256-own": "mine", "sagebrush-sha256": "0".repeat(64), "sagebrush-sha256-own": "0".repeat(64) };
   await b.put(P + "sha-named", "checked", { customMetadata: names });
   const bare = await b.head(P + "sha-named");
   await b.put(P + "sha-named", "checked", { sha256: sha, customMetadata: names });
   const both = await b.head(P + "sha-named"), sorted = (o: Record<string, string>) => JSON.stringify(Object.entries(o).sort());
-  check(says(bare) === null && says(both) === sha && [bare, both].every((o) => sorted(o!.customMetadata) === sorted(names)), "custom metadata named as the checksum's own stays apart from it", [bare, both]);
+  check(says(bare) === null && says(both) === sha && [bare, both].every((o) => sorted(o!.customMetadata) === sorted(names)), "custom metadata named like the checksum's own stays apart from it", [bare, both]);
+  if (name === "s3") {
+    const own = { "Sagebrush-sha256-941aa9e57cccaa112633951ccea94f85": "0".repeat(64) };
+    const err = await b.put(P + "sha-own", "checked", { customMetadata: own }).then(() => "", (e: Error) => e.message);
+    check(/is the store's own/.test(err) && (await b.head(P + "sha-own")) === null, "the store's own metadata key is refused and nothing is stored", err);
+  }
   out.sha256 = "ok";
 
   // ranges: offset+length, offset only, suffix; size stays the object's
