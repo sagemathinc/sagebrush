@@ -142,7 +142,11 @@ try {
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
   await start();
-  ok("DA-again-at-once", await ready(), "closed as it was starting and asked for again at once: it counts", await said());
+  const r4b = await ready(), again = await said();
+  ok("DA-again-at-once", r4b, "closed as it was starting and asked for again at once: it counts", again);
+  // (there's room again: what couldn't be saved before is saved now, first, so that file isn't named here nor later on)
+  const late = await ev(`window.__pageFiles.w.read("/notes.txt").then((r) => new TextDecoder().decode(r.content))`);
+  ok("DA-saved-later", late === "first\ntyped just now and more" && !/could be saved/.test(again), "…and what couldn't be saved before, with no room, is in the file now", [late, again]);
   await press("Cancel");
   await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
   await ev(`(window.__quick(), true)`);
@@ -186,11 +190,16 @@ try {
   await show("/sum.ipynb", `!!${PANE}.querySelector('.cell textarea') && /Saved/.test(${PANE}.innerText)`);
   await ev(`(() => { const t = ${PANE}.querySelector('.cell textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
   await send("Input.insertText", { text: " # new text" });
-  await ev(`window.__pageFiles.w.rename("/sum.ipynb", "/moved.ipynb").then(() => true)`);
+  await ev(`(window.__cell = ${PANE}.querySelector('.cell textarea'), window.__pageFiles.w.rename("/sum.ipynb", "/moved.ipynb").then(() => true))`);
   await start();
   const r6 = await ready(), movedSaid = await said();
-  ok("DA-moved", r6 && /\/(sum|moved)\.ipynb/.test(movedSaid) && !/paper|plan/.test(movedSaid), "a notebook renamed elsewhere with something typed in it: named", movedSaid);
-  await press("Cancel");
+  await press("Save…");
+  await seen(`/Exported sagebrush-/.test(${D}?.innerText ?? "")`, 30000);
+  // (its tab goes along to the new name, with what was typed)
+  const codeIn = async (name) => { try { return JSON.parse(await inZip(name)).cells.map((c) => [c.source].flat().join("")); } catch (e) { return String(e).slice(0, 200); } };
+  const movedCode = await codeIn("files/moved.ipynb"), names6 = inspect(file).names;
+  ok("DA-moved", r6 && !/\.ipynb|paper|plan/.test(movedSaid) && JSON.stringify(movedCode) === '["print(1 + 1) # new text"]' && !names6.includes("files/sum.ipynb"), "a notebook renamed elsewhere with something typed in it: in it under its new name, with what was typed", [movedSaid, movedCode, names6]);
+  await press("Close");
   await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
 
   await show("/b.txt", `/first b/.test(${PANE}.innerText)`);
@@ -205,12 +214,13 @@ try {
   for (const w of ["window", "__tex.contentWindow", "__board.contentWindow"]) await ev(`${full2}(${w})`);
   await ev(`(() => { __b.value += "more"; __b.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`); // (behind the board's tab)
   await ev(`(() => { const t = __tex.contentDocument.querySelector(".tex-src"); t.value = "% not kept\\n" + t.value; t.dispatchEvent(new __tex.contentWindow.Event("input", { bubbles: true })); return true; })()`);
+  await ev(`(() => { __cell.value += " # not kept"; __cell.dispatchEvent(new Event("input", { bubbles: true })); return __cell.isConnected; })()`).then((is) => ok("DA-moved-goes-on", is, "the notebook that was renamed is as it was, and can be typed in"));
   // (its title can be changed once the board is drawn: a click before that does nothing)
   await until(`(() => { const t = __board.contentDocument.querySelector('[data-sbb="title"]'); if (!t.querySelector("input")) t.click(); return !!t.querySelector("input"); })()`, 30000);
   await ev(`(() => { const d = __board.contentDocument, t = d.querySelector('[data-sbb="title"]'); const i = t.querySelector("input"); i.focus(); i.select(); d.execCommand("insertText", false, "New title"); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); i.blur(); return true; })()`);
   await start();
   const r7 = await seen(`/Ready: /.test(${D}?.innerText ?? "")`, 60000), all = await said();
-  ok("DA-all-named", r7 && ["/notes.txt", "/b.txt", "/paper.tex", "/plan.board.json"].every((p) => all.includes(p)) && /moved\.ipynb|sum\.ipynb/.test(all) && !/ more/.test(all), "nothing can be saved now: a text, a .tex, a board and a notebook, each named", all);
+  ok("DA-all-named", r7 && ["/b.txt", "/paper.tex", "/plan.board.json"].every((p) => all.includes(p)) && !/notes\.txt/.test(all) && all.includes("/moved.ipynb") && !/ more/.test(all), "nothing can be saved now: a text, a .tex, a board and a notebook, each named, and none that is saved", all);
   await press("Cancel");
   await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
   ok("DA-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));

@@ -6,6 +6,8 @@ import { exitWithParent } from "./watchdog";
 import { gate } from "../disk-gate";
 import { startSyncServer } from "../sync-server";
 import { PortableDiskBucket } from "../r2-disk";
+import { PortableAssets } from "../assets";
+import { buildAssetManifest } from "../asset-manifest";
 import { Database } from "bun:sqlite";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -31,6 +33,32 @@ if (process.argv[2] === "--jobs") {
   s.d1.db.close();
   bucket.close();
   gate()?.closeAll();
+  process.exit(0);
+}
+if (process.argv[2] === "--daily") {
+  // (the whole site, with its timer: the stamp that the daily jobs leave, apart from the start's)
+  exitWithParent();
+  // (the site's build-id.ts is written by the site's build, which this test doesn't need: a stub, as test-hostdrive-page.mjs has)
+  Bun.plugin({ name: "build-id", setup(b) {
+    b.onResolve({ filter: /\/build-id\.ts$/ }, () => ({ path: "build-id", namespace: "stub" }));
+    b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: 'export const BUILD = "test-build";', loader: "ts" }));
+  } });
+  const dir = process.argv[3], assets = join(dir, "assets"), bucket = new PortableDiskBucket(join(dir, "bucket")), origin = "http://site.localhost:1";
+  mkdirSync(assets, { recursive: true });
+  writeFileSync(join(assets, "index.html"), "<h1>home</h1>");
+  const s = await startSyncServer({
+    dataDir: join(dir, "data"), stateDir: join(dir, "state"), bucket, hostname: "127.0.0.1", port: 0,
+    ...(process.argv[4] === "workos" ? {} : { auth: { mode: "builtin" as const, origin } }),
+    site: { origin, filesOrigin: "http://files.localhost:1", assets: new PortableAssets(assets, await buildAssetManifest(assets)), engines: new PortableDiskBucket(join(dir, "engines")), filesPort: 0, dailyHourUtc: 0 },
+    vars: { SESSION_KEY: "a session key for this test alone", SYNC_URL_KEY: "u", DEFAULT_LIMITS: JSON.stringify({ storage_bytes: 2 ** 30, max_file_bytes: 2 ** 20 }) },
+  });
+  const db = s.d1.db, ended = () => (db.query("SELECT last_success_at AS t FROM selfhost_jobs").get() as { t: number | null } | null)?.t;
+  // (the run that a start begins; then another day's)
+  for (const end = Date.now() + 20_000; !ended() && Date.now() < end; ) await Bun.sleep(20);
+  db.query("UPDATE selfhost_meta SET v = '1' WHERE k = 'store_stamp'").run();
+  db.query("UPDATE selfhost_jobs SET last_attempt_day = '', last_success_at = NULL").run();
+  await s.daily!.tick();
+  console.log(JSON.stringify({ ended: !!ended(), stamp: Number((db.query("SELECT v FROM selfhost_meta WHERE k = 'store_stamp'").get() as { v: string }).v) }));
   process.exit(0);
 }
 const root = process.argv[2];
@@ -133,6 +161,7 @@ const gone = () => all.filter((k) => !there(k)).join();
 putBack(saved);
 const before = checked();
 ok(/^note .*at least 4 of them came after/.test(before), `check says it before the server has started (${before})`);
+ok(/^note while the site's database is older than its files, the site removes none of the files that its index doesn't name/m.test(before), `and that the cleanup of the store waits then (${before})`);
 let log = jobs("workos");
 ok(gone() === "" && noted() !== null && /older than its files/.test(log), `it is seen with the other kind of sign-in too (gone: ${gone()}; ${noted()}; ${log.slice(-300)})`);
 putBack(saved);
@@ -198,7 +227,8 @@ const extra = new PortableDiskBucket(join(site, "bucket"));
 await extra.delete(of("twice") + "later");
 extra.close();
 
-// (such a request, and more files that came after it than a hundred pages have)
+// (such a request, and more files that came after it than a hundred pages have, before one from earlier)
+await file(of("many") + "zz", 20);
 open(join(site, "bucket", "index.sqlite"), (d) => d.query("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100001) INSERT INTO objects (key, id, size, etag, uploaded, http, custom) SELECT CAST(?1 || printf('%06d', i) AS BLOB), printf('%032x', i), 1, 'e', ?2, '{}', '{}' FROM n").run(of("many"), now - 5 * DAY));
 open(share, (d) => {
   const asked = Math.floor((now - 10 * DAY) / 1000);
@@ -208,6 +238,7 @@ open(share, (d) => {
 });
 jobs();
 const many = open(join(site, "bucket", "index.sqlite"), (d) => (d.query("SELECT count(*) AS n FROM objects WHERE etag = 'e'").get() as { n: number }).n), free = open(share, (d) => (d.query("SELECT count(*) AS n FROM accounts WHERE account_id = 'many' AND deleting IS NULL").get() as { n: number }).n);
+ok(!there(of("many") + "zz"), "what came before the request goes from the last page too");
 ok(many === 100001 && free === 1, `a request with many later files ends too, and that person can share again (${many}; ${free})`);
 open(join(site, "bucket", "index.sqlite"), (d) => d.query("DELETE FROM objects WHERE etag = 'e'").run());
 
@@ -286,6 +317,12 @@ ok(back.status === 0 && !/older than its files/.test(back.stderr), `no note in a
   const without = listed();
   renameSync(join(root, "aside"), at);
   ok(whole === "ok" && without === "FAIL", `check doesn't say that every file is there when one isn't (${whole}; ${without})`);
+}
+
+// ---- the stamp of the daily jobs, with either kind of sign-in: a server may run for months (the second starts on the first's site)
+for (const mode of ["builtin", "workos"]) {
+  const r = run(import.meta.path, "--daily", join(root, "daily"), mode), last = JSON.parse(r.stdout.trim().split("\n").pop() || "{}");
+  ok(r.status === 0 && last.ended && last.stamp > now, `the daily jobs stamp the database (${mode}: ${r.stdout.slice(-300)}; ${r.stderr.slice(-600)})`);
 }
 
 console.log(`${count - failures}/${count} checks passed`);

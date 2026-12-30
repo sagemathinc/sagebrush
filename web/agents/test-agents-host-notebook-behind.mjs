@@ -818,6 +818,23 @@ try {
     ok("NB-rename-unseen", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 15000) && only().length === 1 && only()[0].id === was, "one that no page shows, its folder renamed: opened again, its kernel and variables are there", [only(), was, await ev(out("after"))]);
     const v2 = await versions();
     ok("NB-rename-unseen-versions", v2.n >= v1.n && v2.asItWas, "…and its versions in TimeTravel", [v1, v2]);
+    // (opened again, and its TimeTravel looked at before what is kept of the file here has been read: another page has that)
+    await toChat(C);
+    await reload();
+    const readName = JSON.stringify(`sagebrush-history-read:of::place:${LOC}:/proj/kept.ipynb`);
+    await ev(`new Promise((held) => { void navigator.locks.request(${readName}, () => { held(true); return new Promise((f) => (window.__read = f)); }); })`);
+    await until(`!!${chats}.find((b) => b.dataset.thread === ${JSON.stringify(A)})`);
+    await toChat(A);
+    await opened();
+    const reads = await seen(`navigator.locks.query().then((l) => l.pending.some((x) => x.name === ${readName}))`);
+    await press(`document.querySelector('[data-nb="timetravel"]')`);
+    await until(`/^Version \\d+ of \\d+/.test(${ttInfo})`, 10000);
+    await ev(`(() => { const s = ${tt}.querySelector("input[type=range]"); s.value = "0"; s.oninput(); return true; })()`);
+    const chosen = `/^Version 1 of/.test(${ttInfo}) && [...${tt}.querySelectorAll("textarea")].some((t) => t.value === ${JSON.stringify(CODE.long)})`;
+    const before = await ev(chosen);
+    await ev(`(window.__read(), navigator.locks.request(${readName}, () => true))`);
+    ok("NB-versions-stay", reads && before && !(await seen(`!(${chosen})`, 2000)), "TimeTravel opened while the notebook's history is still being read: the version chosen stays shown", [reads, before, await ev(ttInfo)]);
+    await press(`${tt}.querySelector('[aria-label="Close TimeTravel"]')`);
 
     // ---- behind another file of a host's new chat as that chat is made there: renamed after, it goes with its name
     const book2 = join(home, "proj", "sent.ipynb"), book3 = join(home, "proj", "m1.ipynb");

@@ -34,7 +34,7 @@ def _operand(M, how):
         if R is not None:
             return R, M._rows, M.ncols(), False, True
         R = M._base
-        if R is _sm._sa().SR and _sm._ffmat()._unrecorded(M):
+        if _sm._is_sr(R) and _sm._ffmat()._unrecorded(M):
             R = None
         return R, M._rows, M.ncols(), False, False
     if _sm._is_symbolic_function(M) and M._vec:
@@ -43,7 +43,7 @@ def _operand(M, how):
     elif isinstance(M, _sm.Vector):
         R = M._ring if M._ring is not None else M.base_ring()
         e = list(list.__iter__(M))
-        if R is _sm._sa().SR and _odd(e):
+        if _sm._is_sr(R) and _odd(e):
             R = None
     elif type(M).__name__ == "FFVector" and _sm._is_ffvector(M):
         R, e = M._base, list(M._e)
@@ -144,7 +144,7 @@ def _beyond(R, S):
         return False
     if type(S).__name__ in _OVER_A_RING:
         return _goes(ff._numerators(S).base_ring(), R, ff) or not real and ff._numerators(S).base_ring() is sa.QQ
-    return real and (S is sa.SR or S is sa.QQbar or ff._ring_class(S) == "nf" and ff._embedded(S))
+    return real and (_sm._is_sr(S) or S is sa.QQbar or ff._ring_class(S) == "nf" and ff._embedded(S))
 
 
 def _element(R):
@@ -251,7 +251,7 @@ def _converter(S, T):
     sa = _sm._sa()
     if T is sa.QQ:
         return None  # (from ZZ: an integer of QQ is stored as an int)
-    if T is sa.SR:
+    if _sm._is_sr(T):
         ff = _sm._ffmat()
         if ff._ring_class(S) is not None:
             return _sm._sr_entry
@@ -301,7 +301,7 @@ def _elements(rows, T):
     T: one that was given by its entries still holds a number, or an element
     of a smaller ring, as it came (7 beside t of GF(5)[[t]], whose class is 2)."""
     number = (int, _sm._F)
-    if T is _sm._sa().SR:
+    if _sm._is_sr(T):
         f = lambda x: _sm._symbolic_entry(x) if isinstance(x, number) else x
         plain = lambda r: any(issubclass(t, number) for t in set(map(type, r)))
     else:
@@ -329,7 +329,7 @@ def _converted(rows, S, T, own):
 def _made(T, rows, m, n):
     """The m x n matrix over T that holds rows, whose entries are T's."""
     sa = _sm._sa()
-    if T is sa.ZZ or T is sa.QQ or T is sa.SR:
+    if T is sa.ZZ or T is sa.QQ or _sm._is_sr(T):
         poly, base = None, T
     else:
         ff = _sm._ffmat()
@@ -340,7 +340,7 @@ def _made(T, rows, m, n):
         if type(T(0)).__name__ not in _sm._POLYNOMIALS:
             return _joined(T, rows, n)
         poly, base = T, sa.SR
-    return _filled(_sm.Matrix.__new__(_sm.Matrix), base, poly, _sm._one_arguments(rows) if T is sa.SR else rows, n)
+    return _filled(_sm.Matrix.__new__(_sm.Matrix), base, poly, _sm._one_arguments(rows) if _sm._is_sr(T) else rows, n)
 
 
 def rows_over(T, rows):
@@ -362,7 +362,7 @@ def met(A):
     """The matrix A; one that tells no ring, with every entry in the ring
     where they meet, as change_ring needs them: 5 beside q of GF(5)[[q]] is 0,
     and goes to ZZ[[q]] as 0.  TypeError when they meet nowhere."""
-    if A._base is not _sm._sa().SR or not _sm._ffmat()._unrecorded(A) or A._poly is not None:
+    if not _sm._is_sr(A._base) or not _sm._ffmat()._unrecorded(A) or A._poly is not None:
         return A
     rows = _elements(A._rows, _entries_ring(A._rows)[0])
     return A if rows is A._rows else _filled(_sm.Matrix.__new__(_sm.Matrix), A._base, None, rows, A._nc, A._subdiv)
@@ -440,7 +440,7 @@ class Matrix(_sm.Matrix):
         a scalar (_equal_scalar); None when o is anything else, or is over ZZ
         or QQ, or doesn't tell its ring."""
         sa, R = _sm._sa(), o.base_ring() if isinstance(o, _sm.Matrix) else None
-        if R is None or R is sa.SR or R is sa.ZZ or R is sa.QQ:
+        if R is None or _sm._is_sr(R) or R is sa.ZZ or R is sa.QQ:
             return _equal_scalar(self, self._over, o)
         if self.dimensions() != o.dimensions():
             return False

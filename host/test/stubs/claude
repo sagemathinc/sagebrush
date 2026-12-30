@@ -9,6 +9,7 @@
 //   "limit …"   a rate-limit event (rejected), then an error result
 //   "compact …" its context is compacted before the reply
 //   "hold …"    a Bash call that takes 1.5 s ("hold for long": 5 s), and its result, a moment before the reply
+//   "hold until interrupted" starts a command and leaves the turn open for an interrupt
 //   "exits N"   a Bash call that goes on, and then the program itself exits with that code, saying nothing
 //   (SIGINT, as Claude Code 2.1.358 takes it with a tool running: its record says the person interrupted it, it gives its
 //               result, and exits 0)
@@ -33,6 +34,10 @@
 //               does only when it ends by itself; get_usage says that, and get_settings what it runs on.
 //   "do:X,Y…"   each in turn, X being NxW-MS (or W-MS): N of W one after the other, each MS ms long, W being run (a command), edit
 //               (a change to a file), think or say (words); then it replies
+//   "do:X,Y…"   in the person's message, or another agent's (quoted): each in turn. gate-F: it waits until the file F is
+//               beside $STUB_LOG; step: a command, finished; filter, limit, credit, overloaded, status-N, network, odd,
+//               the turn ends so, in Claude Code's own words; die: the program ends; else it replies. While the file $STUB_DOWN is
+//               there, every message ends as "overloaded"; with $STUB_DOWN.limit, as "limit"
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
 // Each message it's given goes to $STUB_LOG.told, {id, text}: its session and the words.
@@ -41,11 +46,13 @@
 // for that (as 2.1.354 sends them: an "authentication_failed" message, then an error result); "apikey …" gets the ones
 // for a key that isn't good. While $STUB_OUT.hold is there too, that answer waits.
 // While the file $STUB_HOLD is there, the reply to a message with its words in it stops after its first piece; what is
-// then written to the file $STUB_HOLD.more comes as further pieces of it. With CLAUDE_CONFIG_DIR set, each result is appended to the session's transcript where Claude Code keeps it
-// (projects/<the folder's name>/<session>.jsonl; a name over 200 characters cut, with a short hash after it), and
-// --resume needs that transcript to be there. With $STUB_REQUESTS set, each message handled appends a line there,
+// then written to the file $STUB_HOLD.more comes as further pieces of it. Each message it takes, as it takes it, and each result is appended to the session's transcript where Claude Code keeps it
+// (projects/<the folder's name>/<session>.jsonl under CLAUDE_CONFIG_DIR, or ~/.claude of a test's own HOME, never the person's; a name over 200 characters cut, with
+// a short hash after it); with CLAUDE_CONFIG_DIR set, --resume needs that transcript to be there. STUB_TAKE_MS: it takes a message that long after it came;
+// STUB_THINK_MS: and says or does nothing for that long then. With $STUB_REQUESTS set, each message handled appends a line there,
 // {model, text}: the model its request would have been sent with.
 import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
@@ -64,11 +71,12 @@ const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1
 let model = opt("--model") ?? "stub-model";
 const session = opt("--session-id") ?? opt("--resume");
 let transcript = null;
-if (process.env.CLAUDE_CONFIG_DIR && session) {
+const HOME = process.env.HOME ?? "", config = process.env.CLAUDE_CONFIG_DIR ?? ([tmpdir(), "/tmp/sb-home-"].some((d) => HOME.startsWith(d)) ? join(HOME, ".claude") : null);
+if (session && config) {
   let name = process.cwd().replace(/[^A-Za-z0-9]/g, "-");
   if (name.length > 200) { let h = 5381; for (const c of process.cwd()) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; name = `${name.slice(0, 200)}-${h.toString(36)}`; }
-  transcript = join(process.env.CLAUDE_CONFIG_DIR, "projects", name, `${session}.jsonl`);
-  if (opt("--resume") && !existsSync(transcript)) { process.stderr.write(`No conversation found with session ID: ${session}\n`); process.exit(1); }
+  transcript = join(config, "projects", name, `${session}.jsonl`);
+  if (process.env.CLAUDE_CONFIG_DIR && opt("--resume") && !existsSync(transcript)) { process.stderr.write(`No conversation found with session ID: ${session}\n`); process.exit(1); }
   mkdirSync(dirname(transcript), { recursive: true });
 }
 out({ type: "system", subtype: "init", session_id: session, model, apiKeySource: process.env.ANTHROPIC_API_KEY ? "ANTHROPIC_API_KEY" : "none" });
@@ -118,8 +126,13 @@ process.on("SIGINT", () => {
 let n = 0, acts = 0;
 const queue = [];
 let busy = false, behind = null;
-async function handle(given) {
+/** in its transcript once it took it */
+const take = (x) => { if (transcript && !x.taken) appendFileSync(transcript, JSON.stringify({ type: "user", message: { role: "user", content: x.whole }, timestamp: new Date().toISOString(), sessionId: session }) + "\n"); x.taken = true; };
+async function handle(x) {
+  const { text: given } = x;
   if (behind) { await behind; behind = null; }
+  if (process.env.STUB_TAKE_MS) await sleep(Number(process.env.STUB_TAKE_MS));
+  take(x);
   // (what the host puts first when the last turn was cut off isn't part of what's asked; nor what's open beside the chat,
   //  said after the message)
   const said = given.replace(/^\[From this host, not the person's words: [^\]]*\]\n\n/, ""), text = said.replace(/\n\n\[Sagebrush: [^\n]*\]/g, "");
@@ -128,24 +141,50 @@ async function handle(given) {
   if (text.startsWith("/model ")) model = text.slice(7).trim();
   if (process.env.STUB_LOG) appendFileSync(`${process.env.STUB_LOG}.told`, JSON.stringify({ id: session, text: given }) + "\n");
   if (process.env.STUB_REQUESTS) appendFileSync(process.env.STUB_REQUESTS, JSON.stringify({ model, text: given }) + "\n");
+  if (process.env.STUB_THINK_MS) await sleep(Number(process.env.STUB_THINK_MS));
   if (text.startsWith("compact")) out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 150000 } });
   if (text.startsWith("hold")) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
+    if (text.startsWith("hold until interrupted")) return;
     await sleep(text.startsWith("hold for long") ? 5000 : 1500);
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: "made" }] } });
     await sleep(300);
+    // (what came meanwhile goes to the model with its next request)
+    queue.forEach(take);
   }
   if (text.startsWith("exits ")) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
     await sleep(100); process.exit(Number(text.slice(6)));
   }
-  for (const x of /^do:(\S+)/.exec(text)?.[1].split(",").flatMap((x) => { const m = /^(\d+)x(.+)$/.exec(x); return m ? Array(Number(m[1])).fill(m[2]) : [x]; }) ?? []) {
-    const [what, ms] = x.split("-"), k = `${id}d${++acts}`, says = (content) => out({ type: "assistant", message: { id: `${k}m`, model, content: [content] } });
-    if (what === "think" || what === "say") { says(what === "think" ? { type: "thinking", thinking: `thought ${acts}` } : { type: "text", text: `Words ${acts}: what was done so far, and what comes next.` }); await sleep(Number(ms)); continue; }
-    says({ type: "tool_use", id: k, ...(what === "run" ? { name: "Bash", input: { command: `cd ~/w/project && grep -rln "part ${acts}" src --include=*.ts | sort | head -40` } } : { name: "Edit", input: { file_path: `src/part${acts}.ts`, old_string: "a", new_string: "b" } }) });
-    await sleep(Number(ms));
-    out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: k, content: "made\n".repeat(5) }] } });
-    await sleep(30);
+  const ends = {
+    full: ["Prompt is too long", {}, "invalid_request"],
+    filter: ["API Error: Claude Code is unable to respond to this request, which appears to violate our Usage Policy (https://www.anthropic.com/legal/aup).", { stop_reason: "refusal" }, "invalid_request"],
+    limit: ["You've hit your session limit · resets 7pm (UTC)", { api_error_status: 429 }, "rate_limit"], credit: ["Credit balance is too low", {}, "billing_error"],
+    overloaded: ["API Error: Repeated 529 Overloaded errors", { api_error_status: 529 }, "overloaded"], network: ["API Error: Unable to connect to API (ECONNRESET)", {}, "unknown"], odd: ["Something nobody has seen", {}, "unknown"],
+  };
+  const down = process.env.STUB_DOWN;
+  const fault = down && (existsSync(down + ".limit") ? "limit" : existsSync(down) ? "overloaded" : null);
+  for (const x of isOut() ? [] : fault ? [fault] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",").flatMap((x) => { const m = /^(\d+)x(.+)$/.exec(x); return m ? Array(Number(m[1])).fill(m[2]) : [x]; }) ?? []) {
+    if (/^(run|edit|think|say)-/.test(x)) {
+      const [what, ms] = x.split("-"), k = `${id}d${++acts}`, says = (content) => out({ type: "assistant", message: { id: `${k}m`, model, content: [content] } });
+      if (what === "think" || what === "say") { says(what === "think" ? { type: "thinking", thinking: `thought ${acts}` } : { type: "text", text: `Words ${acts}: what was done so far, and what comes next.` }); await sleep(Number(ms)); continue; }
+      says({ type: "tool_use", id: k, ...(what === "run" ? { name: "Bash", input: { command: `cd ~/w/project && grep -rln "part ${acts}" src --include=*.ts | sort | head -40` } } : { name: "Edit", input: { file_path: `src/part${acts}.ts`, old_string: "a", new_string: "b" } }) });
+      await sleep(Number(ms));
+      out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: k, content: "made\n".repeat(5) }] } });
+      await sleep(30);
+      continue;
+    }
+    if (x.startsWith("gate-")) while (!existsSync(join(dirname(process.env.STUB_LOG), x))) await sleep(25);
+    else if (x === "step") {
+      out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
+      out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: "made" }] } });
+    } else if (x === "die") { process.stderr.write("stub: out of cheese\n"); process.exit(5); }
+    else {
+      const [words, more, error] = ends[x] ?? [`API Error: ${x.slice(7)} Internal server error`, { api_error_status: Number(x.slice(7)) }, "server_error"];
+      out({ type: "assistant", message: { id, model: "<synthetic>", content: [{ type: "text", text: words }] }, error });
+      result({ type: "result", subtype: "success", is_error: x !== "filter", result: words, ...more });
+      return;
+    }
   }
   if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
   if (text === "eat everything") for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
@@ -154,7 +193,7 @@ async function handle(given) {
   if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);
   const rest = text.replace(/^slow(er)?\s*/, "");
   if (rest.startsWith("limit")) {
-    out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1800000000 } });
+    out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: rest.startsWith("limit known") ? Math.floor(Date.now() / 1000) + 3600 : rest.startsWith("limit unknown") ? undefined : 1800000000 } });
     result({ type: "result", subtype: "error", is_error: true, result: "usage limit reached" });
     return;
   }
@@ -246,10 +285,11 @@ for await (const chunk of process.stdin) {
       else out({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "stub: no such request" } });
     }
     if (m.type === "user") {
+      if (process.env.STUB_BEFORE_TAKE && existsSync(process.env.STUB_BEFORE_TAKE)) continue; // interrupted before taking the request, even on a fast machine
       // (what the host says after a message of what the agent runs as: it's no part of what the message asks of a stand-in)
       const whole = String(m.message?.content ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
       if (whole !== text && process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG + ".runs", JSON.stringify({ runs: whole.slice(text.length).trim(), text }) + "\n");
-      queue.push(text); void pump();
+      queue.push({ text, whole }); void pump();
     }
   }
 }

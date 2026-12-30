@@ -23,7 +23,10 @@
 <meta name="twitter:image:alt" content="Sagebrush: a shared notebook. Open it to run it in your browser.">
 <style>
   :root { color-scheme: light dark; --fg: #1f2421; --bg: #fbfaf7; --muted: #6b716d; --line: #e2e0d8; --accent: #4a6b49; }
-  @media (prefers-color-scheme: dark) { :root { --fg: #e6e8e4; --bg: #161917; --muted: #9aa19b; --line: #2e332f; --accent: #8fb98d; } }
+  /* (the notebook's colours with the page's (web/notebook/notebook.css has the light ones); on paper the light ones) */
+  @media screen and (prefers-color-scheme: dark) { :root { --fg: #e6e8e4; --bg: #161917; --muted: #9aa19b; --line: #2e332f; --accent: #8fb98d;
+    --accent2: #6f8f63; --on-accent: #10140f; --cell: #1d211e; --edbg: #1d211e; --code: #222723; --err: #ff8a80;
+    --hk: #d49ad6; --hb: #7cc4dc; --hs: #e6b673; --hn: #8fd3a6; --hc: #8f988f; --hd: #e3c26b; --hf: #8fb5f2; } }
   body { margin: 0 auto; max-width: 980px; padding: 16px 20px 60px; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
   header { display: flex; align-items: baseline; gap: 12px; }
   header a.home { color: var(--accent); text-decoration: none; font-weight: 600; }
@@ -39,10 +42,67 @@
   #files li > a:first-child { color: var(--accent); }
   button.link { all: unset; cursor: pointer; color: var(--accent); text-decoration: underline; }
   button.link.on { font-weight: 700; text-decoration: none; }
-  #nbbar, #talkbar { display: flex; gap: 8px; align-items: center; position: sticky; top: 0; background: var(--bg); padding: 8px 0; z-index: 3; border-bottom: 1px solid var(--line); }
+  #nbbar, #talkbar { display: flex; gap: 8px; align-items: center; position: sticky; top: 0; background: var(--bg); padding: 8px 0; z-index: 5; border-bottom: 1px solid var(--line); }
   #nbbar b, #talkbar b { flex: 1; overflow-wrap: anywhere; font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
   #nbbar button, #talkbar button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
   #nbbar button.primary, #talkbar button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  /* (on a narrow screen: the name on one line, shortened, one main button (Run all, Stop while it runs), the rest behind
+     "…"; view.ts moreMenu) */
+  .more { display: contents; }
+  #nbbar .moreb, #talkbar .moreb { display: none; }
+  @media screen and (max-width: 640px) {
+    #nbbar b, #talkbar b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #nbbar b .dir, #talkbar b .dir { display: none; }
+    #nbbar button, #talkbar button { flex: none; min-height: 36px; white-space: nowrap; }
+    #nbbar:not(.running) #stop, #nbbar.running #runall { display: none; }
+    #nbbar .moreb, #talkbar .moreb { display: block; min-width: 40px; }
+    .more { display: none; position: absolute; top: 100%; right: 0; z-index: 4; min-width: 200px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+    .more.open { display: block; }
+    #nbbar .more button, #talkbar .more button { display: block; width: 100%; min-height: 40px; border: 0; background: none; color: var(--fg); text-align: left; }
+  }
+  /* (a GitHub file's page there: one line above the notebook says where it's from, and opens to the rest: view.ts) */
+  @media screen and (max-width: 640px) {
+    .ghfile #title, .ghfile:not(.source) #meta { display: none; }
+    .ghfile #meta { margin-top: 6px; }
+    #filestoggle { min-height: 32px; margin: 4px 0 0; max-width: 100%; text-align: left; }
+  }
+  /* (and there a cell's long code is one line under its result, "Show the code (24 lines)", till it is opened: view.ts
+     foldCode; the code itself is in the page as it was, and printed) */
+  .codefold { display: none; }
+  @media screen and (max-width: 640px) {
+    #nb .cell.longcode:not(.markdown):not(.raw) .body { display: flex; flex-flow: row wrap; align-items: center; }
+    #nb .cell.longcode .out { order: -1; }
+    #nb .cell.longcode .body > :is(.out, .ed) { flex: 0 0 100%; }
+    #nb .cell.longcode .time { flex: 1 0 auto; }
+    #nb .cell.longcode:not(.codeshown):not(.markdown):not(.raw) .ed { display: none; }
+    #nb .cell:not(.markdown):not(.raw) .codefold { display: block; min-height: 32px; margin: 0; padding: 4px; border: 0; background: none; color: var(--accent); font-size: 13px; text-decoration: underline; cursor: pointer; }
+  }
+  /* (and there a cell has the whole width: its count and Run share the line under its result. What edits cells, a cell's
+     controls and "+ Code", "+ Text", shows only after "Edit cells" in the "…" menu, in lines of its own under each cell,
+     over nothing: under the chosen one alone, the next cell moved up as it was touched, away from the finger) */
+  #editcells { display: none; }
+  @media screen and (max-width: 640px) {
+    body { padding-left: 12px; padding-right: 12px; }
+    #nbbar #editcells { display: block; }
+    :is(#nb, #histview) .cells .cell { grid-template-columns: minmax(0, 1fr); padding: 6px 0 6px 5px; }
+    :is(#nb, #histview) .cell > :is(.body, .gutter) { grid-area: 1 / 1; }
+    :is(#nb, #histview) .cell:not(.markdown):not(.raw) .time { display: block; min-height: 32px; padding: 0 90px 0 4px; font-size: 13px; line-height: 32px; overflow-wrap: anywhere; }
+    :is(#nb, #histview) .cells .cell .gutter { align-self: end; justify-self: end; z-index: 1; flex-direction: row; align-items: center; gap: 8px; min-width: 0; padding: 0; cursor: auto; }
+    :is(#nb, #histview) .cell .gutter .n { visibility: visible; font-size: 13px; }
+    :is(#nb, #histview) .cell .gutter .runb { position: static; visibility: visible; width: auto; height: 32px; padding: 0 10px; border-radius: 16px; }
+    :is(#nb, #histview) .cell .runb::after { position: static; margin: 0 0 0 5px; transform: none; font-size: 13px; }
+    :is(#nb, #histview) .cell .runb::before { display: none; }
+    :is(#nb, #histview) .cell:is(.raw, .markdown.rendered) .gutter { display: none; }
+    /* (Markdown being written: Show has a line of its own under the text) */
+    :is(#nb, #histview) .cell.markdown:not(.rendered) .body { padding-bottom: 36px; }
+    :is(#nb, #histview) .out pre.txt { padding: 3px 4px; }
+    :is(#nb, #histview) .out figure.plot { margin: 6px 0; }
+    #nb .cell .head, #nb .cell .adder, #nb:not(.editing) .addend { display: none; }
+    #nb.editing .cells .cell .head { position: static; display: flex; grid-row: 2; justify-self: end; visibility: visible; margin-top: 4px; }
+    #nb.editing .cells .cell .head :is(button, select) { min-width: 40px; max-width: none; min-height: 40px; font-size: 14px; }
+    #nb.editing .cells .cell:not(:last-child) > .adder { position: static; display: flex; grid-row: 3; justify-content: center; visibility: visible; margin-top: 6px; transform: none; }
+    #nb.editing .cell .adder button { min-height: 36px; padding: 1px 14px; border-radius: 18px; }
+  }
   /* (the history player: under the bar, while a published edit history plays) */
   #histbar { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
   #histbar input[type=range] { flex: 1; }
@@ -71,9 +131,13 @@
   <b id="nbname" tabindex="-1"></b>
   <button class="primary" id="runall" title="Run every cell in your browser">▶ Run all</button>
   <button id="stop" title="Interrupt">■ Stop</button>
+  <button class="moreb" id="nbmoreb" title="More" aria-label="More" aria-expanded="false" aria-controls="nbmore">…</button>
+  <span class="more" id="nbmore">
   <button id="download" title="This notebook as .ipynb, with your changes">Download .ipynb</button>
   <button id="history" hidden title="Replay how this notebook was written, version by version">▶ History</button>
+  <button id="editcells" aria-pressed="false" title="Show what adds, moves and deletes cells">Edit cells</button>
   <button class="primary" id="mine" title="Make your own copy of this notebook, kept in this browser, and open it">Copy to my workspace</button>
+  </span>
 </div>
 <p id="copyline" hidden></p>
 <p id="status"></p>
@@ -88,8 +152,11 @@
 <div id="talkbar" hidden>
   <b id="talkname" tabindex="-1"></b>
   <button class="primary" id="talkrun" title="Run this document's code in your browser">▶ Run</button>
+  <button class="moreb" id="talkmoreb" title="More" aria-label="More" aria-expanded="false" aria-controls="talkmore">…</button>
+  <span class="more" id="talkmore">
   <button id="talkpresent" title="Present the slides full screen (arrow keys move; Shift+Enter runs the code and S stops it; Escape leaves)">Present</button>
   <button class="primary" id="talkmine" title="Make your own copy of this talk and its folder, kept in this browser, and open it in the editor">Copy to my workspace</button>
+  </span>
 </div>
 <div id="talk" hidden></div>
 <script type="module" src="/sagebrush-share.js"></script>

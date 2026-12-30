@@ -53,6 +53,11 @@
   "owner": "Sage kernel",
   "reason": "modules over a ring of polynomials are not covered yet, no cap"
  },
+ "lib/_sage_free_module.py :: SymbolicSpace :: NotImplementedError where it can't. #0": {
+  "class": "coverage",
+  "owner": "Sage matrices",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
  "lib/_sage_free_module.py :: VectorSpace :: raise NotImplementedError(\"VectorSpace over %r is not available in sagebrush yet\" % (base,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel"

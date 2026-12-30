@@ -1,0 +1,87 @@
+a ndarray float64 (3, 5) 1.28832364 4.03706187 9.00605121 16.0030041 25.0018751 0.43834909 8.08662314 13.3584213 18.4166087 26.1561202 -8.10110513 5.0779832 16.5873812 25.3750611 31.9578213
+b ndarray float64 (3, 5) 0.689165936 3.99250293 9.00520895 16.002997 25.0018751 -8.97120235 0.517545407 8.96238546 17.0266608 25.9624472 -22.5130035 -8.0993468 5.11661512 17.0373421 27.9678806
+a at q < 0 ndarray float64 (3,) -5.80004602 -5.7900806 7.44910974
+cem[0] ndarray float64 (3, 5) 0.843646587 0.494729102 -0.105654351 -0.643952901 -0.960518478 0.483282873 0.892574962 0.843776308 0.235353285 -0.57070343 0.213418014 0.547370853 0.948659981 0.958314596 0.34947466
+cem[1] ndarray float64 (3, 5) -0.429641675 -1.74196347 -2.95647099 -3.04406622 -1.41690172 1.33886019 0.936819066 -1.20799203 -3.34649044 -3.61567536 1.06153989 1.93593486 1.60961148 -1.05018024 -3.7759898
+sem[0] ndarray float64 (3, 5) -0.375929197 0.667393068 -0.870463165 0.981350691 -0.976436896 -1.07724524 1.09065389 -0.660380572 0.828557348 -0.710362355 -1.29618084 1.29643227 -0.649660221 0.669699559 -0.28198811
+sem[1] ndarray float64 (3, 5) -0.996875238 1.54825195 -1.44502081 0.610321661 0.963544696 -1.32066307 1.32428734 0.667522845 -1.49133529 3.00920541 -0.484220131 0.483927304 3.83090341 -4.06912451 4.45644602
+mathieu_modcem1[0] ndarray float64 (3, 2) 0.464217243 -0.0512955261 0.421493318 0.391168033 -0.0881311864 -0.127329773
+mathieu_modcem1[1] ndarray float64 (3, 2) 0.132805927 1.72351214 0.26533994 -1.00044541 -2.59075447 -2.43388748
+mathieu_modcem2[0] ndarray float64 (3, 2) -2.61869173 -0.307749864 -0.480779581 0.21697862 0.203142342 0.126926007
+mathieu_modcem2[1] ndarray float64 (3, 2) 0.62221297 -2.07053428 1.2077291 1.07254293 -1.25185925 -2.57360195
+mathieu_modsem1[0] ndarray float64 (3, 2) -0.425734753 -0.135645057 0.274559032 0.387947462 -0.0770814962 -0.104595263
+mathieu_modsem1[1] ndarray float64 (3, 2) 0.183536144 -1.79701435 0.674116367 0.187606735 -2.65943904 -2.83254491
+mathieu_modsem2[0] ndarray float64 (3, 2) -1.62894727 0.290011976 -0.531745278 -0.0998640722 0.20710049 0.145312433
+mathieu_modsem2[1] ndarray float64 (3, 2) -0.793097275 -0.851222249 1.01312121 1.59270175 -1.11373869 -2.15129991
+even_coef ndarray float64 (24,) 0.438737166 0.65364026 -0.426578935 0.0758856731 -0.00674176967 0.000364942223 -1.33758599e-05 3.54890961e-07 -7.1414708e-09 1.12824008e-10 -1.43725428e-12 1.50811482e-14 -1.32636677e-16 9.92019207e-19 -6.38757229e-21 3.57836644e-23 -1.76009047e-25 7.66235182e-28 -2.97328393e-30 1.0348803e-32 -3.2491569e-35 9.24875249e-38 -2.397865e-40 5.68607897e-43
+odd_coef ndarray float64 (20,) 0.00241152545 0.0256882361 0.204437258 0.966297891 -0.153922468 0.0107593577 -0.000449819931 1.28055832e-05 -2.67163239e-07 4.28592955e-09 -5.47112238e-11 5.70270713e-13 -4.95283041e-15 3.64335671e-17 -2.30093798e-19 1.26187408e-21 -6.06835154e-24 2.58069661e-26 -9.77742786e-29 3.3217616e-31
+[[(8,), (12,), (21,), (39,), (65,)], [(10,), (14,), (23,), (42,), (67,)], [(32,), (36,), (45,), (64,), (89,)], [(8,), (12,), (21,), (39,), (65,)], [(10,), (14,), (23,), (42,), (67,)], [(32,), (36,), (45,), (64,), (89,)]]
+float32 ndarray float32 (2,) 2.37919998 5.17266512
+int8 ndarray float32 (2,) 2.37919998 5.17266512
+bools ndarray float64 (1,) 2.37919988
+ints ndarray float64 (2,) 2.37919988 5.17266513
+large int float64 float64 () nan
+empty[0] ndarray float64 (0,)
+empty[1] ndarray float64 (0,)
+strided ndarray float64 (2, 3) 49.0104183 16.0338323 1.85910807 49.0104183 16.0338323 1.85910807
+read-only[0] ndarray float64 (2,) 0.0119819546 0.05853348
+read-only[1] ndarray float64 (2,) 0.686662474 1.67555286
+nan ndarray float64 (6,) nan nan nan nan nan nan
+b_0 float64 float64 () nan
+se_0[0] ndarray float64 (2,) 0 0
+se_0[1] ndarray float64 (2,) 0 0
+q < 0[0] float64 float64 () nan
+q < 0[1] float64 float64 () nan
+True [2.37919988, 0.0, 9.370322484]
+out[0] ndarray float64 (2,) 0.685089171 0.685089171
+out[1] ndarray float64 (2,) 0.0577924187 0.0577924187
+dtype float32 float32 () 2.37919998
+out short ValueError non-broadcastable output operand with shape (3,) doesn't match the broadcast shape (2,3)
+out int UFuncTypeError Cannot cast ufunc 'mathieu_a' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+one TypeError mathieu_a() takes from 2 to 3 positional arguments but 1 was given
+two TypeError mathieu_cem() takes from 3 to 5 positional arguments but 2 were given
+shapes ValueError operands could not be broadcast together with shapes (2,) (3,) ()
+complex TypeError ufunc 'mathieu_a' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+word TypeError mathieu_a() got an unexpected keyword argument 'foo'
+coef -1 1 ValueError m must be an integer >=0.
+coef 1.5 1 ValueError m must be an integer >=0.
+coef 0 1 ValueError m must be an integer > 0
+coef 1 -1 ValueError q >=0
+coef [1] 1 ValueError m and q must be scalars.
+coef 1 None ValueError m and q must be scalars.
+coef 'a' 1 TypeError ufunc 'floor' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+coef inf 1 OverflowError cannot convert float infinity to integer
+coef 1 nan ValueError cannot convert float NaN to integer
+Sagebrush
+a_5(21) True
+a_21, a_4 True
+ce_5 True
+se_30 True
+Mc_5 True
+Ms_10 True
+Ms_3 True
+b_200001 True
+a_3(1e10) True
+float32[0] ndarray float32 (2,) 0.256861031 1.1221441
+float32[1] ndarray float32 (2,) 0.0364610814 -0.305069536
+zeros [0.0, 0.0] [0.0, 0.0]
+q = 0[0] ndarray float64 (4,) 1 0 0 nan
+q = 0[1] ndarray float64 (4,) 0 0 0 nan
+q = 0[0] ndarray float64 (4,) -inf -inf -inf nan
+q = 0[1] ndarray float64 (4,) 0.636619772 inf inf nan
+near 0 True
+q nan, inf[0] ndarray float64 (3,) nan nan 1.02142097
+q nan, inf[1] ndarray float64 (3,) nan nan 0
+x inf[0] ndarray float64 (2,) 0 0
+x inf[1] ndarray float64 (2,) nan nan
+True True True
+refused NotImplementedError scipy.special.mathieu_a(67108865.0, 1.0): the order is above 2**26, where the squares of the frequencies are no longer exact
+refused NotImplementedError scipy.special.mathieu_a(1.0, 1000000000000000.0): |q| is above 2**49, or for a modified function below 1e-250, where the arithmetic has too few digits
+refused NotImplementedError scipy.special.mathieu_modcem1(0.0, 1.0, 30.0): sqrt(q)*exp(|x|) is above 1e13, where the phase of the function has too few digits
+refused NotImplementedError scipy.special.mathieu_modsem1(1.0, 1e-260, 1.0): |q| is above 2**49, or for a modified function below 1e-250, where the arithmetic has too few digits
+refused NotImplementedError scipy.special.mathieu_even_coef(100000000.0, 1.0): the order is above 2**26, where the squares of the frequencies are no longer exact
+refused NotImplementedError scipy.special.mathieu_odd_coef(1.0, 1000000000000000.0): |q| is above 2**49, or for a modified function below 1e-250, where the arithmetic has too few digits
+left out[0] ndarray float64 (2,) -0.109320556 0
+left out[1] ndarray float64 (2,) -1.25985558 0
+grouped True
+refused after the start: 0

@@ -98,7 +98,7 @@ class _TowerRing(_poly.PolynomialRing_):
             k = None if self._symbolic else self._inner.base_ring()
             if _multi._ring_kind(k) in ("nf", "ff"):
                 names = {k.variable_name(): B(k.gen()), **names}
-            return self(_eval_str(x, self._name, self.gen(), B, names))
+            return self(_eval_str(x, self._name, self.gen(), B, names, decimals=_multi._ring_kind(k) == "nf" and "exact"))
         if isinstance(x, _frac.FractionFieldElement) and (type(x._num).__name__ == "_SeriesPolynomial" or x.parent().ring() == self):
             if x.denominator() != 1:
                 raise TypeError("fraction must have unit denominator")
@@ -585,6 +585,9 @@ class _TowerPolynomial:
         Explicit univariate conversion can rename generators. Arithmetic
         requires compatible variables and a common coefficient domain.
         """
+        if other is None or isinstance(other, (str, bytes, dict, set, frozenset)):
+            # (the ring reads '2', and None as 0, when asked; no operand becomes a number)
+            raise TypeError("unsupported operand type(s): %s and %s" % (type(self).__name__.lstrip("_"), type(other).__name__))
         R = self._ring
         if _parents.in_no_ring(other):
             raise TypeError("no arithmetic of %r with %r" % (R, other))

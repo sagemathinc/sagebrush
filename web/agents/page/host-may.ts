@@ -6,7 +6,8 @@
 //     never markup, and characters that can't be seen, or turn text around, are shown by their code.
 import { type Approval, type HostChats, type Modes, type ShortApproval } from "../../workspace/hostlink/host-chats";
 import { HIDDEN } from "../../workspace/hostlink/hidden";
-import { choiceList, type HostUse } from "./plus-menu";
+import { focusBack } from "../../workspace/focus-back";
+import { choiceList, type HostUse, hostSheet } from "./plus-menu";
 import { fitLog } from "./render";
 import { state } from "./session";
 import { editor } from "./state";
@@ -19,6 +20,23 @@ export const bare = (s: string) => s.replace(UNSEEN, (c) => `⟨U+${c.codePointA
 
 /** The choices of each part of a mode ("workspace-write/on-request"), the default where nothing is chosen. */
 const partsOf = (m: Modes, mode: string | undefined) => { const ids = mode?.split("/"); return m.parts.map((p, i) => (ids ? p.choices.find((c) => c.id === ids[i]) ?? null : p.choices[0])); };
+/** Whether an agent on this mode never asks before it does something. */
+export function neverAsks(modes: Modes | undefined, mode: string | undefined): boolean {
+  const [permission, approval] = modes ? partsOf(modes, mode) : [];
+  return permission?.id === "bypassPermissions" || permission?.id === "dontAsk" || approval?.id === "never";
+}
+/** The same choice the sheet shows, beside the model when this agent never asks. */
+export function showNoAsk(line: HTMLElement, chat: string, never: boolean, use: () => HostUse | null) {
+  const was = line.parentElement?.querySelector<HTMLButtonElement>(".no-ask");
+  if (!never) { was?.remove(); return; }
+  const b = was ?? el("button", { type: "button", className: "no-ask", textContent: "Doesn't ask first", title: "What it may do" });
+  b.setAttribute("aria-haspopup", "dialog");
+  b.onclick = () => {
+    const choices = use();
+    if (choices) hostSheet(chat, choices, () => focusBack(() => (b.isConnected ? b : line), { preventScroll: true }));
+  };
+  if (!was) line.after(b);
+}
 /** The same in words. */
 export const modeWords = (m: Modes, mode: string | undefined) => partsOf(m, mode).map((c, i) => (c ? (i ? `${m.parts[i].label.toLowerCase()} ${c.label.toLowerCase()}` : c.label) : "?")).join(", ");
 /** The folder an agent on another mode than the default works in: the one chosen for the chat, else the host's (null:
@@ -227,5 +245,7 @@ const CSS = `
   .composer-wrap:has(> #host-approvals) > #host-approvals { flex: 0 1 auto; min-height: 84px; }
   .composer-wrap:has(> #host-approvals) { padding-top: 0; padding-bottom: 8px; } .apq { padding-top: 6px; }
 }
-@media (max-height: 620px) and (pointer: coarse) { .composer-wrap:has(> #host-approvals) > #host-approvals { min-height: 120px; } }`;
+@media (max-height: 620px) and (pointer: coarse) { .composer-wrap:has(> #host-approvals) > #host-approvals { min-height: 120px; } }
+/* (over a phone's keyboard the line of its model, and the room kept for that line, give way to what it asks) */
+@media (max-height: 480px) { body:has(#host-approvals) #agent-opts { display: none !important; } }`;
 export function mountApprovals(a: Approver) { A = a; document.head.append(el("style", { textContent: CSS })); }

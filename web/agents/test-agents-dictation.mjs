@@ -260,7 +260,44 @@ try {
     const b = await kept();
     ok(a.includes(`First line${br}`) && b.includes(`First line${br}Second line`), `D16: "${said}" said last stays when dictating stops, and the next words go on after it`, { a, b });
   }
-  ok(P.errors.length === 0 && P0.errors.length === 0, "no page errors", [P.errors, P0.errors]);
+  // ---- D17: two visible windows (hiding one would stop its microphone anyway)
+  await P.ev(`(localStorage.removeItem("sb-dictation-on-v1"), true)`);
+  const Q = await B.attach((await B.send("Target.createTarget", { url: "about:blank", newWindow: true })).targetId);
+  await Q.send("Page.addScriptToEvaluateOnNewDocument", { source: FAKE });
+  await Q.navigate(`${site}/agents/?chat&speed=20`);
+  const settings = async (T) => {
+    await T.until(`document.querySelector("#side-settings")?.checkVisibility()`);
+    await T.ev(`(document.querySelector("#side-settings").click(), true)`);
+    await T.until(`!!document.querySelector("dialog[open] .set-voice")`);
+  };
+  const close = () => P.ev(`(document.querySelector("dialog[open]").close(), true)`);
+  const checked = () => P.ev(`document.querySelector("dialog[open] .set-voice").checked`);
+  // (wait for the write to have reached P, even if it didn't change the checkbox)
+  const change = async (clear = false) => {
+    await P.ev(`(window.voiceChanged = false, true)`);
+    await Q.ev(clear ? `(localStorage.clear(), true)` : `(document.querySelector("dialog[open] .set-voice").click(), true)`);
+    await P.until("window.voiceChanged");
+  };
+  await P.ev(`(addEventListener("storage", (e) => { if (e.key === "sb-dictation-on-v1" || e.key === null) window.voiceChanged = true; }), true)`);
+  await settings(Q);
+  await settings(P);
+  await change();
+  ok(await checked() && (await mic(P)).pressed === "false", "D17: Voice enabled in another window checks the box here without starting the microphone");
+  await close();
+  for (const clear of [false, true]) {
+    if (clear) await change();
+    await setDraft(P, "Keep");
+    await clickMic(P);
+    await P.ev(`(window.__say([["these words", true], ["unfinished", false]]), true)`);
+    await settings(P);
+    const before = await checked() && (await mic(P)).pressed === "true" && await P.ev("!document.hidden");
+    await change(clear);
+    const after = await mic(P), draft = (await draftOf(P)).trim();
+    ok(before && !await checked() && after.aborted && after.pressed === "false" && draft === "Keep these words", `D17: ${clear ? "clearing storage" : "turning Voice off"} in another window stops the microphone, keeps the final words and unchecks Voice`, { before, after, draft });
+    await close();
+    if (after.rec) await clickMic(P);
+  }
+  ok(P.errors.length === 0 && P0.errors.length === 0 && Q.errors.length === 0, "no page errors", [P.errors, P0.errors, Q.errors]);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
 } finally {

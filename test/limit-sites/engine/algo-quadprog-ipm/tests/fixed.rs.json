@@ -1,0 +1,52 @@
+{
+ "engine/algo-quadprog-ipm/tests/fixed.rs :: options :: assert_eq!((o.tol, o.max_iter, o.max_factor_entries, o.cancel.is_none()), (1e-8, 200, usize::MAX / 8, true)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/fixed.rs :: options :: assert_eq!((s.status, s.iterations, &s.certificate), (Status::IterationLimit, 0, &Certificate::None)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/fixed.rs :: options :: let s = solve(&hs76(), &Options { max_iter: 0, ..o }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/fixed.rs :: refusals_in_words :: (Error::TooLarge(7), \"the factorisation needs 7 numbers or more, above the limit\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/fixed.rs :: the_first_steps :: let s = solve(&pr, &Options { max_iter: k, ..Options::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/fixed.rs :: the_limit_of_the_factor :: fn the_limit_of_the_factor() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/fixed.rs :: the_limit_of_the_factor :: let with = |max_factor_entries| solve(&pr, &Options { max_factor_entries, ..Options::default() }).map(|s| (s.status, s.factor_nonzeros)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/fixed.rs :: what_a_problem_needs :: assert!(matches!(solve(&pr, &Options { max_factor_entries: k.numbers - 1, ..o }), Err(Error::TooLarge(_))), \"{trial}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/fixed.rs :: what_a_problem_needs :: assert!(solve(&pr, &Options { max_factor_entries: k.numbers, ..o }).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm/tests/fixed.rs :: what_a_problem_needs :: let same = solve(&pr, &Options { max_factor_entries: k.all_numbers, ..o }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

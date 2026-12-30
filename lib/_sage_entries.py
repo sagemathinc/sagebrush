@@ -218,7 +218,7 @@ def _candidates(R, S, ff):
 
 def _extended(R, K):
     """The ring of series R over the ring where its coefficients meet K."""
-    if type(R).__name__ != "SeriesRing_" or type(K).__name__ in _OVER_A_RING | _QUOTIENTS or K is _sm._sa().SR:
+    if type(R).__name__ != "SeriesRing_" or type(K).__name__ in _OVER_A_RING | _QUOTIENTS or _sm._is_sr(K):
         return None
     sa, C = _sm._sa(), common(R.base_ring(), K)
     return None if C is None else (sa.LaurentSeriesRing if R._laurent else sa.PowerSeriesRing)(C, R.variable_name(), default_prec=R.default_prec())
@@ -251,7 +251,7 @@ def _goes(R, T, ff):
     sa = _sm._sa()
     if R is T or R is sa.ZZ or R == T:
         return True
-    if T is sa.SR:
+    if _sm._is_sr(T):
         # (series and quotients have no symbolic value, and our expressions hold no intervals)
         return ff._ring_class(R) not in (None, "mod", "rel") and (ff._ring_class(R) != "nf" or ff._embedded(R))
     kind, num = type(T).__name__, ff._num_kind(R)
@@ -367,7 +367,7 @@ def ring_beside_numbers(A, B, product):
         R = held(x)
         if R is not None and (S := y.base_ring()) in (_sm._sa().ZZ, _sm._sa().QQ):
             return R if common(R, S) is R else None
-        if type(R).__name__ == "RealIntervalField_" and S is _sm._sa().SR and all(type(x).__name__ == "RealIntervalElement" for x in list.__iter__(product)):
+        if type(R).__name__ == "RealIntervalField_" and _sm._is_sr(S) and all(type(x).__name__ == "RealIntervalElement" for x in list.__iter__(product)):
             return R
     return None
 
@@ -482,11 +482,11 @@ def base_extend(obj, R):
     B = obj.base_ring()
     if R is B or R == B:
         return obj
-    if R is not _sm._sa().SR:
-        held = _sm._takes_entries(R) or _sm._takes_entries(B) or _sm._is_padic(R) or _sm._is_padic(B)
-        if not (_goes(B, R, _sm._ffmat()) if held else R.has_coerce_map_from(B)):
+    if not _sm._is_sr(R) and (_sm._takes_entries(R) or _sm._takes_entries(B) or _sm._is_padic(R) or _sm._is_padic(B)):
+        if not _goes(B, R, _sm._ffmat()):
             raise TypeError("no base extension defined")
-    return obj.change_ring(R)
+        return obj.change_ring(R)
+    return _sm._base_extend(obj, R)
 
 
 # ---- == where the two rings meet in one that no matrix here has: Sage compares the images of both sides in the ring
@@ -574,7 +574,7 @@ def _rings_meet(R, S, kind):
         return False
     if t != "numbers" and not set(names) & set(others) and sa.SR not in (A, B):
         return False  # (polynomials in x and in y)
-    if B is sa.SR and s in ("classes", "series") and A is not sa.SR and t != "series" or A is sa.SR and t in ("classes", "series") and B is not sa.SR and s != "series":
+    if _sm._is_sr(B) and s in ("classes", "series") and not _sm._is_sr(A) and t != "series" or _sm._is_sr(A) and t in ("classes", "series") and not _sm._is_sr(B) and s != "series":
         return False  # (a class or a series has no symbolic value)
     if "tower" in (s, t):
         return m if t == "numbers" else None

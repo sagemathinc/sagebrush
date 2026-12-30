@@ -1,0 +1,22 @@
+{
+ "engine/algo-mip-mip-branch-bound/src/exact.rs :: add_product :: const SPLIT_MAX: f64 = pow2(996); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/src/exact.rs :: add_product :: if (LOW..=HIGH).contains(&x) && a.abs() <= SPLIT_MAX && b.abs() <= SPLIT_MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/src/exact.rs :: cancellation :: assert_eq!(sum(&[f64::MAX, ETA, -f64::MAX]).value(), ETA); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-mip-branch-bound/src/exact.rs :: not_finite :: let mut s = sum(&[f64::MAX, f64::MAX, -f64::MAX, -f64::MAX]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

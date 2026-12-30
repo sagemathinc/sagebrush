@@ -18,6 +18,7 @@
 // - Linux in this tab (the agents in the browser: linux-frame.ts) has its terminal in the same panel, as one more tab. It's
 //   drawn by its own frame on another origin, which is told the look to draw itself in; its element is put in the panel
 //   once and never moved (an iframe that moves loads again, and its Linux with it), and out of sight it keeps its size.
+import { isDark, onTheme } from "../../workspace/theme";
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { HOST_TERMS, HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden } from "../../workspace/hostlink/sign-out";
 import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
@@ -45,13 +46,23 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => 
 /** The line icon of a terminal: a prompt. */
 const icon = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("width", "15"); s.setAttribute("height", "15"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.5"); s.setAttribute("aria-hidden", "true"); const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", "M3 4.5 6.5 8 3 11.5M8.5 11.5H13"); s.append(p); return s; };
 
-/** The terminal's own look, light or dark, whatever the page's: dark until the person says otherwise (each colour is
- *  drawn at a readable contrast: xterm-view.ts). */
+/** The terminal follows the page until the person chooses Light or Dark here or in Settings.
+ *  xterm-view.ts draws each colour at a readable contrast. */
 const THEMES = {
   dark: { background: "#0e1116", foreground: "#e6edf3", cursor: "#e6edf3", selectionBackground: "#3b4a5f" },
   light: { background: "#fbfbf8", foreground: "#1f2328", cursor: "#1f2328", selectionBackground: "#c8d7ee", black: "#1f2328", brightBlack: "#57606a", white: "#6e7781", brightWhite: "#8c959f", yellow: "#9a6700", brightYellow: "#7d4e00" },
 };
-const look = (): keyof typeof THEMES => (get(LOOK) === "light" ? "light" : "dark");
+export type TermLook = "light" | "dark" | "page";
+let unsavedLook: TermLook | undefined;
+export const termLook = (): TermLook => { const l = unsavedLook ?? get(LOOK); return l === "light" || l === "dark" ? l : "page"; };
+const look = (): keyof typeof THEMES => { const l = termLook(); return l === "page" ? (isDark() ? "dark" : "light") : l; };
+export const onTermLook = new Set<() => void>();
+const redress = () => { for (const f of onTermLook) f(); };
+export function setTermLook(l: TermLook) {
+  try { localStorage.setItem(LOOK, l); unsavedLook = undefined; }
+  catch { unsavedLook = l; }
+  redress();
+}
 const theme = () => THEMES[look()];
 
 /** A terminal the page has itself, in an element of its own (Linux in this tab), as the panel shows it. */
@@ -65,6 +76,9 @@ export type OwnTerminal = {
   shown?(on: boolean): void;
   /** the button beside its words was pressed */
   again?(): void;
+  /** the least height it needs now, at the width it has (0: any): the panel is at least that high while it's shown, and
+   *  the size that is kept stays the person's */
+  least?(): number;
 };
 export type OwnTab = {
   /** `asked`: by the person. One that comes by itself takes neither the keyboard from where they are typing, nor the
@@ -73,8 +87,12 @@ export type OwnTab = {
   /** gone from sight: back to the tab it took the place of, or the panel hidden */
   hide(): void;
   readonly shown: boolean;
+  /** its least height is another now */
+  placed(): void;
   /** what the panel says beside its tabs, and a button there */
   say(words: string, again?: string | null): void;
+  /** out of sight for good, its tab too; its element is there still, till it's gone */
+  going(): void;
   /** taken out of the panel for good, and its element with it */
   gone(): void;
 };
@@ -217,10 +235,22 @@ class Session {
     this.term = this.view.term;
     this.ahead = k.predictor(this.term, { rtt: () => this.client?.trip?.ms });
     this.term.textarea?.addEventListener("focus", () => this.sized(true));
-    const keys = k.extraKeysRow("ht-keys", (d) => this.type(new TextEncoder().encode(d)), () => this.term?.focus());
-    if (keys) this.box.after(keys);
+    const keys = k.extraKeysRow("ht-keys", (d) => this.type(new TextEncoder().encode(d)), () => this.term?.focus(), {
+      above: this.box,
+      // (what can't go now stays in the field: also while the shell isn't reached, for it may be another one by then)
+      paste: (t) => {
+        if (!this.term || this.over || this.ending || this.held || this.unsure) return false;
+        const away = !this.client || !this.run || this.opening || this.cutOff;
+        if (away || this.full(new TextEncoder().encode(t).length)) { toast(away ? `Not pasted: ${this.record.name} isn't connected now. The text is in the field.` : "Not pasted: too much is waiting to go already. The text is in the field.", 4000); return false; }
+        this.term.paste(t);
+        return true;
+      },
+    });
+    if (keys) { this.box.after(keys); this.closePaste = () => !!keys.closePaste?.(); }
     this.linkChanged();
   }
+  /** the field for pasting (term/xterm-view.ts), emptied and closed; true: there was something for this shell */
+  closePaste = () => false;
   private focused() { return document.hasFocus() && !!this.term?.textarea && document.activeElement === this.term.textarea; }
   private size() { const t = this.term!; return { cols: Math.max(10, Math.min(500, t.cols)), rows: Math.max(3, Math.min(200, t.rows)) }; }
   /** Tell the host its size here; `use`: the person is in it now, so it's this page's. */
@@ -347,7 +377,7 @@ class Session {
   }
   /** Another run of it than this page had: nothing of the last one's screen or typing carries over. */
   private begin(run: string) {
-    if (this.run) { this.term!.reset(); this.lose("this is another shell than it was for"); }
+    if (this.run) { this.term!.reset(); this.lose("this is another shell than it was for", this.closePaste()); }
     this.run = run; this.have = this.acked = this.replayTo = 0; this.unsure = this.endLost = this.skipped = false; this.me = undefined;
   }
   /** What's waiting to go is let go, and said if there was any (`rest`: also some that isn't in the queue any more). What was
@@ -407,6 +437,8 @@ class Session {
   }
 
   // ---- what's typed
+  /** Would so many bytes more be too much to wait? */
+  private full(n: number) { return this.queue.length + n > WAIT_MAX && (this.queue.length > 0 || !this.client); }
   type(d: Uint8Array) {
     if (this.over || !d.length) return;
     const own = !byItself(d);
@@ -421,7 +453,7 @@ class Session {
     if (this.unsure) { if (own) this.refuse("the terminal isn't open yet"); return; }
     // (typed here: this is the page in use now. That the terminal lost the focus, told to a program that asked, isn't typing)
     if (this.run && this.client && !this.yours) { if (d.length === 3 && d[0] === 27 && d[1] === 91 && d[2] === 79) return; if (!this.asked) this.sized(true); }
-    if (this.queue.length + d.length > WAIT_MAX && (this.queue.length || !this.client)) { if (own) this.refuse("too much is waiting to go already"); return; }
+    if (this.full(d.length)) { if (own) this.refuse("too much is waiting to go already"); return; }
     const q = new Uint8Array(this.queue.length + d.length);
     q.set(this.queue); q.set(d, this.queue.length);
     this.queue = q;
@@ -460,6 +492,7 @@ class Session {
   private end(words: string, again: string | null) {
     if (this.over) return;
     this.over = true; this.again = again;
+    this.closePaste();
     this.ahead?.clear();
     if (!this.maybe) this.forget();
     clearTimeout(this.retry); clearTimeout(this.hold);
@@ -514,6 +547,7 @@ class Session {
     const c = back ? null : this.client;
     if (!this.over && c) void c.call(stop ? "term.end" : "term.close", { id: this.id, ...(stop && this.run ? { run: this.run } : {}) }, ANSWER_MS).then((r) => { if (stop && !r.result) toast(`${this.record.name} didn't answer: the sign-in may go on there, 10 minutes at most.`, 5000); });
     this.over = true;
+    this.closePaste();
     if (!back) this.forget();
     clearTimeout(this.retry); clearTimeout(this.hold);
     this.off();
@@ -557,7 +591,8 @@ const CSS = `
 #host-term .ht-body[hidden], #host-term .ht-body[hidden] + .ht-keys { display: none; }
 #host-term .ht-keys { background: var(--t-head); border-color: var(--t-line); }
 #host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
-#host-term .ht-menu button { text-align: left; }`;
+#host-term .ht-menu button { text-align: left; }
+@media (max-width: 640px) { #host-term .ht-head { flex-wrap: wrap; } #host-term .ht-tabs { flex: 1; } #host-term .ht-say { order: 1; flex: 1 0 100%; white-space: normal; padding-bottom: 2px; } #host-term .ht-say:empty { display: none; } }`;
 /** The buttons that open it, there before it is. */
 const OPEN_CSS = `.ht-open:not([hidden]), body.ui-next #lp-term-btn { display: inline-flex; align-items: center; margin-left: 6px; }
 body.chat-on-host #lp-term-btn { display: none !important; }`;
@@ -586,7 +621,10 @@ function makeDock() {
   const place = (b?: Box, save = false) => {
     if (!b) { try { const k = JSON.parse(get(PLACE) ?? "null"); if (k && [k.x, k.y, k.w, k.h].every(Number.isFinite)) b = k as Box; } catch {} }
     b ??= first();
-    const w = Math.max(Math.min(MIN_W, innerWidth), Math.min(b.w, innerWidth)), h = Math.max(Math.min(MIN_H, innerHeight), Math.min(b.h, innerHeight));
+    const w = Math.max(Math.min(MIN_W, innerWidth), Math.min(b.w, innerWidth));
+    root.style.width = `${w}px`;
+    const its = !root.hidden && shown instanceof Own ? shown.o.least?.() ?? 0 : 0, least = its && its + root.offsetHeight - stage.offsetHeight;
+    const h = Math.max(Math.min(Math.max(MIN_H, least), innerHeight), Math.min(b.h, innerHeight));
     const x = Math.max(0, Math.min(b.x, innerWidth - w)), y = Math.max(0, Math.min(b.y, innerHeight - h));
     Object.assign(root.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
     if (save) set(PLACE, JSON.stringify({ x, y, w, h }));
@@ -617,14 +655,16 @@ function makeDock() {
     whole.textContent = f ? "Smaller" : "Full screen"; whole.title = f ? "Back to its panel" : "Fill the window";
     for (const s of sessions) s.fit();
   };
+  onTermLook.add(dress); onTheme(dress);
   const fullOr = () => { root.classList.toggle("full"); dress(); if (shown) show(shown); };
-  look2.onclick = () => { set(LOOK, look() === "light" ? "dark" : "light"); dress(); shown?.term?.focus(); };
+  look2.onclick = () => { setTermLook(look() === "light" ? "dark" : "light"); shown?.term?.focus(); };
   whole.onclick = fullOr;
   const draw = () => {
     for (const s of sessions) {
       const on = s === shown;
       if (s.tab.textContent !== s.name) s.tab.textContent = s.name;
       s.tab.setAttribute("role", "tab"); s.tab.setAttribute("aria-selected", String(on)); s.box.hidden = !on;
+      if (s instanceof Session && (!on || root.hidden)) s.closePaste();
       if (s instanceof Own) { const up = on && !root.hidden; s.tab.hidden = !s.listed; if (!up) s.giveBack?.(); s.box.toggleAttribute("inert", !up); if (up) s.tab.classList.remove("asks"); s.o.shown?.(up); }
     }
     // (nothing to choose for the page's own; its room is kept)
@@ -636,7 +676,7 @@ function makeDock() {
     { const u = its && !its.over && !root.hidden ? { host: its.record.id, up: its.key, ...(root.classList.contains("full") ? { full: true } : {}) } : null; if (u || !wanted) keepUp(u); }
     again.hidden = !held && !shown?.again; again.textContent = held ? "Type again" : shown?.again ?? "";
   };
-  const show = (s: Session | Own, focus = true) => { shown = s; if (s instanceof Own) s.listed = true; draw(); s.tab.scrollIntoView({ block: "nearest", inline: "nearest" }); s.fit(); if (focus) s.term?.focus(); };
+  const show = (s: Session | Own, focus = true) => { shown = s; if (s instanceof Own) s.listed = true; draw(); if (!root.hidden) place(); s.tab.scrollIntoView({ block: "nearest", inline: "nearest" }); s.fit(); if (focus) s.term?.focus(); };
   const hideIt = () => {
     wanted = undefined;
     root.hidden = true; root.classList.remove("full"); dress(); hidden++;
@@ -749,7 +789,9 @@ function makeDock() {
         },
         hide() { s.tab.classList.remove("asks"); if (root.hidden || shown !== s) return; const b = before; before = null; if (b && sessions.includes(b)) show(b, false); else hideIt(); },
         get shown() { return !root.hidden && shown === s; },
+        placed() { if (!root.hidden && shown === s) place(); },
         say(words, again = null) { if (s.words === words && s.again === again) return; s.words = words; s.again = again; draw(); },
+        going() { this.hide(); s.listed = false; s.tab.onclick = null; draw(); s.box.inert = true; s.box.style.visibility = "hidden"; },
         gone() { if (!sessions.includes(s)) return; off.abort(); remove(s); root.classList.toggle("keeps", sessions.some((x) => x instanceof Own)); },
       };
     },
@@ -815,5 +857,8 @@ if (typeof window !== "undefined" && uiNext()) {
   for (const e of [HOSTS_CHANGED, HOSTS_FORGOTTEN]) window.addEventListener(e, gone);
   onOurs.add(gone);
   // (in another tab too)
-  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) gone(); });
+  window.addEventListener("storage", (e) => {
+    if (e.key === null || e.key === LOOK) { unsavedLook = undefined; redress(); }
+    if (e.key === null || e.key === HOSTS_KEY) gone();
+  });
 }

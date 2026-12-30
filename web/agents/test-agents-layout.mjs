@@ -14,6 +14,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { notYet } from "../test-deadline.mjs";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -148,7 +149,7 @@ try {
     await fresh(width, { query: `&ui=${ui}` });
     // (each button and field in the list that takes the focus)
     const takes = () => ev(`(() => { const was = document.activeElement, l = [...document.querySelectorAll('nav.side :is(button, input, a[href], [tabindex="0"])')].filter((e) => (e.focus(), document.activeElement === e)).map((e) => e.id || e.className || e.textContent.slice(0, 20)); was?.focus?.(); return l; })()`);
-    const read = async () => (await send("Accessibility.getFullAXTree")).nodes.filter((x) => !x.ignored && x.role?.value === "button" && /New chat|^More for/.test(x.name?.value ?? "")).length;
+    const read = async () => (await send("Accessibility.queryAXTree", { objectId: (await send("Runtime.evaluate", { expression: `document.querySelector("nav.side")` })).result.objectId, role: "button" })).nodes.filter((x) => !x.ignored && x.role?.value === "button" && /New chat|^More for/.test(x.name?.value ?? "")).length;
     await ev(`(document.activeElement?.blur(), true)`);
     const shut = await takes(), shutRead = await read();
     await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), true)`);
@@ -329,8 +330,9 @@ try {
       await fresh(1600, { query: "&ui=next" });
       await until(`(${row}) !== null`);
       await ev(`(${row}).click()`);
-      await until(`!!${mine(".code-view")}[0]`);
-      const text = await ev(`${mine(".code-view")}[0].textContent`);
+      // (the view is there a moment before the file's text is)
+      await until(`!!${mine(".code-view")}[0]?.textContent`).catch(notYet);
+      const text = await ev(`${mine(".code-view")}[0]?.textContent`);
       ok(`S-sign-${action}-save`, saving && fetchAsked > 0 && text === "edited", `Sign ${action} keeps an edit made just before leaving`, { saving, fetchAsked, text });
     }
 
