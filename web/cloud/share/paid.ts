@@ -30,15 +30,36 @@ export interface Paid {
 }
 
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const UNREADABLE = "the list can't be read";
 /**
  * The domains that have a site licence, from their setting: separated by commas, each trimmed, empty ones dropped, in
- * small letters.  Exactly these: a subdomain is another domain.  One entry that is no domain, and the whole list counts for
- * nobody; `why` says so.
+ * small letters.  Exactly these: a subdomain is another domain.  An entry that is no domain counts for nobody, and
+ * the others count: `why` says which it is by its place in the setting (from 1, empty ones not counted), never its text.
  */
 export function siteDomains(raw: string | undefined): { domains: readonly string[]; why: string | null } {
+  if (typeof (raw ?? "") !== "string") return { domains: [], why: UNREADABLE };
   const all = (raw ?? "").split(",").map((s) => s.trim().toLowerCase()).filter((s) => s !== "");
-  if (!all.every((s) => DOMAIN.test(s))) return { domains: [], why: "the site licences' list has an entry that isn't a domain: no site licences" };
-  return { domains: [...new Set(all)], why: null };
+  const bad = all.flatMap((s, i) => (DOMAIN.test(s) ? [] : [i + 1])), last = bad.at(-1);
+  const why = bad.length === 0 ? null : bad.length === 1 ? `entry ${last} isn't a domain` : `entries ${bad.slice(0, -1).join(", ")} and ${last} aren't domains`;
+  return { domains: [...new Set(all.filter((s) => DOMAIN.test(s)))], why };
+}
+
+export interface SiteSettings { SITE_LICENCE_DOMAINS?: string; PLAN_BYTES?: string }
+/** The site licences of this deployment, from its settings; the room of each account is the paid plan's, PLAN_BYTES.
+ * `why` says what is wrong, naming no domain.  `off`: for that, no site licences at all, where the list can't be read or
+ * there is no right number for the room; else only an entry of the list doesn't count. */
+export function siteSetting(env: SiteSettings): { sites: Sites; why: string | null; off: boolean } {
+  const { domains, why } = siteDomains(env.SITE_LICENCE_DOMAINS);
+  if (domains.length === 0) return { sites: NO_SITES, why, off: why === UNREADABLE };
+  const raw = env.PLAN_BYTES, room = typeof raw === "string" && /^[1-9][0-9]{0,15}$/.test(raw) ? Number(raw) : 0;
+  if (room > 0 && room <= GRANT_STORAGE_MAX) return { sites: { domains, storage_bytes: room }, why, off: false };
+  return { sites: NO_SITES, why: "PLAN_BYTES isn't a number of bytes", off: true };
+}
+/** The same for every caller that asks whether an account is paid: what it passes as `sites`; the log says what is wrong. */
+export function sitesOf(env: SiteSettings): Sites {
+  const { sites, why, off } = siteSetting(env);
+  if (why) console.log(`site licences${off ? " off" : ""}: ${why}`);
+  return sites;
 }
 
 /** The bound value that PAID's ?d is. */

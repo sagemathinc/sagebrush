@@ -75,7 +75,7 @@ import { shutOut } from "../billing/block.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { ownFileUrl, OWN_MAY } from "./own-file.ts";
 import { FIRST_STATE, HELD, latestShown, LINK_OPEN, LINK_SITES, NOT_TAKEN, shownBinds, versionAt } from "./shown.ts";
-import { domainsValue, freshAfter, LINKS_GO_ON_S, NO_SITES, PAID, paidEnded, paidNow } from "./paid.ts";
+import { domainsValue, freshAfter, LINKS_GO_ON_S, PAID, paidEnded, paidNow, sitesOf } from "./paid.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { purgeFleet } from "../fleet/purge.ts";
 import { freshCovers, freshRefusal } from "../auth/fresh.ts";
@@ -134,6 +134,11 @@ export interface ShareEnv {
   /** with AUTH_PROVIDER "workos": the admins who may make and revoke grants, comma-separated account ids (grants.ts
    * adminSet: parsed exactly, any malformed entry means no admins); kept in the versioned Worker config */
   SAGEBRUSH_ADMINS?: string;
+  /** with AUTH_PROVIDER "workos": the email domains that have a site licence, comma-separated (paid.ts siteDomains: exactly
+   * these; an entry that is no domain counts for nobody).  A secret set by hand, never in a file here: it names customers */
+  SITE_LICENCE_DOMAINS?: string;
+  /** the room of a paid plan (bytes, a whole number), which each account with a site licence has too (paid.ts sitesOf) */
+  PLAN_BYTES?: string;
   /** this deployment's name in identity configuration ("id-dev"): no two environments share a key cache */
   AUTH_ENV?: string;
   /** the one origin sign-in runs on (the callback's): a request for another origin is refused */
@@ -1264,7 +1269,7 @@ async function grantLimits(env: ShareEnv, id: string): Promise<Limits> {
   let g, p;
   try {
     const t = now();
-    [g, p] = await Promise.all([grantTotals(env.SHARE_DB!, id, t), paidNow(env.SHARE_DB!, id, t, NO_SITES)]);
+    [g, p] = await Promise.all([grantTotals(env.SHARE_DB!, id, t), paidNow(env.SHARE_DB!, id, t, sitesOf(env))]);
   } catch {
     throw new GrantsUnavailable("grants unreadable");
   }

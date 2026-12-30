@@ -70,7 +70,8 @@ function build(subs = []) {
 
 // (the account browser's labels: synthetic ids in this deployment's lists)
 const L_TEST = "f0000000-0000-4000-8000-0000000000e1", L_SYNC = "f0000000-0000-4000-8000-0000000000e2", L_REMOTE = "f0000000-0000-4000-8000-0000000000e3";
-const LISTS = { SYNC_TEST_ACCOUNTS: `${L_TEST}, f0000000-0000-4000-8000-0000000000ef`, SYNC_ACCOUNTS: L_SYNC, REMOTE_ACCOUNTS: `${L_REMOTE},${L_TEST}`, RELAY_EMAIL_DOMAIN: "relay.example" };
+const LISTS = { SYNC_TEST_ACCOUNTS: `${L_TEST}, f0000000-0000-4000-8000-0000000000ef`, SYNC_ACCOUNTS: L_SYNC, REMOTE_ACCOUNTS: `${L_REMOTE},${L_TEST}`, RELAY_EMAIL_DOMAIN: "relay.example",
+  SITE_LICENCE_DOMAINS: "Example.edu,example.org", PLAN_BYTES: "50000000000" };
 
 // ---- one run: a fresh Miniflare with the built script, the migrations applied to SHARE_DB and to an empty EMPTY_DB
 async function start(script, { admins = ADMIN_ACCOUNTS, unset = false } = {}) {
@@ -414,6 +415,19 @@ async function T9() {
   c("labels", lTest.includes("DEV test account (sync)") && lTest.includes("Remotes: may enroll") && lTest.includes("Relay: email domain eligible") && !lTest.includes("Sync: on the allow-list")
     && lSync.includes("Sync: on the allow-list") && !lSync.includes("DEV test account") && !lSync.includes("Remotes:") && lRemote.includes("Remotes: may enroll") && !lRemote.includes("Relay:")
     && !/DEV test|Sync: on|Remotes:|Relay:/.test(lA) && ![lTest, lSync, lRemote, list.text].some((x) => x.includes("0000000000ef")), "labels exactly from the lists");
+  // what makes an account paid (paid.ts), and the site licences' setting on the health page: never a listed domain itself
+  const S = "90000000-0000-4000-8000-0000000000d1", P = "90000000-0000-4000-8000-0000000000d2", G = "90000000-0000-4000-8000-0000000000d3", D31 = 31 * 86400;
+  for (const id of [S, P, G]) await R.db.prepare("INSERT INTO accounts (account_id, created) VALUES (?1, ?2)").bind(id, T0 - 900).run();
+  for (const [k, id, at] of [["is1", S, T0 - 60], ["is2", P, T0 - 60], ["is3", G, T0 - D31]]) await R.db.prepare("INSERT INTO identities (identity_id, issuer, subject, account_id, created, email, email_at) VALUES (?1, 'https://api.workos.com/x', ?1, ?2, ?3, 'p@example.edu', ?4)").bind(k, id, T0 - 900, at).run();
+  for (const [k, id, source, until] of [["p", P, "stripe", T0 + 3 * 86400], ["g", G, "admin", T0 + 50 * 86400]]) await R.db.prepare("INSERT INTO grants (id, account_id, storage_bytes, private_links, valid_from, valid_until, source, source_ref, created_at, created_by) VALUES (?1, ?2, 1000, 1, ?3, ?4, ?5, ?1, 1, 'x')").bind(k.repeat(26), id, T0 - 900, until, source).run();
+  const by = async (id) => { const x = await lab(id), of = (k) => x.split(`<td class="l">${k}</td><td>`)[1]?.split("</td>")[0]; return `${of("paid by now")}; ${of("paid until (UTC)")}`; }, on = (t) => { const d = new Date(t * 1000); return `${"January February March April May June July August September October November December".split(" ")[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`; };
+  const paidBy = [await by(S), await by(P), await by(G), await by(A)];
+  // (P: its plan has 3 days, but its address counts for longer: the date is of being paid, never said to be the plan's)
+  c("paid", paidBy.join("|") === [`a site licence; ${on(T0 - 60 + D31)}`, `its own plan or trial; ${on(T0 - 60 + D31)}`, `a grant from an admin; ${on(T0 + 50 * 86400)}`, "nothing: not a paid account; undefined"].join("|"), "what each account is paid by: " + paidBy.join(" | "));
+  const hp = await site("/admin/health", { cookie: u.cookie }), { health } = await import(pathToFileURL(join(R.dir, FILES.R)).href);
+  const line = (sites, why, off = false) => /<td class="l">site licences<\/td><td>(.*?)<\/td>/.exec(health("b", null, { sites: { domains: sites, storage_bytes: 1 }, why, off }))?.[1];
+  c("sites", admitted(hp) && hp.text.includes("2 domains") && !/example\.(edu|org)/i.test(hp.text) && line([], null) === "none" && line(["example.edu"], null) === "1 domain" && line([], "a <wrong> list", true) === "<b>off: a &lt;wrong&gt; list</b>" && line(["a", "b"], "entry 3 isn't a domain") === "<b>2 domains; entry 3 isn&#39;t a domain</b>" && line([], "entry 1 isn't a domain") === "<b>0 domains; entry 1 isn&#39;t a domain</b>" && !health("b", null, null).includes("licences"), "the health page's line on the site licences");
+  for (const id of [S, P, G]) for (const x of ["grants", "identities", "accounts"]) await R.db.prepare(`DELETE FROM ${x} WHERE account_id = ?1`).bind(id).run();
   // the search: any part of a verified email, a domain included; each account once; newest first
   const ids = (r) => [...r.text.matchAll(/\/admin\/account\/([0-9a-f-]{36})"/g)].map((m) => m[1]);
   const s1 = await search(u, "ADA");
@@ -566,6 +580,9 @@ const MUTANTS = {
   C50: [["T4", "T9"], [["S", "detail, null, null).first<{ id: number }>()", "detail, 0, 0).first<{ id: number }>()"]], ["T4.no-factor", "T9.no-factor"]],
   // (a denial's row with factor_at set: only the denial's own SQL; T1 writes the denials T9 reads)
   C51: [["T1", "T9"], [["Q", "  DENIED: `INSERT INTO admin_views (at, admin_id, view, detail)", "  DENIED: `INSERT INTO admin_views (at, admin_id, view, detail, factor_at)"], ["Q", "SELECT ?1, ?2, 'denied', ?3\n", "SELECT ?1, ?2, 'denied', ?3, 0\n"]], ["T9.no-factor"]],
+  // (the account's page without the site licences; the health page naming the domains)
+  C52: [["T9"], [["S", "paidNow(db, v.id, t, siteSetting(env).sites)", "paidNow(db, v.id, t, { domains: [], storage_bytes: 0 })"]], ["T9.paid"]],
+  C53: [["T9"], [["R", "`${num(n)} domains`;", "esc(sites.sites.domains.join());"]], ["T9.sites"]],
   C49: [["T1"], [["S", "posts ? req.method !== \"POST\" : req.method !== \"GET\" && req.method !== \"HEAD\")", "posts ? req.method !== \"POST\" : req.method !== \"GET\" && req.method !== \"HEAD\" && req.method !== \"POST\")"]], ["T1.post"]],
 };
 

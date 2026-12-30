@@ -227,6 +227,11 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   t = await json(await p("POST", plan([ALICE])));
   ok(relayAccepts(t.token, KEY, NOW * 1000, "relay.example.com") === ALICE && (await p("POST", plan([BOB]))).status === 403 && (await p("POST", plan([ALICE]), as(null))).status === 401, "plan, POST: a token with a plan, 403 without, 401 signed out");
   for (const [what, e] of [["fails", plan("down")], ["has no row", plan("none")], ["isn't bound", { ...on, RELAY_ACCOUNTS: "plan" }]]) ok((await p("GET", e)).status === 503 && (await p("POST", e)).status === 503, `plan, and the database ${what}: 503, never a yes or a no`);
+  // a site licence: its domains go to the question, and its yes counts as a plan's
+  const site = (list) => ({ ...on, RELAY_ACCOUNTS: "plan", SITE_LICENCE_DOMAINS: list, PLAN_BYTES: "50000000000", SHARE_DB: { prepare: () => ({ bind: (_a, _t, _f, domains) => ({ first: async () => ({ open: 1, plan: null, given: null, seen: JSON.parse(domains).includes("example.edu") ? NOW : null, room: null, class_room: null, remote: 0 }) }) }) } });
+  ok((await json(await p("GET", site(" Example.edu ")))).may === true && relayAccepts((await json(await p("POST", site("example.edu")))).token, KEY, NOW * 1000, "relay.example.com") === ALICE, "plan, an address with a site licence: true, and a token");
+  ok((await json(await p("GET", site("nonsense,example.edu")))).may === true, "  ...also with a bad entry beside it");
+  for (const list of [undefined, "example.org", "nonsense"]) ok((await json(await p("GET", site(list)))).may === false && (await p("POST", site(list))).status === 403, "  ...and not without its domain on the list", list);
   // (the session itself can't be read: the site's own lookup, with a session's cookie and without)
   const own = { nowS: () => NOW }, signedIn = { cookie: "__Host-sb_session=" + "a".repeat(43) }, down = { prepare: () => { throw new Error("D1"); } };
   for (const accounts of ["plan", ALICE]) {
