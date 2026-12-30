@@ -736,10 +736,7 @@ def sheet(condition, z=0, size=None, levels=(0,), grid=True, **options):
 
 X, Y, Z = Formula("x"), Formula("y"), Formula("z")
 
-try:
-    from .hands import handle, interval, plane  # noqa: F401
-except ImportError:
-    from sagebrush.hands import handle, interval, plane  # noqa: F401
+from .hands import handle, interval, plane  # noqa: F401
 
 __all__ = ["solid", "sheet", "dist", "x", "y", "z", "handle", "plane", "interval"]
 if "sage_all" in sys.modules:
