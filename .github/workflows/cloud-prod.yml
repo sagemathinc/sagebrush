@@ -207,8 +207,20 @@ jobs:
             LOG="$RUNNER_TEMP/deploy-${w%%:*}.log"
             rc=0; (cd "$dir" && npx cf deploy --prebuilt --message "$PROD_MESSAGE") > "$LOG" 2>&1 || rc=$?
             node web/cloud/deploy/scan-log.mjs "$LOG"
-            tail -20 "$LOG"
-            [ "$rc" = 0 ] || exit "$rc"
+            if [ "$rc" = 0 ]; then tail -20 "$LOG"; continue; fi
+            # a refused deploy (settings changed in Cloudflare's dashboard since the last one): all of cf's comparison, names and
+            # kinds only.  Every other value, a line without a key too, is printed as "…".  (Written here and not as a
+            # file of web/cloud/deploy: this job has the promoted commit's files, which can be older than this workflow.)
+            node - "$LOG" <<'NAMES'
+          const keep = new Set(["name", "binding", "type", "database_name", "bucket_name", "class_name"]);
+          for (const line of require("node:fs").readFileSync(process.argv[2], "utf8").split("\n").slice(0, 3000)) {
+            const at = /^([\s│+~-]*)(?:"([\w.-]+)"|([\w.-]+))\s*:\s*(.*)$/.exec(line);
+            const key = at && (at[2] ?? at[3]), value = at && at[4];
+            if (at) console.log(`${at[1]}${key}: ${/^[[{]?$/.test(value) || (keep.has(key) && /^"?[\w./-]{1,80}"?,?$/.test(value)) ? value : '"…"'}`);
+            else console.log(/^[\s│◆■├└┌+~\-[\]{},]*$/.test(line) || /^[\s│■◆]*(Uploading the Worker|Aborting the upload|Deploy complete)/.test(line) ? line : "…");
+          }
+          NAMES
+            exit "$rc"
           done
       - name: PROD serves the artifact's n and exactly its stamp
         run: |
