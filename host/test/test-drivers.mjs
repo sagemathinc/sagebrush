@@ -24,6 +24,8 @@ process.env.SB_RELAY_TOKEN = "relay-secret"; process.env.SAGEBRUSH_API_KEY = "ap
 const logLines = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const within = (p, ms = 15_000) => Promise.race([p, sleep(ms).then(() => "timeout")]);
+/** a message into a turn, as soon as its program has said that the turn began (a steer before that is refused, and does nothing) */
+const steered = async (turn, text) => { for (const end = Date.now() + 15_000; Date.now() < end; await sleep(20)) if (turn.steer(text)) return true; return false; };
 const collect = () => { const ev = []; return { ev, emit: (e) => ev.push(e), types: () => ev.map((e) => e.type) }; };
 /** a turn's thoughts as the page puts them together: deltas with nothing between them are one */
 const thoughts = (ev) => { const out = []; let on = false; for (const e of ev) if (e.type === "thinking_delta") { if (on) out[out.length - 1] += e.text; else out.push(e.text); on = true; } else if ((e.type === "message_revised" && e.revision === 1) || e.type === "tool_call_started") on = false; return out; };
@@ -263,8 +265,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   ok(cs?.tool === "Ran command" && cs.summary === "echo hi" && cf?.status === "ok" && /hi/.test(cf.body), "a command: its rows, the command itself (not bash -lc) and its output", [cs, cf]);
   const s = collect();
   const ts = D.turn("k1", "t3", "slow one", s.emit, acct);
-  await sleep(400);
-  ok(ts.steer("one more thing") === true, "a message while the turn runs: turn/steer");
+  ok(await steered(ts, "one more thing"), "a message while the turn runs: turn/steer");
   ok((await within(ts.done)) === "completed" && [...textOf(s.ev).values()].includes("steered: one more thing"), "…answered in the same turn", [...textOf(s.ev).values()]);
   const i = collect();
   const ti = D.turn("k1", "t4", "slow again", i.emit, acct);
@@ -446,8 +447,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   process.env.STUB_STEER_HOLD = "1";
   const D3 = mk();
   const tsr = D3.turn("x5", "t10", "slow steered", collect().emit, A1);
-  await sleep(400);
-  ok(tsr.steer("first") && tsr.steer("second"), "(two steers while the turn runs)");
+  ok(await steered(tsr, "first") && tsr.steer("second"), "(two steers while the turn runs)");
   ok((await within(tsr.done)) === "completed", "the turn completes, with the refused steers run after it");
   const starts = logLines().filter((l) => l.method === "turn/start").map((l) => l.params.input?.[0]?.text);
   ok(starts.includes("first\n\nsecond") && !starts.includes("second\n\nfirst"), "…as one message, in the order they were sent (refusals came last first)", starts.slice(-3));

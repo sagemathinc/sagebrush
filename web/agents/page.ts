@@ -81,7 +81,7 @@ import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts }
 import { drawnAt, firstDone, firstDraw, noneTaken, takenAsNew, unsentShown } from "./page/first-paint";
 import { keepOffline } from "../keep-offline";
 import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
-import { copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
+import { allOf, copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, partHere, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -438,8 +438,8 @@ mountSideSplit();
 $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
 // (the next UI, with paired hosts: asked first where it runs, this browser or a host: page/host-agents.ts)
-$("#new").onclick = () => { if (!newChatMenu($("#new"), () => newHere())) newHere(); };
-const newHere = (project?: string) => void newInBrowser().then((made) => { if (made && project) startsIn(project); });
+$("#new").onclick = () => { if (!newChatMenu($("#new"), () => void newHere())) void newHere(); };
+const newHere = (project?: string) => newInBrowser().then((made) => { if (made && project) startsIn(project); return made; });
 setNewHere(newHere);
 // (the + in a phone's header, on Home and over a file: where the person last worked (something said, or typed), at once; asked where there are several
 //  computers, or it isn't known yet whose they are. An old chat whose messages have no time isn't the latest)
@@ -661,7 +661,7 @@ $("#howto").onclick = () => ($("#help").hidden = !$("#help").hidden);
 { const pre = document.querySelector<HTMLElement>("#help pre"); if (pre) pre.textContent = ownClaudeCommand(pre.textContent?.trim() ?? "", location.origin); }
 
 $("#all-arts-chat").onclick = () => artifactBrowser();
-$("#copychat").onclick = () => { const t = current(); void copyText(async () => threadMarkdown(t, { agent: agentName(), link: await fileLinks(t) }), "Copied the chat"); };
+$("#copychat").onclick = () => { const c = current(); void copyText(async () => { const t = await allOf(c); return threadMarkdown(t, { agent: agentName(), link: await fileLinks(t) }); }, "Copied the chat", partHere(c)); };
 
 mountWhoPopover();
 renderHeader();

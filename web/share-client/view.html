@@ -114,6 +114,12 @@
   #readme { border: 1px solid var(--line); border-radius: 8px; padding: 4px 18px; margin: 14px 0; line-height: 1.5; }
   #readme img { max-width: 100%; }
   #readme a { color: var(--accent); }
+  /* each text cell, HTML output and README stays in its own box; one wider than the page scrolls in it */
+  @media screen {
+    :is(#nb, #histview) .cell.markdown.rendered .mdout, :is(#nb, #histview) .cell .mb, #readme { display: flow-root; }
+    :is(#nb, #histview) .cell :is(.mdout, .mb, .interact .html), #readme { contain: paint; isolation: isolate; overflow: auto hidden; }
+    :is(#nb, #histview) .cell :is(.html-out, .md-out) { contain: paint; isolation: isolate; overflow: clip; }
+  }
   /* a GitHub file's page: its folder's list folded into one line until opened */
   #filestoggle { display: block; margin: 12px 0 0; padding: 0; border: 0; background: none; color: var(--accent); font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; }
   #meta button.link { font: inherit; color: var(--accent); }
