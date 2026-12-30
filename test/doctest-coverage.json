@@ -99,6 +99,8 @@
   "sagebrush.poly": 4,
   "_sage_tower": 10,
   "_sage_ec_four": 2,
+  "_sage_ec_nf": 25,
+  "_sage_ec_nf_local": 1,
   "_sage_additive_groups": 2,
   "_sage_cc": 33,
   "_sage_characters": 4,
