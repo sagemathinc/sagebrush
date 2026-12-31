@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { copyPath } from "../workspace/copy-name.ts";
 import { Place } from "../../host/src/files/place.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
@@ -628,7 +628,11 @@ try {
         const openSix = () => opened(Y, six);
         await openSix(); await Y.until(`/^base6/.test(${ask})`, 8000);
         await Y.ev(`([...document.querySelectorAll('.pane-bar button')].find((b) => /theirs/i.test(b.textContent)).click(), true)`);
-        await Y.until(`${ask} === "" && !/base closed draft/.test(${shown})`, 8000); await sleep(800);
+        // (an earlier text of the same file went into a copy beside it, above: said, till it's seen to; not as the latest)
+        await Y.until(`!/closed draft|theirs/i.test(${ask}) && !/base closed draft/.test(${shown})`, 8000);
+        const other = await Y.until(`/^Other typing of yours is in base6 \\(copy\\)\\.csv\\./.test(${ask})`, 8000).then(() => true, notYet);
+        await Y.ev(`([...document.querySelectorAll('.pane-bar button')].find((b) => b.textContent.trim() === "OK")?.click(), true)`);
+        ok("HF-other-copy", other && await Y.until(`${ask} === ""`, 5000).then(() => true, notYet), "a file whose earlier typed text went into a copy beside it: it says where, not that it's the latest, till OK", { other, bar: await Y.ev(ask) }); await sleep(800);
         if (!(await Y.ev(`!!${box}`))) { await Y.press(toggle); await Y.until(`!!${box}`); }
         await Y.ev(`(${box}.focus(), ${box}.setSelectionRange(0, 0), true)`);
         await Y.send("Input.insertText", { text: "typed since " });

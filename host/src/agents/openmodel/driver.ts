@@ -48,17 +48,20 @@ export type OpenModelOptions = {
   hostName: string;
   /** whether this model is strict now (its own choice, and the host's) */
   strict(m: ModelEntry): boolean;
-  /** the step cap (0: none; the loop's repeat and failure guards still end a run that spins) */
+  /** the step cap of a conversation that has none of its own (default MAX_STEPS; 0: none; the loop's repeat and failure guards still end a run that spins) */
   maxSteps?: number;
   /** every other secret to keep out of what is shown (the host's own) */
   secrets?: () => string[];
-  /** the conversation's choices: `model` is its open model's id (models.ts), `effort` its thinking level (facts.ts) */
-  opts(chat: string): { model?: string; effort?: string };
+  /** the conversation's choices: `model` is its open model's id (models.ts), `effort` its thinking level (facts.ts);
+   *  `temperature` (none: the model's own while it thinks, else 0) and `maxSteps`, the most steps of a turn (0: no limit; none: the host's) */
+  opts(chat: string): { model?: string; effort?: string; temperature?: number; maxSteps?: number };
   /** a PiSpec for an entry (tests give a stand-in's); default piOpenAI */
   spec?: (m: ModelEntry, web: () => boolean) => PiSpec;
   log?: (s: string) => void;
 };
 
+/** The most model steps of a turn where the person chose no other. */
+export const MAX_STEPS = 50;
 /** How long the turns of a model the catalogue hasn't told of wait for it, from when it's asked. */
 const FACTS_WAIT = 5000;
 const waitFor = (p: Promise<unknown>, ms: number, signal: AbortSignal) => new Promise<void>((done) => {
@@ -79,7 +82,7 @@ type Session = { v: number; turn?: string; history?: { chars?: number }; model: 
 type StepLine = { model: string; /** (none: a host from before this) */ turn?: string; on: string; follows: boolean; at?: number } | { said: string[] } | { heard: true } | { runs: true } | { m: AgentMessage; result?: true; read?: string[] };
 const worked = (steps: StepLine[]) => steps.some((x) => "heard" in x || "runs" in x || "m" in x && x.m.role !== "user");
 const TEXT_CALL_RESULT = `${TEXT_CALL_NUDGE}\nIts result`;
-const CUT_CALL = "Error: not known: the host stopped while this ran. It may have been done, in part or wholly: look before you do it again.";
+const CUT_CALL = "Error: not known: Sagebrush stopped while this ran. It may have been done, in part or wholly: look before you do it again.";
 /** What steps add to the session: what the turn began with, also if the model hadn't begun to answer it; of what came
  *  meanwhile, only what it had (the rest is given again); and a call that the host's end cut off says so. */
 function stepsOf(l: StepLine[]): AgentMessage[] {
@@ -227,7 +230,7 @@ export class OpenModelDriver {
     const f = this.file(chat);
     if (!existsSync(f)) return null;
     const v = JSON.parse(readFileSync(f, "utf8"));
-    if (!v || typeof v !== "object" || v.v !== SESSION_FORMAT || typeof v.model !== "string" || !Array.isArray(v.messages)) throw new Error("the kept session isn't one this host reads");
+    if (!v || typeof v !== "object" || v.v !== SESSION_FORMAT || typeof v.model !== "string" || !Array.isArray(v.messages)) throw new Error("the kept session isn't one Sagebrush reads");
     return v;
   }
   private stepsFile(chat: string) { return join(this.o.dir(chat), "agent", "openmodel-steps.jsonl"); }
@@ -414,7 +417,7 @@ export class OpenModelDriver {
     };
   }
 
-  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], { model: modelId, effort }: { model?: string; effort?: string } = {}, handing?: (text: string) => string): Promise<void> {
+  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], { model: modelId, effort, temperature, maxSteps = this.o.maxSteps ?? MAX_STEPS }: { model?: string; effort?: string; temperature?: number; maxSteps?: number } = {}, handing?: (text: string) => string): Promise<void> {
     // (steers taken into the next request: the model has them once it answers that one. The person's words that begin it are as
     //  any message of theirs, but beside another agent's they say whose they are)
     let went: Steer[] = [];
@@ -460,6 +463,8 @@ export class OpenModelDriver {
     let did = false;
     const heard = () => { did = true; if (asked && !went.length) step({ heard: true }); };
     let m = modelId ? this.o.models.get(modelId) : null;
+    // (these words stay until no page older than host 0.1.38 is open any more: such a page knows by them that the model was
+    //  removed, and offers another)
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");
     if (isBatchId(m.model)) return t.end("error", "batch_only", BATCH_ONLY);
     const model = sessionModel(m);
@@ -585,9 +590,9 @@ export class OpenModelDriver {
       for (;;) {
         runs++;
         const r = await runAgentPi(spec, tools, text, {
-          maxSteps: this.o.maxSteps ?? 50, maxTokens: m.provider === "openrouter" ? replyRoom(m.facts, ROOM) : ROOM_OWN,
+          maxSteps, maxTokens: m.provider === "openrouter" ? replyRoom(m.facts, ROOM) : ROOM_OWN,
           // (a model that thinks has its own: with none, the makers of several warn, it goes in circles)
-          ...(thinking && thinking.level !== "none" ? {} : { temperature: 0 }), signal: t.ac.signal, system, specs,
+          ...(temperature !== undefined ? { temperature } : thinking && thinking.level !== "none" ? {} : { temperature: 0 }), signal: t.ac.signal, system, specs,
           ...(session ? { session } : {}),
           steer: () => take(),
           onMessage: (m) => {
@@ -651,8 +656,7 @@ export class OpenModelDriver {
           return t.end("error", code, why);
         }
         if (r.answer === null) {
-          const cap = this.o.maxSteps ?? 50;
-          const note = r.stop === "stuck" ? `_I stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}._` : r.stop === "cap" && cap > 0 && r.turns >= cap ? `_I stopped after ${cap} steps without an answer._` : "_The model gave no answer._";
+          const note = r.stop === "stuck" ? `_I stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}._` : r.stop === "cap" && maxSteps > 0 && r.turns >= maxSteps ? `_I stopped after ${maxSteps} steps without an answer._` : "_The model gave no answer._";
           say(`om${runs}-end-${turnId.slice(-6)}`, note);
           flush();
         }

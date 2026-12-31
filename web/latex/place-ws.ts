@@ -17,7 +17,8 @@
 export type PlaceBridge = {
   /** what the page knows of the document: its path in the place, and the File menu's items there */
   hello(): Promise<PlaceInfo>;
-  read(path: string): Promise<{ bytes: Uint8Array; etag?: string } | null>;
+  /** `now`: as the place itself has it now, never from anything kept (the place away: an error) */
+  read(path: string, now?: boolean): Promise<{ bytes: Uint8Array; etag?: string } | null>;
   stat(path: string): Promise<{ etag?: string; size?: number; kind?: string } | null>;
   write(path: string, bytes: Uint8Array, o: { etag?: string; create?: boolean }): Promise<{ etag?: string; conflict?: boolean; exists?: boolean }>;
   list(path: string): Promise<{ name: string; kind: string; size?: number }[]>;
@@ -150,6 +151,23 @@ export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo
       }
       throw err("exists", "no free name beside it");
     },
+    /** The file's bytes as they are at `rev`, in a file beside it, "NAME (theirs).tex", else "(theirs 2)", … "(theirs 20)",
+     *  made, never written over; one of these that has the same bytes already is that copy. Its path, once the place has
+     *  said that it's there. The file at another revision by now: a conflict, and nothing is written. */
+    async keepTheirs(p: string, rev: number): Promise<string> {
+      const r = await bridge.read(p, true);
+      if (!r || tagOfRead(r) !== tags.get(rev)) throw err("conflict", "changed since it was read");
+      const ext = /\.[^./]*$/.exec(p)?.[0] ?? "", stem = p.slice(0, p.length - ext.length), same = (b: Uint8Array) => b.length === r.bytes.length && b.every((x, i) => x === r.bytes[i]);
+      for (let k = 1; k <= 20; k++) {
+        const to = `${stem} (theirs${k > 1 ? " " + k : ""})${ext}`, w = await bridge.write(to, r.bytes, { create: true });
+        if (!w.exists && !w.conflict) return to;
+        const is = await bridge.read(to, true).catch(() => null);
+        // (the file itself by another name, a link: no copy of it)
+        if (is && !(is.etag !== undefined && is.etag === r.etag) && same(is.bytes)) return to;
+      }
+      const name = stem.slice(stem.lastIndexOf("/") + 1);
+      throw err("exists", `${name} (theirs)${ext} to (theirs 20) are all taken`);
+    },
     watch(f: (c: any) => void) { watchers.add(f); return () => watchers.delete(f); },
     async mkdir() { throw err("unsupported", "not here"); },
     identity: { workspace: "place:" + info.place },
@@ -198,7 +216,7 @@ export function frameBridge(target: Window, fid: string): PlaceBridge {
   });
   return {
     hello: () => ask("hello"),
-    read: (path) => ask("read", { path }),
+    read: (path, now) => ask("read", now ? { path, now } : { path }),
     stat: (path) => ask("stat", { path }),
     write: (path, bytes, o) => ask("write", { path, bytes, ...o }),
     list: (path) => ask("list", { path }),

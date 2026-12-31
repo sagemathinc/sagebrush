@@ -242,7 +242,7 @@ async function open({ answer = RESULT, state = 1, timers = new Timers() } = {}) 
   const openKernelSocket = async (target, ...rest) => {
     targets.push(target.host);
     metas.push(rest);
-    if (failOpen) throw new Error("no way in to this host");
+    if (failOpen) throw new Error("no way in to that computer");
     const h = new H();
     h.shared = rest.length > 0;
     return h;
@@ -273,7 +273,7 @@ async function open({ answer = RESULT, state = 1, timers = new Timers() } = {}) 
   // (no stream to the host: said, Retry offered, nothing paired)
   failOpen = true;
   const r3 = await start({ notebook: "nb3", answer: { host: "h-3", name: "laptop" } });
-  check(/couldn't open a kernel stream to your host: no way in to this host/.test(r3.failed ?? "") && !r3.noRetry && !r3.kernel.ready, `no stream: said, Retry offered (${r3.failed})`);
+  check(/couldn't open a kernel stream to your computer: no way in to that computer/.test(r3.failed ?? "") && !r3.noRetry && !r3.kernel.ready, `no stream: said, Retry offered (${r3.failed})`);
   failOpen = false;
   r3.close();
   check(metas.every((m) => m.length === 0), "a notebook the page doesn't share opens its stream with no meta (a private kernel)");

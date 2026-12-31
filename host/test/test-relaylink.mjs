@@ -26,6 +26,7 @@ const fromB64u = (s) => new Uint8Array(Buffer.from(s, "base64url"));
 
 // ---- a stand-in relay: the host's control socket and its accepts, recorded; the suite says what the relay sends
 const accepts = [];
+const heard = [];
 let control = null, registered = null;
 const relay = Bun.serve({
   port: 0,
@@ -44,7 +45,7 @@ const relay = Bun.serve({
     message(ws, m) {
       if (ws.data.path !== "/v1/host") return;
       const j = JSON.parse(String(m));
-      if (j.t === "register") registered = j;
+      if (j.t === "register") registered = j; else heard.push(j);
     },
     close() {},
   },
@@ -84,6 +85,56 @@ for (const [what, m] of [
 control.send(JSON.stringify({ t: "open", pipe: PIPE }));
 ok(await until(() => accepts.length === 1) && accepts[0] === PIPE, "a well-formed open after ok: one pipe, accepted at the relay with that id", accepts);
 
+// ---- another computer with this host's key
+{
+  ok(/^[A-Za-z0-9_-]{16,64}$/.test(registered.run) && link.twice === null, "the registration names this run of the program", registered.run);
+  heard.length = 0;
+  control.send(JSON.stringify({ t: "there", q: "q1" })); control.send(JSON.stringify({ t: "there", q: 7 })); control.send(JSON.stringify({ t: "there", q: "q2" }));
+  await until(() => heard.length > 1);
+  ok(JSON.stringify(heard) === '[{"t":"here","q":"q1"},{"t":"here","q":"q2"}]' && Date.now() - link.twice < 5000 && lines.filter((l) => /another computer is running as this one/.test(l)).length === 1, "asked whether it's there: it says so each time, notes when, and logs it once", heard);
+  ok(lines.some((l) => /keeps it out while this one runs\. Stop it there\. If you don't know the other one, revoke this computer's relay token and give this one a new one/.test(l)), "…with what to do when the other one isn't known", lines);
+  // (kept out: its waits from two seconds on are noted, and end at once)
+  const real = globalThis.setTimeout, waits = [], runs = [], said = [], offs = [];
+  let L = null;
+  globalThis.setTimeout = (f, ms, ...a) => ([2000, 5000, 10_000, 30_000, 60_000].includes(ms) ? (waits.push(ms), offs.push(`${L.state}: ${L.off?.why}`), real(f, 1, ...a)) : real(f, ms, ...a));
+  let n = 0;
+  const no = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, server) => (server.upgrade(req) ? undefined : new Response("no", { status: 400 })), websocket: { open(ws) { ws.send(JSON.stringify({ t: "challenge", nonce: "n" })); }, message(ws, m) { runs.push(JSON.parse(String(m)).run); if (++n > 7) ws.send(JSON.stringify({ t: "ok", id: keys.id })); else ws.close(4410, "another computer is running as this host"); } } });
+  L = relayLink({ relay: `ws://127.0.0.1:${no.port}`, keys, log: (l) => said.push(l), accept: () => ({ message() {}, closed() {} }) });
+  const back = await until(() => L.up);
+  globalThis.setTimeout = real;
+  ok(offs.length === 7 && offs.every((x) => /^kept out: has another computer running as this same one/.test(x)) && said.filter((l) => /stop one of the two/.test(l)).length === 1, "kept out: why, for the person, and in the log once", [offs, said]);
+  ok(offs.every((x) => /Stop one of the two\. If you don't know the other one, revoke this computer's relay token and give this one a new one$/.test(x)) && said.some((l) => /revoke this computer's relay token/.test(l)), "…and the way back, as it may be the other one that was there first", [offs, said]);
+  ok(back && L.off === null && waits.slice(0, 7).join() === "2000,5000,10000,30000,60000,60000,60000" && new Set(runs).size === 1, "…it asks again after 2, 5, 10 and 30 s, then each minute, as the same run, till it's let in", waits);
+  L.stop(); no.stop(true);
+  // (told as it begins and as it's over, not each time it asks)
+  let ask = null;
+  const one = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, server) => (server.upgrade(req) ? undefined : new Response("no", { status: 400 })), websocket: { open(ws) { ws.send(JSON.stringify({ t: "challenge", nonce: "n" })); }, message(ws, m) { if (JSON.parse(String(m)).t === "register") { ws.send(JSON.stringify({ t: "ok", id: keys.id })); ask = () => ws.send(JSON.stringify({ t: "there", q: "q" })); } else answers++; } } });
+  let answers = 0;
+  const told = [], K = relayLink({ relay: `ws://127.0.0.1:${one.port}`, keys, log() {}, twiceMs: 1500, accept: () => ({ message() {}, closed() {} }) });
+  K.onTwice(() => told.push(K.twice !== null));
+  await until(() => K.up);
+  ask(); ask();
+  await until(() => answers === 2);
+  const during = [...told];
+  const over = await until(() => told.length > 1);
+  ok(during.join() === "true" && over && told.join() === "true,false" && K.twice === null, "another computer asks to be this host: told once as it begins, and once when it no longer asks", [during, told]);
+  ask();
+  ok(await until(() => told.length === 3) && told[2] === true, "…and again when it comes back", told);
+  K.stop(); one.stop(true);
+}
+// (it loses its place while the other one asks, and the other one gets there first: this one is the one kept out now)
+{
+  let n = 0, first = null;
+  const relay = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, server) => (server.upgrade(req) ? undefined : new Response("no", { status: 400 })), websocket: { open(ws) { ws.send(JSON.stringify({ t: "challenge", nonce: "n" })); }, message(ws, m) { if (JSON.parse(String(m)).t !== "register") return; if (++n > 1) return ws.close(4410, "another computer is running as this host"); first = ws; ws.send(JSON.stringify({ t: "ok", id: keys.id })); ws.send(JSON.stringify({ t: "there", q: "q" })); } } });
+  const told = [], K = relayLink({ relay: `ws://127.0.0.1:${relay.port}`, keys, log() {}, accept: () => ({ message() {}, closed() {} }) });
+  K.onTwice(() => told.push(K.twice !== null));
+  const began = await until(() => told.length === 1);
+  first.close(1001);
+  const lost = await until(() => told.length === 2), out = await until(() => K.state === "kept out");
+  ok(began && lost && out && told.join() === "true,false" && K.twice === null && /sends nobody to this one/.test(K.off?.why), "its place lost while another computer asks: it no longer says that the other one is kept out, told once, also when it's kept out itself", [told, K.state, K.off]);
+  K.stop(); relay.stop(true);
+}
+
 // ---- why nobody comes by it, for the person: once it's known, and no longer once it's up again
 {
   ok(link.off === null, "up: nothing is wrong with it");
@@ -93,14 +144,26 @@ ok(await until(() => accepts.length === 1) && accepts[0] === PIPE, "a well-forme
   await L0.known(400);
   ok(L0.off === null && Date.now() - t0 < 3000, "a relay that hasn't said yet: not known, and waited for no longer than asked");
   L0.stop(); quiet.stop(true);
-  for (const [code, reason, token] of [[4403, "not admitted: sign in"], [4403, "not admitted: sign in", "t".repeat(32)], [4429, "too many hosts"], [4401, "bad signature"], [4409, "replaced"], [1011, ""]]) {
+  for (const [code, reason, token] of [[4403, "not admitted: sign in"], [4403, "not admitted: sign in", "t".repeat(32)], [4403, "not admitted: this token is from before the last stop:\nthis computer needs a new relay token", "t".repeat(32)], [4429, "too many hosts"], [4401, "bad signature"], [4409, "replaced"], [1011, ""]]) {
     const no = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, server) => (server.upgrade(req) ? undefined : new Response("no", { status: 400 })), websocket: { open(ws) { ws.close(code, reason); }, message() {} } });
     const L = relayLink({ relay: `ws://127.0.0.1:${no.port}`, keys, token, log: () => {}, accept: () => ({ message() {}, closed() {} }) });
     await L.known(5000);
     tries.push(`${code}${token ? " token" : ""}: ${L.off?.why} ${!!L.off?.token} ${!!L.off?.down}`);
     L.stop(); no.stop(true);
   }
-  ok(tries.join("|") === ["4403: refuses this host: it has no relay token true false", "4403 token: doesn't take this host's relay token true false", "4429: refuses this host: too many hosts false false", "4401: refuses this host's signature: it may have another address of its own false false", "4409: has this same host from another process, so it sends nobody to this one false false", "1011: can't be reached false true"].join("|"), "a relay that refuses this host, or doesn't answer: why, and whether a relay token is what's missing", tries);
+  ok(tries.join("|") === ["4403: refuses this computer: it has no relay token true false", "4403 token: doesn't take this computer's relay token true false", "4403 token: refuses this computer: this token is from before the last stop: this computer needs a new relay token true false", "4429: refuses this computer: too many hosts false false", "4401: refuses this computer's signature: it may have another address of its own false false", "4409: has this same computer from another process, so it sends nobody to this one false false", "1011: can't be reached false true"].join("|"), "a relay that refuses this host, or doesn't answer: why, and whether a relay token is what's missing", tries);
+  {
+    // (its timers from a minute on are noted, and end at once)
+    const real = globalThis.setTimeout, waits = [];
+    let n = 0;
+    globalThis.setTimeout = (f, ms, ...a) => (ms >= 60_000 ? (waits.push(ms), real(f, 1, ...a)) : real(f, ms, ...a));
+    const no = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, server) => (server.upgrade(req) ? undefined : new Response("no", { status: 400 })), websocket: { open(ws) { n++; ws.send(JSON.stringify({ t: "refused", why: "other-host" })); ws.close(4429, "this relay token belongs to another computer: make a new one for this one"); }, message() {} } });
+    const L = relayLink({ relay: `ws://127.0.0.1:${no.port}`, keys, token: "t".repeat(32), log: () => {}, accept: () => ({ message() {}, closed() {} }) });
+    await until(() => waits.length >= 5);
+    globalThis.setTimeout = real;
+    ok(waits.slice(0, 5).map((ms) => ms / 60_000).join() === "1,5,15,60,60" && L.off?.why === "refuses this computer: this relay token belongs to another computer: make a new one for this one", "a token that belongs to another host: said in the relay's words, and asked again after 1, 5 and 15 minutes, then each hour", [waits, L.off]);
+    L.stop(); no.stop(true);
+  }
   control.close(1012); await until(() => !link.up);
   ok(await until(() => registered && control.readyState === 1) && link.off === null, "a relay that was up and is being reached again: nothing is said to be wrong yet");
 }

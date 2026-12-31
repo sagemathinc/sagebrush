@@ -443,6 +443,113 @@ const B = relay({ origin: "ws://relay-b.example" });
   raw.destroy(); h.c.close();
 }
 
+// ---- two computers with one host's key: the one that's there stays, while it answers
+{
+  const T = relay({ limits: { thereMs: 600 } }), s = newSigner(), id = idOf(s.pub);
+  const run = (n) => ({ mangle: (m) => ({ ...m, ...(n ? { run: n.repeat(22) } : {}) }) });
+  /** a registered host that answers "there" (or not) and notes what else it hears */
+  const answers = (h, yes = true) => { const got = []; (async () => { for (let m; (m = await h.c.json(20_000)); ) { got.push(m); if (m.t === "there" && yes) h.c.send(JSON.stringify({ t: "here", q: m.q })); } })(); return got; };
+  const a = await registerRaw(at(T), s, run("a")), heard = answers(a);
+  const t0 = Date.now(), b = await registerRaw(at(T), s, run("b"));
+  ok(b.ok === null && (await b.c.closed).code === 4410 && b.c.closeInfo.reason === "another computer is running as this host" && a.c.closeInfo === null && T.has(id) && heard.length === 1 && Date.now() - t0 < 500, "a second computer, while the first answers: kept out at once (4410), and the first stays", [b.c.closeInfo, heard]);
+  const a2 = await registerRaw(at(T), s, run("a"));
+  ok(a2.ok?.t === "ok" && (await a.c.closed).code === 4409 && heard.length === 1, "the same run again, as after a lost line: it replaces the first at once, nobody asked", a.c.closeInfo);
+  // (the one that's there says nothing: a computer asleep, or a line nobody ended)
+  const t1 = Date.now(), c = await registerRaw(at(T), s, run("c"));
+  ok(c.ok?.t === "ok" && (await a2.c.closed).code === 4409 && Date.now() - t1 >= 550, "one that doesn't answer in time: the new one takes its place", { ms: Date.now() - t1, was: a2.c.closeInfo });
+  // (it goes while it's asked, as a host that stops does)
+  const p = registerRaw(at(T), s, run("d")), q = await c.c.json(), t2 = Date.now();
+  c.c.close();
+  const d = await p;
+  ok(q?.t === "there" && d.ok?.t === "ok" && Date.now() - t2 < 400, "one that goes when it's asked: the new one is in at once", { q, ms: Date.now() - t2 });
+  // (somebody else's word for it counts for nothing)
+  const other = await registerRaw(at(T), newSigner(), run("x")), p2 = registerRaw(at(T), s, run("e")), q2 = await d.c.json();
+  other.c.send(JSON.stringify({ t: "here", q: q2.q })); d.c.send(JSON.stringify({ t: "here", q: "wrong" }));
+  const e = await p2;
+  ok(e.ok?.t === "ok" && (await d.c.closed).code === 4409, "another host's answer, or one to another question, isn't its own", e.ok);
+  // (two at the same moment, and the first silent: one of them is in, and the other is told of it)
+  const both = await Promise.all([registerRaw(at(T), s, run("f")), registerRaw(at(T), s, run("g"))].map((x) => x.then((h) => { answers(h); return h; })));
+  await sleep(100);
+  const ins = both.filter((h) => h.ok?.t === "ok");
+  ok(ins.length === 1 && both.find((h) => h !== ins[0]).c.closeInfo?.code === 4410 && ins[0].c.closeInfo === null, "two at once in place of a silent one: one is in, the other is kept out", both.map((h) => [h.ok, h.c.closeInfo]));
+  // (a host from before runs were named, on either side: the newest wins, as ever)
+  const old = await registerRaw(at(T), s), heardOld = answers(old), next = await registerRaw(at(T), s, run("h"));
+  ok(old.ok?.t === "ok" && next.ok?.t === "ok" && (await old.c.closed).code === 4409 && !heardOld.length, "an older host on either side: the newest wins, and nobody is asked", [old.ok, next.ok]);
+  // (…also while a second computer waits: the older host came after it)
+  const silent = await registerRaw(at(T), s, run("i")), waits = registerRaw(at(T), s, run("j"));
+  await silent.c.json();
+  const late = await registerRaw(at(T), s), w = await waits;
+  ok(late.ok?.t === "ok" && w.ok === null && (await w.c.closed).code === 4409 && (await silent.c.closed).code === 4409 && late.c.closeInfo === null && T.has(id), "an older host that comes while a second computer waits: it's the newest, and stays", [late.ok, w.c.closeInfo, late.c.closeInfo]);
+  const odd = await registerRaw(at(T), s, { mangle: (m) => ({ ...m, run: { a: 1 } }) });
+  ok(odd.ok?.t === "ok", "a run that isn't one counts as none");
+  odd.c.close(); other.c.close();
+}
+
+// ---- a token taken out of the list ends what it has open
+{
+  const file = join(home, "ends.json"), T1 = "a".repeat(40), T2 = "b".repeat(40), T3 = "c".repeat(40);
+  const list = (...t) => writeState(file, TOKENS, { tokens: t.map((x) => ({ sha256: tokenHash(x), account: "me" })) });
+  list(T1, T2, T3);
+  const R = relay({ admit: tokensAdmission(file) }), s1 = newSigner(), s2 = newSigner(), id1 = idOf(s1.pub), id2 = idOf(s2.pub);
+  const h1 = await registerRaw(at(R), s1, { token: T1 }), h2 = await registerRaw(at(R), s2, { token: T2 });
+  const open = async (h, s, id, token) => { const c = connectRaw(at(R), id, token), o = await h.c.json(); return { c, h: await acceptRaw(at(R), s, id, o.pipe, R.origin) }; };
+  const p1 = await open(h1, s1, id1, T2), p2 = await open(h2, s2, id2, T3), p3 = await open(h2, s2, id2, T2);
+  writeFileSync(file, "{");
+  await sleep(1500);
+  ok([h1.c, h2.c, p1.c, p2.c, p3.c].every((x) => x.closeInfo === null), "a list that can't be read now ends nothing");
+  list(T2);
+  const code = async (x) => (await Promise.race([x.closed, sleep(4000).then(() => null)]))?.code;
+  ok((await code(h1.c)) === 4403 && !R.has(id1) && (await code(p1.c)) === 4403, "a host whose token was taken out: its registration ends (4403), and the pipes to it");
+  ok((await code(p2.c)) === 4403 && p3.c.closeInfo === null && h2.c.closeInfo === null && R.has(id2), "a pipe opened with a token taken out ends; the others, and their host, stay");
+  // (the host's line closed, or it came again with another token: a pipe still ends with the token its host had)
+  list(T1, T2, T3);
+  const h3 = await registerRaw(at(R), s1, { token: T1 }), p4 = await open(h3, s1, id1, T2);
+  h3.c.close();
+  const h4 = await registerRaw(at(R), s2, { token: T3 }), p5 = await open(h4, s2, id2, T2), h5 = await registerRaw(at(R), s2, { token: T2 }), p6 = await open(h5, s2, id2, T2);
+  list(T2);
+  ok((await code(p4.c)) === 4403 && (await code(p5.c)) === 4403 && p6.c.closeInfo === null && h5.c.closeInfo === null, "a pipe ends with its host's token of then, also when that host has gone or came again with another", [p4.c.closeInfo, p5.c.closeInfo, p6.c.closeInfo]);
+  h5.c.close();
+  // (two pipes, the host's first token and its second: each token taken out ends its own alone, whichever goes first)
+  for (const [out, name] of [[T1, "first"], [T3, "second"]]) {
+    list(T1, T2, T3);
+    const s = newSigner(), id = idOf(s.pub), a = await registerRaw(at(R), s, { token: T1 }), pa = await open(a, s, id, T2), b = await registerRaw(at(R), s, { token: T3 }), pb = await open(b, s, id, T2);
+    list(...[T1, T2, T3].filter((t) => t !== out));
+    const [ends, stays] = out === T1 ? [pa, pb] : [pb, pa];
+    const c = await code(ends.c);
+    await sleep(1200);
+    ok(c === 4403 && /the host's token was revoked/.test(ends.c.closeInfo.reason) && stays.c.closeInfo === null && R.has(id) === (out === T1), `a host that came again with another token, and its ${name} one is taken out: only the pipe opened with that one ends`, [ends.c.closeInfo, stays.c.closeInfo]);
+    b.c.close(); stays.c.close();
+  }
+
+  // (an account taken out: every token of it is gone, or another account's now; all it has open ends, on either side)
+  for (const [what, off] of [["all its tokens are taken out", () => list()], ["its tokens are another account's now", () => writeState(file, TOKENS, { tokens: [T1, T2, T3].map((x) => ({ sha256: tokenHash(x), account: "somebody else" })) })]]) {
+    list(T1, T2, T3);
+    const s = newSigner(), id = idOf(s.pub), a = await registerRaw(at(R), s, { token: T1 }), pa = await open(a, s, id, T2), b = await registerRaw(at(R), s, { token: T3 }), pb = await open(b, s, id, T2);
+    off();
+    const all = await Promise.all([pa.c, pb.c, pa.h, pb.h, b.c].map(code));
+    ok(all.every((c) => c === 4403) && !R.has(id) && R.stats().pipes === 0, `an account that is blocked, as ${what}: its host and every pipe end, also one from an earlier registration`, all);
+  }
+  // (an admission that gives no key for a token, but a list: what it let in can't be looked up, so it ends)
+  const U = relay({ admit: Object.assign(() => ({ account: "me" }), { now: () => () => "me" }), limits: { stalledMs: 4000 } }), su = newSigner(), hu = await registerRaw(at(U), su);
+  ok(hu.ok?.t === "ok" && (await code(hu.c)) === 4403 && !U.has(idOf(su.pub)), "one that isn't known by a key ends", hu.c.closeInfo);
+
+  // (a second computer's token is taken out while the first is asked: it takes nobody's place)
+  list(T1, T2);
+  const Q = relay({ admit: tokensAdmission(file), limits: { thereMs: 500 } }), s3 = newSigner(), as = (n, token) => ({ token, mangle: (m) => ({ ...m, run: n.repeat(22) }) });
+  const first = await registerRaw(at(Q), s3, as("a", T2)), second = registerRaw(at(Q), s3, as("b", T1));
+  await first.c.json(); // (asked, and it doesn't answer)
+  list(T2);
+  const no = await second;
+  ok(no.ok === null && (await code(no.c)) === 4403 && first.c.closeInfo === null && Q.has(idOf(s3.pub)), "a second computer whose token is taken out while the first is asked: refused (4403), and the first stays", [no.c.closeInfo, first.c.closeInfo]);
+  // (the list can't be read just then: told to come again)
+  const third = registerRaw(at(Q), s3, as("c", T2));
+  await first.c.json();
+  writeFileSync(file, "{");
+  const later = await third;
+  ok(later.ok === null && (await code(later.c)) === 4408 && first.c.closeInfo === null, "…or can't be looked at then: told to come again (4408)", later.c.closeInfo);
+  first.c.close();
+}
+
 // ---- what it logs, and the program
 {
   const all = lines.join("\n");

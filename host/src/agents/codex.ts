@@ -11,6 +11,7 @@ import { spawn, type Subprocess } from "bun";
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
+import { codexInfos } from "./ask-limits.ts";
 import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts";
 import { heldFolder } from "./folder.ts";
 import { type Line, linesAfter, type Mark, markOf, settled, short } from "./given.ts";
@@ -18,6 +19,8 @@ import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts"
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, BACK_MS, copyRecord, endOf, GONE, notSignedIn, noWayBack, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Spot, type Turn, type WentBack } from "./turn.ts";
+import { MAX_DRAWN, tooMany } from "../../../web/workspace/drawn.ts";
+import type { Drawn } from "./drawn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 import { CodexMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
 import { codexEnd, type EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
@@ -132,6 +135,17 @@ export function lineOf(l: any): Line | Line[] | null {
   return [...texts.flatMap((t) => { const own = CODEX_OWN.exec(t)?.[0]; return own ? [{ said: t, own: OWN_WHOLE.test(t) ? "" : own.trim() }] : []; }), ...(said.trim() ? [{ said }] : [])];
 }
 
+/** Items with a row of their own (toolWords has their words), besides commands, tools, edits, searches and pictures. */
+const ROWS = new Set(["collabAgentToolCall", "sleep", "plan"]);
+/** Items without one: what only repeats another's, or was said to the model alone. */
+const NO_ROW = new Set(["userMessage", "agentMessage", "reasoning", "contextCompaction", "hookPrompt", "functionCallOutput", "subAgentActivity"]);
+/** Why Codex drew no picture; for its picture limit also until when, if it names a time that can be (in seconds). */
+const undrawn = (failure: any): string => {
+  if (failure?.type !== "usageLimitExceeded") return "not drawn";
+  const until = typeof failure.resetsAt === "number" ? failure.resetsAt * 1000 : 0, now = Date.now();
+  return `not drawn: its picture limit is reached${until > now && until < now + 366 * 86_400_000 ? ` until ${new Date(until).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}`;
+};
+
 export type CodexOptions = {
   /** the working folder its conversations run in; and the one of a conversation on any mode but the default (folder.ts:
    *  without this, one starts nothing), with the temporary folders its sandbox must leave out */
@@ -151,6 +165,9 @@ export type CodexOptions = {
   kept?: (chat: string) => { file: string; rel: string } | null;
   onRollout?: (chat: string, file: string, rel: string) => void;
   onRateLimit?: (account: string, info: unknown) => void;
+  /** keeps a picture Codex drew (base64), to be shown in the chat (drawn.ts); without this, only its step is */
+  keepDrawn?: (data: unknown) => Drawn | { why: string };
+  log?: (s: string) => void;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
   /** Codex no longer has the conversation's thread: a new one begins */
@@ -169,6 +186,8 @@ export type CodexOptions = {
 };
 
 export class CodexDriver {
+  /** the kinds of item it has said in the log that it can't show */
+  private odd = new Set<string>();
   private procs = new Map<string, Proc>();
   /** every process still running, the conversation's current one or one dropped mid-turn */
   private all = new Set<Proc>();
@@ -452,18 +471,7 @@ export class CodexDriver {
     if (s && s.changes !== me.changes.get(item)) { me.shown.delete(item); me.asks.stale(s.ask); }
   }
 
-  /** Codex's rate limits (as a rule primary: the 5-hour window, secondary: the week), in the shape the pool reads Claude's in. */
-  private rateLimits(account: string, rl: any) {
-    if (!rl || typeof rl !== "object") return;
-    for (const [w, nth] of [[rl.primary, "five_hour"], [rl.secondary, "seven_day"]] as const) {
-      if (!w || typeof w.usedPercent !== "number") continue;
-      // (some plans have only a week, said first: it goes by its length, where that's said. One of another length is neither,
-      //  and goes by that. An update may leave a window out, so each also says its place)
-      const mins = w.windowDurationMins, type = typeof mins !== "number" ? nth : mins === 300 ? "five_hour" : mins === 10_080 ? "seven_day" : `minutes_${mins}`;
-      const used = w.usedPercent / 100;
-      this.o.onRateLimit?.(account, { status: used >= 1 ? "rejected" : "allowed", rateLimitType: type, utilization: Math.min(1, Math.max(0, used)), resetsAt: w.resetsAt, place: nth, ...(typeof mins === "number" ? {} : { unsaid: true }) });
-    }
-  }
+  private rateLimits(account: string, rl: any) { for (const x of codexInfos(rl)) this.o.onRateLimit?.(account, x); }
 
   /** A turn: `prompt` to the conversation's thread, its events to `emit`. A turn asked for while another runs in the
    *  same conversation waits for it to end. `anew` makes the prompt again, for a thread that replaced a lost one (it has
@@ -520,19 +528,43 @@ export class CodexDriver {
       calls.set(id, { at: Date.now(), tool, on, input });
       emit({ type: "tool_call_started", call: id, tool: what, name: what, summary: on.slice(0, 200), input: input.slice(0, 16384) });
     };
-    const toolFinished = (id: string, ok: boolean, output: string, killed = wasKilled(output)) => {
+    const toolFinished = (id: string, ok: boolean, output: string, killed = wasKilled(output), drew?: { of: string; why?: string; picture?: Drawn }) => {
       const c = calls.get(id);
       if (!c) return;
-      const line = callRow(c.on, killed && mine?.place.outOfMemory() ? noMemory("it") : null, toolOutcome(c.tool, output, ok), ok);
-      emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line, ...toolBody(c.input, output), duration_ms: Date.now() - c.at });
+      if (drew) { c.on = drew.why ? "" : drew.of; c.input = drew.of; }
+      const line = callRow(c.on, drew?.why ?? (killed && mine?.place.outOfMemory() ? noMemory("it") : null), toolOutcome(c.tool, output, ok), ok);
+      emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line, ...toolBody(c.input, output), duration_ms: Date.now() - c.at, ...(drew?.picture ? { picture: drew.picture } : {}) });
+    };
+    // (a picture it drew comes with the item: kept, and shown at its step. A file it names is never read)
+    let shown = 0;
+    const drew = (it: any) => {
+      const failed = it.status === "failed" || !!it.failure, of = typeof it.revisedPrompt === "string" ? it.revisedPrompt : "";
+      const d = failed ? { why: undrawn(it.failure) } : shown >= MAX_DRAWN ? { why: tooMany } : this.o.keepDrawn?.(it.result) ?? { why: "drawn, but it can't be shown here" };
+      if (!("why" in d)) { shown++; return toolFinished(it.id, true, "", false, { of, picture: d }); }
+      toolFinished(it.id, false, `${d.why}${!failed && typeof it.savedPath === "string" ? `\nCodex has it at ${it.savedPath}` : ""}`, false, { of, why: d.why });
     };
     const text = (id: string, t: string) => { emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text: t }); };
-    const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch"]);
+    const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch", "imageGeneration", "imageView"]);
+    // (these run within one answer of the model's: no request of their own comes after them)
+    const WITHIN = new Set(["webSearch", "imageGeneration"]);
     const label = (it: any) => it.type === "commandExecution" ? "shell" : it.type === "mcpToolCall" ? `${it.server ?? "mcp"}.${it.tool ?? "tool"}` : it.type === "fileChange" ? "edit" : it.type === "webSearch" ? "web_search" : String(it.type);
     const what = (it: any) => it.type === "commandExecution" ? String(it.command ?? "")
       : it.type === "mcpToolCall" ? JSON.stringify(it.arguments ?? {})
       : it.type === "fileChange" ? JSON.stringify({ path: (it.changes ?? []).map((x: any) => String(x?.path ?? "")).join(", ") })
-      : it.type === "webSearch" ? JSON.stringify({ query: it.query || it.action?.query || "", ...(it.action ? { action: it.action } : {}) }) : "";
+      : it.type === "webSearch" ? JSON.stringify({ query: it.query || it.action?.query || "", ...(it.action ? { action: it.action } : {}) })
+      : JSON.stringify({ path: it.path, prompt: it.prompt, text: it.text, ms: it.durationMs });
+    // (what else it did: a row in plain words; one of a kind from after this version is said once a turn, and once in the log)
+    const odd = new Set<string>();
+    const other = (it: any) => {
+      if (NO_ROW.has(it.type)) return;
+      if (ROWS.has(it.type)) { toolStarted(it.id, label(it), what(it)); return toolFinished(it.id, it.status !== "failed", ""); }
+      const kind = typeof it.type === "string" && /^[A-Za-z_]{1,40}$/.test(it.type) ? it.type : "unnamed";
+      if (!this.odd.has(kind)) { this.odd.add(kind); this.o.log?.(`[codex] it did something this version can't show: ${kind}`); }
+      if (odd.has(kind)) return;
+      odd.add(kind);
+      toolStarted(it.id, "unshown", JSON.stringify({ kind }));
+      toolFinished(it.id, it.status !== "failed", "");
+    };
     const textOf = (x: any) => Array.isArray(x) ? x.map((y) => (typeof y === "string" ? y : y?.text ?? "")).join("\n") : typeof x === "string" ? x : "";
 
     // (this turn lets go of its process: a dropped one ends now)
@@ -585,7 +617,6 @@ export class CodexDriver {
         if (m.method === "item/started" && it && TOOLISH.has(it.type) && it.type !== "webSearch") toolStarted(it.id, label(it), what(it));
         else if (m.method === "item/completed" && it) {
           if (it.type === "agentMessage" || it.type === "reasoning") { reads.request(); reads.work(); }
-          // (not a web search: that runs within one answer of the model's)
           else if (it.type === "userMessage") {
             // Confirmation is enough for another agent's message. The person's own words,
             // including answers to questions, still need work in response.
@@ -594,16 +625,17 @@ export class CodexDriver {
             else if (!said) { reads.step(); reads.request(); }
             else if (!reads.took(said)) reads.step();
           }
-          else if (TOOLISH.has(it.type)) { if (!calls.has(it.id)) reads.work(); if (it.type !== "webSearch") reads.step(); }
+          else if (TOOLISH.has(it.type)) { if (!calls.has(it.id)) reads.work(); if (!WITHIN.has(it.type)) reads.step(); }
           if (it.type === "agentMessage" && it.text) text(`codex:${mine?.thread ?? "t"}:${it.id}`, it.text);
           else if (it.type === "contextCompaction") compacted();
           else if (it.type === "reasoning") { const r = textOf(it.summary) || textOf(it.content); if (r) emit({ type: "thinking_delta", text: r }); }
+          else if (it.type === "imageGeneration") { toolStarted(it.id, label(it), what(it)); drew(it); }
           else if (TOOLISH.has(it.type)) {
             toolStarted(it.id, label(it), what(it));
             const ok = !["failed", "declined"].includes(it.status) && !it.error && (it.exitCode === undefined || it.exitCode === null || it.exitCode === 0);
-            const out = it.type === "commandExecution" ? it.aggregatedOutput : it.type === "mcpToolCall" ? (it.error?.message ?? (it.result?.content ?? []).map((x: any) => x?.text ?? "").join("")) : what(it);
+            const out = it.type === "commandExecution" ? it.aggregatedOutput : it.type === "mcpToolCall" ? (it.error?.message ?? (it.result?.content ?? []).map((x: any) => x?.text ?? "").join("")) : it.type === "imageView" ? "" : what(it);
             toolFinished(it.id, ok, String(out ?? ""), it.exitCode === 137 || wasKilled(String(out ?? "")));
-          }
+          } else other(it);
         } else if (m.method === "error" && pr.error?.message && !pr.willRetry) {
           lastError = String(pr.error.message); fault = pr.error;
           if (isLimitError(pr.error)) st.limited = true;

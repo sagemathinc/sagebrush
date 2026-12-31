@@ -281,7 +281,9 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     hello: async () => (await found, own && ((frame.contentWindow as any).__sbOthersWhy = () => ws!.othersWhy), { path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [], ...(own ? { file: own } : {}), doc: (await sha256Hex(new TextEncoder().encode(`${signedInHere() ?? ""}\0${loc.id}\0${o.path}`))).slice(0, 16) }),
     read: async (d) => {
       if (!inside(d.path)) throw new Error("not in this document's folder");
-      const r = await readOf(d.path);
+      if (d.now === true) askAgain();
+      // (`now`: as the place itself has it, never as it's kept here or saved; the place away: thrown)
+      const r = d.now === true ? await loc.read(d.path, { live: true }).catch((e) => { if (missing(e)) return null; throw e; }) : await readOf(d.path);
       return r && { bytes: r.bytes, etag: r.sha256 };
     },
     stat: async (d) => {
@@ -311,7 +313,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   };
   const writeAt = async (d: any): Promise<unknown> => {
     if (d.create === true) {
-      try { await loc.create(d.path, d.bytes); } catch (e) { if ((e as { code?: string }).code === "exists" || /exist/i.test(String((e as Error)?.message ?? e))) return { exists: true }; throw e; }
+      try { await loc.create(d.path, d.bytes); } catch (e) { const code = (e as { code?: string })?.code; if (code ? code === "exists" : /already/i.test(String((e as Error)?.message ?? e))) return { exists: true }; throw e; }
       return { etag: (await loc.read(d.path)).sha256 };
     }
     let base = typeof d.etag === "string" ? d.etag : undefined;

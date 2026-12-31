@@ -37,7 +37,7 @@ export function numbers(x: unknown): number[] {
   for (const p of parts) {
     const m = /^\s*(\d{1,9})\s*(?:-\s*(\d{1,9})\s*)?$/.exec(String(p)) ?? no(), a = Number(m[1]), b = Number(m[2] ?? m[1]);
     if (b < a) no();
-    if (b - a >= MAX_CHATS) throw new Error(`n: at most ${MAX_CHATS} conversations on a host`);
+    if (b - a >= MAX_CHATS) throw new Error(`n: at most ${MAX_CHATS} conversations on a computer`);
     for (let i = a; i <= b; i++) out.add(i);
   }
   return out.size ? [...out] : no();
@@ -61,7 +61,7 @@ export function agentsOf(raw: unknown): { agents: NewAgent[]; wrong: string[] } 
     let of: (number | null)[];
     try { of = n === undefined ? [null] : numbers(n); } catch (e) { return void wrong.push(`${at}: ${(e as Error).message}`); }
     if (of.length > 1 && !it.name?.includes("{n}")) return void wrong.push(`${at}: with several numbers the name needs {n} in it`);
-    if (agents.length + of.length > MAX_CHATS) return void wrong.push(`${at}: at most ${MAX_CHATS} conversations on a host`);
+    if (agents.length + of.length > MAX_CHATS) return void wrong.push(`${at}: at most ${MAX_CHATS} conversations on a computer`);
     for (const k of of) {
       const a = k === null ? { ...it } : (Object.fromEntries(Object.entries(it).map(([f, v]) => [f, withNumber(v, k)])) as NewAgent);
       agents.push({ ...a, name: String(a.name ?? "").trim().replace(/^@/, "").toLowerCase() });
@@ -86,7 +86,7 @@ export function agentsOf(raw: unknown): { agents: NewAgent[]; wrong: string[] } 
 }
 
 /** Who the first message is from. */
-const COMMAND_LINE: By = { kind: "cli", name: "the command line on this computer", device: "" };
+const COMMAND_LINE: By = { kind: "cli", name: "the command line", device: "" };
 
 export type MakeOptions = {
   chats: Pick<Chats, "create" | "set" | "send" | "ids" | "get" | "list" | "folders" | "paused" | "refuses">;
@@ -108,7 +108,7 @@ export function openMakeAgents(o: MakeOptions) {
     const out: string[] = [], on = a.on ?? "claude", known = o.known?.() ?? [];
     for (const [k, v] of Object.entries(a)) if (hasCredential(JSON.stringify(v), known) || (k !== "first" && inName(v, known))) out.push(`${k}: what looks like a key is in it: no key goes into a list of agents`);
     if (out.length) return out.map((s) => (inName(a.name, known) || hasCredential(a.name, known) ? s : `${a.name}: ${s}`));
-    if (a.folder) try { if (!chats.folders) throw new Error("folder: this host has none to choose"); chats.folders.check(a.folder); } catch (e) { out.push(why(e)); }
+    if (a.folder) try { if (!chats.folders) throw new Error("folder: there's none to choose here"); chats.folders.check(a.folder); } catch (e) { out.push(why(e)); }
     if (a.account !== undefined) try { accounts.mayBegin(on, a.account); } catch (e) { out.push(`account: ${why(e)}`); }
     return out.map((s) => `${a.name}: ${s}`);
   }
@@ -157,7 +157,7 @@ export function openMakeAgents(o: MakeOptions) {
     for (const a of agents) {
       // (only before another first message: what's there already is said at once)
       if (began && !dry && a.first !== undefined && ["none", "half"].includes(found(a).is)) await gap();
-      if (stopped) { out.push({ name: a.name, did: "failed", why: "the host is stopping: run it again once it's up" }); continue; }
+      if (stopped) { out.push({ name: a.name, did: "failed", why: "Sagebrush is stopping: run it again once it's up" }); continue; }
       // (it's about to be put back to an older version, which takes no message meanwhile)
       if (!dry && chats.paused && chats.refuses) { out.push({ name: a.name, did: "failed", why: chats.paused }); continue; }
       const m = make(a, dry);

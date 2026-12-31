@@ -45,6 +45,8 @@ export const DELEGATE_UI_TEXT = {
   runNote: "Fixed for this task once it starts.",
   runsHere: "It may run code on this computer.",
   runNotGranted: "Your grant to this agent doesn't allow running code.",
+  /** …and where its command is */
+  runsOldHow: ["Stop yours where it runs, then start it again with ", "the newest command", "."] as const,
   runsUnavailable: "Running code in a delegated task isn't available yet.",
   noDocs: "No documents: add one under Documents, or open a file in the pane first.",
   noTask: "Type the task in the message box first.",
@@ -369,6 +371,9 @@ export function mountDelegate(h: DelegateHost) {
     //  the thread's own May run code, the grant's)
     const runs = D.runsOffered(), mayRun = runs && h.mayRun();
     const run = el("input", { type: "checkbox", id: "delegate-run", disabled: !mayRun, checked: mayRun });
+    const [stop, newest, dot] = T.runsOldHow;
+    const runNote = D.runsOld() ? el("small", {}, `${DELEGATE_TEXT.runsOld} ${stop}`, el("a", { href: "/agents/connect/#chat", target: "_blank", rel: "noopener", textContent: newest }), dot)
+      : el("small", { textContent: !runs ? T.runsUnavailable : h.mayRun() ? T.runNote : T.runNotGranted });
     const msg = el("p", { className: "msg", role: "alert" });
     const start = el("button", { type: "submit", className: "primary", textContent: T.runBg });
     // (May run code is folded under Options and can start ticked: said outside them too while it is, just above the
@@ -389,7 +394,7 @@ export function mountDelegate(h: DelegateHost) {
       el("div", { className: "field" }, el("span", {}, T.sheetDocs), docs, el("label", { className: "add" }, T.addDoc, " ", more)),
       el("details", { className: "options" }, el("summary", { textContent: T.options }),
         el("div", { className: "field" }, el("label", {}, el("input", { type: "radio", checked: true, name: "where" }), " ", T.where), el("small", { textContent: T.whereNote })),
-        el("div", { className: "field" }, el("label", {}, run, " ", T.run), el("small", { textContent: !runs ? T.runsUnavailable : h.mayRun() ? T.runNote : T.runNotGranted }))),
+        el("div", { className: "field" }, el("label", {}, run, " ", T.run), runNote)),
       ...(runsHere ? [runsHere] : []),
       msg,
       el("menu", {}, el("button", { type: "button", value: "cancel", textContent: "Cancel", onclick: () => dlg.close() }), " ", start));
@@ -718,6 +723,8 @@ export function mountDelegate(h: DelegateHost) {
     send.onclick = () => void act(async () => {
       const text = note.value;
       if (!text.trim()) throw new Error(DELEGATE_TEXT.noteEmpty);
+      // (before it's stopped: it couldn't go on after)
+      if (D.heldBack(id)) throw new Error(DELEGATE_TEXT.runsOld);
       if (s.mode === "stop" && D.task(id)?.entry.status === "working") await D.stop(id);
       const asOf = D.seqOf(id);
       await D.resume(id, text);

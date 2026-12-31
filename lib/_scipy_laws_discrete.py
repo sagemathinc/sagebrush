@@ -8,7 +8,7 @@ import math as _math
 import numpy as np
 import scipy.special as _sc
 from scipy.stats import rv_discrete
-from _scipy_rv import map_scalar
+from _scipy_rv import factorial_powers, geometric_moment, map_scalar, powers_entropy
 
 
 def _whole(x):
@@ -157,7 +157,7 @@ class _Table(_Law):
     def _munp(self, n, *args):
         def raw(*params):
             a, _, p, _, _ = self._table(*params)
-            return np.sum((np.arange(len(p)) + a) ** n * p)
+            return np.sum((np.arange(float(len(p))) + a) ** n * p)
         return map_scalar(raw, *args)
 
     def _entropy(self, *args):
@@ -281,6 +281,9 @@ class planck_gen(_Law):
         return (1 / np.expm1(lambda_), np.exp(-lambda_) / np.expm1(-lambda_) ** 2, 2 * np.cosh(lambda_ / 2),
                 4 + 2 * np.cosh(lambda_))
 
+    def _munp(self, n, lambda_):
+        return geometric_moment(n, lambda_)
+
     def _entropy(self, lambda_):
         c = -np.expm1(-lambda_)
         return lambda_ * np.exp(-lambda_) / c - np.log(c)
@@ -311,6 +314,11 @@ class boltzmann_gen(_Law):
 
     def _ppf(self, q, lambda_, N):
         return np.minimum(_step(np.ceil(-np.log1p(q * np.expm1(-lambda_ * N)) / lambda_ - 1), q, lambda k: self._cdf(k, lambda_, N), 0), N - 1)
+
+    def _entropy(self, lambda_, N):
+        # -E(log pmf); for large lambda the normaliser is 1 and little more
+        z = np.where(lambda_ > 1, np.log1p(-np.exp(-lambda_ * N)) - np.log1p(-np.exp(-lambda_)), np.log(np.expm1(-lambda_ * N) / np.expm1(-lambda_)))
+        return z + lambda_ * self._stats(lambda_, N)[0]
 
     def _stats(self, lambda_, N):
         # (x and N - 1 - x turned about: 1/(e^t - 1)'s derivatives at lambda less N's at N lambda; both are near 1/t for small
@@ -375,6 +383,10 @@ class dlaplace_gen(_Law):
 
     def _stats(self, a):
         return 0., 0.5 / np.sinh(a / 2) ** 2, 0., np.cosh(a) + 2
+
+    def _munp(self, n, a):
+        # (|X| is 0, or else like the geometric one of planck)
+        return 0. * a if n % 2 else 2 / (1 + np.exp(-a)) * geometric_moment(n, a)
 
     def _entropy(self, a):
         return a / np.sinh(a) - np.log(np.tanh(a / 2))
@@ -661,6 +673,20 @@ class yulesimon_gen(_Law):
             g2 = np.where(alpha <= 2, np.nan, g2)
         return mu, mu2, g1, g2
 
+    def _munp(self, n, alpha):
+        # (X - 1 is geometric with a chance p that is itself random, of density alpha p^(alpha - 1): its falling factorial of
+        # order k has the mean k! k!/((alpha - 1) ... (alpha - k)); x^n in those of x - 1 has the coefficients of order n + 1)
+        alpha = np.asarray(alpha, dtype=float)
+        out, term = np.zeros(alpha.shape), np.ones(alpha.shape)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            for k, c in enumerate(factorial_powers(n + 1)[1:]):
+                out = out + c * term
+                term = term * (k + 1) ** 2 / (alpha - k - 1)
+        return np.where(alpha > n, out, np.inf)
+
+    def _entropy(self, alpha):
+        return powers_entropy(self._logpmf, (alpha,), 1, alpha, alpha)
+
     def _rvs(self, alpha, size=None, random_state=None):
         e1 = random_state.standard_exponential(size)
         e2 = random_state.standard_exponential(size)
@@ -748,6 +774,22 @@ class betanbinom_gen(_Law):
                 t = ((a - 1.0) ** 2 * (a ** 2 + a * (6 * b - 1.0) + 6.0 * (b - 1.0) * b) + 3.0 * n ** 2 * w + 3 * (a - 1.0) * n * w)
                 g2 = np.where(a > 4, (a - 2.0) * t / ((a - 4.0) * (a - 3.0) * b * n * (a + b - 1.0) * (a + n - 1.0)) - 3.0, np.inf)
         return mu, var, g1, g2
+
+    def _munp(self, i, n, a, b):
+        # (the falling factorial of order k has the mean n (n + 1) ... (n + k - 1) B(a - k, b + k)/B(a, b))
+        n, a, b = np.broadcast_arrays(*[np.asarray(v, dtype=float) for v in (n, a, b)])
+        out, term = np.zeros(n.shape), np.ones(n.shape)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            for k, c in enumerate(factorial_powers(i)):
+                out = out + c * term
+                term = term * (n + k) * (b + k) / (a - k - 1)
+        return np.where(n == 0, float(i == 0), np.where(a > i, out, np.inf))
+
+    def _entropy(self, n, a, b):
+        def logs(k, n, a, b):
+            return -np.log(n + k) - _sc.betaln(n, k + 1) + _sc.betaln(a + n, b + k) - _sc.betaln(a, b)
+        # (the chances are the same with n and b exchanged: k d/dk of their logarithm is at most the smaller one, and a and it below 0)
+        return powers_entropy(logs, (n, a, b), 0, a + min(n, b) + 1, a) if n else 0.
 
     def _rvs(self, n, a, b, size=None, random_state=None):
         p = _each(size, lambda a, b: _draw_gamma_pair(a, b, random_state), a, b)
@@ -897,6 +939,21 @@ class poisson_binom_gen(_Table):
 
     def _cdf(self, k, *args):
         return super()._cdf(k, *args)
+
+    def expect(self, func=None, args=(), loc=0, lb=None, ub=None, conditional=False, maxcount=1000, tolerance=1e-10, chunksize=32):
+        # args: the one argument p, or, from the law with p fixed, the chance of each trial; the whole sum
+        if len(args) == 1 and np.ndim(args[0]):
+            args = self._parse(args, {})[0]
+        if any(np.ndim(p) for p in args):
+            raise ValueError("poisson_binom.expect takes the chances of one law, a one-dimensional p.")
+        args = [np.float64(p) for p in args]
+        if not self._argcheck(*args) or loc != loc:
+            return np.nan
+        k = np.arange(len(args) + 1.) + loc
+        k = k[(k >= (-np.inf if lb is None else lb)) & (k <= (np.inf if ub is None else ub))]
+        w = self._pmf(k - loc, *args)
+        value = np.sum((k if func is None else func(k)) * w)
+        return value / np.sum(w) if conditional else value
 
     def _logs(self, *args):
         # one trial after another

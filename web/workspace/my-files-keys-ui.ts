@@ -272,9 +272,9 @@ export class KeysUI {
     if (this.unsafe()) return say("unsafe", `Not safe yet: this browser doesn't know whether you saved your recovery code. ${CLEARED}`, act("Check it", () => void this.safe("chosen")));
     if (d.recoveryUnconfirmed && !this.sheet) return say("unsaved", "You haven't saved a recovery code. Without one, nobody can open your files if you lose this browser.", act("Get a new code", () => void this.newCode()));
     const x = this.hosts?.asks()[0];
-    if (x) return say("letin", `“${x.name}” came in with the recovery code. ${x.hosts.length ? "It can't use your hosts." : `It added ${and(x.added)}.`}`, act("Answer", () => void this.cameIn(x)));
+    if (x) return say("letin", `“${x.name}” came in with the recovery code. ${x.hosts.length ? "It can't use your computers." : `It added ${and(x.added)}.`}`, act("Answer", () => void this.cameIn(x)));
     const h = this.hosts?.found()[0];
-    if (h) return say("found", `An earlier list of your hosts has “${h.name}” too. It isn't used until you say so.`, act("Answer", () => void this.useFound(h)));
+    if (h) return say("found", `An earlier list of your computers has “${h.name}” too. It isn't used until you say so.`, act("Answer", () => void this.useFound(h)));
     return null;
   }
   /** Whether the person's files open in this browser alone, one that may be cleared by itself, and nothing here says that
@@ -618,8 +618,8 @@ export class KeysUI {
     const words = removed.length ? (await this.hosts?.removed(removed)) ?? [] : [], n = this.hosts?.names() ?? [], on = [{ label: "Go on", primary: true }];
     if (words.length) await b.ask(answers(words), on, { escape: false });
     if (!n.length) return;
-    b.name("Your hosts");
-    await b.ask([p(`Your hosts are listed again: ${list(n)}. The list may be a little old.`), p("The recovery code doesn't open them. Run this on each, and open the link it shows in this browser:"), h("pre", { textContent: PAIR_RUN })], on, { escape: false });
+    b.name("Your computers");
+    await b.ask([p(`Your computers are listed again: ${list(n)}. The list may be a little old.`), p("The recovery code doesn't open them. Run this on each, and open the link it shows in this browser:"), h("pre", { textContent: PAIR_RUN })], on, { escape: false });
   }
   private choose(how: How = "chosen"): Promise<void> { return this.flow("Your other browsers", (b) => this.open(b), how); }
   /** Which of the account's other browsers stay: asked again until the ones to go are removed, or the person keeps all.
@@ -843,14 +843,14 @@ export class KeysUI {
   /** What a browser added here gets besides the files. */
   private gets(): string {
     const l = this.hosts?.names() ?? [];
-    return l.length ? `It gets your files and your hosts: ${list(l)}.` : "";
+    return l.length ? `It gets your files and your computers: ${list(l)}.` : "";
   }
   /** `name` is one of the account's browsers now: it gets the hosts too. */
   private async added(b: Box, _d: Device, name: string, id: string) {
     const n = this.hosts?.names().length ?? 0;
     const known = !this.hosts || (await this.hosts.approved(id));
     const older = this.hosts?.olderNames() ?? [];
-    await b.ask([p(`Added “${name}”. It opens your files${n && known ? ", and uses your hosts," : ""} now.${n && !known ? " It can't use your hosts yet: they couldn't be put in its list. That's tried again by itself." : ""}`), ...(older.length ? [p(`${and(older)} ${older.length === 1 ? "needs" : "need"} an update first. Until then, pair that browser there with a link.`)] : [])], [{ label: "Done", primary: true }]);
+    await b.ask([p(`Added “${name}”. It opens your files${n && known ? ", and uses your computers," : ""} now.${n && !known ? " It can't use your computers yet: they couldn't be put in its list. That's tried again by itself." : ""}`), ...(older.length ? [p(`${and(older)} ${older.length === 1 ? "needs" : "need"} an update first. Until then, pair that browser there with a link.`)] : [])], [{ label: "Done", primary: true }]);
   }
   /** A browser that came in with the recovery code, or was let in by one that did: said once, with the way to remove it. No
    *  button here gives it anything. */
@@ -860,7 +860,7 @@ export class KeysUI {
       const d = this.keys.current, on = x.at === null ? "" : ` on ${new Date(x.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
       if (!d) return;
       const said = await b.ask([p(x.by ? `“${x.name}” was let in${on} by “${x.by}”, which came in with the recovery code.` : `“${x.name}” came in with the recovery code${on}.`),
-        ...(x.hosts.length ? [p(`It opens your files. It can't use your hosts: ${list(x.hosts)}. If it's yours and should, run this on each, and open the link it shows in that browser:`), h("pre", { textContent: PAIR_RUN })] : []),
+        ...(x.hosts.length ? [p(`It opens your files. It can't use your computers: ${list(x.hosts)}. If it's yours and should, run this on each, and open the link it shows in that browser:`), h("pre", { textContent: PAIR_RUN })] : []),
         ...(x.added.length ? [p(`It added ${and(x.added)}, which ${x.added.length === 1 ? "isn't" : "aren't"} used here. To use ${x.added.length === 1 ? "it" : "them"} here, open a link from ${x.added.length === 1 ? "it" : "each"} in this browser.`)] : []),
         p("If it isn't yours, remove it: somebody has your recovery code.")], [{ label: "Remove it" }, { label: "Leave it so" }]);
       if (said !== "Remove it") { this.hosts!.told(x); return; }
@@ -872,9 +872,9 @@ export class KeysUI {
   /** A host that only an earlier version of the list has: whether it's the person's. */
   private useFound(h: FoundHost, how: How = "chosen"): Promise<void> {
     this.askedOf.add(h.id);
-    return this.flow("Use this host?", async (b) => {
+    return this.flow(`Use “${h.name}”?`, async (b) => {
       const on = new Date(h.at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-      const said = await b.ask([p(`An earlier list of your hosts has “${h.name}” too: ${h.by ? `“${h.by}” added it` : "it was added"} on ${on}. This browser doesn't know it.`),
+      const said = await b.ask([p(`An earlier list of your computers has “${h.name}” too: ${h.by ? `“${h.by}” added it` : "it was added"} on ${on}. This browser doesn't know it.`),
         ...(h.long ? [p("It may be one you removed before.")] : []),
         p("If it's yours, use it in all your browsers. If you don't know it, or removed it, take it off the list, for all your browsers too.")], [{ label: "Take it off" }, { label: "Use it", primary: true }]);
       b.say([p("One moment…", "mfk-small")]);
@@ -884,8 +884,8 @@ export class KeysUI {
   /** Remove `x`, if the person says so, with the hosts it added: what became of it, in words; null: kept. */
   private async remove(b: Box, d: Device, x: { id: string; name: string; about?: string }, waits = false): Promise<HostSaid[] | null> {
     const its = (this.hosts?.addedBy(x.id) ?? []).map((host) => ({ host, box: h("input", { type: "checkbox", checked: true }) as HTMLInputElement }));
-    const ticks = its.length ? [p("It added these hosts. The ticked ones are forgotten in all your browsers:"), h("div", { className: "mfk-list" }, ...its.map((t) => h("label", { className: "mfk-tick" }, t.box, h("span", { textContent: t.host.name }))))] : [];
-    if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p(`It can't open your files${this.hosts?.names().length ? ", or use your hosts," : ""} any more. Files already on that device stay there.`), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : []), ...ticks], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") return null;
+    const ticks = its.length ? [p("It added these computers. The ticked ones are forgotten in all your browsers:"), h("div", { className: "mfk-list" }, ...its.map((t) => h("label", { className: "mfk-tick" }, t.box, h("span", { textContent: t.host.name }))))] : [];
+    if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p(`It can't open your files${this.hosts?.names().length ? ", or use your computers," : ""} any more. Files already on that device stay there.`), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : []), ...ticks], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") return null;
     const sure = this.hosts?.knownAt(x.id);
     await b.signedIn("Removing it…", () => this.drop(d, x.id));
     await this.lastStep(b);

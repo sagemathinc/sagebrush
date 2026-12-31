@@ -220,7 +220,7 @@ try {
   H.chats.create = (...a) => { H.chats.create = realCreate; realCreate(...a); throw new Error("no answer"); };
   await say("made once");
   await seen(`/Not sent/.test(document.body.innerText) && /made once/.test(${inBox})`, 8000);
-  ok("HT-create-back", /made once/.test(await ev(inBox)), "a new chat the host didn't answer for: its words back in the box", await ev(inBox));
+  ok("HT-create-back", /made once/.test(await ev(inBox)), "a new chat that computer didn't answer for: its words back in the box", await ev(inBox));
   const firstId = await ev(`[...Object.values(sessionStorage)].flatMap((v) => { try { const x = JSON.parse(v); return Array.isArray(x) ? x : []; } catch { return []; } }).find((x) => x?.sent?.text === "made once")?.sent.id`);
   await box(); await enter();
   const C = await made();

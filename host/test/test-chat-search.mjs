@@ -231,7 +231,7 @@ await w.start();
   y.I.stop();
   const db = new Database(f); db.run("PRAGMA user_version = 99"); db.close();
   await y.start();
-  ok((await y.find("Question 7:")).hits.length > 10, "another version's: made again");
+  ok((await y.find("Question 7:")).hits.length > 10 && /is another version's: it's made again/.test(y.said.join()) && !/another version's.*can't be read/.test(y.said.join()), "another version's: made again, and that's what is said", y.said);
 
   // ---- removed, now and while the index was closed; a log shorter than what was read of it
   const first = chatId(1), second = chatId(2), third = chatId(3), has = async (id) => (await y.find("Question", { conversation: id })).hits.length;

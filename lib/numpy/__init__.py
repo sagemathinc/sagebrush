@@ -9881,14 +9881,71 @@ def trace(a, offset=0, axis1=0, axis2=1, dtype=None, out=None):
 
 # ------------------------------------------------------------------ comparisons and helpers
 
+def _signed_infinities(x):
+    """1 where x is infinity, -1 where it's minus infinity, else 0; of an object array too, which may hold Sage's oo"""
+    def sign(v):
+        try:
+            f = float(v)
+        except Exception:
+            return 0
+        if f != inf and f != -inf:
+            return 0
+        try:
+            # (a finite number too large for a float has v - v = 0; an infinity gives NaN or an error)
+            if _builtins.bool(v - v == 0):
+                return 0
+        except Exception:
+            pass
+        return 1 if f > 0 else -1
+    if x.dtype.kind == "f":
+        return (x == inf).astype(int64) - (x == -inf).astype(int64)
+    if x.dtype.kind != "O":
+        return zeros(x.shape, dtype=int64)
+    return array([sign(v) for v in x.flat], dtype=int64).reshape(x.shape)
+
+
 def isclose(a, b, rtol=1e-05, atol=1e-08, equal_nan=False):
-    if _fp_watch:
-        return _fp_isclose(a, b, rtol, atol, equal_nan)
-    a, b = asarray(a), asarray(b)
-    r = logical_or(less_equal(absolute(a - b), atol + rtol * absolute(b)), equal(a, b))
-    if equal_nan:
-        r = logical_or(r, logical_and(isnan(a), isnan(b)))
-    return r[()] if isinstance(r, ndarray) and not r.ndim else r
+    if not _fp_watch and type(rtol) is float and type(atol) is float and -inf < rtol < inf and -inf < atol < inf:
+        # (the same answers sooner, where b is finite: two Python floats, or an array beside one or a float)
+        ta, tb = type(a), type(b)
+        if ta is list:
+            a, ta = asarray(a), ndarray
+        if tb is list:
+            b, tb = asarray(b), ndarray
+        if tb is float:
+            near = -inf < b < inf
+            if ta is float and near:
+                return True_ if a == b or _builtins.abs(a - b) <= atol + rtol * _builtins.abs(b) else False_
+            size = _builtins.abs(b)
+        elif tb is ndarray and b.dtype.kind in "iuf" and b.ndim:
+            if b.dtype.kind != "f" and (ta is float or ta is ndarray and a.dtype.kind in "iuf"):
+                b = b.astype(float64)
+            size = absolute(b)
+            # (a NaN's maximum is NaN: not near)
+            near = not size.size or _builtins.bool(size.max() < inf)
+        else:
+            near = False
+        if near and (ta is float or ta is ndarray and a.ndim and a.dtype.kind in "iuf"):
+            return less_equal(absolute(a - b), atol + rtol * size) | (a == b)
+    if not _fp_watch:
+        import sys
+        if "sage_all" in sys.modules:
+            x, y = asarray(a), asarray(b)
+            if "O" in [v.dtype.kind for v in (x, y, asarray(rtol), asarray(atol))]:
+                # (Sage mode: its own numbers, such as pi, are objects here, and compare by their own arithmetic)
+                # (close to an infinity is that infinity alone: a 0 stands for it in the reckoning)
+                far = _signed_infinities(y)
+                a, b, some = x, y, far.any()
+                if some:
+                    b = y.copy()
+                    b[far != 0] = 0
+                r = logical_or(less_equal(absolute(a - b), atol + rtol * absolute(b)), equal(a, b))
+                if equal_nan:
+                    r = logical_or(r, logical_and(isnan(a), isnan(y)))
+                if some:
+                    r = where(far != 0, _signed_infinities(x) == far, r)
+                return r[()] if isinstance(r, ndarray) and not r.ndim else r
+    return _fp_isclose(a, b, rtol, atol, equal_nan)
 
 
 def allclose(a, b, rtol=1e-05, atol=1e-08, equal_nan=False):
@@ -10178,7 +10235,8 @@ def _fp_first(func, a, axis, dt):
 
 
 def _fp_isclose(a, b, rtol, atol, equal_nan):
-    # (NumPy's isclose, step by step, for its errors: Python's numbers stay Python's, whose arithmetic reports none)
+    # (NumPy's isclose, step by step, for its answers and its errors: b in a floating type, and finite or equal to a, so an
+    # object array b is isfinite's TypeError; Python's numbers stay Python's, whose arithmetic reports none)
     x, y, atol, rtol = [v if isinstance(v, (int, float, complex)) else asarray(v) for v in (a, b, atol, rtol)]
     dt = getattr(y, "dtype", None)
     if dt is not None:

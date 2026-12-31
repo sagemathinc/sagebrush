@@ -1147,6 +1147,9 @@ rmSync(join(DIST, "shell", "preview-set.json"), { force: true });
   const N = execFileSync("node", [join(here, "..", "scripts", "optional-packages.mjs"), "build", "--out", DIST, "pandas", "sklearn", "sklearn-datasets", "numba", "pil"], { encoding: "utf8" }).trim().split("\n").pop()!;
   if (!/^[0-9a-f]{64}$/.test(N)) throw new Error(`the notebooks' package set: not an id: ${JSON.stringify(N)}`);
   writeFileSync(join(DIST, "pkgset", "latest.json"), JSON.stringify({ id: N }) + "\n");
+  // (and the sets named there before, for the notebooks that keep one: web/pkgsets/, checked against this build's files)
+  const { addKeptSets } = await import("../scripts/kept-pkgsets.mjs");
+  addKeptSets(join(here, "pkgsets"), DIST);
   if (hasSite) {
     for (const d of ["pkg", "pkgset", "pkgmeta"]) {
       rmSync(join(siteDir, "public", d), { recursive: true, force: true });

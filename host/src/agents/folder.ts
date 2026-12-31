@@ -28,7 +28,7 @@ export function agentFolders(o: { work: string; home: string; hidden: () => stri
   const no = (p: string): string | null => {
     const home = real(o.home);
     if (within(p, home)) return "it is the home folder, or holds it: choose a folder in it";
-    if (o.hidden().some((h) => within(p, real(h)) || within(real(h), p))) return "this host, or an agent's program, keeps its own files there";
+    if (o.hidden().some((h) => within(p, real(h)) || within(real(h), p))) return "Sagebrush, or an agent's program, keeps its own files there";
     // (other programs' settings, and what they start)
     if (within(home, p) && relative(home, p).startsWith(".")) return "it is a hidden folder of the home folder";
     if (p.length > PATH_MAX) return "its path is too long";
@@ -60,6 +60,6 @@ export function agentFolders(o: { work: string; home: string; hidden: () => stri
 }
 /** A driver's: where a conversation held to a mode runs. */
 export function heldFolder(at: ((chat: string) => string) | undefined, chat: string): string {
-  if (!at) throw new Error("this host has no folder for a conversation that may not do everything");
+  if (!at) throw new Error("there's no folder here for a conversation that may not do everything");
   return at(chat);
 }

@@ -8,7 +8,7 @@ import type { Copy } from "./copy";
 
 export type Host = { id: string; name: string; key: string };
 export function openTogether(copy: Copy) {
-  const nameOf = (h: Host) => oneLine(h.name).slice(0, 80) || "a host";
+  const nameOf = (h: Host) => oneLine(h.name).slice(0, 80) || "a computer";
   const make = (h: Host, linked: boolean) => copy.make("host", h.key, { id: h.id, name: nameOf(h), linked } satisfies HostData, "person");
   return {
     /** The person says whether that host works with their others. */

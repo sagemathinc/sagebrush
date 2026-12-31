@@ -152,7 +152,7 @@ export function renderHeader() {
     : inert(current())
     ? `Claude isn't connected to this page. ${keptWhere()}`
     : uiNext() && hostsOffered()
-    ? `This chat is a <b>scripted</b> demo. ${hostAgents?.ours().length ? "Start a chat on your host to use your own Claude Code or Codex." : "Add a host to use your own Claude Code or Codex."} ${keptWhere()}`
+    ? `This chat is a <b>scripted</b> demo. ${hostAgents?.ours().length ? "Start a chat on your computer to use your own Claude Code or Codex." : "Add a computer to use your own Claude Code or Codex."} ${keptWhere()}`
     : `Preview: the chat is driven by a <b>scripted</b> stand-in for Claude until you connect your own ("Use your own Claude"). ${keptWhere()}`;
   // (an empty chat has these words itself, page/no-agent.ts)
   if (!waits && (goneHere(current()) || (noAgent(current()) && current().entries.length)) && linuxInvitation()) $("#who-info").append(linuxWords("p"));

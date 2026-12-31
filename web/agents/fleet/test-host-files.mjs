@@ -565,7 +565,7 @@ try {
   const titleBefore = await ev("document.querySelector('.hf-head .hf-title')?.textContent");
   await ev("(machineName = 'planb', view.retitle(), 1)");
   const titleAfter = await ev("document.querySelector('.hf-head .hf-title')?.textContent");
-  check(titleBefore === "Files on this host" && titleAfter === "Files on planb", "the heading: 'this host' until the machine's name is known, then its name, at once: " + JSON.stringify([titleBefore, titleAfter]));
+  check(titleBefore === "Files" && titleAfter === "Files on planb", "the heading: 'this host' until the machine's name is known, then its name, at once: " + JSON.stringify([titleBefore, titleAfter]));
 
   // destroy closes the stream it opened
   const c0 = await ev("nClosed");

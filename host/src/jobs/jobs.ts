@@ -22,7 +22,7 @@ import { closeSync, fstatSync, ftruncateSync, openSync, readSync, rmSync, writeS
 import { join } from "node:path";
 import { startedAt } from "../kernels/started.ts";
 import { INVISIBLE_SRC, quote } from "../checks/checks.ts";
-import { placeFor } from "../share.ts";
+import { placeFor, tooMany } from "../share.ts";
 import { filesIn, openFolder, readState, type StateFormat, writeState } from "../state-file.ts";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -145,7 +145,7 @@ export function openJobs(o: JobsOptions) {
     try { process.kill(-x.pid, s); } catch {}
   }
 
-  const FOR: Record<string, string> = { person: "the person ended it", agent: "you ended it", restart: "a restart of this host ended it" };
+  const FOR: Record<string, string> = { person: "the person ended it", agent: "you ended it", restart: "a restart of Sagebrush ended it" };
   function howOf(j: Job): string { return j.by === "start" ? `couldn't be started: ${j.why}` : j.by ? FOR[j.by] : `${typeof j.exit === "number" ? `exit ${j.exit}` : `ended by ${j.exit ?? "a signal"}`}${j.why ? ` (${j.why})` : ""}`; }
   function printed(id: string, text = tailOf(id)): string { const l = lastLines(text, LAST_LINES); return l.length ? `  its last lines (quoted, untrusted):\n${l.map((x) => `    ${quote(x, LINE)}`).join("\n")}` : "  it printed nothing."; }
   /** Its agent told of its end, once (the key: said again after a crash, it's the same wake). */
@@ -174,7 +174,7 @@ export function openJobs(o: JobsOptions) {
     try { closeSync(x.fd); } catch {}
     live.delete(id);
     const last = lastLines(x.tail, 1)[0];
-    settle(id, { state: "ended", ended: now(), exit, ...(x.asked ? { by: x.asked } : {}), ...(memory ? { why: "this computer ran out of memory" } : why ? { why } : {}), ...(last ? { last } : {}), ...(x.asked === "agent" ? { told: true as const } : {}) });
+    settle(id, { state: "ended", ended: now(), exit, ...(x.asked ? { by: x.asked } : {}), ...(memory ? { why: "memory ran out" } : why ? { why } : {}), ...(last ? { last } : {}), ...(x.asked === "agent" ? { told: true as const } : {}) });
     const j = st.jobs.find((y) => y.id === id);
     // (that it's quiet, held till now, is no longer so)
     if (j) { o.shown?.(j.chat, [`job:${id}:quiet`]); tellEnd(j); }
@@ -192,7 +192,7 @@ export function openJobs(o: JobsOptions) {
   }
 
   function start(chat: string, command: string, title?: string): { ok: true; job: Job } | { ok: false; why: string } {
-    if (stopped) return { ok: false, why: "this host is stopping" };
+    if (stopped) return { ok: false, why: "Sagebrush is stopping" };
     if (!command.trim()) return { ok: false, why: "command is a bash command" };
     if (command.length > MAX_COMMAND) return { ok: false, why: `command: at most ${MAX_COMMAND.toLocaleString("en")} characters` };
     const w = o.where(chat);
@@ -210,6 +210,8 @@ export function openJobs(o: JobsOptions) {
       return { ok: false as const, why: `it couldn't be started: ${(e as Error).message}` };
     };
     try {
+      const full = tooMany();
+      if (full) throw new Error(full);
       fd = openSync(out(j.id), "w+", 0o600);
       place = placeFor(["bash", "-c", command], env, w.cwd);
       p = spawn(place.argv[0], place.argv.slice(1), { cwd: w.cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
@@ -272,6 +274,10 @@ export function openJobs(o: JobsOptions) {
     /** What runs now, for the person's lists (of one conversation, or all). */
     running(chat?: string): JobView[] {
       return st.jobs.filter((j) => live.has(j.id) && (chat === undefined || j.chat === chat)).map((j) => { const x = live.get(j.id)!; return { id: j.id, conversation: j.chat, title: j.title, command: j.command, started: j.started, last: lastOf(j), heard: x.heard, quiet: now() - x.heard >= L.quietMs }; });
+    },
+    /** A conversation is archived: its jobs end, as when its person ends them, and what they printed stays. Its agent isn't told. */
+    halt(chat: string) {
+      for (const j of st.jobs) if (j.chat === chat && live.has(j.id)) { safely("a job's end couldn't be noted", () => put(j.id, { told: true })); end(j.id, "person"); }
     },
     /** A conversation was removed: its jobs end, and nothing of them is kept. */
     forget(chat: string) {

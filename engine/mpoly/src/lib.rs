@@ -403,7 +403,7 @@ impl ZPoly {
             let d = self.degrees();
             let ee = u32::try_from(e).map_err(|_| "exponent too large".to_string())?;
             let degs: Vec<u64> = d.iter().map(|x| x.checked_mul(e).ok_or_else(|| "exponent too large".to_string())).collect::<Result<_, _>>()?;
-            let c = num_traits::Pow::pow(self.coeffs.big(0), ee);
+            let c = sagebrush_bigint::checked_pow(&self.coeffs.big(0), ee)?;
             return ZPoly::from_terms(self.n, vec![(degs, c)]);
         }
         let mut b = self.clone();
@@ -1078,12 +1078,16 @@ pub(crate) fn run_parallel<T: Sync, R: Send>(threads: usize, items: &[T], f: imp
     }
 }
 
+/// The number of a term in the heaps of the product and of the exact
+/// division: as wide as a length.
+pub(crate) type Index = usize;
+
 /// The product by a heap merge of the rows a[i]*b (a the shorter).
 fn mul_heap(a: &ZPoly, b: &ZPoly, small: bool) -> ZPoly {
     #[derive(PartialEq, Eq, PartialOrd, Ord)]
-    struct Item(u64, std::cmp::Reverse<u32>);
+    struct Item(u64, std::cmp::Reverse<Index>);
     let (la, lb) = (a.len(), b.len());
-    let mut cur = vec![0u32; la];
+    let mut cur = vec![0 as Index; la];
     let mut heap: BinaryHeap<Item> = BinaryHeap::with_capacity(la);
     heap.push(Item(a.exps[0] + b.exps[0], std::cmp::Reverse(0)));
     let mut out = Out::new(la + lb);
@@ -1110,10 +1114,10 @@ fn mul_heap(a: &ZPoly, b: &ZPoly, small: bool) -> ZPoly {
             }
             cur[i] += 1;
             if j + 1 < lb {
-                heap.push(Item(a.exps[i] + b.exps[j + 1], std::cmp::Reverse(i as u32)));
+                heap.push(Item(a.exps[i] + b.exps[j + 1], std::cmp::Reverse(i as Index)));
             }
             if j == 0 && i + 1 < la {
-                heap.push(Item(a.exps[i + 1] + b.exps[0], std::cmp::Reverse(i as u32 + 1)));
+                heap.push(Item(a.exps[i + 1] + b.exps[0], std::cmp::Reverse((i + 1) as Index)));
             }
             steps += 1;
             if steps & 0xffff == 0 {
@@ -1372,7 +1376,7 @@ impl QPoly {
             return Ok(r);
         }
         let ee = u32::try_from(e).map_err(|_| "exponent too large".to_string())?;
-        Ok(QPoly { num: self.num.pow(e)?, den: num_traits::Pow::pow(self.den.clone(), ee), p: 0 })
+        Ok(QPoly { den: sagebrush_bigint::checked_pow(&self.den, ee)?, num: self.num.pow(e)?, p: 0 })
     }
 
     /// The power over GF(p)[a]/(m) (the last variable a).
@@ -1570,6 +1574,7 @@ impl QPoly {
     }
 }
 
+/// (its header holds up to 2^31 - 1 words, 16 GiB: a record with a larger number is far past what [`framed`] gives back)
 fn put_big(v: &mut Vec<u8>, x: &BigInt) {
     let (sign, words) = x.to_u64_digits();
     let neg = sign == sagebrush_bigint::Sign::Minus;
@@ -1979,22 +1984,30 @@ pub fn call_framed(req: &[u8]) -> Vec<u8> {
         Ok((op, args))
     }
     let res = parse(req).and_then(|(op, args)| call(&op, &args));
+    res.and_then(|parts| framed(parts, u32::MAX)).unwrap_or_else(|e| [b"er", e.as_bytes()].concat())
+}
+
+/// The reply "ok" with the results: refused in words where one of them is over `most` bytes (the frame has four bytes for
+/// a length).  Every length is looked at before anything is copied, and each result freed once it is.
+fn framed(parts: Vec<Vec<u8>>, most: u32) -> Result<Vec<u8>, String> {
+    let count = length(parts.len(), most, "results")?;
+    let lengths = parts.iter().map(|p| length(p.len(), most, "bytes")).collect::<Result<Vec<_>, _>>()?;
     let mut out = Vec::new();
-    match res {
-        Ok(parts) => {
-            out.extend_from_slice(b"ok");
-            out.extend_from_slice(&(parts.len() as u32).to_le_bytes());
-            for p in parts {
-                out.extend_from_slice(&(p.len() as u32).to_le_bytes());
-                out.extend_from_slice(&p);
-            }
-        }
-        Err(e) => {
-            out.extend_from_slice(b"er");
-            out.extend_from_slice(e.as_bytes());
-        }
+    out.extend_from_slice(b"ok");
+    out.extend_from_slice(&count);
+    for (n, p) in lengths.iter().zip(parts) {
+        out.extend_from_slice(n);
+        out.extend_from_slice(&p);
     }
-    out
+    Ok(out)
+}
+
+/// A length as the frame writes it.
+fn length(n: usize, most: u32, of: &str) -> Result<[u8; 4], String> {
+    match u32::try_from(n) {
+        Ok(k) if k <= most => Ok(k.to_le_bytes()),
+        _ => Err(format!("the answer is too large to be given back: {n} {of} in one piece, and at most {most} can be")),
+    }
 }
 
 #[cfg(test)]
@@ -2030,6 +2043,29 @@ mod tests {
     fn refusal(reply: &[u8]) -> String {
         assert_eq!(&reply[..2], b"er", "accepted: {:?}", reply);
         String::from_utf8_lossy(&reply[2..]).into_owned()
+    }
+
+    #[test]
+    fn a_result_too_long_for_the_frame_is_refused_in_words() {
+        // the length by itself: the largest there is, and (where a usize holds more) the next
+        assert_eq!(length(0xfffffffe, u32::MAX, "bytes"), Ok([0xfe, 0xff, 0xff, 0xff]));
+        assert_eq!(length(u32::MAX as usize, u32::MAX, "bytes"), Ok([0xff; 4]));
+        #[cfg(target_pointer_width = "64")]
+        for n in [1usize << 32, (1 << 32) + 4194344, 1 << 40] {
+            let said = format!("the answer is too large to be given back: {n} bytes in one piece, and at most 4294967295 can be");
+            assert_eq!(length(n, u32::MAX, "bytes"), Err(said));
+        }
+        // a real answer of two results (quotient and remainder), given back whole or not at all: with room for the longer
+        // one, and with a byte less
+        let p = |s| QPoly::from_text(2, s).unwrap().to_bytes();
+        let (f, g) = (p("2,0:1;1,1:3;0,1:5;0,0:7"), p("1,0:1;0,0:2"));
+        let parts = call("divrem", &[b"lex", &f, &g]).unwrap();
+        assert_eq!(parts.len(), 2);
+        let longest = parts.iter().map(Vec::len).max().unwrap() as u32;
+        let whole = framed(parts.clone(), longest).unwrap();
+        assert_eq!(whole, call_framed(&frame("divrem", &[b"lex", &f, &g])));
+        assert_eq!(framed(parts, longest - 1).unwrap_err(),
+            format!("the answer is too large to be given back: {longest} bytes in one piece, and at most {} can be", longest - 1));
     }
 
     #[test]
@@ -2238,6 +2274,38 @@ mod tests {
         let p = mul(&f, &g).unwrap();
         assert!(p.equals(&naive(&f, &g)));
         assert_eq!(p.len(), 4845);
+    }
+
+    #[test]
+    fn products_with_a_long_factor() {
+        // The heap product, with a factor of 256, of 257 and of 65537 terms.
+        let p = |t: u64, d: u64| ZPoly::from_terms(1, (0..t).map(|i| (vec![i * d], BigInt::from(1))).collect()).unwrap().repack(32);
+        for t in [256, 257, 65537] {
+            // (1 + x^(2t)) (1 + x + ... + x^(t-1)), no two terms alike
+            // both ways round: the long factor is counted by row and by place
+            let want: Vec<u64> = (0..t).rev().map(|i| 2 * t + i).chain((0..t).rev()).collect();
+            for q in [mul_heap(&p(2, 2 * t), &p(t, 1), true), mul_heap(&p(t, 1), &p(2, 2 * t), true)] {
+                assert_eq!(q.exps, want);
+                assert!((0..q.len()).all(|i| q.coeffs.big(i) == BigInt::from(1)));
+            }
+        }
+    }
+
+    #[test]
+    fn the_power_of_one_term() {
+        // on a 64-bit target only the memory bounds these: here some that fit (test/mpoly-power-wasm.test.ts has the refusals)
+        let x = |c: BigInt, den: BigInt| QPoly { num: ZPoly::from_terms(2, vec![(vec![1, 0], c)]).unwrap(), den, p: 0 };
+        let (one, two) = (BigInt::one(), |k: usize| BigInt::one() << k);
+        for (c, den, e, cc, dd) in [
+            (two(2), one.clone(), 1u64 << 20, two(1 << 21), one.clone()),
+            (-two(2), one.clone(), (1 << 20) + 1, -two((1 << 21) + 2), one.clone()),
+            (one.clone(), two(2), 1 << 20, one.clone(), two(1 << 21)),
+            (two(1 << 20), one.clone(), 16, two(1 << 24), one.clone()),
+            (one.clone(), one.clone(), 1 << 31, one.clone(), one.clone()),
+        ] {
+            let p = x(c, den).pow(e).unwrap();
+            assert!(p.num.degrees() == [e, 0] && p.num.coeffs.big(0) == cc && p.den == dd);
+        }
     }
 
     #[test]

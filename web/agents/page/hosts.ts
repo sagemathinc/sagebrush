@@ -85,7 +85,7 @@ function dialog(): HTMLDialogElement {
 /** A forgotten host may still accept the person's browsers: in red, with what to type on that computer, until it's closed. */
 function stillThere(said: HostSaid, more: string) {
   const d = dialog(), row = Object.assign(document.createElement("div"), { className: "row" });
-  d.setAttribute("aria-label", "Remove your browsers on the host");
+  d.setAttribute("aria-label", "Remove your browsers on that computer");
   const done = Object.assign(document.createElement("button"), { type: "button", className: "primary", textContent: "Done", autofocus: true, onclick: () => d.close() });
   row.append(done);
   d.append(Object.assign(document.createElement("p"), { className: "bad", textContent: said.text }), Object.assign(document.createElement("pre"), { textContent: said.run }), ...(more ? [Object.assign(document.createElement("p"), { textContent: more })] : []), row);
@@ -110,8 +110,8 @@ function aboutOthers(h: HostRecord): { text: string; keep?: true } | null {
   const by = F.adder(h.id);
   return by ? { text: `Added in ${by}` } : null;
 }
-const APART = " Your other hosts may still work with it: turn that off in its window in another browser.";
-const FULL = "Your account keeps 40 hosts. This one stays in this browser only. Forget one to keep it.";
+const APART = " Your other computers may still work with it: turn that off in its window in another browser.";
+const FULL = "Your account keeps 40 computers. This one stays in this browser only. Forget one to keep it.";
 // (said as it happens, once for each; once every module is here: this one and host-follow.ts need each other)
 queueMicrotask(() => {
   const said = new Set<string>();
@@ -149,7 +149,7 @@ export async function forget(h: HostRecord): Promise<boolean> {
   if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id, false, (k) => its.has(k), true); forgetSent(h.id); gone = await keepListed(); void hostFiles().keepOnly(new Set(hostRecords().map((x) => x.id))); }
   // (signed out, or somebody else's page by now: its name isn't for them)
   if (linkEpoch() !== at) return false;
-  const said = r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`;
+  const said = r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser there too.`;
   const more = `${gone ? "" : " The copies of its chats here go when the Agents page is next opened."}${apart ? "" : APART}`;
   toast(said + more, more ? 8000 : 4000);
   if (!hostRecords().some((x) => x.id === h.id)) for (const f of onForgot) f(h);
@@ -164,7 +164,7 @@ function hostsList(d: HTMLDialogElement) {
   if (!box) return;
   // (signed out: they're an account's, page/signed-out.ts)
   if (hostsHidden()) {
-    if (d.dataset.first !== "out") { d.dataset.first = "out"; (d.querySelector("h3") as HTMLElement).textContent = "Your hosts"; (d.querySelector(".sb-hosts-what") as HTMLElement).hidden = true; addingTo.get(d)?.(); }
+    if (d.dataset.first !== "out") { d.dataset.first = "out"; (d.querySelector("h3") as HTMLElement).textContent = "Your computers"; (d.querySelector(".sb-hosts-what") as HTMLElement).hidden = true; addingTo.get(d)?.(); }
     box.replaceChildren(Object.assign(document.createElement("p"), { className: "muted", textContent: inDoubt() ? "Checking who is signed in here…" : "You are signed out. Sign in to see the computers this browser is paired with." }));
     return;
   }
@@ -172,7 +172,7 @@ function hostsList(d: HTMLDialogElement) {
   // (what it's for, and the way to add one: said anew once there turn out to be none, or the last one is forgotten)
   if (d.dataset.first !== first) {
     d.dataset.first = first;
-    (d.querySelector("h3") as HTMLElement).textContent = list.length ? "Your hosts" : "Connect a computer";
+    (d.querySelector("h3") as HTMLElement).textContent = list.length ? "Your computers" : "Connect a computer";
     const what = d.querySelector(".sb-hosts-what") as HTMLElement;
     what.textContent = list.length ? "" : "You install a small Sagebrush program on your Linux computer or Mac. It runs Claude Code or Codex with your own subscription."; what.hidden = !!list.length;
     addingTo.get(d)?.();
@@ -431,7 +431,7 @@ function pairedInClassic(host: string) {
   const d = dialog();
   d.setAttribute("aria-labelledby", "sb-paired-t");
   const h = Object.assign(document.createElement("h3"), { id: "sb-paired-t", textContent: `Paired with ${host}` });
-  const p = Object.assign(document.createElement("p"), { textContent: "Hosts are in the new Agents page. This tab stays as it is until you load it again." });
+  const p = Object.assign(document.createElement("p"), { textContent: "Your computers are in the new Agents page. This tab stays as it is until you load it again." });
   const button = (className: string, textContent: string, onclick: () => void) => Object.assign(document.createElement("button"), { type: "button", className, textContent, onclick });
   const stay = button("sb-stay", "Stay here", () => d.close());
   const next = button("sb-next primary", "Open the new page", () => { d.close(); window.open(`${location.pathname}?ui=next`, "_blank", "noopener"); });
@@ -493,7 +493,7 @@ const ways = () => {
     // (the ones there are first: a chat of this browser's can't move to one)
     const rest = [...row.childNodes];
     for (const h of hostAgents?.ours() ?? []) way(`New chat on ${h.name}`, () => hostAgents?.create(h.id));
-    way("Add a host…", openHostsDialog);
+    way("Add a computer…", openHostsDialog);
     row.append(...rest);
   }
   // (Home's is in the page's markup, shown by first-paint.js already: it holds its place from the start)
@@ -501,7 +501,7 @@ const ways = () => {
   if (home) { home.hidden = !uiNext() || !hostsOffered(); home.onclick = openHostsDialog; }
   // (in the next UI, also once a host is paired (its link works without the switch): it's shown, so it can be managed)
   if (!hostsOffered()) return;
-  if (!uiNext()) return entry("sb-hosts-btn", document.querySelector(".top .top-actions"), "Hosts", "The hosts this browser is paired with", "ghost");
+  if (!uiNext()) return entry("sb-hosts-btn", document.querySelector(".top .top-actions"), "Computers", "The computers this browser is paired with", "ghost");
   entry("sb-hosts-btn", document.querySelector("#side-files .sec-hrow"), "Connect a computer", "Connect a computer or manage your connections", "sb-hosts-plus");
 };
 hooks.headerRender.push(ways);

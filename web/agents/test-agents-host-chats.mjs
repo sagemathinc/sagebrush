@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { plainBox } from "./plain-box.mjs";
 import { AccountError } from "../../host/src/agents/accounts.ts";
 import { placeOf } from "../../host/src/address.ts";
@@ -155,12 +155,12 @@ try {
 
   // ---- ＋ New chat asks where; a chat in this browser, and back
   await click("#new");
-  ok("HC-menu", await seen(`/On lab box[^]*In this browser[^]*Add a host/.test(${text(".new-menu")})`), "＋ New chat asks where", await ev(text(".new-menu")));
+  ok("HC-menu", await seen(`/On lab box[^]*In this browser[^]*Add a computer/.test(${text(".new-menu")})`), "＋ New chat asks where", await ev(text(".new-menu")));
   await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`);
   ok("HC-browser", await seen(`!/lab box/.test(${who}) && !/hello host/.test(${log})`), "a chat in this browser is its own", await ev(who));
   const whoHost = `[...document.querySelectorAll("#who-info .who-host")].map((b) => b.textContent).join()`;
   await click("#who");
-  ok("HC-choose", await ev(`${whoHost} === "New chat on lab box,Add a host…" && !/Add a host to use/.test(document.querySelector("#who-info").innerText)`), "…whose header offers a new chat on the host there is, before another host", await ev(text("#who-info")));
+  ok("HC-choose", await ev(`${whoHost} === "New chat on lab box,Add a computer…" && !/Add a computer to use/.test(document.querySelector("#who-info").innerText)`), "…whose header offers a new chat on the host there is, before another host", await ev(text("#who-info")));
   await ev(`(document.querySelector("#who-info .who-host").click(), true)`);
   ok("HC-choose-new", await seen(`/lab box/.test(${who}) && document.querySelector("#who-info").hidden`), "…and it's made there", await ev(who));
   await click(`#threads .thread[data-thread="${id}"]`);
@@ -175,12 +175,14 @@ try {
     ok("HC-refused-title", await seen(`/Rejected words/.test(${log}) && ${tab} === "New chat · Sagebrush" && !/Rejected words/.test(${side})`, 8000) && refused === 1 && !H.chats.list().some((c) => /Rejected/.test(c.title)), "refused: shown as not sent, and the chat isn't called by it, here or on the host", [refused, await ev(tab), await ev(side), H.chats.list().map((c) => c.title)]);
     delete H.chats.start; await say("Accepted words");
     ok("HC-taken-title", await seen(`${tab} === "Accepted words · Sagebrush" && /Accepted words/.test(${side})`, 8000) && H.chats.list().some((c) => c.title === "Accepted words"), "…it's called by the first one taken", [await ev(tab), await ev(side), H.chats.list().map((c) => c.title)]);
-    // (a host from before they named them: the page gives it the title once the message is taken)
+    // (a host from before they named them, which told the whole list at once at each change: the page gives it the title once
+    //  the message is taken)
     const list0 = H.chats.list; H.chats.list = function () { return list0.call(this).map((c) => ({ ...c, title: this.get(c.id).meta.title })); };
+    const tell0 = H.chats.o.onList; H.chats.o.onList = () => H.transport.notify("chat.list", { chats: H.chats.list() });
     await fresh(); await say("Words for an older host");
     const given = async () => { for (let i = 0; i < 50 && !H.chats.list().some((c) => c.title === "Words for an older host"); i++) await sleep(100); return H.chats.list().map((c) => c.title); };
     ok("HC-older-title", (await given()).includes("Words for an older host") && await seen(`/Words for an older host/.test(${side})`, 3000), "an older host is given the title by the page", [await given(), await ev(side)]);
-    H.chats.list = list0;
+    H.chats.list = list0; H.chats.o.onList = tell0;
     await click(`#threads .thread[data-thread="${id}"]`); await until(`/hello host/.test(${log})`, 5000);
     for (const c of H.chats.list()) if (c.id !== id) H.chats.remove(c.id);
     await until(`!/Accepted words|older host/.test(${side})`, 5000);
@@ -384,7 +386,7 @@ try {
   }
 
   // ---- the host dead in the middle of a reply (its log as it was then, as kill -9 or a power cut leaves it), and back
-  const last = `[...document.querySelectorAll("#log .turn")].at(-1)`, retry = `${last}?.querySelector("button[data-retry]")`, CUT = "The host stopped while this ran, so the reply was cut off.";
+  const last = `[...document.querySelectorAll("#log .turn")].at(-1)`, retry = `${last}?.querySelector("button[data-retry]")`, CUT = "Sagebrush stopped while this ran, so the reply was cut off.";
   // (first, the page loaded again while a turn runs that says nothing: it's at work still. Seen from the page's first moment on)
   { const words = "do:gate-quiet quiet work", told = () => existsSync(join(home, "stub.log.told")) && readFileSync(join(home, "stub.log.told"), "utf8").includes(words);
     await say(words); await until(`!document.querySelector("#stop").hidden && /Working/.test(${last}.innerText)`); for (let i = 0; i < 400 && !told(); i++) await sleep(50); await sleep(1500);
@@ -488,13 +490,13 @@ try {
   ok("HC-deleted", (await seen(`!/Renamed there/.test(${side})`, 8000)) && !onHost(), "deleted: gone from the list and from the host", { side: await ev(side), there: onHost() });
   // (a link to a chat that isn't here is never let go of without a word)
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
-  ok("HC-link-gone", await seen(`/isn't on any host this browser is paired with/.test(${toasted})`, 9000), "a link to the deleted chat: said that it isn't there", await ev(toasted));
+  ok("HC-link-gone", await seen(`/isn't on any computer this browser is paired with/.test(${toasted})`, 9000), "a link to the deleted chat: said that it isn't there", await ev(toasted));
   // (one this browser still lists, deleted from elsewhere while the page was away)
   await click("#threads .thost .tnew-host"); await say("short lived"); await until(turns(1), 20000); await sleep(500);
   const gone = await ev(`document.querySelector("#threads .thread.on").dataset.thread`), goneId = new URLSearchParams(await ev("location.search")).get("chat");
   await send("Page.navigate", { url: "about:blank" }); await sleep(300); H.chats.remove(goneId);
   await go(`${origin}/agents/?speed=20&ui=next&chat=${goneId}`);
-  ok("HC-link-gone-there", await seen(`/isn't on its host any more: it was deleted there/.test(${toasted})`, 9000), "a link to a chat deleted from elsewhere: said that it was", [gone, goneId, await ev(toasted)]);
+  ok("HC-link-gone-there", await seen(`/isn't on its computer any more: it was deleted there/.test(${toasted})`, 9000), "a link to a chat deleted from elsewhere: said that it was", [gone, goneId, await ev(toasted)]);
   await go(`${origin}/agents/?speed=20&ui=next&chat=nosuch99`);
   ok("HC-link-none", await seen(`/isn't in this browser/.test(${toasted})`, 5000), "a link to a chat of another browser: said too", await ev(toasted));
   await click("#threads .thost .thost-name");
@@ -504,7 +506,7 @@ try {
   await ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => /^Forget/.test(b.textContent.trim()))?.click(), true)`);
   ok("HC-forgotten", await seen(`!document.querySelector("#threads .thost") && JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 15000), "forgotten: its section is gone", await ev(side));
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
-  ok("HC-link-unpaired", await seen(`/host this browser isn't paired with/.test(${toasted})`, 9000), "a link to a chat on a host that isn't paired: said, with what to do", await ev(toasted));
+  ok("HC-link-unpaired", await seen(`/computer this browser isn't paired with/.test(${toasted})`, 9000), "a link to a chat on a host that isn't paired: said, with what to do", await ev(toasted));
 
   // ---- reached by the site's own relay (a self-hosted site's): only once the site says it serves it
   const own = `${origin.replace("http:", "ws:")}/relay`, dials = [];
@@ -515,11 +517,11 @@ try {
   await sleep(1000);
   const before = dials.filter((u) => u.startsWith(own)).length;
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
-  ok("HC-link-away", await seen(`/may be on a host that isn't connected now: by relay/.test(${toasted})`, 14000), "…and with its host not connected: which one that is", await ev(toasted));
+  ok("HC-link-away", await seen(`/may be on a computer that isn't connected now: by relay/.test(${toasted})`, 14000), "…and with its host not connected: which one that is", await ev(toasted));
   // (…also when this browser's own files are slow to open, so the page is up only later)
   const lock = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const L = navigator.locks, was = L.request.bind(L), until = Date.now() + 12000; L.request = async (...a) => { const left = until - Date.now(); if (left > 0) await new Promise((r) => setTimeout(r, left)); return was(...a); }; })()` })).identifier;
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
-  ok("HC-link-late", await seen(`/may be on a host that isn't connected now: by relay/.test(${toasted})`, 25000), "…said too when the page took longer to come up", await ev(toasted));
+  ok("HC-link-late", await seen(`/may be on a computer that isn't connected now: by relay/.test(${toasted})`, 25000), "…said too when the page took longer to come up", await ev(toasted));
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: lock });
   answerMe = { relay: "self" };
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });

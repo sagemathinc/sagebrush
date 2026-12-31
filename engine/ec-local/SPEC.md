@@ -24,8 +24,8 @@ Completing K changes no valuation and no residue, so [D] applies to any discrete
 
 The order. Each test needs what the ones before it established, so the order isn't a choice: b8 = -a4^2 modulo w^3
 only once w^2 | a6 (S3 before S4); w^2 | a4 only once w^3 | b8 (S4 before S5); the cubic P has coefficients in R
-only once w^3 | b6 too (S5 before S6). It is the numbering 1 to 10 that [D] uses. The first version of the code was
-written from these dependencies, before [C] was opened.
+only once w^3 | b6 too (S5 before S6). It is the numbering 1 to 10 that [D] uses. It is also the order of
+lib/_sage_ec_local.py, which the code follows (PROVENANCE.md); [C] was opened after the first version.
 
 v is the valuation, R its ring, m its maximal ideal, w a fixed uniformizer, k = R/m perfect, x[i] = the residue of
 x/w^i. The a_i are in R and disc != 0. K may have characteristic 2 or 3. [r, s, t] is the change x = X + r, y = Y +
@@ -34,7 +34,8 @@ special fibre.
 
 S1. v(disc) = 0: I0, f = 0, c = 1. [C] page 66.
 
-S2 (own derivation, for every perfect k). Move the singular point (x0, y0) of the reduced curve to (0, 0). It
+S2 (for k = F_p the points are those of lib/_sage_ec_local.py, but for the formula with c4 != 0; own derivation of
+    that formula, and of all of it for every perfect k). Move the singular point (x0, y0) of the reduced curve to (0, 0). It
     satisfies a1 x + a3 + 2y = 0 and a1 y = 3x^2 + 2 a2 x + a4.
     char k = 2: if a1 != 0 then x0 = a3/a1, y0 = (x0^2 + a4)/a1. If a1 = 0 then x0 = sqrt(a4), and y0 is the square
     root of x0^3 + a2 x0^2 + a4 x0 + a6.

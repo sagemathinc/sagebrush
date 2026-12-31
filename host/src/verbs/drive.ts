@@ -29,10 +29,10 @@ export function registerDriveVerbs(verbs: VerbTable, drive: Drive) {
     verbs.register({ name, params: (raw) => params(obj(raw)), handler: async (p) => { try { return await run(p); } catch (e) { if (e instanceof VerbError) throw e; const f = fsError(e); throw new VerbError(ERR.FILE, f.message, { reason: f.reason }); } } });
   reg("drive.status", () => ({}), () => drive.status());
   reg("drive.look", (p) => ({ folder: folder(p), git: bool(p, "git") ?? false, skip: skip(p) ?? [] }), (p) => drive.look(p));
-  reg("drive.reach", (p) => { const site = siteOrigin(p.site); if (!site) throw bad("site: an https address (or this computer's own)"); return site; }, async (site) => ({ reached: await drive.reach(site) }));
+  reg("drive.reach", (p) => { const site = siteOrigin(p.site); if (!site) throw bad("site: an https address (or a localhost one)"); return site; }, async (site) => ({ reached: await drive.reach(site) }));
   reg("drive.on", (p) => {
     const site = siteOrigin(p.site);
-    if (!site) throw bad("site: an https address (or this computer's own)");
+    if (!site) throw bad("site: an https address (or a localhost one)");
     if (typeof p.volume !== "string" || !VOLUME_RE.test(p.volume)) throw bad("volume: as the site named it");
     if (typeof p.grant !== "string" || !GRANT_RE.test(p.grant)) throw bad("grant: as the site gave it");
     return { folder: folder(p), site, volume: p.volume, grant: p.grant, git: bool(p, "git") ?? false, skip: skip(p) ?? [], rate: rate(p) ?? RATE_DEFAULT };
@@ -42,10 +42,10 @@ export function registerDriveVerbs(verbs: VerbTable, drive: Drive) {
   reg("drive.access", () => ({}), () => drive.access());
   reg("drive.restore", (p) => {
     const site = siteOrigin(p.site);
-    if (!site) throw bad("site: an https address (or this computer's own)");
+    if (!site) throw bad("site: an https address (or a localhost one)");
     if (typeof p.volume !== "string" || !VOLUME_RE.test(p.volume)) throw bad("volume: as the site named it");
     if (typeof p.grant !== "string" || !READ_GRANT_RE.test(p.grant)) throw bad("grant: as the site gave it");
-    if (typeof p.password !== "string" || !/^[\w-]{40,100}$/.test(p.password)) throw bad("password: as the host that saved it gave it");
+    if (typeof p.password !== "string" || !/^[\w-]{40,100}$/.test(p.password)) throw bad("password: as the computer that saved it gave it");
     if (p.generation !== undefined && !Number.isSafeInteger(p.generation)) throw bad("generation: a number");
     if (p.at !== undefined && !Number.isSafeInteger(p.at)) throw bad("at: a time");
     return { folder: folder(p), site, volume: p.volume, grant: p.grant, password: p.password, generation: (p.generation as number | undefined) ?? 0, at: p.at as number | undefined, rate: backRate(p) };

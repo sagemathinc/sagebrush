@@ -32,6 +32,9 @@
 //               Its counts are the real program's: each result has the main agent's own (usage) and what the SESSION has
 //               used, per model (modelUsage, total_cost_usd); a session that goes on starts from what it saved, which it
 //               does only when it ends by itself; get_usage says that, and get_settings what it runs on.
+//   "comeback …"  …and a moment after the turn's end it replies once more by itself, streamed (as Claude Code does when
+//               work it left running has finished); "slow comeback …": that reply takes 1.5 s; "…, then comeback" too; "at once …": the first reply's
+//               end and all of the second come in one write; "at once cut …": in two, cut in the middle of the second's first line
 //   "do:X,Y…"   each in turn, X being NxW-MS (or W-MS): N of W one after the other, each MS ms long, W being run (a command), edit
 //               (a change to a file), think or say (words); then it replies
 //   "do:X,Y…"   in the person's message, or another agent's (quoted): each in turn. gate-F: it waits until the file F is
@@ -64,7 +67,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join, resolve } from "node:path";
 
 const argv = process.argv.slice(2);
-const out = (m) => process.stdout.write(JSON.stringify(m) + "\n");
+let whole = null;
+const out = (m) => { const l = JSON.stringify(m) + "\n"; if (whole === null) process.stdout.write(l); else whole += l; };
 const isOut = () => !!process.env.STUB_OUT && existsSync(process.env.STUB_OUT);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (argv[0] === "--version") { console.log("2.1.354 (Claude Code)"); process.exit(0); }
@@ -297,8 +301,29 @@ async function handle(x) {
   const content = [...(text.startsWith("think") && text !== "think twice" ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];
   const uuid = randomUUID();
   if (transcript) appendFileSync(transcript, JSON.stringify({ type: "assistant", uuid, parentUuid: readFileSync(transcript, "utf8").match(/"uuid":"[\w-]+"/g)?.at(-1).slice(8, -1) ?? null }) + "\n");
+  if (text.startsWith("at once")) whole = "";
   out({ type: "assistant", uuid, message: { id, model, content, usage: usageOf(1) } });
   result({ type: "result", subtype: "success", is_error: false, result: reply, usage: usageOf(7), ...session_() });
+  const again = async () => {
+    const own = `${id}own`;
+    out({ type: "system", subtype: "init", session_id: session, model, apiKeySource: "none" });
+    out({ type: "stream_event", event: { type: "message_start", message: { id: own, model, usage: usageOf(1) } } });
+    out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "the build " } } });
+    if (text.startsWith("slow")) await sleep(1500);
+    out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "is over" } } });
+    out({ type: "stream_event", event: { type: "message_stop" } });
+    out({ type: "assistant", message: { id: own, model, content: [{ type: "text", text: "the build is over" }], usage: usageOf(5) } });
+    use(model, 11, 5, 0, 0, 0, 0);
+    result({ type: "result", subtype: "success", is_error: false, result: "the build is over", usage: usageOf(5), ...session_() });
+  };
+  if (/^(slow )?comeback|, then comeback$/.test(text)) setTimeout(again, 300);
+  if (text.startsWith("at once")) {
+    await again();
+    const all = whole, at = text.startsWith("at once cut") ? all.indexOf('"message_start"') + 5 : all.length;
+    whole = null;
+    process.stdout.write(all.slice(0, at));
+    if (at < all.length) { await sleep(60); process.stdout.write(all.slice(at)); }
+  }
   if (text.startsWith("behind")) setTimeout(() => { use(model, 100, 50, 0, 0, 0, 0); result({ type: "result", subtype: "success", is_error: false, result: "more", usage: { input_tokens: 100, output_tokens: 50 }, ...session_() }); }, 300);
 }
 async function pump() {
@@ -325,8 +350,11 @@ for await (const chunk of process.stdin) {
     if (m.type === "user") {
       if (process.env.STUB_BEFORE_TAKE && existsSync(process.env.STUB_BEFORE_TAKE)) continue; // interrupted before taking the request, even on a fast machine
       // (what the host says after a message of what the agent runs as: it's no part of what the message asks of a stand-in)
-      const whole = String(m.message?.content ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
-      if (whole !== text && process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG + ".runs", JSON.stringify({ runs: whole.slice(text.length).trim(), text }) + "\n");
+      // (it comes in parts, the last of which is the host's closing note: agents/parts.ts. Each as it came goes to $STUB_LOG.parts)
+      const c = m.message?.content, whole = Array.isArray(c) ? c.map((x) => x.text).join("\n\n") : String(c ?? "");
+      if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG + ".parts", JSON.stringify(c) + "\n");
+      const asked = whole.replace(/\n\n\[Sagebrush: the end of this message\.\]$/, ""), text = asked.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
+      if (asked !== text && process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG + ".runs", JSON.stringify({ runs: asked.slice(text.length).trim(), text }) + "\n");
       queue.push({ text, whole }); void pump();
     }
   }

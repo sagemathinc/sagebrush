@@ -251,10 +251,27 @@ const SAY: Record<DocState["kind"], string> = { loading: "Loading…", gone: "",
 //  based on: put back when the file opens again, written if the file is still that version, else asked; a host's file's
 //  also in this browser, for after the tab is closed: kept-files.ts)
 const KEPT = UNSAVED_PREFIX;
-export type Kept = { text: string; base: string | null; sent?: Sent | null; as?: "text" | "notebook"; /** 1 (or true): what was typed after it couldn't be kept; 2: typed on from such a text. Never saved unasked */ old?: 0 | 1 | 2 | true; /** its place's name, for when that is forgotten here */ place?: string; /** what the person calls it, where its path here isn't that */ name?: string; /** which of this browser's files, by its id there */ fid?: string };
+export type Kept = { text: string; base: string | null; sent?: Sent | null; as?: "text" | "notebook"; /** 1 (or true): what was typed after it couldn't be kept; 2: typed on from such a text. Never saved unasked */ old?: 0 | 1 | 2 | true; /** when it was typed: only of a text kept from an earlier page */ at?: number; /** its place's name, for when that is forgotten here */ place?: string; /** what the person calls it, where its path here isn't that */ name?: string; /** which of this browser's files, by its id there */ fid?: string };
 /** What a tab carries over when its place is connected again (another FileLocation under the same id) or goes: its
  *  unsaved text (not only in sessionStorage, which may be full), and where the person was. */
-type Carry = { kept: Kept | null; edit: boolean; sel: [number, number] | null; focus: boolean };
+type Carry = { kept: Kept | null; edit: boolean; sel: [number, number] | null; focus: boolean; /** in a Markdown editor: the letters before the caret */ at?: number | null };
+/** …and to the view opened next for a file that went to another place while it was typed in; by its key there. */
+const arriving = new Map<string, Carry>();
+/** How many letters are before the caret in `el`; null: it isn't there. */
+const caretIn = (el: HTMLElement): number | null => {
+  const s = getSelection();
+  if (!s?.focusNode || !el.contains(s.focusNode)) return null;
+  const r = document.createRange();
+  r.setStart(el, 0); r.setEnd(s.focusNode, s.focusOffset);
+  return r.toString().length;
+};
+/** The caret after the `n`th letter of `el`. */
+const putCaret = (el: HTMLElement, n: number) => {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let last: Text | null = null;
+  while (w.nextNode()) { last = w.currentNode as Text; if (n <= last.length) break; n -= last.length; }
+  if (last) getSelection()?.collapse(last, Math.min(n, last.length));
+};
 const keptKey = (locId: string, path: string) => KEPT + JSON.stringify([locId, path]);
 // (what this document kept, as written, by key, and what was there as it began: once it's over, a later page of this tab
 //  may have kept its own text of the same file there, which isn't this one's to replace, remove or take)
@@ -312,6 +329,26 @@ const viewOf = (a: Artifact): "text" | "notebook" | null => {
   if (extOf(p) === "ipynb" && other) return "notebook";
   return (extOf(p) === "tex" && other && __SB_LATEX__) || isSpace(p) || SHOWN.test(extOf(p)) ? null : "text";
 };
+// (this browser's files whose last typed text went into a copy beside them, by the files' ids, till the person has seen to it:
+//  each says so when it's opened, whatever name it has by then. The newest ones; nothing of their text)
+const COPIES = "sb-text-copies";
+// (the third: "latest", or "other" where the file may have later text than the copy)
+type InCopy = "latest" | "other";
+const copiesOf = (): [string, string, InCopy][] => { try { const v = JSON.parse(localStorage.getItem(COPIES) ?? "[]"); return Array.isArray(v) ? v.filter((x) => Array.isArray(x) && x.length === 3 && x.every((y) => typeof y === "string")) : []; } catch { return []; } };
+function copyNoted(of: string | undefined, copy: string | null | undefined, which: InCopy = "latest") {
+  if (!of || copy === undefined || of === copy) return;
+  const all = copiesOf();
+  if (copy && which === "other" && all.some(([f, c, w]) => f === of && c !== copy && w === "latest")) return;
+  try { localStorage.setItem(COPIES, JSON.stringify([...all.filter(([f]) => f !== of), ...(copy ? [[of, copy, which]] : [])].slice(-50))); } catch {}
+  lookAgain();
+}
+const fidAt = (path: string) => workspace?.stat(path).then((e) => e?.fid ?? undefined, () => undefined) ?? Promise.resolve(undefined);
+/** …where that copy of the file at `path` is now, if there is one. */
+async function copyOf(path: string): Promise<{ path: string; which: InCopy; seen: () => void } | null> {
+  if (!copiesOf().length) return null;
+  const of = await fidAt(path), [, copy, which = "other"] = copiesOf().find(([f]) => f === of) ?? [], at = copy ? await workspace!.pathOfFile(copy).catch(() => null) : null;
+  return at?.ok && at.path !== path ? { path: at.path, which, seen: () => copyNoted(of, null) } : null;
+}
 /** What a closed file's text was kept as, said, with the way there. */
 const sayKept = (loc: FileLocation, as: string, text: string) => toastKept(text, () => openLocationFile(locations().find((l) => l.id === loc.id) ?? loc, { path: as, kind: "file", size: 0, mtime_ms: 0, version: "" }));
 /** The person's unsaved text of a file that's at `path` of `place` now: to the view opened for it there, which asks or
@@ -334,7 +371,7 @@ async function handOn(place: string, path: string, v: Kept, view: "text" | "note
   // (with this page, which asks before it's left, till the copy is made)
   const k = keptKey(place, path);
   handTo(k, v);
-  await copying(async () => { if (handed.get(k) === v && await asCopy(place, path, out) && handed.get(k) === v) { letWait(k); guardLeave(); } });
+  await copying(async () => { if (handed.get(k) === v && await asCopy(place, path, out, undefined, v.at === undefined ? "latest" : "other") && handed.get(k) === v) { letWait(k); guardLeave(); } });
   lookAgain();
 }
 /** Whether an editor of this browser's own opens the file at `path` of `place`, not a view here. */
@@ -347,17 +384,17 @@ const copying = (f: () => Promise<void>) => (copies = copies.then(f).catch(() =>
 async function copyLeft(place: string, path: string, now?: { text: string; out: string }) {
   if (place !== "browser") return;
   await copying(async () => {
-    for (const l of await leftUnder(place, path)) if (elsewhere(place, l.path) && l.there() && await asCopy(place, l.path, l.text === now?.text ? now.out : l.text, "in this browser: open it to download them")) l.drop();
+    for (const l of await leftUnder(place, path)) if (elsewhere(place, l.path) && l.there() && await asCopy(place, l.path, l.text === now?.text ? now.out : l.text, "in this browser: open it to download them", l.text === now?.text ? "latest" : "other")) l.drop();
   });
   lookAgain();
 }
 /** Text of the file at `path` as a copy beside it, said; false: it couldn't be, said too, and `where` it is then. */
-async function asCopy(place: string, path: string, text: string, where = "in this page till you open it"): Promise<boolean> {
+async function asCopy(place: string, path: string, text: string, where = "in this page till you open it", which: InCopy = "latest"): Promise<boolean> {
   const loc = locations().find((l) => l.id === place);
   let why = "that place isn't connected here now";
   for (let i = 1; loc && i <= 50; i++) {
     const p = copyPath(path, i);
-    try { await loc.create(p, new TextEncoder().encode(text)); sayKept(loc, p, `${path}: your last changes weren't saved there; they're kept as ${p}.`); return true; }
+    try { await loc.create(p, new TextEncoder().encode(text)); sayKept(loc, p, `${path}: your last changes weren't saved there; they're kept as ${p}.`); if (place === "browser") void Promise.all([fidAt(path), fidAt(p)]).then(([of, copy]) => copyNoted(of, copy, which)); return true; }
     catch (e) { why = String((e as Error)?.message ?? e); if ((e as { code?: string }).code !== "exists") break; }
   }
   toast(`${path}: your last changes aren't saved (${why}); they're kept ${where}.`, 8000);
@@ -368,7 +405,7 @@ async function asCopy(place: string, path: string, text: string, where = "in thi
 const drops = new WeakMap<Host, { key: string; end: () => void; drop: () => void; look: () => void }>();
 /** Each view here offers what closed pages left of its file, and it can't show, as that is now. */
 const lookAgain = () => { for (const h of hosts.values()) drops.get(h)?.look(); };
-if (typeof window !== "undefined") window.addEventListener("storage", (e) => { if (e.key?.startsWith(FILE_KEPT_PREFIX) && (e.newValue === null) !== (e.oldValue === null)) lookAgain(); });
+if (typeof window !== "undefined") window.addEventListener("storage", (e) => { if (e.key === COPIES || (e.key?.startsWith(FILE_KEPT_PREFIX) && (e.newValue === null) !== (e.oldValue === null))) lookAgain(); });
 if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () => {
   const shown: (() => void)[] = [];
   forgetTyped((k) => {
@@ -504,6 +541,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
       return;
     }
   }
+  if (!carry) { const k = keptKey(a.location!, a.path!), c = arriving.get(k); arriving.delete(k); if (c && viewOf(a) === "text" && handed.has(k)) carry = c; }
   let path = a.path!; // (this, its name and its key: a notebook that runs is renamed as it is, h.moved)
   h.el.toggleAttribute("data-at-host", atHost(a));
   // (the classic UI: a location's file never opens as the workspace file at the same path; said where it opens)
@@ -543,6 +581,12 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const n = ++nth, its = own ? { text: own.text, drop: () => { own = null; letWait(key); guardLeave(); } } : loc && mayBeLeft(key) ? await leftFor(key, viewOf(a)) : null;
     if (n !== nth || hosts.get(h.key) !== h || drops.get(h)?.look !== look) return;
     notice = its && offerOf(path, its.text, () => { its.drop(); notice = null; drawBar(); void offer(); });
+    if (!notice && loc?.kind === "browser") {
+      const copy = await copyOf(path);
+      if (n !== nth || hosts.get(h.key) !== h || drops.get(h)?.look !== look) return;
+      const done = (then?: () => void) => () => { copy!.seen(); notice = null; drawBar(); then?.(); };
+      notice = copy && { kind: "refused", text: `${copy.which === "latest" ? "Your latest typing" : "Other typing of yours"} is in ${copy.path.slice(1)}.`, actions: [{ label: "Open", run: done(() => void openLocationFile(loc, { path: copy.path, kind: "file", size: 0, mtime_ms: 0, version: "" })) }, { label: "OK", run: done() }] };
+    }
     drawBar();
   };
   const look = () => void offer();
@@ -586,9 +630,9 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     // (this browser's files closed, after a sign-out say: what happened, as for its files that open in an editor of their own)
     const closed = here && filesLocked();
     if (closed) box.append(Object.assign(document.createElement("p"), { className: "file-closed", textContent: whyClosed(name) }));
-    head.say(closed ? "" : !forgotten ? "(that place isn't connected here now)" : before ? "Not saved" : "(its host was forgotten in this browser)");
+    head.say(closed ? "" : !forgotten ? "(that place isn't connected here now)" : before ? "Not saved" : "(its computer was forgotten in this browser)");
     const waiting = () => before !== null;
-    const say = forgotten ? `Your last changes to ${path} aren't saved, and ${before?.place ?? "its host"} was forgotten in this browser. Copy or download them before you close this.` : `Your last changes to ${path} aren't saved: that place isn't connected here now. They're put back once it is.`;
+    const say = forgotten ? `Your last changes to ${path} aren't saved, and ${before?.place ?? "its computer"} was forgotten in this browser. Copy or download them before you close this.` : `Your last changes to ${path} aren't saved: that place isn't connected here now. They're put back once it is.`;
     if (forgotten && before && before.as !== "notebook" && viewOf(a) !== "notebook") {
       const pre = Object.assign(document.createElement("pre"), { className: "code code-view", textContent: before.text, tabIndex: 0 });
       pre.setAttribute("aria-label", `Your unsaved text of ${path}`);
@@ -726,6 +770,8 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   mountText(threadId, a, h, board ? following(loc) : loc, head, box, setBar, before, carry, again, put, waitHere, renamed, board);
 }
 
+/** How long a file's move waits for a save of it that is on its way, before it's put off. */
+const MOVE_WAITS_MS = 10_000;
 /** The places whose whiteboards this page has said run their code here. */
 const toldRuns = new Set<string>();
 /** Markdown and code (any text): drawn (Markdown) or in colour (code), with ✎ Edit where the place is writable (the
@@ -762,7 +808,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   let ed: MdFile | null = null;
   if (isMd) { void mdComing(); fileLinks(box, () => following(loc), () => path); }
   const format = mdButtons(toggle, () => ed);
-  const pictures = picturesOf(loc, () => path, () => { if (ed) ed.refresh(); else if (isMd && !shownAsIs && !large) drawView(doc.text()); });
+  const pictures = picturesOf(following(loc), () => path, () => { if (ed) ed.refresh(); else if (isMd && !shownAsIs && !large) drawView(doc.text()); });
   const drawView = (t: string) => {
     if (isMd) { view.className = "doc board-text place-view"; view.innerHTML = md(t, { picture: pictures.get }); typeset(view); }
     else { view.className = "place-view"; const pre = document.createElement("pre"); pre.className = "code code-view"; paint(pre, t); view.replaceChildren(pre); }
@@ -772,8 +818,9 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   let lines = linesOf();
   let key = keptKey(loc.id, path);
   let since = before; // (what was put back, till the file has it)
-  const keptNow = (): Kept => ({ text: doc.text(), base: doc.baseSha(), sent: doc.unanswered(), place: loc.label, old: earlier(since, doc.text()), ...((own?.file() ?? fid) ? { fid: own?.file() ?? fid } : {}) });
+  const keptNow = (): Kept => ({ text: doc.text(), base: doc.baseSha(), sent: doc.unanswered(), place: loc.label, old: earlier(since, doc.text()), ...((own?.file() ?? fid) ? { fid: own?.file() ?? fid } : {}), ...(typedHere ? {} : { at: before!.at }) });
   let restored = !before; // (what was kept is in the doc)
+  let typedHere = before?.at === undefined, copied: (() => void) | null = null; // (the text is the person's latest: typed in this view, or in the one it goes on from)
   const keep = () => {
     if (gone) return;
     if (loc.others?.()) notOurs.add(key);
@@ -783,16 +830,35 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     if (!v && restored && st.kind === "clean") ownNow(key);
     guardLeave();
   };
+  // (whether what's in the code editor is in the doc: only then can it be in the file)
+  const inDoc = () => !!bd || isMd || mode !== "edit" || !wrap.isConnected || ta.value === doc.text();
+  /** What was typed is in the editor alone: said, with a way to keep it. */
+  const notHeld = () => {
+    saved.textContent = SAY.failed;
+    guardLeave();
+    setBar({ kind: "refused", text: `What you typed in ${name} isn't saved. It is only here in the editor.`, actions: [{ label: "Keep as a copy", run: () => void (async () => {
+      const t = ta.value;
+      if (!(await asCopy(loc.id, path, t)) || ta.value !== t || hosts.get(h.key) !== h) return;
+      if (!gone) letGo();
+      doc.dispose();
+      setBar(null);
+      again(null);
+    })() }] });
+  };
+  // (what isn't in the file yet is kept nowhere else: too long, or no room for it in this browser)
+  const stay = () => { const why = doc.unsaved() ? fileUnkept(key) : ""; saved.title = why; return why ? " Keep this page open" : ""; };
   const edited = (t: string) => {
-    if (closing) return;
-    doc.edit(t);
+    // (a close under way takes what's typed till it ends; a Markdown editor's own text as it closes is no edit)
+    if (closing) { if (!bd && !isMd) doc.edit(t); return; }
+    if (t !== doc.text()) { typedHere = true; copied?.(); copied = null; }
+    if (!doc.edit(t) && !bd && !isMd) return notHeld();
     // (drawn on a board the file isn't now: asked, never written over what's there)
     if (bd && doc.unshown() && doc.unsaved()) doc.dispute();
     keep();
     // ("Saving…" only where a save will go: not while asked, or away, nor once what was typed is undone)
     const k = doc.state().kind;
     if (k === "clean" && !doc.unsaved()) paintState();
-    else if (k === "clean" || k === "saving" || k === "failed") saved.textContent = "Saving…";
+    else if (k === "clean" || k === "saving" || k === "failed") saved.textContent = SAY.saving + stay();
     else if (since?.old) paintState(); // (typed on from an earlier text: said)
     clearTimeout(timer);
     timer = window.setTimeout(() => void doc.save(), 700);
@@ -808,14 +874,17 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const here = loc.kind === "browser", known = here ? workspace?.stat(path).then((e) => { fid = e?.fid ?? undefined; }, () => {}) : undefined;
   void known?.then(() => { if (!gone && doc.unsaved()) keep(); }); // (what was typed before that was known: said of this file)
   // (…and what isn't saved yet goes to that file, renamed elsewhere meanwhile, say, never to another that has its name now)
-  const own = here ? followed(loc, () => doc.unsaved(), () => { if (!gone) paintState(); }) : null;
+  const own = here ? followed(following(loc), () => doc.unsaved(), () => { if (!gone) paintState(); }) : null;
   let going = "", went = ""; // (where it was found under another name, and its tab is to go; and what's said of that from then on)
   let whyBeside = ""; // (what was typed is in a copy beside it from then on: why)
-  const doc: LocationDoc = new LocationDoc(own ?? loc, path, {
+  const docOn = (at: FileLocation) => new LocationDoc(at, path, {
     // (this browser's own: never asked, and never waiting for an answer)
     ...(own ? { editing: () => mode === "edit", beside: (made, why) => {
       // (the file it was in till now: that may be a copy already)
       const was = own.at()?.split("/").pop() ?? name;
+      const of = own.file(), copy = loc.fileOf?.(made.version);
+      copyNoted(of, copy, typedHere ? "latest" : "other");
+      if (!typedHere) copied = () => copyNoted(of, copy);
       own.goOn(made);
       whyBeside = why === "missing" ? `${was} was deleted, moved or replaced elsewhere` : `${was} was changed elsewhere meanwhile, in the same lines or right beside them`;
       toast(`${whyBeside}. What you wrote is kept in ${made.path.split("/").pop()}, and so is what you type here now.`, 10_000);
@@ -846,6 +915,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     ...(isBoard ? { live: true as const } : {}),
     state: () => { if (gone) return; paintState(); keep(); lines.drawn(); },
   });
+  let doc: LocationDoc = docOn(own ?? loc); // (another once its place is registered anew)
   // (what an input method is still composing, "ni" on its way to 你, is the browser's: a text put in the box then would keep
   //  both. A change made elsewhere is shown, and merged, once it's done; after the input event that ends it)
   let composing = false;
@@ -856,14 +926,39 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   box.addEventListener("input", (e) => { if (!(e as InputEvent).isComposing) composed(); });
   box.addEventListener("focusout", composed);
   // (while it closes too: until the close has written or copied it, the text is only here)
-  const isUnsaved = () => !!bd?.writing() || !!bd?.kept() || doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed";
+  const isUnsaved = () => (!gone && !inDoc()) || !!bd?.writing() || !!bd?.kept() || doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed";
   unsavedDocs.set(isUnsaved, key);
-  // (the place registered again under its id (a machine back, Cloud loaded again), or gone: the doc on the old one is let
-  //  go, never written through again, and the tab opened on the new one, the person's text and place in it carried over)
+  // (the place registered again under its id (a machine back, Cloud loaded again): the doc on the old one is let go, never
+  //  written through again, and another goes on from it on the new one, under the same editor: what's typed meanwhile is in
+  //  it, and the caret stays. The place gone, not only for this moment: the tab says so)
+  const now = () => locations().find((l) => l.id === a.location);
   const moved = () => {
     // (a board's place is followed: whether it can be drawn on now may be another answer)
     if (bd) return void (gone || paintState());
-    if (gone || closing || shownAsIs || hosts.get(h.key) !== h || locations().find((l) => l.id === a.location) === loc) return;
+    if (!now()) return queueMicrotask(movedTo);
+    movedTo();
+  };
+  const movedTo = () => {
+    const at = now();
+    if (gone || closing || shownAsIs || hosts.get(h.key) !== h || at === loc) return;
+    if (at && doc.holds()) {
+      const was = doc, v = isUnsaved() ? { ...keptNow(), text: inDoc() ? doc.text() : ta.value } : null;
+      loc = at;
+      offWay();
+      offWay = wayOf();
+      doc = docOn(own ?? loc);
+      if (v || !doc.from(was)) {
+        restored = false;
+        const d = doc, t = v ?? { text: was.text(), base: was.baseSha(), sent: was.unanswered() };
+        void d.restore(t.text, t.base, t.sent ?? null).then(() => { if (d === doc && !gone) { restored = true; keep(); } });
+      }
+      // (its file is being moved: the new one waits for that too)
+      if (held) void doc.hold();
+      was.dispose();
+      paintState();
+      guardLeave();
+      return;
+    }
     const c: Carry = { kept: isUnsaved() ? keptNow() : null, edit: mode === "edit", sel: isMd ? null : [ta.selectionStart, ta.selectionEnd], focus: box.contains(document.activeElement) };
     keep();
     letGo();
@@ -873,7 +968,9 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const off = onLocations(moved);
   onUnkept.add(paintState);
   // (its place connected, or lost: what the head says of it, though nothing of the file changed)
-  const offWay = loc.onChange(() => { if (!gone && !closing) paintState(); });
+  const wayOf = () => loc.onChange(() => { if (!gone && !closing) paintState(); });
+  let offWay = wayOf();
+  let held: Promise<boolean> | null = null; // (its file is being renamed or moved)
   const letGo = () => { gone = true; ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
   drops.get(h)!.end = () => { letGo(); doc.dispose(); void shownAsIs?.dispose(); };
   // (`tried`: its editor was waited for: as it is now, whichever is here)
@@ -920,6 +1017,8 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const savedIn = () => (whyBeside ? `Saved in ${parentOf(own!.at()!) === parentOf(path) ? own!.at()!.split("/").pop() : own!.at()!.slice(1)}: ${whyBeside}` : `Saved in ${own!.at()!.slice(1)}: ${name} was ${own!.replaced() ? "changed elsewhere too" : "moved"}`);
   function paintState() {
     const st = doc.state();
+    // (the editor has what the doc hasn't: taken now, and never said to be saved)
+    if (st.kind === "clean" && !closing && !inDoc()) return void queueMicrotask(() => { if (!gone && !closing && !inDoc()) edited(ta.value); });
     // (not text after all (a data file): shown as it is, read only)
     if (st.kind === "gone" && st.why === "not a text file" && !shownAsIs) {
       toggle.hidden = true;
@@ -939,7 +1038,8 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     if (bd) note.textContent = bd.hasCode() ? "Runs in this browser" : "";
     toggle.hidden = !!bd || (!doc.writable() && !writing) || st.kind === "loading";
     if (!doc.writable() && !writing && mode === "edit") { mode = "view"; show(); }
-    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "clean" && bd?.noteChanged() ? SAY.conflict : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : st.kind === "clean" && found() ? savedIn() : st.kind === "clean" && went ? went : SAY[st.kind];
+    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "clean" && bd?.noteChanged() ? SAY.conflict : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : st.kind === "clean" && doc.unsaved() ? SAY.saving : st.kind === "clean" && found() ? savedIn() : st.kind === "clean" && went ? went : SAY[st.kind];
+    if (st.kind === "clean" || st.kind === "saving") saved.textContent += stay(); else saved.title = "";
     if (st.kind === "clean") since = null;
     // (all that was typed is in its file, which is elsewhere now: its tab goes along; where it can't now, asked again the next time)
     const at = found();
@@ -956,14 +1056,17 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     // (already in the editor: it goes on from the same text)
     if (bd || was !== mode || mode === "view") show(focus);
     if (carry?.sel && mode === "edit" && !isMd) ta.setSelectionRange(...carry.sel);
+    if (focus && ed && typeof carry?.at === "number") putCaret(ed.el, carry.at);
   };
   if (before) {
     void doc.restore(before.text, before.base, before.sent ?? null).then(() => { restored = true; keep(); });
     guardLeave(); // (at once: leaving while the file is still being read asks too)
-    void doc.ready().then(() => back(carry?.focus ?? false));
+    void doc.ready().then(() => { if (!carry?.edit || mode !== "edit") back(carry?.focus ?? false); });
   } else if (carry?.edit) void doc.ready().then(() => back(carry.focus));
   show(false);
   paintState();
+  // (it goes on from a view that the person may be typing in: the same text, in its editor at once)
+  if (before && carry?.edit) back(carry.focus);
   h.copy = () => doc.text();
   h.flush = async () => { await bd?.settle(); clearTimeout(timer); return doc.save(); };
   // (its text kept in this browser tab isn't enough to load the page afresh over: another tab of the pane may be the one
@@ -1007,7 +1110,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     clearTimeout(timer);
     // (what was typed is the doc's already, input by input: the editor's text isn't taken for an edit of its own)
     const kept = await doc.close();
-    if (!kept && doc.keptSay) sayKept(loc, doc.keptSay.as, doc.keptSay.text);
+    if (!kept && doc.keptSay) { sayKept(loc, doc.keptSay.as, doc.keptSay.text); if (loc.kind === "browser") void fidAt(path.slice(0, path.lastIndexOf("/") + 1) + doc.keptSay.as.split("/").pop()).then((copy) => copyNoted(own?.file() ?? fid, copy, typedHere ? "latest" : "other")); }
     if (!kept) { if (!gone) { put(null); letGo(); } }
     else {
       notKept = true;
@@ -1026,19 +1129,21 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     waitHere(v && { ...v, as: "text" });
     await shownAsIs?.dispose();
   };
-  // (this browser's own, moved while the person may be typing in it: into the account's folder as they sign in, or in another
-  //  tab. It goes on as it is, its text, the caret and what isn't saved; nothing of it is read or written during the move.
-  //  Moved in Files here (inert), it's opened anew)
-  if (own) {
-    let held = false;
-    const goes = () => !h.el.inert && !gone && !closing && !shownAsIs && !large && doc.holds();
-    h.along = () => { if (!held && goes()) { held = true; void doc.hold(); } };
-    h.stay = () => { if (held) { held = false; doc.stay(); } };
+  // (renamed or moved while the person may be typing in it: in Files here, in another tab, or into the account's folder as they
+  //  sign in. It goes on as it is, its text, the caret and what isn't saved; nothing of it is read or written during the move,
+  //  and what's typed meanwhile is written once it's known where the file is)
+  if (!isBoard) {
+    const goes = () => !gone && !closing && !shownAsIs && !large && doc.holds();
+    h.typing = () => goes() && mode === "edit" && (box.contains(document.activeElement) || isUnsaved());
+    h.along = () => (goes() ? (held ??= doc.hold(MOVE_WAITS_MS)) : undefined);
+    h.stay = () => { if (held) { held = null; doc.stay(); } };
+    if (own) h.beside = () => (whyBeside ? found() : null);
     h.goesAlong = goes;
     h.moved = (to) => {
       if (!goes()) { h.stay!(); return false; }
-      held = false;
-      went = going === to && own.at() === to ? savedIn() : "";
+      if (!held) void doc.hold();
+      held = null;
+      went = own && own.at() === to && (whyBeside || going === to) ? savedIn() : "";
       key = renamed(to);
       path = to; name = to.split("/").pop() || to; ext = extOf(to);
       unsavedDocs.set(isUnsaved, key);
@@ -1052,7 +1157,10 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     };
   }
   h.handOver = async (place, to) => {
-    const v = !shownAsIs && isUnsaved() ? keptNow() : null, out = doc.fileText();
+    const c: Carry | null = h.typing?.() ? { kept: null, edit: true, sel: isMd ? null : [ta.selectionStart, ta.selectionEnd], at: ed && caretIn(ed.el), focus: box.contains(document.activeElement) } : null;
+    // (typed in: its text goes along saved or not, so the next view has it at once, and what's typed next goes on from it)
+    const v = !shownAsIs && (c || isUnsaved()) ? { ...keptNow(), text: inDoc() ? doc.text() : ta.value } : null, out = doc.fileText();
+    if (c) arriving.set(keptKey(place, to), c);
     letGo(); put(null); doc.dispose();
     if (v) await handOn(place, to, v, "text", key, out);
     await shownAsIs?.dispose();

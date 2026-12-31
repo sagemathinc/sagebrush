@@ -213,7 +213,7 @@ await part("over a restart", async () => {
   // (cut off by the host's own end)
   await idle(H, boss); await send(H, boss, "coder", "do:step,gate-b cut off", { expect_reply: true }); await until(() => log(H, x).some((e) => e.params.event?.type === "tool_call_finished"), 15_000); H.stop(); await idle(H, x); H = start("r"); open("b"); l = (await settled(H, boss, 3)).slice(2);
   const on = log(H, x).some((e) => e.method === "chat.message" && String(e.params.id).startsWith("on-"));
-  ok(l.length === 1 && (on ? /without an answer/.test(l[0]) : /@coder's turn was cut short: its host stopped/.test(l[0])), "this host stops in a turn: how it ends is said, once, whether that goes on by itself or not", [on, l]);
+  ok(l.length === 1 && (on ? /without an answer/.test(l[0]) : /@coder's turn was cut short: Sagebrush stopped/.test(l[0])), "this host stops in a turn: how it ends is said, once, whether that goes on by itself or not", [on, l]);
   H.stop();
   // (a file from a newer host is left as it is)
   const at = join(home, "r", "messages", "ends.json"), newer = JSON.stringify({ v: 9, data: { x: 1 } }); writeFileSync(at, newer); H = start("r"); const k = lines(H, boss).length;
@@ -354,7 +354,7 @@ await part("two that wait for each other", async () => {
     D.says = () => ({ closed: {} }); D.E.took({ id: "e2", host: X, orig: "p2", from: "far", chat: B }); D.fate.set("e2", { is: "dropped", why: "restart" }); D.E.ended(B); const stays = D.left().due.length; D.fate.set("e2", { is: "dropped" }); D.E.ended(B); await sleep(30);
     ok(stays === 1 && D.left().out.length === 1 && D.left().out[0].end.never, "dropped there as its program broke off: it's brought again, and nothing is said; by the person's Stop: that is, once that host can be reached", D.left());
     D.ask("f1", { expects: true }, { host: X, is: "1".repeat(16) }); D.ask("f2", {}, { host: X }); D.ask("f3", { expects: true }, { host: X }); D.held.add("f3"); hosts.length = 0; D.E.start();
-    ok(D.said().length === 1 && /@tests@big is on a host that doesn't work with this one any more, so you won't hear what became of your message .*"about f1"/.test(D.said()[0]) && D.left().asked.map((e) => e.id).join() === "f3", "that host is taken out: who waits for an answer from there hears it; what's still held here is messages.ts's to say", [D.said(), D.left().asked]);
+    ok(D.said().length === 1 && /@tests@big is on a computer that doesn't work with this one any more, so you won't hear what became of your message .*"about f1"/.test(D.said()[0]) && D.left().asked.map((e) => e.id).join() === "f3", "that host is taken out: who waits for an answer from there hears it; what's still held here is messages.ts's to say", [D.said(), D.left().asked]);
     D.E.receive(X, [{ turn: "t9", at, kind: "limit", ids: ["f3"], says: "sk-ant-api03-" + "a".repeat(80) }]);
     ok(D.said().length === 2 && !/sk-ant/.test(D.said()[1]), "a key in another host's words is masked", D.said()[1]);
     D.E.stop();
@@ -397,12 +397,16 @@ await part("two that wait for each other", async () => {
     };
     let D = lead("l1"); D.ends[A] = [{ turn: "old", at: T0 - 5, kind: "limit", steps: 0 }]; D.open(); D.wait(); ok(!D.new().length, "what ended before this host knew of coordinators isn't told");
     D.t++; D.end(A, "a1", "filter", { says: "No.", steps: 2 }); D.t += 20_000; D.end(B, "b1", "filter"); D.end(N, "n1", "filter"); D.E.start(); const early = D.new(); D.wait(10_000); let l = D.new();
-    ok(!early.length && l.length === 2 && l.every((x) => x[0] === L) && /^\[turn ended\] In project "Heron": @docs's turn was cut short: flagged by the provider\. The provider said: "No\."\. At 2027-[^,]*, after 2 steps\. This host doesn't try it again/.test(l[0][1]) && /@tests's turn was cut short: flagged by the provider\. At [^,]*UTC\.$/.test(l[1][1]), "its agents' turns that ended badly, together after a little, and what's sensible once; not another project's", l);
+    ok(!early.length && l.length === 2 && l.every((x) => x[0] === L) && /^\[turn ended\] In project "Heron": @docs's turn was cut short: flagged by the provider\. The provider said: "No\."\. At 2027-[^,]*, after 2 steps\. Sagebrush doesn't try it again/.test(l[0][1]) && /@tests's turn was cut short: flagged by the provider\. At [^,]*UTC\.$/.test(l[1][1]), "its agents' turns that ended badly, together after a little, and what's sensible once; not another project's", l);
     D.wait(); D.E.stop(); D.open(); D.wait(); ok(!D.new().length, "…each once, also after a restart", D.lines);
     D.end(A, "a2", "stopped"); D.end(A, "a3", null); D.wait(); ok(!D.new().length, "nothing of what the person stopped, or what ended well");
     D.end(A, "a3b", "filter", { notice: true }); D.wait(); ok(!D.new().length, "nor a turn that had nothing but such a line itself");
     D.end(A, "a4", "limit"); D.wait(); D.end(A, "a5", "limit"); D.wait(); D.end(A, "a6", "stopped"); D.end(A, "a7", "limit"); D.wait(); const one = D.new(); D.end(A, "a8", null); D.end(A, "a9", "limit"); D.wait(); l = D.new();
     ok(one.length === 1 && l.length === 1, "a limit that every turn meets is told once, and again only after a turn there ended well", [one, l]);
+    // (archived, its log says nothing of it; back out, all of it again)
+    const were = D.ends[A], led = () => JSON.parse(readFileSync(join(home, "l1", "ends.json"), "utf8")).data.led?.[A]?.turn; delete D.ends[A]; const off = D.E.archived(A), kept = led(); D.wait(); D.ends[A] = were; D.E.ended(A); D.wait(); l = D.new(); D.end(A, "a9b", "network"); D.wait(); const next = D.new();
+    ok(off && kept === "a9" && !l.length && next.length === 1 && next[0][2].includes("a9b"), "an agent that was archived and taken back out: only what ends after that is news", [kept, l, next]);
+    const had9 = led(); D.E.forget(A); ok(had9 === "a9b" && led() === undefined, "…removed: nothing is kept of what was told of it"); D.ends[A] = [];
     D.end(B, "b2", "network", { again: D.t + 30_000, soon: true }); D.wait(60_000); const soon = D.new(); D.ends[B].pop(); D.end(B, "b3", "network"); D.wait(); l = D.new();
     ok(!soon.length && l.length === 1 && l[0][2].includes("b3"), "one that goes on by itself in a moment isn't news: how that ends is", [soon, l]);
     D.end(B, "b4", "limit", { again: D.t + 3_600_000 }); D.wait(); const later = D.new(); D.end(B, "b5", "limit"); D.wait(); l = D.new();
@@ -611,7 +615,7 @@ await part("on two hosts", async () => {
   // (another host is asked who's there every ten seconds at most, and may have been just before)
   let list = ""; for (let k = 0; k < 60 && !/@worker@big-server [^\n]*; stopped/.test(list); k++) { if (k) await sleep(250); list = await tool(A, boss, "list_agents"); }
   const mine = await tool(A, near, "list_agents");
-  ok(/@worker@big-server \(tags: work\) on another host; stopped less than a minute ago \(20[^)]*\): couldn't reach the provider[^\n]*hasn't answered [^\n]*@boss \((\d messages, the first of )?20/.test(list) && !/@near|private/.test(list) && /@near \(20/.test(mine), "list_agents: what that one does, and whose message it hasn't answered, only of those who share a tag with the one who asks", [list, mine]);
+  ok(/@worker@big-server \(tags: work\) on another computer; stopped less than a minute ago \(20[^)]*\): couldn't reach the provider[^\n]*hasn't answered [^\n]*@boss \((\d messages, the first of )?20/.test(list) && !/@near|private/.test(list) && /@near \(20/.test(mine), "list_agents: what that one does, and whose message it hasn't answered, only of those who share a tag with the one who asks", [list, mine]);
   // (what it wrote last: where the person has agents read other chats on both hosts, and to a rented model only by their choice)
   // (a tag of its own each time, so that the other host is asked anew)
   const shown = [], anew = (i) => A.messages.setAgent(boss, { tags: ["work", `t${i}`] });
@@ -630,10 +634,10 @@ await part("on two hosts", async () => {
   ok(kept === 1 && l.length === 1 && /@coder@big-server's turn was cut short: out of credit/.test(l[0]), "it ends while the sender's host is away, and its own starts again: kept there, and said once both are back", [kept, l]);
   // ---- that host goes away with it
   await until(() => on(A) && on(B), 15_000); await send(A, boss, "coder@big-server", "do:gate-o,step waits", { expect_reply: true }); await send(A, near, to, "do:gate-o plain"); await works(B, x); B.stop(); l = await next(1, 15_000); await sleep(900);
-  ok(l.length === 1 && lines(A, boss).length === seen && /^\[can't be reached\] big-server, where @coder@big-server is, hasn't been connected since 20.*may still work there: don't send it again\. You hear what became of it when that host is back/.test(l[0]), "that host goes away after it had the message: who waits for an answer hears it, once, after a while", l);
+  ok(l.length === 1 && lines(A, boss).length === seen && /^\[can't be reached\] big-server, where @coder@big-server is, hasn't been connected since 20.*may still work there: don't send it again\. You hear what became of it when that computer is back/.test(l[0]), "that host goes away after it had the message: who waits for an answer hears it, once, after a while", l);
   ok(lines(A, near).length === 1, "…and nobody who doesn't", lines(A, near));
   open("o"); B = go("b", "Big server"); l = await next(1, 20_000);
-  ok(l.length === 1 && /@coder@big-server('s turn was cut short: its host stopped| finished its turn without an answer)/.test(l[0]), "…it's back: what became of it is said", l);
+  ok(l.length === 1 && /@coder@big-server('s turn was cut short: Sagebrush (?:there )?stopped| finished its turn without an answer)/.test(l[0]), "…it's back: what became of it is said", l);
   // ---- a project over both, and its coordinator
   {
     await until(() => on(A) && on(B), 15_000);
@@ -654,7 +658,7 @@ await part("on two hosts", async () => {
   }
   // ---- an older one
   await until(() => on(A) && on(B), 15_000); older = true; const s = [await send(A, boss, to, "do:step old", { expect_reply: true }), await send(A, boss, to, "do:step old, too")];
-  ok(/^Delivered .* big-server has an older version of this host, which can't say when a turn ends: expect_reply does nothing there\.$/.test(s[0]) && /^Delivered to @worker@big-server\.?( |:|$)/.test(s[1]) && !/older version/.test(s[1]), "an older host there can't say it: its sender is told so at once, if it asked", s);
+  ok(/^Delivered .* big-server has an older Sagebrush, which can't say when a turn ends: expect_reply does nothing there\.$/.test(s[0]) && /^Delivered to @worker@big-server\.?( |:|$)/.test(s[1]) && !/older version/.test(s[1]), "an older host there can't say it: its sender is told so at once, if it asked", s);
   older = false;
   // ---- its word is data
   const say = (H, p) => H.peers.call(id(H === B ? A : B), "peer.ended", p), odd = await say(B, { ends: [{ turn: "zz", at: 5, kind: "a kind of tomorrow", ids: ["am-nobody"], says: "x" }] }), wrong = await say(B, { ends: [{ turn: "zz", ids: "all" }] }); l = await next(0);

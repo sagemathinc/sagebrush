@@ -280,7 +280,7 @@ export class UsageBook {
 
   // ---- asking
   private range(a: UsageAsk) { return [Math.floor(a.from / QUARTER_HOUR), Math.ceil(a.to / QUARTER_HOUR)] as const; }
-  private ready(): Database { if (!this.db) throw new Error(`what was used couldn't be added up on this host: ${this.lost || "it has stopped"}`); return this.db; }
+  private ready(): Database { if (!this.db) throw new Error(`what was used couldn't be added up here: ${this.lost || "it has stopped"}`); return this.db; }
   get(a: UsageAsk): UsageAnswer {
     this.ready();
     const day = dayIn(a.tz), [from, to] = this.range(a), sum = SUMS.map((k) => `SUM(u."${k}") AS "${k}"`).join(", "), days = new Map<string, { day: string } & Kind & Sums>();

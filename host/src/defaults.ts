@@ -12,6 +12,17 @@ export const DEFAULTS = {
   deviceIdleMs: 90 * DAY,
   /** how long a device.add request waits for its confirmation with the fingerprint */
   addTtlMs: 10 * MIN,
+  /** how long a new browser that came by the pairing code asks for the person's yes, till it's asked to ask anew */
+  askTtlMs: 10 * MIN,
+  /** …and how many wrong codes may be typed for it in that time */
+  maxAskWrong: 5,
+  /** …and how often one browser may ask in a day (its coming counts): after that only the host's own command lets it in */
+  maxAsks: 3,
+  /** …and how many may wait for a yes at once, and come new in a day without one: the next is refused, in words */
+  maxWaiting: 3,
+  maxNewADay: 10,
+  /** …that day; a browser that has asked nothing for so long doesn't count as waiting */
+  askDayMs: DAY,
   /** device.add requests waiting at once */
   maxWaitingAdds: 8,
   /** devices a host keeps; then pairing and adding are refused, saying why (never by forgetting one) */
@@ -90,6 +101,8 @@ export const DEFAULTS = {
     maxFrame: 65_535,
     /** ms for a host to register, a client to say connect, or a pipe's host side to accept, after its socket opens */
     registerMs: 10_000,
+    /** ms for a registered host to say that it's still there, when another run of the same host comes */
+    thereMs: 10_000,
     /** ms for a host to take a client's pipe */
     acceptMs: 10_000,
     /** ms a pipe may pass nothing either way before it's closed (a client keeps a quiet pipe with calls) */

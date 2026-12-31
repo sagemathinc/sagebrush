@@ -93,7 +93,7 @@ try {
   ok((after.out.match(/there already/g) ?? []).length === 3, "after a restart the list is still known to be made", after);
   H.stop();
   const down = await cli("list");
-  ok(down.code === 1 && /no host runs on/.test(down.err), "no host: said", down);
+  ok(down.code === 1 && /Sagebrush isn't running on/.test(down.err), "no host: said", down);
 
   // ================= the host stops, or a chat fails, in between
   const chats = new Map(), names = new Map(), log = [];

@@ -165,13 +165,13 @@ export function verifyManifest(bytes: Uint8Array, sig: string, keys: Keys, runni
   const maxBytes = o.maxBytes ?? MAX_BYTES, now = o.now ?? Date.now();
   if (bytes.length > MANIFEST_MAX) return { ok: false, why: "the manifest is too big" };
   const list: ReadonlyArray<string | KeyObject> = Array.isArray(keys) ? keys : [keys as string | KeyObject];
-  if (!list.length) return { ok: false, why: "this host has no release key built in" };
+  if (!list.length) return { ok: false, why: "Sagebrush has no release key built in" };
   if (!signedBy(bytes, sig, list)) return { ok: false, why: "the manifest's signature doesn't match an accepted release key" };
   const m = parse(bytes);
   if (m === undefined) return { ok: false, why: "the manifest isn't JSON" };
   if (!isMap(m) || m.format !== FORMAT) return { ok: false, why: `the manifest's format isn't ${FORMAT}` };
   if (!isChannel(m.channel)) return { ok: false, why: "the manifest names no channel" };
-  if (m.channel !== o.channel) return { ok: false, why: `the manifest is for the ${m.channel} channel, not this host's ${o.channel} (to change it, run the ${m.channel} channel's install line)` };
+  if (m.channel !== o.channel) return { ok: false, why: `the manifest is for the ${m.channel} channel, not this one's ${o.channel} (to change it, run the ${m.channel} channel's install line)` };
   if (typeof m.version !== "string" || !VERSION_RE.test(m.version)) return { ok: false, why: "the manifest's version isn't a version" };
   const created = typeof m.created === "string" ? Date.parse(m.created) : NaN, until = typeof m.valid_until === "string" ? Date.parse(m.valid_until) : NaN;
   if (!Number.isFinite(created) || !Number.isFinite(until) || until <= created) return { ok: false, why: "the manifest has no valid time span (created, valid_until)" };
@@ -692,7 +692,7 @@ export class Updater {
     // (one downloaded before an install changed the channel is dropped)
     if (channel !== this.followed) { this.followed = channel; this.recheck(); }
     if (channel && !base) { if (this.status !== NO_URL) this.set(NO_URL); return this.snapshot(); }
-    if (!channel) { this.set("error config.json can't be read, so which releases this host follows isn't known"); return this.snapshot(); }
+    if (!channel) { this.set("error config.json can't be read, so which releases Sagebrush follows isn't known"); return this.snapshot(); }
     this.set("checking");
     try {
       const get = async (name: string, max: number) => {

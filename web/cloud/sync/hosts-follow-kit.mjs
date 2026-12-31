@@ -34,7 +34,8 @@ if (process.env.OLDER) Bun.plugin({ name: "older", setup: (b) => b.onLoad({ filt
   if (was === now || /identities: 1, |"device\\.(identify|refuse)"/.test(was)) throw new Error("the older host isn't one");
   return { contents: was, loader: "ts" };
 }) });
-const { startHost } = await import((process.env.HOST || ${J(ROOT)}) + "/host/src/main.ts");
+// (the person says yes to each browser that comes in by the host's link: host-yes.mjs. An older tree's host doesn't ask)
+const { startHost } = await import(process.env.HOST ? process.env.HOST + "/host/src/main.ts" : ${J(join(ROOT, "host/test/host-yes.mjs"))});
 const [home, port, origins, name] = process.argv.slice(2), S = ${J(join(ROOT, "host/test/stubs"))};
 const H = startHost({ dir: home + "/.sagebrush-host", name, home, work: home + "/work", origins: origins.split(","), site: origins.split(",")[0], port: Number(port), given: { claude: S + "/claude", codex: S + "/codex" }, log: () => {} });
 const say = (x) => console.log(JSON.stringify(x));
@@ -83,6 +84,12 @@ try {
     await P.send("Page.navigate", { url: origins[i].origin + path });
     for (let t = 0; t < 150 && P.loads <= n; t++) await sleep(100);
     await P.until(`document.readyState === "complete" && !!${up}`, 30000);
+  };
+  /** The tab away from the page, on about:blank, and there: Chrome answers Page.navigate a moment before that, and an address it's
+   *  given in between is lost, with no answer, where the page being left has a beforeunload listener. */
+  const away = async (P) => {
+    const { loaderId } = await P.send("Page.navigate", { url: "about:blank" });
+    for (const end = Date.now() + 30000; !P.came.has(loaderId); await sleep(10)) if (Date.now() > end) throw new Error("about:blank didn't come in 30 s");
   };
   const sent = [], /** what the pages warned of */ said = [];
   const tab = async (i, path) => {
@@ -146,7 +153,7 @@ try {
     await P.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
     return seen(P, `document.querySelectorAll("#threads .thost .conn.on").length === ${on}`);
   };
-  await run({ h, browsers, pair, shot, load, tab, text, now, title, has, seen, press, type, gone, menu, saved, look, keepCode, approve, sent, said });
+  await run({ h, browsers, pair, shot, load, away, tab, text, now, title, has, seen, press, type, gone, menu, saved, look, keepCode, approve, sent, said });
 } catch (e) {
   count++; failures++;
   console.log("FAIL (stopped)", e?.stack ?? e);

@@ -58,7 +58,7 @@ export function signIns(link: HostLink, open: () => void): { rows: HTMLElement[]
     void change("accounts.signout", one(p, s), "Not signed out").then((r) => { if (!r) open(); });
   }
   function remove(p: Program, s: SignIn) {
-    if (confirm(`Remove the ${p.name} sign-in "${nameOf(s)}" from ${host}? It's signed out there, and its folder deleted.`)) void change("accounts.remove", one(p, s), "Not removed").then((r) => { if (r?.folderLeft === true) say(note, `Removed, but its folder on ${host} couldn't be deleted: the host's log says which.`); });
+    if (confirm(`Remove the ${p.name} sign-in "${nameOf(s)}" from ${host}? It's signed out there, and its folder deleted.`)) void change("accounts.remove", one(p, s), "Not removed").then((r) => { if (r?.folderLeft === true) say(note, `Removed, but its folder on ${host} couldn't be deleted: Sagebrush's log there says which.`); });
   }
   const whoIs = (s: SignIn) => (s.asking ? "…" : s.unknown ? "couldn't be checked just now" : s.signedIn ? s.who || "signed in" : "not signed in");
   const press = (key: string, label: string, f: () => void, off = "") => { const b = el("button", { type: "button", textContent: label, disabled: busy || !link.client || !!off, title: off, onclick: f }); b.dataset.key = key; return b; };
@@ -71,7 +71,7 @@ export function signIns(link: HostLink, open: () => void): { rows: HTMLElement[]
     act.onclick = () => does();
     const draw = () => {
       const p = facts.program(agent), n = p?.accounts.length ?? 0, s = n === 1 ? p!.accounts[0] : undefined, out = p?.accounts.filter((x) => !x.signedIn).length ?? 0;
-      const t = !p ? (facts.old ? "shown once this host is updated" : facts.why || !link.client ? "not known" : "…") : p.asking ? "…" : !p.installed ? "not installed: a chat with it offers to install it" : s ? whoIs(s) : `${n} sign-ins${out ? `, ${out === n ? "none" : `${n - out}`} signed in` : ""}`;
+      const t = !p ? (facts.old ? "shown once Sagebrush there is updated" : facts.why || !link.client ? "not known" : "…") : p.asking ? "…" : !p.installed ? "not installed: a chat with it offers to install it" : s ? whoIs(s) : `${n} sign-ins${out ? `, ${out === n ? "none" : `${n - out}`} signed in` : ""}`;
       if (who.textContent !== t) who.textContent = t;
       who.title = !p && facts.why ? facts.why : t.length > 14 ? t : "";
       who.classList.toggle("muted", !s?.signedIn && n < 2);
@@ -141,7 +141,7 @@ export function signIns(link: HostLink, open: () => void): { rows: HTMLElement[]
     for (const p of programs) for (const s of p.accounts) if (s.usage) uses.get(`${p.agent}/${s.id}`)?.set(s.usage);
     if (now() === shown) return back();
     uses.clear();
-    const rows: HTMLElement[] = none ? [el("p", { className: "muted", textContent: facts.old ? `Update the host on ${host} to see and change its sign-ins here.` : !link.client ? `Shown when ${host} is connected.` : !facts.why || facts.trying ? "Asking…" : facts.slow ? `${facts.why}.` : `Couldn't be shown: ${facts.why}.` }), ...(bad ? [again] : [])] : [];
+    const rows: HTMLElement[] = none ? [el("p", { className: "muted", textContent: facts.old ? `Update Sagebrush on ${host} to see and change its sign-ins here.` : !link.client ? `Shown when ${host} is connected.` : !facts.why || facts.trying ? "Asking…" : facts.slow ? `${facts.why}.` : `Couldn't be shown: ${facts.why}.` }), ...(bad ? [again] : [])] : [];
     for (const p of programs) {
       const line = (who: (Node | string)[], first: boolean, ...acts: HTMLElement[]) => rows.push(el("div", { className: "si-row" }, el("span", { className: "si-agent", textContent: first ? p.name : "" }), el("span", { className: "si-who" }, ...who), el("span", { className: "si-acts" }, ...acts)));
       if (!p.installed) { line([el("span", { className: "muted", textContent: p.asking ? "…" : "not installed: a chat with it offers to install it" })], true); continue; }

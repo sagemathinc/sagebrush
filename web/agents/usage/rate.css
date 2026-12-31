@@ -1,0 +1,47 @@
+.win .pace { --amount: light-dark(#2a78d6, #5c9ee8); margin-top: 14px; padding: 14px 16px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.win .pace-head { display: flex; align-items: center; gap: 12px; }
+.win .pace-head h4 { margin: 0; font-size: 15px; }
+.win .pace-state { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 650; }
+.win .pace-icon { flex: none; width: 17px; height: 17px; }
+.win .pace-icon:is(.more, .right) { color: light-dark(#2f7d3a, #6cc079); } .win .pace-icon.out { color: light-dark(#c0322b, #ff8a80); } .win .pace-icon:is(.measuring, .lost, .none) { color: var(--muted); }
+.win .pace-how { flex: none; width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; color: var(--muted); font-size: 13px; line-height: 1; position: relative; }
+.win .pace-how::after { content: ""; position: absolute; inset: -9px; } .win .pace-how:is(:hover, [aria-expanded="true"]) { color: var(--ink); background: var(--side); }
+.win .pace-note { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
+.win .pace-tiles { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin: 12px 0 0; font-size: inherit; }
+.win .pace-tiles dd { font-size: 27px; line-height: 1.15; font-weight: 650; } .win .pace-tiles small { font-size: 13px; white-space: nowrap; font-weight: 400; color: var(--muted); }
+.win .pace-tiles dt { font-size: 12.5px; color: var(--muted); }
+.win .pace-gauge { margin-top: 14px; }
+.win .pace-scale { position: relative; height: 18px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.win .pace-lasts, .win .pace-far { position: absolute; top: 0; white-space: nowrap; } .win .pace-lasts { padding: 0 5px; }
+.win .pace-track { position: relative; height: 12px; border-radius: 4px; background: light-dark(#dbe8f8, #24364b); }
+.win .pace-used { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--amount); }
+.win .pace-over { position: absolute; top: 0; bottom: 0; border-radius: 0 4px 4px 0; background: repeating-linear-gradient(135deg, light-dark(#174f96, #a9cdf7) 0 3px, var(--amount) 3px 7px); }
+.win .pace-tick { position: absolute; top: -16px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 2px var(--card); }
+.win .pace-subs { list-style: none; margin: 14px 0 0; padding: 0; font-size: 13px; }
+.win .pace-sub { display: grid; grid-template-columns: minmax(0, 1fr) minmax(56px, 1fr) 72px 126px 168px; align-items: center; gap: 0 10px; min-height: 27px; }
+.win .pace-sub.here { margin-inline: -7px; padding-inline: 7px; background: var(--side); border-radius: 6px; outline-offset: -2px; }
+.win .pace-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win .pace-bar { height: 6px; border-radius: 3px; background: light-dark(#dbe8f8, #24364b); overflow: hidden; } .win .pace-bar i { display: block; height: 100%; border-radius: 0 3px 3px 0; background: var(--amount); }
+.win .pace-bar.unknown { background: none; border: 1px dashed light-dark(#a9a69b, #6b736c); }
+.win .pace > .btn { margin-top: 10px; }
+.win .pace-left { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.win :is(.pace-reset, .pace-lost) { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.win .pace-lost { display: flex; align-items: center; gap: 4px; color: var(--ink); } .win .pace-lost .pace-icon { width: 13px; height: 13px; }
+@media (max-width: 600px) {
+  .win .pace { padding: 12px 12px 10px; } .win .pace-head { gap: 9px; } .win .pace-state { font-size: 14px; } .win .pace-tiles { display: flex; flex-wrap: wrap; } .win .pace-tiles > div { flex: 1 1 calc(50% - 8px); min-width: max-content; }
+  .win .pace-how { width: 28px; height: 28px; } .win .pace-how::after { inset: -8px; }
+  /* (a name and what's left of it; its bar; its reset, and what's unused then) */
+  .win .pace-sub { display: flex; flex-wrap: wrap; gap: 3px 10px; padding: 8px 0; } .win .pace-sub + .pace-sub { border-top: 1px solid var(--line); }
+  .win .pace-name { flex: 1 1 0; } .win .pace-left { order: 1; } .win .pace-bar { order: 2; flex: 0 0 100%; box-sizing: border-box; } .win .pace-reset { order: 3; flex: 1 0 auto; } .win .pace-lost { order: 4; }
+}
+.win .lim.five { grid-template-rows: 18px minmax(18px, auto); }
+/* (a phone zoomed in: what's beside goes below) */
+@media (max-width: 300px) {
+  .win .pace-head { flex-wrap: wrap; justify-content: space-between; } .win .pace-state { order: 1; flex: 0 0 100%; }
+  .win .pace-tiles > div { flex-basis: 100%; min-width: 0; } .win .pace-scale > span:first-child:not(.pace-far) { display: none; }
+  .win :is(.lim, .lim.five) { grid-template-rows: none; } .win .lim-row { grid-template-columns: 42px minmax(24px, 1fr) 34px; } .win .lim-when { grid-column: 1 / -1; }
+}
+@media (forced-colors: active) { .win .pace-over { forced-color-adjust: none; background: repeating-linear-gradient(135deg, Canvas 0 3px, CanvasText 3px 7px); } .win :is(.pace-track, .pace-bar) { border: 1px solid CanvasText; } .win :is(.pace-used, .pace-bar i, .pace-tick) { background: CanvasText; } }
+.win .pace-not { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--side); font-size: 13px; }
+/* (as tall as the least of them till the first computer has answered) */
+.win .pace.waits { min-height: 190px; }

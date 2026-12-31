@@ -707,7 +707,7 @@ try {
 
   // ---- the host is started again (an update): its shells end with it, and each is there anew by itself, in its folder
   {
-    const anew = "The host restarted: this is a new shell.", kinds = () => H.terms.list({ key: "" }).map((t) => t.kind).sort().join();
+    const anew = "Sagebrush restarted: this is a new shell.", kinds = () => H.terms.list({ key: "" }).map((t) => t.kind).sort().join();
     const again = () => { H = startHost(opts("lab box", ".host-a")); };
     const tab = (i) => press(`${D}.querySelectorAll('.ht-tab')[${i}]`);
     await until(`!!${row}`, 15000);

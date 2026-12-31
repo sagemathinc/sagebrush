@@ -46,7 +46,7 @@ await rig("agents-older-hosts", async (K) => {
   old.add(h1); old.add(h2);
   await K.pair(H1); await K.pair(H2); await K.open();
   await marksPage();
-  ok(await where(/^Your bookmarks and your history are kept in this browser only\. (lite and big-server|big-server and lite) run older host programs, which can't keep them\. Update them there\.$/), "both computers older: Bookmarks says that they're in this browser only, and which to update", await P.ev(WHERE));
+  ok(await where(/^Your bookmarks and your history are kept in this browser only\. (lite and big-server|big-server and lite) run an older Sagebrush, which can't keep them\. Update them there\.$/), "both computers older: Bookmarks says that they're in this browser only, and which to update", await P.ev(WHERE));
   const list = () => P.ev(`document.querySelector("#marks-page").innerText`);
   ok(/Nothing yet/.test(await list()) && !/pair both browsers/.test(await list()), "…and nothing of pairing another browser with them", await list());
   await K.shot("older-both");
@@ -61,18 +61,18 @@ await rig("agents-older-hosts", async (K) => {
   // ---- a chat there: before the question
   asked.length = 0;
   await hush(); await menu(sums, "Clear context…");
-  ok(await said(/^lite runs an older host program, which can't clear a chat's context\. Update it there\. Nothing was cleared\.$/) && await P.ev(`!document.querySelector(".cl-clear-go")`), "Clear context…: said before the question, which isn't asked", await K.said());
+  ok(await said(/^lite runs an older Sagebrush, which can't clear a chat's context\. Update it there\. Nothing was cleared\.$/) && await P.ev(`!document.querySelector(".cl-clear-go")`), "Clear context…: said before the question, which isn't asked", await K.said());
   await menu(sums, "Export…");
-  ok(await seen(`/lite runs an older host program, which can't export a chat\\. Update it there\\./.test(${DLG}?.innerText ?? "")`) && await P.ev(`![...${DLG}.querySelectorAll("button, input")].some((b) => b.type === "radio" || b.textContent === "Export")`), "Export…: said before there's anything to choose", await P.ev(`${DLG}?.innerText`));
+  ok(await seen(`/lite runs an older Sagebrush, which can't export a chat\\. Update it there\\./.test(${DLG}?.innerText ?? "")`) && await P.ev(`![...${DLG}.querySelectorAll("button, input")].some((b) => b.type === "radio" || b.textContent === "Export")`), "Export…: said before there's anything to choose", await P.ev(`${DLG}?.innerText`));
   await K.shot("older-export"); await shut();
   ok(asked.length === 2 && asked.every(([, p]) => js(p) === "{}"), "…each found out by asking with nothing", asked);
 
   // ---- one of them updated: told apart by name
   old.delete(h2); await K.open(); await marksPage();
-  ok(await where(/^Your bookmarks, with their first lines, and your history are also kept on big-server, where your agents can search them\. lite runs an older host program, which can't keep them\. Update it there\.$/), "one updated: which keeps them, and which doesn't", await P.ev(WHERE));
+  ok(await where(/^Your bookmarks, with their first lines, and your history are also kept on big-server, where your agents can search them\. lite runs an older Sagebrush, which can't keep them\. Update it there\.$/), "one updated: which keeps them, and which doesn't", await P.ev(WHERE));
   ok(await until(() => kept(H2).includes("mark"), 15_000) && !kept(H1).length, "…and what was made before is given to the one that keeps it", [kept(H1), kept(H2)]);
   await go(relay); await hush(); await P.ev(`(document.querySelector(${js(T)}).click(), true)`);
-  ok(await said(/lite runs an older host program, which can't keep bookmarks\. Update it there\. Until then bookmarks are kept on big-server, and in this browser\./), "a bookmark made then: where it's kept", await K.said());
+  ok(await said(/lite runs an older Sagebrush, which can't keep bookmarks\. Update it there\. Until then bookmarks are kept on big-server, and in this browser\./), "a bookmark made then: where it's kept", await K.said());
   await hush(); await menu(relay, "Clear context…");
   ok(await seen(`!!document.querySelector(".cl-clear-go")`), "a chat on the one that can: Clear context… asks as ever"); await P.ev(`(document.querySelector(".cl-foot button").click(), true)`);
   await menu(relay, "Export…");
@@ -83,7 +83,7 @@ await rig("agents-older-hosts", async (K) => {
   const KEPT = `(${DLG}?.querySelector(".prj-kept:not([hidden])")?.innerText ?? "")`, NOT_YET = "Whether big-server keeps them isn't known yet.";
   let answer = gate(h2);
   await K.open(); await marksPage();
-  const open1 = await where(/^Your bookmarks and your history are kept in this browser\. Whether big-server keeps them isn't known yet\. lite runs an older host program, which can't keep them\. Update it there\.$/), words1 = await P.ev(WHERE);
+  const open1 = await where(/^Your bookmarks and your history are kept in this browser\. Whether big-server keeps them isn't known yet\. lite runs an older Sagebrush, which can't keep them\. Update it there\.$/), words1 = await P.ev(WHERE);
   await go(sums); await hush(); await P.ev(`(document.querySelector("#log .user > .mark-msg").click(), true)`);
   const toast1 = await said(/can't keep bookmarks\. Update it there\. Until then bookmarks are kept in this browser\. Whether big-server keeps them isn't known yet\./), words2 = await K.said();
   await P.ev(`(document.querySelector("#log .user > .mark-msg").click(), true)`);
@@ -115,7 +115,7 @@ await rig("agents-older-hosts", async (K) => {
   slowAll = true; answer = gate(h1, h2); await K.open(); await go(sums); await hush();
   await make("Night owl"); const t0 = Date.now(), done = await seen(`!${DLG}`, 8000), took = Date.now() - t0, quiet = await P.ev(`document.querySelector("#toast").hidden || !/older/.test(document.querySelector("#toast").innerText)`);
   answer();
-  ok(done && took > 1500 && took < 6000 && quiet && await soon("Night owl") && await said(/run older host programs, which can't keep projects\. Update them there\. Until then projects are kept in this browser only\./), "no answer within three seconds: it's made, and the words come by themselves with the answer", [done, took, quiet, await K.said()]);
+  ok(done && took > 1500 && took < 6000 && quiet && await soon("Night owl") && await said(/run an older Sagebrush, which can't keep projects\. Update them there\. Until then projects are kept in this browser only\./), "no answer within three seconds: it's made, and the words come by themselves with the answer", [done, took, quiet, await K.said()]);
   // (the window closed, or another name typed, while it waits)
   answer = gate(h1, h2); await K.open(); await go(sums); await hush();
   await make("Gone wren"); await sleep(600); await P.ev(`([...${DLG}.querySelectorAll("button")].find((b) => b.textContent === "Cancel").click(), true)`);
@@ -128,7 +128,7 @@ await rig("agents-older-hosts", async (K) => {
   answer = gate(h2); await K.open(); await go(sums); await K.press("#new"); await K.item("New project…"); await seen(`${KEPT}.includes("lite runs")`);
   await P.send("Input.insertText", { text: "Mixed finch" }); const part = await P.ev(KEPT); await go2(); await sleep(600); const early = await made("Mixed finch");
   answer();
-  ok(part.endsWith(NOT_YET) && !early && await seen(`/^Not made yet: .*press Make it again/.test(${NO}) && ${KEPT}.includes("run older host programs")`) && !(await made("Mixed finch")), "one known to be too old, one still to answer: Make it waits for that one too", [part, early, await P.ev(NO), await P.ev(KEPT)]);
+  ok(part.endsWith(NOT_YET) && !early && await seen(`/^Not made yet: .*press Make it again/.test(${NO}) && ${KEPT}.includes("run an older Sagebrush")`) && !(await made("Mixed finch")), "one known to be too old, one still to answer: Make it waits for that one too", [part, early, await P.ev(NO), await P.ev(KEPT)]);
   await shut(); await hush(); old.delete(h2); slowAll = false;
 
   // ---- two computers of one name
@@ -136,7 +136,7 @@ await rig("agents-older-hosts", async (K) => {
   await K.open(); await marksPage();
   const at = (id) => P.ev(`(() => { const r = JSON.parse(localStorage.getItem("sb-hosts-v1")).find((x) => x.id === ${js(id)}); return r.name + " (added " + new Date(r.paired).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric" }) + ")"; })()`);
   const [n1, n2] = [await at(h1), await at(h2)];
-  ok(n1 !== n2 && await seen(`(${WHERE}).includes(${js(`also kept on ${n2}, `)}) && (${WHERE}).includes(${js(`${n1} runs an older host program`)})`), "two computers of one name: when each was added is beside it", [n1, n2, await P.ev(WHERE)]);
+  ok(n1 !== n2 && await seen(`(${WHERE}).includes(${js(`also kept on ${n2}, `)}) && (${WHERE}).includes(${js(`${n1} runs an older Sagebrush`)})`), "two computers of one name: when each was added is beside it", [n1, n2, await P.ev(WHERE)]);
   await P.ev(`(() => { const k = "sb-hosts-v1", l = JSON.parse(localStorage.getItem(k)); for (const r of l) r.name = r.id === ${js(h1)} ? "lite" : "big-server"; localStorage.setItem(k, JSON.stringify(l)); return true; })()`);
 
   // ---- both as new as the page: as ever
@@ -151,7 +151,7 @@ await rig("agents-older-hosts", async (K) => {
 
   // ---- an older one is updated, and slow to answer as it's back
   old.add(h1); old.add(h2); await K.open(); await marksPage();
-  const before = await where(/in this browser only\. .* run older host programs/), port = H2.transport.loopbackPort, online = (is) => P.until(`document.querySelector('#threads .thost[data-key="host:${h2}"] .conn')?.classList.contains("on") === ${is}`, 60_000);
+  const before = await where(/in this browser only\. .* run an older Sagebrush/), port = H2.transport.loopbackPort, online = (is) => P.until(`document.querySelector('#threads .thost[data-key="host:${h2}"] .conn')?.classList.contains("on") === ${is}`, 60_000);
   await K.stop(H2); await online(false); const gone = await P.ev(WHERE);
   old.delete(h2); answer = gate(h2);
   const again = K.start("big-server", port);

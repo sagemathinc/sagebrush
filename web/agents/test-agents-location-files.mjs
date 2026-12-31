@@ -277,6 +277,24 @@ try {
   await typeEnd(" here");
   await settle(`${NOTES}.t.endsWith("newer still here")`);
   ok("LF-replaced", (await ev(`${NOTES}.t`)) === "# Notes\n\nnewer still here" && (await ev(`window.__oldLoc.files.get("/notes.txt").t`)) === "# Notes\n\nthe new place", "…replaced with nothing unsaved: its text shown, still editing, an edit written there and only there", await ev(`({ now: ${NOTES}.t, old: window.__oldLoc.files.get("/notes.txt").t, ta: ${TA}?.value })`));
+  // (what's typed while the place registered anew is still being read, in one go or gone for a moment: the same field, its
+  //  caret where it was, every letter in the file)
+  for (const [how, before, there] of [["at once", "", " here"], ["slow to read", "(window.__holdRead = new Promise((r) => { window.__goRead = r; }), 1)", " here"], ["with another line changed there", "(window.__holdRead = new Promise((r) => { window.__goRead = r; }), 1)", " there"]]) {
+    await settle(`${label} === "Saved"`);
+    const from = await ev(`(() => { const t = ${TA}; window.__field = t; t.focus(); t.setSelectionRange(3, 3); return t.value; })()`);
+    if (before) await ev(before);
+    await register(from.replace(/ here$/, "") + there);
+    await send("Input.insertText", { text: "Q" });
+    const at = await ev(`[${TA} === window.__field, document.activeElement === window.__field, ${TA}?.selectionStart, ${TA}?.value]`);
+    await ev(`(window.__goRead?.(), window.__holdRead = null, 1)`);
+    const want = from.slice(0, 3) + "Q" + from.slice(3).replace(/ here$/, "") + there;
+    await settle(`${NOTES}.t === ${JSON.stringify(want)} && ${label} === "Saved"`);
+    ok(`LF-anew-${how.replace(/ /g, "-")}`, at[0] && at[1] && at[2] === 4 && (await ev(`${NOTES}.t`)) === want && (await ev(`${TA}?.value`)) === want, `the place registered anew while the person types (${how}): the same field and caret, and every letter in the file`, { at, file: await ev(`${NOTES}.t`), ta: await ev(`${TA}?.value`), want });
+    // (as it was)
+    await ev(`(() => { const t = ${TA}; t.focus(); t.setSelectionRange(3, 4); return document.execCommand("delete"); })()`);
+    if (there !== " here") await ev(`(() => { const t = ${TA}, n = t.value.length; t.setSelectionRange(n - 6, n); return document.execCommand("insertText", false, " here"); })()`);
+    await settle(`${NOTES}.t === ${JSON.stringify(from)} && ${label} === "Saved"`);
+  }
   // (the text put back while its save is still on its way: already in the editor, so what's typed goes on from it)
   await ev(`(window.__hold = new Promise((r) => { window.__go = r; }), true)`);
   await typeEnd(" then");

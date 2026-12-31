@@ -279,7 +279,7 @@ const c = C.create("claude", "a").id;
 
   // ---- an older host doesn't run it without its limits
   const file = join(chats, c, "meta.json"); let e = ""; try { readState(file, CHAT_META); } catch (y) { e = y.message; }
-  ok(/newer host/.test(e) && JSON.parse(readFileSync(file, "utf8")).v === 2 && C.get(c)?.meta.mode === "plan", "a conversation held back: a host from before modes leaves it closed, this one reads it", e);
+  ok(/newer Sagebrush/.test(e) && JSON.parse(readFileSync(file, "utf8")).v === 2 && C.get(c)?.meta.mode === "plan", "a conversation held back: a host from before modes leaves it closed, this one reads it", e);
   await mode(c, "");
   ok(JSON.parse(readFileSync(file, "utf8")).v === 1 && readState(file, CHAT_META)?.id === c, "…no longer held back: any host opens it again");
 }

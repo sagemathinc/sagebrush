@@ -40,7 +40,7 @@ globalThis.clearTimeout = (t) => { if (!clocks.delete(t)) clear(t); };
 const runs = (ms) => [...clocks].filter((t) => t.ms === ms), pass = (ms) => { for (const t of runs(ms)) { clocks.delete(t); t.f(); } };
 const H = startHost({ dir, name: "Box", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, kernels: { command: () => command, limits: { detachedMs: GONE, startMs: START, perHost: 6, keepBytes: 5000, sendBytes: 2000, messageBytes: 200_000 } }, log: (s) => lines.push(s) });
 const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
-const page = async (device, kind = "browser", fresh = true) => (await pairedClient({ ...at, device }, { kind, ...(fresh ? { code: H.pairingLink().code } : {}) })).client;
+const page = async (device, kind = "browser", fresh = true) => (await pairedClient({ yes: H, ...at, device }, { kind, ...(fresh ? { code: H.pairingLink().code } : {}) })).client;
 const msgs = (c, id) => c.notes.filter((m) => m.method === "kernel.msg" && m.params.id === id).map((m) => m.params);
 const exit = (c, id) => c.notes.find((m) => m.method === "kernel.exit" && m.params.id === id)?.params.why;
 const text = (c, id, run) => msgs(c, id).filter((x) => x.m?.id === run && x.m.text !== undefined).map((x) => x.m.text).join("");
@@ -293,7 +293,7 @@ ok(sagebrushCommand(dir, {}, () => "/usr/bin/sagebrush")?.[0] === join(dir, "bin
     return { m: end?.[0], why: end?.[1].why ?? "", no, gone };
   };
   let r = await tries(bad);
-  ok(/^it didn't start: .+ ended with status 2: The sagebrush command\. .*SB_SAGEBRUSH=.*restart the host/.test(r.why) && r.no?.r === "no_program" && /SB_SAGEBRUSH=/.test(r.no.m) && r.gone === r.why, "SB_SAGEBRUSH names an obsolete program: said (also to a page that was away as it ended), and installing is refused", r);
+  ok(/^it didn't start: .+ ended with status 2: The sagebrush command\. .*SB_SAGEBRUSH=.*restart Sagebrush/.test(r.why) && r.no?.r === "no_program" && /SB_SAGEBRUSH=/.test(r.no.m) && r.gone === r.why, "SB_SAGEBRUSH names an obsolete program: said (also to a page that was away as it ended), and installing is refused", r);
   r = await tries(JSON.stringify([process.execPath, new URL("./stubs/sagebrush", import.meta.url).pathname]));
   ok(r.m === "kernel.msg" && !r.why, "…one that works: nothing said", r);
   writeFileSync(join(dir, "bin", "sagebrush"), readFileSync(bad)); chmodSync(join(dir, "bin", "sagebrush"), 0o755);

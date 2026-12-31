@@ -100,11 +100,11 @@ export function openPerson(o: PersonOptions) {
     const f = existsSync(path) ? readState(path, FILE_STATE) : null;
     if (f) {
       const whole = same(macOf(f, true), f.mac);
-      if (!whole && !same(macOf(f), f.mac)) doubt = "the file with your posts was changed outside this host";
-      else if (f.host !== o.host) doubt = "the host's folder was copied or restored from elsewhere";
+      if (!whole && !same(macOf(f), f.mac)) doubt = "the file with your posts was changed outside Sagebrush";
+      else if (f.host !== o.host) doubt = "Sagebrush's folder was copied or restored from elsewhere";
       else if (f.place !== place) {
         moved = (f.moved ?? 0) + 1;
-        doubt = "the host's folder was copied or restored from elsewhere" + (f.seq === kept && moved > 1 ? `. That's ${moved} starts in a row with nothing else changed: this computer may give the folder a new number at each start (some containers do), and then every start asks this` : "");
+        doubt = "Sagebrush's folder was copied or restored from elsewhere" + (f.seq === kept && moved > 1 ? `. That's ${moved} starts in a row with nothing else changed: its computer may give the folder a new number at each start (some containers do), and then every start asks this` : "");
       }
       // (the file is written first, then the counter: one step ahead is a stop between the two)
       else if (f.seq < kept || (!doubt && kept < f.seq - 1)) doubt = "the file with your posts is an older copy, or its counter is";
@@ -118,7 +118,7 @@ export function openPerson(o: PersonOptions) {
     } else if (kept) { doubt = "the file with your posts is gone"; seq = kept; }
   } catch (e) { stuck = `the file with your posts can't be read, and is left as it is (${(e as Error).message})`; log(`[board] ${(e as Error).message}`); }
   // (there was no room to make it: nothing is known of where it will be)
-  if (none) { stuck = "this host had no room for the board as it started: make some, then start it again"; seq = 0; }
+  if (none) { stuck = "there was no room for the board as Sagebrush started: make some, then start it again"; seq = 0; }
   // (it stopped between the two writes last time: the counter catches up, so that the set before isn't one step behind)
   if (!doubt && !stuck && kept < seq) try { writeState(o.seqFile, SEQ_STATE, seq); } catch (e) { log(`[board] ${(e as Error).message}`); }
   if (doubt) log(`[board] the person's posts: ${doubt}: they hold for no one until the person keeps them`);
@@ -139,7 +139,7 @@ export function openPerson(o: PersonOptions) {
   const holds = (p: PersonPost) => !p.ended && !p.doubt && (p.until === undefined || p.until > now());
   /** Why a change can't be made now, or null (a counter that couldn't be written is tried again first). */
   function blocked(by: Device): string | null {
-    if (!by || typeof by.device !== "string" || !by.device) return "only a device you paired with this computer can do that";
+    if (!by || typeof by.device !== "string" || !by.device) return "only a paired device can do that";
     if (stuck && seq) try { writeState(o.seqFile, SEQ_STATE, seq); stuck = null; } catch {}
     return stuck;
   }
@@ -167,7 +167,7 @@ export function openPerson(o: PersonOptions) {
       const why = blocked(by), p = posts.get(id);
       if (why) return no(why);
       if (!p) return no("there's no such post of yours");
-      if (p.ended || p.doubt) return no(p.doubt ? "this host can't vouch for it: keep it or withdraw it first" : "it no longer holds: post a new one");
+      if (p.ended || p.doubt) return no(p.doubt ? "Sagebrush can't vouch for it: keep it or withdraw it first" : "it no longer holds: post a new one");
       const { until, for: whose, ...rest } = p, f = what.to ? what.for : whose, u = what.until === undefined ? until : what.until ?? undefined;
       const next: PersonPost = { ...rest, ...(what.text !== undefined ? { text: what.text } : {}), ...(what.to ? { to: [...what.to] } : {}), ...(f?.length ? { for: [...f] } : {}), ...(u !== undefined ? { until: u } : {}), version: p.version + 1, changed: { at: now(), device: by.device } };
       put(next);
@@ -212,6 +212,6 @@ export function openPerson(o: PersonOptions) {
     all: () => [...posts.values()],
     holds,
     /** why the posts here are in doubt, or can't be changed, for the person */
-    trouble: () => stuck ?? doubt ?? ([...posts.values()].some((p) => p.doubt) ? "this host couldn't vouch for some of your posts when it last started" : null),
+    trouble: () => stuck ?? doubt ?? ([...posts.values()].some((p) => p.doubt) ? "Sagebrush couldn't vouch for some of your posts when it last started" : null),
   };
 }

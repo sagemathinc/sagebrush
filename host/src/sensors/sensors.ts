@@ -29,6 +29,7 @@
 // Kept in <host>/sensors/sensors.json (a versioned state file, written before memory changes) and the approved copies
 // in <host>/sensors/approved/<id>.<sha>.json (0600; written before the state names them, so a crash between leaves
 // the approved one running).
+import { mark } from "../agents/marks.ts";
 import { spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -175,6 +176,8 @@ export type SensorsOptions = {
   changed?: () => void;
   /** a script's process started, or ended (the host keeps which run: agents/left.ts) */
   onProcess?: (pid: number | undefined, runs: boolean) => void;
+  /** everything here is stopped (link/stopping.ts): no run begins, and one under way has its time again after */
+  halted?: () => boolean;
   /** the scheduler's tick (tests); default 15 s */
   tickMs?: number;
 };
@@ -216,11 +219,13 @@ export function openSensors(o: SensorsOptions) {
   //  (stopped: nothing more is written but the save stop makes, so a run still ending never writes over the next host)
   const apply = (mutate: (s: State) => void) => { if (stopped) throw new Error("the sensors are stopped"); const copy: State = structuredClone(st); mutate(copy); writeState(path, SENSORS_STATE, keep(copy)); mutate(st); st = keep(st); };
   let saveTimer: ReturnType<typeof setTimeout> | null = null, finalSave = false;
+  /** the last write failed: the file still says what was before */
+  let behind = false;
   const flush = (): boolean => {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
     if (stopped && !finalSave) return false;
-    try { st = keep(st); writeState(path, SENSORS_STATE, st); return true; } catch (e) { log(`[sensors] couldn't save the runs: ${(e as Error).message}`); return false; }
+    try { st = keep(st); writeState(path, SENSORS_STATE, st); behind = false; return true; } catch (e) { behind = true; log(`[sensors] couldn't save the runs: ${(e as Error).message}`); return false; }
   };
   const saveSoon = () => { if (!stopped) saveTimer ??= setTimeout(flush, 100); };
   const running = new Set<string>();
@@ -323,7 +328,7 @@ export function openSensors(o: SensorsOptions) {
     const spec = v.spec as ScriptSpec, title = spec.title, ran: Ver = { kind: "script", sha };
     // (its set-up may have taken a while: as above, one ended, paused or approved anew meanwhile doesn't run. A run taken
     //  off what's owed isn't put back: it's a pause's or a new version's to say when it runs next)
-    const r = await runScript(spec, s.id, () => !(stopped || s.approved?.sha !== sha || s.state === "ended" || (!by && s.state !== "active")));
+    const r = await runScript(spec, s.id, () => !(stopped || s.approved?.sha !== sha || s.state === "ended" || (!by && s.state !== "active")), (kill) => runs.set(s.id, kill)).finally(() => runs.delete(s.id));
     if (!r) return;
     if ("why" in r) { record(s, { at: t0, ms: 0, exit: null, woke: false, error: r.why, ...(by ? { by } : {}) }); failed(s, r.why, title, ran); return; }
     const ms = now() - t0;
@@ -342,7 +347,7 @@ export function openSensors(o: SensorsOptions) {
   }
   type Ran = { code: number | null; out: string; err: string; timedOut: boolean; full: boolean };
   /** Why a run failed, or "". (Its stderr is the script's: quoted wherever it's shown.) */
-  const whyFailed = (r: Ran, spec: ScriptSpec) => (r.timedOut ? `no answer in ${spec.timeout_seconds} s` : r.code === 0 ? "" : r.full ? "stopped: this host ran out of memory" : r.code === null ? "stopped by something else on this host" : `exited ${r.code}${r.err.trim() ? `: ${quote(r.err.trim().split("\n").at(-1), 200)}` : ""}`);
+  const whyFailed = (r: Ran, spec: ScriptSpec) => (r.timedOut ? `no answer in ${spec.timeout_seconds} s` : r.code === 0 ? "" : r.full ? "stopped: memory ran out" : r.code === null ? "stopped by something outside Sagebrush" : `exited ${r.code}${r.err.trim() ? `: ${quote(r.err.trim().split("\n").at(-1), 200)}` : ""}`);
   /** A script, run once as `id`, by its schedule or for its agent's test: what it printed, or why it couldn't be run;
    *  null: `go`, asked just before it starts, said no. `began`: how to end it. */
   async function runScript(spec: ScriptSpec, id: string, go: () => boolean, began?: (kill: () => void) => void): Promise<Ran | { why: string } | null> {
@@ -352,7 +357,7 @@ export function openSensors(o: SensorsOptions) {
     //  missing one)
     const hooked = interp && lang.bin === "node" ? await nodeHooks(interp) : true;
     if (!go()) return null;
-    const why0 = hooked === null ? "this host was too busy to start node" : !interp ? `no ${lang.bin} in this host's system folders (${SYSTEM_PATH})` : !hooked ? `the node in this host's system folders (${interp}) has no module.registerHooks (node 22.15 or later), so node scripts aren't run` : "";
+    const why0 = hooked === null ? "too much was running to start node" : !interp ? `no ${lang.bin} in the system folders (${SYSTEM_PATH})` : !hooked ? `the node in the system folders (${interp}) has no module.registerHooks (node 22.15 or later), so node scripts aren't run` : "";
     if (why0) return { why: why0 };
     // (the approved script, written fresh from the checked copy, never from anything an agent can change, into a
     //  fresh folder of its own outside the host's and the agents' folders: its cwd and its HOME, removed after the run.
@@ -373,7 +378,7 @@ export function openSensors(o: SensorsOptions) {
       if (home) try { rmSync(home, { recursive: true, force: true }); } catch {}
       return { why: `couldn't be set up to run: ${String((e as Error)?.message ?? e).slice(0, 200)}` };
     }
-    const env: Record<string, string> = { HOME: home, PATH: SYSTEM_PATH, LANG: process.env.LANG ?? "C.UTF-8", SB_SENSOR_STATE: stateFile, SB_SENSOR_ID: id, SB_WORK: o.cwd };
+    const env: Record<string, string> = { ...mark(), HOME: home, PATH: SYSTEM_PATH, LANG: process.env.LANG ?? "C.UTF-8", SB_SENSOR_STATE: stateFile, SB_SENSOR_ID: id, SB_WORK: o.cwd };
     const place = placeFor([interp!, ...lang.args, ...(pre ? ["--require", pre] : []), file], env, home);
     const r = await new Promise<{ code: number | null; out: string; err: string; timedOut: boolean }>((resolve) => {
       let out = "", err = "", timedOut = false, done = false, grace: ReturnType<typeof setTimeout> | null = null;
@@ -394,7 +399,8 @@ export function openSensors(o: SensorsOptions) {
         try { p.stderr?.destroy(); } catch {}
         resolve({ code: timedOut ? null : code, out, err, timedOut });
       };
-      const timer = setTimeout(() => { timedOut = true; kill(); grace = setTimeout(() => finish(null), LIMITS.graceMs); }, spec.timeout_seconds * 1000);
+      const late = () => { if (o.halted?.()) { timer = setTimeout(late, spec.timeout_seconds * 1000); return; } timedOut = true; kill(); grace = setTimeout(() => finish(null), LIMITS.graceMs); };
+      let timer = setTimeout(late, spec.timeout_seconds * 1000);
       // (decoded as UTF-8 across chunks (a character split between writes stays whole); the END of each kept, so the
       //  last wake line and the last error line are what's read)
       p.stdout!.setEncoding("utf8"); p.stderr!.setEncoding("utf8");
@@ -410,6 +416,8 @@ export function openSensors(o: SensorsOptions) {
     try { rmSync(home, { recursive: true, force: true }); } catch {}
     return { ...r, full };
   }
+  /** each sensor's run under way: how to end it */
+  const runs = new Map<string, () => void>();
   /** each conversation's test under way: how to end it */
   const tests = new Map<string, () => void>();
   // (at most 4 at once; the rest wait their turn, none refused. A sensor already running isn't queued by its schedule (a
@@ -430,7 +438,7 @@ export function openSensors(o: SensorsOptions) {
   }
   // (nothing starts while the person pauses: queued runs wait for the resume)
   function pump() {
-    while (active < LIMITS.concurrent && !stopped && !o.watches.isPaused()) {
+    while (active < LIMITS.concurrent && !stopped && !o.watches.isPaused() && !o.halted?.()) {
       // (never two runs of one sensor at once: the next whose sensor isn't running)
       const i = queue.findIndex((q) => !running.has(q.s.id));
       if (i < 0) break;
@@ -451,7 +459,7 @@ export function openSensors(o: SensorsOptions) {
   /** Sensors due now are owed a run (once, however many were missed), their next set, both saved before they wait for
    *  a slot (if that can't be saved, the run waits for the next tick: never run twice). Not while paused. */
   function tick() {
-    if (stopped || o.watches.isPaused()) return;
+    if (stopped || o.watches.isPaused() || o.halted?.()) return;
     const t = now();
     for (const s of st.sensors) {
       if (s.state !== "active" || !s.approved) continue;
@@ -484,7 +492,7 @@ export function openSensors(o: SensorsOptions) {
     propose(chat: string, x: unknown, replaces?: string): { ok: true; sensor: Sensor; text: string } | { ok: false; why: string } {
       const v = validateSpec(x);
       if (!v.ok) return v;
-      if (live().length + o.watches.live() >= 2000) return { ok: false, why: "this host has 2000 watches and sensors, a backstop against a runaway agent. End ones you no longer need" };
+      if (live().length + o.watches.live() >= 2000) return { ok: false, why: "this computer has 2000 watches and sensors, a backstop against a runaway agent. End ones you no longer need" };
       if (st.sensors.filter((s) => s.chat === chat && s.proposal && s.state !== "ended").length >= LIMITS.proposals) return { ok: false, why: `this conversation has ${LIMITS.proposals} proposals waiting; the person hasn't looked yet` };
       // (proposals per conversation in the last day, turned-down and ended ones too, kept with the sensors: proposing
       //  and deleting can't go on without end, a restart included)
@@ -564,7 +572,7 @@ export function openSensors(o: SensorsOptions) {
       const v = validateSpec({ ...x, kind: "script", title: "test", purpose: "", schedule: { kind: "interval", minutes: 60 } });
       if (!v.ok) return v;
       if (tests.has(chat)) return { ok: false, why: "another test of yours is still running: wait for it" };
-      if (stopped || active >= LIMITS.concurrent) return { ok: false, why: `${LIMITS.concurrent} scripts are running on this host now: try again in a while` };
+      if (stopped || active >= LIMITS.concurrent) return { ok: false, why: `${LIMITS.concurrent} scripts are running now: try again in a while` };
       const spec = v.spec as ScriptSpec, t0 = now();
       let over = false, kill = () => {};
       active++; tests.set(chat, () => { over = true; kill(); });
@@ -618,10 +626,16 @@ export function openSensors(o: SensorsOptions) {
     live() { return live().length; },
     /** Conversations with an active sensor (the wake budget's share counts them with the watches'). */
     liveChats() { return [...new Set(st.sensors.filter((s) => s.state === "active").map((s) => s.chat))]; },
-    /** A conversation removed: its sensors end. */
-    forget(chat: string) { for (const s of st.sensors) if (s.chat === chat && s.state !== "ended") { s.state = "ended"; s.endedAt = now(); delete s.proposal; s.due = false; s.why = "its conversation was removed"; } tests.get(chat)?.(); rmSync(join(sdir, `test-${createHash("sha256").update(chat).digest("hex").slice(0, 12)}.json`), { force: true }); flush(); tidy(); changed(); },
+    /** …by their ids, each with what's approved and what's proposed of it. */
+    running: (chat: string) => st.sensors.filter((s) => s.chat === chat && s.state !== "ended").map((s) => `${s.id}:${(s.approved?.sha ?? "").slice(0, 64)}:${(s.proposal?.sha ?? "").slice(0, 64)}`),
+    /** What archiving a conversation would stop, by title. */
+    stops: (chat: string) => st.sensors.filter((s) => s.chat === chat && s.state !== "ended").map((s) => s.approved?.title ?? s.label?.title ?? s.id),
+    /** A conversation removed or archived: its sensors end, and a run of theirs under way with them. */
+    forget(chat: string, why = "its conversation was removed") { const its = st.sensors.filter((s) => s.chat === chat && s.state !== "ended"); for (const s of its) { s.state = "ended"; s.endedAt = now(); delete s.proposal; s.due = false; s.why = why; runs.get(s.id)?.(); } tests.get(chat)?.(); rmSync(join(sdir, `test-${createHash("sha256").update(chat).digest("hex").slice(0, 12)}.json`), { force: true }); if (its.length || behind) { flush(); tidy(); changed(); } },
     tick,
     /** Tests: wait for every queued and running run to finish. */
+    /** Everything here goes on after a stop: what is due now runs. */
+    goOn: tick,
     async idle() { while (active || queue.length) await new Promise((r) => setTimeout(r, 20)); },
     flush,
     /** Stop: no more runs, and the runs under way killed (their process groups). */

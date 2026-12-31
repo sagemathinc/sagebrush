@@ -152,7 +152,7 @@ if (process.platform === "linux") await part("install and uninstall", async () =
   ok(r.code !== 0 && readFileSync(foreign, "utf8") === theirs && !existsSync(dirJ), "install over a unit sagebrush-host didn't write: refused, the unit and the folder untouched", r.out);
   const before = readFileSync(unit, "utf8");
   r = await exec(v1, ["install", "--no-start", "--dir", dirJ]);
-  ok(r.code !== 0 && /is the host in/.test(r.out) && readFileSync(unit, "utf8") === before && !existsSync(dirJ), "install over another host's unit (the same name): refused, nothing changed", r.out);
+  ok(r.code !== 0 && /is Sagebrush in/.test(r.out) && readFileSync(unit, "utf8") === before && !existsSync(dirJ), "install over another host's unit (the same name): refused, nothing changed", r.out);
   // (which channel it follows is news only where a host was on another before)
   const chan = (c) => exec(v1, ["install", "--no-start", "--dir", join(home, "instC"), "--name", "chan", "--update-url", `https://releases.example/${c}`, "--channel", c]);
   r = await chan("stable");
@@ -472,7 +472,7 @@ esac`);
   ok(r.code === 0 && /Already running/.test(r.out) && !/Started:/.test(r.out) && (await st()).pid === pid1 && linkOf(r.out) && readFileSync(unitF, "utf8") === unit1 && unit1.includes(`SB_CLAUDE=${agent}`) && r.out.includes(`\n  ${H} install --new-path\n`), "installed again with nothing new, from a shell with another PATH: not restarted, the PATH and programs it had kept, and it says so", r.out);
   // (a relay that asks for a token, and none given: said as it's installed, with the link, and by pair later)
   const RP = await freePort(), relay = startRelay({ origin: `ws://127.0.0.1:${RP}`, port: RP, hostname: "127.0.0.1", admit: ({ token }) => (token === "s3cret-token" ? { account: "a" } : null), log: () => {} });
-  const R = `ws://127.0.0.1:${RP}`, refused = `The relay at ${R} refuses this host: it has no relay token. The link works only in a browser on this machine.`;
+  const R = `ws://127.0.0.1:${RP}`, refused = `The relay at ${R} refuses this computer: it has no relay token. The link works only in a browser on this machine.`;
   r = await inst(v1, ["install", `--relay=${R}`]);
   ok(r.code === 0 && /^No relay token/m.test(r.out) && r.out.includes(refused) && r.out.includes(`\n  ${H} install\n`) && linkOf(r.out) && !badCommands(r.out).length, "a relay that refuses it for want of a token: install says so, with the link that then works only there, and what to do", r.out);
   r = await inst(H, ["pair"]);
@@ -516,7 +516,7 @@ esac`);
     ok(conf() === ",/dev" && s.ready === "0.1.2" && kept() === "dev", "a host whose install named no channel follows dev", { conf: conf(), s });
     r = await inst(v1, ["install", "--update-url", `${W}/stable`]);
     s = await look();
-    ok(conf() === ",/stable" && /stable channel, not this host's dev/.test(s.status), "…and refuses stable's releases, whatever folder it looks in", s);
+    ok(conf() === ",/stable" && /stable channel, not this one's dev/.test(s.status), "…and refuses stable's releases, whatever folder it looks in", s);
     {
       // (as an install of 0.1.2 for stable leaves it while it waits to restart the host, dev's 0.1.2 downloaded before: a check then)
       const f = join(D, "config.json"), text = readFileSync(f, "utf8"), c = JSON.parse(text);
@@ -538,11 +538,11 @@ esac`);
     ok(s.ready === "0.1.2" && kept() === "stable" && asked.includes(`stable/${exeName("0.1.2", platformKey())}`) && readFileSync(exeOf(D, "0.1.2")).equals(readFileSync(v2)), "…at its next check: dev's download dropped, stable's taken, the very program dev has", { s, asked });
     r = await inst(v1, ["install", "--update-url", `${W}/dev`]);
     s = await look();
-    ok(conf() === "stable,/dev" && /dev channel, not this host's stable \(to change it, run the dev channel's install line\)/.test(s.status), "a host on stable refuses dev's releases, and says how to change", s);
+    ok(conf() === "stable,/dev" && /dev channel, not this one's stable \(to change it, run the dev channel's install line\)/.test(s.status), "a host on stable refuses dev's releases, and says how to change", s);
     kid.kill("SIGKILL");
     await until(async () => { const x = await st(); return x && x.pid !== s.pid; }, 15000, 100);
     s = await look();
-    ok(conf() === "stable,/dev" && /not this host's stable/.test(s.status), "…started again too: its channel is its install's, not its program's", s);
+    ok(conf() === "stable,/dev" && /not this one's stable/.test(s.status), "…started again too: its channel is its install's, not its program's", s);
     // (install.sh itself, stable's: a new host)
     const D3 = join(h, "second");
     writeFileSync(join(home, "stable-install.sh"), at["stable/install.sh"]);
@@ -571,7 +571,7 @@ esac`);
   if (eacces) tries.push(["a port this user can't have", ["--port", "1"], /isn't this user's/]);
   for (const [what, opts, why] of tries) {
     r = await inst(v2, ["install", ...opts]);
-    ok(r.code !== 0 && why.test(r.out) && !/own host may be running/.test(r.out) && files() === F0 && C0() === c0 && (await st())?.pid === pidU, `${what}: refused, and nothing was touched`, r.out);
+    ok(r.code !== 0 && why.test(r.out) && !/may be running from this folder already/.test(r.out) && files() === F0 && C0() === c0 && (await st())?.pid === pidU, `${what}: refused, and nothing was touched`, r.out);
   }
   busyPort.stop(true);
 
@@ -615,11 +615,11 @@ esac`);
   await until(() => existsSync(join(D, "state", "install.lock")), 15_000, 20);
   await sleep(1000); // (its files written)
   let t0 = Date.now(), r2 = await inst(H, ["install"]);
-  ok(r2.code === 0 && Date.now() - t0 < 8000 && /is in place already\. The host is waiting for 1 turn\(s\), and then restarts by itself: there's nothing more to do\. What's sent to it meanwhile is kept/.test(r2.out) && r2.out.includes(`\n  ${H} upgrade --now\n`) && !/NOT |rror|nother install/.test(r2.out) && (await st()).pid === pid2, "install run a second time while the first waits: it says what the host waits for, at once, and it's no failure", { ms: Date.now() - t0, r2 });
+  ok(r2.code === 0 && Date.now() - t0 < 8000 && /is in place already\. Sagebrush is waiting for 1 turn\(s\), and then restarts by itself: there's nothing more to do\. What's sent to it meanwhile is kept/.test(r2.out) && r2.out.includes(`\n  ${H} upgrade --now\n`) && !/NOT |rror|nother install/.test(r2.out) && (await st()).pid === pid2, "install run a second time while the first waits: it says what the host waits for, at once, and it's no failure", { ms: Date.now() - t0, r2 });
   { const F = files(); r2 = await inst(H, ["install", "--name-host", "other"]);
     ok(r2.code === 1 && /asks for something else, so it changed nothing: run it again once that's done/.test(r2.out) && files() === F && (await st()).pid === pid2, "…one that asks for another option: nothing changed, and it says to run it again after", r2); }
   r2 = await inst(H, ["install", "--new-path"]);
-  ok(r2.code === 0 && /is in place already\. The host is waiting for 1 turn/.test(r2.out) && (await st()).draining?.when === "idle", "…with --new-path, where the PATH is the one it has: the same install, and no failure", r2);
+  ok(r2.code === 0 && /is in place already\. Sagebrush is waiting for 1 turn/.test(r2.out) && (await st()).draining?.when === "idle", "…with --new-path, where the PATH is the one it has: the same install, and no failure", r2);
   { const F = files(); r2 = await inst(H, ["install", "--new-path"], { PATH: `${PATH}:/opt/more` });
     ok(r2.code === 1 && /asks for something else/.test(r2.out) && files() === F && (await st()).pid === pid2, "…where it's another: something else", r2); }
   await cl2.call("chat.send", { conversation: chat, id: "t1b", text: "sent as it waits" });
@@ -637,7 +637,7 @@ esac`);
     await until(async () => (await st())?.draining, 15_000, 50);
     r2 = await inst(H, ["install", "--now", "--new-path"]);
     r = await first1; s = await st();
-    ok(r2.code === 0 && /It doesn't wait any more: the host restarts now/.test(r2.out), "a second install with --now, while the first waits: the turn is stopped", r2); }
+    ok(r2.code === 0 && /It doesn't wait any more: Sagebrush restarts now/.test(r2.out), "a second install with --now, while the first waits: the turn is stopped", r2); }
   ok(r.code === 0 && s.pid !== pid3 && args().includes("--name=-desk"), "with --now: the turn is stopped and the host restarts at once (a name that starts with a dash is a name)", { out: r.out, s });
   rmSync(hold, { force: true });
   await again();
@@ -756,7 +756,7 @@ esac`);
     r = await go;
     atExit = () => {};
     s = await until(async () => { const x = await st(); return x && !x.waiting && x; }, 10000, 100);
-    ok(waited && r.code === 1 && /NOT STARTED: the host didn't come up/.test(r.out) && /it runs again/.test(r.out) && !/^NOT STARTED: port/m.test(r.out) && files() === F && s?.port === P2 && s.pid !== p, "its port free again as the new process waits, which then can't start: the options from before are put back, and the host runs", { waited, code: r.code, same: files() === F, port: s?.port, P2, version: s?.version, why: whyNot(r.out), end: r.out.slice(-300) });
+    ok(waited && r.code === 1 && /NOT STARTED: Sagebrush didn't come up/.test(r.out) && /it runs again/.test(r.out) && !/^NOT STARTED: port/m.test(r.out) && files() === F && s?.port === P2 && s.pid !== p, "its port free again as the new process waits, which then can't start: the options from before are put back, and the host runs", { waited, code: r.code, same: files() === F, port: s?.port, P2, version: s?.version, why: whyNot(r.out), end: r.out.slice(-300) });
     rmSync(odd);
     if (had) renameSync(`${odd}.aside`, odd);
   }
@@ -828,7 +828,7 @@ esac`);
     await halt(); rmSync(join(D, "state", "newer-0.1.6"), { recursive: true }); writeFileSync(`${D}.hang`, "");
     r = await inst(late6, ["install"]);
     rmSync(`${D}.hang`); s = await st();
-    ok(r.code === 1 && /the host didn't come up within/.test(r.out) && /it runs again: sagebrush-host 0\.1\.5/.test(r.out) && s?.version === "0.1.5" && devices() === now && existsSync(join(D, "state", "newer-0.1.6", "sessions.json")), "…and one that hangs once it has changed them: the install puts them back", { out: r.out, s, now, is: devices() });
+    ok(r.code === 1 && /Sagebrush didn't come up within/.test(r.out) && /it runs again: sagebrush-host 0\.1\.5/.test(r.out) && s?.version === "0.1.5" && devices() === now && existsSync(join(D, "state", "newer-0.1.6", "sessions.json")), "…and one that hangs once it has changed them: the install puts them back", { out: r.out, s, now, is: devices() });
   }
   });
   await service("a host that can't be asked, uninstall", async () => {
@@ -848,7 +848,7 @@ esac`);
   old.stop(true);
   rmSync(layout(D).admin, { force: true });
   r = await inst(v2, ["install", "--name-host", "x"]);
-  ok(r.code !== 0 && /its host doesn't answer/.test(r.out) && C0() === c1 && files() === F3, "a service that runs with a host that doesn't answer: left alone too", r.out);
+  ok(r.code !== 0 && /Sagebrush doesn't answer/.test(r.out) && C0() === c1 && files() === F3, "a service that runs with a host that doesn't answer: left alone too", r.out);
   rmSync(join(sd, "active"));
   const t2 = Date.now();
   r = await inst(H, ["pair"]);
@@ -859,7 +859,7 @@ esac`);
   await sleep(1500);
   on = true; run1();
   r = await early;
-  ok(r.code === 0 && linkOf(r.out) && /Waiting for the host to start/.test(r.out), "pair while the service starts: it waits for the host, then prints a link", r.out);
+  ok(r.code === 0 && linkOf(r.out) && /Waiting for Sagebrush to start/.test(r.out), "pair while the service starts: it waits for the host, then prints a link", r.out);
   await halt();
   // (one run by hand on the same folder)
   const own = spawnTracked(H, ["run", "--dir", D], { env: { HOME: h, PATH, SB_CLAUDE: agent }, stdio: "ignore" });

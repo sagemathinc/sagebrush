@@ -21,7 +21,8 @@ let clock = Date.now();
 const lines = [];
 const verbs = new VerbTable();
 verbs.register({ name: "chat.echo", params: (r) => r, handler: (p, ctx) => ({ said: p?.text, kind: ctx.peer.kind, id: ctx.peer.id }) });
-verbs.register({ name: "chat.much", params: (r) => r, handler: (p) => ({ i: p.i, text: "x".repeat(p.size) }) });
+let much = 0, onMuch = () => {};
+verbs.register({ name: "chat.much", params: (r) => r, handler: (p, ctx) => { much++; onMuch(ctx); return { i: p.i, text: "x".repeat(p.size) }; } });
 let gate = null, waiting = 0;
 verbs.register({ name: "chat.waits", params: (r) => r, handler: async () => { waiting++; await gate; return {}; } });
 const hooks = [];
@@ -29,7 +30,9 @@ verbs.register({ name: "chat.hooks", params: (r) => r, handler: (_, ctx) => { co
 const T = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "test host" }, loopback: { port: await freePort(), origins: ["https://sagebrush.example"] }, log: (l) => lines.push(l), sessions: { now: () => clock } });
 const at = { url: `ws://127.0.0.1:${T.loopbackPort}/sagebrush`, hostId: T.keys.id, hostKey: T.keys.noise.raw };
 const within = (p, ms = 5000) => Promise.race([p, sleep(ms).then(() => ({ code: "timeout" }))]);
-const pair = async (kind = "browser") => { const device = newDevice(); const { code } = T.pairing(); const r = await pairedClient({ ...at, device }, { kind, code }); return { device, ...r }; };
+const pair = async (kind = "browser") => { const device = newDevice(); const { code } = T.pairing(); const r = await pairedClient({ yes: T, ...at, device }, { kind, code }); return { device, ...r }; };
+/** The person's yes to the next device that comes (slow-reader.mjs). */
+const yesToNext = () => until(() => { const d = T.sessions.list().devices.find((x) => x.unanswered); return !!d && T.sessions.answerHere(d.key); }, 5000);
 
 // ---- loopback is not trusted
 {
@@ -40,6 +43,34 @@ const pair = async (kind = "browser") => { const device = newDevice(); const { c
   T.pairing();
   const wrong = await pairedClient({ ...at, device }, { code: "AAAABBBBCCCC" });
   ok(wrong.reply?.error?.data?.reason === "bad-code", "a wrong code over loopback: refused");
+}
+
+// ---- a new one that nobody answers for in its time: it's told, and so is the other, over a restart too
+{
+  const dir = join(home, "asks"), start = async (ms) => startTransport({ stateDir: dir, verbs: new VerbTable(), host: { name: "asks" }, loopback: { port: await freePort(), origins: [] }, log() {}, sessions: { askTtlMs: ms } });
+  const to = (X, device) => ({ url: `ws://127.0.0.1:${X.loopbackPort}/sagebrush`, hostId: X.keys.id, hostKey: X.keys.noise.raw, device }), over = (c) => c.notes.filter((m) => m.method === "device.over" && ["time", "asked"].includes(m.params.why)).length;
+  const X = await start(1500), a = newDevice(), b = newDevice(), A = await pairedClient(to(X, a), { code: X.pairing().code }), B = await pairedClient(to(X, b), { code: X.pairing().code });
+  const early = over(B.client);
+  ok(B.reply.result.answered === false && B.reply.result.ends > Date.now() && await until(() => over(A.client) === 1 && over(B.client) === 1, 5000) && !early, "its time over: both are told, once it is", [A.client.notes, B.client.notes]);
+  await B.client.call("device.ask", {});
+  ok(await until(() => over(A.client) === 2 && over(B.client) === 2, 5000), "asked anew, and over again: told again");
+  await B.client.call("device.ask", {}); X.stop();
+  const Y = await start(1500), B2 = await pairedClient(to(Y, b), {});
+  ok(B2.reply.result.answered === false && (B2.reply.result.over === "asked" || await until(() => over(B2.client) === 1, 5000)), "a host started again goes on with the time that was left", B2.reply);
+  // (that was its third request)
+  const no = await B2.client.call("device.ask", {}), A2 = await pairedClient(to(Y, a), {}), its = async () => (await A2.client.call("device.list", {})).result, one = (l) => l.devices.find((d) => !d.answered);
+  ok(await until(() => over(B2.client) > 0 || B2.reply.result.over, 5000) && one(await its())?.over === "asked", "it has asked as often as it may: the list says so", await its());
+  ok((await B2.client.call("device.ask", {})).result?.over === "asked", "…and so is it told", no);
+  // (another connection of one that waits: nothing on it either; two more wait, and the next is refused)
+  const B3 = await pairedClient(to(Y, b), {}), more = []; for (let i = 0; i < 2; i++) more.push(await pairedClient(to(Y, newDevice()), { code: Y.pairing().code }));
+  const link = Y.pairing().code, D = newDevice(), many = await pairedClient(to(Y, D), { code: link });
+  ok(many.reply.error?.data?.reason === "many" && await until(() => A2.client.notes.some((m) => m.method === "device.turnedAway" && m.params.n === 1), 5000) && (await its()).turnedAway === 1, "three wait: the next is refused, and the person's browser hears it", many.reply);
+  Y.sessions.remove(keyOf(a), Y.sessions.list().devices.find((d) => d.unanswered && d.key !== keyOf(b)).key);
+  ok((await pairedClient(to(Y, D), { code: link })).reply.result?.answered === false, "…its link is still good once there's room");
+  const list = await B3.client.call("device.list", {}), other = await B3.client.call("device.remove", { key: keyOf(a) });
+  ok(list.error?.data?.reason === "unanswered" && other.error?.data?.reason === "unanswered" && [B2, B3].every((x) => x.client.notes.every((m) => m.method === "device.over")), "one that waits is told nothing on a second connection, and can remove nobody else", [B2.client.notes, B3.client.notes]);
+  ok((await B3.client.call("device.remove", { key: keyOf(b) })).result?.removed === true && await until(() => B2.client.closeInfo && B3.client.closeInfo, 5000) && Y.sessions.hello(keyOf(b), { kind: "browser" }).reason === "removed", "…but itself: both its connections end, and its key is refused", B3.client.closeInfo);
+  Y.stop();
 }
 
 // ---- pairing, and hello first and only
@@ -267,7 +298,7 @@ let A;
   const full = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (r, s) => (s.upgrade(r) ? undefined : new Response("no", { status: 400 })), websocket: { open(w) { w.close(4429, "this token has 16 hosts already"); }, message() {} } });
   const said = [];
   const fl = relayLink({ relay: `ws://127.0.0.1:${full.port}`, keys: loadKeys(join(home, "state7")), token: "t0ken", accept: () => ({ message() {}, closed() {} }), log: (l) => said.push(l) });
-  ok(await until(() => said.length > 0, 5000) && /refused this host: this token has 16 hosts already/.test(said[0]) && fl.state === "refused", "a relay that refuses the host with its reason: the host's log says it", said);
+  ok(await until(() => said.length > 0, 5000) && /refused this computer: this token has 16 hosts already/.test(said[0]) && fl.state === "refused", "a relay that refuses the host with its reason: the host's log says it", said);
   fl.stop(); full.stop(true);
   const port = await freePort();
   let e = null;
@@ -344,12 +375,18 @@ console.log("stopped " + T.link.state);
   const C = await pair("cli");
   const slow = async (n, size, ms, more = {}) => {
     const p = Bun.spawn([process.execPath, join(import.meta.dir, "slow-reader.mjs"), JSON.stringify({ at: { ...at, hostKey: Buffer.from(at.hostKey).toString("base64") }, code: T.pairing().code, n, size, ms, ...more })], { stdout: "pipe", stderr: "inherit" });
+    await yesToNext();
     const other = (await C.client.call("chat.echo", { text: "beside it" })).result?.said; // (the others go on)
     return { ...JSON.parse(await new Response(p.stdout).text() || "{}"), other };
   };
   const a = await slow(40, 1e6, 1500);
   ok(a.whole === 40 && a.closed === null && a.other === "beside it", "40 MB for a client that stands still a while: all of it comes once it reads on, and the connection stays", a);
-  const b = await slow(90, 1e6, 3000);
+  // (it stands still till the host has taken all ninety, or has ended its connection before, and no time is said here: between
+  //  two calls the host may send what is ready, so for a client that read on earlier less would wait than is too much)
+  const till = join(home, "taken"), on = () => void Bun.write(till, "");
+  much = 0; onMuch = (ctx) => { if (much === 1) ctx.conn.onClose(on); if (much === 90) setTimeout(on, 0); };
+  const b = await slow(90, 1e6, 0, { till });
+  onMuch = () => {};
   ok(b.whole < 90 && b.closed === 4413 && b.other === "beside it", "90 MB: more than waits for one: its connection is closed, and it's told so", b);
   // (one that removes itself, and reads what it asked for only later: what was said before the end still comes, then the end)
   const r = await slow(1, 12e6, 1200, { leaves: true });
@@ -364,7 +401,7 @@ console.log("stopped " + T.link.state);
   // (one that goes while it stands still, with a call the host is still at: what waited for it goes too)
   const MB = async () => { for (let i = 0; i < 3; i++) { await sleep(50); Bun.gc(true); } return Math.round(process.memoryUsage().external / 1e6); };
   let free; gate = new Promise((r) => (free = r));
-  const before = await MB(), p = Bun.spawn([process.execPath, join(import.meta.dir, "slow-reader.mjs"), JSON.stringify({ at: { ...at, hostKey: Buffer.from(at.hostKey).toString("base64") }, code: T.pairing().code, n: 45, size: 1e6, ms: 30_000, waits: true })], { stderr: "inherit" });
+  const before = await MB(), p = Bun.spawn([process.execPath, join(import.meta.dir, "slow-reader.mjs"), JSON.stringify({ at: { ...at, hostKey: Buffer.from(at.hostKey).toString("base64") }, code: T.pairing().code, n: 45, size: 1e6, ms: 30_000, waits: true })], { stderr: "inherit" }); await yesToNext();
   let held = 0; for (let k = 0; k < 60 && held < before + 25; k++) held = await MB();
   p.kill(); await p.exited;
   let after = held; for (let k = 0; k < 20 && after > before + 10; k++) after = await MB();
@@ -375,7 +412,7 @@ console.log("stopped " + T.link.state);
 {
   const lines = [], S = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r, s) => (s.upgrade(r) ? undefined : new Response("no")), websocket: { open(ws) { ws.close(4429, "no\nmore\u2028hosts\x1b[2K"); }, message() {} } });
   const T4 = startTransport({ stateDir: join(home, "state4b"), verbs: new VerbTable(), host: { name: "h4" }, relay: { url: `ws://127.0.0.1:${S.port}` }, log: (l) => lines.push(l) });
-  ok(await until(() => lines.some((l) => /refused this host: no more hosts \[2K$/.test(l))) && !lines.some((l) => /[\n\u2028\x1b]/.test(l)), "why a relay closed: one line", lines);
+  ok(await until(() => lines.some((l) => /refused this computer: no more hosts \[2K$/.test(l))) && !lines.some((l) => /[\n\u2028\x1b]/.test(l)), "why a relay closed: one line", lines);
   T4.stop(); S.stop(true);
 }
 T.stop();

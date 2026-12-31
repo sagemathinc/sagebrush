@@ -89,7 +89,7 @@ try {
   // ---- a release it must refuse, or can't get: said in plain words, the host's own in the line's title
   const faults = [
     ["expired", () => release("0.1.4", { until: Date.now() - DAY }), /past its date/, /expired/],
-    ["badly signed", () => release("0.1.4", { key: OTHER }), /isn't signed the way this host requires/, /signature/],
+    ["badly signed", () => release("0.1.4", { key: OTHER }), /isn't signed the way that computer requires/, /signature/],
     ["other bytes", () => release("0.1.4", { served: Buffer.from("#!/bin/sh\necho 9.9.9\n") }), /wasn't what its release says/, /sha256/],
     ["no answer", () => { release("0.1.4"); set({ away: true }); }, /couldn't download/, /HTTP 503/],
   ];
@@ -134,7 +134,7 @@ try {
   await close();
   // (a message meanwhile: the host has it, and its line in the chat says when it goes; one of two is taken back)
   await newThere(); await forget();
-  const waits = `[...document.querySelectorAll("#log .user.queued")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`, WAITS = "Goes once the host has updated";
+  const waits = `[...document.querySelectorAll("#log .user.queued")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`, WAITS = "Goes once Sagebrush there has updated";
   await say("sent as it waits");
   ok(await seen(`${waits}.some((t) => t.includes("sent as it waits") && t.includes("${WAITS}"))`) && (await P.ev(box)) === "" && said("sent as it waits") === 1 && H.chats.busy() === 1, "HU-kept: a message while it waits is taken by the host, begins nothing, and its line says when it goes", { waits: await P.ev(waits), box: await P.ev(box) });
   await say("on second thought");
@@ -150,7 +150,7 @@ try {
   r = await says(/^Restarting… /);
   ok(r.ok && /connecting|restarting to update/.test(await P.ev(`document.querySelector("dialog.host-page-dlg .hp-state").textContent`)), "HU-restarting: the turn over: \"Restarting…\"", r.line);
   await shot("restarting");
-  r = await says(/^0\.1\.3, .*0\.1\.4 didn't start there \(the disk is <b>full<\/b>\), so the host went back to 0\.1\.3\./, 20_000);
+  r = await says(/^0\.1\.3, .*0\.1\.4 didn't start there \(the disk is <b>full<\/b>\), so Sagebrush went back to 0\.1\.3\./, 20_000);
   ok(r.ok && starts.join() === "0.1.3,0.1.4,0.1.4,0.1.4 back,0.1.3", "HU-rolled-back: a version that doesn't start: back on the one before, with why, as text", { line: r.line, starts });
   await shot("rolled-back");
   const answered = (t) => new Set(H.chats.list().flatMap((c) => H.chats.get(c.id).after(0, 1e6)).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`reply to: ${t}`)).map((e) => e.params.turn_id)).size;
@@ -359,7 +359,7 @@ try {
   await says(/hasn't answered yet/); await sleep(400);
   tellPage(now); await sleep(200);
   r = { line: await P.ev(line) };
-  ok(/^Updating to 0\.1\.8 once 1 running turn ends .*The host hasn't answered yet\./.test(r.line), "HU-no-answer-waiting: Now without an answer while it waits: said, and it stays to be read", r.line);
+  ok(/^Updating to 0\.1\.8 once 1 running turn ends .*hasn't answered yet\./.test(r.line), "HU-no-answer-waiting: Now without an answer while it waits: said, and it stays to be read", r.line);
   await P.ev(`(window.setTimeout = window.__timers, true)`);
   // (one that goes back to an older version, begun on that computer: Now asks for that, not for an update)
   now = { status: "up to date", turns: 1, draining: { to: "0.1.6", when: "idle", waiting: 1 } };
@@ -375,6 +375,7 @@ try {
   // (a host that doesn't say how many turns run there: what this page knows of its chats counts, in "Your hosts" too)
   hold();
   await close(); await newThere(); await say("hold on, third"); await running(1);
+  await P.until(`!!document.querySelector("#threads .thread.on .dot")`);
   now = { ready: "0.1.8", status: "ready 0.1.8", turns: undefined };
   tellPage(now);
   await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
@@ -391,18 +392,18 @@ try {
   r = await says(/^0\.1\.7, doesn't update itself /, 5000);
   ok(r.ok && /wasn't told where its updates come from/.test(r.line) && /How to update it/.test(r.line) && !(await buttons()).length, "HU-no-url: a host with no update URL: it doesn't update itself, and how to", r.line);
   await P.ev(`(document.querySelector("dialog[open] .host-ver details").open = true)`);
-  ok((await P.ev(line)).includes(`Run the host's installer (install.sh) again on that host, from where you got it, with --dir ${dir}.`), "HU-by-hand: …by its installer, run again there, on the folder it's in", await P.ev(line));
+  ok((await P.ev(line)).includes(`Run Sagebrush's installer (install.sh) again on that computer, from where you got it, with --dir ${dir}.`), "HU-by-hand: …by its installer, run again there, on the folder it's in", await P.ev(line));
   await shot("by-hand");
   tellPage({ service: false, ready: "0.1.8", status: "ready 0.1.8" });
   r = await says(/started by hand/);
   ok(r.ok && !(await buttons()).length && (await P.ev(sign)) === null, "HU-no-service: one started by hand: no Update that it would refuse", { line: r.line, b: await buttons() });
-  ok(/Stop it where it runs, then run the host's installer/.test(r.line), "HU-no-service-stop: …and it's stopped first: its installer goes over none that runs by hand", r.line);
+  ok(/Stop it where it runs, then run Sagebrush's installer/.test(r.line), "HU-no-service-stop: …and it's stopped first: its installer goes over none that runs by hand", r.line);
   tellPage({ service: false, dir: "/srv/a b/it's\nhere" });
   r = await says(/from where you got it\. It keeps/);
   ok(r.ok, "HU-odd-folder: a folder's name that can't stand in a line to run is left out", r.line);
   tellPage({ ready: "0.1.9", status: "ready 0.1.9", note: { kind: "rolled-back", from: "0.1.7", to: "0.1.8", at: 1, text: "the upgrade to 0.1.8 failed: not enough memory; rolled back to 0.1.7." } });
   r = await says(/0\.1\.9 is ready/);
-  ok(/0\.1\.8 didn't start there \(not enough memory\), so the host went back to 0\.1\.7\./.test(r.line), "HU-back-and-newer: a newer one ready doesn't hide that the last one failed, nor why", r.line);
+  ok(/0\.1\.8 didn't start there \(not enough memory\), so Sagebrush went back to 0\.1\.7\./.test(r.line), "HU-back-and-newer: a newer one ready doesn't hide that the last one failed, nor why", r.line);
   const nasty = `<img src=x onerror="window.__got=1">`, long = `${nasty}\u202e${"very long ".repeat(9000)}`;
   tellPage({ status: `error ${long}` });
   r = await says(/last look for a new version failed/);

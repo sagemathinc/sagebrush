@@ -2374,15 +2374,15 @@ class MatrixSpace_:
         """
         return _sa().Integer(self._nrows * self._ncols)
 
-    def random_element(self, density=None, num_bound=None, den_bound=None, x=None, y=None, *args, **kwds):
-        """A random matrix (with the given density of nonzero entries).
+    def random_element(self, density=None, num_bound=None, den_bound=None, x=None, y=None, **kwds):
+        """A random matrix, with random_matrix()'s options.
 
         EXAMPLES::
 
             sage: MatrixSpace(QQ, 3).random_element().parent()
             Full MatrixSpace of 3 by 3 dense matrices over Rational Field
         """
-        return random_matrix(self._base, self._nrows, self._ncols, density=density, num_bound=num_bound, den_bound=den_bound, x=x, y=y)
+        return random_matrix(self._base, self._nrows, self._ncols, density=density, num_bound=num_bound, den_bound=den_bound, x=x, y=y, **kwds)
 
     def __eq__(self, o):
         return isinstance(o, MatrixSpace_) and (o._base, o._nrows, o._ncols) == (self._base, self._nrows, self._ncols)
@@ -8291,8 +8291,38 @@ def kernel(A):
     return A.kernel()
 
 
-def random_matrix(base, nrows, ncols=None, algorithm="randomize", density=None, num_bound=None, den_bound=None, x=None, y=None, **kwds):
-    """A random matrix over ZZ or QQ (algorithm='unimodular': determinant 1).
+_RANDOM_ALGORITHMS = ("randomize", "echelon_form", "echelonizable", "subspaces", "unimodular", "diagonalizable", "unitary", "bistochastic")
+_RANDOM_OPTIONS = ("density", "x", "y", "num_bound", "den_bound", "distribution", "min", "max", "rank", "num_pivots", "upper_bound", "max_tries",
+                   "eigenvalues", "dimensions", "implementation")
+
+
+def _refuse_random_options(base, algorithm, given, done=("randomize",)):
+    """Refuse an algorithm that random_matrix() doesn't have over base, and
+    every option in the dict given that nothing has read (each was ignored,
+    and the matrix looked like the one asked for)."""
+    if algorithm not in _RANDOM_ALGORITHMS:
+        raise ValueError("random_matrix() has no algorithm %r; its names are %s" % (algorithm, ", ".join(_RANDOM_ALGORITHMS)))
+    if algorithm not in done:
+        raise NotImplementedError("random_matrix(..., algorithm=%r) over %r is not available in sagebrush yet" % (algorithm, base))
+    for k in given:
+        if k not in _RANDOM_OPTIONS:
+            raise TypeError("random_matrix() got an unexpected keyword argument %r" % k)
+    for k, v in given.items():
+        if v is not None:
+            raise NotImplementedError("random_matrix(..., %s=...) over %r%s is not available in sagebrush yet" % (
+                k, base, "" if algorithm == "randomize" else " with algorithm=%r" % algorithm))
+
+
+def random_matrix(base, nrows, ncols=None, algorithm="randomize", density=None, num_bound=None, den_bound=None, x=None, y=None, sparse=False, **kwds):
+    """A random matrix, square if ncols is not given.
+
+    Over ZZ the entries are from 0 to x - 1, or from x to y - 1; over QQ
+    num_bound and den_bound bound the numerators and denominators.  With
+    density=d each entry is drawn with probability d and is 0 otherwise.
+    algorithm='unimodular' gives a square matrix over ZZ or QQ with
+    determinant 1.  An option or algorithm that is not available is refused.
+    sparse=True gives a dense matrix with the same entries: sagebrush's
+    matrices are all dense.
 
     EXAMPLES::
 
@@ -8300,7 +8330,16 @@ def random_matrix(base, nrows, ncols=None, algorithm="randomize", density=None, 
         Full MatrixSpace of 3 by 3 dense matrices over Rational Field
         sage: random_matrix(QQ, 3, algorithm='unimodular').det()
         1
+        sage: set(random_matrix(ZZ, 20, x=0, y=2).list()) == {0, 1}
+        True
+        sage: random_matrix(QQ, 3, 4, algorithm='echelonizable', rank=2)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: random_matrix(..., algorithm='echelonizable') over Rational Field is not available in sagebrush yet
     """
+    if _is_ff(base):
+        given = {k: v for k, v in (("num_bound", num_bound), ("den_bound", den_bound), ("x", x), ("y", y)) if v is not None}
+        return _ffmat().random_matrix(base, nrows, ncols, algorithm=algorithm, density=density, sparse=sparse, **given, **kwds)
     if _is_padic(base) or not _plain_base(base):
         # (other rings got integer entries labelled with the ring: a
         # "random matrix over GF(5)[x]" of small integers)
@@ -8308,7 +8347,16 @@ def random_matrix(base, nrows, ncols=None, algorithm="randomize", density=None, 
     import random as _r
     sa = _sa()
     nrows, n = _shape(nrows, nrows if ncols is None else ncols)
+    given = dict(kwds)
     if algorithm == "unimodular":
+        given.update(density=density, num_bound=num_bound, den_bound=den_bound, x=x, y=y)
+    elif base is not sa.QQ or x is not None or y is not None:
+        # (the bounds of a fraction, where the entries are integers)
+        given.update(num_bound=num_bound, den_bound=den_bound)
+    _refuse_random_options(base, algorithm, given, ("randomize", "unimodular"))
+    if algorithm == "unimodular":
+        if nrows != n:
+            raise ValueError("a unimodular matrix is square, not %d x %d" % (nrows, n))
         # a product of random elementary matrices
         m = [[int(i == j) for j in range(n)] for i in range(nrows)]
         for _ in range(3 * n):
@@ -8317,18 +8365,21 @@ def random_matrix(base, nrows, ncols=None, algorithm="randomize", density=None, 
                 c = _r.choice([-2, -1, 1, 2])
                 m[i] = [a + c * b for a, b in zip(m[i], m[j])]
         return Matrix(base, m, n)
+    lo, hi = -2, 2
+    if x is not None:
+        lo, hi = (0, int(x) - 1) if y is None else (int(x), int(y) - 1)
+        if lo > hi:
+            raise TypeError("x must be < y" if y is not None else "x must be > 0")
+    elif y is not None:
+        raise TypeError("random_matrix(..., y=...) needs x too: the entries are from x to y - 1")
 
     def entry():
         if density is not None and _r.random() >= density:
             return 0
-        if base is sa.QQ and (num_bound is not None or den_bound is not None or x is None):
+        if base is sa.QQ and x is None:
             nb = 2 if num_bound is None else int(num_bound)
             db = 2 if den_bound is None else int(den_bound)
             return _F(_r.randint(-nb, nb), _r.randint(1, max(db, 1)))
-        lo = -2 if x is None else int(x)
-        hi = 2 if y is None else int(y)
-        if y is None and x is not None:
-            lo, hi = 0, int(x) - 1
         return _r.randint(lo, hi)
     return Matrix(base, [[entry() for _ in range(n)] for _ in range(nrows)], n)
 

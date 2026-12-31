@@ -65,6 +65,8 @@ export type LinuxFrameDeps = {
   cloud?: FrameHostOptions["cloud"];
   /** the pictures a message of the person's shows, being read (null: it shows none), to go with it */
   pictures?(message: string): Promise<MessagePictures> | null;
+  /** a picture Codex drew: kept in this browser's files */
+  drew?: FrameHostOptions["drew"];
   /** what goes to the agent after a message of the person's (their memory: page/global.ts); given: whether it did; afresh:
    *  the chat's agent starts again with nothing */
   more?(chat: string, message: string): Promise<string>;
@@ -292,7 +294,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     own.say("Loading…");
     d.begun?.();
     host = hostFrame({
-      win: window, frame, origin: d.origin, grant: d.grant, call: d.call, ...(d.cloud ? { cloud: d.cloud } : {}),
+      win: window, frame, origin: d.origin, grant: d.grant, call: d.call, ...(d.cloud ? { cloud: d.cloud } : {}), ...(d.drew ? { drew: d.drew } : {}),
       look: () => look,
       dressed: () => { dressed = true; seen(); },
       memory: memoryChosen,
@@ -432,7 +434,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
         const switching = !!opts.history && !!was && was !== aid;
         const carryBox = switching ? el("input", { type: "checkbox", checked: true }) : null;
         here.onclick = () => { setAgent(id, aid); if (switching) opts.carry?.(!!carryBox?.checked); close(aid); };
-        const there = el("a", { className: "lp-opt lp-link", href: ON_COMPUTER[aid] }, el("b", { textContent: `${a.short} on your computer` }), el("span", { textContent: aid === "claude" ? "Run Sagebrush's agent with Claude Code on your computer, and chat here." : "Add your computer as a host on the Agents page, and use Codex there." }));
+        const there = el("a", { className: "lp-opt lp-link", href: ON_COMPUTER[aid] }, el("b", { textContent: `${a.short} on your computer` }), el("span", { textContent: aid === "claude" ? "Run Sagebrush's agent with Claude Code on your computer, and chat here." : "Add your computer on the Agents page, and use Codex there." }));
         // (this page has the way itself: its hosts' window, where it's offered)
         there.onclick = (e: MouseEvent) => { if (aid !== "codex" || !hostsOffered()) return; e.preventDefault(); close(null); openHostsDialog(); };
         const why = el("details", { className: "lp-why" }, el("summary", { textContent: "Which should I choose?" }), ...WAYS_HELP.map(([t, x]) => el("p", {}, el("b", { textContent: t + ": " }), x)));

@@ -32,7 +32,7 @@ export function systemFor(o: { identity: string; standing: string; small: boolea
   return `${o.identity}
 ${o.standing}
 
-You work with tools: call one for each step. When you're done, reply to the person in plain text (Markdown) with no tool call: that ends your turn.${o.strict ? "\nThis host runs open models in strict mode: your file tools work inside your working folder only, and you can't run commands." : ""}
+You work with tools: call one for each step. When you're done, reply to the person in plain text (Markdown) with no tool call: that ends your turn.${o.strict ? "\nSagebrush runs open models in strict mode here: your file tools work inside your working folder only, and you can't run commands." : ""}
 
 Rules:
 ${rules.map((r) => `- ${r}`).join("\n")}`;

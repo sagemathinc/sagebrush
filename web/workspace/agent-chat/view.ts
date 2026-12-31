@@ -3,7 +3,7 @@
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
 import { againAt, type EndKind, END_ROW } from "./turn-end";
 import { messageKey } from "./preface";
-import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, pictureOf, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 import { creditHelp, creditLinks, creditWords } from "./credit-help";
 import { subscriptionHtml, useBox } from "./use-box";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
@@ -24,6 +24,9 @@ export interface TurnHooks {
   /** whether a turn runs in another tab, so that its permission prompts are answered there */
   inOtherTab?(turn: Turn): boolean;
   openArtifact(id: string): void;
+  /** a picture the agent drew, by its file: its blob: URL, if it is at hand (else it's asked for, and the turn drawn again).
+   *  Without this, none is shown */
+  picture?(path: string): { url: string } | null;
   md(src: string): string;
   /** An imported answer with files resolved by its host. */
   mdWithFiles?(src: string, attached: string[]): string;
@@ -41,7 +44,7 @@ export interface TurnHooks {
   retry?(turn: Turn, other: boolean, drawn?: unknown): void;
   /** a turn that was cut off, not by the person, and that the agent's next one would go on with: the person's Stop for it
    *  (null: none is offered) */
-  ended?(turn: Turn): { kind: EndKind; again?: number; paused?: boolean; goOn?: () => void; stuck?: boolean; /** its context may be cleared for its agent to go on, with its last messages or not */ afresh?: { why: keyof typeof AFRESH_WHY; go(again: boolean): Promise<void> }; /** its agent can go back to before it; further: to the turn before the one it went back to already */ back?: { further: boolean; go(): Promise<void> } } | null;
+  ended?(turn: Turn): { kind: EndKind; again?: number; paused?: boolean; goOn?: () => void; stuck?: boolean; /** its context may be cleared for its agent to go on, with its last messages or not */ afresh?: { why: keyof typeof AFRESH_WHY; go(again: boolean): Promise<void> }; /** its agent can go back to before it; further: to the turn before the one it went back to already; soon: it was asked to, and does once the turn that runs has ended */ back?: { further: boolean; soon?: boolean; go(): Promise<void> } } | null;
   dontGoOn?(turn: Turn): (() => Promise<void>) | null;
   /** a turn's node is to be drawn anew (the person pressed what runs in it now, to see it) */
   redraw?(turn: Turn): void;
@@ -54,7 +57,7 @@ export interface TurnHooks {
   newKey?(turn: Turn): void;
 }
 
-const CUT: Record<string, string> = { stopped: "the host stopped or restarted", upgrade: "the host restarted for an upgrade", disk: "the host couldn't write to its disk", memory: "its program was ended, probably as memory ran out", signal: "something on the host ended its program", exit: "its program ended" };
+const CUT: Record<string, string> = { stopped: "Sagebrush stopped or restarted there", upgrade: "Sagebrush restarted for an upgrade", halt: "everything on its computer was stopped", disk: "its computer couldn't write to its disk", memory: "its program was ended, probably as memory ran out", signal: "something on its computer ended its program", exit: "its program ended" };
 /** Why a chat's context may be cleared for its agent to go on. */
 const AFRESH_WHY = {
   stuck: "The provider refused this chat more than once. Something earlier in it probably sets off its filter, and will again.",
@@ -139,7 +142,7 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
     messageTags(e) +
-    (e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent && !(un.gone !== undefined && e.unsent_why === "page") ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run", "page", "turn"]) as "full"] ?? UNSENT.unknown}</div>` : e.steers && un.gone === undefined ? `<div class="tag">${STEERING}</div>` : e.mode === "queued" ? `<div class="tag">${e.receipt_reason === "update" && !un.update?.off ? "Goes once the host has updated" : un.gone !== undefined ? `Queued: ${esc(un.gone)} can't be used here now` : un.waitsFor === undefined ? un.goesTo ? `<span class="goes-to"><span>Queued: sent to </span><span class="name" title="${esc(un.goesTo)}">${esc(un.goesTo)}</span><span> when the current turn ends</span></span>` : "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
+    (e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent && !(un.gone !== undefined && e.unsent_why === "page") ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run", "page", "turn"]) as "full"] ?? UNSENT.unknown}</div>` : e.steers && un.gone === undefined ? `<div class="tag">${STEERING}</div>` : e.mode === "queued" ? `<div class="tag">${e.receipt_reason === "update" && !un.update?.off ? "Goes once Sagebrush there has updated" : un.gone !== undefined ? `Queued: ${esc(un.gone)} can't be used here now` : un.waitsFor === undefined ? un.goesTo ? `<span class="goes-to"><span>Queued: sent to </span><span class="name" title="${esc(un.goesTo)}">${esc(un.goesTo)}</span><span> when the current turn ends</span></span>` : "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
     (e.mode === "note" ? e.receipt_reason === "stopped" ? `<div class="tag" role="status">Stopped before the agent received it</div>` : `<div class="tag">Note: not sent to the agent</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : e.mode === "sent" && e.receipt === "rejected" ? `<div class="tag">${undelivered(e)}</div>` : "") +
     disclosure(e);
@@ -166,7 +169,9 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   return div;
 }
 
-const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image") };
+/** the step of a picture an agent draws (host/src/agents/tools.ts, web/cloud/linux/src/frame-client.js) */
+const DREW = "Drew a picture";
+const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image"), [DREW]: iconHtml("image") };
 
 /** A turn that doesn't stand under the message it answers (one tried again, a later message waiting above it): which one, in
  *  short. Turns of the same message may stand between them. */
@@ -224,6 +229,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       if (t) steps[parts.length] = t;
       if (t) keys[parts.length] = `tool:${esc(String(t.call))}`;
       if (t) parts.push(toolHtml(t, !!h.next, pi, turn.cut?.by === "person"));
+      // (a picture it drew is no step: it stands under them, in view)
+      const drawn = t && h.picture ? drawnHtml(t, h.picture) : "";
+      if (drawn) parts.push(drawn);
     } else if (p.kind === "attention") {
       const a = own(turn.attention, p.id);
       if (!a) continue;
@@ -270,9 +278,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const goOn = end?.goOn && (later || !rt || turn.parts.some((p) => p.kind !== "prep")) ? end.goOn : null;
   // (a program not on its host yet is no error: its card says it all)
   const install = installOf(turn), prep = turn.parts.find((p) => p.kind === "prep"), older = turn.error && OLD_INSTALL.exec(turn.error.message)?.[1];
-  if (older) parts.push(`<div class="model-prep">${older} is being installed on this host. Send your message again in a minute.</div>`);
+  if (older) parts.push(`<div class="model-prep">${older} is being installed there. Send your message again in a minute.</div>`);
   else if (install === "failed") { if (!h.next && prep?.kind === "prep") parts.push(prepHtml(prep)); }
-  else if (turn.error?.signIn) parts.push(`<div class="turn-error${answeredSince(thread, turn) ? " past" : ""}">${turn.error.signIn.agent === "codex" ? "Codex" : "Claude Code"} isn't signed in ${esc(h.place ?? "on its host")}.${turn.error.waits && rt && !rt.says ? " Your message waits until it is." : ""}</div>`);
+  else if (turn.error?.signIn) parts.push(`<div class="turn-error${answeredSince(thread, turn) ? " past" : ""}">${turn.error.signIn.agent === "codex" ? "Codex" : "Claude Code"} isn't signed in ${esc(h.place ?? "on its computer")}.${turn.error.waits && rt && !rt.says ? " Your message waits until it is." : ""}</div>`);
   else if (turn.error) parts.push(`<div class="turn-error">${esc((h.next && creditWords(turn.error)) || errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
   // (an agent may end a turn in error and say no more: never drawn as one that went well)
   else if (turn.outcome === "error") parts.push(`<div class="turn-error">This turn ended with an error. The agent didn't say why.</div>`);
@@ -321,7 +329,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const goBack = turn.outcome && !turn.retried ? end?.back : undefined;
   // (what its agent can do about its context stands in the row with the other buttons, what it does under them; where it can
   //  go back, clearing is in a fold)
-  const back = goBack ? `<button type="button" class="retry" data-go-back>${goBack.further ? "Go back one turn further" : "Go back to before this"}</button> ` : "";
+  const back = goBack?.soon ? `<span class="back-soon" role="status">Goes back when the running turn ends, unless it's answered</span> ` : goBack ? `<button type="button" class="retry" data-go-back>${goBack.further ? "Go back one turn further" : "Go back to before this"}</button> ` : "";
   const clear = afresh ? `<button type="button" class="retry" data-afresh>Clear context and go on</button> ` : "";
   const first = back || clear, row = first || ways ? `<div class="retry-row">${first}${ways}</div>` : "";
   const cleared = afresh ? `<label><input type="checkbox"${giveChoice.get(turn) ?? afresh.why === "full" ? " checked" : ""}> Give it the last message again</label><small>The chat stays here for you. Its agent forgets it, and starts again from its instructions, its notes and its files.</small>` : "";
@@ -465,7 +473,7 @@ function keepNow(div: HTMLElement, turn: Turn, scope: string, now: string[], h: 
 /** Whether a call left something the person should see without opening anything: a file it changed or kept (the words are
  *  the agents' own for it: host/src/agents/tools.ts, web/agents/om). */
 const CHANGES = /^(?:wrote|edited|copied|moved|trashed|write|edit|multiedit|notebookedit|copy|move|trash|diff|image)$/i;
-const leaves = (t: ToolCall) => !!t.diff || !!t.left?.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
+const leaves = (t: ToolCall) => (t.tool === DREW && t.status === "error") || !!t.diff || !!t.left?.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
 /** A length of time, in short: "0.9 s", "2 min 5 s". */
 const secs = (ms: number) => (ms < 59_950 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(Math.round(ms / 1000) / 60)} min ${Math.round(ms / 1000) % 60} s`);
 /** The next UI: calls one after the other, with any thinking before, between and after them, made one quiet line in
@@ -562,7 +570,7 @@ function attButtons(a: Attention): string {
 }
 
 /** A step's words while it runs ("Ran Python": "Running Python"). */
-const DOING: Record<string, string> = { Ran: "Running", Read: "Reading", Wrote: "Writing", Edited: "Editing", Listed: "Listing", Opened: "Opening", Searched: "Searching", Checked: "Checking", Fetched: "Fetching" };
+const DOING: Record<string, string> = { Ran: "Running", Read: "Reading", Wrote: "Writing", Edited: "Editing", Listed: "Listing", Opened: "Opening", Searched: "Searching", Checked: "Checking", Fetched: "Fetching", Drew: "Drawing", Looked: "Looking" };
 const doing = (name: string) => { const [first] = name.split(" ", 1); return Object.hasOwn(DOING, first) ? DOING[first] + name.slice(first.length) : name; };
 /** What a step is, on its row, and on a running turn's last line (`now`). */
 function stepWords(t: ToolCall, next: boolean, now = false): string {
@@ -570,7 +578,7 @@ function stepWords(t: ToolCall, next: boolean, now = false): string {
   //  "Ran Python —")
   const line = next && !t.summary?.trim() ? codeLine(toolInput(t.tool, t.name, t.input)) : t.summary ?? "";
   const chip = next && !line ? "" : ` <code>${esc(line)}</code>`;
-  return t.tool === "terminal" ? `${now ? "Running " : ""}<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(now ? doing(t.name ?? t.tool).replace(/^Running command$/, "Running") : next && t.status === "running" ? doing(t.name ?? t.tool) : t.name ?? t.tool)}${chip}`;
+  return t.tool === "terminal" ? `${now ? "Running " : ""}<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(now ? doing(t.name ?? t.tool).replace(/^Running command$/, "Running") : next && t.status === "running" ? doing(t.name ?? t.tool) : t.tool === DREW && t.status !== "ok" ? "Picture" : t.name ?? t.tool)}${chip}`;
 }
 export function toolHtml(t: ToolCall, next = false, part?: number, byPerson = false): string {
   const stopped = byPerson && t.status === "unknown";
@@ -588,6 +596,14 @@ export function toolHtml(t: ToolCall, next = false, part?: number, byPerson = fa
   const body = input + (t.left ? `<p class="left-out" data-call="${esc(String(t.call))}" data-seqs="${[t.left.in, t.left.out].filter(Boolean).join()}">Loading…</p>` : t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(asText(t.output))}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
   // (the classic view: open while it runs, so its output streams in view; closed once it's done)
   return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${next ? ` data-k="tool:${esc(String(t.call))}"` : ""}${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" && !next ? " open" : ""}><summary>${state}${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
+}
+
+/** The picture a call drew, under its row, in a box of its own size before it's there: a click opens it beside. */
+function drawnHtml(t: ToolCall, get: NonNullable<TurnHooks["picture"]>): string {
+  const p = pictureOf(t.picture);
+  if (!p) return "";
+  const it = get(p.path), what = esc(t.summary?.trim() || "A picture the agent drew");
+  return `<button type="button" class="drawn" data-picture="${esc(p.path)}" title="Open it beside the chat" style="--w:${p.w};--h:${p.h}">${it ? `<img src="${esc(it.url)}" alt="${what}">` : `<span role="img" aria-label="${what}">${iconHtml("image")}</span>`}</button>`;
 }
 
 const isText = (a: Artifact) => a.kind === "code" && /\.(txt|log|csv|tsv)$/i.test(a.path ?? a.title);

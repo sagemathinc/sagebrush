@@ -146,7 +146,7 @@ export async function handleHostDrive(req: Request, env: HostDriveEnv, ctx: Ctx)
     if (req.method === "GET") {
       if (route === "GET hosts") return await list(env, s.id);
       const at = await volumeOf(env, s.id, url.searchParams.get("host"));
-      if (!at) return err(404, "no copy of that host");
+      if (!at) return err(404, "no copy of that computer");
       if (route === "GET keys") return await keys(env, at);
       if (route === "GET object") return await object(req, env, at, url.searchParams.get("key") ?? "");
       return err(404, "not found");
@@ -178,7 +178,7 @@ async function end(env: HostDriveEnv, account: string, host: string, del: boolea
   let volumes = set.results.map((r) => r.volume);
   // (asked again: the copy is being removed since the first time)
   if (!volumes.length) volumes = (await db.prepare("SELECT volume FROM host_drives WHERE account_id = ?1 AND host = ?2 AND deleting IS NOT NULL AND (?3 IS NULL OR ended_hash = ?3) AND (?4 = 1 OR fence_owed IS NOT NULL)").bind(account, host, only, del ? 1 : 0).all<{ volume: string }>()).results.map((r) => r.volume);
-  if (!volumes.length) return (await volumeOf(env, account, host)) ? err(409, "it was turned on again since") : err(404, "no copy of that host");
+  if (!volumes.length) return (await volumeOf(env, account, host)) ? err(409, "it was turned on again since") : err(404, "no copy of that computer");
   const till = Date.now() + 15_000;
   let done = true;
   for (const v of volumes) {
@@ -219,7 +219,7 @@ async function grant(env: HostDriveEnv, account: string, session: string, host: 
   /** why there's no room for one more, or null */
   const full = async () => {
     const n = await db.prepare("SELECT COUNT(*) AS n, COUNT(deleting) AS going FROM host_drives WHERE account_id = ?1").bind(account).first<{ n: number; going: number }>();
-    if (n && n.n - n.going >= MAX_HOSTS) return err(409, `at most ${MAX_HOSTS} hosts: delete one's copy first`);
+    if (n && n.n - n.going >= MAX_HOSTS) return err(409, `at most ${MAX_HOSTS} computers: delete one's copy first`);
     return n && n.n >= MAX_COPIES ? err(409, "the copies deleted before are still being removed: try again later") : null;
   };
   /** one of the statements below that ask for a live session did nothing: for that reason, or because the copies changed meanwhile */
@@ -233,7 +233,7 @@ async function grant(env: HostDriveEnv, account: string, session: string, host: 
     const no = await full();
     if (no) return no;
     if (!(await env.DRIVE_LIMIT!.limit({ key: `drive:${account}` })).success) {
-      const wait = err(429, "you set up several hosts just now: wait a minute, then try again");
+      const wait = err(429, "you set up several computers just now: wait a minute, then try again");
       wait.headers.set("retry-after", "60");
       return wait;
     }
@@ -256,11 +256,11 @@ async function grant(env: HostDriveEnv, account: string, session: string, host: 
 /** A grant to read a host's copy for a while: the person's browser gives it to the host the copy is put back on. */
 async function restoring(env: HostDriveEnv, account: string, session: string, host: string): Promise<Response> {
   const volume = await volumeOf(env, account, host);
-  if (!volume) return err(404, "no copy of that host");
+  if (!volume) return err(404, "no copy of that computer");
   const value = "hr_" + b64uEncode(crypto.getRandomValues(new Uint8Array(32))), until = seconds() + RESTORE_S;
   const set = await env.SHARE_DB!.prepare(`UPDATE host_drives SET restore_hash = ?4, restore_until = ?5 WHERE volume = ?1 AND account_id = ?2 AND deleting IS NULL AND ${LIVE}`).bind(volume, account, session, await sha256hex(value), until).run();
   if (set.meta?.changes) return json({ volume, grant: value, until });
-  return (await isLive(env.SHARE_DB!, { id: account, session })) ? err(404, "no copy of that host") : err(401, "not signed in");
+  return (await isLive(env.SHARE_DB!, { id: account, session })) ? err(404, "no copy of that computer") : err(401, "not signed in");
 }
 
 /** Every session of an account ends (a sign-out everywhere, a disable): so do its grants to read its copies, and what was

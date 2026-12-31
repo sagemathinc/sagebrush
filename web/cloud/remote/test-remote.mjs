@@ -76,7 +76,7 @@ for (const path of ["/remote/connect", "/remote/connect?x=1", "/remote/activate"
   for (const init of [{}, { headers: { cookie } }, { method: "POST", headers: { cookie, origin: SITE, "content-type": "application/x-www-form-urlencoded" }, body: "code=ABCDEFGH&approve=1" }]) {
     const r = await site(path, init), t = await r.text(), what = `${init.method ?? "GET"} ${path}${init.headers ? ", signed in" : ""}`;
     const body = t.slice(t.indexOf("<body>")).replace(/<[^>]*>/g, "");
-    ok(r.status === 200 && body === "Your own computers are hosts now: add one on the Agents page." && t.includes('<a href="/agents/">'), `${what}: the one sentence, with its link (${r.status}: ${body})`);
+    ok(r.status === 200 && body === "Add your own computers on the Agents page." && t.includes('<a href="/agents/">'), `${what}: the one sentence, with its link (${r.status}: ${body})`);
     ok(/default-src 'none'/.test(r.headers.get("content-security-policy") ?? "") && r.headers.get("cache-control") === "no-store" && r.headers.get("x-frame-options") === "DENY"
       && r.headers.get("x-content-type-options") === "nosniff" && r.headers.get("referrer-policy") === "no-referrer" && !r.headers.get("set-cookie"), `${what}: its headers`);
   }

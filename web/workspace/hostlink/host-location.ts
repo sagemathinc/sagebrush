@@ -70,9 +70,9 @@ export class HostFileError extends Error {
 }
 function failure(r: Reply): HostFileError {
   if (r.error) return new HostFileError(r.error.message, (r.error.data as { reason?: string } | undefined)?.reason);
-  if (r.closed) return new HostFileError(`the host's connection closed${r.closed.reason ? ` (${r.closed.reason})` : ""}`, "offline");
-  if (r.timeout) return new HostFileError("the host didn't answer in time", "offline");
-  return new HostFileError("no answer from the host", "offline");
+  if (r.closed) return new HostFileError(`that computer's connection closed${r.closed.reason ? ` (${r.closed.reason})` : ""}`, "offline");
+  if (r.timeout) return new HostFileError("that computer didn't answer in time", "offline");
+  return new HostFileError("no answer from that computer", "offline");
 }
 const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 const sizeText = (n: number) => (n < 2 ** 30 ? `${Math.round(n / 2 ** 20)} MB` : `${(n / 2 ** 30).toFixed(1)} GB`);
@@ -185,7 +185,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     const mine = opened, h = await call<{ home: string; real?: string }>("fs.home", {});
     // (another connection meanwhile: what this one said isn't kept for it)
     if (mine !== opened) return top();
-    if (typeof h?.home !== "string" || !h.home.startsWith("/")) throw new HostFileError("the host didn't say where its home folder is");
+    if (typeof h?.home !== "string" || !h.home.startsWith("/")) throw new HostFileError("that computer didn't say where its home folder is");
     const now = clean(h.home);
     // (moved: an address is read by the first one still, and its file refused, saying why)
     if (base !== null && now !== base) told = [base];
@@ -514,21 +514,21 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     },
 
     async writeIfUnchanged(p, bytes, baseSha): Promise<WriteResult> {
-      if (bytes.length > WRITE_MAX) throw new HostFileError(`too big to save to a host in one go (${bytes.length} bytes; ${WRITE_MAX} at most)`, "too_large");
+      if (bytes.length > WRITE_MAX) throw new HostFileError(`too big to save to a computer in one go (${bytes.length} bytes; ${WRITE_MAX} at most)`, "too_large");
       const path = await abs(p);
       let r: { etag?: string; conflict?: boolean };
       try { r = await call("fs.write", { path, data: b64(bytes), etag: baseSha }); }
       catch (e) { if ((e as HostFileError).reason === "not_found") return { missing: true }; throw e; }
       // (a conflict with no version now: the file isn't there)
       if (r.conflict) return r.etag ? { conflict: true, current: { version: r.etag, sha256: r.etag } } : { missing: true };
-      if (typeof r.etag !== "string") throw new HostFileError("the host didn't say what it wrote");
+      if (typeof r.etag !== "string") throw new HostFileError("that computer didn't say what it wrote");
       keep(p, bytes, r.etag);
       tell();
       return { ok: true, version: r.etag, sha256: r.etag };
     },
 
     async create(p, bytes) {
-      if (bytes.length > WRITE_MAX) throw new HostFileError(`too big to save to a host in one go (${bytes.length} bytes)`, "too_large");
+      if (bytes.length > WRITE_MAX) throw new HostFileError(`too big to save to a computer in one go (${bytes.length} bytes)`, "too_large");
       const w = await call<{ etag?: string }>("fs.write", { path: await abs(p), data: b64(bytes), create: true });
       if (typeof w?.etag === "string" && w.etag) keep(p, bytes, w.etag);
       tell();
@@ -554,11 +554,11 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     },
     async restore(p) {
       const id = trashId(p);
-      if (!id) throw new HostFileError(`not in this host's Trash: ${p}`, "refused");
+      if (!id) throw new HostFileError(`not in that computer's Trash: ${p}`, "refused");
       await top();
       // (an item from outside the home folder would come back where this location can't show it: refused, said)
       const it = (await call<{ items: TrashItem[] }>("fs.trashList", {}))?.items?.find((x) => x.id === id);
-      if (!it) throw new HostFileError(`not in this host's Trash: ${p}`, "not_found");
+      if (!it) throw new HostFileError(`not in that computer's Trash: ${p}`, "not_found");
       if (rel(it.path) === null) throw new HostFileError(`${it.path} was outside the home folder: restore it on ${o.label} itself`, "refused");
       const r = await call<{ path: string }>("fs.restore", { id });
       tell();
@@ -572,7 +572,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       return { ...(await entryOf(p)), ...(existed ? { existed } : {}) };
     },
     async unlink() {
-      throw new HostFileError("emptying a host's Trash isn't possible from here yet", "refused");
+      throw new HostFileError("emptying a computer's Trash isn't possible from here yet", "refused");
     },
     close() {
       closed = true;

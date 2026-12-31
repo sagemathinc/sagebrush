@@ -79,12 +79,12 @@ export function notebookProgram(o: ProgramOptions) {
       const unpack = async (argv: string[]) => { const fd = openSync(next, "w", 0o700); try { return await run(argv, 300_000, fd); } finally { closeSync(fd); } };
       let r = await unpack(["xz", "-dc", xz]);
       if (r.code === null) r = await unpack(["python3", "-I", "-c", UNLZMA, xz]);
-      if (r.code === null) throw new Error("unpacking it needs xz or python3 on this host (Debian and Ubuntu: apt install xz-utils; macOS: brew install xz)");
+      if (r.code === null) throw new Error("unpacking it needs xz or python3 here (Debian and Ubuntu: apt install xz-utils; macOS: brew install xz)");
       if (r.code !== 0) throw new Error(`it couldn't be unpacked: ${r.text.slice(-300)}`);
       rmSync(xz);
       const v = await run([next, "--version"], 300_000);
       if (v.code !== 0 || /^sagebrush v?(\S+)(\s|$)/.exec(v.out)?.[1] !== pinned.version) throw new Error(`the new program doesn't run here: ${v.text.slice(-300) || `status ${v.code}`}`);
-      if (statSync(next).size !== f.exe.size || sha256Of(next) !== f.exe.sha256) throw new Error("what was unpacked isn't the program this host names");
+      if (statSync(next).size !== f.exe.size || sha256Of(next) !== f.exe.sha256) throw new Error("what was unpacked isn't the program Sagebrush names");
       rmSync(join(tmp, "by"));
       check();
       if (placeOf(home) === "own") removeOnly(home, [EXE]);

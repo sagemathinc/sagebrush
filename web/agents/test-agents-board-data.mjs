@@ -68,7 +68,7 @@ two.sync(); c.on(); await sleep(3); c.threads = [head("t1"), head("t9")]; c.tell
 ok(two.get("c").threads.has("t9"), "one that came while the board was being read is there after it", c.said);
 d.answer = async () => ({ error: { code: -32601, message: "no such method" } });
 d.on(); await calm(20);
-ok(two.get("d").has === false && !two.get("d").failed && /older host program/.test((await two.call("d", "board.list")).no), "an older host has no board, and it isn't a failure");
+ok(two.get("d").has === false && !two.get("d").failed && /older Sagebrush/.test((await two.call("d", "board.list")).no), "an older host has no board, and it isn't a failure");
 d.answer = async () => ({ timeout: true });
 { const r = await two.call("d", "board.post"); ok(r.unsure === true && /No answer/.test(r.no), "a call with no answer: it may have done it", r); }
 d.answer = async () => ({ error: { code: -32602, message: "refused" } });

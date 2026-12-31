@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { BUSY_FOR_MS, busyWait, isBusy } from "../share.ts";
+// (a new version of Claude Code: test-plain-words.mjs with SB_REAL_CLAUDE first, see parts.ts)
 import PINS from "./pins.json";
 import { agentEnv } from "./turn.ts";
 
@@ -44,7 +45,7 @@ type Installing = { job: Promise<void>; on: Set<(p: Progress) => void>; at: Prog
 /** Why an install failed: `message` for the log, `brief` for the person; bad: what came isn't the pinned package, so none
  *  of it is kept. */
 export class InstallError extends Error { constructor(message: string, readonly brief: string, readonly bad = false) { super(message); } }
-const DAMAGED = "the download was damaged", FULL = "this host's disk is full";
+const DAMAGED = "the download was damaged", FULL = "the disk is full";
 /** the disk's own errors: another connection doesn't help */
 const DISK = /^E(NOSPC|DQUOT|ACCES|PERM|ROFS|IO|ISDIR)$/;
 /** a download that brings nothing for this long is made again; and how long before that */
@@ -216,7 +217,7 @@ export function agentPrograms(o: ProgramsOptions) {
     const p = pinFor(k), me: Installing = { job: null as unknown as Promise<void>, on: new Set(on ? [on] : []), at: { step: "download", got: 0, total: p?.size ?? 0 } };
     const say = (at: Progress) => { me.at = at; for (const f of me.on) try { f(at); } catch {} };
     me.job = (async () => {
-      if (!p) throw new InstallError(`there's no ${NAMES[k]} for ${platform} that this host knows`, `there's none for this kind of host (${platform})`);
+      if (!p) throw new InstallError(`there's no ${NAMES[k]} for ${platform} that Sagebrush knows`, `there's none for this kind of computer (${platform})`);
       say(me.at);
       let tmp: string | null = null;
       const part = join(root, `.${k}-${pins[k].version}.tgz.part`);
@@ -246,7 +247,7 @@ export function agentPrograms(o: ProgramsOptions) {
         if (tmp) rmSync(tmp, { recursive: true, force: true });
         if (e instanceof InstallError && e.bad) rmSync(part, { force: true });
         o.log(`[agents] ${NAMES[k]} wasn't installed: ${(e as Error).message}`);
-        throw e instanceof InstallError ? e : new InstallError((e as Error).message, /^E(NOSPC|DQUOT)$/.test((e as NodeJS.ErrnoException).code ?? "") ? FULL : "this host couldn't write it");
+        throw e instanceof InstallError ? e : new InstallError((e as Error).message, /^E(NOSPC|DQUOT)$/.test((e as NodeJS.ErrnoException).code ?? "") ? FULL : "Sagebrush couldn't write it");
       }
     })();
     installing.set(k, me);
@@ -292,11 +293,11 @@ export function agentPrograms(o: ProgramsOptions) {
         }
         return;
       } catch (e) {
-        if (ending.signal.aborted) throw new InstallError("the host stopped", "the host stopped");
+        if (ending.signal.aborted) throw new InstallError("Sagebrush stopped", "Sagebrush stopped");
         if (e instanceof InstallError || DISK.test((e as NodeJS.ErrnoException).code ?? "")) throw e;
         idle = got > best ? 0 : idle + 1; best = Math.max(best, got);
         o.log(`[agents] the download broke off at ${(got / 1e6).toFixed(0)} MB: ${stop.signal.aborted ? "nothing came for a while" : (e as Error).message}`);
-        if (idle >= 3) throw new InstallError(`the download broke off: ${(e as Error).message}`, got ? "the download broke off" : "this host can't reach the download");
+        if (idle >= 3) throw new InstallError(`the download broke off: ${(e as Error).message}`, got ? "the download broke off" : "Sagebrush can't reach the download");
       } finally { clearTimeout(timer); stop.abort(); if (fd !== null) try { closeSync(fd); } catch {} }
       await new Promise((r) => setTimeout(r, (o.retryMs ?? RETRY_MS) * (idle + 1)));
     }

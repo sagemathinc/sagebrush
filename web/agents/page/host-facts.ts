@@ -74,6 +74,9 @@ function follow(link: HostLink) {
   let programs = programsOf(was), devices = devicesOf(was), version = text(was?.version, 40), deployment = text(was?.deployment, 40);
   /** `why`: the last asking failed, or (`slow`) isn't answered yet; `old`: a host from before its sign-ins could be seen here */
   let why = "", slow = false, old = false, ends = false, gen = 0, running: string | null = null, timer = 0;
+  /** the turn each chat is in, as the list's changes have said on this connection; "": none. One they haven't told of may be
+   *  in one, so whatever they say of it first is news. */
+  const turns = new Map<string, string>();
   const told = new Set<() => void>(), heard = new Set<() => void>();
   const tell = () => { for (const f of [...told, ...heard]) { try { f(); } catch {} } };
 
@@ -85,7 +88,7 @@ function follow(link: HostLink) {
       if (JSON.stringify(v[id]) !== JSON.stringify(now)) localStorage.setItem(HOST_FACTS, JSON.stringify({ ...v, [id]: now }));
     } catch {}
   }
-  const failed = (r: Reply) => (r.error ? text(r.error.message, 300) || "the host refused" : r.timeout ? `${link.record.name} didn't answer in time` : `${link.record.name} isn't connected`);
+  const failed = (r: Reply) => (r.error ? text(r.error.message, 300) || "it refused" : r.timeout ? `${link.record.name} didn't answer in time` : `${link.record.name} isn't connected`);
   /** `from`: answers to those asked before this one aren't taken any more; `under`: the question under way, `more`: ask again
    *  after it; `trying`: the person asked again, and nothing came of it yet. */
   let asked = 0, from = 0, under: { c: HostClient; more: boolean } | null = null, wait = 0, trying = false;
@@ -145,6 +148,8 @@ function follow(link: HostLink) {
   link.state.add(() => {
     if (link.client && gen !== link.gen) {
       gen = link.gen;
+      // (what the chats did meanwhile wasn't told here)
+      turns.clear();
       if (link.deployment && link.deployment !== deployment) { deployment = link.deployment; keep(); }
       void afresh();
     }
@@ -168,6 +173,14 @@ function follow(link: HostLink) {
     else if (method === "chat.list") {
       const chats = (p as { chats?: unknown } | null)?.chats, now = Array.isArray(chats) ? chats.filter((x) => x?.running === true).map((x) => x.id).sort().join() : running;
       if (now !== running) { running = now; soon(); }
+    } else if (method === "chat.changed") {
+      // (the same from the list's changes: with them this browser isn't told the events of chats that aren't open here)
+      const x = p as { chats?: { id?: string; running?: boolean; turn?: string }[]; gone?: string[] } | null;
+      let other = false;
+      for (const c of Array.isArray(x?.chats) ? x.chats : []) { const turn = c.running ? c.turn ?? "one" : ""; if (typeof c.id === "string" && turns.get(c.id) !== turn) { turns.set(c.id, turn); other = true; } }
+      for (const id of Array.isArray(x?.gone) ? x.gone : []) if (turns.get(id) !== "") other = true;
+      for (const id of Array.isArray(x?.gone) ? x.gone : []) turns.delete(id);
+      if (other) soon();
     } else if (method === "chat.event") {
       const e = (p as { event?: { method?: unknown; params?: { event?: { type?: unknown } } } } | null)?.event, type = e?.method === "turn.event" ? e.params?.event?.type : null;
       if (type === "turn_started" || type === "turn_finished") soon();

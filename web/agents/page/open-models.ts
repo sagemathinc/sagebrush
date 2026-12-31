@@ -72,6 +72,8 @@ function openFiles(chat: string): { address: string; shown?: boolean }[] {
 }
 /** Those of them whose place is still open to the chat as its turn starts. */
 const stillOpen = (chat: string, files: { address: string; shown?: boolean }[]) => files.filter((f) => { try { const r = resolve(f.address); return mayUse(chat, r.loc, r.path) !== "off"; } catch { return false; } });
+/** The whiteboards' tools and their versions (om/whiteboard-tools.ts), in the open models' chunk. */
+export const whiteboardsHere = () => (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.whiteboards);
 /** notebook_check's code cells for Claude or Codex in the browser (page/linux.ts): run on a copy by the chunk's runner,
  *  in the notebook's language (`mode`), as an open model's are (the chunk fetched if it isn't here yet; null if it can't be: they aren't run). */
 export const runCellsHere = (cells: string[], signal?: AbortSignal, mode?: string) =>

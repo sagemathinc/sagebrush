@@ -58,11 +58,11 @@ const only = (raw: unknown, keys: string[]) => { const o = obj(raw); for (const 
 const threadId = (o: Record<string, unknown>, k: string) => { const id = str(o, k, { max: 40 }); if (!THREAD_RE.test(id)) refused(`${k}: a thread's id`); return id; };
 const count = (o: Record<string, unknown>, def: number, max: number) => { const v = o.max; if (v === undefined) return def; if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 1 || v > max) refused(`max: an integer from 1 to ${max}`); return v as number; };
 /** Said where the person posts. */
-export const LIMIT = "Agents on this computer run as your own user, so one of them could fake a post of yours.";
+const limitOf = (place = "the computer") => `Agents on ${place} run as your own user, so one of them could fake a post of yours.`;
 /** The paired device that calls, from its channel; no device, no post. */
 const deviceOf = (ctx: CallContext | undefined): Device => {
   const p = ctx?.peer, c = ctx?.conn;
-  if (!p || !c?.paired || !c.key || c.key !== p.id || !(CLIENT_KINDS as readonly unknown[]).includes(p.kind)) throw new VerbError(ERR.NOT_ALLOWED, "only a device you paired with this computer can do that");
+  if (!p || !c?.paired || !c.key || c.key !== p.id || !(CLIENT_KINDS as readonly unknown[]).includes(p.kind)) throw new VerbError(ERR.NOT_ALLOWED, "only a paired device can do that");
   return { device: c.key };
 };
 const postId = (o: Record<string, unknown>) => { const id = str(o, "post", { max: 40 }); if (!/^p[0-9a-f]{10}$/.test(id)) refused("post: a post's id"); return id; };
@@ -83,6 +83,8 @@ function page<T>(all: T[], max: number): { got: T[]; more: boolean } {
 }
 
 export type BoardWith = {
+  /** this computer's name */
+  place?: string;
   /** whether a device is still paired (a post by one that no longer is stays, marked, for the person to keep or withdraw) */
   paired(device: string): boolean;
   memory: Pick<Memory, "all" | "get" | "write" | "change" | "given">;
@@ -98,7 +100,7 @@ export type BoardWith = {
 };
 
 export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
-  const { paired } = w;
+  const { paired } = w, LIMIT = limitOf(w.place);
   const wakeKey = (x: PersonPost, chat: string) => `board-${x.id}-v${x.version}-${chat}`;
   /** Wake each conversation a post is for that wasn't given it as it is: how many wakes are on their way now, and how many
    *  had it, or were woken with it, before. */
@@ -208,7 +210,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     handler: (id, ctx) => {
       deviceOf(ctx);
       const x = board.person?.get(id) ?? refused("there's no such post of yours");
-      if (!board.person!.holds(x)) refused(x.doubt ? "this host can't vouch for it: keep it or withdraw it first" : "it no longer holds: post a new one");
+      if (!board.person!.holds(x)) refused(x.doubt ? "Sagebrush can't vouch for it: keep it or withdraw it first" : "it no longer holds: post a new one");
       return { post: mine(x), ...wakeFor(x) };
     },
   });
@@ -251,7 +253,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
         // (masked before its first words are cut off: no part of a key is left there)
         const own = p.text === undefined ? undefined : board.mask(p.text), text = keepable(own ?? post.text);
         if (own !== p.text) warn = MASKED;
-        if (board.called(thread.scope) !== thread.scope) refused("its group's name has a key this host knows in it, and notes never hold one");
+        if (board.called(thread.scope) !== thread.scope) refused("its group's name has a key Sagebrush knows in it, and notes never hold one");
         if (!text) refused("a decision needs a text");
         if (p.text === undefined && text.length > KEEP_MAX) refused(`it has ${text.length.toLocaleString("en-US")} characters, and your decisions share the room there is in what every agent is given: keep it in your own words, in at most some ${KEEP_MAX.toLocaleString("en-US")}`);
         // (its line is the first words; all of it, and where it's from, are the note's text)

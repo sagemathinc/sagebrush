@@ -100,7 +100,7 @@ const causeOf = (h: Held) => {
   const s = sourceOf(h);
   return h.cause ?? (s === "jobs" ? `${/^job:\w+:quiet$/.test(h.key) ? "quiet" : "end"}:jobs` : s === "board" || s === "turns" || s === "programs" ? `news:${s}` : s === "other" ? "other:other" : /^w/.test(s) ? `${h.from?.kind === "time" ? "time" : "news"}:${s}` : s);
 };
-const SOURCES: Record<string, string> = { jobs: "jobs that ended or were quiet", board: "posts on the message board", turns: "other agents' turns that ended", programs: "messages from programs on this computer", other: "other wakes" };
+const SOURCES: Record<string, string> = { jobs: "jobs that ended or were quiet", board: "posts on the message board", turns: "other agents' turns that ended", programs: "messages from programs", other: "other wakes" };
 const isHeld = (h: any) => isObj(h) && typeof h.line === "string" && typeof h.key === "string" && Number.isFinite(h.at) && (h.from === undefined || isFrom(h.from)) && (h.fresh === undefined || isFresh(h.fresh)) && (h.cause === undefined || typeof h.cause === "string") && (h.job === undefined || h.job === true) && (h.into === undefined || h.into === true) && (h.turn === undefined || typeof h.turn === "string");
 export const WATCHES_STATE: StateFormat<State> = {
   name: "watches", version: 1, initial: () => ({ watches: [], paused: false, held: {}, lost: {}, sending: {} }),
@@ -147,6 +147,8 @@ export type WatchesOptions = {
    *  when the conversation is free); false: no such conversation (its watches end); a throw: tried again later.
    *  `fresh`: a fresh run's, not the conversation's own agent's */
   deliver: (chat: string, id: string, text: string, fresh?: Fresh) => boolean | "busy";
+  /** everything here is stopped (link/stopping.ts): nothing is looked at, and what happens meanwhile is seen after */
+  halted?: () => boolean;
   /** whether a conversation's running turn takes what its watches saw now, and a wake into it (as deliver) */
   takes?: (chat: string) => boolean;
   into?: (chat: string, id: string, text: string) => boolean | "busy";
@@ -236,7 +238,7 @@ export function validateSpec(spec: unknown, now: number): { ok: true; kind: Watc
     //  time, and a single one until it has fired, however late (a pause, a host that was down))
     return { ok: true, kind, until: life !== null ? now + life : every ? Math.max(at, now) + 7 * DAY : null, spec: { note, ...(every ? { every_minutes: every } : {}) }, seen: { next: Math.max(at, now) } };
   }
-  if (typeof spec.path !== "string" || !spec.path || spec.path.length > 1024 || /[\p{Cc}\p{Zl}\p{Zp}`]/u.test(spec.path)) return { ok: false, why: "path is a file in this host's folders" };
+  if (typeof spec.path !== "string" || !spec.path || spec.path.length > 1024 || /[\p{Cc}\p{Zl}\p{Zp}`]/u.test(spec.path)) return { ok: false, why: "path is a file in this computer's folders" };
   const fr = regexOf(spec.regex);
   if (!fr.ok) return fr;
   return { ok: true, kind, until: until(7 * DAY), spec: { path: spec.path, ...(spec.regex ? { regex: spec.regex } : {}) } };
@@ -287,10 +289,12 @@ export function openWatches(o: WatchesOptions) {
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   const saveSoon = () => { if (!stopped) saveTimer ??= setTimeout(flush, 100); };
   const flush = () => save(st);
+  /** the last write failed: the file still says what was before */
+  let behind = false;
   function save(next: State): boolean {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
-    try { commit(next); return true; } catch (e) { log(`[watches] couldn't save what the watches saw: ${(e as Error).message}`); return false; }
+    try { commit(next); behind = false; return true; } catch (e) { behind = true; log(`[watches] couldn't save what the watches saw: ${(e as Error).message}`); return false; }
   }
   const changed = () => { try { o.changed?.(); } catch {} };
   const armed = () => st.watches.filter((w) => w.state === "armed");
@@ -391,7 +395,7 @@ export function openWatches(o: WatchesOptions) {
   const batching = new Map<string, ReturnType<typeof setTimeout>>();
   const SAVE_FAILED = "couldn't save the delivery record";
   const failing = new Map<string, { n: number; until: number; since: number; error: string; saving: boolean }>();
-  const NO_LOG = "its chat couldn't be written on this computer's disk";
+  const NO_LOG = "its chat couldn't be written to the disk";
   const fails = (chat: string, n: number, until: number, error: string, saving = false) => {
     const f = failing.get(chat);
     failing.set(chat, { n, until, since: f?.since ?? now(), error, saving });
@@ -581,7 +585,7 @@ export function openWatches(o: WatchesOptions) {
       if (o.gaveUp && !o.gaveUp(chat, id, went)) { fails(chat, 1, now() + 60_000, NO_LOG); return false; }
       delivered(chat, id, lines.length, true);
       goes(); flush();
-      log(`[watches] a wake for ${chat} isn't tried again: the host stopped each of the ${went} times its turn began`);
+      log(`[watches] a wake for ${chat} isn't tried again: Sagebrush stopped each of the ${went} times its turn began`);
       return true;
     }
     // Save the exact batch before either handoff. If the write fails, even the order
@@ -646,12 +650,12 @@ export function openWatches(o: WatchesOptions) {
   // (a read is kept until just before the next poll: every watch of one PR or repo shares it)
   // (a new watch's first look is read fresh, never an older cached read: its baseline is what's there as it's armed)
   const ghJson = (argv: string[], ms: number, fresh = false) => o.checker.ghJson(argv, fresh ? 0 : o.every?.read ?? Math.max(0, ms - 1000));
-  const halted = () => stopped || st.paused;
+  const halted = () => stopped || st.paused || !!o.halted?.();
   // (a timer's poll is skipped while one runs; pollNow waits for it, then polls itself, so what it asks for is read
   //  after it was asked)
   let prsBusy: Promise<void> | null = null, reposBusy: Promise<void> | null = null;
   async function pollPrs(keys?: string[]) {
-    if (st.paused || stopped || (prsBusy && !keys)) return;
+    if (halted() || (prsBusy && !keys)) return;
     if (keys) return pollPrsNow(keys);
     const p = pollPrsNow().finally(() => { prsBusy = null; });
     prsBusy = p;
@@ -723,7 +727,7 @@ export function openWatches(o: WatchesOptions) {
   }
 
   async function pollRepos(only?: string[]) {
-    if (st.paused || stopped || (reposBusy && !only)) return;
+    if (halted() || (reposBusy && !only)) return;
     if (only) return pollReposNow(only);
     const p = pollReposNow().finally(() => { reposBusy = null; });
     reposBusy = p;
@@ -829,7 +833,7 @@ export function openWatches(o: WatchesOptions) {
 
   // ---- the tick: reminders, files, ends, held wakes
   function tick() {
-    if (stopped) return;
+    if (stopped || o.halted?.()) return;
     const t = now();
     if (!st.paused) {
       checkReach();
@@ -894,7 +898,7 @@ export function openWatches(o: WatchesOptions) {
   }
   function fileSeen(w: Watch) {
     const abs = o.hostPath(w.spec.path);
-    if (!abs) { checks.set(w.id, { at: now(), ok: false, error: "not a file in this host's folders" }); return; }
+    if (!abs) { checks.set(w.id, { at: now(), ok: false, error: "not a file in the agents' folders" }); return; }
     let fd = -1;
     try {
       // (a plain file, never a link, a pipe or a device: checked before it's opened (a pipe would block), opened
@@ -902,10 +906,10 @@ export function openWatches(o: WatchesOptions) {
       //  names, and (by what this process actually opened) inside the agents' folder and not the host's own, so a
       //  folder swapped in along the path is refused, not read)
       const before = lstatSync(abs);
-      if (!before.isFile()) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }
+      if (!before.isFile()) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in the agents' folders" }); return; }
       fd = openSync(abs, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       const fst = fstatSync(fd);
-      if (!fst.isFile() || !sameFile(before, fst) || o.hostPath(w.spec.path) !== abs || !sameFile(statSync(abs), fst) || !openedInside(fd, abs, w.chat)) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in this host's folders" }); return; }
+      if (!fst.isFile() || !sameFile(before, fst) || o.hostPath(w.spec.path) !== abs || !sameFile(statSync(abs), fst) || !openedInside(fd, abs, w.chat)) { checks.set(w.id, { at: now(), ok: false, error: "not a plain file in the agents' folders" }); return; }
       const size = fst.size, s = (w.seen ??= {}), id = `${fst.dev}:${fst.ino}`;
       if (s.offset === undefined) { s.offset = size; s.file = id; saveSoon(); checks.set(w.id, { at: now(), ok: true }); return; }
       // (another file now at the path (rotated), or this one cut: read it from the start)
@@ -952,7 +956,7 @@ export function openWatches(o: WatchesOptions) {
     /** A new watch for a conversation, validated; or why not. Written before it's armed. */
     add(chat: string, spec: unknown): { ok: true; watch: Watch; text: string } | { ok: false; why: string } {
       const live = armed().length + (o.others?.() ?? 0);
-      if (live >= BACKSTOP) return { ok: false, why: `this host has ${BACKSTOP} watches and sensors, a backstop against a runaway agent (not a quota). End ones you no longer need (watches lists yours), or ask the person` };
+      if (live >= BACKSTOP) return { ok: false, why: `this computer has ${BACKSTOP} watches and sensors, a backstop against a runaway agent (not a quota). End ones you no longer need (watches lists yours), or ask the person` };
       if (armed().filter((w) => w.chat === chat).length >= PER_CONVERSATION) return { ok: false, why: `this conversation has ${PER_CONVERSATION} live watches; end ones you no longer need (watches lists them)` };
       // (GitHub its agent may not read: that is said first, not what else is amiss)
       let given = spec;
@@ -972,7 +976,7 @@ export function openWatches(o: WatchesOptions) {
       if (out) return { ok: false, why: out };
       if (v.kind === "file") {
         const abs = o.hostPath(v.spec.path);
-        if (!abs) return { ok: false, why: "path is a file in this host's folders (not the host's own folder)" };
+        if (!abs) return { ok: false, why: "path is a file in this computer's folders (not Sagebrush's own folder)" };
         try { if (!lstatSync(abs).isFile()) return { ok: false, why: "path is a plain file (not a folder, a link, a pipe or a device)" }; } catch (e: any) { missing = e?.code === "ENOENT"; }
       }
       const w: Watch = { id: "w" + randomBytes(4).toString("hex"), chat, kind: v.kind, created: now(), until: v.until, state: "armed", spec: v.spec, ...(v.seen ? { seen: v.seen } : missing ? { seen: { offset: 0 } } : {}) };
@@ -987,7 +991,7 @@ export function openWatches(o: WatchesOptions) {
         if (w.kind === "repo") void pollRepos([w.spec.repo]);
         if (w.kind === "file" && missing) fileSeen(w);
       }
-      return { ok: true, watch: w, text: `Watching: ${describe(w)}. You'll get a message from this host when it fires; you don't need to check.${missing ? ` There's no file there now: every line counts once it appears. If you meant another file, unwatch this and give its ${names ? "address" : "path"}.` : ""}` };
+      return { ok: true, watch: w, text: `Watching: ${describe(w)}. You'll get a message from Sagebrush when it fires; you don't need to check.${missing ? ` There's no file there now: every line counts once it appears. If you meant another file, unwatch this and give its ${names ? "address" : "path"}.` : ""}` };
     },
     /** End a watch: an agent its own conversation's (chat), the person any (chat null). Written before it ends. */
     cancel(chat: string | null, id: string): boolean {
@@ -998,12 +1002,18 @@ export function openWatches(o: WatchesOptions) {
       return true;
     },
     /** Every live watch of a conversation ended (it was removed). */
-    forget(chat: string) {
+    /** …by their ids: its armed watches, and what it's still to be told. */
+    running: (chat: string) => [...st.watches.filter((w) => w.chat === chat && w.state === "armed").map((w) => w.id), ...(st.held[chat] ?? []).map((h) => `wake:${h.key}`.slice(0, 200))],
+    /** What archiving a conversation would stop: its watches, and what it's still to be told (only what its agent may read). */
+    stops: (chat: string) => (checkReach(chat), { watches: st.watches.filter((w) => w.chat === chat && w.state === "armed").map((w) => what(w).slice(0, 300)), wakes: (st.held[chat] ?? []).slice(-20).map((h) => (h.line.split("\n")[0]).slice(0, 300)) }),
+    forget(chat: string, why = "its conversation was removed") {
       const b = batching.get(chat); if (b) { clearTimeout(b); batching.delete(chat); }
       failing.delete(chat);
+      // (each start of this host says it again of every archived one: nothing is written where nothing was left, here or in the file)
+      if (!behind && ![st.held, st.lost, st.sending, st.sent, st.goes, st.asked].some((x) => x && Object.hasOwn(x, chat)) && !st.watches.some((w) => w.chat === chat && w.state === "armed")) return;
       const { [chat]: _h, ...held } = st.held; const { [chat]: _l, ...lost } = st.lost; const { [chat]: _s, ...sending } = st.sending; const { [chat]: _t, ...sent } = st.sent ?? {}; const { [chat]: _g, ...goes } = st.goes ?? {}; const { [chat]: _a, ...asked } = st.asked ?? {};
       st = { ...st, held, lost, sending, sent, goes, asked };
-      for (const w of st.watches) if (w.chat === chat && w.state === "armed") { w.state = "ended"; w.ended = "its conversation was removed"; }
+      for (const w of st.watches) if (w.chat === chat && w.state === "armed") { w.state = "ended"; w.ended = why; }
       flush(); changed();
     },
     /** How a conversation's agent names a file to watch (reach.ts); null: it can't watch files. */
@@ -1063,6 +1073,8 @@ export function openWatches(o: WatchesOptions) {
     /** Tests: run the polls and the tick now. */
     async pollNow() { while (prsBusy) await prsBusy; await pollPrs(); while (reposBusy) await reposBusy; await pollRepos(); tick(); },
     tick,
+    /** Everything here goes on after a stop: what happened meanwhile is looked at now. */
+    goOn() { tick(); void pollPrs(); void pollRepos(); },
     flush,
     // (what's waiting stays held, on disk: sent after the next start)
     stop() { if (stopped) return; stopped = true; for (const t of timers) clearInterval(t); clearTimeout(firstPoll); for (const b of batching.values()) clearTimeout(b); batching.clear(); finalSave = true; flush(); finalSave = false; },

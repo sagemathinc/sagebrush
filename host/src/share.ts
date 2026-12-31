@@ -24,15 +24,22 @@ const HOST_WEIGHT = 10_000, PROGRAMS_WEIGHT = 100;
 /** Memory the programs together may not take: a twentieth of what there is, but at least and at most this much. With
  *  less than twice the least there's no such limit: what was left would run no agent. */
 const RESERVE_MIN = 256 << 20, RESERVE_MAX = 2 ** 31;
-/** Processes and threads kept for the host, where there's a limit. */
-const PIDS_KEPT = 256;
+/** Processes and threads kept for the host, where there's a limit on them, its own or one above it (the account's, say): an
+ *  eighth of it, but at least and at most this many, and never more than half of what others leave: agents that run, and a
+ *  person who wants to end something, need some too. With less than twice the least nothing is kept. The host's own program
+ *  ends itself at once when it's refused a thread, and with it every turn. */
+const PIDS_KEPT = 256, PIDS_KEPT_MAX = 1024;
+/** How often what else runs under the same limit is looked at. */
+const PIDS_LOOK_MS = 3000;
+/** With fewer than this left for the programs, no more is started that can wait. */
+const PIDS_LOW = 32;
 /** Set by the unit whose cgroup is the host's to divide. */
 export const DELEGATED_ENV = "SB_HOST_CGROUP";
 
 const linux = process.platform === "linux", sh = existsSync("/bin/sh") ? "/bin/sh" : null, nice = sh && process.platform !== "win32" ? Bun.which("nice") : null;
 
 /** A cgroup folder divided: `host` for the host itself, `programs` with one for each program in it. */
-export type Division = { programs: string; memoryMax: number | null };
+export type Division = { programs: string; memoryMax: number | null; /** looks again how many processes and threads the programs may have */ look(): void };
 
 /** Is process `pid` what looks after a new version's start: the shell that runs <dir>/bin/start (release/starter.ts), or
  *  something it started? null: it's gone. */
@@ -65,6 +72,21 @@ function moveIn(at: string, host: string, pid: number): boolean {
   return false;
 }
 
+/** How many processes and threads the programs may have together now: the least that `at` or any cgroup above it leaves,
+ *  less what else runs under the same limit and what is kept for the host. null: there's no limit. */
+function pidsFor(at: string, programs: string, root: string): number | null {
+  const theirs = number(join(programs, "pids.current")) ?? 0;
+  let max: number | null = null;
+  for (let d = at; d.length > root.length; d = d.slice(0, d.lastIndexOf("/"))) {
+    const m = number(join(d, "pids.max"));
+    if (m === null || m <= 2 * PIDS_KEPT) continue;
+    // (half of what's left for the programs and the host together, not of what's free just now: that would shrink with each look)
+    const beside = Math.max(0, (number(join(d, "pids.current")) ?? theirs) - theirs), left = Math.max(0, m - beside), kept = Math.min(PIDS_KEPT_MAX, Math.max(PIDS_KEPT, Math.floor(m / 8)), Math.floor(left / 2));
+    max = Math.min(max ?? Infinity, left - kept);
+  }
+  return max;
+}
+
 /** Divide the cgroup `at` (this process's own, given to it to divide) into the host's part and the programs'. null: it
  *  can't be, and everything stays where it is. `root`: the file system's top; tests give a folder of files. */
 export function divide(at: string, o: { root?: string; pid?: number; total?: number } = {}): Division | null {
@@ -88,9 +110,10 @@ export function divide(at: string, o: { root?: string; pid?: number; total?: num
   if (max >= 2 * reserve && put(join(programs, "memory.max"), max - reserve)) memoryMax = max - reserve;
   // (the host's own memory isn't taken back to make room for theirs)
   put(join(host, "memory.low"), reserve);
-  const pids = number(join(at, "pids.max"));
-  if (pids !== null && pids > 2 * PIDS_KEPT) put(join(programs, "pids.max"), pids - PIDS_KEPT);
-  return { programs, memoryMax };
+  let pids: number | null = null;
+  const look = () => { const n = pidsFor(at, programs, root); if (n !== pids && put(join(programs, "pids.max"), n ?? "max")) pids = n; };
+  look();
+  return { programs, memoryMax, look };
 }
 
 let division: Division | null = null, leaf = 0;
@@ -105,7 +128,27 @@ export function protectHost(log: (s: string) => void = () => {}) {
   // (its programs don't get it: a host started from one of them has no cgroup of its own)
   delete process.env[DELEGATED_ENV];
   if (given && own && own !== "/" && !own.includes("..")) division = divide(join("/sys/fs/cgroup", own));
-  if (given) log(division ? "[share] the programs this host runs have their own part of the CPU and the memory" : "[share] this host's cgroup can't be divided: its programs run with a lower priority only");
+  if (division) setInterval(division.look, PIDS_LOOK_MS).unref();
+  if (given) log(division ? "[share] the programs Sagebrush runs have their own part of the CPU and the memory" : "[share] this computer's cgroup can't be divided: its programs run with a lower priority only");
+}
+
+/** Why nothing more is started now that can wait: the programs have all the processes and threads they may. null: there's room.
+ *  (`d`: tests) */
+export function tooMany(d: Division | null = division): string | null {
+  const max = d && number(join(d.programs, "pids.max")), n = d && number(join(d.programs, "pids.current"));
+  if (max === null || n === null || max - n >= PIDS_LOW) return null;
+  return `this computer allows this account no more processes and threads just now (what runs here has ${n}, with room for ${Math.max(0, max - n)} more): end something first`;
+}
+
+/** How many processes and threads there are of how many there may be, where the least is left (this program's own limit, or one
+ *  above it), and how often one was refused for it. null: no limit, or not known here. */
+export function crowd(own = join("/sys/fs/cgroup", /^0::(\/.*)$/m.exec(read("/proc/self/cgroup") ?? "")?.[1] ?? ""), root = "/sys/fs/cgroup"): { n: number; max: number; refused: number } | null {
+  let least: { n: number; max: number; refused: number } | null = null;
+  for (let d = own; d.length > root.length; d = d.slice(0, d.lastIndexOf("/"))) {
+    const max = number(join(d, "pids.max")), n = number(join(d, "pids.current"));
+    if (max !== null && n !== null && (!least || max - n < least.max - least.n)) least = { n, max, refused: Number(/^max (\d+)$/m.exec(read(join(d, "pids.events")) ?? "")?.[1]) || 0 };
+  }
+  return least;
 }
 
 /** How many processes were ended for memory: in a program's own cgroup, or on the whole machine. */
@@ -135,7 +178,7 @@ export type Place = {
 /** A place for a program about to start. `env`: the program's (its PATH is where the program is looked for); `cwd`: the
  *  folder it starts in (a path that isn't whole is from there). A program
  *  that isn't there is given back as it is, so that starting it fails as it always did. */
-export function placeFor(argv: string[], env: Record<string, string | undefined> = process.env, cwd: string = process.cwd()): Place {
+export function placeFor(argv: string[], env: Record<string, string | undefined> = process.env, cwd: string = process.cwd(), /** a person's own shell */ persons = false): Place {
   const plain: Place = { argv, outOfMemory: () => false, own: false, noRoom: () => false, over() {} };
   if (!sh || !nice || process.platform === "win32" || !(argv[0].includes("/") ? existsSync(resolve(cwd, argv[0])) : Bun.which(argv[0], { PATH: env.PATH ?? "", cwd }))) return plain;
   let cg: string | null = null;
@@ -144,6 +187,9 @@ export function placeFor(argv: string[], env: Record<string, string | undefined>
     const d = join(division.programs, `p${++leaf}`);
     try { mkdirSync(d); cg = d; } catch {}
   }
+  // (a person's own shell: beside the programs, under the same limits as they are together, and otherwise as it always was)
+  if (persons && !cg) return plain;
+  if (persons) return { ...plain, argv: [sh, "-c", '{ echo $$ >"$1/cgroup.procs"; } 2>/dev/null; shift; exec "$@"', "sh", cg!, ...argv], own: true, over() { if (cg) { try { rmdirSync(cg); } catch { ended.add(cg); } cg = null; } } };
   const wrapped = [sh, "-c", '{ [ -z "$1" ] || echo $$ >"$1/cgroup.procs"; [ -z "$2" ] || echo "$2" >/proc/self/oom_score_adj; } 2>/dev/null; n=$3; shift 3; exec "$n" -n ' + NICE + ' "$@"', "sh", cg ?? "", linux ? String(oomScore()) : "", nice, ...argv];
   if (!linux) return { ...plain, argv: wrapped };
   let seen = oomIn(cg), over = false, atEnd = false, noRoomAtEnd = false;
@@ -170,7 +216,7 @@ const oomScore = () => Math.min(1000, Math.max(OOM_FIRST, (number("/proc/self/oo
 export const placesNow = () => (division ? readdirSync(division.programs).filter((n) => /^p\d+$/.test(n)) : []);
 
 /** What to say of a program that was ended for memory. */
-export const noMemory = (what: string) => `This host ran out of memory, so ${what} was stopped.`;
+export const noMemory = (what: string) => `The computer ran out of memory, so ${what} was stopped.`;
 
 /** The system's errors for a machine that has no room for another process just now: it does later. */
 const BUSY = /\b(EAGAIN|ENOMEM|EMFILE|ENFILE|ETXTBSY)\b|resource temporarily unavailable|cannot allocate memory|too many open files|text file busy/i;

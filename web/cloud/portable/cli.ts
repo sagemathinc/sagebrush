@@ -384,7 +384,7 @@ async function admin(argv: string[]) {
   if (answer.accounts) for (const a of answer.accounts) console.log(`${a.email}\t${a.role}\t${a.status}${a.must_change ? "\t(password to set)" : ""}`);
   if (answer.otp) console.log(`One-time password for ${email} (shown only now): ${answer.otp}`);
   if (answer.relay_tokens) for (const t of answer.relay_tokens) console.log(`${t.id}\t${t.label}\t${t.revoked ? "revoked" : t.last_used ? `last used ${new Date(t.last_used * 1000).toISOString()}` : "not used yet"}`);
-  if (answer.relay_token) console.log(`Relay token for ${email} (shown only now): ${answer.relay_token}\nIt lets a host register as that account's.  On the host, put it in SB_RELAY_TOKEN and start the host with:\n  --relay ${relayAt(c)} --site ${originOf(c)}`);
+  if (answer.relay_token) console.log(`Relay token for ${email} (shown only now): ${answer.relay_token}\nIt lets one host register as that account's: the first that uses it.  On the host, put it in SB_RELAY_TOKEN and start the host with:\n  --relay ${relayAt(c)} --site ${originOf(c)}`);
   if (answer.holds) {
     const h = answer.holds, n = (k: number, what: string) => `${k} ${what}${k === 1 ? "" : "s"}`;
     console.log(`${email} holds, on this site:

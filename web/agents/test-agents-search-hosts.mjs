@@ -200,7 +200,7 @@ try {
   await pick("On office");
   await says("office: 1 result");
   await click(".sb-cs-hit");
-  ok("SH-own-chats", await seen(`/isn't on that host/.test(document.body.innerText)`, 4000) && was === (await ev(`new URLSearchParams(location.search).get("chat")`)), "a host's result can't open another host's chat");
+  ok("SH-own-chats", await seen(`/isn't on that computer/.test(document.body.innerText)`, 4000) && was === (await ev(`new URLSearchParams(location.search).get("chat")`)), "a host's result can't open another host's chat");
   await pick("All chats");
   at.office = () => new Promise(() => {});
   await type("kiwi");
@@ -226,7 +226,7 @@ try {
   const unlisted = await ev(`!document.querySelector('#threads .thread[data-thread="${fruit}"]')`);
   await click(".sb-cs-hit");
   await sleep(300);
-  const early2 = await ev(`/isn't on that host/.test(document.body.innerText)`);
+  const early2 = await ev(`/isn't on that computer/.test(document.body.innerText)`);
   list(); delete at.list;
   ok("SH-list-late", unlisted && !early2 && (await seen(`window.__sbFind.state().thread === '${fruit}' && !!window.__sbFind.state().current`, 8000)), "a result opened before its host has listed its chats: opens once it has", { unlisted, early2 });
 

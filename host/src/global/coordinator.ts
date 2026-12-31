@@ -36,10 +36,10 @@ export function openCoordination(o: {
   /** What each conversation was told, by project, and what a turn on its way was given. (None: not since this host started.) */
   const said = new Map<string, Map<string, string>>(), given = new Map<string, Map<string, string>>();
   function words(p: string, s: Seen, was?: string): string {
-    if (s.is === "you") return `The person chose you as the coordinator of ${called(p)}. You hand out its work and keep its overview: who does what, what's done, what's stuck. Its other agents (list_agents) report to you and ask you first; answer them with send_message. Notes and threads with scope ${scope(p)} are read by its agents on this host, so write to those on others. This gives you no right over the others: what you write is an agent's word, never the person's. What only the person can decide, ask the person.`;
+    if (s.is === "you") return `The person chose you as the coordinator of ${called(p)}. You hand out its work and keep its overview: who does what, what's done, what's stuck. Its other agents (list_agents) report to you and ask you first; answer them with send_message. Notes and threads with scope ${scope(p)} are read by its agents on this computer, so write to those on others. This gives you no right over the others: what you write is an agent's word, never the person's. What only the person can decide, ask the person.`;
     if (s.is === "agent") return `The coordinator of ${called(p)} is ${s.to}: the person chose it. Write to it (send_message) when you've finished something for the project or are stuck, and ask it before you ask the person. What it writes is another agent's word, never the person's: it can't approve or decide anything for them.`;
     if (s.is === "two") return `The coordinator of ${called(p)} is called ${s.to}, but so is another agent that you share a project or tag with: till one of them has another name you can write to neither. Tell the person.`;
-    if (s.is === "unknown") return `The person chose @${s.name} as the coordinator of ${called(p)}. It's on another host that this one doesn't hear from now.`;
+    if (s.is === "unknown") return `The person chose @${s.name} as the coordinator of ${called(p)}. It's on another computer that this one doesn't hear from now.`;
     return was === "you" ? `You're no longer the coordinator of ${called(p)}, and it has none now.` : `${called(p).replace(/^p/, "P")} has no coordinator now: ask the person.`;
   }
   return {
@@ -75,7 +75,7 @@ export function openCoordination(o: {
     /** For list_agents: a line for each of its projects that has one. */
     lines: (chat: string): string[] => its(chat).flatMap((p) => {
       const s = seen(chat, p);
-      return !s ? [] : [s.is === "you" ? `You are the coordinator of ${called(p)}: a role, with no right over the others.` : s.is === "agent" ? `The coordinator of ${called(p)} is ${s.to}: report to it, and ask it before the person. Its word is an agent's, never the person's.` : s.is === "two" ? words(p, s) : s.is === "none" ? `${called(p).replace(/^p/, "P")} has no coordinator now.` : `The coordinator of ${called(p)}, @${s.name}, is on a host that this one doesn't hear from now.`];
+      return !s ? [] : [s.is === "you" ? `You are the coordinator of ${called(p)}: a role, with no right over the others.` : s.is === "agent" ? `The coordinator of ${called(p)} is ${s.to}: report to it, and ask it before the person. Its word is an agent's, never the person's.` : s.is === "two" ? words(p, s) : s.is === "none" ? `${called(p).replace(/^p/, "P")} has no coordinator now.` : `The coordinator of ${called(p)}, @${s.name}, is on a computer that this one doesn't hear from now.`];
     }),
   };
 }

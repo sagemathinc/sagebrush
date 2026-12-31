@@ -12,8 +12,10 @@ import { Place } from "../src/files/place.ts";
 import { channelText } from "../src/link/vouch.ts";
 import { startHost } from "../src/main.ts";
 import { adminCall } from "../src/release/ask.ts";
+import { ERR } from "../src/protocol.ts";
 import { b64u, signer } from "../src/relay/wire.ts";
 import { listText, meant } from "../src/release/browsers.ts";
+import { browserCode } from "../../web/workspace/hostlink/device-code.ts";
 import { keyOf, newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -25,7 +27,7 @@ process.env.STUB_LOG = join(root, "stub.log");
 const alive = (pid) => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { if (process.platform === "linux") return false; try { process.kill(pid, 0); return true; } catch { return false; } } };
 const H = startHost({ dir, name: "Box", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, kernels: { command: () => stub }, release: { version: "0.1.0-dev", keys: { active: "", recovery: "" }, channel: "dev", service: false }, log: () => {} });
 const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
-const pair = async (name, device = newDevice()) => { const c = (await pairedClient({ ...at, device }, { kind: "browser", name, code: H.pairingLink().code })).client; return { c, device }; };
+const pair = async (name, device = newDevice()) => { const c = (await pairedClient({ yes: H, ...at, device }, { kind: "browser", name, code: H.pairingLink().code })).client; return { c, device }; };
 const again = (device) => pairedClient({ ...at, device }, { kind: "browser" });
 const msgs = (c, id) => c.notes.filter((m) => m.method === "kernel.msg" && m.params.id === id).map((m) => m.params);
 const run = async (c, id, n, code) => { await c.call("kernel.send", { id, m: { id: n, code } }); await until(() => msgs(c, id).some((x) => x.m?.id === n && x.m.done), 8000); return msgs(c, id).filter((x) => x.m?.id === n && x.m.text !== undefined).map((x) => x.m.text).join(""); };
@@ -59,7 +61,7 @@ const list = async (c) => (await c.call("device.list", {})).result;
 // ---- one that signed out, and in again with a new key: what it began before is still its own
 {
   const A = await pair("Chrome on Linux"), me = signer(randomBytes(32)), of = { site: "https://sagebrush.space", account: "a".repeat(26), generation: "g".repeat(43) };
-  const come = async (code) => { const device = newDevice(), c = await pairedClient({ ...at, device }, { kind: "browser", name: "a tablet", ...(code ? { code } : {}), identity: { of, key: b64u(me.pub), sig: me.sign(channelText(of, { id: at.hostId, key: b64u(at.hostKey) }, keyOf(device), b64u(me.pub), "browser")) } }); if (c.reply.error) throw new Error(c.reply.error.message); return { c: c.client, key: keyOf(device) }; };
+  const come = async (code) => { const device = newDevice(), c = await pairedClient({ yes: H, ...at, device }, { kind: "browser", name: "a tablet", ...(code ? { code } : {}), identity: { of, key: b64u(me.pub), sig: me.sign(channelText(of, { id: at.hostId, key: b64u(at.hostKey) }, keyOf(device), b64u(me.pub), "browser")) } }); if (c.reply.error) throw new Error(c.reply.error.message); return { c: c.client, key: keyOf(device) }; };
   const pids = [], begin = async (c, id) => { await c.call("kernel.start", { id, path: nb }); pids.push(JSON.parse(await run(c, id, 1, "where")).pid); };
   const T1 = await come(H.pairingLink().code); await begin(T1.c, "t1");
   await T1.c.call("device.leave", {}); await within(T1.c.closed);
@@ -115,7 +117,34 @@ const cli = async (...args) => { const p = Bun.spawn([process.execPath, new URL(
   ok(r.code === 0 && /^Removed Safari on a phone \(/.test(r.out) && (await within(L.c.closed)).code === 4403 && !!(await until(() => !alive(pid), 3000)) && H.kernels.count() === 0, "browsers remove CODE (or how it begins): its connections and its notebooks end, with no other browser asked", { r, n: H.kernels.count() });
   ok((await again(L.device)).reply?.error?.data?.reason === "removed" && !/Safari/.test((await cli()).out), "…it isn't let in again, nor listed");
   for (const d of H.transport.sessions.list().devices) await cli("remove", d.fingerprint);
-  ok(/^No browser is paired with this host/.test((await cli()).out), "the last one removed: it says none is paired, and how to pair one");
+  ok(/^No browser is paired with this computer/.test((await cli()).out), "the last one removed: it says none is paired, and how to pair one");
+  // (a second one, let in by the code: it sees nothing, over its own connection, till the person says yes on another one or here)
+  {
+    const S = H.transport.sessions, A = await pair("Chrome at home"), said = async (c) => (await Promise.all([["chat.list"], ["fs.list", { path: "~" }], ["term.open", { id: "x", cols: 80, rows: 24 }], ["host.status"], ["accounts.list"], ["device.list"], ["device.answer", { key: keyOf(A.device), code: "0000-0000-0000" }], ["no.such.verb"]].map(([m, p]) => c.call(m, p ?? {})))).map((r) => r.error?.data?.reason ?? "answered");
+    const come = async (name) => { const device = newDevice(), r = await pairedClient({ ...at, device }, { kind: "browser", name, code: H.pairingLink().code }); return { ...r, device, shows: browserCode(at.hostId, new Uint8Array(Buffer.from(keyOf(device), "base64url"))), code: S.list().devices.find((d) => d.key === keyOf(device)).fingerprint }; };
+    const B = await come("Edge somewhere"), refused = await said(B.client);
+    ok(B.reply.result?.paired === "new" && B.reply.result.answered === false && B.reply.result.others === true && refused.every((x) => x === "unanswered") && !!(await B.client.call("ping", {})).result, "a new browser, let in by the code while another is here: every call is refused but a ping", [B.reply, refused]);
+    const told = A.c.notes.find((m) => m.method === "device.added" && m.params.name === "Edge somewhere");
+    ok(told?.params.answered === false && told.params.fingerprint === B.code, "…the other is told that it waits", told);
+    H.chats.create("claude", "SECRET TITLE"); H.transport.notify("chat.list", {}); await new Promise((r) => setTimeout(r, 100));
+    ok(!B.client.notes.length, "…and it is told nothing of what goes on here", B.client.notes);
+    const l = (await list(A.c)).devices.find((d) => d.key === keyOf(B.device)), l0 = await cli();
+    ok(l?.answered === false && l.mayAnswer === true && /Edge somewhere.*WAITS FOR YOUR YES/.test(l0.out) && l0.out.includes("browsers yes CODE") && l.ends === B.reply.result.ends && l.ends > Date.now() && l.tries === 5 && !JSON.stringify([l, l0]).includes(B.shows) && l.asks === undefined, "both lists say that it waits, till when, and how to say yes, and neither has what it shows", [l, l0.out]);
+    const key = keyOf(B.device), noCode = [await A.c.call("device.answer", { key }), await A.c.call("device.answer", { key, code: B.code })], wrong = await A.c.call("device.answer", { key, code: "0000-0000-0000" });
+    ok(noCode.every((r) => r.error?.code === ERR.BAD_PARAMS) && wrong.result?.answered === false && wrong.result.left === 4 && !B.client.notes.length, "no code, or one of another form: refused and not counted; a wrong one: counted, and it isn't let in", [noCode, wrong]);
+    for (let i = 0; i < 4; i++) await A.c.call("device.answer", { key, code: "0000-0000-0000" });
+    const over = (c) => c.notes.filter((m) => m.method === "device.over" && m.params.fingerprint === B.code && m.params.why === "tries").length;
+    ok(await until(() => over(A.c) === 1 && over(B.client) === 1, 3000) && (await list(A.c)).devices.find((d) => d.key === key).over === "tries" && /Edge somewhere.*asks no more/.test((await cli()).out) && (await again(B.device)).reply.result?.over === "tries", "five wrong ones: both hear that it's over, once, the lists say so, and so does its next hello", [A.c.notes, B.client.notes]);
+    const anew = await B.client.call("device.ask", {});
+    ok(anew.result?.ends > Date.now() && await until(() => A.c.notes.some((m) => m.method === "device.asks" && m.params.fingerprint === B.code && m.params.ends === anew.result.ends), 3000), "it asks anew: the other hears it", anew);
+    const yes = await A.c.call("device.answer", { key, code: B.shows.toLowerCase().replaceAll("-", " ") });
+    ok(yes.result?.answered === true && !!(await until(() => B.client.notes.some((m) => m.method === "device.answered" && m.params.fingerprint === B.code), 3000)) && !!(await B.client.call("chat.list", {})).result, "the yes on the other: it's told, and works over the same connection", yes);
+    const C = await come("Opera"), part = await cli("yes", C.code), bad = await cli("yes", "0000-0000-0000"), y = await cli("yes", ...C.shows.split("-")), again2 = await cli("yes", C.shows), none = await cli("yes");
+    ok(y.code === 0 && /^Let in Opera \(/.test(y.out) && !!(await C.client.call("chat.list", {})).result && part.code === 1 && /twelve characters/.test(part.out) && bad.code === 1 && /4 more tries/.test(bad.out) && again2.code === 1 && /no browser waits/.test(again2.out) && none.code === 1, "sagebrush-host browsers yes CODE: the same, on the host itself, by what it shows and not by the code in the list", [part, bad, y, again2, none]);
+    const D = await come("Nobody's"), no = await A.c.call("device.remove", { key: keyOf(D.device) });
+    ok(no.result?.removed === true && (await within(D.client.closed)).code === 4403 && !D.client.notes.some((m) => m.method !== "device.removed"), "the No is device.remove: its connection ends", [no, D.client.notes]);
+    for (const x of S.list().devices) S.removeHere(x.key);
+  }
   // (one that let in others: they stay, and it says so, with the command for them)
   {
     const S = H.transport.sessions, W = await pair("a wall screen"), k = keyOf(W.device), its = [1, 2].map((i) => { const x = keyOf(newDevice()); S.requestAdd(k, x, { name: `let in ${i}`, kind: "cli" }); S.confirmAdd(k, x, S.list().waiting.find((w) => w.key === x).fingerprint); return x; }), codeOf = (x) => S.list().devices.find((d) => d.key === x)?.fingerprint;
@@ -131,7 +160,7 @@ const cli = async (...args) => { const p = Bun.spawn([process.execPath, new URL(
     const l = S.list(), [c0, ...c] = [k, ...its].map((x) => [...l.devices, ...l.left].find((d) => d.key === x).fingerprint), r = await cli("remove", c0);
     ok(r.code === 0 && r.out.includes(`Let in by it, and still paired:\n  ${c[0]}  used\nLet in by it, and no longer able to connect:\n`) && new RegExp(`${c[1]}  unused, last used .*: it has to be paired again to come back\n`).test(r.out) && new RegExp(`${c[2]}  signed out, signed out `).test(r.out) && c.every((x) => r.out.split("remove ").at(-1).includes(x)), "browsers remove: of those that one let in, the ones that can't connect any more are said to be so", r);
     const r2 = await cli("remove", c[2]), r3 = await cli("remove", c[0]);
-    ok(r2.code === 0 && r2.out.trim() === `Removed signed out (${c[2]}): what it said of your other hosts no longer counts here.` && r3.out.trim() === `Removed used (${c[0]}): it's disconnected, and has to be paired again to come back.`, "…and of each that's removed, what comes of that: one signed out is no more disconnected", [r2, r3]);
+    ok(r2.code === 0 && r2.out.trim() === `Removed signed out (${c[2]}): what it said of your other computers no longer counts here.` && r3.out.trim() === `Removed used (${c[0]}): it's disconnected, and has to be paired again to come back.`, "…and of each that's removed, what comes of that: one signed out is no more disconnected", [r2, r3]);
     S.removeHere(its[1]);
   }
   {

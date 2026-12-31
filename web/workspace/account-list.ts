@@ -66,7 +66,7 @@ const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object"
 export const goneNone = (to = 0): Gone => ({ hosts: [], pins: [], hostsTo: to, pinsTo: to });
 export const emptyList = (): AccountList => ({ hosts: [], here: 0, pins: [], vouchers: [], signers: [], gone: null, found: [], wrote: {} });
 /** A name as the list keeps it. */
-export const listName = (s: string) => [...s.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]+/gu, " ").trim()].slice(0, LIST.name).join("") || "a host";
+export const listName = (s: string) => [...s.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]+/gu, " ").trim()].slice(0, LIST.name).join("") || "a computer";
 
 function hostOf(x: unknown): ListedHost | null {
   const h = obj(x);
@@ -161,15 +161,15 @@ function whole(l: AccountList, first: ReadonlySet<string> = new Set()): { list: 
 }
 
 /** A version a newer Sagebrush wrote, which this one can't read, and must not write over. */
-export class NewerList extends Error { constructor() { super("Your hosts were saved by a newer version of Sagebrush. Reload this page to get it."); } }
+export class NewerList extends Error { constructor() { super("Your computers were saved by a newer version of Sagebrush. Reload this page to get it."); } }
 
 /** The record's data as a list; no data is an empty one. An entry that isn't one is left out: it came from a browser of
  *  the account all the same, so what is good in the rest stays. */
 export function readList(data: Uint8Array | null): AccountList {
   if (!data || !data.length) return emptyList();
   let x: Record<string, unknown>;
-  try { x = obj(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data))); } catch { throw new Error("The account's list of hosts can't be read."); }
-  if (typeof x.v !== "number") throw new Error("The account's list of hosts can't be read.");
+  try { x = obj(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data))); } catch { throw new Error("The account's list of computers can't be read."); }
+  if (typeof x.v !== "number") throw new Error("The account's list of computers can't be read.");
   if (x.v !== 1) throw new NewerList();
   const l = <T>(k: string, f: (x: unknown) => T | null): T[] => (Array.isArray(x[k]) ? (x[k] as unknown[]).map(f).filter((y): y is T => y !== null) : []);
   const g = obj(x.gone), each = <T>(y: unknown, f: (x: unknown) => T | null): T[] => (Array.isArray(y) ? y.map(f).filter((z): z is T => z !== null) : []), to = (y: unknown) => (time(y) ? y : 0);
@@ -183,9 +183,9 @@ export function writeList(l: AccountList): Uint8Array {
   if (!place(l.here)) throw new Error("the account's list can't keep that place");
   const { hosts, here, pins, vouchers, signers, gone, found, wrote } = whole(l).list, g = gone ?? goneNone();
   const taken = { hosts: g.hosts.map((h) => [h.id, h.at, h.pins]), pins: g.pins.map((p) => [p.host, p.chat, p.at]), hostsTo: g.hostsTo, pinsTo: g.pinsTo };
-  for (const h of taken.hosts) good(goneOf(h), "host that is gone");
+  for (const h of taken.hosts) good(goneOf(h), "computer that is gone");
   for (const p of taken.pins) good(unpinnedOf(p), "pin that is gone");
-  return new TextEncoder().encode(JSON.stringify({ v: 1, hosts: hosts.map((h) => good(hostOf(h), "host")), here, pins: pins.map((p) => good(pinOf(p), "pin")), vouchers: vouchers.map((v) => good(voucherOf(v), "voucher")), signers: signers.map((s) => good(signerOf(s), "signing key")), gone: taken, found: found.map((h) => good(hostOf(h), "host")), wrote }));
+  return new TextEncoder().encode(JSON.stringify({ v: 1, hosts: hosts.map((h) => good(hostOf(h), "computer")), here, pins: pins.map((p) => good(pinOf(p), "pin")), vouchers: vouchers.map((v) => good(voucherOf(v), "voucher")), signers: signers.map((s) => good(signerOf(s), "signing key")), gone: taken, found: found.map((h) => good(hostOf(h), "computer")), wrote }));
 }
 export const sameList = (a: AccountList, b: AccountList) => { const x = writeList(a), y = writeList(b); return x.length === y.length && x.every((c, i) => c === y[i]); };
 

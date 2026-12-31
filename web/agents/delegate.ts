@@ -60,6 +60,8 @@ export const DELEGATE_TEXT = {
   noteEmpty: "Write what you'd like changed first",
   noteLong: "The note is too long: at most 16 KB",
   askMoved: "The task has moved on since this proposal: open its latest proposal",
+  runsOld: "Running code in a task needs the newest agent.",
+  runsNone: "This agent can't run code in a task",
   noteOld: "This agent can't take a note with Resume: it needs sagebrush-agent 0.8.13 or later. Resume the task without a note, or update the agent.",
   notWorking: "The task isn't working any more: nothing was stopped",
   notInterrupted: "The task isn't stopped: there's nothing to resume",
@@ -81,6 +83,14 @@ export async function currentOf(files: readonly { path: string; change: string }
 /** A task's chip: its status, or Question while it works waiting for an answer; an interrupted one by why it stopped,
  * where the agent says (`code`, else its entry's reason_code; an unknown code or none: Interrupted). */
 export const chipOf = (e: TaskEntry, code = e.reason_code) => (e.status === "interrupted" && code && Object.hasOwn(DELEGATE_TEXT.stopped, code) ? DELEGATE_TEXT.stopped[code] : DELEGATE_TEXT.chip[e.status === "working" && e.question ? "question" : e.status]);
+
+/** The first sagebrush-agent that a task may run code on. */
+export const RUNS_FROM = [0, 9, 2] as const;
+/** Whether a hello's version is this one or later: only a plain x.y.z is one. */
+export function fromVersion(version: unknown, from: readonly [number, number, number]): boolean {
+  const v = typeof version === "string" ? /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/.exec(version) : null;
+  return !!v && [+v[1]!, +v[2]!, +v[3]!].reduce((c, x, i) => (c !== 0 ? c : x - from[i]!), 0) >= 0;
+}
 
 /** Why Delegate isn't offered to an agent this page is connected to and granted, said instead of the switch: it
  * doesn't offer it (Codex, opencode, an older sagebrush-agent). Null when it is offered, or nothing is connected. */
@@ -615,9 +625,13 @@ export class DelegateTasks {
     return r;
   }
 
-  /** Whether a task may run code on this agent (its hello lists delegate.run: 0.8.13 and later, only where a task's
-   * notebooks can run), with the switch on. */
-  runsOffered(): boolean { return this.state() === "on" && !!this.p?.hello?.features?.includes(RUN_FEATURE); }
+  /** Whether a task may run code on this agent (its hello lists delegate.run, only where a task's notebooks can run, and
+   * says RUNS_FROM or later), with the switch on. */
+  runsOffered(): boolean { return this.state() === "on" && !this.runsOld() && !!this.p?.hello?.features?.includes(RUN_FEATURE); }
+  /** Whether it's the agent's version that running code in a task waits for: one before RUNS_FROM, or none that can be read. */
+  runsOld(): boolean { return !fromVersion(this.p?.hello?.agent.version, RUNS_FROM); }
+  /** …so that this task, which may run code, doesn't go on there: Resume and Ask for changes are refused. */
+  heldBack(id: string): boolean { return this.runsOld() && this.task(id)?.entry.run === true; }
   /** Whether this agent takes a note with Resume (sagebrush-agent 0.8.13 and later, by its hello's version), with the
    * switch on; an older one refuses the note (bad_request), said as noteOld. */
   notesOffered(): boolean {
@@ -645,6 +659,7 @@ export class DelegateTasks {
     const s = this.state();
     if (s !== "on") throw new AgentError("forbidden", s === "turning-off" ? DELEGATE_TEXT.turningOff : DELEGATE_TEXT.off);
     if (this.task(id)?.entry.status !== "interrupted") throw new AgentError("stale", DELEGATE_TEXT.notInterrupted);
+    if (this.heldBack(id)) throw new AgentError("unsupported", DELEGATE_TEXT.runsOld);
     let params: { task: string; note?: string } = { task: id };
     if (note !== undefined) {
       const n = note.trim();
@@ -687,6 +702,8 @@ export class DelegateTasks {
   async start(o: { title: string; prompt: string; docs: DelegateDoc[]; run: boolean; cancel?: AbortSignal }): Promise<string> {
     const s = this.state();
     if (s !== "on") throw new AgentError("forbidden", s === "turning-off" ? DELEGATE_TEXT.turningOff : DELEGATE_TEXT.off);
+    // (another agent may have connected while the dialog was open)
+    if (o.run && !this.runsOffered()) throw new AgentError("unsupported", this.runsOld() ? DELEGATE_TEXT.runsOld : DELEGATE_TEXT.runsNone);
     const news = this.news();
     const r = TASK_RESULTS["tasks.start"](await this.client().request("tasks.start", { title: o.title, prompt: o.prompt, target: "local", run: o.run, docs: o.docs }));
     news?.sync();
@@ -726,6 +743,7 @@ export class DelegateTasks {
     if (s !== "on") throw new AgentError("forbidden", s === "turning-off" ? DELEGATE_TEXT.turningOff : DELEGATE_TEXT.off);
     const t = this.task(id);
     if (!t) throw new AgentError("not_found", DELEGATE_TEXT.askMoved);
+    if (this.heldBack(id)) throw new AgentError("unsupported", DELEGATE_TEXT.runsOld);
     const note = o.note.trim();
     if (!note) throw new AgentError("bad_request", DELEGATE_TEXT.noteEmpty);
     if (new TextEncoder().encode(note).length > DELEGATE_LIMITS.noteBytes) throw new AgentError("too_large", DELEGATE_TEXT.noteLong);

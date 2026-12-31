@@ -171,7 +171,7 @@ async function get(id: string, h: Its, w: Waiting): Promise<void> {
   if (q) h.whole.set(w.id, q);
   // (decided or void meanwhile: the host says so to every client too)
   else if (isObj(v) && v.state !== "waiting") h.waiting = h.waiting.filter((x) => x.id !== w.id);
-  else { toast(`A clone request on ${A?.of(w.chat)?.record.name ?? "its host"} can't be shown by this page: reload the page.`, 8000); h.waiting = h.waiting.filter((x) => x.id !== w.id); }
+  else { toast(`A clone request on ${A?.of(w.chat)?.record.name ?? "its computer"} can't be shown by this page: reload the page.`, 8000); h.waiting = h.waiting.filter((x) => x.id !== w.id); }
   if (!q) A?.redraw();
   draw();
 }
@@ -202,7 +202,7 @@ function draw(again = false) {
 }
 
 function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
-  const s = q.source, own = s.conversation === q.requester.conversation, host = A?.of(w.chat)?.record.name ?? "its host";
+  const s = q.source, own = s.conversation === q.requester.conversation, host = A?.of(w.chat)?.record.name ?? "its computer";
   const runs = A?.runs(id, s.agent, s.model || undefined, s.effort || undefined), model = runs?.model || s.model || "", tools = s.open ? list(s.open.tools) : [];
   const near = q.tags.filter((t) => !q.wider.includes(t));
   // (none: said in words, or it would look like nothing to say)
@@ -294,7 +294,7 @@ async function clone(chat: string) {
   d.append(el("p", { className: "muted" }, `A new chat on ${host} (`, stateMark(h.link), ") with the same agent, model and folder, and none of the messages."), body, note, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), go));
   d.showModal();
   name.focus();
-  const said = (r: Reply) => (r.error?.code === UNKNOWN_METHOD ? `update the host on ${host} to clone agents there` : r.timeout ? `${host} didn't answer in time, so it may be there: look at its chats` : text(why(r), 300));
+  const said = (r: Reply) => (r.error?.code === UNKNOWN_METHOD ? `update Sagebrush on ${host} to clone agents there` : r.timeout ? `${host} didn't answer in time, so it may be there: look at its chats` : text(why(r), 300));
   // (its handle and tags, which a clone gets too: they say whom it may write to)
   const a = await call(h, "messages.list", {});
   if (!d.isConnected) return;

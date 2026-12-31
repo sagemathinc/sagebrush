@@ -80,6 +80,8 @@ async function session(account_id) {
   const r = await post("/auth/dev", { token: "dev-token", account_id });
   return (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
 }
+/** a token as those made before migration 0031 are: for any host of its person's */
+const fromBefore = async (t) => { await db.prepare("UPDATE relay_tokens SET one_host = NULL WHERE id = ?1").bind(t.id).run(); return t; };
 async function newToken(cookie, label = "lite") {
   const r = await post("/api/relay/v1/tokens", { label }, { cookie });
   return { status: r.status, body: await r.json() };
@@ -168,8 +170,9 @@ const ca = await session(A), cb = await session(B), cn = await session(N);
 }
 
 // ---- registration
-const tokA = (await newToken(ca, "host A")).body;
-const tokB = (await newToken(cb, "host B")).body;
+// (each is used for many hosts here, as only a token from before may be; one host's alone: test-hostrelay-keys.mjs)
+const tokA = await fromBefore((await newToken(ca, "host A")).body);
+const tokB = await fromBefore((await newToken(cb, "host B")).body);
 {
   const s = newSigner();
   const r = await register(s, tokA.token);
@@ -183,6 +186,36 @@ const tokB = (await newToken(cb, "host B")).body;
   const r2 = await register(s, tokA.token);
   ok(r2.okMsg?.t === "ok" && (await r.L.closedWith()) === 4409, "a newer registration of the same id: registered, the older closed 4409");
   r2.L.close();
+
+  // (two computers with one host's key, each with its own run: the one that's there stays while it answers)
+  {
+    const s = newSigner(), run = (n) => ({ headers: { "x-test-limits": JSON.stringify({ thereMs: 1200 }) }, mangle: (m) => ({ ...m, run: n.repeat(22) }), wait: 6000 });
+    const answer = async (L) => { const q = await L.json(5000); if (q?.t === "there") L.send(JSON.stringify({ t: "here", q: q.q })); return q; };
+    const a = await register(s, tokA.token, run("a")), asked = answer(a.L), b = await register(s, tokA.token, run("b"));
+    ok(a.okMsg?.t === "ok" && (await asked)?.t === "there" && b.okMsg === null && (await b.L.closedWith()) === 4410 && a.L.closed === null, "a second computer, while the first answers: kept out (4410), and the first stays", [b.okMsg, b.L.closed, a.L.closed]);
+    const a2 = await register(s, tokA.token, run("a"));
+    ok(a2.okMsg?.t === "ok" && (await a.L.closedWith()) === 4409, "the same run again: it replaces the first, nobody asked", [a2.okMsg, a.L.closed]);
+    const t0 = Date.now(), c = await register(s, tokA.token, run("c"));
+    ok(c.okMsg?.t === "ok" && (await a2.L.closedWith()) === 4409 && Date.now() - t0 >= 1150, "one that doesn't answer in time: the new one takes its place", [c.okMsg, a2.L.closed, Date.now() - t0]);
+    const p = register(s, tokA.token, run("d")), q = await c.L.json(5000);
+    c.L.close();
+    const d = await p;
+    ok(q?.t === "there" && d.okMsg?.t === "ok", "one that goes when it's asked: the new one is in", [q, d.okMsg]);
+    // (its token is revoked while it's asked: neither stays)
+    const own = await fromBefore((await newToken(ca, "twice")).body), e = await register(s, own.token, run("e")), pf = register(s, own.token, run("f"));
+    await e.L?.json(5000);
+    await post("/api/relay/v1/tokens/revoke", { id: own.id }, { cookie: ca });
+    const f = await pf;
+    ok(e.okMsg?.t === "ok" && (await e.L.closedWith()) === 4403 && f.okMsg === null && (await f.L.closedWith()) === 4403, "a token revoked while the first is asked: both end (4403)", [e.okMsg, e.L.closed, f.okMsg, f.L.closed]);
+    const old = await register(s, tokA.token), next = await register(s, tokA.token, run("g"));
+    ok(old.okMsg?.t === "ok" && next.okMsg?.t === "ok" && (await old.L.closedWith()) === 4409, "a host from before runs were named: the newest wins, as ever", [old.okMsg, next.okMsg]);
+    // (…also while a second computer waits)
+    const waits = register(s, tokA.token, run("h"));
+    await next.L.json(5000);
+    const late = await register(s, tokA.token), w = await waits;
+    ok(late.okMsg?.t === "ok" && w.okMsg === null && (await w.L.closedWith()) === 4409 && (await next.L.closedWith()) === 4409 && late.L.closed === null, "an older host that comes while a second computer waits: it's the newest, and stays", [late.okMsg, w.okMsg, w.L.closed, late.L.closed]);
+    late.L.close();
+  }
 
   const bad = await register(newSigner(), tokA.token, { mangle: (m) => { const b = Buffer.from(m.sig, "base64url"); b[5] ^= 1; return { ...m, sig: b.toString("base64url") }; } });
   ok(bad.okMsg === null && (await bad.L.closedWith()) === 4401, "a bad signature: 4401");
@@ -224,7 +257,7 @@ const tokB = (await newToken(cb, "host B")).body;
 
 // ---- a token used by two hosts, revoked: the host the revoke didn't reach ends at its next pipe
 {
-  const t = (await newToken(ca, "two hosts")).body;
+  const t = await fromBefore((await newToken(ca, "two hosts")).body);
   const s1 = newSigner(), s2 = newSigner();
   const h1 = await register(s1, t.token);
   const h2 = await register(s2, t.token);
@@ -588,7 +621,7 @@ const tokB = (await newToken(cb, "host B")).body;
 
 // ---- a token used by two hosts: a revoke reaches both at once (each wrote itself into the token's hosts first)
 {
-  const t = (await newToken(ca, "two at once")).body;
+  const t = await fromBefore((await newToken(ca, "two at once")).body);
   const h1 = await register(newSigner(), t.token), h2 = await register(newSigner(), t.token);
   await sleep(50);
   const hosts = await db.prepare("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).first();
@@ -737,7 +770,7 @@ for (const when of ["first", "second"]) {
 
 // ---- a token's hosts: at most 16 at once, and those long gone make room
 {
-  const t = (await newToken(ca, "many hosts")).body;
+  const t = await fromBefore((await newToken(ca, "many hosts")).body);
   const rows = async () => (await db.prepare("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).first()).n;
   const hs = [];
   for (let i = 0; i < 16; i++) { const s = newSigner(); hs.push({ s, r: await register(s, t.token) }); }
@@ -768,7 +801,7 @@ for (const when of ["first", "second"]) {
 
 // ---- a token with more hosts than that from before the limit: the first 16 register, the others wait for a place
 {
-  const t = (await newToken(ca, "from before the limit")).body;
+  const t = await fromBefore((await newToken(ca, "from before the limit")).body);
   const ss = Array.from({ length: 18 }, () => newSigner());
   for (const s of ss) await db.prepare("INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(t.id, idOf(s.pub), A).run();
   const first = await register(ss[17], t.token);
@@ -791,7 +824,7 @@ for (const when of ["first", "second"]) {
 
 // ---- many more than 50 rows from before the limit, all their hosts gone: the first to come back is let in at once
 {
-  const t = (await newToken(ca, "far past the limit")).body;
+  const t = await fromBefore((await newToken(ca, "far past the limit")).body);
   const old = Array.from({ length: 130 }, () => idOf(newSigner().pub)), count = async () => (await db.prepare("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).first()).n;
   const fill = (hosts) => db.batch(hosts.map((h) => db.prepare("INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(t.id, h, A)));
   // (each of the 130 is asked, and on a busy disk that takes longer than a host has to register)
@@ -1094,8 +1127,8 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       p.h.L.close(); s.h.L.close();
     })(),
   ]);
-  // (with a token of their own: it may have 16 hosts, and those above have most of them)
-  const tokC = (await newToken(ca, "windows that shrink")).body;
+  // (with a token of their own: one from before may have 16 hosts, and those above have most of them)
+  const tokC = await fromBefore((await newToken(ca, "windows that shrink")).body);
   await Promise.all([
     ...["down", "up"].map(async (dir) => {
       // (240,000 bytes: too few for a mark while the window is large, and more than half of what it is once a third pipe opens.
@@ -1208,7 +1241,9 @@ const noPipe = (async () => {
   await sleep(2000);
   const before = its.L.closed === null;
   await db.prepare("UPDATE accounts SET disabled = 1 WHERE account_id = ?1").bind(E).run();
-  return { before, ended: (await its.L.closedWith(3000)) === 4403, stays: other.L.closed === null, other };
+  // (3 s, as 30 short waits: one in which the machine stands still counts as one, however long it took)
+  for (let i = 0; i < 30 && its.L.closed === null; i++) await sleep(100);
+  return { before, ended: its.L.closed === 4403, stays: other.L.closed === null, other };
 })();
 
 // ---- …and within recheckMs when nobody told the object

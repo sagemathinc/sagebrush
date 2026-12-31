@@ -88,11 +88,11 @@ try {
 
   await P.ev(`__h.terms[1].on.end({ reason: "error", detail: "protocol" }), true`);
   const e3 = await P.ev(`({ status: ${status}, again: ${again}.hidden })`);
-  ok(e3.status === "The terminal ended: the host sent something unexpected." && e3.again === false, "V-7: an error end is said in words for its detail", e3);
+  ok(e3.status === "The terminal ended: that computer sent something unexpected." && e3.again === false, "V-7: an error end is said in words for its detail", e3);
   await P.ev(`__h.next = "limit", ${again}.click(), true`);
   await P.until(`${status}.startsWith('The terminal wasn')`);
   const e4 = await P.ev(`({ status: ${status}, again: ${again}.hidden, opens: __h.opens })`);
-  ok(e4.status === "The terminal wasn't opened: the host already runs as many terminals for this page as it allows. Close one." && e4.again === false && e4.opens === 3,
+  ok(e4.status === "The terminal wasn't opened: that computer already runs as many terminals for this page as it allows. Close one." && e4.again === false && e4.opens === 3,
     "V-8: a refused open (the host's limit) is said in words, with New terminal to try again", e4);
   await P.ev(`${again}.click(), true`);
   await P.until(`__h.terms.length === 3 && !!__h.terms[2].on`);

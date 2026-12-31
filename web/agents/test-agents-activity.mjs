@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { newDevice, pairedClient } from "../../host/test/client.mjs";
 
@@ -235,7 +235,7 @@ try {
   await press(`resume ${ID}/${ping}`);
   ok("A-on-again", await said(/It runs again/) && (await verb(c1, "sensor.list")).items.find((i) => i.id === ping).state === "active", "and on again");
   gone.add("sensor.suspend"); await press(`suspend ${ID}/${ping}`);
-  ok("A-older", await said(/lab box runs an older host program, which can't do this\. Update it there/), "a computer that can't yet: said, nothing else"); gone.clear();
+  ok("A-older", await said(/lab box runs an older Sagebrush, which can't do this\. Update it there/), "a computer that can't yet: said, nothing else"); gone.clear();
   ok("A-woken", await seen(`[...document.querySelectorAll("#log .marker")].some((e) => /^Woken by “Night report”: "fine"(, and \\d more)?$/.test(e.textContent))`, 15000), "the chat says what woke its agent", await ev(`[...document.querySelectorAll("#log .marker")].map((e) => e.textContent)`));
   const v2 = await propose(nightly, { kind: "script", title: "Night report", purpose: "", language: "sh", script: "echo two" }, ping);
   ok("A-version", v2 === ping && await has(D + ".act-ask", /proposed a new version of this/), "a new version says it's one", await body());
@@ -300,7 +300,8 @@ try {
   await ev(`(document.querySelector("#side-board").click(), true)`);
   await mouse("#activity-btn");
   ok("A-all", await has(D + ".win-body", /Waiting for you[^]*Morning plan[^]*lab box[^]*nightly[^]*workshop/, 10000), "one window over both computers, what waits first", await body());
-  ok("A-time", /docs\s+at (\w+, \w+ \d+, )?\d\d:\d\d: "look again"/.test(await body()), "a wake at a time says it in this browser's time, on the clock the rest is on", await body());
+  // (ten hours ahead: tomorrow, or next year on its eve, and then with its year)
+  ok("A-time", /docs\s+at (\w+, \w+ \d+, (\d{4}, )?)?\d\d:\d\d: "look again"/.test(await body()), "a wake at a time says it in this browser's time, on the clock the rest is on", await body());
   ok("A-words", /of [\d,]+ wakes used in 24 hours/.test(await body()), "each says how much may wake its agents");
   await shot("overview"); await shot("overview-phone", 390, 780, true); await wide();
   await press("read");
@@ -345,7 +346,8 @@ try {
   after["sensor.pending"] = (a) => ({ ...a, result: { proposals: a.result.proposals.map((x) => ({ ...x, slot })) } });
   const near = await propose(docs, { kind: "prompt", title: "Soon", prompt: "Look.", schedule: soon });
   await press(`read ${ID}/${near}`); await has(D + "[data-runs]", /next/);
-  const clock = (at) => new Date(at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  // (on December 31 it's in the next year, which the page says too)
+  const clock = (at) => new Date(at).toLocaleString("en-US", { ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }), weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const want = nextAllowed({ kind: "prompt", schedule: soon }, slot, slot), plain = (s) => s.replace(/\s+/g, " ");
   ok("A-runs-slot", want - slot > 80_000_000 && plain((await text(D + "[data-runs]")).split("; next ")[1] ?? "").startsWith(plain(clock(want))), "a new version's next run is said by the computer's rule: not within 5 minutes of the last one", [await text(D + "[data-runs]"), clock(want)]);
   delete after["sensor.pending"];

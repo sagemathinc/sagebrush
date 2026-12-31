@@ -1176,6 +1176,10 @@ def _product_ring(R, S, pos):
         return next(U for T in (_NFField, _MOrderField) for U in (R, S) if isinstance(U, T))
     if isinstance(R, RealField_) and isinstance(S, RealField_):
         return R if R.prec <= S.prec else S  # (reals meet at the lower precision, in either order)
+    if isinstance(R, _MComplexField) or isinstance(S, _MComplexField):
+        # (complex numbers too, a real field with them)
+        own = [U for U in (R, S) if isinstance(U, RealField_) or isinstance(U, _MComplexField)]
+        return ComplexField(min(U.prec for U in own)) if all(U in own or U is _ZZ or U is _QQ for U in (R, S)) else None
     if isinstance(R, _MFinField) and isinstance(S, _MFinField):
         return _cat_field(MSeq([], R), MSeq([], S), pos)
     d, e = _udesc(R), _udesc(S)
@@ -2540,7 +2544,7 @@ def _tuple_product(items, pos=None, cat=False):
             continue
         if not isinstance(x, MTuple) or not all(
                 _num(v) or _is_ff(v) or isinstance(v, (_MFFPoly, _MMPoly, _sp.Polynomial)) or
-                cat and isinstance(v, (MReal, _NFElt, _smat.Matrix)) for v in x):
+                cat and (isinstance(v, (MReal, _NFElt, _smat.Matrix)) or isinstance(v, _MComplex)) for v in x):
             return None, False
         row = _MPairUniverse(tuple(Parent(v) for v in x))
         if target is None:
@@ -2650,6 +2654,8 @@ def _seq(items, universe=None, pos=None):
         # Fix the parent before a scalar can survive as an integer in
         # positive characteristic, including when the scalar comes first.
         universe = next((x.R for x in items if isinstance(x, _MAnalytic)), None)
+        if isinstance(universe, _MComplexField):
+            universe = ComplexField(min(x.R.prec if isinstance(x, _MComplex) else x.prec for x in items if isinstance(x, MReal) or isinstance(x, _MComplex)))
     if universe is None:
         _no_common_universe(items, "sequence", pos)
         items = _cyc_items(items, "[ ... ]")
@@ -7565,6 +7571,11 @@ def _in(x, s, pos=None, op="in"):
         x = _more().number_place(x, s)
         if x is _NOCOERCE:
             return False
+        if isinstance(x, (MTuple, MSeq, MSet)) and isinstance(s, (MSeq, MSet)):
+            # (among polynomials too the elements keep their fractions: looked for as it is then)
+            y = _more().real_places(x, _witness_elt(s))
+            if y is not x and _in(y, s, pos, op):
+                return True
     if isinstance(s, (MSeq, MSet)) and (_int(x) or _is_ff(x) or isinstance(x, (_smat.Matrix, _MFFMat))):
         U = _fixed_universe(s)
         if type(x) is int and x == 0 and _matalg().not_square(U, _witness_elt(s)):
@@ -8581,6 +8592,13 @@ def _cat(a, b, pos=None, replacing=False):
         if _MCoeffPoly and (_coeff_poly_in(a) or _coeff_poly_in(b)):
             return _more().coeff_cat(a, b, pos)
         left, right = _cat_product(a, pos), _cat_product(b, pos)
+        if left is not right and (isinstance(left, _MComplexField) or isinstance(right, _MComplexField)):
+            # (left or right _NOINF: numbers without a declared ring, which their first element tells)
+            U = [_fixed_universe(s) or Parent(_witness_elt(s)) if u is _NOINF and _witness_elt(s) is not None else u for s, u in ((a, left), (b, right))]
+            U = U[0] if U[1] is None else U[1] if U[0] is None else _product_ring(*U, pos)
+            if U is None:
+                raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+            return MSeq([x if x is _UNDEF else U._magma_coerce(x) for x in _itertools.chain(a, b)], U)
         if left is not right and (isinstance(left, _MAnalyticRing) or isinstance(right, _MAnalyticRing)):
             raise MagmaError("concatenating these series or complex sequences is not supported yet", "'cat'", True, pos)
         if isinstance(left, _MPairUniverse) or isinstance(right, _MPairUniverse):
@@ -8596,6 +8614,9 @@ def _cat(a, b, pos=None, replacing=False):
                         for d, e in zip(map(_udesc, left.rings), map(_udesc, right.rings))):
                     return MSeq(list(a) + list(b))
             else:
+                s, U = (b, left) if isinstance(left, _MPairUniverse) else (a, right)
+                if _more().real_and_poly(s, len(U.rings)) and all(_udesc(R) or isinstance(R, _MComplexField) for R in U.rings):
+                    return MSeq(list(a) + list(b))  # (as above: no product for these either)
                 target = None
             if target is None:
                 raise MagmaError("Incompatible sequences", "'cat'", True, pos)
@@ -9899,7 +9920,7 @@ def _container(v):
 
 
 def _atomic(v):
-    if isinstance(v, (bool, int, str, _Fraction, MReal, _MResElt)) or _is_ff(v) or _user_fn(v) or type(v) is _Cell:
+    if isinstance(v, (bool, int, str, _Fraction, MReal, _MResElt)) or isinstance(v, _MComplex) or _is_ff(v) or _user_fn(v) or type(v) is _Cell:
         return True
     if isinstance(v, _MNFElt) and v.parent()._quadratic and not isinstance(v, _MOrderFraction):
         # (a quadratic field's, as Magma prints them: [ 1, K.1 ]; another

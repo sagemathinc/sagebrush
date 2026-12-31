@@ -423,7 +423,7 @@ if (MANY > 1) {
   });
   await row("a wake that an update cuts off before its agent has it, and a second one as it's given again, its record not to be read: the person is told of a wake, not of somebody's message", "given,unsure", async (DO, w) => {
     DO.person(); w.now().finish(); await w.tick(); DO.wake(); await w.tick(); w.now().give(); await DO.update(() => {}); w.now().give(); DO.dark(); await DO.update(() => {}); await w.tick();
-    const n = w.C().get(w.id).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text); if (n.length !== 1 || !/^This host stopped just as it gave the wake above/.test(n[0])) throw new Error(JSON.stringify(n));
+    const n = w.C().get(w.id).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text); if (n.length !== 1 || !/^Sagebrush stopped just as it gave the wake above/.test(n[0])) throw new Error(JSON.stringify(n));
   });
   await row("the person's Stop, what they write next, and an update with its agent's record not to be read: the turn they stopped isn't called its last one", "stopped,unsure,given", async (DO, w) => {
     DO.person(); w.now().give(); DO.stop(); await w.tick(); DO.person(); await w.tick(); w.now().give(); DO.dark(); await DO.update(() => {}); await w.tick(); DO.person(); await w.tick();

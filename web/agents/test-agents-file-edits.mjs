@@ -318,8 +318,11 @@ try {
       await T(`const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"), w = l.trash; l.trash = async (p) => { await new Promise((r) => setTimeout(r, 1500)); return w(p); }`);
       await ev(`(${row("code.py")}.focus(), true)`); await key("x", "KeyX", 88, 2); await ev(`(${place("browser")}.focus(), true)`); await key("v", "KeyV", 86, 2); await sleep(700);
       const still = await file("/code.py") !== null; await ev(`(${area}?.focus(), true)`); await send("Input.insertText", { text: "# late\n" }); await sleep(100); const took = await ev(`/late/.test(${area}?.value ?? "")`);
-      await until(`window.__t.text("/code.py") === null`, 8000); await until(`/# a/.test(${shown}?.querySelector('.code-view')?.textContent ?? "")`, 8000).catch(() => {});
-      ok("FE-type-while-moving", still && !took && /# a/.test(await ev(`${shown}?.textContent ?? ""`)), "while a file is copied to another place, it takes no typing (which would go to the one left behind)", { still, took });
+      await until(`window.__t.text("/code.py") === null`, 8000);
+      const now = () => ev(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").read("/code.py").then((r) => new TextDecoder().decode(r.bytes), () => "")`);
+      for (let i = 0; i < 80 && !/# late/.test(await now()); i++) await sleep(100);
+      const there = await now();
+      ok("FE-type-while-moving", still && took && /# a/.test(there) && /# late/.test(there) && /# late/.test(await ev(`${area}?.value ?? ""`)), "while a file is moved to another place, what is typed in it goes along: in the file there, and in the editor", { still, took, there });
     },
     async texHome() {
       await latex(); await ev(`(${row("paper.tex")}.focus(), true)`); await key("x", "KeyX", 88, 2); await ev(`(${place("browser")}.focus(), true)`); await key("v", "KeyV", 86, 2);

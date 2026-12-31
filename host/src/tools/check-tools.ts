@@ -47,14 +47,14 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
   const last = (r: Ran) => (r.err || r.out).trim().split("\n").slice(-3).join(" ").slice(0, 400);
 
   /** The program, run once for `chat`: what it printed. It leads a group of its own, all of which ends with it. */
-  function sagebrush(chat: string, args: string[], cwd: string, ms: number): Promise<Ran> {
+  function sagebrush(chat: string, args: string[], cwd: string, ms: number, /** its own folder for what's made on the way, removed after */ tmp?: string): Promise<Ran> {
     const { cmd, refused } = o.command();
     if (refused) throw new FsError(`this can't be done here, and the person has to change it: ${refused}`);
-    if (!cmd) throw new FsError(`the sagebrush program isn't on this host${OLDEST ? `, or only one older than ${OLDEST}` : ""}, so this can't be done here (the person installs it: curl -fsSL https://get.sagebrush.space/install.sh | sh)`);
+    if (!cmd) throw new FsError(`the sagebrush program isn't on this computer${OLDEST ? `, or only one older than ${OLDEST}` : ""}, so this can't be done here (the person installs it: curl -fsSL https://get.sagebrush.space/install.sh | sh)`);
     if (running.has(chat)) throw new FsError("another build or check of yours is still running: wait for it");
-    if (running.size >= L.atOnce) throw new FsError(`${running.size} builds and checks are running on this host now: try again in a while`);
+    if (running.size >= L.atOnce) throw new FsError(`${running.size} builds and checks are running on this computer now: try again in a while`);
     return new Promise((done, fail) => {
-      const p = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, env: agentEnv() as NodeJS.ProcessEnv });
+      const p = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...agentEnv(), ...(tmp ? { TMPDIR: tmp } : {}) } as NodeJS.ProcessEnv });
       const out: Buffer[] = [];
       let size = 0, err = "", late = false, over = false;
       const kill = () => { if (p.pid) try { process.kill(-p.pid, "SIGKILL"); } catch {} };
@@ -63,7 +63,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
       const timer = setTimeout(() => { late = true; kill(); }, ms);
       running.set(chat, () => stop("stopped: the turn it was for ended"));
       o.onProcess?.(p.pid, true);
-      p.stdout!.on("data", (b: Buffer) => { size += b.length; if (size > L.out) return stop("it printed more than this host reads"); out.push(b); });
+      p.stdout!.on("data", (b: Buffer) => { size += b.length; if (size > L.out) return stop("it printed more than Sagebrush reads"); out.push(b); });
       p.stderr!.on("data", (b: Buffer) => { err = (err + b.toString()).slice(-8000); });
       p.on("error", (e) => stop(`${cmd[0]} couldn't be run (${(e as NodeJS.ErrnoException).code ?? "error"})`));
       p.on("close", () => end(() => done({ out: Buffer.concat(out).toString("utf8"), err, late })));
@@ -149,6 +149,8 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
   });
 
   return {
+    /** the program run once for a conversation, by the same limits (whiteboard-tools.ts) */
+    run: (chat: string, args: string[], cwd: string, tmp: string) => sagebrush(chat, args, cwd, L.checkMs, tmp),
     /** the conversation's turn ended, or it's gone */
     ended(chat: string) { running.get(chat)?.(); },
     stop() { for (const end of [...running.values()]) end(); },

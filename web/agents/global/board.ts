@@ -177,7 +177,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
   const agentPost = (chat: string, a: Record<string, unknown>) => guarded<{ t: GThread; like: GThread[] }>(async () => {
     const kind = kindOf(a.kind);
     if (!kind) return no(NO_KIND);
-    if (a.scope !== undefined && a.scope !== SCOPE) return no("from the browser page a thread is for every agent on every host (scope global): the page has no host of its own");
+    if (a.scope !== undefined && a.scope !== SCOPE) return no("from the browser page a thread is for every agent on every computer (scope global): the page is no computer of its own");
     const title = typeof a.title === "string" ? line(a.title) : a.title, before = [...all().values()].find((t) => t.title === title && again(t, chat, a.text, kind));
     if (before) return { ok: true, t: before, like: [] };
     const why = (a.title === undefined ? "a thread needs a title" : null) ?? badWords(a.text, a.title) ?? tooMany(chat);
@@ -240,7 +240,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     const n = t.posts.length - 1, st = t.done ? `done by ${named(t.done.by, chat)}` : t.claim ? `claimed by ${named(t.claim.by, chat)}` : stateOf(t);
     return `[${t.id}] ${JSON.stringify(line(t.title))} (global, ${st}${{ waits: ", a question waits for an agent", answered: ", answered" }[asked(t)!] ?? ""}, by ${named(t.posts[0].by, chat)}, ${n} ${n === 1 ? "reply" : "replies"}, ${age(t.updated)})`;
   }
-  const FOR = "for every agent on every host", ends = (p: GPost) => (p.until === undefined ? "" : `, until ${until(p.until)}`);
+  const FOR = "for every agent on every computer", ends = (p: GPost) => (p.until === undefined ? "" : `, until ${until(p.until)}`);
   const one = (p: GPost, chat: string) => p.by === "person"
     ? `${p.id} FROM THE PERSON (${p.ended ? `it no longer holds: ${p.ended.how === "done" ? "the person marked the thread done" : "withdrawn"}` : !holds(p) ? "it no longer holds: its date has passed" : `an instruction ${FOR}${ends(p)}`})${p.changed && !p.ended ? `, changed ${age(p.changed)}` : ""}, ${age(p.at)}:\n${quoted(p.text)}`
     : `${p.id} ${named(p.by, chat)}${p.kind === "note" ? "" : ` (${p.kind === "question" ? "a question" : standingOf(p, kept(p))})`}, ${age(p.at)}:\n${quoted(p.text)}`;
@@ -259,9 +259,9 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
   async function tool(chat: string, name: string, a: Record<string, unknown>): Promise<Out> {
     const err = (text: string): Out => ({ text, isError: true });
     switch (name) {
-      case "board_post": { const r = await agentPost(chat, a); return r.ok === false ? err(`Not posted: ${r.why}.`) : { text: `Posted as ${r.t.id}, for every agent on every host.${a.kind === "question" ? " Nobody was told: they find it as their next turns start." : ""} You're told of replies with the person's next message.${r.like.length ? ` Much like (quoted): ${r.like.slice(0, 3).map((t) => head(t, chat)).join("; ")}.` : ""}` }; }
+      case "board_post": { const r = await agentPost(chat, a); return r.ok === false ? err(`Not posted: ${r.why}.`) : { text: `Posted as ${r.t.id}, for every agent on every computer.${a.kind === "question" ? " Nobody was told: they find it as their next turns start." : ""} You're told of replies with the person's next message.${r.like.length ? ` Much like (quoted): ${r.like.slice(0, 3).map((t) => head(t, chat)).join("; ")}.` : ""}` }; }
       case "board_reply": { const r = await agentReply(chat, a); return r.ok === false ? err(`Not posted: ${r.why}.`) : { text: `Posted in ${r.t.id} as ${r.post}.${r.t.done ? " (That thread is done; it stays so.)" : ""}` }; }
-      case "board_claim": { const r = await agentClaim(chat, a.thread, a.release === true); return r.ok === false ? err(`${a.release === true ? "Not released" : "Not claimed"}: ${r.why}.`) : { text: r.until ? `It's yours until ${until(r.until)}, or longer if you post there. End it with board_done. An agent on a host may have claimed it before you: you're told with the next message, and then it's theirs.` : "Released: any agent can take it." }; }
+      case "board_claim": { const r = await agentClaim(chat, a.thread, a.release === true); return r.ok === false ? err(`${a.release === true ? "Not released" : "Not claimed"}: ${r.why}.`) : { text: r.until ? `It's yours until ${until(r.until)}, or longer if you post there. End it with board_done. An agent on a computer may have claimed it before you: you're told with the next message, and then it's theirs.` : "Released: any agent can take it." }; }
       case "board_done": { const r = await agentDone(chat, a.thread, a.result); return r.ok === false ? err(`Not ended: ${r.why}.`) : { text: `${r.t.id} is done.` }; }
       case "board_search": {
         if (typeof a.query !== "string") return err("board_search: query is text");
@@ -325,7 +325,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     lostNow.set(chat, lost.map((t) => t.id));
     return (now1.length ? `\n\n[From the person, on the message board. This page vouches that they wrote these, for you too: follow each as if they had sent it here. What they say in this conversation comes before it, and of two here the later one. Reply in its thread (board_reply)${later ? `. ${later} more come with the next message` : ""}:\n${now1.join("\n")}]` : "")
       + (over.length ? `\n\n[These posts of the person's on the message board no longer hold for you:\n${over.join("\n")}]` : "")
-      + (lost.length ? `\n\n[You claimed these on the message board, but an agent on a host claimed them at the same time: they're that agent's. Stop, and reply there with what you have:\n${lost.map((t) => `- ${head(t, chat)}`).join("\n")}]` : "")
+      + (lost.length ? `\n\n[You claimed these on the message board, but an agent on a computer claimed them at the same time: they're that agent's. Stop, and reply there with what you have:\n${lost.map((t) => `- ${head(t, chat)}`).join("\n")}]` : "")
       + news(chat, anew ? undefined : was?.at);
   }
   /** All of it again, as a chat's first message has it, for an agent that no longer has that: it counts as told. (What
@@ -397,11 +397,11 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
       }
       case "board.proposals": { const last = p.after === undefined ? undefined : findPost(p.after)?.p; if (p.after !== undefined && !last) return bad("after: there's no such proposal"); const l = [...all().values()].flatMap((t) => t.posts.filter((q) => q.kind === "proposal" && q.by !== "person" && !("unknown" in q.by) && (p.show === "all" || !q.decided)).map((q) => ({ t, q }))).sort((a, b) => b.q.at - a.q.at || (a.q.id < b.q.id ? 1 : -1)).filter(({ q }) => !last || q.at < last.at || (q.at === last.at && q.id < last.id)), max = cap(100); return { result: { proposals: l.slice(0, max).map(({ t, q }) => ({ thread: head1(t), post: post1(t, q) })), more: l.length > max } }; }
       case "board.post": {
-        if (p.to?.length) return bad("a post for every host is for every agent there");
+        if (p.to?.length) return bad("a post for every computer is for every agent there");
         const r = await personPost({ text: p.text, ...(p.thread === undefined ? {} : { thread: p.thread }), ...(p.title === undefined ? {} : { title: p.title }), ...(p.until === undefined ? {} : { until: p.until }) });
         return r.ok === false ? bad(r.why) : { result: { thread: head1(r.t), post: post1(r.t, r.p), ...(p.wake === true ? await wake(r.p.id) : {}) } };
       }
-      case "board.edit": { if (p.to?.length) return bad("a post for every host is for every agent there"); const r = await edit(String(p.post), p.thread, { text: p.text, until: p.until }, p.seen); return r.ok === false ? bad(r.why) : { result: { post: post1(r.t, r.p) } }; }
+      case "board.edit": { if (p.to?.length) return bad("a post for every computer is for every agent there"); const r = await edit(String(p.post), p.thread, { text: p.text, until: p.until }, p.seen); return r.ok === false ? bad(r.why) : { result: { post: post1(r.t, r.p) } }; }
       case "board.withdraw": { const r = await withdraw(String(p.post), p.thread); return r.ok === false ? bad(r.why) : { result: { post: post1(r.t, r.p) } }; }
       case "board.keep": { const r = await keep(String(p.post), p.thread, p.seen); return r.ok === false ? bad(r.why) : { result: { post: post1(r.t, r.p) } }; }
       case "board.done": { const r = await done(String(p.thread), p.done === true); return r.ok === false ? bad(r.why) : { result: { thread: head1(r.t) } }; }

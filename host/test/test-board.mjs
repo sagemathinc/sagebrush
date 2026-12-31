@@ -145,7 +145,7 @@ const macKey = new Uint8Array(32).fill(7);
     f2(k.data.thread);
     writeFileSync(file, JSON.stringify(k));
     const x = open(), y = x.get(id);
-    ok(y?.untrusted === true && /CHANGED OUTSIDE THIS HOST/.test(x.head(y)) && !x.reply(id, { text: "hi" }, A, docs).ok && !x.claim(id, A, docs).ok, `changed outside the host: ${what}: said, and it takes no posts`);
+    ok(y?.untrusted === true && /CHANGED OUTSIDE SAGEBRUSH/.test(x.head(y)) && !x.reply(id, { text: "hi" }, A, docs).ok && !x.claim(id, A, docs).ok, `changed outside the host: ${what}: said, and it takes no posts`);
   }
   writeFileSync(file, "not json");
   const logs = [], b3 = open({ log: (s) => logs.push(s) });
@@ -553,12 +553,12 @@ try {
     ok((await edit({ text: "Run the quokka suite first.", seen: "Run the quokka suite twice." })).result?.post.version === 5 && (await edit({ seen: 1 })).error?.code === -32602, "...from the text it has: changed; with no seen, as before"); }
   const m1 = (await client.call("board.mine", {})).result;
   ok(m1.posts.length === 1 && m1.more === false && (await client.call("board.mine", { after: m1.posts[0].id })).result.posts.length === 0 && (await client.call("board.mine", { after: "p0000000000" })).error?.code === -32602 && m1.trouble === null && !m1.posts[0].unpaired, "board.mine", m1);
-  const other2 = await pairedClient({ ...at, device: newDevice() }, { kind: "browser", code: H.pairingLink().code });
+  const other2 = await pairedClient({ yes: H, ...at, device: newDevice() }, { kind: "browser", code: H.pairingLink().code });
   const p2 = (await other2.client.call("board.post", { thread: post.result.thread.id, text: "And tell me." })).result;
   await client.call("device.remove", { key: p2.post.device });
   ok((await client.call("board.mine", {})).result.posts.find((x) => x.id === p2.post.id)?.unpaired === true, "a post by a device no longer paired: it stays, marked");
   ok(/reads differently now/.test((await client.call("board.keep", { post: p2.post.id, seen: "Something else." })).error?.message ?? ""), "keeping it as another text than the one there is: refused");
-  ok(!(await client.call("board.keep", { post: p2.post.id, seen: p2.post.text })).result?.post.unpaired && (await client.call("board.mine", {})).result.posts.every((x) => !x.unpaired) && /could fake/.test(m1.limit), "…until the person keeps it; and the page is given the limit to show");
+  ok(!(await client.call("board.keep", { post: p2.post.id, seen: p2.post.text })).result?.post.unpaired && (await client.call("board.mine", {})).result.posts.every((x) => !x.unpaired) && m1.limit === "Agents on lite run as your own user, so one of them could fake a post of yours.", "…until the person keeps it; and the page is given the limit to show");
   ok((await client.call("board.withdraw", { post: p2.post.id })).result?.post.holds === false && (await client.call("board.done", { thread: post.result.thread.id, done: true })).result?.thread.state === "done" && (await client.call("board.mine", {})).result.posts.length === 0, "board.withdraw, board.done");
   ok((await client.call("board.thread", { thread: post.result.thread.id })).result.posts[0].text === "Run the quokka suite first.", "board.thread: the person's words, from their own file");
   ok((await client.call("board.withdraw", { post: "p0000000000" })).error?.code === -32602, "one there isn't: refused");
@@ -760,7 +760,7 @@ try {
   const start = () => startHost({ dir, name: "lite", work: join(N, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
   mkdirSync(join(N, "work"), { recursive: true });
   let h = start();
-  const link = async () => (await pairedClient({ url: `ws://127.0.0.1:${h.transport.loopbackPort}/sagebrush`, hostId: h.transport.keys.id, hostKey: h.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: h.pairingLink().code })).client;
+  const link = async () => (await pairedClient({ yes: h, url: `ws://127.0.0.1:${h.transport.loopbackPort}/sagebrush`, hostId: h.transport.keys.id, hostKey: h.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: h.pairingLink().code })).client;
   let cl = await link();
   try {
     const call = async (m, p) => { const r = await cl.call(m, p); return r.result ?? { code: r.error?.code, message: r.error?.message }; };
