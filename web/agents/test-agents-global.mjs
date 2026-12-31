@@ -12,7 +12,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserCall, notYet } from "../test-deadline.mjs";
+import { browserCall, notYet, toBlank } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
@@ -80,7 +80,7 @@ try {
   const url = `${APP}/agents/?speed=20&ui=next&chat`;
   // (Chrome, on a busy machine, now and then never starts a page right after a blank one: asked again)
   const go = async (u) => { while ((await Promise.race([send("Page.navigate", { url: u }), sleep(15000).then(() => "lost")])) === "lost") await send("Page.stopLoading"); };
-  const load = async (u = url) => { await send("Page.navigate", { url: "about:blank" }); await go(u); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000); };
+  const load = async (u = url) => { await toBlank(send); await go(u); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000); };
   await go(url);
   await until(`location.origin === ${JSON.stringify(APP)} && document.readyState === 'complete'`);
   await ev(`(localStorage.clear(), true)`);

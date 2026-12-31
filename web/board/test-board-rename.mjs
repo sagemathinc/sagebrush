@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "../test-port.mjs";
+import { toBlank } from "../test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,7 +48,7 @@ try {
   await ev(`Promise.resolve(window.sagebrush.board.edit((d) => { d.nodes = [{ id: "a", text: "the first talk", x: 0, y: 0 }]; })).then(() => true)`);
   await sleep(1500);
   // a second board, titled "Talk" too: its file is the free "Talk (2)", the first left as it was
-  await send("Page.navigate", { url: "about:blank" });
+  await toBlank(send);
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/board/?new=python` });
   await until("!!window.sagebrush?.workspace && !!window.sagebrush?.board?.snapshot().doc");
   await title("Talk");
@@ -63,7 +64,7 @@ try {
   check(JSON.stringify(all.filter((p) => /Talk|Slides/.test(p))) === JSON.stringify(["/Slides for Friday.board.json", "/Talk.board.json"]), `the files: ${JSON.stringify(all)}`);
   // the correctness review's BOARD-RENAME-1: another writer's newer title, written after the page read the board and before the rename
   // is admitted: nothing moves, the newer title and contents stay at the old path
-  await send("Page.navigate", { url: "about:blank" });
+  await toBlank(send);
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/board/?new=python` });
   await until("!!window.sagebrush?.workspace && !!window.sagebrush?.board?.snapshot().doc");
   await title("Before");
@@ -78,7 +79,7 @@ try {
   const kept = await ev(`window.sagebrush.workspace.read("/Before.board.json").then((r) => r.content)`);
   check(kept?.title === "Other writer" && kept.nodes?.some((x) => x.text === "KEEP ME"), `…its newer title and contents as the other wrote them (${JSON.stringify(kept?.title)})`);
   // the control: a save of this page's own in the same window still renames (its title is still the one edited)
-  await send("Page.navigate", { url: "about:blank" });
+  await toBlank(send);
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/board/?new=python` });
   await until("!!window.sagebrush?.workspace && !!window.sagebrush?.board?.snapshot().doc");
   await title("Mine");

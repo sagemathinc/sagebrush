@@ -26,6 +26,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startDev } from "./serve-dev.mjs";
 import { devtoolsPort } from "../test-port.mjs";
+import { toBlank } from "../test-deadline.mjs";
 
 const SITE = "https://dev.sagebrush.space", TOOL = "https://lti-dev.sagebrush.space";
 const dev = await startDev({ sitePort: 0, filesPort: 0 });
@@ -103,7 +104,7 @@ const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.no
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
 // (a launch: the page the tool's page sends the student to; a fragment change alone wouldn't reload it)
-const launch = async (l) => { await send("Page.navigate", { url: "about:blank" }); await send("Page.navigate", { url: `${SITE}/s/${hashOf(l)}` }); };
+const launch = async (l) => { await toBlank(send); await send("Page.navigate", { url: `${SITE}/s/${hashOf(l)}` }); };
 const status = () => ev("document.querySelector('#status').textContent");
 const line = () => ev("document.querySelector('#copyline').hidden ? '' : document.querySelector('#copyline').textContent");
 const code = () => ev("document.querySelector('#nb .cell textarea').value");
