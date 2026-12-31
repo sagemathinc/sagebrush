@@ -64,6 +64,8 @@
     "web/workspace/tt-records.ts",
     "web/workspace/tt-lines.ts",
     "web/workspace/tt-reader.ts",
-    "web/workspace/tt-ask.ts"
+    "web/workspace/tt-ask.ts",
+    "web/workspace/my-files-ws.ts",
+    "web/workspace/hostlink/host-chats.ts"
   ]
 }
