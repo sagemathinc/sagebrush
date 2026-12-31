@@ -281,7 +281,7 @@ export function takeFront() {
   const d = due;
   if (d && !fileMode && state.current === d.chat && current().artifacts.some((x) => x.id === d.file)) {
     if (!d.entry) queueMicrotask(() => { if (due === d) { setOpenArtifact(d.file); toFront(d.chat, d.file); renderArtifacts(); } }); // (after the chat's own step)
-    else { due = null; setOpenArtifact(d.file); front = d.chat; step = true; }
+    else { due = null; setOpenArtifact(d.file); overPlace()?.begun(); front = d.chat; step = true; }
   }
   if (fileMode || front !== state.current || openArtifact === null) { front = null; step = false; }
 }

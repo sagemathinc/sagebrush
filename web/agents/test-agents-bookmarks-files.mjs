@@ -165,13 +165,19 @@ await rig("agents-bookmarks-files", async (K) => {
     await go(); await started(); ok(await P.ev(`/fourier/.test(document.querySelector("#artifacts .tab.on")?.innerText)`), "(an address that names a chat's file opens it)", [at, await shown()]);
     await go(); const h2 = await held(); await to(); const there2 = await here(25), still2 = await held(); await started();
     ok(h2 && there2 && still2 && await stays(), "…nor the file that the address names", [h2, there2, still2, await shown()]);
-    // (the bookmarks themselves, or the board, asked for so: Home's file, which the start's end shows again, comes under them)
-    await K.press("#brand"); await open("/fourier.ipynb"); await P.until(`/^\\?home&file=.*fourier/.test(decodeURIComponent(location.search)) && /fourier/.test(document.querySelector("#artifacts .tab.on")?.innerText)`, 15_000);
-    for (const [name, row, cls, at] of [["Board", "#side-board", "board-on", "board"], ["Bookmarks", ROW, "marks-on", "bookmarks"]]) {
-      await K.open(); const h = await held(); await K.press(row); const there = await seen(`document.body.classList.contains("${cls}")`, 15_000), still = await held();
+    // (the bookmarks themselves, or the board, asked for so: the file that the start's end shows comes under them; the chat's, which the
+    //  address names, another being the last one open there, and Home's)
+    const over = async (name, row, cls, at, load, where) => {
+      await load(); const h = await held(); await K.press(row); const there = await seen(`document.body.classList.contains("${cls}")`, 15_000), still = await held();
       await P.ev(`(letGo(), true)`); const under = await seen(`/fourier/.test(document.querySelector("#artifacts .tab.on")?.textContent)`, 15_000); await sleep(500);
-      ok(h && there && still && under && await P.ev(`document.body.classList.contains("${cls}") && /^\\?${at}/.test(location.search)`), `${name} pressed while the page still starts: it stays, with a file open on Home too`, [h, there, still, under, await shown()]);
-    }
+      ok(h && there && still && under && await P.ev(`document.body.classList.contains("${cls}") && /^\\?${at}/.test(location.search)`), `${name} pressed while the page still starts: it stays, ${where}`, [h, there, still, under, await shown()]);
+    };
+    const BOARD = ["Board", "#side-board", "board-on", "board"], MARKS = ["Bookmarks", ROW, "marks-on", "bookmarks"];
+    for (const x of [BOARD, MARKS]) await over(...x, async () => {
+      await open("/old.ipynb"); await P.until(`/^\\?chat=/.test(location.search) && /old/.test(document.querySelector("#artifacts .tab.on")?.innerText)`, 15_000); await sleep(500); await go();
+    }, "at an address that names a chat's file");
+    await K.press("#brand"); await open("/fourier.ipynb"); await P.until(`/^\\?home&file=.*fourier/.test(decodeURIComponent(location.search)) && /fourier/.test(document.querySelector("#artifacts .tab.on")?.innerText)`, 15_000);
+    await over(...BOARD, K.open, "with a file open on Home"); await over(...MARKS, K.open, "with a file open on Home");
     await K.press(K.row(sums)); await P.until(`!!document.querySelector("#log .turn") && !document.body.classList.contains("marks-on")`, 20_000);
     await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
