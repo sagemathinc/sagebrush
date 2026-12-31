@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +28,10 @@ interface Page {
   stop(): Promise<void>;
   /** its events ended, for good */
   ended: Promise<void>;
+  /** everything its events said on a stream, whichever cell's */
+  said(name: string): string;
+  /** its connection broken; the real page's EventSource then asks again, for the same session */
+  leave(): void;
 }
 
 /** `sagebrush notebook` on a folder of its own, and its pages: each opens a session's events, as the real one does. */
@@ -76,6 +80,8 @@ async function served(env: Record<string, string>, use: (open: (sid: string) => 
       const stream = (name: string) => got.filter((m) => m.id === id && m.stream === name).map((m) => m.text).join("");
       return {
         stream, ended,
+        said: (name) => got.filter((m) => m.stream === name).map((m) => m.text).join(""),
+        leave: () => void req.destroy(),
         run: async (code) => { const n = await send(code); await until((m) => m.id === n && m.done); return stream("stdout"); },
         start: async (code) => { const n = await send(code); await until((m) => m.id === n && m.start); },
         stop: async () => { assert.equal(await ask(sid, "interrupt", { upTo: id }), 200); await until((m) => m.id === id && m.done); },
@@ -151,6 +157,35 @@ test("a notebook whose interpreter ended is told, and the others go on", { skip:
   assert.equal(await ask("a", "send", { id: 100, code: "1" }), 410);
   assert.equal(await b.run("print(x)"), "1\n");
 }));
+
+// (sessions in processes of their own, on either engine)
+for (const [engine, env, skip] of [["native", ENGINES[0][1], !native], ["wasm", BAD, false]] as typeof ENGINES) {
+  test(`an interpreter that ended while its page's connection was broken: the next connection gets what it said, and why it ended: ${engine}`, { skip, timeout: 120_000 }, () => served(env, async (open, ask, err, server) => {
+    const dir = mkdtempSync(join(tmpdir(), "sb-away-")), go = join(dir, "go"), said = join(dir, "said");
+    const there = async (is: () => boolean) => { while (!is()) await new Promise((r) => setTimeout(r, 20)); };
+    try {
+      const a = open("a"), pid = Number(await a.run("import os, time\nprint(os.getpid())"));
+      assert.notEqual(pid, server.pid, "a process of its own");
+      await a.start(`while not os.path.exists(${JSON.stringify(go)}): time.sleep(0.02)\nprint('said', 6 * 7)\nopen(${JSON.stringify(said)}, 'w').close()\ntime.sleep(1000)`);
+      a.leave();
+      // (a moment until the server has seen it go, and one until it has what the cell said)
+      await new Promise((r) => setTimeout(r, 500));
+      writeFileSync(go, "");
+      await there(() => existsSync(said));
+      await new Promise((r) => setTimeout(r, 1000));
+      process.kill(pid, "SIGKILL");
+      await there(() => /interpreter ended/.test(err()));
+      const again = open("a");
+      await again.ended;
+      assert.equal(again.said("stdout"), "said 42\n");
+      assert.match(again.said("stderr"), /^the interpreter ended \(.*\)$/);
+      assert.equal(await ask("a", "events"), 204);
+      assert.equal(await ask("a", "send", { id: 100, code: "1" }), 410);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }));
+}
 
 test("a native engine that can't be used is said in the cell that asked for one", { timeout: 120_000 }, () => served(BAD, async (open) => {
   const a = open("a");

@@ -198,7 +198,8 @@ export async function runNotebookServer(args: string[]) {
       s.ended = `the interpreter ended (${why})`;
       process.stderr.write(`sagebrush notebook: ${s.ended}\n`);
       const line = `data: ${JSON.stringify({ id: -1, stream: "stderr", text: s.ended })}\n\n`;
-      for (const c of s.clients) c.end(line);
+      if (s.clients.size) for (const c of s.clients) c.end(line);
+      else s.backlog.push(line);
     });
     sessions.set(sid, s);
     return s;
@@ -344,11 +345,12 @@ const p=${htmlJson(rel)}?${htmlJson(rel)}+"/"+n:n;location.href="/nb/"+encodeURI
           const nb = /^\/nb\/(.*)\/api\//s.exec(path)?.[1] ?? "";
           const s = sessions.get(sid) ?? startSession(sid, dirname(inside(nb) ?? join(dir, "x")));
           clearTimeout(s.timer);
-          // (no content: an EventSource doesn't ask again)
-          if (s.ended !== null) { s.timer = setTimeout(() => endSession(sid), 30000); res.writeHead(204, { "Cache-Control": "no-store" }).end(); return; }
+          // (ended, and everything it said is told; no content: an EventSource doesn't ask again)
+          if (s.ended !== null && !s.backlog.length) { s.timer = setTimeout(() => endSession(sid), 30000); res.writeHead(204, { "Cache-Control": "no-store" }).end(); return; }
           res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
           res.write(": sagebrush\n\n");
           for (const line of s.backlog.splice(0)) res.write(line);
+          if (s.ended !== null) { s.timer = setTimeout(() => endSession(sid), 30000); res.end(); return; }
           s.clients.add(res);
           req.on("close", () => {
             s.clients.delete(res);
