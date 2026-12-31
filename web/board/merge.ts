@@ -35,13 +35,14 @@
 //   the ledger succeeds; the next unit refuses the merge.
 
 import { lineMerge3 } from "../notebook/text-overlap";
+import { mergeRecord, SCHEMA } from "./record-fields";
 import { cycleCuts } from "./parent-cycles";
 import { alignParallelEdges } from "./parallel-edges";
 
 /** A record: {type, page, id, ...fields}. */
 export type Rec = Record<string, unknown>;
 export type MergeReport =
-  | { kind: "conflict"; key: string; field: string; kept: unknown; other: unknown }
+  | { kind: "conflict"; key: string; field: string; file?: true; kept: unknown; other: unknown }
   /** a text field whose two sides' line edits overlap (or may): a conflict, kept and other whole texts */
   | { kind: "text-overlap"; key: string; field: string; kept: string; other: string }
   | { kind: "kept-after-delete"; key: string }
@@ -52,9 +53,10 @@ export type MergeReport =
   | { kind: "edge-removed"; key: string; missing: string[] }
   | { kind: "reordered"; key: string };
 /** What a report's one-click alternative would set: a field (ABSENT: removed), a whole record (null: deleted), or
- * several whole records together (a removed edge with the ends it needs). */
+ * several whole records together (a removed edge with the ends it needs).
+ * For a name shared with the tree, file marks the file's own field. */
 export type MergeAlternative =
-  | { key: string; field: string; value: unknown }
+  | { key: string; field: string; file?: true; value: unknown }
   | { key: string; record: Rec | null }
   | { key: string; records: { key: string; record: Rec }[] };
 export type MergeResult =
@@ -71,7 +73,7 @@ export interface MergeOptions {
 }
 
 /** The text fields: merged as text (history.ts's SCHEMA.stringCols). */
-export const TEXT_FIELDS = ["title", "text", "code", "detail", "label", "intro"];
+export const TEXT_FIELDS = SCHEMA.stringCols;
 /** A field's absence, as an alternative's value. */
 export const ABSENT = { absent: true } as const;
 
@@ -160,13 +162,13 @@ function merge(base: Rec[], a: Rec[], b: Rec[], charge: (n: number) => void, lef
     return value;
   };
   // a record changed (or created) on both sides: field by field
-  const fields = (key: string, r0: Rec | undefined, r1: Rec, r2: Rec): Rec => {
-    const names = [...new Set([...Object.keys(r0 ?? {}), ...Object.keys(r1), ...Object.keys(r2)])].sort();
+  const fields = (key: string, r0: Rec, r1: Rec, r2: Rec, file: boolean): Rec => {
+    const names = [...new Set([...Object.keys(r0), ...Object.keys(r1), ...Object.keys(r2)])].sort();
     // (fields defined as own properties: a JSON key such as "__proto__" stays a field, never a prototype)
     const res: Rec = {};
     for (const f of names) {
       charge(1);
-      const v0 = r0 && has(r0, f) ? r0[f] : NONE, v1 = has(r1, f) ? r1[f] : NONE, v2 = has(r2, f) ? r2[f] : NONE;
+      const v0 = has(r0, f) ? r0[f] : NONE, v1 = has(r1, f) ? r1[f] : NONE, v2 = has(r2, f) ? r2[f] : NONE;
       let v: unknown;
       if (same(v1, v2)) v = v1;
       else if (same(v0, v1)) v = v2;
@@ -189,8 +191,9 @@ function merge(base: Rec[], a: Rec[], b: Rec[], charge: (n: number) => void, lef
         // (a conflict: the first by the tie-break's order kept, the other its alternative)
         const [kept, other] = rank(v1) <= rank(v2) ? [v1, v2] : [v2, v1];
         v = kept;
-        reports.push({ kind: "conflict", key, field: f, kept: out(kept), other: out(other) });
-        alternatives.push({ key, field: f, value: out(other) });
+        const at = { key, field: f, ...(file && { file: true as const }) };
+        reports.push({ kind: "conflict", ...at, kept: out(kept), other: out(other) });
+        alternatives.push({ ...at, value: out(other) });
       }
       if (v !== NONE) Object.defineProperty(res, f, { value: v, enumerable: true, writable: true, configurable: true });
     }
@@ -225,7 +228,7 @@ function merge(base: Rec[], a: Rec[], b: Rec[], charge: (n: number) => void, lef
       extraEdges.push(second);
       continue;
     }
-    merged.set(k, fields(k, r0, r1, r2));
+    merged.set(k, mergeRecord(r0, r1, r2, (b, x, y, file) => fields(k, b, x, y, file)));
   }
   for (const e of extraEdges) {
     // (the next free count between the same ends: a key of its own)

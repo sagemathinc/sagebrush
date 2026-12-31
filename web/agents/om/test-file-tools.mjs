@@ -12,6 +12,7 @@
 // web/agents/test-agents-linux-frame.mjs).
 //   bun web/agents/om/test-file-tools.mjs
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN } from "./file-tools.ts";
+import { BOARD_FORM } from "./whiteboard-specs.ts";
 import { CLOUD_PLACE } from "../../workspace/address.ts";
 import { RESULT_MAX } from "./harness.ts";
 import { modelPicture, pictureSize, PICTURE_DATA_MAX } from "../../workspace/model-picture.ts";
@@ -61,7 +62,7 @@ const T = fileTools({ ...AS, locations: () => [B, C, M], open: (loc, e, shown) =
 const call = (n, a) => T.call(n, a, new AbortController().signal);
 const revOf = (t) => /\(revision (sha256:[0-9a-f]{16})\)/.exec(t)?.[1];
 
-ok(FILE_TOOLS.map((t) => t.name).join() === "volumes,ls,read,write,edit,open,notebook_check", "the tools", FILE_TOOLS.map((t) => t.name));
+ok(FILE_TOOLS.map((t) => t.name).join() === "volumes,ls,read,write,edit,open,notebook_check,whiteboard_read,whiteboard_add,whiteboard_change,whiteboard_delete,whiteboard_run", "the tools", FILE_TOOLS.map((t) => t.name));
 ok(FILE_TOOLS.find((t) => t.name === "edit").required.includes("expected_revision"), "edit REQUIRES expected_revision (no edit without having read)");
 
 let r = await call("volumes", {});
@@ -70,6 +71,37 @@ r = await call("ls", { path: "browser:/" });
 ok(!r.isError && /notes\.md/.test(r.text) && /dup\.txt/.test(r.text), "ls by address", r.text);
 r = await call("ls", { path: "/" });
 ok(r.isError && /bare path/.test(r.text), "a bare path: refused, saying what to write", r.text);
+
+// A whiteboard can be made by name. After that, the same agent uses the items it reads.
+{
+  const L = stand("browser", { name: "browser" }, {}, { kind: "browser" });
+  const tools = fileTools({ ...AS, locations: () => [L], may: () => "write", whiteboards: () => import("./whiteboard-tools.ts") });
+  const path = "browser:/fermat.board.json", text = () => L.now("/fermat.board.json");
+  const use = (name, args = {}) => tools.call(name, { path, ...args }, new AbortController().signal);
+  const bad = await use("write", { content: '{"nodes":[{"text":"$a \\equiv b$"}]}' });
+  ok(bad.isError && /JSON doesn't parse.*Nothing was written.*sagebrush-board/.test(bad.text) && text() === null, "a whiteboard with invalid JSON is refused with an example", bad.text);
+  const made = await use("write", { content: BOARD_FORM });
+  const rev = /revision (sha256:[0-9a-f]{16})/.exec(made.text)?.[1];
+  ok(rev && text() === BOARD_FORM, "write makes a whiteboard", made.text);
+  for (const [name, args] of [["edit", { old_string: "Markdown", new_string: "plain" }], ["write", { content: "{}" }]]) {
+    const r = await use(name, { ...args, expected_revision: rev });
+    ok(r.isError && /change it item by item.*whiteboard_read.*whiteboard_delete/.test(r.text) && text() === BOARD_FORM, name + " leaves an existing whiteboard alone and names its tools", r.text);
+  }
+  await use("whiteboard_read");
+  await use("whiteboard_change", { title: "Fermat" });
+  await use("whiteboard_add", { kind: "formula", text: "x^n + y^n = z^n" });
+  const now = JSON.parse(text());
+  ok(now?.title === "Fermat" && now.nodes?.length === 3 && now.nodes[2].text === "$$x^n + y^n = z^n$$" && now.edges?.length === 1, "its own tools change the title and add a formula, keeping the previous items and arrow", now);
+}
+
+{
+  const raw = '{"nodes":[{"id":"a","text":"first"},{"id":"a","text":"other"}]}';
+  const L = stand("browser", { name: "browser" }, { "/broken.board.json": raw }, { kind: "browser" });
+  const t = fileTools({ ...AS, locations: () => [L], may: () => "write", whiteboards: () => import("./whiteboard-tools.ts") });
+  const path = "browser:/broken.board.json", rev = revOf((await t.call("read", { path })).text);
+  const fix = await t.call("edit", { path, old_string: '"a","text":"other"', new_string: '"b","text":"other"', expected_revision: rev });
+  ok(!fix.isError && JSON.parse(L.now("/broken.board.json")).nodes[1].id === "b", "a revision-checked edit can repair a repeated item id", fix.text);
+}
 
 // ---- read
 r = await call("read", { path: "browser:/notes.md" });
@@ -1033,7 +1065,7 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
 // N2: the lean tools are FILE_TOOLS (names, arguments, required, changes), only their docs short; the same executor
 {
   const full = new Map(FILE_TOOLS.map((t) => [t.name, t]));
-  ok(FILE_TOOLS_LEAN.map((t) => t.name).join() === "ls,read,write,edit,open,notebook_check" && FILE_TOOLS_LEAN.every((t) => { const f = full.get(t.name); return JSON.stringify({ ...f, doc: "" }) === JSON.stringify({ ...t, doc: "" }) && t.doc.length * 2 < f.doc.length; }), "N2: each lean spec is its FILE_TOOLS counterpart (schema, required, changes), with a doc under half as long", FILE_TOOLS_LEAN.map((t) => [t.name, t.doc.length]));
+  ok(FILE_TOOLS_LEAN.map((t) => t.name).join() === "ls,read,write,edit,open,notebook_check,whiteboard_read,whiteboard_add,whiteboard_change" && FILE_TOOLS_LEAN.every((t) => { const f = full.get(t.name); return JSON.stringify({ ...f, doc: "" }) === JSON.stringify({ ...t, doc: "" }) && t.doc.length * 2 < f.doc.length; }), "N2: each lean spec is its FILE_TOOLS counterpart (schema, required, changes), with a doc under half as long", FILE_TOOLS_LEAN.map((t) => [t.name, t.doc.length]));
   ok(FILE_TOOLS_LEAN.reduce((a, t) => a + t.doc.length, 0) * 3 < FILE_TOOLS.reduce((a, t) => a + t.doc.length, 0), "N2: the lean docs, together, a third of the full ones or less");
 }
 // N2: save, what Python made: write's rules (who it's by; this browser only unless allowed; never over a version it

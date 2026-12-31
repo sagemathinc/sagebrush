@@ -1320,6 +1320,12 @@ export class Chats {
   ids(): string[] { return [...this.logs.keys()]; }
   get(id: string): ConversationLog | null { return this.logs.get(id) ?? null; }
   isRunning(id: string) { return this.running.has(id); }
+  /** A tool that waits before writing must still belong to this turn, even if
+   * the person pressed Stop and the program has not yet finished stopping. */
+  editStillLive(id: string): () => boolean {
+    const t = this.running.get(id);
+    return () => t === this.running.get(id) && (!t || !t.ended && !this.enders.has(t.id) && !this.cut.has(t));
+  }
   /** The open models a conversation's words go to now: the running turn's (if one runs), then the one chosen for the next
    *  ("" for none chosen). null: it isn't on an open model (or isn't open here). */
   openModelsOf(id: string): string[] | null {

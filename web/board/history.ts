@@ -26,8 +26,9 @@
 // patchflow (170 kB) comes in the sagebrush-history.js bundle, loaded the
 // first time it is needed: the module is passed in.
 
+import { EXTRA, SCHEMA, fileFields, recordFields } from "./record-fields";
 import { cycleCuts } from "./parent-cycles";
-import { FORMAT, VERSION, type BoardDoc, type BoardPage, type DocNode } from "./doc";
+import { FORMAT, VERSION, isBoard, repeatedIdError, type BoardDoc, type BoardPage, type DocNode } from "./doc";
 
 /** Records as patchflow's immer-db codec keeps them. */
 export interface Records {
@@ -43,8 +44,9 @@ interface PatchHistoryLike {
   init(): Promise<unknown>;
   on(f: () => void): () => void;
   committed(): Records | null;
-  commit(next: Records): unknown;
+  commit(next: Records, meta?: unknown): unknown;
   versions(): Version[];
+  metaOf?(time: string): unknown;
   valueAt(time: string): Records;
   patches(): unknown[];
   close(): void;
@@ -54,9 +56,9 @@ export interface HistoryModule {
   PatchHistory: new (store: unknown, codec: unknown) => PatchHistoryLike;
   createImmerDbCodec(schema: object): unknown;
 }
-export interface Version { time: string; ms: number; index: number }
+export interface Version { time: string; ms: number; index: number; meta?: unknown }
 
-export const SCHEMA = { primaryKeys: ["type", "page", "id"], stringCols: ["title", "text", "code", "detail", "label", "intro"] };
+export { SCHEMA };
 const TYPES = ["doc", "page", "item", "edge"];
 
 const plain = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -66,11 +68,12 @@ export const canon = (x: unknown): string => JSON.stringify(x, (_, v) => (v && t
 /** A board as records. */
 export function toRecords(d: BoardDoc): any[] {
   const { format: _f, version: _v, tools: _t, pages, nodes, edges, ...meta } = d;
-  const out: any[] = [{ type: "doc", page: "", id: "", ...meta, ...(pages?.length ? { paged: true } : {}) }];
+  const out: any[] = [{ type: "doc", page: "", id: "", ...recordFields(meta, "doc"), ...(pages?.length ? { paged: true } : {}) }];
   const page = (p: BoardPage, pid: string) => {
     const walk = (list: DocNode[], parent: string) => list.forEach((n, pos) => {
-      const { children, ...rest } = n as any;
-      out.push({ type: "item", page: pid, ...rest, id: n.id, parent, pos });
+      const { id, ...rest } = n as any;
+      if (n.kind === "group") delete rest.children;
+      out.push({ type: "item", page: pid, ...recordFields(rest, "item"), id, parent, pos });
       if (n.kind === "group") walk(n.children, n.id);
     });
     walk(p.nodes ?? [], "");
@@ -79,7 +82,7 @@ export function toRecords(d: BoardDoc): any[] {
       // (its ends, and which of those between them: unambiguous whatever the ids hold, CORR-3D2-3)
       const k = JSON.stringify([e.from, e.to]), c = (seen.get(k) ?? 0) + 1;
       seen.set(k, c);
-      out.push({ type: "edge", page: pid, ...e, id: JSON.stringify([e.from, e.to, c]), pos });
+      out.push({ type: "edge", page: pid, ...recordFields(e, "edge"), id: JSON.stringify([e.from, e.to, c]), pos });
     });
   };
   if (pages?.length) {
@@ -89,11 +92,20 @@ export function toRecords(d: BoardDoc): any[] {
       const { nodes: _n, edges: _e, id, ...rest } = p as any;
       let pid = id ?? `#${i}`;
       if (id == null) while (taken.has(pid)) pid += "#";
-      out.push({ type: "page", page: pid, ...rest, ...(id == null ? { anon: true } : /^#\d+#*$/.test(id) ? { anon: false } : {}), id: "", pos: i });
+      out.push({ type: "page", page: pid, ...recordFields(rest, "page"), ...(id == null ? { anon: true } : /^#\d+#*$/.test(id) ? { anon: false } : {}), id: "", pos: i });
       page(p, pid);
     });
   } else page({ nodes, edges } as BoardPage, "");
   return plain(out);
+}
+
+/** History normally patches one record per item. Before a repair those
+ * keys can collide, so keep that version as a single document. EXTRA is
+ * already escaped by recordFields for ordinary files. */
+export function versionRecords(d: BoardDoc): any[] {
+  return repeatedIdError(d)
+    ? [{ type: "doc", page: "", id: "", [EXTRA]: { version: 2, original: JSON.stringify(d) } }]
+    : toRecords(d);
 }
 
 export interface RecordRepair { type: "item"; page: string; id: string; field: "id" | "parent" | "page"; cycle?: true }
@@ -102,7 +114,14 @@ export interface RecordRepair { type: "item"; page: string; id: string; field: "
 export function fromRecords(rs: Records, report: (repair: RecordRepair) => void = r => console.warn("board: repaired item", r)): BoardDoc {
   const byPos = (a: any, b: any) => (a.pos ?? 0) - (b.pos ?? 0);
   const { type: _t, page: _p, id: _i, paged, ...meta } = rs.getOne({ type: "doc" }) ?? {};
-  const d: any = { format: FORMAT, version: VERSION, ...plain(meta) };
+  // A file from before EXTRA was reserved could have used that name.
+  if (meta[EXTRA]?.version === 2 && typeof meta[EXTRA].original === "string" && !paged &&
+      Object.keys(meta).length === 1 && !rs.get({ type: "item" }).length && !rs.get({ type: "edge" }).length) {
+    let original;
+    try { original = JSON.parse(meta[EXTRA].original); } catch {}
+    if (isBoard(original) && repeatedIdError(original)) return original;
+  }
+  const d: any = { format: FORMAT, version: VERSION, ...fileFields(plain(meta)) };
   const pages = new Map<string, any>();
   if (paged) for (const p of rs.get({ type: "page" }).slice().sort(byPos)) pages.set(p.page, p);
   const first = pages.keys().next().value ?? "";
@@ -121,7 +140,8 @@ export function fromRecords(rs: Records, report: (repair: RecordRepair) => void 
     type Entry = { node: any; parent: string };
     const groups = new Map<string, Entry>();
     const entries = rows.sort(byPos).map(r => {
-      const { type, page, parent, pos, ...node } = plain(r);
+      const { type, page, parent, pos, ...fields } = plain(r);
+      const node = fileFields(fields);
       const duplicate = seen.has(node.id) || !node.id;
       if (duplicate) {
         const original = node.id || "item";
@@ -154,13 +174,13 @@ export function fromRecords(rs: Records, report: (repair: RecordRepair) => void 
       if (e.parent && !parent) report({ type: "item", page: pid, id: e.node.id, field: "parent" });
       (parent?.node.children ?? nodes).push(e.node);
     }
-    return { nodes, edges: edges.filter((e) => e.page === pid).sort(byPos).map((e) => { const { type: _a, page: _b, id: _c, pos: _d, ...rest } = plain(e); return rest; }) };
+    return { nodes, edges: edges.filter((e) => e.page === pid).sort(byPos).map((e) => { const { type: _a, page: _b, id: _c, pos: _d, ...rest } = plain(e); return fileFields(rest); }) };
   };
   if (pages.size) {
     d.pages = [...pages.values()].map((p) => {
       const { type: _a, page: pid, id: _c, pos: _d, anon, ...rest } = plain(p);
       // (an id made for a page without one: marked so; records from before the mark, by its form)
-      return { ...((anon ?? /^#\d+#*$/.test(pid)) ? {} : { id: pid }), ...rest, ...build(pid) };
+      return { ...((anon ?? /^#\d+#*$/.test(pid)) ? {} : { id: pid }), ...fileFields(rest), ...build(pid) };
     });
   } else Object.assign(d, build(""));
   return d as BoardDoc;
@@ -194,29 +214,29 @@ export function docOfHeadIn(h: { committed(): Records | null }): BoardBase {
  * `d` doesn't would be undone: the notebooks' reverted edit, Nov 13).  With `merge` (boardMerge3), a three-way merge;
  * without, only over a head that is the base (a history no one else wrote since), and nothing otherwise (said); null
  * while the history is (re)opened (BoardHistory.record's, and the board journal's history's: journal.ts).  No base:
- * refused. */
-export function recordInto(h: { committed(): Records | null; commit(next: Records): unknown }, d: BoardDoc, base: BoardBase, merge?: RecordMerge) {
+ * refused. `meta`: who made it, an agent's change ({author, step}: workspace/author.ts). */
+export function recordInto(h: { committed(): Records | null; commit(next: Records, meta?: unknown): unknown }, d: BoardDoc, base: BoardBase, merge?: RecordMerge, meta?: unknown) {
   if (!base) throw new Error("history: a version needs the board its edit was made from");
   const cur = h.committed();
   // (the history (re)opening: nothing kept now, the next version made once it is open has this change too)
   if (!cur) return PENDING;
   const next = mergedInto(cur, d, base, merge);
   // (not kept: said apart from "nothing changed" (commit's null), so a page can tell them apart)
-  return next ? h.commit(next) : NOT_KEPT;
+  return next ? meta === undefined ? h.commit(next) : h.commit(next, meta) : NOT_KEPT;
 }
 /** The head with what `d` changed since `base` merged in; null if it can't be (no merge, and the head isn't the base). */
 export function mergedInto(cur: Records, d: BoardDoc, base: BoardBase, merge?: RecordMerge): Records | null {
   // (a history with no versions (new, or cleared) has nothing to undo: the board is its first version)
-  const baseRecs = (base as any).noVersions || !headRecords(cur).length ? [] : toRecords(base as BoardDoc).map(keptRecord);
+  const baseRecs = (base as any).noVersions || !headRecords(cur).length ? [] : versionRecords(base as BoardDoc).map(keptRecord);
   let recs: any[];
   if (merge) {
-    const m = merge(baseRecs, headRecords(cur), toRecords(d).map(keptRecord));
+    const m = merge(baseRecs, headRecords(cur), versionRecords(d).map(keptRecord));
     if ("refused" in m) throw new Error(`history: this board's change couldn't be merged with its history (${m.refused})`);
     recs = m.records;
   } else {
     const key = (r: any) => JSON.stringify([r.type, r.page, r.id]), set = (rs: any[]) => JSON.stringify(rs.map((r) => key(r) + canon(r)).sort());
     if (set(baseRecs) !== set(headRecords(cur))) { console.warn("board: TimeTravel: the history changed elsewhere since this board was shown: this version not kept"); return null; }
-    recs = toRecords(d);
+    recs = versionRecords(d);
   }
   // (the version: its records, as inserting or patching each would leave
   // them, made at once; the patch is what changed, computed from the two.
@@ -255,8 +275,9 @@ export class BoardHistory {
   record(d: BoardDoc, base: BoardBase) { return recordInto(this.h, d, base, this.merge); }
   /** The head as a board (no versions: `{noVersions: true}`). */
   docOfHead(): BoardBase { return docOfHeadIn(this.h); }
-  /** The versions, oldest first. */
-  versions(): Version[] { return this.h.versions(); }
+  /** The versions, oldest first; an agent's change with its `meta` (workspace/author.ts versionLine). */
+  versions(): Version[] { return this.h.versions().map((v) => { const meta = this.metaOf(v.time); return meta ? { ...v, meta } : v; }); }
+  metaOf(time: string): unknown { return this.h.metaOf?.(time) ?? null; }
   /** The board at a version. */
   docAt(time: string): BoardDoc { return fromRecords(this.h.valueAt(time)); }
   /** The patches (for agents and tests). */

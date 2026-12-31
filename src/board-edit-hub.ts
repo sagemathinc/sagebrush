@@ -19,6 +19,7 @@
 //   persistedSeq and each tab's persistedGen.
 import { createHash } from "crypto";
 import { dirname } from "path";
+import { openRecord } from "../web/board/record-fields";
 import { boardMerge3, keyOf, canon, ABSENT, type Rec, type MergeReport, type MergeAlternative } from "../web/board/merge";
 import { editRecords, fromEditRecords, roundTrips, givePageIds, serialize, bytesAre, recordsAre } from "../web/board/lossless";
 import { writeOnce, Slots, hashOf, realFs, type WriteFs, type WriteOutcome } from "./board-edit-write";
@@ -30,10 +31,10 @@ export interface Version { seq: number; records: Rec[]; json: any; bytes: Buffer
 export type HubReport =
   | MergeReport
   /** §4.3: C's value (ABSENT: absent) equals a retained save's where that save differed from P; no `field`: the whole record */
-  | { kind: "older-copy"; key: string; field?: string; value: unknown; board: unknown }
+  | { kind: "older-copy"; key: string; field?: string; file?: true; value: unknown; board: unknown }
   /** §4.3: an outside change as merged into the head, `was` the board's value before it (ABSENT: absent); no
    * `field`: the whole record added or removed.  Its restore is the alternative with the same key (and field). */
-  | { kind: "outside"; key: string; field?: string; was: unknown; now: unknown }
+  | { kind: "outside"; key: string; field?: string; file?: true; was: unknown; now: unknown }
   | { kind: "prev-kept"; path: string; why: string };
 /** A head's reports and their one-click alternatives, bound to its seq; `omitted`: how many past CONFLICTS_MAX weren't kept */
 export interface HeadEvent { seq: number; persistedSeq: number; writtenSeq?: number; reports: HubReport[]; alternatives: MergeAlternative[]; source: "outside" | "tab" | "save"; omitted?: number }
@@ -452,13 +453,17 @@ export class EditHub {
     for (const [k, a] of now) {
       const b = old.get(k);
       if (!b) { reports.push({ kind: "outside", key: k, was: ABSENT, now: a }); alternatives.push({ key: k, record: null }); continue; }
-      const fields = new Set([...Object.keys(b), ...Object.keys(a)]);
-      if (!budget.charge(fields.size)) return { why: `can't merge (${budget.why()})` };
-      for (const f of fields) {
-        const was = val(b, f), is = val(a, f);
-        if (was === is || (was !== ABSENT && is !== ABSENT && canon(was) === canon(is))) continue;
-        reports.push({ kind: "outside", key: k, field: f, was, now: is });
-        alternatives.push({ key: k, field: f, value: was });
+      const from = openRecord(b), to = openRecord(a);
+      for (const [i, part] of from.entries()) {
+        const fields = new Set([...Object.keys(part), ...Object.keys(to[i])]);
+        if (!budget.charge(fields.size)) return { why: `can't merge (${budget.why()})` };
+        for (const f of fields) {
+          const was = val(part, f), is = val(to[i], f);
+          if (was === is || (was !== ABSENT && is !== ABSENT && canon(was) === canon(is))) continue;
+          const at = { key: k, field: f, ...(i === 1 && { file: true as const }) };
+          reports.push({ kind: "outside", ...at, was, now: is });
+          alternatives.push({ ...at, value: was });
+        }
       }
     }
     for (const [k, b] of old) if (!now.has(k)) { reports.push({ kind: "outside", key: k, was: b, now: ABSENT }); alternatives.push({ key: k, record: b }); }
@@ -551,8 +556,10 @@ export class EditHub {
     const out: HubReport[] = [];
     const P = new Map(this.P.records.map((r) => [keyOf(r), r]));
     const olds = this.saves.filter((s) => s.seq !== this.P.seq).map((s) => new Map(s.records.map((r) => [keyOf(r), r])));
+    if (!olds.length) return out;
     const Cs = new Map(C.map((r) => [keyOf(r), r]));
-    const show = (r: Rec | undefined, f: string) => (r && r[f] !== undefined ? r[f] : ABSENT);
+    const value = (r: Rec, f: string) => Object.prototype.hasOwnProperty.call(r, f) ? r[f] : undefined;
+    const show = (v: unknown) => v === undefined ? ABSENT : v;
     for (const [k, c] of Cs) {
       const p = P.get(k);
       // (a record C has and P doesn't: from an older copy if a retained save had it, as C has it)
@@ -560,12 +567,18 @@ export class EditHub {
         if (olds.some((o) => { const r = o.get(k); return r !== undefined && canon(r) === canon(c); })) out.push({ kind: "older-copy", key: k, value: c, board: ABSENT });
         continue;
       }
-      for (const f of new Set([...Object.keys(c), ...Object.keys(p)])) {
-        const cv = canon(c[f]), pv = canon(p[f]);
-        if (cv === pv) continue;
-        // (absent included: a save that had the record without the field, as C has it)
-        if (olds.some((o) => { const r = o.get(k); return r !== undefined && canon(r[f]) === cv && canon(r[f]) !== pv; })) {
-          out.push({ kind: "older-copy", key: k, field: f, value: show(c, f), board: show(p, f) });
+      const current = openRecord(c), saved = openRecord(p);
+      let earlier: ReturnType<typeof openRecord>[] | undefined;
+      for (const [i, part] of current.entries()) {
+        for (const f of new Set([...Object.keys(part), ...Object.keys(saved[i])])) {
+          const cv = value(part, f), pv = value(saved[i], f);
+          const json = canon(cv);
+          if (json === canon(pv)) continue;
+          // Include a saved record that lacked this field, as C does.
+          earlier ??= olds.map(o => o.get(k)).filter((r): r is Rec => !!r).map(openRecord);
+          if (earlier.some(r => canon(value(r[i], f)) === json)) {
+            out.push({ kind: "older-copy", key: k, field: f, ...(i === 1 && { file: true as const }), value: show(cv), board: show(pv) });
+          }
         }
       }
     }
