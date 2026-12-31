@@ -349,3 +349,36 @@ fn no_panic_on_any_input() {
         brier(&c, &p, cols, w, Halve::No, &mut never).into_iter().for_each(|a| assert!(a.mean >= 0.0 && a.mean <= cols as f64));
     }
 }
+
+/// Fewer than two classes, beside two.
+#[test]
+fn top_k_needs_two_classes() {
+    for (y, s, k) in [(&[0, 0][..], &[1.0, 2.0][..], 1), (&[], &[], 0)] {
+        let e = top_k(y, s, k, 1, Ties::First, None, &mut never).unwrap_err();
+        assert_eq!(e, Error::Classes);
+        assert!(e.to_string().contains("two classes"), "{e}");
+    }
+    let r = top_k(&[0, 0], &[2.0, 1.0, 1.0, 2.0], 2, 1, Ties::First, None, &mut never).unwrap();
+    assert_eq!((r.rows, r.mean), (vec![1.0, 0.0], 0.5));
+}
+
+/// One-vs-one with a class whose rows all have weight 0: as if those rows were not there, so the pairs of that class are undefined. By hand, for classes 0
+/// and 1 (rows 0 and 2, weights 1 and 3, against rows 1 and 3, weights 2 and 2): column 0 has 14 of 16 pairs right, column 1 has 8 and a tie of 2, so 9 of 16.
+#[test]
+fn one_vs_one_with_a_class_of_weight_0() {
+    let y = [0, 1, 0, 1, 2, 2];
+    let s = [0.5, 0.2, 0.3, 0.6, 0.7, 0.1, 0.9, 0.4, 0.8, 0.1, 0.2, 0.7, 0.3, 0.5, 0.9, 0.8, 0.6, 0.2];
+    let w = [1.0, 2.0, 3.0, 2.0, 0.0, 0.0];
+    for (scheme, weights) in [(Scheme::Ovo, [1.0, 1.0, 1.0]), (Scheme::OvoPrevalence, [1.0, 0.5, 0.5])] {
+        let all = multiclass_auc(&y, &s, 3, Some(&w), scheme, &mut never).unwrap();
+        let without = multiclass_auc(&y[..4], &s[..12], 3, Some(&w[..4]), scheme, &mut never).unwrap();
+        for got in [all, without] {
+            assert_eq!(got.parts[0], 23.0 / 32.0, "{scheme:?}");
+            assert!(got.parts[1].is_nan() && got.parts[2].is_nan() && got.mean.is_nan(), "{scheme:?} {got:?}");
+            assert_eq!((&got.weights[..], got.flagged), (&weights[..], 2), "{scheme:?}");
+        }
+        // any weight brings the class back
+        let some = multiclass_auc(&y, &s, 3, Some(&[1.0, 2.0, 3.0, 2.0, 0.0, 1.0]), scheme, &mut never).unwrap();
+        assert!(some.flagged == 0 && some.parts[0] == 23.0 / 32.0 && some.mean.is_finite(), "{scheme:?} {some:?}");
+    }
+}

@@ -235,7 +235,7 @@ fn repaired_bases_and_their_numbers_of_steps() {
     let a = run(&full(), "ZLLU", "BBB", 1, 20);
     assert_eq!(a, Repair { outcome: Outcome::PivotLimit { cols: st("ZBLU"), rows: st("BBL") }, pivots: 1, degenerate: 0 });
 
-    // Klee-Minty: the largest multiplier visits all 2^3 vertices
+    // after V. Klee and G. J. Minty, How good is the simplex algorithm?, 1972: the largest multiplier visits all 2^3 vertices
     let km = lp("-4 -2 -1", &["1 0 0", "4 1 0", "8 4 1"], ["- - -", "5 25 125", "0 0 0", "- - -"]);
     for (bland, steps) in [(20, 7), (0, 5)] {
         let a = run(&km, "LLL", "BBB", 100, bland);
@@ -243,7 +243,7 @@ fn repaired_bases_and_their_numbers_of_steps() {
         assert!(matches!(a.outcome, Outcome::Optimal { objective, .. } if objective == q("-125")));
     }
     assert_eq!(run(&km, "LLL", "BBB", 3, 20).outcome, Outcome::PivotLimit { cols: st("LBL"), rows: st("BUB") });
-    // Beale's LP: with the largest multiplier alone no step has a positive length
+    // E. M. L. Beale, Cycling in the dual simplex algorithm, Naval Research Logistics Quarterly 2 (1955): with the largest multiplier alone no step has a positive length
     let beale = lp("-3/4 150 -1/50 6", &["1/4 -60 -1/25 9", "1/2 -90 -1/50 3", "0 0 1 0"], ["- - -", "0 0 1", "0 0 0 0", "- - - -"]);
     for (bland, steps, idle) in [(0, 6, 4), (3, 6, 4), (6, 12, 10), (20, 24, 22)] {
         let a = run(&beale, "LLLL", "BBB", 100, bland);

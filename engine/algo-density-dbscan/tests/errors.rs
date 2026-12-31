@@ -62,6 +62,14 @@ fn bad_matrices_and_graphs() {
     assert_eq!(m(&[0., -1., -1., 0.]), Err(Error::Negative(2)));
     assert_eq!(m(&[0., 1., f64::NAN, 0.]), Err(Error::NonFinite(2)));
     assert_eq!(m(&[0., 1., 1., 3.]), Err(Error::Diagonal(1)));
+    // the place named is that of the wrong entry, on either side of the diagonal
+    for at in [1, 2, 3, 5, 6, 7] {
+        for (v, e) in [(f64::NAN, Error::NonFinite(at)), (f64::INFINITY, Error::NonFinite(at)), (-1.0, Error::Negative(at))] {
+            let mut d = [0., 1., 1., 1., 0., 1., 1., 1., 0.];
+            d[at] = v;
+            assert_eq!(dbscan_matrix(&d, 3, 1.0, 1, None, &mut || false), Err(e));
+        }
+    }
     assert_eq!(m(&[0.]), Err(Error::Shape));
     assert_eq!(dbscan_matrix(&[], u32::MAX as usize, 1.0, 1, None, &mut || false), Err(Error::TooLarge));
     let g = |n, indptr: &[usize], indices: &[usize], d: Option<&[f64]>| {
@@ -74,6 +82,11 @@ fn bad_matrices_and_graphs() {
     assert_eq!(g(2, &[0, 2, 3], &[1, 1, 0], None), Err(Error::Duplicate(0, 1)));
     assert_eq!(g(1, &[0, 1], &[0], Some(&[0.5])), Err(Error::Diagonal(0)));
     assert_eq!(g(2, &[0, 1, 2], &[1, 0], Some(&[-1.0, -1.0])), Err(Error::Negative(0)));
+    for d in [&[1.0][..], &[1.0; 3]] {
+        assert_eq!(g(2, &[0, 1, 2], &[1, 0], Some(d)), Err(Error::Shape));
+    }
+    assert_eq!(g(2, &[0, 1, 2], &[1, 0], Some(&[f64::INFINITY; 2])), Err(Error::NonFinite(0)));
+    assert_eq!(g(2, &[0, 1, 2], &[1, 0], Some(&[1.0, f64::NAN])), Err(Error::NonFinite(1)));
     for (n, p, i) in [(2, &[0, 1][..], &[1][..]), (2, &[1, 1, 1], &[0]), (2, &[0, 2, 1], &[0]), (2, &[0, 0, 1], &[2]), (usize::MAX - 1, &[0], &[]), (1, &[0, 1], &[])] {
         assert!(matches!(g(n, p, i, None), Err(Error::Shape | Error::TooLarge)));
     }

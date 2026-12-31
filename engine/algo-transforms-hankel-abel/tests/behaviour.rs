@@ -1215,3 +1215,40 @@ fn cancel_reaches_the_applications_too() {
     assert_eq!(Fftlog::new(8, 0.1, 0.0, 0.0, 0.0, C).unwrap().forward(&[1.0; 8], stop), e);
     assert_eq!(AbelInverse::new(AbelMethod::ThreePoint, 4, 1.0, C).unwrap().apply(&[1.0; 4], stop), e);
 }
+
+/// One point off by 1e-4 of a step: a transform on that grid would be off as well.
+#[test]
+fn a_grid_a_little_off_is_refused() {
+    let mut r: Vec<f64> = (0..20).map(|j| (0.1 * f64::from(j)).exp()).collect();
+    assert!(log_grid(&r).is_ok());
+    r[7] *= 1.0 + 1e-5;
+    assert_eq!(log_grid(&r), Err(Error::NotLogarithmic));
+}
+
+/// J_n where J_0 is nearly 0 and nothing can be normalised by it. The values are sums of the power series in fractions, at these doubles.
+#[test]
+fn bessel_at_zeros_of_the_first_order() {
+    for (n, x, want) in [
+        (40.0, 30.634606468431972, 0.0006317830527419816),
+        (60.0, 30.634606468431972, 2.909293667452591e-13),
+        (60.0, 49.482609897397815, 0.0007319796967130794),
+    ] {
+        let v = bessel_j(n, x).unwrap();
+        assert!((v / want - 1.0).abs() < 1e-12, "{n} {x}: {v:e} instead of {want:e}");
+    }
+}
+
+/// The padding goes on with the ratio of the last two samples, also where their product is below all doubles.
+#[test]
+fn tiny_samples_are_padded_like_others() {
+    let sample = |j: i32| (1.0 + (0.4 * f64::from(j - 20)).exp()).powi(-2);
+    let o = LogOptions { pad: 32, ..LogOptions::default() };
+    let run = |c: f64| {
+        let f: Vec<f64> = (0..64).map(|j| c * sample(j)).collect();
+        log_transform(Transform::Hankel { order: 0.0 }, (-4.0f64).exp(), 0.2, &f, &o, C).unwrap().values
+    };
+    let (one, tiny) = (run(1.0), run(0.5f64.powi(600)));
+    for (a, b) in one.iter().zip(&tiny) {
+        assert!((a - b * 2f64.powi(600)).abs() <= 1e-12 * one[0].abs(), "{a:e} {b:e}");
+    }
+}

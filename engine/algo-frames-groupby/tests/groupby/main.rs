@@ -227,6 +227,9 @@ fn hard_sums_and_variances() {
     assert_eq!(floats(&c), [Some(1e308), Some(inf), Some(1e308), Some(0.0), Some(7.0)]);
     let c = pct_change(&one(4), Values::f64(&[-1e308, 1e308, -0.0, 5.0]), 1, C).unwrap();
     assert_eq!(floats(&c), [None, Some(-2.0), Some(-1.0), Some(inf)]);
+    // a difference of integers beyond i64: (2^64 - 1) / -2^63 and (1 - 2^64) / (2^63 - 1)
+    let c = pct_change(&one(3), Values::i64(&[i64::MIN, i64::MAX, i64::MIN]), 1, C).unwrap();
+    assert_eq!(floats(&c), [None, Some(-2.0), Some(-2.0)]);
 }
 
 #[test]

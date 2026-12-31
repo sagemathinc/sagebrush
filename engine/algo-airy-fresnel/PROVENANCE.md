@@ -21,4 +21,4 @@
 No code was copied from another pack. src/ depends on `sf_faddeeva` (types, `fresnel`), check/ on its `ball::eval`; both use the engine's `sagebrush-ball`, `sagebrush-bigint`, and src/ `sagebrush-interrupt`. There are no tables. The constants of the bounds are in SPEC.md. tests/fixed.in is written by scripts/fixed.py, tests/signs.in by scripts/signs.py (mpmath's erf, DLMF 7.5.8), tests/quadrants.in by scripts/quadrants.py (asymptotic series DLMF 7.12.2 to 7.12.5 in mpmath).
 
 ## Programs run as black boxes
-mpmath 1.4.1 (fresnelc, fresnels, erf, quad, findroot, arithmetic), SciPy 1.18.1 (fresnel, modfresnelp, modfresnelm, fresnel_zeros: values, special values, times), NumPy. MATLAB: not run; the documentation page of `fresnelc` (definition, special values, one numeric example, which is a test here).
+mpmath 1.4.1 (fresnelc, fresnels, erf, quad, findroot, arithmetic), SciPy 1.18.1 (fresnel, modfresnelp, modfresnelm, fresnel_zeros: values, special values, times), NumPy. MATLAB: not run; the documentation page of `fresnelc` (definition, special values, one numeric example).

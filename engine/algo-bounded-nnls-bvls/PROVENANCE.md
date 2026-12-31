@@ -54,7 +54,7 @@ The duality bound is the entry's; its proof is in SPEC.md. Own choices, without 
 - the `uncertainty` estimate with its factors 64 and 16, and the two bounds of its own rounding, eps norm(e) and eps abs(R^-T) abs(A')abs(e) (the usual ones for Q'e and A'e), the radii of the lower bound (factor 8, 2^-40, 2^-900), the dependence thresholds (1/2) sqrt(k+1) eps, 64 sqrt(k) eps and 0.01 (uniqueness) and 10 n eps (normal equations).
 
 ## Fixed numbers of tests/fixed.rs
-Computed by `check/fixed.py` from the definitions in SPEC.md (own, standard library, rational arithmetic; square roots to 60 digits). Two are published: the examples in the documentation of `scipy.optimize.nnls`, SciPy 1.18.1. A few are worked out by hand, and the test says so.
+Computed by `check/fixed.py` from the definitions in SPEC.md (own, standard library, rational arithmetic; square roots to 60 digits). Two are published: the examples in the documentation of `scipy.optimize.nnls`, SciPy 1.18.1 (BSD-3-Clause). A few are worked out by hand, and the test says so.
 
 ## Documentation read for MERGE.md
 SciPy 1.18.1 (`optimize.nnls`, `optimize.lsq_linear`) and scikit-learn 1.9.1 (`linear_model.LinearRegression`): the docstrings. MATLAB R2026b: the pages of `lsqnonneg` and `lsqlin` on mathworks.com. R packages nnls and bvls: their reference pages at search.r-project.org. Nothing was copied; no program source was opened.

@@ -245,3 +245,31 @@ fn owen() {
         vec![h * r.sign(), a.min(1e300) * r.sign()]
     });
 }
+/// r^2 overflows, r^2/2 does not
+#[test]
+fn losses_of_large_residuals() {
+    for (d, r) in [(1e155, 1.5e154), (1.8e154, -1.8e154), (1e300, 1.88e154)] {
+        assert_eq!(check(Fun::Huber, &[d, r], m::huber(d, r)), Ok(()), "{d:e} {r:e}");
+        assert_eq!(check(Fun::PseudoHuber, &[d, r], m::pseudo_huber(d, r)), Ok(()), "{d:e} {r:e}");
+    }
+}
+/// t = n x/2 where sin(t)/t begins to differ from 1, for an x so small that sin(x/2) is x/2
+#[test]
+fn dirichlet_near_zero() {
+    for t in [2e-9, 3e-8, 8e-8, 9.5e-8, 2e-7, 1e-6] {
+        for n in [1e3, 1e6, 1e12] {
+            let x = 2.0 * t / n;
+            assert_eq!(check(Fun::Diric, &[x, n], m::diric(x, n)), Ok(()), "{x:e} {n}");
+        }
+    }
+}
+/// Where Owen's T changes from the integral itself to the formula for large a
+#[test]
+fn owen_beyond_three_halves() {
+    for i in 0..=20 {
+        for h in [0.0, 0.01, 0.3, 1.0, 2.0, 3.4] {
+            let a = 1.5 + 0.05 * i as f64;
+            assert_eq!(check(Fun::OwensT, &[h, a], m::owens_t(h, a)), Ok(()), "{h} {a}");
+        }
+    }
+}

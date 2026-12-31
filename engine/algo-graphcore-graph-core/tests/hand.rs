@@ -137,6 +137,17 @@ fn refused_input() {
     let make = |n, d, e: &[(u32, u32)], w: Option<&[f64]>, k: Option<&[u32]>| Graph::from_edges(n, d, e, w, k, &c).unwrap_err();
     assert_eq!(make(2, true, &[(0, 1), (1, 2)], None, None), Error::Vertex { index: 1, vertex: 2, n: 2 });
     assert_eq!(make(0, false, &[(0, 0)], None, None), Error::Vertex { index: 0, vertex: 0, n: 0 });
+    // n itself, as the first end, as the second and as both; and in a graph without vertices
+    for d in [false, true] {
+        for bad in [(2, 0), (0, 2), (2, 2)] {
+            assert_eq!(make(2, d, &[(0, 1), bad], None, None), Error::Vertex { index: 1, vertex: 2, n: 2 }, "{bad:?}");
+        }
+        for (bad, vertex) in [((0, 1), 0), ((1, 0), 1)] {
+            assert_eq!(make(0, d, &[bad], None, None), Error::Vertex { index: 0, vertex, n: 0 });
+        }
+        let g = Graph::from_edges(0, d, &[], None, None, &c).unwrap();
+        assert!(g.edges().is_empty() && g.neighbors(0).is_empty());
+    }
     assert_eq!(make(1, false, &[(0, 0)], Some(&[f64::NAN]), None), Error::NanWeight { edge: 0 });
     assert_eq!(make(1, false, &[(0, 0)], Some(&[]), None), Error::Length { what: "weights", expected: 1, got: 0 });
     assert_eq!(make(1, false, &[], None, Some(&[1, 2])), Error::Length { what: "colors", expected: 1, got: 2 });

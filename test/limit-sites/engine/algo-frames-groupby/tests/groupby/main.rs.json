@@ -74,6 +74,11 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
  },
+ "engine/algo-frames-groupby/tests/groupby/main.rs :: hard_sums_and_variances :: let c = pct_change(&one(3), Values::i64(&[i64::MIN, i64::MAX, i64::MIN]), 1, C).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "engine/algo-frames-groupby/tests/groupby/main.rs :: keys_order_and_equality :: let g = group(3, &[Key::I64(&[i64::MAX, i64::MIN, 0]).into()], &sorted, C).unwrap(); #0": {
   "class": "none",
   "owner": "the packs' kernels",

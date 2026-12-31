@@ -72,6 +72,15 @@ fn poles_near_an_end() {
     assert!(r.last() > 5 && !r.alist.contains(&0.1) && !r.blist.contains(&0.1));
 }
 
+/// However wide the tolerance, one rule for the pole is enough only if its error is below 1% of the value too.
+#[test]
+fn one_rule_for_the_pole() {
+    let q = |steps| qawc(|x| R::Ok(1.0 / (x * x + 1e-3)), -1.0, 1.0, 0.5, &tol(1e6, 0.0, steps), &never).unwrap();
+    let first = q(1);
+    assert!(first.abserr > 0.01 * first.value.abs() && first.abserr < first.value.abs());
+    assert_eq!((q(100).status, q(100).last()), (Status::Converged, 2));
+}
+
 /// Differences 5 and 6.
 #[test]
 fn large_omega() {
@@ -124,6 +133,9 @@ fn long_intervals() {
     near(c(-1.7e308, 1.7e308).value, 3.4, 1e-14);
     near(c(1e308, 1.7e308).value, 0.7, 1e-14);
     assert_eq!([c(-1.7e308, 1.7e308).neval, c(1e308, 1.7e308).neval], [15, 15]);
+    // an f that isn't constant sees a wrong middle: the integral of s from 1 to 1.7, s = x/1e308
+    let r = qawo(|x: f64| R::Ok(x * 1e-308 * 1e-308), 1e308, 1.7e308, 0.0, Trig::Cos, &std(), &never).unwrap();
+    near(r.value, 0.945, 1e-14);
 }
 
 /// Differences 7 and 8.

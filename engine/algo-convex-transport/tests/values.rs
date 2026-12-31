@@ -449,6 +449,14 @@ fn distances_by_shares_far_from_0() {
     }
     // a share of 1e-40 at 1e40
     assert!((d(&[-1e40, 0.0], &[1e-40, 1.0], &[0.0], &[1.0], false) - 1.0).abs() < 1e-15);
+    // a share of 2^-k, k beyond the rounding of a double, goes 6 far (the sum 1 + 2^-k is 1 to a double)
+    for k in 54..=90 {
+        let t = 2f64.powi(-k);
+        for (w, v) in [([t, 1.0], 1.0), ([3.0 * t, 3.0], 5.0)] {
+            assert!((d(&[1.0], &[v], &[7.0, 1.0], &w, false) / (6.0 * t) - 1.0).abs() < 1e-15, "{k}");
+            assert!((d(&[1.0], &[v], &[7.0, 1.0], &w, true) / (12f64.sqrt() * t) - 1.0).abs() < 1e-15, "{k}");
+        }
+    }
     // 1/2 of the mass goes 3 far: W_1 = 3/2, and the energy distance is (2 * 3 / 4)^(1/2)
     assert_eq!(d(&[0.0, 3.0], &[2.0, 2.0], &[0.0], &[5.0], false), 1.5);
     assert!((d(&[0.0, 3.0], &[2.0, 2.0], &[0.0], &[5.0], true) - 1.5f64.sqrt()).abs() < 1e-15);

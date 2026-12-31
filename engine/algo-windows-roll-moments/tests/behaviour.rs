@@ -502,22 +502,71 @@ fn a_negative_weight_anywhere_counts() {
     }
 }
 
-/// Values just below half a unit of the sum, all rounded the same way: without normalizing every 8 rows the errors grow with n^2
+/// Values just below half a unit of the sum, all rounded the same way: without normalizing every 8 rows the errors grow with n^2.
+/// `y` puts the exact sum next to a tie, by less than those errors and more than the bound that asks for integers
 #[test]
 fn rests_are_normalized() {
+    let p = |k: i32| 2f64.powi(k);
     let n = 1024;
-    // 1, then n values just below 2^-53 whose last bits are lost one by one, then -1
-    let small = 2f64.powi(-53) * (1.0 - 2f64.powi(-44) - 2f64.powi(-53));
-    let mut x = vec![0.0, 1.0];
-    x.extend(vec![small; n]);
-    x.push(-1.0);
-    // the sum after the centre, then the one in front of it
-    for back in [true, false] {
-        if !back {
-            x.reverse();
+    // 1, then n values just below 2^-53 whose last bits are lost one by one
+    let small = p(-53) * (1.0 - p(-44) - p(-53));
+    for k in 80..100 {
+        for beside in [p(-k), -p(-k)] {
+            // 1 + 1024 small + y = 1 + 2^-43 + 2^-53 + beside
+            let y = p(-53) + p(-87) + p(-96) + beside;
+            let mut x = vec![0.0, 1.0, y];
+            x.extend(vec![small; n]);
+            // the sum after the centre, then the one in front of it
+            for back in [true, false] {
+                if !back {
+                    x.reverse();
+                }
+                let b = if back { Bounds { start: vec![0, 0], end: vec![1, x.len()] } } else { Bounds { start: vec![0], end: vec![x.len()] } };
+                let out = rolling(&x, &b.start, &b.end, Stat::Sum, &Options::new(1), &mut never()).unwrap();
+                let far = roll_moments_check::rolling(roll_moments_check::Kind::Sum, &x, &[], &b.start, &b.end, 1, &out).unwrap().1;
+                assert!(far == 0, "{k} {beside:e} {back}: not the nearest double");
+            }
         }
-        let b = if back { Bounds { start: vec![0, 0], end: vec![1, x.len()] } } else { Bounds { start: vec![0], end: vec![x.len()] } };
-        let out = rolling(&x, &b.start, &b.end, Stat::Sum, &Options::new(1), &mut never()).unwrap();
-        roll_moments_check::rolling(roll_moments_check::Kind::Sum, &x, &[], &b.start, &b.end, 1, &out).unwrap();
     }
+}
+
+/// Sums whose terms are up to 2^2000 apart: what is left when the largest cancel is the nearest double too
+#[test]
+fn terms_far_apart_that_cancel() {
+    for (a, b, c) in [(1e300, 1e-30, 1e-45), (1e300, 1e-30, 1e-60), (1e300, 1e-100, 1e-200), (1e250, 1e-40, 1e-120), (1e300, 3e-300, 2e-305)] {
+        for x in [[a, b, -a, c], [b, a, c, -a], [c, a, b, -a], [a, -a, b, c]] {
+            for (s, k) in [(Stat::Sum, roll_moments_check::Kind::Sum), (Stat::Mean, roll_moments_check::Kind::Mean)] {
+                let (start, end) = ([0, 0, 0], [2, 3, 4]);
+                let out = rolling(&x, &start, &end, s, &Options::new(1), &mut never()).unwrap();
+                assert!(matches!(roll_moments_check::rolling(k, &x, &[], &start, &end, 1, &out), Ok((_, 0))), "{s:?} {x:?}: {out:?}");
+            }
+        }
+    }
+}
+
+/// A row is missing if one of its two values is NaN, whatever the other one is
+#[test]
+fn nan_beside_an_infinity() {
+    let o = Options { infinite: Infinite::Propagate, ..Options::new(1) };
+    let (nan, inf) = (f64::NAN, f64::INFINITY);
+    for other in [inf, -inf] {
+        for (x, y) in [([1.0, nan, 2.0, 4.0], [1.0, other, 3.0, 5.0]), ([1.0, other, 2.0, 4.0], [1.0, nan, 3.0, 5.0])] {
+            // the rows (1, 1), (2, 3), (4, 5): 3 * 27 - 7 * 9 = 18, over 9
+            assert_eq!(rolling_pair(&x, &y, &[0], &[4], PairStat::Cov { ddof: 0 }, &o, &mut never()), Ok(vec![2.0]));
+        }
+    }
+}
+
+#[test]
+fn single_values_weights_of_zero_and_empty_groups() {
+    let w = |x: &[f64], w: &[f64], s, o: &Options| weighted(x, w, w.len() - 1, 1, s, o, &mut never()).unwrap();
+    let o = Options { single_is_zero: true, ..Options::new(1) };
+    assert_eq!(w(&[3.0], &[1.0], WeightedStat::Var { ddof: 1 }, &o), [0.0]);
+    assert!(w(&[3.0], &[1.0], WeightedStat::Var { ddof: 2 }, &o)[0].is_nan());
+    // a NaN counts as missing under a weight of 0 too
+    let o = Options { missing: Missing::Propagate, ..Options::new(1) };
+    assert!(w(&[f64::NAN, 1.0], &[0.0, 1.0], WeightedStat::Sum, &o)[1].is_nan());
+    // an empty window may start anywhere
+    let g = |s, e| (3, Bounds { start: vec![s], end: vec![e] });
+    assert_eq!(Bounds::grouped(&[g(0, 3), g(!0, 2)]), Ok(Bounds { start: vec![0, 5], end: vec![3, 5] }));
 }

@@ -305,6 +305,7 @@ fn trees_as_parts() {
         assert_eq!(make(&nodes, &centers[1..], shift, top), Err(Error::Shape));
         assert_eq!(make(&nodes, &centers, shift + 1, top), Err(Error::Shape));
         assert_eq!(make(&nodes, &centers, shift, f64::NAN), Err(Error::Shape));
+        assert_eq!(make(&nodes, &centers, shift, -top), Err(Error::Shape));
         let mut bad = centers.clone();
         bad[4] = f64::NAN;
         assert_eq!(make(&nodes, &bad, shift, top), Err(Error::NotFinite));

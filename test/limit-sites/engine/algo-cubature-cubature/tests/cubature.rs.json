@@ -124,6 +124,11 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
+ "engine/algo-cubature-cubature/tests/cubature.rs :: statuses :: for norm in [Norm::Individual, Norm::L1, Norm::L2, Norm::Max] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "engine/algo-cubature-cubature/tests/cubature.rs :: statuses :: o.control.max_bytes = 1000; #0": {
   "class": "none",
   "owner": "the packs' kernels",

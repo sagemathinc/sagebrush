@@ -261,3 +261,23 @@ fn the_check_refuses_broken_output() {
         assert_ne!(first, bad);
     }
 }
+
+/// Long first inputs find the classes of their symbols another way than short ones: a symbol that the second one lacks matches nothing
+/// there, also between two symbols of it.
+#[test]
+fn a_long_input_with_a_symbol_the_other_lacks() {
+    for n in [4095u32, 4096, 5000] {
+        let b: Vec<u32> = (1..=n).map(|k| 2 * k).collect();
+        let last = n as usize - 1;
+        for (at, symbol) in [(100, 201), (100, 203), (0, 1), (last, 2 * n + 1), (last, 2 * n - 1)] {
+            let mut a = b.clone();
+            a[at] = symbol;
+            let mut want = vec![(0, 0, at), (at + 1, at + 1, last - at), (n as usize, n as usize, 0)];
+            want.retain(|m| m.2 > 0 || m.0 == n as usize);
+            want.dedup();
+            assert_eq!(blocks(&a, &b, &[], false), want, "{n} {at} {symbol}");
+            let m = SequenceMatcher::new(&a, &b, &[], false).unwrap();
+            assert_eq!(m.quick_ratio(), 2.0 * last as f64 / (2.0 * n as f64));
+        }
+    }
+}

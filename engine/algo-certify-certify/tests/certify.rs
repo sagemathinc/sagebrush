@@ -98,6 +98,11 @@ fn malformed_input_is_an_error() {
     assert!(matches!(check_pair(&lp, &[z(0)], &[z(0), z(0)], &c), Err(Error::Shape("x"))));
     assert!(matches!(check_farkas(&lp, &[z(0)], &c), Err(Error::Shape("y"))));
     assert!(matches!(check_ray(&lp, &[z(0), z(0)], &[], &c), Err(Error::Shape("d"))));
+    // `repair` reads the statuses itself: too few and too many of each
+    for (cols, rows, what) in [(1, 2, "column statuses"), (3, 2, "column statuses"), (2, 1, "row statuses"), (2, 3, "row statuses")] {
+        let r = repair(&lp, &vec![AtLower; cols], &vec![Basic; rows], RepairOptions::default(), &c);
+        assert!(matches!(r, Err(Error::Shape(w)) if w == what), "{cols} {rows}: {r:?}");
+    }
     let fl = FloatLp::new(&lp, &c).unwrap();
     assert!(matches!(safe_bound(&lp, &fl, &[f64::NAN, 0.0], &c), Err(Error::NotANumber("y"))));
     assert!(matches!(safe_bound(&lp, &fl, &[f64::INFINITY, 0.0], &c), Err(Error::NotANumber("y"))));

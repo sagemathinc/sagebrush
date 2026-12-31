@@ -93,6 +93,18 @@ fn parts_that_are_no_tree_are_refused() {
     }
 }
 
+/// Six points in 2^20 columns: 6 x 2^20 numbers go into the parts, and more come out of them.
+#[test]
+fn the_way_to_parts_and_back_is_cancelled() {
+    let mut t = new(1e-3, 9);
+    let points = Points::Csr { indptr: &[0, 1, 2, 3, 4, 5, 6], indices: &[0, 1, 2, 3, 4, 5], data: &[1.0; 6], rows: 6, cols: 1 << 20 };
+    t.insert_batch(points, None, &no).unwrap();
+    let p = t.to_parts(&no).unwrap();
+    assert_eq!(p.n, [1.0; 6]);
+    assert_eq!(t.to_parts(&|| true), Err(BirchError::Cancelled { inserted: 0 }));
+    assert_eq!(Tree::from_parts(t.params(), &p, &|| true).err(), Some(BirchError::Cancelled { inserted: 0 }));
+}
+
 #[test]
 fn a_long_split_is_cancelled_and_the_tree_says_so() {
     // B = 5000 (no limit of ours), d = 40: the first split takes 5e8 differences, the insertions before it are asked about
@@ -144,6 +156,10 @@ fn the_ends_of_the_arithmetic() {
     let mut t = new(1e145, 2);
     assert_eq!(t.insert_batch(dense(&[1e145, 0.9e145], 1), Some(&[1e100, 1e100]), &no), Err(BirchError::Overflow));
     assert_eq!(t.insert_batch(dense(&[1.0], 1), None, &no), Err(BirchError::Broken));
+    // three points of weight 1.2e20 at -1e144, 0 and 1e144: their sum of squares is 2.4e308, their weight is finite
+    let mut t = new(1.0, 3);
+    let r = t.insert_batch(dense(&[-1e144, 0.0, 1e144, 5e144], 1), Some(&[1.2e20, 1.2e20, 1.2e20, 1.0]), &no);
+    assert_eq!(r, Err(BirchError::Overflow));
     // and so in the Ward step
     assert_eq!(ward_labels(&[1e145, -1e145, 0.0], &[1e120; 3], 1, 2, &no), Err(BirchError::Overflow));
     assert_eq!(ward_labels(&[1e145, -1e145, 0.9e145], &[1.0; 3], 1, 2, &no), Ok(vec![0, 1, 0]));

@@ -58,6 +58,11 @@ fn pivots_are_counted_once() {
     assert_eq!(transport(&[2.0; 2], &[2.0; 2], &[0.0, 1.0, 1.0, 10.0], NO()).unwrap().pivots, 1);
     assert_eq!(transport_int(&[2; 2], &[2; 2], &[0, 1, 1, 10], NO()).unwrap().pivots, 1);
     assert_eq!(transport(&[2.0; 2], &[2.0; 2], &[0.0, 1.0, 1.0, 0.0], NO()).unwrap().pivots, 0);
+    // two with costs that need wide integers, where large negative ones leave no cheaper way
+    let far = -2f64.powi(900);
+    for (c, pivots) in [([far, 1.0, 1.0, far], 0), ([2.0 * far, 1.5 * far, 1.5 * far, 1.0], 1)] {
+        assert_eq!(transport(&[2.0; 2], &[2.0; 2], &c, NO()).unwrap().pivots, pivots);
+    }
 }
 
 #[test]

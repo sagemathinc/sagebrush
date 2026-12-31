@@ -62,6 +62,25 @@ fn kkt(q: &Problem, s: &Solution) -> f64 {
     g.iter().fold(worst, |m, t| m.max(t.abs()))
 }
 
+/// How far E'm + G'v + lower - upper is from 0, relative to the sizes of its terms (the worst variable), and f'm + h'v + l'lower -
+/// u'upper. Both together are the contradiction: 0 = (the first)'x >= the second > 0.
+fn contradiction(q: &Problem, y: &Multipliers) -> (f64, f64) {
+    let side = |v: &[f64], i: usize| v.get(i).copied().filter(|v| v.is_finite()).unwrap_or(0.0);
+    let inequalities = y.v.iter().chain(&y.lower).chain(&y.upper);
+    assert!(inequalities.into_iter().all(|v| *v >= 0.0));
+    let mut left = 0.0f64;
+    for j in 0..q.p {
+        let terms: Vec<f64> = (0..q.f.len()).map(|i| y.m[i] * q.e[i * q.p + j]).chain((0..q.h.len()).map(|i| y.v[i] * q.g[i * q.p + j])).chain([y.lower[j], -y.upper[j]]).collect();
+        let size: f64 = terms.iter().map(|t| t.abs()).sum();
+        if size > 0.0 {
+            left = left.max(terms.iter().sum::<f64>().abs() / size);
+        }
+        assert!((y.lower[j] == 0.0 || side(q.l, j) == q.l[j]) && (y.upper[j] == 0.0 || side(q.u, j) == q.u[j]));
+    }
+    let gap = (0..q.f.len()).map(|i| y.m[i] * q.f[i]).chain((0..q.h.len()).map(|i| y.v[i] * side(q.h, i)));
+    (left, gap.chain((0..q.p).map(|j| y.lower[j] * side(q.l, j) - y.upper[j] * side(q.u, j))).sum())
+}
+
 #[test]
 fn a_small_problem_by_hand() {
     // the point of x + y >= 2, x <= 1/2 nearest to 0: (1/2, 3/2); gradient (1/2, 3/2) = 3/2 (1, 1) - 1 (1, 0)
@@ -79,7 +98,7 @@ fn a_small_problem_by_hand() {
 #[test]
 fn random_problems_meet_the_conditions() {
     let mut r = Rng(0x5a11_c3d2_9b7f_4e61);
-    let mut seen = [0; 2];
+    let (mut seen, mut farthest) = ([0; 2], 0.0f64);
     for _ in 0..3000 {
         let (p, n, me, mg) = (1 + r.below(10), r.below(14), r.below(3), r.below(12));
         let (a, b, e, f, g) = (r.vec(n * p), r.vec(n), r.vec(me * p), r.vec(me), r.vec(mg * p));
@@ -97,12 +116,79 @@ fn random_problems_meet_the_conditions() {
             Status::Infeasible => {
                 let c = s.certificate.unwrap();
                 assert!(c.gap > 0.0 && c.radius > 0.0 && s.x.is_empty());
+                let (left, gap) = contradiction(&q, &c.multipliers);
+                // (the crate allows 1e-13; the rest is the rounding of the sums here)
+                assert!(left < 1.1e-13, "{left:e}");
+                assert!((gap - c.gap).abs() < 1e-12 * c.gap, "{gap} {}", c.gap);
+                farthest = farthest.max(left);
                 seen[1] += 1;
             }
             other => panic!("{other:?}"),
         }
     }
+    println!("{seen:?}, what is left of a combination: at most {farthest:e}");
     assert!(seen[0] > 1000 && seen[1] > 100, "{seen:?}");
+}
+
+/// Feasible sets without room, or with room of 2^-52 of a side: pairs of opposite rows through a point of whole numbers.
+#[test]
+fn a_feasible_problem_is_never_infeasible() {
+    let mut r = Rng(0x1d87_2b41_90ce_6a35);
+    let mut optimal = 0;
+    let wider = |x: f64, way: f64| x + way * f64::EPSILON * x.abs().max(1.0);
+    for round in 0..3000 {
+        let (p, pairs) = (1 + r.below(4), 1 + r.below(6));
+        let at: Vec<f64> = (0..p).map(|_| r.below(19) as f64 - 9.0).collect();
+        let (mut g, mut h) = (vec![], vec![]);
+        for _ in 0..pairs {
+            let row: Vec<f64> = (0..p).map(|_| r.below(9) as f64 - 4.0).collect();
+            let side: f64 = row.iter().zip(&at).map(|(a, b)| a * b).sum();
+            g.extend(row.iter().copied().chain(row.iter().map(|v| -v)));
+            h.extend([side, if round % 2 == 0 { -side } else { wider(-side, -1.0) }]);
+        }
+        let (a, b) = (r.vec((p + 2) * p), r.vec(p + 2));
+        let (l, u) = if round % 3 == 0 { (at.clone(), at.iter().map(|x| if round % 2 == 0 { *x } else { wider(*x, 1.0) }).collect()) } else { (vec![], vec![]) };
+        let q = Problem { p, a: &a, b: &b, g: &g, h: &h, l: &l, u: &u, ..Default::default() };
+        let s = go(&q).unwrap();
+        // (a row that is 0 at the solution but for rounding can cost the answer, SPEC.md, "NotConverged": then x is there, and right)
+        assert!(s.status == Status::Optimal || s.status == Status::NotConverged(Reason::Tolerance), "{round} {:?} {q:?}", s.status);
+        optimal += usize::from(s.status == Status::Optimal);
+        let row = |i: usize| (0..p).map(|j| g[i * p + j] * s.x[j]).sum::<f64>();
+        assert!((0..h.len()).all(|i| row(i) - h[i] > -1e-12), "{round} {s:?} {q:?}");
+    }
+    println!("{optimal} of 3000 optimal");
+    assert!(optimal > 2950, "{optimal}");
+}
+
+/// Ten rows meet in (0, 1), the only point that all of them allow: x = 0 by the rows 2 x >= 0 and -2 x >= 0, y = 1 by x + y >= 1 and
+/// -y >= -1. The residuals there are 4 and 3. Dropping a constraint whose multiplier has the right sign goes round in circles here.
+#[test]
+fn many_rows_through_one_point() {
+    let g = [2.0, 0.0, 1.0, -1.0, 2.0, 1.0, -1.0, -1.0, -2.0, 0.0, 0.0, -1.0, -2.0, -1.0, 2.0, -2.0, 1.0, -1.0, 1.0, 1.0];
+    let h = [0.0, -1.0, 1.0, -1.0, 0.0, -1.0, -1.0, -2.0, -1.0, 1.0];
+    let q = Problem { p: 2, a: &[-2.0, -2.0, -2.0, 1.0], b: &[2.0, 4.0], g: &g, h: &h, ..Default::default() };
+    let s = go(&q).unwrap();
+    assert_eq!(s.status, Status::Optimal);
+    assert!(s.x[0].abs() < 1e-15 && (s.x[1] - 1.0).abs() < 1e-15 && (s.objective - 12.5).abs() < 1e-13, "{s:?}");
+    assert!(kkt(&q, &s) < 1e-13);
+}
+
+/// F doesn't change with the unit of b. Points (0, 1), (1, 2), (2, 2), (3, 4): the line with slope 0.9 takes 4.05 of the sum of squares
+/// 4.75 and leaves 0.7 for two degrees of freedom, so that slope 0 has F = 4.05/0.35. For points on a line there is no F.
+#[test]
+fn the_f_test_in_other_units() {
+    let a = [1.0, 0.0, 1.0, 1.0, 1.0, 2.0, 1.0, 3.0];
+    let f = |b: [f64; 4], k: i32| {
+        let b = b.map(|x| x * 2f64.powi(k));
+        let q = Problem { p: 2, a: &a, b: &b, e: &[0.0, 1.0], f: &[0.0], ..Default::default() };
+        let s = solve(&q, &Options { stats: true, ..Default::default() }, &|| false).unwrap();
+        s.stats.unwrap().unwrap().f_test.map(|t| t.0)
+    };
+    for k in [-300, -60, -20, 0, 20, 60, 300] {
+        let t = f([1.0, 2.0, 2.0, 4.0], k);
+        assert!(t.is_some_and(|t| (t - 4.05 / 0.35).abs() < 1e-11), "2^{k}: {t:?}");
+        assert_eq!(f([1.0, 2.0, 3.0, 4.0], k), None, "2^{k}");
+    }
 }
 
 #[test]

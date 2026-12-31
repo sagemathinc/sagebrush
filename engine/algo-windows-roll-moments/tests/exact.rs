@@ -319,3 +319,20 @@ fn long_windows() {
         }
     }
 }
+
+/// On both sides of the fast path's range, 2^-180 to 2^180, and beyond it, where fourth powers leave the doubles
+#[test]
+fn shapes_of_large_and_small_values() {
+    let mut r = Rng(48);
+    let o = Options::new(1);
+    for k in [170, 185, 200, 220, 260, 290, 350] {
+        for size in [2f64.powi(k), 2f64.powi(-k)] {
+            let x: Vec<f64> = (0..40).map(|_| (r.unit() - 0.3) * size).collect();
+            let b = Bounds::fixed(40, 9, false, Closed::Right, 1, &mut never()).unwrap();
+            for (stat, kind) in STATS.into_iter().filter(|s| matches!(s.0, Stat::Skew { .. } | Stat::Kurt { .. })) {
+                let out = rolling(&x, &b.start, &b.end, stat, &o, &mut never()).unwrap();
+                chk::rolling(kind, &x, &[], &b.start, &b.end, 1, &out).unwrap_or_else(|e| panic!("{stat:?} {size:e} {e:?}"));
+            }
+        }
+    }
+}

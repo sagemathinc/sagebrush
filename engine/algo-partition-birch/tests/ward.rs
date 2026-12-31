@@ -125,6 +125,11 @@ fn ward_labels_refuses_bad_values() {
             assert_eq!(f(&[0.0, 0.1, 9.0, 9.1], &[1.0, 1.0, bad, 1.0], k), Some(BirchError::BadWeight { row: 2 }), "{bad}");
         }
     }
+    // the place in rows of two
+    let g = |x| ward_labels(&[0.0, 1.0, 2.0, 3.0, 4.0, x], &[1.0; 3], 2, 2, &no).err();
+    assert_eq!(g(f64::NAN), Some(BirchError::NonFinite { row: 2, col: 1 }));
+    assert_eq!(g(1e200), Some(BirchError::OutOfRange { row: 2, col: 1 }));
+    assert_eq!(f(&[0.0, 1.0, 2.0, 3.0], &one, 0), Some(BirchError::BadK));
     assert_eq!(ward_labels(&[0.0, 0.1, 9.0, 9.1], &one, 1, 2, &no).unwrap(), vec![0, 0, 1, 1]);
     // the ends of the ranges
     assert_eq!(ward_labels(&[-1e50, 1e50, 1e50], &[1e120, 1e-100, 1e120], 1, 2, &no).unwrap(), vec![0, 1, 1]);

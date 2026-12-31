@@ -83,9 +83,22 @@ fn bad_csr() {
         let r = t.insert_batch(Points::Csr { indptr: &ip, indices: &ix, data: &vs, rows: 2, cols: 3 }, None, &no);
         assert!(matches!(r, Err(BirchError::BadShape(_))), "{ip:?} {ix:?}: {r:?}");
     }
+    // the first column that isn't there
+    let r = t.insert_batch(Points::Csr { indptr: &[0, 1, 2], indices: &[0, 3], data: &[1.0, 2.0], rows: 2, cols: 3 }, None, &no);
+    assert_eq!(r, Err(BirchError::BadShape("column 3 >= 3 in row 1".into())));
     let r = t.insert_batch(Points::Csr { indptr: &[0, 1, 2], indices: &[0, 2], data: &[1.0, f64::NAN], rows: 2, cols: 3 }, None, &no);
     assert_eq!(r.err(), Some(BirchError::NonFinite { row: 1, col: 2 }));
     assert!(t.leaf_entries().is_empty());
+}
+
+/// The values are looked through 2^22 at a time; here the bad one is in the third part.
+#[test]
+fn a_bad_value_in_long_data_has_its_place() {
+    let (d, at) = (3, (1 << 23) + 5);
+    let mut data = vec![1.0; 3 << 22];
+    data[at] = f64::NAN;
+    let mut t = Tree::new(p(0.5, 3)).unwrap();
+    assert_eq!(t.insert_batch(dense(&data, d), None, &no), Err(BirchError::NonFinite { row: at / d, col: at % d }));
 }
 
 #[test]

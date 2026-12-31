@@ -52,6 +52,14 @@ fn bad_input() {
     assert_eq!(m(&[0., -1., -1., 0.]), Err(Error::Negative(2)));
     assert_eq!(m(&[0., 1., f64::NAN, 0.]), Err(Error::NotANumber(2)));
     assert_eq!(m(&[0., 1., 1., 3.]), Err(Error::Diagonal(1)));
+    // the place named is that of the wrong entry, on either side of the diagonal
+    for at in [1, 2, 3, 5, 6, 7] {
+        for (v, e) in [(f64::NAN, Error::NotANumber(at)), (-1.0, Error::Negative(at))] {
+            let mut d = [0., 1., 1., 1., 0., 1., 1., 1., 0.];
+            d[at] = v;
+            assert_eq!(hdbscan_matrix(&d, 3, &p, &mut || false), Err(e));
+        }
+    }
     assert_eq!(m(&[0.]), Err(Error::Shape));
     assert_eq!(hdbscan_matrix(&[0., 1e300, 1e300, 0.], 2, &Params { alpha: 1e-10, ..p }, &mut || false), Err(Error::Overflow));
     assert_eq!(hdbscan_matrix(&[0.; 4], 2, &Params { search: Search::Tree, ..p }, &mut || false), Err(Error::Unsupported));

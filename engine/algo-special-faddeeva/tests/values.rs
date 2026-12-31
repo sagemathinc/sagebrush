@@ -560,3 +560,33 @@ fn huge_exponents() {
     }
     assert!(late.is_empty(), "no answer in 20 s, or a failure: {late:?}");
 }
+
+/// A wide ball that reaches the real axis: what comes back holds w at points of it, w(0) = 1 among them.
+#[test]
+fn wide_balls_hold_their_values() {
+    use sagebrush_ball::{Ball, CBall, Mag};
+    let f = |x: f64| Ball::from_f64_exact(x).unwrap();
+    for (x, y) in [(0.0, 0.5), (0.5, 1.0), (-3.0, 0.5)] {
+        let v = ball::w(&CBall::new(f(x).add_error(Mag::pow2(0)), f(y).add_error(Mag::pow2(-1))), 60).unwrap();
+        for (a, b) in [(-1.0, -0.5), (0.0, -0.5), (1.0, -0.5), (-0.5, 0.0), (0.0, 0.0), (1.0, 0.5)] {
+            let p = ball::w(&CBall::new(f(x + a), f(y + b)), 60).unwrap();
+            assert!(v.overlaps(&p), "{} {}: {p} is not in {v}", x + a, y + b);
+        }
+    }
+}
+
+/// Zeros by their bits (`==` doesn't tell their signs apart), and the part of erfc that no NaN beside it changes.
+#[test]
+fn signs_of_zeros_and_a_nan() {
+    // V falls on both sides of x = 0: dV/dx has the sign of -x
+    for s in [0.0, 1.0] {
+        for x in [0.0f64, -0.0] {
+            assert_eq!(voigt_partials(x, s, 0.5).unwrap().dx.value.to_bits(), (-x).to_bits(), "{x:?} {s}");
+        }
+    }
+    let (s, c) = users::scipy::fresnel(-0.0);
+    assert_eq!((s.to_bits(), c.to_bits()), (0, 0));
+    // Re erfc(iy) = 1 for all y
+    let v = eval(Func::Erfc, C64::new(0.0, f64::NAN));
+    assert!(v.value.re == 1.0 && v.value.im.is_nan(), "{v:?}");
+}

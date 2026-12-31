@@ -1151,3 +1151,66 @@ fn given_precisions_follow_the_lax_rule() {
     }
     assert!(Model::new(Kind::Full, 1, 2, &[1.0], &[0.0, 0.0], &p, &mut quiet()).is_ok());
 }
+
+/// 7 to 17 columns, where the densities take several blocks of four columns: the whole fit against the second method.
+#[test]
+fn seven_to_seventeen_columns() {
+    let mut rng = Rng(50);
+    for d in 7..=17 {
+        for k in 1..=3 {
+            for kind in KINDS {
+                let x = cloud(&mut rng, 60 * k + 131, d, k, 1.0);
+                let r = soft(&mut rng, 60 * k + 131, k);
+                let o = Options { reg: 1e-6, ..pure(kind, 3, 0.0) };
+                let f = run(&x, d, k, &r, &o).unwrap();
+                let q = problem(&x, d, k, &o);
+                check::verify(&q, &check::start(&q, &r).unwrap(), &claim(&f, &x), 1e-9).unwrap_or_else(|e| panic!("{kind:?} d {d} K {k}: {e}"));
+            }
+        }
+    }
+}
+
+/// One M-step and one E-step with 9 columns and 2 components, from neither this crate nor its checker: means, covariances, determinants and quadratic
+/// forms in fractions, logarithms and exponentials with 60 digits. The mean log-likelihood, and the first responsibilities of rows 0 to 7.
+#[test]
+fn nine_columns_in_fractions() {
+    let (n, d) = (40, 9);
+    let x: Vec<f64> = (0..n * d).map(|t| (t / d, t % d)).map(|(i, j)| ((i * i * (j + 3) + 7 * i * j * j + 5 * j + i * j) % 23) as f64 - 11.0).collect();
+    let r: Vec<f64> = (0..n).map(|i| (1 + 3 * i % 7) as f64 / 8.0).flat_map(|v| [v, 1.0 - v]).collect();
+    let full = [0.30465626009764819, 0.19831459132906374, 0.89072938054650792, 0.16371039454974838, 0.53742820959344913, 0.40652548854164989, 0.58118798276514886, 0.4374951821817023];
+    let tied = [0.44112351384718668, 0.4346994717024467, 0.59287486035183609, 0.45425222177690107, 0.48369254068455871, 0.47961127506181973, 0.59505241363448612, 0.41958636064111461];
+    for (kind, bound, first) in [(Kind::Full, -28.207393468413944, full), (Kind::Tied, -28.437855015651391, tied)] {
+        let f = run(&x, d, 2, &r, &pure(kind, 0, 0.0)).unwrap();
+        close(&[f.final_bound], &[bound], 1e-13);
+        let resp = f.model.posterior(&Data::new(&x, n, d).unwrap(), &mut quiet()).unwrap().resp;
+        let got: Vec<f64> = resp.chunks(2).take(8).map(|r| r[0]).collect();
+        close(&got, &first, 1e-12);
+    }
+}
+
+/// Weights for more or fewer components than there are, whatever they sum to, beside the right number of them.
+#[test]
+fn weights_of_another_length() {
+    let new = |w: &[f64]| Model::new(Kind::Diag, 2, 1, w, &[0.0, 1.0], &[1.0, 1.0], &mut quiet());
+    for w in [&[1.0][..], &[0.5, 0.5, 0.0], &[]] {
+        let e = new(w).unwrap_err();
+        assert_eq!(e, Error::Shape("weights must have K entries"), "{w:?}");
+        assert_eq!(e.to_string(), "wrong size: weights must have K entries");
+    }
+    assert_eq!(new(&[0.25, 0.75]).unwrap().weights(), [0.25, 0.75]);
+}
+
+/// The place of a negative entry behind the first 4096, which are looked at in parts.
+#[test]
+fn place_of_a_negative_entry() {
+    let n = 5000;
+    let x: Vec<f64> = (0..n).map(|i| (i % 7) as f64).collect();
+    for at in [1, 4095, 4096, 7001, 2 * n - 1] {
+        let mut r = vec![0.5; 2 * n];
+        (r[at], r[at ^ 1]) = (-0.5, 1.5);
+        let e = run(&x, 1, 2, &r, &opts(Kind::Diag)).unwrap_err();
+        assert_eq!(e, Error::Negative { what: "responsibilities", index: at });
+        assert_eq!(e.to_string(), format!("responsibilities[{at}] is negative"));
+    }
+    assert!(run(&x, 1, 2, &vec![0.5; 2 * n], &opts(Kind::Diag)).is_ok());
+}

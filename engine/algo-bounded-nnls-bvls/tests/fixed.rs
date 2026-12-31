@@ -356,7 +356,7 @@ fn texts_of_errors() {
     assert_eq!(bvls(&dense(1, 2, &[1.0, 1.0]), &[1.0], &[0.0, 2.0], &[1.0, 1.0], &Options::default()).err(), Some(Error::Bounds(1)));
 }
 
-/// Published values: the two examples in the documentation of `scipy.optimize.nnls` (SciPy 1.18).
+/// Published values: the two examples in the documentation of `scipy.optimize.nnls` (SciPy 1.18.1, BSD-3-Clause).
 #[test]
 fn examples_of_scipy() {
     let a = [1.0, 1.0, 0.0, 0.0, 0.0, 1.0];
@@ -364,6 +364,22 @@ fn examples_of_scipy() {
     assert!((s.x[0] - 1.5).abs() < 1e-15 && s.x[1] == 1.0 && (s.residual_norm - 0.7071067811865475).abs() < 2e-16);
     let s = nnls(&dense(3, 2, &a), &[-1.0; 3], &Options::default()).unwrap();
     assert_eq!((s.x.as_slice(), s.residual_norm), (&[0.0, 0.0][..], 1.7320508075688772));
+}
+
+/// Bounds a few of the smallest numbers apart: x moves by nothing that counts, but the gradient, small beside b, says at which end it is.
+#[test]
+fn a_box_of_the_smallest_numbers() {
+    let tiny = f64::from_bits(2);
+    for (l, u) in [(0.0, tiny), (-tiny, 0.0), (1e-310, 2e-310)] {
+        for g in [2f64.powi(-20), 2f64.powi(-33), 2f64.powi(-40)] {
+            for (sign, x, state) in [(1.0, u, State::AtUpper), (-1.0, l, State::AtLower)] {
+                // the sum of the two values is sign * g * 2^60, exactly
+                let b = [2f64.powi(60), (sign * g - 1.0) * 2f64.powi(60)];
+                let s = bvls(&dense(2, 1, &[1.0, 1.0]), &b, &[l], &[u], &Options::default()).unwrap();
+                assert_eq!((s.status, s.x[0], s.state[0]), (Status::Optimal, x, state), "{l:e} {u:e} {g:e} {sign}");
+            }
+        }
+    }
 }
 
 /// Rows 1e16 times heavier than others, on which changes that gain only rounding follow each other without end: without a limit of the

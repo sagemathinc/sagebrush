@@ -79,3 +79,27 @@ fn by_hand() {
     let f = fill_outliers(&[0.0, 7.0, 2.0, -8.0], &[false, true, false, false], None, Fill::Pchip, None).unwrap();
     near(&f, &[0.0, 1.75, 2.0, -8.0], 1e-15);
 }
+
+/// Rows with variance 0 hold exactly. A = (1, 1, 1)', and x = 1 is what the exact row says; the others are off by 2 and 4, with
+/// variances 1 and 4: mse = (4/1 + 16/4)/2 = 4, and x has no error.
+#[test]
+fn rows_without_variance() {
+    let near = |got: f64, want: f64| assert!((got - want).abs() < 1e-14, "{got} {want}");
+    for orthogonal in [false, true] {
+        for k in 0..3 {
+            let (mut c, mut b) = ([0.0; 9], [1.0; 3]);
+            for (i, var, off) in [((k + 1) % 3, 1.0, 2.0), ((k + 2) % 3, 4.0, 4.0)] {
+                (c[4 * i], b[i]) = (var, 1.0 + off);
+            }
+            let s = lscov(&[1.0; 3], 3, 1, &b, 1, Weighting::Covariance { c: &c, orthogonal }, NEVER).unwrap();
+            near(s.x[0], 1.0);
+            near(s.std_err[0], 0.0);
+            near(s.mse[0], 4.0);
+        }
+        // two exact rows that agree, and two that don't
+        let c = [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+        let two = |b: &[f64]| lscov(&[1.0; 3], 3, 1, b, 1, Weighting::Covariance { c: &c, orthogonal }, NEVER);
+        near(two(&[1.0, 3.0, 1.0]).unwrap().x[0], 1.0);
+        assert_eq!(two(&[1.0, 3.0, 2.0]), Err(Error::Inconsistent));
+    }
+}

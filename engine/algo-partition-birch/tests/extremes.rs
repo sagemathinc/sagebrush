@@ -146,6 +146,16 @@ fn nearest_labels_brute_force_and_absorbed_may_differ() {
     assert!(differ > 0);
 }
 
+#[test]
+fn nearest_means_refuses_means_of_another_shape() {
+    let x = [0.5, 0.5];
+    // one and a half means; two means with the low parts of one
+    for (means, low) in [(&[0.0; 3][..], &[0.0; 3][..]), (&[0.0; 4], &[0.0; 2])] {
+        let r = nearest_means(dense(&x, 2), means, low, &no);
+        assert!(matches!(r, Err(BirchError::BadShape(_))), "{r:?}");
+    }
+}
+
 /// Small integers moved as far as 1e15 (doubles are 1/8 apart there), with many near-ties: the
 /// whole tree, the nearest labels and the Ward labels stay the same. A tree that measures its
 /// distances from means rounded to double fails this.

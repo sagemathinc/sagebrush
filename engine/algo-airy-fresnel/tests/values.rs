@@ -143,6 +143,24 @@ fn real_functions() {
     }
 }
 
+/// Next to 0, on both sides. By hand: f(x) = 1/2 - pi x^2/4 + ... and g(x) = 1/2 - x + pi x^2/4 - ..., and at x = 2^-30 the squares
+/// (6.8e-19) are below half a unit.
+#[test]
+fn auxiliary_next_to_zero() {
+    for k in 1..=39 {
+        for m in [1.0, 2.7] {
+            let x = m * 10f64.powi(-k);
+            real(x);
+            real(-x);
+        }
+    }
+    let x = 2f64.powi(-30);
+    for x in [x, -x] {
+        let (f, g) = auxiliary(x);
+        assert_eq!((f.value, g.value), (0.5, 0.5 - x));
+    }
+}
+
 #[test]
 fn special_arguments() {
     let (inf, nan, tie) = (f64::INFINITY, f64::NAN, (std::f64::consts::PI / 2.0).sqrt());
@@ -250,10 +268,15 @@ fn as_scipy_and_matlab_give_them() {
     assert_eq!((a[2], b[2]), (zero(Kind::S, 3).unwrap().value, zero(Kind::C, 3).unwrap().value));
     assert_eq!(scipy::fresnel_zeros(0, &mut || false), Err(Error::Count));
     assert_eq!(scipy::fresnel_zeros(2, &mut || true), Err(Error::Stopped));
-    // the example in MATLAB's documentation: fresnelc([-2 0.001 1.22+0.31i])
-    for (z, re, im) in [(C64::new(-2.0, 0.0), -0.4883, 0.0), (C64::new(0.001, 0.0), 0.0010, 0.0), (C64::new(1.22, 0.31), 0.8617, -0.2524)] {
+    // our own points; C(z) from its power series, summed with 70 digits, of which 50 are right, and rounded here
+    for (z, re, im) in [
+        (C64::new(-1.625, 0.0), -0.3507834847808872, 0.0),
+        (C64::new(0.0078125, 0.0), 0.007812499992818918, 0.0),
+        (C64::new(0.875, 0.4375), 1.0122331833381595, 0.2558489268479504),
+        (C64::new(-0.5625, 1.25), 0.6792021756653894, 1.4277210549792634),
+    ] {
         let v = matlab::fresnelc(z);
-        assert!((v.re - re).abs() <= 5e-5 && (v.im - im).abs() <= 5e-5, "{v:?}");
+        assert!((v.re - re).abs() <= 3e-16 * re.abs() && (v.im - im).abs() <= 3e-16 * im.abs(), "{v:?}");
     }
     let n = matlab::fresnelc(C64::new(f64::NAN, 0.0));
     assert!(n.re.is_nan() && n.im.is_nan());

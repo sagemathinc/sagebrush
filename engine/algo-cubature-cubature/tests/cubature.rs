@@ -194,6 +194,15 @@ fn statuses() {
     assert!(r.status == Status::RoundoffLimit && r.estimate[0].abs() < 1e-16, "{r:?}");
     let r = boxed(|_| 0.0, &[0., 0.], &[1., 1.], &opts(0.0, BoxRule::Auto)).unwrap();
     assert!(r.status == Status::Converged && r.evals == 17);
+    // 0 is met in every norm: the error is not above the tolerance, also where both are 0
+    for norm in [Norm::Individual, Norm::L1, Norm::L2, Norm::Max] {
+        for rel in [0.0, 1e-8] {
+            let mut o = opts(rel, BoxRule::Auto);
+            o.control.norm = norm;
+            let r = integrate_box(pointwise::<()>(2, 2, |_, y| y.fill(0.0)), 2, &[0., 0.], &[1., 1.], &o, NO).unwrap();
+            assert_eq!((r.status, r.evals), (Status::Converged, 17), "{norm:?} {rel}");
+        }
+    }
     let step = |x: &[f64]| if x[0] < 0.3 { 1.0 } else { 0.0 };
     let r = boxed(step, &[0., 0.], &[1., 1.], &BoxOptions { control: ctl(1e-12, 1000), ..Default::default() }).unwrap();
     assert!(r.status == Status::MaxEvals && r.evals <= 1000 && r.evals > 1000 - 34);

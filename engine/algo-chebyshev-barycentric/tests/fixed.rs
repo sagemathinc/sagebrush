@@ -220,7 +220,7 @@ fn confluent() {
     hermite::<C64>(&CONFLUENT_PLANE_EVEN);
 }
 
-/// The example in SciPy 1.18.1's documentation of `KroghInterpolator.derivatives`: value 1, p' = 2 and p'' = 3 at 0. By hand:
+/// The example in SciPy 1.18.1's documentation (BSD-3-Clause) of `KroghInterpolator.derivatives`: value 1, p' = 2 and p'' = 3 at 0. By hand:
 /// p(2) = 1 + 2 * 2 + 3 / 2 * 4 = 11, p'(2) = 2 + 3 * 2 = 8.
 #[test]
 fn published() {

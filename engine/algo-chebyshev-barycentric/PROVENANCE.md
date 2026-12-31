@@ -30,7 +30,7 @@ Downloaded by the first author of this pack, not used here: E. Cirillo's thesis 
 ## Black boxes
 SciPy 1.18.1: `BarycentricInterpolator` and `KroghInterpolator` were called (tools/compare.py); their source was not opened. mpmath 1.4.1 for the arithmetic of the truth in that comparison.
 
-The numbers in tests/fixed/data.rs come from `tools/fixed.py`, written here: definitions and the formulas of SPEC.md with 80 digits of mpmath 1.3.0. One test in tests/fixed.rs repeats the example (nodes 0, 0, 0, data 1, 2, 3) in SciPy 1.18.1's documentation of `KroghInterpolator.derivatives`. MERGE.md compares with SciPy by its documentation and by calling it.
+The numbers in tests/fixed/data.rs come from `tools/fixed.py`, written here: definitions and the formulas of SPEC.md with 80 digits of mpmath 1.3.0. One test in tests/fixed.rs repeats the example (nodes 0, 0, 0, data 1, 2, 3) in SciPy 1.18.1's documentation (BSD-3-Clause) of `KroghInterpolator.derivatives`. MERGE.md compares with SciPy by its documentation and by calling it.
 
 ## The Python side
 `lib/_packs/chebyshev_barycentric.py` follows SciPy 1.18.1's `scipy/interpolate/_polyint.py` (BSD 3-Clause), which was read for it: arguments, checks, messages, shapes, the formula for weights that the caller gives, and Newton's form with divided differences. The error bound of that form is derived there. `save` and `restore`, and the tests in tests/saved.rs, were written when the pack was brought in.

@@ -717,3 +717,17 @@ fn stop() {
     .join()
     .unwrap();
 }
+
+/// Balls beside the real axis with -1/4 near their edge, where W_0 is steep: their radius lies along the axis, as the change of W does.
+#[test]
+fn balls_near_a_quarter_hold_the_values_at_their_ends() {
+    let y = Ball::from_i64(1).mul_2exp(-60);
+    let x = |v: f64| Ball::from_f64_exact(v).unwrap();
+    for (a, b) in [(-0.249, -0.231), (-0.2499, -0.2301), (-0.249, -0.24)] {
+        let v = w(0, &CBall::new(Ball::hull(&x(a), &x(b)), y.clone()), 60);
+        for end in [a, b] {
+            let p = verify(0, &CBall::new(x(end), y.clone()), 60);
+            assert!(v.overlaps(&p), "{end}: {p} is not in {v}");
+        }
+    }
+}

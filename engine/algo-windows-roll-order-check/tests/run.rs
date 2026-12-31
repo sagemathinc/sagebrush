@@ -169,3 +169,45 @@ fn huge_windows_and_times() {
         assert!(check(&Case { x: &x, windows: &rows, what: What::Quantile(q, Rule::Linear), min_periods: 1, nan_spreads: false, infinite_is_missing: false }, &[f64::NAN]).is_err());
     }
 }
+
+/// Interpolation where the pack's fast path can't be trusted: values that nearly cancel, near both ends of the doubles, and
+/// carries through several words of the exact sum. Two observations: the position is q itself.
+#[test]
+fn hard_interpolation() {
+    let mut g = Rng(48);
+    let mut unit = move || (g.next() >> 11) as f64 / 9007199254740992.0;
+    let rows = [(vec![0], 0), (vec![0, 1], 1)];
+    let p2 = |k: f64| 2f64.powi(k as i32);
+    for i in 0..12_000 {
+        let (u, v, f) = (1.0 + unit(), 4.0 * (1.0 + unit()), unit());
+        let (small, large) = (p2(-1015.0 + (60.0 * unit()).floor()), p2(620.0 + (390.0 * unit()).floor()));
+        let (a, b, f) = match i % 6 {
+            // a + (b - a) f is 0 but for rounding
+            0 => (-(v * f / (1.0 - f)), v, f),
+            1 => (u * small, v * small, f),
+            2 => (-u * small, v * small, f),
+            3 => (u * large, v * large, f),
+            4 => (-u * large, v * large, f),
+            // all bits of a are set, and b f starts below it
+            _ => (2f64.next_down() * large, v * large, f * p2(-20.0 - (34.0 * unit()).floor())),
+        };
+        let what = What::Quantile(f, Rule::Linear);
+        let x = [a, b];
+        let out = run(&x, &p::Windows::expanding(2), what, &p::Options::default());
+        let c = Case { x: &x, windows: &rows, what, min_periods: 1, nan_spreads: false, infinite_is_missing: false };
+        check(&c, &out).unwrap_or_else(|e| panic!("{a:e} {b:e} {f:e}: {e}"));
+    }
+}
+
+#[test]
+fn refusals_next_to_what_is_allowed() {
+    let no = &mut || false;
+    let quantile = |q| p::rolling_quantile(&[1.0], &p::Windows::expanding(1), q, p::Interpolation::Linear, &p::Options::default(), &mut || false);
+    for q in [-5e-324, -0.01, 1f64.next_up()] {
+        assert_eq!(quantile(q), Err(p::Error::Quantile), "{q:e}");
+    }
+    assert_eq!((quantile(-0.0), quantile(1.0)), (Ok(vec![1.0]), Ok(vec![1.0])));
+    assert_eq!(p::Windows::time(&[2, 1], 5, false, p::Closed::Right, no), Err(p::Error::TimesDecrease { row: 1 }));
+    assert_eq!(p::Windows::listed(3, vec![0, 4], vec![1, 3], no), Err(p::Error::BoundOutside { result: 1 }));
+    assert_eq!(p::Windows::listed(3, vec![1, 0], vec![1, 2], no), Err(p::Error::BoundsDecrease { result: 1 }));
+}

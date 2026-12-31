@@ -434,3 +434,87 @@ fn labels_far_beyond_h() {
     let m = mean_shift(&x, 1, 1e-200, &o, &never).unwrap();
     assert!(m.labels[4000..].iter().all(|&l| m.modes[l as usize] == 3999.0));
 }
+
+/// 16 x 16 points, row by row, at the doubles nearest to whole tenths.
+fn tenths() -> Vec<f64> {
+    (0..256).flat_map(|i| [(i / 16) as f64 / 10.0, (i % 16) as f64 / 10.0]).collect()
+}
+
+/// |p - q| against h in whole numbers: a double from 2^-4 to 8, or 0, is a whole multiple of 2^-57.
+fn against(p: &[f64], q: &[f64], h: f64) -> std::cmp::Ordering {
+    let whole = |x: f64| {
+        let y = x * 2f64.powi(57);
+        assert!(y.fract() == 0.0 && x < 8.0);
+        y as i128
+    };
+    let square: i128 = p.iter().zip(q).map(|(&a, &b)| (whole(a) - whole(b)).pow(2)).sum();
+    square.cmp(&whole(h).pow(2))
+}
+
+const WIDTHS: [f64; 6] = [0.1, 0.2, 0.3, 0.5, 0.7, 1.0];
+
+/// Points at the edge of the kernel, up to the rounding of the tenths: tophat counts those with |x - q| < h.
+#[test]
+fn tophat_edge_on_a_lattice() {
+    let x = tenths();
+    let mut edge = 0;
+    for h in WIDTHS {
+        let k = Kde::new(&x, 2, None, Kernel::Tophat, h, &never).unwrap();
+        for q in x.chunks(2) {
+            let right = x.chunks(2).filter(|p| against(p, q, h).is_lt()).count();
+            edge += x.chunks(2).filter(|p| (((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2)) / (h * h) - 1.0).abs() < 1e-14).count();
+            let got = k.eval(q, 0.0, 0.0, &never).unwrap().log_density.exp() * 256.0 * std::f64::consts::PI * h * h;
+            assert!((got - right as f64).abs() < 1e-6, "h {h} q {q:?}: {got}, right: {right}");
+        }
+    }
+    assert!(edge > 1000, "{edge}");
+}
+
+/// The flat window has |x - m| <= h, also for points in other boxes of the tree than m: tenths, and whole numbers, where the edge is met exactly.
+#[test]
+fn window_edge_on_a_lattice() {
+    let x = tenths();
+    let y: Vec<f64> = (0..256).flat_map(|i| [(i / 16) as f64, (i % 16) as f64]).collect();
+    let count = |x: &[f64], q: &[f64], h: f64| {
+        let o = FlatOptions { seeds: Seeds::Given(q), max_iter: 0, cluster_all: true };
+        mean_shift(x, 2, h, &o, &never).unwrap().counts
+    };
+    for h in WIDTHS {
+        for q in x.chunks(2) {
+            let right = x.chunks(2).filter(|p| against(p, q, h).is_le()).count();
+            assert_eq!(count(&x, q, h), [right], "h {h} q {q:?}");
+        }
+    }
+    for h in [1, 2, 5] {
+        for q in 0..256i32 {
+            let right = (0..256).filter(|p| (p / 16 - q / 16).pow(2) + (p % 16 - q % 16).pow(2) <= h * h).count();
+            assert_eq!(count(&y, &y[2 * q as usize..][..2], h as f64), [right], "whole numbers, h {h} point {q}");
+        }
+    }
+}
+
+/// 201 modes at the even numbers, so in many boxes of the tree, and a point at the exact middle of each two neighbours: its label is the smaller
+/// index. Modes of more points come first, and the second pass turns the sizes round: each middle has the winner once below and once above it.
+#[test]
+fn middle_of_two_modes() {
+    let mut winners = [0; 2];
+    for turned in [false, true] {
+        let mut x: Vec<f64> = (0..200).map(|i| (2 * i + 1) as f64).collect();
+        for i in 0..201 {
+            x.extend(vec![(2 * i) as f64; if turned { 3 - i % 3 } else { 1 + i % 3 }]);
+        }
+        let seeds: Vec<f64> = (0..201).map(|i| (2 * i) as f64).collect();
+        let r = mean_shift(&x, 1, 0.25, &FlatOptions { seeds: Seeds::Given(&seeds), ..Default::default() }, &never).unwrap();
+        let mut sorted = r.modes.clone();
+        sorted.sort_by(f64::total_cmp);
+        assert_eq!(sorted, seeds);
+        for (p, &label) in x.iter().zip(&r.labels) {
+            let right = (0..201).min_by(|&a, &b| (r.modes[a] - p).abs().total_cmp(&(r.modes[b] - p).abs()).then(a.cmp(&b))).unwrap();
+            assert_eq!(label, right as i64, "point {p}");
+            if p % 2.0 == 1.0 {
+                winners[usize::from(r.modes[right] > *p)] += 1;
+            }
+        }
+    }
+    assert_eq!(winners, [200, 200]);
+}

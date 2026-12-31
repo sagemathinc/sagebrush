@@ -320,3 +320,115 @@ pub fn reduced(r: Db, rs: S, k: f64) -> Option<(S, S)> {
         _ => (s, c.neg()),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use num_traits::Signed;
+    use sagebrush_ball::{Ball, Mag};
+    use sagebrush_bigint::BigInt;
+
+    /// All numbers here are integers over 2^K: nothing is rounded.
+    const K: u64 = 1200;
+
+    /// x 2^K, for any finite double
+    fn int(x: f64) -> BigInt {
+        let e = (x.to_bits() >> 52) & 0x7ff;
+        let part = (x.to_bits() & ((1 << 52) - 1)) as i64;
+        let v = if e == 0 { BigInt::from(part) << (K - 1074) } else { BigInt::from(part | 1 << 52) << (K + e - 1075) };
+        if x < 0.0 { -v } else { v }
+    }
+    fn mid(d: Db) -> BigInt {
+        int(d.m.hi) + int(d.m.lo)
+    }
+    /// the smallest and the largest number of the ball
+    fn ends(d: Db) -> [BigInt; 2] {
+        [mid(d) - int(d.r), mid(d) + int(d.r)]
+    }
+    fn holds(d: Db, x: &BigInt) -> bool {
+        (x - mid(d)).abs() <= int(d.r)
+    }
+    struct Random(u64);
+    impl Random {
+        /// uniform in [0, 1)
+        fn unit(&mut self) -> f64 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (self.0 >> 11) as f64 / 9007199254740992.0
+        }
+        /// a double of size 2^e
+        fn double(&mut self, e: i64) -> f64 {
+            (1.0 + self.unit()) * pow2(e) * if self.unit() < 0.5 { -1.0 } else { 1.0 }
+        }
+        /// two full words of size 2^e; the radius is 0 or `r` times that size
+        fn ball(&mut self, e: i64, r: f64) -> Db {
+            let hi = self.double(e);
+            Db { m: Dw::from_sum(hi, hi * pow2(-53) * (self.unit() - 0.5)), r: r * pow2(e) }
+        }
+    }
+
+    /// Each operation by itself: what it gives for the ends of its operands lies in its ball. With exact operands the radius is that
+    /// of the operation's own rounding; the last sizes lose the low words of products and quotients.
+    #[test]
+    fn every_operation_encloses() {
+        let mut g = Random(3);
+        for _ in 0..200 {
+            for r in [0.0, pow2(-100), pow2(-50), 0.01] {
+                for (i, j) in [(0, 0), (3, -2), (-40, 13), (-470, -480), (-500, -530), (-530, -540)] {
+                    let (a, b, x) = (g.ball(i, r), g.ball(j, r), g.double(j));
+                    let what = format!("{a:?} {b:?} {x:e}");
+                    let (add, sub, mul, by) = (a.add(b), a.sub(b), a.mul(b), a.mul_f(x));
+                    let (over, more) = (a.div(Db { m: b.m.mul_pow2(-2 * j as i32), r: b.r * pow2(-2 * j) }), a.add_f(x));
+                    for p in ends(a) {
+                        for q in ends(b) {
+                            assert!(holds(add, &(&p + &q)), "sum: {what}");
+                            assert!(holds(sub, &(&p - &q)), "difference: {what}");
+                            // p q and the ball, both over 2^2K
+                            assert!((&p * &q - (mid(mul) << K)).abs() <= int(mul.r) << K, "product: {what}");
+                            // p/(q 2^-2j) = v with abs(v - m) <= r
+                            let (n, q) = (&p << K, if j < 0 { &q << (-2 * j) as u64 } else { &q >> (2 * j) as u64 });
+                            assert!((n - mid(over) * &q).abs() <= int(over.r) * q.abs(), "quotient: {what}");
+                        }
+                        assert!(holds(more, &(&p + int(x))), "sum with a double: {what}");
+                        assert!((&p * int(x) - (mid(by) << K)).abs() <= int(by.r) << K, "product with a double: {what}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn constants_and_tiny_values_enclose() {
+        // pi/2 with 54 bits more; the rest is below 2^-160
+        let more = PIO2_3.iter().fold(BigInt::from(0), |s, c| s + int(*c));
+        for rest in [-pow2(-160), pow2(-160)] {
+            assert!(holds(Db::c(PIO2), &(&more + int(rest))));
+        }
+        // a part of size 2^e, far below the sums it goes into
+        for e in [-399, -400, -401, -402, -500, -1000] {
+            for x in [1.5, -1.9375] {
+                assert!(holds(S::f(x).shl(e).db(), &int(x * pow2(e))), "{x} {e}");
+            }
+        }
+        assert_eq!(S::f(1.5).shl(401).db().r, f64::INFINITY);
+    }
+
+    /// A ball of the slow path keeps its radius and what its midpoint loses.
+    #[test]
+    fn balls_of_the_slow_path_are_enclosed() {
+        let mut g = Random(4);
+        for bits in [20u64, 53, 100, 110, 111, 150, 400] {
+            for radius in [None, Some(-30i64), Some(-90), Some(-120), Some(-300)] {
+                for _ in 0..50 {
+                    let words = (0..8).fold(BigInt::from(1), |s, _| (s << 53u64) + BigInt::from((g.unit() * pow2(53)) as i64));
+                    let m = words >> (425 - bits);
+                    let m = if g.unit() < 0.5 { -m } else { m };
+                    let b = Ball::exact(m.clone(), -(bits as i64));
+                    let b = radius.map_or(b.clone(), |q| b.add_error(Mag::pow2(q)));
+                    let r = radius.map_or(BigInt::from(0), |q| BigInt::from(1) << (K as i64 + q) as u64);
+                    let (m, s) = (m << (K - bits), crate::slow::to_s(&b).db());
+                    assert!(holds(s, &(&m - &r)) && holds(s, &(&m + &r)), "{b} {s:?}");
+                }
+            }
+        }
+    }
+}

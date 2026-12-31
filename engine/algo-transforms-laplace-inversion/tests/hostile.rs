@@ -289,8 +289,18 @@ fn limits() {
     let r = final_value(&mut f, 1.0, &Options { singularities: &pair, ..o }).unwrap();
     assert_eq!((r.status, r.evaluations), (Status::SingularityOutside { index: 0 }, 0));
     // f = t has no limit; 1/sqrt(pi t) is not finite at 0+
-    assert_ne!(final_value(&mut |s| (s * s).recip(), 1.0, &o).unwrap().status, Status::Converged);
-    assert_ne!(initial_value(&mut |s| s.sqrt().recip(), 1.0, &o).unwrap().status, Status::Converged);
+    assert_eq!(final_value(&mut |s| (s * s).recip(), 1.0, &o).unwrap().status, Status::ToleranceNotMet);
+    assert_eq!(initial_value(&mut |s| s.sqrt().recip(), 1.0, &o).unwrap().status, Status::ToleranceNotMet);
+    // f = e^t has none either, though s F(s) goes to 0
+    let right = [C64::ONE];
+    let r = final_value(&mut |s| (s - C64::ONE).recip(), 0.5, &Options { singularities: &right, ..o }).unwrap();
+    assert_eq!((r.status, r.evaluations), (Status::SingularityOutside { index: 0 }, 0));
+    // 1 + s^0.1: slower than what SPEC.md accepts
+    for tol in [1e-1, 1e-2, 1e-3] {
+        let slow = &mut |s: C64| c64((1.0 + s.re.powf(0.1)) / s.re, 0.0);
+        let r = final_value(slow, 1.0, &Options { abs_tol: tol, rel_tol: tol, ..o }).unwrap();
+        assert_eq!(r.status, Status::ToleranceNotMet, "{tol} {r:?}");
+    }
     assert!(final_value(&mut f, 0.0, &o).is_err() && final_value(&mut f, f64::NAN, &o).is_err());
     assert!(matches!(final_value(&mut |_| c64(f64::NAN, 0.0), 1.0, &o), Err(Error::NonFiniteTransform { .. })));
 }
@@ -395,4 +405,67 @@ fn random_abuse() {
         }
     }
     assert!(fine > 300 && refused > 300, "{fine} {refused}");
+}
+
+fn sine(s: C64) -> C64 {
+    (s * s + C64::ONE).recip()
+}
+
+#[test]
+fn how_far_the_fourier_sums_reach() {
+    let pair = [C64::I, -C64::I];
+    let o = Options { singularities: &pair, abs_tol: 1e9, ..Options::default() };
+    let outside = Status::SingularityOutside { index: 0 };
+    // Euler chooses M up to 19: 2.5 * 19 = 47.5
+    let at = |t| euler(&mut sine, &[t], &o).unwrap().status[0];
+    assert_eq!((at(47.4), at(47.6)), (Status::Unverified, outside));
+    // de Hoog: M, but never more than 28
+    let at = |t| dehoog(&mut sine, &[t], &Options { n: Some(60), ..o }).unwrap().status[0];
+    assert_eq!((at(27.9), at(28.1)), (Status::Unverified, outside));
+    // M = 20, or 28 where the listed pair needs it: 2 (2 M + 1) nodes
+    let nodes = |t| dehoog(&mut sine, &[t], &o).unwrap().evaluations;
+    assert_eq!((nodes(19.9), nodes(20.1)), (82, 114));
+}
+
+#[test]
+fn weeks_with_a_list_for_the_values_only() {
+    let o = Options { n: Some(4), abscissa: Some(0.25), ..Options::default() };
+    let far = [c64(-1.0, 0.0), c64(-0.1, 8.0)];
+    let listed = Options { singularities: &far, ..o };
+    let want = weeks_expand(&mut f, 0.75, 1.25, &listed).unwrap().eval(1.5).1;
+    let w = weeks_expand(&mut f, 0.75, 1.25, &o).unwrap();
+    assert!(w.eval(1.5).1 < want);
+    assert_eq!(w.inversion(&[1.5], &listed).unwrap().errors[0], want);
+    // N ln|w| = 16 ln(1 + 4/y^2) for N = 32, sigma = b = 1 and the pair +-iy; it is 2 at y = 5.48
+    for (y, bad) in [(5.3, false), (5.7, true)] {
+        let list = [c64(0.0, y), c64(0.0, -y)];
+        let w = weeks_expand(&mut |s| (s * s + c64(y * y, 0.0)).recip(), 1.0, 1.0, &Options::default()).unwrap();
+        let v = w.inversion(&[1.0], &Options { singularities: &list, ..Options::default() }).unwrap();
+        assert_eq!(matches!(v.status[0], Status::SingularityOutside { .. }), bad, "{v:?}");
+    }
+    // high up, but damped by e^-40 at t = 1; by e^-20 only at t = 1/2
+    let left = [c64(-40.0, 1e6), C64::ZERO];
+    let w = weeks_expand(&mut |s| s.recip(), 1.0, 1.0, &Options::default()).unwrap();
+    let v = w.inversion(&[1.0, 0.5], &Options { singularities: &left, ..Options::default() }).unwrap();
+    assert!(!matches!(v.status[0], Status::SingularityOutside { .. }) && v.status[1] == Status::SingularityOutside { index: 0 }, "{v:?}");
+    // the delay is that of the expansion
+    let w = weeks_expand(&mut f, 1.0, 1.0, &Options { delay: 1.0, ..Options::default() }).unwrap();
+    let v = w.inversion(&[0.5, 1.0], &Options::default()).unwrap();
+    assert_eq!((v.values[0], v.status[0], v.status[1]), (C64::ZERO, Status::Converged, Status::AtJump));
+}
+
+#[test]
+fn factors_beyond_the_doubles() {
+    // f = v on [800, 801]: e^(-800) is 0 and e^800 infinite, their products with v are neither
+    let (o, ln) = (Options { abs_tol: 0.0, ..Options::default() }, 300.0 * std::f64::consts::LN_10);
+    for (v, s, want) in [(1e300, 1.0, (ln - 800.0).exp() * (1.0 - (-1f64).exp())), (1e-300, -1.0, (800.0 - ln).exp() * (1f64.exp() - 1.0))] {
+        let r = forward_samples(&[800.0, 801.0], &[c64(v, 0.0); 2], Tail::None, &[c64(s, 0.0)], &o).unwrap();
+        assert!((r.values[0].re / want - 1.0).abs() < 1e-11, "{r:?} instead of {want:e}");
+    }
+    // only what is missing beyond 40 time constants does not matter
+    let r = forward(&mut |t| c64(if t < 30.0 { (-t).exp() } else { f64::NAN }, 0.0), &[C64::ONE], &Options::default());
+    assert!(matches!(r, Err(Error::NonFiniteFunction { t }) if t >= 30.0), "{r:?}");
+    for kind in [ContourKind::Hyperbola, ContourKind::Parabola] {
+        assert!(Contour::new(kind, 8, 1.0, 1.0, 0.0, -0.1).is_err());
+    }
 }

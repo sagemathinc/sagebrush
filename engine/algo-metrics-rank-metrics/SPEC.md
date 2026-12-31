@@ -6,7 +6,7 @@ Labels are `bool` (true = positive) or class numbers 0..K-1; matrices are row-ma
 - Weights (optional, one per row) and relevances: 0 or a number in [2^-200, 2^200]. A row of weight 0 counts for nothing in the results, but its contents are tested like those of any other row: a NaN score there is still `Nan(cell)`.
 - Probabilities in [0, 1].
 
-Errors: `Length` (shapes don't match, or no columns), `TooMany` (more than 2^32 - 1 cells: row numbers have 32 bits), `Nan(cell)`, `Weight(row)`, `Relevance(cell)`, `Probability(cell)`,
+Errors: `Length` (shapes don't match, or no columns; where classes are compared, K = 0 is `Classes`), `TooMany` (more than 2^32 - 1 cells: row numbers have 32 bits), `Nan(cell)`, `Weight(row)`, `Relevance(cell)`, `Probability(cell)`,
 `Class(row)` (class number >= K), `Classes` (K < 2 where classes are compared), `MaxFpr` (not in [2^-200, 1]), `K` (k = 0), `Empty` (total weight 0),
 `OneClass` (detection error curve), `Cancelled`, `Memory`. Lengths are tested before contents; with several wrong
 contents one of them is reported, an index being that of the first such entry.

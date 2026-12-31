@@ -874,6 +874,24 @@ impl<R: Re> C<R> {
 mod tests {
     use super::*;
 
+    /// Each pair of doubles in the tables is the fraction beside it, to 104 bits.
+    #[test]
+    fn pairs_are_their_fractions() {
+        let mut n = 0;
+        for tab in [Tab::A, Tab::C, Tab::R, Tab::EM, Tab::St] {
+            for (j, (q, (den, nums))) in tab.polys().iter().zip(tab.exact()).enumerate() {
+                assert_eq!(q.dd.len(), nums.len(), "{tab:?} {j}");
+                for (i, (&(h, l), num)) in q.dd.iter().zip(nums).enumerate() {
+                    let pair = Ball::add(&Ball::f(h), &Ball::f(l), 4000);
+                    let off = Ball::sub(&Ball::mul(&pair, den, 4000), num, 4000);
+                    assert!(off.size().lg() <= num.size().lg() - 104.0, "{tab:?} {j} {i}: {h:?} {l:?}");
+                    n += 1;
+                }
+            }
+        }
+        assert_eq!(n, 1306);
+    }
+
     /// Steele, Lea and Flood 2014, figure 16: nextSeed with GOLDEN_GAMMA, then mix64variant13
     struct Rng(u64);
     impl Rng {
