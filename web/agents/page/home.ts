@@ -229,7 +229,11 @@ export function toFront(chat: string, file?: string) {
   front = chat;
   if (NARROW.matches) step = true;
 }
-hooks.fileOpened.push((t, id) => toFront(t.id, id));
+let early: { place: Thread; file: string } | null = null; // (the last one the person opened before placeReady)
+hooks.fileOpened.push((t, id) => { toFront(t.id, id); if (!placeReady) early = { place: t, file: id }; });
+/** Whether what is shown as the page's start ends is a file that the person opened there meanwhile: it stays, and neither Home's
+ *  tab, nor what the chat had open last time, nor the file in the address comes over it. */
+export const openedEarly = () => uiNext() && early !== null && early.place === paneOf() && openArtifact === early.file;
 /** The person asked to see something in the chat: it's in front of its file, and none that was on its way comes over it.
  *  Whether one was in front. */
 export function toBack(): boolean {
@@ -558,14 +562,15 @@ export function mountHome() {
 }
 
 /** The place the address names, as the page's first full draw shows it (after the chat it names is made current):
- *  Home and its tab, or the chat; from now on the address follows the place. */
-export function startPlace() {
+ *  Home and its tab, or the chat and its file; `opened`: the person has opened another there already (openedEarly). From now
+ *  on the address follows the place. */
+export function startPlace(opened: boolean) {
   if (!uiNext()) return;
   // (unless Home was left already, for a chat: a host paired while the page was still starting)
   if (startHome !== null && fileMode) {
-    setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));
+    if (!opened) setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));
   }
-  else if (!gone && !typedFirst() && startQ.has("chat") && startQ.has("file") && !startQ.has("task")) dueSoon({ chat: startQ.get("chat")!, file: startQ.get("file")!, entry: true });
+  else if (!opened && !gone && !typedFirst() && startQ.has("chat") && startQ.has("file") && !startQ.has("task")) dueSoon({ chat: startQ.get("chat")!, file: startQ.get("file")!, entry: true });
   placeReady = true;
   // (the address names a task over this chat, and the agent isn't connected yet)
   const task = startQ.get("task");
