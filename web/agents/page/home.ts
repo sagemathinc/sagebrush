@@ -190,9 +190,9 @@ export async function openInHome(a: Artifact) {
 //  before; a file within Home replaces it)
 /** A place that lies over the others, the message board (board.ts) or the bookmarks (bookmarks.ts), one at a time. `key`:
  *  its word in the address; whether it's shown; `pop`: Back or Forward went to another entry (true: it was this one's);
- *  `moved`: the place under it was drawn; `hide`: it goes, and the address with it, unless `say` is false. */
-export type OverPlace = { readonly key: string; readonly title: string; on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void; hide: (say?: boolean) => void };
-const place = (key: string, title: string, on: boolean): OverPlace => ({ key, title, on: on && uiNext(), pop: () => false, moved: () => {}, hide: () => {} });
+ *  `moved`: the place under it was drawn; `begun`: the page's start has put its own file under it, nobody opened one; `hide`: it goes, and the address with it, unless `say` is false. */
+export type OverPlace = { readonly key: string; readonly title: string; on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void; begun: () => void; hide: (say?: boolean) => void };
+const place = (key: string, title: string, on: boolean): OverPlace => ({ key, title, on: on && uiNext(), pop: () => false, moved: () => {}, begun: () => {}, hide: () => {} });
 export const boardPlace = place("board", "Board", startQ.has("board")), marksPlace = place("bookmarks", "Bookmarks", startQ.has("bookmarks") && !startQ.has("board"));
 const PLACES = [boardPlace, marksPlace];
 /** The one that's shown. */
@@ -571,6 +571,8 @@ export function startPlace(opened: boolean) {
     if (!opened) setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));
   }
   else if (!opened && !gone && !typedFirst() && startQ.has("chat") && startQ.has("file") && !startQ.has("task")) dueSoon({ chat: startQ.get("chat")!, file: startQ.get("file")!, entry: true });
+  // (the board, or the bookmarks, asked for while the page was still starting: they stay)
+  if (!opened) overPlace()?.begun();
   placeReady = true;
   // (the address names a task over this chat, and the agent isn't connected yet)
   const task = startQ.get("task");
