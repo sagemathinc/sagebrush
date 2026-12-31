@@ -69,22 +69,31 @@ export const DURATIONS = (() => {
 //  files in three parts for two)
 // (web-sync: the parts' medians in five green master runs of Dec 29 2026, about 110 s of setup in each; hosted-long took two
 //  suites, 13 and 8 minutes, from hosted-sync and hosted-ui, and my-files on Dec 30 six from lti-b,
-//  whose median was 16 minutes by then: both by their suites' times that day.  The short tier's parts: the long tier has one more)
+//  whose median was 16 minutes by then: both by their suites' times that day)
+// (long: the seconds of the long tier's parts where they aren't the short tier's: a part it adds after the others, or one it
+//  gives more to do; timeout_minutes_long: its timeout, where it is another.  From the nightly runs of Dec 26 to 30 2026:
+//  share-dialog-2 grew from 531 to 729 s, its last; of web-artifacts, split since Dec 28, part 1 took
+//  1673 s on Dec 30, a whole run with one red row, and part 2 1899 s.  A refresh of durations.json gives these rows new
+//  seconds and a new since in the same commit: without them the long parts weigh the short tier's median, too little)
 // (web-runner: master's run of Dec 30 2026, 06:40, three suites at a time and 108 s of setup in each part)
 export const SPLITS = {
   "engine-modes": { since: "2026-12-28T06:30", timeout_minutes: 35, runs: 3, whole: 3998, parts: { "sage-1": 1081, "sage-2": 1081, "sage-3": 1081, "magma, matlab": 802 } },
   "language-node": { since: "2026-12-28T06:30", timeout_minutes: 30, runs: 3, whole: 3924, parts: { 1: 996, 2: 996, 3: 996, 4: 996 } },
-  "web-artifacts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1060, parts: { 1: 633, 2: 594 } },
+  "web-artifacts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1060, parts: { 1: 633, 2: 594 }, timeout_minutes_long: 40, long: { 1: 1673, 2: 1899 } },
   "web-hosts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1163, parts: { 1: 643, 2: 621 } },
   "web-runner": { since: "2026-12-30T06:40", timeout_minutes: 40, whole: 2040, parts: { "1/2": 1102, "2/2": 1113 } },
-  "web-sync": { since: "2026-12-29T19:00", timeout_minutes: 40, runs: 11, whole: 11161, parts: { core: 730, "core-b": 498, client: 396, pwa: 951, lti: 933, "lti-b": 500, "my-files": 700, "hosted-sync": 990, "hosted-site": 1054, "hosted-ui": 1470, "hosted-tiered": 1384, "hosted-long": 1410, "hosted-portable": 734 } },
+  "web-sync": { since: "2026-12-29T19:00", timeout_minutes: 40, runs: 11, whole: 11161, parts: { core: 730, "core-b": 498, client: 396, pwa: 951, lti: 933, "lti-b": 500, "my-files": 700, "hosted-sync": 990, "hosted-site": 1054, "hosted-ui": 1470, "hosted-tiered": 1384, "hosted-long": 1410, "hosted-portable": 734 }, long: { "share-dialog-2": 729 } },
 };
 // (a job newer than durations.json's window: it has no median, so until the next refresh it weighs these minutes, an
 //  estimate, instead of its timeout.  from: what they are.  It holds only without a median of its own, for medians
 //  recorded before `since`, for as many runs, and for a timeout no longer than the one here; else the job weighs its
 //  timeout, as any without a median, and the row can go)
-// (none now: the refresh of Dec 28 2026 measured web-artifacts-files and web-artifacts-hosts)
-export const ESTIMATES = {};
+// (the long tier's two controls: the window of Dec 28 2026 has no run of that tier.  The medians of its nightly runs of
+//  Dec 26 to 30: 1946 to 2248 s and 1655 to 2113 s)
+export const ESTIMATES = {
+  "export-controls": { since: "2026-12-31", timeout_minutes: 60, runs: 1, minutes: 34 },
+  "lookalike-controls": { since: "2026-12-31", timeout_minutes: 45, runs: 1, minutes: 30.7 },
+};
 export function estimated(j, { durations = DURATIONS, estimates = ESTIMATES } = {}) {
   const x = Object.hasOwn(estimates, j.name) ? estimates[j.name] : null, last = durations?.window?.last;
   if (!x || Number.isFinite(Number(durations?.minutes?.[j.name]))) return null;
@@ -236,8 +245,8 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   // (each combination's weight, in the matrix's order)
   const last = durations?.window?.last;
   const perPart = (j) => {
-    const x = Object.hasOwn(splits, j.name) ? splits[j.name] : null, parts = x ? Object.values(x.parts) : [];
-    const holds = x && typeof last === "string" && last < x.since && parts.length === j.runs && j.timeout_minutes <= x.timeout_minutes;
+    const x = Object.hasOwn(splits, j.name) ? splits[j.name] : null, parts = x ? Object.values({ ...x.parts, ...(plan.long === true ? x.long : {}) }) : [];
+    const holds = x && typeof last === "string" && last < x.since && parts.length === j.runs && j.timeout_minutes <= ((plan.long === true ? x.timeout_minutes_long : null) ?? x.timeout_minutes);
     return Array.from({ length: j.runs }, (_, i) => perRun(j) * (holds ? ((x.runs ?? 1) * parts[i]) / x.whole : 1));
   };
   const w = (j) => perPart(j).reduce((t, x) => t + x, 0);
