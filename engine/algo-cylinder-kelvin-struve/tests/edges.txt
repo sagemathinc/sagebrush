@@ -1,0 +1,5 @@
+itstruve0 1e+17 = 25.728548469811187 ; Ok
+kelvin 1e-310 = 1.0 +0.0 713.9173103438126 -0.7853981633974483 -0.0 4.9999999999997e-311..5e-311 -inf 3.572086551719052e-308 ; Ok,Underflow,Ok,Ok,Underflow,Underflow,Overflow,Ok
+modstruve -1000001.0 1e+300 = inf ; Overflow
+modstruve 24.75 40.0 = 8078227438468.297 ; Ok
+struve 0.0 3e-310 = 1.90985931710276e-310 ; Underflow
