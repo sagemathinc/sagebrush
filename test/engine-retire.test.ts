@@ -11,7 +11,13 @@ import { join } from "node:path";
 // both of its finalizers fire, and the next instance is created only through
 // the admission phi (M0 + R_ret + O_host) <= total / 4, at the outer
 // boundary, with a debt per failed creation that may have allocated.
+// (the WebAssembly engine, whichever the environment asks for: the native one has no instances)
+process.env.SAGEBRUSH_ENGINE = "wasm";
 const E = require("../src/runtime/engine");
+// (chosen, and not what is left when the native one can't start: that says "wasm" too)
+test("these tests have chosen the WebAssembly engine", () => {
+  assert.deepEqual(E.engineInfo(), { backend: "wasm", why: "SAGEBRUSH_ENGINE=wasm" });
+});
 const H = E.retireTest;
 const PAGE = 65536;
 
