@@ -1,0 +1,72 @@
+{
+ "engine/algo-chebfun-chebfun1d/src/construct.rs ::  :: pub max_len: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/construct.rs ::  :: pub max_pieces: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/construct.rs ::  :: use crate::{poll, Cancel, Error, MAX_COEFFS}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/construct.rs :: attempt :: fn attempt(&mut self, a: f64, b: f64, inner: (bool, bool), max_len: usize) -> Result<Attempt<S>, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/construct.rs :: attempt :: while n < max_len { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/construct.rs :: build :: if !(17..=MAX_COEFFS).contains(&opts.max_len) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/construct.rs :: build :: if done.len() + todo.len() + 2 > opts.max_pieces || p.b - p.a < (hscale(p.a, p.b) * 2f64.powi(-38)).max(200.0 * least) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/construct.rs :: build :: if opts.breakpoints.len() >= opts.max_pieces { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/construct.rs :: build :: let first_len = if opts.split { opts.max_len.min(SPLIT_LEN) } else { opts.max_len }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/construct.rs :: build :: return Err(Error::BadOption(\"max_len\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/construct.rs :: build :: return Err(Error::BadOption(\"max_pieces\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/construct.rs :: default :: Options { eps: f64::EPSILON, max_len: 65537, breakpoints: Vec::new(), split: false, max_pieces: 1000 } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/construct.rs :: part :: fn part(&mut self, a: f64, b: f64, inner: (bool, bool), auto_right: bool, max_len: usize) -> Result<Part<S>, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/construct.rs :: part :: let t = self.attempt(a, b, inner, max_len)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

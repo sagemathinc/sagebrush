@@ -1,0 +1,182 @@
+{
+ "engine/algo-evolution-evolutionary/src/cma.rs ::  :: Run, Solution, Stop, Table, Meter, MAX_CELLS, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs ::  :: check_bounds, check_start, compare, key, median, note, ranked, summary, Batch, Cancel, Draws, DrawSource, Error, Evaluator, Limits, Row, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: a_population_ends_at_the_address_space :: assert_eq!((doubled(5, 0, limit), doubled(5, 40, limit)), (Some(5), Some(5 << 40))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: a_population_ends_at_the_address_space :: assert_eq!((doubled(5, usize::BITS - 3, limit), doubled(5, usize::BITS - 1, limit)), (None, None)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: a_population_ends_at_the_address_space :: assert_eq!((doubled(5, usize::BITS, limit), doubled(1, usize::BITS - 2, limit)), (None, Some(1 << (usize::BITS - 2)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: a_population_ends_at_the_address_space :: let limit = usize::MAX / 3; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: apply :: let cap = ((20.0 + 3.0 * nf) / p.lambda as f64).ceil().max(1.0) as usize; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: apply :: push(&mut self.spreads, quantile(0.75) - quantile(0.25), cap); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: default :: limits: Limits::default(), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: doubled :: 1usize.checked_shl(k).and_then(|m| lambda.checked_mul(m)).filter(|&l| l <= limit) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: doubled :: fn doubled(lambda: usize, k: u32, limit: usize) -> Option<usize> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: (eval.evals.saturating_add(lambda as u64) > max_evals, Stop::MaxEvals), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: (generations >= max_generations, Stop::MaxGenerations), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: (limits.hit(eval.best_f), Stop::Target), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: Restarts::Ipop { max_restarts } | Restarts::Bipop { max_restarts } => max_restarts, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: if let Some(p) = &limits.polish { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: let grown = |k: u32| doubled(lambda0, k, limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: let limit = MAX_CELLS / n; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: let limits = &options.limits; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: let max_evals = limits.max_evals.unwrap_or(10_000 * n as u64); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: let max_generations = limits.max_generations.unwrap_or(u64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: let mut table = Table::new(limits.table_rows); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: let ratio = grown(doublings).unwrap_or(limit) as f64 / (2.0 * lambda0 as f64); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: limits.check()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: next = ((lambda0 as f64 * pow(ratio, u1 * u1)).floor() as usize).clamp(2, limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: over |= stop != Stop::MaxEvals; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: stops.push(Stop::MaxRestarts); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: minimize_cma :: stops.push(Stop::PopulationLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: new :: if (!diagonal && n > MAX_CELLS / n) || lambda > MAX_CELLS / n { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: new :: if lambda > MAX_CELLS / n { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: new :: let first_scale = sigma * variances.iter().copied().fold(0.0, f64::max).sqrt(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: push :: fn push(q: &mut VecDeque<f64>, v: f64, cap: usize) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: push :: if q.len() == cap { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: reflect :: Bipop { max_restarts: u32 }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: reflect :: Ipop { max_restarts: u32 }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/src/cma.rs :: reflect :: pub limits: Limits, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "engine/algo-medoids-kmedoids/tests/refusals.rs :: all :: all(\"exact\", 15, |c| p.exact(1, u64::MAX, c)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/refusals.rs :: fuzz :: 1 => [f64::MAX, 5e-324, -0.0, f64::INFINITY, f64::NAN][r.below(5)], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/refusals.rs :: matrix_errors :: for (n, e) in [(0, Error::BadShape), (1, Error::BadShape), (3, Error::BadShape), (usize::MAX, Error::BadShape), (1 << (usize::BITS / 2), Error::BadShape)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

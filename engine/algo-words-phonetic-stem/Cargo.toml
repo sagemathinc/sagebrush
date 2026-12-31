@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-words-phonetic-stem"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Stemming, phonetic codes, Unicode word and sentence splitting, readability, n-gram language guess"
+
+[lib]
+name = "sagebrush_phonetic_stem"
+
+[lints]
+workspace = true

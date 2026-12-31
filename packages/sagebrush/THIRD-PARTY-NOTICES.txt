@@ -1158,6 +1158,11 @@ certify: nothing.
 
 charts: nothing.
 
+chebfun:
+- `engine/algo-chebfun-chebfun1d`: the colleague matrix's eigenvalues: `dlahqr.f`, `dlarfg.f`, `dlanv2.f` and `dgebal.f` of LAPACK 3.2 (BSD-3-Clause,
+  LICENSE-LAPACK.txt); its scaling: `chebcompanion` of NumPy 2.5.1's `numpy/polynomial/chebyshev.py` (BSD-3-Clause,
+  LICENSE-NUMPY.txt).
+
 chebyshev:
 - `engine/algo-chebyshev-barycentric`: SciPy's `BarycentricInterpolator` and `KroghInterpolator` (`scipy/interpolate/_polyint.py`): arguments, checks,
   shapes, the formula for given weights and Newton's form for high derivatives, in `lib/_packs/chebyshev_barycentric.py`: see
@@ -1166,6 +1171,8 @@ chebyshev:
 chemistry: nothing.
 
 choice: nothing.
+
+choosek: nothing.
 
 classify: nothing.
 
@@ -1195,6 +1202,8 @@ curves: nothing.
 cylinder: nothing.
 
 dates: nothing.
+
+denoise: nothing.
 
 density:
 - `engine/algo-density-dbscan`: The argument checks and messages of scikit-learn's `dbscan`, in `lib/_packs/density_dbscan.py`: see the section scikit-learn.
@@ -1229,6 +1238,10 @@ elliptic: nothing.
 ensemble: nothing.
 
 errors: nothing.
+
+evolution:
+- `engine/algo-evolution-evolutionary`: The eigenvalues of a symmetric matrix (`src/eig.rs`) are adapted from `dsytd2.f` and `dsteqr.f` of LAPACK 3.3.1 (BSD 3-Clause);
+  the random numbers (`src/rng.rs`) from `xoshiro256plusplus.c` and `splitmix64.c` by D. Blackman and S. Vigna (public domain).
 
 expint: nothing.
 
@@ -1271,6 +1284,8 @@ interpolate:
 
 kernels: nothing.
 
+knapsack: nothing.
+
 krylov: nothing.
 
 kummer: nothing.
@@ -1284,6 +1299,8 @@ leastsq: nothing.
 legendre: nothing.
 
 linear: nothing.
+
+linkage: nothing.
 
 linmod: nothing.
 
@@ -1305,6 +1322,8 @@ matfun: nothing.
 mathieu:
 - `engine/algo-mathieu-mathieu`: SciPy's rule for how many coefficients `mathieu_even_coef` and `mathieu_odd_coef` return (in `lib/_packs/mathieu_mathieu.py`): see the section SciPy.
 
+medoids: nothing.
+
 mesh: nothing.
 
 metrics:
@@ -1317,6 +1336,8 @@ metrics:
   of scikit-learn 1.9.1's `sklearn/metrics/_ranking.py` and `_classification.py` (BSD-3-Clause; the licence is in
   `LICENSE-SCIKIT-LEARN.txt`). The code follows the conventions of `roc_curve`, `det_curve` and `roc_auc_score` there;
   no function is taken from them.
+
+minimax: nothing.
 
 mip:
 - `engine/algo-mip-mip-branch-bound`: `milp` and its helpers in `lib/_packs/mip_mip_branch_bound.py` follow SciPy 1.18.1's `scipy/optimize/_milp.py` (BSD 3-Clause)
@@ -1347,6 +1368,11 @@ nonlinear:
   as `lib/scipy/optimize.py` does in `NonlinearConstraint`, `LinearConstraint` and `fmin_slsqp` (BSD 3-Clause): see the section SciPy.
 
 normals: nothing.
+
+numerals:
+- `engine/algo-numerals-number-format`: The rule of `FloatArrayFormatter.get_result_as_array` (scientific or fixed) and of `_trim_zeros_float` (common zeros
+  trimmed down to one) of pandas 3.1.2's `pandas/io/formats/format.py` (BSD-3-Clause, `LICENSE-pandas.txt`), written anew
+  in Rust on exact digits: `layout` and `ColumnOptions::pandas_style` in `src/column.rs`.
 
 ode: nothing.
 
@@ -1490,6 +1516,8 @@ text:
   (the PSF License's clause 3 on derivative works); `engine/algo-text-difflib-check` has the extension rules of
   `find_longest_match`.
 
+tours: nothing.
+
 transforms:
 - `engine/algo-transforms-hankel-abel`: `_bs_three_point` of PyAbel 0.9.1's `abel/dasch.py` (MIT): the closed forms of its cell integrals, in `src/abel.rs`.
 - `engine/algo-transforms-oscillatory-weighted`: The weighted integration rules and their adaptive loops (`dqawoe`, `dqawce`, `dqawse`, `dqc25f`, `dqc25c`,
@@ -1510,6 +1538,11 @@ waves: nothing.
 wigner: nothing.
 
 windows: nothing.
+
+words:
+- `engine/algo-words-phonetic-stem`: The listing "The full algorithm in Snowball" of the Snowball project's English stemmer (snowballstem.org, change list up to
+  3.1.0; BSD-3-Clause), rewritten in Rust as `porter2_stem`; and tables made from the Unicode Character Database 16.0.0
+  (Unicode License v3).
 
 zeta: nothing.
 

@@ -48,6 +48,7 @@ export const loader: {
    * lambdas and comprehensions that begin there; null if the script can't be read. */
   localNames: (script: { lines: string[]; sage?: boolean; future?: number }, line: number, inClass: boolean) => Set<string> | null;
   graded: (name: string, m: any) => void;
+  locate: (name: string) => any;
   astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number, barry?: boolean, noImpliedDedent?: boolean) => any;
   resource: (path: string) => string | null;
   resourceNames: (dir: string) => string[] | null;
@@ -59,6 +60,7 @@ export const loader: {
   exec: () => null,
   localNames: () => new Set(),
   graded: () => {},
+  locate: () => null,
   astTree: () => null,
   resource: () => null,
   resourceNames: () => null,
@@ -204,6 +206,19 @@ export function memoryGuard(what: string, needBytes: number | bigint, limitBytes
   throw raiseExc(e);
 }
 
+// After "No module named 'pyswarms'": where Sagebrush has that itself, if it does (lib/_sagebrush_homes.py, which only
+// a failed import loads).
+// (Modules of the standard library that programs try and do without, as Sage mode's start does: for these the table isn't
+// loaded, which would decode one more family of the library, web/test-cli-lazy-lib.mjs.)
+const PROBED = new Set("curses fcntl grp msvcrt pwd readline resource termios winreg".split(" "));
+function ownPlace(name: string): string {
+  const [top, inside] = name.split(".");
+  const known = inside === undefined ? !name.startsWith("_") && !PROBED.has(name) : ["sagebrush", "scipy", "sklearn"].includes(top);
+  if (!known) return "";
+  const h = callObj(getattr(importModule("_sagebrush_homes"), "hint"), [name]);
+  return typeof h === "string" ? h : "";
+}
+
 // (Python code written for Sage: said once no folder on sys.path has a sage of the person's own.  In Sage mode
 // lib/_sage_shim.py finds the module)
 const NO_SAGE = " in Python mode. Sage's names and syntax are in Sage mode: run the file with `sagebrush --sage FILE.py`, or name it FILE.sage; a command with `sagebrush --sage -c '...'`";
@@ -293,7 +308,7 @@ export function importModule(name: string, from?: any): any {
       return importModule(name, from);
     }
     if (m === null) {
-      const e = T.ModuleNotFoundError(`No module named '${name}'${name === "sage" ? NO_SAGE : ""}`);
+      const e = T.ModuleNotFoundError(`No module named '${name}'${name === "sage" ? NO_SAGE : ownPlace(name)}`);
       e.name = name;
       throw e;
     }
@@ -359,6 +374,9 @@ newBuiltinModule("_pyjs_import", (m) => {
   // None; a directory's entry names or None)
   m.resource = builtin((p: any) => (typeof p === "string" ? loader.resource(p) : null), "resource");
   m.resource_names = builtin((p: any) => (typeof p === "string" ? loader.resourceNames(p) : null), "resource_names");
+  // (what an import of `name` would run, without running it: [its file or None, whether it is a package,
+  // a namespace package's directories or None], or None)
+  m.locate = builtin((name: any) => (typeof name !== "string" ? null : isBuiltinModule(name) ? [null, false, null] : loader.locate(name)), "locate");
   // (a namespace package's __path__, its portions recomputed first if its parent's path has changed or
   // invalidate_caches() has been called since, as iterating CPython's _NamespacePath does)
   m.namespace_path = builtin((mod: any) => loader.nsPath(mod), "namespace_path");

@@ -1,0 +1,32 @@
+{
+ "engine/algo-minimax-remez/src/exchange.rs :: a_smooth_maximum_is_found_in_few_steps :: fn a_smooth_maximum_is_found_in_few_steps() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/src/exchange.rs :: choosing_the_reference_can_be_cancelled :: assert_eq!(ask(usize::MAX).map(|v| v.len()), Ok(4)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/src/exchange.rs :: extrema :: let top = brackets.iter().map(|b| b.1.size()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/src/exchange.rs :: extrema :: let top = pts.iter().map(Pt::size).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/src/exchange.rs :: recall :: let mut top = Pt { x: f64::NAN, e: Dd::from(ext.iter().map(Pt::size).fold(above, f64::max)) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/src/exchange.rs :: the_largest_extremum_is_refined_to_the_end :: let top = ext.iter().max_by(|p, q| p.size().total_cmp(&q.size())).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

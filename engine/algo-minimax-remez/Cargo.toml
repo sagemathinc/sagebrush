@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-minimax-remez"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Best uniform approximation by polynomials and rational functions, with a certificate"
+
+[lib]
+name = "remez"
+
+[lints]
+workspace = true

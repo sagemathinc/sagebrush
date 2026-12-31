@@ -1,0 +1,3 @@
+The listing "The full algorithm in Snowball" of the Snowball project's English stemmer (snowballstem.org, change list up to
+3.1.0; BSD-3-Clause), rewritten in Rust as `porter2_stem`; and tables made from the Unicode Character Database 16.0.0
+(Unicode License v3).
