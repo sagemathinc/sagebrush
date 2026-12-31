@@ -5,7 +5,7 @@ The page for people is https://sagebrush.space/agents/connect/: two choices, eac
 | Way | Where it works today | What you install | With a sandboxed Claude Code |
 |---|---|---|---|
 | 1. A host | The [Agents page](https://sagebrush.space/agents/), where it offers hosts | The host program, with the command the page shows | Not your Claude Code session: a host runs its own Claude Code and Codex |
-| 2. `sagebrush-agent` | The Agents page, /agents/ on sagebrush.space. Claude here; Codex on a host | `sagebrush-agent` 0.9.0 (a download, not on npm) | Works: it never uses your Claude Code session |
+| 2. `sagebrush-agent` | The Agents page, /agents/ on sagebrush.space. Claude here; Codex on a host | `sagebrush-agent` 0.9.2 (a download, not on npm) | Works: it never uses your Claude Code session |
 | 3. `sagebrush-mcp` | Math tools anywhere; your Sagebrush files from the notebook page, the LaTeX editor and boards | PyPI `sagebrush-mcp` 0.10.8 | Only if your Claude Code can load MCP servers |
 | 4. A cocalc.ai agent | Not yet | — | — |
 
@@ -22,7 +22,7 @@ The older `sagebrush remote` is gone. Run from a current version, it prints one 
 
 ## 2. `sagebrush-agent`: Claude on your computer, the chat in your browser
 
-Needs `sagebrush-agent` 0.9.0 (below), Node 20 or later, and Claude Code logged in once with your Claude account. Reading Sagebrush's source needs Node 22.13 or later. Works with the [Agents page](https://sagebrush.space/agents/) on this site. Codex: not here, only on a host (1).
+Needs `sagebrush-agent` 0.9.2 (below), Node 20 or later, and Claude Code logged in once with your Claude account. Reading Sagebrush's source needs Node 22.13 or later. Works with the [Agents page](https://sagebrush.space/agents/) on this site. Codex: not here, only on a host (1).
 
 A small program on your computer runs Claude with your own Claude login. You chat with it in the Agents page, and it works in the files of your Sagebrush workspace in this browser, in the folders you allow.
 
@@ -31,16 +31,16 @@ A small program on your computer runs Claude with your own Claude login. You cha
 On sagebrush.space:
 
 ```
-npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v0.9.0/sagebrush-agent-0.9.0.tgz
+npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v0.9.2/sagebrush-agent-0.9.2.tgz
 ```
 
 On dev.sagebrush.space, the testing site:
 
 ```
-npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v0.9.0/sagebrush-agent-0.9.0.tgz --origin https://dev.sagebrush.space
+npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v0.9.2/sagebrush-agent-0.9.2.tgz --origin https://dev.sagebrush.space
 ```
 
-The sha256 of that file is `b61d2cd65da153094bb8248ae4171aa72a832c0670dc61a3930538f2426369da`.
+The sha256 of that file is `3d99d7a6b2f8b7a7235fa1ca333c487d8dd2ce7d324d111e64d88217466b0a22`.
 
 - It prints a link with a one-time code. Open it in Chrome or Firefox. Safari can't reach a program on your computer.
 - The browser asks once whether this site may reach apps on this computer; its wording depends on the browser's version. Click Allow, then Connect again if it asks.
