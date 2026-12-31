@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
-import { asksAgain, CODE_SITES, signInLink } from "./page/sign-in-card.ts";
+import { asksAgain, CODE_SITES, deviceCode, signInLink } from "./page/sign-in-card.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -63,7 +63,16 @@ fi
 [ -e "$D/secret" ] || export STUB_OUT="$0"
 exec ${join(STUBS, "claude")} "$@"
 `, { mode: 0o755 });
-writeFileSync(join(bin, "codex"), `#!/bin/sh\nexport STUB_SIGNED_IN=0\nexec ${join(STUBS, "codex")} "$@"\n`, { mode: 0o755 });
+writeFileSync(join(bin, "codex"), `#!/bin/sh
+[ -e "${home}/codex-in" ] || export STUB_SIGNED_IN=0
+# (as Codex prints it: its link, its code, and nothing more till that is entered there)
+if [ "$1 $2" = "login --device-auth" ]; then
+  printf '\\nWelcome to Codex [v\\033[90m0.0.0\\033[0m]\\n\\n1. Open this link in your browser and sign in to your account\\n   \\033[94mhttps://auth.openai.com/codex/device\\033[0m\\n\\n2. Enter this one-time code \\033[90m(expires in 15 minutes)\\033[0m\\n   \\033[94mMADE-UP123\\033[0m\\n\\n'
+  while [ ! -e "${home}/entered" ]; do sleep 0.1; done
+  [ "$(cat "${home}/entered")" = no ] && { echo "device auth timed out after 15 minutes" >&2; exit 1; }
+  touch "${home}/codex-in"; echo "Successfully logged in"; exit 0
+fi
+exec ${join(STUBS, "codex")} "$@"\n`, { mode: 0o755 });
 const logs = [];
 const hostOpts = { name: "lab box", home, origins: [origin], site: origin, port: 0, programs: { which: (n) => join(bin, n), platform: "none-none" }, log: (s) => logs.push(s) };
 let H = startHost({ ...hostOpts, dir: join(home, ".host"), work: join(home, "work") });
@@ -219,7 +228,7 @@ try {
 
     writeFileSync(join(home, "linked"), "");
     const had = readdirSync(home, { recursive: true }).map(String).filter((p) => /(^|\/)secret$/.test(p));
-    const card = `${D}.querySelector(".ht-signin:not([hidden])")`, field = `${card}?.querySelector("input")`, hint = `${card}?.querySelector(".ht-hint")?.textContent`;
+    const card = `${D}.querySelector(".ht-signin:not([hidden])")`, field = `${card}?.querySelector("input")`, hint = `${card}?.querySelector(".ht-hint:not(.ht-care)")?.textContent`;
     const begun = () => H.terms.list({ key: "" }).length;
     await press(btn("Add a sign-in", P));
     await until(`!!${P}.querySelector('[data-key="add-name"]')`);
@@ -265,6 +274,34 @@ try {
     ok("HS-card-done", await seen(`/^Signed in\\./.test(${said})`) && await ev(`!${card}`), "the code that fits: signed in, and the card is gone", await ev(said));
     ok("HS-card-kept-nowhere", !(await ev(`JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + [...document.querySelectorAll("input, textarea")].map((e) => e.value).join()`)).includes("made-up-code") && !logs.join().includes("made-up-code"), "the code is in no field, storage or log");
     rmSync(join(home, "linked"));
+
+    // ---- Codex's, the other way round: it shows a code, to be entered at its link
+    const O = CODE_SITES.codex, shows = (u, c = "MADE-UP123") => `1. Open this link\r\n   \x1b[94m${u}\x1b[0m\r\n\r\n2. Enter this one-time code \x1b[90m(expires in 15 minutes)\x1b[0m\r\n   \x1b[94m${c}\x1b[0m\r\n`, V = "https://auth.openai.com/codex/device";
+    const dev = [deviceCode(shows(V), O), deviceCode(shows(V).slice(0, -8), O), deviceCode(shows("https://auth.openai.com.example.com/"), O), deviceCode(shows("https://claude.ai/"), O)];
+    ok("HS-dev-read", JSON.stringify(dev) === JSON.stringify([{ url: V, code: "MADE-UP123" }, undefined, null, null]), "its link and code are read once both are whole, and only a link of its own maker's", dev);
+    await signIn("codex/default");
+    ok("HS-dev-card", await seen(`${card}?.querySelector("code")?.textContent === "MADE-UP123" && ${card}.querySelector("a").href === ${JSON.stringify(V)} && ${card}.querySelector("a").textContent === "2. Open auth.openai.com"`, 15000) && await ev(`!${field}`), "a button that copies the code, one that opens the link, and no field", await ev(`${card}?.outerHTML`));
+    await send("Browser.grantPermissions", { origin, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
+    await real(`${card}.querySelector("button")`);
+    ok("HS-dev-copy", await seen(`${card}.querySelector("button").textContent === "Copied"`, 3000) && await ev(`navigator.clipboard.readText()`) === "MADE-UP123", "…which copies it", await ev(`${card}.innerText`));
+    const care = `${card}?.querySelector(".ht-care")?.textContent === "Enter it only if you started this sign-in yourself just now, and give it to nobody."`;
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 700, deviceScaleFactor: 1, mobile: true });
+    ok("HS-dev-phone", await seen(`${care} && ${card}.scrollHeight <= ${card}.clientHeight && ${D}.querySelector(".ht-body:not([hidden])").clientHeight > 80 && [...${card}.querySelectorAll("a, code, button, p")].every((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })`, 5000), "on a phone's width all of it is in sight, with whom the code is for, and the terminal below", await ev(`[${card}.scrollHeight, ${card}.clientHeight, ${D}.querySelector(".ht-body:not([hidden])").clientHeight, ${card}.innerText]`));
+    if (process.env.SHOT) { await sleep(300); writeFileSync(process.env.SHOT.replace(".png", "-codex.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64")); }
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    // (a browser that refuses, then a page that has no clipboard)
+    const copies = async (its) => { await ev(`(Object.defineProperty(navigator, "clipboard", { configurable: true, value: ${its} }), getSelection().removeAllRanges(), true)`); await real(`${card}.querySelector("button")`); await sleep(100); return ev(`[${card}.querySelector("button").textContent, ${hint}.slice(0, 34), getSelection().toString().trim()].join("|")`); };
+    const no = [await copies(`{ writeText: () => Promise.reject(new Error("no")) }`), await copies("undefined")], yes = await copies(`{ writeText: async () => {} }`);
+    ok("HS-dev-no-copy", no.every((x) => x === "1. Copy the code|This browser didn't allow copying:|MADE-UP123") && yes.startsWith("Copied|Sign in there") && await ev(care), "it can't be copied: said, the code selected, and no \"Copied\" left from before; copied after all, the first words are back", [no, yes]);
+    await ev(`(delete navigator.clipboard, true)`);
+    writeFileSync(join(home, "entered"), "no");
+    ok("HS-dev-late", await seen(`/ended without signing in/.test(${said}) && !${card} && !!${btn("Try again", D)}`, 5000), "the code grown old: it ends, with Try again", await ev(said));
+    rmSync(join(home, "entered"));
+    await press(btn("Try again", D));
+    await seen(`${card}?.querySelector("code")?.textContent === "MADE-UP123"`, 15000);
+    writeFileSync(join(home, "entered"), "yes");
+    ok("HS-dev-done", await seen(`/^Signed in\\./.test(${said}) && !${card}`, 5000), "entered there: signed in, and the card is gone", await ev(said));
+    for (const f of ["entered", "codex-in"]) rmSync(join(home, f));
     await page();
     // (signed in no more: the rows below count who is)
     for (const p of readdirSync(home, { recursive: true }).map(String)) if (/(^|\/)secret$/.test(p) && !had.includes(p)) rmSync(join(home, p));
