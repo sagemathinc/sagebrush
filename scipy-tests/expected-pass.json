@@ -16,6 +16,7 @@
   "test_ndimage.py",
   "test_ndimage_examples.py",
   "test_ndimage_guide.py",
+  "test_ndimage_masks.py",
   "test_ndimage_types.py",
   "test_odeint.py",
   "test_odeint_infinite.py",

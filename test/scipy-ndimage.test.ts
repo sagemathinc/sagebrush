@@ -9,7 +9,7 @@ import { join } from "node:path";
 // Recorded with SciPy 1.18.1, NumPy 2.5.1, CPython 3.14.10 (AVX2).
 const root = join(__dirname, "../..");
 const cli = join(__dirname, "../src/cli.js");
-for (const program of ["test_ndimage", "test_ndimage_guide", "test_ndimage_examples"]) {
+for (const program of ["test_ndimage", "test_ndimage_guide", "test_ndimage_examples", "test_ndimage_masks"]) {
   test(`scipy.ndimage matches the pinned SciPy output of ${program}`, () => {
     const got = execFileSync(process.execPath, [cli, join(root, "scipy-tests", program + ".py")], { encoding: "utf8" });
     assert.equal(got, readFileSync(join(root, "test", program + ".expected"), "utf8"));
