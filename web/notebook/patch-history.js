@@ -150,6 +150,15 @@ export class PatchHistory {
     this.unclear = this.store.onClear?.((at) => this.clearedElsewhere(at));
     return this;
   }
+  /** Every version stored by now is here as well: another tab's may still be on its way to this one, and a version made before it
+   *  comes would have its change a second time. */
+  async caughtUp() {
+    const s = this.session;
+    if (!s || !this.store.others) return;
+    const envs = await this.store.others((time) => { try { return !!s.getPatch(time); } catch { return false; } });
+    // (opened again meanwhile: read from the store since)
+    if (envs.length && this.session === s) s.applyRemoteBatch(envs);
+  }
   on(f) { this.listeners.add(f); return () => this.listeners.delete(f); }
   emit() { for (const f of this.listeners) f(); }
   /** The records as they are now; null while the history is (re)opened (no session yet: nothing to base a version

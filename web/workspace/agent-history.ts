@@ -25,7 +25,7 @@ export function takeMissed(ref: string, key: string): { author: Author; step: "a
   return author && typeof note?.key === "string" && note.key === key ? { author, step: "after" } : null;
 }
 
-// (an agent's change of a notebook, from before its versions are kept till after: a lock of the browser's, shared, so every
+// (an agent's change of a notebook or a whiteboard, from before its versions are kept till after: a lock of the browser's, shared, so every
 //  tab can tell that what is stored now may be its result, whose version it is about to keep as the agent's)
 const WRITING = "sagebrush-agent-write:";
 async function begun(ref: string): Promise<() => void> {
@@ -39,6 +39,17 @@ export async function agentWriting(ref: string): Promise<{ ended: Promise<void> 
   const locks = globalThis.navigator?.locks;
   if (!locks || !(await locks.query()).held?.some((l) => l.name === WRITING + ref)) return null;
   return { ended: locks.request(WRITING + ref, () => {}).then(() => {}) };
+}
+
+/** What `read` gives, read while no agent is changing `ref` in any tab: the version of what it finds is kept by then, as the
+ *  agent's, so whoever shows it makes none of its own. (Not longer than this for one that doesn't end: what the person has to
+ *  save waits behind it. Never asked while holding the workspace's lock, which the agent's change needs.) */
+export async function betweenAgentWrites<T>(ref: string, read: () => Promise<T>, ms = 5_000): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return read();
+  let began = false;
+  const once = () => { began = true; return read(); };
+  try { return await locks.request(WRITING + ref, { signal: AbortSignal.timeout(ms) }, once) as T; } catch (e) { if (began) throw e; return read(); }
 }
 
 /** A notebook's TimeTravel as this needs it: history.js NotebookHistory (init, keep, close). */
@@ -112,11 +123,16 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
   // page has opened yet; opened anew for each write, api.ts running them one at a time for each board)
   const boards = d.boards;
   if (boards) BOARD_HISTORY_HOOK.open = async (ref) => {
-    const name = "sagebrush-board:local:" + ref + "#outputs";
-    let id = localStorage.getItem(name);
-    if (!id || !/^[0-9a-f]{32}$/.test(id)) localStorage.setItem(name, id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""));
-    const [mod, db] = await Promise.all([d.load(), boards.db()]);
-    return db ? boards.open(mod, new d.IdbPatchStore(db, `board:local:${ref}:${id}`, { followPhase: true })) : null;
+    const ended = await begun(ref);
+    try {
+      const name = "sagebrush-board:local:" + ref + "#outputs";
+      let id = localStorage.getItem(name);
+      if (!id || !/^[0-9a-f]{32}$/.test(id)) localStorage.setItem(name, id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""));
+      const [mod, db] = await Promise.all([d.load(), boards.db()]);
+      const h = db ? await boards.open(mod, new d.IdbPatchStore(db, `board:local:${ref}:${id}`, { followPhase: true })) : null;
+      if (!h) { ended(); return null; }
+      return { ...h, close() { try { h.close(); } finally { ended(); } } };
+    } catch (e) { ended(); throw e; }
   };
   // (an agent's write of a notebook under sync's journal that no tab holds: a fresh journal store for it, of the
   // page's own classes and stores (api.ts NB_JOURNAL_HOOK), never one the page shows)

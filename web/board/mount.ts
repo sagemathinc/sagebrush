@@ -123,6 +123,8 @@ export interface BoardTimeTravel {
   record(d: BoardDoc, base: BoardDoc | { noVersions: true }): unknown;
   /** the history's head as a board, the base of a catch-up to a newer one (none: no versions yet) */
   docOfHead?(): BoardDoc | { noVersions: true };
+  /** every version stored by now is here as well, another tab's too */
+  caughtUp?(): Promise<void>;
   versions(): Version[];
   /** who made a version, an agent's (history.ts; the versions' own `meta`) */
   metaOf?(time: string): unknown;
@@ -1646,6 +1648,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   const unsubscribe = host.store?.subscribe?.((given, note, from) => {
     let gen = -1;
     const once = async (): Promise<boolean | "again"> => {
+      // (its version, kept by whoever made it, is in this page's history first: else this page would keep the change again)
+      if (from && historyReady) await caughtUp(await historyReady);
       // (a drag goes on, and an edit being drawn is kept first: both are in the board this is put into)
       await editor.still();
       if (gen < 0) gen = loadGen;
@@ -2848,6 +2852,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (g === historyGen) return h;
     }
   }
+  const caughtUp = (h: BoardTimeTravel | null) => h?.caughtUp?.().catch((e) => console.warn("board: TimeTravel:", e));
   // The bar: a slider over the versions (the newest at the right), when, Revert, ✕.
   let viewing: BoardDoc | null = null;
   let liveCode: Board["code"] = null;
@@ -2856,6 +2861,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   async function openTimeTravel() {
     const g = historyGen;
     const h = await recordNow();
+    await caughtUp(h);
     // (another document shown meanwhile: nothing more, CORR-CA3-2)
     if (g !== historyGen || destroyed) return;
     if (!h || !doc) { fail(new Error("TimeTravel is not available here (it keeps its history in this browser's storage)")); return; }

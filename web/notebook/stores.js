@@ -998,6 +998,16 @@ export class IdbPatchStore {
       r.onerror = () => ok(null);
     });
   }
+  /** The patches stored here that `has(time)` doesn't know, oldest first. */
+  async others(has) {
+    if (!this.db) return [];
+    return new Promise((ok, no) => {
+      const tx = this.db.transaction("history", "readonly"), st = tx.objectStore("history"), keys = st.getAllKeys(this.range()), got = [];
+      keys.onsuccess = () => { for (const k of keys.result) if (!has(k[1])) got.push(st.get(k)); };
+      tx.oncomplete = () => ok(got.map((r) => r.result.env));
+      tx.onabort = () => no(tx.error);
+    });
+  }
   /** Whether the patch `time` is stored here (S6: a classic append's outcome, read back once `appending` settles: its
    * write is refused, by the fence or the workspace, without an answer). */
   async has(time) {

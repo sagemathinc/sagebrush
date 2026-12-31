@@ -255,6 +255,19 @@ try {
   ok("W-back-caption", await B.ev(`(${S}.doc.steps ?? []).some((t) => /A caption of the person's/.test(t.say))`), "…and the caption the person wrote for it in the tour", await B.ev(`${S}.doc.steps ?? null`));
   await saved();
 
+  // ---- a slow computer: the open whiteboard hears of a change before the agent has kept its version, and of that version long after;
+  //      each is there once, as the agent's
+  { await B.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const p = BroadcastChannel.prototype, d = Object.getOwnPropertyDescriptor(p, "onmessage"); window.heard = 0; window.slow = 0;
+      Object.defineProperty(p, "onmessage", { ...d, set(f) { d.set.call(this, this.name === "sagebrush-history" ? (e) => { heard++; setTimeout(() => f(e), slow); } : f); } }); }` });
+    await show();
+    const n = (await bar()).length; await B.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), window.later = window.setTimeout, window.setTimeout = (f, ms, ...a) => later(f, ms === 100 ? 0 : ms, ...a), slow = 60_000, 1)`);
+    await send("Emulation.setCPUThrottlingRate", { rate: 8 });
+    await work(...[1, 2, 3, 4].map((i) => ({ whiteboard_add: { path: P, kind: "note", text: `Slow ${i}`, x: 1000, y: 200 * i } })));
+    await send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    ok("W-slow-shown", await B.until(`/Slow 4/.test(JSON.stringify(${S}.doc))`), "changes made on a slow computer are shown");
+    const more = (await bar()).slice(n).map((x) => x.replace(/^.*[AP]M · /, "")); await B.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), window.setTimeout = later, 1)`);
+    ok("W-slow-once", more.length === 4 && more.every((x) => /^changed by “/.test(x)) && (await B.ev("heard")) > 0, "…and TimeTravel has each of them once, with the agent's name", more); }
+
   // ---- a whiteboard no page has opened yet: changed; what isn't known stays; its first opening has the versions
   await make("/closed.board.json", { ...START, title: "Closed" });
   r = await work({ whiteboard_read: { path: "browser:/closed.board.json" } }, { whiteboard_change: { path: "browser:/closed.board.json", id: "d", text: "Changed while closed" } }, { whiteboard_add: { path: "browser:/closed.board.json", kind: "note", text: "Broken $\\frac{1$ math" } }, { whiteboard_change: { path: "browser:/closed.board.json", id: "@NEW@", text: "Whole $\\frac{1}{2}$ math" } });
