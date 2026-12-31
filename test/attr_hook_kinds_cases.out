@@ -1,0 +1,1018 @@
+-- __getattr__, function, answers
+o.x -> "a Thing 'x'"
+class, o.x -> "class Thing 'x'"
+getattr -> "a Thing 'x'"
+class, getattr -> "class Thing 'x'"
+default -> "a Thing 'x'"
+class, default -> "class Thing 'x'"
+hasattr -> True
+class, hasattr -> True
+here -> 'found'
+-- __getattr__, staticmethod, answers
+o.x -> "'x'"
+class, o.x -> "'x'"
+getattr -> "'x'"
+class, getattr -> "'x'"
+default -> "'x'"
+class, default -> "'x'"
+hasattr -> True
+class, hasattr -> True
+here -> 'found'
+-- __getattr__, classmethod, answers
+o.x -> "class Thing 'x'"
+class, o.x -> "class Meta 'x'"
+getattr -> "class Thing 'x'"
+class, getattr -> "class Meta 'x'"
+default -> "class Thing 'x'"
+class, default -> "class Meta 'x'"
+hasattr -> True
+class, hasattr -> True
+here -> 'found'
+-- __getattr__, partial, answers
+o.x -> "'first' a Thing 'x'"
+class, o.x -> "'first' class Thing 'x'"
+getattr -> "'first' a Thing 'x'"
+class, getattr -> "'first' class Thing 'x'"
+default -> "'first' a Thing 'x'"
+class, default -> "'first' class Thing 'x'"
+hasattr -> True
+class, hasattr -> True
+here -> 'found'
+-- __getattr__, partialmethod, answers
+o.x -> "a Thing 'first' 'x'"
+class, o.x -> "class Thing 'first' 'x'"
+getattr -> "a Thing 'first' 'x'"
+class, getattr -> "class Thing 'first' 'x'"
+default -> "a Thing 'first' 'x'"
+class, default -> "class Thing 'first' 'x'"
+hasattr -> True
+class, hasattr -> True
+here -> 'found'
+-- __getattr__, callable object, answers
+o.x -> "'x'"
+class, o.x -> "'x'"
+getattr -> "'x'"
+class, getattr -> "'x'"
+default -> "'x'"
+class, default -> "'x'"
+hasattr -> True
+class, hasattr -> True
+here -> 'found'
+-- __getattr__, property, answers
+o.x -> "'x'"
+class, o.x -> "'x'"
+getattr -> "'x'"
+class, getattr -> "'x'"
+default -> "'x'"
+class, default -> "'x'"
+hasattr -> True
+class, hasattr -> True
+here -> 'found'
+-- __getattr__, descriptor, answers
+o.x -> "'bound to' a Thing class Thing 'x'"
+class, o.x -> "'bound to' class Thing class Meta 'x'"
+getattr -> "'bound to' a Thing class Thing 'x'"
+class, getattr -> "'bound to' class Thing class Meta 'x'"
+default -> "'bound to' a Thing class Thing 'x'"
+class, default -> "'bound to' class Thing class Meta 'x'"
+hasattr -> True
+class, hasattr -> True
+here -> 'found'
+-- __getattr__, staticmethod of an object, answers
+o.x -> "'x'"
+class, o.x -> "'x'"
+getattr -> "'x'"
+class, getattr -> "'x'"
+default -> "'x'"
+class, default -> "'x'"
+hasattr -> True
+class, hasattr -> True
+here -> 'found'
+-- __getattr__, bound method, answers
+o.x -> "'x'"
+class, o.x -> "'x'"
+getattr -> "'x'"
+class, getattr -> "'x'"
+default -> "'x'"
+class, default -> "'x'"
+hasattr -> True
+class, hasattr -> True
+here -> 'found'
+-- __getattr__, None, answers
+o.x -> raises TypeError: 'NoneType' object is not callable
+class, o.x -> raises TypeError: 'NoneType' object is not callable
+getattr -> raises TypeError: 'NoneType' object is not callable
+class, getattr -> raises TypeError: 'NoneType' object is not callable
+default -> raises TypeError: 'NoneType' object is not callable
+class, default -> raises TypeError: 'NoneType' object is not callable
+hasattr -> raises TypeError: 'NoneType' object is not callable
+class, hasattr -> raises TypeError: 'NoneType' object is not callable
+here -> 'found'
+-- __getattr__, number, answers
+o.x -> raises TypeError: 'int' object is not callable
+class, o.x -> raises TypeError: 'int' object is not callable
+getattr -> raises TypeError: 'int' object is not callable
+class, getattr -> raises TypeError: 'int' object is not callable
+default -> raises TypeError: 'int' object is not callable
+class, default -> raises TypeError: 'int' object is not callable
+hasattr -> raises TypeError: 'int' object is not callable
+class, hasattr -> raises TypeError: 'int' object is not callable
+here -> 'found'
+-- __getattr__, property without a getter, answers
+o.x -> raises AttributeError: property '__getattr__' of 'Thing' object has no getter
+class, o.x -> raises AttributeError: property '__getattr__' of 'Meta' object has no getter
+getattr -> raises AttributeError: property '__getattr__' of 'Thing' object has no getter
+class, getattr -> raises AttributeError: property '__getattr__' of 'Meta' object has no getter
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> 'found'
+-- __getattr__, function, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> 'found'
+-- __getattr__, staticmethod, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> 'found'
+-- __getattr__, classmethod, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> 'found'
+-- __getattr__, partial, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> 'found'
+-- __getattr__, partialmethod, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> 'found'
+-- __getattr__, callable object, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> 'found'
+-- __getattr__, property, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> 'found'
+-- __getattr__, descriptor, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> 'found'
+-- __getattr__, staticmethod of an object, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> 'found'
+-- __getattr__, bound method, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> 'found'
+-- __getattr__, None, has none
+o.x -> raises TypeError: 'NoneType' object is not callable
+class, o.x -> raises TypeError: 'NoneType' object is not callable
+getattr -> raises TypeError: 'NoneType' object is not callable
+class, getattr -> raises TypeError: 'NoneType' object is not callable
+default -> raises TypeError: 'NoneType' object is not callable
+class, default -> raises TypeError: 'NoneType' object is not callable
+hasattr -> raises TypeError: 'NoneType' object is not callable
+class, hasattr -> raises TypeError: 'NoneType' object is not callable
+here -> 'found'
+-- __getattr__, number, has none
+o.x -> raises TypeError: 'int' object is not callable
+class, o.x -> raises TypeError: 'int' object is not callable
+getattr -> raises TypeError: 'int' object is not callable
+class, getattr -> raises TypeError: 'int' object is not callable
+default -> raises TypeError: 'int' object is not callable
+class, default -> raises TypeError: 'int' object is not callable
+hasattr -> raises TypeError: 'int' object is not callable
+class, hasattr -> raises TypeError: 'int' object is not callable
+here -> 'found'
+-- __getattr__, property without a getter, has none
+o.x -> raises AttributeError: property '__getattr__' of 'Thing' object has no getter
+class, o.x -> raises AttributeError: property '__getattr__' of 'Meta' object has no getter
+getattr -> raises AttributeError: property '__getattr__' of 'Thing' object has no getter
+class, getattr -> raises AttributeError: property '__getattr__' of 'Meta' object has no getter
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> 'found'
+-- __getattr__, function, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> 'found'
+-- __getattr__, staticmethod, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> 'found'
+-- __getattr__, classmethod, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> 'found'
+-- __getattr__, partial, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> 'found'
+-- __getattr__, partialmethod, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> 'found'
+-- __getattr__, callable object, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> 'found'
+-- __getattr__, property, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> 'found'
+-- __getattr__, descriptor, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> 'found'
+-- __getattr__, staticmethod of an object, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> 'found'
+-- __getattr__, bound method, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> 'found'
+-- __getattr__, None, breaks
+o.x -> raises TypeError: 'NoneType' object is not callable
+class, o.x -> raises TypeError: 'NoneType' object is not callable
+getattr -> raises TypeError: 'NoneType' object is not callable
+class, getattr -> raises TypeError: 'NoneType' object is not callable
+default -> raises TypeError: 'NoneType' object is not callable
+class, default -> raises TypeError: 'NoneType' object is not callable
+hasattr -> raises TypeError: 'NoneType' object is not callable
+class, hasattr -> raises TypeError: 'NoneType' object is not callable
+here -> 'found'
+-- __getattr__, number, breaks
+o.x -> raises TypeError: 'int' object is not callable
+class, o.x -> raises TypeError: 'int' object is not callable
+getattr -> raises TypeError: 'int' object is not callable
+class, getattr -> raises TypeError: 'int' object is not callable
+default -> raises TypeError: 'int' object is not callable
+class, default -> raises TypeError: 'int' object is not callable
+hasattr -> raises TypeError: 'int' object is not callable
+class, hasattr -> raises TypeError: 'int' object is not callable
+here -> 'found'
+-- __getattr__, property without a getter, breaks
+o.x -> raises AttributeError: property '__getattr__' of 'Thing' object has no getter
+class, o.x -> raises AttributeError: property '__getattr__' of 'Meta' object has no getter
+getattr -> raises AttributeError: property '__getattr__' of 'Thing' object has no getter
+class, getattr -> raises AttributeError: property '__getattr__' of 'Meta' object has no getter
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> 'found'
+-- __getattribute__, function, answers
+o.x -> raises RecursionError: maximum recursion depth exceeded
+class, o.x -> raises RecursionError: maximum recursion depth exceeded
+getattr -> raises RecursionError: maximum recursion depth exceeded
+class, getattr -> raises RecursionError: maximum recursion depth exceeded
+default -> raises RecursionError: maximum recursion depth exceeded
+class, default -> raises RecursionError: maximum recursion depth exceeded
+hasattr -> raises RecursionError: maximum recursion depth exceeded
+class, hasattr -> raises RecursionError: maximum recursion depth exceeded
+here -> raises RecursionError: maximum recursion depth exceeded
+-- __getattribute__, staticmethod, answers
+o.x -> "'x'"
+class, o.x -> "'x'"
+getattr -> "'x'"
+class, getattr -> "'x'"
+default -> "'x'"
+class, default -> "'x'"
+hasattr -> True
+class, hasattr -> True
+here -> "'here'"
+-- __getattribute__, classmethod, answers
+o.x -> "class Thing 'x'"
+class, o.x -> "class Meta 'x'"
+getattr -> "class Thing 'x'"
+class, getattr -> "class Meta 'x'"
+default -> "class Thing 'x'"
+class, default -> "class Meta 'x'"
+hasattr -> True
+class, hasattr -> True
+here -> "class Thing 'here'"
+-- __getattribute__, partial, answers
+o.x -> raises RecursionError: maximum recursion depth exceeded
+class, o.x -> raises RecursionError: maximum recursion depth exceeded
+getattr -> raises RecursionError: maximum recursion depth exceeded
+class, getattr -> raises RecursionError: maximum recursion depth exceeded
+default -> raises RecursionError: maximum recursion depth exceeded
+class, default -> raises RecursionError: maximum recursion depth exceeded
+hasattr -> raises RecursionError: maximum recursion depth exceeded
+class, hasattr -> raises RecursionError: maximum recursion depth exceeded
+here -> raises RecursionError: maximum recursion depth exceeded
+-- __getattribute__, partialmethod, answers
+o.x -> raises RecursionError: maximum recursion depth exceeded
+class, o.x -> raises RecursionError: maximum recursion depth exceeded
+getattr -> raises RecursionError: maximum recursion depth exceeded
+class, getattr -> raises RecursionError: maximum recursion depth exceeded
+default -> raises RecursionError: maximum recursion depth exceeded
+class, default -> raises RecursionError: maximum recursion depth exceeded
+hasattr -> raises RecursionError: maximum recursion depth exceeded
+class, hasattr -> raises RecursionError: maximum recursion depth exceeded
+here -> raises RecursionError: maximum recursion depth exceeded
+-- __getattribute__, callable object, answers
+o.x -> "'x'"
+class, o.x -> "'x'"
+getattr -> "'x'"
+class, getattr -> "'x'"
+default -> "'x'"
+class, default -> "'x'"
+hasattr -> True
+class, hasattr -> True
+here -> "'here'"
+-- __getattribute__, property, answers
+o.x -> "'x'"
+class, o.x -> "'x'"
+getattr -> "'x'"
+class, getattr -> "'x'"
+default -> "'x'"
+class, default -> "'x'"
+hasattr -> True
+class, hasattr -> True
+here -> "'here'"
+-- __getattribute__, descriptor, answers
+o.x -> raises RecursionError: maximum recursion depth exceeded
+class, o.x -> raises RecursionError: maximum recursion depth exceeded
+getattr -> raises RecursionError: maximum recursion depth exceeded
+class, getattr -> raises RecursionError: maximum recursion depth exceeded
+default -> raises RecursionError: maximum recursion depth exceeded
+class, default -> raises RecursionError: maximum recursion depth exceeded
+hasattr -> raises RecursionError: maximum recursion depth exceeded
+class, hasattr -> raises RecursionError: maximum recursion depth exceeded
+here -> raises RecursionError: maximum recursion depth exceeded
+-- __getattribute__, staticmethod of an object, answers
+o.x -> "'x'"
+class, o.x -> "'x'"
+getattr -> "'x'"
+class, getattr -> "'x'"
+default -> "'x'"
+class, default -> "'x'"
+hasattr -> True
+class, hasattr -> True
+here -> "'here'"
+-- __getattribute__, bound method, answers
+o.x -> "'x'"
+class, o.x -> "'x'"
+getattr -> "'x'"
+class, getattr -> "'x'"
+default -> "'x'"
+class, default -> "'x'"
+hasattr -> True
+class, hasattr -> True
+here -> "'here'"
+-- __getattribute__, None, answers
+o.x -> raises TypeError: 'NoneType' object is not callable
+class, o.x -> raises TypeError: 'NoneType' object is not callable
+getattr -> raises TypeError: 'NoneType' object is not callable
+class, getattr -> raises TypeError: 'NoneType' object is not callable
+default -> raises TypeError: 'NoneType' object is not callable
+class, default -> raises TypeError: 'NoneType' object is not callable
+hasattr -> raises TypeError: 'NoneType' object is not callable
+class, hasattr -> raises TypeError: 'NoneType' object is not callable
+here -> raises TypeError: 'NoneType' object is not callable
+-- __getattribute__, number, answers
+o.x -> raises TypeError: 'int' object is not callable
+class, o.x -> raises TypeError: 'int' object is not callable
+getattr -> raises TypeError: 'int' object is not callable
+class, getattr -> raises TypeError: 'int' object is not callable
+default -> raises TypeError: 'int' object is not callable
+class, default -> raises TypeError: 'int' object is not callable
+hasattr -> raises TypeError: 'int' object is not callable
+class, hasattr -> raises TypeError: 'int' object is not callable
+here -> raises TypeError: 'int' object is not callable
+-- __getattribute__, property without a getter, answers
+o.x -> raises AttributeError: property '__getattribute__' of 'Thing' object has no getter
+class, o.x -> raises AttributeError: property '__getattribute__' of 'Meta' object has no getter
+getattr -> raises AttributeError: property '__getattribute__' of 'Thing' object has no getter
+class, getattr -> raises AttributeError: property '__getattribute__' of 'Meta' object has no getter
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> raises AttributeError: property '__getattribute__' of 'Thing' object has no getter
+-- __getattribute__, function, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> raises AttributeError: no here
+-- __getattribute__, staticmethod, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> raises AttributeError: no here
+-- __getattribute__, classmethod, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> raises AttributeError: no here
+-- __getattribute__, partial, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> raises AttributeError: no here
+-- __getattribute__, partialmethod, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> raises AttributeError: no here
+-- __getattribute__, callable object, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> raises AttributeError: no here
+-- __getattribute__, property, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> raises AttributeError: no here
+-- __getattribute__, descriptor, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> raises AttributeError: no here
+-- __getattribute__, staticmethod of an object, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> raises AttributeError: no here
+-- __getattribute__, bound method, has none
+o.x -> raises AttributeError: no x
+class, o.x -> raises AttributeError: no x
+getattr -> raises AttributeError: no x
+class, getattr -> raises AttributeError: no x
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> raises AttributeError: no here
+-- __getattribute__, None, has none
+o.x -> raises TypeError: 'NoneType' object is not callable
+class, o.x -> raises TypeError: 'NoneType' object is not callable
+getattr -> raises TypeError: 'NoneType' object is not callable
+class, getattr -> raises TypeError: 'NoneType' object is not callable
+default -> raises TypeError: 'NoneType' object is not callable
+class, default -> raises TypeError: 'NoneType' object is not callable
+hasattr -> raises TypeError: 'NoneType' object is not callable
+class, hasattr -> raises TypeError: 'NoneType' object is not callable
+here -> raises TypeError: 'NoneType' object is not callable
+-- __getattribute__, number, has none
+o.x -> raises TypeError: 'int' object is not callable
+class, o.x -> raises TypeError: 'int' object is not callable
+getattr -> raises TypeError: 'int' object is not callable
+class, getattr -> raises TypeError: 'int' object is not callable
+default -> raises TypeError: 'int' object is not callable
+class, default -> raises TypeError: 'int' object is not callable
+hasattr -> raises TypeError: 'int' object is not callable
+class, hasattr -> raises TypeError: 'int' object is not callable
+here -> raises TypeError: 'int' object is not callable
+-- __getattribute__, property without a getter, has none
+o.x -> raises AttributeError: property '__getattribute__' of 'Thing' object has no getter
+class, o.x -> raises AttributeError: property '__getattribute__' of 'Meta' object has no getter
+getattr -> raises AttributeError: property '__getattribute__' of 'Thing' object has no getter
+class, getattr -> raises AttributeError: property '__getattribute__' of 'Meta' object has no getter
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> raises AttributeError: property '__getattribute__' of 'Thing' object has no getter
+-- __getattribute__, function, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> raises KeyError: 'here'
+-- __getattribute__, staticmethod, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> raises KeyError: 'here'
+-- __getattribute__, classmethod, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> raises KeyError: 'here'
+-- __getattribute__, partial, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> raises KeyError: 'here'
+-- __getattribute__, partialmethod, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> raises KeyError: 'here'
+-- __getattribute__, callable object, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> raises KeyError: 'here'
+-- __getattribute__, property, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> raises KeyError: 'here'
+-- __getattribute__, descriptor, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> raises KeyError: 'here'
+-- __getattribute__, staticmethod of an object, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> raises KeyError: 'here'
+-- __getattribute__, bound method, breaks
+o.x -> raises KeyError: 'x'
+class, o.x -> raises KeyError: 'x'
+getattr -> raises KeyError: 'x'
+class, getattr -> raises KeyError: 'x'
+default -> raises KeyError: 'x'
+class, default -> raises KeyError: 'x'
+hasattr -> raises KeyError: 'x'
+class, hasattr -> raises KeyError: 'x'
+here -> raises KeyError: 'here'
+-- __getattribute__, None, breaks
+o.x -> raises TypeError: 'NoneType' object is not callable
+class, o.x -> raises TypeError: 'NoneType' object is not callable
+getattr -> raises TypeError: 'NoneType' object is not callable
+class, getattr -> raises TypeError: 'NoneType' object is not callable
+default -> raises TypeError: 'NoneType' object is not callable
+class, default -> raises TypeError: 'NoneType' object is not callable
+hasattr -> raises TypeError: 'NoneType' object is not callable
+class, hasattr -> raises TypeError: 'NoneType' object is not callable
+here -> raises TypeError: 'NoneType' object is not callable
+-- __getattribute__, number, breaks
+o.x -> raises TypeError: 'int' object is not callable
+class, o.x -> raises TypeError: 'int' object is not callable
+getattr -> raises TypeError: 'int' object is not callable
+class, getattr -> raises TypeError: 'int' object is not callable
+default -> raises TypeError: 'int' object is not callable
+class, default -> raises TypeError: 'int' object is not callable
+hasattr -> raises TypeError: 'int' object is not callable
+class, hasattr -> raises TypeError: 'int' object is not callable
+here -> raises TypeError: 'int' object is not callable
+-- __getattribute__, property without a getter, breaks
+o.x -> raises AttributeError: property '__getattribute__' of 'Thing' object has no getter
+class, o.x -> raises AttributeError: property '__getattribute__' of 'Meta' object has no getter
+getattr -> raises AttributeError: property '__getattribute__' of 'Thing' object has no getter
+class, getattr -> raises AttributeError: property '__getattribute__' of 'Meta' object has no getter
+default -> 'the default'
+class, default -> 'the default'
+hasattr -> False
+class, hasattr -> False
+here -> raises AttributeError: property '__getattribute__' of 'Thing' object has no getter
+both, function -> raises RecursionError: maximum recursion depth exceeded
+getter, function -> "a Thing 'x'"
+inherited, function -> "a Thing 'x'"
+both, staticmethod -> "'x'"
+getter, staticmethod -> "'x'"
+inherited, staticmethod -> "'x'"
+both, classmethod -> "class Thing 'x'"
+getter, classmethod -> "class Thing 'x'"
+inherited, classmethod -> "class Thing 'x'"
+both, partial -> raises RecursionError: maximum recursion depth exceeded
+getter, partial -> "'first' a Thing 'x'"
+inherited, partial -> "'first' a Thing 'x'"
+both, partialmethod -> raises RecursionError: maximum recursion depth exceeded
+getter, partialmethod -> "a Thing 'first' 'x'"
+inherited, partialmethod -> "a Thing 'first' 'x'"
+both, callable object -> "'x'"
+getter, callable object -> "'x'"
+inherited, callable object -> "'x'"
+both, property -> "'x'"
+getter, property -> "'x'"
+inherited, property -> "'x'"
+both, descriptor -> raises RecursionError: maximum recursion depth exceeded
+getter, descriptor -> "'bound to' a Thing class Thing 'x'"
+inherited, descriptor -> "'bound to' a Thing class Thing 'x'"
+both, staticmethod of an object -> "'x'"
+getter, staticmethod of an object -> "'x'"
+inherited, staticmethod of an object -> "'x'"
+both, bound method -> "'x'"
+getter, bound method -> "'x'"
+inherited, bound method -> "'x'"
+both, None -> raises TypeError: 'NoneType' object is not callable
+getter, None -> raises TypeError: 'NoneType' object is not callable
+inherited, None -> raises TypeError: 'NoneType' object is not callable
+both, number -> raises TypeError: 'int' object is not callable
+getter, number -> raises TypeError: 'int' object is not callable
+inherited, number -> raises TypeError: 'int' object is not callable
+both, property without a getter -> raises AttributeError: property '__getattr__' of 'Thing' object has no getter
+getter, property without a getter -> raises AttributeError: property '__getattr__' of 'Thing' object has no getter
+inherited, property without a getter -> raises AttributeError: property '__getattr__' of 'Thing' object has no getter
+'x' | True
+class Thing 'x' | True
+a Thing 'x' | True
+'x' | True
+False
+abab False 0 ['xx', 'yy']
+module, function -> "'x'"
+module, staticmethod -> "'x'"
+module, classmethod -> raises TypeError: 'classmethod' object is not callable
+module, partial -> "'first' 'x'"
+module, partialmethod -> raises TypeError: 'partialmethod' object is not callable
+module, callable object -> "'x'"
+module, property -> raises TypeError: 'property' object is not callable
+module, descriptor -> raises TypeError: 'Getter' object is not callable
+module, staticmethod of an object -> "'x'"
+module, bound method -> "'x'"
+module, None -> raises TypeError: 'NoneType' object is not callable
+module, number -> raises TypeError: 'int' object is not callable
+module, property without a getter -> raises TypeError: 'property' object is not callable
+  removed(a Thing 'x')
+__delattr__, function -> None
+  removed('x')
+__delattr__, staticmethod -> None
+  removed(class Thing 'x')
+__delattr__, classmethod -> None
+  removed('first' a Thing 'x')
+__delattr__, partial -> None
+  removed(a Thing 'first' 'x')
+__delattr__, partialmethod -> None
+  removed('x')
+__delattr__, callable object -> None
+  removed('x')
+__delattr__, property -> None
+  removed('bound to' a Thing class Thing 'x')
+__delattr__, descriptor -> None
+  removed('x')
+__delattr__, staticmethod of an object -> None
+  removed('x')
+__delattr__, bound method -> None
+__delattr__, None -> raises TypeError: 'NoneType' object is not callable
+__delattr__, number -> raises TypeError: 'int' object is not callable
+__delattr__, property without a getter -> raises AttributeError: property '__delattr__' of 'Thing' object has no getter
+  made(a Thing)
+__init__, function -> a Thing
+  made(a Thing 1)
+__init__(1), function -> a Thing
+  made(a Thing 2 a=1)
+__init__(a=1), function -> a Thing
+  made()
+__init__, staticmethod -> a Thing
+  made(1)
+__init__(1), staticmethod -> a Thing
+  made(2 a=1)
+__init__(a=1), staticmethod -> a Thing
+  made(class Thing)
+__init__, classmethod -> a Thing
+  made(class Thing 1)
+__init__(1), classmethod -> a Thing
+  made(class Thing 2 a=1)
+__init__(a=1), classmethod -> a Thing
+  made('first' a Thing)
+__init__, partial -> a Thing
+  made('first' a Thing 1)
+__init__(1), partial -> a Thing
+  made('first' a Thing 2 a=1)
+__init__(a=1), partial -> a Thing
+  made(a Thing 'first')
+__init__, partialmethod -> a Thing
+  made(a Thing 'first' 1)
+__init__(1), partialmethod -> a Thing
+  made(a Thing 'first' 2 a=1)
+__init__(a=1), partialmethod -> a Thing
+  made()
+__init__, callable object -> a Thing
+  made(1)
+__init__(1), callable object -> a Thing
+  made(2 a=1)
+__init__(a=1), callable object -> a Thing
+  made()
+__init__, property -> a Thing
+  made(1)
+__init__(1), property -> a Thing
+  made(2 a=1)
+__init__(a=1), property -> a Thing
+  made('bound to' a Thing class Thing)
+__init__, descriptor -> a Thing
+  made('bound to' a Thing class Thing 1)
+__init__(1), descriptor -> a Thing
+  made('bound to' a Thing class Thing 2 a=1)
+__init__(a=1), descriptor -> a Thing
+  made()
+__init__, staticmethod of an object -> a Thing
+  made(1)
+__init__(1), staticmethod of an object -> a Thing
+  made(2 a=1)
+__init__(a=1), staticmethod of an object -> a Thing
+  made()
+__init__, bound method -> a Thing
+  made(1)
+__init__(1), bound method -> a Thing
+  made(2 a=1)
+__init__(a=1), bound method -> a Thing
+__init__, None -> raises TypeError: 'NoneType' object is not callable
+__init__(1), None -> raises TypeError: 'NoneType' object is not callable
+__init__(a=1), None -> raises TypeError: 'NoneType' object is not callable
+__init__, number -> raises TypeError: 'int' object is not callable
+__init__(1), number -> raises TypeError: 'int' object is not callable
+__init__(a=1), number -> raises TypeError: 'int' object is not callable
+__init__, property without a getter -> raises AttributeError: property '__init__' of 'Thing' object has no getter
+__init__(1), property without a getter -> raises AttributeError: property '__init__' of 'Thing' object has no getter
+__init__(a=1), property without a getter -> raises AttributeError: property '__init__' of 'Thing' object has no getter
+__init__ with a value, function -> raises TypeError: __init__() should return None, not 'str'
+__init__ with a value, staticmethod -> raises TypeError: __init__() should return None, not 'str'
+__init__ with a value, classmethod -> raises TypeError: __init__() should return None, not 'str'
+__init__ with a value, partial -> raises TypeError: __init__() should return None, not 'str'
+__init__ with a value, partialmethod -> raises TypeError: __init__() should return None, not 'str'
+__init__ with a value, callable object -> raises TypeError: __init__() should return None, not 'str'
+__init__ with a value, property -> raises TypeError: __init__() should return None, not 'str'
+__init__ with a value, descriptor -> raises TypeError: __init__() should return None, not 'str'
+__init__ with a value, staticmethod of an object -> raises TypeError: __init__() should return None, not 'str'
+__init__ with a value, bound method -> raises TypeError: __init__() should return None, not 'str'
+__init__ with a value, None -> raises TypeError: 'NoneType' object is not callable
+__init__ with a value, number -> raises TypeError: 'int' object is not callable
+__init__ with a value, property without a getter -> raises AttributeError: property '__init__' of 'Thing' object has no getter
+  made(class Thing 'Thing' () {})
+metaclass __init__, function -> class Thing
+  made('Thing' () {})
+metaclass __init__, staticmethod -> class Thing
+  made(class Meta 'Thing' () {})
+metaclass __init__, classmethod -> class Thing
+  made('first' class Thing 'Thing' () {})
+metaclass __init__, partial -> class Thing
+  made(class Thing 'first' 'Thing' () {})
+metaclass __init__, partialmethod -> class Thing
+  made('Thing' () {})
+metaclass __init__, callable object -> class Thing
+  made('Thing' () {})
+metaclass __init__, property -> class Thing
+  made('bound to' class Thing class Meta 'Thing' () {})
+metaclass __init__, descriptor -> class Thing
+  made('Thing' () {})
+metaclass __init__, staticmethod of an object -> class Thing
+  made('Thing' () {})
+metaclass __init__, bound method -> class Thing
+metaclass __init__, None -> raises TypeError: 'NoneType' object is not callable
+metaclass __init__, number -> raises TypeError: 'int' object is not callable
+metaclass __init__, property without a getter -> raises AttributeError: property '__init__' of 'Meta' object has no getter
+metaclass __call__, function -> 'class Thing'
+metaclass __call__(1), function -> 'class Thing 1'
+metaclass __call__(a=1), function -> 'class Thing 1 a=2'
+metaclass __call__, map, function -> ["class Thing 'a'", "class Thing 'b'"]
+metaclass __call__, staticmethod -> ''
+metaclass __call__(1), staticmethod -> '1'
+metaclass __call__(a=1), staticmethod -> '1 a=2'
+metaclass __call__, map, staticmethod -> ["'a'", "'b'"]
+metaclass __call__, classmethod -> 'class Meta'
+metaclass __call__(1), classmethod -> 'class Meta 1'
+metaclass __call__(a=1), classmethod -> 'class Meta 1 a=2'
+metaclass __call__, map, classmethod -> ["class Meta 'a'", "class Meta 'b'"]
+metaclass __call__, partial -> "'first' class Thing"
+metaclass __call__(1), partial -> "'first' class Thing 1"
+metaclass __call__(a=1), partial -> "'first' class Thing 1 a=2"
+metaclass __call__, map, partial -> ["'first' class Thing 'a'", "'first' class Thing 'b'"]
+metaclass __call__, partialmethod -> "class Thing 'first'"
+metaclass __call__(1), partialmethod -> "class Thing 'first' 1"
+metaclass __call__(a=1), partialmethod -> "class Thing 'first' 1 a=2"
+metaclass __call__, map, partialmethod -> ["class Thing 'first' 'a'", "class Thing 'first' 'b'"]
+metaclass __call__, callable object -> ''
+metaclass __call__(1), callable object -> '1'
+metaclass __call__(a=1), callable object -> '1 a=2'
+metaclass __call__, map, callable object -> ["'a'", "'b'"]
+metaclass __call__, property -> ''
+metaclass __call__(1), property -> '1'
+metaclass __call__(a=1), property -> '1 a=2'
+metaclass __call__, map, property -> ["'a'", "'b'"]
+metaclass __call__, descriptor -> "'bound to' class Thing class Meta"
+metaclass __call__(1), descriptor -> "'bound to' class Thing class Meta 1"
+metaclass __call__(a=1), descriptor -> "'bound to' class Thing class Meta 1 a=2"
+metaclass __call__, map, descriptor -> ["'bound to' class Thing class Meta 'a'", "'bound to' class Thing class Meta 'b'"]
+metaclass __call__, staticmethod of an object -> ''
+metaclass __call__(1), staticmethod of an object -> '1'
+metaclass __call__(a=1), staticmethod of an object -> '1 a=2'
+metaclass __call__, map, staticmethod of an object -> ["'a'", "'b'"]
+metaclass __call__, bound method -> ''
+metaclass __call__(1), bound method -> '1'
+metaclass __call__(a=1), bound method -> '1 a=2'
+metaclass __call__, map, bound method -> ["'a'", "'b'"]
+metaclass __call__, None -> raises TypeError: 'NoneType' object is not callable
+metaclass __call__(1), None -> raises TypeError: 'NoneType' object is not callable
+metaclass __call__(a=1), None -> raises TypeError: 'NoneType' object is not callable
+metaclass __call__, map, None -> raises TypeError: 'NoneType' object is not callable
+metaclass __call__, number -> raises TypeError: 'int' object is not callable
+metaclass __call__(1), number -> raises TypeError: 'int' object is not callable
+metaclass __call__(a=1), number -> raises TypeError: 'int' object is not callable
+metaclass __call__, map, number -> raises TypeError: 'int' object is not callable
+metaclass __call__, property without a getter -> raises AttributeError: property '__call__' of 'Meta' object has no getter
+metaclass __call__(1), property without a getter -> raises AttributeError: property '__call__' of 'Meta' object has no getter
+metaclass __call__(a=1), property without a getter -> raises AttributeError: property '__call__' of 'Meta' object has no getter
+metaclass __call__, map, property without a getter -> raises AttributeError: property '__call__' of 'Meta' object has no getter

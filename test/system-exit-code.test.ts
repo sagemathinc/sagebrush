@@ -2,7 +2,7 @@
 // exception's MRO that defines `code` or __getattribute__ is asked; otherwise SystemExit's own member, never missing
 // (deleted or never set, it is None).  The command line (src/cli.ts), the Terminal's copy (src/exit-status.ts) and the
 // Console (src/notebook-session.ts, which the kernel shares) each read it so.  ROWS' statuses and stderr are
-// CPython 3.14.10's; DEVIATIONS are where Sagebrush still differs, both before and after #16428 (#16508).
+// CPython 3.14.10's.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -23,6 +23,7 @@ const ROWS: [string, string, number, string][] = [
   ["a property delegating to super().code", sub("    @property\n    def code(self): return super().code"), 7, ""],
   ["a property delegating to SystemExit.code.__get__", sub("    @property\n    def code(self): return SystemExit.code.__get__(self)"), 7, ""],
   ["a staticmethod __getattribute__", sub("    @staticmethod\n    def __getattribute__(name): return 7"), 7, ""],
+  ["a staticmethod __getattribute__ returning 32", sub("    @staticmethod\n    def __getattribute__(name): return 32"), 32, ""],
   ["a classmethod __getattribute__", sub("    @classmethod\n    def __getattribute__(cls, name): return 7"), 7, ""],
   ["a __getattr__ isn't asked for a deleted code", "class E(SystemExit):\n    def __getattr__(self, n): return 8\ne = E(7)\ndel e.code\nraise e", 0, ""],
   ["an int subclass whose __str__ raises", "class I(int):\n    def __str__(self): raise ValueError('no')\n" + sub("    @property\n    def code(self): return I(2)"), 2, ""],
@@ -35,15 +36,10 @@ const ROWS: [string, string, number, string][] = [
   ["__init__() called again keeps the code", "e = SystemExit(7)\ne.__init__()\nraise e", 7, ""],
   ["__dict__['code'] set", "e = SystemExit(7)\ne.__dict__['code'] = 89\nraise e", 7, ""],
 ];
-// [what, program, Sagebrush's status, stderr, CPython 3.14.10's status, stderr] (#16508)
-const DEVIATIONS: [string, string, number, string, number, string][] = [
-  ["a staticmethod __getattribute__ returning 32", sub("    @staticmethod\n    def __getattribute__(name): return 32"), 7, "", 32, ""],
-];
-const ALL: [string, string, number, string][] = [...ROWS, ...DEVIATIONS.map(([w, p, s, e]) => [`${w} (deviation, #16508)`, p, s, e] as [string, string, number, string])];
 
 test("the command line: a SystemExit's code is looked up as CPython does (#12672, #16428)", () => {
   const cli = join(__dirname, "..", "src", "cli.js");
-  for (const [what, src, status, err] of ALL) {
+  for (const [what, src, status, err] of ROWS) {
     const r = spawnSync(process.execPath, [cli, "-c", src], { encoding: "utf8", timeout: 60_000 });
     assert.deepEqual([r.status, r.stderr], [status, err], what);
   }
@@ -56,7 +52,7 @@ test("the Terminal (src/exit-status.ts's guarded): a SystemExit's code is looked
   const write = R.stderr.write;
   R.stderr.write = (t: string) => void written.push(String(t));
   try {
-    for (const [what, src, status, err] of ALL) {
+    for (const [what, src, status, err] of ROWS) {
       written.length = 0;
       const m = R.newModule("__main__");
       m.__builtins__ = R.builtins;
@@ -72,11 +68,11 @@ test("the Console: a SystemExit's code is looked up as the command line does", a
   const msgs: any[] = [];
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
   await s.ready;
-  for (let i = 0; i < ALL.length; i++) await s.handle({ id: i + 1, code: ALL[i][1], repl: true });
+  for (let i = 0; i < ROWS.length; i++) await s.handle({ id: i + 1, code: ROWS[i][1], repl: true });
   const err = (id: number) => msgs.filter((m) => m.id === id && m.stream === "stderr").map((m) => m.text).join("");
   const failed = (id: number) => !!msgs.find((m) => m.id === id && m.done)?.error;
   // (an entry ends well on a status of 0 or None; any other fails it, a status that isn't an integer written)
-  assert.deepEqual(ALL.map((_, i) => [failed(i + 1), err(i + 1)]), ALL.map(([, , status, e]) => [status !== 0, e]));
+  assert.deepEqual(ROWS.map((_, i) => [failed(i + 1), err(i + 1)]), ROWS.map(([, , status, e]) => [status !== 0, e]));
 });
 
 test("the kernel's status text never raises: an int subclass whose __str__ raises is its integer (#16428)", () => {
