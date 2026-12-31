@@ -303,12 +303,12 @@ export async function approveHostPair(fleet: string, lookup: PairLookup, opts: {
     signRaw = c.unb64(L.sign_key, 32);
     encRaw = c.unb64(L.enc_key, 32);
     c.checkPublicKey(signRaw);
-  } catch { throw new Error("the host's keys aren't valid"); }
-  if (encRaw.every((x: number) => x === 0)) throw new Error("the host's keys aren't valid");
+  } catch { throw new Error("that computer's keys aren't valid"); }
+  if (encRaw.every((x: number) => x === 0)) throw new Error("that computer's keys aren't valid");
   const name = typeof L.name === "string" ? L.name : "";
-  if (name !== name.normalize("NFC") || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(name)) throw new Error("the host's name isn't valid");
+  if (name !== name.normalize("NFC") || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(name)) throw new Error("that computer's name isn't valid");
   const full: Uint8Array = await c.hostFingerprint(L.host, signRaw, encRaw);
-  if (c.b64(full) !== L.fingerprint) throw new Error("the host's fingerprint doesn't match its keys: nothing was signed");
+  if (c.b64(full) !== L.fingerprint) throw new Error("that computer's fingerprint doesn't match its keys: nothing was signed");
   const at = opts.now ?? Date.now();
   if (!Number.isSafeInteger(L.expires_at_ms) || (L.expires_at_ms as number) <= at) throw new Error("this pairing code has expired");
   const p = await pin(fleet);

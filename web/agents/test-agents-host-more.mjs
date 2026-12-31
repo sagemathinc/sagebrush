@@ -14,9 +14,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { plainBox } from "./plain-box.mjs";
+import { unheard } from "../../host/test/told.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -173,11 +174,11 @@ try {
     ok("HM-names-none", await closed() && !mine().tags.length && mine().handle === "the-first-chat", "no tag any more, and the name stays", mine());
     // (another browser adds one, which this page hasn't heard of)
     await open(); await fill("Tags", "initial"); await save(); await closed();
-    const elsewhere = (tags) => { const tell = H.transport.notify; H.transport.notify = () => {}; H.messages.setAgent(A, { tags }); H.transport.notify = tell; };
-    elsewhere(["initial", "external"]);
+    const elsewhere = (tags) => unheard(H.transport, () => H.messages.setAgent(A, { tags }));
+    await elsewhere(["initial", "external"]);
     await open(); await ev(`(() => { const i = ${box("Tags")}; i.value += ", local"; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`); await save();
     ok("HM-names-both", await closed() && mine().tags.join() === "initial,external,local", "a tag another browser added meanwhile stays, with the one added here", mine());
-    elsewhere(["initial", "external", "later"]);
+    await elsewhere(["initial", "external", "later"]);
     await open();
     ok("HM-names-fresh", await seen(`${box("Tags")}.value === "initial, external, later"`), "…and the window shows what its host has now", await typed());
     await fill("Tags", ""); await save(); await closed();
@@ -189,7 +190,7 @@ try {
     ok("HM-all-back", await seen(`!${tick(1)}.disabled && !${tick(1)}.checked`) && !H.messages.isPaused() && H.xchat.settings().agents, "…and back");
     const lim = `document.querySelector("dialog[open] .hp-agents select")`, was1 = await ev(`${lim}?.value`);
     await ev(`(() => { const s = ${lim}; s.value = "50000"; s.dispatchEvent(new Event("change")); return true; })()`);
-    ok("HM-all-limit", was1 === "10000" && await seen(`!${lim}.disabled && ${lim}.value === "50000"`) && H.messages.hostDay() === 50_000, "how many messages a day it takes from each other host: ten thousand, and what the person picks", [was1, H.messages.hostDay()]);
+    ok("HM-all-limit", was1 === "10000" && await seen(`!${lim}.disabled && ${lim}.value === "50000"`) && H.messages.hostDay() === 50_000, "how many messages a day it takes from each other computer: ten thousand, and what the person picks", [was1, H.messages.hostDay()]);
     // (a host from before 0.1.35, as 0.1.22 and 0.1.34 answer: no number, and no verb for it)
     {
       const call = VerbTable.prototype.call; let asked = 0;
@@ -605,8 +606,8 @@ try {
   const early2 = await ev(pane), unlisted = asked;
   // (the file is another by now: what the page has of it so far came with the chat, and only the host's own file has these
   //  words)
-  const file = join(hostOpts.work, "example.txt"), had = readFileSync(file, "utf8"), theirsNow = `/changed on the host since/.test(${pane})`;
-  writeFileSync(file, "changed on the host since\n");
+  const file = join(hostOpts.work, "example.txt"), had = readFileSync(file, "utf8"), theirsNow = `/changed on that computer since/.test(${pane})`;
+  writeFileSync(file, "changed on that computer since\n");
   // (then the line drops, and joined again the page asks for the list again, and gets it)
   delete at["chat.list"]; await ev(`(window.__line.close(), true)`);
   let read = false; for (const t = Date.now(); !read && Date.now() - t < 10000; await sleep(50)) { await look(); read = await ev(theirsNow); }

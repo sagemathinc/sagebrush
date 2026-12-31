@@ -51,7 +51,7 @@ function now(m: Mark): Now {
     return { title: h?.title ?? own!.title, ...(a ? { where: a.host } : {}), ...(a && hostAgents!.label(id)?.state === "" ? { off: `${a.host} is offline` } : {}), ...(no ? { gone: "the message isn't there any more", why: `${no} Its words stay here until you remove the bookmark.` } : {}) };
   }
   if (!isHostChat(id)) return { gone: "in another browser", why: "That chat is in the browser it was made in, and isn't here." };
-  const l = ourHosts(), on = l?.find((r) => r.id === m.host), name = m.where ?? "its host";
+  const l = ourHosts(), on = l?.find((r) => r.id === m.host), name = m.where ?? "its computer";
   if (l === null || (on && hostAgents?.unheard()?.asked.includes(on.name))) return {};
   if (!on) return { gone: `${name} isn't connected here`, why: `That chat is on ${name}, which this browser isn't connected to.` };
   if (hostAgents?.unheard()?.away.includes(on.name)) return { gone: `${on.name} is offline`, why: `${on.name} is offline. These are the words from when you bookmarked it.` };

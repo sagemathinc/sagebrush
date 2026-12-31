@@ -24,7 +24,7 @@ const same = (r, path, missing = false) => r.ok && r.path === path && r.missing 
   ok(P.show("/work/logs/a.log") === "lite:~/work/logs/a.log" && P.take(P.show("/work/logs/a.log")).path === "/work/logs/a.log", "shown back as its address, which is taken again", P.show("/work/logs/a.log"));
   ok(same(P.take("~/none.log"), "/none.log", true) && same(P.take("/notes/new.md"), "/notes/new.md", true), "a file that isn't there: named, and said to be missing");
   ok(["/tmp/x.log", "/etc/passwd", "lite:/tmp/x.log", "../other", "~/../other", "lite:~/../other"].every((p) => !P.take(p).ok), "outside the folder: refused, not taken for a file inside it", ["/tmp/x.log", "/etc/passwd", "lite:/tmp/x.log", "../other", "~/../other", "lite:~/../other"].map((p) => P.take(p)));
-  ok(/isn't this host \(this host is lite\)/.test(P.take("other:~/x").why) && /Cloud/.test(P.take("cloud:~/x").why) && !P.take("").ok && !P.take(3).ok, "another computer's file, the Cloud drive's, nothing: refused, saying why");
+  ok(/isn't this computer \(this computer is lite\)/.test(P.take("other:~/x").why) && /Cloud/.test(P.take("cloud:~/x").why) && !P.take("").ok && !P.take(3).ok, "another computer's file, the Cloud drive's, nothing: refused, saying why");
 }
 {
   // (a colon in a name, a space at its end: the file itself, by its name and by the address it's shown as)

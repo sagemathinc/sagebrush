@@ -704,7 +704,7 @@ for (const own of [false, true]) {
     ok(all.length === 231 && all.at(-1) === first.key && asked.join() === first.key, "many removed before, and the one added first now: it's among those the hosts are told of, and the one that's asked about", [all.length, all.indexOf(first.key), asked]);
   }
   const sure = a.on(() => a.hosts.knownAt(b.id)); A.remove(b); const said = await a.on(() => a.hosts.removed([b.id], sure)).then(flat); a.hosts.stop();
-  ok(sure.join() === L[0].id && said.startsWith("met answered that it doesn't let it in any more. new may still know it from before. If it's listed under “Paired with” in that host's window, remove it there.") && /off isn't connected/.test(said) && /old needs an update/.test(said), "after a removal: a host that knew who it was doesn't let it in; one with browsers it can't tell apart may, and where to look", said);
+  ok(sure.join() === L[0].id && said.startsWith("met answered that it doesn't let it in any more. new may still know it from before. If it's listed under “Paired with” in that computer's window, remove it there.") && /off isn't connected/.test(said) && /old needs an update/.test(said), "after a removal: a host that knew who it was doesn't let it in; one with browsers it can't tell apart may, and where to look", said);
   a.hosts.connect({ drop: async (h) => (h.id === L[0].id ? "refused" : "done"), tell: async () => new Map([[L[0].id, "stays"], [L[1].id, "told"], [L[2].id, "told"]]) });
   const keptSaid = await a.on(() => a.hosts.removed([b.id], [L[0].id])), kept = flat(keptSaid);
   ok(kept.includes("met refused, and still lets in a browser you removed. On that computer, list its browsers and remove that one by its code:") && keptSaid.some((x) => x.bad && /browsers remove CODE/.test(x.run)) && !/met (and|doesn't)/.test(kept), "after a removal that a host didn't do: never said to be done, also where the host knew who it was", kept);
@@ -817,7 +817,7 @@ for (const own of [false, true]) {
   ok(J(no.calls) === J([[["l"], ["t"]]]), "…and the host is told that this browser goes for good", no.calls);
   const added = async (is) => { const l = [], ui = Object.assign(Object.create(P), { hosts: { names: () => ["Lab"], olderNames: () => [], approved: async () => is } }); await ui.added(box(l), {}, "Tablet", "t"); return l[0].map((e) => e.textContent).join(" "); };
   const [put, not] = [await added(true), await added(false)];
-  ok(/and uses your hosts, now/.test(put) && !/uses your hosts/.test(not) && /can't use your hosts yet/.test(not), "a browser added, and the list of hosts not written yet: it isn't said to use them", [put, not]);
+  ok(/and uses your computers, now/.test(put) && !/uses your computers/.test(not) && /can't use your computers yet/.test(not), "a browser added, and the list of hosts not written yet: it isn't said to use them", [put, not]);
   // a removal whose answer was lost: the next look at the browsers shows that it was done
   let look = 0; const asks = [];
   const ui = Object.assign(Object.create(P), { keys: { unfinished: false }, drop: async () => { throw new Error("no answer"); } });

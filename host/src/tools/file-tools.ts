@@ -8,6 +8,7 @@ import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf } from "
 import { fsError, FsError, type Place } from "../files/place.ts";
 import { createHash } from "node:crypto";
 import type { ToolResult, ToolTable } from "./table.ts";
+import { notByWrite } from "./whiteboard-tools.ts";
 
 const READ_LINES = 2000, LINE_MAX = 2000, EDIT_MAX = 16 << 20;
 /** A read's text, at most this many characters (under the tool table's result cap, with room for its notes). */
@@ -33,7 +34,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
   };
   /** An address argument, resolved to a path on this computer, or AddressError saying why not. */
   function resolve(arg: unknown, what = "path"): Res {
-    if (typeof arg !== "string" || !arg.trim()) throw new AddressError(`give the ${what} as an address: ${me()}:~/… (under the home folder) or ${me()}:/… (anywhere on this host)`);
+    if (typeof arg !== "string" || !arg.trim()) throw new AddressError(`give the ${what} as an address: ${me()}:~/… (under the home folder) or ${me()}:/… (anywhere on this computer)`);
     const s = arg.trim();
     let a: Address;
     try { a = parse(s); }
@@ -44,8 +45,8 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       }
       throw e;
     }
-    if (a.place === CLOUD_PLACE) throw new AddressError(`${s.slice(0, 200)}: the Cloud drive isn't reachable from this host's tools yet; work on ${me()}:~/…`);
-    if (a.place !== me()) throw new AddressError(`${a.place}: isn't this host (this host is ${me()}); another computer's files are off. Work on ${me()}:~/… or ${me()}:/…`);
+    if (a.place === CLOUD_PLACE) throw new AddressError(`${s.slice(0, 200)}: the Cloud drive isn't reachable from this computer's tools yet; work on ${me()}:~/…`);
+    if (a.place !== me()) throw new AddressError(`${a.place}: isn't this computer (this computer is ${me()}); another computer's files are off. Work on ${me()}:~/… or ${me()}:/…`);
     const r = resolveHome(a, P.home);
     return { ...r, abs: r.path, addr: fmt({ place: r.place, path: r.path }) };
   }
@@ -59,7 +60,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "ls",
-    description: "List a folder of this host's (folders end with /).",
+    description: "List a folder of this computer's (folders end with /).",
     inputSchema: { type: "object", properties: { path: ADDR }, required: ["path"], additionalProperties: false },
     handler: run((a) => {
       const r = resolve(a.path);
@@ -71,7 +72,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "read",
-    description: `Read a text file of this host's, with line numbers. offset (the first line, from 1) and limit (lines) read part of a long one; a long answer is cut at a line and says where to go on. ${REVISION_HELP}`,
+    description: `Read a text file of this computer's, with line numbers. offset (the first line, from 1) and limit (lines) read part of a long one; a long answer is cut at a line and says where to go on. ${REVISION_HELP}`,
     inputSchema: { type: "object", properties: { path: ADDR, offset: { type: "integer" }, limit: { type: "integer" } }, required: ["path"], additionalProperties: false },
     handler: run((a) => {
       const r = resolve(a.path);
@@ -131,7 +132,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "write",
-    description: `Write a whole file of this host's: a new file, or (with expected_revision) a replacement of the one you read. Missing folders are made. ${REVISION_HELP}`,
+    description: `Write a whole file of this computer's: a new file, or (with expected_revision) a replacement of the one you read. Missing folders are made. ${REVISION_HELP}`,
     inputSchema: { type: "object", properties: { path: ADDR, content: { type: "string" }, expected_revision: { type: "string" } }, required: ["path", "content"], additionalProperties: false },
     handler: run((a) => {
       const r = resolve(a.path);
@@ -140,6 +141,8 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       try { const st = P.stat(r.abs); if (st.kind === "file" || st.target === "file") { const rd = P.read(r.abs, 0, EDIT_MAX); if (!rd.more) cur = rd; else throw new FsError(`${r.addr} is too big to replace this way`, "too_large"); } }
       catch (e) { if (!(e instanceof FsError && e.reason === "not_found")) throw e; }
       checkRevision(r.addr, cur ? revisionOf(cur.data) : null, a.expected_revision, { mayOverwrite: false });
+      const why = notByWrite(r.abs, r.addr, cur?.data ?? null, String(a.content));
+      if (why) throw new EditError(why);
       // (over the version checked, atomically: its etag; a new file: only if there's still none)
       const w = cur ? P.write(r.abs, body, { etag: cur.etag }) : P.write(r.abs, body, { create: true, parents: true });
       if ("conflict" in w) throw new EditError(`${r.addr} changed meanwhile: read it again`);
@@ -149,7 +152,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "edit",
-    description: `Change part of a text file of this host's you have read: old_string (exact, unique, or replace_all) replaced by new_string, only over the revision read (expected_revision, required). ${REVISION_HELP}`,
+    description: `Change part of a text file of this computer's you have read: old_string (exact, unique, or replace_all) replaced by new_string, only over the revision read (expected_revision, required). ${REVISION_HELP}`,
     inputSchema: { type: "object", properties: { path: ADDR, old_string: { type: "string" }, new_string: { type: "string" }, replace_all: { type: "boolean" }, expected_revision: { type: "string" } }, required: ["path", "old_string", "new_string", "expected_revision"], additionalProperties: false },
     handler: run((a) => {
       const r = resolve(a.path);
@@ -161,6 +164,8 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(rd.data); } catch { throw new EditError(`${r.addr} isn't UTF-8 text: edit changes text files only (write replaces a whole file)`); }
       if (text.includes("\u0000")) throw new EditError(`${r.addr} is a binary file: edit changes text files only`);
       checkRevision(r.addr, revisionOf(rd.data), a.expected_revision, { mayOverwrite: true, required: true });
+      const not = notByWrite(r.abs, r.addr, text, null);
+      if (not) throw new EditError(not);
       const { next, n, line } = applyEdit(r.addr, text, a);
       const body = Buffer.from(next, "utf8");
       const w = P.write(r.abs, body, { etag: rd.etag });
@@ -171,7 +176,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "search",
-    description: "Find files and folders of this host's by name (all the words, any case), under path (default: the home folder); 8 folders deep, not in node_modules or .git.",
+    description: "Find files and folders of this computer's by name (all the words, any case), under path (default: the home folder); 8 folders deep, not in node_modules or .git.",
     inputSchema: { type: "object", properties: { query: { type: "string" }, path: ADDR }, required: ["query"], additionalProperties: false },
     handler: run(async (a) => {
       const r = a.path === undefined ? resolve(`${me()}:~`) : resolve(a.path);
@@ -183,7 +188,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "copy",
-    description: "Copy a file or folder of this host's to a new name (never over anything).",
+    description: "Copy a file or folder of this computer's to a new name (never over anything).",
     inputSchema: { type: "object", properties: { from: ADDR, to: ADDR }, required: ["from", "to"], additionalProperties: false },
     handler: run(async (a) => {
       const f = resolve(a.from, "from"), d = resolve(a.to, "to");
@@ -194,7 +199,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "move",
-    description: "Move or rename a file or folder of this host's (never over anything; never the home folder or the root).",
+    description: "Move or rename a file or folder of this computer's (never over anything; never the home folder or the root).",
     inputSchema: { type: "object", properties: { from: ADDR, to: ADDR }, required: ["from", "to"], additionalProperties: false },
     handler: run((a) => {
       const f = resolve(a.from, "from"), d = resolve(a.to, "to");
@@ -205,7 +210,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
 
   t.register({
     name: "trash",
-    description: "Move a file or folder of this host's to its Trash (the person can restore it from Files).",
+    description: "Move a file or folder of this computer's to its Trash (the person can restore it from Files).",
     inputSchema: { type: "object", properties: { path: ADDR }, required: ["path"], additionalProperties: false },
     handler: run(async (a) => {
       const r = resolve(a.path);

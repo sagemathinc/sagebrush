@@ -493,7 +493,7 @@ await hostPage("host-notebook-install page", { ms: 1 }, async (K) => {
   };
   process.env.SB_SAGEBRUSH = obsolete;
   start({ command: undefined });
-  let r = await shown(`/ended with status 2[^]*SB_SAGEBRUSH=[^]*Correct it or take it away, and restart the host/`);
+  let r = await shown(`/ended with status 2[^]*SB_SAGEBRUSH=[^]*Correct it or take it away, and restart Sagebrush/`);
   ok("NI-set", r.ok && ran() === "", "SB_SAGEBRUSH names an obsolete program: said, with what to change, and nothing is downloaded", r);
   process.env.SB_SAGEBRUSH = REAL;
   start({ command: undefined });

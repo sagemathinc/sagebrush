@@ -16,7 +16,7 @@ export const forgotSaid = (host: string, went: Dropped): HostSaid =>
   went === "done" ? { text: `Forgot ${host}: it answered that it no longer accepts your browsers.` }
   : went === "refused" ? { text: `Forgot ${host} in your browsers, but it refused to remove one or more of them, and still accepts those. On that computer, list them and remove each by its code:`, bad: true, run: BROWSERS_RUN }
   : went === "unsure" ? { text: `Forgot ${host} in your browsers. It still accepts a browser that never said whose it is. If that's one of yours, remove it on that computer:`, bad: true, run: BROWSERS_RUN }
-  : { text: `Forgot ${host} in your browsers. It gave no answer, so remove them on the host too:`, bad: true, run: BROWSERS_RUN };
+  : { text: `Forgot ${host} in your browsers. It gave no answer, so remove them there too:`, bad: true, run: BROWSERS_RUN };
 
 /** `identities`: which browsers, by their keys in the account; `removed`: those it removed, which go for good. `forget`:
  *  the host itself is forgotten, so the others may be let in again. */

@@ -72,7 +72,7 @@ const one = start(copied(base, "one")), want = state(one), s = new Set(["global"
 // ================= a disk that takes no more
 {
   const d = copied(base, "full"), S = start(d, (g) => { g.make = full; });
-  ok(S.memory.all().length === one.memory.all().length && /28 notes for every host are on that one only/.test(S.bridge.trouble()) && S.logs.filter((x) => /until its disk takes them/.test(x)).length === 1, "a full disk: the host starts with all its notes, says it once in its log, and in the page", [S.memory.all().length, S.bridge.trouble(), S.logs]);
+  ok(S.memory.all().length === one.memory.all().length && /28 notes for every computer are on that one only/.test(S.bridge.trouble()) && S.logs.filter((x) => /until its disk takes them/.test(x)).length === 1, "a full disk: the host starts with all its notes, says it once in its log, and in the page", [S.memory.all().length, S.bridge.trouble(), S.logs]);
   ok(state(start(d)) === want, "…and the next start with room ends as if there had been");
   if (process.getuid?.() !== 0) {
     const r = copied(base, "locked"), L = start(r, () => chmodSync(join(r, "global", "records"), 0o500));
@@ -84,7 +84,7 @@ const one = start(copied(base, "one")), want = state(one), s = new Set(["global"
   const R = start(copied(base, "while"), (g) => { const mk = g.make; g.make = (...x) => (no ? full() : mk(...x)); });
   no = true; const w1 = R.memory.write({ kind: "fact", scope: "global", description: "Written with no room", body: "" }, a), was = R.bridge.trouble(), none = R.global.of(w1.note.id).length;
   no = false; R.memory.write({ kind: "fact", scope: "global", description: "Written with room again", body: "" }, a);
-  ok(w1.ok && /it couldn't be saved/.test(w1.warn) && /a note for every host is on that one only/.test(was) && !none && R.global.of(w1.note.id).length === 1 && R.bridge.trouble() === null, "written while there's no room: kept, with a word of it; and shared with the next one there is room for", [w1.warn, was, none, R.bridge.trouble()]);
+  ok(w1.ok && /it couldn't be saved/.test(w1.warn) && /a note for every computer is on that one only/.test(was) && !none && R.global.of(w1.note.id).length === 1 && R.bridge.trouble() === null, "written while there's no room: kept, with a word of it; and shared with the next one there is room for", [w1.warn, was, none, R.bridge.trouble()]);
 }
 
 // ================= the notes' folder can't be written, the records' can
@@ -141,9 +141,9 @@ if (process.getuid?.() !== 0) {
   // (as large as a note may be, but not as a record: this host's alone)
   const large = { kind: "lesson", scope: "global", body: "\u4e2d".repeat(15_900), triggers: Array.from({ length: 10 }, (_, i) => `${i}${"\u4e2d".repeat(59)}`) };
   const big = M.write({ ...large, description: "Too large, one" }, a), small = M.write({ kind: "lesson", scope: "global", description: "Smaller", body: "", triggers: ["x"], replaces: big.note.id }, a);
-  ok(/the others don't get it/.test(big.warn) && !S.global.of(big.note.id).length && small.ok && !small.warn && M.get(big.note.id).superseded_by === small.note.id, "one too large for the others, written anew by its agent: replaced here, as no record can say it", [big.warn, small.warn]);
+  ok(/the other computers don't get it/.test(big.warn) && !S.global.of(big.note.id).length && small.ok && !small.warn && M.get(big.note.id).superseded_by === small.note.id, "one too large for the others, written anew by its agent: replaced here, as no record can say it", [big.warn, small.warn]);
   const big2 = M.write({ ...large, description: "Too large, two", triggers: large.triggers.map((x) => `b${x.slice(0, 58)}`) }, a), other = M.write({ kind: "lesson", scope: "global", description: "Smaller two", body: "", triggers: ["y"], replaces: big2.note.id }, b);
-  ok(other.ok && /is on this host only/.test(other.warn) && /ask them to hide it/.test(other.warn) && !/once the person confirms/.test(other.warn), "…by another agent: it's told what the person can do, not of a confirmation there is none for", other.warn);
+  ok(other.ok && /is on this computer only/.test(other.warn) && /ask them to hide it/.test(other.warn) && !/once the person confirms/.test(other.warn), "…by another agent: it's told what the person can do, not of a confirmation there is none for", other.warn);
   const T = start(join(home, "own")).memory;
   ok([1, 2].every(() => { const m = start(join(home, "own")).memory; return m.get(big.note.id).archived && !m.get(big2.note.id).archived && !m.get(small.note.id).superseded_by; }), "…and so after a start, and another", [T.get(big.note.id), T.get(big2.note.id)].map((x) => [x.archived, x.superseded_by]));
 }
@@ -156,10 +156,10 @@ if (process.getuid?.() !== 0) {
   of(was).find((e) => e.id === r.entry).changes.push({ id: g, before: null, after: M.get(g) });
   writeFileSync(log, JSON.stringify(was));
   const S = start(d), u = await S.memory.undoImport(r.entry);
-  ok(u.ok && S.memory.get(h).archived && !S.memory.get(g).archived && /1 of its notes is for every host/.test(u.warn), "undone: this host's is put away, and it says that the other is hidden under Every host", u);
+  ok(u.ok && S.memory.get(h).archived && !S.memory.get(g).archived && /1 of its notes is for every computer/.test(u.warn), "undone: this host's is put away, and it says that the other is hidden under Every host", u);
   of(was).find((e) => e.id === r.entry).changes.shift();
   writeFileSync(log, JSON.stringify(was));
   const v = await start(d).memory.undoImport(r.entry);
-  ok(!v.ok && /under Every host/.test(v.why), "…with none of this host's left in it: refused, with where to do it", v);
+  ok(!v.ok && /under Every computer/.test(v.why), "…with none of this host's left in it: refused, with where to do it", v);
 }
 done();

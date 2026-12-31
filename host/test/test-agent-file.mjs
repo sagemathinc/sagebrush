@@ -170,7 +170,7 @@ try {
   { const h = start(h1);
     try {
       const c = newest("Crash", h);
-      ok(!!c && h.messages.handleOf(c) === "numbat" && evs(c, h).some((e) => e.method === "chat.notice" && /came from a Sagebrush host/.test(e.params.text)) && existsSync(join(at(h1).att, "a.png")) && !list(at(h1).att).some((f) => f.startsWith(".")), "stopped just after: it's whole, with its name, its files and where it came from", c && evs(c, h).at(-1));
+      ok(!!c && h.messages.handleOf(c) === "numbat" && evs(c, h).some((e) => e.method === "chat.notice" && /came from Sagebrush/.test(e.params.text)) && existsSync(join(at(h1).att, "a.png")) && !list(at(h1).att).some((f) => f.startsWith(".")), "stopped just after: it's whole, with its name, its files and where it came from", c && evs(c, h).at(-1));
       await say(c, "hi", h);
       ok(/you are a copy of @wombat/.test(told()) && told().includes("You are now @numbat on") && told().includes("I SAW IT"), "…and its agent is told what it is and what it knew", told());
     } finally { h.stop(); } }

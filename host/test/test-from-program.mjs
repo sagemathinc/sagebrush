@@ -78,7 +78,7 @@ try {
   ok([...twice, thrice].every((r) => r.ok && r.sent[0].is === "sent") && times(texts(S), "news four") === 1, "asked again with its key, before or after it went: sent once", [twice, thrice]);
   H.stop();
   const down = await cli(["busy", "--text", "x", "--wait", "1"]);
-  ok(down.code !== 0 && /not known to be sent: no host answered/.test(down.err), "no host: said, and it doesn't end with 0", down);
+  ok(down.code !== 0 && /not known to be sent: Sagebrush didn't answer/.test(down.err), "no host: said, and it doesn't end with 0", down);
 
   // ================= its limits, and a disk that won't take it
   let t = 0, saves = true;

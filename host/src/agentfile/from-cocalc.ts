@@ -127,7 +127,7 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
   // (CoCalc's name for Claude Code's answers; Codex's are under its model's name)
   const claude = rows.findLast((r) => r.sender_type === "agent")?.sender_id === "acp-harness" || theirs || /^claude/.test(String(info.agent_model));
   const program: Program | null = claude ? "claude" : rollout || info.acp_config || agents.has("openai-codex-agent") ? "codex" : null;
-  if (!program) throw new Error("this thread's agent is neither Claude Code nor Codex: a Sagebrush host can't go on with it");
+  if (!program) throw new Error("this thread's agent is neither Claude Code nor Codex: Sagebrush can't go on with it");
 
   const left: string[] = [], counts = { keys: 0, lost: 0 };
   const mask = (s: string) => { const t = scrubCredentials(s); if (t !== s) counts.keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
@@ -252,5 +252,5 @@ export async function fromCocalcCli(argv: string[]): Promise<void> {
   const r = await fromCocalc({ chat: rest[0], ...got, pictures: !got.no, say: (s) => console.log(s) });
   if ("threads" in r) { console.log(r.threads.map((t) => `${line(t.thread_id, 40)}  ${String(t.message_count).padStart(6)} messages  ${line(t.last_message_at, 10)}  ${line(t.title, 80)}${t.archived ? " (archived)" : ""}`).join("\n") || "No thread in it."); console.log("\nOne of them, as a file: the same with --thread and its id."); return; }
   const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
-  console.log(`\n${r.path}\n"${r.title}" (${r.program === "claude" ? "Claude Code" : "Codex"}): ${many(r.messages, "message", "messages")} to the agent, with its answers, ${many(r.files, "picture or attachment", "pictures or attachments")}, ${r.context === null ? "no context" : `${many(r.context, "message", "messages")} of its context`}.\nLeft out:\n${r.left_out.map((s) => `  - ${s}`).join("\n")}\n\nThe file holds the whole chat, readable by anyone who has it. On the computer with your Sagebrush host:\n  sagebrush-host agent import ${/^[\w.-]+$/.test(basename(r.path)) ? basename(r.path) : JSON.stringify(basename(r.path))}`);
+  console.log(`\n${r.path}\n"${r.title}" (${r.program === "claude" ? "Claude Code" : "Codex"}): ${many(r.messages, "message", "messages")} to the agent, with its answers, ${many(r.files, "picture or attachment", "pictures or attachments")}, ${r.context === null ? "no context" : `${many(r.context, "message", "messages")} of its context`}.\nLeft out:\n${r.left_out.map((s) => `  - ${s}`).join("\n")}\n\nThe file holds the whole chat, readable by anyone who has it. On the computer that runs Sagebrush:\n  sagebrush-host agent import ${/^[\w.-]+$/.test(basename(r.path)) ? basename(r.path) : JSON.stringify(basename(r.path))}`);
 }

@@ -78,7 +78,7 @@ const SIGNED_OUT = "signed out";
 /** This browser had a key and can't read it any more. */
 export class KeyLost extends Error {
   /** `drop`: delete what's left of it, and no newer one kept in its place */
-  constructor(readonly drop: () => Promise<void>) { super("this browser can't read its key for this host any more: pair it again, with a new link from the host"); }
+  constructor(readonly drop: () => Promise<void>) { super("this browser can't read its key for that computer any more: pair it again, with a new link from there"); }
 }
 
 /** Another tab's sign-out was heard after this tab made the key kept as `made`: that key goes, and no other (this tab may

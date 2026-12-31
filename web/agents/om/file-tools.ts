@@ -48,6 +48,7 @@ import { fromFile, toIpynb } from "../../notebook/ipynb.js";
 import { parseNotebook } from "../../../src/exact-json.ts";
 import { FALLBACK_BASE, modeOf } from "../../notebook/nbformat.js";
 import { hasRawAttachments } from "../../workspace/notebook-form";
+import { BOARD_FORM, WHITEBOARD_TOOLS } from "./whiteboard-specs";
 
 type Katex = { renderToString(tex: string, o: Record<string, unknown>): string };
 
@@ -84,11 +85,15 @@ export type FileToolsDeps = {
    *  it; a fresh interpreter in this browser): each cell's result, or null if they can't be run here; none: code cells
    *  aren't run */
   runCells?(cells: string[], signal?: AbortSignal, mode?: string): Promise<CellRun[] | null>;
+  /** the whiteboards' tools (whiteboard-tools.ts), in the open models' chunk (chunk.ts); none: they can't be used here */
+  whiteboards?(): Promise<typeof import("./whiteboard-tools")>;
+  /** the agent has only the lean tools (FILE_TOOLS_LEAN); "none": without the whiteboards' (its context is too small) */
+  whiteboardLean?: boolean | "none";
   /** the places Files shows that this chat may not read, by their labels, and how the person opens them to it */
   closed?(): { labels: string[]; how: string };
 };
 /** A code cell's run on notebook_check's copy: ok, or its error's last line. */
-export type CellRun = { ok: boolean; error?: string };
+export type CellRun = { ok: boolean; error?: string; /** what it printed and showed, as text */ text?: string };
 
 const ADDR = "an address: browser:/notes.md (this browser) or cloud:/My files/x.tex (a Cloud volume)";
 const NB_FORM = "A notebook (.ipynb) is read, edited and written as Markdown text, never as its JSON: Markdown cells as plain Markdown (LaTeX as you'd type it: $\\frac{a}{b}$), each code cell a ```{code-cell} python fence, a line \"+++\" before a Markdown cell that follows another cell; the sagebrush-output comments read shows are read only. Cells you leave as they were, each with the sagebrush-output comment after it as read shows it, keep their outputs; a cell without its comment, a changed one or a new one has none. Keep each +++ id= line with its cell when moving or editing it. Its ID, metadata and attachments follow that marker. Delete the marker and cell together to remove them. New cells have no ID line. Never invent or duplicate a marker.";
@@ -102,9 +107,10 @@ export const FILE_TOOLS: ToolSpec[] = [
   { name: "ls", args: { path: S }, required: ["path"], doc: `What's in a folder, by its address. Give ${ADDR}.` },
   { name: "read", args: { path: S, offset: I, limit: I, column: I }, required: ["path"], doc: `A file's text by its address: its revision (sha256:…) first, then numbered lines, as many as one answer holds (about 5,000 characters); it says where to read on (offset, and column for the rest of a long line). A line range as browser:/x.tex:10-40. A picture (PNG, JPEG, GIF, WebP) comes as an image, if you can see images, after a line with its type and size in pixels; other binary files are refused with their size. Give ${ADDR}. ${NB_FORM}` },
   { name: "write", changes: true, args: { path: S, content: S, expected_revision: S }, required: ["path", "content"], doc: `A whole file, by its address: a new file, or (with expected_revision, the revision read gave) a replacement of the version you read; without it, a file that's there already is refused, never overwritten. For a change to part of a file use edit. ${REVISION_HELP} ${NB_FORM}` },
-  { name: "edit", changes: true, args: { path: S, old_string: S, new_string: S, replace_all: { type: "boolean" }, expected_revision: S }, required: ["path", "old_string", "new_string", "expected_revision"], doc: `Change part of a file where it is: old_string replaced by new_string, which must match exactly (whitespace too) and be unique in the file, unless replace_all is true. All of it or nothing. expected_revision is required: the revision read gave. ${REVISION_HELP} A notebook is edited in its Markdown text, as read shows it. Keep each +++ id= line with its cell.` },
+  { name: "edit", changes: true, args: { path: S, old_string: S, new_string: S, replace_all: { type: "boolean" }, expected_revision: S }, required: ["path", "old_string", "new_string", "expected_revision"], doc: `Change part of a file where it is: old_string replaced by new_string, which must match exactly (whitespace too) and be unique in the file, unless replace_all is true. All of it or nothing. expected_revision is required: the revision read gave. ${REVISION_HELP} A notebook is edited in its Markdown text, as read shows it. Keep each +++ id= line with its cell. A whiteboard (.board.json) has its own tools: whiteboard_….` },
   { name: "open", changes: true, args: { path: S }, required: ["path"], doc: `Show a file to the person, beside this chat, by its address. Never tell the person to run a command to open a file: use this.` },
   { name: "notebook_check", args: { path: S }, required: ["path"], doc: `Check a notebook (.ipynb) by its address: its code cells run in order on a copy (the person's notebook isn't changed; not those of a notebook set to standard Python, GNU R or GNU Octave: the answer says so), each failure said with its error; each Markdown cell's math typeset, and the marks a lost or doubled escape leaves (a "\\n" written out, a command without its backslash). After you change a notebook, check it and tell the person what it said.` },
+  ...WHITEBOARD_TOOLS,
 ];
 /** The same tools for a model with a small context (this browser's GPU: every prompt token is prefill time on a laptop),
  *  each said in a few words: the same names, arguments and required ones as FILE_TOOLS (the same executor, so the same
@@ -117,6 +123,9 @@ const LEAN_DOCS: Record<string, string> = {
   edit: "replace old_string (exact, unique) by new_string; expected_revision: the revision read gave",
   open: "show a file to the person beside the chat",
   notebook_check: "run a notebook's code cells on a copy (not standard Python, R or Octave) and check its math",
+  whiteboard_read: "a whiteboard (.board.json) as text, its items by id",
+  whiteboard_add: "add an item to a whiteboard; text: Markdown, LaTeX, code or an arrow's label; no x, y: the board places it",
+  whiteboard_change: "change an item of a whiteboard by its id: only the fields given; x, y move it",
 };
 export const FILE_TOOLS_LEAN: ToolSpec[] = FILE_TOOLS.filter((t) => t.name in LEAN_DOCS).map((t) => ({ ...t, doc: LEAN_DOCS[t.name] }));
 /** The tools' names. */
@@ -195,6 +204,9 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
   // (the revisions this chat read: a change only on one of them)
   const seen = d.seen ?? new Set<string>();
   const seenKey = (r: Resolved, rev: string) => JSON.stringify([r.loc.id, r.path, rev]);
+  /** A whiteboard that's there is changed item by item, by its own tools: never its JSON as a whole, over what the person
+   *  has moved or written since. */
+  const notABoard = (r: Resolved, now: unknown) => { if (now && kindOf(r.path) === "board") throw new EditError(d.whiteboardLean === "none" ? `${r.shown} is a whiteboard, and it's there already. With this small context you can't change one. Nothing was written: tell the person, or write another whiteboard under another name.` : `${r.shown} is a whiteboard, and it's there already: change it item by item. Nothing was written. whiteboard_read shows its items by their ids; whiteboard_add adds one, whiteboard_change changes or moves one${d.whiteboardLean ? "" : ", whiteboard_delete deletes"}. (Another whiteboard: write it under another name.)`); };
   const mustHaveRead = (r: Resolved, rev: string) => {
     if (!seen.has(seenKey(r, rev))) throw new EditError(`${r.shown}: this chat hasn't read that version of it (read gives a revision; a change is made only on one you read). Nothing was written: read it, then make your change.`);
   };
@@ -384,9 +396,16 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         // (a notebook the plain form can't give back exactly is never replaced through it, as it's never read in it)
         if (isNotebook(r.path)) asText(r, now.bytes);
         else if (pictureOf(now.bytes)) throw new EditError(`${r.shown} is a picture, and write makes a text file: it isn't replaced with one. Nothing was written: give another name.`);
+        notABoard(r, now);
         mustHaveRead(r, now.rev);
       }
       const bytes = toBytes(r, a.content, now?.bytes ?? null);
+      if (!now && kindOf(r.path) === "board") {
+        const tools = d.whiteboards && (await d.whiteboards().catch(() => null));
+        if (tools === null) throw new EditError(`${r.shown} wasn't made: this page couldn't load what checks a new whiteboard. Try again, or tell the person to reload the page.`);
+        const bad = tools?.newBoardProblem(a.content);
+        if (bad) throw new EditError(`${r.shown} wouldn't open as a whiteboard: ${bad}. Nothing was written. The smallest one: ${BOARD_FORM}`);
+      }
       live(signal, r);
       if (!now) {
         try { await r.loc.create(r.path, bytes, by); } catch (e) { throw new EditError(`${r.shown} wasn't made: ${said(e)} (if it's there now, read it and give its revision)`); }
@@ -413,6 +432,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       checkRevision(r.shown, now?.rev ?? null, a.expected_revision, { mayOverwrite: true });
       if (!now) throw new EditError(`${r.shown} isn't there`);
       if (!isNotebook(r.path) && !isText(now.bytes)) throw new EditError(`${r.shown} is a binary file: it can't be edited as text`);
+      notABoard(r, now);
       const text = asText(r, now.bytes);
       const { next, n, line } = applyEdit(r.shown, text, a);
       if (isNotebook(r.path)) {
@@ -486,6 +506,12 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       if (shown.length < lines.length) shown.push(`(${lines.length - shown.length} more lines not shown: fix these, then check again)`);
       return `${r.shown}: ${cells.length} cells (${md.length} Markdown, ${code} code${runWords}).\n${shown.join("\n") || "(no Markdown cells)"}\n${bad ? `${bad} Markdown cell${bad === 1 ? "" : "s"} with problems: fix them, then check again.` : "Markdown cells: no problems found."}${md.length && !k ? " (Math wasn't typeset here.)" : ""}${failed.length ? ` ${failed.length} code cell${failed.length === 1 ? "" : "s"} failed: fix ${failed.length === 1 ? "it" : "them"}, then check again.` : ""}`;
     },
+  };
+
+  for (const { name } of WHITEBOARD_TOOLS) run[name] = async (a, signal) => {
+    const tools = await d.whiteboards?.().catch(() => null);
+    if (!tools) throw new EditError("Whiteboards can't be changed here now (this page couldn't load what it needs): try again, or tell the person to reload the page.");
+    return tools.whiteboardTool(name, a, { d, where, current, mustWrite, live, seen, seenFile: (r, sha256) => seen.add(seenKey(r, shaRev(sha256))) }, signal);
   };
 
   /** Bytes a run of Python made in the chat's working folder, saved where they are by write's rules: the same place

@@ -209,7 +209,7 @@ export async function coordinatorAfter(chat: string, now: { handle?: string; tag
     if (name === c.name) continue;
     const next = name ? { ...c, name } : null, no = await coordinate(p.id, next).catch(() => LOST), n = chosen.get(p.id);
     if (!name) said.push(`${p.name} has no coordinator now.`);
-    else if (no) said.push(`${p.name}'s agents on other hosts can't be told its coordinator's new name: ${no}`);
+    else if (no) said.push(`${p.name}'s agents on other computers can't be told its coordinator's new name: ${no}`);
     // (another chosen since, here or in another browser: that stays)
     const same = () => { const is = projectNames().find((x) => x.id === p.id)?.coordinator ?? null; return chosen.get(p.id) === n && is?.chat === next?.chat && is?.host === next?.host && is?.name === next?.name; };
     if (!no) undo.push(async () => { if (same()) await coordinate(p.id, c); });

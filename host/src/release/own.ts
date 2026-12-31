@@ -12,7 +12,7 @@ import { EXE, FORMAT, KEPT, MANIFEST_MAX, SIG_MAX, VERSION_RE, isLink, isSignatu
 const TMP = /^\.[a-z-]+(\.json)?\.[0-9a-f]{12}\.tmp$|^[a-z-]+\.(json|sig)\.tmp-[0-9a-f]{8}$/;
 const files = (...names: string[]) => { const s = new Set(names); return (n: string, p: string) => s.has(n) && isFile(p); };
 /** Written by the host itself, at the top of its folder. */
-const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|upgrade-starts(\.back)?|host-keys\.json|sessions\.json|account-lists\.json|accounts\.json|chat-accounts\.json|subscriptions\.json|open-models\.json|models\.json|kernels\.json|pool-[A-Za-z0-9_-]+\.json)$/;
+const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|upgrade-starts(\.back)?|host-keys\.json|sessions\.json|account-lists\.json|stop\.json(\.unread-\d+)?|keys-stopped|frozen\.json|accounts\.json|chat-accounts\.json|subscriptions\.json|open-models\.json|models\.json|kernels\.json|pool-[A-Za-z0-9_-]+\.json|week-usage\.json)$/;
 /** In versions/<version>: the executable (also as it's being copied or downloaded, or put aside for the one replacing it)
  *  and its signed manifest. */
 const VERSION_FILE = new RegExp(`^${EXE}(\\.part(-[0-9a-f]{8})?)?$|^manifest\\.(json|sig)(\\.tmp-[0-9a-f]{8})?$`);
@@ -26,7 +26,8 @@ const RECORD_FILE = /^\.?[0-9a-f]{40}\.json(\.[0-9a-f]{12}\.tmp)?$/;
 const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   versions: (n, p) => VERSION_RE.test(n) && isFolder(p) && every(p, (c) => VERSION_FILE.test(c) && isFile(join(p, c))) && manifestIsOurs(p, n),
   bin: (n, p) => (/^(current|previous)(\.tmp-[0-9a-f]+)?$/.test(n) && linkVersion(p) !== null) || (/^start(\.tmp-[0-9a-f]{8})?$|^\.start\.tmp-[0-9a-f]{8}\.[0-9a-f]{12}\.tmp$/.test(n) && starterIsOurs(p)),
-  state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || files("admin.json", "loopback-port.json", "relay-token", "failed-versions.json", "board-seq.json", "release-keys.json", "release-keys.sig", KEPT)(n, p) || (/^admin-[0-9a-f]{8}\.sock$/.test(n) && isSocket(p)) || (n === "empty" && isRealFolder(p) && every(p, () => false)) || (/^(before|newer)-/.test(n) && isRealFolder(p) && allKept(dirname(dirname(p)), n)),
+  // (running.json, stopped-without-warning.txt: what's known of a run that ended without warning, trace.ts)
+  state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || (/^(running\.json|stopped-without-warning\.txt)(\.new)?$/.test(n) && isFile(p)) || files("admin.json", "loopback-port.json", "relay-token", "failed-versions.json", "board-seq.json", "release-keys.json", "release-keys.sig", KEPT)(n, p) || (/^admin-[0-9a-f]{8}\.sock$/.test(n) && isSocket(p)) || (n === "empty" && isRealFolder(p) && every(p, () => false)) || (/^(before|newer)-/.test(n) && isRealFolder(p) && allKept(dirname(dirname(p)), n)),
   chats: (n, p) => (/^[a-z2-7]{16}$/.test(n) && existsSync(join(p, "meta.json"))) || (n === ".removed" && isFolder(p)),
   global: (n, p) => files("clock.json", "gone.json", "ages.json")(n, p) || (n === "records" && isFolder(p) && every(p, (c) => RECORD_FILE.test(c) && isFile(join(p, c)))),
   memory: (n, p) => files("changes.json", "undone.json")(n, p) || (n === "notes" && isFolder(p)),
@@ -134,11 +135,11 @@ export function folderProblem(dir: string, real: string, home = homedir()): stri
   let realHome = home;
   try { realHome = realpathSync(home); } catch {}
   for (const from of new Set([home, realHome])) for (let h = from; ; h = dirname(h)) {
-    if (real === h || dir === h) return `${dir} can't be the host's folder: it holds ${h === from ? "your home folder's own files" : "more than the host"}. Give the host a folder of its own (--dir ${join(home, ".sagebrush-host")} is the usual one)`;
+    if (real === h || dir === h) return `${dir} can't be Sagebrush's folder: it holds ${h === from ? "your home folder's own files" : "more than Sagebrush"}. Give Sagebrush a folder of its own (--dir ${join(home, ".sagebrush-host")} is the usual one)`;
     if (dirname(h) === h) break;
   }
   // (its links to a version, which an install replaces: never something else that has the name)
-  for (const l of [layout(dir).current, layout(dir).previous]) if (linkVersion(l) === null && (isLink(l) || existsSync(l))) return `${l} isn't sagebrush-host's (it isn't a link to one of its versions), and installing would replace it. Give the host a folder of its own (--dir), or move that file away`;
+  for (const l of [layout(dir).current, layout(dir).previous]) if (linkVersion(l) === null && (isLink(l) || existsSync(l))) return `${l} isn't sagebrush-host's (it isn't a link to one of its versions), and installing would replace it. Give Sagebrush a folder of its own (--dir), or move that file away`;
   // (a folder of its own that's a link, to another host's say, which may lie inside this one: this one's links, versions
   //  or lock would go in there. Its conversations or logs may well be on another disk)
   for (const n of ["bin", "versions", "state"]) {
@@ -146,9 +147,9 @@ export function folderProblem(dir: string, real: string, home = homedir()): stri
     if (!isLink(p)) continue;
     let to = "nothing";
     try { to = realpathSync(p); } catch {}
-    return `${p} is a link, and leads to ${to}: installing here would change what's there. Make it a folder of its own, or give the host another folder (--dir)`;
+    return `${p} is a link, and leads to ${to}: installing here would change what's there. Make it a folder of its own, or give Sagebrush another folder (--dir)`;
   }
   if (isHostFolder(dir) || onlyUnfinished(dir)) return null;
   const { own, other: theirs } = ownEntries(dir), other = [...theirs, ...own].map((p) => p.slice(dir.length + 1) || "files that can't be read").filter((n) => !NOTHING.test(n));
-  return other.length ? `${dir} isn't empty, and isn't a sagebrush-host's folder (it has ${other.slice(0, 3).join(", ")}${other.length > 3 ? ", …" : ""}). Give the host a new or empty folder of its own (--dir)` : null;
+  return other.length ? `${dir} isn't empty, and isn't a sagebrush-host's folder (it has ${other.slice(0, 3).join(", ")}${other.length > 3 ? ", …" : ""}). Give Sagebrush a new or empty folder of its own (--dir)` : null;
 }

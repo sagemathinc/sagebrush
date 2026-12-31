@@ -7,7 +7,9 @@ import { existsSync } from "node:fs";
 import { keyOf, newDevice, pairedClient } from "./client.mjs";
 
 const { at, code, n, size, ms, waits, leaves } = JSON.parse(process.argv[2]), device = newDevice();
-const { client } = await pairedClient({ ...at, hostKey: new Uint8Array(Buffer.from(at.hostKey, "base64")), device }, { kind: "cli", code });
+const { client, reply } = await pairedClient({ ...at, hostKey: new Uint8Array(Buffer.from(at.hostKey, "base64")), device }, { kind: "cli", code });
+// (a second device here waits for the person's yes, which the suite gives)
+while (reply.result?.answered === false && !client.notes.some((m) => m.method === "device.answered")) await new Promise((r) => setTimeout(r, 5));
 if (waits) void client.call("chat.waits", {}, 30_000);
 const asked = Array.from({ length: n }, (_, i) => client.call("chat.much", { i, size }, 15_000));
 const left = leaves ? client.call("device.remove", { key: keyOf(device) }, 15_000) : null;

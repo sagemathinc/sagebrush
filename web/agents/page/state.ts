@@ -195,7 +195,7 @@ export type HostAgents = {
   /** a chat on a host (one not made yet too), as the dialogs about it say it */
   agentIn(id: string): { title: string; host: string; handle?: string; tags: string[] } | null;
   /** whether its host can do that for it (HostChats.can) */
-  can(id: string, what: "rename" | "lead"): boolean;
+  can(id: string, what: "rename" | "lead" | "archive"): boolean;
   /** that asked of its host again. null once it's known, or why not */
   fresh(id: string): Promise<string | null>;
   /** …and of every host that's connected, for all its chats */
@@ -206,6 +206,11 @@ export type HostAgents = {
   create(host: string, project?: string): Promise<string | null>;
   /** the hosts a new chat can be made on, by name */
   ours(): { id: string; name: string }[];
+  /** the archived chats of every host that's known, the latest first */
+  archived(): { id: string; title: string; host: string; at: number }[];
+  /** puts one away, after a question; and takes it back out, and shows it */
+  archive(id: string): Promise<void>;
+  unarchive(id: string): Promise<void>;
   rename(id: string, title: string): void;
   pin(id: string): void;
   remove(id: string): void;

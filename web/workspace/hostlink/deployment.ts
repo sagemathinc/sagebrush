@@ -6,7 +6,7 @@ export const deploymentOf = (hello: unknown): string => {
   const d = (hello as { deployment?: unknown } | null | undefined)?.deployment;
   return d === undefined ? "account" : typeof d === "string" ? d.replace(/\p{C}/gu, "").slice(0, 40) || "?" : "?";
 };
-/** For the plain account, the only way this page knows. `where`: "on this host", "there". */
+/** For the plain account, the only way this page knows. `where`: "on hub", "there". */
 export const asYou = (where: string): string[] => [`Agents run as you ${where}: they can read and change your files.`, "They don't ask first, unless you choose another mode in a chat."];
 /** For any other: a newer host's. */
-export const NOT_KNOWN = ["This host runs agents in a way this page doesn't know.", "Reload the page to update it."];
+export const NOT_KNOWN = ["Sagebrush there runs agents in a way this page doesn't know.", "Reload the page to update it."];

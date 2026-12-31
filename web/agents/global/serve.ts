@@ -1,5 +1,5 @@
 // The page's own memory and board, answered as a host answers its verbs (host/src/verbs/), so that their windows show
-// it as one more place, "Every host". Called by what the person presses in the page, and nothing else.
+// it as one more place, "Every computer". Called by what the person presses in the page, and nothing else.
 import type { Board } from "./board";
 import type { Reply } from "../../../host/src/global/carry";
 import type { Notes } from "./notes";

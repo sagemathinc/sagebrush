@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
 
@@ -52,8 +52,8 @@ try {
   // ---- forgotten here
   await press(`${head("den")}.querySelector(".thost-name")`);
   await P.until(`!!${PAGE}`);
-  await press(`[...${PAGE}.querySelectorAll("button")].find((b) => b.textContent === "Forget this host")`);
-  ok(await seen(`!${head("den")}`) && known(den).length === 0, "Forget this host: gone from the list, and the host has let this browser go", known(den));
+  await press(`[...${PAGE}.querySelectorAll("button")].find((b) => b.textContent.startsWith("Forget "))`);
+  ok(await seen(`!${head("den")}`) && known(den).length === 0, "Forget it: gone from the list, and the host has let this browser go", known(den));
   const again = await pair(den, "den"), [k2] = known(den);
   ok(again.refused === null && again.on && /^Paired with den/.test(again.said) && known(den).length === 1 && k2 !== k1, "a new link from it: paired and connected again, as the question before Forget says", again);
 

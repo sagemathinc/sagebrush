@@ -5,7 +5,7 @@
 // stale head. So it is the page's own when the page shows that notebook (`shown`), else one this tab opens for agents'
 // writes, shared by them while any is under way (api.ts runs them one at a time per notebook), and closed after the
 // last. Another tab's history of the notebook hears its versions on the channel, as it hears any tab's.
-import { NB_HISTORY_HOOK, NB_JOURNAL_HOOK, type AuthoredHistory } from "./api";
+import { BOARD_HISTORY_HOOK, NB_HISTORY_HOOK, NB_JOURNAL_HOOK, type AuthoredHistory } from "./api";
 import { authorOf, type Author } from "./author";
 
 // (an agent's change whose result's version was missed (written, TimeTravel refusing it then): noted per notebook in
@@ -49,9 +49,12 @@ export type AgentHistoryDeps = {
   /** TimeTravel's database ("sagebrush-history"), or null where there is none */
   db: () => Promise<IDBDatabase | null>;
   /** the page's IdbPatchStore (notebook/stores.js: its gate, its queue and the workspace's lock are the page's) */
-  IdbPatchStore: new (db: IDBDatabase, id: string) => unknown;
+  IdbPatchStore: new (db: IDBDatabase, id: string, opts?: { followPhase?: boolean }) => unknown;
   /** the page's IdbStore (notebook/stores.js): with IdbPatchStore, the journal's stores for a write no tab holds */
   IdbStore?: unknown;
+  /** whiteboards' TimeTravel, where the page's agents change them: its database, and the history of the board whose store
+   *  is given (agents/om/whiteboard-tools.ts boardHistory) */
+  boards?: { db: () => Promise<IDBDatabase | null>; open: (mod: unknown, store: unknown) => Promise<AuthoredHistory> };
   /** the page's own history of `ref`, when the page shows that notebook and keeps it the classic way; else null */
   shown?: (ref: string) => History | null;
 };
@@ -105,6 +108,16 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
     let closed = false;
     return { keep: (doc, meta) => h.keep(doc, meta, main), fits: (from, doc, meta) => h.fits(from, doc, meta), same: (a, b) => h.versionKey(a) === h.versionKey(b), missed: (doc, a) => noteMissed(ref, h.missedKey(doc), a), close() { if (!closed) { closed = true; release(); } } };
   };
+  // (a whiteboard's, by the name its page keeps it under (web/board/page.ts documentId, historyKey), made here for one no
+  // page has opened yet; opened anew for each write, api.ts running them one at a time for each board)
+  const boards = d.boards;
+  if (boards) BOARD_HISTORY_HOOK.open = async (ref) => {
+    const name = "sagebrush-board:local:" + ref + "#outputs";
+    let id = localStorage.getItem(name);
+    if (!id || !/^[0-9a-f]{32}$/.test(id)) localStorage.setItem(name, id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""));
+    const [mod, db] = await Promise.all([d.load(), boards.db()]);
+    return db ? boards.open(mod, new d.IdbPatchStore(db, `board:local:${ref}:${id}`, { followPhase: true })) : null;
+  };
   // (an agent's write of a notebook under sync's journal that no tab holds: a fresh journal store for it, of the
   // page's own classes and stores (api.ts NB_JOURNAL_HOOK), never one the page shows)
   let kit: { JournalStore: new (db: IDBDatabase, hdb: IDBDatabase, id: string, initial: unknown, mod: unknown) => unknown } | null = null;
@@ -116,7 +129,7 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
     return new kit.JournalStore(main, db, ref, undefined, mod);
   };
   return {
-    uninstall() { if (NB_HISTORY_HOOK.open) NB_HISTORY_HOOK.open = undefined; NB_JOURNAL_HOOK.store = undefined; },
+    uninstall() { if (NB_HISTORY_HOOK.open) NB_HISTORY_HOOK.open = undefined; BOARD_HISTORY_HOOK.open = undefined; NB_JOURNAL_HOOK.store = undefined; },
     idle: (ref) => open.get(ref)?.done ?? keeping.get(ref) ?? Promise.resolve(),
   };
 }

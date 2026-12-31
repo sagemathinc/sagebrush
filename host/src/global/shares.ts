@@ -48,8 +48,8 @@ export function openShares(max = HOST_SHARE) {
       for (const [s, part] of sharesOf(r, from)) {
         let hour = 0, day = 0, dayBytes = len, all = 0, held = len;
         for (const x of shares.get(s) ?? []) { all++; held += x.len; if (x.got > now) x.got = now; const t = now - x.got; if (t < DAY) { day++; dayBytes += x.len; } if (t < HOUR) hour++; }
-        if (from !== PAGE && (hour >= HOST_HOUR || day >= HOST_DAY || dayBytes > HOST_DAY_BYTES)) return { why: `that host gave as many as it may in ${hour >= HOST_HOUR ? "an hour" : "a day"}`, later: true };
-        if (all >= max * part || held > HOST_SHARE_BYTES * part) return { why: "that host's share of this copy is full", later: true, full: s };
+        if (from !== PAGE && (hour >= HOST_HOUR || day >= HOST_DAY || dayBytes > HOST_DAY_BYTES)) return { why: `that computer gave as many as it may in ${hour >= HOST_HOUR ? "an hour" : "a day"}`, later: true };
+        if (all >= max * part || held > HOST_SHARE_BYTES * part) return { why: "that computer's share of this copy is full", later: true, full: s };
       }
       return null;
     },

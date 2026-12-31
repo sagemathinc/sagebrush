@@ -476,7 +476,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       const asShown = (rec: any) => ({ ...rec, cells: withCellIds(docRef!, rec.cells) });
       // (whose change it is, in the notebook's TimeTravel: under sync's journal every save is a version, so the state
       //  before is there already, and this edit's save is marked; else that state is kept now, as before an agent's whole
-      //  write (workspace/api.ts authoredNotebook), and this edit's save queues its version with whose it is.  An edit
+      //  write (workspace/api.ts authored), and this edit's save queues its version with whose it is.  An edit
       //  that changes nothing keeps nothing: a line's end counts as the notebook has it, \n, but in a raw cell)
       const { set, insert, remove } = checked.edits, was = new Map<string, any>(seen.cells.map((c: any) => [c.id, c]));
       const asKept = (c: any) => ((c.type ?? was.get(c.id)?.type) === "raw" ? c.code : c.code.replace(/\r\n?/g, "\n"));

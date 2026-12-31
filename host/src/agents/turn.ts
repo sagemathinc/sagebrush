@@ -7,6 +7,7 @@ import { chmodSync, copyFileSync, renameSync, statSync, utimesSync } from "node:
 
 import type { EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 import type { Spot } from "../chats/log.ts";
+import { mark } from "./marks.ts";
 import { agentName } from "./programs.ts";
 
 export type Emit = (event: Record<string, unknown>) => void;
@@ -52,7 +53,7 @@ export const GONE = "that turn isn't in its own record any more";
 export const noWayBack = (agent: "claude" | "codex") => `this version of ${agentName(agent)} can't go back to an earlier turn`;
 
 /** Who ended a turn that didn't complete, and why, as its last event says (chats/endings.ts). */
-export type Ended = { by: "person" | "host" | "program"; why?: "stopped" | "upgrade" | "disk" | "memory" | "signal" | "exit" };
+export type Ended = { by: "person" | "host" | "program"; why?: "stopped" | "upgrade" | "halt" | "disk" | "memory" | "signal" | "exit" };
 /** What a program's end was, by how it exited: a signal's number over 128 is one it caught (143: SIGTERM). */
 export const endOf = (p: { exitCode: number | null; signalCode?: string | null }): Ended => ({ by: "program", why: p.signalCode || [129, 130, 137, 143].includes(p.exitCode ?? 0) ? "signal" : "exit" });
 
@@ -64,7 +65,7 @@ export type Account = { id: string; configDir?: string; subscription?: { id: str
  *  with the sign-in it was (`agent`, `account`), in the host's words. The program's own ("Please run /login") name a way
  *  that isn't here. */
 export const NOT_SIGNED_IN = "host_not_signed_in";
-export const notSignedIn = (agent: "claude" | "codex", account: string) => ({ type: "turn_error", code: NOT_SIGNED_IN, message: `${agentName(agent)} isn't signed in on this host.`, agent, account, kind: "signin" as EndKind });
+export const notSignedIn = (agent: "claude" | "codex", account: string) => ({ type: "turn_error", code: NOT_SIGNED_IN, message: `${agentName(agent)} isn't signed in here.`, agent, account, kind: "signin" as EndKind });
 
 /** A tool call's body as the page shows it opened: its input, then its output, each capped. */
 export const TOOL_INPUT_CAP = 4096, TOOL_OUTPUT_CAP = 16384;
@@ -86,7 +87,8 @@ export const HOST_SECRET_RE = /^(SB|SAGEBRUSH)_[A-Z0-9_]*(TOKEN|KEY|SECRET|PASSW
 export function agentEnv(env: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
   const out: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(env)) if (!HOST_SECRET_RE.test(k)) out[k] = v;
-  return out;
+  // (and what "Stop everything" finds it by)
+  return Object.assign(out, mark());
 }
 
 /** The steers a program was given that it takes in at its next step (Claude Code, Codex): when each is read. One is, once

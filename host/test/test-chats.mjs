@@ -261,7 +261,7 @@ meta.data.log = 2;
 writeFileSync(join(xdir, "meta.json"), JSON.stringify(meta));
 const logged = [];
 C = new Chats({ dir, claude: { cwd: home, bin: () => join(STUBS, "claude"), mcp: () => "{}", system: "" }, codex: { cwd: home, bin: () => join(STUBS, "codex"), overrides: [] }, log: (l) => logged.push(l) });
-ok(!C.get(x.id) && C.get(m.id) && logged.some((l) => l.includes(x.id) && /newer host/.test(l)), "a conversation whose log a newer host wrote: not opened (said in the log); the others are");
+ok(!C.get(x.id) && C.get(m.id) && logged.some((l) => l.includes(x.id) && /newer Sagebrush/.test(l)), "a conversation whose log a newer host wrote: not opened (said in the log); the others are");
 ok(C.remove(m.id) === true && !C.get(m.id) && !existsSync(L3.dir) && readdirSync(join(dir, ".removed")).some((n) => n.startsWith(m.id)), "removing: gone from the list, its folder moved aside (not deleted)");
 C.stopAll();
 });
@@ -1201,7 +1201,7 @@ for (const agent of ["claude", "codex"]) await part(`${agent} not signed in on t
   C3.send(a.id, { id: "a1", text: say }); C3.send(b.id, { id: "b1", text: "taken back" });
   await ends(a.id, 1); await ends(b.id, 1);
   const errs = evs(a.id).filter((e) => e.type === "turn_error");
-  ok(errs.length === 1 && errs[0].code === "host_not_signed_in" && errs[0].message === `${n} isn't signed in on this host.` && errs[0].agent === agent && errs[0].account === "work" && errs[0].waits === true, `${n} not signed in: said once, with the sign-in it needs`, errs);
+  ok(errs.length === 1 && errs[0].code === "host_not_signed_in" && errs[0].message === `${n} isn't signed in here.` && errs[0].agent === agent && errs[0].account === "work" && errs[0].waits === true, `${n} not signed in: said once, with the sign-in it needs`, errs);
   // (what the events say, each on a line of its own: all but their ids, which are random, and how long something took)
   const says = [];
   JSON.stringify(evs(a.id), (k, v) => { if (typeof v !== "object" && !/(^|_)(id|turn|ms)$/.test(k)) says.push(v); return v; });

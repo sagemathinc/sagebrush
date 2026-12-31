@@ -20,10 +20,11 @@ import http from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { endMarked, isOf, MARK, mark } from "../agents/marks.ts";
 import { agentEnv } from "../agents/turn.ts";
 import { absOf, FsError, type Place } from "../files/place.ts";
 import { MAX_TEXT } from "../link/channel.mjs";
-import { noMemory, placeFor } from "../share.ts";
+import { noMemory, placeFor, tooMany } from "../share.ts";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { OLDEST, olderVersion, ownCopy } from "./copy.ts";
 import { notebookProgram, type ProgramOptions } from "./program.ts";
@@ -57,6 +58,8 @@ type Kept = { n: number; bytes: number; m?: unknown; dropped?: number; mark?: bo
 const isMark = (m: unknown) => { const x = m as Record<string, unknown> | null; return !!x && typeof x === "object" && (x.done === true || x.skipped === true || x.start === true || x.ready === true || !!x.input); };
 type Kernel = {
   id: string; path: string; device: string; pages: Map<string, Page>;
+  /** by which what it started is found (agents/marks.ts) */
+  mark?: string;
   proc: ChildProcess | null; port: number; token: string; session: string;
   ready: Promise<void>; queue: Promise<void>;
   /** its interpreter runs (it said `ready`), and can be interrupted; or it ended */
@@ -77,7 +80,7 @@ type Kernel = {
   timer?: ReturnType<typeof setTimeout>; ended: boolean;
 };
 
-export const NO_PROGRAM = "Notebooks need the sagebrush program on this host, and it isn't installed. In a terminal on the host, run: curl -fsSL https://get.sagebrush.space/install.sh | sh   Then run the cell again.";
+export const NO_PROGRAM = "Notebooks need the sagebrush program, and it isn't installed there. In a terminal on that computer, run: curl -fsSL https://get.sagebrush.space/install.sh | sh   Then run the cell again.";
 
 /** The words of SB_SAGEBRUSH: a command, or a JSON list of its words; null: it can't be read. */
 function wordsOf(v: string): string[] | null {
@@ -92,15 +95,15 @@ const notWhole = (w: string[]) => w.find((x, i) => !x.startsWith("/") && (i ? /^
 export function badOverride(env: Record<string, string | undefined> = process.env): string | null {
   const v = env.SB_SAGEBRUSH?.trim(), w = v ? wordsOf(v) : null, part = w && notWhole(w);
   if (!v || (w && !part)) return null;
-  return `This host was started with SB_SAGEBRUSH=${v.slice(0, 80)}, ${part ? `where ${part.slice(0, 80)} isn't a whole path: write it from / on` : "which isn't a command or a JSON list of its words. Correct it"} or take it away, and restart the host.`;
+  return `Sagebrush was started with SB_SAGEBRUSH=${v.slice(0, 80)}, ${part ? `where ${part.slice(0, 80)} isn't a whole path: write it from / on` : "which isn't a command or a JSON list of its words. Correct it"} or take it away, and restart Sagebrush.`;
 }
 
 /** Where the person set the command that runs notebooks here, and what to do when it can't; null: they didn't. It's used
  *  before the copy this host installs, so installing wouldn't help, and it's theirs: never written over or passed by. */
 export function setCommand(dir: string, env: Record<string, string | undefined> = process.env): string | null {
   const v = env.SB_SAGEBRUSH?.trim(), mine = join(dir, "bin", "sagebrush");
-  if (v) return `This host was started with SB_SAGEBRUSH=${v.slice(0, 80)}, so notebooks run with that command and no other. Correct it or take it away, and restart the host.`;
-  return existsSync(mine) ? `Notebooks on this host run with ${mine}, and no other, while it's there. Put the right program there or move it away, then run the cell again.` : null;
+  if (v) return `Sagebrush was started with SB_SAGEBRUSH=${v.slice(0, 80)}, so notebooks run with that command and no other. Correct it or take it away, and restart Sagebrush.`;
+  return existsSync(mine) ? `Notebooks here run with ${mine}, and no other, while it's there. Put the right program there or move it away, then run the cell again.` : null;
 }
 
 /** The command that runs a kernel: SB_SAGEBRUSH (a command, or a JSON list of its words), else <host folder>/bin/sagebrush, else the copy this host installed (program.ts),
@@ -169,6 +172,10 @@ export type KernelsOptions = {
   command?: () => string[] | null;
   /** why no kernel starts now (an upgrade is about to restart the host), or null */
   paused?: () => string | null;
+  /** a device had a notebook run something */
+  used?: (key: string) => void;
+  /** everything here is stopped (link/stopping.ts): no kernel ends for want of a page */
+  halted?: () => boolean;
   limits?: Partial<typeof LIMITS>;
   /** for tests: another pinned program */
   program?: Omit<ProgramOptions, "dir" | "log">;
@@ -236,10 +243,11 @@ export function openKernels(o: KernelsOptions) {
   function serve(k: Kernel, cmd: string[], folder: string) {
     return new Promise<void>((resolve, reject) => {
       // (a port to try first: the server takes the first free one from there)
-      const port = 20000 + Math.floor(Math.random() * 40000);
-      const env = agentEnv() as NodeJS.ProcessEnv, place = placeFor([...cmd, "notebook", folder, "--no-browser", "--port", String(port)], env);
+      const port = 20000 + Math.floor(Math.random() * 40000), full = tooMany();
+      if (full) return reject(new Error(full));
+      const its = mark(`notebooks of ${k.device}`), env = { ...agentEnv(), ...its } as NodeJS.ProcessEnv, place = placeFor([...cmd, "notebook", folder, "--no-browser", "--port", String(port)], env);
       const p = spawn(place.argv[0], place.argv.slice(1), { cwd: folder, stdio: ["ignore", "pipe", "pipe"], detached: true, env });
-      k.proc = p;
+      k.proc = p; k.mark = its[MARK];
       const started = p.pid ? startedAt(p.pid) : null;
       if (p.pid && started) { servers.set(p.pid, started); save(); }
       let out = "", err = "", serving = false;
@@ -334,14 +342,20 @@ export function openKernels(o: KernelsOptions) {
   const gone = (page: Page, id: string): never => {
     const e = over.get(id), why = e?.device === page.device ? e.why : null;
     // (`why` whole as well: an error's message is cut short)
-    throw new KernelError(`this kernel isn't running on the host any more${why ? `: ${why}` : ""}`, "not_running", why ? { why } : undefined);
+    throw new KernelError(`this kernel isn't running any more${why ? `: ${why}` : ""}`, "not_running", why ? { why } : undefined);
   };
   /** The kernel, for a connection that is with it. */
   const mine = (page: Page, id: string): Kernel => { const k = kernels.get(id); return k?.pages.has(page.id) ? k : gone(page, id); };
 
   const room = (page: Page) => { if ([...kernels.values()].filter((k) => k.pages.has(page.id)).length >= L.perConn) throw new KernelError(`at most ${L.perConn} notebooks run at once from one page: close one first`, "limit"); };
 
+  const alone = (k: Kernel) => { clearTimeout(k.timer); k.timer = setTimeout(() => (o.halted?.() ? alone(k) : end(k, "its page didn't come back")), L.detachedMs); };
+
   return {
+    /** Everything here goes on after a stop: a kernel no page is with has its whole time to be come back to. */
+    goOn() { for (const k of kernels.values()) if (!k.pages.size) alone(k); },
+    /** The processes of those started from devices of which `its` is so: nobody else can give one anything to run. */
+    only: (its: (key: string) => boolean) => [...kernels.values()].flatMap((k) => (its(k.device) && k.proc?.pid ? [k.proc.pid] : [])),
     start(page: Page, id: string, path: string) {
       const why = o.paused?.();
       if (why) throw new KernelError(why, "restarting");
@@ -359,7 +373,7 @@ export function openKernels(o: KernelsOptions) {
       if (!cmd) { const offer = program.offer(); throw new KernelError(NO_PROGRAM, "no_program", offer ? { offer } : {}); }
       // (at the host's limit: the oldest that no page is with and that runs nothing makes room)
       if (kernels.size >= L.perHost) { const old = [...kernels.values()].find((k) => !k.pages.size && !k.busy.size); if (old) end(old, "no page was open on it, and it made room for another notebook"); }
-      if (kernels.size >= L.perHost) throw new KernelError(`this host runs at most ${L.perHost} notebooks at once: close one first`, "limit");
+      if (kernels.size >= L.perHost) throw new KernelError(`Sagebrush runs at most ${L.perHost} notebooks at once: close one first`, "limit");
       let isUp = () => {};
       const up = new Promise<void>((r) => { isUp = r; });
       const k: Kernel = { id, path: abs, device: page.device, at: Date.now(), busy: new Set(), pages: new Map([[page.id, page]]), proc: null, port: 0, token: "", session: randomBytes(12).toString("hex"), ready: Promise.resolve(), up, isUp, queue: Promise.resolve(), queued: 0, stream: null, kept: [], keptBytes: 0, n: 0, lostTo: 0, used: false, seq: 0, ended: false };
@@ -382,7 +396,7 @@ export function openKernels(o: KernelsOptions) {
       post(k, "send", body);
       if (seq !== undefined) k.seq = seq;
       const { id: run, code } = m as { id?: unknown; code?: unknown };
-      if (code !== undefined) { k.used = true; if (typeof run === "number" && k.busy.size < 10_000) k.busy.add(run); }
+      if (code !== undefined) { if (!k.used) try { o.used?.(page.device); } catch (e) { o.log(`[notebooks] who ran one couldn't be written down: ${(e as Error).message}`); } k.used = true; if (typeof run === "number" && k.busy.size < 10_000) k.busy.add(run); }
       return {};
     },
     interrupt(page: Page, id: string, upTo: number) { post(mine(page, id), "interrupt", JSON.stringify({ upTo })); return {}; },
@@ -411,11 +425,17 @@ export function openKernels(o: KernelsOptions) {
     },
     /** A connection closed: its kernels that no other is with wait for the device. */
     closed(connId: string) {
-      for (const k of kernels.values()) if (k.pages.delete(connId) && !k.pages.size) { clearTimeout(k.timer); k.timer = setTimeout(() => end(k, "its page didn't come back"), L.detachedMs); }
+      for (const k of kernels.values()) if (k.pages.delete(connId) && !k.pages.size) { alone(k); }
     },
     /** A device was removed from this host: the kernels it started that nobody else uses end now. */
     deviceRemoved(device: string) {
-      for (const k of [...kernels.values()]) if (k.device === device && !usedByOthers(k, device)) end(k, "the browser it was started from was removed from this host");
+      // (while everything is stopped, all that they ever started ends with them, and before they do: see term/terms.ts)
+      if (o.halted?.()) try {
+        const stay = new Set<string | undefined>(), under: number[] = [];
+        for (const k of kernels.values()) if (k.device === device) { if (usedByOthers(k, device)) stay.add(k.mark); else if (k.proc?.pid) under.push(k.proc.pid); }
+        endMarked(under, (m) => isOf(m, `notebooks of ${device}`) && !stay.has(m));
+      } catch (e) { o.log(`[notebooks] not all that a removed device had left here was ended: ${(e as Error).message}`); }
+      for (const k of [...kernels.values()]) if (k.device === device && !usedByOthers(k, device)) end(k, "the browser it was started from was removed there");
     },
     /** kernels that were given something to run, so a restart would lose their variables (release/admin.ts waits for them) */
     holding: () => [...kernels.values()].filter((k) => k.used).length,
@@ -425,10 +445,10 @@ export function openKernels(o: KernelsOptions) {
       const set = setHere();
       if (set) throw new KernelError(set, "no_program");
       const r = program.install(start);
-      if (!r) throw new KernelError("there's no sagebrush program for this kind of host to install", "no_program");
+      if (!r) throw new KernelError("there's no sagebrush program for this kind of computer to install", "no_program");
       return r;
     },
-    stopAll(why = "the host stopped") { for (const k of [...kernels.values()]) end(k, why); },
+    stopAll(why = "Sagebrush stopped") { for (const k of [...kernels.values()]) end(k, why); },
   };
 }
 export type Kernels = ReturnType<typeof openKernels>;

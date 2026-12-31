@@ -28,7 +28,7 @@ const logs = [];
 const open = async (dir, more = {}) => {
   const H = startHost({ dir: join(home, dir), name: "lite", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: (s) => logs.push(s), ...more });
   const p = H.pairingLink();
-  const { client } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code });
+  const { client } = await pairedClient({ yes: H, url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code });
   return { H, client };
 };
 const SPEC = { kind: "script", title: "disk", purpose: "watch the disk", language: "sh", script: "echo hi", schedule: { kind: "interval", minutes: 60 } };
@@ -41,7 +41,7 @@ for (const [name, more] of [["with clone: false", { clone: false }]]) {
   const params = { "clone.make": { from: c }, "clone.list": {}, "clone.get": { id: "c00000000" }, "clone.approve": { id: "c00000000", sha: "0".repeat(64) }, "clone.decline": { id: "c00000000" } };
   const answers = [];
   for (const v of VERBS) answers.push((await client.call(v, params[v])).error);
-  ok(answers.every((e) => e?.code === -32003 && e.message === "cloning agents is off on this host"), `off ${name}: every clone verb is refused, and says why`, answers);
+  ok(answers.every((e) => e?.code === -32003 && e.message === "cloning agents is off here"), `off ${name}: every clone verb is refused, and says why`, answers);
   const call = await H.tools.call(c, "clone_agent", { reason: "x" });
   ok(!H.tools.names().includes("clone_agent") && !H.tools.list().some((t) => t.name === "clone_agent") && call.isError && /no tool clone_agent/.test(call.text), "…no agent is offered clone_agent, and a call to it is refused", call);
   ok(H.clones === null && !existsSync(join(home, `off-${name.length}`, "clones")) && (await client.call("chat.list", {})).result.chats.length === before, "…nothing is made, nothing is kept");
@@ -389,7 +389,7 @@ H.stop();
   };
   for (const step of ["uncreated", "created", "before", "after"]) {
     const a = killedAt("asked", step, { before: (D) => { const r = D.ask(A, { reason: "x", summary: true }); return { id: r.id, sha: D.get(r.id).sha }; }, run: (D, q) => D.approve(q.id, q.sha) }), s = a.E.get(a.before.id);
-    ok(s.state === "void" && /the host stopped/.test(s.why) && a.v.chats.size === 6 && !a.E.approve(a.before.id, a.before.sha).ok && a.v.told.length === 1 && !readdirSync(a.d2).some((f) => /brief/.test(f)), `the host killed while making one (${step}): void, its agent told, nothing of the clone left`, s);
+    ok(s.state === "void" && /Sagebrush stopped/.test(s.why) && a.v.chats.size === 6 && !a.E.approve(a.before.id, a.before.sha).ok && a.v.told.length === 1 && !readdirSync(a.d2).some((f) => /brief/.test(f)), `the host killed while making one (${step}): void, its agent told, nothing of the clone left`, s);
     const m = killedAt("own", step, { run: (D) => D.make(A, { summary: true }) });
     ok(m.v.chats.size === 6 && JSON.parse(readFileSync(join(m.d2, "clones.json"), "utf8")).data.making.length === 0, "…nor of the person's own");
   }
@@ -497,7 +497,7 @@ H.stop();
     const requests = [{ id: "c00000001", at: t, reason: "x", facts, state: "waiting" }, { id: "c00000002", at: t, reason: "y", facts, state: "declined", decided: t }].map((r) => ({ ...r, mac: createHmac("sha256", Buffer.alloc(32, 7)).update(`sagebrush clone request v1\0${JSON.stringify(canon(r))}`).digest("hex") }));
     writeFileSync(join(d, "clones.json"), JSON.stringify({ v: 1, data: { requests, asked: [], making: [] } }));
     const D = v.open(), got = D.list().map((r) => `${r.id} ${r.state} ${r.why ?? ""}`), n = D.ask(A, { reason: "again" });
-    ok(got.join() === "c00000001 void this host was upgraded since it was asked,c00000002 declined " && v.told.length === 1 && v.told[0].key === "clone-c00000001", "requests from before an upgrade are read: one still waiting is void, and its agent told; a decided one stays", { got, told: v.told });
+    ok(got.join() === "c00000001 void Sagebrush was upgraded since it was asked,c00000002 declined " && v.told.length === 1 && v.told[0].key === "clone-c00000001", "requests from before an upgrade are read: one still waiting is void, and its agent told; a decided one stays", { got, told: v.told });
     ok(n.ok && D.approve(n.id, D.get(n.id).sha).ok && v.open().list().length === 3, "…and cloning goes on");
   }
   // (a request edited on disk)

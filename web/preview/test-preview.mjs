@@ -615,7 +615,7 @@ test('a stale release tarball is kept on the agents host only; elsewhere, and an
   assert.match(readme, /On the `agents` preview only, a sagebrush-agent release tarball \(`agents\/sagebrush-agent-X\.Y\.Z\.tgz`\) is never in the stale deletion/);
   assert.match(readme, /On any other preview such a tarball is an ordinary object: it counts toward the 6,000-object listing limit and is deleted as stale/);
   assert.match(readme, /\| Previous listing \| At most 6,000 objects \(the `agents` preview: plus 1,000 kept release tarballs\)/);
-  assert.doesNotMatch(readme, /once on a host it stays/);
+  assert.doesNotMatch(readme, /once on a computer it stays/);
   assert.ok(RELEASE_TARBALL.test(tgz('10.20.30')) && !RELEASE_TARBALL.test('agents/sagebrush-agent-0.8.tgz') && !RELEASE_TARBALL.test('agents/sagebrush-agent-0.8.16.tgz/x') && !RELEASE_TARBALL.test('/agents/sagebrush-agent-0.8.16.tgz'));
 });
 

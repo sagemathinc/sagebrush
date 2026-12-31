@@ -85,7 +85,7 @@ try {
   // ---- each chat on a paid model
   const paid = `${W}.querySelector(".hp-wakes-paid input")`, had = (await budget()).limit;
   ok(await P.ev(`!${W}.querySelector(".hp-wakes-paid").hidden && ${paid}.value !== ""`), "HK-paid: a limit of its own for each chat on a paid model", await text());
-  ok(await P.ev(`${W}.querySelector(".hp-wakes-old").getClientRects().length === 0`) && !/older host program/.test(await text()), "HK-paid-new: and nothing there of an older host program", await text());
+  ok(await P.ev(`${W}.querySelector(".hp-wakes-old").getClientRects().length === 0`) && !/older Sagebrush/.test(await text()), "HK-paid-new: and nothing there of an older host program", await text());
   await P.ev(`(${paid}.focus(), ${paid}.select(), true)`); await P.send("Input.insertText", { text: "99" }); await enter();
   ok(await said(/whole number from 100 to 100,000/), "HK-paid-bad: fewer than its computer takes is refused");
   await P.ev(`(${paid}.select(), true)`); await P.send("Input.insertText", { text: "100,0" }); await enter(); await sleep(200);
@@ -136,18 +136,21 @@ try {
   ok(/No setting has these words/.test(await P.ev(`${S}.innerText`)) && !(await found()).length, "HK-none: words no setting has: said");
   await enter("Escape", 27);
   ok(await P.ev(`!!${S} && ${find}.value === "" && !${S}.classList.contains("finding")`), "HK-find-escape: the first Escape leaves the search, not the window");
-  for (const text of ["notif", "Turn off notifications"]) {
+  for (const text of ["notif", "Turn off notifications", "locked screen", "open tab", "push service"]) {
     await P.send("Input.insertText", { text });
-    ok(await P.ev(`${S}.querySelector(".set-found [role=status]")?.textContent === "Sagebrush sends no notifications."`) && !(await found()).length, `HK-notifications: “${text}” has an answer without a switch`);
+    ok((await found())[0] === "Notifications Settings", `HK-notifications: “${text}” finds them`, await found());
     await enter("Escape", 27);
   }
+  await P.send("Input.insertText", { text: "notif" }); await enter();
+  ok(await P.ev(`${S}.querySelector(".set-found").hidden && document.activeElement.className === "set-notices"`), "HK-notifications: …and Enter goes to their switch", await P.ev(`document.activeElement?.outerHTML.slice(0, 200)`));
+  await P.ev(`(${find}.focus(), true)`);
   for (const [w, h, where] of [[390, 844, "phone"]]) { await size(w, h, true); await P.send("Input.insertText", { text: "wakes" }); ok(await P.ev(`${S}.scrollWidth <= ${S}.clientWidth && ${S}.getBoundingClientRect().bottom <= innerHeight`), `HK-find-fits: ${where}`); await shot(`${where}-find`); await size(1280, 900); }
   await P.ev(`(${S}.close(), true)`);
-  // (a chat whose own name has the word: its settings are found, and the answer stands before them)
+  // (a chat whose own name has the word: its settings are found, and the notifications' with them)
   const fixing = H.chats.create("claude", "Fix notifications").id;
   await P.navigate(`${site}/agents/?speed=20&chat=${fixing}&n=${Math.random()}`); await P.until(`!!document.querySelector("#threads .thost .conn.on") && document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(fixing)}`, 15_000);
   await settings("notifications");
-  ok((await found()).length > 0 && await P.ev(`${S}.querySelector(".set-found li [role=status]") === ${S}.querySelector(".set-found").firstElementChild.firstElementChild && ${S}.querySelector(".set-found [role=status]").textContent === "Sagebrush sends no notifications."`), "HK-notifications-named: in a chat with that word in its name too", await P.ev(`${S}.querySelector(".set-found").innerText`));
+  ok((await found()).includes("Notifications Settings"), "HK-notifications-named: in a chat with that word in its name too", await found());
   await P.navigate(`${site}/agents/?speed=20&n=${Math.random()}`); await P.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
   await open(); await seen(`${box}?.value === "800"`);
   // (a chat's name, by either name its line has: "Name and tags", or with projects "Name and project", in its own menu)
@@ -188,9 +191,9 @@ try {
   ok(JSON.stringify(await budget()) === JSON.stringify(had0) && (await P.ev(`${box}.value`)) === "900", "HK-paid-old-kept: a number typed then, with Enter, leaves the computer's own limit alone", [had0, await budget()]);
   at["sensor.list"] = async () => ({ error: { code: -32601, message: "no such method" } });
   await open();
-  ok(await said(/lab box runs an older host program, which has no such limit/) && await P.ev(`${box}.disabled`), "HK-old: a host from before it says so, with nothing to press", await text());
+  ok(await said(/lab box runs an older Sagebrush, which has no such limit/) && await P.ev(`${box}.disabled`), "HK-old: a host from before it says so, with nothing to press", await text());
   await verb("chat.create", { agent: "claude", title: "another" }); await seen(`/2 chats/.test(${D}.innerText)`);
-  ok(await said(/lab box runs an older host program/, 500), "HK-old-stays: and goes on saying so as the window is drawn again", await text());
+  ok(await said(/lab box runs an older Sagebrush/, 500), "HK-old-stays: and goes on saying so as the window is drawn again", await text());
   ok(!P.errors.length, "HK-errors: no error in the page", P.errors);
 } catch (e) { ok(false, "stopped early", String(e?.stack ?? e).slice(0, 600)); }
 finally { try { H.stop(); } catch {} server.kill(); await B.close(); }

@@ -17,7 +17,7 @@ export type End = { turn: string; at: number; kind: EndKind | null; says?: strin
  *  the receipt's reason; none: the person's Stop). */
 export type Fate = { is: "queued"; soon?: true } | { is: "runs"; turn: string } | { is: "ended"; end: End; /** it isn't known whether its agent had it */ unsure?: true } | { is: "dropped"; why?: string };
 
-const MESSAGES = 2000, TURNS = 500, LINE = 180;
+const MESSAGES = 2000, TURNS = 500, LINES = 50, LINE = 180;
 const trim = (m: Map<string, unknown>, max: number) => { while (m.size > max) m.delete(m.keys().next().value!); };
 const cut = (s: string, max: number) => { const c = [...s]; return c.length > max ? `${c.slice(0, max - 1).join("")}…` : s; };
 type Ev = { t: number; method: string; params: Record<string, unknown> };
@@ -38,6 +38,12 @@ export class Fates {
   /** when its last turn began, or ended */
   since: number;
   private raw = "";
+  /** the first line of each message of the turn that runs, by its id, the one written last at the end (the latest of them); what stood
+   *  before that turn; and the first line of the last thing written in the last turn that did, with that turn's end */
+  private lines = new Map<unknown, string>();
+  private before = "";
+  private said: { line: string; at: number } | null = null;
+  private ran = false;
   private line = "";
   private message?: unknown;
   constructor(created: number) { this.since = created; }
@@ -67,7 +73,8 @@ export class Fates {
     else if (method === "chat.notice" && Array.isArray(p.old)) {
       // (too old to be given again: what became of it is what became of the turn it was given in)
       for (const m of this.messages.values()) if (m.first && p.old.includes(m.first)) m.turn = m.first;
-    } else if (method === "chat.cleared") { this.raw = this.line = ""; }
+    } else if (method === "chat.cleared") { this.raw = this.line = this.before = ""; this.lines.clear(); this.said = null; }
+    else if (method === "chat.back") { const to = this.ends.get(String(p.to)); if (this.said && !(to && this.said.at <= to.at)) this.said = null; }
     else if (method === "turn.event") return this.event(t, String(p.turn_id), p.messages, p.event as Record<string, unknown> | undefined);
     return false;
   }
@@ -92,17 +99,22 @@ export class Fates {
     if (ev?.type === "turn_started") {
       if (Array.isArray(given)) for (const id of given as string[]) { const m = this.messages.get(id); if (m) { m.turn = turn; delete m.unread; } }
       const l = Array.isArray(given) ? given as string[] : [], of = l.map((id) => this.host.get(id));
-      this.now = { turn, steps: 0, ...(l.length && of.every((x) => x) ? { notice: true as const } : {}), ...(of.some((x) => x?.on) ? { on: true as const } : {}) }; this.since = t; this.line = "";
+      this.now = { turn, steps: 0, ...(l.length && of.every((x) => x) ? { notice: true as const } : {}), ...(of.some((x) => x?.on) ? { on: true as const } : {}) }; this.since = t; this.line = ""; this.lines.clear(); this.before = this.raw; this.ran = true;
       return false;
     }
     if (ev?.notice === true && (ev.type === "message_revised" || ev.type === "text_delta")) return false;
-    if (ev?.type === "message_revised") { this.message = ev.message; this.line = ""; return false; }
+    if (ev?.type === "message_revised") {
+      // (its words are taken back, and new ones may never come: what was written before it stands)
+      this.message = ev.message; this.line = "";
+      if (this.lines.delete(ev.message)) this.raw = [...this.lines.values()].at(-1) ?? this.before;
+      return false;
+    }
     if (ev?.type === "text_delta" && typeof ev.text === "string") {
       if (this.message !== ev.message) { this.message = ev.message; this.line = ""; }
       // (the first line of its latest message is all that's kept)
       if (this.line.length >= 400 || this.line.includes("\n")) return false;
       this.line = (this.line + ev.text).trimStart().slice(0, 400).replace(/[\r\u0085\u2028\u2029]/g, "\n");
-      if (this.line) this.raw = this.line;
+      if (this.line) { this.raw = this.line; this.lines.delete(ev.message); this.lines.set(ev.message, this.line); trim(this.lines as Map<string, string>, LINES); }
       return false;
     }
     const n = this.now;
@@ -119,7 +131,8 @@ export class Fates {
       const was = this.moves.get(turn)?.was;
       if (n.notice && (!n.on || was !== undefined && this.notices.has(was))) this.notices.add(turn);
       for (const x of this.notices) if (!this.ends.has(x)) this.notices.delete(x);
-      this.now = null; this.since = t;
+      if (this.lines.size) this.said = { line: this.wrote, at: t };
+      this.now = null; this.since = t; this.lines.clear(); this.before = this.raw;
       return true;
     }
     return false;
@@ -160,6 +173,9 @@ export class Fates {
     const on = new Set([...this.moves.values()].map((x) => x.was));
     return [...this.ends.values()].filter((e) => !on.has(e.turn) && !this.never.has(e.turn)).map((e) => { const { again: _, ...x } = e, notice = this.notices.has(e.turn) ? { notice: true as const } : {}, rest = { ...x, ...notice }; return goesOn?.turn !== e.turn ? rest : goesOn.soon ? { ...e, ...notice, soon: true as const } : { ...e, ...notice }; });
   }
+  /** Since when its turn runs or, none running, when its last one ended (undefined: it never had one); and the first line of what
+   *  its agent wrote last in a turn that is over. Both change only as a turn begins or ends, or its agent goes back or starts afresh. */
+  get lately(): { activeSince?: number; lastReply?: string } { return { ...(this.ran ? { activeSince: this.since } : {}), ...(this.said?.line ? { lastReply: this.said.line } : {}) }; }
   /** The start of what its agent wrote last. */
   get wrote(): string { return cut(scrubCredentials((this.raw.split("\n").find((x) => x.trim()) ?? "").trim()), LINE); }
 }

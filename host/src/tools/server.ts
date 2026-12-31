@@ -28,11 +28,11 @@ const post = (url: string, body: string) => new Promise<{ status: number; text: 
   q.end(body);
 });
 async function host(path: string, body: unknown): Promise<{ ok: true; json: any } | { ok: false; text: string }> {
-  if (!LOOPBACK || !TOKEN) return { ok: false, text: "This tool server isn't connected to a host (no SB_HOST_URL on loopback, or no SB_HOST_TOKEN)." };
+  if (!LOOPBACK || !TOKEN) return { ok: false, text: "This tool server isn't connected to Sagebrush (no SB_HOST_URL on loopback, or no SB_HOST_TOKEN)." };
   try {
     const r = await post(`${URL_}${path}`, JSON.stringify(body));
-    return r.status >= 200 && r.status < 300 ? { ok: true, json: JSON.parse(r.text) } : { ok: false, text: `The host refused (${r.status}).` };
-  } catch (e: any) { return { ok: false, text: `Couldn't reach the host: ${e?.message ?? e}` }; }
+    return r.status >= 200 && r.status < 300 ? { ok: true, json: JSON.parse(r.text) } : { ok: false, text: `Sagebrush refused (${r.status}).` };
+  } catch (e: any) { return { ok: false, text: `Couldn't reach Sagebrush: ${e?.message ?? e}` }; }
 }
 
 /** The MCP versions this server speaks, newest first: a client asking for another is answered with the newest (MCP's

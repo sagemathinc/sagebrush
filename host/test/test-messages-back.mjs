@@ -125,7 +125,7 @@ const start = (dir) => { mkdirSync(join(home, dir)); return join(home, dir); };
   h.stop();
   put(dir, { v: 9, data: {} }, "names.json"); const kept = readFileSync(join(dir, "names.json"), "utf8");
   let why = ""; try { open(dir, chats); } catch (e) { why = e.message; }
-  ok(/names\.json: written by a newer host/.test(why) && readFileSync(join(dir, "names.json"), "utf8") === kept, "a names.json of a newer host is refused and left as it is", why);
+  ok(/names\.json: written by a newer Sagebrush/.test(why) && readFileSync(join(dir, "names.json"), "utf8") === kept, "a names.json of a newer host is refused and left as it is", why);
   const plain = start("d"); put(plain, { v: 1, data: { agents: { [id("a")]: { handle: "alpha", tags: [P] } }, paused: false, held: [], retired: ["old-one"] } });
   h = open(plain, chats); ok(!existsSync(join(plain, "names.json")) || fileOf(plain, "names.json").data.retired.length === 1, "a released host's file as it comes");
   ok(/another agent's/.test(h.set("a", { handle: "old-one" })), "…its names given up are everybody's"); h.stop();

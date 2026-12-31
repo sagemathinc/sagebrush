@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { copyPath } from "../workspace/copy-name.ts";
 import { Place } from "../../host/src/files/place.ts";
 import { VerbTable } from "../../host/src/verbs.ts";

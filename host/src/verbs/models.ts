@@ -1,7 +1,9 @@
 // The verbs of open models (P8): the person's clients add, change and remove the host's open models. Every call is from
 // a paired device of the person's (the transport checks that first); a peer host can't call these. A key comes in
 // once, over the host's encrypted channel, and never goes back out (models.ts).
-//   models.list {fresh?: id}                                             -> {models: [view], strict, keyOf: true}
+//   models.list {fresh?: id}                                             -> {models: [view], strict, maxSteps, keyOf: true}
+//                                                                        (maxSteps: the most steps of a turn, 0 for no limit,
+//                                                                         of a chat that has none of its own (chat.set))
 //                                                                        (fresh: that one's key asked about first: what's
 //                                                                         left on it now, or after 8 s what was known;
 //                                                                         keyOf: this host's models.add knows that field;
@@ -37,8 +39,8 @@ const idOf = (o: Record<string, unknown>) => {
 };
 const plain = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
-export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict: () => boolean; log?: (s: string) => void }) {
-  t.register({ name: "models.list", params: (raw) => { const o = obj(raw); return { fresh: o.fresh === undefined ? undefined : idOf({ id: o.fresh }) }; }, handler: async (p) => { const facts = d.models.refreshFacts(p.fresh ? (d.models.get(p.fresh)?.model ?? "") : undefined); if (p.fresh) await Promise.all([d.models.refreshKey(p.fresh), Promise.race([facts, new Promise((r) => setTimeout(r, 8000))])]); await d.models.keysAsked(2000); return { models: d.models.list(), strict: d.strict(), keyOf: true }; } });
+export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict: () => boolean; maxSteps: number; log?: (s: string) => void }) {
+  t.register({ name: "models.list", params: (raw) => { const o = obj(raw); return { fresh: o.fresh === undefined ? undefined : idOf({ id: o.fresh }) }; }, handler: async (p) => { const facts = d.models.refreshFacts(p.fresh ? (d.models.get(p.fresh)?.model ?? "") : undefined); if (p.fresh) await Promise.all([d.models.refreshKey(p.fresh), Promise.race([facts, new Promise((r) => setTimeout(r, 8000))])]); await d.models.keysAsked(2000); return { models: d.models.list(), strict: d.strict(), maxSteps: d.maxSteps, keyOf: true }; } });
   t.register({
     name: "models.add",
     params: (raw) => {

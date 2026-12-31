@@ -81,10 +81,10 @@ function sock(path: string, headers: Record<string, string> = {}) {
 type Sock = ReturnType<typeof sock>;
 const newHost = () => signer(crypto.getRandomValues(new Uint8Array(32)));
 type Key = ReturnType<typeof newHost>;
-async function register(k: Key, token?: string) {
+async function register(k: Key, token?: string, signs?: 1) {
   const c = sock(`/relay/v1/host?host=${idOf(k.pub)}`);
   const ch = await c.json();
-  c.ws.send(JSON.stringify({ t: "register", pub: b64u(k.pub), sig: k.sign(registerText(ch?.origin, ch?.nonce)), token }));
+  c.ws.send(JSON.stringify({ t: "register", pub: b64u(k.pub), sig: k.sign(registerText(ch?.origin, ch?.nonce)), token, signs }));
   return { c, ch, ok: (await c.json())?.t === "ok" };
 }
 async function client(id: string, o: { cookie?: string; token?: string; origin?: string } = {}) {
@@ -158,6 +158,8 @@ s = await start({ accounts: "*", limits: { HOST_RELAY_PREAUTH: [1000, 60] } });
 }
 const newToken = async (cookie: string) => (await (await post("/api/relay/v1/tokens", { label: "box" }, cookie)).json()) as { id: string; token: string };
 const annT = await newToken(annC), bobT = await newToken(bobC);
+// (each is used for many hosts here, as only a token made before migration 0031 may be)
+s.d1.db.query("UPDATE relay_tokens SET one_host = NULL WHERE id IN (?1, ?2)").run(annT.id, bobT.id);
 const K = newHost(), id = idOf(K.pub);
 let H = await register(K, annT.token);
 ok(H.ok && H.ch.origin === wsOrigin, "a host registers with its token, signing for the site's own origin", H.ch);
@@ -337,6 +339,13 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
   ok(/^sbr_[A-Za-z0-9_-]{43}$/.test(made.relay_token ?? "") && h.ok && p.open, "admin relay-token: a token that registers a host as that account's", made);
   const listed = (await cmd({ op: "relay-tokens", email: ann.email })).relay_tokens!.find((x) => x.label === "cli box")!;
   ok(listed && !JSON.stringify(listed).includes(made.relay_token!) && !s.d1.db.query("SELECT 1 FROM relay_tokens WHERE hash = ?").get(made.relay_token!), "relay-tokens lists it by id and label; the token itself isn't kept", listed);
+  {
+    // (its host is k now, for good)
+    const X = newHost(), other = await register(X, made.relay_token!), no = await other.c.closed();
+    const again = await register(k, made.relay_token!, 1), bare = await client(idOf(k.pub), { token: made.relay_token! }), said = await bare.closed();
+    ok(!other.ok && no === 4429 && /belongs to another computer/.test(other.c.reason) && again.ok && said === 4403 && /needs an update/.test(bare.reason), "…that host's alone: another is refused in words, and once its host has said that it signs the token alone opens nothing", [no, other.c.reason, again.ok, said, bare.reason]);
+    h.c = again.c;
+  }
   ok((await cmd({ op: "relay-revoke", email: bob.email, id: listed.id })).ok === false && p.c.code === null, "relay-revoke under another account: refused");
   ok((await cmd({ op: "relay-revoke", email: ann.email, id: listed.id })).ok && (await p.c.closed()) === 4403 && (await h.c.closed()) === 4403, "relay-revoke: the host and its open pipe end");
   ok((await cmd({ op: "relay-token", email: "nobody@example.org" })).ok === false, "a token for an email with no account: refused");
@@ -497,8 +506,8 @@ ok(warned.filter((w) => /X-Forwarded-For/.test(w) && !w.includes("203.0.113.9"))
 
 // ---- two whole hosts, each with a token of its own, that work together through this relay with no client there
 {
-  const [a, b] = [await newToken(annC), await newToken(annC)];
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../../../../host/test/hostrelay-e2e-host.mjs")], { env: { ...process.env, RELAY: `${origin}/relay`, HOST_TOKEN: a.token, CLIENT_TOKEN: b.token }, stdout: "pipe", stderr: "inherit" });
+  const [a, b, c] = [await newToken(annC), await newToken(annC), await newToken(annC)];
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../../../../host/test/hostrelay-e2e-host.mjs")], { env: { ...process.env, RELAY: `${origin}/relay`, HOST_TOKEN: a.token, CLIENT_TOKEN: b.token, ONE_TOKEN: c.token }, stdout: "pipe", stderr: "inherit" });
   const text = await new Response(p.stdout).text(), o = JSON.parse(text.trim().split("\n").at(-1) || "{}") as { paired?: string; together?: boolean; crossed?: boolean; lines?: string[] };
   ok(o.paired === "new" && o.together === true && o.crossed === true, "two hosts of one account: connected with each other through this relay, and a note crosses each way", o.lines?.slice(-12));
 }

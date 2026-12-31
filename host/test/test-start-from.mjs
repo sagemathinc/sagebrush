@@ -78,7 +78,7 @@ try {
   let r = await sh(["sh", script, B, "--start-from", "init.sh", "--no-start"]);
   ok(r.code !== 0 && !existsSync(dir) && !existsSync(S) && !existsSync(F), "an option that doesn't go with it: refused, nothing made", r);
   r = await sh(["sh", script, B, "--start-from", "init.sh", "--dir", h]);
-  ok(r.code !== 0 && /other things in it|can't be the host's folder/.test(r.out) && !existsSync(`${h}-start`), "the home folder as the host's folder: refused, nothing made", r);
+  ok(r.code !== 0 && /other things in it|can't be Sagebrush's folder/.test(r.out) && !existsSync(`${h}-start`), "the home folder as the host's folder: refused, nothing made", r);
   writeFileSync(F, "#!/usr/bin/env python3\n");
   r = await install();
   ok(r.code !== 0 && /isn't a shell script/.test(r.out) && !existsSync(S) && text(F) === "#!/usr/bin/env python3\n", "a FILE for another program: refused, and as it was", r);

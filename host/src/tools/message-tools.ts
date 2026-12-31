@@ -17,30 +17,30 @@ export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messa
   t.register({
     name: "list_agents",
     uses: ["messages"],
-    description: "The person's other agents that share a project or a tag with you, by name, with what each chat is called: these you may write to (send_message). It says what each does now: works, is idle, waits for the person, or was stopped, and why; what it wrote last, if you may read that; and whose messages it hasn't answered. One on another of their hosts is name@host. One you can't write to now is listed with the reason. It says your own name too.",
+    description: "The person's other agents that share a project or a tag with you, by name, with what each chat is called: these you may write to (send_message). It says what each does now: works, is idle, waits for the person, or was stopped, and why; what it wrote last, if you may read that; and whose messages it hasn't answered. One on another of their computers is name@computer. One you can't write to now is listed with the reason. It says your own name too.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     handler: async (chat) => {
       const away = await msgs.reachableAway(chat), here = msgs.around(chat), me = msgs.handleOf(chat), more = [...msgs.unsure(chat), ...also(chat)].map((l) => `\n${l}`).join("");
-      const you = me ? `You are @${me}.` : "You have no name yet, as this host couldn't write it down, so you can't send or receive messages now: tell the person.";
+      const you = me ? `You are @${me}.` : "You have no name yet, as Sagebrush couldn't write it down, so you can't send or receive messages now: tell the person.";
       if (!here.length && !away.length) return `${you} No other agent shares a project or a tag with you, so there's no one to write to: the person puts agents in a project together, in the page.${more}`;
-      const paused = msgs.isPaused() ? " The person has paused messages between agents on this host: what you send is held until they resume them." : "";
+      const paused = msgs.isPaused() ? " The person has paused messages between agents on this computer: what you send is held until they resume them." : "";
       const line = (a: (typeof here)[number]) => `- ${a.handle ? `@${a.handle}` : "(no name)"} (tags: ${a.tags.map(called).join(", ")}) ${JSON.stringify(a.title.slice(0, 80))}${a.why ? `: you can't write to it now, ${a.why}` : a.state ? `; ${a.state}` : ""}`;
-      return `${you}${paused} ${me ? "You may write to" : "The others are"} (quoted, their titles are the person's):\n${here.map(line).concat(away.map((a) => `- @${a.to} (tags: ${a.tags.map(called).join(", ")}) on another host${a.connected ? a.state ? `; ${a.state}` : "" : ", not connected now: a message is held until it is"}`)).join("\n")}${more}`;
+      return `${you}${paused} ${me ? "You may write to" : "The others are"} (quoted, their titles are the person's):\n${here.map(line).concat(away.map((a) => `- @${a.to} (tags: ${a.tags.map(called).join(", ")}) on another computer${a.connected ? a.state ? `; ${a.state}` : "" : ", not connected now: a message is held until it is"}`)).join("\n")}${more}`;
     },
   });
   t.register({
     name: "send_message",
     uses: ["messages"],
-    description: "Write to one of the person's other agents directly, by its name (list_agents shows who). It arrives in that agent's conversation as yours, at once or when its turn ends, and it can answer you the same way. Use this for what one agent needs to know; the message board is for what several should. Say what you need plainly; don't send the same message again and again. If it rests on something the person said, name their message in person_said instead of retelling it. Never send a secret. If its turn is cut short, or it never gets the message, this host tells you: don't ask it again and again whether it's there.",
+    description: "Write to one of the person's other agents directly, by its name (list_agents shows who). It arrives in that agent's conversation as yours, at once or when its turn ends, and it can answer you the same way. Use this for what one agent needs to know; the message board is for what several should. Say what you need plainly; don't send the same message again and again. If it rests on something the person said, name their message in person_said instead of retelling it. Never send a secret. If its turn is cut short, or it never gets the message, Sagebrush tells you: don't ask it again and again whether it's there.",
     inputSchema: {
       type: "object",
       properties: {
-        to: { type: "string", description: "the agent's name, e.g. @lite-docs, or @lite-docs@studio on another host" },
+        to: { type: "string", description: "the agent's name, e.g. @lite-docs, or @lite-docs@studio on another computer" },
         text: { type: "string", description: "the message" },
-        within_minutes: { type: "number", description: "if it can't be delivered within this many minutes (messages paused, its host not connected), discard it" },
-        expect_reply: { type: "boolean", description: "true when you need an answer or a result: if that agent's turn ends and it sent you nothing, this host tells you. Leave it out for thanks, notices and answers" },
-        tell_after_minutes: { type: "number", description: "if that agent hasn't even begun on it after this many minutes, this host tells you" },
-        person_said: { type: "array", items: { type: "string" }, description: `the person's own messages this rests on, at most ${WORDS_MAX}, each by its address (message:<chat>/<message>, from find_message): this host shows the other agent the person's words, when they were written, and what they answered, from its own record` },
+        within_minutes: { type: "number", description: "if it can't be delivered within this many minutes (messages paused, its computer not connected), discard it" },
+        expect_reply: { type: "boolean", description: "true when you need an answer or a result: if that agent's turn ends and it sent you nothing, Sagebrush tells you. Leave it out for thanks, notices and answers" },
+        tell_after_minutes: { type: "number", description: "if that agent hasn't even begun on it after this many minutes, Sagebrush tells you" },
+        person_said: { type: "array", items: { type: "string" }, description: `the person's own messages this rests on, at most ${WORDS_MAX}, each by its address (message:<chat>/<message>, from find_message): Sagebrush shows the other agent the person's words, when they were written, and what they answered, from its own record. For an agent on another computer only what the person's browser signed can go, and Sagebrush there checks it` },
       },
       required: ["to", "text"],
       additionalProperties: false,

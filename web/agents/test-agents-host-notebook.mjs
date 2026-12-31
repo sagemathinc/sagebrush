@@ -408,7 +408,7 @@ try {
   await restart({}, true);
   await sleep(4000);
   await run("where");
-  ok("HN-old", await seen(`/older Sagebrush host.*update it/.test(${dsays}) && !!${dbutton("Run in this browser")}`, 30000), "a host too old for notebooks: said, and Run in this browser offered", await ev(`[${dsays}, ${word("hnb-warn")}, ${out("where")}]`));
+  ok("HN-old", await seen(`/older Sagebrush.*update it/.test(${dsays}) && !!${dbutton("Run in this browser")}`, 30000), "a host too old for notebooks: said, and Run in this browser offered", await ev(`[${dsays}, ${word("hnb-warn")}, ${out("where")}]`));
   await shot("old");
   // (the cell that waits changed by another program meanwhile: not run here either, till Run is pressed on it)
   const write = (source) => { const j = JSON.parse(readFileSync(file, "utf8")); j.cells.find((c) => c.id === "where").source = source; writeFileSync(file, JSON.stringify(j, null, 1)); };

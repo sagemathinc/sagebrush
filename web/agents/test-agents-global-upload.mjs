@@ -168,14 +168,14 @@ try {
     const ask = (m, p, ms) => p1.client.call(m, p, ms).then((r) => (r.error ? { no: r.error.message } : { ok: r.result })), find = (H, d) => H.memory.all().find((n) => n.description === d);
     const file = [{ kind: "fact", scope: "host", description: "Private to lite", private: true }, { kind: "decision", scope: "group:lab", description: "Private to the lab", private: true, confirmed: true }, { kind: "fact", scope: "global", description: "Private and for all", private: true }, { kind: "fact", scope: "host", description: "Odd mark", private: "yes" }];
     const up = await importAll(ask, file, { confirmed: true });
-    ok(up.made === 2 && up.confirmed === 1 && find(H1, "Private to lite").private && find(H1, "Private to the lab").private && up.refused.map((x) => x.at).join() === "2,3" && /never leaves its host/.test(up.refused[0].why), "a private note uploaded to a host stays private; for every host it's refused, and why is said", up);
+    ok(up.made === 2 && up.confirmed === 1 && find(H1, "Private to lite").private && find(H1, "Private to the lab").private && up.refused.map((x) => x.at).join() === "2,3" && /never leaves its computer/.test(up.refused[0].why), "a private note uploaded to a host stays private; for every host it's refused, and why is said", up);
     ok((await p1.client.call("memory.search", { query: "Private lite" })).result.notes.find((n) => n.description === "Private to lite")?.private === true, "…and what a download is made from says so");
     // (something else goes over meanwhile, so the exchange is known to have run)
     const open = H1.memory.write({ kind: "fact", description: "Goes everywhere", scope: "global" }, { by: "agent", conversation: chat }).note.id;
     await settle(P, p1, p2);
     ok(H2.memory.get(open) && !find(H2, "Private to lite") && !find(H2, "Private to the lab") && ![P.copy, H1.global, H2.global].some((g) => [...g.all()].some((k) => /Private to/.test(JSON.stringify(k.rec)))), "…it never leaves it: no record of it there, in the page or on the other host, though another note went over");
     const mid = P.copy.digest(), all = await importAll((m, p) => P.call(m, p).then((r) => (r.error ? { no: r.error.message } : { ok: r.result })), file, { scope: "global", confirmed: true });
-    ok(!all.made && all.refused.length === 4 && all.refused.slice(0, 3).every((x) => /never leaves its host/.test(x.why)) && P.copy.digest() === mid, "uploaded for every host: each private one is refused", all);
+    ok(!all.made && all.refused.length === 4 && all.refused.slice(0, 3).every((x) => /never leaves its computer/.test(x.why)) && P.copy.digest() === mid, "uploaded for every host: each private one is refused", all);
     await ask("memory.import", { notes: [{ kind: "fact", scope: "host", description: "Open here" }] });
     ok(/not private/.test((await importAll(ask, [{ kind: "fact", scope: "host", description: "Open here", private: true }])).refused[0]?.why), "one that is there already and isn't private: said, not passed over");
   }

@@ -76,11 +76,11 @@ export function openBoards(o: BoardsOptions) {
   const timers = new Map<string, ReturnType<typeof setTimeout>>(), late = new Set<string>(), retry = new Map<string, { n: number; timer: ReturnType<typeof setTimeout> }>();
   async function call<T = any>(host: string, method: string, params: unknown = {}, ms?: number): Promise<Answer<T>> {
     const r = o.hosts()?.find((x) => x.id === host), l = r && o.link(r);
-    if (!r || !l) return { no: "That host isn't paired with this browser any more." };
+    if (!r || !l) return { no: "That computer isn't paired with this browser any more." };
     if (!l.client && !(await o.open(r))) return { no: `${r.name} isn't connected${l.down ? ` (${l.down})` : ""}.` };
     if (!l.client) return { no: `${r.name} isn't connected.` };
     const a = await l.client.call(method, params, ms);
-    if (a.error) return { no: a.error.code === NO_METHOD ? `${r.name} runs an older host program, which can't do this yet.` : a.error.message };
+    if (a.error) return { no: a.error.code === NO_METHOD ? `${r.name} runs an older Sagebrush, which can't do this yet.` : a.error.message };
     if (a.closed || a.timeout) return { no: `No answer from ${r.name}.`, unsure: true };
     return { ok: own(host, a.result) as T };
   }
@@ -160,7 +160,7 @@ export function openBoards(o: BoardsOptions) {
       let gen = -1;
       // (signed out: nothing of the page's own stays)
       const state = () => { b.on = isOn(r.id, link); if (r.id === EVERY && !link.client) Object.assign(b, { loaded: false, has: undefined, more: false, threads: new Map(), mine: [], proposals: [] }); if (!link.client) b.failed = link.down; else if (link.gen !== gen) { gen = link.gen; b.failed = undefined; void load(r.id); } o.changed(r.id); };
-      const notify = (m: string, p: any) => { if (m === "board.changed" && typeof p?.thread === "string") soon(r.id, p.thread); else if (m === "chat.list" && Array.isArray(p?.chats)) o.renamed?.(r.id, p.chats); else if (m === "memory.note" && b.has && p?.note?.kind === "decision") o.changed(r.id, "memory"); };
+      const notify = (m: string, p: any) => { if (m === "board.changed" && typeof p?.thread === "string") soon(r.id, p.thread); else if ((m === "chat.list" || m === "chat.changed") && Array.isArray(p?.chats)) o.renamed?.(r.id, p.chats); else if (m === "memory.note" && b.has && p?.note?.kind === "decision") o.changed(r.id, "memory"); };
       // (as it's tried for the first time, and as that ends: `state` isn't told of one that fails)
       let coming = b.coming;
       const tried = () => { if (coming !== (coming = b.coming)) state(); };

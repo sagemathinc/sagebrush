@@ -406,7 +406,7 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
     await go(out, D, "0.1.2", { channel: "stable" });
     ok(PLATFORMS.every((p) => D.objects[stable(exeName("0.1.2", p))].equals(D.objects[at(exeName("0.1.2", p))])) && D.objects[stable("install.sh")].equals(D.objects[at("install.sh")]) && JSON.stringify(D.objects[at("manifest.json")]) === dev0, "signed and published: stable has dev's files, and dev is as it was");
     const takes = (channel, running) => verifyManifest(D.objects[stable("manifest.json")], D.objects[stable("manifest.sig")].toString(), A.raw, running, { channel });
-    ok(takes("stable", "0.1.1").ok && /stable channel, not this host's dev/.test(takes("dev", "0.1.1").why), "a host that follows stable takes it, one that follows dev doesn't", takes("dev", "0.1.1"));
+    ok(takes("stable", "0.1.1").ok && /stable channel, not this one's dev/.test(takes("dev", "0.1.1").why), "a host that follows stable takes it, one that follows dev doesn't", takes("dev", "0.1.1"));
 
     const takesOf = (o) => verifyManifest(o[stable("manifest.json")], o[stable("manifest.sig")].toString(), A.raw, "0.1.1", { channel: "stable" }).ok;
 

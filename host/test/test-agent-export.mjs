@@ -87,7 +87,7 @@ try {
   ok(none.code === 0 && B !== A && JSON.stringify(words(A)) === JSON.stringify(words(B)) && plain(said(A)) === plain(said(B)), "taken in again: the same chat, word for word, with its times", [none, said(A), said(B)]);
   ok(evs(B).some((e) => e.params.text?.includes(`(<${join(att, "map - key.png")}>)`)) && readFileSync(join(att, "map - key.png")).equals(PNG), "…its picture shown from a file of its own", readdirSync(att));
   await say(B, "hello again");
-  ok(/you are a copy of @numbats on a Sagebrush host \(attic\)/.test(told()) && lines(LOG).filter((x) => x.argv).at(-1).argv.includes("--resume"), "…and its agent goes on in what it knew", told());
+  ok(/you are a copy of @numbats on Sagebrush \(attic\)/.test(told()) && lines(LOG).filter((x) => x.argv).at(-1).argv.includes("--resume"), "…and its agent goes on in what it knew", told());
   const again = await cli("import", mine, "--mine", "--copy");
   ok(again.code === 1 && /this agent is here already/.test(again.err), "…once, unless it's asked for", again);
 
@@ -209,7 +209,7 @@ try {
   const no = async (what, re, ...a) => { const x = await cli("export", ...a); ok(x.code === 1 && re.test(x.err), what, x); };
   await no("over a file that's there: refused", /a file of that name already/, A, mine); ok(String((await unzip(mine))["manifest.json"]) === String(z["manifest.json"]), "…the file there is as it was");
   await no("a title two chats have: which ones is said", new RegExp(`2 chats here are called that.*${A}`), "Numbats", join(home, "x1.sbagent"));
-  await no("no such chat", /no such chat on this host/, "nobody", join(home, "x2.sbagent"));
+  await no("no such chat", /no such chat here/, "nobody", join(home, "x2.sbagent"));
   const E = H.chats.create("claude", "Empty").id; await no("a chat with nothing in it", /no message in this chat yet/, "Empty", join(home, "x3.sbagent"));
   H.chats.send(E, { id: "cut", text: "cutoff" }); await until(() => H.chats.isRunning(E), 5000);
   await no("one at work: not until it's done", /it's working just now/, "Empty", join(home, "x4.sbagent"));

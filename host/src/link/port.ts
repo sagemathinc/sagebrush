@@ -46,15 +46,15 @@ export function portWhy(dir: string, port: number, code: string, its = true): st
   if (code !== "EADDRINUSE") return `can't listen on port ${port} of 127.0.0.1 (${code})`;
   let other: number | null = null;
   if (its) try { const a = JSON.parse(readFileSync(layout(dir).admin, "utf8")); if (Number.isSafeInteger(a?.pid) && a.pid !== process.pid && isAlive(a.pid)) other = a.pid; } catch {}
-  return `port ${port} on 127.0.0.1 is taken${other ? ` (this folder's own host may be running already, as process ${other})` : " by another program"}`;
+  return `port ${port} on 127.0.0.1 is taken${other ? ` (Sagebrush may be running from this folder already, as process ${other})` : " by another program"}`;
 }
 /** What to do about it: each command on a line of its own. (`asked`: a port just asked for, not the one the host keeps) */
 export function portHelp(dir: string, port: number, code: string, platform: string = process.platform, asked = false): string {
-  const why = "This host keeps its port, because the browsers paired with it look for it there: it never moves to another by itself. ";
+  const why = "Sagebrush keeps its port, because the browsers paired with it look for it there: it never moves to another by itself. ";
   return [
     ...(code === "EADDRINUSE" ? [`${asked ? "" : why}What has the port:`, `  ${platform === "darwin" ? `lsof -nP -iTCP:${port} -sTCP:LISTEN` : `ss -ltnp 'sport = :${port}'`}`] : []),
     ...(inContainer()
-      ? ["To move this host to another port, N (each browser paired over loopback then needs a new link), run the container again, on the same volume, with --port N after the image's name."]
-      : ["To move this host to another port, with its number for N (each browser paired over loopback then needs a new link):", `  ${command(dir, "install", "--port", "N")}`]),
+      ? ["To move Sagebrush to another port, N (each browser paired over loopback then needs a new link), run the container again, on the same volume, with --port N after the image's name."]
+      : ["To move Sagebrush to another port, with its number for N (each browser paired over loopback then needs a new link):", `  ${command(dir, "install", "--port", "N")}`]),
   ].join("\n");
 }

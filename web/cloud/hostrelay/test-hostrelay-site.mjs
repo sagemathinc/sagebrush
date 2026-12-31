@@ -59,8 +59,8 @@ const post = (path, body, headers = {}) => dispatch(mf, base + path, { method: "
 const r = await post("/auth/dev", { token: "dev-token", account_id: A });
 const cookie = (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
 const tok = async (label) => (await (await post("/api/relay/v1/tokens", { label }, { cookie })).json()).token;
-const HOST_TOKEN = await tok("site host"), CLIENT_TOKEN = await tok("site page");
-ok(/^sbr_/.test(HOST_TOKEN ?? "") && /^sbr_/.test(CLIENT_TOKEN ?? ""), "(two relay tokens made on the site)");
+const HOST_TOKEN = await tok("site host"), CLIENT_TOKEN = await tok("site page"), TWO_TOKEN = await tok("box two"), OWN_TOKEN = await tok("smoke test");
+ok([HOST_TOKEN, CLIENT_TOKEN, TWO_TOKEN, OWN_TOKEN].every((t) => /^sbr_/.test(t ?? "")), "(four relay tokens made on the site)");
 
 // ---- the page is told of a site's own relay only by a self-hosted site (web/cloud/portable/sync-server.ts): never here
 const me = await dispatch(mf, base + "/api/share/me", { headers: { cookie } });
@@ -74,7 +74,7 @@ ok(me.status === 200 && JSON.parse(meText).account_id === A && !("relay" in JSON
 }
 
 // ---- the host and the page
-const run = spawnSync("bun", [join(here, "../../../host/test/hostrelay-site-host.mjs")], { encoding: "utf8", timeout: 100_000, env: { ...process.env, SITE: base, RELAY: `${base}/relay`, HOST_TOKEN, CLIENT_TOKEN } });
+const run = spawnSync("bun", [join(here, "../../../host/test/hostrelay-site-host.mjs")], { encoding: "utf8", timeout: 100_000, env: { ...process.env, SITE: base, RELAY: `${base}/relay`, HOST_TOKEN, CLIENT_TOKEN, TWO_TOKEN } });
 let o = {};
 try { o = JSON.parse(run.stdout.trim().split("\n").pop()); } catch { o = {}; }
 const relay = `${base.replace(/^http/, "ws")}/relay`;
@@ -143,7 +143,7 @@ ok(o.up2 === true, "a host given the link's relay field itself as its relay URL 
     } finally { odd.closeAllConnections(); odd.close(); }
   }
   // (three at once: in that session; a person's, with a token of their own; and one whose token is nobody's)
-  const [d, s, bad] = await Promise.all([smoke({ SMOKE_SESSION: file, SMOKE_SITE: "https://sagebrush.space" }), smoke({ SB_RELAY_TOKEN: HOST_TOKEN }), smoke({ SB_RELAY_TOKEN: "sbr_" + "x".repeat(43) })]);
+  const [d, s, bad] = await Promise.all([smoke({ SMOKE_SESSION: file, SMOKE_SITE: "https://sagebrush.space" }), smoke({ SB_RELAY_TOKEN: OWN_TOKEN, SB_CLIENT_TOKEN: CLIENT_TOKEN }), smoke({ SB_RELAY_TOKEN: "sbr_" + "x".repeat(43) })]);
   ok(d.code === 0 && /hostrelay-smoke: all \d+ passed/.test(d.out) && /ok +…and its host's registration ends at once/.test(d.out) && /not checked: pairing from the page/.test(d.out), "smoke.mjs, in that session (and only on its site): every check passes, and what it leaves out is said", d);
   ok((await db.prepare("SELECT COUNT(*) AS n FROM relay_tokens WHERE account_id = ?1 AND revoked IS NULL").bind(SYNTHETIC).first()).n === 0, "…and its token is revoked");
   const closed = await session("close"), n = (await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1").bind(SYNTHETIC).first()).n;

@@ -90,7 +90,7 @@ export function openWindow(id: string, P: Parts) {
   let busy = false, no = "", offered = "";
   function drawLead(l: Agent[]) {
     const c = coordinatorOf(id), may = l.filter((a) => a.host.id && a.handle && a.updated !== Infinity && !!P.hosts()?.can(a.chat, "lead") && (!openModel(a.chat) || a.chat === c?.chat)), v = c && !c.gone ? c.chat : "";
-    const options = [["", "None"], ...may.map((a) => [a.chat, `@${a.handle} on ${a.host.name}`]), ...(v && !may.some((a) => a.chat === v) ? [[v, `@${c!.name} on a host that is offline`]] : [])], sig = JSON.stringify([options, v]);
+    const options = [["", "None"], ...may.map((a) => [a.chat, `@${a.handle} on ${a.host.name}`]), ...(v && !may.some((a) => a.chat === v) ? [[v, `@${c!.name} on a computer that is offline`]] : [])], sig = JSON.stringify([options, v]);
     if (sig !== offered && !busy) { offered = sig; pick.replaceChildren(...options.map(([value, textContent]) => el("option", { value, textContent }))); pick.value = v; }
     pick.disabled = busy || options.length < 2;
     // (there is none to choose till one of its agents has a name, on a host that tells the others)
@@ -116,7 +116,7 @@ export function openWindow(id: string, P: Parts) {
     if (sig === computers) return;
     computers = sig;
     const mine = ++asked;
-    if (hosts.length < 2) { together.textContent = hosts.length ? `Its agents are all on ${hosts[0].name}.` : "It has no agents on a host."; return; }
+    if (hosts.length < 2) { together.textContent = hosts.length ? `Its agents are all on ${hosts[0].name}.` : "It has no agents on a computer."; return; }
     together.textContent = "Checking…";
     const says = await Promise.all(hosts.map(async (h) => [h, await worksWith(h.id)] as const));
     if (mine !== asked) return;
@@ -126,14 +126,14 @@ export function openWindow(id: string, P: Parts) {
   const lead = el("div", { className: "pp-lead" }, el("h4", { textContent: "Coordinator" }), pick);
   const lines = (title: string, ...l: string[]) => el("section", { className: "pp-says" }, el("h4", { textContent: title }), el("ul", {}, ...l.map((textContent) => el("li", { textContent }))));
   const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }), el("dl", {},
-    el("dt", { textContent: "Messages" }), el("dd", { textContent: "An agent that gets one acts on it with what it may do on its own host. An open model gets them, but can't write any." }),
+    el("dt", { textContent: "Messages" }), el("dd", { textContent: "An agent that gets one acts on it with what it may do on its own computer. An open model gets them, but can't write any." }),
     el("dt", { textContent: "Chats in this browser" }), el("dd", { textContent: "are only listed here: they get no messages, and none of the project's notes." }),
-    el("dt", { textContent: "Hosts" }), together, el("dt", { textContent: "Project id" }), key),
+    el("dt", { textContent: "Computers" }), together, el("dt", { textContent: "Project id" }), key),
     lines("What it gives them",
-      "They can write to each other by their names, also from one host to another when the two work together.",
+      "They can write to each other by their names, also from one computer to another when the two work together.",
       "What an agent writes reaches the others as its word, never as yours.",
-      "Notes and board threads for the project are given to its agents on the host they were written on. They aren't copied to the others."),
-    lines("What it doesn't", "It opens no files, terminals or commands of one host to agents on another."));
+      "Notes and board threads for the project are given to its agents on the computer they were written on. They aren't copied to the others."),
+    lines("What it doesn't", "It opens no files, terminals or commands of one computer to agents on another."));
   details.addEventListener("toggle", () => { if (details.open) void drawTogether(its()); else computers = ""; });
   const x = Object.assign(button("✕", () => d.close(), "hp-x"), { title: "Close" });
   x.setAttribute("aria-label", "Close");

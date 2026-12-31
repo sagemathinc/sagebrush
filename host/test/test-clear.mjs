@@ -17,7 +17,7 @@ const home = tempHome(), STUBS = new URL("./stubs/", import.meta.url).pathname, 
 Object.assign(process.env, { STUB_LOG: LOG, STUB_REQUESTS: join(home, "requests.log"), CLAUDE_CONFIG_DIR: join(home, "claude-config"), CODEX_HOME: join(home, "codex-home") });
 const start = () => startHost({ dir: join(home, "state"), name: "lab", home, work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
 let H = start();
-const connect = async () => (await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code })).client;
+const connect = async () => (await pairedClient({ yes: H, url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code })).client;
 let client = await connect();
 const lines = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 const sessions = () => lines().map((l) => l.argv).filter((a) => a && (a.includes("--session-id") || a.includes("--resume"))).map((a) => (a.includes("--resume") ? ["resume", a[a.indexOf("--resume") + 1]] : ["new", a[a.indexOf("--session-id") + 1]]));

@@ -36,7 +36,7 @@ export function addText(c: Texts, e: LogEvent) {
     if (p.fresh) c.fresh.add(p.id).add(p.turn_id ?? p.id);
     const agent = p.from ? `@${String(p.from).slice(0, 40)}` : "an agent";
     const who = p.author === "agent" ? (p.theirs ? agent + " there" : agent)
-      : p.author === "host" ? (p.theirs ? "the host it ran on" : "this host")
+      : p.author === "host" ? (p.theirs ? "the computer it ran on" : "this computer")
       : p.theirs === true ? THEIRS : "the person";
     const x = push(who, p.text, p.author === "agent" ? undefined : p.id);
     if (x && typeof p.id === "string") x.id = p.id;

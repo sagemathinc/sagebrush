@@ -167,7 +167,7 @@ const pass = (t, n, ...copies) => { for (let i = 0; i < n; i++) { t.now += DAY; 
   ok(board.reply(id, { text: "y" }, who, scopes).ok, "(a thread for every host, answered)");
   pass(t, QUIET_KEEP_MS / DAY, G);
   const l = [board.reply(id, { text: "z" }, who, scopes), board.claim(id, who, scopes), board.done(id, "z", who, scopes)];
-  ok(l.every((x) => !x.ok && /only this host still has it: start a new one/.test(x.why)) && G.over(id), "a reply, a claim or an end there is refused, with what to do instead", l.map((x) => x.why ?? x.ok));
+  ok(l.every((x) => !x.ok && /only one computer still has it: start a new one/.test(x.why)) && G.over(id), "a reply, a claim or an end there is refused, with what to do instead", l.map((x) => x.why ?? x.ok));
   ok(JSON.stringify(board.search("What broke", scopes)).includes(id), "…and the thread is still found on this host");
 }
 // ---- whose end it is, and a part that isn't here
@@ -242,7 +242,7 @@ const start = (name, now) => {
   h.say(4, 41, "Which one?", "Asked"); await h.mine(4, 42, "Take the turnip"); await h.end(4); pass(t, 14, h.G); h.G.stop(); h = start("first", now);
   const r4 = h.board.render(h.board.get(of(4))).text, no = h.board.reply(of(4), { text: "z" }, { conversation: "a".repeat(16) }, scopes);
   ok(h.G.over(of(4)) && /FROM THE PERSON \(it no longer holds: the person marked the thread done\)[^]*Take the turnip/.test(r4) && !/an instruction/.test(r4) && !/turnip/.test(h.turn("a")) && JSON.stringify(h.board.search("turnip", scopes)).includes(of(4)), "a word of the person's in a thread an agent started: read and found there after it went and after a restart, as one that no longer holds", r4);
-  ok(!no.ok && /only this host still has it/.test(no.why) && h.G.over(of(4)), "…and a reply in a thread that ended and went is refused, with what to do instead", no);
+  ok(!no.ok && /only one computer still has it/.test(no.why) && h.G.over(of(4)), "…and a reply in a thread that ended and went is refused, with what to do instead", no);
   // (its file is one that this host can't read)
   await h.mine(2, 21, "And a pear", { title: "More" }); await h.end(2); writeFileSync(join(threads, `${of(2)}.json`), JSON.stringify({ v: 99, data: {} }));
   h.G.stop(); h = start("first", now); pass(t, 100, h.G);

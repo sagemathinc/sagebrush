@@ -1,0 +1,150 @@
+// The whiteboard tools of this host's agents: the five an agent in the browser has, by the same names, told the same way
+// (web/agents/om/whiteboard-specs.ts) and by the same code (web/board/agent-ops.ts): a whiteboard (.board.json) read as
+// text with its items' ids; one item added, changed or deleted by its id; a code item run on a copy.
+//   - A step is made in the whiteboard as it is right then, over that version of the file only (its etag). Saved by the
+//     person or another agent in between, the step is made again in what's there now: never a whole board over theirs.
+//   - A text is changed or deleted only by a conversation that was shown it as it is now (agent-ops.ts `Seen`).
+//   - TimeTravel is the browsers' own (each keeps what it shows), and none may have this file open. So before a step takes
+//     away something the conversation didn't write itself, the whiteboard as it was goes to this host's Trash, where the
+//     person can restore it beside the other: once, for all that's in it, not once a step.
+//   - A code item runs in the sagebrush program, as notebook_check's cells do (check-tools.ts): the same limits, the same
+//     stop, and not here for an agent that's held back. It runs in a folder of its own, removed after.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { addTo, BoardToolError, changeIn, contentsOf, deleteFrom, isBoardText, mathSaid, newBoardProblem, parseBoard, readBoard, runOf, type Args, type Done } from "../../../web/board/agent-ops.ts";
+import { boardText, LANGUAGE_NAMES } from "../../../web/board/doc.ts";
+import { markdownProblems } from "../../../web/agents/om/nb-check.ts";
+import { BOARD_FORM, WHITEBOARD_TOOLS } from "../../../web/agents/om/whiteboard-specs.ts";
+import { EditError } from "../files/edit.ts";
+import { FsError, type Place } from "../files/place.ts";
+import type { registerFileTools } from "./file-tools.ts";
+import type { CheckTools } from "./check-tools.ts";
+import type { ToolTable } from "./table.ts";
+
+export { WHITEBOARD_TOOLS };
+/** A whiteboard's file at most; an answer to Claude Code or Codex; how often a step is made again in a board that others keep
+ *  saving; a code item's seconds; what's remembered of one conversation (forgotten, a text is shown again before it's changed). */
+const FILE_MAX = 16 << 20, ANSWER = 40_000, TRIES = 6, ITEM_S = 60, SEEN_MAX = 200_000;
+/** The runtimes that aren't run on a copy, as in the browser: they may differ there. */
+const NOT_RUN = new Set(["cpython", "gnur"]);
+const isBoardFile = (p: string) => /\.board\.json$/i.test(p);
+const short = (s: string) => createHash("sha256").update(s).digest("base64").slice(0, 16);
+
+/** Why a file tool doesn't write `next` to this file (null: a part of it changed), or null. `now`: what's there. A whiteboard
+ *  has tools of its own, and one that wouldn't open isn't made; one that doesn't open now can be repaired as text. */
+export function notByWrite(abs: string, addr: string, now: Uint8Array | string | null, next: string | null): string | null {
+  if (!isBoardFile(abs)) return null;
+  if (now !== null && isBoardText(typeof now === "string" ? now : Buffer.from(now).toString("utf8"))) return `${addr} is a whiteboard, and it's there already: change it with whiteboard_read, whiteboard_add, whiteboard_change and whiteboard_delete, item by item. Nothing was written.`;
+  const bad = next === null ? null : newBoardProblem(next);
+  return bad === null ? null : `${addr} wouldn't open as a whiteboard: ${bad}. Nothing was written. The smallest one: ${BOARD_FORM}`;
+}
+
+export class HostWhiteboards {
+  /** per conversation: the texts it was shown or wrote; per file, by its hash, what it added itself (null) and what the Trash
+   *  has (that copy's id there) */
+  private chats = new Map<string, { seen: Set<string>; safe: Map<string, Map<string, string | null>> }>();
+  constructor(private o: {
+    place: Place;
+    /** the sagebrush program run for a conversation (check-tools.ts); null: not yet, or none */
+    run: () => Pick<CheckTools, "run" | "ended"> | null;
+    /** whether the conversation's agent is held back */
+    held: (chat: string) => boolean;
+  }) {}
+  /** What it read may be gone from the agent's context: it's shown again before it's changed. */
+  compacted(chat: string) { this.chats.get(chat)?.seen.clear(); }
+  /** The conversation is gone. */
+  forget(chat: string) { this.chats.delete(chat); }
+  /** Its turn was stopped: so is what it runs. */
+  stop(chat: string) { this.o.run()?.ended(chat); }
+
+  private read(abs: string, addr: string) {
+    const st = this.o.place.stat(abs);
+    if ((st.target ?? st.kind) !== "file") throw new FsError(`${addr} isn't a file`);
+    const rd = this.o.place.read(abs, 0, FILE_MAX);
+    if (rd.more) throw new FsError(`${addr} is too big for this`, "too_large");
+    let text: string;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(rd.data); } catch { throw new BoardToolError("it isn't a whiteboard as it is now (it isn't UTF-8 text)"); }
+    return { board: parseBoard(text), etag: rd.etag, data: rd.data };
+  }
+
+  /** One tool's call, on a file the caller found may be reached. `max`: the answer's characters. */
+  async call(name: string, chat: string, a: Args, at: { abs: string; addr: string }, max = ANSWER): Promise<string> {
+    const { abs, addr } = at, changes = name === "whiteboard_add" || name === "whiteboard_change" || name === "whiteboard_delete";
+    if (!isBoardFile(abs)) throw new FsError(`${addr} isn't a whiteboard (NAME.board.json)`);
+    let mine = this.chats.get(chat);
+    if (!mine || mine.seen.size > SEEN_MAX) this.chats.set(chat, mine = { seen: new Set(), safe: new Map() });
+    const { seen, safe } = mine, room = max - addr.length - 400;
+    try {
+      if (name === "whiteboard_read") return `${addr}\n${readBoard(this.read(abs, addr).board, a, seen, room)}`;
+      if (name === "whiteboard_run") return await this.runItem(chat, a, at, room);
+      if (!changes) throw new FsError(`there's no ${name}`);
+      for (let i = 0; ; i++) {
+        const { board, etag, data } = this.read(abs, addr), before = contentsOf(board).map(short);
+        const done: Done = name === "whiteboard_add" ? addTo(board, a) : name === "whiteboard_change" ? changeIn(board, a, seen, room) : deleteFrom(board, a, seen);
+        const after = new Set(contentsOf(board).map(short)), was = new Set(before), key = this.o.place.stat(abs).path;
+        let has = safe.get(key);
+        if (!has || has.size > SEEN_MAX) safe.set(key, has = new Map());
+        const lost = before.filter((x) => !after.has(x));
+        // (a copy the person has emptied from the Trash since, or put back, is none)
+        const there = lost.some((x) => has!.get(x)) ? new Set(this.o.place.trashList().map((t) => t.id)) : null;
+        if (lost.some((x) => { const at = has!.get(x); return at === undefined || (at !== null && !there!.has(at)); })) {
+          const copy = this.o.place.keep(abs, `${basename(abs).replace(/\.board\.json$/i, "")} (before an agent's change).board.json`, data);
+          for (const x of before) has.set(x, copy.id);
+        }
+        const w = this.o.place.write(abs, Buffer.from(boardText(board), "utf8"), { etag });
+        if ("conflict" in w) {
+          if (w.etag === null) throw new EditError(`${addr} was removed meanwhile. Nothing was written.`);
+          if (i + 1 >= TRIES) throw new EditError(`${addr} is being changed all the time just now. Nothing was written: try again in a moment.`);
+          await new Promise((ok) => setTimeout(ok, 40 * 2 ** i));
+          continue;
+        }
+        // (only what it added is its own: an item it changed may have words of the person's beside its own)
+        if (name === "whiteboard_add") for (const x of after) if (!was.has(x)) has.set(x, has.get(x) ?? null);
+        for (const k of done.wrote) seen.add(k);
+        const back = name === "whiteboard_delete" && lost.some((x) => has!.get(x)) ? " The person can bring it back: the Trash in Files has the whiteboard as it was." : "";
+        return `${done.said}${back}${mathSaid(board, a, done, (md) => markdownProblems(md, null))}`;
+      }
+    } catch (e) {
+      if (e instanceof BoardToolError) throw new EditError(`${addr}: ${e.message}.${changes ? " Nothing was changed." : ""}`);
+      if (e instanceof FsError && e.reason === "not_found") throw new FsError(`${addr} isn't there. Make a new whiteboard with write, as ${BOARD_FORM}`, "not_found");
+      throw e;
+    }
+  }
+
+  private async runItem(chat: string, a: Args, { abs, addr }: { abs: string; addr: string }, room: number): Promise<string> {
+    const { id, mode, cells } = runOf(this.read(abs, addr).board, a), language = LANGUAGE_NAMES[mode] ?? mode;
+    if (NOT_RUN.has(mode)) return `${addr}: [${id}] is ${language}, which isn't run here: its code is unchecked. The person can run it on the whiteboard.`;
+    if (this.o.held(chat)) throw new FsError(`the person holds back what you may do here, so run it yourself: sagebrush board run '${abs.replaceAll("'", "'\\''")}' --json --timeout ${ITEM_S}`);
+    const run = this.o.run();
+    if (!run) throw new FsError("code isn't run on this computer just now");
+    const tmp = mkdtempSync(join(tmpdir(), "sb-whiteboard-run-"));
+    try {
+      const file = join(tmp, "run.board.json"), items = cells.map((code, i) => ({ id: `run${i + 1}`, code }));
+      writeFileSync(file, boardText({ format: "sagebrush-board", version: 1, mode, nodes: items, edges: [] } as any), { mode: 0o600 });
+      const r = await run.run(chat, ["board", "run", file, "--json", "--timeout", String(ITEM_S)], tmp, tmp);
+      let j: any = null;
+      try { j = JSON.parse(r.out); } catch {}
+      const list: any[] = Array.isArray(j?.items) ? j.items : [], last = list.find((x) => x?.id === `run${cells.length}`);
+      if (!last) throw new FsError(`the run didn't finish${r.late ? " in time" : ""}: ${(r.err || r.out).trim().split("\n").slice(-3).join(" ").slice(0, 400)}`);
+      const said = (x: any) => String(x?.error ?? x?.status ?? "failed").trim(), before = list.filter((x) => x !== last && x?.status !== "ok");
+      const shown = (o: any) => (typeof o?.text === "string" ? o.text : `(${String(o?.figure?.title ?? o?.type ?? "an output")})`);
+      const text = [String(last.stdout ?? "").trimEnd(), ...(Array.isArray(last.outputs) ? last.outputs.map(shown) : []), String(last.stderr ?? "").trimEnd()].filter(Boolean).join("\n");
+      const cut = (s: string) => (s.length > room ? `${s.slice(0, room)}\n(cut: ${s.length} characters)` : s);
+      return `${addr}: [${id}] (${language}) was run on a copy${cells.length > 1 ? `, after the ${cells.length - 1} before it` : ""}; the whiteboard isn't changed. ${
+        last.status === "ok" ? (text ? `Its output:\n${cut(text)}` : "It has no output.") : `It failed: ${last.status === "failed" || last.status === "error" ? "" : `${last.status}: `}${said(last).slice(-room)}`}${
+        before.length ? `\n(${before.length} of the ${cells.length - 1} before it failed; the first: ${said(before[0]).split("\n").at(-1)!.slice(0, 300)})` : ""}`;
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+  }
+}
+
+/** The five, for the agents that name files by address (Claude Code, Codex); an open model's are in agents/openmodel/tools.ts,
+ *  by its own rule for what it may reach. */
+export function registerWhiteboardTools(t: ToolTable, boards: HostWhiteboards, files: ReturnType<typeof registerFileTools>) {
+  for (const w of WHITEBOARD_TOOLS) t.register({
+    name: w.name, description: w.doc,
+    inputSchema: { type: "object", properties: { ...w.args, path: { type: "string", description: "an address: <host>:~/path (under the home folder) or <host>:/path" } }, required: w.required, additionalProperties: false },
+    handler: files.answer((a, chat) => boards.call(w.name, chat, a, files.resolve(a.path))),
+  });
+}

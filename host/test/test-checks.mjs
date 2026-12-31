@@ -133,7 +133,7 @@ const views = () => calls().filter((c) => c.argv[0] !== "auth");
 {
   const t0 = new Checker({ resolvePath: () => null, inside: () => false, gh: () => null });
   const r = await t0.run({ kind: "gh-pr", repo: "a/b", number: 1 });
-  ok(r.status === "unavailable" && r.error === "no gh on this host" && /unavailable: no gh/.test(renderCheck({ kind: "gh-pr", repo: "a/b", number: 1 }, r)), "no gh: unavailable, said so", r);
+  ok(r.status === "unavailable" && r.error === "no gh there: it isn't installed" && /unavailable: no gh/.test(renderCheck({ kind: "gh-pr", repo: "a/b", number: 1 }, r)), "no gh: unavailable, said so", r);
   process.env.GH_STUB_AUTH = "1";
   const n0 = views().length;
   const t1 = new Checker({ resolvePath: () => null, inside: () => false, gh: () => GH });

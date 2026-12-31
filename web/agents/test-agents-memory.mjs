@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { newDevice, pairedClient } from "../../host/test/client.mjs";
 
@@ -298,7 +298,7 @@ try {
   const learn = (key) => H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: key.slice(0, 4), key });
   learn("onerror=window");
   await press(`note ${ID}/${fact}`); await press(`pinned ${ID}/${fact}`);
-  ok("M-pin", await said(/for are given it now.*A key this host knows was in it/) && (await note(fact)).pinned && (await note(fact)).body.startsWith("<img src=x [key]"), "pinned", await text(D));
+  ok("M-pin", await said(/for are given it now.*A key Sagebrush knows was in it/) && (await note(fact)).pinned && (await note(fact)).body.startsWith("<img src=x [key]"), "pinned", await text(D));
   await press(`edit ${ID}/${fact}`);
   await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("text"))}); e.focus(); getSelection().collapse(e, 0); })()`); await sleep(60);
   await send("Input.insertText", { text: "Words of mine. " });
@@ -317,7 +317,7 @@ try {
   await shot("memory-log");
   learn("Measured");
   await press(`undo ${ID}`);
-  ok("M-undo", await said(/Put back.*A key this host knows was in it/) && !(await note(fact)).body.startsWith("Words of mine"), "and puts it back");
+  ok("M-undo", await said(/Put back.*A key Sagebrush knows was in it/) && !(await note(fact)).body.startsWith("Words of mine"), "and puts it back");
   await press("all");
   await press(`note ${ID}/${fact}`); if (!(await ev(`!!document.querySelector(${JSON.stringify(key("archived"))})`))) await press(`note ${ID}/${fact}`);
   await press("archived");
@@ -382,7 +382,7 @@ try {
     // (a computer that takes no version)
     const asked = [], none = (raw) => { asked.push(raw.version); return raw.version === undefined ? undefined : { error: { code: -32602, message: "there's no field version" } }; };
     before["memory.change"] = before["memory.edit"] = none;
-    const was = JSON.stringify(await note(b)), old = /^lab box runs an older host program[^]*nothing was changed/;
+    const was = JSON.stringify(await note(b)), old = /^lab box runs an older Sagebrush[^]*nothing was changed/;
     await press("approve");
     ok("M-unseen-old", await said(old) && JSON.stringify(await note(b)) === was, "an older computer: not approved, and said to need an update", await text(D));
     await press("pinned"); const pin = await said(old);
@@ -710,8 +710,8 @@ try {
     // (a computer whose program has no memory)
     const far2 = H2.memory.all().length;
     before["memory.list"] = (raw, verbs) => (verbs === table2 ? { error: { code: -32601, message: "no method" } } : undefined);
-    await go2("old"); await openMem("workshop"); await has(D + ".win-body", /older host program/); await press(`go ${ID2}`);
-    ok("M-old-host", await has(D + ".win-body", /workshop runs an older host program/) && await value("host new") === ID2 && await ev(`document.querySelector(${JSON.stringify(key("keep new"))}).disabled`), "words for a computer that can't keep them: it says so, and sends them nowhere else", await body());
+    await go2("old"); await openMem("workshop"); await has(D + ".win-body", /older Sagebrush/); await press(`go ${ID2}`);
+    ok("M-old-host", await has(D + ".win-body", /workshop runs an older Sagebrush/) && await value("host new") === ID2 && await ev(`document.querySelector(${JSON.stringify(key("keep new"))}).disabled`), "words for a computer that can't keep them: it says so, and sends them nowhere else", await body());
     await type("line new", "For the workshop"); await choose("host new", ID); await press("keep new");
     ok("M-old-moved", await said(/^Kept on lab box/) && (await notes()).some((x) => x.description === "For the workshop") && H2.memory.all().length === far2, "another chosen by the person keeps them");
     delete before["memory.list"]; await shut();
@@ -810,12 +810,12 @@ try {
     await press("upload done"); await up(file({ ...notes[0], description: "Ship on Tuesdays" }, notes[1])); await press("upload go");
     ok("M-up-again", await has(D + ".win-body", /Added 0 notes on lab box\. 2 were there already\./), "the same file again: nothing twice", await body());
     await press("upload done");
-    // (for every agent on every host, many)
+    // (for every agent on every computer, many)
     await up(file(...Array.from({ length: 450 }, (_, i) => ({ kind: "lesson", scope: "group:beta", description: `Lesson ${i}`, body: "x", ...(i ? {} : { private: true }) }))));
     await until(`!!document.querySelector(${JSON.stringify(key("upload to"))})`); await choose("upload to", "global");
-    ok("M-up-group", await has(D + ".win-body", /449 notes to upload[^]*1 marked to stay on its host is left out[^]*449 of them were for one group of agents only: here every agent gets them/), "a group's notes for every agent: said before", await body());
+    ok("M-up-group", await has(D + ".win-body", /449 notes to upload[^]*1 marked to stay on its computer is left out[^]*449 of them were for one group of agents only: here every agent gets them/), "a group's notes for every agent: said before", await body());
     await press("upload go");
-    ok("M-up-global", await has(D + ".win-body", /Added 449 notes for every agent on every host\./, 20000), "all of a long file, for every agent on every host", await body());
+    ok("M-up-global", await has(D + ".win-body", /Added 449 notes for every agent on every computer\./, 20000), "all of a long file, for every agent on every computer", await body());
     await press("upload undo"); await has(D + ".win-body", /Taken back/); await press("upload done");
     ok("M-up-back", await seen(`!!document.querySelector("dialog.win .mem-tools")`), "and back at the list", await body());
   }

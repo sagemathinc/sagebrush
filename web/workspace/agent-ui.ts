@@ -50,7 +50,7 @@ export function readConnect(text: string, port = ""): { code: string; port: numb
   const t = text.trim();
   if (!t) return { error: "Paste the link your agent gave." };
   let code = "", p = "";
-  if (/[#&]host=/.test(t) && /[#&]key=/.test(t)) return { error: "That's a host's pairing link: open it in a new tab to pair this browser with the host." };
+  if (/[#&]host=/.test(t) && /[#&]key=/.test(t)) return { error: "That's a computer's pairing link: open it in a new tab to pair this browser with that computer." };
   const q = /[?&]pair=([^&#\s]*)/.exec(t);
   if (q) {
     // (a malformed %-escape is a link that isn't the agent's, said as any other)

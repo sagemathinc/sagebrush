@@ -240,7 +240,7 @@ export function hostPast(g: PastGlue) {
     if (view !== v || v.from !== from) return;
     // (nor asked for without end where the host has less than it said)
     if (typeof r === "string" || (way === "up" ? after + r.events.length !== from : after + r.events.length <= v.to && v.to < v.last)) {
-      v.failed = { at: Date.now(), why: typeof r === "string" ? r : "the host has less than it said" };
+      v.failed = { at: Date.now(), why: typeof r === "string" ? r : "that computer has less than it said" };
       note();
       setTimeout(look, 3000);
       return;

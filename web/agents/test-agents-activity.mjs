@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { newDevice, pairedClient } from "../../host/test/client.mjs";
 
@@ -235,7 +235,7 @@ try {
   await press(`resume ${ID}/${ping}`);
   ok("A-on-again", await said(/It runs again/) && (await verb(c1, "sensor.list")).items.find((i) => i.id === ping).state === "active", "and on again");
   gone.add("sensor.suspend"); await press(`suspend ${ID}/${ping}`);
-  ok("A-older", await said(/lab box runs an older host program, which can't do this\. Update it there/), "a computer that can't yet: said, nothing else"); gone.clear();
+  ok("A-older", await said(/lab box runs an older Sagebrush, which can't do this\. Update it there/), "a computer that can't yet: said, nothing else"); gone.clear();
   ok("A-woken", await seen(`[...document.querySelectorAll("#log .marker")].some((e) => /^Woken by “Night report”: "fine"(, and \\d more)?$/.test(e.textContent))`, 15000), "the chat says what woke its agent", await ev(`[...document.querySelectorAll("#log .marker")].map((e) => e.textContent)`));
   const v2 = await propose(nightly, { kind: "script", title: "Night report", purpose: "", language: "sh", script: "echo two" }, ping);
   ok("A-version", v2 === ping && await has(D + ".act-ask", /proposed a new version of this/), "a new version says it's one", await body());

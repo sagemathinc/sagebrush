@@ -1,7 +1,8 @@
 // The sagebrush-host executable: one program for the host and everything around it.
 //   sagebrush-host [run] [host options]       the host (main.ts)
 //   sagebrush-host install | uninstall | adopt | pair | upgrade | rollback ...   (release/service.ts)
-//   sagebrush-host browsers [remove CODE]     the browsers paired with it (release/browsers.ts)
+//   sagebrush-host browsers [yes|remove CODE] the browsers paired with it (release/browsers.ts)
+//   sagebrush-host pause | resume             everything it runs here stops, or goes on (release/stop.ts)
 //   sagebrush-host subscriptions [move on]    how it chooses among several subscriptions (release/subscriptions.ts)
 //   sagebrush-host agent new NAME, list       agents made here, one or many at once (agents/make-agents-cli.ts)
 //   sagebrush-host agent send NAME ...        a script's message to an agent here (messages/from-program-cli.ts)
@@ -16,17 +17,21 @@
 // `sagebrush host ...` runs this program too: the sagebrush command hands its arguments over (packages/sagebrush).
 import { browsersCli } from "./release/browsers.ts";
 import { adopt, install, pairCli, uninstall, upgradeCli } from "./release/service.ts";
+import { stopCli } from "./release/stop.ts";
 import { subscriptionsCli } from "./release/subscriptions.ts";
 import { VERSION } from "./release/version.ts";
 
-const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
+const HELP = `sagebrush-host ${VERSION}: Sagebrush's program for a computer where agents work
   sagebrush-host [run] [--dir D] [--name N] [--work W] [--relay URL] [--site URL] [--origin O]... [--port P]
                        [--direct on|local|off]
   sagebrush-host install [--dir D] [--name N] [--update-url URL] [--channel dev|stable] [--no-start] [--now] [--wait SECONDS]
-                         [--allow-downgrade] [--new-path] [host options]
+                         [--allow-downgrade] [--new-path] [options of run]
   sagebrush-host pair [--dir D]
   sagebrush-host browsers [--dir D]
+  sagebrush-host browsers yes CODE [--dir D]
   sagebrush-host browsers remove CODE... [--dir D]
+  sagebrush-host pause [--dir D]
+  sagebrush-host resume [--dir D]
   sagebrush-host subscriptions [move on|off | ask on|off] [--dir D]
   sagebrush-host agent new NAME [--n 7-10] [--on claude|codex] [--title T] [--folder F] [--model M] [--effort E]
                            [--account A] [--tags a,b] [--first FILE | --first-text TEXT] [--dry-run] [--dir D]
@@ -40,7 +45,8 @@ const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
   sagebrush-host upgrade [--now] [--cancel] [--status] [--check] [--dir D]
   sagebrush-host rollback [--now] [--dir D]
   sagebrush-host adopt [--dir D]
-  sagebrush-host version`;
+  sagebrush-host version
+  sagebrush-host licenses`;
 
 export async function cli(argv: string[]): Promise<void> {
   const [cmd, ...rest] = argv;
@@ -50,11 +56,13 @@ export async function cli(argv: string[]): Promise<void> {
     case "adopt": return adopt(rest);
     case "pair": return pairCli(rest);
     case "browsers": return browsersCli(rest);
+    case "pause": case "resume": return stopCli(cmd, rest);
     case "subscriptions": return subscriptionsCli(rest);
     case "agent": { const { agentCli } = await import("./agentfile/cli.ts"); return agentCli(rest); }
     case "upgrade": return upgradeCli(rest);
     case "rollback": return upgradeCli(rest, true);
     case "version": case "--version": case "-V": console.log(VERSION); return;
+    case "licenses": case "licences": { const { licenses } = await import("./release/licenses.ts"); console.log(await licenses()); return; }
     case "help": case "--help": case "-h": console.log(HELP); return;
     case "tools-server": { const { runToolServer } = await import("./tools/server.ts"); return runToolServer(); }
     case "direct-link": { const { runDirect } = await import("./link/direct-run.ts"); return runDirect(); }

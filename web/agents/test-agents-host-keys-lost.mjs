@@ -3,7 +3,7 @@
 // all the same, on the Agents page as a person uses it, in headless Chromium against assembled hosts:
 //   HL-1  paired by a link, a chat there; after a reload connected with the key the host knows, and no new link
 //   HL-2  two hosts, a key for each, both there after a reload; and in a second tab
-//   HL-3  Forget this host, and a browser removed by its host: a new link pairs it with a new key
+//   HL-3  Forget a computer, and a browser removed by its host: a new link pairs it with a new key
 //   HL-4  Sign out, here and in another tab: no hosts, and no key is left
 //   HL-5  a kept key that can't be read any more: the page says to pair it again, asks the host with no other key, and
 //         leaves what's kept as it is; a new link pairs it
@@ -13,7 +13,7 @@
 import "../own-home.mjs";
 import { join } from "node:path";
 import { check, spawnTracked, tempHome } from "../../host/test/kit.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { startServe } from "../test-port.mjs";
 import { LOST_X25519 } from "../workspace/lost-x25519.mjs";
 import { browser } from "./a14-cases.mjs";
@@ -134,8 +134,8 @@ const parts = {
     const P = await tab(), first = await P.pair("den"), [k1] = known("den");
     good("-pair", first.on, "(paired)", [first, said()]);
     if (!first.on) return;
-    await P.about("den"); await P.press(`[...${PAGE}.querySelectorAll("button")].find((b) => b.textContent === "Forget this host")`);
-    good("-forget", (await P.seen(`!${head("den")}`)) && known("den").length === 0 && !Object.keys(await P.kept()).length, "Forget this host: gone here with its key, and the host has let this browser go", [known("den"), await P.kept(), said()]);
+    await P.about("den"); await P.press(`[...${PAGE}.querySelectorAll("button")].find((b) => b.textContent.startsWith("Forget "))`);
+    good("-forget", (await P.seen(`!${head("den")}`)) && known("den").length === 0 && !Object.keys(await P.kept()).length, "Forget it: gone here with its key, and the host has let this browser go", [known("den"), await P.kept(), said()]);
     const again = await P.pair("den"), [k2] = known("den");
     good("-again", again.on && known("den").length === 1 && k2 !== k1 && !!own(await P.kept(), "den"), "a new link pairs it, with a new key", [again, k1, k2, said()]);
     const other = "B".repeat(42) + "E", S = hosts.den.transport.sessions;

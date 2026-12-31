@@ -12,6 +12,8 @@ import { linuxOrigin } from "../../workspace/linux-origin";
 import { FIND_MESSAGE, findMessage } from "../find-message";
 import { messagePictures, type MessagePictures } from "../../workspace/message-pictures";
 import { modelPicture } from "../../workspace/model-picture";
+import { drawnIn } from "../../workspace/drawn";
+import { attachFolder } from "../attach";
 import { fileTools, FILE_TOOLS, missedNotice, type FileToolsDeps } from "../om/file-tools";
 import { PAGE_READ_MAX } from "../om/read-format";
 import { linuxCloudSide } from "./linux-cloud";
@@ -30,12 +32,13 @@ import { linuxBegun, linuxOff } from "./linux-may";
 import { claimLinux, dropLinux, shareLinux, terminalElsewhere } from "./linux-tab";
 import { openLocationFile } from "./location-file";
 import { myFilesView, onMyFiles } from "./my-files";
+import * as pictures from "./pictures";
 import { renderComposer } from "./render";
 import { submit } from "./send";
 import { current, state } from "./session";
 import { addMarker } from "./sidebar";
 import { demoStill, editor, linuxClaude, linuxOf, linuxOpen, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
-import { changeOpenModel, hasOpenModel, linuxCloudHere, runCellsHere, stopOpenModel } from "./open-models";
+import { changeOpenModel, hasOpenModel, linuxCloudHere, runCellsHere, stopOpenModel, whiteboardsHere } from "./open-models";
 import { uiNext } from "./ui-flag";
 import { PI_MARK, PI_TITLE } from "../../workspace/agent-chat/pi-mark";
 import type { Thread } from "../../workspace/agent-chat/events";
@@ -54,6 +57,7 @@ import type { Thread } from "../../workspace/agent-chat/events";
 //     written); where they are only read, the notebook is run on a copy, and code changes no file;
 //   - the pictures of the person's message, sent with it (message-pictures.ts): this browser's attachments that message
 //     names, and no others, drawn again by this page;
+//   - a picture Codex drew: kept beside this browser's attachments, under a name of this page's, to be shown in its chat;
 //   - the memory and the board all the person's agents share (page/global.ts), unless turned off for the chat: read, and
 //     written as an agent's, never as the person's;
 //   - My files at /cloud in that Linux, where My files is on (page/linux-cloud.ts, om/linux-cloud.ts): read, and written, by
@@ -86,6 +90,7 @@ function filesFor(c: FrameCall): FileToolsDeps {
     sees: true,
     // (notebook_check's code cells, run on a copy in a fresh interpreter, as an open model's are)
     runCells: runCellsHere,
+    whiteboards: whiteboardsHere,
   };
 }
 // (make: asked for at the call: this module may be run before open-models.ts, which comes to it by the sidebar)
@@ -137,6 +142,18 @@ function picturesOf(message: string): Promise<MessagePictures> | null {
   return got;
 }
 
+/** A picture Codex drew, kept with those the person attaches to that chat, and shown from there. The agent chose none of
+ *  it but the bytes, which are judged; its name is made here, and it takes no file's place. */
+async function keepDrawn(chat: string, bytes: Uint8Array) {
+  const is = drawnIn(bytes), folder = attachFolder(chat);
+  if ("why" in is) return is;
+  if (!workspace || !folder) return { why: "drawn, but it couldn't be kept here" };
+  const path = `${folder}/drawn-${[...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, "0")).join("")}.${is.ext}`;
+  await workspace.create(path, { content: bytes });
+  pictures.put(chat, path, bytes);
+  return { path, w: is.w, h: is.h };
+}
+
 /** Whether /cloud was offered as Linux was last told (null: this page has offered no Linux yet). */
 let cloudWas: boolean | null = null;
 /** Claude and Codex in this browser, made once: ready at once (nothing starts until a chat's turn or >_ needs it). */
@@ -145,7 +162,7 @@ export async function offerLinuxClaude(): Promise<void> {
   const origin = linuxOrigin();
   if (!origin) return;
   try {
-    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, ...(uiNext() ? { icon: terminalIcon } : {}), grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, cloud, pictures: picturesOf, more: globalContext, still: globalStill, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), changed: () => { renderComposer(); renderHeader(); }, may: linuxOpen, begun: linuxBegun, off: linuxOff, ...(uiNext() ? { claim: claimLinux, dropped: dropLinux, shares: shareLinux, elsewhere: terminalElsewhere } : {}) }));
+    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, ...(uiNext() ? { icon: terminalIcon } : {}), grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, cloud, pictures: picturesOf, drew: keepDrawn, more: globalContext, still: globalStill, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), changed: () => { renderComposer(); renderHeader(); }, may: linuxOpen, begun: linuxBegun, off: linuxOff, ...(uiNext() ? { claim: claimLinux, dropped: dropLinux, shares: shareLinux, elsewhere: terminalElsewhere } : {}) }));
     // (My files turned on, or off, while Linux runs: said to it, once each, also where it's offered again after a no)
     if (cloudWas === null) onMyFiles(() => { if (cloud.on() !== cloudWas) { cloudWas = !cloudWas; linuxClaude?.regrant(); } });
     cloudWas = cloud.on();
