@@ -77,6 +77,7 @@ import { calledTag } from "../project-names";
 import { hostState, stateMark, whenGone } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostPast } from "./host-past";
+import { texFiles, texGoes } from "../../workspace/hostlink/tex-kept";
 
 /** The pinned chats. "new": pinned here since the account's list was looked at (hostlink/account-local.ts). */
 type Pinned = Record<string, true | "new">;
@@ -1876,7 +1877,7 @@ function panel(id: string, view?: HostAt) {
   openHostPage(dialog("host-page-dlg", l.record.name), { link: l.link, chats: () => l.chats.chats, words: () => words(l), state: () => stateOf(l), create: () => void create(id), terminal: () => openHostShell(l.record), forget: (d) => void forget(l, d) }, view);
 }
 async function forget(l: Live, d: HTMLDialogElement) {
-  if (!confirm(forgetAsks(l.record))) return;
+  if (!confirm(forgetAsks(l.record, texGoes(await texFiles(`machine:${l.record.id}`))))) return;
   d.close();
   await forgetIt(l.record);
   sync();

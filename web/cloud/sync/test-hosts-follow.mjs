@@ -161,10 +161,15 @@ await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, ti
     ok(n === 1 && await seen(a, `${SECTIONS}.length === 41`), "b: a 41st host stays in this browser only, and that's said; the others have the 40", [n, (await a.ev(SECTIONS)).length]);
   }
 
-  // ---- forgotten in one
+  // ---- forgotten in one; text typed in its .tex files and kept only in this browser (tex-kept.ts) goes with it, another host's stays
+  const LAB = await lab.host.ask("id"), DRAFTS = `(async () => { const l = []; for (const n of ["sagebrush-tex-kept", "sagebrush-tex-kept-own"]) l.push(...await new Promise((ok) => { const r = indexedDB.open(n); r.onsuccess = () => { const q = r.result.transaction("drafts").objectStore("drafts").getAll(); q.onsuccess = () => { r.result.close(); ok(q.result.map((x) => x.id)); }; }; })); return l.sort().join(); })()`;
+  await b.ev(`(async () => { for (const [n, place, id] of ${J([["sagebrush-tex-kept", LAB, "lab1"], ["sagebrush-tex-kept-own", LAB, "lab2"], ["sagebrush-tex-kept", "a".repeat(27), "other"]])}) await new Promise((ok, no) => { const r = indexedDB.open(n, 1); r.onupgradeneeded = () => r.result.createObjectStore("drafts", { keyPath: ["file", "id"] }); r.onerror = no; r.onsuccess = () => { const t = r.result.transaction("drafts", "readwrite"); t.objectStore("drafts").put({ file: JSON.stringify(["machine:" + place, "/a.tex"]), id, at: Date.now(), place: "machine:" + place, text: "typed", was: [], base: null }); t.oncomplete = () => { r.result.close(); ok(); }; }; }); return true; })()`);
+  ok((await b.ev(DRAFTS)) === "lab1,lab2,other", "(text typed in .tex files of two hosts, kept in b)", await b.ev(DRAFTS));
   await about(b);
   await b.ev(`([...${LIST}.querySelectorAll(".arts-item")].find((x) => x.querySelector("b").textContent === "my lab").querySelector(".sb-forget").click(), true)`);
   await b.until(`!${SECTIONS}.includes("On my lab")`, 30000);
+  for (let t = 0; t < 50 && (await b.ev(DRAFTS)) !== "other"; t++) await sleep(100);
+  ok((await b.ev(DRAFTS)) === "other", "forgotten in b: what was typed in its .tex files and kept there is gone, another host's isn't", await b.ev(DRAFTS));
   for (const P of [a, c]) await look(P);
   ok(await seen(a, `!${SECTIONS}.includes("On my lab")`, 90000) && await seen(c, `!${SECTIONS}.includes("On my lab")`, 90000) && (await devices()).length === 0, "forgotten in b: gone in a and c too, and the host lets none of them in", [await now(a), await now(c), await devices()]);
   await load(a, 0); await sleep(3000);

@@ -11,6 +11,7 @@ import { accountHash } from "../sync-protocol/protocol";
 import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_FORGOTTEN, HOSTS_KEY, inDoubt, LEAVING_KEY, linkEpoch, lossAtSignOut, OWNER_KEY, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
 import { accountAsked, doubtHere, DOUBT_EVENT, DOUBT_KEY, filesLocked, noAccounts, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "./signed-in";
 import { showReloadNotice } from "./notice";
+import { texFiles, texSaid } from "./hostlink/tex-kept";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -614,7 +615,8 @@ export const DELETE_MAYBE_ONLY_HERE_QUESTION =
 
 /** Keeping a bookmark at sign-in makes it yours here. Only a host can carry it to another browser. */
 async function mayForget(deleting: boolean, ask: (text: string) => boolean): Promise<boolean> {
-  const here = await lossAtSignOut().catch(() => null);
+  const [typed, here] = await Promise.all([texFiles(), lossAtSignOut().catch(() => null)]), it = typed === null ? "any such text" : "it";
+  if (typed !== 0 && !ask(`${texSaid(typed)} ${deleting ? `Deleting your account deletes ${it}, and nothing brings it back. Delete your account` : `Signing out deletes ${it}. Sign out`} anyway?`)) return false;
   if (!here) return ask(deleting ? DELETE_MAYBE_ONLY_HERE_QUESTION : MAYBE_ONLY_HERE_QUESTION);
   const n = here.bookmarks;
   if (!n) return !here.other || ask(deleting ? DELETE_ONLY_HERE_QUESTION : ONLY_HERE_QUESTION);

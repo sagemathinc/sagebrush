@@ -37,6 +37,7 @@
 
 import { within } from "../../board/idb-open";
 import { doubted, signedInHere } from "../signed-in";
+import { FILE_KEPT, TEX_DB, TEX_OWN_DB } from "./tex-kept";
 
 /** The host records' localStorage key (hosts.ts). */
 export const HOSTS_KEY = "sb-hosts-v1";
@@ -114,7 +115,7 @@ export const HOSTS_ARRANGED = "sb-hosts-arranged";
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). FILE_KEPT_PREFIX: the same of the
  *  hosts' files in localStorage, for after the tab is closed (kept-files.ts; the draft's id third in the JSON). */
-export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", DRAFTS_AT_KEY = "sb-drafts-at-v1", HOME_TABS_KEY = "sb-home-tabs-v1", SIDE_ORDER_KEY = "sb-side-order", SIDE_FOLDED_KEY = "sb-side-folded", UNSAVED_PREFIX = "sb-location-unsaved:", FILE_KEPT_PREFIX = "sb-host-file-kept:";
+export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", DRAFTS_AT_KEY = "sb-drafts-at-v1", HOME_TABS_KEY = "sb-home-tabs-v1", SIDE_ORDER_KEY = "sb-side-order", SIDE_FOLDED_KEY = "sb-side-folded", UNSAVED_PREFIX = "sb-location-unsaved:", FILE_KEPT_PREFIX = FILE_KEPT;
 /** The Files tree's own (files-tree.ts): the listings last seen, the folders open, the places seen, the large folders,
  *  and the addresses of the files opened last. */
 export const FILES_KEEP_KEY = "sb-files-v1", FILES_OPEN_KEY = "sb-files-open-v1", FILES_SEEN_KEY = "sb-files-seen-v1", FILES_BIG_KEY = "sb-files-big-v1", FILES_RECENT_KEY = "sb-files-recent-v1";
@@ -596,7 +597,7 @@ const keepOnlyHere = async (turn: AbortSignal): Promise<boolean> => (await throu
  *  which has asked about them.
  *  `keys`: the private links' too. Only a sign-out that has said so takes them: not another account's sign-in, nor an account's
  *  deletion (they may be somebody else's), for nobody can bring a key back (account.ts: othersKeys, forgetDeleted). */
-const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null, keys = true) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_FILES_DB, sure), deleteDb(HOST_COPIES_DB, sure), !keys || deleteDb(LINK_KEYS_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
+const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null, keys = true) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_FILES_DB, sure), deleteDb(HOST_COPIES_DB, sure), deleteDb(TEX_DB, sure), !keys || deleteDb(LINK_KEYS_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
 
 /** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out; "":
  *  nobody, for what is about to be paired here, which goes on). */
@@ -644,7 +645,7 @@ export async function forgetHosts(ask?: () => Promise<unknown>, read?: () => Pro
   const from = Date.now(), before = leaving(), keep = !keysToo && !takesKeys(before);
   if (ask) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: ownerNow() ?? links.said ?? before?.of ?? "", ...(keep ? { keep } : {}) })); } catch {}
   forgetNow();
-  const gone = deleteAll(undefined, undefined, !keep);
+  const gone = Promise.all([deleteAll(undefined, undefined, !keep), deleteDb(TEX_OWN_DB)]).then((l) => l.every(Boolean));
   void gone.then((sure) => { const p = leaving(); if (sure && p?.at === from) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ ...p, gone: true })); } catch {} });
   if (ask) {
     try { await ask(); } catch {}

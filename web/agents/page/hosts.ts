@@ -33,6 +33,7 @@ import { chooseNext, uiNext } from "./ui-flag";
 import { hostAgents } from "./state";
 import { leftSaid } from "./kept-files";
 import { icon } from "../../workspace/icons";
+import { forgetTex, texFiles, texGoes } from "../../workspace/hostlink/tex-kept";
 
 declare const __SB_RELAYS__: string[] | undefined;
 declare const __SB_RELAY_SELF_HOSTS__: string[] | undefined;
@@ -97,8 +98,9 @@ function stillThere(said: HostSaid, more: string) {
 }
 
 const inAccount = (id: string) => !!accountHosts()?.list?.hosts.some((h) => h.id === id);
-/** What forgetting a host means, as a question: of the account's, in every browser of the person's. */
-export const forgetAsks = (h: HostRecord) => `Forget ${h.name} in ${inAccount(h.id) ? "all your browsers" : "this browser"}? Its chats and files stay on it; to reach it again, pair it with a new link from it.${leftSaid(h.id)}`;
+/** What forgetting a host means, as a question: of the account's, in every browser of the person's.
+ *  tex: what of its LaTeX files' text goes with it (texGoes). */
+export const forgetAsks = (h: HostRecord, tex: string) => `Forget ${h.name} in ${inAccount(h.id) ? "all your browsers" : "this browser"}? Its chats and files stay on it; to reach it again, pair it with a new link from it.${leftSaid(h.id)}${tex && ` ${tex}`}`;
 /** What there is to say of a host and the person's other browsers, and what they can do about it. */
 function aboutOthers(h: HostRecord): { text: string; keep?: true } | null {
   const F = accountHosts();
@@ -135,6 +137,7 @@ export async function forget(h: HostRecord): Promise<boolean> {
   if (inAccount(h.id)) {
     const went = (await accountHosts()!.forget([h.id]).finally(() => byHand.delete(h.id))).get(h.id) ?? "away";
     if (linkEpoch() !== at) return false;
+    if (!hostRecords().some((x) => x.id === h.id)) void forgetTex(`machine:${h.id}`);
     const kept = !(await keepListed());
     if (linkEpoch() !== at) return false;
     for (const f of onForgot) f(h);
@@ -146,7 +149,7 @@ export async function forget(h: HostRecord): Promise<boolean> {
   const r = await forgetHost(h, { relays, token: hostLinkAuth.token }).finally(() => byHand.delete(h.id));
   // (what this browser kept of its chats and its files too, whichever UI this is and whichever showed them)
   let gone = true;
-  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id, false, (k) => its.has(k), true); forgetSent(h.id); gone = await keepListed(); void hostFiles().keepOnly(new Set(hostRecords().map((x) => x.id))); }
+  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id, false, (k) => its.has(k), true); forgetSent(h.id); void forgetTex(`machine:${h.id}`); gone = await keepListed(); void hostFiles().keepOnly(new Set(hostRecords().map((x) => x.id))); }
   // (signed out, or somebody else's page by now: its name isn't for them)
   if (linkEpoch() !== at) return false;
   const said = r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`;
@@ -202,8 +205,11 @@ function hostsList(d: HTMLDialogElement) {
       const id = (b.closest("[data-id]") as HTMLElement).dataset.id!;
       const h = list.find((x) => x.id === id) as HostRecord;
       // (text typed in its files that isn't there yet would go too: asked first)
-      if ((inAccount(h.id) || leftSaid(h.id)) && !confirm(forgetAsks(h))) return;
+      // (looking for a .tex's may take a moment: the button says so from the start)
+      const word = b.textContent;
       b.disabled = true; b.textContent = "Forgetting…";
+      const tex = texGoes(await texFiles(`machine:${id}`));
+      if ((inAccount(h.id) || leftSaid(h.id) || tex) && !confirm(forgetAsks(h, tex))) { b.disabled = false; b.textContent = word; return; }
       if (await forget(h)) hostsList(d);
     };
   }
