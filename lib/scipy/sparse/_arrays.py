@@ -103,43 +103,13 @@ def _new(fmt, matrix, shape, dtype, entries, index=None, canonical=False, raw=Fa
     return obj
 
 
-class matrix:
-    """2-D result of a legacy sparse matrix reduction or dense conversion."""
-    def __init__(self, a):
-        if a.ndim > 2:
-            shape = tuple(n for n in a.shape if n > 1)
-            if len(shape) > 2:
-                raise ValueError("shape too large to be a matrix.")
-            a = a.reshape((1,) * (2 - len(shape)) + shape)
-        self.A = a
+def matrix(a):
+    """An array as numpy's own matrix, the dense result of a legacy sparse matrix. (numpy loads the class on first use)"""
+    return np._as_matrix(a)
 
-    def __array__(self, dtype=None, copy=None):
-        return self.A.astype(dtype) if dtype is not None else self.A
 
-    def __repr__(self):
-        return "matrix(" + repr(self.A)[6:].replace("\n", "\n ")
-
-    def __str__(self):
-        return str(self.A)
-
-    def __getitem__(self, key):
-        result = self.A[key]
-        if result.ndim == 1:
-            column = isinstance(key, tuple) and isinstance(key[0], slice)
-            result = result.reshape((-1, 1) if column else (1, -1))
-        return matrix(result) if result.ndim else result
-
-    @property
-    def T(self):
-        return matrix(self.A.T)
-
-    def astype(self, dtype, copy=True):
-        return matrix(self.A.astype(dtype, copy=copy))
-
-    def __getattr__(self, name):
-        if name in ("tolist", "shape", "dtype", "ndim", "size", "item"):
-            return getattr(self.A, name)
-        raise AttributeError(f"'matrix' object has no attribute '{name}'")
+def _is_matrix(x):
+    return isinstance(x, np._matrix_type)
 
 
 def _scalarlike(x):
@@ -151,7 +121,7 @@ def _scalarlike(x):
 
 def _operand(x):
     """An operand as an array, a scalar or a sparse array. NotImplemented leaves an unknown object to its own method."""
-    if isinstance(x, matrix):
+    if _is_matrix(x):
         return x.A
     if isinstance(x, np.ndarray) and not x.ndim:
         return x[()]
@@ -1766,7 +1736,7 @@ class _Sparse:
 
     def multiply(self, other):
         """Multiply elementwise by a scalar, a dense array or a sparse one, broadcasting two dimensions."""
-        if isinstance(other, matrix):
+        if _is_matrix(other):
             other = other.A
         if _scalarlike(other):
             return self._scale(other)
@@ -1864,7 +1834,7 @@ class _Sparse:
         return matrix(out) if self._matrix else out
 
     def __add__(self, other):
-        if isinstance(other, matrix):
+        if _is_matrix(other):
             other = other.A
         if _scalarlike(other):
             if other == 0:
@@ -1883,7 +1853,7 @@ class _Sparse:
         return self.__add__(other)
 
     def __sub__(self, other):
-        if isinstance(other, matrix):
+        if _is_matrix(other):
             other = other.A
         if _scalarlike(other):
             if other == 0:
@@ -1903,7 +1873,7 @@ class _Sparse:
         return matrix(a) if self._matrix else a
 
     def __rsub__(self, other):
-        if isinstance(other, matrix):
+        if _is_matrix(other):
             other = other.A
         if _scalarlike(other):
             if other == 0:
@@ -1953,7 +1923,7 @@ class _Sparse:
                      np.array(ptr, dtype=np.int64), index)
 
     def _comparison(self, other, op):
-        dense = isinstance(other, matrix)
+        dense = _is_matrix(other)
         other = _operand(other)
         if other is NotImplemented:
             return other
@@ -2003,7 +1973,7 @@ class _Sparse:
         return self._comparison(other, operator.ge)
 
     def _extremum(self, other, op):
-        dense = isinstance(other, matrix)
+        dense = _is_matrix(other)
         other = _operand(other)
         if other is NotImplemented:
             raise NotImplementedError("maximum or minimum with an unrecognized array type is not supported")
@@ -2049,8 +2019,8 @@ class _Sparse:
                 raise ValueError("matmul: dimension mismatch with signature (n,k=%d),(k=%d,m)->(n,m)"
                                  % (n, other.shape[0]))
             return self._product(other)
-        wrap = isinstance(other, matrix) and self._matrix
-        other = other.A if isinstance(other, matrix) else np.asanyarray(other)
+        wrap = _is_matrix(other) and self._matrix
+        other = other.A if _is_matrix(other) else np.asanyarray(other)
         if other.ndim == 0 and other.dtype.kind == "O":
             return NotImplemented
         if other.ndim > 2:
@@ -2195,7 +2165,7 @@ class _Sparse:
     def _rmatmul(self, other):
         if _scalarlike(other):
             return self._scale(other)
-        if isinstance(other, matrix):
+        if _is_matrix(other):
             flipped = other.T
         else:
             flipped = other.transpose() if hasattr(other, "transpose") else np.asarray(other).transpose()
@@ -2533,7 +2503,7 @@ class _Dictionary(_Sparse):
 
     def __add__(self, other):
         # A dictionary keeps its format, whatever the other operand's.
-        dense = isinstance(other, matrix)
+        dense = _is_matrix(other)
         if dense:
             other = other.A
         if isinstance(other, np.ndarray) and other.ndim:
