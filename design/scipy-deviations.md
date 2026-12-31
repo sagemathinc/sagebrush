@@ -254,6 +254,27 @@ Proof. An interpolant without smoothing equals `d` at `x`, by its definition. Th
 
 Pinned by `test/packs/scattered_rbf.py`.
 
+## `RegularGridInterpolator` with `cubic` and `quintic` meets its data
+
+With its default `solver`, SciPy 1.18.1's `method="cubic"` and `method="quintic"` give an interpolant that misses the data it was given, from about the fifth digit on, without a warning. Sagebrush meets the data to rounding.
+
+With `x = np.arange(6.)`, `y = np.arange(5.)`, `V = np.outer(x**2, y)` for `cubic`, and `np.arange(8.)`, `np.arange(7.)` for `quintic`:
+
+| Call | SciPy 1.18.1 | Sagebrush | $x^2y$ |
+|---|---|---|---|
+| `RegularGridInterpolator((x, y), V, method="cubic")([4, 3])`, a grid point | `47.99997319397886` | `48.0` | $48$ |
+| the same at `[2.5, 1.5]` | `9.374978807593878` | `9.375` | $9.375$ |
+| `RegularGridInterpolator((x, y), V, method="quintic")([4, 3])`, a grid point | `47.999810874572404` | `48.00000000000001` | $48$ |
+| the same at `[2.5, 1.5]` | `9.375648356722778` | `9.375` | $9.375$ |
+
+Proof. At a grid point an interpolant equals the value given there, by its definition. Between them: along one axis, a polynomial of degree at most 3 (5 for `quintic`) is itself a not-a-knot spline through its values, and there is only one. The interpolant on the grid is that spline along each axis in turn, so it is $x^2y$ everywhere. On 60 random grids of at most 7 by 6 points, Sagebrush's `cubic` equals `CubicSpline` along one axis and then the other to all 9 digits compared; SciPy's differs from that by up to $1.5\cdot10^{-4}$, relative to the value or to 1 if that is larger.
+
+SciPy gives these values to 14 digits too with `solver=scipy.sparse.linalg.spsolve`.
+
+Pinned by `test/packs/interpolate_gridded_nd.py`, in its rows "cubic grid points" and "quintic grid points"; the test has SciPy use a direct solver.
+
+Ruling: under the general rule of December 21, 2026.
+
 ## Fresnel integrals
 
 `fresnel` of a real argument, `fresnel` of a complex one, `modfresnelp` and `modfresnelm` give the right value where SciPy 1.18.1 does not:
