@@ -430,8 +430,8 @@
     "doc": "`integrality` gives for each variable 0 (any number, the default), 1 (an integer), 2 (0 or within its bounds) or 3 (0 or an integer within them). `bounds` is a Bounds or `(lb, ub)`; without it every variable is at least 0. `constraints` is a LinearConstraint, `(A, lb, ub)` or a sequence of these; A may be sparse. `options`: `time_limit` in seconds, `node_limit`, `mip_rel_gap` (1e-4), `disp`, `presolve`. The result has `status` (0 optimal, 1 time limit, 2 infeasible, 3 unbounded, 4 other), `success`, `message`, `x`, `fun`, `mip_node_count`, `mip_dual_bound` and `mip_gap`; look at `status` before using `x`.",
     "examples": [
       {
-        "code": "from scipy.optimize import milp, LinearConstraint\nr = milp([-5, -4, -3], integrality=1, bounds=(0, 3), constraints=LinearConstraint([[2, 3, 1], [4, 1, 2]], ub=[6, 11]))\nr.x, r.fun, r.message",
-        "expected": "(array([1., 0., 3.]), -14.0, 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')\n"
+        "code": "from scipy.optimize import milp, LinearConstraint\nr = milp([-7, -9, -4], integrality=1, bounds=(0, 4), constraints=LinearConstraint([[3, 5, 2], [6, 1, 4]], ub=[17, 23]))\nr.x, r.fun, r.message",
+        "expected": "(array([3., 1., 1.]), -34.0, 'Optimization terminated successfully. (HiGHS Status 7: Optimal)')\n"
       },
       {
         "code": "from scipy.optimize import milp\nr = milp([1, 1], integrality=1, constraints=([[2, 2]], 3, 3))\nr.status, r.x",
