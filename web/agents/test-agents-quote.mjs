@@ -113,7 +113,10 @@ try {
 
   // ---- on a phone: below the selection, clear of the system's own menu above it, large enough, and inside the window
   await P.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-  await start(); await P.ev(`(${M}.scrollIntoView({ block: "start" }), true)`); await sleep(300); await select(cases[0][1]);
+  await start();
+  // (a person's own move first: till then the chat is held at its end, and goes back there as anything in it changes its height)
+  await P.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 195, y: 300, deltaX: 0, deltaY: -40 });
+  await P.ev(`(${M}.scrollIntoView({ block: "start" }), true)`); await sleep(300); await select(cases[0][1]);
   const there = await seen(shown), at = await P.ev(`(() => { const s = getSelection().getRangeAt(0).getBoundingClientRect(), q = ${Q}.getBoundingClientRect(), l = document.querySelector("#log").getBoundingClientRect(); return { gap: q.top - s.bottom, h: q.height, w: q.width, left: q.left, right: q.right, bottom: q.bottom, log: l.bottom }; })()`);
   ok(there && at.gap >= 24 && at.h >= 44 && at.w >= 44 && at.left >= 0 && at.right <= 390 && at.bottom <= at.log, "QT-phone: below the selection, 44 px or more, inside the window", at); await shot("qt-phone");
   const p = await P.ev(`(() => { const r = ${Q}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
