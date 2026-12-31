@@ -24,6 +24,7 @@ import { analyzeR } from "./r-names";
 export const R_NAMES_DEFAULT = false;
 import { expandMagics, codeParser, assignedMagicLines } from "./magic-syntax";
 import { isTranslated, type DocumentMode } from "./modes";
+import { known, nonEmpty } from "./rename";
 
 type Node = { _type: string; [field: string]: any };
 
@@ -35,12 +36,13 @@ const enum Scope {
   Annotation,
 }
 
-// (ours) whether a class's body has bound a name where the visit is: surely, maybe (it depends on the run), or not
+// (ours) whether the module or a class's body has bound a name where the visit is: surely, maybe (it depends on the run),
+// or not
 type Bound = boolean | "maybe";
 const joinBound = (a: Bound, b: Bound): Bound => (a === b ? a : "maybe");
 
-// (ours) what a part of a class's body does to its names, for those it binds or unbinds: each one's state at the
-// part's end, and `seen`, the join of all its states from the part's start on (an exception may leave the part
+// (ours) what a part of the module or of a class's body does to its names, for those it binds or unbinds: each one's
+// state at the part's end, and `seen`, the join of all its states from the part's start on (an exception may leave the part
 // anywhere); `dead`: its end is never reached (it raises, breaks, continues)
 interface Part {
   end: Map<string, Bound>;
@@ -95,22 +97,13 @@ class Block {
   typeParams = new Set<string>();
   // (ours) a generator expression's block (its body runs when consumed)
   lazy = false;
-  // (ours) names defined here only by a `:=` in a comprehension's or a
-  // generator's body, which may never run: a later read is still a read of
-  // the previous value
-  lazyDefs = new Set<string>();
-  // (ours) a comprehension's: the parts of what its visit is in that may be
-  // skipped (an `and`'s or `or`'s later operands, a conditional's branch, a
-  // chained comparison's later operands), innermost last, each with the
-  // module's names its `:=`s define for the rest of that part only; and the
-  // names its `:=`s define for the rest of the element only: possible
-  // definitions once the part, or the comprehension, is done
-  cond: Set<string>[] = [];
-  possible: string[] = [];
-  // (ours, a class's) the names its body has surely or maybe bound where the visit is (absent: not bound), as CPython
-  // finds them in its namespace, else in the module's; `log`: those the innermost open Part changed, with the state
-  // each had at its start and the join of those since; `dead`: this point is never reached
+  // (ours, the module's and a class's) the names its body has surely or maybe bound where the visit is (absent: not
+  // bound).  A read of one not surely bound reads another cell's too: the module's names are the cell's own only once
+  // surely bound, and CPython finds a class's in its namespace, else in the module's; `log`: those the innermost
+  // open Part changed, with the state each had at its start and the join of those since; `dead`: this point is never reached
   bound = new Map<string, Bound>();
+  // (ours, the module's) those bound by more than a `:=` that may be skipped or a function's `global x`
+  plain = new Set<string>();
   log: Map<string, { was: Bound; seen: Bound }> | null = null;
   dead = false;
   // (ours) a function's or lambda's own names, bound anywhere in its body: Python makes them local for all of it, so
@@ -128,10 +121,10 @@ interface RefData {
   deleted: boolean;
   block: Block;
   parents: Block[];
+  // (ours: only where the cell itself has maybe bound the name, on some ways there: CellAnalysis.maybeReads)
+  maybe?: boolean;
   // (a `global x` statement's, which reads nothing itself)
   global?: boolean;
-  // (ours: and x read after it, in that function)
-  read?: boolean;
   // (ours: read in the body of a class that binds it too: the class's or the module's, never a function's around it)
   past?: boolean;
 }
@@ -277,6 +270,12 @@ export interface CellAnalysis {
   /** each of injects' names: "var" or "function", the function whose call binds it (ours, #7564) */
   injectedBy?: Map<string, string>;
   /**
+   * the names it defines and also reads where it has only maybe set them (`if c: x = 2`, then `y = x`): what an earlier
+   * cell gave the name is read on the way that doesn't set it.  Not in refs: the cell comes after the nearest cell above
+   * that defines the name, and conflicts with none for it (src/notebook-graph.ts).  Absent when strict, or none
+   */
+  maybeReads?: Set<string>;
+  /**
    * those of injects' names the cell reads only after its call binds them, its own: when another cell's var or
    * function shadows Sage's and the call binds nothing, they are reads of the name (ours, #7564)
    */
@@ -346,9 +345,10 @@ class Visitor {
     for (let i = this.blocks.length - 1; i >= 0; i--) {
       if (i > 0 && i < c) continue;
       const b = this.blocks[i];
-      // (a class's only when surely bound: maybe bound, the read may be the module's, #17023)
+      // (a class's only when surely bound: maybe bound, the read may be the module's, #17023; and the module's likewise:
+      // maybe bound, the read may be of what another cell gave the name)
       // (nor in an annotation, when the class may delete it before that is asked for)
-      if (b.scope === Scope.Class ? (skipClasses ? b.typeParams.has(name) : b.bound.get(name) === true && !(this.annotation && b.unbinds.has(name))) : b.defs.has(name) && !b.lazyDefs.has(name)) return true;
+      if (b.scope === Scope.Class ? (skipClasses ? b.typeParams.has(name) : b.bound.get(name) === true && !(this.annotation && b.unbinds.has(name))) : b.defs.has(name) && (i > 0 || b.bound.get(name) === true)) return true;
       // (ours: a function's own name, even before it is bound; and, in a function inside a class, `__class__`, the
       // class itself, as CPython has it)
       if (!b.outside && b.locals.has(name)) return true;
@@ -396,7 +396,7 @@ class Visitor {
     }
     b.outside = was;
   }
-  addRef(name: string, deleted: boolean, global = false): void {
+  addRef(name: string, deleted: boolean, global = false, maybe = false): void {
     let list = this.refs.get(name);
     if (!list) this.refs.set(name, (list = []));
     // (ours: what is evaluated outside a block, as a default, is a read of
@@ -407,41 +407,47 @@ class Visitor {
     const found = list.find((r) => r.block === block);
     const past = this.classLookup(name) > 0;
     if (found) {
-      found.read = true;
       if (deleted) found.deleted = true;
+      if (!maybe) delete found.maybe;
       // (ours: a read after `global x` there is a read all the same, not only the statement's)
       if (!global && !this.strict) delete found.global;
-    } else list.push({ deleted, block, parents: this.blocks.slice(0, i), ...(global ? { global } : {}), ...(past ? { past } : {}) });
+    } else list.push({ deleted, block, parents: this.blocks.slice(0, i), ...(global ? { global } : {}), ...(maybe ? { maybe } : {}), ...(past ? { past } : {}) });
   }
-  removeRef(name: string, block: Block, unread = false): void {
+  removeRef(name: string, block: Block): void {
     // (ours: only the reads that run later, from a function's body; a class
     // body or a comprehension runs at once, before the definition)
     // (and, not strict, at the module's top level, only `global x`'s: a
     // function written before the definition may be called before it too,
     // reading the previous value; in a function, a later assignment makes
     // the name its own, as marimo has it)
-    // (unread: only a `global x` declaration's that no read followed, for a
-    // possible definition)
-    const deferred = (r: RefData) => (unread ? !!r.global && !r.read : this.strict || block !== this.blocks[0] || !!r.global);
+    const deferred = (r: RefData) => this.strict || block !== this.blocks[0] || !!r.global;
     const list = (this.refs.get(name) ?? []).filter((r) => !(r.parents.includes(block) && !r.past && deferred(r)));
     if (list.length) this.refs.set(name, list);
     else this.refs.delete(name);
   }
-  defineIn(name: string, kind: string, idx: number, lazy = false, keepRefs = false): void {
+  defineIn(name: string, kind: string, idx: number, lazy = false): void {
     const block = idx < 0 ? this.blocks[this.blocks.length + idx] : this.blocks[idx];
-    // (a lazy definition marks the name lazy unless a sure one came before;
-    // a sure one clears it)
-    const sure = block.defs.has(name) && !block.lazyDefs.has(name);
     block.defs.add(name);
     if (block.scope === Scope.Class) this.setBound(block, name, true);
-    if (lazy && !sure) block.lazyDefs.add(name);
-    else if (!lazy) block.lazyDefs.delete(name);
+    // (the module's: only maybe, when bound as a function runs (lazy), or by a class's `global x` in a part of its body)
+    else if (block === this.blocks[0] && !this.strict) {
+      const maybe = lazy || this.blocks.some((b) => b.scope === Scope.Class && !b.outside && b.log !== null);
+      this.setBound(block, name, maybe && block.bound.get(name) !== true ? "maybe" : true);
+      if (!lazy && !this.guarded) block.plain.add(name);
+    }
     let ks = block.kinds.get(name);
     if (!ks) block.kinds.set(name, (ks = []));
     ks.push(kind);
     // a name defined at the top after being captured (def f(): print(x) / x = 0)
     // (ours: not a class's names, which the scopes inside it do not see)
-    if (kind !== "method" && (this.strict || block.scope !== Scope.Class) && (this.refs.get(name) ?? []).some((r) => r.parents.includes(block))) this.removeRef(name, block, keepRefs);
+    if (kind !== "method" && (this.strict || block.scope !== Scope.Class) && (this.refs.get(name) ?? []).some((r) => r.parents.includes(block))) this.removeRef(name, block);
+  }
+  // (ours) in an operand that may be skipped, or a comprehension: a `:=` there
+  guarded = 0;
+  guard(run: () => void): void {
+    this.guarded++;
+    run();
+    this.guarded--;
   }
   define(name: string, kind: string): void {
     const idx = this.blocks[this.blocks.length - 1].globalNames.has(name) ? 0 : -1;
@@ -457,7 +463,10 @@ class Visitor {
     if (f) f.call(this, node);
     else this.genericVisit(node);
     // (a Sage call binding `_` or `_3`: the cell's own from here on: privateVars)
-    for (const n of this.injected?.get(node) ?? []) this.blocks[0].defs.add(this.mangle(n, true));
+    for (const n of this.injected?.get(node) ?? []) {
+      this.blocks[0].defs.add(this.mangle(n, true));
+      if (!this.strict) this.setBound(this.blocks[0], this.mangle(n, true), true), this.blocks[0].plain.add(this.mangle(n, true));
+    }
   }
   // Python's ast.NodeVisitor.generic_visit: every child, in field order
   children(node: Node): void {
@@ -506,29 +515,26 @@ class Visitor {
       const b = new Block(Scope.Comprehension);
       b.lazy = t === "GeneratorExp";
       this.blocks.push(b);
-      this.comprehensionGenerators(node.generators);
-      this.visit(node.elt);
-      this.popComprehension();
+      this.comprehension(node.generators, [node.elt]);
+      this.blocks.pop();
     } else if (t === "DictComp") {
       this.blocks.push(new Block(Scope.Comprehension));
-      this.comprehensionGenerators(node.generators);
       // (ours: the key first, as Python evaluates it)
-      if (this.strict) this.visit(node.value);
-      this.visit(node.key);
-      if (!this.strict) this.visit(node.value);
-      this.popComprehension();
+      this.comprehension(node.generators, this.strict ? [node.value, node.key] : [node.key, node.value]);
+      this.blocks.pop();
     } else if (t === "Try" || t === "TryStar") {
       this.visitTry(node);
     } else if (t === "If") {
       this.visit(node.test);
-      this.branches([node.body, node.orelse].map((arm: Node[]) => () => arm.forEach((s) => this.visit(s))));
-    } else if (t === "Match" && this.classBody()) {
+      this.branches([node.body, node.orelse].map((arm: Node[]) => () => arm.forEach((s) => this.visit(s))),
+        this.flow() !== this.blocks[0] ? -1 : known(node.test, true) ? 0 : known(node.test, false) ? 1 : -1);
+    } else if (t === "Match" && this.flow()) {
       this.visit(node.subject);
-      this.visitCases(this.classBody()!, node.cases);
-    } else if ((t === "For" || t === "AsyncFor" || t === "While") && this.classBody()) {
-      this.visitLoop(this.classBody()!, node);
-    } else if ((t === "With" || t === "AsyncWith") && this.classBody()) {
-      this.visitWith(this.classBody()!, node);
+      this.visitCases(this.flow()!, node.cases);
+    } else if ((t === "For" || t === "AsyncFor" || t === "While") && this.flow()) {
+      this.visitLoop(this.flow()!, node);
+    } else if ((t === "With" || t === "AsyncWith") && this.flow()) {
+      this.visitWith(this.flow()!, node);
     } else if (t === "TypeAlias") {
       this.visit(node.name);
       this.blocks.push(new Block(Scope.Annotation));
@@ -546,6 +552,14 @@ class Visitor {
     while (i > 0 && this.blocks[i].outside) i--;
     return this.blocks[i].scope === Scope.Class ? this.blocks[i] : null;
   }
+  // (ours) the block whose names are followed (Block.bound) as what is being visited runs: that class, or the module, whose
+  // comprehensions bind there too with `:=`; none in a function, whose names are its own wherever it binds them
+  flow(): Block | null {
+    if (this.strict) return null;
+    let i = this.blocks.length - 1;
+    while (i > 0 && (this.blocks[i].outside || this.blocks[i].scope === Scope.Comprehension)) i--;
+    return i === 0 ? this.blocks[0] : this.classBody();
+  }
   setBound(b: Block, name: string, to: Bound, seen: Bound = to): void {
     const was = b.bound.get(name) ?? false;
     const e = b.log?.get(name);
@@ -557,8 +571,8 @@ class Visitor {
   load(b: Block | null, states: Map<string, Bound>): void {
     if (b) for (const [n, to] of states) this.setBound(b, n, to);
   }
-  // visit a part of class `b`'s body, and leave its names as they were before it: what it did is in the Part.  Only
-  // the names it changes cost anything, so a body of many ifs stays linear.  (No class: just the visit.)
+  // visit a part of the body of `b` (the module or a class), and leave its names as they were before it: what it did is in the Part.  Only
+  // the names it changes cost anything, so a body of many ifs stays linear.  (No block: just the visit.)
   part(b: Block | null, run: () => void): Part {
     if (!b) {
       run();
@@ -590,12 +604,16 @@ class Visitor {
     }
     if (!live.length) b.dead = true;
   }
-  branches(arms: (() => void)[]): void {
-    const b = this.classBody();
-    this.meet(b, arms.map((run) => this.part(b, run)));
+  // (`sure`: the arm that surely runs, its test a constant)
+  branches(arms: (() => void)[], sure = -1): void {
+    const b = this.flow();
+    this.meet(b, arms.map((run, i) => {
+      const p = this.part(b, run);
+      return sure < 0 || i === sure ? p : { ...p, dead: true };
+    }));
   }
   visitTry(node: Node): void {
-    const b = this.classBody();
+    const b = this.flow();
     const all = (list: Node[]) => list.forEach((s) => this.visit(s));
     const whole = this.part(b, () => {
       const body = this.part(b, () => all(node.body));
@@ -604,14 +622,15 @@ class Visitor {
         const own = h.name != null && !this.declares(this.blocks[this.blocks.length - 1], h.name);
         if (h.name != null && !this.strict) h.name = this.mangle(h.name);
         // (a class's x is followed as its other names are: bound here, deleted at the handler's end)
-        if (b) {
+        if (b?.scope === Scope.Class) {
           if (own) this.setBound(b, h.name, true);
           all(h.body);
           if (own) this.setBound(b, h.name, false);
           return;
         }
         this.obscured.push({ name: h.name ?? null, block: this.blocks[this.blocks.length - 1] });
-        this.visit(h);
+        if (b) all(h.body); // (its type is read below, before it binds the name)
+        else this.visit(h);
         this.obscured.pop();
       };
       // (a handler may run after any part of the body)
@@ -716,6 +735,13 @@ class Visitor {
   // (a loop's body may run after itself, from any `continue`, or not at all; after it, a `break` may come from anywhere)
   visitLoop(b: Block, node: Node): void {
     if (node._type !== "While") this.visit(node.iter);
+    if (b === this.blocks[0]) return this.moduleLoop(b, node);
+    const outer = this.exits;
+    this.exits = null;
+    this.classLoop(b, node);
+    this.exits = outer;
+  }
+  classLoop(b: Block, node: Node): void {
     const dels = new Set<string>();
     for (const n of functionLocals([node.target, node.test, node.body], dels)) if (!b.bound.has(n) || dels.has(n)) this.setBound(b, n, "maybe");
     if (node._type === "While") this.visit(node.test);
@@ -726,8 +752,44 @@ class Visitor {
     this.load(b, body.seen);
     this.meet(b, [NOTHING, this.part(b, () => node.orelse.forEach((s: Node) => this.visit(s)))]);
   }
+  // (ours) in a loop of the module that surely runs its body: the names it binds, and those of them surely bound
+  // at every `break`, and at every `continue`, so far (null: at none yet)
+  exits: { names: Set<string>; break: Set<string> | null; continue: Set<string> | null } | null = null;
+  // (what the module deletes is not another cell's again, so an earlier turn of the body changes nothing for a read there;
+  // `while True` ends only by a `break`, and a loop over a list that isn't empty runs its body once at least)
+  moduleLoop(b: Block, node: Node): void {
+    const forever = node._type === "While" && known(node.test, true);
+    const runs = forever || (node._type !== "While" && nonEmpty(node.iter));
+    if (node._type === "While") this.visit(node.test);
+    const exits: Visitor["exits"] = runs ? { names: functionLocals([node.target, node.body]), break: null, continue: null } : null;
+    const outer = this.exits;
+    this.exits = exits;
+    const body = this.part(b, () => {
+      this.visit(node.target);
+      for (const s of node.body) this.visit(s);
+    });
+    // (a `break` in its `else` is the loop's around it)
+    this.exits = outer;
+    const orelse = () => node.orelse.forEach((s: Node) => this.visit(s));
+    if (!exits) {
+      this.load(b, body.seen);
+      return this.meet(b, [NOTHING, this.part(b, orelse)]);
+    }
+    const left = (sure: Set<string> | null): Part[] => {
+      if (!sure) return [];
+      const at = new Map([...exits.names].map((n): [string, Bound] => [n, sure.has(n) || "maybe"]));
+      return [{ end: at, seen: at, dead: false }];
+    };
+    const ended = this.part(b, () => {
+      this.meet(b, forever ? [{ ...body, dead: true }] : [body, ...left(exits.continue)]);
+      orelse();
+    });
+    this.meet(b, [...left(exits.break), forever ? { ...ended, dead: true } : ended]);
+  }
   // (a context manager may suppress an exception from anywhere in the body, or in the items after it)
   visitWith(b: Block, node: Node): void {
+    // (%time's own, around the code it times, suppresses none)
+    if (node.items[0].context_expr.func?.func?.id === "__pyjs_magic_api__") return this.children(node);
     const [first, ...rest] = node.items;
     this.visit(first.context_expr);
     const sure = first.optional_vars?._type === "Name";
@@ -741,7 +803,11 @@ class Visitor {
   // (what comes after one of these in its block never runs)
   leaves(node: Node): void {
     this.children(node);
-    const b = this.classBody();
+    const b = this.flow();
+    if (b && b === this.blocks[0] && !b.dead && this.exits && node._type !== "Raise") {
+      const how = node._type === "Break" ? "break" : "continue";
+      this.exits[how] = new Set([...(this.exits[how] ?? this.exits.names)].filter((n) => b.bound.get(n) === true));
+    }
     if (b) b.dead = true;
   }
   visit_Raise(node: Node): void {
@@ -756,7 +822,7 @@ class Visitor {
   // (the message is evaluated only when the assertion fails)
   visit_Assert(node: Node): void {
     this.visit(node.test);
-    const b = this.classBody();
+    const b = this.flow();
     this.meet(b, [NOTHING, { ...this.part(b, () => this.visit(node.msg)), dead: true }]);
   }
 
@@ -765,10 +831,13 @@ class Visitor {
   // renames `_`-locals).
   visitDefinition(node: Node): void {
     const mock = { ...clone(node), body: [] };
-    // (its `:=`s run once: what they bind in a class's body is noted by the visit below)
-    this.part(this.classBody(), () => this.genericVisit(mock));
-    if ((node._type === "FunctionDef" || node._type === "AsyncFunctionDef") && this.blocks[this.blocks.length - 1].scope !== Scope.Class) {
-      this.blocks[this.blocks.length - 1].defs.add(node.name);
+    // (its `:=`s run once: what they bind in the module or a class's body is noted by the visit below)
+    this.part(this.flow(), () => this.genericVisit(mock));
+    const at = this.blocks[this.blocks.length - 1];
+    if ((node._type === "FunctionDef" || node._type === "AsyncFunctionDef") && at.scope !== Scope.Class) {
+      at.defs.add(node.name);
+      // (its body reads itself, by its name)
+      if (at === this.blocks[0] && !this.strict) this.setBound(at, node.name, true);
     }
     this.genericVisit(node);
   }
@@ -860,14 +929,18 @@ class Visitor {
     }
     this.visit(t);
   }
-  // (the first iterable is evaluated outside)
-  comprehensionGenerators(gens: Node[]): void {
-    gens.forEach((g, i) => {
-      if (i) return this.visit(g);
-      this.outside([g.iter]);
-      this.visit(g.target);
-      for (const c of g.ifs) this.comprehensionTest(c);
-    });
+  // (the first iterable is evaluated outside; ours: the rest runs only for the items there are)
+  comprehension(gens: Node[], elts: Node[]): void {
+    this.outside([gens[0].iter]);
+    const b = this.flow();
+    this.meet(b, [NOTHING, this.part(b, () => this.guard(() => {
+      gens.forEach((g, i) => {
+        if (i) return this.visit(g);
+        this.visit(g.target);
+        for (const c of g.ifs) this.comprehensionTest(c);
+      });
+      for (const e of elts) this.visit(e);
+    }))]);
   }
   visit_comprehension(node: Node): void {
     this.visit(node.iter);
@@ -888,21 +961,10 @@ class Visitor {
             break;
           }
           node.target.id = this.mangle(node.target.id, i === 0);
-          // (ours: at a module's top level, a possible definition: the
-          // element runs only for the items there are, and a guarded `:=`
-          // only when its branch does, so a read may be of the previous
-          // value, #5479; one that surely runs binds for the rest of the
-          // element, and a possible definition after it. In a function the
-          // name is its local all the same, never the module's)
-          const name = node.target.id, top = this.blocks[0], comp = this.blocks[this.blocks.length - 1];
-          const sure = top.defs.has(name) && !top.lazyDefs.has(name);
-          const possible = !this.strict && i === 0 && !sure;
-          // (a possible definition keeps the reads of a function's `global x`, #10010)
-          this.defineIn(name, "variable", i, false, possible);
-          if (possible) {
-            comp.possible.push(name);
-            comp.cond[comp.cond.length - 1]?.add(name);
-          }
+          // (ours: at a module's top level it binds for the rest of the element, and only maybe after it, as the element
+          // runs only for the items there are, #5479, and a guarded one only when its branch does, #10010: comprehension
+          // and branches follow it.  In a function the name is its local all the same, never the module's)
+          this.defineIn(node.target.id, "variable", i);
           break;
         }
       }
@@ -910,41 +972,16 @@ class Visitor {
       this.visit(node.target);
     }
   }
-  // (ours: the end of a comprehension, whose element may never run)
-  popComprehension(): void {
-    const b = this.blocks.pop()!;
-    for (const n of b.possible) if (this.blocks[0].defs.has(n)) this.blocks[0].lazyDefs.add(n);
-  }
-  // (ours: a part that may be skipped, for a comprehension's `:=`
-  // (visit_NamedExpr): what it defines binds in the rest of it, and is a
-  // possible definition after it; the names it defines)
-  maybe(nodes: unknown[]): Set<string> {
-    const b = this.blocks[this.blocks.length - 1];
-    const part = new Set<string>();
-    b.cond.push(part);
-    for (const n of nodes) this.visit(n);
-    b.cond.pop();
-    for (const n of part) this.blocks[0].lazyDefs.add(n);
-    return part;
-  }
   visit_BoolOp(node: Node): void {
     // (`a and (b and c)` runs as `a and b and c`: one part after the first)
     const flat = (n: Node): Node[] => (n._type === "BoolOp" && n.op?._type === node.op?._type ? n.values.flatMap(flat) : [n]);
     const values = node.values.flatMap(flat);
     this.visit(values[0]);
-    this.branches([() => {}, () => this.maybe(values.slice(1))]);
+    this.branches([() => {}, () => this.guard(() => values.slice(1).forEach((v: Node) => this.visit(v)))]);
   }
   visit_IfExp(node: Node): void {
     this.visit(node.test);
-    let body = new Set<string>(), orelse = body;
-    this.branches([() => (body = this.maybe([node.body])), () => (orelse = this.maybe([node.orelse]))]);
-    // (what both branches define binds after it)
-    const b = this.blocks[this.blocks.length - 1];
-    for (const n of body) {
-      if (!orelse.has(n)) continue;
-      this.blocks[0].lazyDefs.delete(n);
-      b.cond[b.cond.length - 1]?.add(n);
-    }
+    this.guard(() => this.branches([() => this.visit(node.body), () => this.visit(node.orelse)]));
   }
   // (ours: a comprehension's `if` runs what comes after it only when true:
   // then all of an `and` ran)
@@ -964,7 +1001,7 @@ class Visitor {
   visit_Compare(node: Node): void {
     this.visit(node.left);
     this.visit(node.comparators[0]);
-    this.branches([() => {}, () => this.maybe(node.comparators.slice(1))]);
+    this.branches([() => {}, () => this.guard(() => node.comparators.slice(1).forEach((v: Node) => this.visit(v)))]);
   }
   visit_Name(node: Node): void {
     if (this.isObscured(node.id)) return;
@@ -982,22 +1019,21 @@ class Visitor {
       this.defineIn(node.id, "variable", at);
     } else if (ctx === "Store") {
       node.id = this.mangle(node.id);
-      // (ours: a `:=` at the module's top level in a part that may be skipped
-      // binds in the rest of that part, and is a possible definition after it:
-      // maybe, #10010)
-      const top = this.blocks[0], part = this.blocks.length === 1 && !this.strict ? top.cond[top.cond.length - 1] : undefined;
-      if (part && !(top.defs.has(node.id) && !top.lazyDefs.has(node.id))) part.add(node.id);
       this.define(node.id, "variable");
     } else if (ctx === "Load" && !this.isDefined(node.id) && !isLocal(node.id)) {
       // (`___`, not private by marimo's rule: an output name, the interpreter's, never a reference)
       if (node.id === "___") this.outputReads.add(node.id);
-      else this.addRef(node.id, false);
+      else this.addRef(node.id, false, false, !this.strict && this.blocks[0].plain.has(node.id));
     } else if (ctx === "Del" && cls && !this.declares(cls, node.id)) {
       // (ours: a class body's `del x` unbinds only the class's x, or raises
       // NameError, never the module's: later reads of x are the module's)
       this.setBound(cls, node.id, false);
     } else if (ctx === "Del" && !this.isDefined(node.id) && !isLocal(node.id)) {
-      this.addRef(node.id, true);
+      // (ours: of a name the cell maybe bound, a read: the name stays one the cell defines, and once deleted no later read
+      // is of another cell's value)
+      const own = !this.strict && this.blocks[0].defs.has(node.id);
+      this.addRef(node.id, !own, false, own && this.blocks[0].plain.has(node.id));
+      if (own && this.flow() === this.blocks[0]) this.setBound(this.blocks[0], node.id, true);
     } else if (isLocal(node.id)) {
       // a local resolves against the top-level block (marimo's mangling)
       const mangled = this.mangle(node.id, true);
@@ -1137,6 +1173,7 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   // and its own names (_m, _L, temporaries) start with _, the cell's own)
   else if (opts.mode === "matlab") source = matlabToPython(source, "<cell>", { cell: true, octaveUpdates }).replace(/^import _matlab as _m\n_m\.begin\([^\n]*\)\n/, "");
   const tree = rawParse(source, "exec", { sage: opts.mode === "sage" }) as Node;
+  if (opts.mode === "magma" && !opts.strict) magmaStatements(tree);
   // (the visit below reshapes the tree: MATLAB's names passed as text are read first)
   const mnames = opts.mode === "matlab" ? matlabNames(tree) : null;
   if (ipython) expandMagics(tree, codeParser(opts.mode === "sage"), opts.mode === "sage", marks);
@@ -1155,7 +1192,7 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   for (const u of units) {
     const sv = new Visitor("cell_" + cellId, !!opts.strict);
     sv.visit({ _type: "Module", body: [u.st], type_ignores: [] });
-    unitRefs.push(new Set(sv.refs.keys()));
+    unitRefs.push(new Set(readSurely(sv)));
     // (a bare annotation, `var: str`, binds nothing; nor a `:=` that may not run)
     const maybe = maybeWalrus(u.st);
     unitBinds.push(u.st._type === "AnnAssign" && !u.st.value ? new Set() : new Set([...sv.blocks[0].defs].filter((n) => !maybe.has(n))));
@@ -1187,8 +1224,9 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
       if (!call || readBefore(u.st, n, call)) readEarly.add(n);
     }
   });
-  const refs = new Set([...v.refs.keys()].filter((n) => !injectedAt.has(n) || readEarly.has(n)));
-  const lateReads = new Set([...v.refs.keys()].filter((n) => injects.has(n) && !refs.has(n)));
+  const read = readSurely(v);
+  const refs = new Set(read.filter((n) => !injectedAt.has(n) || readEarly.has(n)));
+  const lateReads = new Set(read.filter((n) => injects.has(n) && !refs.has(n)));
   // (the function of the first call that binds it)
   const injectedBy = new Map([...injects].map((n) => [n, injectCalls.get(n)!.values().next().value!.func.id as string]));
   if (opts.mode === "matlab") {
@@ -1204,6 +1242,7 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     for (const n of mn.lookups) if (n.startsWith(KW)) refs.add(n.slice(KW.length));
     if (octaveUpdates) for (const n of octaveUpdates) defs.add(n.startsWith(KW) ? n.slice(KW.length) : n);
   }
+  const maybeReads = new Set([...v.refs.keys()].filter((n) => defs.has(n) && !refs.has(n) && !injectedAt.has(n)));
   return {
     defs,
     refs,
@@ -1216,7 +1255,50 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     mayShow: ipython && tree.body.length > 0 && tree.body[tree.body.length - 1]._type === "Expr",
     ...(injects.size ? { injects, injectedBy } : {}),
     ...(lateReads.size ? { lateReads } : {}),
+    ...(maybeReads.size ? { maybeReads } : {}),
   };
+}
+
+// The names a visit found read where the cell hasn't itself maybe bound them (the others: CellAnalysis.maybeReads).
+const readSurely = (v: Visitor): string[] => [...v.refs].filter(([, rs]) => rs.some((r) => !r.maybe)).map(([n]) => n);
+
+// Magma's translation, for the visit.  It runs each statement in a `try` of its own, whose handler reports the error: what
+// follows is read as after a statement that ran, so one that sets x surely sets it for the statements below.  And it
+// takes a loop's values from a call: one over a range or a list written out that isn't empty is read as over such a list.
+function magmaStatements(tree: Node): void {
+  const ours = (e: any, name: string): any[] | null =>
+    e?._type === "Call" && e.func._type === "Attribute" && e.func.attr === name && e.func.value.id === "_m" ? e.args : null;
+  const int = (e: any): bigint | null => {
+    if (e?._type === "UnaryOp" && e.op._type === "USub") { const v = int(e.operand); return v === null ? null : -v; }
+    return e?._type === "Constant" && typeof e.value === "bigint" ? e.value : null;
+  };
+  const runs = (e: any): boolean => {
+    const list = ours(e, "_seq") ?? ours(e, "_set");
+    if (list) return nonEmpty(list[0]);
+    const [from, to, by] = (ours(e, "_range") ?? ours(e, "_to") ?? []).slice(0, 3).map(int);
+    return from != null && to != null && by != null && (by > 0n ? from <= to : by < 0n && from >= to);
+  };
+  // (a loop's values: its own call, or the one put on _miters just before it)
+  const loops = (body: Node[]): void => body.forEach((st, i) => {
+    if (st._type === "FunctionDef") return;
+    // (a `catch` takes every error, and runs in an `if` after the `try`, whose handler keeps the error: read as in it)
+    const next = body[i + 1], kept = st._type === "Try" ? st.handlers.find((h: Node) => ours(h.body[0]?.value, "_caught")) : null;
+    if (kept && next?._type === "If" && next.test._type === "Compare" && next.test.left.id === kept.body[0].targets[0].id) {
+      kept.type = null;
+      kept.body.push(...next.body);
+      next.body = [{ _type: "Pass" }];
+    }
+    if (st._type === "For") {
+      const put = body[i - 1]?.value;
+      const from = put?._type === "Call" && put.func.attr === "append" && put.func.value.id === "_miters" ? ours(put.args[0], "_loop_iter")?.[0] : st.iter;
+      if (runs(from)) st.iter = { _type: "List", elts: [{ _type: "Constant", value: 0n, kind: null }], ctx: { _type: "Load" } };
+    }
+    for (const k of ["body", "orelse", "finalbody"]) if (Array.isArray(st[k])) loops(st[k]);
+    for (const h of st.handlers ?? []) loops(h.body);
+  });
+  loops(tree.body);
+  for (const st of tree.body) for (const h of st._type === "Try" ? st.handlers : [])
+    if (h.body.length === 1 && ours(h.body[0].value, "_report")) h.body.push({ _type: "Raise", exc: null, cause: null });
 }
 
 // (src/matlab.ts pyName: a MATLAB name that is a Python keyword is spelled _k_ and the name)

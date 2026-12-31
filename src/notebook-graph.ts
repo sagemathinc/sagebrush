@@ -24,6 +24,8 @@
 //     the definer and other updaters above it, and before the readers.
 //   - The same import (`import numpy as np`) in several cells is not a
 //     multiple definition: it defines the same thing.
+//   - A name set only on some ways through a cell and read there (its analysis's
+//     maybeReads): the cell runs after the nearest cell above that defines it.
 //   - Files (setFiles): a cell that wrote a file in its last run runs before
 //     the cells that read it.
 //   - Output names (setShown): a cell reading `_`, `__` or `___` runs after
@@ -152,6 +154,7 @@ export interface AnalysisView {
   readonly injects?: SetView<string>;
   readonly injectedBy?: MapView<string, string>;
   readonly lateReads?: SetView<string>;
+  readonly maybeReads?: SetView<string>;
   readonly opaque?: boolean;
   readonly ordered?: { readonly defs: SetView<string>; readonly refs: SetView<string>; readonly deleted: SetView<string>; readonly fnRefs: SetView<string>; readonly mutates: SetView<string> };
   readonly opaqueKind?: "session" | "dispatch" | "unknown";
@@ -173,6 +176,7 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.injects ? { injects: new SetView(a.injects) } : {}),
     ...(a.injectedBy ? { injectedBy: new MapView<string, string>(a.injectedBy) } : {}),
     ...(a.lateReads ? { lateReads: new SetView(a.lateReads) } : {}),
+    ...(a.maybeReads ? { maybeReads: new SetView(a.maybeReads) } : {}),
     ...(a.opaque ? { opaque: true } : {}),
     ...(a.ordered ? { ordered: Object.freeze({ defs: new SetView(a.ordered.defs), refs: new SetView(a.ordered.refs), deleted: new SetView(a.ordered.deleted), fnRefs: new SetView(a.ordered.fnRefs), mutates: new SetView(a.ordered.mutates) }) } : {}),
     ...(a.opaqueKind ? { opaqueKind: a.opaqueKind } : {}),
@@ -409,6 +413,14 @@ export class NotebookGraph {
       if (best !== undefined && (!bestSoft || !reaches(childrenOf, r, best))) edge(best, r);
       else if (hard.length) for (const d of hard) edge(d, r);
       else for (const d of ds) if (d !== r && !reaches(childrenOf, r, d)) edge(d, r);
+    }
+    // (ours: a cell that sets a name only on some ways through it, then reads it, comes after the nearest cell above that
+    // defines the name, and reruns with it.  Order only: no conflict, which only another reader makes, and no edge that
+    // would close a cycle.  From the top of the page down, so that each search is short)
+    if (!this.strict) for (const id of ids) for (const n of this.nodes.get(id)!.analysis?.maybeReads ?? []) {
+      let best: string | undefined;
+      for (const d of definers.get(n) ?? []) if (page.get(d)! < page.get(id)! && (best === undefined || page.get(d)! > page.get(best)!)) best = d;
+      if (best !== undefined && !childrenOf.get(best)!.has(id) && !reaches(childrenOf, id, best)) edge(best, id);
     }
     // R cells (ours; src/r-names.ts), failing safe: a named cell is skipped on a rerun only when that is provably safe.
     // Which R cells count as opaque, beyond those the analysis says are:

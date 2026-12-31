@@ -245,6 +245,11 @@ test("output names: _, __, ___ follow the cells above, not the run order", async
     assert.deepEqual(await run(["10", "20", "x = 1", "(_, __, ___)"]), ["10", "20", "", "(20, 10, '')"]);
     // a value shown by a cell's own last line isn't seen inside it: the cells above are
     assert.deepEqual(await run(["7", "y = _ * 2\ny"]), ["7", "14"]);
+    // a cell that showed a value and now can't run (a cycle, import *, a syntax error) or raises: its old value is gone
+    for (const now of ["a = b\na", "from math import *\na = 2\na", "a = (\na", "a = 1 / 0\na"]) {
+      assert.deepEqual(await run(["1", "a = 2\na", "_ * 100", "b = 5"]), ["1", "2", "200", ""]);
+      assert.deepEqual(await run(["1", now, "_ * 100", "b = a"]), ["1", "", "100", ""], now);
+    }
   } finally {
     await interp.close();
   }
@@ -322,4 +327,24 @@ test("Sage cells' private names from var() and function(): the cell's own, bound
   assert.deepEqual(await run(["import sys\ndef function(n): return sys._getframe(1).f_code.co_name if n == 0 else function(n - 1)", "print(function(3), function(0))"]), ["", "function <module>\n"]);
   // an output name is the cell's only after a call that surely ran
   assert.deepEqual(await run(["5", "if False: var('_')\nprint(_)"]), ["5\n", "5\n"]);
+});
+
+test("Magma cells that set the same name in a loop, an if or a try, each reading it after: each its own value", async () => {
+  const interp = await startInterpreter({ mode: "magma" });
+  try {
+    const run = async (tag: string, cells: string[]) => {
+      const out = new Map<string, string>();
+      const r = await runCells(interp, cells.map((code, i) => ({ key: tag + i, code })), {
+        mode: "magma", seedOf: () => "0".repeat(64), timeoutMs: 20_000,
+        onMessage: (k, m) => { if (m.stream === "stdout") out.set(k, (out.get(k) ?? "") + m.text); },
+      });
+      assert.deepEqual([...r.failed, ...r.cancelled], []);
+      return cells.map((_, i) => (out.get(tag + i) ?? "").trim());
+    };
+    assert.deepEqual(await run("a", ["n := 5;", "for i in [1..n] do x := i^2; end for; print x;", "for i in [1..n] do x := i^3; end for; print x;"]), ["", "25", "125"]);
+    assert.deepEqual(await run("b", ["n := 5;", "if n gt 3 then m := 7; end if; print m;", "if n gt 9 then m := 8; end if; print m;"]), ["", "7", "7"]);
+    assert.deepEqual(await run("c", ["try z := 1 div 0; catch e z := 0; end try; print z;", "try z := 2 div 0; catch e z := 5; end try; print z;"]), ["0", "5"]);
+  } finally {
+    await interp.close();
+  }
 });

@@ -1144,8 +1144,8 @@ const compare = (op: string, a: K, b: K): boolean | undefined => {
   }
   return undefined;
 };
-const known = (e: any, want: boolean) => { const x = konst(e); return x !== undefined && truth(x) === want; };
-const nonEmpty = (it: any) => ["List", "Tuple", "Set"].includes(it?._type) && it.elts.length > 0 && !it.elts.some((e: any) => e._type === "Starred");
+export const known = (e: any, want: boolean) => { const x = konst(e); return x !== undefined && truth(x) === want; };
+export const nonEmpty = (it: any) => ["List", "Tuple", "Set"].includes(it?._type) && it.elts.length > 0 && !it.elts.some((e: any) => e._type === "Starred");
 // (whether a loop's body may leave an iteration early, skipping what follows:
 // a break or continue anywhere in it, conservatively, REACT-8C82-3)
 const leaves = (n: any): boolean => !!n && typeof n === "object" && (Array.isArray(n) ? n.some(leaves) : n._type === "Break" || n._type === "Continue" || (!["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda"].includes(n._type) && Object.keys(n).some((k) => k !== "_type" && leaves(n[k]))));

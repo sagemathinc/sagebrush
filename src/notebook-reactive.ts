@@ -719,7 +719,7 @@ export class Reactive {
     const queue = [...ids];
     while (queue.length) {
       const id = queue.shift()!;
-      const names = [...(an.get(id)?.refs ?? [])].map((n) => resolve(n, at.get(id)!));
+      const names = [...(an.get(id)?.refs ?? []), ...(an.get(id)?.maybeReads ?? [])].map((n) => resolve(n, at.get(id)!));
       for (const d of names) {
         if (d === undefined || seen.has(d)) continue;
         seen.add(d);
@@ -778,7 +778,7 @@ export class Reactive {
       };
       return new Map(ids.map((id, at) => {
         const a = g.analysis(id), names: string[] = [];
-        for (const n of new Set([...(a?.refs ?? []), ...(a?.mutations ?? [])])) {
+        for (const n of new Set([...(a?.refs ?? []), ...(a?.maybeReads ?? []), ...(a?.mutations ?? [])])) {
           // (of several var() cells, the one the graph has it from)
           const ds = (g.definers.get(n) ?? []).filter((d) => d !== id && g.parents(id).has(d));
           // (the updaters of a cell that is one itself: those above it)

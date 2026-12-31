@@ -308,3 +308,32 @@ test("opaque cells: the build stays cheap on long all-R pages (times are reporte
   const py = Array.from({ length: 4000 }, (_, i) => ({ id: `p${i}`, code: `x${i} = 1`, analysis: analyzeCell(`x${i} = 1`) }));
   t.diagnostic(`4000 Python cells, no reader: build ${time(() => new NotebookGraph(py)).toFixed(1)} ms`);
 });
+
+test("ours: a name set only on some ways through a cell and read there orders it after the cell above, and conflicts with none", () => {
+  const graph = (codes: string[], mode: "python" | "magma" = "python") => new NotebookGraph(codes.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode }) });
+  const runs = (codes: string[], parents: Record<string, string[]>, mode?: "python" | "magma") => {
+    const g = graph(codes, mode);
+    assert.deepEqual([...g.errors], [], codes.join(" | "));
+    assert.deepEqual(g.order(g.ids), g.ids, codes.join(" | "));
+    for (const [id, want] of Object.entries(parents)) assert.deepEqual([...g.parents(id)].sort(), want, `${codes.join(" | ")}: ${id}`);
+  };
+  // two cells that both set it: the second after the first; the first, with none above it, after no other
+  runs(["n = 3", "for i in range(n): x = i\nprint(x)", "for i in range(n): x = 2 * i\nprint(x)"], { c1: ["c0"], c2: ["c0", "c1"] });
+  runs(["n := 5;", "for i in [1..n] do x := i^2; end for; print x;", "for i in [1..n] do x := i^3; end for; print x;"], { c1: ["c0"], c2: ["c0", "c1"] }, "magma");
+  runs(["n := 5;", "if n gt 3 then m := 7; end if; print m;", "if n gt 4 then m := 8; end if; print m;"], { c2: ["c0", "c1"] }, "magma");
+  runs(["try z := 1 div 0; catch e z := 0; end try; print z;", "try z := 2 div 0; catch e z := 5; end try; print z;"], { c0: [], c1: [] }, "magma");
+  // the nearest above
+  runs(["x = 1", "x = 2", "if c: x = 3\nprint(x)"], { c1: [], c2: ["c1"] });
+  // an import in both
+  runs(["if c: import numpy as np\nnp.zeros(1)", "if c: import numpy as np\nnp.ones(1)"], { c0: [], c1: ["c0"] });
+  // what a cell itself reads so is no other's: one below that changes it in place, or deletes it, runs after it
+  runs(["with open('a') as f: data = f.read()\nprint(data)", "data.append(1)", "print(data)"], { c0: [], c1: ["c0"], c2: ["c0", "c1"] });
+  runs(["if c: x = 1\nprint(x)", "del x"], { c0: [], c1: ["c0"] });
+  // no edge that would close a cycle
+  runs(["b = 1", "x = b", "if b: x = 3\nprint(x)"], { c2: ["c0", "c1"] });
+  const g = graph(["x = b", "if c: x = 3\nb = x"]);
+  assert.deepEqual([...g.errors], []);
+  assert.deepEqual([[...g.parents("c0")], [...g.parents("c1")]], [["c1"], []]);
+  // another cell that reads it makes the conflict, as before
+  assert.deepEqual([...graph(["if c: x = 1\nprint(x)", "if c: x = 2\nprint(x)", "print(x)"]).errors.keys()].sort(), ["c0", "c1", "c2"]);
+});

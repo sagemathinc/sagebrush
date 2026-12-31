@@ -175,6 +175,39 @@ for (const [pin, c] of ["98eb351", "6748f98", "75a84fb", "156cd6b", "321cff0", "
   REGRESSIONS.push([`${c.name} (review of ${pin})${c.expect === "run" && !/future import .*annotation|^(class factory called before binding lazy read|nested class annotation early evaluation control|future [a-z ]*string (annotation )?control|future (explicit type hint namespace|unevaluated annotationlib|local namespace type hint) control)$/.test(c.name) ? " (must run)" : ""}`, regression(c.codes, c.change ? [{ kind: "edit", id: `c${c.change[0]}`, stmts: [c.change[1]] }] : [])]);
 }
 
+// A name one cell sets and another sets only on some ways through it, then reads: the second runs again when the first
+// changes, also where its x can't be renamed (text that names it): there both are the same x, which the second leaves as
+// it last set it, so only the first is edited.
+const SOMETIMES: [string, string][] = [
+  ["an if", "if flag:\n    x = 2\n"], ["a loop", "for i in range(flag):\n    x = 20 + i\n"], ["a loop's own name", "for x in range(flag):\n    pass\n"],
+  ["a while", "n = flag\nwhile n:\n    x = 5\n    n = 0\n"], ["a try", "try:\n    1 // flag\n    x = 3\nexcept ZeroDivisionError:\n    pass\n"],
+  ["a match", "match flag:\n    case 1:\n        x = 8\n"], ["a with", "import contextlib\nwith contextlib.suppress(ZeroDivisionError):\n    1 // flag\n    x = 3\n"],
+  ["a walrus", "flag and (x := 12)\n"], ["a comprehension", "[(x := i) for i in range(flag)]\n"],
+];
+const READS: [string, string, boolean][] = [
+  ["read as it is", "print(x)", true], ["read by a lambda", "f = lambda: x\nprint(f())", true], ["added to", "x += 1\nprint(x)", true],
+  ["read by eval", "print(eval('x'))\nprint(x)", false], ["read by globals()", "print(globals()['x'], x)", false], ["named in an annotation's text", "def g(a: 'x'):\n    pass\nprint(x)", false],
+];
+test("a name set only on some ways through a cell, then read: the cell runs again when the name changes above", { skip: !hasPython && "no python3" }, async () => {
+  const k = new Kernel();
+  try {
+    const failed: string[] = [];
+    for (const [how, set] of SOMETIMES) for (const [then, read, renamed] of READS) for (const flag of [0, 1]) {
+      const c = regression([`flag = ${flag}`, "x = 1", set + read], [
+        { kind: "edit", id: "c1", stmts: ["x = 7"] }, ...(renamed ? [{ kind: "edit", id: "c0", stmts: [`flag = ${1 - flag}`] } as Op] : []), { kind: "edit", id: "c1", stmts: ["x = 9"] },
+      ]);
+      // (a `:=` that may be skipped: a read of another cell's name whatever this one sets, so that the two conflict)
+      const conflict = !renamed && /:=/.test(set), st = stats();
+      const f = await runCase(k, c, st);
+      if (f) failed.push(`${how}, ${then}, flag ${flag}: ${f.why} after step ${f.step}`);
+      else if (st.refused ? !conflict : conflict || st.uncovered) failed.push(`${how}, ${then}, flag ${flag}: ${st.refused} cells refused`);
+    }
+    assert.deepEqual(failed, []);
+  } finally {
+    k.close();
+  }
+});
+
 test("the reactive notebook computes what plain Python does: the fuzzer's cases", { skip: !hasPython && "no python3" }, async () => {
   const k = new Kernel();
   try {

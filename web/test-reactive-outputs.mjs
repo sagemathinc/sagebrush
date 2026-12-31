@@ -5,6 +5,8 @@
 //   2. __ and ___ are the 2nd and 3rd nearest cells above that showed a value; a cell showing none is skipped;
 //   3. the value is the cell above's, not the last one run: a cell below that runs first doesn't change it.
 //   4. a cell that stops or starts showing a value moves ___ for a reader below it that it doesn't supply: it reruns.
+//   5. a cell that showed a value and then gets an error (a cycle, import *, a syntax error) or raises: its old value
+//      is no reader's `_` any more, now or when the reader runs again.
 // Serve web/dist first:
 //   bun web/build.ts && bash web/run-tests.sh reactive-outputs
 import { spawn } from "node:child_process";
@@ -112,6 +114,24 @@ try {
   await settled();
   await until(`sagebrush.notebook.cells()[${q + 3}].out.textContent.trim() === '1000'`, 15000).catch(() => {});
   ok((await out(q + 3)) === "1000", `the middle one starts showing a value: \`___\` reruns, now 1000 (${await out(q + 3)})`);
+
+  // 5. `1`, `a = 2; a`, `_ * 100` (200); the middle cell can't run or raises: the reader takes the 1 above it
+  for (const [what, code] of [["a cycle", "a = b\na"], ["import *", "from math import *\na = 2\na"], ["a syntax error", "a = (\na"], ["an exception", "a = 1 / 0\na"]]) {
+    const s = await count();
+    await typeAndRun(s, "1");
+    await typeAndRun(s + 1, "a = 2\na");
+    await typeAndRun(s + 2, "_ * 100");
+    await typeAndRun(s + 3, "b = a");
+    const was = await out(s + 2);
+    await typeAndRun(s + 1, code);
+    await until(`sagebrush.notebook.cells()[${s + 2}].out.textContent.trim() === '100'`, 10000).catch(() => {});
+    const now = await out(s + 2);
+    await typeAndRun(s + 2, "_ * 1000");
+    ok(was === "200" && now === "100" && (await out(s + 2)) === "1000", `${what} in the cell above: \`_ * 100\` was ${was}, is ${now}; \`_ * 1000\` is ${await out(s + 2)}`);
+    // (the next round's names are its own)
+    await typeAndRun(s + 1, "None");
+    await typeAndRun(s + 3, "None");
+  }
 
   // Positions include empty code cells. Record the prompt during the run too, before any result exists.
   const prev = await ev("sagebrush.kernel.uid");

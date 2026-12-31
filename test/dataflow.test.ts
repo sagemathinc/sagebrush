@@ -364,6 +364,129 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(sorted(analyzeCell(cls + "        def method(self): return x", "c", { strict: true }).refs), ["ValueError"]);
 });
 
+test("a cell reads a name wherever some way through it reads the name before surely setting it", () => {
+  const cell = (code: string, mode: "python" | "sage" | "matlab" | "magma" = "python") => analyzeCell(code, "c", { mode });
+  const reads = (code: string, mode?: Parameters<typeof cell>[1]) => { const a = cell(code, mode); return a.refs.has("x") || !!a.maybeReads?.has("x"); };
+  // [the cell's code, whether it reads another cell's x]
+  const rows: [string, boolean][] = [
+    // an if: one arm sets it, both do, the other leaves, its test is a constant
+    ["if c:\n    x = 2\ny = x", true],
+    ["if c:\n    x = 2\nelse:\n    x = 3\ny = x", false],
+    ["if c:\n    x = 2\nelif d:\n    x = 3\ny = x", true],
+    ["if c:\n    x = 2\n    y = x", false],
+    ["if c:\n    y = x\nx = 2", true],
+    ["if c:\n    if d:\n        x = 1\n    else:\n        x = 2\nelse:\n    x = 3\ny = x", false],
+    ["if not c:\n    raise ValueError\nelse:\n    x = 1\ny = x", false],
+    ["if True:\n    x = 2\ny = x", false],
+    ["if False:\n    x = 2\ny = x", true],
+    ["if c:\n    x: int = 2\ny = x", true],
+    ["if c:\n    import math as x\ny = x", true],
+    ["if c:\n    def x(): pass\nx()", true],
+    ["if c:\n    class x: pass\nx()", true],
+    ["if c:\n    def x(n): return x(n - 1)", false],
+    ["if (x := f()) and c:\n    y = x\nz = x", false],
+    ["if c and (x := f()):\n    pass\ny = x", true],
+    // loops: none of their turns may run, unless the list is there to see or only a break ends it
+    ["for i in items:\n    x = i\ny = x", true],
+    ["for x in items:\n    y = x", false],
+    ["for x in items:\n    pass\ny = x", true],
+    ["for x in items:\n    pass\nelse:\n    y = x", true],
+    ["for x in [1, 2]:\n    pass\ny = x", false],
+    ["for x in [*items]:\n    pass\ny = x", true],
+    ["for i in [1, 2]:\n    x = i\ny = x", false],
+    ["for i in [1, 2]:\n    if i == c: continue\n    x = i\ny = x", true],
+    ["for i in [1, 2]:\n    if i == c: break\n    x = i\ny = x", true],
+    ["for i in [1, 2]:\n    x = i\n    if i == c: break\ny = x", false],
+    ["for i in [1, 2]:\n    if c: break\nelse:\n    x = 1\ny = x", true],
+    ["for i in [1, 2]:\n    print(x)\n    x = i", true],
+    ["while c:\n    x = 1\ny = x", true],
+    ["while (x := f()):\n    pass\ny = x", false],
+    ["while True:\n    x = f()\n    if x: break\ny = x", false],
+    ["while True:\n    if c: break\n    x = f()\ny = x", true],
+    ["while True:\n    for i in items:\n        if i: break\n    x = 1\n    break\ny = x", false],
+    ["while True:\n    for i in items:\n        pass\n    else:\n        break\n    x = 1\ny = x", true],
+    // try, match, with, assert
+    ["try:\n    x = f()\nexcept ValueError:\n    pass\ny = x", true],
+    ["try:\n    x = f()\nexcept ValueError:\n    x = 0\ny = x", false],
+    ["try:\n    x = f()\nexcept ValueError:\n    raise\ny = x", false],
+    ["try:\n    x = f()\nexcept ValueError:\n    y = x", true],
+    ["try:\n    x = f()\nfinally:\n    y = x", true],
+    ["try:\n    f()\nexcept ValueError:\n    x = 0\nelse:\n    x = 1\ny = x", false],
+    ["try:\n    import math as x\nexcept ImportError:\n    x = None\ny = x", false],
+    ["try:\n    f()\nfinally:\n    x = 1\ny = x", false],
+    ["try:\n    x = f()\nexcept* ValueError:\n    pass\ny = x", true],
+    ["match c:\n    case 1:\n        x = 1\ny = x", true],
+    ["match c:\n    case 1:\n        x = 1\n    case _:\n        x = 2\ny = x", false],
+    ["match c:\n    case [x]:\n        y = x", false],
+    ["match c:\n    case [x]:\n        pass\ny = x", true],
+    ["with f():\n    x = 1\ny = x", true],
+    ["with f() as x:\n    pass\ny = x", false],
+    ["with f():\n    x = 1\n    y = x", false],
+    ["assert c, (x := 1)\ny = x", true],
+    // augmented assignment and del
+    ["if c:\n    x = 2\nx += 1", true],
+    ["x = 2\nx += 1", false],
+    ["if c:\n    x = 2\ndel x", true],
+    ["x = 2\nif c:\n    del x\ny = x", false],
+    // a walrus and a comprehension
+    ["c and (x := 1)\ny = x", true],
+    ["y = [(x := i) for i in items]\nz = x", true],
+    ["if c:\n    x = 1\ny = [(x := i) for i in items]\nz = x", true],
+    ["y = [(x := i) for i in items]\nif c:\n    x = 1\nz = x", true],
+    ["y = [(x := i) for i in items]\nx = 1\nz = x", false],
+    ["if c:\n    x = 1\ny = [x for i in items]", true],
+    ["y = [x for x in items]", false],
+    // functions, lambdas and classes see the name as the cell has it
+    ["if c:\n    x = 2\nf = lambda: x", true],
+    ["if c:\n    x = 2\ndef f():\n    return x", true],
+    ["if c:\n    x = 2\ndef f(a=x):\n    return a", true],
+    ["if c:\n    x = 2\ndef f(x):\n    return x", false],
+    ["if c:\n    x = 2\nclass C:\n    a = x", true],
+    ["x = 2\nf = lambda: x", false],
+    ["def f():\n    global x\n    return x\nif c:\n    x = 2\nf()", true],
+    ["def f():\n    global x\n    x = 1\nif c:\n    f()\ny = x", true],
+    ["def f():\n    if c:\n        x = 1\n    return x", false],
+    ["class C:\n    global x\n    x = 1\ny = x", false],
+    ["class C:\n    global x\n    if c:\n        x = 1\ny = x", true],
+  ];
+  assert.deepEqual(rows.filter(([code, want]) => reads(code) !== want).map(([code, want]) => `${want ? "missed" : "not a read"}: ${code}`), []);
+  // the name stays one the cell defines, and none it deletes of another's
+  for (const code of ["if c:\n    x = 2\ny = x", "if c:\n    x = 2\ndel x"]) {
+    const a = analyzeCell(code);
+    assert.deepEqual([a.defs.has("x"), a.deleted.has("x"), !!a.mutations?.has("x")], [true, false, false], code);
+  }
+  // an output name so set is the interpreter's too
+  assert.deepEqual([...(analyzeCell("if c:\n    ___ = 1\nprint(___)").outputs ?? [])], ["___"]);
+  assert.deepEqual([...(analyzeCell("___ = 1\nprint(___)").outputs ?? [])], []);
+  // kept apart from the names it reads whatever it sets itself, which other cells conflict with
+  const both = (code: string) => { const a = cell(code); return [sorted(a.refs), sorted(a.maybeReads ?? new Set())]; };
+  assert.deepEqual(both("if c:\n    x = 2\ny = x"), [["c"], ["x"]]);
+  assert.deepEqual(both("y = x\nif c:\n    x = 2\ny = x"), [["c", "x"], []]);
+  assert.deepEqual(both("if c:\n    x = 2\nx += 1\ny = x"), [["c"], ["x"]]);
+  assert.deepEqual(both("x = 2\ny = x"), [[], []]);
+  // strict: marimo's analysis, in which a definition anywhere above is one
+  const strict = analyzeCell("if c:\n    x = 2\ny = x", "c", { strict: true });
+  assert.deepEqual([sorted(strict.refs), strict.maybeReads], [["c"], undefined]);
+  // Sage and the translated languages, through the same tree
+  assert.ok(reads("if c:\n    x = 2/3\ny = x^2", "sage"));
+  assert.ok(reads("if c\n  x = 2;\nend\ny = x;", "matlab"));
+  assert.ok(!reads("if c\n  x = 2;\nelse\n  x = 3;\nend\ny = x;", "matlab"));
+  assert.ok(!reads("x = 2;\ny = x;\nx(2) = 5;", "matlab"));
+  assert.ok(reads("if c then x := 2; end if;\ny := x;", "magma"));
+  const magma: [string, boolean][] = [
+    ["x := 2;\ny := x;", false], ["if c then x := 2; else x := 3; end if;\ny := x;", false], ["x := 2; x +:= 1; x[1] := 5; print x;", false],
+    ["x +:= 1;", true], ["for i in [1..3] do x := i; end for; y := x;", false], ["for i in [1..n] do x := i; end for; y := x;", true],
+    ["for i in [3..1] do x := i; end for; y := x;", true], ["for i := 5 to 1 by -1 do x := i; end for; y := x;", false],
+    ["for i in [4, 5] do for j in {1, 2} do x := j; end for; end for; y := x;", false], ["for i in [] do x := i; end for; y := x;", true],
+    ["for i in [1..3] do if i eq c then break; end if; x := i; end for; y := x;", true], ["repeat x := f(); until x eq 1; y := x;", false],
+    ["while c do x := 1; end while; y := x;", true], ["try x := f(); catch e y := 1; end try; y := x;", true],
+    ["try x := f(); catch e x := 0; end try; y := x;", false], ["try f(); catch e x := 0; end try; y := x;", true],
+  ];
+  assert.deepEqual(magma.filter(([code, want]) => reads(code, "magma") !== want), []);
+  // a timed statement runs as it would untimed
+  for (const code of ["%time x = 3\ny = x", "%%time\nx = 3\ny = x"]) assert.ok(!reads(code), code);
+});
+
 test("marimo's documented examples", () => {
   const a = (code: string) => {
     const r = analyzeCell(code, "c", { strict: true });
@@ -530,7 +653,7 @@ test("a cell's outputs: the output names it reads without binding them (_, __, _
 
 
 test("an analysis crosses to the page (the analyzer worker's messages) with every field: unbinds, mayShow (B1301 #6)", () => {
-  for (const code of ["x = 5", "try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass", "v.append(1)\nimport numpy as np\n_", "x", "del y"]) {
+  for (const code of ["x = 5", "try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass", "v.append(1)\nimport numpy as np\n_", "x", "del y", "if c: x = 1\nprint(x)"]) {
     const a = analyzeCell(code);
     // (as the worker posts it and the page reads it: structured clone; JSON as the strictest such channel)
     assert.deepEqual(analysisFromWire(JSON.parse(JSON.stringify(analysisToWire(a)))), a, code);

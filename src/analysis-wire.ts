@@ -17,6 +17,7 @@ export interface AnalysisWire {
   injects?: string[];
   injectedBy?: [string, string][];
   lateReads?: string[];
+  maybeReads?: string[];
   opaque?: boolean;
   ordered?: { defs: string[]; refs: string[]; deleted: string[]; fnRefs: string[]; mutates: string[] };
   opaqueKind?: "session" | "dispatch" | "unknown";
@@ -35,6 +36,7 @@ export function analysisToWire(a: CellAnalysis): AnalysisWire {
     ...(a.injects ? { injects: [...a.injects] } : {}),
     ...(a.injectedBy ? { injectedBy: [...a.injectedBy] } : {}),
     ...(a.lateReads ? { lateReads: [...a.lateReads] } : {}),
+    ...(a.maybeReads ? { maybeReads: [...a.maybeReads] } : {}),
     ...(a.opaque ? { opaque: true } : {}),
     ...(a.ordered ? { ordered: { defs: [...a.ordered.defs], refs: [...a.ordered.refs], deleted: [...a.ordered.deleted], fnRefs: [...a.ordered.fnRefs], mutates: [...a.ordered.mutates] } } : {}),
     ...(a.opaqueKind ? { opaqueKind: a.opaqueKind } : {}),
@@ -54,6 +56,7 @@ export function analysisFromWire(w: AnalysisWire): CellAnalysis {
     ...(w.injects ? { injects: new Set(w.injects) } : {}),
     ...(w.injectedBy ? { injectedBy: new Map(w.injectedBy) } : {}),
     ...(w.lateReads ? { lateReads: new Set(w.lateReads) } : {}),
+    ...(w.maybeReads ? { maybeReads: new Set(w.maybeReads) } : {}),
     ...(w.opaque ? { opaque: true } : {}),
     ...(w.ordered ? { ordered: { defs: new Set(w.ordered.defs), refs: new Set(w.ordered.refs), deleted: new Set(w.ordered.deleted), fnRefs: new Set(w.ordered.fnRefs), mutates: new Set(w.ordered.mutates ?? []) } } : {}),
     ...(w.opaqueKind ? { opaqueKind: w.opaqueKind } : {}),
