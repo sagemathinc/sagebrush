@@ -3708,7 +3708,7 @@ method(list, "remove", (a: any[], x: any) => {
 // (list.index's and tuple.index's start and stop as CPython's
 // _PyEval_SliceIndexNotNone: an int or an __index__, clamped; None and
 // anything else its TypeError)
-const boundNotNone = (v: any, dflt: number): number => {
+export const boundNotNone = (v: any, dflt: number): number => {
   if (v === undefined) return dflt;
   if (v === null || !(O.isPyInt(v) || isinstance(v, T.int) || lookupType(typeOf(v), "__index__") !== undefined)) raise(T.TypeError, "slice indices must be integers or have an __index__ method");
   return O.sliceIndex(v, dflt);
@@ -5668,16 +5668,31 @@ for (const type of [staticmethod, classmethod]) getset(type, "__dict__", dictOf,
       const intArg = ["index", "rindex", "find", "rfind", "count"].includes(name);
       // (the ASCII method on the receiver's bytes, once every argument is converted; else, or with explicit chars
       // or a separator, str's on the latin-1 view.  The receiver itself for bytes with nothing stripped)
+      // (a bytes in one piece: split's, rsplit's and splitlines' is an exact bytes itself; partition's and rpartition's,
+      // where the separator isn't found, the receiver itself, a subclass's instance too)
+      const whole = (self: PyBytes, r: any, out: any[]): any => {
+        if (Cls !== PyBytes || !Array.isArray(r)) return r;
+        if (name === "partition" || name === "rpartition") {
+          const i = name === "partition" ? 0 : 2;
+          return r[1].n > 0 ? r : tuple(r.map((v, j) => (j === i ? self : v)));
+        }
+        // (but for a split at white space with a maxsplit of 0, a new object)
+        const cut = name !== "splitlines" && (out[0] ?? null) === null && Number(out[1] ?? -1) === 0;
+        return r.length === 1 && r[0].n === self.n && typeOf(self) === bytesType && !cut ? [self] : r;
+      };
+      // (replace found nothing to replace: not a replacement by the same bytes, which is a new object unless they are none)
+      const unreplaced = (s: string, [from, to, count = -1]: any[]): boolean => Number(count) === 0 || !s.includes(from) || (from === to && from.length === 0);
       const run = (self: PyBytes, out: any[]) => {
         if (A !== undefined) {
           const view = self.a.subarray(0, self.n);
           const r = A(view, ...out);
-          if (r === view) return Cls === PyBytes ? self : back(view.slice(), Cls);
-          if (r !== undefined) return back(r, Cls);
+          if (r === view) return typeOf(self) === bytesType ? self : back(view.slice(), Cls);
+          if (r !== undefined) return whole(self, back(r, Cls), out);
         }
-        const r = f(latin(self), ...out);
-        if (Cls === PyBytes && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
-        return back(r, Cls);
+        const s = latin(self), r = f(s, ...out);
+        // (nothing changed: an exact bytes is given back itself, a subclass's instance as a plain bytes)
+        if (typeOf(self) === bytesType && (name === "replace" ? r === s && unreplaced(s, out) : typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name))) return self;
+        return whole(self, back(r, Cls), out);
       };
       const m = function (self: PyBytes, ...args: any[]) {
         // (each item bytes-like: a memoryview too)

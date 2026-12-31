@@ -1,0 +1,584 @@
+== b array('b', [-128, 127])
+-129 | OverflowError: signed char is less than minimum | array('b', [1, 2])
+128 | OverflowError: signed char is greater than maximum | array('b', [1, 2])
+-1 | None | array('b', [1, 2, -1])
+32768 | OverflowError: signed short integer is greater than maximum | array('b', [1, 2])
+65536 | OverflowError: signed short integer is greater than maximum | array('b', [1, 2])
+2147483647 | OverflowError: signed short integer is greater than maximum | array('b', [1, 2])
+2147483648 | OverflowError: signed short integer is greater than maximum | array('b', [1, 2])
+4294967296 | OverflowError: signed short integer is greater than maximum | array('b', [1, 2])
+-2147483649 | OverflowError: signed short integer is less than minimum | array('b', [1, 2])
+9223372036854775807 | OverflowError: signed short integer is greater than maximum | array('b', [1, 2])
+9223372036854775808 | OverflowError: Python int too large to convert to C long | array('b', [1, 2])
+-9223372036854775809 | OverflowError: Python int too large to convert to C long | array('b', [1, 2])
+18446744073709551616 | OverflowError: Python int too large to convert to C long | array('b', [1, 2])
+-18446744073709551616 | OverflowError: Python int too large to convert to C long | array('b', [1, 2])
+1000000000000000000000000000000 | OverflowError: Python int too large to convert to C long | array('b', [1, 2])
+-1000000000000000000000000000000 | OverflowError: Python int too large to convert to C long | array('b', [1, 2])
+OverflowError: signed char is less than minimum
+OverflowError: signed char is less than minimum
+OverflowError: signed char is less than minimum
+OverflowError: signed char is less than minimum
+OverflowError: signed char is less than minimum
+OverflowError: signed char is less than minimum
+OverflowError: signed char is less than minimum
+OverflowError: signed char is less than minimum
+OverflowError: signed char is less than minimum
+OverflowError: signed char is less than minimum
+OverflowError: signed char is less than minimum
+OverflowError: signed char is less than minimum
+OverflowError: signed char is less than minimum
+OverflowError: signed char is less than minimum
+array('b', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+OverflowError: signed char is greater than maximum
+OverflowError: signed char is greater than maximum
+OverflowError: signed char is greater than maximum
+OverflowError: signed char is greater than maximum
+OverflowError: signed char is greater than maximum
+OverflowError: signed char is greater than maximum
+OverflowError: signed char is greater than maximum
+OverflowError: signed char is greater than maximum
+OverflowError: signed char is greater than maximum
+OverflowError: signed char is greater than maximum
+OverflowError: signed char is greater than maximum
+OverflowError: signed char is greater than maximum
+OverflowError: signed char is greater than maximum
+OverflowError: signed char is greater than maximum
+array('b', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+1.0 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+1.5 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+'1' | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer
+None | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer
+b'1' | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer
+[1] | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer
+1j | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer
+None array('b', [1, 5, 6])
+== B array('B', [0, 255])
+-1 | OverflowError: unsigned byte integer is less than minimum | array('B', [1, 2])
+256 | OverflowError: unsigned byte integer is greater than maximum | array('B', [1, 2])
+-1 | OverflowError: unsigned byte integer is less than minimum | array('B', [1, 2])
+32768 | OverflowError: unsigned byte integer is greater than maximum | array('B', [1, 2])
+65536 | OverflowError: unsigned byte integer is greater than maximum | array('B', [1, 2])
+2147483647 | OverflowError: unsigned byte integer is greater than maximum | array('B', [1, 2])
+2147483648 | OverflowError: unsigned byte integer is greater than maximum | array('B', [1, 2])
+4294967296 | OverflowError: unsigned byte integer is greater than maximum | array('B', [1, 2])
+-2147483649 | OverflowError: unsigned byte integer is less than minimum | array('B', [1, 2])
+9223372036854775807 | OverflowError: unsigned byte integer is greater than maximum | array('B', [1, 2])
+9223372036854775808 | OverflowError: Python int too large to convert to C long | array('B', [1, 2])
+-9223372036854775809 | OverflowError: Python int too large to convert to C long | array('B', [1, 2])
+18446744073709551616 | OverflowError: Python int too large to convert to C long | array('B', [1, 2])
+-18446744073709551616 | OverflowError: Python int too large to convert to C long | array('B', [1, 2])
+1000000000000000000000000000000 | OverflowError: Python int too large to convert to C long | array('B', [1, 2])
+-1000000000000000000000000000000 | OverflowError: Python int too large to convert to C long | array('B', [1, 2])
+OverflowError: unsigned byte integer is less than minimum
+OverflowError: unsigned byte integer is less than minimum
+OverflowError: unsigned byte integer is less than minimum
+OverflowError: unsigned byte integer is less than minimum
+OverflowError: unsigned byte integer is less than minimum
+OverflowError: unsigned byte integer is less than minimum
+OverflowError: unsigned byte integer is less than minimum
+OverflowError: unsigned byte integer is less than minimum
+OverflowError: unsigned byte integer is less than minimum
+OverflowError: unsigned byte integer is less than minimum
+OverflowError: unsigned byte integer is less than minimum
+OverflowError: unsigned byte integer is less than minimum
+OverflowError: unsigned byte integer is less than minimum
+OverflowError: unsigned byte integer is less than minimum
+array('B', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+OverflowError: unsigned byte integer is greater than maximum
+OverflowError: unsigned byte integer is greater than maximum
+OverflowError: unsigned byte integer is greater than maximum
+OverflowError: unsigned byte integer is greater than maximum
+OverflowError: unsigned byte integer is greater than maximum
+OverflowError: unsigned byte integer is greater than maximum
+OverflowError: unsigned byte integer is greater than maximum
+OverflowError: unsigned byte integer is greater than maximum
+OverflowError: unsigned byte integer is greater than maximum
+OverflowError: unsigned byte integer is greater than maximum
+OverflowError: unsigned byte integer is greater than maximum
+OverflowError: unsigned byte integer is greater than maximum
+OverflowError: unsigned byte integer is greater than maximum
+OverflowError: unsigned byte integer is greater than maximum
+array('B', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+1.0 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+1.5 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+'1' | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer
+None | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer
+b'1' | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer
+[1] | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer
+1j | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer
+None array('B', [1, 5, 6])
+== h array('h', [-32768, 32767])
+-32769 | OverflowError: signed short integer is less than minimum | array('h', [1, 2])
+32768 | OverflowError: signed short integer is greater than maximum | array('h', [1, 2])
+-1 | None | array('h', [1, 2, -1])
+32768 | OverflowError: signed short integer is greater than maximum | array('h', [1, 2])
+65536 | OverflowError: signed short integer is greater than maximum | array('h', [1, 2])
+2147483647 | OverflowError: signed short integer is greater than maximum | array('h', [1, 2])
+2147483648 | OverflowError: signed short integer is greater than maximum | array('h', [1, 2])
+4294967296 | OverflowError: signed short integer is greater than maximum | array('h', [1, 2])
+-2147483649 | OverflowError: signed short integer is less than minimum | array('h', [1, 2])
+9223372036854775807 | OverflowError: signed short integer is greater than maximum | array('h', [1, 2])
+9223372036854775808 | OverflowError: Python int too large to convert to C long | array('h', [1, 2])
+-9223372036854775809 | OverflowError: Python int too large to convert to C long | array('h', [1, 2])
+18446744073709551616 | OverflowError: Python int too large to convert to C long | array('h', [1, 2])
+-18446744073709551616 | OverflowError: Python int too large to convert to C long | array('h', [1, 2])
+1000000000000000000000000000000 | OverflowError: Python int too large to convert to C long | array('h', [1, 2])
+-1000000000000000000000000000000 | OverflowError: Python int too large to convert to C long | array('h', [1, 2])
+OverflowError: signed short integer is less than minimum
+OverflowError: signed short integer is less than minimum
+OverflowError: signed short integer is less than minimum
+OverflowError: signed short integer is less than minimum
+OverflowError: signed short integer is less than minimum
+OverflowError: signed short integer is less than minimum
+OverflowError: signed short integer is less than minimum
+OverflowError: signed short integer is less than minimum
+OverflowError: signed short integer is less than minimum
+OverflowError: signed short integer is less than minimum
+OverflowError: signed short integer is less than minimum
+OverflowError: signed short integer is less than minimum
+OverflowError: signed short integer is less than minimum
+OverflowError: signed short integer is less than minimum
+array('h', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+OverflowError: signed short integer is greater than maximum
+OverflowError: signed short integer is greater than maximum
+OverflowError: signed short integer is greater than maximum
+OverflowError: signed short integer is greater than maximum
+OverflowError: signed short integer is greater than maximum
+OverflowError: signed short integer is greater than maximum
+OverflowError: signed short integer is greater than maximum
+OverflowError: signed short integer is greater than maximum
+OverflowError: signed short integer is greater than maximum
+OverflowError: signed short integer is greater than maximum
+OverflowError: signed short integer is greater than maximum
+OverflowError: signed short integer is greater than maximum
+OverflowError: signed short integer is greater than maximum
+OverflowError: signed short integer is greater than maximum
+array('h', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+1.0 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+1.5 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+'1' | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer
+None | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer
+b'1' | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer
+[1] | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer
+1j | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer
+None array('h', [1, 5, 6])
+== H array('H', [0, 65535])
+-1 | OverflowError: unsigned short is less than minimum | array('H', [1, 2])
+65536 | OverflowError: unsigned short is greater than maximum | array('H', [1, 2])
+-1 | OverflowError: unsigned short is less than minimum | array('H', [1, 2])
+32768 | None | array('H', [1, 2, 32768])
+65536 | OverflowError: unsigned short is greater than maximum | array('H', [1, 2])
+2147483647 | OverflowError: unsigned short is greater than maximum | array('H', [1, 2])
+2147483648 | OverflowError: signed integer is greater than maximum | array('H', [1, 2])
+4294967296 | OverflowError: signed integer is greater than maximum | array('H', [1, 2])
+-2147483649 | OverflowError: signed integer is less than minimum | array('H', [1, 2])
+9223372036854775807 | OverflowError: signed integer is greater than maximum | array('H', [1, 2])
+9223372036854775808 | OverflowError: Python int too large to convert to C long | array('H', [1, 2])
+-9223372036854775809 | OverflowError: Python int too large to convert to C long | array('H', [1, 2])
+18446744073709551616 | OverflowError: Python int too large to convert to C long | array('H', [1, 2])
+-18446744073709551616 | OverflowError: Python int too large to convert to C long | array('H', [1, 2])
+1000000000000000000000000000000 | OverflowError: Python int too large to convert to C long | array('H', [1, 2])
+-1000000000000000000000000000000 | OverflowError: Python int too large to convert to C long | array('H', [1, 2])
+OverflowError: unsigned short is less than minimum
+OverflowError: unsigned short is less than minimum
+OverflowError: unsigned short is less than minimum
+OverflowError: unsigned short is less than minimum
+OverflowError: unsigned short is less than minimum
+OverflowError: unsigned short is less than minimum
+OverflowError: unsigned short is less than minimum
+OverflowError: unsigned short is less than minimum
+OverflowError: unsigned short is less than minimum
+OverflowError: unsigned short is less than minimum
+OverflowError: unsigned short is less than minimum
+OverflowError: unsigned short is less than minimum
+OverflowError: unsigned short is less than minimum
+OverflowError: unsigned short is less than minimum
+array('H', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+OverflowError: unsigned short is greater than maximum
+OverflowError: unsigned short is greater than maximum
+OverflowError: unsigned short is greater than maximum
+OverflowError: unsigned short is greater than maximum
+OverflowError: unsigned short is greater than maximum
+OverflowError: unsigned short is greater than maximum
+OverflowError: unsigned short is greater than maximum
+OverflowError: unsigned short is greater than maximum
+OverflowError: unsigned short is greater than maximum
+OverflowError: unsigned short is greater than maximum
+OverflowError: unsigned short is greater than maximum
+OverflowError: unsigned short is greater than maximum
+OverflowError: unsigned short is greater than maximum
+OverflowError: unsigned short is greater than maximum
+array('H', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+1.0 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+1.5 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+'1' | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer
+None | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer
+b'1' | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer
+[1] | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer
+1j | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer
+None array('H', [1, 5, 6])
+== i array('i', [-2147483648, 2147483647])
+-2147483649 | OverflowError: signed integer is less than minimum | array('i', [1, 2])
+2147483648 | OverflowError: signed integer is greater than maximum | array('i', [1, 2])
+-1 | None | array('i', [1, 2, -1])
+32768 | None | array('i', [1, 2, 32768])
+65536 | None | array('i', [1, 2, 65536])
+2147483647 | None | array('i', [1, 2, 2147483647])
+2147483648 | OverflowError: signed integer is greater than maximum | array('i', [1, 2])
+4294967296 | OverflowError: signed integer is greater than maximum | array('i', [1, 2])
+-2147483649 | OverflowError: signed integer is less than minimum | array('i', [1, 2])
+9223372036854775807 | OverflowError: signed integer is greater than maximum | array('i', [1, 2])
+9223372036854775808 | OverflowError: Python int too large to convert to C long | array('i', [1, 2])
+-9223372036854775809 | OverflowError: Python int too large to convert to C long | array('i', [1, 2])
+18446744073709551616 | OverflowError: Python int too large to convert to C long | array('i', [1, 2])
+-18446744073709551616 | OverflowError: Python int too large to convert to C long | array('i', [1, 2])
+1000000000000000000000000000000 | OverflowError: Python int too large to convert to C long | array('i', [1, 2])
+-1000000000000000000000000000000 | OverflowError: Python int too large to convert to C long | array('i', [1, 2])
+OverflowError: signed integer is less than minimum
+OverflowError: signed integer is less than minimum
+OverflowError: signed integer is less than minimum
+OverflowError: signed integer is less than minimum
+OverflowError: signed integer is less than minimum
+OverflowError: signed integer is less than minimum
+OverflowError: signed integer is less than minimum
+OverflowError: signed integer is less than minimum
+OverflowError: signed integer is less than minimum
+OverflowError: signed integer is less than minimum
+OverflowError: signed integer is less than minimum
+OverflowError: signed integer is less than minimum
+OverflowError: signed integer is less than minimum
+OverflowError: signed integer is less than minimum
+array('i', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is greater than maximum
+OverflowError: signed integer is greater than maximum
+array('i', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+1.0 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+1.5 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+'1' | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer
+None | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer
+b'1' | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer
+[1] | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer
+1j | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer
+None array('i', [1, 5, 6])
+== I array('I', [0, 4294967295])
+-1 | OverflowError: can't convert negative value to unsigned int | array('I', [1, 2])
+4294967296 | OverflowError: unsigned int is greater than maximum | array('I', [1, 2])
+-1 | OverflowError: can't convert negative value to unsigned int | array('I', [1, 2])
+32768 | None | array('I', [1, 2, 32768])
+65536 | None | array('I', [1, 2, 65536])
+2147483647 | None | array('I', [1, 2, 2147483647])
+2147483648 | None | array('I', [1, 2, 2147483648])
+4294967296 | OverflowError: unsigned int is greater than maximum | array('I', [1, 2])
+-2147483649 | OverflowError: can't convert negative value to unsigned int | array('I', [1, 2])
+9223372036854775807 | OverflowError: unsigned int is greater than maximum | array('I', [1, 2])
+9223372036854775808 | OverflowError: unsigned int is greater than maximum | array('I', [1, 2])
+-9223372036854775809 | OverflowError: can't convert negative value to unsigned int | array('I', [1, 2])
+18446744073709551616 | OverflowError: Python int too large to convert to C unsigned long | array('I', [1, 2])
+-18446744073709551616 | OverflowError: can't convert negative value to unsigned int | array('I', [1, 2])
+1000000000000000000000000000000 | OverflowError: Python int too large to convert to C unsigned long | array('I', [1, 2])
+-1000000000000000000000000000000 | OverflowError: can't convert negative value to unsigned int | array('I', [1, 2])
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+array('I', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+OverflowError: unsigned int is greater than maximum
+OverflowError: unsigned int is greater than maximum
+OverflowError: unsigned int is greater than maximum
+OverflowError: unsigned int is greater than maximum
+OverflowError: unsigned int is greater than maximum
+OverflowError: unsigned int is greater than maximum
+OverflowError: unsigned int is greater than maximum
+OverflowError: unsigned int is greater than maximum
+OverflowError: unsigned int is greater than maximum
+OverflowError: unsigned int is greater than maximum
+OverflowError: unsigned int is greater than maximum
+OverflowError: unsigned int is greater than maximum
+OverflowError: unsigned int is greater than maximum
+OverflowError: unsigned int is greater than maximum
+array('I', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+1.0 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+1.5 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+'1' | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer
+None | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer
+b'1' | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer
+[1] | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer
+1j | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer
+None array('I', [1, 5, 6])
+== l array('l', [-9223372036854775808, 9223372036854775807])
+-9223372036854775809 | OverflowError: Python int too large to convert to C long | array('l', [1, 2])
+9223372036854775808 | OverflowError: Python int too large to convert to C long | array('l', [1, 2])
+-1 | None | array('l', [1, 2, -1])
+32768 | None | array('l', [1, 2, 32768])
+65536 | None | array('l', [1, 2, 65536])
+2147483647 | None | array('l', [1, 2, 2147483647])
+2147483648 | None | array('l', [1, 2, 2147483648])
+4294967296 | None | array('l', [1, 2, 4294967296])
+-2147483649 | None | array('l', [1, 2, -2147483649])
+9223372036854775807 | None | array('l', [1, 2, 9223372036854775807])
+9223372036854775808 | OverflowError: Python int too large to convert to C long | array('l', [1, 2])
+-9223372036854775809 | OverflowError: Python int too large to convert to C long | array('l', [1, 2])
+18446744073709551616 | OverflowError: Python int too large to convert to C long | array('l', [1, 2])
+-18446744073709551616 | OverflowError: Python int too large to convert to C long | array('l', [1, 2])
+1000000000000000000000000000000 | OverflowError: Python int too large to convert to C long | array('l', [1, 2])
+-1000000000000000000000000000000 | OverflowError: Python int too large to convert to C long | array('l', [1, 2])
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: can't convert negative int to unsigned
+array('l', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+OverflowError: Python int too large to convert to C long
+array('l', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+1.0 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+1.5 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+'1' | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer
+None | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer
+b'1' | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer
+[1] | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer
+1j | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer
+None array('l', [1, 5, 6])
+== L array('L', [0, 18446744073709551615])
+-1 | OverflowError: can't convert negative value to unsigned int | array('L', [1, 2])
+18446744073709551616 | OverflowError: Python int too large to convert to C unsigned long | array('L', [1, 2])
+-1 | OverflowError: can't convert negative value to unsigned int | array('L', [1, 2])
+32768 | None | array('L', [1, 2, 32768])
+65536 | None | array('L', [1, 2, 65536])
+2147483647 | None | array('L', [1, 2, 2147483647])
+2147483648 | None | array('L', [1, 2, 2147483648])
+4294967296 | None | array('L', [1, 2, 4294967296])
+-2147483649 | OverflowError: can't convert negative value to unsigned int | array('L', [1, 2])
+9223372036854775807 | None | array('L', [1, 2, 9223372036854775807])
+9223372036854775808 | None | array('L', [1, 2, 9223372036854775808])
+-9223372036854775809 | OverflowError: can't convert negative value to unsigned int | array('L', [1, 2])
+18446744073709551616 | OverflowError: Python int too large to convert to C unsigned long | array('L', [1, 2])
+-18446744073709551616 | OverflowError: can't convert negative value to unsigned int | array('L', [1, 2])
+1000000000000000000000000000000 | OverflowError: Python int too large to convert to C unsigned long | array('L', [1, 2])
+-1000000000000000000000000000000 | OverflowError: can't convert negative value to unsigned int | array('L', [1, 2])
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+OverflowError: can't convert negative value to unsigned int
+array('L', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+OverflowError: Python int too large to convert to C unsigned long
+OverflowError: Python int too large to convert to C unsigned long
+OverflowError: Python int too large to convert to C unsigned long
+OverflowError: Python int too large to convert to C unsigned long
+OverflowError: Python int too large to convert to C unsigned long
+OverflowError: Python int too large to convert to C unsigned long
+OverflowError: Python int too large to convert to C unsigned long
+OverflowError: Python int too large to convert to C unsigned long
+OverflowError: Python int too large to convert to C unsigned long
+OverflowError: Python int too large to convert to C unsigned long
+OverflowError: Python int too large to convert to C unsigned long
+OverflowError: Python int too large to convert to C unsigned long
+OverflowError: Python int too large to convert to C unsigned long
+OverflowError: int too big to convert
+array('L', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+1.0 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+1.5 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+'1' | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer
+None | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer
+b'1' | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer
+[1] | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer
+1j | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer
+None array('L', [1, 5, 6])
+== q array('q', [-9223372036854775808, 9223372036854775807])
+-9223372036854775809 | OverflowError: int too big to convert | array('q', [1, 2])
+9223372036854775808 | OverflowError: int too big to convert | array('q', [1, 2])
+-1 | None | array('q', [1, 2, -1])
+32768 | None | array('q', [1, 2, 32768])
+65536 | None | array('q', [1, 2, 65536])
+2147483647 | None | array('q', [1, 2, 2147483647])
+2147483648 | None | array('q', [1, 2, 2147483648])
+4294967296 | None | array('q', [1, 2, 4294967296])
+-2147483649 | None | array('q', [1, 2, -2147483649])
+9223372036854775807 | None | array('q', [1, 2, 9223372036854775807])
+9223372036854775808 | OverflowError: int too big to convert | array('q', [1, 2])
+-9223372036854775809 | OverflowError: int too big to convert | array('q', [1, 2])
+18446744073709551616 | OverflowError: int too big to convert | array('q', [1, 2])
+-18446744073709551616 | OverflowError: int too big to convert | array('q', [1, 2])
+1000000000000000000000000000000 | OverflowError: int too big to convert | array('q', [1, 2])
+-1000000000000000000000000000000 | OverflowError: int too big to convert | array('q', [1, 2])
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: can't convert negative int to unsigned
+array('q', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+array('q', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+1.0 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+1.5 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+'1' | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer
+None | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer
+b'1' | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer
+[1] | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer
+1j | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer
+None array('q', [1, 5, 6])
+== Q array('Q', [0, 18446744073709551615])
+-1 | OverflowError: can't convert negative int to unsigned | array('Q', [1, 2])
+18446744073709551616 | OverflowError: int too big to convert | array('Q', [1, 2])
+-1 | OverflowError: can't convert negative int to unsigned | array('Q', [1, 2])
+32768 | None | array('Q', [1, 2, 32768])
+65536 | None | array('Q', [1, 2, 65536])
+2147483647 | None | array('Q', [1, 2, 2147483647])
+2147483648 | None | array('Q', [1, 2, 2147483648])
+4294967296 | None | array('Q', [1, 2, 4294967296])
+-2147483649 | OverflowError: can't convert negative int to unsigned | array('Q', [1, 2])
+9223372036854775807 | None | array('Q', [1, 2, 9223372036854775807])
+9223372036854775808 | None | array('Q', [1, 2, 9223372036854775808])
+-9223372036854775809 | OverflowError: can't convert negative int to unsigned | array('Q', [1, 2])
+18446744073709551616 | OverflowError: int too big to convert | array('Q', [1, 2])
+-18446744073709551616 | OverflowError: can't convert negative int to unsigned | array('Q', [1, 2])
+1000000000000000000000000000000 | OverflowError: int too big to convert | array('Q', [1, 2])
+-1000000000000000000000000000000 | OverflowError: can't convert negative int to unsigned | array('Q', [1, 2])
+OverflowError: can't convert negative int to unsigned
+OverflowError: can't convert negative int to unsigned
+OverflowError: can't convert negative int to unsigned
+OverflowError: can't convert negative int to unsigned
+OverflowError: can't convert negative int to unsigned
+OverflowError: can't convert negative int to unsigned
+OverflowError: can't convert negative int to unsigned
+OverflowError: can't convert negative int to unsigned
+OverflowError: can't convert negative int to unsigned
+OverflowError: can't convert negative int to unsigned
+OverflowError: can't convert negative int to unsigned
+OverflowError: can't convert negative int to unsigned
+OverflowError: can't convert negative int to unsigned
+OverflowError: can't convert negative int to unsigned
+array('Q', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+OverflowError: int too big to convert
+array('Q', [1, 2, 3])
+IndexError: array assignment index out of range 0 ValueError: array.index(x): x not in array ValueError: array.remove(x): x not in array False
+1.0 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+1.5 | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer | TypeError: 'float' object cannot be interpreted as an integer
+'1' | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer | TypeError: 'str' object cannot be interpreted as an integer
+None | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer | TypeError: 'NoneType' object cannot be interpreted as an integer
+b'1' | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer | TypeError: 'bytes' object cannot be interpreted as an integer
+[1] | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer | TypeError: 'list' object cannot be interpreted as an integer
+1j | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer | TypeError: 'complex' object cannot be interpreted as an integer
+None array('Q', [1, 5, 6])
+== memoryview, whose words are its own
+b ValueError: memoryview: invalid value for format 'b' ValueError: memoryview: invalid value for format 'b' TypeError: memoryview: invalid type for format 'b' [1, 2]
+B ValueError: memoryview: invalid value for format 'B' ValueError: memoryview: invalid value for format 'B' TypeError: memoryview: invalid type for format 'B' [1, 2]
+h ValueError: memoryview: invalid value for format 'h' ValueError: memoryview: invalid value for format 'h' TypeError: memoryview: invalid type for format 'h' [1, 2]
+H ValueError: memoryview: invalid value for format 'H' ValueError: memoryview: invalid value for format 'H' TypeError: memoryview: invalid type for format 'H' [1, 2]
+i ValueError: memoryview: invalid value for format 'i' ValueError: memoryview: invalid value for format 'i' TypeError: memoryview: invalid type for format 'i' [1, 2]
+I ValueError: memoryview: invalid value for format 'I' ValueError: memoryview: invalid value for format 'I' TypeError: memoryview: invalid type for format 'I' [1, 2]
+l ValueError: memoryview: invalid value for format 'l' ValueError: memoryview: invalid value for format 'l' TypeError: memoryview: invalid type for format 'l' [1, 2]
+L ValueError: memoryview: invalid value for format 'L' ValueError: memoryview: invalid value for format 'L' TypeError: memoryview: invalid type for format 'L' [1, 2]
+q ValueError: memoryview: invalid value for format 'q' ValueError: memoryview: invalid value for format 'q' TypeError: memoryview: invalid type for format 'q' [1, 2]
+Q ValueError: memoryview: invalid value for format 'Q' ValueError: memoryview: invalid value for format 'Q' TypeError: memoryview: invalid type for format 'Q' [1, 2]
+== floats
+array('f', [inf, -inf, 1.0, 3.0]) OverflowError: int too large to convert to float TypeError: must be real number, not str TypeError: must be real number, not NoneType
+array('d', [1e+40, -1e+40, 1.0, 3.0]) OverflowError: int too large to convert to float TypeError: must be real number, not str TypeError: must be real number, not NoneType

@@ -1,0 +1,2243 @@
+== bytes 'abc'
+strip ()  -> itself bytes b'abc'
+strip (' x',)  -> itself bytes b'abc'
+strip ('q',)  -> itself bytes b'abc'
+strip (None,)  -> itself bytes b'abc'
+strip ('',)  -> itself bytes b'abc'
+lstrip ()  -> itself bytes b'abc'
+lstrip ('q',)  -> itself bytes b'abc'
+lstrip ('a',)  -> bytes b'bc'
+rstrip ()  -> itself bytes b'abc'
+rstrip ('q',)  -> itself bytes b'abc'
+rstrip ('a',)  -> itself bytes b'abc'
+removeprefix ('a',)  -> bytes b'bc'
+removeprefix ('q',)  -> itself bytes b'abc'
+removeprefix ('',)  -> itself bytes b'abc'
+removesuffix ('c',)  -> bytes b'ab'
+removesuffix ('q',)  -> itself bytes b'abc'
+removesuffix ('',)  -> itself bytes b'abc'
+replace ('a', 'a')  -> bytes b'abc'
+replace ('a', 'z')  -> bytes b'zbc'
+replace ('q', 'z')  -> itself bytes b'abc'
+replace ('', '')  -> itself bytes b'abc'
+replace ('a', 'z', 0)  -> itself bytes b'abc'
+replace ('a', '')  -> bytes b'bc'
+center (0,)  -> itself bytes b'abc'
+center (9,)  -> bytes b'   abc   '
+ljust (0,)  -> itself bytes b'abc'
+ljust (9,)  -> bytes b'abc      '
+rjust (0,)  -> itself bytes b'abc'
+rjust (9,)  -> bytes b'      abc'
+zfill (0,)  -> itself bytes b'abc'
+zfill (9,)  -> bytes b'000000abc'
+expandtabs ()  -> bytes b'abc'
+expandtabs (0,)  -> bytes b'abc'
+upper ()  -> bytes b'ABC'
+lower ()  -> bytes b'abc'
+title ()  -> bytes b'Abc'
+capitalize ()  -> bytes b'Abc'
+swapcase ()  -> bytes b'ABC'
+split ()  -> list(itself bytes b'abc')
+split ('q',)  -> list(itself bytes b'abc')
+split ('b',)  -> list(bytes b'a', bytes b'c')
+split (None, 0)  -> list(bytes b'abc')
+split (None, 1)  -> list(itself bytes b'abc')
+split ('b', 0)  -> list(itself bytes b'abc')
+rsplit (None, 0)  -> list(bytes b'abc')
+rsplit (None, 1)  -> list(itself bytes b'abc')
+rsplit ()  -> list(itself bytes b'abc')
+rsplit ('q',)  -> list(itself bytes b'abc')
+rsplit ('b', 0)  -> list(itself bytes b'abc')
+splitlines ()  -> list(itself bytes b'abc')
+splitlines (True,)  -> list(itself bytes b'abc')
+partition ('b',)  -> tuple(bytes b'a', bytes b'b', bytes b'c')
+partition ('q',)  -> tuple(itself bytes b'abc', bytes b'', bytes b'')
+rpartition ('b',)  -> tuple(bytes b'a', bytes b'b', bytes b'c')
+rpartition ('q',)  -> tuple(bytes b'', bytes b'', itself bytes b'abc')
+join ([],)  -> bytes b''
+join ([b'a'],)  -> bytes b'a'
+join ([b'a', b'b'],)  -> bytes b'aabcb'
+__mul__ (1,)  -> itself bytes b'abc'
+__rmul__ (1,)  -> itself bytes b'abc'
+__mul__ (0,)  -> bytes b''
+__mul__ (2,)  -> bytes b'abcabc'
+__add__ ('',)  -> itself bytes b'abc'
+__add__ ('z',)  -> bytes b'abcz'
+__getitem__ (slice(None, None, None),)  -> itself bytes b'abc'
+__getitem__ (slice(0, 100, None),)  -> itself bytes b'abc'
+__getitem__ (slice(None, None, -1),)  -> bytes b'cba'
+__getitem__ (slice(1, 1, None),)  -> bytes b''
+translate (None,)  -> itself bytes b'abc'
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> itself bytes b'abc'
+translate (None,) {'delete': b'a'} -> bytes b'bc'
+translate (None,) {'delete': b'q'} -> itself bytes b'abc'
+__mod__ ((),)  -> bytes b'abc'
+== B 'abc'
+strip ()  -> bytes b'abc'
+strip (' x',)  -> bytes b'abc'
+strip ('q',)  -> bytes b'abc'
+strip (None,)  -> bytes b'abc'
+strip ('',)  -> bytes b'abc'
+lstrip ()  -> bytes b'abc'
+lstrip ('q',)  -> bytes b'abc'
+lstrip ('a',)  -> bytes b'bc'
+rstrip ()  -> bytes b'abc'
+rstrip ('q',)  -> bytes b'abc'
+rstrip ('a',)  -> bytes b'abc'
+removeprefix ('a',)  -> bytes b'bc'
+removeprefix ('q',)  -> bytes b'abc'
+removeprefix ('',)  -> bytes b'abc'
+removesuffix ('c',)  -> bytes b'ab'
+removesuffix ('q',)  -> bytes b'abc'
+removesuffix ('',)  -> bytes b'abc'
+replace ('a', 'a')  -> bytes b'abc'
+replace ('a', 'z')  -> bytes b'zbc'
+replace ('q', 'z')  -> bytes b'abc'
+replace ('', '')  -> bytes b'abc'
+replace ('a', 'z', 0)  -> bytes b'abc'
+replace ('a', '')  -> bytes b'bc'
+center (0,)  -> bytes b'abc'
+center (9,)  -> bytes b'   abc   '
+ljust (0,)  -> bytes b'abc'
+ljust (9,)  -> bytes b'abc      '
+rjust (0,)  -> bytes b'abc'
+rjust (9,)  -> bytes b'      abc'
+zfill (0,)  -> bytes b'abc'
+zfill (9,)  -> bytes b'000000abc'
+expandtabs ()  -> bytes b'abc'
+expandtabs (0,)  -> bytes b'abc'
+upper ()  -> bytes b'ABC'
+lower ()  -> bytes b'abc'
+title ()  -> bytes b'Abc'
+capitalize ()  -> bytes b'Abc'
+swapcase ()  -> bytes b'ABC'
+split ()  -> list(bytes b'abc')
+split ('q',)  -> list(bytes b'abc')
+split ('b',)  -> list(bytes b'a', bytes b'c')
+split (None, 0)  -> list(bytes b'abc')
+split (None, 1)  -> list(bytes b'abc')
+split ('b', 0)  -> list(bytes b'abc')
+rsplit (None, 0)  -> list(bytes b'abc')
+rsplit (None, 1)  -> list(bytes b'abc')
+rsplit ()  -> list(bytes b'abc')
+rsplit ('q',)  -> list(bytes b'abc')
+rsplit ('b', 0)  -> list(bytes b'abc')
+splitlines ()  -> list(bytes b'abc')
+splitlines (True,)  -> list(bytes b'abc')
+partition ('b',)  -> tuple(bytes b'a', bytes b'b', bytes b'c')
+partition ('q',)  -> tuple(itself B b'abc', bytes b'', bytes b'')
+rpartition ('b',)  -> tuple(bytes b'a', bytes b'b', bytes b'c')
+rpartition ('q',)  -> tuple(bytes b'', bytes b'', itself B b'abc')
+join ([],)  -> bytes b''
+join ([b'a'],)  -> bytes b'a'
+join ([b'a', b'b'],)  -> bytes b'aabcb'
+__mul__ (1,)  -> bytes b'abc'
+__rmul__ (1,)  -> bytes b'abc'
+__mul__ (0,)  -> bytes b''
+__mul__ (2,)  -> bytes b'abcabc'
+__add__ ('',)  -> bytes b'abc'
+__add__ ('z',)  -> bytes b'abcz'
+__getitem__ (slice(None, None, None),)  -> bytes b'abc'
+__getitem__ (slice(0, 100, None),)  -> bytes b'abc'
+__getitem__ (slice(None, None, -1),)  -> bytes b'cba'
+__getitem__ (slice(1, 1, None),)  -> bytes b''
+translate (None,)  -> bytes b'abc'
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytes b'abc'
+translate (None,) {'delete': b'a'} -> bytes b'bc'
+translate (None,) {'delete': b'q'} -> bytes b'abc'
+__mod__ ((),)  -> bytes b'abc'
+== bytes ' aBc '
+strip ()  -> bytes b'aBc'
+strip (' x',)  -> bytes b'aBc'
+strip ('q',)  -> itself bytes b' aBc '
+strip (None,)  -> bytes b'aBc'
+strip ('',)  -> itself bytes b' aBc '
+lstrip ()  -> bytes b'aBc '
+lstrip ('q',)  -> itself bytes b' aBc '
+lstrip ('a',)  -> itself bytes b' aBc '
+rstrip ()  -> bytes b' aBc'
+rstrip ('q',)  -> itself bytes b' aBc '
+rstrip ('a',)  -> itself bytes b' aBc '
+removeprefix ('a',)  -> itself bytes b' aBc '
+removeprefix ('q',)  -> itself bytes b' aBc '
+removeprefix ('',)  -> itself bytes b' aBc '
+removesuffix ('c',)  -> itself bytes b' aBc '
+removesuffix ('q',)  -> itself bytes b' aBc '
+removesuffix ('',)  -> itself bytes b' aBc '
+replace ('a', 'a')  -> bytes b' aBc '
+replace ('a', 'z')  -> bytes b' zBc '
+replace ('q', 'z')  -> itself bytes b' aBc '
+replace ('', '')  -> itself bytes b' aBc '
+replace ('a', 'z', 0)  -> itself bytes b' aBc '
+replace ('a', '')  -> bytes b' Bc '
+center (0,)  -> itself bytes b' aBc '
+center (9,)  -> bytes b'   aBc   '
+ljust (0,)  -> itself bytes b' aBc '
+ljust (9,)  -> bytes b' aBc     '
+rjust (0,)  -> itself bytes b' aBc '
+rjust (9,)  -> bytes b'     aBc '
+zfill (0,)  -> itself bytes b' aBc '
+zfill (9,)  -> bytes b'0000 aBc '
+expandtabs ()  -> bytes b' aBc '
+expandtabs (0,)  -> bytes b' aBc '
+upper ()  -> bytes b' ABC '
+lower ()  -> bytes b' abc '
+title ()  -> bytes b' Abc '
+capitalize ()  -> bytes b' abc '
+swapcase ()  -> bytes b' AbC '
+split ()  -> list(bytes b'aBc')
+split ('q',)  -> list(itself bytes b' aBc ')
+split ('b',)  -> list(itself bytes b' aBc ')
+split (None, 0)  -> list(bytes b'aBc ')
+split (None, 1)  -> list(bytes b'aBc')
+split ('b', 0)  -> list(itself bytes b' aBc ')
+rsplit (None, 0)  -> list(bytes b' aBc')
+rsplit (None, 1)  -> list(bytes b'aBc')
+rsplit ()  -> list(bytes b'aBc')
+rsplit ('q',)  -> list(itself bytes b' aBc ')
+rsplit ('b', 0)  -> list(itself bytes b' aBc ')
+splitlines ()  -> list(itself bytes b' aBc ')
+splitlines (True,)  -> list(itself bytes b' aBc ')
+partition ('b',)  -> tuple(itself bytes b' aBc ', bytes b'', bytes b'')
+partition ('q',)  -> tuple(itself bytes b' aBc ', bytes b'', bytes b'')
+rpartition ('b',)  -> tuple(bytes b'', bytes b'', itself bytes b' aBc ')
+rpartition ('q',)  -> tuple(bytes b'', bytes b'', itself bytes b' aBc ')
+join ([],)  -> bytes b''
+join ([b'a'],)  -> bytes b'a'
+join ([b'a', b'b'],)  -> bytes b'a aBc b'
+__mul__ (1,)  -> itself bytes b' aBc '
+__rmul__ (1,)  -> itself bytes b' aBc '
+__mul__ (0,)  -> bytes b''
+__mul__ (2,)  -> bytes b' aBc  aBc '
+__add__ ('',)  -> itself bytes b' aBc '
+__add__ ('z',)  -> bytes b' aBc z'
+__getitem__ (slice(None, None, None),)  -> itself bytes b' aBc '
+__getitem__ (slice(0, 100, None),)  -> itself bytes b' aBc '
+__getitem__ (slice(None, None, -1),)  -> bytes b' cBa '
+__getitem__ (slice(1, 1, None),)  -> bytes b''
+translate (None,)  -> itself bytes b' aBc '
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> itself bytes b' aBc '
+translate (None,) {'delete': b'a'} -> bytes b' Bc '
+translate (None,) {'delete': b'q'} -> itself bytes b' aBc '
+__mod__ ((),)  -> bytes b' aBc '
+== B ' aBc '
+strip ()  -> bytes b'aBc'
+strip (' x',)  -> bytes b'aBc'
+strip ('q',)  -> bytes b' aBc '
+strip (None,)  -> bytes b'aBc'
+strip ('',)  -> bytes b' aBc '
+lstrip ()  -> bytes b'aBc '
+lstrip ('q',)  -> bytes b' aBc '
+lstrip ('a',)  -> bytes b' aBc '
+rstrip ()  -> bytes b' aBc'
+rstrip ('q',)  -> bytes b' aBc '
+rstrip ('a',)  -> bytes b' aBc '
+removeprefix ('a',)  -> bytes b' aBc '
+removeprefix ('q',)  -> bytes b' aBc '
+removeprefix ('',)  -> bytes b' aBc '
+removesuffix ('c',)  -> bytes b' aBc '
+removesuffix ('q',)  -> bytes b' aBc '
+removesuffix ('',)  -> bytes b' aBc '
+replace ('a', 'a')  -> bytes b' aBc '
+replace ('a', 'z')  -> bytes b' zBc '
+replace ('q', 'z')  -> bytes b' aBc '
+replace ('', '')  -> bytes b' aBc '
+replace ('a', 'z', 0)  -> bytes b' aBc '
+replace ('a', '')  -> bytes b' Bc '
+center (0,)  -> bytes b' aBc '
+center (9,)  -> bytes b'   aBc   '
+ljust (0,)  -> bytes b' aBc '
+ljust (9,)  -> bytes b' aBc     '
+rjust (0,)  -> bytes b' aBc '
+rjust (9,)  -> bytes b'     aBc '
+zfill (0,)  -> bytes b' aBc '
+zfill (9,)  -> bytes b'0000 aBc '
+expandtabs ()  -> bytes b' aBc '
+expandtabs (0,)  -> bytes b' aBc '
+upper ()  -> bytes b' ABC '
+lower ()  -> bytes b' abc '
+title ()  -> bytes b' Abc '
+capitalize ()  -> bytes b' abc '
+swapcase ()  -> bytes b' AbC '
+split ()  -> list(bytes b'aBc')
+split ('q',)  -> list(bytes b' aBc ')
+split ('b',)  -> list(bytes b' aBc ')
+split (None, 0)  -> list(bytes b'aBc ')
+split (None, 1)  -> list(bytes b'aBc')
+split ('b', 0)  -> list(bytes b' aBc ')
+rsplit (None, 0)  -> list(bytes b' aBc')
+rsplit (None, 1)  -> list(bytes b'aBc')
+rsplit ()  -> list(bytes b'aBc')
+rsplit ('q',)  -> list(bytes b' aBc ')
+rsplit ('b', 0)  -> list(bytes b' aBc ')
+splitlines ()  -> list(bytes b' aBc ')
+splitlines (True,)  -> list(bytes b' aBc ')
+partition ('b',)  -> tuple(itself B b' aBc ', bytes b'', bytes b'')
+partition ('q',)  -> tuple(itself B b' aBc ', bytes b'', bytes b'')
+rpartition ('b',)  -> tuple(bytes b'', bytes b'', itself B b' aBc ')
+rpartition ('q',)  -> tuple(bytes b'', bytes b'', itself B b' aBc ')
+join ([],)  -> bytes b''
+join ([b'a'],)  -> bytes b'a'
+join ([b'a', b'b'],)  -> bytes b'a aBc b'
+__mul__ (1,)  -> bytes b' aBc '
+__rmul__ (1,)  -> bytes b' aBc '
+__mul__ (0,)  -> bytes b''
+__mul__ (2,)  -> bytes b' aBc  aBc '
+__add__ ('',)  -> bytes b' aBc '
+__add__ ('z',)  -> bytes b' aBc z'
+__getitem__ (slice(None, None, None),)  -> bytes b' aBc '
+__getitem__ (slice(0, 100, None),)  -> bytes b' aBc '
+__getitem__ (slice(None, None, -1),)  -> bytes b' cBa '
+__getitem__ (slice(1, 1, None),)  -> bytes b''
+translate (None,)  -> bytes b' aBc '
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytes b' aBc '
+translate (None,) {'delete': b'a'} -> bytes b' Bc '
+translate (None,) {'delete': b'q'} -> bytes b' aBc '
+__mod__ ((),)  -> bytes b' aBc '
+== bytes ''
+strip ()  -> bytes b''
+strip (' x',)  -> bytes b''
+strip ('q',)  -> bytes b''
+strip (None,)  -> bytes b''
+strip ('',)  -> bytes b''
+lstrip ()  -> bytes b''
+lstrip ('q',)  -> bytes b''
+lstrip ('a',)  -> bytes b''
+rstrip ()  -> bytes b''
+rstrip ('q',)  -> bytes b''
+rstrip ('a',)  -> bytes b''
+removeprefix ('a',)  -> bytes b''
+removeprefix ('q',)  -> bytes b''
+removeprefix ('',)  -> bytes b''
+removesuffix ('c',)  -> bytes b''
+removesuffix ('q',)  -> bytes b''
+removesuffix ('',)  -> bytes b''
+replace ('a', 'a')  -> bytes b''
+replace ('a', 'z')  -> bytes b''
+replace ('q', 'z')  -> bytes b''
+replace ('', '')  -> bytes b''
+replace ('a', 'z', 0)  -> bytes b''
+replace ('a', '')  -> bytes b''
+center (0,)  -> bytes b''
+center (9,)  -> bytes b'         '
+ljust (0,)  -> bytes b''
+ljust (9,)  -> bytes b'         '
+rjust (0,)  -> bytes b''
+rjust (9,)  -> bytes b'         '
+zfill (0,)  -> bytes b''
+zfill (9,)  -> bytes b'000000000'
+expandtabs ()  -> bytes b''
+expandtabs (0,)  -> bytes b''
+upper ()  -> bytes b''
+lower ()  -> bytes b''
+title ()  -> bytes b''
+capitalize ()  -> bytes b''
+swapcase ()  -> bytes b''
+split ()  -> list()
+split ('q',)  -> list(bytes b'')
+split ('b',)  -> list(bytes b'')
+split (None, 0)  -> list()
+split (None, 1)  -> list()
+split ('b', 0)  -> list(bytes b'')
+rsplit (None, 0)  -> list()
+rsplit (None, 1)  -> list()
+rsplit ()  -> list()
+rsplit ('q',)  -> list(bytes b'')
+rsplit ('b', 0)  -> list(bytes b'')
+splitlines ()  -> list()
+splitlines (True,)  -> list()
+partition ('b',)  -> tuple(bytes b'', bytes b'', bytes b'')
+partition ('q',)  -> tuple(bytes b'', bytes b'', bytes b'')
+rpartition ('b',)  -> tuple(bytes b'', bytes b'', bytes b'')
+rpartition ('q',)  -> tuple(bytes b'', bytes b'', bytes b'')
+join ([],)  -> bytes b''
+join ([b'a'],)  -> bytes b'a'
+join ([b'a', b'b'],)  -> bytes b'ab'
+__mul__ (1,)  -> bytes b''
+__rmul__ (1,)  -> bytes b''
+__mul__ (0,)  -> bytes b''
+__mul__ (2,)  -> bytes b''
+__add__ ('',)  -> bytes b''
+__add__ ('z',)  -> bytes b'z'
+__getitem__ (slice(None, None, None),)  -> bytes b''
+__getitem__ (slice(0, 100, None),)  -> bytes b''
+__getitem__ (slice(None, None, -1),)  -> bytes b''
+__getitem__ (slice(1, 1, None),)  -> bytes b''
+translate (None,)  -> bytes b''
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytes b''
+translate (None,) {'delete': b'a'} -> bytes b''
+translate (None,) {'delete': b'q'} -> bytes b''
+__mod__ ((),)  -> bytes b''
+== B ''
+strip ()  -> bytes b''
+strip (' x',)  -> bytes b''
+strip ('q',)  -> bytes b''
+strip (None,)  -> bytes b''
+strip ('',)  -> bytes b''
+lstrip ()  -> bytes b''
+lstrip ('q',)  -> bytes b''
+lstrip ('a',)  -> bytes b''
+rstrip ()  -> bytes b''
+rstrip ('q',)  -> bytes b''
+rstrip ('a',)  -> bytes b''
+removeprefix ('a',)  -> bytes b''
+removeprefix ('q',)  -> bytes b''
+removeprefix ('',)  -> bytes b''
+removesuffix ('c',)  -> bytes b''
+removesuffix ('q',)  -> bytes b''
+removesuffix ('',)  -> bytes b''
+replace ('a', 'a')  -> bytes b''
+replace ('a', 'z')  -> bytes b''
+replace ('q', 'z')  -> bytes b''
+replace ('', '')  -> bytes b''
+replace ('a', 'z', 0)  -> bytes b''
+replace ('a', '')  -> bytes b''
+center (0,)  -> bytes b''
+center (9,)  -> bytes b'         '
+ljust (0,)  -> bytes b''
+ljust (9,)  -> bytes b'         '
+rjust (0,)  -> bytes b''
+rjust (9,)  -> bytes b'         '
+zfill (0,)  -> bytes b''
+zfill (9,)  -> bytes b'000000000'
+expandtabs ()  -> bytes b''
+expandtabs (0,)  -> bytes b''
+upper ()  -> bytes b''
+lower ()  -> bytes b''
+title ()  -> bytes b''
+capitalize ()  -> bytes b''
+swapcase ()  -> bytes b''
+split ()  -> list()
+split ('q',)  -> list(bytes b'')
+split ('b',)  -> list(bytes b'')
+split (None, 0)  -> list()
+split (None, 1)  -> list()
+split ('b', 0)  -> list(bytes b'')
+rsplit (None, 0)  -> list()
+rsplit (None, 1)  -> list()
+rsplit ()  -> list()
+rsplit ('q',)  -> list(bytes b'')
+rsplit ('b', 0)  -> list(bytes b'')
+splitlines ()  -> list()
+splitlines (True,)  -> list()
+partition ('b',)  -> tuple(B b'', bytes b'', bytes b'')
+partition ('q',)  -> tuple(B b'', bytes b'', bytes b'')
+rpartition ('b',)  -> tuple(bytes b'', bytes b'', B b'')
+rpartition ('q',)  -> tuple(bytes b'', bytes b'', B b'')
+join ([],)  -> bytes b''
+join ([b'a'],)  -> bytes b'a'
+join ([b'a', b'b'],)  -> bytes b'ab'
+__mul__ (1,)  -> bytes b''
+__rmul__ (1,)  -> bytes b''
+__mul__ (0,)  -> bytes b''
+__mul__ (2,)  -> bytes b''
+__add__ ('',)  -> bytes b''
+__add__ ('z',)  -> bytes b'z'
+__getitem__ (slice(None, None, None),)  -> bytes b''
+__getitem__ (slice(0, 100, None),)  -> bytes b''
+__getitem__ (slice(None, None, -1),)  -> bytes b''
+__getitem__ (slice(1, 1, None),)  -> bytes b''
+translate (None,)  -> bytes b''
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytes b''
+translate (None,) {'delete': b'a'} -> bytes b''
+translate (None,) {'delete': b'q'} -> bytes b''
+__mod__ ((),)  -> bytes b''
+== bytes 'ABC'
+strip ()  -> itself bytes b'ABC'
+strip (' x',)  -> itself bytes b'ABC'
+strip ('q',)  -> itself bytes b'ABC'
+strip (None,)  -> itself bytes b'ABC'
+strip ('',)  -> itself bytes b'ABC'
+lstrip ()  -> itself bytes b'ABC'
+lstrip ('q',)  -> itself bytes b'ABC'
+lstrip ('a',)  -> itself bytes b'ABC'
+rstrip ()  -> itself bytes b'ABC'
+rstrip ('q',)  -> itself bytes b'ABC'
+rstrip ('a',)  -> itself bytes b'ABC'
+removeprefix ('a',)  -> itself bytes b'ABC'
+removeprefix ('q',)  -> itself bytes b'ABC'
+removeprefix ('',)  -> itself bytes b'ABC'
+removesuffix ('c',)  -> itself bytes b'ABC'
+removesuffix ('q',)  -> itself bytes b'ABC'
+removesuffix ('',)  -> itself bytes b'ABC'
+replace ('a', 'a')  -> itself bytes b'ABC'
+replace ('a', 'z')  -> itself bytes b'ABC'
+replace ('q', 'z')  -> itself bytes b'ABC'
+replace ('', '')  -> itself bytes b'ABC'
+replace ('a', 'z', 0)  -> itself bytes b'ABC'
+replace ('a', '')  -> itself bytes b'ABC'
+center (0,)  -> itself bytes b'ABC'
+center (9,)  -> bytes b'   ABC   '
+ljust (0,)  -> itself bytes b'ABC'
+ljust (9,)  -> bytes b'ABC      '
+rjust (0,)  -> itself bytes b'ABC'
+rjust (9,)  -> bytes b'      ABC'
+zfill (0,)  -> itself bytes b'ABC'
+zfill (9,)  -> bytes b'000000ABC'
+expandtabs ()  -> bytes b'ABC'
+expandtabs (0,)  -> bytes b'ABC'
+upper ()  -> bytes b'ABC'
+lower ()  -> bytes b'abc'
+title ()  -> bytes b'Abc'
+capitalize ()  -> bytes b'Abc'
+swapcase ()  -> bytes b'abc'
+split ()  -> list(itself bytes b'ABC')
+split ('q',)  -> list(itself bytes b'ABC')
+split ('b',)  -> list(itself bytes b'ABC')
+split (None, 0)  -> list(bytes b'ABC')
+split (None, 1)  -> list(itself bytes b'ABC')
+split ('b', 0)  -> list(itself bytes b'ABC')
+rsplit (None, 0)  -> list(bytes b'ABC')
+rsplit (None, 1)  -> list(itself bytes b'ABC')
+rsplit ()  -> list(itself bytes b'ABC')
+rsplit ('q',)  -> list(itself bytes b'ABC')
+rsplit ('b', 0)  -> list(itself bytes b'ABC')
+splitlines ()  -> list(itself bytes b'ABC')
+splitlines (True,)  -> list(itself bytes b'ABC')
+partition ('b',)  -> tuple(itself bytes b'ABC', bytes b'', bytes b'')
+partition ('q',)  -> tuple(itself bytes b'ABC', bytes b'', bytes b'')
+rpartition ('b',)  -> tuple(bytes b'', bytes b'', itself bytes b'ABC')
+rpartition ('q',)  -> tuple(bytes b'', bytes b'', itself bytes b'ABC')
+join ([],)  -> bytes b''
+join ([b'a'],)  -> bytes b'a'
+join ([b'a', b'b'],)  -> bytes b'aABCb'
+__mul__ (1,)  -> itself bytes b'ABC'
+__rmul__ (1,)  -> itself bytes b'ABC'
+__mul__ (0,)  -> bytes b''
+__mul__ (2,)  -> bytes b'ABCABC'
+__add__ ('',)  -> itself bytes b'ABC'
+__add__ ('z',)  -> bytes b'ABCz'
+__getitem__ (slice(None, None, None),)  -> itself bytes b'ABC'
+__getitem__ (slice(0, 100, None),)  -> itself bytes b'ABC'
+__getitem__ (slice(None, None, -1),)  -> bytes b'CBA'
+__getitem__ (slice(1, 1, None),)  -> bytes b''
+translate (None,)  -> itself bytes b'ABC'
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> itself bytes b'ABC'
+translate (None,) {'delete': b'a'} -> itself bytes b'ABC'
+translate (None,) {'delete': b'q'} -> itself bytes b'ABC'
+__mod__ ((),)  -> bytes b'ABC'
+== B 'ABC'
+strip ()  -> bytes b'ABC'
+strip (' x',)  -> bytes b'ABC'
+strip ('q',)  -> bytes b'ABC'
+strip (None,)  -> bytes b'ABC'
+strip ('',)  -> bytes b'ABC'
+lstrip ()  -> bytes b'ABC'
+lstrip ('q',)  -> bytes b'ABC'
+lstrip ('a',)  -> bytes b'ABC'
+rstrip ()  -> bytes b'ABC'
+rstrip ('q',)  -> bytes b'ABC'
+rstrip ('a',)  -> bytes b'ABC'
+removeprefix ('a',)  -> bytes b'ABC'
+removeprefix ('q',)  -> bytes b'ABC'
+removeprefix ('',)  -> bytes b'ABC'
+removesuffix ('c',)  -> bytes b'ABC'
+removesuffix ('q',)  -> bytes b'ABC'
+removesuffix ('',)  -> bytes b'ABC'
+replace ('a', 'a')  -> bytes b'ABC'
+replace ('a', 'z')  -> bytes b'ABC'
+replace ('q', 'z')  -> bytes b'ABC'
+replace ('', '')  -> bytes b'ABC'
+replace ('a', 'z', 0)  -> bytes b'ABC'
+replace ('a', '')  -> bytes b'ABC'
+center (0,)  -> bytes b'ABC'
+center (9,)  -> bytes b'   ABC   '
+ljust (0,)  -> bytes b'ABC'
+ljust (9,)  -> bytes b'ABC      '
+rjust (0,)  -> bytes b'ABC'
+rjust (9,)  -> bytes b'      ABC'
+zfill (0,)  -> bytes b'ABC'
+zfill (9,)  -> bytes b'000000ABC'
+expandtabs ()  -> bytes b'ABC'
+expandtabs (0,)  -> bytes b'ABC'
+upper ()  -> bytes b'ABC'
+lower ()  -> bytes b'abc'
+title ()  -> bytes b'Abc'
+capitalize ()  -> bytes b'Abc'
+swapcase ()  -> bytes b'abc'
+split ()  -> list(bytes b'ABC')
+split ('q',)  -> list(bytes b'ABC')
+split ('b',)  -> list(bytes b'ABC')
+split (None, 0)  -> list(bytes b'ABC')
+split (None, 1)  -> list(bytes b'ABC')
+split ('b', 0)  -> list(bytes b'ABC')
+rsplit (None, 0)  -> list(bytes b'ABC')
+rsplit (None, 1)  -> list(bytes b'ABC')
+rsplit ()  -> list(bytes b'ABC')
+rsplit ('q',)  -> list(bytes b'ABC')
+rsplit ('b', 0)  -> list(bytes b'ABC')
+splitlines ()  -> list(bytes b'ABC')
+splitlines (True,)  -> list(bytes b'ABC')
+partition ('b',)  -> tuple(itself B b'ABC', bytes b'', bytes b'')
+partition ('q',)  -> tuple(itself B b'ABC', bytes b'', bytes b'')
+rpartition ('b',)  -> tuple(bytes b'', bytes b'', itself B b'ABC')
+rpartition ('q',)  -> tuple(bytes b'', bytes b'', itself B b'ABC')
+join ([],)  -> bytes b''
+join ([b'a'],)  -> bytes b'a'
+join ([b'a', b'b'],)  -> bytes b'aABCb'
+__mul__ (1,)  -> bytes b'ABC'
+__rmul__ (1,)  -> bytes b'ABC'
+__mul__ (0,)  -> bytes b''
+__mul__ (2,)  -> bytes b'ABCABC'
+__add__ ('',)  -> bytes b'ABC'
+__add__ ('z',)  -> bytes b'ABCz'
+__getitem__ (slice(None, None, None),)  -> bytes b'ABC'
+__getitem__ (slice(0, 100, None),)  -> bytes b'ABC'
+__getitem__ (slice(None, None, -1),)  -> bytes b'CBA'
+__getitem__ (slice(1, 1, None),)  -> bytes b''
+translate (None,)  -> bytes b'ABC'
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytes b'ABC'
+translate (None,) {'delete': b'a'} -> bytes b'ABC'
+translate (None,) {'delete': b'q'} -> bytes b'ABC'
+__mod__ ((),)  -> bytes b'ABC'
+== bytes 'a\tb\nc'
+strip ()  -> itself bytes b'a\tb\nc'
+strip (' x',)  -> itself bytes b'a\tb\nc'
+strip ('q',)  -> itself bytes b'a\tb\nc'
+strip (None,)  -> itself bytes b'a\tb\nc'
+strip ('',)  -> itself bytes b'a\tb\nc'
+lstrip ()  -> itself bytes b'a\tb\nc'
+lstrip ('q',)  -> itself bytes b'a\tb\nc'
+lstrip ('a',)  -> bytes b'\tb\nc'
+rstrip ()  -> itself bytes b'a\tb\nc'
+rstrip ('q',)  -> itself bytes b'a\tb\nc'
+rstrip ('a',)  -> itself bytes b'a\tb\nc'
+removeprefix ('a',)  -> bytes b'\tb\nc'
+removeprefix ('q',)  -> itself bytes b'a\tb\nc'
+removeprefix ('',)  -> itself bytes b'a\tb\nc'
+removesuffix ('c',)  -> bytes b'a\tb\n'
+removesuffix ('q',)  -> itself bytes b'a\tb\nc'
+removesuffix ('',)  -> itself bytes b'a\tb\nc'
+replace ('a', 'a')  -> bytes b'a\tb\nc'
+replace ('a', 'z')  -> bytes b'z\tb\nc'
+replace ('q', 'z')  -> itself bytes b'a\tb\nc'
+replace ('', '')  -> itself bytes b'a\tb\nc'
+replace ('a', 'z', 0)  -> itself bytes b'a\tb\nc'
+replace ('a', '')  -> bytes b'\tb\nc'
+center (0,)  -> itself bytes b'a\tb\nc'
+center (9,)  -> bytes b'  a\tb\nc  '
+ljust (0,)  -> itself bytes b'a\tb\nc'
+ljust (9,)  -> bytes b'a\tb\nc    '
+rjust (0,)  -> itself bytes b'a\tb\nc'
+rjust (9,)  -> bytes b'    a\tb\nc'
+zfill (0,)  -> itself bytes b'a\tb\nc'
+zfill (9,)  -> bytes b'0000a\tb\nc'
+expandtabs ()  -> bytes b'a       b\nc'
+expandtabs (0,)  -> bytes b'ab\nc'
+upper ()  -> bytes b'A\tB\nC'
+lower ()  -> bytes b'a\tb\nc'
+title ()  -> bytes b'A\tB\nC'
+capitalize ()  -> bytes b'A\tb\nc'
+swapcase ()  -> bytes b'A\tB\nC'
+split ()  -> list(bytes b'a', bytes b'b', bytes b'c')
+split ('q',)  -> list(itself bytes b'a\tb\nc')
+split ('b',)  -> list(bytes b'a\t', bytes b'\nc')
+split (None, 0)  -> list(bytes b'a\tb\nc')
+split (None, 1)  -> list(bytes b'a', bytes b'b\nc')
+split ('b', 0)  -> list(itself bytes b'a\tb\nc')
+rsplit (None, 0)  -> list(bytes b'a\tb\nc')
+rsplit (None, 1)  -> list(bytes b'a\tb', bytes b'c')
+rsplit ()  -> list(bytes b'a', bytes b'b', bytes b'c')
+rsplit ('q',)  -> list(itself bytes b'a\tb\nc')
+rsplit ('b', 0)  -> list(itself bytes b'a\tb\nc')
+splitlines ()  -> list(bytes b'a\tb', bytes b'c')
+splitlines (True,)  -> list(bytes b'a\tb\n', bytes b'c')
+partition ('b',)  -> tuple(bytes b'a\t', bytes b'b', bytes b'\nc')
+partition ('q',)  -> tuple(itself bytes b'a\tb\nc', bytes b'', bytes b'')
+rpartition ('b',)  -> tuple(bytes b'a\t', bytes b'b', bytes b'\nc')
+rpartition ('q',)  -> tuple(bytes b'', bytes b'', itself bytes b'a\tb\nc')
+join ([],)  -> bytes b''
+join ([b'a'],)  -> bytes b'a'
+join ([b'a', b'b'],)  -> bytes b'aa\tb\ncb'
+__mul__ (1,)  -> itself bytes b'a\tb\nc'
+__rmul__ (1,)  -> itself bytes b'a\tb\nc'
+__mul__ (0,)  -> bytes b''
+__mul__ (2,)  -> bytes b'a\tb\nca\tb\nc'
+__add__ ('',)  -> itself bytes b'a\tb\nc'
+__add__ ('z',)  -> bytes b'a\tb\ncz'
+__getitem__ (slice(None, None, None),)  -> itself bytes b'a\tb\nc'
+__getitem__ (slice(0, 100, None),)  -> itself bytes b'a\tb\nc'
+__getitem__ (slice(None, None, -1),)  -> bytes b'c\nb\ta'
+__getitem__ (slice(1, 1, None),)  -> bytes b''
+translate (None,)  -> itself bytes b'a\tb\nc'
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> itself bytes b'a\tb\nc'
+translate (None,) {'delete': b'a'} -> bytes b'\tb\nc'
+translate (None,) {'delete': b'q'} -> itself bytes b'a\tb\nc'
+__mod__ ((),)  -> bytes b'a\tb\nc'
+== B 'a\tb\nc'
+strip ()  -> bytes b'a\tb\nc'
+strip (' x',)  -> bytes b'a\tb\nc'
+strip ('q',)  -> bytes b'a\tb\nc'
+strip (None,)  -> bytes b'a\tb\nc'
+strip ('',)  -> bytes b'a\tb\nc'
+lstrip ()  -> bytes b'a\tb\nc'
+lstrip ('q',)  -> bytes b'a\tb\nc'
+lstrip ('a',)  -> bytes b'\tb\nc'
+rstrip ()  -> bytes b'a\tb\nc'
+rstrip ('q',)  -> bytes b'a\tb\nc'
+rstrip ('a',)  -> bytes b'a\tb\nc'
+removeprefix ('a',)  -> bytes b'\tb\nc'
+removeprefix ('q',)  -> bytes b'a\tb\nc'
+removeprefix ('',)  -> bytes b'a\tb\nc'
+removesuffix ('c',)  -> bytes b'a\tb\n'
+removesuffix ('q',)  -> bytes b'a\tb\nc'
+removesuffix ('',)  -> bytes b'a\tb\nc'
+replace ('a', 'a')  -> bytes b'a\tb\nc'
+replace ('a', 'z')  -> bytes b'z\tb\nc'
+replace ('q', 'z')  -> bytes b'a\tb\nc'
+replace ('', '')  -> bytes b'a\tb\nc'
+replace ('a', 'z', 0)  -> bytes b'a\tb\nc'
+replace ('a', '')  -> bytes b'\tb\nc'
+center (0,)  -> bytes b'a\tb\nc'
+center (9,)  -> bytes b'  a\tb\nc  '
+ljust (0,)  -> bytes b'a\tb\nc'
+ljust (9,)  -> bytes b'a\tb\nc    '
+rjust (0,)  -> bytes b'a\tb\nc'
+rjust (9,)  -> bytes b'    a\tb\nc'
+zfill (0,)  -> bytes b'a\tb\nc'
+zfill (9,)  -> bytes b'0000a\tb\nc'
+expandtabs ()  -> bytes b'a       b\nc'
+expandtabs (0,)  -> bytes b'ab\nc'
+upper ()  -> bytes b'A\tB\nC'
+lower ()  -> bytes b'a\tb\nc'
+title ()  -> bytes b'A\tB\nC'
+capitalize ()  -> bytes b'A\tb\nc'
+swapcase ()  -> bytes b'A\tB\nC'
+split ()  -> list(bytes b'a', bytes b'b', bytes b'c')
+split ('q',)  -> list(bytes b'a\tb\nc')
+split ('b',)  -> list(bytes b'a\t', bytes b'\nc')
+split (None, 0)  -> list(bytes b'a\tb\nc')
+split (None, 1)  -> list(bytes b'a', bytes b'b\nc')
+split ('b', 0)  -> list(bytes b'a\tb\nc')
+rsplit (None, 0)  -> list(bytes b'a\tb\nc')
+rsplit (None, 1)  -> list(bytes b'a\tb', bytes b'c')
+rsplit ()  -> list(bytes b'a', bytes b'b', bytes b'c')
+rsplit ('q',)  -> list(bytes b'a\tb\nc')
+rsplit ('b', 0)  -> list(bytes b'a\tb\nc')
+splitlines ()  -> list(bytes b'a\tb', bytes b'c')
+splitlines (True,)  -> list(bytes b'a\tb\n', bytes b'c')
+partition ('b',)  -> tuple(bytes b'a\t', bytes b'b', bytes b'\nc')
+partition ('q',)  -> tuple(itself B b'a\tb\nc', bytes b'', bytes b'')
+rpartition ('b',)  -> tuple(bytes b'a\t', bytes b'b', bytes b'\nc')
+rpartition ('q',)  -> tuple(bytes b'', bytes b'', itself B b'a\tb\nc')
+join ([],)  -> bytes b''
+join ([b'a'],)  -> bytes b'a'
+join ([b'a', b'b'],)  -> bytes b'aa\tb\ncb'
+__mul__ (1,)  -> bytes b'a\tb\nc'
+__rmul__ (1,)  -> bytes b'a\tb\nc'
+__mul__ (0,)  -> bytes b''
+__mul__ (2,)  -> bytes b'a\tb\nca\tb\nc'
+__add__ ('',)  -> bytes b'a\tb\nc'
+__add__ ('z',)  -> bytes b'a\tb\ncz'
+__getitem__ (slice(None, None, None),)  -> bytes b'a\tb\nc'
+__getitem__ (slice(0, 100, None),)  -> bytes b'a\tb\nc'
+__getitem__ (slice(None, None, -1),)  -> bytes b'c\nb\ta'
+__getitem__ (slice(1, 1, None),)  -> bytes b''
+translate (None,)  -> bytes b'a\tb\nc'
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytes b'a\tb\nc'
+translate (None,) {'delete': b'a'} -> bytes b'\tb\nc'
+translate (None,) {'delete': b'q'} -> bytes b'a\tb\nc'
+__mod__ ((),)  -> bytes b'a\tb\nc'
+== bytearray 'abc'
+strip ()  -> bytearray bytearray(b'abc')
+strip (' x',)  -> bytearray bytearray(b'abc')
+strip ('q',)  -> bytearray bytearray(b'abc')
+strip (None,)  -> bytearray bytearray(b'abc')
+strip ('',)  -> bytearray bytearray(b'abc')
+lstrip ()  -> bytearray bytearray(b'abc')
+lstrip ('q',)  -> bytearray bytearray(b'abc')
+lstrip ('a',)  -> bytearray bytearray(b'bc')
+rstrip ()  -> bytearray bytearray(b'abc')
+rstrip ('q',)  -> bytearray bytearray(b'abc')
+rstrip ('a',)  -> bytearray bytearray(b'abc')
+removeprefix ('a',)  -> bytearray bytearray(b'bc')
+removeprefix ('q',)  -> bytearray bytearray(b'abc')
+removeprefix ('',)  -> bytearray bytearray(b'abc')
+removesuffix ('c',)  -> bytearray bytearray(b'ab')
+removesuffix ('q',)  -> bytearray bytearray(b'abc')
+removesuffix ('',)  -> bytearray bytearray(b'abc')
+replace ('a', 'a')  -> bytearray bytearray(b'abc')
+replace ('a', 'z')  -> bytearray bytearray(b'zbc')
+replace ('q', 'z')  -> bytearray bytearray(b'abc')
+replace ('', '')  -> bytearray bytearray(b'abc')
+replace ('a', 'z', 0)  -> bytearray bytearray(b'abc')
+replace ('a', '')  -> bytearray bytearray(b'bc')
+center (0,)  -> bytearray bytearray(b'abc')
+center (9,)  -> bytearray bytearray(b'   abc   ')
+ljust (0,)  -> bytearray bytearray(b'abc')
+ljust (9,)  -> bytearray bytearray(b'abc      ')
+rjust (0,)  -> bytearray bytearray(b'abc')
+rjust (9,)  -> bytearray bytearray(b'      abc')
+zfill (0,)  -> bytearray bytearray(b'abc')
+zfill (9,)  -> bytearray bytearray(b'000000abc')
+expandtabs ()  -> bytearray bytearray(b'abc')
+expandtabs (0,)  -> bytearray bytearray(b'abc')
+upper ()  -> bytearray bytearray(b'ABC')
+lower ()  -> bytearray bytearray(b'abc')
+title ()  -> bytearray bytearray(b'Abc')
+capitalize ()  -> bytearray bytearray(b'Abc')
+swapcase ()  -> bytearray bytearray(b'ABC')
+split ()  -> list(bytearray bytearray(b'abc'))
+split ('q',)  -> list(bytearray bytearray(b'abc'))
+split ('b',)  -> list(bytearray bytearray(b'a'), bytearray bytearray(b'c'))
+split (None, 0)  -> list(bytearray bytearray(b'abc'))
+split (None, 1)  -> list(bytearray bytearray(b'abc'))
+split ('b', 0)  -> list(bytearray bytearray(b'abc'))
+rsplit (None, 0)  -> list(bytearray bytearray(b'abc'))
+rsplit (None, 1)  -> list(bytearray bytearray(b'abc'))
+rsplit ()  -> list(bytearray bytearray(b'abc'))
+rsplit ('q',)  -> list(bytearray bytearray(b'abc'))
+rsplit ('b', 0)  -> list(bytearray bytearray(b'abc'))
+splitlines ()  -> list(bytearray bytearray(b'abc'))
+splitlines (True,)  -> list(bytearray bytearray(b'abc'))
+partition ('b',)  -> tuple(bytearray bytearray(b'a'), bytearray bytearray(b'b'), bytearray bytearray(b'c'))
+partition ('q',)  -> tuple(bytearray bytearray(b'abc'), bytearray bytearray(b''), bytearray bytearray(b''))
+rpartition ('b',)  -> tuple(bytearray bytearray(b'a'), bytearray bytearray(b'b'), bytearray bytearray(b'c'))
+rpartition ('q',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b'abc'))
+join ([],)  -> bytearray bytearray(b'')
+join ([b'a'],)  -> bytearray bytearray(b'a')
+join ([b'a', b'b'],)  -> bytearray bytearray(b'aabcb')
+__mul__ (1,)  -> bytearray bytearray(b'abc')
+__rmul__ (1,)  -> bytearray bytearray(b'abc')
+__mul__ (0,)  -> bytearray bytearray(b'')
+__mul__ (2,)  -> bytearray bytearray(b'abcabc')
+__add__ ('',)  -> bytearray bytearray(b'abc')
+__add__ ('z',)  -> bytearray bytearray(b'abcz')
+__getitem__ (slice(None, None, None),)  -> bytearray bytearray(b'abc')
+__getitem__ (slice(0, 100, None),)  -> bytearray bytearray(b'abc')
+__getitem__ (slice(None, None, -1),)  -> bytearray bytearray(b'cba')
+__getitem__ (slice(1, 1, None),)  -> bytearray bytearray(b'')
+translate (None,)  -> bytearray bytearray(b'abc')
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytearray bytearray(b'abc')
+translate (None,) {'delete': b'a'} -> bytearray bytearray(b'bc')
+translate (None,) {'delete': b'q'} -> bytearray bytearray(b'abc')
+__mod__ ((),)  -> bytearray bytearray(b'abc')
+== A 'abc'
+strip ()  -> bytearray bytearray(b'abc')
+strip (' x',)  -> bytearray bytearray(b'abc')
+strip ('q',)  -> bytearray bytearray(b'abc')
+strip (None,)  -> bytearray bytearray(b'abc')
+strip ('',)  -> bytearray bytearray(b'abc')
+lstrip ()  -> bytearray bytearray(b'abc')
+lstrip ('q',)  -> bytearray bytearray(b'abc')
+lstrip ('a',)  -> bytearray bytearray(b'bc')
+rstrip ()  -> bytearray bytearray(b'abc')
+rstrip ('q',)  -> bytearray bytearray(b'abc')
+rstrip ('a',)  -> bytearray bytearray(b'abc')
+removeprefix ('a',)  -> bytearray bytearray(b'bc')
+removeprefix ('q',)  -> bytearray bytearray(b'abc')
+removeprefix ('',)  -> bytearray bytearray(b'abc')
+removesuffix ('c',)  -> bytearray bytearray(b'ab')
+removesuffix ('q',)  -> bytearray bytearray(b'abc')
+removesuffix ('',)  -> bytearray bytearray(b'abc')
+replace ('a', 'a')  -> bytearray bytearray(b'abc')
+replace ('a', 'z')  -> bytearray bytearray(b'zbc')
+replace ('q', 'z')  -> bytearray bytearray(b'abc')
+replace ('', '')  -> bytearray bytearray(b'abc')
+replace ('a', 'z', 0)  -> bytearray bytearray(b'abc')
+replace ('a', '')  -> bytearray bytearray(b'bc')
+center (0,)  -> bytearray bytearray(b'abc')
+center (9,)  -> bytearray bytearray(b'   abc   ')
+ljust (0,)  -> bytearray bytearray(b'abc')
+ljust (9,)  -> bytearray bytearray(b'abc      ')
+rjust (0,)  -> bytearray bytearray(b'abc')
+rjust (9,)  -> bytearray bytearray(b'      abc')
+zfill (0,)  -> bytearray bytearray(b'abc')
+zfill (9,)  -> bytearray bytearray(b'000000abc')
+expandtabs ()  -> bytearray bytearray(b'abc')
+expandtabs (0,)  -> bytearray bytearray(b'abc')
+upper ()  -> bytearray bytearray(b'ABC')
+lower ()  -> bytearray bytearray(b'abc')
+title ()  -> bytearray bytearray(b'Abc')
+capitalize ()  -> bytearray bytearray(b'Abc')
+swapcase ()  -> bytearray bytearray(b'ABC')
+split ()  -> list(bytearray bytearray(b'abc'))
+split ('q',)  -> list(bytearray bytearray(b'abc'))
+split ('b',)  -> list(bytearray bytearray(b'a'), bytearray bytearray(b'c'))
+split (None, 0)  -> list(bytearray bytearray(b'abc'))
+split (None, 1)  -> list(bytearray bytearray(b'abc'))
+split ('b', 0)  -> list(bytearray bytearray(b'abc'))
+rsplit (None, 0)  -> list(bytearray bytearray(b'abc'))
+rsplit (None, 1)  -> list(bytearray bytearray(b'abc'))
+rsplit ()  -> list(bytearray bytearray(b'abc'))
+rsplit ('q',)  -> list(bytearray bytearray(b'abc'))
+rsplit ('b', 0)  -> list(bytearray bytearray(b'abc'))
+splitlines ()  -> list(bytearray bytearray(b'abc'))
+splitlines (True,)  -> list(bytearray bytearray(b'abc'))
+partition ('b',)  -> tuple(bytearray bytearray(b'a'), bytearray bytearray(b'b'), bytearray bytearray(b'c'))
+partition ('q',)  -> tuple(bytearray bytearray(b'abc'), bytearray bytearray(b''), bytearray bytearray(b''))
+rpartition ('b',)  -> tuple(bytearray bytearray(b'a'), bytearray bytearray(b'b'), bytearray bytearray(b'c'))
+rpartition ('q',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b'abc'))
+join ([],)  -> bytearray bytearray(b'')
+join ([b'a'],)  -> bytearray bytearray(b'a')
+join ([b'a', b'b'],)  -> bytearray bytearray(b'aabcb')
+__mul__ (1,)  -> bytearray bytearray(b'abc')
+__rmul__ (1,)  -> bytearray bytearray(b'abc')
+__mul__ (0,)  -> bytearray bytearray(b'')
+__mul__ (2,)  -> bytearray bytearray(b'abcabc')
+__add__ ('',)  -> bytearray bytearray(b'abc')
+__add__ ('z',)  -> bytearray bytearray(b'abcz')
+__getitem__ (slice(None, None, None),)  -> bytearray bytearray(b'abc')
+__getitem__ (slice(0, 100, None),)  -> bytearray bytearray(b'abc')
+__getitem__ (slice(None, None, -1),)  -> bytearray bytearray(b'cba')
+__getitem__ (slice(1, 1, None),)  -> bytearray bytearray(b'')
+translate (None,)  -> bytearray bytearray(b'abc')
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytearray bytearray(b'abc')
+translate (None,) {'delete': b'a'} -> bytearray bytearray(b'bc')
+translate (None,) {'delete': b'q'} -> bytearray bytearray(b'abc')
+__mod__ ((),)  -> bytearray bytearray(b'abc')
+== bytearray ' aBc '
+strip ()  -> bytearray bytearray(b'aBc')
+strip (' x',)  -> bytearray bytearray(b'aBc')
+strip ('q',)  -> bytearray bytearray(b' aBc ')
+strip (None,)  -> bytearray bytearray(b'aBc')
+strip ('',)  -> bytearray bytearray(b' aBc ')
+lstrip ()  -> bytearray bytearray(b'aBc ')
+lstrip ('q',)  -> bytearray bytearray(b' aBc ')
+lstrip ('a',)  -> bytearray bytearray(b' aBc ')
+rstrip ()  -> bytearray bytearray(b' aBc')
+rstrip ('q',)  -> bytearray bytearray(b' aBc ')
+rstrip ('a',)  -> bytearray bytearray(b' aBc ')
+removeprefix ('a',)  -> bytearray bytearray(b' aBc ')
+removeprefix ('q',)  -> bytearray bytearray(b' aBc ')
+removeprefix ('',)  -> bytearray bytearray(b' aBc ')
+removesuffix ('c',)  -> bytearray bytearray(b' aBc ')
+removesuffix ('q',)  -> bytearray bytearray(b' aBc ')
+removesuffix ('',)  -> bytearray bytearray(b' aBc ')
+replace ('a', 'a')  -> bytearray bytearray(b' aBc ')
+replace ('a', 'z')  -> bytearray bytearray(b' zBc ')
+replace ('q', 'z')  -> bytearray bytearray(b' aBc ')
+replace ('', '')  -> bytearray bytearray(b' aBc ')
+replace ('a', 'z', 0)  -> bytearray bytearray(b' aBc ')
+replace ('a', '')  -> bytearray bytearray(b' Bc ')
+center (0,)  -> bytearray bytearray(b' aBc ')
+center (9,)  -> bytearray bytearray(b'   aBc   ')
+ljust (0,)  -> bytearray bytearray(b' aBc ')
+ljust (9,)  -> bytearray bytearray(b' aBc     ')
+rjust (0,)  -> bytearray bytearray(b' aBc ')
+rjust (9,)  -> bytearray bytearray(b'     aBc ')
+zfill (0,)  -> bytearray bytearray(b' aBc ')
+zfill (9,)  -> bytearray bytearray(b'0000 aBc ')
+expandtabs ()  -> bytearray bytearray(b' aBc ')
+expandtabs (0,)  -> bytearray bytearray(b' aBc ')
+upper ()  -> bytearray bytearray(b' ABC ')
+lower ()  -> bytearray bytearray(b' abc ')
+title ()  -> bytearray bytearray(b' Abc ')
+capitalize ()  -> bytearray bytearray(b' abc ')
+swapcase ()  -> bytearray bytearray(b' AbC ')
+split ()  -> list(bytearray bytearray(b'aBc'))
+split ('q',)  -> list(bytearray bytearray(b' aBc '))
+split ('b',)  -> list(bytearray bytearray(b' aBc '))
+split (None, 0)  -> list(bytearray bytearray(b'aBc '))
+split (None, 1)  -> list(bytearray bytearray(b'aBc'))
+split ('b', 0)  -> list(bytearray bytearray(b' aBc '))
+rsplit (None, 0)  -> list(bytearray bytearray(b' aBc'))
+rsplit (None, 1)  -> list(bytearray bytearray(b'aBc'))
+rsplit ()  -> list(bytearray bytearray(b'aBc'))
+rsplit ('q',)  -> list(bytearray bytearray(b' aBc '))
+rsplit ('b', 0)  -> list(bytearray bytearray(b' aBc '))
+splitlines ()  -> list(bytearray bytearray(b' aBc '))
+splitlines (True,)  -> list(bytearray bytearray(b' aBc '))
+partition ('b',)  -> tuple(bytearray bytearray(b' aBc '), bytearray bytearray(b''), bytearray bytearray(b''))
+partition ('q',)  -> tuple(bytearray bytearray(b' aBc '), bytearray bytearray(b''), bytearray bytearray(b''))
+rpartition ('b',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b' aBc '))
+rpartition ('q',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b' aBc '))
+join ([],)  -> bytearray bytearray(b'')
+join ([b'a'],)  -> bytearray bytearray(b'a')
+join ([b'a', b'b'],)  -> bytearray bytearray(b'a aBc b')
+__mul__ (1,)  -> bytearray bytearray(b' aBc ')
+__rmul__ (1,)  -> bytearray bytearray(b' aBc ')
+__mul__ (0,)  -> bytearray bytearray(b'')
+__mul__ (2,)  -> bytearray bytearray(b' aBc  aBc ')
+__add__ ('',)  -> bytearray bytearray(b' aBc ')
+__add__ ('z',)  -> bytearray bytearray(b' aBc z')
+__getitem__ (slice(None, None, None),)  -> bytearray bytearray(b' aBc ')
+__getitem__ (slice(0, 100, None),)  -> bytearray bytearray(b' aBc ')
+__getitem__ (slice(None, None, -1),)  -> bytearray bytearray(b' cBa ')
+__getitem__ (slice(1, 1, None),)  -> bytearray bytearray(b'')
+translate (None,)  -> bytearray bytearray(b' aBc ')
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytearray bytearray(b' aBc ')
+translate (None,) {'delete': b'a'} -> bytearray bytearray(b' Bc ')
+translate (None,) {'delete': b'q'} -> bytearray bytearray(b' aBc ')
+__mod__ ((),)  -> bytearray bytearray(b' aBc ')
+== A ' aBc '
+strip ()  -> bytearray bytearray(b'aBc')
+strip (' x',)  -> bytearray bytearray(b'aBc')
+strip ('q',)  -> bytearray bytearray(b' aBc ')
+strip (None,)  -> bytearray bytearray(b'aBc')
+strip ('',)  -> bytearray bytearray(b' aBc ')
+lstrip ()  -> bytearray bytearray(b'aBc ')
+lstrip ('q',)  -> bytearray bytearray(b' aBc ')
+lstrip ('a',)  -> bytearray bytearray(b' aBc ')
+rstrip ()  -> bytearray bytearray(b' aBc')
+rstrip ('q',)  -> bytearray bytearray(b' aBc ')
+rstrip ('a',)  -> bytearray bytearray(b' aBc ')
+removeprefix ('a',)  -> bytearray bytearray(b' aBc ')
+removeprefix ('q',)  -> bytearray bytearray(b' aBc ')
+removeprefix ('',)  -> bytearray bytearray(b' aBc ')
+removesuffix ('c',)  -> bytearray bytearray(b' aBc ')
+removesuffix ('q',)  -> bytearray bytearray(b' aBc ')
+removesuffix ('',)  -> bytearray bytearray(b' aBc ')
+replace ('a', 'a')  -> bytearray bytearray(b' aBc ')
+replace ('a', 'z')  -> bytearray bytearray(b' zBc ')
+replace ('q', 'z')  -> bytearray bytearray(b' aBc ')
+replace ('', '')  -> bytearray bytearray(b' aBc ')
+replace ('a', 'z', 0)  -> bytearray bytearray(b' aBc ')
+replace ('a', '')  -> bytearray bytearray(b' Bc ')
+center (0,)  -> bytearray bytearray(b' aBc ')
+center (9,)  -> bytearray bytearray(b'   aBc   ')
+ljust (0,)  -> bytearray bytearray(b' aBc ')
+ljust (9,)  -> bytearray bytearray(b' aBc     ')
+rjust (0,)  -> bytearray bytearray(b' aBc ')
+rjust (9,)  -> bytearray bytearray(b'     aBc ')
+zfill (0,)  -> bytearray bytearray(b' aBc ')
+zfill (9,)  -> bytearray bytearray(b'0000 aBc ')
+expandtabs ()  -> bytearray bytearray(b' aBc ')
+expandtabs (0,)  -> bytearray bytearray(b' aBc ')
+upper ()  -> bytearray bytearray(b' ABC ')
+lower ()  -> bytearray bytearray(b' abc ')
+title ()  -> bytearray bytearray(b' Abc ')
+capitalize ()  -> bytearray bytearray(b' abc ')
+swapcase ()  -> bytearray bytearray(b' AbC ')
+split ()  -> list(bytearray bytearray(b'aBc'))
+split ('q',)  -> list(bytearray bytearray(b' aBc '))
+split ('b',)  -> list(bytearray bytearray(b' aBc '))
+split (None, 0)  -> list(bytearray bytearray(b'aBc '))
+split (None, 1)  -> list(bytearray bytearray(b'aBc'))
+split ('b', 0)  -> list(bytearray bytearray(b' aBc '))
+rsplit (None, 0)  -> list(bytearray bytearray(b' aBc'))
+rsplit (None, 1)  -> list(bytearray bytearray(b'aBc'))
+rsplit ()  -> list(bytearray bytearray(b'aBc'))
+rsplit ('q',)  -> list(bytearray bytearray(b' aBc '))
+rsplit ('b', 0)  -> list(bytearray bytearray(b' aBc '))
+splitlines ()  -> list(bytearray bytearray(b' aBc '))
+splitlines (True,)  -> list(bytearray bytearray(b' aBc '))
+partition ('b',)  -> tuple(bytearray bytearray(b' aBc '), bytearray bytearray(b''), bytearray bytearray(b''))
+partition ('q',)  -> tuple(bytearray bytearray(b' aBc '), bytearray bytearray(b''), bytearray bytearray(b''))
+rpartition ('b',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b' aBc '))
+rpartition ('q',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b' aBc '))
+join ([],)  -> bytearray bytearray(b'')
+join ([b'a'],)  -> bytearray bytearray(b'a')
+join ([b'a', b'b'],)  -> bytearray bytearray(b'a aBc b')
+__mul__ (1,)  -> bytearray bytearray(b' aBc ')
+__rmul__ (1,)  -> bytearray bytearray(b' aBc ')
+__mul__ (0,)  -> bytearray bytearray(b'')
+__mul__ (2,)  -> bytearray bytearray(b' aBc  aBc ')
+__add__ ('',)  -> bytearray bytearray(b' aBc ')
+__add__ ('z',)  -> bytearray bytearray(b' aBc z')
+__getitem__ (slice(None, None, None),)  -> bytearray bytearray(b' aBc ')
+__getitem__ (slice(0, 100, None),)  -> bytearray bytearray(b' aBc ')
+__getitem__ (slice(None, None, -1),)  -> bytearray bytearray(b' cBa ')
+__getitem__ (slice(1, 1, None),)  -> bytearray bytearray(b'')
+translate (None,)  -> bytearray bytearray(b' aBc ')
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytearray bytearray(b' aBc ')
+translate (None,) {'delete': b'a'} -> bytearray bytearray(b' Bc ')
+translate (None,) {'delete': b'q'} -> bytearray bytearray(b' aBc ')
+__mod__ ((),)  -> bytearray bytearray(b' aBc ')
+== bytearray ''
+strip ()  -> bytearray bytearray(b'')
+strip (' x',)  -> bytearray bytearray(b'')
+strip ('q',)  -> bytearray bytearray(b'')
+strip (None,)  -> bytearray bytearray(b'')
+strip ('',)  -> bytearray bytearray(b'')
+lstrip ()  -> bytearray bytearray(b'')
+lstrip ('q',)  -> bytearray bytearray(b'')
+lstrip ('a',)  -> bytearray bytearray(b'')
+rstrip ()  -> bytearray bytearray(b'')
+rstrip ('q',)  -> bytearray bytearray(b'')
+rstrip ('a',)  -> bytearray bytearray(b'')
+removeprefix ('a',)  -> bytearray bytearray(b'')
+removeprefix ('q',)  -> bytearray bytearray(b'')
+removeprefix ('',)  -> bytearray bytearray(b'')
+removesuffix ('c',)  -> bytearray bytearray(b'')
+removesuffix ('q',)  -> bytearray bytearray(b'')
+removesuffix ('',)  -> bytearray bytearray(b'')
+replace ('a', 'a')  -> bytearray bytearray(b'')
+replace ('a', 'z')  -> bytearray bytearray(b'')
+replace ('q', 'z')  -> bytearray bytearray(b'')
+replace ('', '')  -> bytearray bytearray(b'')
+replace ('a', 'z', 0)  -> bytearray bytearray(b'')
+replace ('a', '')  -> bytearray bytearray(b'')
+center (0,)  -> bytearray bytearray(b'')
+center (9,)  -> bytearray bytearray(b'         ')
+ljust (0,)  -> bytearray bytearray(b'')
+ljust (9,)  -> bytearray bytearray(b'         ')
+rjust (0,)  -> bytearray bytearray(b'')
+rjust (9,)  -> bytearray bytearray(b'         ')
+zfill (0,)  -> bytearray bytearray(b'')
+zfill (9,)  -> bytearray bytearray(b'000000000')
+expandtabs ()  -> bytearray bytearray(b'')
+expandtabs (0,)  -> bytearray bytearray(b'')
+upper ()  -> bytearray bytearray(b'')
+lower ()  -> bytearray bytearray(b'')
+title ()  -> bytearray bytearray(b'')
+capitalize ()  -> bytearray bytearray(b'')
+swapcase ()  -> bytearray bytearray(b'')
+split ()  -> list()
+split ('q',)  -> list(bytearray bytearray(b''))
+split ('b',)  -> list(bytearray bytearray(b''))
+split (None, 0)  -> list()
+split (None, 1)  -> list()
+split ('b', 0)  -> list(bytearray bytearray(b''))
+rsplit (None, 0)  -> list()
+rsplit (None, 1)  -> list()
+rsplit ()  -> list()
+rsplit ('q',)  -> list(bytearray bytearray(b''))
+rsplit ('b', 0)  -> list(bytearray bytearray(b''))
+splitlines ()  -> list()
+splitlines (True,)  -> list()
+partition ('b',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b''))
+partition ('q',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b''))
+rpartition ('b',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b''))
+rpartition ('q',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b''))
+join ([],)  -> bytearray bytearray(b'')
+join ([b'a'],)  -> bytearray bytearray(b'a')
+join ([b'a', b'b'],)  -> bytearray bytearray(b'ab')
+__mul__ (1,)  -> bytearray bytearray(b'')
+__rmul__ (1,)  -> bytearray bytearray(b'')
+__mul__ (0,)  -> bytearray bytearray(b'')
+__mul__ (2,)  -> bytearray bytearray(b'')
+__add__ ('',)  -> bytearray bytearray(b'')
+__add__ ('z',)  -> bytearray bytearray(b'z')
+__getitem__ (slice(None, None, None),)  -> bytearray bytearray(b'')
+__getitem__ (slice(0, 100, None),)  -> bytearray bytearray(b'')
+__getitem__ (slice(None, None, -1),)  -> bytearray bytearray(b'')
+__getitem__ (slice(1, 1, None),)  -> bytearray bytearray(b'')
+translate (None,)  -> bytearray bytearray(b'')
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytearray bytearray(b'')
+translate (None,) {'delete': b'a'} -> bytearray bytearray(b'')
+translate (None,) {'delete': b'q'} -> bytearray bytearray(b'')
+__mod__ ((),)  -> bytearray bytearray(b'')
+== A ''
+strip ()  -> bytearray bytearray(b'')
+strip (' x',)  -> bytearray bytearray(b'')
+strip ('q',)  -> bytearray bytearray(b'')
+strip (None,)  -> bytearray bytearray(b'')
+strip ('',)  -> bytearray bytearray(b'')
+lstrip ()  -> bytearray bytearray(b'')
+lstrip ('q',)  -> bytearray bytearray(b'')
+lstrip ('a',)  -> bytearray bytearray(b'')
+rstrip ()  -> bytearray bytearray(b'')
+rstrip ('q',)  -> bytearray bytearray(b'')
+rstrip ('a',)  -> bytearray bytearray(b'')
+removeprefix ('a',)  -> bytearray bytearray(b'')
+removeprefix ('q',)  -> bytearray bytearray(b'')
+removeprefix ('',)  -> bytearray bytearray(b'')
+removesuffix ('c',)  -> bytearray bytearray(b'')
+removesuffix ('q',)  -> bytearray bytearray(b'')
+removesuffix ('',)  -> bytearray bytearray(b'')
+replace ('a', 'a')  -> bytearray bytearray(b'')
+replace ('a', 'z')  -> bytearray bytearray(b'')
+replace ('q', 'z')  -> bytearray bytearray(b'')
+replace ('', '')  -> bytearray bytearray(b'')
+replace ('a', 'z', 0)  -> bytearray bytearray(b'')
+replace ('a', '')  -> bytearray bytearray(b'')
+center (0,)  -> bytearray bytearray(b'')
+center (9,)  -> bytearray bytearray(b'         ')
+ljust (0,)  -> bytearray bytearray(b'')
+ljust (9,)  -> bytearray bytearray(b'         ')
+rjust (0,)  -> bytearray bytearray(b'')
+rjust (9,)  -> bytearray bytearray(b'         ')
+zfill (0,)  -> bytearray bytearray(b'')
+zfill (9,)  -> bytearray bytearray(b'000000000')
+expandtabs ()  -> bytearray bytearray(b'')
+expandtabs (0,)  -> bytearray bytearray(b'')
+upper ()  -> bytearray bytearray(b'')
+lower ()  -> bytearray bytearray(b'')
+title ()  -> bytearray bytearray(b'')
+capitalize ()  -> bytearray bytearray(b'')
+swapcase ()  -> bytearray bytearray(b'')
+split ()  -> list()
+split ('q',)  -> list(bytearray bytearray(b''))
+split ('b',)  -> list(bytearray bytearray(b''))
+split (None, 0)  -> list()
+split (None, 1)  -> list()
+split ('b', 0)  -> list(bytearray bytearray(b''))
+rsplit (None, 0)  -> list()
+rsplit (None, 1)  -> list()
+rsplit ()  -> list()
+rsplit ('q',)  -> list(bytearray bytearray(b''))
+rsplit ('b', 0)  -> list(bytearray bytearray(b''))
+splitlines ()  -> list()
+splitlines (True,)  -> list()
+partition ('b',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b''))
+partition ('q',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b''))
+rpartition ('b',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b''))
+rpartition ('q',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b''))
+join ([],)  -> bytearray bytearray(b'')
+join ([b'a'],)  -> bytearray bytearray(b'a')
+join ([b'a', b'b'],)  -> bytearray bytearray(b'ab')
+__mul__ (1,)  -> bytearray bytearray(b'')
+__rmul__ (1,)  -> bytearray bytearray(b'')
+__mul__ (0,)  -> bytearray bytearray(b'')
+__mul__ (2,)  -> bytearray bytearray(b'')
+__add__ ('',)  -> bytearray bytearray(b'')
+__add__ ('z',)  -> bytearray bytearray(b'z')
+__getitem__ (slice(None, None, None),)  -> bytearray bytearray(b'')
+__getitem__ (slice(0, 100, None),)  -> bytearray bytearray(b'')
+__getitem__ (slice(None, None, -1),)  -> bytearray bytearray(b'')
+__getitem__ (slice(1, 1, None),)  -> bytearray bytearray(b'')
+translate (None,)  -> bytearray bytearray(b'')
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytearray bytearray(b'')
+translate (None,) {'delete': b'a'} -> bytearray bytearray(b'')
+translate (None,) {'delete': b'q'} -> bytearray bytearray(b'')
+__mod__ ((),)  -> bytearray bytearray(b'')
+== bytearray 'ABC'
+strip ()  -> bytearray bytearray(b'ABC')
+strip (' x',)  -> bytearray bytearray(b'ABC')
+strip ('q',)  -> bytearray bytearray(b'ABC')
+strip (None,)  -> bytearray bytearray(b'ABC')
+strip ('',)  -> bytearray bytearray(b'ABC')
+lstrip ()  -> bytearray bytearray(b'ABC')
+lstrip ('q',)  -> bytearray bytearray(b'ABC')
+lstrip ('a',)  -> bytearray bytearray(b'ABC')
+rstrip ()  -> bytearray bytearray(b'ABC')
+rstrip ('q',)  -> bytearray bytearray(b'ABC')
+rstrip ('a',)  -> bytearray bytearray(b'ABC')
+removeprefix ('a',)  -> bytearray bytearray(b'ABC')
+removeprefix ('q',)  -> bytearray bytearray(b'ABC')
+removeprefix ('',)  -> bytearray bytearray(b'ABC')
+removesuffix ('c',)  -> bytearray bytearray(b'ABC')
+removesuffix ('q',)  -> bytearray bytearray(b'ABC')
+removesuffix ('',)  -> bytearray bytearray(b'ABC')
+replace ('a', 'a')  -> bytearray bytearray(b'ABC')
+replace ('a', 'z')  -> bytearray bytearray(b'ABC')
+replace ('q', 'z')  -> bytearray bytearray(b'ABC')
+replace ('', '')  -> bytearray bytearray(b'ABC')
+replace ('a', 'z', 0)  -> bytearray bytearray(b'ABC')
+replace ('a', '')  -> bytearray bytearray(b'ABC')
+center (0,)  -> bytearray bytearray(b'ABC')
+center (9,)  -> bytearray bytearray(b'   ABC   ')
+ljust (0,)  -> bytearray bytearray(b'ABC')
+ljust (9,)  -> bytearray bytearray(b'ABC      ')
+rjust (0,)  -> bytearray bytearray(b'ABC')
+rjust (9,)  -> bytearray bytearray(b'      ABC')
+zfill (0,)  -> bytearray bytearray(b'ABC')
+zfill (9,)  -> bytearray bytearray(b'000000ABC')
+expandtabs ()  -> bytearray bytearray(b'ABC')
+expandtabs (0,)  -> bytearray bytearray(b'ABC')
+upper ()  -> bytearray bytearray(b'ABC')
+lower ()  -> bytearray bytearray(b'abc')
+title ()  -> bytearray bytearray(b'Abc')
+capitalize ()  -> bytearray bytearray(b'Abc')
+swapcase ()  -> bytearray bytearray(b'abc')
+split ()  -> list(bytearray bytearray(b'ABC'))
+split ('q',)  -> list(bytearray bytearray(b'ABC'))
+split ('b',)  -> list(bytearray bytearray(b'ABC'))
+split (None, 0)  -> list(bytearray bytearray(b'ABC'))
+split (None, 1)  -> list(bytearray bytearray(b'ABC'))
+split ('b', 0)  -> list(bytearray bytearray(b'ABC'))
+rsplit (None, 0)  -> list(bytearray bytearray(b'ABC'))
+rsplit (None, 1)  -> list(bytearray bytearray(b'ABC'))
+rsplit ()  -> list(bytearray bytearray(b'ABC'))
+rsplit ('q',)  -> list(bytearray bytearray(b'ABC'))
+rsplit ('b', 0)  -> list(bytearray bytearray(b'ABC'))
+splitlines ()  -> list(bytearray bytearray(b'ABC'))
+splitlines (True,)  -> list(bytearray bytearray(b'ABC'))
+partition ('b',)  -> tuple(bytearray bytearray(b'ABC'), bytearray bytearray(b''), bytearray bytearray(b''))
+partition ('q',)  -> tuple(bytearray bytearray(b'ABC'), bytearray bytearray(b''), bytearray bytearray(b''))
+rpartition ('b',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b'ABC'))
+rpartition ('q',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b'ABC'))
+join ([],)  -> bytearray bytearray(b'')
+join ([b'a'],)  -> bytearray bytearray(b'a')
+join ([b'a', b'b'],)  -> bytearray bytearray(b'aABCb')
+__mul__ (1,)  -> bytearray bytearray(b'ABC')
+__rmul__ (1,)  -> bytearray bytearray(b'ABC')
+__mul__ (0,)  -> bytearray bytearray(b'')
+__mul__ (2,)  -> bytearray bytearray(b'ABCABC')
+__add__ ('',)  -> bytearray bytearray(b'ABC')
+__add__ ('z',)  -> bytearray bytearray(b'ABCz')
+__getitem__ (slice(None, None, None),)  -> bytearray bytearray(b'ABC')
+__getitem__ (slice(0, 100, None),)  -> bytearray bytearray(b'ABC')
+__getitem__ (slice(None, None, -1),)  -> bytearray bytearray(b'CBA')
+__getitem__ (slice(1, 1, None),)  -> bytearray bytearray(b'')
+translate (None,)  -> bytearray bytearray(b'ABC')
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytearray bytearray(b'ABC')
+translate (None,) {'delete': b'a'} -> bytearray bytearray(b'ABC')
+translate (None,) {'delete': b'q'} -> bytearray bytearray(b'ABC')
+__mod__ ((),)  -> bytearray bytearray(b'ABC')
+== A 'ABC'
+strip ()  -> bytearray bytearray(b'ABC')
+strip (' x',)  -> bytearray bytearray(b'ABC')
+strip ('q',)  -> bytearray bytearray(b'ABC')
+strip (None,)  -> bytearray bytearray(b'ABC')
+strip ('',)  -> bytearray bytearray(b'ABC')
+lstrip ()  -> bytearray bytearray(b'ABC')
+lstrip ('q',)  -> bytearray bytearray(b'ABC')
+lstrip ('a',)  -> bytearray bytearray(b'ABC')
+rstrip ()  -> bytearray bytearray(b'ABC')
+rstrip ('q',)  -> bytearray bytearray(b'ABC')
+rstrip ('a',)  -> bytearray bytearray(b'ABC')
+removeprefix ('a',)  -> bytearray bytearray(b'ABC')
+removeprefix ('q',)  -> bytearray bytearray(b'ABC')
+removeprefix ('',)  -> bytearray bytearray(b'ABC')
+removesuffix ('c',)  -> bytearray bytearray(b'ABC')
+removesuffix ('q',)  -> bytearray bytearray(b'ABC')
+removesuffix ('',)  -> bytearray bytearray(b'ABC')
+replace ('a', 'a')  -> bytearray bytearray(b'ABC')
+replace ('a', 'z')  -> bytearray bytearray(b'ABC')
+replace ('q', 'z')  -> bytearray bytearray(b'ABC')
+replace ('', '')  -> bytearray bytearray(b'ABC')
+replace ('a', 'z', 0)  -> bytearray bytearray(b'ABC')
+replace ('a', '')  -> bytearray bytearray(b'ABC')
+center (0,)  -> bytearray bytearray(b'ABC')
+center (9,)  -> bytearray bytearray(b'   ABC   ')
+ljust (0,)  -> bytearray bytearray(b'ABC')
+ljust (9,)  -> bytearray bytearray(b'ABC      ')
+rjust (0,)  -> bytearray bytearray(b'ABC')
+rjust (9,)  -> bytearray bytearray(b'      ABC')
+zfill (0,)  -> bytearray bytearray(b'ABC')
+zfill (9,)  -> bytearray bytearray(b'000000ABC')
+expandtabs ()  -> bytearray bytearray(b'ABC')
+expandtabs (0,)  -> bytearray bytearray(b'ABC')
+upper ()  -> bytearray bytearray(b'ABC')
+lower ()  -> bytearray bytearray(b'abc')
+title ()  -> bytearray bytearray(b'Abc')
+capitalize ()  -> bytearray bytearray(b'Abc')
+swapcase ()  -> bytearray bytearray(b'abc')
+split ()  -> list(bytearray bytearray(b'ABC'))
+split ('q',)  -> list(bytearray bytearray(b'ABC'))
+split ('b',)  -> list(bytearray bytearray(b'ABC'))
+split (None, 0)  -> list(bytearray bytearray(b'ABC'))
+split (None, 1)  -> list(bytearray bytearray(b'ABC'))
+split ('b', 0)  -> list(bytearray bytearray(b'ABC'))
+rsplit (None, 0)  -> list(bytearray bytearray(b'ABC'))
+rsplit (None, 1)  -> list(bytearray bytearray(b'ABC'))
+rsplit ()  -> list(bytearray bytearray(b'ABC'))
+rsplit ('q',)  -> list(bytearray bytearray(b'ABC'))
+rsplit ('b', 0)  -> list(bytearray bytearray(b'ABC'))
+splitlines ()  -> list(bytearray bytearray(b'ABC'))
+splitlines (True,)  -> list(bytearray bytearray(b'ABC'))
+partition ('b',)  -> tuple(bytearray bytearray(b'ABC'), bytearray bytearray(b''), bytearray bytearray(b''))
+partition ('q',)  -> tuple(bytearray bytearray(b'ABC'), bytearray bytearray(b''), bytearray bytearray(b''))
+rpartition ('b',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b'ABC'))
+rpartition ('q',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b'ABC'))
+join ([],)  -> bytearray bytearray(b'')
+join ([b'a'],)  -> bytearray bytearray(b'a')
+join ([b'a', b'b'],)  -> bytearray bytearray(b'aABCb')
+__mul__ (1,)  -> bytearray bytearray(b'ABC')
+__rmul__ (1,)  -> bytearray bytearray(b'ABC')
+__mul__ (0,)  -> bytearray bytearray(b'')
+__mul__ (2,)  -> bytearray bytearray(b'ABCABC')
+__add__ ('',)  -> bytearray bytearray(b'ABC')
+__add__ ('z',)  -> bytearray bytearray(b'ABCz')
+__getitem__ (slice(None, None, None),)  -> bytearray bytearray(b'ABC')
+__getitem__ (slice(0, 100, None),)  -> bytearray bytearray(b'ABC')
+__getitem__ (slice(None, None, -1),)  -> bytearray bytearray(b'CBA')
+__getitem__ (slice(1, 1, None),)  -> bytearray bytearray(b'')
+translate (None,)  -> bytearray bytearray(b'ABC')
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytearray bytearray(b'ABC')
+translate (None,) {'delete': b'a'} -> bytearray bytearray(b'ABC')
+translate (None,) {'delete': b'q'} -> bytearray bytearray(b'ABC')
+__mod__ ((),)  -> bytearray bytearray(b'ABC')
+== bytearray 'a\tb\nc'
+strip ()  -> bytearray bytearray(b'a\tb\nc')
+strip (' x',)  -> bytearray bytearray(b'a\tb\nc')
+strip ('q',)  -> bytearray bytearray(b'a\tb\nc')
+strip (None,)  -> bytearray bytearray(b'a\tb\nc')
+strip ('',)  -> bytearray bytearray(b'a\tb\nc')
+lstrip ()  -> bytearray bytearray(b'a\tb\nc')
+lstrip ('q',)  -> bytearray bytearray(b'a\tb\nc')
+lstrip ('a',)  -> bytearray bytearray(b'\tb\nc')
+rstrip ()  -> bytearray bytearray(b'a\tb\nc')
+rstrip ('q',)  -> bytearray bytearray(b'a\tb\nc')
+rstrip ('a',)  -> bytearray bytearray(b'a\tb\nc')
+removeprefix ('a',)  -> bytearray bytearray(b'\tb\nc')
+removeprefix ('q',)  -> bytearray bytearray(b'a\tb\nc')
+removeprefix ('',)  -> bytearray bytearray(b'a\tb\nc')
+removesuffix ('c',)  -> bytearray bytearray(b'a\tb\n')
+removesuffix ('q',)  -> bytearray bytearray(b'a\tb\nc')
+removesuffix ('',)  -> bytearray bytearray(b'a\tb\nc')
+replace ('a', 'a')  -> bytearray bytearray(b'a\tb\nc')
+replace ('a', 'z')  -> bytearray bytearray(b'z\tb\nc')
+replace ('q', 'z')  -> bytearray bytearray(b'a\tb\nc')
+replace ('', '')  -> bytearray bytearray(b'a\tb\nc')
+replace ('a', 'z', 0)  -> bytearray bytearray(b'a\tb\nc')
+replace ('a', '')  -> bytearray bytearray(b'\tb\nc')
+center (0,)  -> bytearray bytearray(b'a\tb\nc')
+center (9,)  -> bytearray bytearray(b'  a\tb\nc  ')
+ljust (0,)  -> bytearray bytearray(b'a\tb\nc')
+ljust (9,)  -> bytearray bytearray(b'a\tb\nc    ')
+rjust (0,)  -> bytearray bytearray(b'a\tb\nc')
+rjust (9,)  -> bytearray bytearray(b'    a\tb\nc')
+zfill (0,)  -> bytearray bytearray(b'a\tb\nc')
+zfill (9,)  -> bytearray bytearray(b'0000a\tb\nc')
+expandtabs ()  -> bytearray bytearray(b'a       b\nc')
+expandtabs (0,)  -> bytearray bytearray(b'ab\nc')
+upper ()  -> bytearray bytearray(b'A\tB\nC')
+lower ()  -> bytearray bytearray(b'a\tb\nc')
+title ()  -> bytearray bytearray(b'A\tB\nC')
+capitalize ()  -> bytearray bytearray(b'A\tb\nc')
+swapcase ()  -> bytearray bytearray(b'A\tB\nC')
+split ()  -> list(bytearray bytearray(b'a'), bytearray bytearray(b'b'), bytearray bytearray(b'c'))
+split ('q',)  -> list(bytearray bytearray(b'a\tb\nc'))
+split ('b',)  -> list(bytearray bytearray(b'a\t'), bytearray bytearray(b'\nc'))
+split (None, 0)  -> list(bytearray bytearray(b'a\tb\nc'))
+split (None, 1)  -> list(bytearray bytearray(b'a'), bytearray bytearray(b'b\nc'))
+split ('b', 0)  -> list(bytearray bytearray(b'a\tb\nc'))
+rsplit (None, 0)  -> list(bytearray bytearray(b'a\tb\nc'))
+rsplit (None, 1)  -> list(bytearray bytearray(b'a\tb'), bytearray bytearray(b'c'))
+rsplit ()  -> list(bytearray bytearray(b'a'), bytearray bytearray(b'b'), bytearray bytearray(b'c'))
+rsplit ('q',)  -> list(bytearray bytearray(b'a\tb\nc'))
+rsplit ('b', 0)  -> list(bytearray bytearray(b'a\tb\nc'))
+splitlines ()  -> list(bytearray bytearray(b'a\tb'), bytearray bytearray(b'c'))
+splitlines (True,)  -> list(bytearray bytearray(b'a\tb\n'), bytearray bytearray(b'c'))
+partition ('b',)  -> tuple(bytearray bytearray(b'a\t'), bytearray bytearray(b'b'), bytearray bytearray(b'\nc'))
+partition ('q',)  -> tuple(bytearray bytearray(b'a\tb\nc'), bytearray bytearray(b''), bytearray bytearray(b''))
+rpartition ('b',)  -> tuple(bytearray bytearray(b'a\t'), bytearray bytearray(b'b'), bytearray bytearray(b'\nc'))
+rpartition ('q',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b'a\tb\nc'))
+join ([],)  -> bytearray bytearray(b'')
+join ([b'a'],)  -> bytearray bytearray(b'a')
+join ([b'a', b'b'],)  -> bytearray bytearray(b'aa\tb\ncb')
+__mul__ (1,)  -> bytearray bytearray(b'a\tb\nc')
+__rmul__ (1,)  -> bytearray bytearray(b'a\tb\nc')
+__mul__ (0,)  -> bytearray bytearray(b'')
+__mul__ (2,)  -> bytearray bytearray(b'a\tb\nca\tb\nc')
+__add__ ('',)  -> bytearray bytearray(b'a\tb\nc')
+__add__ ('z',)  -> bytearray bytearray(b'a\tb\ncz')
+__getitem__ (slice(None, None, None),)  -> bytearray bytearray(b'a\tb\nc')
+__getitem__ (slice(0, 100, None),)  -> bytearray bytearray(b'a\tb\nc')
+__getitem__ (slice(None, None, -1),)  -> bytearray bytearray(b'c\nb\ta')
+__getitem__ (slice(1, 1, None),)  -> bytearray bytearray(b'')
+translate (None,)  -> bytearray bytearray(b'a\tb\nc')
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytearray bytearray(b'a\tb\nc')
+translate (None,) {'delete': b'a'} -> bytearray bytearray(b'\tb\nc')
+translate (None,) {'delete': b'q'} -> bytearray bytearray(b'a\tb\nc')
+__mod__ ((),)  -> bytearray bytearray(b'a\tb\nc')
+== A 'a\tb\nc'
+strip ()  -> bytearray bytearray(b'a\tb\nc')
+strip (' x',)  -> bytearray bytearray(b'a\tb\nc')
+strip ('q',)  -> bytearray bytearray(b'a\tb\nc')
+strip (None,)  -> bytearray bytearray(b'a\tb\nc')
+strip ('',)  -> bytearray bytearray(b'a\tb\nc')
+lstrip ()  -> bytearray bytearray(b'a\tb\nc')
+lstrip ('q',)  -> bytearray bytearray(b'a\tb\nc')
+lstrip ('a',)  -> bytearray bytearray(b'\tb\nc')
+rstrip ()  -> bytearray bytearray(b'a\tb\nc')
+rstrip ('q',)  -> bytearray bytearray(b'a\tb\nc')
+rstrip ('a',)  -> bytearray bytearray(b'a\tb\nc')
+removeprefix ('a',)  -> bytearray bytearray(b'\tb\nc')
+removeprefix ('q',)  -> bytearray bytearray(b'a\tb\nc')
+removeprefix ('',)  -> bytearray bytearray(b'a\tb\nc')
+removesuffix ('c',)  -> bytearray bytearray(b'a\tb\n')
+removesuffix ('q',)  -> bytearray bytearray(b'a\tb\nc')
+removesuffix ('',)  -> bytearray bytearray(b'a\tb\nc')
+replace ('a', 'a')  -> bytearray bytearray(b'a\tb\nc')
+replace ('a', 'z')  -> bytearray bytearray(b'z\tb\nc')
+replace ('q', 'z')  -> bytearray bytearray(b'a\tb\nc')
+replace ('', '')  -> bytearray bytearray(b'a\tb\nc')
+replace ('a', 'z', 0)  -> bytearray bytearray(b'a\tb\nc')
+replace ('a', '')  -> bytearray bytearray(b'\tb\nc')
+center (0,)  -> bytearray bytearray(b'a\tb\nc')
+center (9,)  -> bytearray bytearray(b'  a\tb\nc  ')
+ljust (0,)  -> bytearray bytearray(b'a\tb\nc')
+ljust (9,)  -> bytearray bytearray(b'a\tb\nc    ')
+rjust (0,)  -> bytearray bytearray(b'a\tb\nc')
+rjust (9,)  -> bytearray bytearray(b'    a\tb\nc')
+zfill (0,)  -> bytearray bytearray(b'a\tb\nc')
+zfill (9,)  -> bytearray bytearray(b'0000a\tb\nc')
+expandtabs ()  -> bytearray bytearray(b'a       b\nc')
+expandtabs (0,)  -> bytearray bytearray(b'ab\nc')
+upper ()  -> bytearray bytearray(b'A\tB\nC')
+lower ()  -> bytearray bytearray(b'a\tb\nc')
+title ()  -> bytearray bytearray(b'A\tB\nC')
+capitalize ()  -> bytearray bytearray(b'A\tb\nc')
+swapcase ()  -> bytearray bytearray(b'A\tB\nC')
+split ()  -> list(bytearray bytearray(b'a'), bytearray bytearray(b'b'), bytearray bytearray(b'c'))
+split ('q',)  -> list(bytearray bytearray(b'a\tb\nc'))
+split ('b',)  -> list(bytearray bytearray(b'a\t'), bytearray bytearray(b'\nc'))
+split (None, 0)  -> list(bytearray bytearray(b'a\tb\nc'))
+split (None, 1)  -> list(bytearray bytearray(b'a'), bytearray bytearray(b'b\nc'))
+split ('b', 0)  -> list(bytearray bytearray(b'a\tb\nc'))
+rsplit (None, 0)  -> list(bytearray bytearray(b'a\tb\nc'))
+rsplit (None, 1)  -> list(bytearray bytearray(b'a\tb'), bytearray bytearray(b'c'))
+rsplit ()  -> list(bytearray bytearray(b'a'), bytearray bytearray(b'b'), bytearray bytearray(b'c'))
+rsplit ('q',)  -> list(bytearray bytearray(b'a\tb\nc'))
+rsplit ('b', 0)  -> list(bytearray bytearray(b'a\tb\nc'))
+splitlines ()  -> list(bytearray bytearray(b'a\tb'), bytearray bytearray(b'c'))
+splitlines (True,)  -> list(bytearray bytearray(b'a\tb\n'), bytearray bytearray(b'c'))
+partition ('b',)  -> tuple(bytearray bytearray(b'a\t'), bytearray bytearray(b'b'), bytearray bytearray(b'\nc'))
+partition ('q',)  -> tuple(bytearray bytearray(b'a\tb\nc'), bytearray bytearray(b''), bytearray bytearray(b''))
+rpartition ('b',)  -> tuple(bytearray bytearray(b'a\t'), bytearray bytearray(b'b'), bytearray bytearray(b'\nc'))
+rpartition ('q',)  -> tuple(bytearray bytearray(b''), bytearray bytearray(b''), bytearray bytearray(b'a\tb\nc'))
+join ([],)  -> bytearray bytearray(b'')
+join ([b'a'],)  -> bytearray bytearray(b'a')
+join ([b'a', b'b'],)  -> bytearray bytearray(b'aa\tb\ncb')
+__mul__ (1,)  -> bytearray bytearray(b'a\tb\nc')
+__rmul__ (1,)  -> bytearray bytearray(b'a\tb\nc')
+__mul__ (0,)  -> bytearray bytearray(b'')
+__mul__ (2,)  -> bytearray bytearray(b'a\tb\nca\tb\nc')
+__add__ ('',)  -> bytearray bytearray(b'a\tb\nc')
+__add__ ('z',)  -> bytearray bytearray(b'a\tb\ncz')
+__getitem__ (slice(None, None, None),)  -> bytearray bytearray(b'a\tb\nc')
+__getitem__ (slice(0, 100, None),)  -> bytearray bytearray(b'a\tb\nc')
+__getitem__ (slice(None, None, -1),)  -> bytearray bytearray(b'c\nb\ta')
+__getitem__ (slice(1, 1, None),)  -> bytearray bytearray(b'')
+translate (None,)  -> bytearray bytearray(b'a\tb\nc')
+translate (b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff',)  -> bytearray bytearray(b'a\tb\nc')
+translate (None,) {'delete': b'a'} -> bytearray bytearray(b'\tb\nc')
+translate (None,) {'delete': b'q'} -> bytearray bytearray(b'a\tb\nc')
+__mod__ ((),)  -> bytearray bytearray(b'a\tb\nc')
+== str 'abc'
+strip ()  -> str 'abc'
+strip (' x',)  -> str 'abc'
+strip ('q',)  -> str 'abc'
+strip (None,)  -> str 'abc'
+strip ('',)  -> str 'abc'
+lstrip ()  -> str 'abc'
+lstrip ('q',)  -> str 'abc'
+lstrip ('a',)  -> str 'bc'
+rstrip ()  -> str 'abc'
+rstrip ('q',)  -> str 'abc'
+rstrip ('a',)  -> str 'abc'
+removeprefix ('a',)  -> str 'bc'
+removeprefix ('q',)  -> str 'abc'
+removeprefix ('',)  -> str 'abc'
+removesuffix ('c',)  -> str 'ab'
+removesuffix ('q',)  -> str 'abc'
+removesuffix ('',)  -> str 'abc'
+replace ('a', 'a')  -> str 'abc'
+replace ('a', 'z')  -> str 'zbc'
+replace ('q', 'z')  -> str 'abc'
+replace ('', '')  -> str 'abc'
+replace ('a', 'z', 0)  -> str 'abc'
+replace ('a', '')  -> str 'bc'
+center (0,)  -> str 'abc'
+center (9,)  -> str '   abc   '
+ljust (0,)  -> str 'abc'
+ljust (9,)  -> str 'abc      '
+rjust (0,)  -> str 'abc'
+rjust (9,)  -> str '      abc'
+zfill (0,)  -> str 'abc'
+zfill (9,)  -> str '000000abc'
+expandtabs ()  -> str 'abc'
+expandtabs (0,)  -> str 'abc'
+upper ()  -> str 'ABC'
+lower ()  -> str 'abc'
+title ()  -> str 'Abc'
+capitalize ()  -> str 'Abc'
+swapcase ()  -> str 'ABC'
+split ()  -> list(str 'abc')
+split ('q',)  -> list(str 'abc')
+split ('b',)  -> list(str 'a', str 'c')
+split (None, 0)  -> list(str 'abc')
+split (None, 1)  -> list(str 'abc')
+split ('b', 0)  -> list(str 'abc')
+rsplit (None, 0)  -> list(str 'abc')
+rsplit (None, 1)  -> list(str 'abc')
+rsplit ()  -> list(str 'abc')
+rsplit ('q',)  -> list(str 'abc')
+rsplit ('b', 0)  -> list(str 'abc')
+splitlines ()  -> list(str 'abc')
+splitlines (True,)  -> list(str 'abc')
+partition ('b',)  -> tuple(str 'a', str 'b', str 'c')
+partition ('q',)  -> tuple(str 'abc', str '', str '')
+rpartition ('b',)  -> tuple(str 'a', str 'b', str 'c')
+rpartition ('q',)  -> tuple(str '', str '', str 'abc')
+join ([],)  -> str ''
+join (['a'],)  -> str 'a'
+join (['a', 'b'],)  -> str 'aabcb'
+__mul__ (1,)  -> str 'abc'
+__rmul__ (1,)  -> str 'abc'
+__mul__ (0,)  -> str ''
+__mul__ (2,)  -> str 'abcabc'
+__add__ ('',)  -> str 'abc'
+__add__ ('z',)  -> str 'abcz'
+__getitem__ (slice(None, None, None),)  -> str 'abc'
+__getitem__ (slice(0, 100, None),)  -> str 'abc'
+__getitem__ (slice(None, None, -1),)  -> str 'cba'
+__getitem__ (slice(1, 1, None),)  -> str ''
+casefold ()  -> str 'abc'
+translate ({},)  -> str 'abc'
+translate ({97: 'z'},)  -> str 'zbc'
+__format__ ('',)  -> str 'abc'
+__str__ ()  -> str 'abc'
+== S 'abc'
+strip ()  -> str 'abc'
+strip (' x',)  -> str 'abc'
+strip ('q',)  -> str 'abc'
+strip (None,)  -> str 'abc'
+strip ('',)  -> str 'abc'
+lstrip ()  -> str 'abc'
+lstrip ('q',)  -> str 'abc'
+lstrip ('a',)  -> str 'bc'
+rstrip ()  -> str 'abc'
+rstrip ('q',)  -> str 'abc'
+rstrip ('a',)  -> str 'abc'
+removeprefix ('a',)  -> str 'bc'
+removeprefix ('q',)  -> str 'abc'
+removeprefix ('',)  -> str 'abc'
+removesuffix ('c',)  -> str 'ab'
+removesuffix ('q',)  -> str 'abc'
+removesuffix ('',)  -> str 'abc'
+replace ('a', 'a')  -> str 'abc'
+replace ('a', 'z')  -> str 'zbc'
+replace ('q', 'z')  -> str 'abc'
+replace ('', '')  -> str 'abc'
+replace ('a', 'z', 0)  -> str 'abc'
+replace ('a', '')  -> str 'bc'
+center (0,)  -> str 'abc'
+center (9,)  -> str '   abc   '
+ljust (0,)  -> str 'abc'
+ljust (9,)  -> str 'abc      '
+rjust (0,)  -> str 'abc'
+rjust (9,)  -> str '      abc'
+zfill (0,)  -> str 'abc'
+zfill (9,)  -> str '000000abc'
+expandtabs ()  -> str 'abc'
+expandtabs (0,)  -> str 'abc'
+upper ()  -> str 'ABC'
+lower ()  -> str 'abc'
+title ()  -> str 'Abc'
+capitalize ()  -> str 'Abc'
+swapcase ()  -> str 'ABC'
+split ()  -> list(str 'abc')
+split ('q',)  -> list(str 'abc')
+split ('b',)  -> list(str 'a', str 'c')
+split (None, 0)  -> list(str 'abc')
+split (None, 1)  -> list(str 'abc')
+split ('b', 0)  -> list(str 'abc')
+rsplit (None, 0)  -> list(str 'abc')
+rsplit (None, 1)  -> list(str 'abc')
+rsplit ()  -> list(str 'abc')
+rsplit ('q',)  -> list(str 'abc')
+rsplit ('b', 0)  -> list(str 'abc')
+splitlines ()  -> list(str 'abc')
+splitlines (True,)  -> list(str 'abc')
+partition ('b',)  -> tuple(str 'a', str 'b', str 'c')
+partition ('q',)  -> tuple(itself S 'abc', str '', str '')
+rpartition ('b',)  -> tuple(str 'a', str 'b', str 'c')
+rpartition ('q',)  -> tuple(str '', str '', itself S 'abc')
+join ([],)  -> str ''
+join (['a'],)  -> str 'a'
+join (['a', 'b'],)  -> str 'aabcb'
+__mul__ (1,)  -> str 'abc'
+__rmul__ (1,)  -> str 'abc'
+__mul__ (0,)  -> str ''
+__mul__ (2,)  -> str 'abcabc'
+__add__ ('',)  -> str 'abc'
+__add__ ('z',)  -> str 'abcz'
+__getitem__ (slice(None, None, None),)  -> str 'abc'
+__getitem__ (slice(0, 100, None),)  -> str 'abc'
+__getitem__ (slice(None, None, -1),)  -> str 'cba'
+__getitem__ (slice(1, 1, None),)  -> str ''
+casefold ()  -> str 'abc'
+translate ({},)  -> str 'abc'
+translate ({97: 'z'},)  -> str 'zbc'
+__format__ ('',)  -> str 'abc'
+__str__ ()  -> str 'abc'
+== str ' aBc '
+strip ()  -> str 'aBc'
+strip (' x',)  -> str 'aBc'
+strip ('q',)  -> str ' aBc '
+strip (None,)  -> str 'aBc'
+strip ('',)  -> str ' aBc '
+lstrip ()  -> str 'aBc '
+lstrip ('q',)  -> str ' aBc '
+lstrip ('a',)  -> str ' aBc '
+rstrip ()  -> str ' aBc'
+rstrip ('q',)  -> str ' aBc '
+rstrip ('a',)  -> str ' aBc '
+removeprefix ('a',)  -> str ' aBc '
+removeprefix ('q',)  -> str ' aBc '
+removeprefix ('',)  -> str ' aBc '
+removesuffix ('c',)  -> str ' aBc '
+removesuffix ('q',)  -> str ' aBc '
+removesuffix ('',)  -> str ' aBc '
+replace ('a', 'a')  -> str ' aBc '
+replace ('a', 'z')  -> str ' zBc '
+replace ('q', 'z')  -> str ' aBc '
+replace ('', '')  -> str ' aBc '
+replace ('a', 'z', 0)  -> str ' aBc '
+replace ('a', '')  -> str ' Bc '
+center (0,)  -> str ' aBc '
+center (9,)  -> str '   aBc   '
+ljust (0,)  -> str ' aBc '
+ljust (9,)  -> str ' aBc     '
+rjust (0,)  -> str ' aBc '
+rjust (9,)  -> str '     aBc '
+zfill (0,)  -> str ' aBc '
+zfill (9,)  -> str '0000 aBc '
+expandtabs ()  -> str ' aBc '
+expandtabs (0,)  -> str ' aBc '
+upper ()  -> str ' ABC '
+lower ()  -> str ' abc '
+title ()  -> str ' Abc '
+capitalize ()  -> str ' abc '
+swapcase ()  -> str ' AbC '
+split ()  -> list(str 'aBc')
+split ('q',)  -> list(str ' aBc ')
+split ('b',)  -> list(str ' aBc ')
+split (None, 0)  -> list(str 'aBc ')
+split (None, 1)  -> list(str 'aBc')
+split ('b', 0)  -> list(str ' aBc ')
+rsplit (None, 0)  -> list(str ' aBc')
+rsplit (None, 1)  -> list(str 'aBc')
+rsplit ()  -> list(str 'aBc')
+rsplit ('q',)  -> list(str ' aBc ')
+rsplit ('b', 0)  -> list(str ' aBc ')
+splitlines ()  -> list(str ' aBc ')
+splitlines (True,)  -> list(str ' aBc ')
+partition ('b',)  -> tuple(str ' aBc ', str '', str '')
+partition ('q',)  -> tuple(str ' aBc ', str '', str '')
+rpartition ('b',)  -> tuple(str '', str '', str ' aBc ')
+rpartition ('q',)  -> tuple(str '', str '', str ' aBc ')
+join ([],)  -> str ''
+join (['a'],)  -> str 'a'
+join (['a', 'b'],)  -> str 'a aBc b'
+__mul__ (1,)  -> str ' aBc '
+__rmul__ (1,)  -> str ' aBc '
+__mul__ (0,)  -> str ''
+__mul__ (2,)  -> str ' aBc  aBc '
+__add__ ('',)  -> str ' aBc '
+__add__ ('z',)  -> str ' aBc z'
+__getitem__ (slice(None, None, None),)  -> str ' aBc '
+__getitem__ (slice(0, 100, None),)  -> str ' aBc '
+__getitem__ (slice(None, None, -1),)  -> str ' cBa '
+__getitem__ (slice(1, 1, None),)  -> str ''
+casefold ()  -> str ' abc '
+translate ({},)  -> str ' aBc '
+translate ({97: 'z'},)  -> str ' zBc '
+__format__ ('',)  -> str ' aBc '
+__str__ ()  -> str ' aBc '
+== S ' aBc '
+strip ()  -> str 'aBc'
+strip (' x',)  -> str 'aBc'
+strip ('q',)  -> str ' aBc '
+strip (None,)  -> str 'aBc'
+strip ('',)  -> str ' aBc '
+lstrip ()  -> str 'aBc '
+lstrip ('q',)  -> str ' aBc '
+lstrip ('a',)  -> str ' aBc '
+rstrip ()  -> str ' aBc'
+rstrip ('q',)  -> str ' aBc '
+rstrip ('a',)  -> str ' aBc '
+removeprefix ('a',)  -> str ' aBc '
+removeprefix ('q',)  -> str ' aBc '
+removeprefix ('',)  -> str ' aBc '
+removesuffix ('c',)  -> str ' aBc '
+removesuffix ('q',)  -> str ' aBc '
+removesuffix ('',)  -> str ' aBc '
+replace ('a', 'a')  -> str ' aBc '
+replace ('a', 'z')  -> str ' zBc '
+replace ('q', 'z')  -> str ' aBc '
+replace ('', '')  -> str ' aBc '
+replace ('a', 'z', 0)  -> str ' aBc '
+replace ('a', '')  -> str ' Bc '
+center (0,)  -> str ' aBc '
+center (9,)  -> str '   aBc   '
+ljust (0,)  -> str ' aBc '
+ljust (9,)  -> str ' aBc     '
+rjust (0,)  -> str ' aBc '
+rjust (9,)  -> str '     aBc '
+zfill (0,)  -> str ' aBc '
+zfill (9,)  -> str '0000 aBc '
+expandtabs ()  -> str ' aBc '
+expandtabs (0,)  -> str ' aBc '
+upper ()  -> str ' ABC '
+lower ()  -> str ' abc '
+title ()  -> str ' Abc '
+capitalize ()  -> str ' abc '
+swapcase ()  -> str ' AbC '
+split ()  -> list(str 'aBc')
+split ('q',)  -> list(str ' aBc ')
+split ('b',)  -> list(str ' aBc ')
+split (None, 0)  -> list(str 'aBc ')
+split (None, 1)  -> list(str 'aBc')
+split ('b', 0)  -> list(str ' aBc ')
+rsplit (None, 0)  -> list(str ' aBc')
+rsplit (None, 1)  -> list(str 'aBc')
+rsplit ()  -> list(str 'aBc')
+rsplit ('q',)  -> list(str ' aBc ')
+rsplit ('b', 0)  -> list(str ' aBc ')
+splitlines ()  -> list(str ' aBc ')
+splitlines (True,)  -> list(str ' aBc ')
+partition ('b',)  -> tuple(itself S ' aBc ', str '', str '')
+partition ('q',)  -> tuple(itself S ' aBc ', str '', str '')
+rpartition ('b',)  -> tuple(str '', str '', itself S ' aBc ')
+rpartition ('q',)  -> tuple(str '', str '', itself S ' aBc ')
+join ([],)  -> str ''
+join (['a'],)  -> str 'a'
+join (['a', 'b'],)  -> str 'a aBc b'
+__mul__ (1,)  -> str ' aBc '
+__rmul__ (1,)  -> str ' aBc '
+__mul__ (0,)  -> str ''
+__mul__ (2,)  -> str ' aBc  aBc '
+__add__ ('',)  -> str ' aBc '
+__add__ ('z',)  -> str ' aBc z'
+__getitem__ (slice(None, None, None),)  -> str ' aBc '
+__getitem__ (slice(0, 100, None),)  -> str ' aBc '
+__getitem__ (slice(None, None, -1),)  -> str ' cBa '
+__getitem__ (slice(1, 1, None),)  -> str ''
+casefold ()  -> str ' abc '
+translate ({},)  -> str ' aBc '
+translate ({97: 'z'},)  -> str ' zBc '
+__format__ ('',)  -> str ' aBc '
+__str__ ()  -> str ' aBc '
+== str ''
+strip ()  -> str ''
+strip (' x',)  -> str ''
+strip ('q',)  -> str ''
+strip (None,)  -> str ''
+strip ('',)  -> str ''
+lstrip ()  -> str ''
+lstrip ('q',)  -> str ''
+lstrip ('a',)  -> str ''
+rstrip ()  -> str ''
+rstrip ('q',)  -> str ''
+rstrip ('a',)  -> str ''
+removeprefix ('a',)  -> str ''
+removeprefix ('q',)  -> str ''
+removeprefix ('',)  -> str ''
+removesuffix ('c',)  -> str ''
+removesuffix ('q',)  -> str ''
+removesuffix ('',)  -> str ''
+replace ('a', 'a')  -> str ''
+replace ('a', 'z')  -> str ''
+replace ('q', 'z')  -> str ''
+replace ('', '')  -> str ''
+replace ('a', 'z', 0)  -> str ''
+replace ('a', '')  -> str ''
+center (0,)  -> str ''
+center (9,)  -> str '         '
+ljust (0,)  -> str ''
+ljust (9,)  -> str '         '
+rjust (0,)  -> str ''
+rjust (9,)  -> str '         '
+zfill (0,)  -> str ''
+zfill (9,)  -> str '000000000'
+expandtabs ()  -> str ''
+expandtabs (0,)  -> str ''
+upper ()  -> str ''
+lower ()  -> str ''
+title ()  -> str ''
+capitalize ()  -> str ''
+swapcase ()  -> str ''
+split ()  -> list()
+split ('q',)  -> list(str '')
+split ('b',)  -> list(str '')
+split (None, 0)  -> list()
+split (None, 1)  -> list()
+split ('b', 0)  -> list(str '')
+rsplit (None, 0)  -> list()
+rsplit (None, 1)  -> list()
+rsplit ()  -> list()
+rsplit ('q',)  -> list(str '')
+rsplit ('b', 0)  -> list(str '')
+splitlines ()  -> list()
+splitlines (True,)  -> list()
+partition ('b',)  -> tuple(str '', str '', str '')
+partition ('q',)  -> tuple(str '', str '', str '')
+rpartition ('b',)  -> tuple(str '', str '', str '')
+rpartition ('q',)  -> tuple(str '', str '', str '')
+join ([],)  -> str ''
+join (['a'],)  -> str 'a'
+join (['a', 'b'],)  -> str 'ab'
+__mul__ (1,)  -> str ''
+__rmul__ (1,)  -> str ''
+__mul__ (0,)  -> str ''
+__mul__ (2,)  -> str ''
+__add__ ('',)  -> str ''
+__add__ ('z',)  -> str 'z'
+__getitem__ (slice(None, None, None),)  -> str ''
+__getitem__ (slice(0, 100, None),)  -> str ''
+__getitem__ (slice(None, None, -1),)  -> str ''
+__getitem__ (slice(1, 1, None),)  -> str ''
+casefold ()  -> str ''
+translate ({},)  -> str ''
+translate ({97: 'z'},)  -> str ''
+__format__ ('',)  -> str ''
+__str__ ()  -> str ''
+== S ''
+strip ()  -> str ''
+strip (' x',)  -> str ''
+strip ('q',)  -> str ''
+strip (None,)  -> str ''
+strip ('',)  -> str ''
+lstrip ()  -> str ''
+lstrip ('q',)  -> str ''
+lstrip ('a',)  -> str ''
+rstrip ()  -> str ''
+rstrip ('q',)  -> str ''
+rstrip ('a',)  -> str ''
+removeprefix ('a',)  -> str ''
+removeprefix ('q',)  -> str ''
+removeprefix ('',)  -> str ''
+removesuffix ('c',)  -> str ''
+removesuffix ('q',)  -> str ''
+removesuffix ('',)  -> str ''
+replace ('a', 'a')  -> str ''
+replace ('a', 'z')  -> str ''
+replace ('q', 'z')  -> str ''
+replace ('', '')  -> str ''
+replace ('a', 'z', 0)  -> str ''
+replace ('a', '')  -> str ''
+center (0,)  -> str ''
+center (9,)  -> str '         '
+ljust (0,)  -> str ''
+ljust (9,)  -> str '         '
+rjust (0,)  -> str ''
+rjust (9,)  -> str '         '
+zfill (0,)  -> str ''
+zfill (9,)  -> str '000000000'
+expandtabs ()  -> str ''
+expandtabs (0,)  -> str ''
+upper ()  -> str ''
+lower ()  -> str ''
+title ()  -> str ''
+capitalize ()  -> str ''
+swapcase ()  -> str ''
+partition ('b',)  -> tuple(S '', str '', str '')
+partition ('q',)  -> tuple(S '', str '', str '')
+rpartition ('b',)  -> tuple(str '', str '', S '')
+rpartition ('q',)  -> tuple(str '', str '', S '')
+join ([],)  -> str ''
+join (['a'],)  -> str 'a'
+join (['a', 'b'],)  -> str 'ab'
+__mul__ (1,)  -> str ''
+__rmul__ (1,)  -> str ''
+__mul__ (0,)  -> str ''
+__mul__ (2,)  -> str ''
+__add__ ('',)  -> str ''
+__add__ ('z',)  -> str 'z'
+__getitem__ (slice(None, None, None),)  -> str ''
+__getitem__ (slice(0, 100, None),)  -> str ''
+__getitem__ (slice(None, None, -1),)  -> str ''
+__getitem__ (slice(1, 1, None),)  -> str ''
+casefold ()  -> str ''
+translate ({},)  -> str ''
+translate ({97: 'z'},)  -> str ''
+__format__ ('',)  -> str ''
+__str__ ()  -> str ''
+== str 'ABC'
+strip ()  -> str 'ABC'
+strip (' x',)  -> str 'ABC'
+strip ('q',)  -> str 'ABC'
+strip (None,)  -> str 'ABC'
+strip ('',)  -> str 'ABC'
+lstrip ()  -> str 'ABC'
+lstrip ('q',)  -> str 'ABC'
+lstrip ('a',)  -> str 'ABC'
+rstrip ()  -> str 'ABC'
+rstrip ('q',)  -> str 'ABC'
+rstrip ('a',)  -> str 'ABC'
+removeprefix ('a',)  -> str 'ABC'
+removeprefix ('q',)  -> str 'ABC'
+removeprefix ('',)  -> str 'ABC'
+removesuffix ('c',)  -> str 'ABC'
+removesuffix ('q',)  -> str 'ABC'
+removesuffix ('',)  -> str 'ABC'
+replace ('a', 'a')  -> str 'ABC'
+replace ('a', 'z')  -> str 'ABC'
+replace ('q', 'z')  -> str 'ABC'
+replace ('', '')  -> str 'ABC'
+replace ('a', 'z', 0)  -> str 'ABC'
+replace ('a', '')  -> str 'ABC'
+center (0,)  -> str 'ABC'
+center (9,)  -> str '   ABC   '
+ljust (0,)  -> str 'ABC'
+ljust (9,)  -> str 'ABC      '
+rjust (0,)  -> str 'ABC'
+rjust (9,)  -> str '      ABC'
+zfill (0,)  -> str 'ABC'
+zfill (9,)  -> str '000000ABC'
+expandtabs ()  -> str 'ABC'
+expandtabs (0,)  -> str 'ABC'
+upper ()  -> str 'ABC'
+lower ()  -> str 'abc'
+title ()  -> str 'Abc'
+capitalize ()  -> str 'Abc'
+swapcase ()  -> str 'abc'
+split ()  -> list(str 'ABC')
+split ('q',)  -> list(str 'ABC')
+split ('b',)  -> list(str 'ABC')
+split (None, 0)  -> list(str 'ABC')
+split (None, 1)  -> list(str 'ABC')
+split ('b', 0)  -> list(str 'ABC')
+rsplit (None, 0)  -> list(str 'ABC')
+rsplit (None, 1)  -> list(str 'ABC')
+rsplit ()  -> list(str 'ABC')
+rsplit ('q',)  -> list(str 'ABC')
+rsplit ('b', 0)  -> list(str 'ABC')
+splitlines ()  -> list(str 'ABC')
+splitlines (True,)  -> list(str 'ABC')
+partition ('b',)  -> tuple(str 'ABC', str '', str '')
+partition ('q',)  -> tuple(str 'ABC', str '', str '')
+rpartition ('b',)  -> tuple(str '', str '', str 'ABC')
+rpartition ('q',)  -> tuple(str '', str '', str 'ABC')
+join ([],)  -> str ''
+join (['a'],)  -> str 'a'
+join (['a', 'b'],)  -> str 'aABCb'
+__mul__ (1,)  -> str 'ABC'
+__rmul__ (1,)  -> str 'ABC'
+__mul__ (0,)  -> str ''
+__mul__ (2,)  -> str 'ABCABC'
+__add__ ('',)  -> str 'ABC'
+__add__ ('z',)  -> str 'ABCz'
+__getitem__ (slice(None, None, None),)  -> str 'ABC'
+__getitem__ (slice(0, 100, None),)  -> str 'ABC'
+__getitem__ (slice(None, None, -1),)  -> str 'CBA'
+__getitem__ (slice(1, 1, None),)  -> str ''
+casefold ()  -> str 'abc'
+translate ({},)  -> str 'ABC'
+translate ({97: 'z'},)  -> str 'ABC'
+__format__ ('',)  -> str 'ABC'
+__str__ ()  -> str 'ABC'
+== S 'ABC'
+strip ()  -> str 'ABC'
+strip (' x',)  -> str 'ABC'
+strip ('q',)  -> str 'ABC'
+strip (None,)  -> str 'ABC'
+strip ('',)  -> str 'ABC'
+lstrip ()  -> str 'ABC'
+lstrip ('q',)  -> str 'ABC'
+lstrip ('a',)  -> str 'ABC'
+rstrip ()  -> str 'ABC'
+rstrip ('q',)  -> str 'ABC'
+rstrip ('a',)  -> str 'ABC'
+removeprefix ('a',)  -> str 'ABC'
+removeprefix ('q',)  -> str 'ABC'
+removeprefix ('',)  -> str 'ABC'
+removesuffix ('c',)  -> str 'ABC'
+removesuffix ('q',)  -> str 'ABC'
+removesuffix ('',)  -> str 'ABC'
+replace ('a', 'a')  -> str 'ABC'
+replace ('a', 'z')  -> str 'ABC'
+replace ('q', 'z')  -> str 'ABC'
+replace ('', '')  -> str 'ABC'
+replace ('a', 'z', 0)  -> str 'ABC'
+replace ('a', '')  -> str 'ABC'
+center (0,)  -> str 'ABC'
+center (9,)  -> str '   ABC   '
+ljust (0,)  -> str 'ABC'
+ljust (9,)  -> str 'ABC      '
+rjust (0,)  -> str 'ABC'
+rjust (9,)  -> str '      ABC'
+zfill (0,)  -> str 'ABC'
+zfill (9,)  -> str '000000ABC'
+expandtabs ()  -> str 'ABC'
+expandtabs (0,)  -> str 'ABC'
+upper ()  -> str 'ABC'
+lower ()  -> str 'abc'
+title ()  -> str 'Abc'
+capitalize ()  -> str 'Abc'
+swapcase ()  -> str 'abc'
+split ()  -> list(str 'ABC')
+split ('q',)  -> list(str 'ABC')
+split ('b',)  -> list(str 'ABC')
+split (None, 0)  -> list(str 'ABC')
+split (None, 1)  -> list(str 'ABC')
+split ('b', 0)  -> list(str 'ABC')
+rsplit (None, 0)  -> list(str 'ABC')
+rsplit (None, 1)  -> list(str 'ABC')
+rsplit ()  -> list(str 'ABC')
+rsplit ('q',)  -> list(str 'ABC')
+rsplit ('b', 0)  -> list(str 'ABC')
+splitlines ()  -> list(str 'ABC')
+splitlines (True,)  -> list(str 'ABC')
+partition ('b',)  -> tuple(itself S 'ABC', str '', str '')
+partition ('q',)  -> tuple(itself S 'ABC', str '', str '')
+rpartition ('b',)  -> tuple(str '', str '', itself S 'ABC')
+rpartition ('q',)  -> tuple(str '', str '', itself S 'ABC')
+join ([],)  -> str ''
+join (['a'],)  -> str 'a'
+join (['a', 'b'],)  -> str 'aABCb'
+__mul__ (1,)  -> str 'ABC'
+__rmul__ (1,)  -> str 'ABC'
+__mul__ (0,)  -> str ''
+__mul__ (2,)  -> str 'ABCABC'
+__add__ ('',)  -> str 'ABC'
+__add__ ('z',)  -> str 'ABCz'
+__getitem__ (slice(None, None, None),)  -> str 'ABC'
+__getitem__ (slice(0, 100, None),)  -> str 'ABC'
+__getitem__ (slice(None, None, -1),)  -> str 'CBA'
+__getitem__ (slice(1, 1, None),)  -> str ''
+casefold ()  -> str 'abc'
+translate ({},)  -> str 'ABC'
+translate ({97: 'z'},)  -> str 'ABC'
+__format__ ('',)  -> str 'ABC'
+__str__ ()  -> str 'ABC'
+== str 'a\tb\nc'
+strip ()  -> str 'a\tb\nc'
+strip (' x',)  -> str 'a\tb\nc'
+strip ('q',)  -> str 'a\tb\nc'
+strip (None,)  -> str 'a\tb\nc'
+strip ('',)  -> str 'a\tb\nc'
+lstrip ()  -> str 'a\tb\nc'
+lstrip ('q',)  -> str 'a\tb\nc'
+lstrip ('a',)  -> str '\tb\nc'
+rstrip ()  -> str 'a\tb\nc'
+rstrip ('q',)  -> str 'a\tb\nc'
+rstrip ('a',)  -> str 'a\tb\nc'
+removeprefix ('a',)  -> str '\tb\nc'
+removeprefix ('q',)  -> str 'a\tb\nc'
+removeprefix ('',)  -> str 'a\tb\nc'
+removesuffix ('c',)  -> str 'a\tb\n'
+removesuffix ('q',)  -> str 'a\tb\nc'
+removesuffix ('',)  -> str 'a\tb\nc'
+replace ('a', 'a')  -> str 'a\tb\nc'
+replace ('a', 'z')  -> str 'z\tb\nc'
+replace ('q', 'z')  -> str 'a\tb\nc'
+replace ('', '')  -> str 'a\tb\nc'
+replace ('a', 'z', 0)  -> str 'a\tb\nc'
+replace ('a', '')  -> str '\tb\nc'
+center (0,)  -> str 'a\tb\nc'
+center (9,)  -> str '  a\tb\nc  '
+ljust (0,)  -> str 'a\tb\nc'
+ljust (9,)  -> str 'a\tb\nc    '
+rjust (0,)  -> str 'a\tb\nc'
+rjust (9,)  -> str '    a\tb\nc'
+zfill (0,)  -> str 'a\tb\nc'
+zfill (9,)  -> str '0000a\tb\nc'
+expandtabs ()  -> str 'a       b\nc'
+expandtabs (0,)  -> str 'ab\nc'
+upper ()  -> str 'A\tB\nC'
+lower ()  -> str 'a\tb\nc'
+title ()  -> str 'A\tB\nC'
+capitalize ()  -> str 'A\tb\nc'
+swapcase ()  -> str 'A\tB\nC'
+split ()  -> list(str 'a', str 'b', str 'c')
+split ('q',)  -> list(str 'a\tb\nc')
+split ('b',)  -> list(str 'a\t', str '\nc')
+split (None, 0)  -> list(str 'a\tb\nc')
+split (None, 1)  -> list(str 'a', str 'b\nc')
+split ('b', 0)  -> list(str 'a\tb\nc')
+rsplit (None, 0)  -> list(str 'a\tb\nc')
+rsplit (None, 1)  -> list(str 'a\tb', str 'c')
+rsplit ()  -> list(str 'a', str 'b', str 'c')
+rsplit ('q',)  -> list(str 'a\tb\nc')
+rsplit ('b', 0)  -> list(str 'a\tb\nc')
+splitlines ()  -> list(str 'a\tb', str 'c')
+splitlines (True,)  -> list(str 'a\tb\n', str 'c')
+partition ('b',)  -> tuple(str 'a\t', str 'b', str '\nc')
+partition ('q',)  -> tuple(str 'a\tb\nc', str '', str '')
+rpartition ('b',)  -> tuple(str 'a\t', str 'b', str '\nc')
+rpartition ('q',)  -> tuple(str '', str '', str 'a\tb\nc')
+join ([],)  -> str ''
+join (['a'],)  -> str 'a'
+join (['a', 'b'],)  -> str 'aa\tb\ncb'
+__mul__ (1,)  -> str 'a\tb\nc'
+__rmul__ (1,)  -> str 'a\tb\nc'
+__mul__ (0,)  -> str ''
+__mul__ (2,)  -> str 'a\tb\nca\tb\nc'
+__add__ ('',)  -> str 'a\tb\nc'
+__add__ ('z',)  -> str 'a\tb\ncz'
+__getitem__ (slice(None, None, None),)  -> str 'a\tb\nc'
+__getitem__ (slice(0, 100, None),)  -> str 'a\tb\nc'
+__getitem__ (slice(None, None, -1),)  -> str 'c\nb\ta'
+__getitem__ (slice(1, 1, None),)  -> str ''
+casefold ()  -> str 'a\tb\nc'
+translate ({},)  -> str 'a\tb\nc'
+translate ({97: 'z'},)  -> str 'z\tb\nc'
+__format__ ('',)  -> str 'a\tb\nc'
+__str__ ()  -> str 'a\tb\nc'
+== S 'a\tb\nc'
+strip ()  -> str 'a\tb\nc'
+strip (' x',)  -> str 'a\tb\nc'
+strip ('q',)  -> str 'a\tb\nc'
+strip (None,)  -> str 'a\tb\nc'
+strip ('',)  -> str 'a\tb\nc'
+lstrip ()  -> str 'a\tb\nc'
+lstrip ('q',)  -> str 'a\tb\nc'
+lstrip ('a',)  -> str '\tb\nc'
+rstrip ()  -> str 'a\tb\nc'
+rstrip ('q',)  -> str 'a\tb\nc'
+rstrip ('a',)  -> str 'a\tb\nc'
+removeprefix ('a',)  -> str '\tb\nc'
+removeprefix ('q',)  -> str 'a\tb\nc'
+removeprefix ('',)  -> str 'a\tb\nc'
+removesuffix ('c',)  -> str 'a\tb\n'
+removesuffix ('q',)  -> str 'a\tb\nc'
+removesuffix ('',)  -> str 'a\tb\nc'
+replace ('a', 'a')  -> str 'a\tb\nc'
+replace ('a', 'z')  -> str 'z\tb\nc'
+replace ('q', 'z')  -> str 'a\tb\nc'
+replace ('', '')  -> str 'a\tb\nc'
+replace ('a', 'z', 0)  -> str 'a\tb\nc'
+replace ('a', '')  -> str '\tb\nc'
+center (0,)  -> str 'a\tb\nc'
+center (9,)  -> str '  a\tb\nc  '
+ljust (0,)  -> str 'a\tb\nc'
+ljust (9,)  -> str 'a\tb\nc    '
+rjust (0,)  -> str 'a\tb\nc'
+rjust (9,)  -> str '    a\tb\nc'
+zfill (0,)  -> str 'a\tb\nc'
+zfill (9,)  -> str '0000a\tb\nc'
+expandtabs ()  -> str 'a       b\nc'
+expandtabs (0,)  -> str 'ab\nc'
+upper ()  -> str 'A\tB\nC'
+lower ()  -> str 'a\tb\nc'
+title ()  -> str 'A\tB\nC'
+capitalize ()  -> str 'A\tb\nc'
+swapcase ()  -> str 'A\tB\nC'
+split ()  -> list(str 'a', str 'b', str 'c')
+split ('q',)  -> list(str 'a\tb\nc')
+split ('b',)  -> list(str 'a\t', str '\nc')
+split (None, 0)  -> list(str 'a\tb\nc')
+split (None, 1)  -> list(str 'a', str 'b\nc')
+split ('b', 0)  -> list(str 'a\tb\nc')
+rsplit (None, 0)  -> list(str 'a\tb\nc')
+rsplit (None, 1)  -> list(str 'a\tb', str 'c')
+rsplit ()  -> list(str 'a', str 'b', str 'c')
+rsplit ('q',)  -> list(str 'a\tb\nc')
+rsplit ('b', 0)  -> list(str 'a\tb\nc')
+splitlines ()  -> list(str 'a\tb', str 'c')
+splitlines (True,)  -> list(str 'a\tb\n', str 'c')
+partition ('b',)  -> tuple(str 'a\t', str 'b', str '\nc')
+partition ('q',)  -> tuple(itself S 'a\tb\nc', str '', str '')
+rpartition ('b',)  -> tuple(str 'a\t', str 'b', str '\nc')
+rpartition ('q',)  -> tuple(str '', str '', itself S 'a\tb\nc')
+join ([],)  -> str ''
+join (['a'],)  -> str 'a'
+join (['a', 'b'],)  -> str 'aa\tb\ncb'
+__mul__ (1,)  -> str 'a\tb\nc'
+__rmul__ (1,)  -> str 'a\tb\nc'
+__mul__ (0,)  -> str ''
+__mul__ (2,)  -> str 'a\tb\nca\tb\nc'
+__add__ ('',)  -> str 'a\tb\nc'
+__add__ ('z',)  -> str 'a\tb\ncz'
+__getitem__ (slice(None, None, None),)  -> str 'a\tb\nc'
+__getitem__ (slice(0, 100, None),)  -> str 'a\tb\nc'
+__getitem__ (slice(None, None, -1),)  -> str 'c\nb\ta'
+__getitem__ (slice(1, 1, None),)  -> str ''
+casefold ()  -> str 'a\tb\nc'
+translate ({},)  -> str 'a\tb\nc'
+translate ({97: 'z'},)  -> str 'z\tb\nc'
+__format__ ('',)  -> str 'a\tb\nc'
+__str__ ()  -> str 'a\tb\nc'
+== the pieces
+bytes b'abc'
+bytes b'abc'
+bytes b'abc'
+bytes b'q-abc'
+bytes b'one'
+bytes b'abc'
+B b'abc'
+bytes b'abc'
+bytes b'abc'
+bytes b'abc'
+bytes b'abc'
+B b'abc'
+B b'abc'
+str 'abc'
+str 'abc'
+str 'abc'
+str 'one'
+str 'abc'
+S 'abc'
+str 'abc'
+str 'abc'
+str 'abc'
+S 'abc'
+S 'abc'
+str 'abc'
+str 'abc'
+str 'abc'
+tuple(bytes b'a', itself B b'b', bytes b'c') True tuple(bytes b'a', itself B b'b', bytes b'c') tuple(bytes b'aqc', bytes b'', bytes b'')
+tuple(str 'a', itself S 'b', str 'c') tuple(str 'a', itself S 'b', str 'c') tuple(str 'aqc', str '', str '')
+['bytes', 'bytes', 'bytes', 'bytes', 'bytes', 'bytes']
+["bytes b'own'", "bytes b'own '", "bytes b' own'", "bytes b' OWN '", "bytes b' own '", "bytes b' Own '", "bytes b' own '", "list(bytes b'own')", "list(bytes b' own ')"] 5
+bytes b' own ' bytes b' own ' bytes b' own ' bytes b' own ' True False
+[("bytes b'abcabc'", "bytes b'abcabc'", "itself bytes b'abcabc'"), ("bytes b'abcabc'", "bytes b'abcabc'", "itself bytes b'abcabc'"), ("bytes b'abcabc'", "bytes b'abcabc'", "itself bytes b'abcabc'"), ("bytes b'abcabc'", "bytes b'abcabc'", "itself bytes b'abcabc'"), ("itself bytes b'abcabc'", "itself bytes b'abcabc'", "itself bytes b'abcabc'"), ("itself bytes b'abcabc'", "itself bytes b'abcabc'", "itself bytes b'abcabc'"), ("itself bytes b'abcabc'", "itself bytes b'abcabc'", "itself bytes b'abcabc'")]
+["bytes b'abcabc'", "bytes b'abcabc'", "bytes b'abcabc'", "bytes b'abcabc'", "bytes b'abcabc'"]
+["bytearray bytearray(b'abcabc')", "bytearray bytearray(b'abcabc')", "bytearray bytearray(b'abcabc')", "bytearray bytearray(b'abcabc')"]

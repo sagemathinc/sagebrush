@@ -397,6 +397,28 @@ Ty.getset(MV, "f_contiguous", cContiguous);
 Ty.getset(MV, "contiguous", cContiguous);
 Ty.getset(MV, "released", (m: PyMemoryView) => m.released);
 MV.$dict.set("__class_getitem__", Ty.genericClassGetitem);
+// (count and index, as CPython 3.14's: each item read when it is compared, so what the value's __eq__ writes or releases
+// is seen; an item is made afresh at each read, so it is compared by value alone, a NaN equal to nothing)
+const itemIs = (m: PyMemoryView, i: number, x: any): boolean => {
+  if ((i & 0xffff) === 0xffff) O.pollInterrupt();
+  return O.truth(O.eq(m.get(i), x));
+};
+Ty.method(MV, "count", (m: PyMemoryView, x: any) => {
+  m.raw();
+  if (m.zeroDim) zeroDimIndex();
+  let k = 0;
+  for (let i = 0; i < m.n; i++) if (itemIs(m, i, x)) k++;
+  return k;
+}, null, undefined, "memoryview.count");
+M("index", (m: PyMemoryView, x: any, start: any = undefined, stop: any = undefined) => {
+  let lo = Ty.boundNotNone(start, 0), hi = Ty.boundNotNone(stop, m.n);
+  m.raw();
+  if (m.zeroDim) raise(T.TypeError, "invalid lookup on 0-dim memory");
+  if (lo < 0) lo = Math.max(0, lo + m.n);
+  if (hi < 0) hi += m.n;
+  for (let i = lo; i < Math.min(hi, m.n); i++) if (itemIs(m, i, x)) return i;
+  raise(T.ValueError, "memoryview.index(x): x not found");
+});
 builtins.memoryview = MV;
 O.bufferHooks.push((x) => (x instanceof PyMemoryView ? x.bytes() : undefined));
 // (a C-contiguous one's bytes as a view, for int(): no copy; one item, or
