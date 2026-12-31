@@ -300,7 +300,8 @@ try {
   await ev(`(document.querySelector("#side-board").click(), true)`);
   await mouse("#activity-btn");
   ok("A-all", await has(D + ".win-body", /Waiting for you[^]*Morning plan[^]*lab box[^]*nightly[^]*workshop/, 10000), "one window over both computers, what waits first", await body());
-  ok("A-time", /docs\s+at (\w+, \w+ \d+, )?\d\d:\d\d: "look again"/.test(await body()), "a wake at a time says it in this browser's time, on the clock the rest is on", await body());
+  // (ten hours ahead: tomorrow, or next year on its eve, and then with its year)
+  ok("A-time", /docs\s+at (\w+, \w+ \d+, (\d{4}, )?)?\d\d:\d\d: "look again"/.test(await body()), "a wake at a time says it in this browser's time, on the clock the rest is on", await body());
   ok("A-words", /of [\d,]+ wakes used in 24 hours/.test(await body()), "each says how much may wake its agents");
   await shot("overview"); await shot("overview-phone", 390, 780, true); await wide();
   await press("read");
