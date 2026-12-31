@@ -215,12 +215,14 @@ try {
   await until(`!(${says("offline")})`, 40000);
 
   // ---- this browser removed at the host: none of its files is left here; a relay's no is only for now
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const W = window.WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); if (String(a[0]).includes(":${hostPort}/")) window.__ws = this; } }; }` });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const W = window.WebSocket; window.WebSocket = class extends W { constructor(u, ...a) { const its = String(u).includes(":${hostPort}/"); super(its && window.__shut ? "ws://127.0.0.1:1/" : u, ...a); if (its) window.__ws = this; } }; }` });
   await go(`${origin}/agents/?speed=20&removed=1`);
   await until(`!!${row("other.txt")} && !(${says("offline")})`, 20000);
-  // (noted by the page itself as its row says so: the next try may let it in before this test looks)
-  await ev(`(window.__no = new MutationObserver(() => { if (${says("offline")}) window.__saidNo = true; }), __no.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true }), window.__ws.onclose({ code: 4403, reason: "not admitted: sign in" }), true)`);
-  ok("KF-relay-no", await seen(`window.__saidNo === true && (__no.disconnect(), true)`, 5000) && (await sleep(1000), (await kept()).length > 0), "a relay that doesn't admit this browser now: what's kept stays", await kept());
+  // (no try gets through until the row has said so: let in again at once, it may be drawn next when it's connected)
+  await ev(`(window.__shut = true, window.__ws.onclose({ code: 4403, reason: "not admitted: sign in" }), true)`);
+  ok("KF-relay-no", await seen(says("offline"), 5000) && (await sleep(1000), (await kept()).length > 0), "a relay that doesn't admit this browser now: what's kept stays", await kept());
+  await ev(`(window.__shut = false, true)`);
+  await until(`!(${says("offline")})`, 20000);
   const owner = (await pairedClient({ url: `ws://127.0.0.1:${hostPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code })).client;
   const removeOthers = async () => { const l = (await owner.call("device.list", {})).result.devices.filter((d) => !d.current); for (const d of l) await owner.call("device.remove", { key: d.key }); return l.length; };
   // (three chats there, each read here: one with words typed and not sent, one only read, one shown)
