@@ -10,33 +10,52 @@ The normative goals, trust boundaries, weaker modes, and current status are in
 are in [design/security.md](design/security.md) and the other notes in
 [design/](design/).
 
-## Reporting a vulnerability in Sagebrush
+## Reporting a vulnerability
 
-While Sagebrush is in early alpha, it has no paying users. So a security issue
-in Sagebrush itself may be reported, discussed and fixed **in public**: open an
-[issue](https://github.com/sagemathinc/sagebrush/issues) or a pull request in
-this repository. Please include what you found, how to reproduce it, and what
-it lets someone do.
+Report suspected vulnerabilities in existing code, in a published version, or in
+a site or service we run, **privately**, with
+[GitHub's private vulnerability reporting form](https://github.com/sagemathinc/sagebrush/security/advisories/new).
+If you can't use that form, email
+[security@cocalc.ai](mailto:security@cocalc.ai).
 
-## Exception: anything that affects CoCalc
+Include enough for us to understand and reproduce the issue: the affected
+component, the impact, the steps to reproduce it, and any relevant logs or
+screenshots. Leave out credentials, personal data, and data that belongs to
+other people.
 
-Report these **privately**, never in a public issue or pull request:
+Don't disclose the issue in a public issue, discussion, pull request, commit, or
+branch before you have coordinated that with the maintainers. We coordinate
+disclosure with the reporter after a fix or mitigation is available.
 
-- the board frame that CoCalc embeds (`/frame/board/`, and the board host
-  protocol between it and CoCalc);
-- the configured content hosts (`web/content-domains.mts`), including legacy compatibility hosting;
-- CoCalc accounts, sign-in with CoCalc, and CoCalc tokens or secrets.
+We don't offer a bug bounty program.
 
-They can affect CoCalc's users. Report them through
-[CoCalc's private vulnerability reporting](https://github.com/sagemathinc/cocalc-ai/security/advisories/new),
-or by email to [security@cocalc.ai](mailto:security@cocalc.ai). CoCalc's own
-policy is in its
-[SECURITY.md](https://github.com/sagemathinc/cocalc-ai/blob/main/SECURITY.md).
+## Exception: issues a pull request itself introduces
 
-If you aren't sure whether an issue touches CoCalc, report it privately.
+An issue **introduced by an unmerged public pull request itself** is an ordinary
+review finding, as long as the affected code hasn't been released or deployed
+where others use it. Discuss and fix it in that pull request; no private report
+is needed. Running the pull request in a developer's own test environment
+doesn't count as deploying it.
 
-## This policy will change
+The exception doesn't apply if the issue:
 
-Before Sagebrush launches, or before it charges anyone, this policy becomes
-private disclosure for everything, and the early-alpha notice on
-sagebrush.space comes down.
+- was there before the pull request, even if it was found while reviewing it;
+- also affects existing code, a published version, or a site or service we run;
+- has already exposed real credentials or user data.
+
+If you aren't sure about the cause or the scope, report it privately first.
+
+## Guidance for automated reviewers
+
+For a possible security weakness that is pre-existing, released, deployed, or
+uncertain in scope, a public comment must contain no location, issue class, or
+severity. Say exactly: "Possible security concern in code this PR touches;
+maintainers: please follow up privately per SECURITY.md."
+
+In those cases don't publish exploit steps, payloads, concrete files or paths to
+abuse, proof-of-concept code, vulnerable lines or excerpts, or a revealing fix
+diff. Send the details through the private form above.
+
+The exception above still applies: an issue introduced solely by the pull
+request's own new code, neither released nor deployed, may be discussed
+concretely in that pull request.
