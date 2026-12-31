@@ -1,0 +1,3 @@
+integrals 0.0 = +0.0 +0.0 +0.0 +0.0 ; Ok,Ok,Ok,Ok
+integrals nan = NaN NaN NaN NaN ; Undefined,Undefined,Undefined,Undefined
+scaled -1e+20 -0.0 = 2.3924897906014196e-06 4.787473387598152e-06 7980.505835838257 15969.330134129072 1.7852394190378256e-06 +0.0 -53520.00451708926 +0.0 ; Ok,Ok,Ok,Ok
