@@ -52,7 +52,7 @@ export function loadNativeAddon(path: string, sha256: string, p: any = g.process
     if (p.platform === "linux") {
       p.dlopen(module, fdPath(fd, crypto));
     } else if (p.platform === "win32") {
-      p.dlopen(module, keptEngine(() => bytes, sha256, p));
+      module.exports = loadKept(() => bytes, sha256, p);
     } else {
       dir = fs.mkdtempSync(pathMod.join(os.tmpdir(), "sagebrush-native-"));
       fs.chmodSync(dir, 0o700);
@@ -84,22 +84,21 @@ export function loadNativeAddon(path: string, sha256: string, p: any = g.process
 }
 
 const DAY = 86400e3;
+const NOT_OURS = "the native engine in this program isn't the one it was built with: install Sagebrush again";
 
-/** Windows: the file to load the engine from. It loads a library by its path only, and deletes none that is loaded, so a
- * file made for each start would stay behind each time. One is kept for each engine, in this user's own profile (where
- * Windows lets no other user write), in a folder named by its sha256: %LOCALAPPDATA%\sagebrush\native\SHA256\sagebrush.node.
- * What is there is read and must have that sha256 at each start; anything else is replaced by this program's own bytes.
- * Those of other versions go once nobody has started them for a day. */
-function keptEngine(bytesOf: () => Uint8Array, sha256: string, p: any): string {
+/** Windows: load the engine from the file kept for it. Windows loads a library by its path only, and deletes none that is
+ * loaded, so a file made for each start would stay behind each time. The program keeps its engine in a folder with nothing
+ * else in it, in this user's own profile (where Windows lets no other user write), named by the engine's sha256:
+ * %LOCALAPPDATA%\sagebrush\native\SHA256\sagebrush.node. The file is read and must have that sha256 at each start;
+ * anything else is replaced by this program's own bytes. A folder that has something else in it is left as it is, and
+ * one beside it is used, SHA256-NUMBER. */
+function loadKept(bytesOf: () => Uint8Array, sha256: string, p: any): any {
   const fs = p.getBuiltinModule("node:fs"), crypto = p.getBuiltinModule("node:crypto");
   const os = p.getBuiltinModule("node:os"), pathMod = p.getBuiltinModule("node:path");
   const sum = (b: Uint8Array) => crypto.createHash("sha256").update(b).digest("hex");
   const local = p.env?.LOCALAPPDATA;
   const own = pathMod.join(typeof local === "string" && pathMod.isAbsolute(local) ? local : pathMod.join(os.homedir(), "AppData", "Local"), "sagebrush");
-  const all = pathMod.join(own, "native"), dir = pathMod.join(all, sha256), file = pathMod.join(dir, "sagebrush.node");
-  fs.mkdirSync(dir, { recursive: true });
-  // (a link or a junction would lead out of this user's profile)
-  for (const d of [own, all, dir]) if (!fs.lstatSync(d).isDirectory()) throw new Error(`${d} is not a folder`);
+  const all = pathMod.join(own, "native");
   const whole = (f: string, h: string): boolean => {
     try {
       return fs.lstatSync(f).isFile() && sum(fs.readFileSync(f)) === h;
@@ -107,38 +106,87 @@ function keptEngine(bytesOf: () => Uint8Array, sha256: string, p: any): string {
       return false;
     }
   };
-  if (!whole(file, sha256)) {
-    const bytes = bytesOf();
-    if (sum(bytes) !== sha256) throw new Error("it isn't the one this program was built with: install Sagebrush again");
-    const part = pathMod.join(dir, `${crypto.randomBytes(8).toString("hex")}.part`);
-    let failed: any = null;
+  // (a folder itself, not a link)
+  const folder = (d: string): boolean => fs.lstatSync(d).isDirectory();
+  // (one folder at a time, each looked at before anything is made in it)
+  const make = (d: string): void => {
     try {
-      fs.writeFileSync(part, bytes, { flag: "wx" });
-      fs.renameSync(part, file);
+      fs.mkdirSync(d);
     } catch (e: any) {
-      // (another start may have put it there meanwhile, and loaded it)
-      failed = e;
-      fs.rmSync(part, { force: true });
+      if (e?.code !== "EEXIST") throw e;
     }
-    if (!whole(file, sha256)) throw failed ?? new Error(`${file} was changed by another program`);
+    if (!folder(d)) throw new Error(`${d} is not a folder`);
+  };
+  const alone = (d: string): boolean => folder(d) && fs.readdirSync(d).every((f: string) => f === "sagebrush.node" || PART.test(f));
+  const module = { exports: {} as any };
+  let dir = "";
+  for (let tries = 0; ; tries++) {
+    try {
+      fs.mkdirSync(pathMod.dirname(own), { recursive: true });
+      for (const d of [own, all]) make(d);
+      const mine = fs.readdirSync(all).filter((n: string) => KEPT.test(n) && n.startsWith(sha256)).sort();
+      const good = mine.find((n: string) => alone(pathMod.join(all, n)));
+      dir = pathMod.join(all, good ?? (mine.length ? `${sha256}-${crypto.randomBytes(8).toString("hex")}` : sha256));
+      make(dir);
+      const file = pathMod.join(dir, "sagebrush.node");
+      // (this start counts for the file's age, from before it is read)
+      try {
+        const now = Date.now() / 1000;
+        if (fs.lstatSync(file).isFile()) fs.utimesSync(file, now, now);
+      } catch {}
+      if (!whole(file, sha256)) {
+        const bytes = bytesOf();
+        if (sum(bytes) !== sha256) throw new Error(NOT_OURS);
+        const part = pathMod.join(dir, `${crypto.randomBytes(8).toString("hex")}.part`);
+        try {
+          fs.writeFileSync(part, bytes, { flag: "wx" });
+          fs.renameSync(part, file);
+        } catch (e: any) {
+          fs.rmSync(part, { force: true });
+          // (another start may have put it there meanwhile, and loaded it)
+          if (!whole(file, sha256)) throw e;
+        }
+        // (gone again already: ENOENT)
+        if (!whole(file, sha256) && fs.lstatSync(file)) throw new Error(`${file} was changed by another program`);
+      }
+      // (nothing else in its folder, now too)
+      if (!alone(dir)) throw new Error(`${dir} has other files in it`);
+      p.dlopen(module, file);
+      break;
+    } catch (e: any) {
+      // (another version's start may have cleaned it away between two of these steps, or be about to: then all of them
+      //  again. Windows says a file that is going is forbidden or busy, and of a library that is gone only that it wasn't loaded)
+      if (e?.message === NOT_OURS || tries >= (e?.code === "ENOENT" ? 20 : 2)) throw e;
+    }
   }
-  // (a loaded library can't be deleted; one written or started within a day may be about to be loaded)
-  const now = Date.now(), old = (f: string) => { const st = fs.lstatSync(f); return st.isFile() && now - st.mtimeMs > DAY; };
+  cleanKept(all, dir, whole, fs, pathMod);
+  return module.exports;
+}
+const KEPT = /^[0-9a-f]{64}(-[0-9a-f]{16})?$/, PART = /^[0-9a-f]{16}\.part$/;
+
+/** The files that nobody has started for a day, of other versions or beside the one in use: only a file in a folder named
+ * by its own sha256. No link is followed, nothing else in such a folder is touched, and a loaded one can't be deleted. A
+ * start that finds its file gone puts it there again (loadKept). */
+function cleanKept(all: string, mine: string, whole: (f: string, h: string) => boolean, fs: any, pathMod: any): void {
+  const now = Date.now(), old = (f: string) => now - fs.lstatSync(f).mtimeMs > DAY;
+  let names: string[] = [];
   try {
-    fs.utimesSync(file, now / 1000, now / 1000);
+    names = fs.readdirSync(all);
   } catch {}
-  for (const name of fs.readdirSync(all)) {
+  for (const name of names) {
     const d = pathMod.join(all, name);
     try {
-      if (!/^[0-9a-f]{64}$/.test(name) || !fs.lstatSync(d).isDirectory()) continue;
+      if (!KEPT.test(name) || !fs.lstatSync(d).isDirectory()) continue;
+      // (an empty one that has been so for a day: a new one may be another start's, about to write)
+      const bare = old(d);
       for (const f of fs.readdirSync(d)) {
         const at = pathMod.join(d, f);
-        if (/^[0-9a-f]{16}\.part$/.test(f) ? old(at) : name !== sha256 && f === "sagebrush.node" && old(at) && whole(at, name)) fs.unlinkSync(at);
+        if (!fs.lstatSync(at).isFile() || !old(at)) continue;
+        if (PART.test(f) || (d !== mine && f === "sagebrush.node" && whole(at, name.slice(0, 64)) && old(at))) fs.unlinkSync(at);
       }
-      if (name !== sha256) fs.rmdirSync(d);
+      if (d !== mine && bare) fs.rmdirSync(d);
     } catch {}
   }
-  return file;
 }
 
 /** Why an addon wasn't loaded, from what was thrown (its own path said as "it"). */
@@ -166,11 +214,9 @@ export function loadCarriedAddon(pin: any, bytesOf: () => Uint8Array, p: any = g
   const sum = (b: Uint8Array) => crypto.createHash("sha256").update(b).digest("hex");
   if (p.platform === "win32") {
     try {
-      const module = { exports: {} as any };
-      p.dlopen(module, keptEngine(bytesOf, want.sha256, p));
-      return { ok: true, addon: module.exports };
+      return { ok: true, addon: loadKept(bytesOf, want.sha256, p) };
     } catch (e: any) {
-      return refused(e, -1);
+      return e?.message === NOT_OURS ? { ok: false, why: NOT_OURS } : refused(e, -1);
     }
   }
   let last: NativeLoad = { ok: false, why: "there is no folder to load it from" };
@@ -191,7 +237,7 @@ export function loadCarriedAddon(pin: any, bytesOf: () => Uint8Array, p: any = g
         if (got === 0) break;
         n += got;
       }
-      if (sum(back) !== want.sha256) return { ok: false, why: "the native engine in this program isn't the one it was built with: install Sagebrush again" };
+      if (sum(back) !== want.sha256) return { ok: false, why: NOT_OURS };
       const module = { exports: {} as any };
       p.dlopen(module, p.platform === "linux" ? fdPath(fd, crypto) : file);
       return { ok: true, addon: module.exports };

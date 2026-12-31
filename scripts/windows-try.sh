@@ -12,3 +12,4 @@ t numpy "$@" -c "import numpy as np; print(np.linalg.solve(np.eye(3)*2, np.arang
 t file bash -c 'printf "import os\nprint(os.getcwd() != str())\n" > prog.py; "$@" prog.py' _ "$@"
 echo "-- lines on stdin"; timeout 120 "$@" < lines.txt 2>&1 | tr -d '\r' | tail -5; echo "   (exit ${PIPESTATUS[0]})"
 t memory "$@" --sage -c "import time; a=time.time(); print(len(str(factorial(200000)))); print(len(divisors(factorial(30))))"
+if [ "$name" = program ]; then echo "-- the kept engine"; node scripts/windows-kept.mjs "$1"; kept=$?; echo "   (exit $kept)"; exit $kept; fi
