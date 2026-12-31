@@ -1,0 +1,22 @@
+{
+ "engine/algo-rational-aaa/tests/edges.rs :: a_clean_up_is_measured_by_the_tolerance :: assert!((fit.max_error - if support.len() == 1 { e } else { 0.8 / 9.0 / (1.0 - 0.8 / 9.0) * e }).abs() < 1e-6 * e, \"{tol:e}: {:e}\", fit.max_error); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the largest error of a result, compared with the value found by hand; no cap on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/edges.rs :: bound_of_a_tiny_error :: let (error, bound) = (one.max_error, tiny.error_bound / TINY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the largest error of a result, compared with the value found by hand; no cap on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/edges.rs :: bound_of_a_tiny_error :: let run = |s: f64| aaa(&[0.0, 1.0, 2.0, 3.0, 4.0], &g.map(|g| g * s), Options { mmax: 2, clean_up: None, ..Options::default() }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the largest error of a result, compared with the value found by hand; no cap on what a person computes"
+ },
+ "engine/algo-rational-aaa/tests/edges.rs :: tolerances_of_zero :: assert_eq!((fit.clean_up, &fit.support[..], fit.max_error, fit.converged), (CleanUp::Removed(1), &[2][..], 0.0, true)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the largest error of a result, compared with the value found by hand; no cap on what a person computes"
+ }
+}
