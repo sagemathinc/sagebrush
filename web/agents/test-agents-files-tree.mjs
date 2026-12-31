@@ -514,6 +514,36 @@ try {
   await ev(`(() => { const s = document.querySelector('#side-files-body .ft-scroll'); s.scrollTop = 0; return true; })()`);
   await until(`!!${placeRow()}`, 5000);
 
+  // Turn a wide window into a short phone, then back again with the same large folder open.
+  // (the widest ones on their side have the list beside the chat)
+  for (const [w, h] of [[320, 568], [915, 360], [932, 375]]) {
+  await send("Emulation.setTouchEmulationEnabled", { enabled: w > 900 });
+  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true }); await sleep(300);
+  // (over the chat, here with a file open: the button shows it)
+  if (await ev(`document.querySelector("nav.side").getBoundingClientRect().right <= 0`)) await ev(`(document.querySelector("#menu").click(), true)`);
+  await sleep(400);
+  // (on a phone the files are folded till they're opened)
+  if (!(await ev(`document.querySelector("#side-files").classList.contains("open")`))) { await ev(`(document.querySelector("#side-files .sec-h").click(), true)`); await sleep(300); }
+  const shared = await ev(`(() => {
+    const files = document.querySelector("#side-files-body .ft-scroll");
+    for (let p = files.parentElement; p; p = p.parentElement) {
+      if (p.contains(document.querySelector("#threads")) && p.scrollHeight > p.clientHeight && getComputedStyle(p).overflowY === "auto") {
+        p.scrollTop = p.scrollHeight;
+        return files.scrollHeight <= files.clientHeight + 1 && p.scrollTop > 0;
+      }
+    }
+    return false;
+  })()`);
+  if (shared) await until(`!!${row("/many/f419.txt")}`, 5000);
+  // (other files stand below that folder)
+  if (shared) { await ev(`(${row("/many/f419.txt")}.scrollIntoView({ block: "center" }), true)`); await sleep(300); }
+  ok("FT-short", shared && await ev(`document.querySelectorAll("#side-files-body .ft-row").length < 300 && ${row("/many/f419.txt")}.getBoundingClientRect().bottom <= innerHeight && (() => { const e = ${row("/many/f419.txt")}, r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`), `at ${w} by ${h} the chat list scrolls with Files to the last file, under a finger there, still drawing only the rows in view`, await ev(`({ coarse: matchMedia("(pointer: coarse)").matches, body: document.body.className, list: document.querySelector("#side-list").clientHeight, side: document.querySelector("nav.side").getBoundingClientRect().left, row: ${row("/many/f419.txt")}?.getBoundingClientRect().toJSON() })`));
+  await ev(`(document.body.classList.remove("nav-open"), document.querySelector("#side-list").scrollTop = 0, true)`);
+  }
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+  await until(`!!${placeRow()}`, 5000);
+
   // ---- Upload (the tree's own file field)
   const up = join(upDir, "uploaded.txt");
   writeFileSync(up, "from this computer");

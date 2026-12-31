@@ -456,7 +456,7 @@ document.addEventListener("click", (e) => {
   const all = hostAgents?.hosts() ?? [];
   if (all.length !== 1 && newChatMenu(b, () => newHere())) return;
   const its = all[0]?.chats ?? [], last = (l: number[]) => Math.max(0, ...l.filter(Number.isFinite)), used = state.threads.filter((t) => t.entries.length || typedAt(t.id));
-  const there = !!all.length && (its.some((c) => c.id === state.current) && !fileMode || (!current().entries.length || fileMode) && (!used.length || last(its.map((c) => c.typed ?? c.updated)) >= last(used.flatMap((t) => [lastIn(t), typedAt(t.id)]))));
+  const there = !!all.length && (its.some((c) => c.id === state.current) && !fileMode || (!current().entries.length && !typedAt(state.current) || fileMode) && (!used.length || last(its.map((c) => c.typed ?? c.updated)) >= last(used.flatMap((t) => [lastIn(t), typedAt(t.id)]))));
   // (under the finger, before anything is waited for: a phone brings its keyboard up only then)
   if (!fileMode) editor.focus();
   if (there) hostAgents!.create(all[0].id); else newHere();
