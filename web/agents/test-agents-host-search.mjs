@@ -389,8 +389,11 @@ try {
   await key("F", "KeyF", 70, 2 | 8);
   await until(`document.querySelectorAll(".sb-cs-group").length > 0`, 5000);
   const kept = await seen(`window.__sbFind.kept() > 0`, 5000);
+  const listedAgents = `[...document.querySelectorAll(".sb-cs-agents [data-agent]")].map((b) => b.textContent)`;
+  const hadAgents = await ev(listedAgents);
   await ev(`(localStorage.setItem("sb-hosts-v1", "[]"), dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
   ok("HS-forgotten", await seen(`document.querySelectorAll(".sb-cs-group").length === 0 && document.querySelector(".sb-cs select").options.length === 2`, 5000), "its host forgotten: its results go from the list at once", await search());
+  ok("HS-forgotten-agents", hadAgents.some((s) => s.includes("lab box")) && await ev(`!${listedAgents}.some((s) => s.includes("lab box"))`), "the open search drops that computer's agents without another keystroke", [hadAgents, await ev(listedAgents)]);
   ok("HS-forgotten-kept", kept && await ev(`window.__sbFind.kept()`) === 0, "…and its chats' words, read for searching, from memory", { kept, now: await ev(`window.__sbFind.kept()`) });
 
   ok("HS-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));

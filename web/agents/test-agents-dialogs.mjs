@@ -129,6 +129,11 @@ try {
   await press(own, "right"); await press(item(".tmenu", "/^Clone/")); await press($(".cl-title"));
   await P.key("Enter");
   ok("DG-clone-enter", await seen(`!${$(".cl-dlg")} && /\\(clone\\)/.test(${own}?.textContent)`), "Enter in the clone's name makes it");
+
+  await press($(ACC)); await press(item(".sbacct-menu", "/^About/"));
+  const named = await seen(`document.querySelector("dialog[open] #about-rows")?.textContent.includes("lab box")`);
+  await P.ev(`(localStorage.removeItem("sb-hosts-v1"), dispatchEvent(new CustomEvent("sb-hosts-forgotten", { detail: "out" })), true)`);
+  ok("DG-about-forgotten", named && await seen(`!document.querySelector("#about-rows")`), "About closes with the computers it listed when another tab signs out");
 } catch (e) {
   ok("DG-ran", false, "the suite ran", String(e?.stack ?? e));
 } finally {

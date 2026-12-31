@@ -1,4 +1,5 @@
 // About, from the account's menu: which version this page is, whether the site has a newer one, and each host's.
+import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 import { note, row, settingsDialog } from "../om/settings";
 import { toast } from "./dom";
 import { linkOf, ourHosts } from "./host-live";
@@ -13,6 +14,9 @@ export function openAbout(returnTo: () => HTMLElement | null) {
   const copy = Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Copy" });
   const again = Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Reload", onclick: () => { d.close(); void reloadPage().catch(() => {}); } });
   const d = settingsDialog([{ title: "", body: [l] }, { title: "", body: [row(copy)] }], returnTo, "About Sagebrush");
+  const forgotten = () => d.close();
+  window.addEventListener(HOSTS_FORGOTTEN, forgotten);
+  d.addEventListener("close", () => window.removeEventListener(HOSTS_FORGOTTEN, forgotten));
   /** what the site has now; undefined: being asked; null: it didn't answer */
   let site: { build: string; from: From } | null | undefined;
   const hosts = (ourHosts() ?? []).map((r) => ({ name: r.name, link: linkOf(r) }));

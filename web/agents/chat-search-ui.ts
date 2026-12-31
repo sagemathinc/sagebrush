@@ -980,6 +980,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       o.closed?.();
     },
     placesChanged() {
+      if (!box.hidden) drawAgents();
       const now = new Set(["browser", ...places().map((p) => p.id)]);
       for (const [k, g] of groups) if (!now.has(g.src.id)) { g.box.remove(); groups.delete(k); }
       for (const s of sources) if (!now.has(s.id)) s.line.remove();
