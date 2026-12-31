@@ -471,5 +471,10 @@
   "class": "none",
   "owner": "python",
   "reason": "CPython 3.14's own converter errors: a buffer size, an opener's or a caller's descriptor past a C int, not a Sagebrush limit"
+ },
+ "src/runtime/modules.ts :: text :: if (locale !== \"\" || Number(flags) !== 0x100) raise(T.NotImplementedError, \"_winapi.LCMapStringEx: only the invariant locale's lower case is supported in Sagebrush\"); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "_winapi.LCMapStringEx, on Windows only: ntpath.normcase asks for the invariant locale's lower case and nothing else; any other mapping is refused, never a wrong text"
  }
 }

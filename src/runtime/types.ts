@@ -1967,7 +1967,12 @@ const NameError = exc("NameError", Exception);
 getset(NameError, "name", (o: any) => (o.$name_ !== undefined ? o.$name_ : null), (o: any, v: any) => void setAttrSlot(o, "$name_", v), (o: any) => void delete o.$name_);
 keywordMembers(NameError, "NameError", [["name", "$name_"]]);
 exc("UnboundLocalError", NameError);
-const OSError = exc("OSError", Exception, (c) => excFields(c, ["errno", "strerror", "filename", "filename2"]));
+// (CPython's OSError has a winerror on Windows, and nowhere else)
+export const WINDOWS = typeof process !== "undefined" && process.platform === "win32";
+/** The code of a file's failed open, read or write, `code` node's. Windows' C library has one errno, EACCES, for a folder opened as a
+ * file, a file that may not be opened and one another program holds: open() of a folder is a PermissionError there. */
+export const fileCode = (code: string): string => (WINDOWS && (code === "EISDIR" || code === "EPERM" || code === "EBUSY") ? "EACCES" : code);
+const OSError = exc("OSError", Exception, (c) => excFields(c, ["errno", "strerror", "filename", "filename2", ...(WINDOWS ? ["winerror"] : [])]));
 T.IOError = T.EnvironmentError = OSError;
 exc("FileNotFoundError", OSError);
 exc("FileExistsError", OSError);
@@ -2005,9 +2010,25 @@ const osNew = (cls: any, ...args: any[]) => {
   else osFields(e, args);
   return e;
 };
+/** An OSError's arguments on Windows: the fourth, an int, is Windows' own error number, and the first becomes the errno that belongs
+ * to it, whatever was given, as CPython's does. (The table: CPython 3.14's PC/errmap.h, PSF License; ENOTEMPTY and the last two
+ * are the numbers lib/errno.py has.) */
+const ERRNO_OF_WINERROR: [number, number[]][] = [
+  [2, [2, 3, 15, 18, 53, 67, 161, 206]], [7, [10]], [8, [11, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202]],
+  [9, [6, 114, 130]], [10, [128, 129]], [11, [89, 164, 215]], [12, [7, 8, 9, 1816]],
+  [13, [5, 16, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 65, 82, 83, 108, 132, 158, 167]],
+  [17, [80, 183]], [18, [17]], [20, [267]], [24, [4]], [28, [112]], [32, [109, 232]], [39, [145]], [84, [1113]], [110, [258]],
+];
+export const errnoOfWinerror = (w: number): number => {
+  if (((w & 0xffff0000) >>> 0) === 0x80070000) w &= 0xffff;
+  if (w >= 10000 && w < 12000) return [10004, 10009, 10013, 10014, 10022, 10024].includes(w) ? w - 10000 : w;
+  return ERRNO_OF_WINERROR.find(([, all]) => all.includes(w))?.[0] ?? 22;
+};
+const withWinerror = (args: any[]): any[] =>
+  WINDOWS && args.length >= 4 && args.length <= 5 && args[3] !== null && isinstance(args[3], T.int) ? [errnoOfWinerror(Number(unbox(args[3]))), ...args.slice(1)] : args;
 const errnoClass = (cls: any, args: any[]): any => {
   if (cls !== OSError || args.length < 2 || args.length > 5) return cls;
-  const v = unbox(args[0]);
+  const v = unbox(withWinerror(args)[0]);
   const n = typeof v === "boolean" ? +v : typeof v === "bigint" ? (v >= 0n && v < 1024n ? Number(v) : -1) : typeof v === "number" && Number.isInteger(v) ? v : -1;
   return ERRNO_CLASS.get(n) ?? cls;
 };
@@ -5943,7 +5964,9 @@ for (const type of [staticmethod, classmethod]) getset(type, "__dict__", dictOf,
     return k;
   };
   osFields = (self, args) => {
+    args = withWinerror(args);
     self.$f_args = tuple(args);
+    self.$f_winerror = WINDOWS && args.length >= 4 && args.length <= 5 && args[3] !== null && isinstance(args[3], T.int) ? args[3] : undefined;
     // (each unset, CPython's NULL: read as None, but not None to __str__ and __reduce__; the files of an earlier call stay)
     self.$f_errno = self.$f_strerror = undefined;
     if (args.length < 2 || args.length > 5) return;
@@ -5969,8 +5992,8 @@ for (const type of [staticmethod, classmethod]) getset(type, "__dict__", dictOf,
     // and a set filename2, even None, after it with winerror None)
     if (args.length === 2 && self.$f_filename !== undefined) {
       args = self.$f_filename2 === undefined
-        ? tuple([...args, self.$f_filename])
-        : tuple([...args, self.$f_filename, null, self.$f_filename2]);
+        ? tuple([...args, self.$f_filename, ...(self.$f_winerror === undefined ? [] : [self.$f_winerror])])
+        : tuple([...args, self.$f_filename, self.$f_winerror ?? null, self.$f_filename2]);
     }
     return excReduce(self, excDict(self), args);
   });
@@ -5985,7 +6008,7 @@ for (const type of [staticmethod, classmethod]) getset(type, "__dict__", dictOf,
     const { $f_errno: errno, $f_strerror: strerror, $f_filename: filename, $f_filename2: filename2 } = self;
     if (filename === undefined && (errno === undefined || strerror === undefined)) return T.BaseException.$dict.get("__str__")(self);
     const files = filename === undefined ? "" : `: ${repr(filename)}${filename2 === undefined ? "" : ` -> ${repr(filename2)}`}`;
-    return `[Errno ${str(errno ?? null)}] ${str(strerror ?? null)}${files}`;
+    return `[${self.$f_winerror === undefined ? `Errno ${str(errno ?? null)}` : `WinError ${str(self.$f_winerror)}`}] ${str(strerror ?? null)}${files}`;
   });
 }
 

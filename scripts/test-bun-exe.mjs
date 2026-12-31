@@ -344,6 +344,14 @@ if (native) {
     row("six at once", many.every((m) => m.out === "native\n"), many);
   }
 }
+if (windows) {
+  // (files by their whole paths, os, os.path, pathlib, tempfile and shutil: the rows of test/windows-paths.test.ts, by this program)
+  const t = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern=^Windows:", fileURLToPath(new URL("../dist/test/windows-paths.test.js", import.meta.url))], { encoding: "utf8", timeout: 600_000, maxBuffer: 64e6, env: { ...base, SAGEBRUSH_PROGRAM: exe } });
+  const said = [...t.stdout.matchAll(/^(not )?ok \d+ - (Windows: .*?)( # SKIP.*)?\r?$/gm)];
+  for (const [, not, name, skipped] of said) if (!skipped) row(name, !not, "see below");
+  row("Windows' paths and files: the rows above were run", t.status === 0 && said.filter((s) => !s[3]).length >= 7, t.status);
+  if (t.status !== 0) console.log(t.stdout + t.stderr);
+}
 rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `${failed} of ${n} FAILED` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);

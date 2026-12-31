@@ -1,4 +1,5 @@
-# Copied unchanged from CPython 3.14 Lib/shutil.py (PSF License; see cdn/LICENSE-CPython.txt).
+# Copied from CPython 3.14 Lib/shutil.py (PSF License; see cdn/LICENSE-CPython.txt); one line of _copytree changed: os.lstat here has no
+# st_reparse_tag on Windows (node tells no junction from a link), so a link's contents are copied either way.
 """Utility functions for copying and archiving files and directory trees.
 
 XXX The functions here don't copy the resource fork or other metadata on Mac.
@@ -562,7 +563,7 @@ def _copytree(entries, src, dst, symlinks, ignore, copy_function,
         srcobj = srcentry if use_srcentry else srcname
         try:
             is_symlink = srcentry.is_symlink()
-            if is_symlink and os.name == 'nt':
+            if is_symlink and os.name == 'nt' and hasattr(os.stat_result, 'st_reparse_tag'):
                 # Special check for directory junctions, which appear as
                 # symlinks but we want to recurse.
                 lstat = srcentry.stat(follow_symlinks=False)

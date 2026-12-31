@@ -5,7 +5,7 @@
 # is_symlink, stat and inode, each stat cached as CPython's are; scandir an iterator and a context manager.
 import abc
 import sys
-from os import fspath, path, listdir, stat as _stat, lstat as _lstat
+from os import fspath, path, listdir, stat as _stat, lstat as _lstat, name as _name
 from _collections_abc import _check_methods
 from types import GenericAlias
 import stat as st
@@ -229,7 +229,7 @@ class DirEntry:
     __class_getitem__ = classmethod(GenericAlias)
 
 
-DirEntry.__module__ = "posix"
+DirEntry.__module__ = _name
 
 
 class _ScandirIterator:
@@ -258,7 +258,7 @@ class _ScandirIterator:
         return False
 
 
-_ScandirIterator.__module__ = "posix"
+_ScandirIterator.__module__ = _name
 _ScandirIterator.__qualname__ = _ScandirIterator.__name__ = "ScandirIterator"
 
 
@@ -271,6 +271,51 @@ def scandir(path="."):
     if isinstance(p, bytes):
         names = [n.encode("utf-8", "surrogateescape") if isinstance(n, str) else n for n in names]
     return _ScandirIterator([DirEntry._make(p, n) for n in names])
+
+
+class _WindowsEnviron(dict):
+    """os.environ on Windows: a variable's name in any case, kept in upper case, as CPython's there (Sagebrush's own)."""
+
+    @staticmethod
+    def _key(name):
+        if not isinstance(name, str):
+            raise TypeError("str expected, not %s" % type(name).__name__)
+        return name.upper()
+
+    def __getitem__(self, name):
+        try:
+            return dict.__getitem__(self, self._key(name))
+        except KeyError:
+            raise KeyError(name) from None
+
+    def __setitem__(self, name, value):
+        dict.__setitem__(self, self._key(name), value)
+
+    def __delitem__(self, name):
+        try:
+            dict.__delitem__(self, self._key(name))
+        except KeyError:
+            raise KeyError(name) from None
+
+    def __contains__(self, name):
+        return isinstance(name, str) and dict.__contains__(self, name.upper())
+
+    def get(self, name, default=None):
+        return dict.get(self, self._key(name), default)
+
+    def setdefault(self, name, value=None):
+        return dict.setdefault(self, self._key(name), value)
+
+    def pop(self, name, *default):
+        return dict.pop(self, self._key(name), *default)
+
+    def update(self, other=(), /, **more):
+        for name, value in dict(other, **more).items():
+            self[name] = value
+
+    def __ior__(self, other):
+        self.update(other)
+        return self
 
 
 def fsencode(filename):

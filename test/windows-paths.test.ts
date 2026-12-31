@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { pathJoin } from "../src/compile";
 import { libOnDisk } from "../src/notebook-run";
-import { fromFolder } from "../src/runtime/modules";
+import { fromFolder, windowsFullPath } from "../src/runtime/modules";
 
 // Windows: the runtime's virtual paths ("/$pyjs/lib/...", the embedded library and the packages' mounts) are POSIX
 // paths everywhere, and only a real file's path is joined by the system's path.join, path.win32's there.  Joined by
@@ -32,6 +32,9 @@ path.join = (...parts) => (typeof parts[0] === "string" && parts[0].startsWith("
 `;
 const CLI = path.join(__dirname, "../src/cli.js");
 const LIB = path.join(__dirname, "../../lib");
+// (the rows named "Windows:" run in the finished program that SAGEBRUSH_PROGRAM names, on Windows itself: scripts/test-bun-exe.mjs)
+const PROGRAM = process.platform === "win32" ? process.env.SAGEBRUSH_PROGRAM : undefined;
+const started = (d: string): [string, string[]] => (PROGRAM ? [PROGRAM, []] : [process.execPath, ["-r", path.join(d, "preload.cjs"), CLI]]);
 
 // A folder for the program: nsdemo/ a namespace package of the user's, json/ a folder with a library package's name
 function folder() {
@@ -183,13 +186,72 @@ test("a path seen from a folder: on Windows a drive's or a share's is whole, els
 const DRIVE = `
 if (process.platform !== "win32") {
   const fs = require("fs"), top = process.env.SB_DRIVE;
+  // (the errors have Windows' numbers, libuv's own; the others node gives here are Linux's)
+  const UV = { EPERM: -4048, ENOENT: -4058, EACCES: -4092, EEXIST: -4075, ENOTDIR: -4052, EISDIR: -4068, EINVAL: -4071, ENOTEMPTY: -4051, EBADF: -4083, EIO: -4070, EBUSY: -4082, ENOTSUP: -4049 };
+  const numbered = (f) => (...a) => { try { return f(...a); } catch (e) { if (e && UV[e.code]) e.errno = UV[e.code]; throw e; } };
   const real = (p) => {
     if (typeof p !== "string") return p;
     if (/^C:[\\\\/]/.test(p)) return top + "/" + p.slice(3).replace(/\\\\/g, "/");
     if (/[\\\\/][A-Za-z]:[\\\\/]/.test(p)) throw Object.assign(new Error("ENOENT: no such file or directory, '" + p + "'"), { code: "ENOENT", errno: -2 });
-    return p;
+    // (a name seen from the program's current folder, where the row has one)
+    return process.env.SB_CWD && !p.startsWith("/") ? p.replace(/\\\\/g, "/") : p;
   };
-  for (const k of ["openSync", "statSync", "lstatSync", "readFileSync", "writeFileSync", "existsSync", "readdirSync", "accessSync"]) { const f = fs[k]; fs[k] = (p, ...a) => f.call(fs, real(p), ...a); }
+  const raw = { ...fs };
+  // (made while the old one is there, so that it can't get its number)
+  const another = (p) => { raw.writeFileSync(top + "/another", "another's"); raw.renameSync(top + "/another", real(p)); };
+  let pair = null, removed = false;
+  // (what a disk or another program may do: a name with sb-eio in it can't be read, one with sb-late is made after lstat looked, one
+  // with sb-shut may not be looked at)
+  const asked = (k, p) => {
+    const no = (code) => { throw Object.assign(new Error(code), { code, errno: UV[code] }); };
+    if (typeof p !== "string") return;
+    if (p.includes("sb-eio") && k !== "openSync") no("EIO");
+    if (k === "lstatSync" && p.includes("sb-late")) no("ENOENT");
+    if (k === "lstatSync" && p.includes("sb-shut")) no("EPERM");
+    // (os.rename's new name, pair[1], says what goes on beside it. Removing a name of a read-only file takes the mark from it, as
+    // it may on Windows)
+    if (k === "readdirSync") pair = null;
+    if (pair === null) return;
+    const [a, b] = pair, on = (what) => b.includes(what);
+    if (k === "unlinkSync" && p === a) {
+      if (!(raw.lstatSync(real(a)).mode & 0o200)) raw.chmodSync(real(a), 0o644);
+      if (on("target-gone")) raw.unlinkSync(real(b));
+      if (on("source-late")) another(a);
+      if (on("target-gone") || on("both-held") || on("old-held") || on("source-late")) no("EBUSY");
+      removed = true;
+    }
+    if (k === "unlinkSync" && p === b && on("both-held")) no("EIO");
+    if (k === "lstatSync" && p === b && removed && on("target-new")) { removed = false; another(b); }
+    if (k === "chmodSync" && p === b && on("chmod-no")) no("EPERM");
+  };
+  const back = (p) => (p === top ? "C:\\\\" : p.startsWith(top + "/") ? "C:\\\\" + p.slice(top.length + 1).replace(/[/]/g, "\\\\") : p);
+  for (const k of ["openSync", "statSync", "lstatSync", "readFileSync", "writeFileSync", "existsSync", "readdirSync", "accessSync", "mkdirSync", "rmdirSync", "unlinkSync", "chmodSync", "utimesSync", "appendFileSync", "statfsSync"]) { const f = fs[k]; fs[k] = numbered((p, ...a) => (asked(k, p), f.call(fs, real(p), ...a))); }
+  for (const k of ["closeSync", "fstatSync"]) { const f = fs[k]; fs[k] = numbered((...a) => f.call(fs, ...a)); }
+  // (a descriptor of a name with fstat-EIO in it can't be looked at; C:\\\\closed has a letter for each time it is closed)
+  const { openSync, fstatSync, closeSync } = fs, bad = new Set();
+  fs.openSync = (p, ...a) => { const fd = openSync(p, ...a); if (String(p).includes("fstat-EIO")) bad.add(fd); return fd; };
+  fs.fstatSync = (fd, ...a) => { if (bad.has(fd)) throw Object.assign(new Error("EIO"), { code: "EIO", errno: UV.EIO }); return fstatSync(fd, ...a); };
+  fs.closeSync = (fd) => { closeSync(fd); if (bad.delete(fd)) raw.appendFileSync(top + "/closed", "c"); };
+  const { renameSync, realpathSync, linkSync, readlinkSync } = fs;
+  fs.linkSync = numbered((a, b) => {
+    for (const code of ["ENOTSUP", "EIO"]) if (b.includes("link-" + code)) throw Object.assign(new Error(code), { code, errno: UV[code] });
+    linkSync.call(fs, real(a), real(b));
+    [pair, removed] = [[a, b], false];
+    if (b.includes("source-new")) another(a);
+  });
+  fs.readlinkSync = numbered((p) => back(readlinkSync.call(fs, real(p))));
+  fs.renameSync = numbered((a, b) => renameSync.call(fs, real(a), real(b)));
+  fs.realpathSync = Object.assign(numbered((p, ...a) => back(realpathSync(real(p), ...a))), { native: numbered((p, ...a) => back(realpathSync.native((asked("native", p), real(p)), ...a))) });
+  if (process.env.SB_CWD) {
+    const { chdir } = process;
+    chdir(real(process.env.SB_CWD));
+    let here = process.env.SB_CWD;
+    process.cwd = () => here;
+    process.chdir = numbered((p) => { chdir(real(p)); here = require("path").win32.resolve(here, p); });
+    for (const k of ["HOME", "TMPDIR", "TEMP", "TMP"]) delete process.env[k];
+    Object.assign(process.env, { TEMP: "C:\\\\base\\\\Temp", USERPROFILE: "C:\\\\Users\\\\ada", Path: "C:\\\\base\\\\tools;C:\\\\base\\\\more", PATHEXT: ".COM;.EXE" });
+    delete process.env.PATH;
+  }
   Object.defineProperty(process, "platform", { value: "win32" });
 }
 `;
@@ -209,10 +271,391 @@ open(p, "a").write("three\\n")
 f = open(p, "a")
 f.write("four\\n")
 print(open(p).read().split())`;
-    const r = run(d, ["-c", code], { SB_DRIVE: d });
+    const [exe, first] = started(d);
+    const r = spawnSync(exe, [...first, "-c", code], { cwd: d, encoding: "utf8", timeout: 180_000, env: { ...process.env, SB_LIB: LIB, SB_DRIVE: d } });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout.trim(), "['One', 'two', 'three', 'four']");
   } finally {
     rmSync(d, { recursive: true, force: true });
   }
+});
+
+// os, os.path, pathlib, tempfile and shutil in a program on Windows, as Python 3.14's there.  Each row runs on Windows
+// itself and on the stand-in; `base` is a new folder with Temp/, tools/ and work/ in it, "C:\\base" on the stand-in.
+function onWindows(code: string): string[] {
+  const d = folder();
+  try {
+    writeFileSync(path.join(d, "preload.cjs"), DRIVE);
+    for (const k of ["work", "Temp", "tools", "more"]) mkdirSync(path.join(d, "base", k), { recursive: true });
+    // (a folder with a link in it to another: a junction on Windows, which needs no right of its own)
+    for (const k of ["linked", "held"]) mkdirSync(path.join(d, "base", k));
+    writeFileSync(path.join(d, "base", "held", "in.txt"), "in");
+    symlinkSync(path.join(d, "base", "held"), path.join(d, "base", "linked", "l"), "junction");
+    const real = process.platform === "win32", base = real ? path.join(d, "base") : "C:\\base";
+    writeFileSync(path.join(d, "row.py"), code);
+    const env: Record<string, string> = real
+      ? { TEMP: `${base}\\Temp`, TMP: `${base}\\Temp`, USERPROFILE: "C:\\Users\\ada", PATH: `${base}\\tools;${base}\\more`, PATHEXT: ".COM;.EXE" }
+      : { SB_DRIVE: d, SB_CWD: "C:\\base\\work" };
+    // (one variable, whatever the case of its name)
+    const outer = Object.fromEntries(Object.entries(process.env).filter(([k]) => !["TMPDIR", "HOME", ...Object.keys(env)].includes(k.toUpperCase())));
+    const main = real ? path.join(d, "row.py") : "C:\\row.py";
+    const [exe, first] = started(d);
+    const r = spawnSync(exe, [...first, main, base], { cwd: real ? path.join(d, "base", "work") : d, encoding: "utf8", timeout: 180_000, env: { ...outer, ...env } });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    // (a temporary file still open when the program ends goes with it)
+    assert.deepEqual(readdirSync(path.join(d, "base", "Temp")), []);
+    return r.stdout.trim().split(/\r?\n/);
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+}
+
+test("Windows: os and os.path answer as Python's there", () => {
+  assert.deepEqual(onWindows(String.raw`import os, sys, os.path
+print(os.name, [os.sep, os.altsep, os.pathsep, os.linesep, os.devnull, os.curdir, os.extsep])
+print(os.path.__name__, sys.modules["os.path"] is os.path)
+print(os.path.basename("C:\\a\\b.txt"), os.path.dirname("C:/a\\b.txt"), os.path.splitdrive(r"\\server\share\x"))
+print(os.path.join("C:\\a", "b", "D:c"), os.path.join("C:\\a", "\\b"), os.path.isabs("\\a"), os.path.isabs("C:\\a"))
+print(os.path.normpath("C:/a/./b/../c"), os.path.normcase("C:/A\u00c9"), os.path.relpath("C:\\a\\b", "C:\\a\\c"))
+print(os.path.abspath("C:\\x"), os.path.abspath("C:/x/../y/"), os.path.abspath("nul"), os.path.abspath("C:\\x\\y. ."))
+print(os.path.abspath("f") == sys.argv[1] + "\\work\\f", os.path.abspath(b"C:\\x\\..\\y"))
+print(os.path.expanduser("~"), os.path.expanduser("~\\f"))
+print(hasattr(os, "O_NOFOLLOW"), hasattr(os, "O_CLOEXEC"), os.O_CREAT, os.O_EXCL, os.O_BINARY)
+import nt
+print(nt.stat is os.stat, nt.O_BINARY)
+try:
+    import posix
+except ModuleNotFoundError as e:
+    print(e)`), [
+    String.raw`nt ['\\', '/', ';', '\r\n', 'nul', '.', '.']`,
+    "ntpath True",
+    String.raw`b.txt C:/a ('\\\\server\\share', '\\x')`,
+    String.raw`D:c C:\b False True`,
+    String.raw`C:\a\c c:\a${"\u00e9"} ..\b`,
+    String.raw`C:\x C:\y \\.\nul C:\x\y`,
+    String.raw`True b'C:\\y'`,
+    String.raw`C:\Users\ada C:\Users\ada\f`,
+    "False False 256 1024 32768",
+    "True 32768",
+    "No module named 'posix'",
+  ]);
+});
+
+test("Windows: os.environ takes a name in any case", () => {
+  assert.deepEqual(onWindows(String.raw`import os
+print(os.environ["path"] == os.environ["PATH"] == os.getenv("Path"), "PATH" in list(os.environ), "Path" in list(os.environ), "pAtH" in os.environ)
+os.environ["Sb_Row"] = "1"
+print(os.environ["SB_ROW"], os.getenv("sb_row"), os.environ.pop("sb_ROW"), os.getenv("SB_ROW", "none"))
+try:
+    os.environ["Sb_None"]
+except KeyError as e:
+    print(repr(e))
+print(os.path.expandvars("%UserProfile%\\x"))`), ["True True False True", "1 1 1 none", "KeyError('Sb_None')", String.raw`C:\Users\ada\x`]);
+});
+
+test("Windows: files and folders through os, with Windows' errors", () => {
+  assert.deepEqual(onWindows(String.raw`import os, sys, errno
+base = sys.argv[1]
+def said(f, *a):
+    try:
+        print("no error", f(*a))
+    except OSError as e:
+        print(type(e).__name__, e.errno, e.winerror, str(e).replace(base.replace("\\", "\\\\"), "BASE"))
+os.makedirs("a\\b\\c")
+os.makedirs(base + "\\work\\a\\b\\d")
+print(sorted(os.listdir("a\\b")), os.path.isdir("a/b/c"), os.path.exists("a\\x"))
+open("one", "w").write("1")
+open("two", "w").write("2")
+said(os.stat, base + "\\none")
+said(os.listdir, base + "\\none")
+said(os.stat, base + "\\none\\f")
+said(os.mkdir, base + "\\work\\a")
+said(os.rmdir, base + "\\work\\a")
+said(os.rename, base + "\\work\\one", base + "\\work\\two")
+said(open, base + "\\none")
+said(os.open, base + "\\none", os.O_RDONLY)
+said(open, base + "\\work")
+said(open, base + "\\work\\a", "rb")
+said(open, "a", "w")
+said(open, "a", "r+")
+said(os.open, "a", os.O_RDONLY)
+try:
+    with open("a", "w") as f:
+        f.write("x")
+except OSError as e:
+    print(repr(e))
+print(open("one").read(), open("two").read())
+os.replace("one", "two")
+print(open("two").read(), os.path.exists("one"))
+os.rename("two", "three")
+s = os.stat("three")
+print(os.path.samefile("three", base + "/work/three"), s.st_size, s.st_mtime_ns // 10**9 == s[8], hasattr(s, "st_blocks"), s.st_birthtime > 0)
+print(os.path.realpath("three") == os.path.realpath(base) + "\\work\\three")
+fd = os.open("new", os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_BINARY)
+os.write(fd, b"x\n")
+os.close(fd)
+print(open("new", "rb").read())
+said(os.open, base + "\\work\\new", os.O_RDWR | os.O_CREAT | os.O_EXCL)
+fd = os.open("new", os.O_WRONLY | os.O_APPEND)
+os.write(fd, b"y")
+os.close(fd)
+print(open("new", "rb").read())
+with open("opened", "x", opener=lambda p, fl: os.open(p, fl)) as f:
+    f.write("z")
+print(open("opened").read(), sorted(e.name for e in os.scandir(".")))
+import pickle
+e = OSError(2, "gone", "f", 3, "g")
+print(e.winerror, e, pickle.loads(pickle.dumps(e)).winerror, OSError(2, "gone").winerror)
+e = OSError(2, "no", "f", 5)
+print(type(e).__name__, e.errno, e.args, e)
+e = OSError(0, "no", None, 183)
+print(type(e).__name__, e.errno, e.winerror, e.filename, e.args, e)
+print([OSError(0, "", None, n).errno for n in (3, 17, 32, 87, 112, 267, 1, 99999)], OSError(2, "no", "f", None).winerror)`), [
+    "['c', 'd'] True False",
+    String.raw`FileNotFoundError 2 2 [WinError 2] The system cannot find the file specified: 'BASE\\none'`,
+    String.raw`FileNotFoundError 2 3 [WinError 3] The system cannot find the path specified: 'BASE\\none'`,
+    String.raw`FileNotFoundError 2 3 [WinError 3] The system cannot find the path specified: 'BASE\\none\\f'`,
+    String.raw`FileExistsError 17 183 [WinError 183] Cannot create a file when that file already exists: 'BASE\\work\\a'`,
+    String.raw`OSError 39 145 [WinError 145] The directory is not empty: 'BASE\\work\\a'`,
+    String.raw`FileExistsError 17 183 [WinError 183] Cannot create a file when that file already exists: 'BASE\\work\\one' -> 'BASE\\work\\two'`,
+    String.raw`FileNotFoundError 2 None [Errno 2] No such file or directory: 'BASE\\none'`,
+    String.raw`FileNotFoundError 2 None [Errno 2] No such file or directory: 'BASE\\none'`,
+    String.raw`PermissionError 13 None [Errno 13] Permission denied: 'BASE\\work'`,
+    String.raw`PermissionError 13 None [Errno 13] Permission denied: 'BASE\\work\\a'`,
+    "PermissionError 13 None [Errno 13] Permission denied: 'a'",
+    "PermissionError 13 None [Errno 13] Permission denied: 'a'",
+    "PermissionError 13 None [Errno 13] Permission denied: 'a'",
+    "PermissionError(13, 'Permission denied')",
+    "1 2",
+    "1 False",
+    "True 1 True False True",
+    "True",
+    String.raw`b'x\n'`,
+    String.raw`FileExistsError 17 None [Errno 17] File exists: 'BASE\\work\\new'`,
+    String.raw`b'x\ny'`,
+    "z ['a', 'new', 'opened', 'three']",
+    "3 [WinError 3] gone: 'f' -> 'g' 3 None",
+    "PermissionError 13 (13, 'no') [WinError 5] no: 'f'",
+    "FileExistsError 17 183 None (17, 'no', None, 183) [WinError 183] no",
+    "[2, 18, 13, 22, 28, 20, 22, 22] None",
+  ]);
+});
+
+test("Windows: pathlib, tempfile and shutil", () => {
+  assert.deepEqual(onWindows(String.raw`import os, sys, pathlib, tempfile, shutil
+from pathlib import Path
+base = sys.argv[1]
+p = Path("C:/a/b.txt")
+print(type(p).__name__, p, p.parts, p.name, p.drive, p == Path("c:\\A\\B.TXT"), p.as_posix())
+print(Path.home(), Path.cwd() == Path(base + "\\work"), isinstance(p, pathlib.PureWindowsPath))
+d = Path(base + "/work/deep/er")
+d.mkdir(parents=True)
+(d / "f.txt").write_bytes(b"hi")
+print([str(q.relative_to(base + "\\work")) for q in Path(base, "work").rglob("*.txt")], d.resolve() == Path(os.path.realpath(base), "work", "deep", "er"))
+try:
+    pathlib.PosixPath("a")
+except pathlib.UnsupportedOperation as e:
+    print(type(e).__name__)
+print(tempfile.gettempdir() == base + "\\Temp")
+with tempfile.TemporaryDirectory() as t:
+    print(os.path.dirname(t) == base + "\\Temp", os.path.isdir(t))
+    Path(t, "x").write_text("x")
+print(os.path.exists(t))
+with tempfile.NamedTemporaryFile() as f:
+    f.write(b"abc")
+    f.flush()
+    print(os.path.dirname(f.name) == base + "\\Temp", os.path.getsize(f.name))
+print(os.path.exists(f.name))
+with tempfile.TemporaryFile("w+") as f:
+    f.write("abc")
+    f.seek(0)
+    print(f.read())
+fd, name = tempfile.mkstemp(".q")
+os.close(fd)
+print(name.endswith(".q"), os.path.exists(name))
+os.unlink(name)
+kept = tempfile.NamedTemporaryFile()
+shutil.copytree(base + "\\work\\deep", base + "\\work\\copy")
+print(open("copy\\er\\f.txt").read())
+shutil.move("copy\\er\\f.txt", "moved.txt")
+shutil.rmtree("copy")
+print(sorted(os.listdir(".")), shutil.disk_usage(base + "\\work").total > 0)
+Path(base, "tools", "sbtool.EXE").write_bytes(b"")
+os.chmod(base + "\\tools\\sbtool.EXE", 0o755)
+print((shutil.which("sbtool") or "").lower() == (base + "\\tools\\sbtool.EXE").lower(), shutil.which("sbnone"))
+shutil.copytree(base + "\\linked", base + "\\work\\of links")
+print(open("of links\\l\\in.txt").read(), os.path.islink("of links\\l"), os.path.islink(base + "\\linked\\l"))`), [
+    String.raw`WindowsPath C:\a\b.txt ('C:\\', 'a', 'b.txt') b.txt C: True C:/a/b.txt`,
+    String.raw`C:\Users\ada True True`,
+    String.raw`['deep\\er\\f.txt'] True`,
+    "UnsupportedOperation",
+    "True",
+    "True True",
+    "False",
+    "True 3",
+    "False",
+    "abc",
+    "True True",
+    "hi",
+    "['deep', 'moved.txt'] True",
+    "True None",
+    "in False True",
+  ]);
+});
+
+test("Windows: a temporary file is removed with its descriptor, never another file that has its name since", () => {
+  assert.deepEqual(onWindows(String.raw`import os
+flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_TEMPORARY
+def there():
+    return sorted(n for n in os.listdir(".") if n in "ABCD")
+fd = os.open("A", flags)
+os.write(fd, b"old")
+print(there())
+os.close(fd)
+print(there())
+# (renamed, and a new file made under the first name: the new one stays, the old one goes under its new name)
+fd = os.open("A", flags)
+os.rename("A", "B")
+open("A", "w").write("new")
+os.close(fd)
+print(there(), open("A").read())
+# (the same with a removal in its place, and with os.replace)
+fd = os.open("C", flags)
+os.unlink("C")
+open("C", "w").write("new C")
+os.close(fd)
+fd = os.open("D", flags)
+os.replace("D", "A")
+os.close(fd)
+print(there(), open("C").read())`), ["['A']", "[]", "['A'] new", "['C'] new C"]);
+});
+
+test("Windows: os.rename keeps the file, its read-only mark and a folder's contents", () => {
+  assert.deepEqual(onWindows(String.raw`import os, stat
+open("one", "w").write("1")
+os.chmod("one", stat.S_IREAD)
+os.rename("one", "two")
+print(sorted(n for n in os.listdir(".")), open("two").read(), bool(os.stat("two").st_mode & stat.S_IWRITE), os.stat("two").st_nlink)
+os.chmod("two", stat.S_IWRITE | stat.S_IREAD)
+os.rename("two", "TWO")
+print(os.listdir("."))
+os.mkdir("d")
+open("d\\f", "w").write("f")
+os.rename("d", "e")
+os.mkdir("g")
+for new in ("g", "TWO"):
+    try:
+        os.rename("e", new)
+    except OSError as e:
+        print(type(e).__name__, e.winerror)
+print(open("e\\f").read(), open("TWO").read())`), ["['two'] 1 False 1", "['TWO']", "FileExistsError 183", "FileExistsError 183", "f 1"]);
+});
+
+test("Windows: a disk's fault, and a file another program makes during os.rename (the stand-in alone)", { skip: process.platform === "win32" }, () => {
+  assert.deepEqual(onWindows(String.raw`import os, nt
+def said(f, *a):
+    try:
+        print("no error", f(*a))
+    except OSError as e:
+        print(type(e).__name__, e.errno, e.winerror, e)
+said(os.stat, "sb-eio")
+said(os.listdir, "sb-eio")
+said(nt._getfinalpathname, "C:\\base\\work\\sb-eio")
+said(nt._findfirstfile, "C:\\base\\sb-eio\\x")
+# (the descriptor closed once, and its number free again)
+free = os.open("free", os.O_RDWR | os.O_CREAT)
+os.close(free)
+for more in (0, os.O_TEMPORARY):
+    said(os.open, "fstat-EIO", os.O_RDWR | os.O_CREAT | more)
+    print(open("C:\\closed").read(), os.path.exists("fstat-EIO"))
+fd = os.open("free", os.O_RDWR)
+print(fd == free)
+os.close(fd)
+open("one", "w").write("1")
+for name in ("sb-late", "sb-shut"):
+    open(name, "w").write("another's")
+    said(os.rename, "one", name)
+    print(open("one").read(), open(name).read())`), [
+    "OSError 5 None [Errno 5] Input/output error: 'sb-eio'",
+    "OSError 5 None [Errno 5] Input/output error: 'sb-eio'",
+    String.raw`OSError 5 None [Errno 5] Input/output error: 'C:\\base\\work\\sb-eio'`,
+    String.raw`OSError 5 None [Errno 5] Input/output error: 'C:\\base\\sb-eio\\x'`,
+    "OSError 5 None [Errno 5] Input/output error: 'fstat-EIO'",
+    "c True",
+    "OSError 5 None [Errno 5] Input/output error: 'fstat-EIO'",
+    "cc True",
+    "True",
+    "FileExistsError 17 183 [WinError 183] Cannot create a file when that file already exists: 'one' -> 'sb-late'",
+    "1 another's",
+    "PermissionError 13 5 [WinError 5] Access is denied: 'one' -> 'sb-shut'",
+    "1 another's",
+  ]);
+});
+
+test("a whole path as Windows writes it, from a folder on a drive, a share, or one that begins \\\\\\\\?\\\\", () => {
+  const rows: [string, string, string][] = [
+    [String.raw`C:\work`, "x", String.raw`C:\work\x`],
+    [String.raw`C:\work`, "C:x", String.raw`C:\work\x`],
+    [String.raw`C:\work`, "c:", String.raw`C:\work`],
+    [String.raw`C:\work`, "/x/./y//z/..", String.raw`C:\x\y`],
+    [String.raw`C:\work`, String.raw`..\..\..\x`, String.raw`C:\x`],
+    [String.raw`C:\work`, "a./b...", String.raw`C:\work\a\b`],
+    [String.raw`C:\work`, "a/", "C:\\work\\a\\"],
+    [String.raw`C:\work`, "NUL", String.raw`\\.\NUL`],
+    [String.raw`C:\work`, "nul.txt", String.raw`C:\work\nul.txt`],
+    [String.raw`C:\work`, "/$pyjs/lib/../x.py", "/$pyjs/x.py"],
+    [String.raw`\\server\share\work`, String.raw`..\..\x`, String.raw`\\server\share\x`],
+    [String.raw`\\?\UNC\server\share\work`, String.raw`..\..\x`, String.raw`\\?\UNC\server\share\x`],
+    [String.raw`\\?\UNC\server\share\work`, "/x", String.raw`\\?\UNC\server\share\x`],
+    [String.raw`\\?\C:\work`, "/x", String.raw`\\?\C:\x`],
+    [String.raw`\\?\C:\work`, String.raw`..\..\x`, String.raw`\\?\C:\x`],
+    [String.raw`\\?\C:\work`, "c:x", String.raw`\\?\C:\work\x`],
+    [String.raw`\\?\C:\work`, String.raw`C:\y`, String.raw`C:\y`],
+    [String.raw`\\?\C:\work`, "nul", String.raw`\\.\nul`],
+    [String.raw`\\?\C:\work`, String.raw`\\server\share\y`, String.raw`\\server\share\y`],
+  ];
+  for (const [base, p, whole] of rows) assert.equal(windowsFullPath(base, p), whole, `${p} from ${base}`);
+});
+
+test("Windows: os.rename loses no file, whatever another program does beside it (the stand-in alone)", { skip: process.platform === "win32" }, () => {
+  assert.deepEqual(onWindows(String.raw`import os, stat
+def names():
+    out = []
+    for n in sorted(os.listdir(".")):
+        out.append((n, open(n).read(), "rw" if os.stat(n).st_mode & stat.S_IWRITE else "r"))
+    # (both names of one file are looked at before either is changed)
+    for n, _, _ in out:
+        os.chmod(n, 0o644)
+        os.remove(n)
+    return out
+def move(new, mode=0o444, there=None):
+    open("one", "w").write("mine")
+    os.chmod("one", mode)
+    if there is not None:
+        open(new, "w").write(there)
+    try:
+        os.rename("one", new)
+        said = "moved"
+    except OSError as e:
+        said = "%s %s %s" % (type(e).__name__, e.errno, e.winerror)
+    print(new, said, names())
+# (a folder that tells ONE from one: two files)
+move("ONE", there="another's")
+move("other")
+for new in ("source-new", "source-late", "target-gone", "both-held", "old-held", "target-new", "chmod-no", "link-ENOTSUP", "link-EIO"):
+    move(new)
+move("old-held", 0o644)`), [
+    "ONE FileExistsError 17 183 [('ONE', \"another's\", 'rw'), ('one', 'mine', 'r')]",
+    "other moved [('other', 'mine', 'r')]",
+    "source-new moved [('one', \"another's\", 'rw'), ('source-new', 'mine', 'r')]",
+    "source-late PermissionError 13 32 [('one', \"another's\", 'rw'), ('source-late', 'mine', 'r')]",
+    "target-gone PermissionError 13 32 [('one', 'mine', 'r')]",
+    "both-held PermissionError 13 32 [('both-held', 'mine', 'r'), ('one', 'mine', 'r')]",
+    "old-held PermissionError 13 32 [('one', 'mine', 'r')]",
+    "target-new moved [('target-new', \"another's\", 'rw')]",
+    "chmod-no moved [('chmod-no', 'mine', 'rw')]",
+    "link-ENOTSUP moved [('link-ENOTSUP', 'mine', 'r')]",
+    "link-EIO OSError 5 None [('one', 'mine', 'r')]",
+    "old-held PermissionError 13 32 [('one', 'mine', 'rw')]",
+  ]);
 });

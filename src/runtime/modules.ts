@@ -1039,7 +1039,7 @@ newBuiltinModule("_time", (m) => {
       if (e?.$cls !== undefined) throw e;
       if (e?.name === "NotCapable" || e?.name === "PermissionDenied" || e?.code === "ERR_ACCESS_DENIED") throw markRaised(callObj(T.PermissionError, [13, String(e.message).split("\n")[0], path]));
       const cls = e?.code === "ENOENT" ? T.FileNotFoundError : e?.code === "EACCES" || e?.code === "EPERM" ? T.PermissionError : e?.code === "ENOTDIR" ? T.NotADirectoryError ?? T.OSError : T.OSError;
-      throw markRaised(callObj(cls, [e?.errno ? -e.errno : 0, String(e?.message ?? e), path]));
+      throw markRaised(callObj(cls, [errnoOf(e), String(e?.message ?? e), path]));
     } finally {
       if (dir !== undefined) {
         try {
@@ -1078,7 +1078,7 @@ newBuiltinModule("_time", (m) => {
       if (e?.$cls !== undefined) throw e;
       if (e?.name === "NotCapable" || e?.name === "PermissionDenied" || e?.code === "ERR_ACCESS_DENIED") throw markRaised(callObj(T.PermissionError, [13, String(e.message).split("\n")[0], String(path)]));
       if (["ENOENT", "ENOTDIR", "EISDIR", "EACCES", "EPERM", "ELOOP", "ENAMETOOLONG"].includes(e?.code)) return null;
-      throw markRaised(callObj(T.OSError, [e?.errno ? -e.errno : 0, String(e?.message ?? e), String(path)]));
+      throw markRaised(callObj(T.OSError, [errnoOf(e), String(e?.message ?? e), String(path)]));
     } finally {
       if (fd !== undefined) fs.closeSync(fd);
     }
@@ -1126,7 +1126,7 @@ newBuiltinModule("_time", (m) => {
       const known = STRERROR[e?.code];
       // (OSError(errno, strerror, filename) is the subclass the errno names)
       if (known) throw markRaised(callObj(known[2], [known[0], known[1], path]));
-      throw markRaised(callObj(T.OSError, [e?.errno ? -e.errno : 0, String(e?.message ?? e), path]));
+      throw markRaised(callObj(T.OSError, [errnoOf(e), String(e?.message ?? e), path]));
     } finally {
       if (fd !== undefined) fs.closeSync(fd);
     }
@@ -2765,12 +2765,19 @@ const checkedFds = new Set<number>();
 // bit this module doesn't name is EINVAL, never passed on.  O_CLOEXEC has no number in node's table: node's descriptors
 // are close-on-exec already)
 const LINUX_OPEN_FLAGS: [number, string][] = [[1, "O_WRONLY"], [2, "O_RDWR"], [64, "O_CREAT"], [128, "O_EXCL"], [512, "O_TRUNC"], [1024, "O_APPEND"], [2048, "O_NONBLOCK"], [65536, "O_DIRECTORY"], [131072, "O_NOFOLLOW"], [524288, "O_CLOEXEC"]];
-export function hostOpenFlags(fl: number, c: Record<string, number | undefined>): number {
+// (Windows' numbers, as CPython's os has them there. Every file is written as its bytes are, so O_TEXT asks for nothing, as O_BINARY;
+// node opens no descriptor that a child inherits, O_NOINHERIT; O_TEMPORARY is asked for where node's numbers are the C library's: tempFiles)
+const WINDOWS_OPEN_FLAGS: [number, string][] = [[1, "O_WRONLY"], [2, "O_RDWR"], [8, "O_APPEND"], [16, ""], [32, ""], [64, "O_TEMPORARY"], [128, ""], [256, "O_CREAT"], [512, "O_TRUNC"], [1024, "O_EXCL"], [4096, ""], [16384, ""], [32768, ""]];
+export function hostOpenFlags(fl: number, c: Record<string, number | undefined>, windows = false): number {
   let out = 0, rest = fl;
-  for (const [bit, name] of LINUX_OPEN_FLAGS) {
+  for (const [bit, name] of windows ? WINDOWS_OPEN_FLAGS : LINUX_OPEN_FLAGS) {
     if (!(fl & bit)) continue;
     rest &= ~bit;
-    if (name === "O_CLOEXEC") continue;
+    if (name === "O_CLOEXEC" || name === "") continue;
+    if (name === "O_TEMPORARY") {
+      if (c.O_CREAT === 256) out |= bit;
+      continue;
+    }
     const v = c[name];
     if (typeof v !== "number") throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
     out |= v;
@@ -2861,15 +2868,25 @@ export function setDataRoot(dir: string): void {
 
 // ------------------------------------------------------------------ _fs (backs open() in lib/_pyjs_open.py)
 
+/** An error's errno, a number of Python's. Node's own are the host's, negative; but on Windows libuv's (-4058 for ENOENT), so there it is
+ * the code's: the number lib/errno.py has, and access denied is EACCES, as Windows' C library has it. */
+const WINDOWS_ERRNO: Record<string, number> = {
+  EPERM: 13, ENOENT: 2, EIO: 5, ENXIO: 6, EBADF: 9, EAGAIN: 11, ENOMEM: 12, EACCES: 13, EBUSY: 13, EEXIST: 17, EXDEV: 18, ENOTDIR: 20, EISDIR: 21,
+  EINVAL: 22, EMFILE: 24, EFBIG: 27, ENOSPC: 28, ESPIPE: 29, EROFS: 30, EPIPE: 32, ENAMETOOLONG: 36, ENOTEMPTY: 39, ELOOP: 40,
+};
+export const errnoOf = (e: any): number => (Ty.WINDOWS ? WINDOWS_ERRNO[e?.code] ?? 0 : e?.errno ? -e.errno : 0);
+
+export const { fileCode } = Ty;
 // The Python exception for a failed read or write of a file (_fs's, open()'s), and for the import system's read of a
 // module's source (src/compile.ts, as fsOSError): a file it finds but can't read raises what open() raises on it
 export const oserr = (e: any, path: string): never => {
   // (an exception the file system raised as Python's own, a Stop's KeyboardInterrupt in a Terminal command: as it is)
   if (e?.$cls !== undefined) throw e;
   if (e?.name === "NotCapable" || e?.name === "PermissionDenied" || e?.code === "ERR_ACCESS_DENIED") throw markRaised(callObj(T.PermissionError, [13, String(e.message).split("\n")[0], path]));
-  const cls = e.code === "ENOENT" ? T.FileNotFoundError : e.code === "EISDIR" ? T.IsADirectoryError : e.code === "EACCES" ? T.PermissionError : e.code === "EEXIST" ? T.FileExistsError : T.OSError;
+  const code = Ty.fileCode(e.code);
+  const cls = code === "ENOENT" ? T.FileNotFoundError : code === "EISDIR" ? T.IsADirectoryError : code === "EACCES" ? T.PermissionError : code === "EEXIST" ? T.FileExistsError : T.OSError;
   // (CPython's strerror, as os's own errors give it: "Is a directory", not node's message)
-  throw markRaised(callObj(cls, [e.errno ? -e.errno : 0, e.code === "ENOENT" ? "No such file or directory" : STRERROR[e.code] ?? String(e.message), path]));
+  throw markRaised(callObj(cls, [code === e.code ? errnoOf(e) : 13, code === "ENOENT" ? "No such file or directory" : STRERROR[code] ?? String(e.message), path]));
 };
 
 // (the CLI's descriptors are the host's; their positions are kept here, as node has no lseek: reads and writes at the
@@ -2905,6 +2922,22 @@ const heldGone = new FinalizationRegistry<number>((h) => { try { letGo(h, heldFi
 function fdGone(fd: number): void {
   for (const f of heldLent) if (f.fd === fd) f.own = false;
 }
+// (Windows' O_TEMPORARY, tempfile's: the system removes the file with its last handle, where node hands it the flag, libuv's
+// UV_FS_O_TEMPORARY. Where it doesn't (a program made by Bun may not), the file is removed here after its descriptor is closed, or
+// when the program ends, and only while its name is still that very file's, by its number and its volume's: another file made
+// under the name since then stays)
+interface TempFile { path: string; ino: bigint; dev: bigint }
+const tempFiles = new Map<number, TempFile>();
+const sameFile = (a: { ino: bigint; dev: bigint }, b: { ino: bigint; dev: bigint }): boolean => a.ino === b.ino && a.dev === b.dev;
+let tempAtExit = false;
+function tempGone(fd: number): void {
+  const t = tempFiles.get(fd), fs = require("fs");
+  if (t === undefined) return;
+  tempFiles.delete(fd);
+  try {
+    if (sameFile(fs.lstatSync(t.path, { bigint: true }), t)) fs.unlinkSync(t.path);
+  } catch {}
+}
 function letGo(h: number, close: boolean): any {
   const f = heldFiles.get(h);
   heldFiles.delete(h);
@@ -2915,6 +2948,7 @@ function letGo(h: number, close: boolean): any {
   cliPos.delete(f.fd);
   checkedFds.delete(f.fd);
   require("fs").closeSync(f.fd);
+  tempGone(f.fd);
   return null;
 }
 // (lib/_pyjs_open.py's _waiting: writes what waits in a file's buffers, before its descriptor is put away and its path may
@@ -2981,7 +3015,7 @@ const fderr = (e: any): never => {
   if (e?.memory) raise(T.MemoryError);
   if (e?.name === "NotCapable" || e?.name === "PermissionDenied" || e?.code === "ERR_ACCESS_DENIED") throw markRaised(callObj(T.PermissionError, [13, String(e.message).split("\n")[0]]));
   if (e?.code === undefined || e.errno === undefined) throw e;
-  throw markRaised(callObj(e.code === "EACCES" || e.code === "EPERM" ? T.PermissionError : T.OSError, [-e.errno, STRERROR[e.code] ?? String(e.message)]));
+  throw markRaised(callObj(e.code === "EACCES" || e.code === "EPERM" ? T.PermissionError : T.OSError, [errnoOf(e), STRERROR[e.code] ?? String(e.message)]));
 };
 
 newBuiltinModule("_fs", (m) => {
@@ -3304,7 +3338,7 @@ newBuiltinModule("_fs", (m) => {
     } catch (e: any) {
       if (e?.$cls !== undefined) throw e;
       if (e?.code === "EAGAIN" || e?.code === "EWOULDBLOCK") return null;
-      throw markRaised(callObj(T.OSError, [e?.errno ? -e.errno : 0, STRERROR[e?.code] ?? String(e?.message)]));
+      throw markRaised(callObj(T.OSError, [errnoOf(e), STRERROR[e?.code] ?? String(e?.message)]));
     }
   });
   // (done with a descriptor: an own one (lent false) closed; a lent one's count down, and closed if close
@@ -3322,6 +3356,7 @@ newBuiltinModule("_fs", (m) => {
     if (O.truth(close)) {
       fdGone(f);
       try { fs.closeSync(f); } catch {}
+      tempGone(f);
     }
     return null;
   });
@@ -3495,49 +3530,214 @@ const STRERROR: Record<string, string> = {
 // function objects os has, for exactly these names, those CPython 3.14's posix has; no other name, and no native
 // namespace or binding; P3b-2, the correctness review's design pass)
 const POSIX_NAMES = ["stat", "lstat", "open", "close", "read", "write", "lseek", "fstat", "chmod", "utime", "access", "listdir", "mkdir", "rmdir", "unlink", "remove", "rename", "replace", "getcwd", "chdir", "fspath", "scandir", "DirEntry", "get_terminal_size", "terminal_size", "stat_result", "uname", "getpid", "system", "cpu_count", "urandom", "F_OK", "R_OK", "W_OK", "X_OK", "O_RDONLY", "O_WRONLY", "O_RDWR", "O_CREAT", "O_EXCL", "O_TRUNC", "O_APPEND", "O_NONBLOCK", "O_DIRECTORY", "O_NOFOLLOW", "O_CLOEXEC"];
-newBuiltinModule("posix", (m) => {
+// (os's flags on Windows, the C library's there, _O_BINARY and the others)
+const WINDOWS_O = { O_RDONLY: 0, O_WRONLY: 1, O_RDWR: 2, O_APPEND: 8, O_RANDOM: 16, O_SEQUENTIAL: 32, O_TEMPORARY: 64, O_NOINHERIT: 128, O_CREAT: 256, O_TRUNC: 512, O_EXCL: 1024, O_SHORT_LIVED: 4096, O_TEXT: 16384, O_BINARY: 32768 };
+if (!Ty.WINDOWS) newBuiltinModule("posix", (m) => {
   const os = importModule("os");
   for (const n of POSIX_NAMES) if (O.truth(callObj(builtins.hasattr, [os, n]))) m[n] = getattr(os, n);
   m.error = T.OSError;
 });
+else {
+  // Windows' own: nt, os's C module there, with what ntpath and shutil ask it for (each a function of ntpath's falls back from, or
+  // guesses, where it is missing), and of _winapi what they need. Written from Microsoft's documentation: "File path formats on
+  // Windows systems", GetFinalPathNameByHandle, NeedCurrentDirectoryForExePath, LCMapStringEx
+  newBuiltinModule("nt", (m) => {
+    // (os's own, read from os when they are asked for: ntpath imports this module while os is still being made)
+    const os = importModule("os");
+    for (const n of [...POSIX_NAMES.filter((k) => !/^(?:uname|O_(?:NONBLOCK|DIRECTORY|NOFOLLOW|CLOEXEC))$/.test(k)), ...Object.keys(WINDOWS_O)]) {
+      const settle = (value: any) => Object.defineProperty(m, n, { value, writable: true, enumerable: true, configurable: true });
+      Object.defineProperty(m, n, { enumerable: true, configurable: true, get: () => getattr(os, n), set: settle });
+    }
+    m.error = T.OSError;
+    const fs = require("fs");
+    // (a str or bytes path as text, and a text as the kind of path it was)
+    const text = (name: string, p: any): [string, (s: string) => any] => {
+      const r = callObj(importModule("os").fspath, [p]);
+      const bytes = isinstance(r, T.bytes);
+      const s: string = bytes ? callObj(getattr(r, "decode"), ["utf-8", "surrogateescape"]) : String(unbox(r));
+      if (s.includes("\0")) raise(T.ValueError, `${name}: embedded null character in path`);
+      return [s, (t) => (bytes ? callObj(getattr(t, "encode"), ["utf-8", "surrogateescape"]) : t)];
+    };
+    const asked = <R>(name: string, p: any, f: () => R): R => {
+      try {
+        return f();
+      } catch (e: any) {
+        if (e?.$cls !== undefined || e?.code === undefined) throw e;
+        throw markRaised(windowsError(e, name, p));
+      }
+    };
+    fn(m, "_getfullpathname", (path: any) => {
+      const [s, back] = text("_getfullpathname", path);
+      return back(windowsFullPath(cwd(), s));
+    });
+    // (the path itself, its links followed and its names as the disk has them, in the \\?\ form)
+    fn(m, "_getfinalpathname", (path: any) => {
+      const [s, back] = text("_getfinalpathname", path);
+      if (VIRTUAL_PATH.test(s)) return path;
+      const r: string = asked("stat", path, () => (fs.realpathSync.native ?? fs.realpathSync)(at(s)));
+      return back(/^\\\\[?.]\\/.test(r) ? r : r.startsWith("\\\\") ? "\\\\?\\UNC\\" + r.slice(2) : "\\\\?\\" + r);
+    });
+    // (the last name of a path as its folder has it, the file itself not touched)
+    fn(m, "_findfirstfile", (path: any) => {
+      const [s, back] = text("_findfirstfile", path);
+      const { dir, base } = require("path").win32.parse(s);
+      const names: string[] = asked("listdir", path, () => fs.readdirSync(at(dir === "" ? "." : dir)));
+      const name = names.find((n) => n === base) ?? names.find((n) => windowsLower(n) === windowsLower(base));
+      if (name === undefined) throw markRaised(winError(2, path));
+      return back(name);
+    });
+    fn(m, "readlink", (path: any) => {
+      const [s, back] = text("readlink", path);
+      try {
+        return back(fs.readlinkSync(at(s)));
+      } catch (e: any) {
+        // (a file that is no link: ERROR_NOT_A_REPARSE_POINT)
+        if (e?.code === undefined) throw e;
+        throw markRaised(e.code === "EINVAL" || e.code === "UNKNOWN" ? winError(4390, path) : windowsError(e, "readlink", path));
+      }
+    });
+    if (typeof fs.statfsSync === "function") {
+      fn(m, "_getdiskusage", (path: any) => {
+        const [s] = text("_getdiskusage", path);
+        const st = asked("statfs", path, () => fs.statfsSync(at(s), { bigint: true }));
+        return tuple([O.normBig(BigInt(st.blocks) * BigInt(st.bsize)), O.normBig(BigInt(st.bavail) * BigInt(st.bsize))]);
+      });
+    }
+  });
+  newBuiltinModule("_winapi", (m) => {
+    m.LOCALE_NAME_INVARIANT = "";
+    m.LCMAP_LOWERCASE = 0x100;
+    fn(m, "LCMapStringEx", (locale: any, flags: any, src: any) => {
+      if (locale !== "" || Number(flags) !== 0x100) raise(T.NotImplementedError, "_winapi.LCMapStringEx: only the invariant locale's lower case is supported in Sagebrush");
+      return windowsLower(String(unbox(src)));
+    });
+    // (whether a program is looked for in the current folder first: named with a folder, or unless this variable is set)
+    fn(m, "NeedCurrentDirectoryForExePath", (name: any) => String(unbox(name)).includes("\\") || process.env.NoDefaultCurrentDirectoryInExePath === undefined);
+  });
+}
+/** Lower case as Windows compares names: letter for letter, and only a letter that its lower case comes back to (so the ohm sign
+ * is no omega, and a capital I with a dot stays). */
+export const windowsLower = (s: string): string =>
+  /^[\x00-\x7f]*$/.test(s) ? s.toLowerCase() : [...s].map((c) => { const l = c.toLowerCase(); return l.toUpperCase() === c && l.length === c.length ? l : c; }).join("");
+// (the runtime's own files, on every system: src/compile.ts VIRTUAL_ROOT)
+const VIRTUAL_PATH = /^[\\/]\$pyjs(?=[\\/]|$)/;
+/** `p` seen from the folder `base`, as Windows' GetFullPathName writes it: whole, its "." and ".." worked out, "/" as "\\", without
+ * the single dot at a name's end or the dots and spaces at the path's; a device's name (NUL, COM1) alone is that device. */
+export function windowsFullPath(base: string, p: string): string {
+  const path = require("path");
+  if (VIRTUAL_PATH.test(p)) return path.posix.normalize(p.replace(/\\/g, "/"));
+  if (p.startsWith("\\\\?\\")) return p;
+  const device = /^(?:con|prn|aux|nul|(?:com|lpt)[1-9\u00b9\u00b2\u00b3])(?=:?[ .]*$)/i.exec(p);
+  if (device) return "\\\\.\\" + device[0];
+  // (a base that begins \\\\?\\ is worked out as the drive's or share's own path, whose top ".." doesn't leave, and gets that beginning back)
+  const long = /^\\\\\?\\(?:(UNC\\)|(?=[A-Za-z]:))/i.exec(base);
+  if (long) {
+    const plain = (long[1] ? "\\\\" : "") + base.slice(long[0].length);
+    const r = windowsFullPath(plain, p);
+    const own = /^[\\/]{2}/.test(p) || (/^[A-Za-z]:/.test(p) && (/^..[\\/]/.test(p) || p.slice(0, 2).toLowerCase() !== plain.slice(0, 2).toLowerCase()));
+    return own || r.startsWith("\\\\.\\") ? r : r.startsWith("\\\\") ? long[0] + r.slice(2) : long[0] + r;
+  }
+  // ("c:x" from a folder on C: is in that folder)
+  const full: string = path.win32.resolve(base, /^[A-Za-z]:(?![\\/])/.test(p) && p.slice(0, 2).toLowerCase() === base.slice(0, 2).toLowerCase() ? p.slice(2) || "." : p);
+  const { root } = path.win32.parse(full);
+  const rest = full.slice(root.length).replace(/([^\\.])\.(?=\\)/g, "$1");
+  if (rest === "") return full;
+  return /[\\/]$/.test(p) ? `${root}${rest}\\` : root + rest.replace(/[. ]+$/, "");
+}
+// Windows' errors, by its own numbers: the C errno CPython gives each, and the system's text for it (Microsoft's "System Error Codes")
+const WINERROR: Record<number, [number, string]> = {
+  2: [2, "The system cannot find the file specified"], 3: [2, "The system cannot find the path specified"],
+  4: [24, "The system cannot open the file"], 5: [13, "Access is denied"], 17: [18, "The system cannot move the file to a different disk drive"],
+  19: [13, "The media is write protected"], 32: [13, "The process cannot access the file because it is being used by another process"],
+  87: [22, "The parameter is incorrect"], 112: [28, "There is not enough space on the disk"], 145: [39, "The directory is not empty"],
+  183: [17, "Cannot create a file when that file already exists"], 206: [2, "The filename or extension is too long"],
+  267: [20, "The directory name is invalid"], 1921: [22, "The name of the file cannot be resolved by the system"],
+  4390: [22, "The file or directory is not a reparse point"],
+};
+const winError = (n: number, path: any, to?: any): any => {
+  const [errno, text] = WINERROR[n];
+  return callObj(T.OSError, [errno, text, path, n, ...(to === undefined ? [] : [to])]);
+};
+/** Windows' number for an error of node's in the os function `name` on `path`, or 0: libuv keeps a code only, so ENOENT is the
+ * path's error (3) where its folder isn't there, or a folder was to be listed. */
+function winerrorOf(e: any, name: string, path: any): number {
+  if (e?.code === "ENOENT") {
+    if (name === "listdir") return 3;
+    try {
+      const p = callObj(importModule("os").fspath, [path]);
+      return typeof p !== "string" || require("fs").existsSync(at(require("path").win32.dirname(p))) ? 2 : 3;
+    } catch {
+      return 2;
+    }
+  }
+  const by: Record<string, number> = {
+    EMFILE: 4, EACCES: 5, EPERM: 5, EISDIR: 5, EXDEV: 17, EROFS: 19, EBUSY: 32, EINVAL: 87, ENOSPC: 112, ENOTEMPTY: 145, EEXIST: 183, ENAMETOOLONG: 206, ENOTDIR: 267, ELOOP: 1921,
+  };
+  return by[e?.code] ?? 0;
+}
+/** The OSError for an error of node's there: Windows' own where its number is known, else errno and text alone. */
+const windowsError = (e: any, name: string, path: any, to?: any): any => {
+  const n = winerrorOf(e, name, path);
+  return n ? winError(n, path, to) : callObj(T.OSError, [errnoOf(e), STRERROR[e.code] ?? (e.code === "EIO" ? "Input/output error" : String(e.message)), path, null, ...(to === undefined ? [] : [to])]);
+};
 newBuiltinModule("os", (m) => {
+  // (Windows' answers, in a program there: as CPython's os on Windows. A browser's platform is "browser", on Windows too)
+  const windows = Ty.WINDOWS;
   const fs = require("fs");
   const nodeOs = require("os");
   // (to: the second path, os.rename's and os.replace's, "'a' -> 'b'")
-  const oserr = (e: any, path: any, to?: any): never => {
+  const oserr = (e: any, path: any, to?: any, name = ""): never => {
     // (an exception the file system raised as Python's own, a Stop's KeyboardInterrupt in a Terminal command: as it is)
     if (e?.$cls !== undefined) throw e;
     if (e?.name === "NotCapable" || e?.name === "PermissionDenied" || e?.code === "ERR_ACCESS_DENIED") throw markRaised(callObj(T.PermissionError, [13, String(e.message).split("\n")[0], path]));
+    // (os.open and os.truncate are the C library's there, its errno alone; the others are the system's own calls)
+    if (windows && name !== "open" && name !== "truncate") throw markRaised(windowsError(e, name, path, to));
+    if (Ty.fileCode(e.code) !== e.code) throw markRaised(callObj(T.PermissionError, [13, STRERROR.EACCES, path]));
     const cls = e.code === "ENOENT" ? T.FileNotFoundError : e.code === "EEXIST" ? T.FileExistsError : e.code === "EACCES" || e.code === "EPERM" ? T.PermissionError : e.code === "EISDIR" ? T.IsADirectoryError : e.code === "ENOTDIR" ? T.NotADirectoryError ?? T.OSError : T.OSError;
-    throw markRaised(callObj(cls, [e.errno ? -e.errno : 0, STRERROR[e.code] ?? String(e.message).replace(/^[A-Z]+: /, "").replace(/, .*$/, ""), path, ...(to === undefined ? [] : [null, to])]));
+    throw markRaised(callObj(cls, [errnoOf(e), windows && e.code === "EIO" ? "Input/output error" : STRERROR[e.code] ?? String(e.message).replace(/^[A-Z]+: /, "").replace(/, .*$/, ""), path, ...(to === undefined ? [] : [null, to])]));
   };
   const wrap = (name: string, f: (...a: any[]) => any) =>
     fn(m, name, (...a: any[]) => {
       try {
         return f(...a);
       } catch (e: any) {
-        if (e && e.code && e.errno !== undefined) return oserr(e, a[0], name === "rename" || name === "replace" ? a[1] : undefined);
+        if (e && e.code && e.errno !== undefined) return oserr(e, a[0], name === "rename" || name === "replace" ? a[1] : undefined, name);
         throw e;
       }
     });
-  m.name = "posix";
-  m.sep = "/";
-  m.altsep = null;
+  m.name = windows ? "nt" : "posix";
+  m.sep = windows ? "\\" : "/";
+  m.altsep = windows ? "/" : null;
   m.extsep = ".";
-  m.pathsep = ":";
-  m.linesep = "\n";
+  m.pathsep = windows ? ";" : ":";
+  m.linesep = windows ? "\r\n" : "\n";
   m.curdir = ".";
-  m.defpath = "/bin:/usr/bin";
+  m.defpath = windows ? ".;C:\\bin" : "/bin:/usr/bin";
   m.pardir = "..";
-  m.devnull = "/dev/null";
+  m.devnull = windows ? "nul" : "/dev/null";
   const env = new PyDict();
   try {
-    for (const [k, v] of Object.entries(process.env)) if (v !== undefined) dictSet(env, k, v);
+    for (const [k, v] of Object.entries(process.env)) if (v !== undefined) dictSet(env, windows ? k.toUpperCase() : k, v);
   } catch {
     // environment access denied (sandboxed runtime): os.environ is empty
   }
   m.environ = env;
   fn(m, "getenv", (k: string, d: any = null) => dictGet(env, k) ?? d);
+  if (windows) {
+    // (a name there has no case: os.environ's keys are upper case, and it takes one in any)
+    const settle = (value: any) => Object.defineProperty(m, "environ", { value, writable: true, enumerable: true, configurable: true });
+    Object.defineProperty(m, "environ", {
+      enumerable: true,
+      configurable: true,
+      get: () => {
+        const v = callObj(getattr(importModule("_os_lazy"), "_WindowsEnviron"), [env]);
+        settle(v);
+        return v;
+      },
+      set: settle,
+    });
+    fn(m, "getenv", (k: any, d: any = null) => callObj(getattr(m.environ, "get"), [k, d]));
+  }
   // (a path argument: a str, bytes or os.PathLike, as CPython's path_converter takes it, as the str the file system
   // is asked with; bytes are UTF-8 with surrogateescape, the file system encoding)
   const pathStr = (p: any): string => {
@@ -3571,13 +3771,13 @@ newBuiltinModule("os", (m) => {
   m.mkdir.$sig = { args: ["path", "mode"], posonly: 0, vararg: null, kwonly: ["dir_fd"], kwarg: null, defaults: [0o777], kwdefaults: { dir_fd: null } };
   // (mode is the last folder's, those above it as mkdir makes them: two steps in the CLI, whose recursive one gives it to
   // all. A browser's gives it to the last one only, and must be asked once: whether a document may make a folder is asked
-  // for the one it names, never for those above it, which it may not be allowed to change)
+  // for the one it names, never for those above it, which it may not be allowed to change. Windows has no such mode: one step)
   wrap("makedirs", (p: any, mode: any = 0o777, exist_ok: any = false) => {
     const q = at(pathStr(p)), md = cInt(mode);
     const last = typeof q === "string" ? /^(.*?)\/+([^/]+)\/*$/.exec(q) : null;
     if (fs.existsSync(q)) {
       if (!O.truth(exist_ok)) fs.mkdirSync(q);
-    } else if (!shimFs && last !== null && last[2] !== "." && last[2] !== "..") {
+    } else if (!shimFs && !windows && last !== null && last[2] !== "." && last[2] !== "..") {
       if (last[1] !== "") fs.mkdirSync(last[1], { recursive: true });
       fs.mkdirSync(q, { mode: md });
       return null;
@@ -3589,8 +3789,87 @@ newBuiltinModule("os", (m) => {
   wrap("remove", (p: any) => (fs.unlinkSync(at(pathStr(p))), null));
   wrap("unlink", (p: any) => (fs.unlinkSync(at(pathStr(p))), null));
   wrap("rmdir", (p: any) => (fs.rmdirSync(at(pathStr(p))), null));
-  wrap("rename", (a: any, b: any) => (fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
-  wrap("replace", (a: any, b: any) => (fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
+  wrap("rename", (a: any, b: any) => {
+    const from = at(pathStr(a)), to = at(pathStr(b));
+    if (windows) renameNew(from, to);
+    else fs.renameSync(from, to);
+    return null;
+  });
+  // (Windows' os.rename never replaces a file, os.replace does; node's rename always would. So a file gets its new name as a
+  // second one, which the system refuses if there is anything of that name, and then loses the old. A folder, a file on a disk
+  // without second names (FAT, some shares) and a temporary file still open, which goes with the handle that made its first
+  // name, are renamed after a look: there a file that another program makes under the new name between the look and the rename
+  // is replaced. Node has no call that moves without replacing)
+  const NO_SECOND_NAME = ["ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EMLINK", "EISDIR"]; // (EISDIR: libuv's for ERROR_INVALID_FUNCTION, FAT's answer)
+  const renameNew = (from: string, to: string): void => {
+    const one = fs.lstatSync(from, { bigint: true });
+    const [a, b] = [from, to].map((p) => windowsFullPath(cwd(), p));
+    const plain = () => {
+      fs.renameSync(from, to);
+      for (const t of tempFiles.values()) if (windowsLower(t.path) === windowsLower(a)) t.path = b;
+    };
+    // (whether a name is still, or already, this very file's)
+    const ours = (p: string): boolean => {
+      try {
+        return sameFile(fs.lstatSync(p, { bigint: true }), one);
+      } catch {
+        return false;
+      }
+    };
+    if (a === b) return;
+    let two: any = null;
+    try {
+      two = fs.lstatSync(to, { bigint: true });
+    } catch (e: any) {
+      if (e?.code !== "ENOENT") throw e;
+    }
+    if (two !== null) {
+      // (the same name in another case, where the folder doesn't tell them apart: one file, with one of the two names listed. In a
+      // folder that does, "one" and "ONE" are two names)
+      const { dir, base } = require("path").win32.parse(b);
+      if (windowsLower(a) === windowsLower(b) && sameFile(two, one) && (one.nlink === 1n || !fs.readdirSync(dir).includes(base))) return plain();
+      throw Object.assign(new Error("EEXIST"), { code: "EEXIST", errno: -4075 });
+    }
+    if (one.isDirectory() || [...tempFiles.values()].some((t) => sameFile(t, one))) return plain();
+    try {
+      fs.linkSync(from, to);
+    } catch (e: any) {
+      // (a link to a folder can't have a second name either: access denied)
+      if (NO_SECOND_NAME.includes(e?.code) || (one.isSymbolicLink() && e?.code === "EPERM")) return plain();
+      throw e;
+    }
+    // (removing a name of a read-only file may take the mark from the file, its other names too: set again on our own file. That it
+    // can't be is no error of the rename's, which is done or has its own)
+    const mark = (p: string) => {
+      if (one.isSymbolicLink() || (Number(one.mode) & 0o200) !== 0) return;
+      try {
+        const now = fs.lstatSync(p, { bigint: true });
+        if (sameFile(now, one) && (Number(now.mode) & 0o200) !== 0) fs.chmodSync(p, Number(one.mode) & 0o777);
+      } catch {}
+    };
+    // (another file under the old name by now isn't ours to remove; ours has its new name)
+    if (ours(from)) {
+      try {
+        fs.unlinkSync(from);
+      } catch (e) {
+        // (the old name is held by another program: the new one is taken back, but never the last name of the file, nor another
+        // file's; and whatever comes of that, this error is the one to tell)
+        if (ours(from) && ours(to)) try { fs.unlinkSync(to); } catch {}
+        mark(from);
+        mark(to);
+        throw e;
+      }
+    }
+    mark(to);
+  };
+  wrap("replace", (a: any, b: any) => {
+    const from = at(pathStr(a)), to = at(pathStr(b));
+    fs.renameSync(from, to);
+    if (tempFiles.size) for (const t of tempFiles.values()) if (windowsLower(t.path) === windowsLower(windowsFullPath(cwd(), from))) t.path = windowsFullPath(cwd(), to);
+    return null;
+  });
+  // (what shutil.copytree asks of a link there)
+  if (windows) wrap("readlink", (p: any) => getattr(importModule("nt"), "readlink")(p));
   // (os.stat_result: CPython's ten fields as the tuple, and the nanosecond times as attributes beyond it)
   // (os.stat_result as CPython's on Linux: ten fields as the tuple, its times whole seconds; the attributes st_atime,
   // st_mtime and st_ctime floats, and the nanosecond times, st_blksize, st_blocks and st_rdev beyond it: 19 fields)
@@ -3598,17 +3877,28 @@ newBuiltinModule("os", (m) => {
   const STAT_EXTRA = ["st_atime", "st_mtime", "st_ctime", "st_atime_ns", "st_mtime_ns", "st_ctime_ns", "st_blksize", "st_blocks", "st_rdev"];
   const ns = (s: any, k: string): any => (typeof s[k + "Ns"] === "bigint" ? O.normBig(s[k + "Ns"]) : O.normBig(BigInt(Math.round(s[k + "Ms"] * 1e6))));
   const secs = (s: any, k: string): number => Math.floor(s[k + "Ms"] / 1000);
+  // (Windows': a file's number and its volume's exactly, which a JS number can't hold; when it was made; no blocks)
+  const fileStat = (name: "statSync" | "lstatSync" | "fstatSync", p: any): any => (windows ? fs[name](p, { bigint: true }) : fs[name](p));
+  const windowsStat = (s: any) => {
+    const n = (k: string) => O.normBig(BigInt(s[k]));
+    const sec = (k: string) => O.normBig(BigInt(s[k + "Ns"]) / 1000000000n);
+    const float = (k: string) => O.mkfloat(Number(s[k + "Ns"]) / 1e9);
+    const times = ["atime", "mtime", "ctime", "birthtime"];
+    return Ty.structseq("os.stat_result", STAT_FIELDS, [...["mode", "ino", "dev", "nlink", "uid", "gid", "size"].map(n), ...times.slice(0, 3).map(sec)],
+      ["st_atime", "st_mtime", "st_ctime", "st_birthtime", "st_atime_ns", "st_mtime_ns", "st_ctime_ns", "st_birthtime_ns"],
+      [...times.map(float), ...times.map((k) => O.normBig(BigInt(s[k + "Ns"])))]);
+  };
   const statResult = (s: any) =>
-    Ty.structseq("os.stat_result", STAT_FIELDS, [s.mode, s.ino, s.dev, s.nlink, s.uid, s.gid, s.size, secs(s, "atime"), secs(s, "mtime"), secs(s, "ctime")], STAT_EXTRA, [
+    windows ? windowsStat(s) : Ty.structseq("os.stat_result", STAT_FIELDS, [s.mode, s.ino, s.dev, s.nlink, s.uid, s.gid, s.size, secs(s, "atime"), secs(s, "mtime"), secs(s, "ctime")], STAT_EXTRA, [
       O.mkfloat(s.atimeMs / 1000), O.mkfloat(s.mtimeMs / 1000), O.mkfloat(s.ctimeMs / 1000), ns(s, "atime"), ns(s, "mtime"), ns(s, "ctime"),
       s.blksize ?? 4096, s.blocks ?? Math.ceil(s.size / 512), s.rdev ?? 0,
     ]);
   // (follow_symlinks=False: the link itself, where the file system has links; the browser's has none, so its stat)
-  const lstatOf = (p: string) => (typeof fs.lstatSync === "function" ? fs.lstatSync(at(p)) : fs.statSync(at(p)));
+  const lstatOf = (p: string) => (typeof fs.lstatSync === "function" ? fileStat("lstatSync", at(p)) : fs.statSync(at(p)));
   wrap("stat", (p: any, dir_fd: any = null, follow_symlinks: any = true) => {
     if (dir_fd !== null) raise(T.NotImplementedError, "dir_fd unavailable on this platform");
     const q = pathStr(p);
-    return statResult(O.truth(follow_symlinks) ? fs.statSync(at(q)) : lstatOf(q));
+    return statResult(O.truth(follow_symlinks) ? fileStat("statSync", at(q)) : lstatOf(q));
   });
   m.stat.$sig = { args: ["path"], posonly: 0, vararg: null, kwonly: ["dir_fd", "follow_symlinks"], kwarg: null, defaults: [], kwdefaults: { dir_fd: null, follow_symlinks: true } };
   wrap("lstat", (p: any, dir_fd: any = null) => {
@@ -3616,9 +3906,11 @@ newBuiltinModule("os", (m) => {
     return statResult(lstatOf(pathStr(p)));
   });
   m.lstat.$sig = { args: ["path"], posonly: 0, vararg: null, kwonly: ["dir_fd"], kwarg: null, defaults: [], kwdefaults: { dir_fd: null } };
-  m.stat_result = typeOf(statResult({ mode: 0, ino: 0, dev: 0, nlink: 0, uid: 0, gid: 0, size: 0, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 }));
+  m.stat_result = typeOf(statResult({ mode: 0, ino: 0, dev: 0, nlink: 0, uid: 0, gid: 0, size: 0, atimeMs: 0, mtimeMs: 0, ctimeMs: 0, ...(windows ? { atimeNs: 0, mtimeNs: 0, ctimeNs: 0, birthtimeNs: 0 } : {}) }));
   // (the flags pathlib and glob name: Linux's values, as CPython's; this runtime has no os.open, so no call takes them)
-  Object.assign(m, { O_RDONLY: 0, O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128, O_TRUNC: 512, O_APPEND: 1024, O_NONBLOCK: 2048, O_DIRECTORY: 65536, O_NOFOLLOW: 131072, O_CLOEXEC: 524288 });
+  // (and Windows', where a program asks which of them there are: tempfile's O_NOFOLLOW, O_BINARY)
+  if (windows) Object.assign(m, WINDOWS_O);
+  else Object.assign(m, { O_RDONLY: 0, O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128, O_TRUNC: 512, O_APPEND: 1024, O_NONBLOCK: 2048, O_DIRECTORY: 65536, O_NOFOLLOW: 131072, O_CLOEXEC: 524288 });
   // (access()'s modes and lseek()'s whences, Linux's values, as CPython's os has them: shutil.which names F_OK | X_OK)
   Object.assign(m, { F_OK: 0, R_OK: 4, W_OK: 2, X_OK: 1, SEEK_SET: 0, SEEK_CUR: 1, SEEK_END: 2 });
   // (the functions that take follow_symlinks=False, of those CPython 3.14 lists on Linux: stat, access and utime)
@@ -3662,7 +3954,7 @@ newBuiltinModule("os", (m) => {
       // (a write the files permission refuses: PermissionError 13 and why, no file named, as open()'s writes)
       if (e?.name === "PermissionDenied" || e?.name === "NotCapable") throw markRaised(callObj(T.PermissionError, [13, String(e.message).split("\n")[0]]));
       // (a descriptor's errors name no file, as CPython's: "[Errno 9] Bad file descriptor")
-      if (e && e.code && e.errno !== undefined && e.name !== "PermissionDenied") throw markRaised(callObj(T.OSError, [-e.errno, STRERROR[e.code] ?? String(e.message)]));
+      if (e && e.code && e.errno !== undefined && e.name !== "PermissionDenied") throw markRaised(callObj(T.OSError, [errnoOf(e), STRERROR[e.code] ?? String(e.message)]));
       throw e;
     }
   };
@@ -3699,8 +3991,24 @@ newBuiltinModule("os", (m) => {
         throw e;
       }
     }
-    const fd = touching(was, null, 0, () => fs.openSync(at(q), hostOpenFlags(fl, fs.constants), md));
-    cliPos.set(fd, { pos: 0, append: (fl & 1024) !== 0 });
+    const fd = touching(was, null, 0, () => fs.openSync(at(q), hostOpenFlags(fl, fs.constants, windows), md));
+    // (Windows' C library opens no folder; node does. Looked at once, before anything here knows the descriptor: what fails closes it)
+    let made: any = null;
+    if (windows) {
+      try {
+        made = fs.fstatSync(fd, { bigint: true });
+        if (made.isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -4068 });
+      } catch (e) {
+        try { fs.closeSync(fd); } catch {}
+        throw e;
+      }
+    }
+    cliPos.set(fd, { pos: 0, append: (fl & (windows ? 8 : 1024)) !== 0 });
+    if (windows && (fl & 64) !== 0) {
+      if (!tempAtExit) process.once("exit", () => { for (const f of [...tempFiles.keys()]) { try { fs.closeSync(f); } catch {} tempGone(f); } });
+      tempAtExit = true;
+      tempFiles.set(fd, { path: windowsFullPath(cwd(), q), ino: made.ino, dev: made.dev });
+    }
     checkedFds.add(fd);
     return fd;
   });
@@ -3708,6 +4016,7 @@ newBuiltinModule("os", (m) => {
   fn(m, "close", (fd: any) => fdCall(() => {
     const n = cInt(fd);
     fs.closeSync(fdOpen(n));
+    tempGone(n);
     fdGone(n);
     cliPos.delete(n);
     checkedFds.delete(n);
@@ -3853,7 +4162,7 @@ newBuiltinModule("os", (m) => {
   });
   m.ftruncate.$argRange = [2, 2];
   m.ftruncate.$kw = (pos: any[], names: string[]) => (names.length ? raise(T.TypeError, "posix.ftruncate() takes no keyword arguments") : m.ftruncate(...pos));
-  fn(m, "fstat", (fd: any) => fdCall(() => statResult(fs.fstatSync(fdOpen(cInt(fd))))));
+  fn(m, "fstat", (fd: any) => fdCall(() => statResult(fileStat("fstatSync", fdOpen(cInt(fd))))));
   wrap("chmod", (p: any, mode: any, dir_fd: any = null, _follow_symlinks: any = true) => {
     noDirFd(dir_fd);
     fs.chmodSync(at(pathStr(p)), cInt(mode));
@@ -3971,7 +4280,7 @@ newBuiltinModule("os", (m) => {
     if (!isinstance(r, T.str) && !isinstance(r, T.bytes)) raise(T.TypeError, `expected ${typeName(p)}.__fspath__() to return str or bytes, not ${typeName(r)}`);
     return r;
   });
-  m.path = importModule("posixpath");
+  m.path = importModule(windows ? "ntpath" : "posixpath");
   dictSet(sysModules, "os.path", m.path);
 });
 

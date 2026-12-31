@@ -1746,8 +1746,15 @@ _MODES = {"r", "w", "a", "rb", "wb", "ab", "rt", "wt", "r+", "x"}
 def _opened(opener, name, mode):
     # (its flags, as CPython's FileIO gives them: Linux's O_CLOEXEC with the mode's)
     flags = 2 if "+" in mode else 0 if "r" in mode else 1
-    flags |= 0 if "r" in mode else 64 | (512 if "w" in mode else 1024 if "a" in mode else 128)
-    fd = opener(name, flags | 524288)
+    # (and on Windows its own numbers: O_CREAT, O_TRUNC, O_APPEND and O_EXCL, with O_BINARY and O_NOINHERIT)
+    import os
+    if os.name == "nt":
+        flags |= 0 if "r" in mode else 256 | (512 if "w" in mode else 8 if "a" in mode else 1024)
+        flags |= 32768 | 128
+    else:
+        flags |= 0 if "r" in mode else 64 | (512 if "w" in mode else 1024 if "a" in mode else 128)
+        flags |= 524288
+    fd = opener(name, flags)
     if not isinstance(fd, int):
         raise TypeError("expected integer from opener")
     if not -(1 << 31) <= fd < 1 << 31:

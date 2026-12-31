@@ -31,7 +31,7 @@
 // changes nothing here (deliberately: a patched private method is bypassed).
 import { T, PyBytes, callObj, markRaised, isinstance, typeName, unbox } from "./object";
 import { bufferOf, bufferViewOf } from "./ops";
-import { hostPath } from "./modules";
+import { fileCode, hostPath } from "./modules";
 
 // (the builtin open object, index.ts's, set once at start-up)
 let canonicalOpen: any = null;
@@ -123,7 +123,7 @@ function errClass(errno: number): any {
 function osError(e: any, path: string | null): any {
   if (e?.$cls !== undefined) return e;
   if (e?.name === "NotCapable" || e?.name === "PermissionDenied" || e?.code === "ERR_ACCESS_DENIED") return markRaised(callObj(T.PermissionError, path === null ? [13, String(e.message).split("\n")[0]] : [13, String(e.message).split("\n")[0], path]));
-  const known = STRERROR[e?.code];
+  const known = STRERROR[fileCode(e?.code)];
   const errno = known !== undefined ? known[0] : typeof e?.errno === "number" ? Math.abs(e.errno) : 0;
   const msg = known !== undefined ? known[1] : String(e?.message ?? e);
   return markRaised(callObj(errClass(errno), path === null ? [errno, msg] : [errno, msg, path]));
