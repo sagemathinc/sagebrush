@@ -167,7 +167,9 @@ export function renderHeader() {
 
 // (the status's popover, in place of the banner the page had (#1808: a banner in this mode only pushed everything down
 //  on switching from Files): the status opens it, and a click elsewhere, Escape or the status again closes it)
-export function mountWhoPopover() {
+/** What it gives back is called once the page has started: a press made before its chat's agent was known is done then, or
+ *  as its host comes, unless the person has pressed something else since or gone to another chat. */
+export function mountWhoPopover(): () => void {
   const who = $("#who"), info = $("#who-info");
   // (under the status, as far left as it fits: kept inside the top bar, so a phone's narrow window never scrolls sideways;
   //  placed again on a resize while it is open)
@@ -182,13 +184,31 @@ export function mountWhoPopover() {
   };
   // (the prototype: the status is the chat's agent chooser, the one place an agent is chosen or connected (B4); where
   //  the chooser can't be had (its agents' code didn't load), this popover, so the status always opens something)
-  who.addEventListener("click", () => {
+  let started = false, early: string | null = null;
+  const unknown = (id: string) => !hostAgents?.label(id) && (!started || !!hostAgents?.opening(id));
+  const press = () => {
     if (hostAgents?.label(current().id)) { show(false); hostAgents.settings(current().id); return; }
     if (LINUX_PROTO) { const was = info.hidden; show(false); void chooseLinuxAgent().then((chose) => { if (!chose && was) show(true); }); return; }
     show(info.hidden);
+  };
+  const due = () => {
+    if (early === null) return;
+    if (early !== current().id) { early = null; return; }
+    if (!unknown(early)) { early = null; press(); }
+  };
+  // (while first-paint.js still keeps what's pressed, it's done from there, once: page/first-paint.ts act)
+  const first = (window as unknown as { __sbFirst?: { next: boolean; over: boolean; who: boolean } }).__sbFirst;
+  who.addEventListener("click", () => {
+    if (first?.next && !first.over) return;
+    if (first) first.who = false;
+    if (unknown(current().id)) early = current().id; else press();
   });
+  addEventListener("pointerdown", () => { early = null; }, true);
+  addEventListener("keydown", () => { early = null; }, true);
+  hooks.headerRender.push(() => { if (early !== null) setTimeout(due); });
   addEventListener("resize", () => { if (!info.hidden) place(); });
   addEventListener("pointerdown", (e) => { if (!info.hidden && !who.contains(e.target as Node) && !info.contains(e.target as Node)) show(false); }, true);
   // (first, and taken: Escape that closes it doesn't also stop a running turn or leave full screen)
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !info.hidden) { e.preventDefault(); show(false); who.focus(); } }, true);
+  return () => { started = true; due(); };
 }

@@ -37,6 +37,8 @@ type First = {
   from: Map<string, string>;
   /** the last click: a chat of the list, its ⋯, one of the page's buttons, a section's heading, one of Home's */
   asked: { chat?: string; more?: string; id?: string; section?: string; home?: string } | null;
+  /** the header's name was clicked last */
+  who: boolean;
   /** New chat was clicked, maybe before the last click */
   news?: boolean;
   send: { chat: string; text: string } | null;
@@ -169,6 +171,18 @@ export function notebookWords() {
   return earlyWords("New notebook", box);
 }
 async function act(focused: boolean) {
+  const chat = F!.asked?.chat, who = F!.who;
+  // (the name was pressed after it: not done any more once the person presses or types something else)
+  let since = false;
+  const on = () => { since = true; }, ears = ["pointerdown", "keydown"];
+  if (who) for (const t of ears) addEventListener(t, on, true);
+  try {
+    await askedFor(focused);
+    for (let i = 0; i < 120 && who && chat && state.current !== chat && !over && !since; i++) await new Promise((r) => setTimeout(r, 25));
+    if (F!.who && who && !over && !since && (!chat || state.current === chat)) $("#who").click();
+  } finally { F!.who = false; for (const t of ears) removeEventListener(t, on, true); }
+}
+async function askedFor(focused: boolean) {
   const a = F!.asked;
   F!.asked = null;
   if (F!.notebook && a?.home !== "notebook") notebookWords().lost();
