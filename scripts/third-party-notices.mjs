@@ -199,6 +199,7 @@ function render(pkg) {
     "",
     `Sagebrush itself (Copyright (c) 2026 SageMath, Inc.) is licensed under the MIT license or the Apache License 2.0, at your option. This package also contains the following, under their own terms.`,
     ...(pkg.native ? ["", "The app's page (the notebook) has its own notices, THIRD-PARTY-NOTICES.txt beside this file in the app. The app uses the platform's web view (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux), which is not part of it; the Linux AppImage also bundles shared libraries of the system it was built on (GTK, WebKitGTK and others, LGPL), which are not listed here."] : []),
+    ...(pkg.web ? ["", "The Linux system that Claude and Codex use in a browser tab isn't in this package: the site serves it. Its programs, their licenses and their sources: https://sagebrush.space/docs/linux-in-a-tab-licenses"] : []),
     "",
     "== Derived code and data ==",
     "",
