@@ -7,9 +7,11 @@ fn a_caught_error_then_a_stop() {
     // (erf's series polls the Stop)
     let n = "n\u{1f}F3:erf1{f3fe0000000000000;}";
     assert!(call(n).starts_with("ok\u{1f}"), "{:?}", call(n));
-    for (what, bad) in [("thrown", "rat\u{1f}1/0"), ("returned", "degree\u{1f}F3:sin1{s1:x}\u{1f}x")] {
+    for (what, bad) in [("thrown", "str\u{1f}!"), ("returned", "degree\u{1f}F3:sin1{s1:x}\u{1f}x")] {
         let r = call(bad);
         assert!(r.starts_with("err\u{1f}"), "{what}: {r:?}");
+        // (natively a Stop that comes as this call ends is reported for it: the error isn't kept beside the reply)
+        assert_eq!(take_last_error(), None, "{what}: the reply's error is kept");
         sagebrush_interrupt::request();
         let r = sagebrush_interrupt::catch(|| call(n));
         sagebrush_interrupt::clear();

@@ -2089,6 +2089,21 @@ fn gcd_q(a: &Q, b: &Q) -> Q {
 /// limits (which also handles infinite bounds).  None if no antiderivative
 /// was found; an error if the integral diverges.
 pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
+    try_definite(f, x, a, b).unwrap_or_else(|e| crate::err::throw(e))
+}
+
+/// [`definite`], an integral that diverges an Err rather than a thrown error.
+pub fn try_definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> crate::err::R<Option<Expr>> {
+    let mut diverges = false;
+    let r = definite_or_diverges(f, x, a, b, &mut diverges);
+    if diverges {
+        return Err(crate::err::SymError::Value("Integral is divergent.".into()));
+    }
+    Ok(r)
+}
+
+/// [`try_definite`], with None and diverges set for an integral that diverges.
+fn definite_or_diverges(f: &Expr, x: &str, a: &Expr, b: &Expr, diverges: &mut bool) -> Option<Expr> {
     // terms g(x) dirac_delta(p x + q), by sifting: g(c)/p (heaviside(p b + q) - heaviside(p a + q)), c = -q/p (the
     // antiderivative jumps there, which the general rule below refuses). Sage's (Maxima's) answers here are not
     // one rule (they are not additive over a sum, and differ between roots 0 and 1 at an end): only the cases
@@ -2178,14 +2193,17 @@ pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
             out.push(mul(vec![c, recip(&p), sub(&hb, &ha)]));
         }
         if !rest.is_empty() {
-            out.push(definite(&add(rest), x, a, b)?);
+            out.push(definite_or_diverges(&add(rest), x, a, b, diverges)?);
         }
         return Some(add(out));
     }
     let big_f = integrate(f, x)?;
     match crate::definite::definite(f, &big_f, x, a, b, &has_bad) {
         crate::definite::Outcome::Value(v) => Some(v),
-        crate::definite::Outcome::Divergent => crate::err::value_error("Integral is divergent."),
+        crate::definite::Outcome::Divergent => {
+            *diverges = true;
+            None
+        }
         crate::definite::Outcome::Unknown => None,
     }
 }

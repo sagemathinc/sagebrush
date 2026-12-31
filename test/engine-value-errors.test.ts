@@ -60,3 +60,41 @@ say(lambda: expand((x + 1)^3))`.replace(/\^/g, "**"));
     H.setTotals(null);
   }
 });
+
+test("a call refused as a whole costs no engine instance, and says what it always said", { skip: E.engineInfo().backend !== "wasm" && "the native engine has no instances" }, async () => {
+  if (c.initParser) await c.initParser();
+  c.R.importModule("sys").path.push(c.libDir());
+  H.setTotals({ instance: null, shared: [3 * GiB, 0], uncertified: 0 });
+  try {
+    run("say(lambda: expand((x + 1)^2))".replace(/\^/g, "**"));
+    const id = H.state().liveId, retired = H.state().pending.length;
+    assert.ok(id > 0);
+    const said = run(`
+y = function('y')
+say(lambda: x/SR(0))
+say(lambda: SR(0)^-1)
+say(lambda: SR('1/0'))
+say(lambda: integrate(1/x, x, 0, 1))
+say(lambda: taylor(log(x), x, 0, 3))
+say(lambda: (sin(x)/x).partial_fraction(x))
+say(lambda: limit(sin(1/x)*floor(x), x=0))
+say(lambda: diff(x^3, x, -1))
+say(lambda: desolve(diff(y(x), x) - sin(x*y(x)), y(x)))
+say(lambda: integrate(x^2, x, 0, 1))`.replace(/\^/g, "**"));
+    assert.deepEqual(said.split("\n"), [
+      "ZeroDivisionError: symbolic division by zero",
+      "ValueError: power::eval(): division by zero",
+      "ZeroDivisionError: symbolic division by zero",
+      "ValueError: Integral is divergent.",
+      "NotImplementedError: the expansion has a logarithmic term (log of something that vanishes)",
+      "NotImplementedError: partial_fraction: only rational functions with rational coefficients are implemented in sagebrush yet",
+      "ValueError: limit of sin at Infinity not found",
+      "ValueError: derivative counts must be nonnegative",
+      "NotImplementedError: desolve: this type of equation is not supported yet",
+      "1/3",
+    ]);
+    assert.deepEqual([H.state().liveId, H.state().pending.length], [id, retired], "the same instance, and none retired");
+  } finally {
+    H.setTotals(null);
+  }
+});

@@ -3,7 +3,7 @@
 //! + - * / ^ ** (right associative), unary minus, parentheses, and the
 //! relations == != < <= > >=.
 
-use crate::err::value_error;
+use crate::err::{throw, SymError, R};
 use crate::expr::*;
 use crate::num::Num;
 
@@ -12,14 +12,25 @@ struct P<'a> {
     i: usize,
 }
 
+/// [`try_parse`], an error thrown.
 pub fn parse(src: &str) -> Expr {
+    try_parse(src).unwrap_or_else(|e| throw(e))
+}
+
+/// The expression src says; text that isn't one, and a division by zero it asks for, is an Err rather than a
+/// thrown error (which, in WebAssembly, costs the engine's instance).
+pub fn try_parse(src: &str) -> R<Expr> {
     let mut p = P { s: src.as_bytes(), i: 0 };
-    let e = p.relation();
+    let e = p.relation()?;
     p.ws();
     if p.i != p.s.len() {
-        value_error(format!("cannot parse '{}' (at position {})", src, p.i));
+        return wrong(format!("cannot parse '{}' (at position {})", src, p.i));
     }
-    e
+    Ok(e)
+}
+
+fn wrong<T>(msg: impl Into<String>) -> R<T> {
+    Err(SymError::Value(msg.into()))
 }
 
 impl<'a> P<'a> {
@@ -42,55 +53,55 @@ impl<'a> P<'a> {
         }
     }
 
-    fn relation(&mut self) -> Expr {
-        let a = self.sum();
+    fn relation(&mut self) -> R<Expr> {
+        let a = self.sum()?;
         for (t, r) in [("==", Rel::Eq), ("!=", Rel::Ne), ("<=", Rel::Le), (">=", Rel::Ge), ("<", Rel::Lt), (">", Rel::Gt)] {
             if self.eat(t) {
-                let b = self.sum();
-                return relation(r, &a, &b);
+                let b = self.sum()?;
+                return Ok(relation(r, &a, &b));
             }
         }
-        a
+        Ok(a)
     }
 
-    fn sum(&mut self) -> Expr {
-        let mut terms = vec![self.product()];
+    fn sum(&mut self) -> R<Expr> {
+        let mut terms = vec![self.product()?];
         loop {
             if self.eat("+") {
-                terms.push(self.product());
+                terms.push(self.product()?);
             } else if self.peek() == Some(b'-') {
                 self.i += 1;
-                terms.push(neg(&self.product()));
+                terms.push(neg(&self.product()?));
             } else {
                 break;
             }
         }
-        add(terms)
+        Ok(add(terms))
     }
 
-    fn product(&mut self) -> Expr {
-        let mut acc = self.unary();
+    fn product(&mut self) -> R<Expr> {
+        let mut acc = self.unary()?;
         loop {
             self.ws();
             if self.s[self.i..].starts_with(b"**") {
                 break; // handled in power
             }
             if self.eat("*") {
-                let b = self.unary();
+                let b = self.unary()?;
                 acc = mul2(&acc, &b);
             } else if self.eat("/") {
-                let b = self.unary();
-                acc = div(&acc, &b);
+                let b = self.unary()?;
+                acc = try_div(&acc, &b)?;
             } else {
                 break;
             }
         }
-        acc
+        Ok(acc)
     }
 
-    fn unary(&mut self) -> Expr {
+    fn unary(&mut self) -> R<Expr> {
         if self.eat("-") {
-            return neg(&self.unary());
+            return Ok(neg(&self.unary()?));
         }
         if self.eat("+") {
             return self.unary();
@@ -98,27 +109,27 @@ impl<'a> P<'a> {
         self.power()
     }
 
-    fn power(&mut self) -> Expr {
-        let b = self.atom();
+    fn power(&mut self) -> R<Expr> {
+        let b = self.atom()?;
         if self.eat("^") || self.eat("**") {
-            let x = self.unary(); // right associative, allows x^-2
-            return pow(&b, &x);
+            let x = self.unary()?; // right associative, allows x^-2
+            return try_pow(&b, &x);
         }
-        b
+        Ok(b)
     }
 
-    fn atom(&mut self) -> Expr {
+    fn atom(&mut self) -> R<Expr> {
         let c = match self.peek() {
             Some(c) => c,
-            None => value_error("unexpected end of expression"),
+            None => return wrong("unexpected end of expression"),
         };
         if c == b'(' {
             self.i += 1;
-            let e = self.relation();
+            let e = self.relation()?;
             if !self.eat(")") {
-                value_error("missing )");
+                return wrong("missing )");
             }
-            return e;
+            return Ok(e);
         }
         if c.is_ascii_digit() || c == b'.' {
             let st = self.i;
@@ -133,9 +144,12 @@ impl<'a> P<'a> {
             }
             let t = std::str::from_utf8(&self.s[st..self.i]).unwrap();
             if t.contains('.') || t.contains('e') || t.contains('E') {
-                return float(t.parse::<f64>().unwrap_or_else(|_| value_error(format!("bad number {}", t))));
+                return match t.parse::<f64>() {
+                    Ok(v) => Ok(float(v)),
+                    Err(_) => wrong(format!("bad number {}", t)),
+                };
             }
-            return num(Num::big(crate::api::parse_int(t).unwrap()));
+            return Ok(num(Num::big(crate::api::parse_int(t).unwrap())));
         }
         if c.is_ascii_alphabetic() || c == b'_' {
             let st = self.i;
@@ -148,18 +162,18 @@ impl<'a> P<'a> {
                 let mut args = vec![];
                 if !self.eat(")") {
                     loop {
-                        args.push(self.relation());
+                        args.push(self.relation()?);
                         if self.eat(")") {
                             break;
                         }
                         if !self.eat(",") {
-                            value_error("expected , or )");
+                            return wrong("expected , or )");
                         }
                     }
                 }
-                return call(&name, args);
+                return try_call(&name, args);
             }
-            return match name.as_str() {
+            return Ok(match name.as_str() {
                 "pi" => pi(),
                 "e" => e(),
                 "I" => i(),
@@ -167,25 +181,30 @@ impl<'a> P<'a> {
                 "euler_gamma" => constant(Const::EulerGamma),
                 "log2" => constant(Const::Log2),
                 _ => sym(&name),
-            };
+            });
         }
-        value_error(format!("unexpected '{}'", c as char))
+        wrong(format!("unexpected '{}'", c as char))
     }
 }
 
 /// A function call by name: exp and sqrt are powers; unknown names are
 /// symbolic functions.
 pub fn call(name: &str, args: Vec<Expr>) -> Expr {
-    match name {
+    try_call(name, args).unwrap_or_else(|e| throw(e))
+}
+
+/// [`call`], the refusal of a derivative's variables and counts an Err.
+pub fn try_call(name: &str, args: Vec<Expr>) -> R<Expr> {
+    Ok(match name {
         "exp" if args.len() == 1 => exp(&args[0]),
         "sqrt" if args.len() == 1 => sqrt(&args[0]),
         "diff" | "derivative" if args.len() >= 2 && args[1].as_sym().is_some() => {
             // (every variable and count after f, each count checked as Sage's)
-            crate::diff::diff_spec(&args[0], &args[1..])
+            crate::diff::try_diff_spec(&args[0], &args[1..])?
         }
         _ => match Fun::from_name(name) {
             Some(f) => fun(f, args),
             None => fun(Fun::User(name.into()), args),
         },
-    }
+    })
 }
