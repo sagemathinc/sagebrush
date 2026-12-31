@@ -9,10 +9,13 @@
 // - `import pandas` in a cell fetches its source chunk, once, and runs
 //   (a DataFrame, a read_csv of a file the notebook wrote), with the plain
 //   worker and with the runner;
-// - nothing else under pkg/ is fetched for it.
+// - nothing else under pkg/ is fetched for it;
+// - a notebook that keeps an earlier set (web/pkgsets/) imports pandas from that
+//   one, in a browser that has nothing of it yet.
 //   bun web/build.ts && node web/test-pandas-on-demand.mjs      (CHROME=... for the browser)
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { join } from "node:path";
 import { browserCall, socketOpen } from "./test-deadline.mjs";
@@ -128,6 +131,32 @@ for (const runner of ["0", "1"]) {
     console.log(`     (${what}: ${s.bytes.get(SRC) ?? 0} bytes served for the chunk; the set's index ${s.asked.includes(`/pkgset/${S}.json`) ? "fetched" : "NOT fetched"})`);
     const again = await t.run("import pandas\nprint(pandas.Series([1, 2]).sum())");
     ok(again.includes("3") && s.asked.filter((p) => p.startsWith("/pkg/")).length === 1, `${what}: a second import fetches nothing more (${JSON.stringify(again)})`);
+    ok(!t.errors.length, `${what}: no exceptions on the page: ` + JSON.stringify(t.errors));
+  } finally { await c.close(); await s.stop(); }
+}
+
+// a notebook of the page that keeps an earlier set: both sets are served, and it goes on with its own
+const KEPT = readdirSync(join(here, "pkgsets")).map((f) => f.slice(0, -5));
+ok(KEPT.length > 0 && !KEPT.includes(S), `kept sets beside the latest: ${KEPT.map((k) => k.slice(0, 12)).join(", ")}`);
+for (const kept of KEPT) for (const runner of ["0", "1"]) {
+  const s = await site(), c = await chromium();
+  const what = `${runner === "1" ? "the runner" : "the plain worker"}, a notebook that keeps set ${kept.slice(0, 12)}`;
+  try {
+    const { t } = c;
+    for (const id of [S, kept]) {
+      const r = await fetch(`${s.url}pkgset/${id}.json`), b = Buffer.from(await r.arrayBuffer());
+      ok(r.status === 200 && createHash("sha256").update(b).digest("hex") === id, `the site serves set ${id.slice(0, 12)} (${r.status})`);
+    }
+    ok(await t.open(s.url + "?runner=" + runner) && await t.allow(), `${what}: the notebook page is ready`);
+    await t.ev(`(async () => { sagebrush.notebook.setMeta({ pkgset: ${JSON.stringify(kept)} }); await sagebrush.notebook.saved(); })()`);
+    // (opened again, as a person comes back to it: its interpreter starts with the set it keeps)
+    const from = s.asked.length;
+    ok(await t.open(s.url + "?runner=" + runner) && await t.until("sagebrush.kernel.ready", 60000), `${what}: opened again`);
+    ok(await t.ev("sagebrush.notebook.meta.pkgset") === kept, `${what}: it still names that set`);
+    const out = await t.run("import pandas as pd\nprint(pd.DataFrame({'a': [1, 2, 3]})['a'].sum())");
+    const asked = s.asked.slice(from).filter((p) => /^\/(pkgset|pkg)\//.test(p));
+    ok(out.trim().startsWith("6") && asked.includes(`/pkgset/${kept}.json`), `${what}: import pandas runs (${JSON.stringify(out.slice(0, 300))}; ${asked.join(", ")})`);
+    ok(!asked.includes(`/pkgset/${S}.json`) && await t.ev("sagebrush.notebook.meta.pkgset") === kept, `${what}: with its own set, not the latest`);
     ok(!t.errors.length, `${what}: no exceptions on the page: ` + JSON.stringify(t.errors));
   } finally { await c.close(); await s.stop(); }
 }
