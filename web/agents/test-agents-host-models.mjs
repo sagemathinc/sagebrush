@@ -165,7 +165,16 @@ try {
   const row = (label, v) => ev(`(() => { const s = [...document.querySelectorAll("dialog.host-chat-dlg .hcs-row")].find((r) => r.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("select"); if (!s) return null; const v = ${JSON.stringify(v ?? null)}; if (v !== null) { s.value = v; s.onchange(); } return { value: s.value, all: [...s.options].map((o) => o.textContent) }; })()`);
   const pick = async (q) => { await until(`(() => { const e = document.querySelector(${JSON.stringify(q)}); return e && !e.disabled; })()`, 8000); return mouse(q); };
   const button = (t) => ev(`[...document.querySelectorAll("dialog.host-chat-dlg button")].find((b) => b.textContent === ${JSON.stringify(t)}).click()`);
-  const settings = async () => { await mouse("#who"); await until(`!!document.querySelector("dialog.host-chat-dlg")`, 5000); };
+  // (on a stop it says whether the press reached the header's name, what lay there, and whether a dialog came and went)
+  const settings = async () => {
+    await ev(`(window.dlgs?.disconnect(), window.came = [], window.t0 = performance.now(), window.dlgs = new MutationObserver((l) => { for (const m of l) for (const [k, ns] of [["+", m.addedNodes], ["-", m.removedNodes]]) for (const n of ns) if (n.localName === "dialog") window.came.push(k + n.className + " at " + Math.round(performance.now() - window.t0)); }), window.dlgs.observe(document.body, { childList: true }), true)`);
+    const t = Date.now(), hit = await mouse("#who"), pressed = Date.now() - t;
+    try { await until(`!!document.querySelector("dialog.host-chat-dlg")`, 5000); } catch (e) {
+      const now = await ev(`(() => { const w = document.querySelector("#who"), r = w.getBoundingClientRect(), o = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { there: o && o.localName + "#" + o.id + "." + o.className, who: w.innerText, on: document.querySelector("#threads .thread.on")?.dataset.thread ?? null, body: document.body.className, open: [...document.querySelectorAll("dialog[open]")].map((d) => d.className), info: !document.querySelector("#who-info").hidden, came: window.came, after: Math.round(performance.now() - window.t0) }; })()`).catch((x) => String(x));
+      console.log("SETTINGS-STOP " + JSON.stringify({ hit, pressed, waited: Date.now() - t, now }));
+      throw e;
+    }
+  };
   const models = () => H.models.list(), models2 = () => H2.models.list(), at0 = async (id) => { await ev(`document.querySelector('#threads [data-thread="${id}"]').click()`); await until(`document.querySelector('#threads [data-thread="${id}"]').classList.contains("on")`, 10000); };
   const typeKey = async (q, t) => { await ev(`document.querySelector(${JSON.stringify(q)}).focus()`); await send("Input.insertText", { text: t }); };
   const chat = (await c1.call("chat.create", { agent: "claude", title: "sums" })).result.conversation.id;
@@ -416,6 +425,16 @@ try {
   const lastTurn = `[...document.querySelectorAll("#log .turn")].at(-1)`;
   // (the turn before it says the same: this message's, once the message is there, and its turn after it)
   ok("O-gone-turn", await seen(`document.querySelector("#log").textContent.split("still there?").at(1)?.includes("Choose another model…") && ${lastTurn}?.querySelector('[data-retry="same"]')?.textContent === "Choose another model…"`, 15000) && await has("#who", /Open model · model removed/), "its turn says so: another one can be chosen there, and the header names no id", [await ev(`${lastTurn}?.innerText`), await text("#who")]);
+  // (its button pressed as another message comes behind it, which takes the button away: what it offers still comes)
+  await ev(`(window.__was = ${lastTurn}.querySelector('[data-retry="same"]'), true)`);
+  await c1.call("chat.send", { conversation: chat, id: "m-gone-0002", text: "one more" });
+  const behind = await seen(`document.querySelector("#log").textContent.split("one more").at(1)?.includes("Choose another model…") && !window.__was.isConnected`, 15000);
+  // (with the mouse, as it takes no other press: the button as it was, put over the page)
+  await ev(`(window.__was.id = "was-retry", window.__was.style.cssText = "position:fixed;left:40%;top:40%;z-index:99999", document.body.append(window.__was), true)`);
+  await mouse("#was-retry");
+  await ev(`(window.__was.remove(), true)`);
+  ok("O-gone-behind", behind && await seen(`!!document.querySelector("dialog.host-chat-dlg")`, 5000), "pressed as another message came behind it: the choice of a model comes all the same", [behind, await text("#toast")]);
+  if (await ev(`!!document.querySelector("dialog.host-chat-dlg")`)) await button("Cancel");
   await tryAgain(lastTurn, "same", "the-other"); await until(`!!document.querySelector("dialog.host-chat-dlg")`, 5000); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(other)})`);
   await row("Model", other); await button("Save"); await seen(`!document.querySelector("dialog.host-chat-dlg")`);
   ok("O-gone-other", await seen(`${lastTurn}?.querySelector('[data-retry="same"]')?.textContent === "Retry"`, 8000) && await has("#who", /other-7b/), "once one is, Retry gives it the message", [await ev(`${lastTurn}?.innerText`), await text("#who")]);

@@ -57,11 +57,13 @@ try {
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
-  let leaveAsked = 0, sees = null, answerMe = {};
+  let leaveAsked = 0, sees = null, answerMe = {}, holdJs = false;
+  const heldJs = [];
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === "Fetch.requestPaused" && /\/agents(-[0-9a-f]+)?\.js/.test(m.params.request.url)) { if (holdJs) heldJs.push(m.params.requestId); else cdp.send(JSON.stringify({ id: ++n, method: "Fetch.continueRequest", params: { requestId: m.params.requestId } })); }
     else if (m.method === "Fetch.requestPaused") cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-store" }], body: Buffer.from(JSON.stringify(answerMe)).toString("base64") } }));
     // (the page's "leave this page?" on a reload: counted, and accepted)
     else if (m.method === "Page.javascriptDialogOpening") { if (m.params.type === "beforeunload") leaveAsked++; cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
@@ -193,6 +195,41 @@ try {
   await go(`${origin}/agents/?speed=20&chat=${id}`);
   ok("HC-reload", await seen(`/hello host/.test(${log}) && /on lab box/.test(${who})`, 5000), "a reload on it: the chat is there", { log: await ev(log), who: await ev(who) });
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  // (this browser's files take long to open: they are held till the row lets them)
+  const SLOW = `{ const open = IDBFactory.prototype.open; window.__files = { held: 0, go: null }; IDBFactory.prototype.open = function (name, ...a) { const r = open.call(this, name, ...a); if (name === "sagebrush-workspace" && !window.__files.done) r.addEventListener("success", (e) => { if (window.__files.done) return; e.stopImmediatePropagation(); window.__files.held++; const was = window.__files.go; window.__files.go = () => { window.__files.done = true; was?.(); r.dispatchEvent(new Event("success")); }; }); return r; }; }`;
+  // ---- the header's name pressed once, with the mouse, as the page starts: its settings come
+  {
+    const DLG = `!!document.querySelector("dialog.host-chat-dlg[open]")`, shut = () => ev(`(document.querySelector("dialog.host-chat-dlg")?.close(), true)`);
+    const press = async (q) => { const [x, y] = await ev(`(() => { const r = document.querySelector(${JSON.stringify(q)}).getBoundingClientRect(); return [r.x + Math.min(40, r.width / 2), r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
+    const slow = await send("Page.addScriptToEvaluateOnNewDocument", { source: SLOW });
+    await send("Page.navigate", { url: `${origin}/agents/?speed=20&n=early&chat=${id}` });
+    const drawn = await seen(`window.__files?.held > 0 && /on lab box/.test(${who}) && !!document.querySelector('#threads .thread.on[data-thread="${id}"]')`, 15000);
+    await press("#who");
+    const came = await seen(DLG, 3000), held = await ev(`!window.__files.done`);
+    ok("HC-early", drawn && held && came, "pressed while this browser's files are still being opened: its settings come", [drawn, held, came, await ev(who)]);
+    await shut();
+    await ev(`(window.__files.go?.(), true)`);
+    await until(`!document.body.classList.contains("first")`, 15000);
+    await sleep(500);
+    ok("HC-early-once", !(await ev(DLG)), "...once: not again when the page has started");
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: slow.identifier });
+    // (before the page's script is there at all: kept, and done then)
+    // (nor given by the service worker, which keeps that script)
+    await send("Network.enable"); await send("Network.setBypassServiceWorker", { bypass: true }); await send("Network.setCacheDisabled", { cacheDisabled: true });
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }] });
+    holdJs = true;
+    await send("Page.navigate", { url: `${origin}/agents/?speed=20&n=earlier&chat=${id}` });
+    const bare = await seen(`!!window.__sbFirst && !window.__sbFirst.over && document.querySelector("#who")?.getBoundingClientRect().width > 0`, 15000);
+    await press("#who");
+    const none = !(await ev(DLG));
+    holdJs = false;
+    for (const requestId of heldJs.splice(0)) await send("Fetch.continueRequest", { requestId });
+    ok("HC-earlier", bare && none && await seen(DLG, 15000), "pressed before the page's script is there: its settings come with it", [bare, none, await ev(who)]);
+    await shut();
+    await send("Fetch.disable");
+    await send("Network.setCacheDisabled", { cacheDisabled: false }); await send("Network.setBypassServiceWorker", { bypass: false }); await send("Network.disable");
+    await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  }
   // (while a turn runs, Enter steers it where its agent takes that: into that turn, not after it)
   const before0 = await ev(`document.querySelectorAll("#log .turn").length`);
   await say("slow to be steered");
@@ -649,6 +686,27 @@ try {
     await go(await ev("location.href"));
     ok("HC-clear-kept", await seen(`${lines} === 1 && /private words/.test(${log})`, 15000), "…the line is there after a reload", await ev(log));
     await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  }
+  // ---- the header's name pressed once as the page opens on a new chat: what it opens comes once, for the new chat
+  {
+    const c = new URLSearchParams(await ev("location.search")).get("chat");
+    // (each thing the name can open, as it opens: a chat's settings, the choice of an agent, or the lines under the name)
+    const OPENED = `document.addEventListener("DOMContentLoaded", () => { window.__opened = []; new MutationObserver((l) => { for (const m of l) { if (m.type === "attributes") { if (m.target.id === "who-info" && !m.target.hidden && m.oldValue !== null) window.__opened.push("lines"); } else for (const n of m.addedNodes) if (n.nodeType === 1 && (n.localName === "dialog" || n.matches(".lp-dlg"))) window.__opened.push(n.className); } }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"], attributeOldValue: true }); });`;
+    const slow = await send("Page.addScriptToEvaluateOnNewDocument", { source: SLOW + OPENED });
+    await send("Page.navigate", { url: `${origin}/agents/?speed=20&new` });
+    const drawn = await seen(`window.__files?.held > 0 && !window.__sbFirst.over && document.querySelector("#who").getBoundingClientRect().width > 0`, 15000);
+    const [x, y] = await ev(`(() => { const r = document.querySelector("#who").getBoundingClientRect(); return [r.x + Math.min(20, r.width / 2), r.y + r.height / 2]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    const pressed = await ev(`window.__sbFirst.who`);
+    await ev(`(window.__files.go?.(), true)`);
+    await until(`!document.body.classList.contains("first")`, 15000);
+    await seen(`window.__opened.length > 0`, 5000);
+    await sleep(500);
+    const got = await ev(`({ opened: window.__opened, there: !!document.querySelector("dialog[open], .lp-dlg") || !document.querySelector("#who-info").hidden, on: document.querySelector("#threads .thread.on")?.dataset.thread ?? null })`);
+    ok("HC-early-new", drawn && pressed && got.opened.length === 1 && !/host-chat-dlg/.test(got.opened[0]) && got.there && !!got.on && got.on !== c, "pressed as the page opens on a new chat: it opens once, for the new chat", [drawn, pressed, got]);
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: slow.identifier });
+    await go(`${origin}/agents/?speed=20&chat=${c}`);
+    await until(`/private words/.test(${log}) && !!document.querySelector("#threads .thost .conn.on")`, 15000);
   }
   const copies = `(async () => { const names = (await indexedDB.databases()).map((d) => d.name); if (!names.includes("sagebrush-host-chats-v1")) return 0; const db = await new Promise((r) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => r(q.result); }); const n = await new Promise((r) => { const q = db.transaction("chats").objectStore("chats").count(); q.onsuccess = () => r(q.result); }); db.close(); return n; })()`;
   await (async () => { for (let i = 0; i < 50 && !(await ev(copies)); i++) await sleep(100); })();

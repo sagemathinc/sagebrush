@@ -1874,7 +1874,15 @@ def sph_harm_y(n, m, theta, phi, *, diff_n=0):
                         lambda: _legendre_family("sph_harm_y", (n, m, theta, phi), diff_n, True))
 
 
+def _whole_order(m):
+    # (the kernel asks for abs(m), which is a whole number for Sage's I, too)
+    if not isinstance(m, (int, float, complex, list, tuple, np.ndarray, np.generic)):
+        from operator import index
+        index(m)
+
+
 def sph_harm_y_all(n, m, theta, phi, *, diff_n=0):
+    _whole_order(m)
     return _harmonics_kernel("sph_harm_y_all")(n, m, theta, phi, diff_n)
 
 
@@ -1883,6 +1891,7 @@ def sph_legendre_p(n, m, theta, *, diff_n=0):
 
 
 def sph_legendre_p_all(n, m, theta, *, diff_n=0):
+    _whole_order(m)
     return _harmonics_kernel("sph_legendre_p_all")(n, m, theta, diff_n)
 
 
