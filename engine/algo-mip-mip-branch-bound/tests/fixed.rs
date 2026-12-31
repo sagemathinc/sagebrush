@@ -138,6 +138,29 @@ fn violation() {
     assert_eq!((go(2e-7).objective, go(2e-7).violation), (0.0, 0.0));
 }
 
+/// By hand: 40/7 <= x_2 <= 6 makes x_2 = 6, then -15 <= -7 x_0 + 4 x_1 <= -10, so the objective (-7 x_0 + 4 x_1) / 10 + 3 is at least 1.5, and it
+/// is that at (1, -2, 6). In the proof the multiplier of a variable without an upper bound is 0 while another one is repaired.
+#[test]
+fn a_multiplier_of_zero_at_a_missing_bound() {
+    let a = [vec![-8.0, -2.0, 0.0], vec![-7.0, 4.0, 5.0], vec![0.0, 0.0, -7.0]];
+    let p = dense(&a, &[-7.0, 4.0, 5.0].map(|v| v * 0.1), &[-INF, 15.0, -42.0], &[-4.0, 20.0, -40.0], &[-6.0, -2.0, 1.0], &[1e6, INF, INF]);
+    for safe in [false, true] {
+        let s = run_with(&p, &[false, true, true], &Options { safe, ..exact() });
+        assert!(s.status == Status::Optimal && s.proved && close(s.objective, 1.5) && (s.bound - 1.5).abs() < 1e-9, "{safe}: {s:?}");
+    }
+}
+
+/// By hand: 15 <= -3 x_1 <= 18 and 42 <= -7 x_0 <= 45 with x_0 >= -6 leave x_0 = -6 and x_1 = -5 or -6, so the least value of x_1 - x_0 is 0. The
+/// bound is 0 up to rounding errors, and only what those can be ends the search.
+#[test]
+fn an_optimum_of_zero_beside_a_far_bound() {
+    let p = dense(&[vec![0.0, -0.003], vec![-0.007, 0.0]], &[-9e-7, 9e-7], &[0.015, 0.042], &[0.018, 0.045], &[-6.0, -1e9], &[INF, -4.0]);
+    for safe in [false, true] {
+        let s = run_with(&p, &[true, true], &Options { safe, ..exact() });
+        assert_eq!((&s.status, s.x.as_deref(), s.objective), (&Status::Optimal, Some(&[-6.0, -6.0][..]), 0.0), "{safe}");
+    }
+}
+
 /// By hand: 4 x >= 2^47 + 1 has the least integer 2^45 + 1; the LP value 2^45 + 1/4 has to be split, which is done below 2^52.
 #[test]
 fn large_integers_are_split() {

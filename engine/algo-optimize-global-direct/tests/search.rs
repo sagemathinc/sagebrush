@@ -298,6 +298,11 @@ fn piyavskii_shubert() {
     // the cones pass 1.25 at x = -1 (value 1) and at 2 - (2 - 0.25 - 1.25)/2
     assert!(r.candidates[0].0 == -1.0 && (r.candidates[0].1 - 1.75).abs() < 1e-14 && r.candidates[0].1 >= 1.75);
     // a constant that is too small is found out, one that is just right is not
+    // (also at the two ends alone, where f rises and where it falls)
+    for slope in [3.0, -3.0] {
+        let r = piyavskii(&mut |x| slope * x, 0.0, 1.0, 2.9, &d, &mut never());
+        assert_eq!(r, Err(Error::LipschitzViolated { x1: 0.0, x2: 1.0 }));
+    }
     assert!(matches!(piyavskii(&mut f, 2.7, 7.5, 1.0, &d, &mut never()), Err(Error::LipschitzViolated { .. })));
     assert!(piyavskii(&mut |x| 3.0 * x, 0.1, 0.7, 3.0, &PiyavskiiOptions { f_err: 1e-15, ..d }, &mut never()).unwrap().converged);
     let r = piyavskii(&mut |_| 5.0, 0.0, 1.0, 0.0, &d, &mut never()).unwrap();

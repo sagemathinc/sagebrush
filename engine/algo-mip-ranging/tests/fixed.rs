@@ -2,6 +2,7 @@
 //! (fractions, from a list of all bases; the first program is the textbook case with its published answers). They are
 //! compared exactly in `Rat` and to 1e-14 in `f64`. The other tests name the source of their numbers.
 use nu_lp_ranging::*;
+use sagebrush_bigint::{BigInt, BigRational};
 use Status::{Basic as B, Lower as L, Upper as U};
 
 trait Text: Scalar {
@@ -348,6 +349,22 @@ fn double_double_numbers() {
     assert_eq!((f64::down(&one.sub_mul(&x, &one)), f64::down(&three.neg()), three.mag(), three.neg().sgn()), (-e, -3., 3., -1));
     assert_eq!((three.compare(&one), one.is_zero(), one.is_finite(), 0f64.up().is_zero()), (std::cmp::Ordering::Greater, false, true, true));
     assert_eq!(f64::down(&0f64.up().neg()).to_bits(), 0);
+}
+
+/// Data that do not fit are refused: one of the two row sides too short, a row index equal to the number of rows, a cost index equal to the
+/// number of columns, which is no variable of the program; and a fraction over 0.
+#[test]
+fn data_that_do_not_fit() {
+    let (lp, basis) = textbook();
+    let new = |lp: &Lp<f64>| Ranging::new(lp, &basis, Options::default(), &never).err();
+    let cut = |v: &[Ext<f64>]| v[..2].to_vec();
+    assert!(matches!(new(&Lp { rl: cut(&lp.rl), ..lp.clone() }), Some(Error::Dimension(_))));
+    assert!(matches!(new(&Lp { ru: cut(&lp.ru), ..lp.clone() }), Some(Error::Dimension(_))));
+    assert_eq!(new(&Lp { idx: vec![0, 3, 1, 2], ..lp.clone() }), Some(Error::BadIndex));
+    let r = Ranging::new(&lp, &basis, Options::default(), &never).unwrap();
+    assert_eq!(r.derivatives(Param::Cost(2)).err(), Some(Error::BadIndex));
+    let one = BigInt::from(1);
+    assert_eq!(Rat::from_big(&BigRational::new_raw(one, BigInt::from(0))), None);
 }
 
 /// Small things of the programs and errors.
