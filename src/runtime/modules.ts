@@ -2705,11 +2705,18 @@ let virtualCwd: string | null = null;
 const cwd = (): string => virtualCwd ?? process.cwd();
 /** `p` as seen from the folder `base`, as text only (what the system does with "..", links and a last "/" stays the
  * system's). On Windows a path with a drive (C:\a, C:/a) or a share (\\server\a) is whole as it is; one that begins
- * with a single separator is on base's drive; "C:a" is in that drive's own current folder, which the system knows. */
+ * with a single separator is on base's drive; "C:a" is in base where that is on C:, else in
+ * that drive's own current folder, which the system knows. */
 export function fromFolder(base: string, p: string, windows: boolean = process.platform === "win32"): string {
   if (windows) {
+    // ("C:a" with base on C: is in base)
+    if (/^[A-Za-z]:(?![\\/])/.test(p) && /^(?:\\\\\?\\)?([A-Za-z]:)/.exec(base)?.[1].toLowerCase() === p.slice(0, 2).toLowerCase()) return p.length === 2 ? base : fromFolder(base, p.slice(2), true);
     if (/^(?:[A-Za-z]:|[\\/]{2})/.test(p)) return p;
-    if (/^[\\/]/.test(p)) return (/^[A-Za-z]:|^[\\/]{2}(?:\?[\\/]UNC[\\/])?[^\\/]+[\\/]+[^\\/]+/i.exec(base)?.[0] ?? "") + p;
+    // (Windows takes a path that begins \\?\ to the letter: no "/" separates there, and no ".." is worked out. Its drive, or its
+    //  server and share, stay, whatever p says)
+    const top = /^\\\\\?\\(?:UNC\\[^\\]+\\[^\\]+|[^\\]+)/i.exec(base)?.[0];
+    if (top !== undefined) return top + require("path").win32.normalize("\\" + (/^[\\/]/.test(p) ? p : base.slice(top.length) + "\\" + p).replace(/^[\\/]+/, ""));
+    if (/^[\\/]/.test(p)) return (/^[A-Za-z]:|^[\\/]{2}[^\\/]+[\\/]+[^\\/]+/.exec(base)?.[0] ?? "") + p;
     return base.replace(/[\\/]$/, "") + "/" + p;
   }
   return p.startsWith("/") ? p : base.replace(/\/$/, "") + "/" + p;

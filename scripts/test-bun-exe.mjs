@@ -177,11 +177,12 @@ if (windows) {
     const t = Date.now(), p = start();
     let out = "", err = "";
     p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (err += d));
-    p.on("close", (code, signal) => ok({ code, signal, killed: p.killed, out: out.trim().split(/\s*\n/).sort().join(", "), err, ms: Date.now() - t }));
+    p.on("close", (code, signal) => ok({ code, signal, killed: p.killed, out: out.trim().split(/\s*\n/).sort().join(", "), err, at: t, ms: Date.now() - t }));
   });
   const stdio = ["ignore", "pipe", "pipe"];
-  // (started as the program starts itself, by a process that ends after `ms`, or that says a later time for its own)
-  file("starter.py", `import ctypes, os, subprocess, sys, time
+  // (started as the program starts itself, by a process that ends after `ms`, or stays until it is ended (-1), or that says a later
+  //  time for its own)
+  file("starter.py", `import ctypes, os, subprocess, sys, threading, time
 from ctypes import wintypes as w
 k = ctypes.WinDLL("kernel32", use_last_error=True)
 k.GetCurrentProcess.restype = w.HANDLE
@@ -191,7 +192,18 @@ if not k.GetProcessTimes(k.GetCurrentProcess(), *map(ctypes.byref, t)): raise ct
 exe, code, ms, more = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 began = (t[0].dwHighDateTime << 32 | t[0].dwLowDateTime) + more
 c = subprocess.Popen([exe, "-c", code], stdout=sys.stdout, stderr=sys.stderr, env={**os.environ, "BUN_JSC_useTailCalls": "0", "SAGEBRUSH_OUTER_PROCESS": f"{os.getpid()}:{began}"})
-if more:
+if ms < 0:
+    heard = threading.Thread(target=sys.stdin.readline, daemon=True)
+    heard.start()
+    heard.join(20)
+    if heard.is_alive():
+        print("it said nothing", flush=True)
+        c.kill()
+        os._exit(1)
+    time.sleep(2)
+    print("beside it" if c.poll() is None else "it was over", flush=True)
+    if c.poll() is None: time.sleep(60)
+elif more:
     try:
         c.wait(timeout=ms / 1000)
         print("it ended", flush=True)
@@ -211,6 +223,24 @@ os._exit(0)
   const [there, other] = await Promise.all([by(6000), by(5000, 1)]);
   row("its starter there for six seconds: it runs until then", there.code === 0 && there.out === "left it running, on" && there.err === "" && there.ms < 16000, there);
   row("a process of that number that began at another time isn't its starter: it ends at once", other.code === 0 && other.out === "it ended" && other.err === "", other);
+  // (its starter ended from outside: once the program has said that it runs, the starter looks two seconds later, by its own
+  //  handle, whether it still does, and says so; only then is the starter ended)
+  {
+    let ended = 0;
+    const r = await lasts(() => {
+      const p = spawn("python", ["starter.py", exe, code, "-1", "0"], { cwd: dir, env: base, stdio: ["pipe", "pipe", "pipe"] });
+      p.stdin.on("error", () => {});
+      let rest = "";
+      p.stdout.on("data", (d) => {
+        const lines = (rest + d).split(/\r?\n/);
+        rest = lines.pop();
+        for (const l of lines) if (l === "on") p.stdin.write("look\n"); else if (l === "beside it") { ended = Date.now(); p.kill("SIGKILL"); }
+      });
+      return p;
+    });
+    const after = ended && r.at + r.ms - ended;
+    row("its starter ended from outside while it runs: it ends", ended > 0 && r.killed && r.signal === "SIGKILL" && r.out === "beside it, on" && r.err === "" && after < 8000, { ...r, after });
+  }
   // (and the program itself, ended from outside as early)
   for (const ms of [0, 100]) {
     const r = await lasts(() => { const p = spawn(exe, ["-c", code], { cwd: dir, env: base, stdio }); setTimeout(() => p.kill("SIGKILL"), ms); return p; });

@@ -71,7 +71,9 @@ function endWith(outer) {
  *  that no file opened later does. The result: those it couldn't give one to. */
 function holdThree() {
   const fs = require("node:fs"), none = [];
-  for (const fd of [0, 1, 2]) try { fs.fstatSync(fd); } catch {
+  // (a look can fail once for another reason: it isn't there where a second one fails too)
+  const there = (fd) => { try { fs.fstatSync(fd); return true; } catch { return false; } };
+  for (const fd of [0, 1, 2]) if (!there(fd) && !there(fd)) {
     let got = -1;
     try { got = fs.openSync(require("node:os").devNull, "r+"); } catch {}
     if (got === fd) continue;

@@ -155,6 +155,9 @@ test("a path seen from a folder: on Windows a drive's or a share's is whole, els
   const w = (base: string, p: string) => fromFolder(base, p, true), other = (base: string, p: string) => fromFolder(base, p, false);
   for (const p of ["C:\\a\\b.txt", "c:/a/b.txt", "D:\\", "\\\\server\\share\\b.txt", "//server/share/b.txt", "\\\\.\\NUL", "\\\\?\\C:\\a", "C:b.txt"]) assert.equal(w("D:\\work", p), p);
   assert.equal(w("D:\\work", "b.txt"), "D:\\work/b.txt");
+  assert.equal(w("D:\\work", "d:b.txt"), "D:\\work/b.txt");
+  assert.equal(w("D:\\work", "D:"), "D:\\work");
+  assert.equal(w("\\\\?\\D:\\work", "D:a/b.txt"), "\\\\?\\D:\\work\\a\\b.txt");
   assert.equal(w("D:\\work", "a\\..\\b.txt"), "D:\\work/a\\..\\b.txt");
   assert.equal(w("D:\\", "b.txt"), "D:/b.txt");
   assert.equal(w("D:\\work", "\\a\\b.txt"), "D:\\a\\b.txt");
@@ -162,6 +165,11 @@ test("a path seen from a folder: on Windows a drive's or a share's is whole, els
   assert.equal(w("\\\\server\\share\\work", "\\b.txt"), "\\\\server\\share\\b.txt");
   assert.equal(w("\\\\?\\UNC\\server\\share\\work", "\\b.txt"), "\\\\?\\UNC\\server\\share\\b.txt");
   assert.equal(w("\\\\?\\C:\\work", "\\b.txt"), "\\\\?\\C:\\b.txt");
+  assert.equal(w("\\\\?\\UNC\\server\\share\\work", "..\\..\\b.txt"), "\\\\?\\UNC\\server\\share\\b.txt");
+  assert.equal(w("\\\\?\\UNC\\server\\share", "a/b.txt"), "\\\\?\\UNC\\server\\share\\a\\b.txt");
+  assert.equal(w("\\\\?\\C:\\work", "/a/b.txt"), "\\\\?\\C:\\a\\b.txt");
+  assert.equal(w("\\\\?\\C:\\", "..\\b.txt"), "\\\\?\\C:\\b.txt");
+  assert.equal(w("\\\\?\\C:\\work", "a/../b.txt"), "\\\\?\\C:\\work\\b.txt");
   assert.equal(other("/work", "/a/b.txt"), "/a/b.txt");
   assert.equal(other("/", "b.txt"), "/b.txt");
   assert.equal(other("/work", "link/../b.txt/"), "/work/link/../b.txt/");

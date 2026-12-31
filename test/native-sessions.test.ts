@@ -20,7 +20,7 @@ const CLI = join(ROOT, "dist", "src", "cli.js");
 const PROGRAM = process.env.SAGEBRUSH_PROGRAM;
 // (SAGEBRUSH_CLI: another build's, or a published one's)
 const START = PROGRAM ? [PROGRAM] : [process.execPath, process.env.SAGEBRUSH_CLI ?? CLI];
-const kernel = () => startKernel([], {}, undefined, { exe: START[0], kernel: (conn) => [...START.slice(1), "--jupyter-kernel", conn, "--mode", "python"] });
+const kernel = (cwd?: string) => startKernel([], {}, cwd, { exe: START[0], kernel: (conn) => [...START.slice(1), "--jupyter-kernel", conn, "--mode", "python"] });
 const NATIVE = process.env.SAGEBRUSH_ENGINE !== "wasm";
 const ENGINE = NATIVE ? "native" : "wasm";
 const WHICH = "import sagebrush\nprint(sagebrush.nf.factor_integer(2**67-1), sagebrush.engine_info()['backend'])";
@@ -77,9 +77,9 @@ async function server(env: Record<string, string> = {}) {
     http.request(at(`/api/session/${sid}/${what}`, "POST"), (r) => { r.resume(); res(r.statusCode!); }).on("error", rej).end(JSON.stringify(body));
   });
   /** a page's session: its events, and runs in it */
-  const open = async (sid: string) => {
+  const open = async (sid: string, page = "") => {
     const msgs: any[] = [], s = { closed: false, status: 0 };
-    const req = http.request(at(`/api/session/${sid}/events`, "GET"), (r) => {
+    const req = http.request(at(`${page}/api/session/${sid}/events`, "GET"), (r) => {
       s.status = r.statusCode!;
       let buf = "";
       r.on("data", (b) => {
@@ -98,7 +98,7 @@ async function server(env: Record<string, string> = {}) {
     return { sid, msgs, s, leave: () => req.destroy(), text, start, done, run };
   };
   const stop = async () => { if (p.exitCode === null && p.signalCode === null) { p.kill("SIGKILL"); await new Promise((r) => p.once("exit", r)); } rmSync(dir, { recursive: true, force: true }); };
-  return { p, pid, open, post, stop, port: Number(port), token };
+  return { p, pid, dir, open, post, stop, port: Number(port), token };
 }
 const PAGE = existsSync(join(ROOT, "web", "dist", "index.html")) ? false : "needs the built page (bun web/build.ts)";
 // (it ends by itself after two minutes, whatever becomes of its test)
@@ -298,6 +298,29 @@ test("a Jupyter kernel writes, reads and imports files by their whole paths", { 
     const m = await k.outputs(WHOLE(dir));
     assert.equal(m.filter((x: any) => x.msg_type === "stream").map((x: any) => x.content.text).join("").trim(), WHOLE_SAYS, JSON.stringify(m));
   } finally { k.close(); await k.stop(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+// (and by a name in the current folder, the notebook's or the kernel's)
+const HERE = `with open("here.txt", "w") as f:
+    f.write("one ")
+with open("here.txt", "a") as f:
+    f.write("two")
+print(open("here.txt").read())`;
+test("a notebook writes and reads a file in its folder, not by whole paths", { skip: PAGE, timeout: 120_000 }, async () => {
+  const v = await server();
+  try {
+    assert.equal(await (await v.open("a", "/nb/x.ipynb")).run(1, HERE), "one two");
+    assert.equal(readFileSync(join(v.dir, "here.txt"), "utf8"), "one two");
+  } finally { await v.stop(); }
+});
+test("a Jupyter kernel writes and reads a file in its folder, not by whole paths", { timeout: 120_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "native-here-")), k = await kernel(dir);
+  try {
+    const m = await k.outputs(HERE);
+    assert.equal(m.filter((x: any) => x.msg_type === "stream").map((x: any) => x.content.text).join("").trim(), "one two", JSON.stringify(m));
+    assert.equal(readFileSync(join(dir, "here.txt"), "utf8"), "one two");
+  // (Windows keeps a folder that a process still ending has as its current one)
+  } finally { k.close(); await k.stop(); rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); }
 });
 
 test("a Jupyter kernel started again after a Stop that nothing answered: the engine in force, as before", { timeout: 300_000 }, async () => {

@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, sign as edSign } from "node:crypto";
@@ -31,9 +31,13 @@ const ROUTES: Record<string, { method: string; path: (r: any) => string }> = {
   "g.events": { method: "GET", path: (r) => `/bindings/${r.b}/runs/${r.r}/events` },
 };
 
+// (a test that fails before it ends its process would keep the whole file waiting)
+const started: ReturnType<typeof spawn>[] = [];
+after(() => { for (const p of started) if (p.exitCode === null && p.signalCode === null) p.kill("SIGKILL"); });
 function start() {
   // (as the host spawns it: the protocol on fd 3, stdout and stderr only logs)
   const p = spawn(EXE, [...CLI, "--gateway-fd", "3", "--dir", mkdtempSync(join(tmpdir(), "sb-gw-fd-"))], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
+  started.push(p);
   const io = p.stdio[3] as unknown as Duplex;
   const seen: any[] = [];
   const waiters: { pred: (m: any) => boolean; res: (m: any) => void }[] = [];

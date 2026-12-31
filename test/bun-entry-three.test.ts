@@ -9,11 +9,11 @@ const text = readFileSync(join(__dirname, "..", "..", "scripts", "bun-entry.cjs"
 const part = text.slice(text.indexOf("function holdThree()"), text.indexOf("if (isMainThread) {"));
 
 /** what is open after its start, and what its output wrote, where `open` are given and a new file takes the first free number
- * (`others`: numbers that something else has taken by then) */
-function start(open: number[], others: number[] = []) {
+ * (`others`: numbers that something else has taken by then; `failing`: the first look at each fails all the same) */
+function start(open: number[], others: number[] = [], failing: number[] = []) {
   const is = new Map<number, string>(open.map((n) => [n, "given"])), wrote: string[] = [], process: any = {};
   const fs = {
-    fstatSync: (n: number) => { if (!is.has(n)) throw Object.assign(new Error("EBADF"), { code: "EBADF" }); },
+    fstatSync: (n: number) => { const i = failing.indexOf(n); if (i >= 0) { failing.splice(i, 1); throw new Error("EIO"); } if (!is.has(n)) throw Object.assign(new Error("EBADF"), { code: "EBADF" }); },
     openSync: (p: string) => { let n = 0; while (is.has(n) || others.includes(n)) n++; is.set(n, p); return n; },
     closeSync: (n: number) => is.delete(n),
     writeSync: (n: number, b: Buffer) => { fs.fstatSync(n); wrote.push(`${is.get(n)} ${b}`); return b.length; },
@@ -37,4 +37,7 @@ test("one or all missing: the null device has its number, and output to it is no
 });
 test("a number that can't be had: output there goes nowhere, and no other file is left open or written", () => {
   assert.deepEqual(start([0, 2], [1]), { is: [[0, "given"], [2, "given"]], wrote: ["given stderr"], errors: [], none: [1] });
+});
+test("a look that fails once says nothing: what is given stays", () => {
+  assert.deepEqual(start([0, 1, 2], [], [1, 2]), { is: [[0, "given"], [1, "given"], [2, "given"]], wrote: ["given stdout", "given stderr"], errors: [], none: [] });
 });
