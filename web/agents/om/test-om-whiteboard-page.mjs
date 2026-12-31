@@ -271,8 +271,12 @@ try {
     const more = (await bar()).slice(n).map((x) => x.replace(/^.*[AP]M · /, "")); await B.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), window.setTimeout = later, 1)`);
     ok("W-slow-once", theirs(more).length === 4 && theirs(more).every((x) => /^changed by “/.test(x)) && (await B.ev("heard")) > 0, "…and TimeTravel has each of them once, with the agent's name", more);
     // (one note changed again and again: a change the page has just read, with the next one's version there before it is shown)
-    await B.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), window.setTimeout = (f, ms, ...a) => later(f, ms === 100 ? 0 : ms, ...a), slow = 60_000, 1)`);
-    const n2 = n + more.length; await work(...[1, 2, 3, 4, 5].map((i) => ({ whiteboard_change: { path: P, id: "a", text: `Again ${i}` } })));
+    // (on a board of only what this page knows: a field it doesn't know, "glow" above, isn't in what it shows, but is in the agent's version)
+    await make("/again.board.json", { ...START, title: "Again", nodes: START.nodes.map(({ glow, ...n }) => n) }); const P2 = "browser:/again.board.json";
+    await show(await refOf("/again.board.json"));
+    const n2 = (await bar()).length;
+    await B.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), window.later = window.setTimeout, window.setTimeout = (f, ms, ...a) => later(f, ms === 100 ? 0 : ms, ...a), slow = 60_000, 1)`);
+    await work({ whiteboard_read: { path: P2 } }, ...[1, 2, 3, 4, 5].map((i) => ({ whiteboard_change: { path: P2, id: "a", text: `Again ${i}` } })));
     const shown = await B.until(`/Again 5/.test(JSON.stringify(${S}.doc))`);
     const again = (await bar()).slice(n2).map((x) => x.replace(/^.*[AP]M · /, "")); await B.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), window.setTimeout = later, 1)`);
     ok("W-slow-again", shown && theirs(again).length === 5 && theirs(again).every((x) => /^changed by “/.test(x)), "…also of one note changed again and again: none is made again, nor taken back", again); }
