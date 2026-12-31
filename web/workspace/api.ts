@@ -294,6 +294,7 @@ type Fetched = { here?: boolean };
 export const BOARD_KEYS = {
   local: (id: string) => "sagebrush-board:local:" + id,
   here: (id: string) => "sagebrush-board:local:" + id + "#here",
+  document: (id: string) => "sagebrush-board:local:" + id + "#outputs",
   pending: (id: string) => "sagebrush-workspace-pending:" + id,
   unread: (id: string) => "sagebrush-workspace-pending-unread:" + id,
 };
@@ -537,6 +538,12 @@ export const NB_HISTORY_HOOK: { open?: (ref: string, main: IDBDatabase) => Promi
  * journal's JournalStore: acquire, load, loadRecord, recordingHolds, authorNext, save, release, history, patches).
  * Unset: such a write is refused, nothing written. */
 export const NB_JOURNAL_HOOK: { store?: (main: IDBDatabase, ref: string) => Promise<any> } = {};
+/** The same for a board (its TimeTravel is a database of its own): `ref`'s, opened for one write. Unset: an agent's
+ * change of a board is refused, nothing written. `store`: its versions' store, whose appends join the write's hold of
+ * the workspace's lock (heldFor). `unread`: why a document can't be opened as a board, or null. `caughtUp`: whether it
+ * has every version stored in this browser, after waiting for another tab's a little. */
+export type BoardAuthoredHistory = { keep: AuthoredHistory["keep"]; same(a: unknown, b: unknown): Promise<boolean>; unread(doc: unknown): string | null; caughtUp(): Promise<boolean>; store: object; close(): void };
+export const BOARD_HISTORY_HOOK: { open?: (ref: string) => Promise<BoardAuthoredHistory> } = {};
 // (agents' writes of one notebook kept by TimeTravel, one at a time in this tab: each one's before, write and after
 // together, so a second one's "before" is the first one's result, never a head read in between)
 const nbAuthoring = new Map<string, Promise<unknown>>();
@@ -1869,6 +1876,7 @@ export class Workspace {
       // (an agent's write of a notebook kept by this browser's TimeTravel: the version before it and its result, each
       // with its author, around the write (authoredNotebook); a data file's are kept in the write's own transaction)
       const nb = opts.author ? await this.authoredNotebook(p, c, opts.author, opts) : null;
+      if (opts.author && !nb) { const b = await this.authoredBoard(p, c, opts.author, opts); if (b) return await b(); }
       return nb ? await nb.around((expect) => this.writeLocked(p, c, { ...opts, expect })) : await this.writeLocked(p, c, opts);
     } catch (e) {
       if (!(e instanceof ToJournal)) throw e;
@@ -1976,6 +1984,60 @@ export class Workspace {
         void tail.then(() => { if (nbAuthoring.get(ref) === tail) nbAuthoring.delete(ref); });
         return run;
       },
+    };
+  }
+  /** An agent's write of the board at `p`: the board as it is now kept as a version (refused, nothing written, when it
+   * can't be), the write, then its result, each with the author (`late`: that one wasn't kept).  All in one hold of the
+   * workspace's lock, which every write of a board, every version kept and Trash take: nothing comes between them, and
+   * what would refuse the write is asked before anything is kept.  Null for anything that isn't a board here (writeLocked
+   * says what). */
+  private async authoredBoard(p: string, content: unknown, author: Author, opts: { base?: number; tag?: string; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored): Promise<(() => Promise<{ entry: Entry; rev: number; late?: string }>) | null> {
+    const admit = admitOf(opts.admit);
+    const e = await this.lockedFor(p, async () => { await this.admitAt(admit, "write", "target", path(p)); return this.stat(p); });
+    if (!e || e.kind !== "board" || !e.ref || e.remote || e.trashed || within(e.path, TRASH)) return null;
+    this.checkBoard(content);
+    const ref = e.ref, { kind, fid, created } = e, expect = opts.expect ?? { kind, fid, created, ref };
+    const why = (x: unknown) => String((x as Error)?.message ?? x).slice(0, 300);
+    // (the board journal, a development setting: its versions are its saves', which carry no author yet)
+    const classic = async () => { if (await this.journalActive()) throw new WorkspaceError("invalid", `${e.path}: a board under sync's journal doesn't keep an agent's versions yet, so agents don't change it: nothing was written`); };
+    const once = async () => {
+      await classic();
+      let h: BoardAuthoredHistory;
+      try { if (!BOARD_HISTORY_HOOK.open) throw new Error("not in this page"); h = await BOARD_HISTORY_HOOK.open(ref); }
+      catch (x) { throw new WorkspaceError("storage", `${e.path}: TimeTravel isn't available (${why(x)}), so an agent's change to it can't be kept in its history: nothing was written`); }
+      try {
+        const bad = h.unread(content);
+        if (bad) throw new WorkspaceError("invalid", `${e.path} couldn't be opened with this change (${bad}): nothing was written`);
+        return await this.lockedFor(p, () => heldFor([h.store], async () => {
+          await classic();
+          // (what the write would be refused for, before anything is kept)
+          await this.admitAt(admit, "write", "target", path(p));
+          const n = await this.mustStat(p);
+          if (n.trashed || within(n.path, TRASH)) throw new WorkspaceError("invalid", "restore it from Trash first");
+          if (n.kind !== expect.kind || n.fid !== expect.fid || n.created !== expect.created || (n.ref ?? null) !== (expect.ref ?? null) || n.ref !== ref) throw new WorkspaceError("conflict", `${n.path} is another file now`);
+          const before = await inTx(this.ws, "boards", "readonly", async (tx) => (await req(tx.objectStore("boards").get(ref))) as BoardRecord | undefined);
+          if (!before) throw new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
+          if (opts.base !== undefined && before.rev !== opts.base) throw new WorkspaceError("conflict", `${e.path} was changed elsewhere`, before.doc);
+          const was = h.unread(before.doc);
+          if (was) throw new WorkspaceError("invalid", `${e.path} can't be opened as it is (${was}), so TimeTravel can't keep it before this change: nothing was written`);
+          if (!(await h.caughtUp())) throw new WorkspaceError("busy", `${e.path}: another tab's version of it hasn't come yet: nothing was written (try again shortly)`);
+          let same: boolean;
+          try {
+            same = await h.same(before.doc, content);
+            if (!same) await h.keep(before.doc, { author, step: "before" });
+          } catch (x) { throw new WorkspaceError("storage", `${e.path}: TimeTravel couldn't keep the board as it is before this change (${why(x)}): nothing was written`); }
+          const out = await this.writeLocked(p, content, { ...opts, base: before.rev, expect }, undefined, true);
+          if (same) return out;
+          try { await h.keep(content, { author, step: "after" }); } catch (x) { return { ...out, late: `TimeTravel didn't keep this change as its own version (${why(x)})` }; }
+          return out;
+        }), undefined, sinkOf(opts.collect));
+      } finally { h.close(); }
+    };
+    return () => {
+      const prev = nbAuthoring.get(ref) ?? Promise.resolve(), run = prev.catch(() => {}).then(once), tail = run.catch(() => {});
+      nbAuthoring.set(ref, tail);
+      void tail.then(() => { if (nbAuthoring.get(ref) === tail) nbAuthoring.delete(ref); });
+      return run;
     };
   }
   /** Refuses a whole write of a notebook when NB_WRITES_MAX are under way in this page (each holds its document). */
@@ -2150,23 +2212,35 @@ export class Workspace {
     // (not confirmed: a commit already sent may still be made, so what happened isn't said, only what to do)
     throw new WorkspaceError("busy", `couldn't confirm the write of ${path(p)}: a tab of this browser has it open and didn't confirm it (read it again before trying again)`);
   }
-  private async writeLocked(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; over?: boolean; code?: boolean; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
+  private async writeLocked(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; over?: boolean; code?: boolean; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, guard?: SaveGuard, kept = false): Promise<{ entry: Entry; rev: number }> {
     const collect = sinkOf(opts.collect), admit = admitOf(opts.admit);
-    return this.lockedFor(p, async () => {
+    // (`kept`: authoredBoard's, which holds the lock already)
+    return (kept ? (f: () => Promise<{ entry: Entry; rev: number }>) => f() : (f: () => Promise<{ entry: Entry; rev: number }>) => this.lockedFor(p, f, undefined, collect))(async () => {
       await this.admitAt(admit, "write", "target", path(p));
       let e = await this.mustStat(p);
       if (e.trashed || within(e.path, TRASH)) throw new WorkspaceError("invalid", "restore it from Trash first");
       if (opts.fid !== undefined && (e.kind !== "file" || e.fid !== opts.fid)) throw new WorkspaceError("conflict", `${e.path} is another file now`);
       if (opts.expect && (e.kind !== opts.expect.kind || e.fid !== opts.expect.fid || e.created !== opts.expect.created || (e.kind !== "file" && (e.ref ?? null) !== (opts.expect.ref ?? null)))) throw new WorkspaceError("conflict", `${e.path} is another file now`);
       // (an agent's write with its author: only where its versions are kept, a data file's (writeFile) or a notebook's
-      // (TimeTravel: authoredNotebook, writeJournaled); any other kind (a board) refused, nothing written)
-      if (opts.author && e.kind !== "file" && e.kind !== "notebook") throw new WorkspaceError("invalid", `${e.path}: a ${e.kind} doesn't keep an agent's versions yet, so agents don't change it: nothing was written`);
+      // (TimeTravel: authoredNotebook, writeJournaled) or a board's (`kept`: authoredBoard); else refused, nothing written)
+      if (opts.author && e.kind !== "file" && e.kind !== "notebook" && !kept) throw new WorkspaceError("invalid", `${e.path}: a ${e.kind} doesn't keep an agent's versions yet, so agents don't change it: nothing was written`);
       if (e.kind === "file") return this.writeFile(await this.migrateOne(e), content, opts, guard);
       if (guard) throw new WorkspaceError("invalid", "a guarded save is of a data file");
       // (a document listed from the server: its content comes in slice 2, read-only until then)
       if (e.remote) throw elsewhere(e);
       const t = this.now();
       let rev: number;
+      const ops: Op[] = [];
+      const written = async (tx: IDBTransaction): Promise<Entry> => {
+        await fenceCheck(tx, [e.path]);
+        const st = tx.objectStore("entries"), cur: Entry | undefined = await req(st.get(e.path));
+        if (!cur || cur.ref !== e.ref) throw new WorkspaceError("conflict", `${e.path} was moved while it was written`);
+        const next: Entry = { ...cur, updated: t };
+        delete next.missing;
+        st.put(next);
+        await this.logged(tx, ops, { op: "write", path: e.path, kind: e.kind }, next);
+        return next;
+      };
       if (e.kind === "notebook") {
         if (!this.main) throw new WorkspaceError("storage", "this browser has no storage for notebooks");
         // (sync's journal writes this browser's notebooks: written through it, outside this hold (write)
@@ -2186,7 +2260,8 @@ export class Workspace {
         rev = out.rev;
       } else if (e.kind === "board") {
         this.checkBoard(content);
-        rev = await inTx(this.ws, withBoard(), "readwrite", async (tx) => {
+        // (the board, its entry and its operation in one transaction: all of them, or an error and none)
+        const out = await inTx(this.ws, withSync(...withBoard("ops")), "readwrite", async (tx) => {
           const st = tx.objectStore("boards"), cur: BoardRecord | undefined = await req(st.get(e.ref!));
           if (!cur) throw new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
           if (opts.base !== undefined && cur.rev !== opts.base) throw new WorkspaceError("conflict", `${e.path} was changed elsewhere`, cur.doc);
@@ -2195,23 +2270,15 @@ export class Workspace {
           const { tag: _t, ...rest } = plainRow(cur);
           this.own();
           await boardRowWrite(tx, e.ref!, { ...rest, doc: content, rev: cur.rev + 1, updated: t, ...(opts.tag ? { tag: opts.tag } : {}) } satisfies PlainBoardRecord, cur.rev + 1);
-          return cur.rev + 1;
+          return { rev: cur.rev + 1, entry: await written(tx) };
         });
+        this.tell({ ops });
+        return { entry: out.entry, rev: out.rev };
       } else throw new WorkspaceError("invalid", "a folder has no contents to write");
-      const ops: Op[] = [];
-      const entry = await inTx(this.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
-        await fenceCheck(tx, [e.path]);
-        const st = tx.objectStore("entries"), cur: Entry | undefined = await req(st.get(e.path));
-        if (!cur || cur.ref !== e.ref) throw new WorkspaceError("conflict", `${e.path} was moved while it was written`);
-        const next: Entry = { ...cur, updated: t };
-        delete next.missing;
-        st.put(next);
-        await this.logged(tx, ops, { op: "write", path: e.path, kind: e.kind }, next);
-        return next;
-      });
+      const entry = await inTx(this.ws, withSync("entries", "ops"), "readwrite", written);
       this.tell({ ops });
       return { entry, rev };
-    }, undefined, collect);
+    });
   }
 
   /** The board journal's T2 of the board `ref` (web/board/journal.ts's BoardRecordStore, the

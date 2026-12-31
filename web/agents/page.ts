@@ -43,10 +43,10 @@ import "../workspace/agent-runs";
 import "../notebook/permissions.js";
 import "../workspace/git-branch";
 import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dialog";
-import { Workspace } from "../workspace/api";
+import { BOARD_KEYS, Workspace } from "../workspace/api";
 import { showLossNotice } from "../workspace/notice";
-import { installAgentHistory } from "../workspace/agent-history";
-import { IdbPatchStore, IdbStore, openHistoryDb } from "../notebook/stores.js";
+import { installAgentHistory, installBoardAgentHistory } from "../workspace/agent-history";
+import { IdbPatchStore, IdbStore, openBoardHistoryDb, openHistoryDb } from "../notebook/stores.js";
 import "../workspace/db";
 import "./notebook-artifact";
 import { mountComposer } from "../workspace/agent-chat/composer";
@@ -552,6 +552,17 @@ installAgentHistory({
   db: () => (historyDb ??= openHistoryDb({ onVersionChange: () => { historyDb = null; } }).catch(() => null)),
   IdbPatchStore: IdbPatchStore as any,
   IdbStore,
+});
+// (and of a board, in the board's own)
+let boardHistoryDb: Promise<IDBDatabase | null> | null = null;
+installBoardAgentHistory(async (ref) => {
+  const [mod, own, db] = await Promise.all([
+    import(/* @vite-ignore */ new URL("../sagebrush-history.js", import.meta.url).href),
+    import(/* @vite-ignore */ new URL("./board-versions.js", import.meta.url).href) as Promise<typeof import("../board/agent-versions")>,
+    (boardHistoryDb ??= openBoardHistoryDb({ onVersionChange: () => { boardHistoryDb = null; } }).catch(() => null)),
+  ]);
+  if (!db) { boardHistoryDb = null; throw new Error("it needs this browser's storage"); }
+  return own.openBoardVersions(ref, { mod, db, key: BOARD_KEYS.document(ref), IdbPatchStore: IdbPatchStore as any });
 });
 let retrying = false;
 /** What it does with the files it has open is said by its account hooks (page/my-files.ts). */

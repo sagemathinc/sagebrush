@@ -33,6 +33,7 @@ const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers
 const CATALOGUE = { data: [{ id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 }] };
 const NB_TEXT = "# Spiral\n\nThe curve $r = \\theta$.\n\n```{code-cell} python\nx = 1\n```\n";
 const SPIRAL = 'import numpy as np\nimport matplotlib.pyplot as plt\nt = np.linspace(0, 6 * np.pi, 300)\nplt.plot(t * np.cos(t), t * np.sin(t))\nplt.axis("equal")\nplt.savefig("spiral.png")\nprint("points", len(t))';
+const vBoard = (text) => JSON.stringify({ format: "sagebrush-board", version: 1, title: "V", nodes: [{ id: "n", text, x: 0, y: 0 }] });
 const SCRIPTS = {
   READIT: [{ read: { path: "browser:/notes.md" } }],
   EDITSTALE: [{ edit: { path: "browser:/notes.md", old_string: "alpha", new_string: "OMEGA", expected_revision: "sha256:0000000000000000" } }],
@@ -43,6 +44,14 @@ const SCRIPTS = {
   OPENIT: [{ open: { path: "browser:/notes.md" } }],
   READUP: [{ read: { path: "@UPLOAD@" } }],
   READNB: [{ read: { path: "@UPLOADNB@" } }],
+  VBSTALE: [{ write: { path: "browser:/v.board.json", content: vBoard("stale"), expected_revision: "sha256:0000000000000000" } }],
+  VBNOTT: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("lost"), expected_revision: "@REV@" } }],
+  VBCLOSED: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("second"), expected_revision: "@REV@" } }],
+  VBOPEN: [{ open: { path: "browser:/v.board.json" } }],
+  VBSHOWN: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("third"), expected_revision: "@REV@" } }],
+  VBAGAIN: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("fourth"), expected_revision: "@REV@" } }],
+  VBPIC: [{ read: { path: "browser:/dot.board.json" } }, { write: { path: "browser:/dot.board.json", content: vBoard("no picture"), expected_revision: "@REV@" } }],
+  VBLATE: [{ read: { path: "browser:/w.board.json" } }, { write: { path: "browser:/w.board.json", content: vBoard("late"), expected_revision: "@REV@" } }],
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
@@ -71,7 +80,9 @@ const stub = createServer((req, res) => {
     const userText = (() => { const m = msgs[lastUser]; return typeof m?.content === "string" ? m.content : (m?.content ?? []).map((c) => c.text ?? "").join(""); })();
     const tools = msgs.slice(lastUser + 1).filter((m) => m.role === "tool");
     for (const t of tools.slice(-1)) results.push(typeof t.content === "string" ? t.content : (t.content ?? []).map((c) => c.text ?? "").join(""));
-    const key = Object.keys(SCRIPTS).find((k) => userText.includes(k));
+    // (the new message alone: after a Stop it comes with the conversation before it, whose words may name another script)
+    const now = userText.slice(userText.lastIndexOf("The person's new message:\n") + 1);
+    const key = Object.keys(SCRIPTS).find((k) => now.includes(k));
     if (!tools.length) asked.push({ text: userText, system: String(msgs.find((m) => m.role === "system")?.content ?? "") });
     // (@FOLDER@: the chat's working folder, as the identity line names it)
     const folder = /Your working folder is (browser:\/Agents\/[^\n]*?\/):/.exec(asked.at(-1)?.system ?? "")?.[1] ?? "";
@@ -255,6 +266,178 @@ try {
   await until(`![...document.querySelectorAll('#artifacts [data-tab]')].some((b) => /notes\\.md$/.test(b.dataset.tab))`);
   await say("again READIT", `/done READIT/.test([...document.querySelectorAll('#log .turn')].at(-1)?.innerText ?? '') && document.querySelector('#stop').hidden`);
   ok("F-note-closed", /again READIT\n\n\[Sagebrush: [\s\S]*- shown [^\n]*: browser:\/spiral\.ipynb \(notebook\)\]$/.test(asked.at(-1)?.text ?? "") && !/notes\.md/.test(asked.at(-1)?.text ?? ""), "a file whose tab was closed: not in the note", asked.at(-1)?.text);
+
+  // ---- an agent changes a board: its TimeTravel keeps the board before and the result, each with who made it, whether
+  // the board is open or not; refused with nothing written where that can't be
+  {
+    const did = (k, n) => `/done ${k} after ${n} tool calls?/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`;
+    const text = async () => JSON.parse(await fileText("/v.board.json")).nodes[0].text;
+    const kept = () => ev(`new Promise((ok, no) => { const r = indexedDB.open("sagebrush-board-history"); r.onerror = () => no(r.error); r.onsuccess = () => { const db = r.result; if (!db.objectStoreNames.contains("history")) { db.close(); return ok([]); } const q = db.transaction("history").objectStore("history").getAll(); q.onsuccess = () => { db.close(); ok(q.result.filter((x) => x.env?.patch !== undefined).map((x) => ({ nb: x.nb, step: x.env.meta?.step ?? null, label: x.env.meta?.author?.label ?? null, place: x.env.meta?.author?.place ?? null }))); }; }; })`);
+    await ev(`${REG}.create('/v.board.json', new TextEncoder().encode(${JSON.stringify(vBoard("first"))})).then(() => true)`);
+    await ev(`(() => { const open = IDBFactory.prototype.open; globalThis.__idbOpen = open; IDBFactory.prototype.open = function (name, ...a) { if (name === "sagebrush-board-history") throw new Error("no storage"); return open.call(this, name, ...a); }; return true; })()`);
+    await say("VBNOTT", did("VBNOTT", 2));
+    ok("F-boardtt-refused", /TimeTravel isn't available/.test(results.at(-1) ?? "") && /nothing was written/.test(results.at(-1)) && (await text()) === "first", "TimeTravel can't be opened: the change is refused, the board as it was", results.at(-1));
+    await ev(`(IDBFactory.prototype.open = globalThis.__idbOpen, true)`);
+    await say("VBSTALE", did("VBSTALE", 1));
+    ok("F-boardtt-stale", (await text()) === "first" && (await kept()).length === 0, "a stale revision: refused, and no version kept", { r: results.at(-1), kept: await kept() });
+    await say("VBCLOSED", did("VBCLOSED", 2));
+    const one = await kept();
+    ok("F-boardtt-closed", (await text()) === "second" && one.length === 2 && one[0].step === "before" && one[1].step === "after" && one.every((v) => /Agent 1B/.test(v.label ?? "") && v.place === "this browser" && /^board:local:[0-9a-f]{12}:[0-9a-f]{32}$/.test(v.nb)), "a board that isn't open: the board before and the result, each with the chat's model", { r: results.at(-1), one });
+    // (a picture the board carries, which the version before keeps only by its name: stored for sure first, or nothing written)
+    {
+      const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", withPicture = JSON.stringify({ format: "sagebrush-board", version: 1, title: "P", images: { dot: { w: 1, h: 1, src: "data:image/png;base64," + PNG } }, nodes: [{ id: "n", text: "with a picture", image: "dot", x: 0, y: 0 }] });
+      const stored = () => ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-board-images"); r.onsuccess = () => { const db = r.result; if (!db.objectStoreNames.contains("blobs")) { db.close(); return ok([]); } const q = db.transaction("blobs").objectStore("blobs").getAllKeys(); q.onsuccess = () => { db.close(); ok(q.result); }; }; })`);
+      await ev(`${REG}.create('/dot.board.json', new TextEncoder().encode(${JSON.stringify(withPicture)})).then(() => true)`);
+      const versions = (await kept()).length;
+      await ev(`(() => { const P = IDBObjectStore.prototype; globalThis.__idbPut = P.put; P.put = function (v, ...a) { const r = globalThis.__idbPut.call(this, v, ...a), t = this.transaction; if (t.db.name === "sagebrush-board-images") r.addEventListener("success", () => t.abort()); return r; }; return true; })()`);
+      await say("VBPIC", did("VBPIC", 2));
+      await ev(`(IDBObjectStore.prototype.put = globalThis.__idbPut, true)`);
+      ok("F-boardtt-picture-lost", /a picture in it couldn't be kept/.test(results.at(-1) ?? "") && /nothing was written/.test(results.at(-1)) && (await fileText("/dot.board.json")).includes(PNG) && (await kept()).length === versions, "a picture in the board can't be stored: the change is refused, the board and its picture as they were", results.at(-1));
+      await say("again VBPIC", `/again VBPIC/.test(${TEXT}(document.getElementById('log'))) && [...${TEXT}(document.getElementById('log')).matchAll(/done VBPIC after 2 tool calls?/g)].length > 1 && document.querySelector('#stop').hidden`);
+      const names = await stored();
+      ok("F-boardtt-picture", JSON.parse(await fileText("/dot.board.json")).nodes[0].text === "no picture" && names.length === 1 && (await kept()).length === versions + 2, "…and once it can: written, the picture in this browser's store, which the version before names", { r: results.at(-1), names });
+    }
+    const others = new Set((await kept()).map((v) => v.nb));
+    // (the write made, its result's version not stored: the agent is told, and the board before is kept)
+    await ev(`${REG}.create('/w.board.json', new TextEncoder().encode(${JSON.stringify(vBoard("early"))})).then(() => true)`);
+    await ev(`(() => { const P = IDBObjectStore.prototype; globalThis.__idbPut = [P.put, P.add]; for (const k of ["put", "add"]) { const was = P[k]; P[k] = function (v, ...a) { if (this.transaction.db.name === "sagebrush-board-history" && v?.env?.meta?.step === "after") throw new DOMException("no room", "QuotaExceededError"); return was.call(this, v, ...a); }; } return true; })()`);
+    await say("VBLATE", did("VBLATE", 2));
+    await ev(`([IDBObjectStore.prototype.put, IDBObjectStore.prototype.add] = globalThis.__idbPut, true)`);
+    const late = (await kept()).filter((v) => !others.has(v.nb));
+    ok("F-boardtt-late", JSON.parse(await fileText("/w.board.json")).nodes[0].text === "late" && /^Wrote [\s\S]*Note: TimeTravel didn't keep this change as its own version/.test(results.at(-1) ?? "") && late.length === 1 && late[0].step === "before" && /The change to [^\n]*w\.board\.json[^\n]* was made, but TimeTravel didn't keep a version of its result; the state before it is there\.(?! The notebook)/.test(await logText()), "the result's version not stored: written, the agent and the person told, the board before kept", { r: results.at(-1), late });
+    await say("VBOPEN", did("VBOPEN", 1));
+    const frame = `[...document.querySelectorAll('iframe.board-frame')].at(-1).contentDocument`, bb = (n) => `${frame}.querySelector('[data-sbb="${n}"]')`;
+    await until(`/second/.test(${frame}?.body?.innerText ?? '')`);
+    await say("VBSHOWN", did("VBSHOWN", 2));
+    await until(`/third/.test(${frame}.body.innerText)`);
+    // (the open board's own version of it, if it made one, would be here by now)
+    await sleep(2500);
+    const two = (await kept()).filter((v) => v.nb === one[0].nb);
+    ok("F-boardtt-open", two.length === 3 && two[2].step === "after" && /Agent 1B/.test(two[2].label ?? "") && new Set(two.map((v) => v.nb)).size === 1, "an open board: the result kept once, as the agent's, in the same history", { r: results.at(-1), two });
+    await ev(`(${bb("timetravel")}.click(), true)`);
+    await until(`!${bb("tt")}.hidden && /^Version 3 of 3/.test(${bb("ttwhen")}.textContent)`);
+    const at = async (i, shown) => { await ev(`(() => { const s = ${bb("ttslider")}; s.value = "${i}"; s.dispatchEvent(new (${frame}.defaultView.Event)("input")); return true; })()`); await until(`/^Version ${i + 1} of 3/.test(${bb("ttwhen")}.textContent) && new RegExp("${shown}").test(${frame}.body.innerText)`); return ev(`${bb("ttwhen")}.textContent`); };
+    const lines = [await at(0, "first"), await at(1, "second"), await at(2, "third")];
+    ok("F-boardtt-said", lines.every((l) => /Agent 1B/.test(l)) && /before/.test(lines[0]), "TimeTravel shows each version, and says whose change it was", lines);
+    // ---- the person's own change of it (back to version 2), then the agent's again: each once, each its maker's
+    await ev(`(${bb("ttclose")}.click(), ${bb("edit")}.click(), true)`);
+    await sleep(300);
+    await ev(`(${bb("timetravel")}.click(), true)`);
+    await until(`!${bb("tt")}.hidden && /^Version 3 of 3/.test(${bb("ttwhen")}.textContent)`);
+    await at(1, "second");
+    await ev(`(${bb("ttrevert")}.click(), true)`);
+    for (let i = 0; i < 100 && (await text()) !== "second"; i++) await sleep(50);
+    await say("VBAGAIN", did("VBAGAIN", 2));
+    await until(`/fourth/.test(${frame}.body.innerText)`);
+    await sleep(2500);
+    const all = (await kept()).filter((v) => v.nb === one[0].nb);
+    ok("F-boardtt-person", (await text()) === "fourth" && all.length === 5 && all[3].step === null && all[3].label === null && all[4].step === "after" && /Agent 1B/.test(all[4].label ?? ""), "the person's own change is a version without an agent, the agent's next one the agent's, nothing twice", { r: results.at(-1), all: all.map((v) => [v.step, v.label]) });
+    await ev(`([...document.querySelectorAll('#artifacts [data-close]')].find((b) => /v\\.board\\.json$/.test(b.dataset.close)).click(), true)`);
+  }
+
+  // ---- the board, its versions and its log stay in step whatever comes between: written directly, as the tools do, from
+  // this page and from a second tab (its own modules, connections and queue)
+  {
+    // (as a click opens one)
+    await send("Runtime.evaluate", { expression: `(globalThis.__second = window.open(location.href), 1)`, userGesture: true });
+    await ev(`(async () => {
+      const second = globalThis.__second; if (!second) throw new Error("no second tab");
+      const T = globalThis.__t = { S: Symbol.for('sagebrush.file-locations.v1') };
+      for (let i = 0; i < 400 && !second[T.S]?.registered.get('browser'); i++) await new Promise((r) => setTimeout(r, 50));
+      T.one = globalThis[T.S].registered.get('browser'); T.two = second[T.S].registered.get('browser');
+      T.board = (text, more) => JSON.stringify({ format: "sagebrush-board", version: 1, title: "K", nodes: [{ id: "n", text, x: 0, y: 0 }], ...more });
+      T.enc = (t) => new TextEncoder().encode(t);
+      T.by = (label) => ({ author: { kind: "agent", actor: "agent:test", label, place: "this browser", person: "Ada" } });
+      T.sha = async (p) => (await T.one.read(p)).sha256;
+      T.doc = async (p) => JSON.parse(new TextDecoder().decode((await T.one.read(p)).bytes));
+      T.make = (p, text) => T.one.create(p, T.enc(T.board(text)));
+      T.write = (l, p, text, sha, label) => l.writeIfUnchanged(p, T.enc(text), sha, T.by(label)).then((r) => r.ok ? "ok" : r.conflict ? "conflict" : r.missing ? "missing" : "?", (e) => e.code + ": " + e.message);
+      const get = (db, store, how) => new Promise((ok, no) => { const r = indexedDB.open(db); r.onerror = () => no(r.error); r.onsuccess = () => { const d = r.result, q = how(d.transaction(store).objectStore(store)); q.onsuccess = () => { d.close(); ok(q.result); }; }; });
+      // (a board's versions: its step, whose, and the texts in its patch)
+      T.kept = async (ref) => (await get("sagebrush-board-history", "history", (st) => st.getAll())).filter((x) => x.env?.patch !== undefined && x.nb.startsWith("board:local:" + ref)).map((x) => [x.env.meta?.step ?? null, x.env.meta?.author?.label ?? null, JSON.stringify(x.env.patch)]);
+      T.ref = async (p) => (await get("sagebrush-workspace", "entries", (st) => st.get(p))).ref;
+      T.keys = (ref) => Object.keys(localStorage).filter((k) => k.includes(ref));
+      // (what is asked for while this holds the workspace's lock waits for it, in order)
+      T.hold = (f) => navigator.locks.request("sagebrush-workspace", f);
+      // (while f runs, this page's shared asks for that lock, a version kept outside a write's own hold, come 800 ms late)
+      T.late = async (f) => { const L = Object.getPrototypeOf(navigator.locks), was = L.request; L.request = function (name, o, ...a) { return name === "sagebrush-workspace" && o?.mode === "shared" ? new Promise((r) => setTimeout(r, 800)).then(() => was.call(this, name, o, ...a)) : was.call(this, name, o, ...a); }; try { return await f(); } finally { L.request = was; } };
+      return true;
+    })()`);
+    const steps = (v) => v.map((x) => x[0] + ":" + x[1]).join(" ");
+
+    // (two pages at once over one revision: one is written, the other refused, and only the first one's versions kept)
+    const race = await ev(`(async () => { const T = __t, out = [];
+      for (let i = 0; i < 4; i++) { const p = "/race" + i + ".board.json"; await T.make(p, "A"); const sha = await T.sha(p);
+        const r = await T.late(() => Promise.all([T.write(T.one, p, T.board("B"), sha, "One"), T.write(T.two, p, T.board("C"), sha, "Two")]));
+        out.push({ r, text: (await T.doc(p)).nodes[0].text, kept: await T.kept(await T.ref(p)) }); }
+      return out; })()`);
+    ok("F-boardkeep-race", race.every((x) => { const won = x.r.indexOf("ok"), who = ["One", "Two"][won]; return won >= 0 && x.r[1 - won] === "conflict" && x.text === "BC"[won] && steps(x.kept) === `before:${who} after:${who}`; }), "two pages at once over one revision: one written, the refused one leaves no version", race);
+
+    // (one page's write, another's over it as soon as it is there: the history in the order they were made)
+    const chain = await ev(`(async () => { const T = __t, out = [];
+      for (let i = 0; i < 4; i++) { const p = "/chain" + i + ".board.json"; await T.make(p, "A"); const sha = await T.sha(p);
+        const [first, second] = await T.late(async () => { const first = T.write(T.one, p, T.board("B"), sha, "One");
+          while ((await T.doc(p)).nodes[0].text !== "B") await new Promise((r) => setTimeout(r, 1));
+          const second = await T.write(T.two, p, T.board("C"), await T.sha(p), "Two"); return [await first, second]; });
+        out.push({ r: [first, second], text: (await T.doc(p)).nodes[0].text, kept: await T.kept(await T.ref(p)) }); }
+      return out; })()`);
+    ok("F-boardkeep-order", chain.every((x) => x.r.join() === "ok,ok" && x.text === "C" && steps(x.kept) === "before:One after:One after:Two" && /"C"/.test(x.kept[2][2])), "two pages one after the other: the newest version is the board as it is", chain);
+
+    // (moved, or in Trash, once the write has asked but before its turn: refused, no version)
+    const moved = await ev(`(async () => { const T = __t, out = [];
+      for (const how of ["move", "trash"]) { const p = "/" + how + ".board.json"; await T.make(p, "A"); const sha = await T.sha(p), ref = await T.ref(p);
+        let w, m; await T.hold(async () => { w = T.write(T.one, p, T.board("B"), sha, "One"); await new Promise((r) => setTimeout(r, 300)); m = how === "move" ? T.two.rename(p, "/elsewhere.board.json") : T.two.trash(p); await new Promise((r) => setTimeout(r, 300)); });
+        out.push({ how, r: await w, m: await m.then(() => "ok", (e) => String(e.message)), kept: await T.kept(ref) }); }
+      return out; })()`);
+    ok("F-boardkeep-moved", moved.every((x) => x.m === "ok" && (x.r === "ok" ? x.kept.length === 2 : x.kept.length === 0)), "moved or put in Trash while the write waits: written with both versions, or refused with none", moved);
+
+    // (sync's journal begun while the write opens the board's TimeTravel: refused under the lock too, nothing written)
+    const journal = await ev(`(async () => { const T = __t, p = "/journal.board.json"; await T.make(p, "A"); const sha = await T.sha(p), ref = await T.ref(p);
+      const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-workspace"); r.onsuccess = () => ok(r.result); }), P = IDBDatabase.prototype, was = P.transaction;
+      let begun = false, before;
+      const put = (v) => new Promise((ok, no) => { const tx = was.call(db, "meta", "readwrite"), st = tx.objectStore("meta"), g = st.get("journal"); g.onsuccess = () => { before ??= g.result; st.put(v ?? before, "journal"); }; tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });
+      P.transaction = function (...a) { if (!begun && this.name === "sagebrush-board-history") { begun = true; put({ v: 1, active: true }); } return was.apply(this, a); };
+      let r; try { r = await T.write(T.one, p, T.board("B"), sha, "One"); } finally { P.transaction = was; await put(null); db.close(); }
+      return { r, begun, text: (await T.doc(p)).nodes[0].text, kept: await T.kept(ref) }; })()`);
+    ok("F-boardkeep-journal", /^invalid: .*sync's journal/.test(journal.r) && journal.begun && journal.text === "A" && journal.kept.length === 0, "sync's journal begun while the write waits: refused, the board and its history as they were", journal);
+
+    // (the log's entry can't be written: neither is the board)
+    const log = await ev(`(async () => { const T = __t, p = "/log.board.json"; await T.make(p, "A"); const sha = await T.sha(p), P = IDBObjectStore.prototype, was = [P.put, P.add];
+      for (const k of ["put", "add"]) { const f = P[k]; P[k] = function (...a) { if (this.name === "ops") throw new DOMException("no room", "QuotaExceededError"); return f.apply(this, a); }; }
+      let r; try { r = await T.write(T.one, p, T.board("B"), sha, "One"); } finally { [P.put, P.add] = was; }
+      return { r, text: (await T.doc(p)).nodes[0].text, again: await T.write(T.one, p, T.board("C"), sha, "One"), kept: await T.kept(await T.ref(p)) }; })()`);
+    ok("F-boardkeep-log", log.r !== "ok" && log.r !== "conflict" && log.text === "A" && log.again === "ok" && steps(log.kept) === "before:One after:One", "a write that fails leaves the board as it was, and the next one is made", log);
+
+    // (what the board's page couldn't open isn't written over a board it can)
+    const unread = await ev(`(async () => { const T = __t, p = "/unread.board.json"; await T.make(p, "A"); const sha = await T.sha(p), out = [];
+      for (const t of [T.board("B", { version: 2 }), T.board("B", { nodes: [{ id: "n", text: "x" }, { id: "n", text: "y" }] })]) out.push(await T.write(T.one, p, t, sha, "One"));
+      return { out, text: (await T.doc(p)).nodes[0].text, kept: await T.kept(await T.ref(p)) }; })()`);
+    ok("F-boardkeep-unread", /^invalid: .*later Sagebrush/.test(unread.out[0]) && /^invalid: .*two items/.test(unread.out[1]) && unread.text === "A" && unread.kept.length === 0, "a board of a later version, or with an id twice: refused, nothing written", unread);
+
+    // (Trash emptied as soon as the write is made: nothing of the board is left, its history's name neither)
+    const gone = await ev(`(async () => { const T = __t, p = "/gone.board.json"; await T.make(p, "A"); const sha = await T.sha(p), ref = await T.ref(p);
+      const r = await T.late(async () => { const w = T.write(T.one, p, T.board("B"), sha, "One");
+        while ((await T.doc(p)).nodes[0].text !== "B") await new Promise((r) => setTimeout(r, 1));
+        const { path } = await T.two.trash(p); await T.two.unlink(path); return w; }); await new Promise((r) => setTimeout(r, 300));
+      return { r, keys: T.keys(ref), kept: await T.kept(ref) }; })()`);
+    ok("F-boardkeep-gone", gone.r === "ok" && gone.keys.length === 0 && gone.kept.length === 0, "Trash emptied right after the write: its history and its name in this browser are gone", gone);
+
+    // (a picture carried in an open board's change: kept once, as the agent's)
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    // (the second tab closed: this one is in front again, and drawn)
+    await ev(`(globalThis.__second.close(), true)`); await send("Page.bringToFront");
+    await ev(`__t.make("/pic.board.json", "plain").then(() => true)`);
+    await ev(`(() => { const f = document.createElement("iframe"); f.id = "picboard"; f.style.cssText = "position:fixed;left:0;top:0;z-index:99999;width:900px;height:600px"; return __t.ref("/pic.board.json").then((ref) => { f.src = "/board/?doc=local:" + ref; document.body.append(f); return true; }); })()`);
+    const pb = `document.getElementById("picboard").contentWindow`;
+    await until(`!!${pb}?.sagebrush?.board?.snapshot().items.length`, 60000);
+    const pic = await ev(`(async () => { const T = __t, p = "/pic.board.json"; const r = await T.write(T.one, p, T.board("B", { images: { pic: { w: 1, h: 1, src: ${JSON.stringify(png)} } }, nodes: [{ id: "n", text: "shown", image: "pic", x: 0, y: 0 }] }), await T.sha(p), "One");
+      for (let i = 0; i < 200 && !/shown/.test(JSON.stringify(${pb}.sagebrush.board.snapshot().doc)); i++) await new Promise((r) => setTimeout(r, 50));
+      await ${pb}.sagebrush.board.versions(); await new Promise((r) => setTimeout(r, 2500));
+      ${pb}.sagebrush.board.focus(["n"]); let shown = false; for (let i = 0; i < 100 && !shown; i++) { await new Promise((r) => setTimeout(r, 50)); shown = !!${pb}.document.querySelector("img[src^='blob:']"); }
+      return { r, kept: await T.kept(await T.ref(p)), shown }; })()`);
+    ok("F-boardkeep-picture", pic.r === "ok" && pic.shown && steps(pic.kept) === "before:One after:One" && !/data:image/.test(JSON.stringify(pic.kept)), "a picture in an open board's change: the board before and the result, once each", { ...pic, kept: pic.kept.map((x) => [x[0], x[1], x[2].slice(0, 200)]) });
+    await ev(`(document.getElementById("picboard").remove(), true)`);
+  }
 
   // ---- open answered after the person switched to another chat: the file goes to the chat whose agent asked (#21554 r1-25)
   await ev(`${REG}.create('/other.md', new TextEncoder().encode('other\\n')).then(() => true)`);

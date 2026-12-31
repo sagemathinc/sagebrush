@@ -948,6 +948,10 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const of = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page", "older-files.ts")], outdir: join(DIST, ".agents-om"), naming: "older-files.js", target: "browser", format: "esm", minify: true });
   if (!of.success) { for (const l of of.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's older files (agents/older-files.js)", of]);
+  // (a board's TimeTravel, as an agent's change of a board keeps its versions in it: fetched when an agent first changes one)
+  const bv = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "board", "agent-versions.ts")], outdir: join(DIST, ".agents-om"), naming: "board-versions.js", target: "browser", format: "esm", minify: true });
+  if (!bv.success) { for (const l of bv.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's boards' versions (agents/board-versions.js)", bv]);
   // (WebLLM, for a model on this browser's GPU: its worker, a file of its own (/agents/webllm-worker.js, ~6 MB), fetched
   //  only when a chat uses such a model; never in agents.js or open-models.js. __dirname, which Bun inlines as the
   //  package's absolute directory in this checkout: undefined, as for the engine worker above; only Node would use it)
@@ -1214,6 +1218,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   copyFileSync(join(DIST, ".agents-om", "global.js"), join(DIST, "agents", "global.js"));
   copyFileSync(join(DIST, ".agents-om", "agent-file.js"), join(DIST, "agents", "agent-file.js"));
   copyFileSync(join(DIST, ".agents-om", "older-files.js"), join(DIST, "agents", "older-files.js"));
+  copyFileSync(join(DIST, ".agents-om", "board-versions.js"), join(DIST, "agents", "board-versions.js"));
   rmSync(join(DIST, ".agents-om"), { recursive: true, force: true });
   // (and "How to connect your agent to Sagebrush", a static page with no inline script: /agents/connect/, a directory's
   // index so that every host serves it without a .html: the site's assets and the preview Worker alike)
@@ -1262,7 +1267,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
     // (the Agents page itself is the site's first page: SITE_MOVED)
     rmSync(join(siteDir, "public", "agents", "index.html"), { force: true });
-    for (const f of ["agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "bookmarks.js", "project-window.js", "activity.js", "usage.js", "settings.js", "memory.js", "global.js", "agent-file.js", "older-files.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "bookmarks.js", "project-window.js", "activity.js", "usage.js", "settings.js", "memory.js", "global.js", "agent-file.js", "older-files.js", "board-versions.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // The site's own pages at other addresses than here in web/dist, whose first page is the notebook page (the CLI, the apps and
