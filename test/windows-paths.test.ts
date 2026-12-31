@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { pathJoin } from "../src/compile";
@@ -223,6 +223,7 @@ if (process.platform !== "win32") {
     if (k === "unlinkSync" && p === b && on("both-held")) no("EIO");
     if (k === "lstatSync" && p === b && removed && on("target-new")) { removed = false; another(b); }
     if (k === "chmodSync" && p === b && on("chmod-no")) no("EPERM");
+    if (k === "lstatSync" && p === a && on("look-")) { pair = null; if (b.includes("look-EIO")) no("EIO"); raw.unlinkSync(real(a)); }
   };
   const back = (p) => (p === top ? "C:\\\\" : p.startsWith(top + "/") ? "C:\\\\" + p.slice(top.length + 1).replace(/[/]/g, "\\\\") : p);
   for (const k of ["openSync", "statSync", "lstatSync", "readFileSync", "writeFileSync", "existsSync", "readdirSync", "accessSync", "mkdirSync", "rmdirSync", "unlinkSync", "chmodSync", "utimesSync", "appendFileSync", "statfsSync"]) { const f = fs[k]; fs[k] = numbered((p, ...a) => (asked(k, p), f.call(fs, real(p), ...a))); }
@@ -617,8 +618,7 @@ test("a whole path as Windows writes it, from a folder on a drive, a share, or o
   for (const [base, p, whole] of rows) assert.equal(windowsFullPath(base, p), whole, `${p} from ${base}`);
 });
 
-test("Windows: os.rename loses no file, whatever another program does beside it (the stand-in alone)", { skip: process.platform === "win32" }, () => {
-  assert.deepEqual(onWindows(String.raw`import os, stat
+const MOVE = String.raw`import os, stat
 def names():
     out = []
     for n in sorted(os.listdir(".")):
@@ -639,13 +639,12 @@ def move(new, mode=0o444, there=None):
     except OSError as e:
         said = "%s %s %s" % (type(e).__name__, e.errno, e.winerror)
     print(new, said, names())
-# (a folder that tells ONE from one: two files)
-move("ONE", there="another's")
-move("other")
-for new in ("source-new", "source-late", "target-gone", "both-held", "old-held", "target-new", "chmod-no", "link-ENOTSUP", "link-EIO"):
+`;
+test("Windows: os.rename loses no file, whatever another program does beside it (the stand-in alone)", { skip: process.platform === "win32" }, () => {
+  assert.deepEqual(onWindows(MOVE + String.raw`move("other")
+for new in ("source-new", "source-late", "target-gone", "both-held", "old-held", "target-new", "chmod-no", "link-ENOTSUP", "link-EIO", "look-EIO", "look-gone"):
     move(new)
 move("old-held", 0o644)`), [
-    "ONE FileExistsError 17 183 [('ONE', \"another's\", 'rw'), ('one', 'mine', 'r')]",
     "other moved [('other', 'mine', 'r')]",
     "source-new moved [('one', \"another's\", 'rw'), ('source-new', 'mine', 'r')]",
     "source-late PermissionError 13 32 [('one', \"another's\", 'rw'), ('source-late', 'mine', 'r')]",
@@ -656,6 +655,24 @@ move("old-held", 0o644)`), [
     "chmod-no moved [('chmod-no', 'mine', 'rw')]",
     "link-ENOTSUP moved [('link-ENOTSUP', 'mine', 'r')]",
     "link-EIO OSError 5 None [('one', 'mine', 'r')]",
+    "look-EIO OSError 5 None [('look-EIO', 'mine', 'r'), ('one', 'mine', 'r')]",
+    "look-gone moved [('look-gone', 'mine', 'r')]",
     "old-held PermissionError 13 32 [('one', 'mine', 'rw')]",
+  ]);
+});
+
+// (asked of the folder itself: a Mac's disk usually takes ONE for one, and has no two such files to keep apart)
+const oneCase = (): string | false => {
+  const d = folder();
+  try {
+    writeFileSync(path.join(d, "one"), "");
+    return existsSync(path.join(d, "ONE")) && "this folder doesn't tell ONE from one: no two files to keep apart";
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+};
+test("Windows: os.rename of one to ONE where these are two files (the stand-in alone)", { skip: process.platform === "win32" || oneCase() }, () => {
+  assert.deepEqual(onWindows(MOVE + String.raw`move("ONE", there="another's")`), [
+    "ONE FileExistsError 17 183 [('ONE', \"another's\", 'rw'), ('one', 'mine', 'r')]",
   ]);
 });

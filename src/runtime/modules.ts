@@ -3847,8 +3847,15 @@ newBuiltinModule("os", (m) => {
         if (sameFile(now, one) && (Number(now.mode) & 0o200) !== 0) fs.chmodSync(p, Number(one.mode) & 0o777);
       } catch {}
     };
-    // (another file under the old name by now isn't ours to remove; ours has its new name)
-    if (ours(from)) {
+    // (another file under the old name by now isn't ours to remove; ours has its new name. Where the system can't say whose the old
+    // name is, both stay, and its error is told)
+    let old: any = null;
+    try {
+      old = fs.lstatSync(from, { bigint: true });
+    } catch (e: any) {
+      if (e?.code !== "ENOENT") throw e;
+    }
+    if (old !== null && sameFile(old, one)) {
       try {
         fs.unlinkSync(from);
       } catch (e) {
