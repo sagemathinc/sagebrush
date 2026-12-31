@@ -1554,6 +1554,7 @@
   }
   @media (pointer: coarse) {
     .ft-menu button { padding-top: 10px; padding-bottom: 10px; font-size: 15px; } .ft-menu kbd, #send-menu kbd { display: none; }
+    body.ui-next:not(.host-opening) .top #who[data-chat] { min-height: max(36px, calc(1lh + 8px)); align-content: center; }
     body.ui-next .top button { min-height: 36px; } body.ui-next .top :is(#chat-close, .icon, .sb-find-btn) { min-width: 36px; } body.ui-next .top .sb-find-btn { justify-content: center; }
     .composer .row #send-mode { min-width: 36px; min-height: 36px; }
     .tab { min-height: 36px; } .tab-x { min-width: 32px; min-height: 34px; margin-left: -8px; } .pane-head .icon { min-width: 36px; min-height: 36px; }
@@ -1590,6 +1591,8 @@
   @media (min-width: 481px) { body.ui-next .top .top-actions { min-width: min-content; } body.ui-next .top :is(.top-tools, .ht-open) { flex: none; } }
   /* (between a phone and a wide window: one row, and the name gives way, not the ✕) */
   @media (min-width: 481px) and (max-width: 900px) { body.ui-next .top { flex-wrap: nowrap; } body.ui-next .top #who { display: block; flex: 0 1 auto; text-align: left; } body.ui-next .top #who .conn { display: inline-block; vertical-align: middle; margin-right: 8px; } }
+  /* (…the narrowest of these as near each other as on a phone: with the most in it and a wide font the ✕ was past the edge) */
+  @media (min-width: 481px) and (max-width: 560px) { body.ui-next main > .top { column-gap: 4px; padding-inline: 8px 16px; } }
   /* (the narrow ones: room for a count of files and of unread turns in the second row; the narrowest have Terminal in the first) */
   @media (max-width: 390px) {
     body.ui-next main > .top { column-gap: 4px; padding-inline: 8px 16px; } body.ui-next .top button#who { margin-left: -2px; }
