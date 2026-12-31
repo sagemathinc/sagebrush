@@ -596,6 +596,11 @@
   "owner": "sage layer (prime_pi engine route)",
   "reason": "the engine route's range and its tables' fit in the prime sieve's heap share: otherwise the sieve answers, with its own admission (_admit_prime_sieve); refuses nothing"
  },
+ "lib/sage_all.py :: random_matrix :: NotImplementedError: random_matrix(..., algorithm='echelonizable') over Finite Field of size 7 is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the help text's example of a refusal, or the names of random_matrix()'s options; not a cap"
+ },
  "lib/sage_all.py :: view :: raise NotImplementedError(\"view requires an external LaTeX installation and viewer\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",

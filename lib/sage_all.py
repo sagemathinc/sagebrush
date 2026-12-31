@@ -887,7 +887,17 @@ __all__.append("LatexExpr")
 
 
 def random_matrix(base, nrows, ncols=None, **kwds):
-    """A random matrix (over a finite field, ZZ or QQ).
+    """A random matrix over ZZ, QQ, Z/n, a finite field or a real field,
+    square if ncols is not given.
+
+    Over ZZ the entries are from 0 to x - 1, or from x to y - 1 with both;
+    over QQ num_bound and den_bound bound the numerators and denominators;
+    over a real field the options of its random_element() are taken.  With
+    density=d each entry is drawn with probability d and is 0 otherwise.
+    algorithm='unimodular' gives a matrix over ZZ or QQ with determinant 1.
+    An option or an algorithm that is not available is refused.
+    sparse=True gives a dense matrix with the same entries: sagebrush's
+    matrices are all dense.
 
     EXAMPLES::
 
@@ -895,10 +905,16 @@ def random_matrix(base, nrows, ncols=None, **kwds):
         Full MatrixSpace of 3 by 4 dense matrices over Finite Field of size 2
         sage: random_matrix(ZZ, 2).parent()
         Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+        sage: set(random_matrix(ZZ, 20, x=0, y=2).list()) == {0, 1}
+        True
+        sage: random_matrix(GF(7), 3, 4, algorithm='echelonizable', rank=2)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: random_matrix(..., algorithm='echelonizable') over Finite Field of size 7 is not available in sagebrush yet
     """
     import _sage_ffmat
     if _sage_ffmat._is_ff(base):
-        return _sage_ffmat.random_matrix(base, nrows, ncols)
+        return _sage_ffmat.random_matrix(base, nrows, ncols, **kwds)
     import _sage_matrix
     return _sage_matrix.random_matrix(base, nrows, ncols, **kwds)
 from _sage_matrix import (matrix, MatrixSpace, identity_matrix, zero_matrix, diagonal_matrix, CC, vector,
