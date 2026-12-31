@@ -448,9 +448,9 @@ def look(H):
     if H.is_directed(): r += [H.in_degree(vs), H.out_degree(vs), [sorted(H.neighbors_in(v)) for v in vs]]
     return r
 E = [(0,0),(0,1),(1,1),(1,2)]
-def G(): 
+def G():
     H = Graph(E, loops=True); H.allow_loops(False, check=False); return H
-def D(): 
+def D():
     H = DiGraph(E, loops=True); H.allow_loops(False, check=False); return H
 def IG():
     H = Graph(E, loops=True, immutable=True); H.allow_loops(False, check=False); return H
@@ -503,7 +503,7 @@ def row(title, f):
     try: a = repr(f())
     except Exception as e: a = type(e).__name__
     print(title, '->', a)
-def D(): 
+def D():
     H = DiGraph([(0,0),(0,1)],loops=True); H.allow_loops(False,check=False); return H
 def M():
     H = DiGraph([(0,0,1),(1,0,None),(0,1,1),(0,1,1),(1,1,2)],loops=True,multiedges=True); H.allow_loops(False,check=False); return H
@@ -559,7 +559,7 @@ def look(H):
     else: r += [[sorted(H.neighbors(v)) for v in vs]]
     return r + [sorted(H.edges(), key=str), H.allows_loops()]
 def hide(H):
-    H.allow_loops(True); 
+    H.allow_loops(True);
     for i in range(rnd(3)): H.add_edge(rnd(4), rnd(4), i)
     v = rnd(4); H.add_edge(v, v, 'h'); H.allow_loops(False, check=False)
     k = rnd(6)
