@@ -49,6 +49,7 @@ const GROUND = {
   "web-sync.6": { before: SITE },
   "web-sync.8": { before: SITE },
   "web-sync.9": { before: SITE },
+  "web-sync.15": { before: SITE },
   "web-browser/terminal.3": TERMINAL,
   "web-browser/terminal.4": { ...TERMINAL, after: [["node", "app/build-frontend.mjs"]] },
   "web-browser/latex": { build: { SAGEBRUSH_LATEX_PREVIEW: "test" } },

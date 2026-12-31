@@ -131,16 +131,16 @@
     "doc": "The format is used N times (Inf by default), or until a field doesn't match. The conversions are %d, %d8 to %d64, %u, %u8 to %u64, %f, %f32, %f64, %n, %x and %b with their integer types, %s, %q, %c, %[...] and %[^...], with a field width, and * to skip the field; other text in the format is matched and left out. Fields are separated by white space, or by the characters or texts of 'Delimiter'. An empty numeric field is 'EmptyValue' (NaN, and 0 in an integer class). A last line with too few fields is filled up when it ends with an end of line. The other options are 'CollectOutput', 'CommentStyle', 'EndOfLine', 'ExpChars', 'HeaderLines', 'MultipleDelimsAsOne', 'ReturnOnError', 'TextType', 'TreatAsEmpty' and 'Whitespace'. For a file, the next read goes on where this one stopped. position is the file's position, or the number of characters read.",
     "examples": [
       {
-        "code": "C = textscan('0.41 8.24 3.57', '%f');\nC{1}",
-        "expected": "\nans =\n\n    0.4100\n    8.2400\n    3.5700\n\n"
+        "code": "C = textscan('2.5 -1 40', '%f');\nC{1}",
+        "expected": "\nans =\n\n    2.5000\n   -1.0000\n   40.0000\n\n"
       },
       {
         "code": "C = textscan(sprintf('a,1\\nb,\\n'), '%s %f', 'Delimiter', ',');\nC{2}",
         "expected": "\nans =\n\n     1\n   NaN\n\n"
       },
       {
-        "code": "C = textscan('Level1 Level2', 'Level%d8');\nC{1}'",
-        "expected": "\nans =\n\n  1×2 int8 row vector\n\n   1   2\n\n"
+        "code": "C = textscan('K12 K7 K30', 'K%d8');\nC{1}'",
+        "expected": "\nans =\n\n  1×3 int8 row vector\n\n   12    7   30\n\n"
       },
       {
         "code": "C = textscan('1 2 3 4', '%f %f', 'CollectOutput', true);\nC{1}",

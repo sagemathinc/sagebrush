@@ -6,7 +6,7 @@
 // files checked against their blob ids.
 //   bun web/agents/test-delegate.mjs
 import { AgentPairing, parseReloadRecord, RELOAD_KEY } from "../workspace/agent-pair.ts";
-import { DelegateTasks, chipOf, currentOf, dropClaimedChoices, taskNewsText, TASK_NEWS_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, DELEGATE_LIMITS } from "./delegate.ts";
+import { DelegateTasks, chipOf, currentOf, dropClaimedChoices, taskNewsText, TASK_NEWS_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, DELEGATE_LIMITS, RUNS_FROM } from "./delegate.ts";
 import { grantField, titleOf } from "./delegate-ui.ts";
 import { TaskClient } from "../workspace/tasks-client.ts";
 import { TASK_RESULTS, taskEntry } from "../workspace/tasks-schema.ts";
@@ -512,6 +512,36 @@ for (const [what, event, chip] of [["failed", { type: "task_status", status: "fa
   HB.hold.clear();
   PB.revoke();
   HB.stop();
+}
+
+// ---- May run code: only on an agent whose hello says delegate.run and a version from RUNS_FROM on
+{
+  ok(RUNS_FROM.join(".") === "0.9.2", "May run code: from sagebrush-agent 0.9.2 on", RUNS_FROM);
+  const [a, b, c] = RUNS_FROM, next = `${a}.${b}.${c}`, both = ["delegate.1", "delegate.run"], doc = { path: "work/notes.txt", kind: "file", content: "x" };
+  for (const [version, features, offered, old, what] of [[next, both, true, false, "the first that may"], [`${a}.${b}.${c + 1}`, both, true, false, "a later one"], [`${a + 1}.0.0`, both, true, false, "a later one"], [`${a}.${b + 10}.0`, both, true, false, "a later one, its parts compared as numbers"],
+    ["0.9.1", both, false, true, "an older one"], ["0.9.0", both, false, true, "an older one"], ["0.8.13", both, false, true, "an older one"], ["", both, false, true, "no version"], [undefined, both, false, true, "no version"], ["next", both, false, true, "one that can't be read"], [`${next}-rc.1`, both, false, true, "one that can't be read"], [`v${next}`, both, false, true, "one that can't be read"], [`0${next}`, both, false, true, "one with a zero before a number"], [[next], both, false, true, "a list with the right one in it"],
+    [next, ["delegate.1"], false, false, "the first that may, where a task's code can't run"]]) {
+    const HR = delegateHost({ features, version: version ?? null }), DR = new DelegateTasks({ changed: () => {} }), PR = pairWith(HR);
+    DR.attach(PR); await PR.paired(); await PR.allow({ folders: ["/"], write: true, expires: null }, false);
+    const off = DR.runsOffered(); DR.turnOn(); await until(() => HR.grant?.delegate === true);
+    const got = DR.runsOffered(), said = await why(DR.start({ title: "T", prompt: "T", docs: [doc], run: true })), sent = HR.got.filter((m) => m.method === "tasks.start").length;
+    ok(!off && got === offered && DR.runsOld() === old && (offered ? said === "resolved" && sent === 1 : said === "unsupported" && sent === 0), `May run code, ${what} (${typeof version === "string" ? version : JSON.stringify(version) ?? "missing"}${features === both ? "" : ", no delegate.run"}): ${offered ? "offered" : "not offered, and not sent"}`, { off, got, old: DR.runsOld(), said, sent });
+    PR.revoke(); HR.stop();
+  }
+}
+
+// ---- a task that may run code, begun before, on an older agent: it doesn't go on there (Resume, Ask for changes); one that may not, does
+for (const [version, run, goes] of [["0.9.1", true, false], [undefined, true, false], ["0.9.2", true, true], ["0.9.1", false, true]]) {
+  const HR = delegateHost({ features: ["delegate.1", "delegate.run"], version: version ?? null }), DR = new DelegateTasks({ changed: () => {} }), PR = pairWith(HR), base = "b".repeat(40), commit = "c".repeat(40);
+  const kept = (task, status, proposal) => HR.tasks.set(task, { task, title: "T", status, run, round: 1, proposal, updated: 1, log: [{ seq: 1, event: { type: "task_status", status } }], base, commits: new Map([[base, { "work/notes.txt": { content: "x", blob: "" } }]]) });
+  const stopped = "1".repeat(32), offers = "2".repeat(32), works = "3".repeat(32); kept(stopped, "interrupted", null); kept(offers, "proposal", commit); kept(works, "working", null);
+  DR.attach(PR); await PR.paired(); await PR.allow({ folders: ["/"], write: true, expires: null }, false); DR.turnOn(); await until(() => HR.grant?.delegate === true); await DR.refresh();
+  const sent = (m) => HR.got.filter((x) => x.method === m).length, words = async (p) => { try { await p; return "done"; } catch (e) { return `${e.code}: ${e.message}`; } }, no = `unsupported: ${DELEGATE_TEXT.runsOld}`, what = `${version ?? "missing"}, ${run ? "may run code" : "no code"}`;
+  const held = DR.heldBack(works), r = await words(DR.resume(stopped)), a = await words(DR.ask(offers, { proposal: commit, seq: 1, note: "more", current: [] }));
+  ok(r === (goes ? "done" : no) && sent("tasks.resume") === +goes, `Resume (${what}): ${goes ? "it goes on" : "refused, nothing sent"}`, r);
+  ok(a === (goes ? "done" : no) && sent("tasks.ask") === +goes, `Ask for changes (${what}): ${goes ? "it goes on" : "refused, nothing sent"}`, a);
+  ok(held === !goes, `a note to one at work (${what}): ${goes ? "taken" : "held back before it's stopped"}`, held);
+  PR.revoke(); HR.stop();
 }
 
 // ---- an agent that doesn't offer Delegate: no switch

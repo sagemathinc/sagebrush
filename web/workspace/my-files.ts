@@ -47,7 +47,7 @@ import { TRASH, freePath, kindOf, nameOf as fileName, parentOf, splitExt, within
 import { gatherPresence } from "../shell/presence";
 import { syncOffIf } from "./sync-pins";
 import { untouched } from "./sync-kept";
-import { canStay, freeOf, namesIn, placeFor, stillIn, type Chats, type InCloud, type Place } from "./my-files-first";
+import { canStay, freeOf, namesIn, placeFor, stillIn, type Chats, type InCloud, StillSaved, type Place } from "./my-files-first";
 import { bindHere, bringRecords, contentHere, finishMove, otherSync, sayInstead, takes, type FinishRead, type OtherSync, type Shown, type Was } from "./my-files-other";
 import { accountHash } from "../sync-protocol/protocol";
 
@@ -200,6 +200,8 @@ export type MyFilesView = {
   /** the status line's words */
   line: string;
   message?: string;
+  /** (locked) this file is still being saved, so what was made here before signing in isn't moved into its folder yet */
+  saving?: string;
   quota?: boolean;
   /** `message` says that the account may send or keep no more in Cloud */
   full?: boolean;
@@ -274,7 +276,7 @@ const LOCKED: Record<Need, string> = {
 const whyLeft = (why: string) => (/^in Cloud there is/.test(why) ? why : /^(CorruptBlob|MissingBlob)|^HTTP (404|410|500)/.test(why) ? "Cloud couldn't give its contents, or they came damaged" : `couldn't be synced (${why.length > 120 ? why.slice(0, 120) + "…" : why})`);
 
 /** The status line: saved, waiting to sync, offline, a conflict; and why it can't sync, when it can't. */
-export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong" | "over" | "lost" | "trouble" | "deletions" | "replaced" | "coming" | "full" | "stored"> & { held?: number }): string {
+export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "saving" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong" | "over" | "lost" | "trouble" | "deletions" | "replaced" | "coming" | "full" | "stored"> & { held?: number }): string {
   const waiting = v.pending > 0 ? `${plural(v.pending, "change")} waiting to sync` : "";
   let s: string;
   switch (v.state) {
@@ -282,7 +284,7 @@ export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pendin
     case "unavailable": s = "on this device"; break;
     case "other-account": s = "this browser holds another account's My files: nothing is synced for you here"; break;
     case "other-sync": s = !v.other?.on ? "not synced" : v.other.otherAccount ? "synced with another account" : "synced by the notebook page"; break;
-    case "locked": s = `${v.need ? LOCKED[v.need] : "not syncing yet"}${waiting ? ` · ${waiting}` : ""}`; break;
+    case "locked": s = `${v.need ? LOCKED[v.need] : v.saving ? `not syncing yet: ${nameOf(v.saving)} is still being saved in this browser` : "not syncing yet"}${waiting ? ` · ${waiting}` : ""}`; break;
     case "offline": s = `offline · ${waiting || "every change is saved in this browser"}`; break;
     case "syncing": s = v.pending > 0 ? `saving ${plural(v.pending, "change")} to Cloud…` : "checking Cloud…"; break;
     case "waiting": s = waiting; break;
@@ -523,7 +525,14 @@ export class MyFiles {
         if (need === undefined) throw e;
         return await this.waitFor(need);
       }
-      bound = await this.bringIn(bound, repo);
+      // (a file of them is still being saved: they go in a moment, all that is left of them, and it's said till then)
+      try { bound = await this.bringIn(bound, repo); } catch (e) {
+        if (!(e instanceof StillSaved)) throw e;
+        this.set({ state: "locked", need: undefined, saving: e.path });
+        this.retryStart();
+        return this.view;
+      }
+      this.set({ saving: undefined });
     }
     this.binding = bound;
     if (ws.ws.name === WS_DB) setFilesBound(me);
@@ -801,11 +810,15 @@ export class MyFiles {
     }
     return [...out];
   }
-  /** One moved, and what is open of it with it. */
-  private async goes(from: string, to: string): Promise<void> {
+  /** One moved, and what is open of it with it. False: it wasn't, the person has signed out meanwhile. */
+  private async goes(from: string, to: string): Promise<boolean> {
     const then = this.h.chats?.moving?.(from);
+    // (what is typed in it, and is on its way into the file as it is now, is there first; else none of these go yet)
+    if (then?.held && !(await then.held)) { then(null); throw new StillSaved(from); }
+    if (!stillIn(this.me)) { then?.(null); return false; }
     try { await this.h.ws.rename(from, to, { retitle: false }); } catch (e) { then?.(null); throw e; }
     then?.(to);
+    return true;
   }
   /** Each of `paths`, in `from`, at the same place in `folder`, under a free name there. */
   private async moveInto(paths: string[], from: string, folder: string): Promise<void> {
@@ -817,9 +830,8 @@ export class MyFiles {
         for (let k = 2; k <= dir.split("/").length; k++) { const d = dir.split("/").slice(0, k).join("/"); if (!(await ws.stat(d))) await ws.mkdir(d); }
         const names = new Set((await ws.list(dir)).map((e) => e.path)), to = freePath(dir, ...splitExt(fileName(p)), (q) => names.has(q));
         if (!to) continue;
-        await this.goes(p, to);
-        this.h.chats?.moved(p, to);
-      } catch (e) { console.warn("my files: not moved into its folder, so only in this browser:", e); }
+        if (await this.goes(p, to)) this.h.chats?.moved(p, to);
+      } catch (e) { if (e instanceof StillSaved) throw e; console.warn("my files: not moved into its folder, so only in this browser:", e); }
     }
   }
   /** A chat whose folder isn't where it was goes on where it is by now, in `into`: moved there now, or by a start that was cut off.

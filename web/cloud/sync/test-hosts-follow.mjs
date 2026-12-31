@@ -13,7 +13,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome node web/cloud/sync/test-hosts-follow.mjs
 import { A, follow, home2, J, lab, ok, ON, DLG, origins, SECTIONS, sleep, start, stop } from "./hosts-follow-kit.mjs";
 
-await follow("hosts-follow", 4, async ({ h, load, pair, tab, text, now, title, has, seen, press, type, gone, menu, saved, look, keepCode, approve, sent, said }) => {
+await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, title, has, seen, press, type, gone, menu, saved, look, keepCode, approve, sent, said }) => {
   await lab.start();
   // ---- the first browser, and a host paired there
   const a = await tab(0);
@@ -34,7 +34,7 @@ await follow("hosts-follow", 4, async ({ h, load, pair, tab, text, now, title, h
   const r = await approve(a, b);
   ok(/It gets your files and your hosts: my lab\./.test(r.said), "a: before the digits it says what the other gets", r.said);
   ok(/It opens your files, and uses your hosts, now/.test(r.end), "a: …and after", r.end);
-  await a.send("Page.navigate", { url: "about:blank" });
+  await away(a);
   ok(await seen(b, `${SECTIONS}.includes("On my lab")`), "b: the host is there, without a link", await now(b));
   await lab.start();
   ok(await seen(b, ON, 60000), "b: the host started, and the first browser closed: it lets this one in", [await now(b), await devices()]);
@@ -55,7 +55,7 @@ await follow("hosts-follow", 4, async ({ h, load, pair, tab, text, now, title, h
   // ---- removed while the host is off
   await lab.stop();
   await a.until(`!${ON}`, 60000);
-  await b.send("Page.navigate", { url: "about:blank" });
+  await away(b);
   await menu(a, "Browsers and recovery…");
   await a.until(`(${DLG}?.querySelectorAll(".mfk-row").length ?? 0) === 2`, 30000);
   await press(a, "Remove");

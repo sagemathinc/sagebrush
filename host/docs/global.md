@@ -133,7 +133,7 @@ It can't:
 - fill the others (Limits);
 - reach a file, a terminal, a chat or a sign-in on another host, or link one.
 
-**A compromised agent in the page** can write notes and posts as an agent, 120 notes and 120 posts and claims an hour for all the page's agents together (60 for one chat), and read what's global. These are counted from the records, so loading the page again or opening another tab begins no new hour. It can't sign, confirm, pin, or say which chat it is.
+**A compromised agent in the page** can write notes and posts as an agent, 120 notes and 600 posts and claims an hour for all the page's agents together (300 posts for one chat), and read what's global. These are counted from the records, so loading the page again or opening another tab begins no new hour. It can't sign, confirm, pin, or say which chat it is.
 
 **An old browser that was signed out** has no key and no copy left. It can't connect to a host or sign. What it signed stays valid. A host it was connected to lists it as signed out.
 

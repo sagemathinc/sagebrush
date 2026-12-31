@@ -78,8 +78,10 @@ await hostPage("host-part", { ms: 0 }, async (K) => {
   const now = `(() => { const r = [...(CSS.highlights?.get("sb-find-cur") ?? [])][0]; return [document.querySelector(".sb-find-count").textContent, r?.toString() ?? "", !!r?.startContainer.parentElement?.closest("details")]; })()`;
   await pick(ECHO); await find("echoterm");
   await seen(`/^\\d of 3$/.test(document.querySelector(".sb-find-count").textContent)`, 8000);
-  const went = [await ev(now)];
-  for (let i = 0; i < 3; i++) { await ev(`(document.querySelector('button[title="Next match (Enter)"]').click(), true)`); await sleep(150); went.push(await ev(now)); }
+  // (a chat just opened may still draw the row anew: its match is marked again a moment later)
+  const marked = async (not) => { await seen(`${now}[0] !== ${J(not)} && ${now}[1] !== ""`, 4000); return ev(now); };
+  const went = [await marked("")];
+  for (let i = 0; i < 3; i++) { await ev(`(document.querySelector('button[title="Next match (Enter)"]').click(), true)`); went.push(await marked(went.at(-1)[0])); }
   const k0 = Number(went[0][0][0]);
   ok("PA-find-each", went.every(([c, w, inRow], i) => { const k = ((k0 - 1 + i) % 3) + 1; return c === `${k} of 3` && w === "echoterm" && inRow === (k === 2); }), "find goes to each match in turn, the one in a tool's output too", went);
   await key("Escape", 27);

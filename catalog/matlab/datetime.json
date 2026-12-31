@@ -7,20 +7,20 @@
     "doc": "- From numbers: the year, month and day (and hour, minute, second and millisecond); months past 12 and days past a month's end carry over, and fractional days, hours, minutes and seconds count.\n- From date vectors: rows of `[Y M D]` or `[Y M D H MI S]`.\n- From text: in the format `'InputFormat'` gives, or without one as `2014-05-26`, `2014/05/26` or `26-May-2014`, or `05/26/2014` or `26/05/2014` when a number past 12 shows which is the day, with a time such as `13:30:15.5` or not.\n- `'now'`, `'today'`, `'tomorrow'` and `'yesterday'`: the local date and time.\n- `'ConvertFrom'`: `'datenum'`, `'excel'`, `'excel1904'`, `'posixtime'`, `'juliandate'`, `'modifiedjuliandate'` or `'yyyymmdd'`.\n- `'Format'`: the display format, in the documented letters (`yyyy`, `MMM`, `dd`, `eeee`, `HH`, `mm`, `ss`, `SSS`, `a`, ...). The default shows the date alone when no value has a time of day, else the date and time (`dd-MMM-uuuu HH:mm:ss`).\n- Properties: `Format`, `Year`, `Month`, `Day`, `Hour`, `Minute`, `Second` (read and set).\n\nA datetime here has no time zone (`TimeZone` is `''`).",
     "examples": [
       {
-        "code": "t = datetime(2014, 1, 31);\ndisp(t)",
-        "expected": "   31-Jan-2014\n"
+        "code": "t = datetime(2031, 11, 7);\ndisp(t)",
+        "expected": "   07-Nov-2031\n"
       },
       {
-        "code": "t = datetime(2014, 1, 31, 10, 30, 0, 'Format', 'eeee, MMMM d, y HH:mm');\ndisp(t)",
-        "expected": "   Friday, January 31, 2014 10:30\n"
+        "code": "t = datetime(2031, 11, 7, 16, 45, 0, 'Format', 'd MMMM y (eeee), HH:mm');\ndisp(t)",
+        "expected": "   7 November 2031 (Friday), 16:45\n"
       },
       {
-        "code": "t = datetime([20140628 20140701], 'ConvertFrom', 'yyyymmdd');\ndisp(t.Month)",
-        "expected": "     6     7\n"
+        "code": "t = datetime([20310215 20311130], 'ConvertFrom', 'yyyymmdd');\ndisp(t.Month)",
+        "expected": "     2    11\n"
       },
       {
-        "code": "t = datetime('26.05.2014 13:30', 'InputFormat', 'dd.MM.yyyy HH:mm');\ndisp(t)",
-        "expected": "   26-May-2014 13:30:00\n"
+        "code": "t = datetime('7/11/2031 08h45', 'InputFormat', 'd/M/yyyy HH''h''mm');\ndisp(t)",
+        "expected": "   07-Nov-2031 08:45:00\n"
       }
     ],
     "differs": [
@@ -126,8 +126,8 @@
         "expected": "   01:30:05.25\n"
       },
       {
-        "code": "d = duration('78:34', 'InputFormat', 'mm:ss');\ndisp(d)",
-        "expected": "   01:18:34\n"
+        "code": "d = duration('26:15', 'InputFormat', 'hh:mm');\ndisp(d)",
+        "expected": "   26:15:00\n"
       }
     ],
     "differs": [
@@ -492,8 +492,8 @@
     "doc": "`kind`: `'iso'` (the default, with a year 0) or `'gregorian'` (no year 0: 0 is 1 BCE).",
     "examples": [
       {
-        "code": "t = datetime(2014,8,3,10,30,15); disp(year(t))",
-        "expected": "        2014\n"
+        "code": "t = datetime(2031,11,7,16,45,20); disp(year(t))",
+        "expected": "        2031\n"
       }
     ],
     "differs": [
@@ -517,8 +517,8 @@
     "doc": "",
     "examples": [
       {
-        "code": "t = datetime(2014,8,3,10,30,15); disp(quarter(t))",
-        "expected": "     3\n"
+        "code": "t = datetime(2031,11,7,16,45,20); disp(quarter(t))",
+        "expected": "     4\n"
       }
     ],
     "differs": [
@@ -541,8 +541,8 @@
     "doc": "`kind`: `'monthofyear'` (the default), `'name'` or `'shortname'` (a cell array of names).",
     "examples": [
       {
-        "code": "t = datetime(2014,8,3,10,30,15); disp(month(t))",
-        "expected": "     8\n"
+        "code": "t = datetime(2031,11,7,16,45,20); disp(month(t))",
+        "expected": "    11\n"
       }
     ],
     "differs": [
@@ -565,8 +565,8 @@
     "doc": "`kind`: `'weekofyear'` (the default: weeks start on Sunday, the week holding 1 January is week 1), `'weekofmonth'`, `'iso-weekofyear'` or `'iso-weekofmonth'` (weeks start on Monday; ISO week 1 holds the year's first Thursday).",
     "examples": [
       {
-        "code": "t = datetime(2014,8,3,10,30,15); disp(week(t))",
-        "expected": "    32\n"
+        "code": "t = datetime(2031,11,7,16,45,20); disp(week(t))",
+        "expected": "    45\n"
       }
     ],
     "differs": [
@@ -589,8 +589,8 @@
     "doc": "`kind`: `'dayofmonth'` (the default), `'dayofweek'` (Sunday is 1), `'iso-dayofweek'` (Monday is 1), `'dayofyear'`, `'name'` or `'shortname'`.",
     "examples": [
       {
-        "code": "t = datetime(2014,8,3,10,30,15); disp([day(t) day(t,'dayofweek') day(t,'dayofyear')])",
-        "expected": "     3     1   215\n"
+        "code": "t = datetime(2031,11,7,16,45,20); disp([day(t) day(t,'dayofweek') day(t,'dayofyear')])",
+        "expected": "     7     6   311\n"
       }
     ],
     "differs": [
@@ -613,8 +613,8 @@
     "doc": "",
     "examples": [
       {
-        "code": "t = datetime(2014,8,3,10,30,15); disp(hour(t))",
-        "expected": "    10\n"
+        "code": "t = datetime(2031,11,7,16,45,20); disp(hour(t))",
+        "expected": "    16\n"
       }
     ],
     "differs": [
@@ -638,8 +638,8 @@
     "doc": "",
     "examples": [
       {
-        "code": "t = datetime(2014,8,3,10,30,15); disp(minute(t))",
-        "expected": "    30\n"
+        "code": "t = datetime(2031,11,7,16,45,20); disp(minute(t))",
+        "expected": "    45\n"
       }
     ],
     "differs": [
@@ -662,8 +662,8 @@
     "doc": "`kind`: `'secondofminute'` (the default) or `'secondofday'`.",
     "examples": [
       {
-        "code": "t = datetime(2014,8,3,10,30,15); disp([second(t) second(t,'secondofday')])",
-        "expected": "          15       37815\n"
+        "code": "t = datetime(2031,11,7,16,45,20); disp([second(t) second(t,'secondofday')])",
+        "expected": "          20       60320\n"
       }
     ],
     "differs": [
@@ -686,8 +686,8 @@
     "doc": "",
     "examples": [
       {
-        "code": "t = datetime(2014,8,3,10,30,15); [y, m, d] = ymd(t); disp([y m d])",
-        "expected": "        2014           8           3\n"
+        "code": "t = datetime(2031,11,7,16,45,20); [y, m, d] = ymd(t); disp([y m d])",
+        "expected": "        2031          11           7\n"
       }
     ],
     "differs": [
@@ -734,8 +734,8 @@
     "doc": "",
     "examples": [
       {
-        "code": "t = datetime(2014,8,3,10,30,15); disp(timeofday(t))",
-        "expected": "   10:30:15\n"
+        "code": "t = datetime(2031,11,7,16,45,20); disp(timeofday(t))",
+        "expected": "   16:45:20\n"
       }
     ],
     "differs": [
@@ -805,8 +805,8 @@
     "doc": "- `unit`: `'year'`, `'quarter'`, `'month'`, `'week'`, `'day'`, `'hour'`, `'minute'` or `'second'`. The end of a year, quarter, month or week is its last day; the end of a day, hour, minute or second is the start of the next.\n- `'dayofweek'`: a day name, a number 1 to 7 (Sunday first), `'weekend'` or `'weekday'`.\n- `rule`: `'current'` (0), `'next'`, `'previous'`, `'nearest'` (day of week only) or an integer, or an array of them.",
     "examples": [
       {
-        "code": "disp(dateshift(datetime(2013,1,1), 'end', 'month', 0:2))",
-        "expected": "   31-Jan-2013   28-Feb-2013   31-Mar-2013\n"
+        "code": "disp(dateshift(datetime(2032,1,15), 'end', 'month', 0:2))",
+        "expected": "   31-Jan-2032   29-Feb-2032   31-Mar-2032\n"
       }
     ],
     "differs": [
@@ -829,12 +829,12 @@
     "doc": "Values past their range carry over, but a month below 1 is January. MathWorks recommends datetime for new code.",
     "examples": [
       {
-        "code": "datenum(2001, 12, 19)",
-        "expected": "\nans =\n\n      731204\n\n"
+        "code": "datenum(2031, 7, 4)",
+        "expected": "\nans =\n\n      741993\n\n"
       },
       {
-        "code": "datenum('19-May-2001', 'dd-mmm-yyyy')",
-        "expected": "\nans =\n\n      730990\n\n"
+        "code": "datenum('2031/10/23', 'yyyy/mm/dd')",
+        "expected": "\nans =\n\n      742104\n\n"
       }
     ],
     "differs": [],
@@ -856,8 +856,8 @@
     "doc": "MathWorks recommends datetime for new code.",
     "examples": [
       {
-        "code": "datevec('28.03.2005', 'dd.mm.yyyy')",
-        "expected": "\nans =\n\n        2005           3          28           0           0           0\n\n"
+        "code": "datevec('14/09/2031 18:20', 'dd/mm/yyyy HH:MM')",
+        "expected": "\nans =\n\n        2031           9          14          18          20           0\n\n"
       }
     ],
     "differs": [
@@ -885,8 +885,8 @@
         "expected": "\nans =\n\n    '2022-01-01'\n\n"
       },
       {
-        "code": "datestr([2009 4 2 11 7 18])",
-        "expected": "\nans =\n\n    '02-Apr-2009 11:07:18'\n\n"
+        "code": "datestr([2031 6 9 14 5 30])",
+        "expected": "\nans =\n\n    '09-Jun-2031 14:05:30'\n\n"
       }
     ],
     "differs": [
@@ -910,8 +910,8 @@
     "doc": "DayForm is 'short' (the default) or 'long'.",
     "examples": [
       {
-        "code": "[n, s] = weekday('21-Dec-2012')",
-        "expected": "\nn =\n\n     6\n\n\ns =\n\n    'Fri'\n\n"
+        "code": "[n, s] = weekday('14-Sep-2031')",
+        "expected": "\nn =\n\n     1\n\n\ns =\n\n    'Sun'\n\n"
       }
     ],
     "differs": [
@@ -1026,8 +1026,8 @@
     "summary": "The seconds from one date vector to another.",
     "examples": [
       {
-        "code": "etime([2012 3 27 11 50 1], [2012 3 26 11 50 0])",
-        "expected": "\nans =\n\n       86401\n\n"
+        "code": "etime([2031 3 1 0 0 10], [2031 2 28 23 59 50])",
+        "expected": "\nans =\n\n    20\n\n"
       }
     ],
     "differs": [],

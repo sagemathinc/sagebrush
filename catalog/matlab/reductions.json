@@ -125,12 +125,12 @@
     "doc": "Methods: 'previous', 'next', 'nearest', 'linear', 'spline', 'pchip', 'mean', 'median', 'mode', 'constant' with a value (one for all, or one per vector), and 'movmean' or 'movmedian' with a window (a length, or [b f]). The default dimension is the first whose size isn't 1. Name-value arguments: 'EndValues' ('extrap', the default, which fills the leading and trailing missing values by the method; 'previous', 'next', 'nearest', 'none' or a value), 'MaxGap' (interior gaps wider than it, measured between the known values around them, are left), 'SamplePoints' and 'MissingLocations'. TF marks the entries filled.",
     "examples": [
       {
-        "code": "fillmissing([1 3 NaN 4 NaN NaN 5], 'previous')",
-        "expected": "\nans =\n\n     1     3     3     4     4     4     5\n\n"
+        "code": "fillmissing([NaN 7 NaN NaN 2 NaN], 'previous')",
+        "expected": "\nans =\n\n   NaN     7     7     7     2     2\n\n"
       },
       {
-        "code": "fillmissing([1 NaN; NaN 2], 'constant', [100 1000])",
-        "expected": "\nans =\n\n           1        1000\n         100           2\n\n"
+        "code": "fillmissing([NaN 4; 6 NaN], 'constant', [-1 -2])",
+        "expected": "\nans =\n\n    -1     4\n     6    -2\n\n"
       },
       {
         "code": "fillmissing([1 NaN 3 NaN NaN 6], 'linear')",
@@ -339,16 +339,16 @@
     "doc": "The default dimension is the first whose size isn't 1. NaN values are left out of the statistics and stay NaN. Methods: 'zscore' (mean 0, standard deviation 1; 'robust': median 0, median absolute deviation 1, as MATLAB computes it), 'norm' (p-norm 1; p is 2 by default, any positive number or Inf), 'scale' ('std', 'mad', 'first', 'iqr' or a numeric scale), 'range' (to [a b], [0 1] by default; constant data gives a), 'center' ('mean', 'median' or a numeric center), 'medianiqr' (median 0, interquartile range 1), and 'center' with 'scale'. `N = (A - C) ./ S`. A must be double or single; single data is computed in single.",
     "examples": [
       {
-        "code": "normalize(1:5)",
-        "expected": "\nans =\n\n   -1.2649   -0.6325         0    0.6325    1.2649\n\n"
+        "code": "normalize([0 0 4 4 2])",
+        "expected": "\nans =\n\n    -1    -1     1     1     0\n\n"
       },
       {
-        "code": "normalize(1:5, 'range')",
-        "expected": "\nans =\n\n         0    0.2500    0.5000    0.7500    1.0000\n\n"
+        "code": "normalize([10 40 25 20], 'range')",
+        "expected": "\nans =\n\n         0    1.0000    0.5000    0.3333\n\n"
       },
       {
-        "code": "[N, C, S] = normalize(magic(3))",
-        "expected": "\nN =\n\n    1.1339   -1.0000    0.3780\n   -0.7559         0    0.7559\n   -0.3780    1.0000   -1.1339\n\n\nC =\n\n     5     5     5\n\n\nS =\n\n    2.6458    4.0000    2.6458\n\n"
+        "code": "[N, C, S] = normalize([1 10; 2 10; 3 40])",
+        "expected": "\nN =\n\n   -1.0000   -0.5774\n         0   -0.5774\n    1.0000    1.1547\n\n\nC =\n\n     2    20\n\n\nS =\n\n    1.0000   17.3205\n\n"
       },
       {
         "code": "normalize([1 2 10], 'center', 'median', 'scale', 'mad')",
@@ -413,15 +413,15 @@
     "doc": "`R = l + (A - m) ./ (M - m) .* (u - l)`, where m and M are the minimum and maximum of A's elements (NaN aside) unless 'InputMin' and 'InputMax' give them; elements outside [m, M] are first set to m or M. l, u, m and M may be arrays compatible with A: a row applies by column, a column by row. Constant data gives l, or NaN when [l, u] holds an infinity. single data gives single, all else double.",
     "examples": [
       {
-        "code": "rescale([1 2 3 4 5])",
-        "expected": "\nans =\n\n         0    0.2500    0.5000    0.7500    1.0000\n\n"
+        "code": "rescale([-3 0 9 3])",
+        "expected": "\nans =\n\n         0    0.2500    1.0000    0.5000\n\n"
       },
       {
         "code": "rescale([1 10; 3 20], -1, 1)",
         "expected": "\nans =\n\n   -1.0000   -0.0526\n   -0.7895    1.0000\n\n"
       },
       {
-        "code": "rescale([1 2 3 4 5], 'InputMin', 2, 'InputMax', 4)",
+        "code": "rescale([0 10 35 60 80], 'InputMin', 10, 'InputMax', 60)",
         "expected": "\nans =\n\n         0         0    0.5000    1.0000    1.0000\n\n"
       }
     ],
@@ -448,8 +448,8 @@
     "doc": "The default dimension is the first whose size isn't 1: a matrix loses its rows that hold a missing value, `dim` 2 its columns. 'MinNumMissing' removes only the slices with at least that many. 'MissingLocations' gives the missing entries instead of NaN. TF marks the slices removed. In a cell array of character vectors '' is missing. Integer, logical and char data have no missing value.",
     "examples": [
       {
-        "code": "rmmissing([1 3 NaN 6 NaN])",
-        "expected": "\nans =\n\n     1     3     6\n\n"
+        "code": "rmmissing([NaN 8 NaN 5 2])",
+        "expected": "\nans =\n\n     8     5     2\n\n"
       },
       {
         "code": "[R, TF] = rmmissing([1 NaN; NaN 2; 3 4])",
@@ -478,12 +478,12 @@
     "doc": "`w` is 0 (normalize by n - 1, the default), 1 (by n) or a vector of weights, one for each element along the dimension: the deviations are then from the weighted mean, their squares averaged by the weights. `std` of a scalar is 0. With `'omitnan'`, NaN elements are left out.",
     "examples": [
       {
-        "code": "std([2 4 4 4 5 5 7 9])",
-        "expected": "\nans =\n\n    2.1381\n\n"
+        "code": "std([1 3 3 6 7 10])",
+        "expected": "\nans =\n\n    3.2863\n\n"
       },
       {
-        "code": "std([2 4 4 4 5 5 7 9], 1)",
-        "expected": "\nans =\n\n     2\n\n"
+        "code": "std([1 3 3 6 7 10], 1)",
+        "expected": "\nans =\n\n     3\n\n"
       }
     ],
     "differs": [
@@ -579,8 +579,8 @@
     "doc": "`flag` 0 (the default) normalizes the standard deviation by $n - 1$, 1 by $n$. The default dimension is the first whose size isn't 1. A sample of identical values gives zeros, with `sigma` 0. A sample containing NaN gives NaN. `mu` and `sigma` are the mean and standard deviation used.",
     "examples": [
       {
-        "code": "zscore([2 4 4 4 5 5 7 9])",
-        "expected": "\nans =\n\n  Columns 1 through 7\n\n   -1.4031   -0.4677   -0.4677   -0.4677         0         0    0.9354\n\n  Column 8\n\n    1.8708\n\n"
+        "code": "zscore([1 3 3 6 7 10])",
+        "expected": "\nans =\n\n   -1.2172   -0.6086   -0.6086    0.3043    0.6086    1.5215\n\n"
       },
       {
         "code": "[Z, mu, sigma] = zscore([1 2; 3 2; 5 2])",
@@ -610,8 +610,8 @@
     "doc": "The sum of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result.",
     "examples": [
       {
-        "code": "movsum([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
-        "expected": "\nans =\n\n    12    18    13     3    -6    -6    -1     6    12     9\n\n"
+        "code": "movsum((1:7).^2, 3)",
+        "expected": "\nans =\n\n     5    14    29    50    77   110    85\n\n"
       },
       {
         "code": "movsum([1 2 3 4], [1 0], 'Endpoints', 'discard')",
@@ -642,16 +642,16 @@
     "doc": "The mean of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result.",
     "examples": [
       {
-        "code": "movmean([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
-        "expected": "\nans =\n\n  Columns 1 through 7\n\n    6.0000    6.0000    4.3333    1.0000   -2.0000   -2.0000   -0.3333\n\n  Columns 8 through 10\n\n    2.0000    4.0000    4.5000\n\n"
+        "code": "movmean((1:6).^3, 3)",
+        "expected": "\nans =\n\n    4.5000   12.0000   33.0000   72.0000  135.0000  170.5000\n\n"
       },
       {
-        "code": "movmean([4 NaN 6 -1], 3, 'omitnan')",
-        "expected": "\nans =\n\n    4.0000    5.0000    2.5000    2.5000\n\n"
+        "code": "movmean([10 NaN 20 60 NaN], 3, 'omitnan')",
+        "expected": "\nans =\n\n    10    15    40    40    60\n\n"
       },
       {
-        "code": "movmean([4 8 6 -1], 1e9)",
-        "expected": "\nans =\n\n    4.2500    4.2500    4.2500    4.2500\n\n"
+        "code": "movmean([3 9 6 2 5], 1e9)",
+        "expected": "\nans =\n\n     5     5     5     5     5\n\n"
       }
     ],
     "differs": [
@@ -704,8 +704,8 @@
     "doc": "The maximum of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'omitmissing' or 'omitnan' (the default: a NaN is left out, and a window of nothing else gives NaN), or 'includemissing' or 'includenan' (a window with a NaN gives NaN). 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as -Inf or that value. A window longer than the data is cut at its length, the same result.",
     "examples": [
       {
-        "code": "movmax([4 8 6 -1 -2 -3 -1 3 4 5], [2 0])",
-        "expected": "\nans =\n\n     4     8     8     8     6    -1    -1     3     4     5\n\n"
+        "code": "movmax([6 2 9 3 1 4 8], [2 0])",
+        "expected": "\nans =\n\n     6     6     9     9     9     4     8\n\n"
       }
     ],
     "differs": [
@@ -733,8 +733,8 @@
     "doc": "The minimum of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'omitmissing' or 'omitnan' (the default: a NaN is left out, and a window of nothing else gives NaN), or 'includemissing' or 'includenan' (a window with a NaN gives NaN). 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as Inf or that value. A window longer than the data is cut at its length, the same result.",
     "examples": [
       {
-        "code": "movmin([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
-        "expected": "\nans =\n\n     4     4    -1    -2    -3    -3    -3    -1     3     4\n\n"
+        "code": "movmin([6 2 9 3 1 4 8], 3)",
+        "expected": "\nans =\n\n     2     2     2     1     1     1     4\n\n"
       }
     ],
     "differs": [
@@ -762,8 +762,8 @@
     "doc": "The median of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result.",
     "examples": [
       {
-        "code": "movmedian([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
-        "expected": "\nans =\n\n  Columns 1 through 7\n\n    6.0000    6.0000    6.0000   -1.0000   -2.0000   -2.0000   -1.0000\n\n  Columns 8 through 10\n\n    3.0000    4.0000    4.5000\n\n"
+        "code": "movmedian([6 2 90 3 1 4 8], 3)",
+        "expected": "\nans =\n\n     4     6     3     3     3     4     6\n\n"
       },
       {
         "code": "movmedian([1 2; 3 4; 5 6], 2, 2)",
@@ -794,12 +794,12 @@
     "doc": "The variance of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result. `w` 0 (the default) normalizes by $n - 1$, 1 by $n$.",
     "examples": [
       {
-        "code": "movvar([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
-        "expected": "\nans =\n\n  Columns 1 through 7\n\n    8.0000    4.0000   22.3333   19.0000    1.0000    1.0000    9.3333\n\n  Columns 8 through 10\n\n    7.0000    1.0000    0.5000\n\n"
+        "code": "movvar([0 3 6 6 6 0], 3)",
+        "expected": "\nans =\n\n    4.5000    9.0000    3.0000         0   12.0000   18.0000\n\n"
       },
       {
-        "code": "movvar([4 8 6 -1], 3, 1)",
-        "expected": "\nans =\n\n    4.0000    2.6667   14.8889   12.2500\n\n"
+        "code": "movvar([0 3 6 6 6 0], 3, 1)",
+        "expected": "\nans =\n\n    2.2500    6.0000    2.0000         0    8.0000    9.0000\n\n"
       }
     ],
     "differs": [
@@ -827,8 +827,8 @@
     "doc": "The standard deviation of each element's window along the first dimension whose size isn't 1 (or `dim`). A window length `k` centres the window on the element (an even `k` takes one more before it than after it); `[kb kf]` takes `kb` elements before and `kf` after. `nanflag` is 'includenan' (the default: a window with NaN gives NaN) or 'omitnan'. 'Endpoints': 'shrink' (the default) cuts each window at the data's ends; 'discard' keeps only the windows wholly inside the data; 'fill' or a value reads the elements past the ends as NaN or that value. A window longer than the data is cut at its length, the same result. `w` 0 (the default) normalizes by $n - 1$, 1 by $n$.",
     "examples": [
       {
-        "code": "movstd([4 8 6 -1 -2 -3 -1 3 4 5], 3)",
-        "expected": "\nans =\n\n  Columns 1 through 7\n\n    2.8284    2.0000    4.7258    4.3589    1.0000    1.0000    3.0551\n\n  Columns 8 through 10\n\n    2.6458    1.0000    0.7071\n\n"
+        "code": "movstd([0 5 10 10 10 4], 3)",
+        "expected": "\nans =\n\n    3.5355    5.0000    2.8868         0    3.4641    4.2426\n\n"
       }
     ],
     "differs": [
@@ -856,8 +856,8 @@
     "doc": "Along the first dimension whose size isn't 1 (or `dim`). `method` is 'movmean' (the default), 'movmedian', 'gaussian' (weights $e^{-d^2/(2\\sigma^2)}$, $\\sigma$ the window over 5), 'lowess' and 'loess' (local linear and quadratic least squares with tricube weights), 'rlowess' and 'rloess' (the same, refitted 5 times with bisquare weights so outliers lose their weight), or 'sgolay' (unweighted local polynomials, degree 2 or `'Degree'`). A window length `k` centres the window (an even `k` takes one more before); `[kb kf]` takes `kb` elements before and `kf` after. The local fits keep a full window at the data's ends, moved inside it. NaN is left out (`'omitnan'`, the default) or makes the windows that weigh it NaN (`'includenan'`). `winsize` is the window as given.",
     "examples": [
       {
-        "code": "smoothdata([4 8 6 -1 -2 -3 -1 3 4 5], 'movmean', 3)",
-        "expected": "\nans =\n\n  Columns 1 through 7\n\n    6.0000    6.0000    4.3333    1.0000   -2.0000   -2.0000   -0.3333\n\n  Columns 8 through 10\n\n    2.0000    4.0000    4.5000\n\n"
+        "code": "smoothdata([0 9 0 0 6 0 3], 'movmean', 3)",
+        "expected": "\nans =\n\n    4.5000    3.0000    3.0000    2.0000    2.0000    3.0000    1.5000\n\n"
       },
       {
         "code": "smoothdata([1 NaN 3 4 5], 'gaussian', 3)",
@@ -886,25 +886,31 @@
   {
     "name": "isoutlier",
     "kind": "function",
-    "signature": "TF = isoutlier(A)\nTF = isoutlier(A, method)\nTF = isoutlier(A, 'percentiles', threshold)\nTF = isoutlier(A, movmethod, window)\nTF = isoutlier(___, dim)\nTF = isoutlier(___, 'ThresholdFactor', factor)\n[TF, L, U, C] = isoutlier(___)",
+    "signature": "TF = isoutlier(A)\nTF = isoutlier(A, method)\nTF = isoutlier(A, 'percentiles', threshold)\nTF = isoutlier(A, movmethod, window)\nTF = isoutlier(___, dim)\nTF = isoutlier(___, 'ThresholdFactor', factor)\nTF = isoutlier(___, 'SamplePoints', x)\nTF = isoutlier(A, 'gesd', 'MaxNumOutliers', n)\n[TF, L, U, C] = isoutlier(___)",
     "summary": "Which elements lie far from the others in their column.",
-    "doc": "method is 'median' (the default), 'mean' or 'quartiles'; movmethod is 'movmedian' or 'movmean'.",
+    "doc": "method is 'median' (the default), 'mean', 'quartiles', 'grubbs' (Grubbs' test, one outlier removed at a time) or 'gesd' (the generalized extreme Studentized deviate test for up to 'MaxNumOutliers' outliers); for these two 'ThresholdFactor' is the level of the test, 0.05 if not given. movmethod is 'movmedian' or 'movmean', with a window in elements, or in the units of 'SamplePoints'.",
     "examples": [
       {
-        "code": "isoutlier([57 59 60 100 59 58 57 58 300])",
-        "expected": "\nans =\n\n  1×9 logical array\n\n   0   0   0   1   0   0   0   0   1\n\n"
+        "code": "isoutlier([12 11 13 12 40 11 12 -9 13])",
+        "expected": "\nans =\n\n  1×9 logical array\n\n   0   0   0   0   1   0   0   1   0\n\n"
       },
       {
-        "code": "[TF, L, U, C] = isoutlier([60 59 49 49 58 100 61 57 48 58]);\n[L U C]",
-        "expected": "\nans =\n\n   46.8805   69.1195   58.0000\n\n"
+        "code": "[TF, L, U, C] = isoutlier([20 22 21 23 90 19 21]);\n[L U C]",
+        "expected": "\nans =\n\n   16.5522   25.4478   21.0000\n\n"
+      },
+      {
+        "code": "find(isoutlier([3 5 4 6 90 5 4 5 95 6], 'gesd', 'MaxNumOutliers', 3))",
+        "expected": "\nans =\n\n     5     9\n\n"
       }
     ],
     "differs": [
-      "Not supported: 'grubbs' and 'gesd', 'SamplePoints', tables, the center C of 'quartiles' and 'percentiles', and moving methods on data with NaN."
+      "Not supported: tables, the center C of 'quartiles' and 'percentiles', the thresholds and the center of 'grubbs' and 'gesd' (MATLAB's documentation doesn't say how they are formed), and moving methods on data with NaN.",
+      "With 'SamplePoints' whether an element at the very edge of a window belongs to it is decided by the rounded difference of the two points: for points such as 0:0.1:1 some edge elements count and others don't. Whole numbers as points have no such rounding."
     ],
     "status": "partial",
     "see_also": [
       "rmoutliers",
+      "filloutliers",
       "median",
       "prctile"
     ],
@@ -921,12 +927,12 @@
     "doc": "Outliers are found down each column, by the methods of isoutlier; dim 2 removes columns instead of rows.",
     "examples": [
       {
-        "code": "rmoutliers([57 59 60 100 59 58 57 58 300])",
-        "expected": "\nans =\n\n    57    59    60    59    58    57    58\n\n"
+        "code": "rmoutliers([12 11 13 12 40 11 12 -9 13])",
+        "expected": "\nans =\n\n    12    11    13    12    11    12    13\n\n"
       },
       {
-        "code": "rmoutliers([2 290 1 2; 1 0 323 1; 0 2 3 2; 1 1 2 3])",
-        "expected": "\nans =\n\n     0     2     3     2\n     1     1     2     3\n\n"
+        "code": "rmoutliers([5 70; 6 71; 4 69; 5 10; 99 70; 6 72])",
+        "expected": "\nans =\n\n     5    70\n     6    71\n     4    69\n     6    72\n\n"
       }
     ],
     "differs": [
@@ -935,6 +941,7 @@
     "status": "partial",
     "see_also": [
       "isoutlier",
+      "filloutliers",
       "rmmissing"
     ],
     "tags": [
@@ -970,8 +977,8 @@
     "doc": "nanflag is 'includenan' (the default) or 'omitnan'.",
     "examples": [
       {
-        "code": "rms([4 -5 1; 2 3 5; -9 1 7])",
-        "expected": "\nans =\n\n    5.8023    3.4157    5.0000\n\n"
+        "code": "rms([3 1; 4 7])",
+        "expected": "\nans =\n\n    3.5355    5.0000\n\n"
       }
     ],
     "differs": [],
@@ -994,8 +1001,8 @@
     "doc": "The two sizes must be compatible. W has the size of F - A, or is a vector as long as the dimension.",
     "examples": [
       {
-        "code": "rmse([1 2; 10 5; 9 10], [1; 9; 10])",
-        "expected": "\nans =\n\n    0.8165    2.3805\n\n"
+        "code": "rmse([10 12; 12 9], [9; 12])",
+        "expected": "\nans =\n\n    0.7071    3.0000\n\n"
       }
     ],
     "differs": [],
@@ -1049,5 +1056,132 @@
       "Duration and calendar duration arrays are unavailable."
     ],
     "status": "partial"
+  },
+  {
+    "name": "filloutliers",
+    "kind": "function",
+    "signature": "B = filloutliers(A, fillmethod)\nB = filloutliers(A, fillmethod, findmethod)\nB = filloutliers(A, fillmethod, movmethod, window)\nB = filloutliers(___, dim)\nB = filloutliers(___, Name, Value)\n[B, TF, L, U, C] = filloutliers(___)",
+    "summary": "Outliers replaced: by a value, the center, the nearer threshold, a neighbour, or interpolation between the others.",
+    "doc": "fillmethod is a number, 'center', 'clip' (the threshold passed), 'previous', 'next', 'nearest', 'linear', 'spline', 'pchip' or 'makima'. Outliers are found down each column, or along `dim`, by the methods and options of isoutlier, or given as a logical array by 'OutlierLocations'. With 'SamplePoints' the values belong to those places. TF marks the outliers; L, U and C are the thresholds and the center.",
+    "examples": [
+      {
+        "code": "filloutliers([3 5 4 6 90 5 4 5 3 6], 'linear')",
+        "expected": "\nans =\n\n  Columns 1 through 7\n\n    3.0000    5.0000    4.0000    6.0000    5.5000    5.0000    4.0000\n\n  Columns 8 through 10\n\n    5.0000    3.0000    6.0000\n\n"
+      },
+      {
+        "code": "[B, TF] = filloutliers([2 3 40; 1 2 4; 2 -90 5; 3 4 6], 'next', 'mean', 'ThresholdFactor', 1.4)",
+        "expected": "\nB =\n\n     2     3     4\n     1     2     4\n     2     4     5\n     3     4     6\n\n\nTF =\n\n  4×3 logical array\n\n   0   0   1\n   0   0   0\n   0   1   0\n   0   0   0\n\n"
+      }
+    ],
+    "differs": [
+      "'clip' and 'center' with 'grubbs' or 'gesd', and 'center' with 'quartiles' or 'percentiles', are refused, as are the thresholds and centers isoutlier doesn't give. Tables and data other than double and single are not supported.",
+      "Not yet checked against MATLAB: an outlier with no value to fill it from (as 'previous' at the start) becomes NaN, 'nearest' breaks a tie toward the next value, and 'linear' goes on along the last two values past an end.",
+      "With 'SamplePoints' whether an element at the very edge of a window belongs to it is decided by the rounded difference of the two points: for points such as 0:0.1:1 some edge elements count and others don't. Whole numbers as points have no such rounding."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isoutlier",
+      "rmoutliers",
+      "fillmissing"
+    ],
+    "tags": [
+      "data cleaning"
+    ]
+  },
+  {
+    "name": "movmad",
+    "kind": "function",
+    "signature": "M = movmad(A, k)\nM = movmad(A, [kb kf])\nM = movmad(___, dim)\nM = movmad(___, nanflag)\nM = movmad(___, 'Endpoints', e)\nM = movmad(___, 'SamplePoints', x)",
+    "summary": "Moving median absolute deviation: in each element's window, the median distance from the window's median.",
+    "doc": "The windows, `dim`, `nanflag` ('includenan', the default, or 'omitnan') and 'Endpoints' ('shrink', the default, 'discard', 'fill' or a value) are those of movmedian. With 'SamplePoints', increasing places of the elements, the window is a length in their units, or a duration if they are datetimes or durations.",
+    "examples": [
+      {
+        "code": "movmad([1 2 4 8 16 3], 3)",
+        "expected": "\nans =\n\n    0.5000    1.0000    2.0000    4.0000    5.0000    6.5000\n\n"
+      },
+      {
+        "code": "movmad([1 2 4 8 16 3], 4, 'Endpoints', 'discard')",
+        "expected": "\nans =\n\n    1.5000    3.0000    2.5000\n\n"
+      }
+    ],
+    "differs": [
+      "Tables and complex data are not supported. With 'SamplePoints' only 'Endpoints', 'shrink' is.",
+      "With 'SamplePoints' whether an element at the very edge of a window belongs to it is decided by the rounded difference of the two points: for points such as 0:0.1:1 some edge elements count and others don't. Whole numbers as points have no such rounding."
+    ],
+    "status": "partial",
+    "see_also": [
+      "movmedian",
+      "movstd",
+      "median",
+      "isoutlier"
+    ],
+    "tags": [
+      "statistics",
+      "data"
+    ]
+  },
+  {
+    "name": "detrend",
+    "kind": "function",
+    "signature": "D = detrend(A)\nD = detrend(A, n)\nD = detrend(A, n, bp)\nD = detrend(___, nanflag)\nD = detrend(___, 'Continuous', tf)\nD = detrend(___, 'SamplePoints', x)",
+    "summary": "Data less its least-squares line, or polynomial of degree n, down each column.",
+    "doc": "`n` is a degree, or 'constant' (0) or 'linear' (1, the default). `bp` gives breakpoints, as places or as a logical vector: each piece between them gets its own polynomial, and the pieces meet at the breakpoints unless 'Continuous' is false. `nanflag` is 'includenan' (the default) or 'omitnan', which fits the known values only. 'SamplePoints' are the places of the values, increasing; 1, 2, 3, ... if not given.",
+    "examples": [
+      {
+        "code": "detrend([1 2 6 3 8 10], 'constant')",
+        "expected": "\nans =\n\n   -4.0000   -3.0000    1.0000   -2.0000    3.0000    5.0000\n\n"
+      },
+      {
+        "code": "detrend([1 3 2 5])",
+        "expected": "\nans =\n\n   -0.1000    0.8000   -1.3000    0.6000\n\n"
+      },
+      {
+        "code": "round(detrend([1 2 3 10 20 30], 1, 3.5, 'Continuous', false), 10) == 0",
+        "expected": "\nans =\n\n  1×6 logical array\n\n   1   1   1   1   1   1\n\n"
+      }
+    ],
+    "differs": [
+      "Tables are not supported.",
+      "Rounding differs from MATLAB's by the order of eps times the data."
+    ],
+    "status": "partial",
+    "see_also": [
+      "polyfit",
+      "mean"
+    ],
+    "tags": [
+      "signal",
+      "data"
+    ]
+  },
+  {
+    "name": "lscov",
+    "kind": "function",
+    "signature": "x = lscov(A, B)\nx = lscov(A, B, w)\nx = lscov(A, B, C)\nx = lscov(A, B, C, alg)\n[x, stdx, mse, S] = lscov(___)",
+    "summary": "Least squares with weights w or a covariance C of the errors, with standard errors of the solution.",
+    "doc": "x minimizes (B - A*x)' * diag(w) * (B - A*x) for nonnegative weights w, or (B - A*x)' * inv(C) * (B - A*x) for a covariance matrix C, which may be singular if the equations agree with it. `alg` is 'chol' or 'orth'. stdx are the standard errors, mse the mean squared error and S the estimated covariance of x. If the columns of A depend on each other, a warning is given, and x and stdx are 0 in the columns left out.",
+    "examples": [
+      {
+        "code": "lscov([1 0; 1 1; 1 2; 1 3], [1; 3; 2; 5])",
+        "expected": "\nans =\n\n    1.1000\n    1.1000\n\n"
+      },
+      {
+        "code": "[x, stdx, mse] = lscov([1 0; 1 1; 1 2; 1 3], [1; 3; 2; 5], [1; 1; 0; 2])",
+        "expected": "\nx =\n\n    1.2963\n    1.2593\n\n\nstdx =\n\n    0.3229\n    0.1481\n\n\nmse =\n\n    0.1481\n\n"
+      }
+    ],
+    "differs": [
+      "Complex data is not supported. 'chol' and 'orth' are computed by the same method, and the messages of the errors are Sagebrush's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "mldivide",
+      "pinv",
+      "polyfit"
+    ],
+    "tags": [
+      "linear algebra",
+      "statistics"
+    ]
   }
 ]

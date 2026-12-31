@@ -1,0 +1,47 @@
+{
+ "lib/_scipy_laws_discrete.py :: _Law._search :: for end, start, sign in ((lo, -8., 1), (hi, np.where(np.isfinite(a), np.maximum(a, 1.), 1.), -1)): #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A bound inside a formula, or the range of a table; no resource refusal"
+ },
+ "lib/_scipy_laws_discrete.py :: _nchypergeom_gen._get_support :: return np.maximum(0, N - (M - n)), np.minimum(N, n) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_discrete.py :: _step :: k = np.maximum(k, a) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_discrete.py :: _sum_of :: steps = np.log(np.maximum(ratio(i[:-1], *part), 0.)) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A bound inside a formula, or the range of a table; no resource refusal"
+ },
+ "lib/_scipy_laws_discrete.py :: nchypergeom_wallenius_gen._logs :: first = np.maximum(n - x, 0) * odds #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_discrete.py :: nchypergeom_wallenius_gen._logs :: second = np.maximum(M - n - (taken - x), 0.) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_discrete.py :: poisson_binom_gen.expect :: def expect(self, func=None, args=(), loc=0, lb=None, ub=None, conditional=False, maxcount=1000, tolerance=1e-10, chunksize=32): #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "The parameters of SciPy's expect in its signature; the sum here is whole, no resource refusal"
+ },
+ "lib/_scipy_laws_discrete.py :: skellam_gen._logs :: m = np.maximum(n, 100.) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A bound inside a formula, or the range of a table; no resource refusal"
+ },
+ "lib/_scipy_laws_discrete.py :: zipfian_gen._search :: k = np.where((k > 1) & reached(np.maximum(k - 1, 1), *rows), k - 1, k) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A bound inside a formula, or the range of a table; no resource refusal"
+ }
+}

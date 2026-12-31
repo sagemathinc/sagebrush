@@ -5,9 +5,11 @@
 //   - eligible: a heavy turn still fits its 5-hour window, a typical one its week, and it isn't marked limited;
 //   - score: the weekly capacity that would otherwise expire unused, per hour until the week resets, weighted by 5-hour
 //     headroom ((1 - week) / hours-until-week-reset * (1 - five)): use first what would be lost soonest;
-//   - sticky: the conversation's current subscription is kept while it's eligible, however much better another scores
-//     (switching loses the prompt cache: the next turn reads the whole context again; and its idle process is ended, with
-//     what that left running). So the score chooses for a conversation that has none yet, or whose own is out of room;
+//   - sticky: the conversation's current subscription is kept while it's eligible, unless another's week has much more to
+//     lose: `factor` times as much an hour (switching loses the prompt cache: the next turn reads the whole context
+//     again). That is judged by the weeks alone: 5-hour headroom falls as agents work, and would have them hop. And only
+//     by numbers that were heard, of one with room in its 5 hours. So the score chooses for a conversation that has none
+//     yet, or whose own is out of room;
 //   - none eligible: one that isn't at its limit yet, however little is left of it, the conversation's own first
 //     (Pool.pick); when every one is, hold until the earliest one is eligible (and which).
 // Usage comes from Claude Code's own rate_limit_event (rate_limit_info: status, resetsAt in seconds, rateLimitType
@@ -36,6 +38,12 @@ export type Member = {
   guessed?: string[];
   /** the latest of these, and which */
   limited_until?: number; limited_by?: string;
+  /** when each of the two was last heard (ms) */
+  heard?: { five_hour?: number; seven_day?: number };
+  /** its program says that it has no 5-hour window (now) */
+  noFive?: true;
+  /** the week of one model alone, by the model's name ("opus"): it's full for that one, and says nothing of the others */
+  models?: Record<string, Window>;
   /** when its program last said something of it (ms) */
   seen?: number;
   /** whose usage this is, by the account's own mark (accounts.ts); "?": signed in, and its program doesn't say as whom */
@@ -46,8 +54,22 @@ export type Member = {
  *  no turn (limitedUntil: what the picker goes by), and when that was heard (ms, all of them). {}: its program has said
  *  nothing yet. `unsaid`: the end of the limit is this host's guess. `model`: the limit is one model's alone ("opus"). */
 export type Used = { five?: { used: number; resets: number }; week?: { used: number; resets: number }; limited?: number; unsaid?: true; model?: string; at?: number };
+/** How much more another's week must have to lose for a conversation to move to it: while its prompt cache is there, and
+ *  once that's gone, when a move costs next to nothing. (Simulated with a dozen subscriptions and 7 to 40 agents: 2 to 3 lose
+ *  least; less makes them hop, and staying till there's no room lets most weeks expire.) */
+export const MOVE_WARM = 3, MOVE_COLD = 1.2;
+/** …and that one's 5 hours are used no further than this; its numbers are no older. */
+const MOVE_FIVE = 0.6, MOVE_HEARD_MS = 2 * HOUR_MS;
 export type Cost = { typical: number; heavy: number };
 const MODEL_WEEK = /^seven_day_(opus|sonnet)$/;
+/** Whether what's known of its week is of now: heard not long ago, and that week isn't over. */
+const weekIsNow = (m: Member, now: number) => !!m.seven_day && m.seven_day.resets_at * 1000 > now && now - (m.heard?.seven_day ?? 0) <= MOVE_HEARD_MS;
+/** What turns begun on it may take of its 5 hours, if it has such a limit. */
+const begun = (m: Member) => (m.noFive ? 0 : m.reserved ?? 0);
+/** The model's own week, while it leaves no room for a turn on it. */
+const modelFull = (m: Member, model: string | undefined, cost: Cost, now: number): Window | undefined => {
+  for (const [name, w] of Object.entries(m.models ?? {})) if (model?.includes(name) && w.resets_at * 1000 > now && w.utilization + cost.typical >= 1) return w;
+};
 export type Pick = { id: string } | { hold_until?: number; next?: string };
 
 export function turnCost(samples: number[]): Cost {
@@ -86,16 +108,16 @@ export function usedOf(m: Member | undefined, now = Date.now()): Used {
   return { ...(five ? { five } : {}), ...(week ? { week } : {}), ...(at ? { limited: at.until, ...(at.guessed ? { unsaid: true } : {}), ...(model ? { model } : {}) } : {}), ...(m.seen ? { at: m.seen } : {}) };
 }
 
-/** When the member could take a heavy turn (now if it can). */
-export function availableAt(m: Member, cost: Cost, now = Date.now()): number {
-  const w = windows(m, now);
-  let at = now;
+/** When the member could take a heavy turn (now if it can), on this model (its exact ID). */
+export function availableAt(m: Member, cost: Cost, now = Date.now(), model?: string): number {
+  const w = windows(m, now), own = modelFull(m, model, cost, now);
+  let at = own ? own.resets_at * 1000 : now;
   if (m.limited_until && m.limited_until > now) at = Math.max(at, m.limited_until);
   for (const x of Object.values(m.others ?? {})) if (x.utilization + cost.typical >= 1) at = Math.max(at, x.resets_at * 1000);
   if (w.week + cost.typical >= 1) at = Math.max(at, w.weekAt ?? now + WEEK_MS);
   if (w.five + cost.heavy > 1) at = Math.max(at, w.fiveAt ?? now + FIVE_HOURS_MS);
   // (turns reserved but not yet reported: wait for them, or for the window's reset if that comes first)
-  else if (w.five + (m.reserved ?? 0) + cost.heavy > 1) at = Math.max(at, Math.min(now + RESERVATION_MS, w.fiveAt ?? Infinity));
+  else if (w.five + begun(m) + cost.heavy > 1) at = Math.max(at, Math.min(now + RESERVATION_MS, w.fiveAt ?? Infinity));
   return at;
 }
 
@@ -104,27 +126,59 @@ export function availableAt(m: Member, cost: Cost, now = Date.now()): number {
 export const limitedUntil = (m: Member, now = Date.now()): number | undefined => last(holds(m, now))?.until;
 
 /** The window that leaves no room for the next turn as they are, though it isn't all used: how much of it is, 0..1. */
-export function nearlyFull(m: Member, cost: Cost, now = Date.now()): { of: "five" | "week" | "other"; used: number } | undefined {
+export function nearlyFull(m: Member, cost: Cost, now = Date.now(), model?: string): { of: "five" | "week" | "other" | "model"; used: number } | undefined {
   if (limitedUntil(m, now)) return undefined;
   const w = windows(m, now), other = Object.values(m.others ?? {}).find((x) => x.resets_at * 1000 > now && x.utilization + cost.typical >= 1);
+  const own = modelFull(m, model, cost, now);
+  if (own) return { of: "model", used: own.utilization };
   return other ? { of: "other", used: other.utilization } : w.week + cost.typical >= 1 ? { of: "week", used: w.week } : w.five + cost.heavy > 1 ? { of: "five", used: w.five } : undefined;
 }
 
 export function score(m: Member, now = Date.now()): number {
   const w = windows(m, now);
   const untilReset = Math.max(HOUR_MS, (w.weekAt ?? now + WEEK_MS) - now);
-  return ((1 - w.week) / (untilReset / HOUR_MS)) * (1 - w.five);
+  // (turns begun and not yet reported count, so that many that begin at once don't all take the same one)
+  return ((1 - w.week) / (untilReset / HOUR_MS)) * Math.max(0, 1 - w.five - begun(m));
 }
 
-export function pick(members: Member[], cost: Cost, current?: string, now = Date.now()): Pick {
+/** What its week has to lose an hour until its reset; undefined: how much of it is used was never heard. */
+export function weekScore(m: Member, now = Date.now()): number | undefined {
+  if (!m.seven_day) return undefined;
+  const w = windows(m, now);
+  return (1 - w.week) / (Math.max(HOUR_MS, (w.weekAt ?? now + WEEK_MS) - now) / HOUR_MS);
+}
+/** The one worth moving to from `current`, which still has room. Whether to move is judged by the weeks alone; to which of
+ *  those, as for a new conversation (score), so that many that move together don't all fill the same 5 hours. */
+function better(eligible: Member[], current: Member, factor: number, now: number): Member | undefined {
+  const mine = weekScore(current, now);
+  if (mine === undefined || !weekIsNow(current, now)) return undefined;
+  let best: Member | undefined, most = -1;
+  for (const m of eligible) {
+    const w = weekScore(m, now), s = score(m, now);
+    if (m === current || w === undefined || w <= mine * factor || s <= most || !weekIsNow(m, now) || windows(m, now).five + begun(m) >= MOVE_FIVE) continue;
+    best = m; most = s;
+  }
+  return best;
+}
+
+/** `factor`: MOVE_WARM or MOVE_COLD; none: it stays while there's room. */
+export function pick(members: Member[], cost: Cost, current?: string, now = Date.now(), factor = Infinity, model?: string): Pick {
   if (!members.length) return {};
-  const eligible = members.filter((m) => availableAt(m, cost, now) <= now).map((m) => ({ m, s: score(m, now) }));
+  // (others' turns on its own may delay a new conversation, never drive this one away)
+  const own = current === undefined ? undefined : members.find((m) => m.id === current);
+  if (own && availableAt({ ...own, reserved: 0 }, cost, now, model) <= now) {
+    const to = factor === Infinity ? undefined : better(members.filter((m) => m === own || availableAt(m, cost, now, model) <= now), own, factor, now);
+    return { id: (to ?? own).id };
+  }
+  const eligible = members.filter((m) => availableAt(m, cost, now, model) <= now).map((m) => ({ m, s: score(m, now) }));
   if (!eligible.length) {
-    const next = members.map((m) => ({ m, at: availableAt(m, cost, now) })).reduce((a, b) => (b.at < a.at ? b : a));
+    const next = members.map((m) => ({ m, at: availableAt(m, cost, now, model) })).reduce((a, b) => (b.at < a.at ? b : a));
     return { hold_until: next.at, next: next.m.id };
   }
-  if (current !== undefined && eligible.some((x) => x.m.id === current)) return { id: current };
-  return { id: eligible.reduce((a, b) => (b.s > a.s ? b : a)).m.id }; // (ties: the earlier member)
+  // (one that nothing was ever heard of isn't taken for an unused one, nor one whose week was over since: only while no other
+  //  has room)
+  const heard = eligible.filter(({ m }) => (m.seven_day ? m.seven_day.resets_at * 1000 > now : m.seen !== undefined || !!m.five_hour));
+  return { id: (heard.length ? heard : eligible).reduce((a, b) => (b.s > a.s ? b : a)).m.id }; // (ties: the earlier member)
 }
 
 /** The pool's state on disk (host-local, never synced): each subscription's windows, limits and turn costs. */
@@ -149,6 +203,19 @@ export const POOL_FORMAT: StateFormat<PoolData> = {
   migrations: { 0: (d) => poolData(d) },
   check: (d) => poolData(d),
 };
+
+/** The windows of Claude Code's answer to get_usage (percent, its finer number where it gives one; resets_at as ISO time),
+ *  as report() takes them: the two, and one model's own week (`model`), which it says by the model's name. `none`: it says
+ *  the week, and that there's no 5-hour window. */
+export function limitWindows(limits: any): { rateLimitType: string; utilization: number; resetsAt: number; model?: string; none?: true }[] {
+  const scoped = (Array.isArray(limits?.model_scoped) ? limits.model_scoped.slice(0, 20) : []).map((w: any) => [w, String(w?.display_name ?? "").toLowerCase()] as const);
+  const all: (readonly [string, any, string?])[] = [...SLOTS.map((k) => [k, limits?.[k]] as const), ...[...["opus", "sonnet"].map((k) => [limits?.[`seven_day_${k}`], k] as const), ...scoped].flatMap(([w, k]) => (/^[a-z]{3,20}$/.test(k) ? [[`seven_day_${k}`, w, k] as const] : []))];
+  const none = limits?.five_hour === null && limits.seven_day ? [{ rateLimitType: "five_hour", utilization: 0, resetsAt: 0, none: true as const }] : [];
+  return [...none, ...all.flatMap(([type, w, model]) => {
+    const u = typeof w?.utilization_precise === "number" ? w.utilization_precise : w?.utilization, resetsAt = Math.floor(Date.parse(w?.resets_at) / 1000);
+    return typeof u === "number" && Number.isFinite(u) && Number.isFinite(resetsAt) ? [{ rateLimitType: type, utilization: u / 100, resetsAt, ...(model ? { model } : {}) }] : [];
+  })];
+}
 
 const SLOTS = ["five_hour", "seven_day"] as const;
 const isSlot = (k: unknown): k is (typeof SLOTS)[number] => SLOTS.includes(k as any);
@@ -188,12 +255,12 @@ export class Pool {
   save() { if (this.file !== null) writeState(this.file, POOL_FORMAT, { members: this.members.map(({ reserved: _r, ...m }) => m), samples: this.samples }); }
   cost(): Cost { return turnCost(this.samples); }
   /** Among the subscriptions `usable` says can take a turn (signed in), or all when none can (the turn then says why). */
-  pick(current?: string, now = Date.now(), usable?: (id: string) => boolean): Pick {
+  pick(current?: string, now = Date.now(), usable?: (id: string) => boolean, factor?: number, model?: string): Pick {
     const ms = usable ? this.members.filter((m) => usable(m.id)) : this.members;
-    const all = ms.length ? ms : this.members, p = pick(all, this.cost(), current, now);
+    const all = ms.length ? ms : this.members, p = pick(all, this.cost(), current, now, factor, model);
     if ("id" in p) return p;
     // (what's left of one is used before anybody waits for another's reset)
-    const left = all.filter((m) => !limitedUntil(m, now));
+    const some = all.filter((m) => !limitedUntil(m, now)), room = some.filter((m) => !modelFull(m, model, { typical: 0, heavy: 0 }, now)), left = room.length ? room : some;
     if (!left.length) return p;
     return { id: (left.find((m) => m.id === current) ?? left.reduce((a, b) => (score(b, now) > score(a, now) ? b : a))).id };
   }
@@ -222,7 +289,7 @@ export class Pool {
     }
     const limited = m.limited;
     const get = (k: string) => (isSlot(k) ? m[k] : others[k]);
-    const put = (k: string, w?: Window) => { if (isSlot(k)) { if (w) m[k] = w; else delete m[k]; } else if (w) others[k] = w; else delete others[k]; };
+    const put = (k: string, w?: Window) => { if (isSlot(k)) { if (w) { m[k] = w; if (k === "five_hour") delete m.noFive; m.heard = { ...m.heard, [k]: now }; } else { delete m[k]; if (m.heard) delete m.heard[k]; } } else if (w) others[k] = w; else delete others[k]; };
     const free = (k: string) => { delete limited[k]; guessed.delete(k); };
     /** (with the last window known to be refused goes what was guessed) */
     const allowed = (k: string) => { const was = !!limited[k]; free(k); if (was && Object.keys(limited).every((x) => x === "guess")) free("guess"); };
@@ -230,6 +297,22 @@ export class Pool {
     /** …its reset known, and all of it used: that says until when, whatever told it */
     const usedUp = (k: string) => { const w = get(k); return !!w && w.utilization >= 1 && w.resets_at * 1000 > now; };
 
+    const settled = () => {
+      if (guessed.size) m.guessed = [...guessed]; else delete m.guessed;
+      const latest = Object.keys(limited).reduce<string | undefined>((a, b) => (a !== undefined && limited[a] >= limited[b] ? a : b), undefined);
+      delete m.limited_until; delete m.limited_by;
+      if (latest !== undefined) { m.limited_until = limited[latest]; if (latest !== "unknown" && latest !== "guess") m.limited_by = latest; }
+      this.save();
+    };
+
+    // (none, so what was kept of one, a refusal too, is no more: a subscription can lose its 5-hour limit)
+    if (info.none === true && info.rateLimitType === "five_hour") { drop("five_hour"); m.noFive = true; return settled(); }
+    // (one model's own week, as get_usage says it)
+    if (typeof info.model === "string" && u !== undefined && okAt) {
+      const all: Record<string, Window> = { ...m.models, [info.model]: { utilization: u, resets_at: at } };
+      m.models = Object.fromEntries(Object.entries(all).filter(([, w]) => w.resets_at * 1000 > now).slice(-20));
+      return this.save();
+    }
     const type = String(info.rateLimitType), place: string | undefined = isSlot(info.place) ? info.place : undefined;
     // (one model's week is beside the whole week, whose numbers it says nothing of)
     const model = MODEL_WEEK.test(type) ? type : null;
@@ -280,11 +363,7 @@ export class Pool {
     if (info.status === "rejected" || (name && u !== undefined && (okAt || info.resetsAt == null))) m.seen = now;
     for (const k of Object.keys(others)) if (others[k].resets_at * 1000 <= now) delete others[k];
     for (const k of Object.keys(limited)) if (limited[k] <= now) free(k);
-    if (guessed.size) m.guessed = [...guessed]; else delete m.guessed;
-    const latest = Object.keys(limited).reduce<string | undefined>((a, b) => (a !== undefined && limited[a] >= limited[b] ? a : b), undefined);
-    delete m.limited_until; delete m.limited_by;
-    if (latest !== undefined) { m.limited_until = limited[latest]; if (latest !== "unknown" && latest !== "guess") m.limited_by = latest; }
-    this.save();
+    settled();
   }
   /** A turn's 5-hour share, as a sample (the window's utilization at its end minus at its start, same window). */
   sample(x: number) { if (Number.isFinite(x) && x >= 0 && x <= 1) { this.samples.push(x); this.samples = this.samples.slice(-200); this.save(); } }
