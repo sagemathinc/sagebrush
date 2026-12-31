@@ -1063,16 +1063,90 @@ impl num_traits::FromPrimitive for BigInt {
         Some(BigInt(if t < 0.0 { -mag } else { mag }))
     }
 }
+/// The most bits of an integer here: as many whole words as its own count of bits can number.
+const MOST_BITS: u128 = (usize::MAX / WORD_BITS as usize) as u128 * WORD_BITS as u128;
+
+/// The most words of a product of two factors longer than SHORT_WORDS here: past them the working memory of dashu's
+/// transform is more than one allocation can be on a 32-bit target (six numbers for each place, and at 2^24 words 2^27 places).
+#[cfg(target_pointer_width = "32")]
+const MOST_WORDS: usize = (1 << 24) - 1;
+#[cfg(not(target_pointer_width = "32"))]
+const MOST_WORDS: usize = usize::MAX;
+/// Up to so many words in the shorter factor dashu multiplies without its transform (its mul::ntt::THRESHOLD_NTT).
+const SHORT_WORDS: usize = 4000;
+
+/// a^e, or an error in words where no integer here can hold it or no product here can reach it.
+pub fn checked_pow(a: &BigInt, e: u32) -> Result<BigInt, String> {
+    let (sign, _) = a.0.as_sign_words();
+    let r = IBig::from(pow_ubig(&(&a.0).unsigned_abs(), e)?);
+    Ok(BigInt(if sign == dashu_int::Sign::Negative && e % 2 == 1 { -r } else { r }))
+}
+
+fn pow_ubig(a: &UBig, e: u32) -> Result<UBig, String> {
+    // (far from every bound, as nearly always)
+    if a.bit_len() as u128 * e as u128 <= 1 << 24 {
+        return Ok(a.pow(e as usize));
+    }
+    pow_within(a, e, MOST_BITS, MOST_WORDS, SHORT_WORDS)
+}
+
+/// a^e in at most `most` bits and by products of at most `words` words, if both factors have more than `short`: what is
+/// surely too large is refused before the power, by the size of the answer, and the rest at the first product that would be.
+fn pow_within(a: &UBig, e: u32, most: u128, words: usize, short: usize) -> Result<UBig, String> {
+    let said = |least: u128, of: &str, most: u128| Err(format!("the power is too large: at least {least} bits{of}, and at most {most} can be computed here"));
+    // a = odd 2^twos, and the power of the odd part has more than (its bits - 1) e bits
+    let twos = a.trailing_zeros().unwrap_or(0);
+    let odd = a >> twos;
+    let low = twos as u128 * e as u128;
+    // (a short one's bits are measured on its 16th power)
+    let (bits, k) = if odd.bit_len() <= 64 { (odd.pow(16).bit_len(), 16) } else { (odd.bit_len(), 1) };
+    let least = bits.saturating_sub(1) as u128 * e as u128 / k + 1;
+    if low + least > most {
+        return said(low + least, "", most);
+    }
+    let across = (words as u128).saturating_mul(WORD_BITS as u128);
+    // (the last factor may be a short one: no answer is longer than this)
+    let longest = across.saturating_add(short as u128 * WORD_BITS as u128);
+    if least > longest {
+        return said(least, " in its odd part", longest);
+    }
+    let r = if words == usize::MAX {
+        odd.pow(e as usize)
+    } else {
+        let product = |x: &UBig, y: &UBig| {
+            let (l, m) = (x.as_words().len(), y.as_words().len());
+            let n = l + m;
+            if n > words && l.min(m) > short {
+                // (what counts is the room for the product, the words of both factors: up to one word more than it fills)
+                return said(n as u128 * WORD_BITS as u128, " for a product of two long numbers in its odd part", across);
+            }
+            Ok(mul_ubig(x, y))
+        };
+        let mut r = odd.clone();
+        for i in (0..e.ilog2()).rev() {
+            r = product(&r, &r)?;
+            if e >> i & 1 == 1 {
+                r = product(&r, &odd)?;
+            }
+        }
+        r
+    };
+    if low + r.bit_len() as u128 > most {
+        return said(low + r.bit_len() as u128, "", most);
+    }
+    Ok(r << (low as usize))
+}
+
 impl num_traits::Pow<u32> for BigInt {
     type Output = BigInt;
     fn pow(self, e: u32) -> BigInt {
-        BigInt(self.0.pow(e as usize))
+        checked_pow(&self, e).unwrap_or_else(|said| panic!("{said}"))
     }
 }
 impl num_traits::Pow<u32> for &BigInt {
     type Output = BigInt;
     fn pow(self, e: u32) -> BigInt {
-        BigInt(self.0.pow(e as usize))
+        checked_pow(self, e).unwrap_or_else(|said| panic!("{said}"))
     }
 }
 
@@ -1330,7 +1404,7 @@ impl BigInt {
     }
     #[inline]
     pub fn pow(&self, e: u32) -> BigInt {
-        BigInt(self.0.pow(e as usize))
+        checked_pow(self, e).unwrap_or_else(|said| panic!("{said}"))
     }
     /// The integer square root (num-bigint panics on negative input; so does this).
     pub fn sqrt(&self) -> BigInt {
@@ -1528,7 +1602,7 @@ impl BigUint {
     }
     #[inline]
     pub fn pow(&self, e: u32) -> BigUint {
-        BigUint(self.0.pow(e as usize))
+        BigUint(pow_ubig(&self.0, e).unwrap_or_else(|said| panic!("{said}")))
     }
     pub fn sqrt(&self) -> BigUint {
         BigUint(self.0.sqrt())
@@ -1596,6 +1670,79 @@ pub fn from_num(x: &num_bigint::BigInt) -> BigInt {
         num_bigint::Sign::Plus => Sign::Plus,
     };
     BigInt::from_bytes_le(sign, &bytes)
+}
+
+#[cfg(test)]
+mod power_bounds {
+    use super::*;
+
+    #[test]
+    fn a_power_past_a_bound_is_refused_in_words() {
+        let odd = |k: usize| UBig::from(3u8).pow(k);
+        // the bounds of a 32-bit target: 2^32 - 32 bits, and products of fewer than 2^24 words (dashu's word is 64 bits here)
+        let (most, words) = ((1u128 << 32) - 32, (1usize << 23) - 1);
+        let pow_within = |a: &UBig, e, most, words| super::pow_within(a, e, most, words, SHORT_WORDS / 2);
+        // a refusal's own numbers: more is needed than the bound it names
+        let refused = |said: &str| {
+            let n: Vec<u128> = said.split(' ').filter_map(|w| w.parse().ok()).collect();
+            assert!(said.starts_with("the power is too large: at least ") && said.ends_with(" can be computed here"), "{said}");
+            assert!(n.len() == 2 && n[0] > n[1], "{said}");
+        };
+        // small exponents too: the zero bits at the end count (their number) * exponent
+        for (a, e) in [
+            (UBig::from(4u8), 1u32 << 31),
+            (UBig::from(4u8), (1 << 31) + 1),
+            (UBig::from(16u8), 1 << 30),
+            (UBig::ONE << (1 << 20), 4096),
+            (UBig::from(3u8) << (1 << 20), 4096),
+            (UBig::ONE << 65537, 65536),
+            (UBig::from(4u8), (1 << 31) - 16),
+            // no zero bits at the end: the product is too long
+            (UBig::from(3u8), 2_800_000_000),
+            (UBig::from(3u8), 350_000_000),
+        ] {
+            refused(&pow_within(&a, e, most, words).unwrap_err());
+        }
+        assert_eq!(pow_within(&UBig::from(4u8), 1 << 31, most, words).unwrap_err(),
+            "the power is too large: at least 4294967297 bits, and at most 4294967264 can be computed here");
+        // the largest that answer, against dashu's own power
+        assert!(pow_within(&UBig::from(4u8), (1 << 31) - 17, most, words).unwrap() == UBig::ONE << ((1usize << 32) - 34));
+        assert!(pow_within(&(UBig::ONE << (1 << 20)), 4095, most, words).unwrap() == UBig::ONE << (4095usize << 20));
+        for e in [0, 1, u32::MAX] {
+            assert!(pow_within(&UBig::ONE, e.max(1), most, words).unwrap() == UBig::ONE);
+        }
+        // the products' bound, met from below and passed by one: 3^e has 1585 bits, 25 words, at e = 1000
+        for (a, k) in [(odd(1), 1000usize), (odd(1), 1023), (odd(1), 1024), (odd(50), 20), (odd(1) << 7, 1000)] {
+            let want = a.pow(k);
+            let bits = (want.bit_len() - want.trailing_zeros().unwrap()) as u128;
+            assert!(pow_within(&a, k as u32, most, 4096).unwrap() == want);
+            // (a last factor of up to `short` words may pass the products' bound by its own length)
+            for short in [0, 2] {
+                let (mut last, mut answered) = (false, 0);
+                for words in 2 * short + 1..60 {
+                    let r = super::pow_within(&a, k as u32, most, words, short);
+                    assert!(!last || r.is_ok(), "{words} words answer less than {}", words - 1);
+                    last = r.is_ok();
+                    match r {
+                        Ok(r) => {
+                            assert!(r == want && bits <= (words + short) as u128 * WORD_BITS as u128, "{words} words, short {short}");
+                            answered += 1;
+                        }
+                        Err(said) => refused(&said),
+                    }
+                }
+                assert!(answered > 0 && !super::pow_within(&a, k as u32, most, 2 * short + 1, short).is_ok(), "{answered}");
+            }
+        }
+        // signs, and the four ways in
+        let x = BigInt::from(-3);
+        assert_eq!(checked_pow(&x, 5).unwrap(), BigInt::from(-243));
+        assert_eq!(x.pow(4), BigInt::from(81));
+        assert_eq!(num_traits::Pow::pow(&x, 3u32), BigInt::from(-27));
+        assert_eq!(num_traits::Pow::pow(x, 3u32), BigInt::from(-27));
+        assert_eq!(BigInt::from(0).pow(0), BigInt::from(1));
+        assert_eq!(BigUint::from(3u32).pow(5), BigUint::from(243u32));
+    }
 }
 
 #[cfg(test)]

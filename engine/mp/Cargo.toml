@@ -18,8 +18,8 @@ sagebrush-interrupt = { path = "../interrupt", features = ["wasm-host"] }
 sagebrush-bigint = { path = "../bigint" }
 # glibc's log and pow, the core's float parameter choices (engine/glibm)
 sagebrush-glibm = { path = "../glibm" }
-dashu-int = { git = "https://github.com/sagemathinc/dashu", rev = "1de1541bb3a741d901e54f03d9fffbd96ce0fb47" }
-dashu-base = { git = "https://github.com/sagemathinc/dashu", rev = "1de1541bb3a741d901e54f03d9fffbd96ce0fb47" }
+dashu-int = { git = "https://github.com/sagemathinc/dashu", rev = "8dc81dd7abe47e782ebbb1305445296d3bad1e28" }
+dashu-base = { git = "https://github.com/sagemathinc/dashu", rev = "8dc81dd7abe47e782ebbb1305445296d3bad1e28" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 sagebrush-wasmheap = { path = "../wasmheap" }

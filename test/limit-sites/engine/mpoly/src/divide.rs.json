@@ -1,0 +1,7 @@
+{
+ "engine/mpoly/src/divide.rs :: quotients_of_many_terms :: assert_eq!(Index::MAX as u128, usize::MAX as u128); #0": {
+  "class": "none",
+  "owner": "Sage multivariate polynomials (engine/mpoly)",
+  "reason": "test: the number of a term is as wide as a length; refuses nothing"
+ }
+}
