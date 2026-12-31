@@ -31,3 +31,11 @@ Where Sagebrush differs from Sage 10.10 on purpose, or not yet agrees.
 - Exact algebraic numbers in results print as `1` and `I`, where Sage has `1.000000000000000?` and `1*I`.
 - A string that isn't a number, as an entry over `RR`, is a ValueError (Sage: TypeError). Strings with `I` over `CC` and strings of intervals are refused.
 - `integer_kernel` over `RR`, `RDF`, `CC`, `AA`, `QQbar` and finite fields is a TypeError; Sage answers some of these. Over `SR` it needs rational entries, or a field given as `ring=`.
+
+**Random matrices** (compared with Sage 10.9)
+- `random_matrix(ZZ, 30, 30, x=3, y=3)` and `x=3, y=1` are a TypeError, as `ZZ.random_element(3, 1)` is. Sage ignores both bounds without a word and draws from -2 to 2.
+- `random_matrix(ZZ, 30, 30, y=2)`, without `x`, is a TypeError that asks for `x`. Sage draws large scattered numbers, which `y` doesn't bound.
+- `sparse=True` gives a dense matrix with the same entries, as everywhere in Sage mode. Sage's is sparse.
+- The algorithms other than `'unimodular'` over ZZ and QQ aren't available yet, and are refused by name.
+
+Pinned by `test/sage-random-matrix.test.ts`.

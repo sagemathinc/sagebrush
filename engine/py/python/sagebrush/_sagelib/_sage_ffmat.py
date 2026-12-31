@@ -5350,16 +5350,29 @@ class FFMatrixSpace:
         """
         return matrix(self._base, self._nrows, self._ncols, 0)
 
-    def random_element(self, *args, **kwds):
-        """A random matrix.
+    def random_element(self, density=None, algorithm="randomize", **kwds):
+        """A random matrix.  With density=d each entry is drawn with
+        probability d and is 0 otherwise.  Over a real field the options of
+        its random_element() are taken too.
 
         EXAMPLES::
 
             sage: MatrixSpace(GF(2), 3, 4).random_element().parent()
             Full MatrixSpace of 3 by 4 dense matrices over Finite Field of size 2
         """
-        _admit_size(self._base, self._nrows, self._ncols)
-        return FFMatrix(self._base, [[self._base.random_element() for _ in range(self._ncols)] for _ in range(self._nrows)], self._ncols)
+        from _sage_matrix import _refuse_random_options
+        base = self._base
+        bounds = {k: kwds.pop(k) for k in ("min", "max") if getattr(base, "_numeric", False) and kwds.get(k) is not None}
+        _refuse_random_options(base, algorithm, kwds)
+        _admit_size(base, self._nrows, self._ncols)
+        draw = (lambda: base.random_element(**bounds)) if bounds else base.random_element
+        if density is None:
+            entry = draw
+        else:
+            import random as _r
+            zero = base.zero()
+            entry = lambda: draw() if _r.random() < density else zero
+        return FFMatrix(base, [[entry() for _ in range(self._ncols)] for _ in range(self._nrows)], self._ncols)
 
     def cardinality(self):
         """q^(m n).
@@ -5494,15 +5507,16 @@ def identity_matrix(base, n):
     return matrix(base, n, n, 1)
 
 
-def random_matrix(base, nrows, ncols=None, **kwds):
-    """A random matrix over a finite field.
+def random_matrix(base, nrows, ncols=None, algorithm="randomize", density=None, sparse=False, **kwds):
+    """A random matrix over a finite field, Z/n or a numerical field: the
+    options are those of the matrix space's random_element().
 
     EXAMPLES::
 
         sage: random_matrix(GF(2), 3, 4).parent()
         Full MatrixSpace of 3 by 4 dense matrices over Finite Field of size 2
     """
-    return MatrixSpace(base, nrows, ncols).random_element()
+    return MatrixSpace(base, nrows, ncols, sparse).random_element(density=density, algorithm=algorithm, **kwds)
 
 
 _SPACES = {}
