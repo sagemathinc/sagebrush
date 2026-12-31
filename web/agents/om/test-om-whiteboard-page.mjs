@@ -258,7 +258,8 @@ try {
   // ---- a slow computer: the open whiteboard hears of a change before the agent has kept its version, and of that version long after;
   //      each is there once, as the agent's
   { await B.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const p = BroadcastChannel.prototype, d = Object.getOwnPropertyDescriptor(p, "onmessage"); window.heard = 0; window.slow = 0;
-      Object.defineProperty(p, "onmessage", { ...d, set(f) { d.set.call(this, this.name === "sagebrush-history" ? (e) => { heard++; setTimeout(() => f(e), slow); } : f); } }); }` });
+      Object.defineProperty(p, "onmessage", { ...d, set(f) { d.set.call(this, this.name === "sagebrush-history" ? (e) => { heard++; setTimeout(() => f(e), slow); } : f); } });
+      const ask = LockManager.prototype.request; LockManager.prototype.request = function (n, ...a) { const r = ask.call(this, n, ...a); return slow && /^sagebrush-agent-write:/.test(n) ? r.then(async (v) => { await new Promise((r) => later(r, 700)); return v; }) : r; }; }` });
     await show();
     const n = (await bar()).length; await B.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), window.later = window.setTimeout, window.setTimeout = (f, ms, ...a) => later(f, ms === 100 ? 0 : ms, ...a), slow = 60_000, 1)`);
     await send("Emulation.setCPUThrottlingRate", { rate: 8 });
@@ -266,7 +267,13 @@ try {
     await send("Emulation.setCPUThrottlingRate", { rate: 1 });
     ok("W-slow-shown", await B.until(`/Slow 4/.test(JSON.stringify(${S}.doc))`), "changes made on a slow computer are shown");
     const more = (await bar()).slice(n).map((x) => x.replace(/^.*[AP]M · /, "")); await B.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), window.setTimeout = later, 1)`);
-    ok("W-slow-once", more.length === 4 && more.every((x) => /^changed by “/.test(x)) && (await B.ev("heard")) > 0, "…and TimeTravel has each of them once, with the agent's name", more); }
+    ok("W-slow-once", more.length === 4 && more.every((x) => /^changed by “/.test(x)) && (await B.ev("heard")) > 0, "…and TimeTravel has each of them once, with the agent's name", more);
+    // (one note changed again and again: a change the page has just read, with the next one's version there before it is shown)
+    await B.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), window.setTimeout = (f, ms, ...a) => later(f, ms === 100 ? 0 : ms, ...a), slow = 60_000, 1)`);
+    const n2 = n + more.length; await work(...[1, 2, 3, 4, 5].map((i) => ({ whiteboard_change: { path: P, id: "a", text: `Again ${i}` } })));
+    await B.until(`/Again 5/.test(JSON.stringify(${S}.doc))`);
+    const again = (await bar()).slice(n2).map((x) => x.replace(/^.*[AP]M · /, "")); await B.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), window.setTimeout = later, 1)`);
+    ok("W-slow-again", again.length === 5 && again.every((x) => /^changed by “/.test(x)), "…also of one note changed again and again: none is made again, nor taken back", again); }
 
   // ---- a whiteboard no page has opened yet: changed; what isn't known stays; its first opening has the versions
   await make("/closed.board.json", { ...START, title: "Closed" });

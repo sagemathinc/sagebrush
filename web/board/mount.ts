@@ -125,6 +125,8 @@ export interface BoardTimeTravel {
   docOfHead?(): BoardDoc | { noVersions: true };
   /** every version stored by now is here as well, another tab's too */
   caughtUp?(): Promise<void>;
+  /** whether a version made since `base` is `d` exactly */
+  holds?(d: BoardDoc, base: BoardDoc | { noVersions: true }): boolean;
   versions(): Version[];
   /** who made a version, an agent's (history.ts; the versions' own `meta`) */
   metaOf?(time: string): unknown;
@@ -1684,6 +1686,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       from?.shown?.();
       if (from?.instead) editor.forget(); else editor.took(prev, doc!, before, m.base, m.theirs ?? (stays ? m.doc : doc!), !!stays);
       if (own) { try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); } }
+      if (from?.with) { const whole = own ? m.theirs : doc; if (whole) adopted.add(whole); }
       remember(prev, m.theirs);
       if (note) say(note);
       return true;
@@ -2814,12 +2817,16 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // recorded; none (no board yet): the history's head.  A version not kept (`record` answers null: a host's history
   // with no merge, over a head another page moved) leaves the base where it was, and is said once on the page)
   let recordedFrom: BoardDoc | null = null, recordSkipSaid = false;
+  const adopted = new WeakSet<BoardDoc>(); // (boards as they were written elsewhere, shown here)
   const recordOne = (h: BoardTimeTravel, d: BoardDoc) => {
     // (a version not kept: answered as such ({notKept}), or a merge refused (thrown); the history (re)opening
     // ({pending}): nothing said, the base where it was, so the next version has this change too; null is "nothing
     // changed")
     let notKept = false, pending = false;
-    try { const r = h.record(d, recordedFrom ?? h.docOfHead?.() ?? { noVersions: true }) as { notKept?: boolean; pending?: boolean } | null; notKept = !!r?.notKept; pending = !!r?.pending; } catch (e) { notKept = true; console.warn("board: TimeTravel:", e); }
+    const base = recordedFrom ?? h.docOfHead?.() ?? { noVersions: true as const };
+    // (made elsewhere, and a version already: made again, it would take back what they have changed since)
+    try { if (adopted.has(d) && h.holds?.(d, base)) { recordedFrom = d; return; } } catch (e) { console.warn("board: TimeTravel:", e); }
+    try { const r = h.record(d, base) as { notKept?: boolean; pending?: boolean } | null; notKept = !!r?.notKept; pending = !!r?.pending; } catch (e) { notKept = true; console.warn("board: TimeTravel:", e); }
     if (pending) return;
     if (notKept) {
       if (!recordSkipSaid) { recordSkipSaid = true; fail(new Error("TimeTravel stopped keeping this board's versions: it changed in another tab. Reload this page to keep them again")); }
