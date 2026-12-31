@@ -21,8 +21,8 @@ const recent = (g: LtiGate) => { const t = reauthAt(g.who); return t !== null &&
 export async function blockSection(g: LtiGate, r: { account_id: string; deleting?: unknown; disabled?: unknown }, listed: boolean, head: boolean): Promise<string> {
   const op: BlockOp = r.disabled == null ? "block" : "unblock", id = r.account_id;
   const said = op === "block"
-    ? "Blocking ends this account's sessions and its hosts' connections, and refuses its sign-in. What it published answers \"not available\". Addresses already given out for its stored files stop within 10 minutes. This account's own hosts may go on saving to their own copies here for up to an hour. Nothing is deleted, and unblocking undoes it. Except for what it pays: if it has a plan or a trial of its own, that ends for good and nothing more is charged, and after unblocking the person has to start a new one."
-    : `Blocked since ${when(r.disabled)}. Unblocking lets the person sign in again, lets their hosts connect and save again, and shows what they published again.`;
+    ? "Blocking ends this account's sessions and its computers' connections, and refuses its sign-in. What it published answers \"not available\". Addresses already given out for its stored files stop within 10 minutes. This account's own computers may go on saving to their own copies here for up to an hour. Nothing is deleted, and unblocking undoes it. Except for what it pays: if it has a plan or a trial of its own, that ends for good and nothing more is charged, and after unblocking the person has to start a new one."
+    : `Blocked since ${when(r.disabled)}. Unblocking lets the person sign in again, lets their computers connect and save again, and shows what they published again.`;
   const section = (what: string) => `<h2>Block</h2><p>${esc(said)}</p>${what}`;
   if (r.deleting != null) return "<h2>Block</h2><p>This account is being deleted.</p>";
   if (op === "block" && listed) return section("<p>This account is on the admin list (ADMIN_ACCOUNTS). Take it off the list first.</p>");

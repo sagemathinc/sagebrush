@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { plainBox } from "./plain-box.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { openAdmission } from "../../host/src/relay/admission.ts";
 import { startRelay } from "../../host/src/relay/relay.ts";
 import { slowWay } from "./slow-way.mjs";

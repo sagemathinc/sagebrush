@@ -107,15 +107,15 @@ try {
   mode = {}; acc = [signIn("default", `${EMAIL}, max`)]; await go(); await on(); await watch(settled(/ada/));
   const said = await rows();
   ok(said.join(" / ") === `connected · 0 chats / Sign-ins | Manage… / Claude Code | ${EMAIL}, max | Sign out / Codex | not signed in | Sign in / Version | 0.1.11, doesn't update itself | Updates…`, "HW-lines: a line each: how it is, who each program is signed in as with what can be pressed, the version", said);
-  ok(await P.ev(`!${D}.querySelector(".hp-details").open && !/${ID}|relay|Paired|Forget/.test(${D}.innerText) && !/computer/i.test(${D}.textContent)`), "HW-few: its id, how it's reached, its pairings and Forget are under Details, closed", await P.ev(`${D}.innerText`));
+  ok(await P.ev(`!${D}.querySelector(".hp-details").open && !/${ID}|relay|Paired|Forget/.test(${D}.innerText) && !/\\bhosts?\\b/i.test(${D}.textContent)`), "HW-few: its id, how it's reached, its pairings and Forget are under Details, closed", await P.ev(`${D}.innerText`));
   await close();
 
   // ---- what its agents can reach
   const reach = () => P.ev(`[...${D}.querySelectorAll(".hp-reach p")].filter((e) => getComputedStyle(e).visibility !== "hidden").map((e) => e.innerText).join(" + ")`);
-  const YOU = "Agents run as you on this host: they can read and change your files.\nThey don't ask first, unless you choose another mode in a chat.";
+  const YOU = "Agents run as you on lite: they can read and change your files.\nThey don't ask first, unless you choose another mode in a chat.";
   for (const [w, h, where] of [[1280, 900, "wide"], [390, 844, "phone"]]) {
     await size(w, h, where === "phone");
-    for (const [name, what, says] of [["account", undefined, YOU], ["older", null, YOU], ["newer", "own-machine", "This host runs agents in a way this page doesn't know.\nReload the page to update it."], ["odd", { a: 1 }, "This host runs agents in a way this page doesn't know.\nReload the page to update it."]]) {
+    for (const [name, what, says] of [["account", undefined, YOU], ["older", null, YOU], ["newer", "own-machine", "Sagebrush there runs agents in a way this page doesn't know.\nReload the page to update it."], ["odd", { a: 1 }, "Sagebrush there runs agents in a way this page doesn't know.\nReload the page to update it."]]) {
       deployed = what; mode = { slow: true }; await forgetFacts(); await go(); await forgetFacts(); await on();
       const r = await watch(settled(/0\.1\.11, doesn't update itself/)), s = await reach();
       ok(r.places === 1 && s === says, `HW-reach-${name}: ${where}: what its agents can reach, in two lines, and nothing moved`, { places: r.places, s });
@@ -153,7 +153,7 @@ try {
   // ---- details: only longer, and only at its end
   const tops = () => P.ev(`[...${D}.querySelectorAll(".hp-row, .row button, summary")].slice(0, 9).map((e) => Math.round(e.getBoundingClientRect().top)).join()`), t0 = await tops();
   await P.ev(`(${D}.querySelector("summary").click(), true)`); await sleep(100);
-  ok(await tops() === t0 && new RegExp(`${ID}[^]*Chrome on Linux \\(this browser\\)[^]*Forget this host`).test(await P.ev(`${D}.innerText`)), "HW-details: opened, everything above stays where it is", [t0, await tops()]);
+  ok(await tops() === t0 && new RegExp(`${ID}[^]*Chrome on Linux \\(this browser\\)[^]*Forget `).test(await P.ev(`${D}.innerText`)), "HW-details: opened, everything above stays where it is", [t0, await tops()]);
   await shot("wide-details");
   await close();
 

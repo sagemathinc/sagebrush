@@ -29,7 +29,7 @@ const p1 = join(home, "v1.json"); writeFileSync(p1, JSON.stringify({ v: 1, data:
 ok(JSON.stringify(readState(p1, f)) === '{"items":["7"]}', "an older version migrated from where it is");
 
 const pn = join(home, "newer.json"); writeFileSync(pn, JSON.stringify({ v: 4, data: { items: [], more: 1 } }));
-refused(pn, /newer host.*version 4.*up to 3/, "a newer version: refused, with why, and left as it is");
+refused(pn, /newer Sagebrush.*version 4.*up to 3/, "a newer version: refused, with why, and left as it is");
 const pj = join(home, "junk.json"); writeFileSync(pj, "{not json");
 refused(pj, /not JSON/, "not JSON: refused and left as it is");
 const pb = join(home, "badv.json"); writeFileSync(pb, JSON.stringify({ v: "3", data: {} }));

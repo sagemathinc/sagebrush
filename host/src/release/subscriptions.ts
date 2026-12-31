@@ -12,10 +12,10 @@ export async function subscriptionsCli(argv: string[]) {
   const dir = expand(String(got["--dir"] ?? defaultDir())), r = await adminCall(dir, "subscriptions", what ? { [what]: to === "on" } : {});
   if (!r) {
     const s = await adminCall(dir, "status"), old = s ? null : oldHost(dir);
-    throw new Error(old ? isOld(dir, old) : !s ? notRunning(dir) : s.waiting ? `the host on ${dir} isn't up yet: ${s.waiting.why}` : `the host running on ${dir} is ${s.version}, from before this command. Restart it into a newer version:${lines(command(dir, "upgrade"))}`);
+    throw new Error(old ? isOld(dir, old) : !s ? notRunning(dir) : s.waiting ? `Sagebrush on ${dir} isn't up yet: ${s.waiting.why}` : `the sagebrush-host running on ${dir} is ${s.version}, from before this command. Restart it into a newer version:${lines(command(dir, "upgrade"))}`);
   }
   if ("error" in r) throw new Error(r.error);
   console.log(`move ${r.move ? "on" : "off"}: ${r.move ? "a chat goes to the subscription with the most to lose, also while its own has room" : "a chat stays on its subscription while that has room"}.
       Anthropic's plan limits assume ordinary, individual usage.
-ask ${r.ask ? "on" : "off"}: Claude Code is ${r.ask ? "" : "not "}asked how much of each subscription is used${r.ask ? "" : "; the host goes by what turns report"}.`);
+ask ${r.ask ? "on" : "off"}: Claude Code and Codex are ${r.ask ? "" : "not "}asked how much of each subscription is used${r.ask ? "" : "; Sagebrush goes by what turns report"}.`);
 }

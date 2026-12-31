@@ -84,7 +84,7 @@ export function systemdUnit(s: ServiceSpec): string {
   return [
     `# ${markOf(s.dir)}`,
     "[Unit]",
-    `Description=Sagebrush agent host on ${s.dir.replace(/%/g, "%%")}`,
+    `Description=Sagebrush on ${s.dir.replace(/%/g, "%%")}`,
     "StartLimitIntervalSec=0",
     "",
     "[Service]",
@@ -295,7 +295,7 @@ export async function folderRefusal(dir: string, waitMs = 30_000, pauseMs = 100)
     if (pid === null) { if (++quiet === 3) return no; }
     else {
       quiet = 0;
-      if (Date.now() - from > waitMs) return `another install is running on ${dir} (process ${pid}), and what's there now isn't a host's folder: ${no}`;
+      if (Date.now() - from > waitMs) return `another install is running on ${dir} (process ${pid}), and what's there now isn't a sagebrush-host's folder: ${no}`;
       if (!said && Date.now() - from > 1000) { said = true; say(`Waiting for another install on ${dir} to end (process ${pid}).`); }
     }
     await sleep(pauseMs);
@@ -410,7 +410,7 @@ export async function install(argv: string[]) {
   const { got, multi, rest } = takeOpts(argv, ["--dir", "--name", "--update-url", "--channel", "--wait", ...HOST_VALUE_OPTS], ["--no-start", "--now", "--allow-downgrade", "--new-path"]);
   if (rest.length) throw new Error(`install doesn't know ${rest.join(" ")}`);
   if (platform !== "linux" && platform !== "darwin") throw new Error("install is for Linux (systemd) and macOS (launchd)");
-  if (!compiled()) throw new Error("run install from the sagebrush-host executable: it copies itself into the host's folder");
+  if (!compiled()) throw new Error("run install from the sagebrush-host executable: it copies itself into Sagebrush's folder");
   const dir = expand(String(got["--dir"] ?? defaultDir()));
   // (first of all: a control character, a line break say, can't go in a unit, and never belongs in one of these)
   for (const [k, v] of [["--dir", dir], ...Object.entries(multi).flatMap(([k, vs]) => vs.map((v) => [k, v])), ...PASS_ENV.map((k) => [k, process.env[k] ?? ""])]) if (/\p{Cc}/u.test(v)) throw new Error(`${k} has a line break or another control character in it: nothing was changed`);
@@ -437,7 +437,7 @@ async function waitsAlready(dir: string, got: Record<string, string | true>, mul
   } catch { same = false; }
   const what = d.to === s.version ? `restart sagebrush-host ${s.version}` : `go over from sagebrush-host ${s.version} to ${d.to}`;
   if (!same) {
-    say(`Another install is at work on ${dir}: its host waits for ${waitsFor(s)} to ${what}. This one asks for something else, so it changed nothing: run it again once that's done, or cancel that first:${lines(command(dir, "upgrade", "--cancel"))}`);
+    say(`Another install is at work on ${dir}: Sagebrush there waits for ${waitsFor(s)} to ${what}. This one asks for something else, so it changed nothing: run it again once that's done, or cancel that first:${lines(command(dir, "upgrade", "--cancel"))}`);
     process.exitCode = 1;
     return true;
   }
@@ -445,12 +445,12 @@ async function waitsAlready(dir: string, got: Record<string, string | true>, mul
     const r = await adminCall(dir, "restart", { to: VERSION, when: "now" });
     if (!r) return false;
     if (!r.ok) { fail(`NOT RESTARTED: ${r.error}. The install before this one still waits for ${waitsFor(s)}.`); return true; }
-    say(`sagebrush-host ${VERSION} was in place already, and waited for ${waitsFor(s)}. It doesn't wait any more: the host restarts now. The install that's still running says how it went.`);
+    say(`sagebrush-host ${VERSION} was in place already, and waited for ${waitsFor(s)}. It doesn't wait any more: Sagebrush restarts now. The install that's still running says how it went.`);
     return true;
   }
   say([
-    d.when === "now" ? `sagebrush-host ${VERSION} is in place already, and the host is restarting. There's nothing more to do.`
-      : `sagebrush-host ${VERSION} is in place already. The host is waiting for ${waitsFor(s)}, and then restarts by itself: there's nothing more to do.${s.keeps ? " What's sent to it meanwhile is kept, and goes after that." : ""}`,
+    d.when === "now" ? `sagebrush-host ${VERSION} is in place already, and Sagebrush is restarting. There's nothing more to do.`
+      : `sagebrush-host ${VERSION} is in place already. Sagebrush is waiting for ${waitsFor(s)}, and then restarts by itself: there's nothing more to do.${s.keeps ? " What's sent to it meanwhile is kept, and goes after that." : ""}`,
     ...(d.when === "now" ? [] : [`To restart it now${s.keeps && d.waiting ? " (the turns are stopped, and go on after)" : ""}:${lines(command(dir, "upgrade", "--now"))}`, `To leave it as it is:${lines(command(dir, "upgrade", "--cancel"))}`]),
   ].join("\n"));
   return true;
@@ -460,7 +460,7 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   const linux = platform === "linux", L = layout(dir);
   // ---- everything checked before anything changes: the options, the config, and the unit or plist, if there, this host's
   const given = multi["--port"]?.at(-1), relay = multi["--relay"]?.at(-1);
-  if (given && !(/^\d{1,5}$/.test(given) && Number(given) >= 1 && Number(given) <= 65535)) throw new Error(`--port: 1 to 65535 (not ${given}); without it the host picks a free one at its first start, and keeps it`);
+  if (given && !(/^\d{1,5}$/.test(given) && Number(given) >= 1 && Number(given) <= 65535)) throw new Error(`--port: 1 to 65535 (not ${given}); without it Sagebrush picks a free one at its first start, and keeps it`);
   if (relay && !/^wss?:\/\//.test(relay)) throw new Error(`--relay: a ws:// or wss:// URL (not ${relay})`);
   const url = got["--update-url"] === undefined ? undefined : String(got["--update-url"]).replace(/\/+$/, "");
   if (url && !/^https:\/\/[^\s]+$/.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(url)) throw new Error(`the update URL must be https (or http on this computer): ${url}`);
@@ -472,7 +472,7 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   const f = linux ? unitPath(name) : plistPath(name), svc: Service = { name, file: f, log: join(dir, "logs", "host.log"), dir };
   if (existsSync(f)) {
     const owner = serviceOwner(readFileSync(f, "utf8"));
-    if (owner === null || !sameFolder(owner, dir)) throw new Error(owner ? `the service ${name} is the host in ${owner}, not ${dir}: choose another --name, or uninstall that one first:${lines(command(owner, "uninstall"))}` : `${f} wasn't written by sagebrush-host: left as it is (choose another --name)`);
+    if (owner === null || !sameFolder(owner, dir)) throw new Error(owner ? `the service ${name} is Sagebrush in ${owner}, not ${dir}: choose another --name, or uninstall that one first:${lines(command(owner, "uninstall"))}` : `${f} wasn't written by sagebrush-host: left as it is (choose another --name)`);
   }
   // (one service per host folder: installing it again under another name while the first is still installed would leave
   //  that one running with no record to manage it by; the same folder however it's spelled: a symlink to it, a .., the
@@ -480,11 +480,11 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   if (was && was !== name && NAME_RE.test(was)) {
     const wf = linux ? unitPath(was) : plistPath(was);
     const wo = existsSync(wf) ? serviceOwner(readFileSync(wf, "utf8")) : null;
-    if (wo !== null && sameFolder(wo, dir)) throw new Error(`the host in ${dir} is already installed as the service ${was}: install again with --name ${was}, or uninstall it first:${lines(command(dir, "uninstall"))}`);
+    if (wo !== null && sameFolder(wo, dir)) throw new Error(`Sagebrush in ${dir} is already installed as the service ${was}: install again with --name ${was}, or uninstall it first:${lines(command(dir, "uninstall"))}`);
   }
   // (the options as the host will read them, read by its own parser)
   const { args, kept } = serviceArgs(dir, multi, cfg.service?.args ?? []);
-  const opts = (() => { try { return runOptions(args); } catch (e: any) { throw new Error(`the host couldn't start with these options: ${e?.message ?? e}. Nothing was changed`); } })();
+  const opts = (() => { try { return runOptions(args); } catch (e: any) { throw new Error(`Sagebrush couldn't start with these options: ${e?.message ?? e}. Nothing was changed`); } })();
   // (an install from before config.json kept them: the unit or plist it wrote has them)
   const env: Record<string, string> = {}, had = cfg.service?.env ?? (cfg.service ? serviceEnv(textOf(f) ?? "") : {});
   // (the PATH and LANG of the first install stay, whatever shell this one is run from; a program named in the environment
@@ -504,20 +504,20 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   if (start) {
     if (s0 && !s0.service) throw new Error(`a sagebrush-host is running on ${dir} by itself, not as its service (process ${s0.pid}): stop that one first, then install again. Nothing was changed`);
     if (old && active === false) throw new Error(`a sagebrush-host from before this version seems to be running on ${dir} by itself, not as its service (process ${old.pid}, says ${L.admin}): stop that one first, then install again. If that process is something else, delete that file. Nothing was changed`);
-    if (when === "idle" && !s0 && (old || active)) throw new Error(`${old ? `the host running now (${old.version ?? "an unknown version"}) is too old to be asked to restart` : `the service ${name} is running, but its host doesn't answer`}, so whether a turn is running can't be told. Nothing was changed. To install anyway, stopping any running turn, run the same command again with --now at its end${old && cfg.update_url ? `. To let its turns end first, use its own upgrade:${lines(`${command(dir, "upgrade", "--check")} && ${command(dir, "upgrade", "--no-wait")}`)}` : ""}`);
+    if (when === "idle" && !s0 && (old || active)) throw new Error(`${old ? `the sagebrush-host running now (${old.version ?? "an unknown version"}) is too old to be asked to restart` : `the service ${name} is running, but Sagebrush doesn't answer`}, so whether a turn is running can't be told. Nothing was changed. To install anyway, stopping any running turn, run the same command again with --now at its end${old && cfg.update_url ? `. To let its turns end first, use its own upgrade:${lines(`${command(dir, "upgrade", "--check")} && ${command(dir, "upgrade", "--no-wait")}`)}` : ""}`);
   }
   const canAsk = start && !!s0;
   // (an older version, a release folder served again as it was, say, is never gone back to without saying so)
   // (older than what runs, or than what's in place for the next start: --no-start leaves the two different)
   const here = [s0?.version, linkVersion(L.current)].filter((v): v is string => !!v).sort(compareVersions).at(-1);
-  if (here && compareVersions(VERSION, here) < 0 && !got["--allow-downgrade"]) throw new Error(`this is sagebrush-host ${VERSION}, older than the ${here} installed in ${dir}. Nothing was changed${channelChanged ? `: the host still follows the ${follows} channel. Run the same command again once ${channel} has ${here} or newer. To go back to ${VERSION} now anyway, add --allow-downgrade at its end` : ". To go back to it anyway, run the same command again with --allow-downgrade at its end"}`);
+  if (here && compareVersions(VERSION, here) < 0 && !got["--allow-downgrade"]) throw new Error(`this is sagebrush-host ${VERSION}, older than the ${here} installed in ${dir}. Nothing was changed${channelChanged ? `: Sagebrush still follows the ${follows} channel. Run the same command again once ${channel} has ${here} or newer. To go back to ${VERSION} now anyway, add --allow-downgrade at its end` : ". To go back to it anyway, run the same command again with --allow-downgrade at its end"}`);
   // (the port: listened on for a moment, unless this folder's own host has it now)
   let keptNow: number | null = null;
-  try { keptNow = keptPort(dir); } catch (e: any) { if (opts.port === null) throw new Error(`the port this host keeps can't be read: ${e?.message ?? e}. Nothing was changed\n${portHelp(dir, 0, "")}`); }
+  try { keptNow = keptPort(dir); } catch (e: any) { if (opts.port === null) throw new Error(`the port Sagebrush keeps can't be read: ${e?.message ?? e}. Nothing was changed\n${portHelp(dir, 0, "")}`); }
   const port = opts.port ?? keptNow, portWas = (() => { try { return runOptions(cfg.service?.args ?? []).port ?? keptNow; } catch { return keptNow; } })();
   if (start && port && !(s0 ? s0.port === port : (old || active) && port === portWas)) {
     const code = portTaken(port);
-    if (code) throw new Error(`${portWhy(dir, port, code, port === portWas)}: the host couldn't start. Nothing was changed\n${portHelp(dir, port, code, platform, port !== portWas)}`);
+    if (code) throw new Error(`${portWhy(dir, port, code, port === portWas)}: Sagebrush couldn't start. Nothing was changed\n${portHelp(dir, port, code, platform, port !== portWas)}`);
   }
   try {
     mkdirSync(opts.work, { recursive: true });
@@ -526,7 +526,7 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   } catch (e: any) { throw new Error(`the agents can't work in ${opts.work} (--work): ${e?.message ?? e}. Nothing was changed`); }
 
   // (whether this relay asks for one is known once the host is up: pairCli says)
-  if (opts.relay && !process.env.SB_RELAY_TOKEN?.trim() && !existsSync(relayTokenFile(dir))) say("No relay token (SB_RELAY_TOKEN isn't set in this terminal): a relay that asks for one will refuse this host.");
+  if (opts.relay && !process.env.SB_RELAY_TOKEN?.trim() && !existsSync(relayTokenFile(dir))) say("No relay token (SB_RELAY_TOKEN isn't set in this terminal): a relay that asks for one will refuse this computer.");
 
   // ---- the files, with what was there kept, to be put back if the host doesn't come up
   const tokenFile = relayTokenFile(dir), token = process.env.SB_RELAY_TOKEN?.trim() ? process.env.SB_RELAY_TOKEN.trim() + "\n" : null;
@@ -570,24 +570,24 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
     for (const x of staged) x.drop();
     let left = "What was there is as it was";
     try { putBack(true); } catch (e2: any) { left = `What was there couldn't all be put back: ${e2?.message ?? e2}`; }
-    throw new Error(`couldn't put the host in place: ${e?.message ?? e}. ${left}`);
+    throw new Error(`couldn't put Sagebrush in place: ${e?.message ?? e}. ${left}`);
   }
   say(`sagebrush-host ${VERSION} is in ${dir}, its service in ${f}`);
   if (theirs) say(`${L.start} isn't sagebrush-host's, so it was left as it is, and the service runs ${L.current} itself.`);
   if (kept.length) say(`Options kept from the last install: ${kept.map(shellWord).join(" ")} (give one again to change it; an empty one, like --relay=, drops it)`);
-  if (!got["--new-path"] && process.env.PATH && had.PATH && had.PATH !== process.env.PATH) say(`The host keeps the PATH of its first install, which isn't this shell's. To give it this shell's:${lines(command(dir, "install", "--new-path"))}`);
+  if (!got["--new-path"] && process.env.PATH && had.PATH && had.PATH !== process.env.PATH) say(`Sagebrush keeps the PATH of its first install, which isn't this shell's. To give it this shell's:${lines(command(dir, "install", "--new-path"))}`);
   if (cfg.update_url) say(`New versions download from ${cfg.update_url} (the ${cfg.channel ?? DEFAULT_CHANNEL} channel, checked hourly; each signature checked against the key built in). To install one:${lines(command(dir, "upgrade"))}`);
   else say("No update URL: nothing downloads by itself (install again with --update-url URL).");
   // (a first install follows it from the start: there's none it was on before)
-  if (channelChanged && (here || chosen)) say(`The host follows the ${channel} channel from now on (it was ${follows}).`);
-  if ((urlChanged || channelChanged) && s0) say(`The running host uses that ${urlChanged ? "address" : "channel"} from its next check on, with no restart.`);
+  if (channelChanged && (here || chosen)) say(`Sagebrush follows the ${channel} channel from now on (it was ${follows}).`);
+  if ((urlChanged || channelChanged) && s0) say(`The running Sagebrush uses that ${urlChanged ? "address" : "channel"} from its next check on, with no restart.`);
   const noOrigin = siteNotAllowed(opts);
-  if (noOrigin) say(`WARNING: ${noOrigin} (--site) isn't one of the pages that may connect to the host over loopback (${opts.origins.join(" ")}), so its page is refused there. To allow it:${lines(command(dir, "install", `--origin=${noOrigin}`))}`);
+  if (noOrigin) say(`WARNING: ${noOrigin} (--site) isn't one of the pages that may connect to Sagebrush over loopback (${opts.origins.join(" ")}), so its page is refused there. To allow it:${lines(command(dir, "install", `--origin=${noOrigin}`))}`);
 
   const user = userName(), linger = () => { if (linux) say(lingerText(user, lingering(user, run))); };
   if (!start) {
     say(`To start it:${linux ? lines("systemctl --user daemon-reload", `systemctl --user enable --now ${name}.service`) : lines(`launchctl bootstrap gui/${uidOf()} ${shellWord(f)}`)}`);
-    if (s0) say(`The host running now (${s0.version}) goes on as it is until it restarts.`);
+    if (s0) say(`The sagebrush-host running now (${s0.version}) goes on as it is until it restarts.`);
     linger();
     return;
   }
@@ -595,7 +595,7 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
     const why = first([["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", `${name}.service`]]);
     if (why && s0) {
       putBack();
-      return fail(`NOT INSTALLED: ${why}\nThe host running now (${s0.version}) goes on as it was, and its options are as they were.\n${noUserBus(why) ? noBusText(user, uidOf(), []).replace(" and run:", " and run the same install command again.").replace("and then here:", "and then here, before the same install command again:") : "Once systemctl --user works here, run the same install command again."}`);
+      return fail(`NOT INSTALLED: ${why}\nThe sagebrush-host running now (${s0.version}) goes on as it was, and its options are as they were.\n${noUserBus(why) ? noBusText(user, uidOf(), []).replace(" and run:", " and run the same install command again.").replace("and then here:", "and then here, before the same install command again:") : "Once systemctl --user works here, run the same install command again."}`);
     }
     if (why) {
       const then = ["systemctl --user daemon-reload", `systemctl --user enable --now ${name}.service`, command(dir, "pair")];
@@ -631,26 +631,34 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
     if (canAsk) {
       if (s0!.version !== VERSION) try { forgetStarts(dir, VERSION); } catch {}
       const r = await adminCall(dir, "restart", { to: VERSION, when });
-      if (!r?.ok) { putBack(); return fail(`NOT RESTARTED: ${r?.error ?? "the running host didn't answer"}. It's still sagebrush-host ${s0!.version}, and its options are as they were.`); }
-      say(`Restarting the running host${s0!.version === VERSION ? "" : `, ${s0!.version} → ${VERSION}`}.`);
+      if (!r?.ok) { putBack(); return fail(`NOT RESTARTED: ${r?.error ?? "the running Sagebrush didn't answer"}. It's still sagebrush-host ${s0!.version}, and its options are as they were.`); }
+      say(`Restarting the running Sagebrush${s0!.version === VERSION ? "" : `, ${s0!.version} → ${VERSION}`}.`);
       if (when === "now") { const ends = [r.waiting ? `stopping ${r.waiting} running turn(s)` : "", r.notebooks ? `ending ${r.notebooks} notebook(s) with their variables` : ""].filter(Boolean).join(" and "); if (ends) say(`${ends[0].toUpperCase()}${ends.slice(1)} first.`); }
-      else if (r.notebooks) say([
-        `It's waiting for ${r.notebooks} notebook(s) on this host that hold variables a restart would lose: until they're closed, at most a day, and turns still begin meanwhile. From another terminal, this restarts now, and those variables are lost:`,
+      else if (r.stopped) say([
+        "Everything on this computer is stopped now, and a restart would end the programs that stand still. So it waits until all goes on:",
+        `  ${command(dir, "resume")}`,
+        "From another terminal, this restarts now, and those programs end:",
         `  ${command(dir, "upgrade", "--now")}`,
-        `and this leaves the host as it is, with the options it had:`,
+        "and this leaves Sagebrush as it is, with the options it had:",
+        `  ${command(dir, "upgrade", "--cancel")}`,
+      ].join("\n"));
+      else if (r.notebooks) say([
+        `It's waiting for ${r.notebooks} notebook(s) on this computer that hold variables a restart would lose: until they're closed, at most a day, and turns still begin meanwhile. From another terminal, this restarts now, and those variables are lost:`,
+        `  ${command(dir, "upgrade", "--now")}`,
+        `and this leaves Sagebrush as it is, with the options it had:`,
         `  ${command(dir, "upgrade", "--cancel")}`,
       ].join("\n"));
       else if (r.waiting) say([
         s0!.keeps ? `It's waiting for ${r.waiting} running turn(s) to end. What's sent to it meanwhile is kept, and goes after that. From another terminal, this restarts now (the turns are stopped, and go on after):`
           : `It's waiting for ${r.waiting} running turn(s) to end, and takes no new messages until then. From another terminal, this stops the turn(s) and restarts now:`,
         `  ${command(dir, "upgrade", "--now")}`,
-        `and this leaves the host as it is, with the options it had:`,
+        `and this leaves Sagebrush as it is, with the options it had:`,
         `  ${command(dir, "upgrade", "--cancel")}`,
-        `(After Ctrl-C here the host still restarts by itself when they end${linux ? "" : ", but new options then need this install again"}.)`,
+        `(After Ctrl-C here Sagebrush still restarts by itself when they end${linux ? "" : ", but new options then need this install again"}.)`,
       ].join("\n"));
       b = await waitRestart(dir, s0!.pid, VERSION, seconds, "restart");
       if (b.is === "later") {
-        if (!loadedNow) say("The new options need this same install again after that: until then launchd starts the host with the ones it had.");
+        if (!loadedNow) say("The new options need this same install again after that: until then launchd starts Sagebrush with the ones it had.");
         process.exitCode = 1;
         return;
       }
@@ -665,15 +673,15 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
     }
     // (the port may be free since: then what comes next counts, a start or an end)
     if (b?.is === "waiting" && b.s.waiting!.port === portWas && (!(await adminCall(dir, "status"))?.waiting || !portWas || !portTaken(portWas))) b = await waitUp(dir, undefined, upMs, svc);
-    if (!b || b.is === "gone") return undo(`NOT STARTED: the host didn't come up${canAsk ? "" : ` within ${Math.round((Date.now() - since) / 1000)} seconds`}.`);
+    if (!b || b.is === "gone") return undo(`NOT STARTED: Sagebrush didn't come up${canAsk ? "" : ` within ${Math.round((Date.now() - since) / 1000)} seconds`}.`);
     if (b.is === "waiting") {
       const w = b.s.waiting!;
       if (w.port !== portWas) return undo(`NOT STARTED: ${w.why}.`);
-      return fail(`NOT STARTED: ${w.why}. The host tries again every few seconds, and starts by itself once it can.\n${portHelp(dir, w.port ?? 0, "EADDRINUSE")}`);
+      return fail(`NOT STARTED: ${w.why}. Sagebrush tries again every few seconds, and starts by itself once it can.\n${portHelp(dir, w.port ?? 0, "EADDRINUSE")}`);
     }
     if (b.is === "old" || (b.is === "up" && b.s.version !== VERSION)) {
       const v = b.is === "old" ? b.version : b.s.version;
-      fail(`NOT INSTALLED: ${VERSION} didn't come up, and the host is back on ${v}${b.is === "up" && b.s.note ? ` (${b.s.note.text})` : ""}.\n${logTail(svc)}`);
+      fail(`NOT INSTALLED: ${VERSION} didn't come up, and Sagebrush is back on ${v}${b.is === "up" && b.s.note ? ` (${b.s.note.text})` : ""}.\n${logTail(svc)}`);
       if (!prev.unit) return;
       putBack();
       if (!newUnit) return;
@@ -723,20 +731,20 @@ export function leftText(dir: string, home = homedir()): string {
   const out = ["These files are still there; nothing of yours was deleted:"];
   if (existsSync(dir)) {
     const { own, other } = ownEntries(dir);
-    out.push(`- ${dir}: conversations, messages between agents, memory, the devices paired, this host's keys${existsSync(relayTokenFile(dir)) ? ", its relay sign-in token (state/relay-token)" : ""}, and the programs it installed${existsSync(join(dir, "drive", "drive.json")) ? ". Its key to the folder saved in Cloud is there too (drive/drive.json): without it, only a browser paired with this host can open that copy" : ""}`);
-    if (other.length) out.push(`It also holds what isn't the host's (${other.slice(0, 3).map((p) => p.slice(dir.length + 1) || "files that can't be read").join(", ")}${other.length > 3 ? ", …" : ""}), which the command below leaves alone.`);
+    out.push(`- ${dir}: conversations, messages between agents, memory, the devices paired, Sagebrush's keys${existsSync(relayTokenFile(dir)) ? ", its relay sign-in token (state/relay-token)" : ""}, and the programs it installed${existsSync(join(dir, "drive", "drive.json")) ? ". Its key to the folder saved in Cloud is there too (drive/drive.json): without it, only a browser paired with this computer can open that copy" : ""}`);
+    if (other.length) out.push(`It also holds what isn't Sagebrush's (${other.slice(0, 3).map((p) => p.slice(dir.length + 1) || "files that can't be read").join(", ")}${other.length > 3 ? ", …" : ""}), which the command below leaves alone.`);
     rm.push(...(other.length ? own : [dir]));
   }
   if (existsSync(priv)) {
     const others = hostFolders(home).filter((d) => !sameFolder(d, dir));
-    out.push(`- ${priv}: each conversation's private settings, for every host of yours on this computer${others.length ? ` (the one in ${others[0]} still uses it, so keep it)` : ""}`);
+    out.push(`- ${priv}: each conversation's private settings, for every Sagebrush of yours on this computer${others.length ? ` (the one in ${others[0]} still uses it, so keep it)` : ""}`);
     if (!others.length) rm.push(priv);
   }
   if (existsSync(open)) out.push(`- ${open}: files open models worked on. Look through it: they may be yours to keep`);
   const held = join(home, OWN_FOLDER);
   if (existsSync(held)) out.push(`- ${held}: files agents made in chats where you limited what they may do. Look through it: they may be yours to keep`);
-  if (out.length === 1) return "No files of the host's are left.";
-  return [...out, ...(rm.length ? [`To delete the host's own for good:${lines(`rm -rf ${rm.map(shellWord).join(" ")}`)}`] : [])].join("\n");
+  if (out.length === 1) return "No files of Sagebrush's are left.";
+  return [...out, ...(rm.length ? [`To delete Sagebrush's own for good:${lines(`rm -rf ${rm.map(shellWord).join(" ")}`)}`] : [])].join("\n");
 }
 
 /** sagebrush-host adopt [--dir D]: this executable made the host's current version, as install lays it out, and nothing
@@ -745,7 +753,7 @@ export async function adopt(argv: string[]) {
   const { got, rest } = takeOpts(argv, ["--dir"], ["--if-newer"]);
   if (rest.length) throw new Error(`adopt doesn't know ${rest.join(" ")}`);
   if (platform === "win32") throw new Error("adopt is for Linux and macOS");
-  if (!compiled()) throw new Error("run adopt from the sagebrush-host executable: it copies itself into the host's folder");
+  if (!compiled()) throw new Error("run adopt from the sagebrush-host executable: it copies itself into Sagebrush's folder");
   const dir = expand(String(got["--dir"] ?? defaultDir()));
   const before = linkVersion(layout(dir).current);
   // (--if-newer: a supervisor's start (the Docker entrypoint): never back over a version the host upgraded itself to)
@@ -766,21 +774,21 @@ export async function uninstall(argv: string[]) {
   if (platform !== "linux" && platform !== "darwin") throw new Error("uninstall is for Linux and macOS");
   const dir = expand(String(got["--dir"] ?? defaultDir()));
   const cfg = readConfig(dir);
-  if (!cfg.service) throw new Error(`no host service is installed from ${dir} (its config.json names none): nothing removed`);
+  if (!cfg.service) throw new Error(`no Sagebrush service is installed from ${dir} (its config.json names none): nothing removed`);
   await locked(dir, () => uninstallLocked(dir, got));
 }
 async function uninstallLocked(dir: string, got: Record<string, string | true>) {
   const cfg = readConfig(dir);
-  if (!cfg.service) throw new Error(`no host service is installed from ${dir} any more: nothing removed`);
+  if (!cfg.service) throw new Error(`no Sagebrush service is installed from ${dir} any more: nothing removed`);
   const name = String(got["--name"] ?? cfg.service.name ?? DEFAULT_NAME);
   if (!NAME_RE.test(name)) throw new Error(`not a service name: ${name}`);
   // (only the service this folder's record names: another name (a typo, say) changes nothing, so the installed one stays
   //  manageable)
-  if (name !== cfg.service.name) throw new Error(`the host in ${dir} is installed as the service ${cfg.service.name}, not ${name}: nothing removed. To uninstall it:${lines(command(dir, "uninstall", "--name", cfg.service.name))}`);
+  if (name !== cfg.service.name) throw new Error(`Sagebrush in ${dir} is installed as the service ${cfg.service.name}, not ${name}: nothing removed. To uninstall it:${lines(command(dir, "uninstall", "--name", cfg.service.name))}`);
   const f = platform === "linux" ? unitPath(name) : plistPath(name);
   if (existsSync(f)) {
     const owner = serviceOwner(readFileSync(f, "utf8"));
-    if (owner === null || !sameFolder(owner, dir)) throw new Error(owner ? `the service ${name} is the host in ${owner}, not ${dir}: left as it is` : `${f} wasn't written by sagebrush-host: left as it is`);
+    if (owner === null || !sameFolder(owner, dir)) throw new Error(owner ? `the service ${name} is Sagebrush in ${owner}, not ${dir}: left as it is` : `${f} wasn't written by sagebrush-host: left as it is`);
     // (stopped first: one that won't stop is left installed, so it can still be managed)
     const r = platform === "linux"
       ? run(["systemctl", "--user", "disable", "--now", `${name}.service`])
@@ -797,18 +805,18 @@ async function uninstallLocked(dir: string, got: Record<string, string | true>) 
   } else console.log(`No ${f}`);
   delete cfg.service;
   writeConfig(dir, cfg);
-  if (oldHost(dir) || (await adminCall(dir, "status"))) console.log(`A host is still running on ${dir}, not as this service: stop it before deleting its files.`);
+  if (oldHost(dir) || (await adminCall(dir, "status"))) console.log(`Sagebrush is still running on ${dir}, not as this service: stop it before deleting its files.`);
   console.log(leftText(dir));
 }
 
 // ---- upgrade and rollback, through the running host's admin endpoint (ask.ts)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** What a restart waits for: first notebooks with variables (while turns still begin), then running turns. */
-const waitsFor = (s: HostStatus): string => (s.draining?.when === "idle" && !s.draining.paused && s.notebooks ? `${s.notebooks} notebook(s) that hold variables` : `${s.draining?.waiting ?? 0} turn(s)`);
+const waitsFor = (s: HostStatus): string => (s.draining?.when === "idle" && s.draining.stopped ? "everything here to go on, as it's stopped now" : s.draining?.when === "idle" && !s.draining.paused && s.notebooks ? `${s.notebooks} notebook(s) that hold variables` : `${s.draining?.waiting ?? 0} turn(s)`);
 const showStatus = (s: HostStatus) => `sagebrush-host ${s.version} on ${s.dir}: ${s.waiting ? `not up yet: ${s.waiting.why}` : s.status}${s.service ? ", under its service" : ", not under a service"}${s.draining ? `; restarting for ${s.draining.to} (${s.draining.when}, waiting for ${waitsFor(s)})` : ""}${s.note ? `\n${s.note.text}` : ""}`;
 
 export const notRunning = (dir: string) => `no sagebrush-host is running on ${dir}${inContainer() ? "" : isInstalled(dir) ? `. To start its service, or see why it isn't up:${lines(command(dir, "install"))}` : ""}`;
-export const isOld = (dir: string, o: { pid: number; version: string | null }) => `the host running on ${dir} (process ${o.pid}${o.version ? `, ${o.version}` : ""}) is from before this command could reach it. Installing a newer version over it, with install.sh and --now, makes it one this command reaches`;
+export const isOld = (dir: string, o: { pid: number; version: string | null }) => `the sagebrush-host running on ${dir} (process ${o.pid}${o.version ? `, ${o.version}` : ""}) is from before this command could reach it. Installing a newer version over it, with install.sh and --now, makes it one this command reaches`;
 
 /** How long `pair` waits for a host that's just being started. */
 const PAIR_WAIT_MS = 60_000;
@@ -830,13 +838,13 @@ export async function pairCli(argv: string[]) {
     s = await adminCall(dir, "status");
     const old = s ? null : oldHost(dir);
     if (old) throw new Error(isOld(dir, old));
-    if (s?.waiting) throw new Error(`the host on ${dir} isn't up yet: ${s.waiting.why}. It starts by itself once it can`);
-    if (Date.now() > until || (!s && !startsBySelf(dir))) throw new Error(s ? `the host running on ${dir} (${s.version}) didn't make a link: try again in a moment` : notRunning(dir));
-    if (!told) console.error("Waiting for the host to start.");
+    if (s?.waiting) throw new Error(`Sagebrush on ${dir} isn't up yet: ${s.waiting.why}. It starts by itself once it can`);
+    if (Date.now() > until || (!s && !startsBySelf(dir))) throw new Error(s ? `Sagebrush running on ${dir} (${s.version}) didn't make a link: try again in a moment` : notRunning(dir));
+    if (!told) console.error("Waiting for Sagebrush to start.");
     told = true;
   }
   // (refused by its relay, and with no port of its own: there's no way in, so no link that couldn't work)
-  if (p.off && !p.off.down && !p.port) throw new Error(`no pairing link: nobody could reach this host with it. ${relayOffText(p, dir)}`);
+  if (p.off && !p.off.down && !p.port) throw new Error(`no pairing link: nobody could reach this computer with it. ${relayOffText(p, dir)}`);
   say(linkText(p, { dir, away: awayFrom(), user: userName() }));
   say(`For another link (each new one ends the one before):${lines(command(dir, "pair"))}`);
 }
@@ -926,7 +934,7 @@ export async function upgradeCli(argv: string[], rollback = false) {
       const prev = linkVersion(layout(dir).previous);
       if (!prev) throw new Error(`there's no previous version in ${dir}/bin`);
       const r = switchTo(dir, prev);
-      say(`No host running on ${dir}. bin/current is now ${prev} (it was ${r.from}); it runs when the host next starts.`);
+      say(`Sagebrush isn't running on ${dir}. bin/current is now ${prev} (it was ${r.from}); it runs when Sagebrush next starts.`);
       return;
     }
     throw new Error(notRunning(dir));
@@ -939,12 +947,12 @@ export async function upgradeCli(argv: string[], rollback = false) {
     return;
   }
   const r = await adminCall(dir, "upgrade", { when: got["--now"] ? "now" : "idle", ...(rollback ? { rollback: true } : {}), ...(got["--cancel"] ? { cancel: true } : {}) });
-  if (!r) throw new Error("the host didn't answer");
+  if (!r) throw new Error("Sagebrush didn't answer");
   if (!r.ok) { console.error(r.error); process.exitCode = 1; return; }
   if (got["--cancel"]) { say("Upgrade cancelled: what waited for it goes on."); return; }
   const what = rollback ? "rollback" : "upgrade", to = r.to ?? "";
   // (when idle, it waits first for the notebooks that hold variables, then for the turns)
-  const waits = got["--now"] ? "" : r.notebooks ? `waiting, at most a day, for ${r.notebooks} notebook(s) that hold variables to be closed. To restart now, and lose those variables` : r.waiting ? `waiting for ${r.waiting} running turn(s) to end. To stop them` : "";
+  const waits = got["--now"] ? "" : r.stopped ? "waiting until everything here goes on, as it's stopped now. To restart now, and end the programs that stand still" : r.notebooks ? `waiting, at most a day, for ${r.notebooks} notebook(s) that hold variables to be closed. To restart now, and lose those variables` : r.waiting ? `waiting for ${r.waiting} running turn(s) to end. To stop them` : "";
   say(`${rollback ? "Rolling back" : "Upgrading"} ${s0.version} → ${to}${waits ? `: ${waits}:${lines(command(dir, what, "--now"))}` : got["--now"] && r.notebooks ? `. ${r.notebooks} notebook(s) lose their variables.` : "."}`);
   if (got["--no-wait"]) return;
   const b = await waitRestart(dir, s0.pid, to, Number(got["--wait"] ?? 3600), what);
@@ -952,6 +960,6 @@ export async function upgradeCli(argv: string[], rollback = false) {
   if (v === to) return say(`Restarted: sagebrush-host ${to}.`);
   if (v !== null) say(`Restarted as ${v}, not ${to}${b.is === "up" && b.s.note ? ` (${b.s.note.text})` : ""}.`);
   if (b.is === "waiting") say(`Restarted, but it isn't up yet: ${b.s.waiting!.why}. It starts by itself once it can.`);
-  if (b.is === "gone") say("The host ended, and hasn't come back.");
+  if (b.is === "gone") say("Sagebrush ended, and hasn't come back.");
   process.exitCode = 1;
 }

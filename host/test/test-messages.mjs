@@ -105,7 +105,7 @@ try {
   { const d = (await client.call("chat.create", { agent: "claude", title: "About name-key-1" })).result.conversation.id;
     H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: "names", key: "name-key-1" });
     const no = [await client.call("messages.set", { conversation: d, handle: "name-key-1" }), await client.call("messages.set", { conversation: d, handle: "titled", tags: ["name-key-1"] })];
-    ok(no.every((r) => /a key this host knows/.test(r.error?.message ?? "")), "a handle or a tag with a known key in it: refused", no);
+    ok(no.every((r) => /a key Sagebrush knows/.test(r.error?.message ?? "")), "a handle or a tag with a known key in it: refused", no);
     const tags = (await client.call("messages.list", {})).result.agents.find((x) => x.conversation === a).tags;
     await client.call("messages.set", { conversation: d, handle: "titled", tags });
     const l = await tool(a, "list_agents", {});
@@ -193,7 +193,7 @@ try {
     k.start();
     ok(/already waits/.test(k.M.send(x, "beta", `wait ${K}`)) && k.sent.length === 1, "in its queue: the same message sent again once its key is known, after a restart: once", k.sent);
     const said = k.M.send(x, "beta", `new ${K}`);
-    ok(/^Delivered to @beta\. A key this host knows was in it: \[key\] is in its place\.$/.test(said) && k.sent[1] === "new [key]" && /already waits/.test(k.M.send(x, "beta", `new ${K}`)), "a message with a known key: masked, its sender told, and known when it's sent again", said);
+    ok(/^Delivered to @beta\. A key Sagebrush knows was in it: \[key\] is in its place\.$/.test(said) && k.sent[1] === "new [key]" && /already waits/.test(k.M.send(x, "beta", `new ${K}`)), "a message with a known key: masked, its sender told, and known when it's sent again", said);
     k.M.stop();
   }
   {
@@ -260,6 +260,17 @@ try {
   M.send(conv("a"), "beta", "for the old beta only");
   M.forget(conv("b"));
   ok(M.held().length === 0, "a removed conversation: what's held to it is discarded");
+  {
+    const each = 200, F = openMessages({ dir: join(home, "hm-full"), chats, retryMs: 50 });
+    for (const x of ["a", "b", "c"]) F.setAgent(conv(x), { handle: `the-${x}`, tags: ["t"] });
+    for (let i = 0; i < 30; i++) F.setAgent(i.toString(36).padStart(2, "0").repeat(8), { handle: `to-${i}`, tags: ["t"] });
+    F.setPaused(true);
+    let last = "", k = 0;
+    while (k < each + 50 && /^(Held|$)/.test(last)) last = F.send(conv("a"), `to-${k % 30}`, `about ${[...String(k++)].map((d) => "abcdefghij"[d]).join("")} of many`);
+    ok(k === each + 1 && /^Not sent: .*200 of yours are held already/.test(last) && F.held().length === each, "one agent's messages held: so many and no more", [k, last, F.held().length]);
+    ok(/^Held/.test(F.send(conv("b"), "the-c", "and mine")) && F.held().length === each + 1, "…and another's still are");
+    F.stop();
+  }
   M.stop();
 }
 

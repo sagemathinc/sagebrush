@@ -231,10 +231,10 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   ok(/no display/.test(none) && none.includes("ssh -L 23456:127.0.0.1:23456 ann@ADDRESS") && /--relay=wss:/.test(none) && !badCommands(none).length, "…with no display: the port forward, or a relay", none);
   ok(!/only in a browser|ssh -L/.test(linkText({ link, relay: true, port: 23456 }, { ...at, away: "ssh" })), "a link with a relay works from anywhere: nothing to add");
   // (a relay that doesn't bring anyone here: never handed out as a link that works anywhere)
-  const off = (o, port = 23456, away = null) => linkText({ link, relay: true, port, off: { at: "wss://r.example", why: "refuses this host: it has no relay token", token: true, down: false, ...o } }, { ...at, away });
-  const no = off({}, 23456, "ssh"), down = off({ why: "can't be reached", token: false, down: true }), full = off({ why: "refuses this host: too many hosts", token: false });
-  ok(no.includes(link) && /The relay at wss:\/\/r\.example refuses this host: it has no relay token\. The link works only in a browser on this machine\./.test(no) && /set SB_RELAY_TOKEN/.test(no) && no.includes("\n  sagebrush-host install --dir /h\n") && !badCommands(no).length, "a relay that refuses this host for want of a token: the link works only here, and how to give it one", no);
-  ok(/can't be reached\. Until it can be, the link works only in/.test(down) && !/SB_RELAY_TOKEN/.test(down) && /too many hosts\. The link works only/.test(full) && !/SB_RELAY_TOKEN/.test(full), "…one that doesn't answer, and one that refuses it otherwise: no word of a token", { down, full });
+  const off = (o, port = 23456, away = null) => linkText({ link, relay: true, port, off: { at: "wss://r.example", why: "refuses this computer: it has no relay token", token: true, down: false, ...o } }, { ...at, away });
+  const no = off({}, 23456, "ssh"), down = off({ why: "can't be reached", token: false, down: true }), full = off({ why: "refuses this computer: too many computers", token: false });
+  ok(no.includes(link) && /The relay at wss:\/\/r\.example refuses this computer: it has no relay token\. The link works only in a browser on this machine\./.test(no) && /set SB_RELAY_TOKEN/.test(no) && no.includes("\n  sagebrush-host install --dir /h\n") && !badCommands(no).length, "a relay that refuses this host for want of a token: the link works only here, and how to give it one", no);
+  ok(/can't be reached\. Until it can be, the link works only in/.test(down) && !/SB_RELAY_TOKEN/.test(down) && /too many computers\. The link works only/.test(full) && !/SB_RELAY_TOKEN/.test(full), "…one that doesn't answer, and one that refuses it otherwise: no word of a token", { down, full });
   ok(/The link works once it can be/.test(off({ why: "can't be reached", token: false, down: true }, null)), "…with no port of its own, a relay that's down: the link works once it's back");
   process.env.SB_HOST_CONTAINER = "1"; const inC = off({}); delete process.env.SB_HOST_CONTAINER;
   ok(/run the container again.*SB_RELAY_TOKEN/.test(inC) && !/ install/.test(inC), "…in the Docker image: a token is given where the container is run", inC);
@@ -250,7 +250,7 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   ok(noUserBus("Failed to connect to bus: No medium found") && noUserBus("Failed to connect to bus: $DBUS_SESSION_BUS_ADDRESS and $XDG_RUNTIME_DIR not defined") && noUserBus("Failed to connect to user scope bus via local transport: No such file or directory") && !noUserBus("Unit x.service not found."), "a shell with no user session is told apart from other failures");
   const bus = noBusText("ann", 1001, ["run this"]);
   ok(bus.indexOf("sudo loginctl enable-linger ann && sudo systemctl start user@1001.service") > 0 && bus.indexOf("export XDG_RUNTIME_DIR=/run/user/1001") > bus.indexOf("sudo loginctl") && bus.lastIndexOf("run this") > bus.indexOf("export") && !badCommands(bus).length, "no user session: enable-linger with sudo, then XDG_RUNTIME_DIR, then the command, in that order", bus);
-  ok(svc.leftText(join(d, "gone"), join(d, "home")) === "No files of the host's are left.", "uninstall with nothing left says so");
+  ok(svc.leftText(join(d, "gone"), join(d, "home")) === "No files of Sagebrush's are left.", "uninstall with nothing left says so");
 }
 // the install lock, each time over one left by a process that's gone: never two at once, one that's held never moved, and
 // never there without its text

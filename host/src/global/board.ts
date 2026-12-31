@@ -73,7 +73,7 @@ export function bridgeBoard(o: { global: Global; board: () => Board; me: () => S
         const posts = goes.filter((k) => k.rec.kind === "post").map((k) => k.rec.data.post as string);
         if (!posts.length) return;
         one(id);
-        if (!o.board().leave(id, posts, over1)) throw new Error("this host's own board doesn't have all of it");
+        if (!o.board().leave(id, posts, over1)) throw new Error("this computer's own board doesn't have all of it");
       });
       global.onChange((came) => { if (came.some((k) => k.rec.kind === "browser")) return all(); for (const id of new Set(came.filter((k) => k.rec.kind !== "note").map((k) => k.rec.of))) one(id); });
     },

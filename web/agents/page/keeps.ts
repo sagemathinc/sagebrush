@@ -89,8 +89,8 @@ export async function keepersNow(...kinds: Kind[]) {
   return keepers(...kinds);
 }
 export const names = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-/** "lab box runs an older host program, which can't keep projects. Update it there." */
-export const olderWords = (hosts: string[], what: string) => `${names(hosts)} ${hosts.length > 1 ? "run older host programs" : "runs an older host program"}, which can't ${what}. Update ${hosts.length > 1 ? "them" : "it"} there.`;
+/** "lab box runs an older Sagebrush, which can't keep projects. Update it there." */
+export const olderWords = (hosts: string[], what: string) => `${names(hosts)} ${hosts.length > 1 ? "run an older Sagebrush" : "runs an older Sagebrush"}, which can't ${what}. Update ${hosts.length > 1 ? "them" : "it"} there.`;
 /** That things are in this browser: only there, or it isn't known yet whether these keep them too. */
 const inBrowser = (open: string[]) => (open.length ? `in this browser. Whether ${names(open)} ${open.length > 1 ? "keep" : "keeps"} them isn't known yet.` : "in this browser only.");
 /** What the person should know of things they're about to have kept ("projects"); "": nothing. */

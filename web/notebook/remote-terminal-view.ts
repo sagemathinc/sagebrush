@@ -103,12 +103,12 @@ export interface HostTerminalView {
 
 // (openHostTerminal's refusals and a stream's end detail, in words: after "The terminal")
 const HOST_ERRORS: Record<string, string> = {
-  unreachable: "couldn't reach the host.",
-  refused: "was refused: the host didn't accept this device.",
-  timeout: "timed out reaching the host.",
-  limit: "wasn't opened: the host already runs as many terminals for this page as it allows. Close one.",
-  forbidden: "was refused by the host.",
-  protocol: "ended: the host sent something unexpected.",
+  unreachable: "couldn't reach that computer.",
+  refused: "was refused: that computer didn't accept this device.",
+  timeout: "timed out reaching that computer.",
+  limit: "wasn't opened: that computer already runs as many terminals for this page as it allows. Close one.",
+  forbidden: "was refused by that computer.",
+  protocol: "ended: that computer sent something unexpected.",
   backlog: "ended: too much typed input was waiting to be sent.",
   expired: "ended: this page fell too far behind the shell's output.",
 };

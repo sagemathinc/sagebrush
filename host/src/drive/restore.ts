@@ -96,7 +96,7 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   try { mkdirSync(job.folder, { recursive: true }); } catch (e) { ends(e); throw e; }
   const root = realpathSync(job.folder);
   const refused = (real: string) => !under(real, root) || job.never.some((n) => under(real, n));
-  if (refused(root)) throw new SaveError("gone", "that's the host's own folder");
+  if (refused(root)) throw new SaveError("gone", "that's Sagebrush's own folder");
   const out: Restored = { files: 0, bytes: 0, had: 0, kept: 0, names: [], missing: 0, settings: 0, saved: snap.time_ms };
   const left = (p: string) => { out.kept++; if (out.names.length < NAMED) out.names.push(p); };
   // (by where it would be: a folder on the way that's a link is looked at below, by where it leads)

@@ -44,10 +44,10 @@ const post = (path, body, headers = {}) => dispatch(mf, base + path, { method: "
 const r = await post("/auth/dev", { token: "dev-token", account_id: A });
 const cookie = (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
 const tok = async (label) => (await (await post("/api/relay/v1/tokens", { label }, { cookie })).json()).token;
-const HOST_TOKEN = await tok("e2e host"), CLIENT_TOKEN = await tok("e2e terminal");
-ok(/^sbr_/.test(HOST_TOKEN ?? "") && /^sbr_/.test(CLIENT_TOKEN ?? ""), "(two relay tokens made on the site)");
+const HOST_TOKEN = await tok("e2e host"), CLIENT_TOKEN = await tok("e2e terminal"), ONE_TOKEN = await tok("e2e one");
+ok(/^sbr_/.test(HOST_TOKEN ?? "") && /^sbr_/.test(CLIENT_TOKEN ?? "") && /^sbr_/.test(ONE_TOKEN ?? ""), "(three relay tokens made on the site)");
 
-const run = spawnSync("bun", [join(here, "../../../host/test/hostrelay-e2e-host.mjs")], { encoding: "utf8", timeout: 90_000, env: { ...process.env, RELAY: `${base}/relay`, HOST_TOKEN, CLIENT_TOKEN } });
+const run = spawnSync("bun", [join(here, "../../../host/test/hostrelay-e2e-host.mjs")], { encoding: "utf8", timeout: 90_000, env: { ...process.env, RELAY: `${base}/relay`, HOST_TOKEN, CLIENT_TOKEN, ONE_TOKEN } });
 let o = {};
 try { o = JSON.parse(run.stdout.trim().split("\n").pop()); } catch { o = {}; }
 ok(o.up === true, "a host registers at the hosted relay (signed for the origin it dialed, admitted by its relay token)", { o, err: run.stderr?.slice(-2000) });
@@ -56,6 +56,7 @@ ok(o.paired === "new", "a client pairs with the code, over Noise, through the ho
 ok(o.echo === true, "a call and its answer, end to end");
 ok(o.fat === true, "a text larger than one relay frame (in channel pieces)");
 ok(o.known === "known", "the paired device again, with its key alone", o.known);
+ok(o.early?.call === "unanswered" && o.early.long === 4400 && o.early.again === "unanswered" && o.early.after === "answered", "a further browser that nobody has said yes to: its calls are refused, a message over 8192 bytes ends its connection, and after the yes it's answered on the one it has", o.early ?? run.stderr?.slice(-2000));
 ok(o.many?.whole === 20 && o.many.closed === 0 && o.many.ms < 40_000, "twenty connections at once, 6 MiB to seven of them and from four: all of it arrives whole, and none is cut", o.many ?? run.stderr?.slice(-2000));
 ok(o.many?.first === 2 << 20 && o.many.least < 500_000, "…each has less on its way than one alone may", o.many);
 ok(o.again?.ended === 1006 && o.again.echo === true, "the relay starts again: the host comes back by itself, a page that opens again gets in, and calls go on", o.again);
@@ -64,7 +65,7 @@ await new Promise((r) => setTimeout(r, 300));
 const use = await db.prepare("SELECT pipes, bytes_up, bytes_down FROM relay_usage WHERE account_id = ?1").bind(A).first();
 ok(use && use.pipes >= 2 && use.bytes_up > 200_000, "the pipes are metered to the host's account", use);
 const said = logs.join("");
-ok(!said.includes(o.mark ?? "plaintext-marker") && !said.includes(HOST_TOKEN) && !said.includes(CLIENT_TOKEN) && !said.includes("hello there"), "the relay's output has no payload and no token");
+ok(!said.includes(o.mark ?? "plaintext-marker") && !said.includes(HOST_TOKEN) && !said.includes(CLIENT_TOKEN) && !said.includes(ONE_TOKEN) && !said.includes("hello there"), "the relay's output has no payload and no token");
 
 clearTimeout(watchdog);
 await mf.dispose();

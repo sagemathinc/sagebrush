@@ -71,7 +71,7 @@ ok(/format/.test(verifyManifest(wrongFormat, signed(wrongFormat), K.raw, "0.1.1"
 const big = Buffer.alloc(70 << 10, 32);
 ok(/too big/.test(verifyManifest(big, signed(big), K.raw, "0.1.1", DEV).why), "a manifest over 64 KB: refused before parsing");
 v = verifyManifest(m2, signed(m2), K.raw, "0.1.1", { channel: "stable" });
-ok(!v.ok && /dev channel, not this host's stable/.test(v.why), "a manifest for the other channel: refused", v);
+ok(!v.ok && /dev channel, not this one's stable/.test(v.why), "a manifest for the other channel: refused", v);
 const expired = manifest("0.1.2", files, { created: iso(NOW - 40 * 86_400_000), valid_until: iso(NOW - 86_400_000) });
 v = verifyManifest(expired, signed(expired), K.raw, "0.1.1", DEV);
 ok(!v.ok && /expired/.test(v.why) && !v.upToDate, "an expired manifest (replayed, or updates frozen): refused, not 'up to date'", v);
@@ -295,7 +295,7 @@ ok(ur.ready === undefined && !existsSync(join(CV, "versions", "0.1.3")), "a vers
   channel = "stable";
   ok(!u.releasable("0.1.3"), "the host switched to stable: the dev release can't be installed any more");
   st = await u.check();
-  ok(/dev channel, not this host's stable/.test(st.status) && !st.ready && !there(), "…and is gone at the next check, which refuses the dev folder's manifest", st);
+  ok(/dev channel, not this one's stable/.test(st.status) && !st.ready && !there(), "…and is gone at the next check, which refuses the dev folder's manifest", st);
 }
 {
   // (as a host has it: the address and the channel both from config.json)
@@ -316,7 +316,7 @@ ok(ur.ready === undefined && !existsSync(join(CV, "versions", "0.1.3")), "a vers
   const during = async (u, then) => { let asked; const on = new Promise((r) => { asked = r; }); let go; gate = { asked, go: new Promise((r) => { go = r; }) }; const p = u.check(); await on; then(); const q = u.check(); gate = null; go(); return [await p, await q]; };
   conf = { url: base, channel: "dev" };
   let [a, b] = await during(u, () => { conf = { url: base, channel: "stable" }; });
-  ok([a, b].every((x) => !x.ready && /dev channel, not this host's stable/.test(x.status)) && !there(), "the channel changed during a download: it isn't offered, and the check goes on for the new channel", { a, b });
+  ok([a, b].every((x) => !x.ready && /dev channel, not this one's stable/.test(x.status)) && !there(), "the channel changed during a download: it isn't offered, and the check goes on for the new channel", { a, b });
   // (0.1.3 ready, and then 0.1.4 on its way as the config breaks)
   conf = { url: base, channel: "dev" };
   await u.check();
@@ -405,16 +405,40 @@ ok(existsSync(af) && (Bun.file(af).size > 0) && ((await import("node:fs")).statS
 ok((await call(adm, "status", {}, "Bearer wrong")).status === 403 && (await call(adm, "status", {}, "")).status === 403, "no token, or a wrong one: refused");
 let a = await call(adm, "status");
 ok(a.status === 200 && a.json.version === "0.1.2" && a.json.ready === "0.1.3" && a.json.service === false, "status: the version, what's ready, whether under a service", a.json);
+ok(!("twice" in a.json), "…and nothing of another computer, as none asks to be this host");
 a = await call(adm, "upgrade", { when: "idle" });
 ok(a.json.ok === false && /service/.test(a.json.error) && chats.paused === null, "not under a service: an upgrade is refused (nothing would start the host again)", a.json);
 adm.stop();
 ok(!existsSync(af) && !readdirSync(join(A, "state")).some((n) => n.endsWith(".sock")), "stopping removes the admin file and the socket");
+{
+  let twice = true;
+  const told = [], B = startAdmin({ dir: A, version: "0.1.2", chats, updater: ready, service: false, twice: () => twice, onStatus: (s) => told.push(s.twice) });
+  const s = B.status().twice;
+  B.changed(); twice = false; B.changed();
+  ok(s === true && told.length === 2 && told[0] === true && told[1] === undefined && !("twice" in B.status()), "another computer that asks to be this host: in the status while it does, and told as it changes", [s, told]);
+  B.stop();
+}
 adm = startAdmin({ dir: A, version: "0.1.2", chats, updater: ready, service: true, exit: (c) => exits.push(c) });
 a = await call(adm, "upgrade", { when: "idle" });
 ok(a.json.ok && a.json.to === "0.1.3" && a.json.waiting === 1 && /restarting/.test(chats.paused), "under a service: the upgrade starts, waits for the running turn, and begins no other", a.json);
 ok(chats.refuses === false && (await call(adm, "status")).json.keeps === true, "…what's sent is kept for after it, and its status says so");
 a = await call(adm, "upgrade", { cancel: true });
 ok(a.json.ok && a.json.cancelled && chats.paused === null && linkVersion(layout(A).current) === "0.1.2", "cancelled: turns begin again, nothing switched");
+// (everything on the computer is stopped: no turn runs, and a restart would end what stands still)
+{
+  adm.stop();
+  let halted = true;
+  const was = chats.n; chats.n = 0;
+  adm = startAdmin({ dir: A, version: "0.1.2", chats, halted: () => halted, updater: { ...ready, releasable: () => false }, service: true, exit: (c) => exits.push(c) });
+  const before = releasable; a = await call(adm, "upgrade", { when: "idle" }); await Bun.sleep(1200);
+  const st = (await call(adm, "status")).json;
+  ok(a.json.ok && a.json.stopped === true && st.draining?.stopped === true && chats.paused === null && !exits.length, "stopped: an upgrade that waits for the turns waits for all to go on too, and says so", [a.json, st.draining]);
+  halted = false;
+  ok(await until(async () => !(await call(adm, "status")).json.draining, 5000), "…and goes ahead once it does");
+  halted = true; a = await call(adm, "upgrade", { when: "idle" }); await call(adm, "upgrade", { when: "now" });
+  ok(await until(async () => !(await call(adm, "status")).json.draining, 9000), "…or when it's asked for now");
+  releasable = before; chats.n = was; chats.paused = null;
+}
 // (notebooks that hold variables: waited for first, while turns still begin)
 {
   adm.stop();
@@ -639,7 +663,7 @@ chats.paused = null;
   const logs2 = [];
   ad = startAdmin({ dir: S, version: "0.1.1", chats: busyChats(), updater: null, service: true, exit: () => {}, log: (l) => logs2.push(l) });
   await until(() => logs2.length, 5000);
-  ok(readFileSync(layout(S).admin, "utf8") === theirs && !ad.reachable && logs2.some((l) => /another host/.test(l)), "a second host on a folder whose host is alive doesn't take over its admin file, and says so", logs2);
+  ok(readFileSync(layout(S).admin, "utf8") === theirs && !ad.reachable && logs2.some((l) => /another sagebrush-host/.test(l)), "a second host on a folder whose host is alive doesn't take over its admin file, and says so", logs2);
   ad.stop();
   ok(existsSync(layout(S).admin) && readFileSync(layout(S).admin, "utf8") === theirs, "…and stopping it leaves the other's file");
   // (a file from before this computer started, left by a power cut: whatever has that pid now isn't the host)
@@ -779,7 +803,7 @@ chats.paused = null;
   const said = [];
   L = startAdmin({ dir: long, version: "0.1.1", chats: chat, updater: null, service: true, exit: () => {}, folders: [join(long, "state"), inHome], log: (x) => said.push(x) });
   process.on("exit", () => rmSync(base, { recursive: true, force: true }));
-  ok(L.socket === null && !L.reachable && statSync(join(base, "theirs")).mode === theirMode && !existsSync(layout(long).admin) && said.some((x) => /no place for this host's own socket/.test(x)), "a run folder that's a symlink isn't used: no endpoint at all then, said, never a TCP one", said);
+  ok(L.socket === null && !L.reachable && statSync(join(base, "theirs")).mode === theirMode && !existsSync(layout(long).admin) && said.some((x) => /no place for Sagebrush's own socket/.test(x)), "a run folder that's a symlink isn't used: no endpoint at all then, said, never a TCP one", said);
   L.stop();
   // (a socket left by a host that was killed goes at the next start; one in use stays)
   const D3 = join(tempHome("sbstale-"), "h"), sock = join(D3, "state", "admin-0123abcd.sock");

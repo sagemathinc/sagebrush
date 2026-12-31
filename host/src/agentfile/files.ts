@@ -22,7 +22,7 @@ export type TakenIn = Taken & { messages: number; files: number; dropped: number
 const HOUR = 3_600_000, AT_ONCE = 4, MB = 1e6;
 
 /** Where a file came from, for people. */
-export const placeOf = (f: { kind: string; name?: string }) => `${f.kind === "cocalc" ? "CoCalc" : f.kind === "sagebrush" ? "a Sagebrush host" : "another place"}${f.name ? ` (${f.name})` : ""}`;
+export const placeOf = (f: { kind: string; name?: string }) => `${f.kind === "cocalc" ? "CoCalc" : f.kind === "sagebrush" ? "Sagebrush" : "another place"}${f.name ? ` (${f.name})` : ""}`;
 /** What an agent's file ends in: a zip, which says so to every computer. (`.sbagent` alone, as earlier ones: taken in too.) */
 export const ENDING = ".sbagent.zip";
 /** A file's name from a title. */
@@ -44,12 +44,12 @@ export function openAgentFiles(o: {
     return { id, path };
   };
   const at = (id: string, up: boolean) => { const h = held.get(id); if (!h || h.up !== up) throw new Error("that file isn't here any more: start again"); keep(id); return h.path; };
-  const room = (n: number) => { const s = statfsSync(existsSync(root) ? root : o.dir), free = s.bavail * s.bsize; if (free < n + 200 * MB) throw new Error(`there's too little room on the host's disk: ${Math.round(free / MB)} MB free, and this needs ${Math.round((n + 200 * MB) / MB)} MB`); };
+  const room = (n: number) => { const s = statfsSync(existsSync(root) ? root : o.dir), free = s.bavail * s.bsize; if (free < n + 200 * MB) throw new Error(`there's too little room on the disk: ${Math.round(free / MB)} MB free, and this needs ${Math.round((n + 200 * MB) / MB)} MB`); };
 
   /** A conversation by its id, its agent's name, or its title. */
   function find(what: string): string {
     const l = o.chats.list(), h = what.replace(/^@/, ""), by = l.filter((c) => c.id === what), named = by.length ? by : l.filter((c) => o.messages.handleOf(c.id) === h), all = named.length ? named : l.filter((c) => o.chats.titleOf(c.id) === what);
-    if (all.length !== 1) throw new Error(all.length ? `${all.length} chats here are called that: say which by its id, ${all.map((c) => c.id).join(", ")}` : "there's no such chat on this host: give its agent's name, its title or its id");
+    if (all.length !== 1) throw new Error(all.length ? `${all.length} chats here are called that: say which by its id, ${all.map((c) => c.id).join(", ")}` : "there's no such chat here: give its agent's name, its title or its id");
     return all[0].id;
   }
   async function make(chat: string, w: { other: boolean; context: boolean }, out: string): Promise<Made> {

@@ -141,7 +141,7 @@ const byItself = (d: Uint8Array) => /^\x1b(\[(\?|>)?[\d;]*[cnRty]|\[\?[\d;]+\$y|
 const reasonOf = (r: Reply) => (r.error?.data as { reason?: string } | undefined)?.reason;
 const lifeOf = (r: Reply) => (r.error?.data as { life?: string } | undefined)?.life;
 /** why a shell ended, as the host says it when it stops itself (host/src/term/terms.ts, stop) */
-const STOPPING = "the host is stopping", NEW_ONE = "The host restarted: this is a new shell.", OTHER = "The shell ended: this is another one.";
+const STOPPING = "the host is stopping", NEW_ONE = "Sagebrush restarted: this is a new shell.", OTHER = "The shell ended: this is another one.";
 
 /** One terminal of a host's, as this page has it. */
 class Session {
@@ -399,7 +399,7 @@ class Session {
     const h = await c.call("fs.home", {}, ANSWER_MS), home = (h.result as { home?: unknown } | undefined)?.home;
     // (closed meanwhile: none is opened)
     if (this.over) return h;
-    if (typeof home !== "string") return h.result ? { error: { code: 0, message: "The host didn't say where its home folder is." } } : h;
+    if (typeof home !== "string") return h.result ? { error: { code: 0, message: "That computer didn't say where its home folder is." } } : h;
     this.sentOpen = true;
     return c.call("term.open", { ...o, cwd: home.replace(/\/+$/, "") + folder }, ANSWER_MS);
   }

@@ -84,7 +84,7 @@ await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, see
     // (its list of chats comes a while after what's in them: the chat has been drawn by then)
     let slow = false;
     VerbTable.prototype.call = async function (name, ...a) { if (slow && name === "chat.list") await sleep(700); return call.call(this, name === "chat.cancel" ? "chat.no-such" : name, ...a); };
-    await ev(`(window.__told = [], new MutationObserver(() => { for (const m of document.body.innerText.matchAll(/[^\\n]*(older host program|already started on)[^\\n]*/g)) if (!window.__told.includes(m[0])) window.__told.push(m[0]); }).observe(document.body, { childList: true, subtree: true, characterData: true }), true)`);
+    await ev(`(window.__told = [], new MutationObserver(() => { for (const m of document.body.innerText.matchAll(/[^\\n]*(older Sagebrush|already started on)[^\\n]*/g)) if (!window.__told.includes(m[0])) window.__told.push(m[0]); }).observe(document.body, { childList: true, subtree: true, characterData: true }), true)`);
     line.frozen = true;
     await say("to an older one");
     await until(inDoubt("to an older one"), 20000);
@@ -149,7 +149,7 @@ await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, see
     await until(`!document.querySelector("#threads .thost .conn.on")`, 15000);
     held.splice(0);
     thaw(); await connected();
-    ok("HZ-old-told", await seen(`window.__told.some((x) => /lab box runs an older host program.*may still run/.test(x))`, 8000) && /back from an older one/.test(await ev(inBox)), "taken back while an older host was away: once it's there, the person is told that it may still run", await ev(`window.__told`));
+    ok("HZ-old-told", await seen(`window.__told.some((x) => /lab box runs an older Sagebrush.*may still run/.test(x))`, 8000) && /back from an older one/.test(await ev(inBox)), "taken back while an older host was away: once it's there, the person is told that it may still run", await ev(`window.__told`));
     // (and it comes)
     const mid = JSON.parse(await ev(`(dispatchEvent(new Event("pagehide")), localStorage.getItem("sb-host-sent-v1") ?? "[]")`)).find((x) => x.text === "back from an older one")?.id;
     H.chats.send(A, { id: mid, text: "back from an older one" });

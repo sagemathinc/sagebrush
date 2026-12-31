@@ -13,7 +13,7 @@ export function registerJobTools(t: ToolTable, js: Jobs, another: (chat: string)
   const none = (id: unknown) => ({ text: `No job ${String(id).slice(0, 20)} of this conversation (jobs lists them).`, isError: true });
   t.register({
     name: "job",
-    description: "Run a bash command that goes on after your turn: a long build, a test run, a dev server. It starts in your working folder, and this host messages you when it ends, with how it ended and its last lines, so don't wait for it or check again and again. No \"nohup … &\" is needed: end your turn whenever you're done. It has no time limit; at most 4 run at once. The person sees it and can end it. It ends if this host restarts (you're told), and isn't run again by itself. title: a few words for the person's list. For what takes a minute or two, use your own shell.",
+    description: "Run a bash command that goes on after your turn: a long build, a test run, a dev server. It starts in your working folder, and Sagebrush messages you when it ends, with how it ended and its last lines, so don't wait for it or check again and again. No \"nohup … &\" is needed: end your turn whenever you're done. It has no time limit; at most 4 run at once. The person sees it and can end it. It ends if Sagebrush restarts (you're told), and isn't run again by itself. title: a few words for the person's list. For what takes a minute or two, use your own shell.",
     inputSchema: { type: "object", properties: { command: { type: "string" }, title: { type: "string" } }, required: ["command"], additionalProperties: false },
     handler: (chat, a) => {
       const r = js.start(chat, String(a.command), a.title === undefined ? undefined : String(a.title));

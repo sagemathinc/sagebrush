@@ -3,7 +3,7 @@
 // the site at SITE, and the Agents page's own code (web/workspace/hostlink) reading that link and pairing through
 // exactly the relay it names: nothing here builds a relay path by hand. Then a second host started with the link's
 // relay field as its relay URL. Prints one JSON line of results; the Node suite checks them. Not a suite of its own.
-//   SITE=http://127.0.0.1:PORT RELAY=http://127.0.0.1:PORT/relay HOST_TOKEN=... CLIENT_TOKEN=... bun host/test/hostrelay-site-host.mjs
+//   SITE=http://127.0.0.1:PORT RELAY=http://127.0.0.1:PORT/relay HOST_TOKEN=... CLIENT_TOKEN=... TWO_TOKEN=... bun host/test/hostrelay-site-host.mjs
 import { join } from "node:path";
 import { pairingUrl } from "../src/link/pair-link.ts";
 import { startTransport } from "../src/transport.ts";
@@ -60,7 +60,7 @@ H.stop?.();
 
 // (a second host given the link's relay field itself as its relay URL: it registers there too)
 if (p) {
-  const H2 = startTransport({ stateDir: join(home, "state2"), verbs: new VerbTable(), host: { name: "box two" }, relay: { url: p.relay, token: process.env.HOST_TOKEN }, log: () => {} });
+  const H2 = startTransport({ stateDir: join(home, "state2"), verbs: new VerbTable(), host: { name: "box two" }, relay: { url: p.relay, token: process.env.TWO_TOKEN }, log: () => {} });
   out.up2 = await until(() => H2.link.up, 15_000);
   H2.stop?.();
 }

@@ -6,3 +6,4 @@ export { pickOpenModel } from "./picker";
 export { shareTabKeys } from "./kept-for";
 export { runCells } from "./py-tools";
 export { LinuxCloud } from "./linux-cloud";
+export * as whiteboards from "./whiteboard-tools";

@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { chmodSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { check, tempHome, until } from "../../host/test/kit.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";

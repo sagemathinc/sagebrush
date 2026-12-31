@@ -57,9 +57,15 @@ export function connectClient({ url, socket, hostId, hostKey, device, token }) {
   return up;
 }
 
-/** Connect and say hello: {client, reply}. */
-export async function pairedClient(o, hello = {}) {
+/** The person says that this device is theirs, on the host itself: `T` is the host, its transport or its sessions. */
+export const yes = (T, device) => ((T.transport ?? T).sessions ?? T).answerHere(typeof device === "string" ? device : keyOf(device));
+
+/** Connect and say hello: {client, reply}. (`yes`: the host on which the person then says yes to it, if it waits for that:
+ *  a second browser let in by the code does, sessions.ts.) */
+export async function pairedClient({ yes: on, ...o }, hello = {}) {
   const r = await connectClient(o);
   if (!r.client) return { failed: r.failed };
-  return { client: r.client, reply: await r.client.hello(hello) };
+  const reply = await r.client.hello(hello);
+  if (on && reply.result?.answered === false) yes(on, o.device);
+  return { client: r.client, reply };
 }

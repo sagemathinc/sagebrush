@@ -125,7 +125,7 @@ const others = () => J([db.query("SELECT account_id, disabled, deleting, generat
   ok(same(await links(A), shown(A)) && !!(await tokenAccount(env, A.relay)) && (await mk(B)).status === 201, "before: the link works, the host is admitted, and a share can be made", await links(A));
   db.query("DELETE FROM collections WHERE title = 'Another'").run();
   const v = await admin(`/admin/account/${A.id}`);
-  ok(/<td>active<\/td>/.test(v.text) && /Nothing is deleted, and unblocking undoes it/.test(v.text) && /within 10 minutes/.test(v.text) && /own hosts may go on saving to their own copies here for up to an hour/.test(v.text.replace(/&#39;/g, "'")), "the account's view says what blocking does");
+  ok(/<td>active<\/td>/.test(v.text) && /Nothing is deleted, and unblocking undoes it/.test(v.text) && /within 10 minutes/.test(v.text) && /own computers may go on saving to their own copies here for up to an hour/.test(v.text.replace(/&#39;/g, "'")), "the account's view says what blocking does");
   const r = await act(A, "block");
   await settle();
   ok(r.status === 303 && r.headers.get("location") === `/admin/account/${A.id}`, "blocked: back to the account's view", r);

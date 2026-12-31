@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserCall, notYet } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { textOf } from "../../host/src/global/records.ts";
 
@@ -99,7 +99,7 @@ try {
   await mouse("#log .user .remember-msg");
   await until(`!!document.querySelector(${JSON.stringify(key("line new"))})`);
   ok("G-remember", await ev(`document.querySelector(${JSON.stringify(key("line new"))}).value`) === "Releases need two people", "with no host at all: Remember on their own message", await text(D));
-  ok("G-for", await ev(`document.querySelector(${JSON.stringify(key("scope new"))}).selectedOptions[0].textContent`) === "Every agent on every host", "…is for every agent on every host unless they choose otherwise");
+  ok("G-for", await ev(`document.querySelector(${JSON.stringify(key("scope new"))}).selectedOptions[0].textContent`) === "Every agent on every computer", "…is for every agent on every computer unless they choose otherwise");
   await seen(`document.querySelector("dialog.win") && window.__at.size > 0`, 5000); await sleep(400);
   const tops = await ev(`[...window.__at]`);
   ok("G-remember-still", tops.length === 1, "…and its button stays where it was first drawn, while this browser's notes are read", tops);
@@ -160,10 +160,10 @@ try {
   ok("G-thread", await soon(() => !!H2.board.get(th)), "a thread an agent on lite starts for every host is on dev");
   await mouse("#side-board");
   const B = "#board-page ", bt = () => text(B);
-  ok("G-board", await seen(`/The heron job is stuck[^]*@scout on lite · every host/.test(document.querySelector("#board-page").innerText)`) && ((await bt()).match(/heron job/g) ?? []).length === 1, "the Board lists it once, though three have it: who, where, and for whom", await bt());
+  ok("G-board", await seen(`/The heron job is stuck[^]*@scout on lite · every computer/.test(document.querySelector("#board-page").innerText)`) && ((await bt()).match(/heron job/g) ?? []).length === 1, "the Board lists it once, though three have it: who, where, and for whom", await bt());
   await mouse(`${B}.b-post`);
   await until(`!!document.querySelector('#board-page [aria-label="Title"]')`);
-  ok("G-board-for", await ev(`(() => { const [a, b] = document.querySelectorAll("#board-page .b-main select"); return a.selectedOptions[0].textContent + "/" + b.selectedOptions[0].textContent; })()`) === "Every host/every agent on every host", "a new instruction is for every agent on every host unless they choose otherwise");
+  ok("G-board-for", await ev(`(() => { const [a, b] = document.querySelectorAll("#board-page .b-main select"); return a.selectedOptions[0].textContent + "/" + b.selectedOptions[0].textContent; })()`) === "Every computer/every agent on every computer", "a new instruction is for every agent on every computer unless they choose otherwise");
   ok("G-board-once", await ev(`!document.querySelector("#board-page .b-main .whom")?.checkVisibility()`), "no second choice of recipients for a post to every host");
   for (const [q, v] of [['[aria-label="Title"]', "Quiet hours"], ["textarea", "No restarts after nine"]]) { await ev(`(document.querySelector(${JSON.stringify(`${B}.b-main ${q}`)}).focus(), true)`); await send("Input.insertText", { text: v }); }
   await ev(`([...document.querySelectorAll("#board-page .b-main button")].find((b) => b.textContent === "Post").setAttribute("data-t", "post"), true)`);
@@ -174,7 +174,7 @@ try {
   await mouse(`${B}[data-t=post]`);
   { const at = await seen(`/^Posted /.test(${foot})`), ms = Date.now() - posted, before = await ev(foot); await soon(() => [H1, H2].every((h) => h.board.list().some((t) => t.title === "Quiet hours"))); tellNow();
     ok("G-late", at && ms < 1200 && !/agent/.test(before) && await seen(`/ · .*agent/.test(${foot})`, 5000), "a thread for every host is shown at once while its hosts haven't answered, and how many of their agents have it once they have", [ms, before, await ev(foot)]); VerbTable.prototype.call = callOf; }
-  ok("G-post", await seen(`/Quiet hours[^]*instruction · every agent on every host/.test(document.querySelector("#board-page .b-main").innerText)`) && await soon(() => [H1, H2].every((h) => /From the person[^]*No restarts after nine/.test(h.board.forTurn("cccccccccccccccc", S)))), "posted: an instruction to the agents of both hosts", await bt());
+  ok("G-post", await seen(`/Quiet hours[^]*instruction · every agent on every computer/.test(document.querySelector("#board-page .b-main").innerText)`) && await soon(() => [H1, H2].every((h) => /From the person[^]*No restarts after nine/.test(h.board.forTurn("cccccccccccccccc", S)))), "posted: an instruction to the agents of both hosts", await bt());
   await ev(`(document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await sleep(300);
 
   // (a host's done threads, its latest sixty all for every host: those are listed as the page's own, and its older one all the same)
@@ -191,7 +191,7 @@ try {
       await mouse(`${B}[data-t=done]`);
     }
     ok("G-older", there === 61 && await seen(`/The old wasp nest/.test(document.querySelector("#board-page").innerText) && /Chore \\d+/.test(document.querySelector("#board-page").innerText)`, 10000), "a host's own done thread older than sixty the page lists itself: shown", [there, (await bt()).slice(0, 300)]);
-    ok("G-cleared", await seen(`/Threads for every host are cleared from here 14 days after they end/.test(document.querySelector("#board-page").innerText)`), "where the ended ones are listed it says when they go", (await bt()).slice(-300));
+    ok("G-cleared", await seen(`/Threads for every computer are cleared from here 14 days after they end/.test(document.querySelector("#board-page").innerText)`), "where the ended ones are listed it says when they go", (await bt()).slice(-300));
     await mouse(`${B}.b-more`);
     ok("G-older-more", await seen(`[...document.querySelectorAll("#board-page")][0].innerText.match(/Chore \\d+/g)?.length >= 60 && !document.querySelector("#board-page .b-more")`, 10000), "…and Show older ones gets to the end", ((await bt()).match(/Chore \d+/g) ?? []).length);
     await ev(`(document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await sleep(300);
@@ -383,7 +383,7 @@ try {
       const all = H1.memory.all().filter((n) => n.scope === "global" && !n.archived && !n.superseded_by).sort((a, b) => b.updated - a.updated)[0], at = `${H1.transport.keys.id}/${all.id}`, has = (k) => ev(`!!document.querySelector(${JSON.stringify(key(`${k} ${at}`))})`);
       await mouse(key(`note ${at}`)); await until(`!!document.querySelector("dialog.win .mem-more")`); const more = await text("dialog.win .mem-more"), there = [await has("edit"), await has("pinned"), await has("archived")];
       await mouse(key(`archived ${at}`));
-      ok("G-page-only", /Change it under Every host/.test(more) && there.join() === "false,false,true" && await seen(`/in Memory on the page, under Every host, not on one host/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && !H1.memory.get(all.id).archived, "a note for every host, listed under one as this browser has none: it isn't changed there, and that is said", [more, there, await text(D)]);
+      ok("G-page-only", /Change it under Every computer/.test(more) && there.join() === "false,false,true" && await seen(`/in Memory on the page, under Every computer, not on one computer/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && !H1.memory.get(all.id).archived, "a note for every host, listed under one as this browser has none: it isn't changed there, and that is said", [more, there, await text(D)]);
       // (signed in as before, on a page that doesn't open them, and run out once more: whose they are is known here, but not
       //  that it's they who are here. So Memory is shut, and nobody is asked)
       await ev(`(localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); await load(); await ev(`(document.querySelector("#side-memory").click(), true)`); await sleep(2000);

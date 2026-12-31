@@ -110,7 +110,7 @@ ok(csv(["a", "b"], [["=1+1", 2], [' "x", y', -3], ["@SUM", 0], ["\t=2", 1], ["pl
   const U = openUsage({ hosts: () => l.map((x) => x.r), link: (r) => l.find((x) => x.r === r).link, open: async () => { dials++; return false; }, mine: () => turns, changed: () => drawn++ });
   const settle = () => new Promise((r) => setTimeout(r, 20)), of = (id) => U.places().find((p) => p.id === id);
   U.refresh(true); await settle();
-  ok(of("one").answer.days[0].usd === 1 && of("old").old && /older host program/.test(of("old").no) && /isn't connected/.test(of("away").no) && of("").answer && dials === 1 && drawn > 0, "every computer asked: the answer, or why there's none", U.places());
+  ok(of("one").answer.days[0].usd === 1 && of("old").old && /older Sagebrush/.test(of("old").no) && /isn't connected/.test(of("away").no) && of("").answer && dials === 1 && drawn > 0, "every computer asked: the answer, or why there's none", U.places());
   ok(asked[0][2].tz === "America/Los_Angeles", "…for days as they are here");
   // (two computers of one name: a row says which of them it's from)
   l.push(box("two", l[0].link.client.call)); l.at(-1).r.name = "one"; U.refresh(); await settle();

@@ -64,7 +64,7 @@ try {
     ok(before === null && /isn't empty, and isn't a sagebrush-host's folder/.test(why ?? "") && ownEntries(d).other.length > 0 && took < 5000, `a folder with ${what}: refused`, { before, why, took });
   }
   { const d = mkdtempSync(join(top, "busy-")); mkdirSync(join(d, "state")); writeFileSync(join(d, "notes.txt"), "mine"); writeFileSync(join(d, "state", "install.lock"), lockText(process.pid));
-    ok(/^another install is running on .* \(process \d+\), and what's there now isn't a host's folder/.test((await folderRefusal(d, 300, 20)) ?? ""), "one with someone's file and an install that doesn't end: refused after the wait, and says why");
+    ok(/^another install is running on .* \(process \d+\), and what's there now isn't a sagebrush-host's folder/.test((await folderRefusal(d, 300, 20)) ?? ""), "one with someone's file and an install that doesn't end: refused after the wait, and says why");
     const p = folderRefusal(d, 30_000, 20); await sleep(200); rmSync(join(d, "notes.txt"));
     ok((await p) === null, "…and taken as soon as it can be a host's"); }
   { const d = mkdtempSync(join(top, "gone-")), f = join(d, "notes.txt"); writeFileSync(f, "x"); const p = folderRefusal(d, 30_000, 200); await sleep(50); rmSync(f);

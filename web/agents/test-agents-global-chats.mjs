@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -172,7 +172,7 @@ try {
   await mouse(key("confirm"));
   ok("G-confirm", !byScript && await seen(`/^Confirmed/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`), "a script's click confirms nothing; the person's does", await text(D));
   await mouse(key("new")); await until(`!!document.querySelector(${JSON.stringify(key("line new"))})`);
-  ok("G-for", await ev(`document.querySelector(${JSON.stringify(key("scope new"))}).selectedOptions[0].textContent`) === "Every agent on every host", "their own words are for every agent on every host unless they choose otherwise");
+  ok("G-for", await ev(`document.querySelector(${JSON.stringify(key("scope new"))}).selectedOptions[0].textContent`) === "Every agent on every computer", "their own words are for every agent on every computer unless they choose otherwise");
   await ev(`(document.querySelector(${JSON.stringify(key("line new"))}).focus(), true)`); await send("Input.insertText", { text: "Releases need two people" });
   await mouse(key("keep new"));
   ok("G-kept", await seen(`/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`), "kept", await text(D));
@@ -269,14 +269,14 @@ try {
   await until(`!document.querySelector("#side-board").hidden`);
   await mouse("#side-board");
   const B = "#board-page ", bt = () => text(B);
-  ok("G-board", await seen(`/The heron job is stuck[^]*@scout on lite · every host[^]*Claimed by an agent without a name on the browser page/.test(document.querySelector("#board-page").innerText)`) && ((await bt()).match(/heron job/g) ?? []).length === 1, "the Board lists it once, though three have it: who, where, and for whom", await bt());
+  ok("G-board", await seen(`/The heron job is stuck[^]*@scout on lite · every computer[^]*Claimed by an agent without a name on the browser page/.test(document.querySelector("#board-page").innerText)`) && ((await bt()).match(/heron job/g) ?? []).length === 1, "the Board lists it once, though three have it: who, where, and for whom", await bt());
   await mouse(`${B}.b-post`);
   await until(`!!document.querySelector('#board-page [aria-label="Title"]')`);
-  ok("G-board-for", await ev(`(() => { const [a, b] = document.querySelectorAll("#board-page .b-main select"); return a.selectedOptions[0].textContent + "/" + b.selectedOptions[0].textContent; })()`) === "Every host/every agent on every host", "a new instruction is for every agent on every host unless they choose otherwise");
+  ok("G-board-for", await ev(`(() => { const [a, b] = document.querySelectorAll("#board-page .b-main select"); return a.selectedOptions[0].textContent + "/" + b.selectedOptions[0].textContent; })()`) === "Every computer/every agent on every computer", "a new instruction is for every agent on every computer unless they choose otherwise");
   for (const [q, v] of [['[aria-label="Title"]', "Quiet hours"], ["textarea", "No restarts after nine"]]) { await ev(`(document.querySelector(${JSON.stringify(`${B}.b-main ${q}`)}).focus(), true)`); await send("Input.insertText", { text: v }); }
   await ev(`([...document.querySelectorAll("#board-page .b-main button")].find((b) => b.textContent === "Post").setAttribute("data-t", "post"), true)`);
   await mouse(`${B}[data-t=post]`);
-  ok("G-post", await seen(`/Quiet hours[^]*instruction · every agent on every host/.test(document.querySelector("#board-page .b-main").innerText)`) && await soon(() => [H1, H2].every((h) => /From the person[^]*No restarts after nine/.test(h.board.forTurn("cccccccccccccccc", S)))), "posted: an instruction to the agents of both hosts", await bt());
+  ok("G-post", await seen(`/Quiet hours[^]*instruction · every agent on every computer/.test(document.querySelector("#board-page .b-main").innerText)`) && await soon(() => [H1, H2].every((h) => /From the person[^]*No restarts after nine/.test(h.board.forTurn("cccccccccccccccc", S)))), "posted: an instruction to the agents of both hosts", await bt());
   await ev(`(document.querySelector('#threads [data-thread="${turn.chat}"]').click(), true)`); await sleep(300);
   const p7 = await told("go on");
   ok("G-instr", /From the person, on the message board[^]*No restarts after nine/.test(p7), "…and to the agent in the page", p7);

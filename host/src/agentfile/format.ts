@@ -47,7 +47,7 @@ export function checkManifest(x: any): Manifest {
   const no = (what: string): never => { throw new Error(`its manifest has no usable ${what}`); };
   if (!x || typeof x !== "object" || x.format !== FORMAT) throw new Error("it isn't an agent's file (no manifest of one)");
   if (!num(x.version) || x.version < 1) no("version");
-  if (x.version > FORMAT_VERSION) throw new Error(`a newer Sagebrush made it (version ${x.version} of the file; this host reads up to ${FORMAT_VERSION}): upgrade this host first`);
+  if (x.version > FORMAT_VERSION) throw new Error(`a newer Sagebrush made it (version ${x.version} of the file; this one reads up to ${FORMAT_VERSION}): upgrade Sagebrush first`);
   const a = x.agent, files: Manifest["files"] = {};
   if (!a || !["claude", "codex"].includes(a.program)) no("agent (Claude Code or Codex)");
   if (!x.files || typeof x.files !== "object" || !x.files["log.jsonl"]) no("list of files");

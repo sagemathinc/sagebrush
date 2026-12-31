@@ -671,7 +671,7 @@ try {
     const entries = Array.from({ length: 5 }, (_, i) => ({ name: `f${i}`, kind: "file", size: 1, mtime: 1, etag: "e" }));
     const from = async (answer) => { const c = { online: () => true, ensure: async () => true, onNotify: () => () => {}, onState: () => () => {}, call: async (m) => (m === "fs.list" ? answer() : { result: { home: "/h" } }) }; const X = hostLocation(c, { id: "whole", label: "old host", place: "o" }); try { return await placeIOOf(X).listWhole("/d", { live: true }).then((l) => l.entries.length, (e) => e.message); } finally { X.close(); } };
     const is = [await from(() => ({ result: { entries, total: 5, version: "1" } })), await from(() => ({ result: { entries, truncated: true } })), await from(() => ({ result: { entries } })), await from(() => ({ result: { entries, total: 5, version: "1", truncated: true } })), await from(() => { throw new Error("no answer in time"); })];
-    ok(is[0] === 5 && /more than the host lists/.test(is[1]) && /doesn't say whether/.test(is[2]) && /more than the host lists/.test(is[3]) && typeof is[4] === "string", "a list cut short, one from a host that doesn't say how many there are, and one that doesn't come: none is taken for whole", is);
+    ok(is[0] === 5 && /more than Sagebrush there lists/.test(is[1]) && /doesn't say whether/.test(is[2]) && /more than Sagebrush there lists/.test(is[3]) && typeof is[4] === "string", "a list cut short, one from a host that doesn't say how many there are, and one that doesn't come: none is taken for whole", is);
   }
 
   // ---- a folder's listing, by a stand-in for the host: pages of at most 5000, a version that changes with the folder

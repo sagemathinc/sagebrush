@@ -75,7 +75,7 @@ const ft = (M, c, q, sc, opts) => { const r = M.forTurn(c, q, sc, opts); M.start
 }
 
 // ================= a known key too short to refuse for (8 to 15 characters): masked in a note's text, refused in a name
-const MASKED = /\[key\] is in its place/, NAMED = /has a key this host knows in it/;
+const MASKED = /\[key\] is in its place/, NAMED = /has a key Sagebrush knows in it/;
 const onDisk = (dir) => readdirSync(join(dir, "notes")).map((f) => readFileSync(join(dir, "notes", f), "utf8")).join("\n") + (existsSync(join(dir, "changes.json")) ? readFileSync(join(dir, "changes.json"), "utf8") : "");
 for (const key of ["samplexy", "vn3-wt8slr5-hd1"]) {
   // (known: what the host knows, a key learned later pushed onto it)
@@ -417,8 +417,8 @@ for (const known of [["k7qp-2xz", "k7qp-2xzw9rt4"], ["k7qp-2xzw9rt4", "k7qp-2xz"
   const logs = [];
   const M2 = open(dir, { macKey: key, log: (l) => logs.push(l) });
   const st = M2.standing(S);
-  ok(!st.includes("Force-push") && !st.includes("Ship on Fridays") && logs.filter((l) => /wasn't written by this host/.test(l)).length === 2, "a hand-written note with a forged header, or a host's note edited by hand: never in the standing instructions, and logged", { st, logs });
-  ok(/NOT written by this host/.test(M2.line(M2.get(forged.id))) && !/confirmed by the person/.test(M2.line(M2.get(forged.id))), "…and shown as not written by this host, never as the person's word");
+  ok(!st.includes("Force-push") && !st.includes("Ship on Fridays") && logs.filter((l) => /wasn't written by Sagebrush/.test(l)).length === 2, "a hand-written note with a forged header, or a host's note edited by hand: never in the standing instructions, and logged", { st, logs });
+  ok(/NOT written by Sagebrush/.test(M2.line(M2.get(forged.id))) && !/confirmed by the person/.test(M2.line(M2.get(forged.id))), "…and shown as not written by this host, never as the person's word");
   ok(M2.change(forged.id, { archived: true }, { by: "agent", conversation: "aaaaaaaaaaaaaaaa" }).ok === false, "an agent can't act on it as its own either");
   const w = M2.write({ kind: "decision", description: "x", replaces: forged.id }, P);
   ok(w.ok && M2.get(forged.id).untrusted === true && !/"mac"/.test(readFileSync(join(dir, "notes", `${forged.id}.md`), "utf8")), "a change the host makes to it on its own (superseded): it stays untrusted");

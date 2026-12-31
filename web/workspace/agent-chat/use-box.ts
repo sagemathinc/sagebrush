@@ -57,7 +57,7 @@ export function costOfTurn(turn: Turn): { rows: [string, string][]; words: strin
 export function subscriptionHtml(turn: Turn, place?: string): string {
   const sub = turn.subscription;
   if (!sub || typeof sub.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(sub.id)) return "";
-  const name = sub.id === "default" ? `${place?.replace(/^on /, "") || "this host"}'s own` : sub.id;
+  const name = sub.id === "default" ? `${place?.replace(/^on /, "") || "that computer"}'s own` : sub.id;
   const who = typeof sub.identity === "string" && /^[a-f0-9]{32}$/.test(sub.identity) ? `<span data-identity="${sub.identity}"></span>` : "";
   return esc(name) + who;
 }

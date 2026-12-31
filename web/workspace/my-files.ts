@@ -308,7 +308,7 @@ export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "saving
   if (left.length) s += ` · ${left.length === 1 ? `${nameOf(left[0])}: ${whyLeft(v.trouble![left[0]])}` : `${plural(left.length, "file")} couldn't be synced (${left.slice(0, 3).map(nameOf).join(", ")}${left.length > 3 ? ", …" : ""})`}; ${left.length === 1 ? "it stays as it is" : "they stay as they are"} here and in Cloud${["saved", "waiting", "syncing"].includes(v.state) ? `, and the sync tries again. ${waits ? `${waits} ${many === 1 ? "waits" : "wait"} till then: ${left.length === 1 ? "it" : "one of them"} may be ${many === 1 ? "the file that was there" : "one of the files that were there"}, renamed. ` : ""}Everything else goes on` : ""}`;
   if (v.coming) s += v.coming.full ? ` · no room on this device for ${plural(v.coming.files, "file")} you keep here` : ` · ${plural(v.coming.files, "file")} still to come to this device`;
   // (nothing is lost, nor sent over: a folder this large is a host's to show)
-  if (v.over?.length) s += ` · too many files to list them all here (open it on a host): ${v.over.length === 1 && v.over[0] !== EVERY ? nameOf(v.over[0]) || "My files" : v.over.includes(EVERY) ? "My files" : plural(v.over.length, "folder")}`;
+  if (v.over?.length) s += ` · too many files to list them all here (open it on one of your computers): ${v.over.length === 1 && v.over[0] !== EVERY ? nameOf(v.over[0]) || "My files" : v.over.includes(EVERY) ? "My files" : plural(v.over.length, "folder")}`;
   return s;
 }
 

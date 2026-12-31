@@ -152,7 +152,7 @@ for (const agent of ["claude", "codex"]) {
   const got = M.receive(other, { id: "am-1", from: "docs", tags, to: "tests", text: "had, and then removed" });
   await until(() => !C.isRunning(id), 15_000);
   chmodSync(mdir, 0o500); let no; try { C.remove(id); } catch (e) { no = e.message; } chmodSync(mdir, 0o700);
-  ok(/^it can't be removed now: which messages from other hosts it had/.test(no) && C.get(id) && C.became(id, C.get(id).after(0, 9)[0].params.id) === "had", "which messages it had can't be written down: it isn't removed yet, and that's said", no);
+  ok(/^it can't be removed now: which messages from other computers it had/.test(no) && C.get(id) && C.became(id, C.get(id).after(0, 9)[0].params.id) === "had", "which messages it had can't be written down: it isn't removed yet, and that's said", no);
   dies = true; C.remove(id); M.stop(); C.stopAll();
   const D = open(dir), N = openMessages({ dir: mdir, chats: D, others });
   ok(/^start/.test(got.state) && N.became(other, { id: "am-1", to: "tests" })?.state === "started" && N.became(other, { id: "am-2", to: "tests" }) === null && !N.handleFree("tests", ["t"]), "a conversation is removed and the host killed as it goes: which messages it had is still known", [got, N.became(other, { id: "am-1", to: "tests" })]);
@@ -192,7 +192,7 @@ for (const agent of ["claude", "codex"]) {
       off(C); const [kept] = list.splice(0); C = await on(gone);
       ok(given(word("from one taken out")) + given(word("another from there")) + given(word("from an older one")) === 0 && given(word("and the person's own")) === 1, `${agent}: its host doesn't work with this one any more: it isn't given; the person's own is`);
       ok(given(`(open: ${agent}-beside.md)`) === 1, "…with what was open beside it", given(`(open: ${agent}-beside.md)`));
-      ok(notices(C, gone).join() === "2 messages from @docs@studio waited here, and weren't given to this agent: that host doesn't work with this one any more." && became("g1")?.state === "stopped" && !became("g1").late, "…and the person is told, in one line", [notices(C, gone), became("g1")]);
+      ok(notices(C, gone).join() === "2 messages from @docs@studio waited here, and weren't given to this agent: that computer doesn't work with this one any more." && became("g1")?.state === "stopped" && !became("g1").late, "…and the person is told, in one line", [notices(C, gone), became("g1")]);
       off(C); C = await on(gone); ok(notices(C, gone).length === 1 && notices(C, old).length === 2, "…once", [notices(C, gone), notices(C, old)]);
       list.push(kept); off(C); Date.now = clock;
     }

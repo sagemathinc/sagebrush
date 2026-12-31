@@ -170,7 +170,7 @@ try {
   const l = await sheet();
   ok("HM-menu", l?.length === 2 && l[0] === "Attach files…" && l[1] === "What it may do… | Bypass permissions", "+ on a host's chat: files, and what its agent may do, with what's chosen", l);
   const words = await ev(text("dialog.use-dlg"));
-  ok("HM-sheet", (await chosen()) === "bypassPermissions" && /What it may do/.test(words) && ["Manual", "Accept edits", "Plan", "Auto", "Don't ask"].every((x) => words.includes(x)) && /From its next turn\. Claude Code keeps to this itself: the host doesn't check it\. A command you allow can do anything you can on that host, and use the host's own tools\./.test(words), "Claude Code's own modes by name, the default chosen, and who keeps to it", words);
+  ok("HM-sheet", (await chosen()) === "bypassPermissions" && /What it may do/.test(words) && ["Manual", "Accept edits", "Plan", "Auto", "Don't ask"].every((x) => words.includes(x)) && /From its next turn\. Claude Code keeps to this itself: Sagebrush doesn't check it\. A command you allow can do anything you can on that computer, and use Sagebrush's own tools\./.test(words), "Claude Code's own modes by name, the default chosen, and who keeps to it", words);
   const bypassShown = await ev(warned);
   await pick("default");
   ok("HM-first-manual", bypassShown && await seen(`!(${warned})`), "Manual takes that line away");
@@ -505,7 +505,7 @@ try {
   // ---- a host from before modes: nothing is offered; and one that takes no notice of the choice isn't believed
   at["chat.set"] = (p, table) => { const { mode: _, ...rest } = p; return call0.call(table, "chat.set", rest, { peer: { kind: "browser", id: "x" }, protocol: 1, signal: new AbortController().signal }); };
   await showChat(A); await sheet(); await press(`dialog.use-dlg input[value="plan"]`);
-  ok("HM-old-set", await seen(`/Not changed: this host is too old for that: update it first/.test(${text("dialog.use-dlg")})`) && (await chosen()) === "default", "a host that takes no notice of a mode: said, never shown as chosen", await ev(text("dialog.use-dlg")));
+  ok("HM-old-set", await seen(`/Not changed: Sagebrush there is too old for that: update it first/.test(${text("dialog.use-dlg")})`) && (await chosen()) === "default", "a host that takes no notice of a mode: said, never shown as chosen", await ev(text("dialog.use-dlg")));
   await shut(); delete at["chat.set"];
   at["chat.list"] = async (p, table) => { const r = await call0.call(table, "chat.list", p, { peer: { kind: "browser", id: "x" }, protocol: 1, signal: new AbortController().signal }); delete r.result.modes; return r; };
   await go(`${origin}/agents/?speed=20&chat=${A}`); await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await sleep(500);

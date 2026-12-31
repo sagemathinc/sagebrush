@@ -44,7 +44,7 @@ export function openTools(notes: Notes, board?: Board, find?: (a: Record<string,
       }
       case "memory_write": {
         const r = await notes.write(a, { conversation });
-        return r.ok === false ? err(`memory_write: ${r.why}`) : { text: `Kept as ${r.note.id} (${r.note.kind}, for every agent on every host${r.note.provenance === "relayed" ? ", relayed: the person confirms it" : ""}).${r.warn ? ` Note: ${r.warn}.` : ""}` };
+        return r.ok === false ? err(`memory_write: ${r.why}`) : { text: `Kept as ${r.note.id} (${r.note.kind}, for every agent on every computer${r.note.provenance === "relayed" ? ", relayed: the person confirms it" : ""}).${r.warn ? ` Note: ${r.warn}.` : ""}` };
       }
       case "memory_archive": {
         const r = await notes.archive(String(a.id ?? ""), { conversation });

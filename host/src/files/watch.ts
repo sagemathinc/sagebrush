@@ -94,7 +94,7 @@ export class WatchHub {
     // (a folder found replaced before the OS told it: armed again now, or ended)
     if (e && !e.same()) { e.rearm(); e = this.shared.get(abs); }
     if (!e) {
-      if (this.shared.size >= this.max) throw new FsError(`this host watches ${this.max} folders already; close some folders first`, "refused");
+      if (this.shared.size >= this.max) throw new FsError(`Sagebrush watches ${this.max} folders already; close some folders first`, "refused");
       const subs = new Set<Sub>([{ f, check }]);
       const checkAll: Check = (p) => { for (const s of [...subs]) s.check(p); };
       const tell = (gone: boolean) => { for (const s of [...subs]) s.f(gone); };

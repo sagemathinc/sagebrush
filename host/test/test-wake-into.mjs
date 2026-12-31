@@ -541,7 +541,7 @@ rmSync(join(home, "cc"), { recursive: true, force: true });
 await part("the wake budget used up: told which watch used it", async () => {
   // (each limit in words, to the person and to the agent, once a day)
   let t = Date.parse("2026-12-27T00:00:00Z"); const said = [], file = join(home, "used.json"), costs = (c) => c === "paid";
-  const mk = () => new WakeBudget({ file, now: () => t, active: () => ["a", "b", "c", "d"], costs, notice: (c, x) => said.push(["person", c, x]), tell: (c, x) => said.push(["agent", c, x]), called: (k) => `the watch ${k} (new lines in "${k}.log")` });
+  const mk = () => new WakeBudget({ file, place: "studio", now: () => t, active: () => ["a", "b", "c", "d"], costs, notice: (c, x) => said.push(["person", c, x]), tell: (c, x) => said.push(["agent", c, x]), called: (k) => `the watch ${k} (new lines in "${k}.log")` });
   let b = mk(); b.set({ daily: 40 });
   const use = (c, k, n) => { for (let i = 0; i < n; i++) { t += 1000; b.record(c, `${c}${k}${t}`, t, false, k); } };
   use("a", ["w1"], 25); use("a", ["w2", "w1"], 2); use("a", ["w2"], 3);
@@ -551,7 +551,7 @@ await part("the wake budget used up: told which watch used it", async () => {
   b.room("a"); b = mk(); b.room("a"); t += 3_600_000; b.room("a");
   ok(said.length === 2 && b.most("a").n === 27, "…once, also after a restart", said.slice(2));
   use("b", ["w3"], 10); b.room("b"); b.room("a");
-  ok(said.length === 6 && said.slice(2).every((x) => x[2].includes("this host's wake budget is used (40 of 40 in 24 hours)")) && /Of this chat's 10, 10 came from the watch w3/.test(said[2][2]), "the host's: each chat whose wakes wait is told, of its own watch", said.slice(2));
+  ok(said.length === 6 && said.slice(2).every((x) => x[2].includes("studio's wake budget is used (40 of 40 in 24 hours)")) && /Of this chat's 10, 10 came from the watch w3/.test(said[2][2]), "the host's: each chat whose wakes wait is told, of its own watch", said.slice(2));
   const at = t, l = `b${["w3"]}${t}`; b.record("b", l, t, false, ["w3"]); ok(b.most("b").n === 10 && b.used("b") === 10, "one said again isn't counted twice", [b.most("b"), at]);
   t += 86_400_001; ok(b.room("a") && b.most("a") === null, "a day later there's room");
   use("paid", ["w4"], 40); b.set({ daily: 1000 }); use("paid", ["w4"], 60);
@@ -567,7 +567,7 @@ await part("the wake budget used up: told which watch used it", async () => {
   // (a file from before it was counted by source)
   const f0 = join(home, "used0.json"), old = JSON.parse(readFileSync(file, "utf8")); for (const w of old.data.wakes) delete w.by; delete old.data.said; writeFileSync(f0, JSON.stringify(old)); said.length = 0;
   const o = new WakeBudget({ file: f0, now: () => t, active: () => ["paid"], notice: (c, x) => said.push(x) }); o.set({ daily: 100 });
-  ok(!o.room("paid") && said.length === 1 && /isn't woken by itself for now: this host's wake budget is used \(100 of 100 in 24 hours\)\. Further wakes wait/.test(said[0]), "an older host's count: said without that", said);
+  ok(!o.room("paid") && said.length === 1 && /isn't woken by itself for now: the computer's wake budget is used \(100 of 100 in 24 hours\)\. Further wakes wait/.test(said[0]), "an older host's count: said without that", said);
   // ---- with a conversation
   const budget = (root, C, W) => { const x = new WakeBudget({ file: join(root, "budget.json"), active: () => ["c1"], notice: (c, m) => C().notice(c, m), tell: (c, m) => C().tellAgent(c, m), called: (k) => W().source(k) ?? k }); x.set({ daily: 1 }); return x; };
   const words = (h, id) => h.wakes(id).filter((m) => m.id.startsWith("word-")), given = () => readFileSync(LOG, "utf8").split("\n").filter(Boolean).flatMap((l) => { const x = JSON.parse(l); return (x.turnStart ?? x.turnSteer)?.text ?? []; });

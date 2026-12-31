@@ -15,6 +15,8 @@ import { BlockEditor } from "../../board/blocks";
 import { mountSmartPaste } from "../../workspace/agent-chat/smart-paste";
 import { inShort, type Question, type ShortQuestion } from "../../workspace/hostlink/host-chats";
 import { marked, markIn } from "../../workspace/hostlink/hidden";
+import type { Pressed } from "../../workspace/hostlink/press";
+import type { Stamp } from "../../workspace/hostlink/signed-words";
 import { HOST_ANSWERS, notOthers, ownerNow, pairedAt, tabOwner, withWhose } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
@@ -25,6 +27,7 @@ import { letGo } from "./read-place";
 import { revealEntry } from "./search-turns";
 import { state } from "./session";
 import { fileMode } from "./home";
+import { offer } from "./notices";
 import { editor as composer } from "./state";
 
 /** What the drawer needs of a chat's host. */
@@ -33,7 +36,9 @@ export interface Asker {
   waiting(chat: string): ShortQuestion[];
   /** …and whole, asked of the host */
   whole(chat: string): Promise<Question[] | { failed: string }>;
-  answer(chat: string, question: string, text: string, id: string): Promise<{ state: string } | { failed: string; unsure?: true }>;
+  /** `press`: what the page had as the answer was sent, and its signature (hostlink/press.ts) */
+  answer(chat: string, question: string, text: string, id: string, press?: Pressed): Promise<{ state: string } | { failed: string; unsure?: true }>;
+  press(chat: string, q: Question, text: string, id: string, signed?: Stamp): Pressed | undefined;
   dismiss(chat: string, question: string): Promise<{ failed: string; unsure?: true } | null>;
   attach(chat: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
   attaching(chat: string, on: boolean): void;
@@ -52,7 +57,7 @@ let A: Asker | null = null;
 
 /** Words for a question, kept: what it asked, in short, so they can still be shown once it's closed; `sent`: the answer
  *  as last tried, with its id (`went`: its host took it; `lost`: its agent never had it, and its question is open again). */
-type Sent = { id: string; text: string; went?: true; lost?: true };
+type Sent = { id: string; text: string; went?: true; lost?: true; /** its signature, the same whenever it goes */ signed?: Stamp };
 type Kept = { text: string; picks: string[]; asked: string; at: number; sent?: Sent; of?: string };
 const KEPT_MAX = 64 * 1024, KEPT_ALL = 512 * 1024, KEPT_MS = 60 * 86_400_000, OTHERS_MS = 30 * 86_400_000;
 const keyOf = (chat: string, q: string) => `${chat}/${q}`;
@@ -85,7 +90,7 @@ function readKept(raw: string | null): Record<string, Kept> {
     const v = JSON.parse(raw ?? "{}");
     if (v && typeof v === "object" && !Array.isArray(v)) for (const [k, x] of Object.entries(v as Record<string, any>)) {
       if (typeof x?.text !== "string" || typeof x.asked !== "string" || typeof x.at !== "number" || !notOthers(x) || early(x) || out[question(k)]?.at > x.at) continue;
-      out[question(k)] = { ...(typeof x.of === "string" ? { of: x.of } : {}), text: x.text, asked: x.asked, at: x.at, picks: Array.isArray(x.picks) ? x.picks.filter((p: unknown): p is string => typeof p === "string") : [], ...(typeof x.sent?.id === "string" && typeof x.sent.text === "string" ? { sent: { id: x.sent.id, text: x.sent.text, ...(x.sent.went === true ? { went: true as const } : {}), ...(x.sent.lost === true ? { lost: true as const } : {}) } } : {}) };
+      out[question(k)] = { ...(typeof x.of === "string" ? { of: x.of } : {}), text: x.text, asked: x.asked, at: x.at, picks: Array.isArray(x.picks) ? x.picks.filter((p: unknown): p is string => typeof p === "string") : [], ...(typeof x.sent?.id === "string" && typeof x.sent.text === "string" ? { sent: { id: x.sent.id, text: x.sent.text, ...(x.sent.went === true ? { went: true as const } : {}), ...(x.sent.lost === true ? { lost: true as const } : {}), ...(x.sent.signed && typeof x.sent.signed === "object" ? { signed: x.sent.signed } : {}) } } : {}) };
     }
   } catch {}
   return out;
@@ -320,14 +325,18 @@ async function send(b: Box) {
   if (!A || !text || b.busy || b.closed) return;
   if (b.sent?.text !== text) b.sent = { id: newId(), text };
   delete b.sent.lost;
+  // (signed as what its card shows: one whose question isn't here whole goes without)
+  const sent = b.sent, press = b.whole || sent.signed ? A.press(b.chat, b.q, text, sent.id, sent.signed) : undefined;
+  // (its signature is kept with it before it goes, also one begun only as it goes: sent again, it has the same)
+  if (press) press.signed = (s) => { if (b.sent === sent && !sent.signed) { sent.signed = s; if (b.busy) keep(b, true); } };
   // (kept with its id before it goes: after a reload in the middle, it's known if the host has it, and goes again as one)
   keep(b, true);
   const typing = b.el.contains(document.activeElement);
   b.busy = true; b.note = ""; b.draw();
-  const r = await A.answer(b.chat, b.q.id, text, b.sent.id).catch((e): { failed: string; unsure?: true } => ({ failed: String((e as Error)?.message ?? e) }));
+  const r = await A.answer(b.chat, b.q.id, text, b.sent.id, press).catch((e): { failed: string; unsure?: true } => ({ failed: String((e as Error)?.message ?? e) }));
   b.busy = false;
   if (boxes.get(b.key) !== b) return;
-  if ("failed" in r) { const back = typing && free(b); b.note = r.unsure ? `No answer from ${A.who(b.chat)?.host ?? "the host"} yet: it may have arrived. Sent again, it still goes once.` : `Not sent: ${r.failed}. It's kept here.`; b.draw(); for (const l of b.late.splice(0)) b.add(l); if (back) b.editor.focus(); return; }
+  if ("failed" in r) { const back = typing && free(b); b.note = r.unsure ? `No answer from ${A.who(b.chat)?.host ?? "that computer"} yet: it may have arrived. Sent again, it still goes once.` : `Not sent: ${r.failed}. It's kept here.`; b.draw(); for (const l of b.late.splice(0)) b.add(l); if (back) b.editor.focus(); return; }
   // (closed: by another answer, unless this one had arrived before; sync tells them apart as the chat's events come)
   close(b.key);
   if (r.state !== "closed") { b.sent.went = true; keep(b, true); next(b, typing, true); toast("Answer sent"); } else { b.draw(); for (const l of b.late.splice(0)) b.add(l); }
@@ -341,7 +350,7 @@ async function dismiss(b: Box) {
   const e = await A.dismiss(b.chat, b.q.id).catch((x): { failed: string; unsure?: true } => ({ failed: String((x as Error)?.message ?? x) }));
   b.busy = false;
   if (boxes.get(b.key) !== b) return;
-  if (e !== null) { const back = typing && free(b); b.note = e.unsure ? `No answer from ${A.who(b.chat)?.host ?? "the host"} yet: it may be dismissed already.` : `Not dismissed: ${e.failed}.`; b.draw(); for (const l of b.late.splice(0)) b.add(l); if (back) b.editor.focus(); return; }
+  if (e !== null) { const back = typing && free(b); b.note = e.unsure ? `No answer from ${A.who(b.chat)?.host ?? "that computer"} yet: it may be dismissed already.` : `Not dismissed: ${e.failed}.`; b.draw(); for (const l of b.late.splice(0)) b.add(l); if (back) b.editor.focus(); return; }
   close(b.key); next(b, typing); A.redraw();
 }
 /** A question done with: the caret, if it was there and hasn't been put elsewhere since, goes to the next one, or to the
@@ -492,6 +501,10 @@ export function sync() {
     for (const e of [...list.children]) if (!els.includes(e as HTMLElement)) e.remove();
     els.forEach((e, i) => { if (list.children[i] !== e) list.insertBefore(e, list.children[i] ?? null); });
   }
+  // (the line of the first question: under its box)
+  const tell = offer(open[0] ? keyOf(chat, open[0].id) : ""), was = d.querySelector(".ask-desk");
+  if (was && was !== tell) was.remove();
+  if (tell && !tell.isConnected && !tell.hidden) d.append(tell);
   const who = A.who(chat)!, n = open.length;
   head.textContent = n ? `${who.agent} asks${n > 1 ? ` ${n} questions` : ""}` : "Not sent";
   if (d.hidden || shownFor !== chat) { d.hidden = false; shownFor = chat; place(); }
@@ -522,6 +535,8 @@ export function answersIn(chat: string): string[] {
   const its = [...boxes.values()].filter((b) => b.chat === chat), of = (text: string, sent?: Sent) => (A && arrived(chat, text, sent) ? "" : text);
   return [...its.map((b) => of(textOf(b), b.sent)), ...Object.entries(kept()).filter(([k]) => k.startsWith(`${chat}/`) && !boxes.has(k)).map(([, v]) => of(answerText(v.picks, v.text), v.sent))].filter(Boolean);
 }
+/** What's typed in its boxes a moment ago is written down now: the chat is about to go from this page. */
+export function writeAnswers(chat: string) { for (const b of boxes.values()) if (b.chat === chat && b.timer) keep(b, true); }
 /** A chat goes from this page: its boxes too. `forever`: what's kept as well. */
 export function forgetAnswers(chat: string, forever = false) {
   for (const b of [...boxes.values()].filter((x) => x.chat === chat)) { clearTimeout(b.timer); b.late.length = 0; boxes.delete(b.key); b.el.remove(); }

@@ -48,10 +48,10 @@ export function allSettings(here: Setting[], { hosts, hostAgents, hostPanel, men
     at("pause", "Pause all wake-ups", "stop wakes watches sensors schedules automatic resume quiet");
     at("agents", "Agents may read each other's chats", "permission private allow");
     at("hold", "Hold agents' messages to each other", "pause stop send permission write");
-    at("message-limit", "Messages a day from each other host", "limit maximum raise more agents wait send");
-    at("hosts", "Works with your other hosts", "computers share notes board together connect");
+    at("message-limit", "Messages a day from each other computer", "limit maximum raise more agents wait send");
+    at("hosts", "Works with your other computers", "hosts share notes board together connect");
     at("browsers", "Paired browsers", "remove browser phone device access devices");
-    at("forget", "Forget this host", "remove delete computer unpair disconnect");
+    at("forget", "Forget a computer", "this remove delete unpair disconnect");
     at("signins", "Sign-ins", "claude code codex account login log sign out subscription switch", r.name);
     at("updates", "Version and updates", "upgrade update install new program", r.name);
     for (const b of hostPanel) l.push({ name: b.label.replace(/…$/, ""), where: r.name, also: "computer host notes remember forget", go: () => b.run(r.id) });
@@ -82,7 +82,7 @@ export function allSettings(here: Setting[], { hosts, hostAgents, hostPanel, men
   // ---- the account's, those its menu has now
   for (const [re, name, also] of [[/^Account/, "Account", "email address id name profile"], [/^Sync and storage/, "Sync and storage", "cloud space quota files offline"], [/^Browsers and recovery/, "Browsers and recovery", "recovery code devices encryption keys password lost"], [/^Sign out everywhere/, "Sign out everywhere", "log logout devices sessions security"], [/^Sign out$/, "Sign out", "log logout leave"], [/^Delete account/, "Delete account", "remove close erase"]] as const)
     if ((name !== "Browsers and recovery" || recovery) && lines().some((x) => re.test(x.textContent ?? ""))) l.push({ name, where: "Your account's menu", also, go: () => accountAt(re, side) });
-  if (hostAgents) l.push({ name: "Add a host", where: "Your hosts", also: "computer machine pair connect install another new laptop server", go: addHost });
+  if (hostAgents) l.push({ name: "Add a computer", where: "Your computers", also: "host machine pair connect install another new laptop server", go: addHost });
   for (const [sel, name, also] of [["#usage-btn", "Usage and cost", "money spent tokens limits subscription price bill"], ["#side-memory", "Memory", "notes remember forget what agents know"], ["#activity-btn", "Activity", "running now watches sensors schedules jobs terminals approve"]] as const) {
     const b = document.querySelector(sel);
     if (b instanceof HTMLElement && !b.hidden) l.push({ name, where: "The sidebar", also, go: () => b.click() });

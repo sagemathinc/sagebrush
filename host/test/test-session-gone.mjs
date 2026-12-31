@@ -52,6 +52,18 @@ const got = (x) => told().filter((t) => t.includes(x)).length, session = (H, c) 
 /** Two messages said, and the host stopped. */
 const begun = async (d) => { const H = start(d), { id: c } = H.chats.create("claude", "The greenhouse"); await say(H, c, "the tomatoes are in bed four"); await say(H, c, "and the beans in bed two"); const its = session(H, c); H.stop(); return { c, its }; };
 
+await part("Claude Code goes on by itself in the new session", async () => {
+  const { c, its } = await begun("own"), H = start("own"), before = told().length;
+  await env({ STUB_NO_SESSION: its }, async () => {
+    H.chats.send(c, { id: `p${++n}`, text: "where are the leeks?, then comeback" }); await until(() => ends(H, c).length === 4 && !H.chats.isRunning(c), 15_000);
+    const mine = log(H, c).findLast((e) => e.method === "chat.message").params, words = log(H, c).filter((e) => e.params.turn_id === mine.turn_id && e.params.event?.type === "text_delta").map((e) => e.params.event.text);
+    ok(mine.own === true && words.at(-1) === "the build is over" && ends(H, c).at(-1).outcome === "completed", "its own reply is a turn", [mine, words]);
+    ok(told().length === before + 1 && notices(H, c).length === 1, "…for which nothing is sent, neither the message again nor the end of the chat", [told().slice(before).map((x) => x.slice(-80)), notices(H, c)]);
+    ok((await say(H, c, "thanks")).outcome === "completed" && !/bed two/.test(told().at(-1)) && notices(H, c).length === 1, "…and the next message goes to that session as it is", told().at(-1));
+  });
+  H.stop();
+});
+
 for (const quiet of ["", "1"]) await part(`Claude Code refuses a session whose file is there${quiet && ", by its error output alone"}`, async () => {
   const d = `b${quiet}`, { c, its } = await begun(d), H = start(d);
   await env({ STUB_NO_SESSION: its, ...(quiet ? { STUB_NO_SESSION_QUIET: "1" } : {}) }, async () => {
@@ -62,6 +74,9 @@ for (const quiet of ["", "1"]) await part(`Claude Code refuses a session whose f
     const aside = readdirSync(join(home, d, "chats", c, "agent")).filter((x) => x.startsWith("lost-"));
     ok(aside.length === 1 && existsSync(join(home, d, "chats", c, "agent", aside[0], "claude-transcript.jsonl")), "…the host's copy of the old one is put aside, not removed", [aside, aside.map((x) => readdirSync(join(home, d, "chats", c, "agent", x))), readdirSync(join(home, d, "chats", c, "agent"))]);
     ok((await say(H, c, "thanks")).outcome === "completed" && !/bed two/.test(told().at(-1)), "…and the next one goes on in it", told().at(-1));
+    // (something else in that folder isn't the host's to remove)
+    mkdirSync(join(home, d, "chats", c, "agent", "lost-and-found"), { recursive: true });
+    ok(await H.chats.clear(c) && String(readdirSync(join(home, d, "chats", c, "agent")).filter((x) => x.startsWith("lost-"))) === "lost-and-found", "Clear: the copy put aside goes too", readdirSync(join(home, d, "chats", c, "agent")));
   });
   H.stop();
 });

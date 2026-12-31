@@ -272,7 +272,7 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   ok(!rem.default && !rem.theirs && rem.linked && rem.gone && rem.made, "…nor can such a one be removed; one replaced or deleted can be, to be rid of the entry", rem);
   const w3 = async (f) => { try { await f(); return "done"; } catch (e) { return e.message; } };
   ok(/wasn't added here/.test(await w3(() => C.remove("claude", "theirs"))) && existsSync(join(theirs, "notes.txt")), "…and removing it is refused, the notes there still");
-  ok(/isn't the one this host made/.test(await w3(() => C.signOut("claude", "linked"))) && C.signIn("claude", "linked") === null && (await w3(() => C.remove("claude", "linked"))) === "done" && existsSync(join(linked, "secret")), "a link in its place: the program is never run on what it leads to, to sign out or in; removing takes it off the list");
+  ok(/isn't the one Sagebrush made/.test(await w3(() => C.signOut("claude", "linked"))) && C.signIn("claude", "linked") === null && (await w3(() => C.remove("claude", "linked"))) === "done" && existsSync(join(linked, "secret")), "a link in its place: the program is never run on what it leads to, to sign out or in; removing takes it off the list");
   writeFileSync(join(theirs, ".sagebrush-host-account"), "something else\n");
   ok(!ownEntries(d3).own.includes(theirs) && /wasn't added here/.test(await w3(() => C.remove("claude", "theirs"))), "…a file of that name that says something else changes nothing");
   // (the whole folder of them a link elsewhere, with one the host made in it)
@@ -340,7 +340,7 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   const g = await G.accounts.list();
   ok(g[0].managed === false && g[1].installed === false && G.accounts.signIn("claude", "default") === null && G.accounts.signIn("codex", "default") === null, "a program given to the host isn't the host's to sign in or out; one that isn't there is said not to be", g);
   const whys = []; for (const k of ["claude", "codex"]) for (const f of [() => G.accounts.add(k, "x"), () => G.accounts.signOut(k, "default")]) try { await f(); } catch (e) { whys.push(e.message); }
-  ok(whys.length === 4 && whys.filter((x) => /isn't the host's to change/.test(x)).length === 2 && whys.filter((x) => /isn't installed/.test(x)).length === 2 && !existsSync(join(home, "given", "accounts")), "…and changing either is refused", whys);
+  ok(whys.length === 4 && whys.filter((x) => /isn't Sagebrush's to change/.test(x)).length === 2 && whys.filter((x) => /isn't installed/.test(x)).length === 2 && !existsSync(join(home, "given", "accounts")), "…and changing either is refused", whys);
   G.stop();
 }
 
@@ -429,13 +429,13 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     const turn = async () => { const n = finished(K.chats.get(x.id)); K.chats.send(x.id, { id: `n${n}`, text: "hello" }); await until(() => finished(K.chats.get(x.id)) > n); };
     const said = () => K.chats.get(x.id).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
     await turn(); used(K.accounts, "default", "five_hour", 0.91, 3); used(K.accounts, "b", "five_hour", 0.1, 3); await turn();
-    ok(said().length === 1 && said()[0] === "This host's own sign-in is nearly full (91% of its 5 hours used). Switched to “b”.", "moved off one that's nearly full: said so, not that its limit was reached", said());
+    ok(said().length === 1 && said()[0] === "The computer's own sign-in is nearly full (91% of its 5 hours used). Switched to “b”.", "moved off one that's nearly full: said so, not that its limit was reached", said());
     full(K.accounts, "b", 2); await turn();
-    ok(said().length === 2 && said()[1] === "The usage limit for “b” was reached. Switched to this host's own sign-in.", "…and off one at its limit, to what's left of the first", said());
+    ok(said().length === 2 && said()[1] === "The usage limit for “b” was reached. Switched to the computer's own sign-in.", "…and off one at its limit, to what's left of the first", said());
     await K.accounts.refresh("claude", "b"); K.accounts.report("claude", "b", { status: "allowed", rateLimitType: "five_hour", utilization: 0, resetsAt: at(5) });
     const own = join(defaults, "claude", "secret"), had = readFileSync(own, "utf8"); rmSync(own); await K.accounts.refresh("claude", "default");
     try { await turn(); await turn(); } finally { writeFileSync(own, had); }
-    ok(said().length === 3 && said()[2] === "This host's own sign-in is signed out. Switched to “b”.", "moved off one that was signed out: said so, once", said());
+    ok(said().length === 3 && said()[2] === "The computer's own sign-in is signed out. Switched to “b”.", "moved off one that was signed out: said so, once", said());
     K.stop();
   }
   {
@@ -445,7 +445,7 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     const said = () => K.chats.get(x.id).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
     await turn("remember pear"); await turn("poison one"); used(K.accounts, "default", "five_hour", 0.91, 3); used(K.accounts, "b", "five_hour", 0.1, 3);
     const back = await K.chats.backTo(x.id, K.chats.list().find((c) => c.id === x.id).stopped.turn); await turn("hello");
-    ok(back === true && said().length === 1 && said()[0] === "This host's own sign-in is nearly full (91% of its 5 hours used). Switched to “b”.", "moved off one that's nearly full as its agent went back: said so, once", [back, said()]);
+    ok(back === true && said().length === 1 && said()[0] === "The computer's own sign-in is nearly full (91% of its 5 hours used). Switched to “b”.", "moved off one that's nearly full as its agent went back: said so, once", [back, said()]);
     K.stop();
   }
 }
@@ -559,7 +559,7 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   const out = K.accounts.signOut("claude", "default");
   await until(() => readFileSync(join(home, "logouts"), "utf8").length > n);
   let m = ""; try { K.chats.send(x.id, { id: "m", text: "hello" }); } catch (e) { m = e.message; }
-  ok(/is being signed out on this host: send it again in a moment/.test(m) && !K.chats.isRunning(x.id), "while it's being signed out, a message is refused and says so", m);
+  ok(/is being signed out here: send it again in a moment/.test(m) && !K.chats.isRunning(x.id), "while it's being signed out, a message is refused and says so", m);
   const t = new VerbTable(), { registerChatVerbs } = await import("../src/verbs/chat.ts"); registerChatVerbs(t, K.chats);
   const r = await t.call("chat.send", { conversation: x.id, id: "m", text: "hello" }, { peer: { kind: "browser", id: "x" }, protocol: 1, signal: new AbortController().signal });
   ok(r.error?.code === ERR.NOT_ALLOWED && /send it again/.test(r.error.message), "…to a client as a refusal, not a fault of the host", r);
@@ -701,7 +701,7 @@ for (const marked of [true, false]) {
   ok(during.length === 1 && during[0] === OWN && finished(K.chats.get(c)) === 1 && !/Switched/.test(JSON.stringify(events())), "a turn stays on the one it began on to its end, though the other became much the better meanwhile", during);
   K.chats.send(c, { id: "u2", text: "what fruit" }); await until(() => ran().length === before + 2 && !K.chats.isRunning(c));
   const says = JSON.stringify(events());
-  ok(ran().at(-1) === rel && /Switched from this host's own sign-in to “b”: 80% of its week is left, and that resets in 3 hours\./.test(says) && /what fruit: plum/.test(says), "the next turn is on the other, with all that was said, and the chat says why", [ran().at(-1), says.match(/Switched[^"]*/)?.[0]]);
+  ok(ran().at(-1) === rel && /Switched from the computer's own sign-in to “b”: 80% of its week is left, and that resets in 3 hours\./.test(says) && /what fruit: plum/.test(says), "the next turn is on the other, with all that was said, and the chat says why", [ran().at(-1), says.match(/Switched[^"]*/)?.[0]]);
   ok(events().filter((e) => e.method === "chat.notice" && /Switched/.test(e.params.text)).every((e) => e.params.signIns === true), "…in a line marked as one that names sign-ins");
   K.stop();
 }

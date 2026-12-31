@@ -34,7 +34,8 @@ if (process.env.OLDER) Bun.plugin({ name: "older", setup: (b) => b.onLoad({ filt
   if (was === now || /identities: 1, |"device\\.(identify|refuse)"/.test(was)) throw new Error("the older host isn't one");
   return { contents: was, loader: "ts" };
 }) });
-const { startHost } = await import((process.env.HOST || ${J(ROOT)}) + "/host/src/main.ts");
+// (the person says yes to each browser that comes in by the host's link: host-yes.mjs. An older tree's host doesn't ask)
+const { startHost } = await import(process.env.HOST ? process.env.HOST + "/host/src/main.ts" : ${J(join(ROOT, "host/test/host-yes.mjs"))});
 const [home, port, origins, name] = process.argv.slice(2), S = ${J(join(ROOT, "host/test/stubs"))};
 const H = startHost({ dir: home + "/.sagebrush-host", name, home, work: home + "/work", origins: origins.split(","), site: origins.split(",")[0], port: Number(port), given: { claude: S + "/claude", codex: S + "/codex" }, log: () => {} });
 const say = (x) => console.log(JSON.stringify(x));

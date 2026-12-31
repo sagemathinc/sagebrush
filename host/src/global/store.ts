@@ -5,13 +5,14 @@
 // The person's word: a record signed by a device paired with this host, or by a browser such a device vouched for, is
 // taken as the person's when it comes, or later, once that device has said its key. It stays taken when the device is
 // removed: what the person decided doesn't go with an old laptop. Nothing that comes after is.
-import { createHash, createHmac, createPublicKey, timingSafeEqual, verify } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { filesIn, openFolder, readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { everTheirs, isWord, wordRoom } from "./hostword.ts";
 import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, goesOnce, isSigned, type Kept, type Lived, livedAt, namesAll, placesOf, type Rec, REC_ID, oldVersions, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, versioned, VERSIONS_MAX, type Went, wordsIn, WORDS_MAX } from "./records.ts";
+import { browserSigned } from "../xchat/signed.ts";
 import { LetGo, openShares, spent, whatWent } from "./shares.ts";
 
 export const idOf = (r: Rec) => createHash("sha256").update(textOf(r)).digest("hex").slice(0, 40);
@@ -30,16 +31,8 @@ const AGES: StateFormat<Ages | null> = {
     return { lived: d.lived, wall: d.wall, had: d.had, gone: Gone.check(d.gone) };
   },
 };
-/** (a P-256 public key's DER, up to its point) */
-const SPKI = Buffer.from("3059301306072a8648ce3d020106082a8648ce3d030107034200", "hex");
 /** Whether a record's signature is its key's over its text. */
-export function signedRight(r: Rec): boolean {
-  if (!isSigned(r.by) || !r.sig) return false;
-  try {
-    const key = createPublicKey({ key: Buffer.concat([SPKI, Buffer.from(r.by.key, "base64url")]), format: "der", type: "spki" });
-    return verify("sha256", Buffer.from(textOf(r)), { key, dsaEncoding: "ieee-p1363" }, Buffer.from(r.sig, "base64url"));
-  } catch { return false; }
-}
+export const signedRight = (r: Rec): boolean => isSigned(r.by) && !!r.sig && browserSigned(r.by.key, r.sig, textOf(r));
 
 /** What went to make room (shares.ts): not taken again. */
 const GONE: StateFormat<[string, string[]][]> = { name: "global records gone", version: 1, initial: () => [], check: LetGo.check };
@@ -147,7 +140,7 @@ export function openGlobal(o: GlobalOptions) {
     try { writeState(goneAt, GONE, next.list()); } catch (e) { log(`[global] ${(e as Error).message}`); return false; }
     letGo = next;
     for (const k of l.flatMap((x) => x.l)) drop(k);
-    log(`[global] ${l.reduce((n, x) => n + x.l.length, 0)} old records of a host's went to make room`);
+    log(`[global] ${l.reduce((n, x) => n + x.l.length, 0)} old records of a computer's went to make room`);
     const whole = [...new Set(l.map((x) => x.of))].filter((of) => !about.has(of));
     if (whole.length) for (const f of leavers) { try { f(whole); } catch (e) { log(`[global] a listener failed: ${(e as Error).message}`); } }
     return true;
@@ -186,7 +179,7 @@ export function openGlobal(o: GlobalOptions) {
       // (from before records said what they come after: not read, and left where it is)
       if (x.rec?.v === 1) { older++; continue; }
       const k: Kept | null = c.ok && Number.isSafeInteger(x.since) ? { id, rec: c.rec, person: x.person === true, since: x.since, ...(typeof x.from === "string" ? { from: x.from } : {}) } : null;
-      if (!k || idOf(k.rec) !== id || !same(macOf(k), x.mac)) throw new Error("it isn't as this host wrote it");
+      if (!k || idOf(k.rec) !== id || !same(macOf(k), x.mac)) throw new Error("it isn't as Sagebrush wrote it");
       // (when it came: its file's own time, from before the clock was put back if that's ahead)
       const at = statSync(join(dir, f)).mtimeMs;
       keep({ ...k, since: k.since - back }, bytesOf(t), at > now() ? at : at + back);
@@ -297,8 +290,8 @@ export function openGlobal(o: GlobalOptions) {
   /** …checked, and not kept yet. `with1`: those about the same to be kept with it. */
   function made(kind: Rec["kind"], of: string, data: object, by: Said, since: number, with1: Kept[] = [], no?: (why: string) => void): Kept | null {
     const known = o.known?.() ?? [], rec: Rec = { v: 2, kind, of, ...afterOf(kind, by, [...(about.get(of) ?? []), ...with1], with1.reduce((n, k) => Math.max(n, k.rec.n), top)), by, data: masked(data as Record<string, unknown>, known) };
-    const c = check(JSON.parse(JSON.stringify(rec))), why = c.ok ? (inName(rec.data.name, known) ? "a key this host knows is in its name" : full(c.rec, false, 0, with1.length)?.why) : c.why;
-    if (!c.ok || why) { log(`[global] a ${kind} of ${of} stays on this host: ${why}`); no?.(String(why)); return null; }
+    const c = check(JSON.parse(JSON.stringify(rec))), why = c.ok ? (inName(rec.data.name, known) ? "a key Sagebrush knows is in its name" : full(c.rec, false, 0, with1.length)?.why) : c.why;
+    if (!c.ok || why) { log(`[global] a ${kind} of ${of} stays on this computer: ${why}`); no?.(String(why)); return null; }
     return { id: idOf(c.rec), rec: c.rec, person: false, since };
   }
   /** What an agent of this host's does in a thread, in several records: all of them, or none. */

@@ -37,7 +37,7 @@ export const editableName = (name: string) => !!langOf(name) || TEXT_EXTS.some((
 export type HostEntry = { path: string; kind: "file" | "folder"; size: number; mtime_ms: number; revision: string };
 
 const T = {
-  title: "Files on this host",
+  title: "Files",
   up: "↑ Up",
   hidden: "Show hidden",
   newFile: "New file…",
@@ -55,20 +55,20 @@ const T = {
   binary: "not UTF-8 text",
   mixedEol: "mixed line endings (CRLF and LF), which this editor would change",
   loading: "Reading…",
-  conflict: "This file changed on the host since you opened it.",
+  conflict: "This file changed on that computer since you opened it.",
   reload: "Reload (discard mine)",
   overwrite: "Overwrite with mine",
-  recreate: "Save mine (it was deleted on the host)",
+  recreate: "Save mine (it was deleted there)",
   copy: "Save mine as a copy",
   copied: (p: string) => `Saved as ${p}`,
-  failed: (code: string) => `Couldn't do that on the host (${code}).`,
+  failed: (code: string) => `Couldn't do that there (${code}).`,
   exists: "A file with that name is already there.",
 };
 
 const ERR: Record<string, string> = {
-  not_found: "it isn't there any more", exists: "that name is taken", conflict: "it changed on the host", not_folder: "not a folder",
-  is_folder: "it's a folder", symlink: "a symbolic link (not followed)", too_large: "too large", bad_form: "not a valid name", io: "the host couldn't read or write it",
-  not_a_file: "not a regular file", closed: "the connection to the host ended", protocol: "the host answered wrongly",
+  not_found: "it isn't there any more", exists: "that name is taken", conflict: "it changed there", not_folder: "not a folder",
+  is_folder: "it's a folder", symlink: "a symbolic link (not followed)", too_large: "too large", bad_form: "not a valid name", io: "that computer couldn't read or write it",
+  not_a_file: "not a regular file", closed: "the connection ended", protocol: "Sagebrush there answered wrongly",
 };
 const why = (e: unknown) => { const c = String((e as any)?.code ?? "error"); return ERR[c] ? `${ERR[c]} (${c})` : c; };
 

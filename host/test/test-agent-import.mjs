@@ -212,7 +212,7 @@ try {
   // ================= a host that isn't there; what's left of an import cut off
   H.stop();
   const off = await cli(file, "--mine", "--copy");
-  ok(off.code === 1 && /no host runs on/.test(off.err), "no host running: said", off.err);
+  ok(off.code === 1 && /Sagebrush isn't running on/.test(off.err), "no host running: said", off.err);
   mkdirSync(join(dir, "incoming", "abcdefghijklmnop", "chunks"), { recursive: true });
   H = startHost(opts);
   ok(!existsSync(join(dir, "incoming", "abcdefghijklmnop")), "a half of one, from before a restart: gone at the start");
@@ -251,7 +251,7 @@ try {
     await say(d, "When is daybreak?");
     const s = told().text;
     ok(!/Home \(old\)|Past display name|an old display name/.test(s), "only a place name and handles are used in the introduction and quotation");
-    ok(s.includes("the host it ran on,") && s.includes("@old-lab there,") && s.includes("an agent there,"), "the quotation names the original host and agents");
+    ok(s.includes("the computer it ran on,") && s.includes("@old-lab there,") && s.includes("an agent there,"), "the quotation names the original host and agents");
   }
 } finally { H.stop(); }
 

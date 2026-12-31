@@ -13,6 +13,7 @@ import { pairingQuery, pairingUrl } from "../../../host/src/link/pair-link.ts";
 import { writeState } from "../../../host/src/state-file.ts";
 import { startTransport } from "../../../host/src/transport.ts";
 import { VerbTable } from "../../../host/src/verbs.ts";
+import { yesToAll } from "../../../host/test/host-yes.mjs";
 import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../../host/test/kit.mjs";
 import { deviceKey } from "./device-key.ts";
 import { ASK_MS, b64u, connectHost, hello, portOf, socketUrl } from "./host-client.ts";
@@ -110,6 +111,9 @@ const rejects = async (p) => { try { await p; return false; } catch { return tru
   const D = (d) => readStatus({ version: "0.1.3", draining: { to: "0.1.4", ...d } }).draining;
   ok(D({}).paused && D({ paused: true }).paused && !D({ paused: false }).paused && readStatus({ version: "0.1.3", notebooks: -1, terminals: "2" }).notebooks === undefined, "a host that waits for its turns begins no other, unless it says it still does");
   ok(readStatus({ version: "0.1.3", keeps: true }).keeps === true && [undefined, 1, "true", false].every((keeps) => !("keeps" in readStatus({ version: "0.1.3", keeps }))), "one that keeps what it's sent meanwhile says so; any other doesn't");
+  const two = S({ twice: true }), upd = S({ twice: true, status: "error HTTP 500" });
+  ok(two.text === "0.1.3, up to date" && two.check && /^Another computer is trying to run as this one, and is kept out .*Stop one of the two\..*revoke this computer's relay token/.test(two.detail) && /^Another computer .* It keeps running 0\.1\.3/.test(upd.detail) && S({}).detail === undefined, "another computer that asks to run as this host: said under the version, before what else there is, with the way back", [two, upd]);
+  ok([undefined, 1, "true", false].every((twice) => !("twice" in readStatus({ version: "0.1.3", twice }))), "…and only when the host says so");
   ok(losses({}) === null && losses({ turns: 1 }).now === "stops 1 running turn" && losses({ turns: 2, notebooks: 1, terminals: 3 }).there === "2 running turns, 1 notebook with variables and 3 open terminals" && losses({ turns: 2, notebooks: 1, terminals: 3 }).now === "stops 2 running turns, loses 1 notebook's variables and ends 3 terminals", "what a restart would cut short, in words", losses({ turns: 2, notebooks: 1, terminals: 3 }));
   ok(plain("a\u202eb\n\tc\u0000d") === "a b c d" && [...plain("x".repeat(1e6), 50)].length === 50 && plain({}) === "", "a host's text: one line, cut short, no control or direction characters");
 }
@@ -271,7 +275,7 @@ relay.stderr.on("data", (b) => out.push(String(b)));
 ok(await until(() => out.join("").includes("listening"), 10_000), "the relay program starts", out.join(""));
 const verbs = new VerbTable();
 verbs.register({ name: "chat.echo", params: (r) => r, handler: (p) => ({ said: p?.text }) });
-const H = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "lab box" }, relay: { url: front, token: HOST_TOKEN }, loopback: { port: await freePort(), origins: [] }, log: () => {} });
+const H = yesToAll(startTransport({ stateDir: join(home, "state"), verbs, host: { name: "lab box" }, relay: { url: front, token: HOST_TOKEN }, loopback: { port: await freePort(), origins: [] }, log: () => {} }));
 ok(await until(() => H.link.up, 10_000), "the host registers at the relay");
 
 const storage = memStorage();
@@ -419,7 +423,7 @@ const rec = hostRecords(storage)[0];
 // ---- a relay that takes no new connection just now (4430): asked again soon, and nothing said to the person
 {
   const port = await freePort(), url = `ws://127.0.0.1:${port}`, R = startRelay({ origin: url, port, admit: () => ({ account: "a" }), limits: { pipeOpenBurst: 1, pipeOpensPerMinute: 60 } });
-  const H2 = startTransport({ stateDir: join(home, "soon"), verbs: new VerbTable(), host: { name: "soon" }, relay: { url }, log: () => {} });
+  const H2 = yesToAll(startTransport({ stateDir: join(home, "soon"), verbs: new VerbTable(), host: { name: "soon" }, relay: { url }, log: () => {} }));
   await until(() => H2.link.up, 10_000);
   const codes = [], seen = async (a, o) => { const c = await connectHost(a, o); codes.push(c.failed?.code ?? "open"); return c; };
   const st = memStorage(), so = { device: await deviceKey(memStore()), relays: [], storage: st, connect: seen }, link = () => readPairing(pairingUrl("https://sagebrush.example", H2.pairing().query)).pairing;
@@ -512,7 +516,7 @@ const rec = hostRecords(storage)[0];
 const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r("still pending"), ms))]);
 {
   // (C3: a host given the relay's http: spelling makes a link this page reads and pairs with)
-  const H2 = startTransport({ stateDir: join(home, "state2"), verbs: new VerbTable(), host: { name: "box two" }, relay: { url: front.replace(/^ws/, "http"), token: HOST_TOKEN }, log: () => {} });
+  const H2 = yesToAll(startTransport({ stateDir: join(home, "state2"), verbs: new VerbTable(), host: { name: "box two" }, relay: { url: front.replace(/^ws/, "http"), token: HOST_TOKEN }, log: () => {} }));
   ok(await until(() => H2.link.up, 10_000), "C3: a second host registers with the relay's http: spelling");
   const read = readPairing(pairingUrl("https://sagebrush.example", H2.pairing().query));
   const r2 = read.pairing ? await pairFromLink(read.pairing, { ...opts, storage: memStorage() }) : read;
@@ -632,7 +636,7 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   const no = [await late("prompt", "prompt", lost), await late("prompt", "denied", lost), await late("granted", "granted", lost), await late(undefined, undefined, lost), await late("prompt", "granted", { code: 1006, reason: "" })];
   ok(no.every((x) => !x.ok && x.dials === 1), "N-17: …never otherwise: not allowed, allowed all along, a browser that doesn't say, or a socket that did open", no);
 
-  const never4408 = await why(only, "prompt", { connect: async () => ({ failed: { code: 4408, reason: "the host didn't answer in time", unopened: true } }) });
+  const never4408 = await why(only, "prompt", { connect: async () => ({ failed: { code: 4408, reason: "that computer didn't answer in time", unopened: true } }) });
   ok([never4408, ...Object.values(m), b].every((x) => !/closed \(|in time/.test(x)), "N-18: a socket to this device that never opened: no code, and nothing about the host's not answering", never4408);
   // (Forget and reconnecting dial once more too; a second connection that fails is the last; a remote relay gets none)
   const flips = (...s) => async () => (s.length > 1 ? s.shift() : s[0]);
@@ -882,7 +886,7 @@ dead.stop(true);
   const m = memStorage(), { device: _, ...rest } = opts, o = { ...rest, keys, storage: m };
   const link = (T) => readPairing(pairingUrl("https://sagebrush.example", T.pairing().query)).pairing;
   const keyOf = async (host) => { const k = await all.get(host)?.get(); return k ? b64u(new Uint8Array(await crypto.subtle.exportKey("raw", k.publicKey))) : null; };
-  const H2 = startTransport({ stateDir: join(home, "state-two"), verbs: new VerbTable(), host: { name: "box two" }, loopback: { port: await freePort(), origins: [] }, log: () => {} });
+  const H2 = yesToAll(startTransport({ stateDir: join(home, "state-two"), verbs: new VerbTable(), host: { name: "box two" }, loopback: { port: await freePort(), origins: [] }, log: () => {} }));
   const id = H.keys.id, before = H.sessions.list().devices.length, has = (T, k) => T.sessions.list().devices.some((d) => d.key === k);
   const a = await pairFromLink(link(H), o), b = await pairFromLink(link(H2), o), k1 = await keyOf(id), k2 = await keyOf(H2.keys.id);
   ok(a.ok && b.ok && k1 && k2 && k1 !== k2 && has(H, k1) && has(H2, k2) && !all.get("") , "two hosts: each knows this browser by a key of its own", { a, b, k1, k2 });

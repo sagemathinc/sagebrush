@@ -10,6 +10,15 @@
 //     fingerprint or a late one is refused, and so is one from any device but the one that asked.
 //   - Removing (device.remove): the key is forgotten and refused from then on (a removed key never pairs or is added
 //     again: that device makes a new key); its live connections are ended at once (transport.ts, on `onChange`).
+//   - Answered for: one let in by the code while others are here is unanswered: it's in the list, and can do nothing and is
+//     told nothing (`allowed` is null: transport.ts), till the person says yes to it on another device (answer), or on the
+//     host itself (answerByCode), by typing the twelve characters it shows (web/workspace/hostlink/device-code.ts). It asks
+//     for that for askTtlMs, or till maxAskWrong wrong ones were typed; then it's to ask anew (askAgain), maxAsks times a day at most, by its key or its identity: after that
+//     only the host's own command lets it in. At most maxWaiting wait at once, and maxNewADay come in a day without a yes: the next is
+//     refused before the code is used up, and the others hear how many were (turnedAway). Never by its own word, nor that of one that is itself unanswered, or that it let in. What an
+//     answered device let in, by the digits the person compared (device.add, a voucher), has its yes by that; so has a
+//     host's only device, one that proves it's a browser that was answered for before, and all that a host from before this knew.
+//     In the file they're apart (`unanswered`): a host from before this doesn't know them, and refuses them.
 //   - Its own identity (link/vouch.ts): a browser or an app may also say, at hello, who it is in the person's account: a
 //     signing key, by which it signs its channel key. It's kept with the device, and never changes. From then on that
 //     browser comes back with a new channel key by itself (it signed out, and in again): the new key takes the old one's
@@ -28,6 +37,7 @@
 //     list, as signed out, until it's removed: what it had signed is still the person's (peers/peers.ts), and a removal
 //     takes that back. One that left longer than deviceIdleMs ago counts as let go for being idle.
 //   - An idle limit: a device unused for deviceIdleMs is let go the same way (it pairs again); each device's last use is kept.
+//     One nobody answered for goes after a week unused (UNANSWERED_MS).
 //   - At most maxDevices: then pairing and adding are refused, saying why (never by forgetting another device).
 //   - Every operation first lets go of idle devices and expired requests (prune), so what each answers is what
 //     list() would show at that moment; and a change is in memory only once its file is written (commit): a write
@@ -38,6 +48,7 @@
 // them still reads the file, and keeps it: fields of a device's own, and refused identities among the removed keys (both
 // are 32 bytes in base64url), last, and named again in `refused`: no number of channel keys pushes one out.
 // Such a host, put back after an update, knows the same devices and refuses the same ones.
+import { browserCode } from "../../web/workspace/hostlink/device-code.ts";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { DEFAULTS } from "./defaults.ts";
 import { channelText, isVouchedKind, sameAccount, voucherText, type AccountNamed, type HostNamed, type Identity, type Voucher } from "./link/vouch.ts";
@@ -62,10 +73,35 @@ export type Device = { key: string; kind: ClientKind; name: string; via: "pair" 
   /** the channel keys it had here before, the newest last */
   was?: string[];
   /** it was refused, and let in again by this host's code: its vouchers count for nothing */
-  mute?: true };
+  mute?: true;
+  /** nobody has said yet that it's the person's */
+  unanswered?: true;
+  /** …since when it asks for that, and how many wrong codes were typed for it */
+  asks?: { at: number; wrong: number; /** the epoch it asks in (link/stop.ts); none: 0 */ epoch?: number };
+  /** when the person said it's theirs, if that was later than `added` */
+  yes?: number;
+  /** …typed on this computer itself, as to a command-line device: it goes on with this host after a stop (link/stop.ts) */
+  line?: true;
+  /** whether it ever opened or typed in a terminal here, or had a notebook run; none: that isn't known, as it was here before
+   *  this was noted. In the file with `ranAt`, its last use as that was said: a host from before this writes only the use */
+  ran?: boolean };
+/** Why a new browser's request for the person's yes is over. */
+export type Over = "tries" | "time" | /** it has asked as often as it may for now */ "asked";
+/** What came of a code typed for one. */
+export type Answered = { answered: true; already?: true } | { answered: false; left: number } | { answered: false; over: Over };
+/** a browser nobody answered for, and that doesn't come any more, is let go after this */
+const UNANSWERED_MS = 7 * 86_400_000;
 /** One with no way in any more, that nobody removed: since when, and whether it was let go as idle. */
 export type Left = Device & { left: number; idle?: true };
-type SessionsFile = { devices: Device[]; removed: string[]; /** which of `removed` are identities (none said: any may be) */ refused?: string[]; left?: Left[]; /** every signing key a device here has had */ signed?: string[] };
+type SessionsFile = { devices: Device[]; removed: string[]; /** which of `removed` are identities (none said: any may be) */ refused?: string[]; left?: Left[]; /** every signing key a device here has had */ signed?: string[]; /** those of either kind nobody has answered for */ unanswered?: (Device | Left)[];
+  /** each request for the person's yes in the last day: by which channel key, and which identity, if it said one; `first`: as it
+   *  came. None of one that got its yes */
+  asked?: Asked[];
+  /** one of these lists was too long once, and its oldest are gone */
+  fell?: true;
+  /** those refused in the last day as too many waited, or came */
+  turned?: { key: string; at: number }[] };
+type Asked = { key: string; at: number; id?: string; first?: true };
 
 const KEY_RE = /^[A-Za-z0-9_-]{43}$/, SIGNER_RE = /^B[A-Za-z0-9_-]{86}$/;
 /** a device's earlier channel keys kept */
@@ -73,10 +109,11 @@ const WAS = 20;
 /** …and names of those gone above it: far more than a chain of additions has */
 const OVER = 60, FP_RE = /^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/;
 const isDevice = (d: any): d is Device => !!d && KEY_RE.test(d.key) && CLIENT_KINDS.includes(d.kind) && typeof d.name === "string" && d.name.length <= 80 && (d.via === "pair" || d.via === "device") && Number.isSafeInteger(d.added) && Number.isSafeInteger(d.lastUsed) && (d.addedBy === undefined || typeof d.addedBy === "string") && (d.signer === undefined || (typeof d.signer === "string" && SIGNER_RE.test(d.signer))) && (d.before === undefined || (Array.isArray(d.before) && d.before.every((k: unknown) => typeof k === "string" && SIGNER_RE.test(k))))
-  && [d.identity, d.account, d.letInBy].every((k) => k === undefined || KEY_RE.test(k)) && (d.mute === undefined || d.mute === true) && (d.over === undefined || (Array.isArray(d.over) && d.over.length <= OVER && d.over.every((k: unknown) => typeof k === "string" && (KEY_RE.test(k) || FP_RE.test(k))))) && (d.was === undefined || (Array.isArray(d.was) && d.was.every((k: unknown) => typeof k === "string" && KEY_RE.test(k))));
+  && [d.identity, d.account, d.letInBy].every((k) => k === undefined || KEY_RE.test(k)) && (d.mute === undefined || d.mute === true) && (d.ran === undefined || typeof d.ran === "boolean") && (d.asks === undefined || (!!d.asks && Number.isSafeInteger(d.asks.at) && Number.isSafeInteger(d.asks.wrong) && d.asks.wrong >= 0)) && (d.over === undefined || (Array.isArray(d.over) && d.over.length <= OVER && d.over.every((k: unknown) => typeof k === "string" && (KEY_RE.test(k) || FP_RE.test(k))))) && (d.was === undefined || (Array.isArray(d.was) && d.was.every((k: unknown) => typeof k === "string" && KEY_RE.test(k))));
 
-/** A name as it's kept, at most 80 as isDevice counts, never half a character. */
-const shortName = (s: string) => s.slice(0, 80).replace(/[\ud800-\udbff]$/, "");
+/** A name as it's kept: what a device calls itself, so text on one line only, with nothing in it that isn't seen or that turns
+ *  the direction of what's beside it, at most 40 long, never half a character. */
+export const shortName = (s: string) => s.replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 40).replace(/[\ud800-\udbff]$/, "").trim();
 
 /** Which account a browser says it's of, in one word: SHA-256 of its site, its id there and its key chain's generation. */
 export const accountOf = (a: AccountNamed) => createHash("sha256").update(`sagebrush-host-account/1 ${JSON.stringify([a.site, a.account, a.generation])}`).digest("base64url");
@@ -100,10 +137,17 @@ export const SESSIONS: StateFormat<SessionsFile> = {
     if (!Array.isArray(f.removed) || !f.removed.every((k) => KEY_RE.test(k))) throw new Error("removed: a list of keys");
     if (f.refused !== undefined && (!Array.isArray(f.refused) || !f.refused.every((k) => KEY_RE.test(k)))) throw new Error("refused: a list of keys");
     if (f.left !== undefined && (!Array.isArray(f.left) || !f.left.every((d) => isDevice(d) && Number.isSafeInteger(d.left)))) throw new Error("left: a list of devices");
+    if (f.unanswered !== undefined && (!Array.isArray(f.unanswered) || !f.unanswered.every((d) => isDevice(d) && (!("left" in d) || Number.isSafeInteger(d.left))))) throw new Error("unanswered: a list of devices");
+    const at = (x: any) => !!x && KEY_RE.test(x.key) && Number.isSafeInteger(x.at);
+    if (f.asked !== undefined && (!Array.isArray(f.asked) || !f.asked.every((x) => at(x) && (x.id === undefined || KEY_RE.test(x.id))))) throw new Error("asked: a list of requests");
+    if (f.turned !== undefined && (!Array.isArray(f.turned) || !f.turned.every(at))) throw new Error("turned: a list of keys");
     if (f.signed !== undefined && (!Array.isArray(f.signed) || !f.signed.every((k) => SIGNER_RE.test(k)))) throw new Error("signed: a list of signing keys");
     return f;
   },
 };
+
+/** One as it's written down. */
+const noted = <T extends Device>(d: T): T => ({ ...d, ...(d.ran === false ? { ranAt: d.lastUsed } : {}) });
 
 /** What names these as the ones that let others in: their identities, and the fingerprints of the keys they have and had. */
 const namesOf = (l: Device[]) => new Set(l.flatMap((d) => [...(d.identity ? [d.identity] : []), ...[...(d.was ?? []), d.key].map(fingerprint)]));
@@ -132,9 +176,13 @@ export type Refusal = "unknown" | "no-code" | "bad-code" | "locked" | "expired" 
   /** the voucher isn't one for it here, or this host doesn't know who signed it */
   | "voucher"
   /** …too old, or dated ahead of this host's clock */
-  | "voucher-old";
+  | "voucher-old"
+  /** …is good, but doesn't bring back one from before everything was stopped */
+  | "voucher-stop"
+  /** too many wait for the person's yes, or came today */
+  | "many";
 export type HelloOutcome = { ok: true; device: Device; paired: "new" | "known" } | { ok: false; reason: Refusal; message: string; fingerprint?: string };
-export type SessionEvent = { type: "added"; device: Device; /** …again: it had signed out */ back?: true } | { type: "removed"; key: string; /** its earlier channel keys */ was?: string[] } | { type: "left"; key: string } | { type: "rekeyed"; was: string; device: Device } | { type: "locked" };
+export type SessionEvent = { type: "added"; device: Device; /** …again: it had signed out */ back?: true } | { type: "removed"; key: string; /** its earlier channel keys */ was?: string[] } | { type: "left"; key: string } | { type: "rekeyed"; was: string; device: Device } | { type: "answered"; key: string; /** one of the person's browsers said so by itself (signedBy) */ voucher?: boolean } | { type: "asks"; key: string; ends: number } | { type: "over"; key: string; why: Over } | { type: "turned"; n: number } | { type: "locked" };
 
 export type SessionsOptions = {
   path: string;
@@ -143,8 +191,13 @@ export type SessionsOptions = {
   maxWrongCodes?: number;
   deviceIdleMs?: number;
   addTtlMs?: number;
+  askTtlMs?: number;
   maxDevices?: number;
   voucherTtlMs?: number;
+  /** how often everything here was stopped: a code, a request and a yes that's asked for count only while it stays the same */
+  epoch?: () => number;
+  /** whether a voucher that's good otherwise counts after a stop, for the browser with this channel key (link/stop.ts vouched) */
+  voucher?: (key: string, v: { by: string; at: number; identity: string }) => boolean;
   /** this host, as a browser's statements name it: without it, no identity is taken */
   host?: HostNamed;
   onChange?: (e: SessionEvent) => void;
@@ -152,25 +205,26 @@ export type SessionsOptions = {
   beforeRemove?: () => void;
 };
 
-/** AccountLists.guards */
-type Guards = (identity: string, account: string | undefined, me: string | undefined) => boolean;
-export class DeviceError extends Error {}
+export class DeviceError extends Error { constructor(m: string, readonly reason?: Refusal) { super(m); } }
+const NOT_HERE = "only a device that computer knows can do that";
 
 // (said to a device that isn't paired, so never this host's real paths or user name)
-const NEW_LINK = "To get a new one, run `~/.sagebrush-host/bin/current pair` on the host's computer (`bin/current pair --dir FOLDER` in the host's own folder, if it was installed in another)";
+const NEW_LINK = "To get a new one, run `~/.sagebrush-host/bin/current pair` on that computer (`bin/current pair --dir FOLDER` in Sagebrush's own folder there, if it was installed in another)";
 const MSG: Record<Refusal, string> = {
-  unknown: "This device isn't paired with this host: open a pairing link from the host's own terminal or panel, or add it from a device already paired. " + NEW_LINK.replace("a new one", "a link") + ".",
+  unknown: "This device isn't paired with that computer: open a pairing link from its own terminal or panel, or add it from a device already paired. " + NEW_LINK.replace("a new one", "a link") + ".",
   "no-code": "This pairing link has expired or was already used: each link works once. " + NEW_LINK + ".",
-  "bad-code": "That pairing code is wrong, or a newer link has replaced this one. Open the newest link from the host's own terminal or panel. " + NEW_LINK + ".",
-  locked: "Pairing is locked after too many wrong codes. A new link made on the host itself unlocks it. " + NEW_LINK + ".",
+  "bad-code": "That pairing code is wrong, or a newer link has replaced this one. Open the newest link from that computer's own terminal or panel. " + NEW_LINK + ".",
+  locked: "Pairing is locked after too many wrong codes. A new link made on that computer itself unlocks it. " + NEW_LINK + ".",
   expired: "This pairing link has expired. " + NEW_LINK + ".",
-  removed: "This device was removed from this host. To use it again, pair it with a new link. " + NEW_LINK + ".",
-  full: "This host has as many devices as it keeps: remove one first.",
+  removed: "This device was removed from that computer. To use it again, pair it with a new link. " + NEW_LINK + ".",
+  full: "That computer has as many devices as it keeps: remove one first.",
   kind: "This device paired as another kind of client.",
-  identity: "This browser couldn't prove who it is to this host. Reload the page and try again.",
-  "browser-removed": "This browser was removed from this host. To use it again, pair it with a new link. " + NEW_LINK + ".",
-  voucher: "This host doesn't know this browser yet. Open Sagebrush in one of your browsers that uses this host, and it lets this one in. Or use a link. " + NEW_LINK + ".",
-  "voucher-old": "This browser was let in too long ago, or this host's clock is wrong. Open Sagebrush in one of your browsers that uses this host, and it lets this one in again. Or use a link. " + NEW_LINK + ".",
+  identity: "This browser couldn't prove who it is to that computer. Reload the page and try again.",
+  "browser-removed": "This browser was removed from that computer. To use it again, pair it with a new link. " + NEW_LINK + ".",
+  voucher: "That computer doesn't know this browser yet. Open Sagebrush in one of your browsers that uses it, and it lets this one in. Or use a link. " + NEW_LINK + ".",
+  "voucher-stop": "Everything on that computer was stopped since this browser was here, so another browser can't let it in. " + NEW_LINK + ".",
+  "voucher-old": "This browser was let in too long ago, or that computer's clock is wrong. Open Sagebrush in one of your browsers that uses it, and it lets this one in again. Or use a link. " + NEW_LINK + ".",
+  many: "Too many new browsers wait for a yes on that computer, or came today. In a browser that uses it already, say yes or no to those that wait, or see them there with `~/.sagebrush-host/bin/current browsers`. Then open this link again, or a new one, if it has expired.",
 };
 
 export class Sessions {
@@ -181,20 +235,25 @@ export class Sessions {
   private left = new Map<string, Left>();
   private signed: string[] = [];
   private saved = new Map<string, number>(); // (each device's lastUsed as last written)
-  private code: { hash: Buffer; expires: number } | null = null;
+  private code: { hash: Buffer; expires: number; epoch: number } | null = null;
   private wrong = 0;
+  private asked: Asked[];
+  private turned: { key: string; at: number }[];
   private locked = false;
-  private pending = new Map<string, { fingerprint: string; expires: number; by: string; name: string; kind: ClientKind }>();
+  private pending = new Map<string, { fingerprint: string; expires: number; by: string; name: string; kind: ClientKind; epoch: number }>();
   readonly o: Required<Omit<SessionsOptions, "onChange" | "beforeRemove" | "host">> & Pick<SessionsOptions, "onChange" | "beforeRemove" | "host">;
 
   constructor(o: SessionsOptions) {
     const D = DEFAULTS;
-    this.o = { now: Date.now, codeTtlMs: D.codeTtlMs, maxWrongCodes: D.maxWrongCodes, deviceIdleMs: D.deviceIdleMs, addTtlMs: D.addTtlMs, maxDevices: D.maxDevices, voucherTtlMs: D.voucherTtlMs, ...o };
+    this.o = { now: Date.now, codeTtlMs: D.codeTtlMs, maxWrongCodes: D.maxWrongCodes, deviceIdleMs: D.deviceIdleMs, addTtlMs: D.addTtlMs, askTtlMs: D.askTtlMs, maxDevices: D.maxDevices, voucherTtlMs: D.voucherTtlMs, epoch: () => 0, voucher: () => true, ...o };
     this.f = readState(o.path, SESSIONS);
+    for (const l of [this.f.devices, this.f.left ?? [], this.f.unanswered ?? []]) for (const d of l as (Device & { ranAt?: number })[]) { if (d.ran === false && d.ranAt !== d.lastUsed) delete d.ran; delete d.ranAt; }
     for (const d of this.f.devices) { this.devices.set(d.key, d); this.saved.set(d.key, d.lastUsed); }
     this.removed = new Set(this.f.removed);
     this.refused = new Set(this.f.refused ?? this.f.removed);
     for (const d of this.f.left ?? []) this.left.set(d.key, d);
+    for (const d of this.f.unanswered ?? []) { const x = { ...d, unanswered: true as const }; if ("left" in x) this.left.set(x.key, x); else { this.devices.set(x.key, x); this.saved.set(x.key, x.lastUsed); } }
+    this.asked = this.f.asked ?? []; this.turned = this.f.turned ?? [];
     // (a file from before that list was: those its devices have now, and had)
     this.signed = [...new Set([...(this.f.signed ?? []), ...[...this.f.devices, ...(this.f.left ?? [])].flatMap((d) => [...(d.before ?? []), ...(d.signer ? [d.signer] : [])])])];
   }
@@ -202,17 +261,45 @@ export class Sessions {
   private now() { return this.o.now(); }
   /** Write the next devices, those that left and the removed keys (`refused`: which of the new ones are identities), and
    *  only then take them as this host's (a failed write throws, and nothing changes in memory). */
-  private commit(devices: Map<string, Device>, removed: Set<string>, left = this.left, refused: string[] = []) {
-    const ids = new Set([...new Set([...this.refused, ...refused])].filter((k) => removed.has(k)).slice(-DEFAULTS.maxRefusals));
+  private commit(devices: Map<string, Device>, removed: Set<string>, left = this.left, refused: string[] = [], { asked = this.asked, turned = this.turned }: { asked?: Asked[]; turned?: { key: string; at: number }[] } = {}) {
+    const no = [...new Set([...this.refused, ...refused])].filter((k) => removed.has(k)), ids = new Set(no.slice(-DEFAULTS.maxRefusals)), keys = [...removed].filter((k) => !no.includes(k));
     const signed = new Set(this.signed); for (const d of devices.values()) if (d.signer) signed.add(d.signer);
     ({ devices, left } = this.traced(devices, left));
+    const fell = !!this.f.fell || no.length > DEFAULTS.maxRefusals || keys.length > DEFAULTS.maxRemembered || left.size > DEFAULTS.maxRemembered;
     left = new Map([...left].slice(-DEFAULTS.maxRemembered));
     ({ devices, left } = this.passedOn(devices, left));
-    const f = { devices: [...devices.values()].map((d) => ({ ...d })), removed: [...[...removed].filter((k) => !ids.has(k)).slice(-DEFAULTS.maxRemembered), ...ids], refused: [...ids], left: [...left.values()], signed: [...signed].slice(-DEFAULTS.maxRemembered) };
+    const known = <T extends Device>(l: Iterable<T>) => [...l].filter((d) => !d.unanswered), open = [...devices.values(), ...left.values()].filter((d) => d.unanswered);
+    // (one that says who it is only later has asked as that one all along)
+    asked = asked.filter((x) => this.today(x.at)).map((x) => { const id = x.id ?? open.find((d) => d.key === x.key || d.was?.includes(x.key))?.identity; return id && !x.id ? { ...x, id } : x; });
+    turned = turned.filter((x) => this.today(x.at));
+    const f: SessionsFile = { devices: known(devices.values()).map(noted), removed: [...keys.slice(-DEFAULTS.maxRemembered), ...ids], refused: [...ids], left: known(left.values()).map(noted), signed: [...signed].slice(-DEFAULTS.maxRemembered), ...(open.length ? { unanswered: open.map(noted) } : {}), ...(asked.length ? { asked } : {}), ...(turned.length ? { turned } : {}), ...(fell ? { fell } : {}) };
     writeState(this.o.path, SESSIONS, f);
-    this.f = f; this.devices = devices; this.removed = new Set(f.removed); this.refused = ids; this.left = new Map(f.left.map((d) => [d.key, d])); this.signed = f.signed;
-    for (const d of f.devices) this.saved.set(d.key, d.lastUsed);
+    this.f = f; this.devices = devices; this.removed = new Set(f.removed); this.refused = ids; this.left = left; this.signed = f.signed!; this.asked = asked; this.turned = turned;
+    for (const d of devices.values()) this.saved.set(d.key, d.lastUsed);
   }
+  private today(at: number) { return Math.abs(this.now() - at) < DEFAULTS.askDayMs; }
+  /** The requests for a yes that this browser made in the last day, by any key or identity it has. */
+  private askedBy(d: { key: string; was?: string[]; identity?: string }) { return this.asked.filter((x) => this.today(x.at) && (x.key === d.key || !!d.was?.includes(x.key) || (!!x.id && x.id === d.identity))); }
+  /** Whether as many wait for a yes as may (but for this one), or, for one that's new, came in the last day. */
+  private crowded(key: string, fresh = false) {
+    return [...this.devices.values()].filter((d) => d.unanswered && d.key !== key && this.today(d.asks?.at ?? 0)).length >= DEFAULTS.maxWaiting
+      || (fresh && this.asked.filter((x) => x.first && this.today(x.at)).length >= DEFAULTS.maxNewADay);
+  }
+  /** One was refused for that: counted once a day for each key (and not past what anybody needs to read). */
+  private turnAway(key: string) {
+    if (this.turned.some((x) => x.key === key && this.today(x.at)) || this.turnedAway() >= 99) return;
+    try { this.commit(this.devices, this.removed, this.left, [], { turned: [...this.turned, { key, at: this.now() }] }); } catch { return; }
+    this.emit({ type: "turned", n: this.turnedAway() });
+  }
+  /** Every key and identity this host knows now, of those that are here, left, were removed or refused, or wait; `whole`: none
+   *  of them was ever forgotten for want of room (a list that's full may have lost some in a version that didn't say so). */
+  everybody(): { names: string[]; whole: boolean } {
+    const names = new Set<string>([...this.removed, ...this.asked.flatMap((x) => [x.key, ...(x.id ? [x.id] : [])]), ...this.turned.map((x) => x.key)]);
+    for (const d of [...this.devices.values(), ...this.left.values()]) for (const k of [d.key, ...(d.was ?? []), ...(d.identity ? [d.identity] : [])]) names.add(k);
+    return { names: [...names], whole: !this.f.fell && this.refused.size < DEFAULTS.maxRefusals && this.removed.size - this.refused.size < DEFAULTS.maxRemembered && this.left.size < DEFAULTS.maxRemembered };
+  }
+  /** How many were refused in the last day as too many waited, or came. */
+  turnedAway(): number { return this.turned.filter((x) => this.today(x.at)).length; }
   private save() { this.commit(this.devices, this.removed); }
   /** Each one that a device let in before that device said its identity, with that identity: it stays what tells who let it
    *  in once the other is gone. */
@@ -262,7 +349,7 @@ export class Sessions {
     }
   }
   private emit(e: SessionEvent) { try { this.o.onChange?.(e); } catch {} }
-  private idle(d: Device) { return this.now() - d.lastUsed > this.o.deviceIdleMs; }
+  private idle(d: Device) { return this.now() - d.lastUsed > (d.unanswered ? Math.min(UNANSWERED_MS, this.o.deviceIdleMs) : this.o.deviceIdleMs); }
   private touch(d: Device) {
     d.lastUsed = this.now();
     // (written at most every lastUsedWriteMs per device: not worth a write per call)
@@ -276,14 +363,14 @@ export class Sessions {
   newCode(): { code: string; expires: number } {
     const code = b32lower(randomBytes(16)).toUpperCase();
     const expires = this.now() + this.o.codeTtlMs;
-    this.code = { hash: createHash("sha256").update(code).digest(), expires };
+    this.code = { hash: createHash("sha256").update(code).digest(), expires, epoch: this.o.epoch() };
     this.wrong = 0; this.locked = false;
     return { code, expires };
   }
   cancelCode() { this.code = null; }
   pairing(): { state: "none" | "open" | "locked" | "expired"; expires?: number } {
     if (this.locked) return { state: "locked" };
-    if (!this.code) return { state: "none" };
+    if (!this.code || this.code.epoch !== this.o.epoch()) return { state: "none" };
     if (this.now() > this.code.expires) return { state: "expired", expires: this.code.expires };
     return { state: "open", expires: this.code.expires };
   }
@@ -301,17 +388,19 @@ export class Sessions {
     if (d) {
       if (d.kind !== o.kind) return no("kind");
       if (id && d.identity === id.key && d.account !== accountOf(id.of)) return no("identity");
+      const its = () => (d.unanswered && id?.voucher && typeof this.signedBy(key, o.kind, id, id.voucher) !== "string" ? this.said(this.devices.get(key)!, true) : this.devices.get(key)!);
       if (id && d.identity !== id.key) {
         // (never another than it said before: else a browser about to be removed could go on as somebody else)
         if (d.identity) return no("identity");
         if (this.removed.has(id.key)) { this.drop([d], []); return no("browser-removed"); }
         // (the same browser, known by another channel key too, since before it said who it is: this one is it now)
-        const twin = this.byIdentity(id.key) ?? this.leftAs(id.key);
-        this.replace(twin, { ...this.sameAs(twin, d), lastUsed: this.now(), identity: id.key, account: accountOf(id.of) });
-        return { ok: true, device: this.devices.get(key)!, paired: "known" };
+        const twin = this.byIdentity(id.key) ?? this.leftAs(id.key), { unanswered, asks, ...rest } = d, was = this.stands(twin) && !("left" in twin! && this.lapsed(twin as Left));
+        this.replace(twin, { ...this.sameAs(twin, rest), ...(unanswered && !was ? { unanswered, asks } : {}), lastUsed: this.now(), identity: id.key, account: accountOf(id.of) });
+        if (unanswered && was) this.emit({ type: "answered", key });
+        return { ok: true, device: its(), paired: "known" };
       }
       this.touch(d);
-      return { ok: true, device: d, paired: "known" };
+      return { ok: true, device: its(), paired: "known" };
     }
     // (a browser this host knows, with a new channel key)
     const had = id && this.byIdentity(id.key);
@@ -320,6 +409,7 @@ export class Sessions {
       if (had.account !== accountOf(id.of)) return no("identity");
       const now = this.now();
       this.replace(had, { ...had, key, lastUsed: now, was: [...(had.was ?? []), had.key].slice(-WAS) });
+      if (had.unanswered && id.voucher && typeof this.signedBy(key, o.kind, id, id.voucher) !== "string") this.said(this.devices.get(key)!, true);
       return { ok: true, device: this.devices.get(key)!, paired: "known" };
     }
     // (…that had signed out here, and is signed in again: what it proves is what it said when it was let in. One let go
@@ -329,6 +419,7 @@ export class Sessions {
       if (out.kind !== o.kind) return no("kind");
       if (out.account !== accountOf(id.of)) return no("identity");
       if (this.devices.size >= this.o.maxDevices) return no("full");
+      if (out.unanswered && this.crowded(key)) { this.turnAway(key); return no("many"); }
       const { left: _l, idle: _i, ...rest } = out;
       this.replace(out, { ...rest, key, lastUsed: this.now(), was: [...(out.was ?? []), out.key].slice(-WAS) });
       return { ok: true, device: this.devices.get(key)!, paired: "known" };
@@ -339,7 +430,7 @@ export class Sessions {
     }
     if (o.code === undefined) return no("unknown", { fingerprint: fingerprint(key) });
     if (this.locked) return no("locked");
-    if (!this.code) return no("no-code");
+    if (!this.code || this.code.epoch !== this.o.epoch()) { this.code = null; return no("no-code"); }
     if (this.now() > this.code.expires) { this.code = null; return no("expired"); }
     const given = createHash("sha256").update(o.code.toUpperCase().replace(/[\s-]/g, "")).digest();
     if (!timingSafeEqual(given, this.code.hash)) {
@@ -348,12 +439,16 @@ export class Sessions {
     }
     // (at the cap: refused, saying why; the code stays usable once a device is removed)
     if (this.devices.size >= this.o.maxDevices) return no("full");
-    const now = this.now();
-    const dev: Device = { ...this.sameAs(id && this.leftAs(id.key), {}), key, kind: o.kind, name: (o.name ?? "").slice(0, 80), via: "pair", added: now, lastUsed: now, ...(id ? { identity: id.key, account: accountOf(id.of) } : {}), ...(id && this.removed.has(id.key) ? { mute: true as const } : {}) };
+    // (the code says that somebody at this host's terminal had it, or saw it: whether that was the person, another device of
+    //  theirs says, if there's any here)
+    const now = this.now(), out2 = id && this.leftAs(id.key), asks = this.devices.size > 0 && !(id && this.stands(out2) && !this.lapsed(out2!) && !this.removed.has(id.key));
+    if (asks && this.crowded(key, true)) { this.turnAway(key); return no("many"); }
+    const often = asks && this.askedBy({ key, identity: id?.key }).length >= DEFAULTS.maxAsks;
+    const dev: Device = { ran: false, ...this.sameAs(out2, {}), ...(asks ? { unanswered: true as const, asks: { at: now, wrong: often ? DEFAULTS.maxAskWrong : 0, epoch: this.o.epoch() } } : {}), key, kind: o.kind, name: shortName(o.name ?? ""), via: "pair", added: now, lastUsed: now, ...(id ? { identity: id.key, account: accountOf(id.of) } : {}), ...(id && this.removed.has(id.key) ? { mute: true as const } : {}) };
     // (the code is from the host's own terminal: it lets in again a browser that was refused)
     const removed = new Set(this.removed);
     if (id) removed.delete(id.key);
-    this.commit(new Map(this.devices).set(key, dev), removed, this.without(key, id?.key));
+    this.commit(new Map(this.devices).set(key, dev), removed, this.without(key, id?.key), [], asks ? { asked: [...this.asked, { key, at: now, first: true, ...(id ? { id: id.key } : {}) }] } : {});
     this.code = null;
     this.pending.delete(key);
     this.emit({ type: "added", device: dev });
@@ -375,7 +470,9 @@ export class Sessions {
     if (!was) return d;
     if (was.mute) d = { ...d, mute: true };
     const before = [...(was.before ?? []), ...(was.signer ? [was.signer] : []), ...(d.before ?? [])].filter((k) => k !== d.signer);
-    return { ...d, was: [...(was.was ?? []), was.key, ...(d.was ?? [])].slice(-WAS), ...(before.length ? { before: [...new Set(before)].slice(-8) } : {}) };
+    // (whether it ran anything: known only if it is of both, where both were here)
+    const ran = d.key === undefined ? was.ran : was.ran === true || d.ran === true ? true : was.ran === false && d.ran !== undefined ? false : undefined;
+    return { ...d, ran, was: [...(was.was ?? []), was.key, ...(d.was ?? [])].slice(-WAS), ...(before.length ? { before: [...new Set(before)].slice(-8) } : {}) };
   }
   /** The device with this identity, if there's one. */
   private byIdentity(identity: string): Device | undefined { for (const d of this.devices.values()) if (d.identity === identity) return d; }
@@ -394,20 +491,38 @@ export class Sessions {
     if (was && gone) this.emit({ type: "rekeyed", was: was.key, device: next });
     else if (back) this.emit({ type: "added", device: next, back });
   }
-  /** Let in the browser `id`, with this channel key, by its voucher (an identity that isn't known or refused here). */
-  private vouched(key: string, kind: ClientKind, id: Identity, v: Voucher, no: (reason: Refusal) => HelloOutcome): HelloOutcome {
+  /** Whether this host knows it as one of the person's, and never refused it: here, or signed out. */
+  private stands(d: Device | undefined): boolean { return !!d && !d.unanswered && !d.mute; }
+  /** The device that signed this voucher for the browser `id`, or why it doesn't count. */
+  private signedBy(key: string, kind: ClientKind, id: Identity, v: Voucher): Device | "voucher" | "voucher-old" | "voucher-stop" {
     // (who signed it is looked up before the signature is: a stranger's costs nothing. And both are the same answer)
     // (one that signed out since is still the person's, until it's removed; one that lapsed isn't)
-    const out = this.leftAs(v.by), by = this.byIdentity(v.by) ?? (out && this.lapsed(out) ? undefined : out), raw = unb64u(v.by, 32), host = this.o.host!, account = accountOf(id.of);
-    if (!by || by.mute || !raw || by.account !== account || !sameAccount(v.of, id.of) || v.host !== host.id || v.hostKey !== host.key || v.identity !== id.key || v.kind !== kind || !verifySig(raw, voucherText(v), v.sig)) return no("voucher");
+    const out = this.leftAs(v.by), by = this.byIdentity(v.by) ?? (out && this.lapsed(out) ? undefined : out), raw = unb64u(v.by, 32), host = this.o.host!, account = accountOf(id.of); // (`by`: here, or signed out)
+    if (!by || !this.stands(by) || !raw || by.account !== account || !sameAccount(v.of, id.of) || v.host !== host.id || v.hostKey !== host.key || v.identity !== id.key || v.kind !== kind || !verifySig(raw, voucherText(v), v.sig)) return "voucher";
     const now = this.now();
-    if (now - v.at > this.o.voucherTtlMs || v.at - now > DEFAULTS.voucherAheadMs) return no("voucher-old");
+    return now - v.at > this.o.voucherTtlMs || v.at - now > DEFAULTS.voucherAheadMs ? "voucher-old" : this.o.voucher(key, { by: by.key, at: v.at, identity: id.key }) ? by : "voucher-stop";
+  }
+  /** Let in the browser `id`, with this channel key, by its voucher (an identity that isn't known or refused here). */
+  private vouched(key: string, kind: ClientKind, id: Identity, v: Voucher, no: (reason: Refusal) => HelloOutcome): HelloOutcome {
+    const by = this.signedBy(key, kind, id, v), now = this.now(), account = accountOf(id.of);
+    if (typeof by === "string") return no(by);
     if (this.devices.size >= this.o.maxDevices) return no("full");
-    const dev: Device = { ...this.sameAs(this.leftAs(id.key), {}), key, kind, name: shortName(v.name), via: "device", added: now, lastUsed: now, addedBy: fingerprint(by.key), identity: id.key, account, letInBy: v.by };
+    const dev: Device = { ran: false, ...this.sameAs(this.leftAs(id.key), {}), key, kind, name: shortName(v.name), via: "device", added: now, lastUsed: now, addedBy: fingerprint(by.key), identity: id.key, account, letInBy: v.by };
     this.commit(new Map(this.devices).set(key, dev), this.removed, this.without(key, id.key));
     this.pending.delete(key);
     this.emit({ type: "added", device: dev });
     return { ok: true, device: dev, paired: "new" };
+  }
+  /** …says so once more, at this computer, of one that everything was stopped since: from now on it counts as answered for today, not as long as
+   *  it was here. */
+  yesAgain(key: string) { const d = this.devices.get(key); if (d && !d.unanswered) this.commit(new Map(this.devices).set(key, { ...d, yes: this.now(), ...(d.kind === "cli" ? { line: true as const } : {}) }), this.removed); }
+  /** The person said it's theirs, or (`voucher`) one of their browsers did by itself. */
+  private said(d: Device, voucher = false, here = false): Device {
+    const { unanswered: _, asks: _a, ...its } = d;
+    const old = new Set(this.askedBy(d));
+    this.commit(new Map(this.devices).set(d.key, { ...its, yes: this.now(), ...(here && d.kind === "cli" ? { line: true as const } : {}) }), this.removed, this.left, [], { asked: this.asked.filter((x) => !old.has(x)) });
+    this.emit({ type: "answered", key: d.key, ...(voucher ? { voucher } : {}) });
+    return this.devices.get(d.key)!;
   }
   /** These gone, whether they're here or left, their channel keys and these identities refused: written once, then their
    *  connections ended. */
@@ -429,16 +544,21 @@ export class Sessions {
   /** Whether a channel key is refused for good: removed, or one that a browser had before. */
   private old(key: string): boolean { return this.removed.has(key) || (!this.devices.has(key) && !this.left.has(key) && !!this.hadBy(key)); }
   /** Whether a device is one of this host's now, by its channel key or one it had before. */
-  ours(key: string): boolean { this.prune(); return this.devices.has(key) || [...this.devices.values()].some((d) => d.was?.includes(key)); }
+  ours(key: string): boolean { this.prune(); return [...this.devices.values()].some((d) => !d.unanswered && (d.key === key || d.was?.includes(key))); }
 
-  /** The device for a key, if it may call now (known, not removed, not idle); its last use noted. */
-  allowed(key: string): Device | null {
+  /** The device for a key, if it's one of this host's now (known, not removed, not idle), answered for or not; its last use
+   *  noted. */
+  here(key: string): Device | null {
     this.prune();
     const d = this.devices.get(key);
     if (!d || this.idle(d)) return null;
     this.touch(d);
     return d;
   }
+  /** …if it may do and see things here: whoever asks this needs to know nothing of the unanswered ones. */
+  allowed(key: string): Device | null { const d = this.here(key); return d && !d.unanswered ? d : null; }
+  /** Whether a device is here that could answer for another. */
+  answers(): boolean { this.prune(); return [...this.devices.values()].some((d) => !d.unanswered); }
 
   /** A paired device says its signing key, over its own channel. True when that's new. */
   setSigner(key: string, signer: string): boolean {
@@ -449,9 +569,11 @@ export class Sessions {
     this.commit(new Map(this.devices).set(key, { ...d, signer, ...(d.signer ? { before: [...(d.before ?? []), d.signer].slice(-8) } : {}) }), this.removed);
     return true;
   }
-  signers(): string[] { this.prune(); return [...this.devices.values()].flatMap((d) => (d.signer ? [d.signer] : [])); }
+  signers(): string[] { this.prune(); return [...this.devices.values()].flatMap((d) => (d.signer && !d.unanswered ? [d.signer] : [])); }
   /** …and those that no device here signs with any more, though nobody removed it: it left, or has a newer key. */
   signersLeft(): string[] { this.prune(); return [...[...this.left.values()].flatMap((d) => (d.signer ? [d.signer] : [])), ...[...this.devices.values(), ...this.left.values()].flatMap((d) => d.before ?? [])]; }
+  /** The signing keys of one device that is here: its own, and those it had before. */
+  signersOf(key: string): string[] { const d = this.devices.get(key); return d ? [...(d.signer ? [d.signer] : []), ...(d.before ?? [])] : []; }
   /** …and every one there has been, removed or not. */
   signersEver(): string[] { return this.signed; }
   /** Whether a key is, or was, a device's here. */
@@ -459,7 +581,7 @@ export class Sessions {
 
   /** A device says that it's signed out: no way in from now on, and it stays in the list. */
   leave(key: string): void {
-    this.mustBe(key);
+    if (!this.here(key)) throw new DeviceError(NOT_HERE);
     const devices = new Map(this.devices), d = devices.get(key)!; devices.delete(key);
     this.o.beforeRemove?.();
     this.commit(devices, this.removed, this.without(key).set(key, { ...d, left: this.now() }));
@@ -475,13 +597,13 @@ export class Sessions {
     const raw = unb64u(key, 32);
     if (!raw || raw.every((x) => x === 0)) throw new DeviceError("key: a device key, 32 bytes in base64url");
     if (this.old(key)) throw new DeviceError(MSG.removed);
-    if (this.devices.has(key)) throw new DeviceError("that device is already one of this host's");
+    if (this.devices.has(key)) throw new DeviceError("that device is already one of that computer's");
     // (a request belongs to the device that asked: only it may ask again (a fresh 10 minutes, its new name and kind) or
     // confirm; another device's request for the same key is refused while the first one waits)
     const before = this.pending.get(key);
     if (before && before.by !== by) throw new DeviceError("another device already asked to add that device: confirm it there, or let the request expire");
     if (!before && this.pending.size >= DEFAULTS.maxWaitingAdds) throw new DeviceError("too many devices waiting to be confirmed: confirm or let those expire first");
-    const p = { fingerprint: fingerprint(key), expires: this.now() + this.o.addTtlMs, by, name: (o.name ?? "").slice(0, 80), kind: o.kind ?? "browser" };
+    const p = { fingerprint: fingerprint(key), expires: this.now() + this.o.addTtlMs, by, name: shortName(o.name ?? ""), kind: o.kind ?? "browser", epoch: this.o.epoch() };
     this.pending.set(key, p);
     return { fingerprint: p.fingerprint, expires: p.expires };
   }
@@ -496,7 +618,7 @@ export class Sessions {
     if (this.old(key)) { this.pending.delete(key); throw new DeviceError(MSG.removed); }
     if (this.devices.size >= this.o.maxDevices) throw new DeviceError(MSG.full);
     const now = this.now(), letInBy = this.devices.get(by)!.identity;
-    const dev: Device = { key, kind: p.kind, name: p.name, via: "device", added: now, lastUsed: now, addedBy: fingerprint(by), ...(letInBy ? { letInBy } : {}) };
+    const dev: Device = { ran: false, key, kind: p.kind, name: p.name, via: "device", added: now, lastUsed: now, addedBy: fingerprint(by), ...(letInBy ? { letInBy } : {}) };
     this.commit(new Map(this.devices).set(key, dev), this.removed, this.without(key));
     this.pending.delete(key);
     this.emit({ type: "added", device: dev });
@@ -505,13 +627,90 @@ export class Sessions {
 
   /** Forget a device, by its channel key or one it had before, and refuse those from then on, and its identity, except to
    *  `forget` this host itself: then that browser may be let in again. True if it was one of this host's (or had left, or waited to be added).
-   *  `guards`: whether a browser is on the last list taken of its account and another isn't (link/account-lists.ts): then it
-   *  can't be removed by that one. */
-  remove(by: string, key: string, o: { forget?: boolean; guards?: Guards } = {}): boolean {
-    this.mustBe(by);
-    const me = this.devices.get(by)!, d = this.known(key);
-    if (d !== me && d?.identity && o.guards?.(d.identity, d.account, me.identity)) throw new DeviceError("only a browser that this host knows as one of the same account can remove that one: do it there, or on the host itself (its browsers command)");
+   *  Any that the person answered for can; one that wasn't, itself alone. */
+  remove(by: string, key: string, o: { forget?: boolean } = {}): boolean {
+    if (by !== key || !this.here(key)) this.mustBe(by);
     return this.removeHere(key, o);
+  }
+
+  /** The person says, on the device `by`, that this one is theirs, and typed there what it shows. */
+  answer(by: string, key: string, code: string): Answered {
+    this.mustBe(by);
+    const d = this.known(key);
+    if (d && this.letInFrom([d], []).out.some((x) => x.key === by)) throw new DeviceError("a device can't answer for the one that let it in");
+    // (nobody's, or signed out: refused there)
+    if (!d?.unanswered || !this.devices.has(d.key)) { this.answerHere(key); return { answered: true, already: true }; }
+    const over = this.asking(d).over;
+    if (over) return { answered: false, over };
+    if (this.codeOf(d) !== code) return this.wrongFor([d])[0];
+    this.answerHere(key);
+    return { answered: true };
+  }
+  /** …or typed it on the host itself (release/browsers.ts), where none is named: a wrong one counts for each that asks. */
+  answerByCode(code: string): { device: Device } | { none: true } | { over: Over } | { left: number } | { wrong: true } {
+    this.prune();
+    const all = [...this.devices.values()].filter((d) => d.unanswered), it = all.find((d) => this.codeOf(d) === code), open = all.filter((d) => !this.asking(d).over);
+    if (!all.length) return { none: true };
+    const over = it && this.asking(it).over;
+    // (one that may ask no more today is let in here, and only here)
+    if (over && over !== "asked") return { over };
+    if (it) return { device: this.said(it, false, true) };
+    if (!open.length) { const why = this.asking(all[0]).over!; return why === "asked" ? { wrong: true } : { over: why }; }
+    const left = Math.max(...this.wrongFor(open).map((r) => ("left" in r ? r.left : 0)));
+    return left ? { left } : { over: this.asking(this.devices.get(open[0].key)!).over ?? "tries" };
+  }
+  /** It opened or typed in a terminal, or had a notebook run something: noted once. */
+  ranHere(key: string) {
+    const d = this.devices.get(key);
+    if (d && !d.ran) this.commit(new Map(this.devices).set(key, { ...d, ran: true }), this.removed);
+  }
+  /** The one here that shows this code, answered for or not. */
+  byCode(code: string): Device | undefined { this.prune(); return [...this.devices.values()].find((d) => this.codeOf(d) === code); }
+  /** What a new browser shows, by its key in use now. */
+  private codeOf(d: Device): string { return browserCode(this.o.host?.id ?? "", unb64u(d.key, 32)!); }
+  /** Till when one asks for the person's yes, or why that's over. (A clock set back by more than that ends it too.) */
+  asking(d: Device): { ends: number; over?: undefined } | { over: Over; ends?: undefined } {
+    const a = d.asks ?? { at: 0, wrong: 0 };
+    const over = a.wrong >= DEFAULTS.maxAskWrong ? "tries" : Math.abs(this.now() - a.at) >= this.o.askTtlMs || (a.epoch ?? 0) !== this.o.epoch() ? "time" : null;
+    return !over ? { ends: a.at + this.o.askTtlMs } : { over: this.askedBy(d).length >= DEFAULTS.maxAsks ? "asked" : over };
+  }
+  /** A wrong code was typed for these: counted in the file before anybody hears that it was wrong. */
+  private wrongFor(l: Device[]): ({ answered: false; left: number } | { answered: false; over: Over })[] {
+    const next = l.map((d) => ({ ...d, asks: { ...d.asks!, wrong: d.asks!.wrong + 1 } })), devices = new Map(this.devices);
+    for (const d of next) devices.set(d.key, d);
+    this.commit(devices, this.removed);
+    return next.map((d) => {
+      const left = DEFAULTS.maxAskWrong - d.asks.wrong;
+      if (left > 0) return { answered: false, left };
+      const why = this.asking(d).over!;
+      this.emit({ type: "over", key: d.key, why });
+      return { answered: false, over: why };
+    });
+  }
+  /** The person pressed on the new browser that it's to ask anew. Nothing changes while it still asks. */
+  askAgain(key: string): { ends: number } | { answered: true } | { over: "asked" } {
+    const d = this.here(key);
+    if (!d) throw new DeviceError(NOT_HERE);
+    if (!d.unanswered) return { answered: true };
+    const is = this.asking(d);
+    if (is.ends !== undefined) return { ends: is.ends };
+    if (is.over === "asked") return { over: is.over };
+    if (this.crowded(key)) throw new DeviceError(MSG.many, "many");
+    const at = this.now(), ends = at + this.o.askTtlMs;
+    this.commit(new Map(this.devices).set(key, { ...d, asks: { at, wrong: 0, epoch: this.o.epoch() } }), this.removed, this.left, [], { asked: [...this.asked, { key, at, ...(d.identity ? { id: d.identity } : {}) }] });
+    this.emit({ type: "asks", key, ends });
+    return { ends };
+  }
+  /** Whether that one could (what a page offers). */
+  mayAnswer(by: string, key: string): boolean { const d = this.devices.get(key); return !!d?.unanswered && d.key !== by && !!this.allowed(by) && !this.letInFrom([d], []).out.some((x) => x.key === by); }
+  /** One is the person's, without a code: only for one that was looked at already. */
+  answerHere(key: string): boolean {
+    this.prune();
+    const d = this.known(key);
+    if (!d || !this.devices.has(d.key)) throw new DeviceError(d ? "it's signed out: it can be answered for once it's here again" : "no device of that computer's has that key");
+    if (!d.unanswered) return false;
+    this.said(d);
+    return true;
   }
   /** …asked for on the host itself (release/browsers.ts), where no device needs to be left that could ask. */
   removeHere(key: string, o: { forget?: boolean } = {}): boolean {
@@ -537,22 +736,20 @@ export class Sessions {
   /** These browsers are refused from now on, and gone if they're known here (`removed`: how many were). With them goes what
    *  they let in, at any remove (`also`), but for the one that asks and the account's browsers, with what those let in: the
    *  ones on the list checked now (`account`, their identities; link/account-lists.ts), or else on the last one taken here
-   *  (`last`). While none was ever taken here, all that they let in stays. A device that never said who it is goes only by a list checked now, as only then this host knows which are
+   *  (`last`); so do those on another account's (`elsewhere`). While none was ever taken here, all that they let in stays. A device that never said who it is goes only by a list checked now, as only then this host knows which are
    *  the person's; and by one, a browser that's still on it isn't refused. `stay`: those of either kind that stay, but for
    *  the one that asks.
-   *  One that's on the last list of its account stays, also when it's named, unless the one that asks is on that list too
-   *  (`guards`); a list checked now is the last.
    *  One that went without being named itself isn't refused by its identity: another browser of the account can let it in
    *  again. `ask`: only what it would come to; nothing is changed. */
-  refuse(by: string, identities: string[], o: { account?: ReadonlySet<string> | null; last?: ReadonlySet<string> | null; guards?: Guards; ask?: boolean } = {}): { removed: number; gone: Device[]; also: Device[]; stay: Device[] } {
+  refuse(by: string, identities: string[], o: { account?: ReadonlySet<string> | null; last?: ReadonlySet<string> | null; elsewhere?: ReadonlySet<string>; ask?: boolean } = {}): { removed: number; gone: Device[]; also: Device[]; stay: Device[] } {
     this.mustBe(by);
     if (!identities.every((k) => KEY_RE.test(k))) throw new DeviceError("identities: browsers' keys, 32 bytes in base64url");
     if (identities.includes(this.devices.get(by)!.identity ?? "")) throw new DeviceError("a browser can't refuse itself");
     const here = [...this.devices.values(), ...this.left.values()], known = (ids: ReadonlySet<string>) => here.filter((d) => d.identity && ids.has(d.identity));
-    const me = this.devices.get(by)!.identity, guarded = (k: string | undefined) => k !== undefined && !!o.guards?.(k, here.find((d) => d.identity === k)?.account, me);
-    const all = new Set(identities.filter((k) => !o.account?.has(k) && !guarded(k))), its = o.account ?? o.last;
+    const me = this.devices.get(by)!.identity;
+    const all = new Set(identities.filter((k) => !o.account?.has(k))), its = o.account ?? o.last;
     const gone = known(all), fresh = [...all].filter((k) => !this.removed.has(k));
-    const { out: letIn, kept } = this.letInFrom(gone, all, (k) => k === me || guarded(k) || (!!its?.has(k) && !all.has(k)), by);
+    const { out: letIn, kept } = this.letInFrom(gone, all, (k) => k === me || ((!!its?.has(k) || !!o.elsewhere?.has(k)) && !all.has(k)), by);
     const also = letIn.filter((d) => o.account || (its && d.identity)), stay = [...known(new Set(identities.filter((k) => !all.has(k)))), ...letIn.filter((d) => !also.includes(d))];
     for (const d of kept) if (d.key !== by && !stay.includes(d)) stay.push(d);
     // (said at every connection: written only when it says something new)
@@ -573,12 +770,12 @@ export class Sessions {
   }
 
   /** (every operation's first step, through allowed() or directly) */
-  private mustBe(by: string) { if (!this.allowed(by)) throw new DeviceError("only a device this host knows can do that"); }
+  private mustBe(by: string) { if (!this.allowed(by)) throw new DeviceError(NOT_HERE); }
   /** Let go of idle devices and expired requests. An idle device is refused whether or not its going is written yet,
    *  so the write is best effort: the next commit carries it. */
   private prune() {
     const now = this.now();
-    for (const [k, p] of this.pending) if (now > p.expires) this.pending.delete(k);
+    for (const [k, p] of this.pending) if (now > p.expires || p.epoch !== this.o.epoch()) this.pending.delete(k);
     let gone = false;
     for (const [k, d] of this.devices) if (this.idle(d)) { this.devices.delete(k); this.left.set(k, { ...d, left: now, idle: true }); gone = true; }
     if (gone) { try { this.save(); } catch {} }

@@ -393,7 +393,7 @@ if (process.getuid?.() !== 0) {
   ok(said?.why === "error" && !said.saved && (await until(() => d.status().saved?.files === 3 && d.status().state === "saved", 10_000)), "what a save did can't be written down: said, and tried again", [said, d.status()]);
   const said2 = ["ENOSPC", "EDQUOT", "SQLITE_FULL", "EIO"].map((code) => refusal(Object.assign(new Error("x"), { code })).code).join();
   ok(said2 === "room,room,room,error", "no room, told apart from the disk's other errors", said2);
-  // (the saving process says the host's disk is full: said, and tried again)
+  // (the saving process says that computer's disk is full: said, and tried again)
   writeFileSync(fake + ".room", "x");
   put(W, "b.txt", "b\n"); d.saveNow(false);
   const room = await until(() => (d.status().why === "room" ? d.status() : null), 10_000);

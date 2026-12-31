@@ -88,7 +88,7 @@ try {
   ok(["started", "queued"].includes(again.state), "…and sent once it's back, it goes", again);
   ok(await until(() => [a, b, c, d].every((x) => turns(x.t).length > 0 && turns(x.t).every((y) => y.outcome)) && times(a.t, "first behind it") >= 1 && times(b.t, "one more thing") >= 1, 20_000), "every turn is over", [a, b, c, d].map((x) => [turns(x.t).map((y) => y.outcome), said(x.t)]));
   const [, cut] = turns(a.t);
-  ok(cut.outcome === "error" && /The host stopped while this ran/.test(cut.error?.message ?? "") && times(a.t, "long work") === 0, "the turn that was cut off says so, and doesn't run again", cut.error);
+  ok(cut.outcome === "error" && /Sagebrush stopped while this ran/.test(cut.error?.message ?? "") && times(a.t, "long work") === 0, "the turn that was cut off says so, and doesn't run again", cut.error);
   ok(times(a.t, "first behind it") === 1 && said(a.t).includes("first behind it\n\nsecond behind it") && users(a.t, "first behind it").length === 1 && users(a.t, "first behind it")[0].mode === "sent", "what waited behind it ran, once, in its order", said(a.t));
   ok(times(b.t, "one more thing") === 1, "the steer its agent never had ran, once", said(b.t));
   ok(times(d.t, "just now") <= 1 && users(d.t, "just now").length === 1 && (times(d.t, "just now") === 1 || turns(d.t)[0]?.error?.code === "host_stopped"), "the one just sent is there once: it ran, or is said to have been cut off", [said(d.t), turns(d.t).map((x) => x.error)]);

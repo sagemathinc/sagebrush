@@ -28,7 +28,7 @@ export type DialOptions = { relay: { url: string; token?: string }; keys: HostKe
 /** Connected, or why not. refused: that host answered, and said no. */
 export async function dialHost(o: DialOptions): Promise<HostCall | { failed: Closed; refused?: true }> {
   const rs = unb64u(o.to.key, 32);
-  if (!rs) return { failed: { code: 4400, reason: "not a host's key" } };
+  if (!rs) return { failed: { code: 4400, reason: "not a computer's key" } };
   // (as for the registration (relaylink.ts): the token never crosses a network unencrypted)
   if (o.relay.token && !tokenGoesSafely(o.relay.url)) return { failed: { code: 4400, reason: "the relay token isn't sent unencrypted" } };
   const hs = initiate(noise, { s: o.keys.noise, rs, hostId: o.to.id });
@@ -85,6 +85,6 @@ export async function dialHost(o: DialOptions): Promise<HostCall | { failed: Clo
   const h = await call("hello", { protocol: PROTOCOL, client: { kind: "host" } });
   clearTimeout(slow);
   if (ended) return { failed: ended };
-  if (h.error || h.result?.host?.id !== o.to.id) { end(1000, "refused"); return { failed: { code: 4401, reason: h.error?.message ?? "another host answered" }, refused: true }; }
+  if (h.error || h.result?.host?.id !== o.to.id) { end(1000, "refused"); return { failed: { code: 4401, reason: h.error?.message ?? "another computer answered" }, refused: true }; }
   return { call, close: (code = 1000, reason = "") => end(code, reason), closed };
 }

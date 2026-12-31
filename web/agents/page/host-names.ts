@@ -1,6 +1,6 @@
 // What holds for all the agents of a host, in its own window under Details (host-page.ts): whether they may read each other's
 // chats (host/src/xchat/xchat.ts), whether their messages to each other are held for now, and how many messages it takes in a
-// day from each other host. (One agent's name, project and
+// day from each other computer. (One agent's name, project and
 // tags are in its own window: projects.ts.)
 import { why } from "../../workspace/hostlink/host-chats";
 import { toast } from "./dom";
@@ -15,9 +15,9 @@ export function agentsMay(link: HostLink) {
   const host = link.record.name, h = callerOf(link), note = el("small", { className: "ha-note" });
   const tick = (words: string, small: string) => { const box = el("input", { type: "checkbox", disabled: true }), under = el("small", { textContent: small }); return { box, under, row: el("label", { className: "clq-tick" }, box, el("span", {}, words, under)) }; };
   const HOLD = "Until you untick this, none of their messages goes to another.";
-  const reads = tick("They may read each other's chats", "Unticked, they lose the tools for it. The chats are still files on the host."), holds = tick("Hold their messages to each other", HOLD);
+  const reads = tick("They may read each other's chats", "Unticked, they lose the tools for it. The chats are still files on that computer."), holds = tick("Hold their messages to each other", HOLD);
   // (a host from before it could be set doesn't say it: no row)
-  const day = el("select", { disabled: true, ariaLabel: "Messages a day from each other host" }), full = el("small"), days = el("label", { className: "clq-tick" }, el("span", {}, "Messages a day from each other host ", day, full));
+  const day = el("select", { disabled: true, ariaLabel: "Messages a day from each other computer" }), full = el("small"), days = el("label", { className: "clq-tick" }, el("span", {}, "Messages a day from each other computer ", day, full));
   note.setAttribute("role", "status");
   // (`changes`: how often one of them was pressed, or its answer came; `asked`: the last reading)
   let most = 0, near = "", read = false, held = false, wait = 0, changes = 0, asked = 0, saving: Promise<void> | null = null;

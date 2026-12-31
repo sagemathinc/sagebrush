@@ -78,7 +78,7 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   const dead = await call("latex_build", { path: "lab:~/work/paper/dies.tex" });
   ok(dead.isError && /didn't finish: Error: no browser here/.test(dead.text), "a build that fails: its own words", dead);
   const n = ran().length;
-  for (const [path, why] of [["lab:~/docs/secret.png", /isn't a \.tex/], ["lab:~/work/paper/none.tex", /no such file/], ["cloud:/a.tex", /Cloud/], ["far:~/a.tex", /isn't this host/], ["work/paper/ok.tex", /bare path/], ["lab:~/.sagebrush-host/x.tex", /own folder/]]) {
+  for (const [path, why] of [["lab:~/docs/secret.png", /isn't a \.tex/], ["lab:~/work/paper/none.tex", /no such file/], ["cloud:/a.tex", /Cloud/], ["far:~/a.tex", /isn't this computer/], ["work/paper/ok.tex", /bare path/], ["lab:~/.sagebrush-host/x.tex", /own folder/]]) {
     const x = await call("latex_build", { path }); ok(x.isError && why.test(x.text), `${path}: refused, and why`, x);
   }
   mkdirSync(join(home, "work", "dir.tex")); symlinkSync(join(home, ".sagebrush-host", "host-keys.json"), join(home, "work", "keys.tex"));
@@ -168,14 +168,14 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   ok(late.isError && /didn't finish in time/.test(late.text) && await until(() => !alive(p.pid) && !alive(p.child), 5000).then(() => true, () => false), "past its time: ended, with what it started", late);
   ok(seen.length === 2 && seen[0][0] === p.pid && seen[0][1] === true && seen[1][0] === p.pid && seen[1][1] === false, "the host knows of it while it runs", seen);
   const much = await T.call("a", "notebook_check", { path: "lab:~/work/flood.ipynb" }), f = ran().at(-1).pid;
-  ok(much.isError && /more than this host reads/.test(much.text) && await until(() => !alive(f), 5000).then(() => true, () => false), "one that prints without end: ended", much);
+  ok(much.isError && /more than Sagebrush reads/.test(much.text) && await until(() => !alive(f), 5000).then(() => true, () => false), "one that prints without end: ended", much);
   const runs = ["a", "b"].map((c) => T.call(c, "notebook_check", { path: "lab:~/work/hang.ipynb" }));
   const third = await T.call("c", "notebook_check", { path: "lab:~/work/fine.ipynb" });
   ok(third.isError && /2 builds and checks are running/.test(third.text), "too many at once on the host: refused, and why", third);
   K.stop();
   ok((await Promise.all(runs)).every((r) => r.isError && /stopped/.test(r.text)), "the host stops: they end");
   program = null;
-  ok(/isn't on this host/.test((await T.call("a", "notebook_check", { path: "lab:~/work/fine.ipynb" })).text), "no sagebrush program here: it says so");
+  ok(/isn't on this computer/.test((await T.call("a", "notebook_check", { path: "lab:~/work/fine.ipynb" })).text), "no sagebrush program here: it says so");
   program = [join(home, "not-there")];
   const none = await T.call("a", "notebook_check", { path: "lab:~/work/fine.ipynb" });
   ok(none.isError && /couldn't be run \(ENOENT\)/.test(none.text) && !(await T.call("a", "latex_build", { path: "lab:~/work/paper/ok.tex" })).text.includes("still running"), "…and one that can't be started: said, and nothing is taken to run", none);

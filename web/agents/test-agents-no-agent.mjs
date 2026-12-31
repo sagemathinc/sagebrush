@@ -118,7 +118,7 @@ try {
   await P.ev(`(localStorage.setItem("sb-hosts-preview", "1"), true)`);
   await go("?ui=next&new");
   await seen(line);
-  ok((await text("#empty-start")) === "To start, add a host or use an open model in this browser.", "where hosts are offered: the line has both", await text("#empty-start"));
+  ok((await text("#empty-start")) === "To start, add a computer or use an open model in this browser.", "where hosts are offered: the line has both", await text("#empty-start"));
   await press("#empty-start button");
   ok(await seen(`/^Connect a computer/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.innerText ?? "")`), "…and Connect a computer opens from it");
   await P.ev(`(document.querySelector("dialog.sb-hosts-dlg .sb-close").click(), true)`);

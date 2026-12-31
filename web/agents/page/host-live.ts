@@ -20,6 +20,7 @@ import { HOSTS_CHANGED, hostRecords, keepPort, metAs, openHost, type HostRecord 
 import { knowOwner } from "../../workspace/account";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden, ownerAsked, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { portOf, type HostClient, type Reply } from "../../workspace/hostlink/host-client";
+import { lockedOut, readOver, type Over } from "../../workspace/hostlink/new-browser";
 import { hostKey } from "../../workspace/hostlink/device-key";
 import { deploymentOf } from "../../workspace/hostlink/deployment";
 import type { HostConn } from "../../workspace/hostlink/host-location";
@@ -86,6 +87,11 @@ export type HostLink = {
    *  told each time it says so, to let go what they keep */
   removed: boolean;
   readonly letGo: Set<() => void>;
+  /** it let this browser in, but nobody has said yet that it's the person's: it answers nothing till then. The connection is
+   *  held here, nobody's yet, and nothing is asked on it; `others`: whether another device of theirs can say so (else only that host's own command can) */
+  held?: { client: HostClient; others: boolean; /** its request is over (hostlink/new-browser.ts) */ over?: Over; /** …and it couldn't ask again: the host's words */ no?: string };
+  /** the person said no to this browser there while it waited */
+  lockedOut?: boolean;
   /** …and why, in one word (host/src/sessions.ts); no: what the person can do about it, where it's the account that knows,
    *  and that in a few words */
   why?: string;
@@ -94,6 +100,8 @@ export type HostLink = {
   dropped: boolean;
 };
 const links = new Map<string, HostLink>();
+/** Every link there is now. */
+export const allLinks = (): HostLink[] => [...links.values()];
 
 const each = <A extends unknown[]>(fs: Set<(...a: A) => void>, ...a: A) => { for (const f of [...fs]) { try { f(...a); } catch {} } };
 
@@ -165,26 +173,44 @@ export const NEAR_MS = 1500;
  *  comes once.) */
 export function connection(L: HostLink) {
   let mine: HostClient | null = null;
-  return {
-    onNotify: (method: string, params: unknown) => { if (mine && L.client === mine) each(L.notify, method, params); },
+  /** held: what makes it the link's own */
+  let yes: (() => void) | null = null;
+  const it = {
+    onNotify: (method: string, params: unknown) => {
+      if (mine && L.client === mine) each(L.notify, method, params);
+      // (a held one hears of nobody but itself)
+      else if (yes && method === "device.answered") yes();
+      else if (yes && method === "device.over" && L.held?.client === mine) { L.held.over = readOver((params as { why?: unknown } | null)?.why) ?? "time"; tellTried(L); }
+    },
     onClose: (c: { code: number; reason: string }) => {
+      if (yes) { yes = null; if (L.held?.client === mine) { L.held = undefined; if (!L.dropped) { L.lockedOut = c.code === 4403 && c.reason === REMOVED; over(L, c); if (L.lockedOut) L.down = lockedOut(L.record.name); } tellTried(L); } return; }
       if (mine && L.client === mine) closed(L, c);
     },
     // (on one moved from too: what the call was for is looked at again on the way there is now)
     onTimeout: () => { if (mine && (L.client === mine || L.left.has(mine))) { L.missed = true; void check(L); } },
     onSilent: () => { if (mine && L.client === mine) void check(L, undefined, SILENT_MS); },
     /** It's the link's from now on; false: it has closed already, and the link stays as it is. */
-    take(c: HostClient, way: WayIn, hello: Reply): boolean {
+    take(c: HostClient, w: WayIn, hello: Reply): boolean {
       if (c.ended) return false;
+      const said = hello.result as { answered?: unknown; others?: unknown; over?: unknown } | undefined;
+      if (said?.answered === false && !yes) {
+        if (L.held && L.held.client !== c) L.held.client.close(1000, "not needed");
+        mine = c; clearTimeout(L.timer);
+        const ended = readOver(said.over);
+        L.lockedOut = false; L.held = { client: c, others: said.others === true, ...(ended ? { over: ended } : {}) };
+        L.down = "waits for your yes"; L.refused = false; L.tries = 0;
+        yes = () => { yes = null; if (L.held?.client !== c || L.dropped) return; L.held = undefined; if (!it.take(c, w, { ...hello, result: { ...said, answered: true } } as Reply)) over(L, c.ended!); tellTried(L); };
+        return true;
+      }
       const was = L.client, quiet = L.quiet;
       mine = c;
-      L.client = c; L.way = way; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.removed = L.missed = L.quiet = L.stopped = false; L.why = L.no = undefined; clearTimeout(L.timer);
+      L.client = c; L.way = w; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.removed = L.missed = L.quiet = L.stopped = L.lockedOut = false; L.why = L.no = undefined; clearTimeout(L.timer);
       L.port = portOf(hello);
       L.direct = directOf(hello);
       L.identities = (hello.result as { identities?: unknown } | undefined)?.identities === 1;
       L.deployment = deploymentOf(hello.result);
       // (one that works is kept as it is: it may be a tunnel's)
-      if (L.port && !L.port.refused && way !== "near") keepPort(L.record.id, L.record.key, L.port.port);
+      if (L.port && !L.port.refused && w !== "near") keepPort(L.record.id, L.record.key, L.port.port);
       if (was) leave(L, was);
       if (quiet) { each(L.tried); each(onQuiet); }
       each(L.state);
@@ -192,6 +218,7 @@ export function connection(L: HostLink) {
       return true;
     },
   };
+  return it;
 }
 /** The link's connection has closed. */
 function closed(L: HostLink, c: { code: number; reason: string }) {
@@ -212,7 +239,7 @@ async function sameKey(L: HostLink, channel: Uint8Array) {
   const now = (await hostKey(L.record.id, true).catch(() => null))?.publicRaw;
   if (L.client || L.dropped || !now?.every((b, i) => b === channel[i])) return;
   clearTimeout(L.timer);
-  L.refused = true; L.why = "copy"; L.down = "a copy of this browser uses this host now. Reload the page to use it here";
+  L.refused = true; L.why = "copy"; L.down = "a copy of this browser uses that computer now. Reload the page to use it here";
   each(L.state);
 }
 /** There's none: why, and tried again later, but for a host that let this browser go. */
@@ -286,8 +313,6 @@ const REMOVED = "this device was removed";
 export const onRefused = new Set<(L: HostLink, takes: boolean) => void>();
 /** What there is to say of that no (HostLink.no); nothing: the host's own words. */
 export const sayRefused: { of?: (L: HostLink) => HostLink["no"] } = {};
-/** Every host's link, as they are now. */
-export const allLinks = (): HostLink[] => [...links.values()];
 /** Try a host that refused this browser once more: something changed. */
 export function tryAgain(L: HostLink) { if (!L.refused || L.dropped) return; L.refused = false; L.tries = 0; retry(L); }
 
@@ -298,6 +323,7 @@ export async function openLink(record: HostRecord, link?: HostLink, quiet = fals
   const L = link ?? linkOf(record);
   if (L.dropped || hostsHidden()) return false;
   if (L.client) return true;
+  if (L.held) return false;
   const joined = !!L.opening;
   await open(L, quiet);
   if (joined && !quiet && !L.client && L.skipped) return openLink(record, L);
@@ -344,7 +370,7 @@ async function first<T>(all: Promise<T>[], will: (x: T) => boolean, letGo: (x: T
 }
 
 /** What's said of a host that only didn't answer: what may be the cause. */
-export const mayBeOff = (name: string) => `${name} may be off, or its host program not running`;
+export const mayBeOff = (name: string) => `${name} may be off, or Sagebrush not running there`;
 /** Why the host "name" isn't connected, in words for the person: `down` is what the connection ended with, which may be a
  *  code or a relay's own words. What only says that nobody answered is said as what may be the cause. */
 export function whyAway(name: string, down = ""): string {
@@ -352,7 +378,7 @@ export function whyAway(name: string, down = ""): string {
   if (/this device was removed|isn't paired|not paired/i.test(down)) return `${name} doesn't accept this browser any more: pair it again`;
   if (/not admitted: not your host/.test(down)) return `${name} belongs to another account`;
   if (/not admitted|relay's sign-in failed/.test(down)) return `sign in to reach ${name}`;
-  if (!down || /^closed \(\d+\)$|^(host )?not connected$|^the host (couldn't be reached|didn't answer|is stopping)|^it stopped answering$|^idle$/.test(down)) return mayBeOff(name);
+  if (!down || /^closed \(\d+\)$|^(host )?not connected$|^(the host|that computer|Sagebrush) (couldn't be reached|didn't answer|is stopping)|^it stopped answering$|^idle$/.test(down)) return mayBeOff(name);
   return down;
 }
 
@@ -436,7 +462,7 @@ function again(L: HostLink) {
 }
 function retry(L: HostLink) {
   // (an attempt under way asks for the next one itself, if it fails)
-  if (L.client || L.opening || L.dropped || L.refused) return;
+  if (L.client || L.held || L.opening || L.dropped || L.refused) return;
   // (not while it isn't known whose the hosts are; nor one another tab forgot, which this one may not have heard of yet)
   if (!ownerSettled()) return again(L);
   if (hostRecords().some((r) => r.id === L.record.id)) void openLink(L.record, L, true);
@@ -461,7 +487,10 @@ if (typeof window !== "undefined") {
     if (!looked()) return;
     if (last - was > 10 * TICK_MS) back();
     // (the host's own words are a sign of life: nothing is asked while it speaks)
-    else for (const L of links.values()) if (L.client && L.client.silent() >= BEAT_MS) void check(L);
+    else for (const L of links.values()) {
+      if (L.client && L.client.silent() >= BEAT_MS) void check(L);
+      else if (L.held && L.held.client.silent() >= BEAT_MS) { const c = L.held.client; void c.alive(GONE_MS).then((is) => { if (!is && L.held?.client === c) c.close(4408, "it stopped answering"); }); }
+    }
   }, TICK_MS);
   window.addEventListener("online", back);
   document.addEventListener("visibilitychange", () => { if (looked()) back(); });
@@ -475,8 +504,8 @@ export function dropLink(id: string) {
   L.dropped = true;
   clearTimeout(L.timer);
   L.stop?.abort();
-  const c = L.client;
-  L.client = null; L.way = null; L.down = "forgotten";
+  const c = L.client ?? L.held?.client;
+  L.client = null; L.held = undefined; L.way = null; L.down = "forgotten";
   for (const o of [...L.left]) try { o.close(1000, "forgotten"); } catch {}
   each(L.state);
   each(drops, L);

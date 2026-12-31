@@ -71,7 +71,7 @@ export async function readInParts(call: Call, path: string, part: (bytes: Uint8A
     else if (r.etag !== etag) throw refusal("it changed meanwhile: download it again", "conflict");
     const took = now() - first.since, bytes = unb64(r.data);
     room = took < QUICK_MS ? Math.min(room + 1, WINDOW_MAX) : took > SLOW_MS ? 1 : room;
-    if (at + bytes.length > size || (!bytes.length && at < size)) throw refusal("the host's answer isn't the part asked for", "refused");
+    if (at + bytes.length > size || (!bytes.length && at < size)) throw refusal("that computer's answer isn't the part asked for", "refused");
     at += bytes.length;
     if (bytes.length) part(bytes, size);
     if (at >= size) return;
@@ -92,9 +92,9 @@ export async function listing(call: Call, path: string, page: (all: Entry[]) => 
     const all: Entry[] = [];
     for (let version: string | undefined; ; ) {
       const r = await unlessStopped(call<Listed>("fs.list", { path, offset: all.length, limit: again ? LIST_PAGE_MAX : LIST_PAGE, hidden: true }), o.signal);
-      if (r?.truncated) throw refusal("a folder in it holds more than the host lists", "too_large");
-      if (!Array.isArray(r?.entries)) throw refusal("the host's answer isn't a folder's listing", "refused");
-      if (o.sure && typeof r.total !== "number") throw refusal("this host doesn't say whether a folder's list is whole: update Sagebrush on it", "refused");
+      if (r?.truncated) throw refusal("a folder in it holds more than Sagebrush there lists", "too_large");
+      if (!Array.isArray(r?.entries)) throw refusal("that computer's answer isn't a folder's listing", "refused");
+      if (o.sure && typeof r.total !== "number") throw refusal("that computer doesn't say whether a folder's list is whole: update Sagebrush there", "refused");
       if (version !== undefined && r.version !== version) break;
       version = r.version;
       for (const e of r.entries) all.push(e);

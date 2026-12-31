@@ -804,8 +804,8 @@ await part("the tries, and what the agent is told", async () => {
     const e = ends(H, c), a = again(H, c);
     ok(e.length === 4 && e.slice(0, 3).every((x, i) => x.again?.n === i + 1 && x.again.at > x.t) && !e[3].again && a.length === 3 && a.every((m, i) => m.again === e[i].turn), `${kind}: tried again three times, then no more`, e);
     ok(a.every((m, i) => log(H, c).find((x) => x.params.id === m.id).t >= e[i].again.at), "…each at its time, not before");
-    ok(/^\[From this host \(Sagebrush\): your last turn was cut short at 20[\d: -]+ UTC: the provider was overloaded\. This host has you go on with it now \(try 1 of 3\)/.test(a[0].text) && /Its commands may have run, wholly or in part: look/.test(a[0].text) && /\n> [\w ]+: make \(done\)/.test(a[0].text), "…told that it was cut short, why, and which steps had run", a[0].text.slice(400));
-    const tries = told().slice(at).filter((x) => x.includes("This host has you go on with it now"));
+    ok(/^\[From this host \(Sagebrush\): your last turn was cut short at 20[\d: -]+ UTC: the provider was overloaded\. Sagebrush has you go on with it now \(try 1 of 3\)/.test(a[0].text) && /Its commands may have run, wholly or in part: look/.test(a[0].text) && /\n> [\w ]+: make \(done\)/.test(a[0].text), "…told that it was cut short, why, and which steps had run", a[0].text.slice(400));
+    const tries = told().slice(at).filter((x) => x.includes("Sagebrush has you go on with it now"));
     ok(/The agent @boss had written \(from another agent, not the person\):\n> do:step,overloaded the parser/.test(tries[0]) && tries[2].split("> do:step,overloaded the parser").length === 2 && !tries[2].includes("> [From this host") && tries[2].split("make (done)").length === 4, "…and what it had been given, once, however often it's tried; the steps of every try", tries[2]);
   }
   const no = agent(H, "none-a"), nx = agent(H, "none-b", "codex");

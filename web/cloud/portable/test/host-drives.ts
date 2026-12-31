@@ -336,7 +336,7 @@ const writes = async (c: Creds, volume: string) => (await refused(storeOf(c, vol
   const fill = s.d1.db.query("INSERT INTO host_drives (volume, account_id, host, created) VALUES (?, ?, ?, 1)");
   for (let i = has; i < 19; i++) fill.run(`v_fill${i}`, ann.id, `fill${i}`);
   const both = await Promise.all(["j", "k"].map((x) => post("hosts", { host: x.repeat(26) }, annC))), at409 = both.find((r) => r.status === 409);
-  ok(both.map((r) => r.status).sort().join() === "200,409" && /at most 20 hosts/.test((await at409?.text()) ?? ""), "the last place asked for twice at once: one gets it, the other is told there's none", both.map((r) => r.status));
+  ok(both.map((r) => r.status).sort().join() === "200,409" && /at most 20 computers/.test((await at409?.text()) ?? ""), "the last place asked for twice at once: one gets it, the other is told there's none", both.map((r) => r.status));
   s.d1.db.query("DELETE FROM host_drives WHERE volume LIKE 'v_fill%' OR host IN (?, ?)").run("j".repeat(26), "k".repeat(26));
 }
 
@@ -346,7 +346,7 @@ const writes = async (c: Creds, volume: string) => (await refused(storeOf(c, vol
   const X = [..."nopqrs"].map((x) => x.repeat(26)), at1 = [];
   for (const h of X) at1.push(await post("hosts", { host: h }, bobC));
   const said = await at1[5].text(), again = await post("hosts", { host: X[0] }, bobC), other = await post("hosts", { host: X[0] }, annC);
-  ok(at1.map((r) => r.status).join() === "200,200,200,200,200,429" && /set up several hosts.*wait a minute/.test(said) && at1[5].headers.get("retry-after") === "60" && !s.d1.db.query("SELECT 1 FROM host_drives WHERE host = ?").get(X[5]), "five new copies a minute for an account: the next is refused in words, and nothing is made", [at1.map((r) => r.status), said]);
+  ok(at1.map((r) => r.status).join() === "200,200,200,200,200,429" && /set up several computers.*wait a minute/.test(said) && at1[5].headers.get("retry-after") === "60" && !s.d1.db.query("SELECT 1 FROM host_drives WHERE host = ?").get(X[5]), "five new copies a minute for an account: the next is refused in words, and nothing is made", [at1.map((r) => r.status), said]);
   ok(again.status === 200 && other.status === 200, "…a host that has one is still turned on again, and so is another account's new one", [again.status, other.status]);
   const none = await handleHostDrive(new Request(origin + "/api/drive/v1/hosts", { headers: { cookie: bobC } }), { ...portableEnv, DRIVE_LIMIT: undefined } as never, { waitUntil() {} } as never);
   ok(none === null, "without that limit bound, none of it is there", none?.status);

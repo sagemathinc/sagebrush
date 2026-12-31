@@ -2,7 +2,7 @@
 // to the hosted relay at RELAY (its Worker in Miniflare), a client pairing and calling through it, and what crossed.
 // Then the page's own client (web/workspace/hostlink): twenty connections at once, and a relay that starts again.
 // Prints one JSON line of results; the Node suite checks them. Not a suite of its own (no ci header).
-//   RELAY=http://127.0.0.1:PORT/relay HOST_TOKEN=... CLIENT_TOKEN=... bun host/test/hostrelay-e2e-host.mjs
+//   RELAY=http://127.0.0.1:PORT/relay HOST_TOKEN=... CLIENT_TOKEN=... ONE_TOKEN=... bun host/test/hostrelay-e2e-host.mjs
 import { webcrypto } from "node:crypto";
 import { join } from "node:path";
 import { textOf } from "../src/global/records.ts";
@@ -12,7 +12,7 @@ import { VerbTable } from "../src/verbs.ts";
 import { deviceKey } from "../../web/workspace/hostlink/device-key.ts";
 import { b64u, connectHost, hello } from "../../web/workspace/hostlink/host-client.ts";
 import { openHost } from "../../web/workspace/hostlink/hosts.ts";
-import { newDevice, pairedClient } from "./client.mjs";
+import { newDevice, pairedClient, yes } from "./client.mjs";
 import { freePort, tempHome, until } from "./kit.mjs";
 
 const out = {};
@@ -53,7 +53,18 @@ const maxes = [], page = async (device, code, headers = {}) => {
   return h?.result ? r.client : null;
 };
 {
-  const all = [await page(D, H.pairing().code)], closed = [];
+  // (a further browser, let in by the code: nothing here is for it until the person says that it's theirs)
+  const early = await page(D, H.pairing().code), echo = async (c) => { const r = await c?.call("chat.echo", { text: "small" }, 10_000); return r?.result ? "answered" : r?.error?.data?.reason ?? null; };
+  out.early = { call: await echo(early) };
+  void early?.call("chat.take", { text: "z".repeat(9000) });
+  out.early.long = (await Promise.race([early?.closed, Bun.sleep(5000)]))?.code ?? null;
+  const same = await page(D);
+  out.early.again = await echo(same);
+  yes(H, b64u(D.publicRaw));
+  out.early.after = await echo(same);
+  same?.close();
+  await until(() => H.connections() === 0, 5000);
+  const all = [await page(D)], closed = [], t = maxes.length - 1;
   // (opened a few at a time, then all at work at once)
   while (all.length < 20) all.push(...await Promise.all(Array.from({ length: Math.min(5, 20 - all.length) }, () => page(D))));
   for (const c of all) void c?.closed.then((x) => closed.push(x));
@@ -63,7 +74,7 @@ const maxes = [], page = async (device, code, headers = {}) => {
     if (i % 6 === 1) return (await c?.call("chat.take", { text: big }, 60_000))?.result?.sum === bigSum;
     return !!(await c?.call("chat.echo", { text: "small" }, 60_000))?.result;
   }));
-  out.many = { open: all.filter(Boolean).length, ms: Date.now() - t0, whole: got.filter(Boolean).length, closed: closed.length, first: maxes[0][0], least: Math.min(...maxes.flat()) };
+  out.many = { open: all.filter(Boolean).length, ms: Date.now() - t0, whole: got.filter(Boolean).length, closed: closed.length, first: maxes[t][0], least: Math.min(...maxes.slice(t).flat()) };
   for (const c of all) c?.close();
   await until(() => H.connections() === 0, 5000);
 }
@@ -71,7 +82,9 @@ const maxes = [], page = async (device, code, headers = {}) => {
 // ---- the relay starts again (here: as soon as it ends a connection whose page hasn't said that it read all): the host
 // comes back by itself, and a page that opens again gets in. (When a page does that by itself: test-agents-host-again.)
 {
-  const c = await page(E, H.pairing().code), left = await page(D, undefined, { "x-test-limits": JSON.stringify({ closedBytesPerId: 1 }) });
+  const c = await page(E, H.pairing().code);
+  yes(H, b64u(E.publicRaw));
+  const left = await page(D, undefined, { "x-test-limits": JSON.stringify({ closedBytesPerId: 1 }) });
   // (the host ends this one, in the middle of an answer)
   void left?.call("chat.give"); void left?.call("device.remove", { key: b64u(D.publicRaw) });
   const t0 = Date.now(), end = await Promise.race([c?.closed, Bun.sleep(10_000)]);
@@ -86,7 +99,7 @@ const maxes = [], page = async (device, code, headers = {}) => {
 {
   const k = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), key = Buffer.from(await webcrypto.subtle.exportKey("raw", k.publicKey)).toString("base64url");
   const mk = (name, token) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], relay: { url: relay, token }, site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: (l) => lines.push(l) });
-  const Hs = [mk("one", process.env.HOST_TOKEN), mk("two", process.env.CLIENT_TOKEN)], keysOf = (x) => x.transport.keys;
+  const Hs = [mk("one", process.env.ONE_TOKEN), mk("two", process.env.CLIENT_TOKEN)], keysOf = (x) => x.transport.keys;
   await until(() => Hs.every((x) => x.transport.link.up), 15_000);
   const records = [];
   for (const x of Hs) { const r = { v: 2, kind: "host", of: b64u(keysOf(x).noise.raw), after: [], n: 1, by: { key }, data: { id: keysOf(x).id, name: "h", linked: true } }; records.push({ ...r, sig: Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, Buffer.from(textOf(r)))).toString("base64url") }); }
