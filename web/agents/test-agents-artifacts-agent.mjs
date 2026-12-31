@@ -457,6 +457,34 @@ await suite(async () => {
       const rn = await runIn(N, tn), front = await ev(`!document.body.classList.contains("has-artifact")`), fn = await call("workspace.read", { path: N });
       ok(rn?.ended === "done" && rn.saved === "saved" && rn.cells?.[0]?.out === "NARROW 42\n" && front && JSON.stringify(fn.content.json.cells[0].outputs ?? []).includes("NARROW 42"),
         "the next UI, a narrow window: the agent's run is in the pane behind the chat, its output saved, the chat still in front", { rn, front });
+      // (a file the person reads there, nothing typed, only opened or touched too, as to scroll it: a notebook made meanwhile
+      //  waits under Artifacts)
+      const R = "/notes/read-narrow.txt", tab = `document.querySelector("#artifacts .tab.on")?.dataset.tab ?? null`;
+      await call("workspace.create", { path: R, content: { text: "read me" } });
+      event(tn, { type: "artifact", id: R, kind: "code", lang: "txt", title: "read-narrow.txt", path: R, body: "" });
+      await until(`!!document.querySelector('#log [data-artifact="${R}"]')`, 10000);
+      for (const how of ["opened", "touched"]) {
+        const M = `/notes/made-${how}.ipynb`;
+        await ev(`([...document.querySelectorAll('#log [data-artifact="${R}"]')].at(-1).click(), true)`);
+        const reads = await until(`document.body.classList.contains("has-artifact") && (${tab}) === ${JSON.stringify(R)}`, 10000).then(() => true, () => false);
+        await ev(`(window.__touched = 0, document.querySelector("#artifacts").addEventListener("pointerdown", () => { window.__touched = 1; }, { capture: true, once: true }), true)`);
+        if (how === "touched") {
+          const at = await ev(`(() => { const r = document.querySelector("#artifacts .pane-body").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+          for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+        }
+        await ev(`(document.activeElement?.blur(), true)`);
+        const touched = await ev("window.__touched");
+        await call("workspace.create", { path: M, content: docFor(M, [{ code: "print('UNSEEN', 3)" }]), mode: "python" });
+        await sleep(3000);
+        const still = await ev(tab), fm = await call("workspace.read", { path: M });
+        await ev("(history.back(), true)");
+        await until(`!document.body.classList.contains("has-artifact")`, 5000).catch(() => {});
+        await ev(`(document.querySelector("#arts-top").click(), true)`);
+        const listed = await until(`[...document.querySelectorAll("dialog.arts-dlg .arts-item")].some((x) => x.textContent.includes("made-${how}"))`, 5000).then(() => true, () => false);
+        await ev(`(document.querySelector("dialog.arts-dlg")?.close(), true)`);
+        ok(reads && touched === (how === "touched" ? 1 : 0) && still === R && listed && !JSON.stringify(fm.content.json.cells[0].outputs ?? []).includes("UNSEEN 3"),
+          `the next UI, a narrow window: a notebook the agent makes while the person reads another file, ${how}: the file stays, the notebook isn't run and waits under Artifacts`, { reads, touched, still, listed, cell: fm.content.json.cells[0] });
+      }
       event(tn, { type: "turn_finished", outcome: "completed" });
       await size(1280, 900);
     }
