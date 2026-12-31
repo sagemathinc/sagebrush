@@ -182,8 +182,8 @@
     "doc": "The names are ByRows, OutputAllIndices, DataScale and PreserveRange.",
     "examples": [
       {
-        "code": "uniquetol([1 1.1 1.11 1.12 1.13 2], 0.1)",
-        "expected": "\nans =\n\n     1     2\n\n"
+        "code": "uniquetol([5 2 2.004 8 4.99], 0.01)",
+        "expected": "\nans =\n\n    2.0000    4.9900    8.0000\n\n"
       }
     ],
     "differs": [

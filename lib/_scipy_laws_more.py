@@ -1661,7 +1661,15 @@ class crystalball_gen(rv_continuous):
                 tail = tail + _math.comb(n, k) * beta ** (n - k) * part
                 part = part * r * (k + 1) / (m - k - 2)
             out = (body + (-1) ** n * np.exp(-z) * tail) / (C + G)
-        return np.where(n + 1 < m, out, np.inf)
+        # (the power tail is on the left)
+        return np.where(n + 1 < m, out, -np.inf if n % 2 else np.inf)
+
+    def _entropy(self, beta, m):
+        # log Z less the mean of the logarithm of the density times Z = C + G, over the power tail and over the normal part
+        r, C, G = self._parts(beta, m)
+        f = np.exp(-beta ** 2 / 2)
+        tail = -C * (beta ** 2 / 2 + m / (m - 1))
+        return np.log(C + G) - (tail - (G - beta * f) / 2) / (C + G)
 
     def _fitstart(self, data):
         return _fit_start(self, data, (1, 1.5))
@@ -2058,6 +2066,12 @@ class landau_gen(_Tails):
 
     def _tail_and_density(self, y, args, up):
         return self._log_tail(y, args, up), self._logpdf(y)
+
+    def _isf(self, q):
+        # (far out the tail is 2/(pi x), and what follows is less by log(x)/x)
+        far = q < 1e-20
+        with np.errstate(divide="ignore", over="ignore"):
+            return np.where(far, 2 / np.pi / q, super()._isf(np.where(far, 0.5, q)))
 
     def _entropy(self):
         return 2.3726364400044817

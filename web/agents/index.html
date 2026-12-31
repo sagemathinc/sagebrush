@@ -700,6 +700,9 @@
   .pane-host { flex: 1; overflow: auto; min-height: 0; }
   .pane-host:has(.nb-artifact) { scrollbar-gutter: stable; }
   .pane-host[hidden] { display: none; }
+  /* (a view that takes no keys while its file is moved says so, once that takes longer than a moment) */
+  .pane-host[inert] { position: relative; } .pane-host[inert] > :not(.pane-still) { opacity: .45; }
+  .pane-still { position: absolute; z-index: 5; top: 40%; left: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font-size: 14px; box-shadow: 0 2px 10px #0003; }
   .pane-bar[hidden] { display: none; } /* (else display: flex below beats [hidden]: an empty strip, BAC-7) */
   /* (under what's shown, so nothing in it moves as the bar comes or goes) */
   .pane-bar { padding: 6px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; order: 1; border-top: 1px solid var(--line); background: light-dark(#fff7e6, #222523); }
@@ -1110,7 +1113,7 @@
   #home-open button { font: inherit; border: 0; background: none; padding: 2px 0; color: light-dark(#4a6b49, #96b495); cursor: pointer; overflow-wrap: anywhere; text-align: left; } #home-open button:hover { text-decoration: underline; }
   /* (one mode: a file from the sidebar in the main area, where the chat was, at full width; the sidebar as it is) */
   body.file-main main, body.file-main #sep-pane { display: none !important; }
-  body.file-main.has-artifact #artifacts { flex: 1 1 auto; width: auto !important; border-left: 0; }
+  body.file-main.has-artifact #artifacts { flex: 1 1 auto; width: auto !important; min-width: 0; border-left: 0; }
   #pane-side { display: none; }
   body.file-main.side-hidden #pane-side, body.file-main.side-collapsed #pane-side { display: inline-grid; }
   /* (Home with no file open has no pane header, and file mode hides the top bar: its own corner button, shown whenever
@@ -1647,7 +1650,7 @@
     </div>
     <div id="help" hidden>
       <b>Run this on your computer</b>, then open the link it prints. <a href="/agents/connect/">Learn more</a>
-      <pre>npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v0.9.0/sagebrush-agent-0.9.0.tgz</pre>
+      <pre>npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v0.9.2/sagebrush-agent-0.9.2.tgz</pre>
     </div>
     <div id="first-log" aria-hidden="true"><div><i style="width: 38%; margin-left: 62%"></i><br><i style="width: 22%"></i><i style="width: 94%"></i><i style="width: 88%"></i><i style="width: 61%"></i><br><i style="width: 90%"></i><i style="width: 47%"></i></div></div>
     <div id="log">

@@ -5,7 +5,7 @@
 //   node scripts/native-packages.mjs [--version V] --addon linux-x64-gnu=PATH [--addon linux-arm64-gnu=PATH ...]
 //                                    [--glibc 2.17] [--out DIR] [--wire] [--publish]
 //
-// For each addon: DIR/native-<platform>/ with package.json (@sagebrush/native-<platform>@V, os/cpu/libc so npm installs
+// For each addon: DIR/native-<platform>/ with package.json (@sagemathinc/sagebrush-native-<platform>@V, os/cpu/libc so npm installs
 // only the matching one), sagebrush.node (mode 0644), and the sagebrush package's LICENSE-MIT, LICENSE-APACHE and
 // THIRD-PARTY-NOTICES.txt (which covers the addon's crates, sagebrush-node's). Then packages/sagebrush/native-pins.json:
 // {<platform>: {sha256, glibc?, version}}, the hashes the launcher hands to the runtime's verified loader. Nothing is
@@ -64,7 +64,7 @@ export function stage(o, sagebrushDir = join(root, "packages", "sagebrush")) {
     chmodSync(join(dir, "sagebrush.node"), 0o644);
     for (const f of NOTICES) copyFileSync(join(sagebrushDir, f), join(dir, f));
     const pkg = {
-      name: `@sagebrush/native-${plat}`,
+      name: `@sagemathinc/sagebrush-native-${plat}`,
       version: o.version,
       description: `The native Sagebrush engine for ${plat} (an optional dependency of sagebrush; loaded only by its verified loader, by sha256)`,
       ...TARGETS[plat],
@@ -80,7 +80,7 @@ export function stage(o, sagebrushDir = join(root, "packages", "sagebrush")) {
   if (o.wire) {
     const p = join(sagebrushDir, "package.json");
     const pkg = JSON.parse(readFileSync(p, "utf8"));
-    pkg.optionalDependencies = Object.fromEntries(Object.keys(pins).sort().map((plat) => [`@sagebrush/native-${plat}`, o.version]));
+    pkg.optionalDependencies = Object.fromEntries(Object.keys(pins).sort().map((plat) => [`@sagemathinc/sagebrush-native-${plat}`, o.version]));
     writeFileSync(p, JSON.stringify(pkg, null, 2) + "\n");
   }
   return pins;

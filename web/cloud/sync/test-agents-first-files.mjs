@@ -79,6 +79,9 @@ async function typing(latency, code = false, second = false, held = 0) {
   } catch (e) { ok(false, `${at}: the run threw: ${String(e?.stack ?? e).slice(0, 500)}`); } finally { await r.close(); }
 }
 
+// (what a page asks of the account's Cloud waits till a page here says so: its files can't be moved before)
+const HOLD = `{ const F = window.fetch; window.fetch = async (...a) => { if (String(a[0]?.url ?? a[0]).includes("/api/cloud/")) while (!localStorage.getItem("test-cloud-answers")) await new Promise((f) => setTimeout(f, 20)); return F(...a); }; }`;
+const holds = async (t) => { await t.send("Page.enable", {}); await t.send("Page.addScriptToEvaluateOnNewDocument", { source: HOLD }); return t; };
 /** The account has a /mine.py of its own. `read`: open only to read as it's moved, in two tabs; else typed in, then a pause. */
 async function sameName(latency, read) {
   const at = `the account has one of that name, ${read ? "open to read" : "a pause"}, ${latency} ms`, account = `a9f1a9f1-0001-4a9f-8a9f-a9f1a9f1${read ? "d" : "e"}${String(latency).padStart(3, "0")}`, r = await rig({ account, built: true });
@@ -101,14 +104,15 @@ async function sameName(latency, read) {
     for (let i = 0; i < 12; i++) await a.ev(`${W}.putFile("/f${i}.txt", new TextEncoder().encode("f${i}")).then(() => true)`);
     await a.ev(`(localStorage.setItem("test-my-files-key", ${J(PASS)}), true)`);
     r.origins[0].session(cookie);
-    const tabs = [a];
-    if (read) { await go(a); tabs.push(await r.devices[0].tab()); }
+    const tabs = [await holds(a)];
+    if (read) { await go(a); tabs.push(await holds(await r.devices[0].tab())); }
     for (const t of tabs) { await t.send("Network.enable", {}); await t.send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 }); }
     // (both tabs have it open while it is where it was made)
     await Promise.all(tabs.map((t) => go(t)));
     await Promise.all(tabs.map((t) => show(t)));
     const early = await a.ev(`${W}.read("/mine.py").then((x) => new TextDecoder().decode(x.content) === ${J(MINE)}, () => false)`);
     if (!read) { await edit(a); await type(a, " BEFORE"); }
+    await a.ev(`(localStorage.setItem("test-cloud-answers", "1"), true)`);
     let to = "", all = {};
     for (const t0 = Date.now(); Date.now() - t0 < 40000; await sleep(100)) { all = await texts(a); to = Object.keys(all).find((p) => /^\/Files from before you signed in, [^/]*\/mine\.py$/.test(p)) ?? ""; if (to && all["/mine.py"] === THEIRS) break; }
     ok(early && !!to && all["/mine.py"] === THEIRS, `${at}: open from before it was moved till the account's own is there too`, { early, all });

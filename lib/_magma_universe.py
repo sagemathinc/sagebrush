@@ -21,11 +21,11 @@ class NoUniverse(Exception):
 
 # The parents whose elements all go into the one named first (the characteristic, the modulus and the number field's
 # identity compared too, and the function fields': _wider); any other two of these kinds have no universe
-_TAKES = {"Q": ("Z",), "R": ("Z", "Q"), "ZX": ("Z",), "QX": ("Z", "Q", "ZX"), "NF": ("Z", "Q"), "FF": ("Z",), "Res": ("Z",)}
+_TAKES = {"Q": ("Z",), "R": ("Z", "Q"), "C": ("Z", "Q", "R"), "ZX": ("Z",), "QX": ("Z", "Q", "ZX"), "NF": ("Z", "Q"), "FF": ("Z",), "Res": ("Z",)}
 # kinds that meet no other: strings, booleans, categories, collections and structures (of one category)
 _ALONE = ("Str", "Bool", "Cat", "tup", "seq", "set", "struct")
 # pairs that meet in a ring Sagebrush doesn't make, polynomials over a real field: such a collection is left as it was
-_REAL_POLY = {("R", "ZX"), ("R", "QX"), ("ZX", "R"), ("QX", "R")}
+_REAL_POLY = {("R", "ZX"), ("R", "QX"), ("ZX", "R"), ("QX", "R"), ("C", "ZX"), ("C", "QX"), ("ZX", "C"), ("QX", "C")}
 
 
 _Z, _Q = ("Z",), ("Q",)
@@ -60,6 +60,8 @@ def token(x):
         return ("Lin",)  # (a matrix or a vector over a finite field: lib/_magma_matalg.py knows what it meets)
     if isinstance(x, MReal):
         return ("R", x.prec)
+    if isinstance(x, _m._MComplex):
+        return ("C", x.R.prec)
     d = _desc(x)
     if d is not None and d[0] == "NF":
         # (the field's own element, 2, its order's fraction field's, 1, or its order's, 0: each has its own coordinates)
@@ -81,7 +83,7 @@ def _wider(t, u):
     a, b = t[0], u[0]
     if a in _ALONE or b in _ALONE:
         return 0
-    if a == b == "R":
+    if a == b and a in "RC":
         return 1 if t[1] <= u[1] else -1  # (reals meet at the lower precision)
     if a == b == "NF" and t[1] == u[1]:
         return 1 if t[3] > u[3] else -1
@@ -122,6 +124,8 @@ def _into(x, w, t):
         return _coerce_struct(x, w.R)
     if t[0] == "R":
         return x if isinstance(x, MReal) and x.prec == t[1] else MReal.of(x, t[1])
+    if t[0] == "C":
+        return _m.ComplexField(t[1])._magma_coerce(x)
     return _elt_into(x, w)
 
 
@@ -145,6 +149,9 @@ def _scalars(items, toks):
     if t and t[0] == "NF" and not t[3] and _Q in toks:
         # (an order's element and a rational meet in its field of fractions)
         w, t = w.parent()._fractions._magma_coerce(w), t[:3] + (1,)
+    if t[0] == "C":
+        # (at the lowest precision among them, a real number's too)
+        t = ("C", min(u[1] for u in toks if u and u[0] in "RC"))
     if t is _Q and all(u is _Z or u is _Q or u is False for u in toks):
         return [_qelt(x) if u is _Z else x for x, u in zip(items, toks)]
     out = []
@@ -552,6 +559,8 @@ def psig(x):
     t = type(x)
     if t is MReal:
         return (t, x.prec)
+    if t is _m._MComplex:
+        return (t, x.R.prec)
     if t is MTuple:
         s = tuple(psig(y) for y in x)
         return None if None in s else (t, s)
@@ -922,7 +931,7 @@ def constant(x):
 
 # the elements that can be in Integers(), Rationals() or a real field: a value of another kind is Magma's error there
 def ring_element(x):
-    return _num(x) or isinstance(x, (MReal, _MResElt, _MFunRatElt, _sp.Polynomial, _NFElt, _smat.Matrix)) or _is_ff(x)
+    return _num(x) or isinstance(x, (MReal, _MResElt, _MFunRatElt, _sp.Polynomial, _NFElt, _smat.Matrix)) or isinstance(x, _m._MComplex) or _is_ff(x)
 
 
 def _fun_constant_over(x):
@@ -1071,7 +1080,7 @@ def universe_of(x, s):
     """The universe of the collection s, x one of its elements, where x's parent says it; else None."""
     if one_parent([x]) and one_parent(s):
         # (the elements are of one universe since the collection was made: _unified)
-        if isinstance(x, (MReal, _MResElt, _MFunRatElt, _NFElt)) or _is_ff(x) or isinstance(x, _sp.Polynomial) and isinstance(x.parent(), _MPolyRingZQ):
+        if isinstance(x, (MReal, _MResElt, _MFunRatElt, _NFElt)) or isinstance(x, _m._MComplex) or _is_ff(x) or isinstance(x, _sp.Polynomial) and isinstance(x.parent(), _MPolyRingZQ):
             return Parent(x)
         if isinstance(x, MTuple) and all(ring_element(y) for y in x):
             return _MPairUniverse(tuple(Parent(y) for y in x))
@@ -1675,6 +1684,33 @@ def number_place(x, s):
                 and not any(issubclass(t, _m._MComplex) for t in kinds):
             return _as_real(x)
     return x
+
+
+def real_places(x, w):
+    """x, a tuple, sequence or set to be looked up among ones like w: a fraction in it that stands where w has a real or
+    complex number as the real one it is there, since the elements' own fractions became real numbers with them."""
+    if isinstance(w, _m._MComplex):
+        return MReal.of(x, w.R.prec) if isinstance(x, _Fraction) and x.denominator != 1 else x
+    if isinstance(w, MReal):
+        return MReal.of(x, w.prec) if isinstance(x, _Fraction) and x.denominator != 1 else x
+    if isinstance(x, MTuple) and isinstance(w, MTuple) and len(x) == len(w):
+        ys = [real_places(*p) for p in zip(x, w)]
+        return MTuple(ys) if any(y is not v for y, v in zip(ys, x)) else x
+    if isinstance(x, MSeq) and isinstance(w, MSeq) or isinstance(x, MSet) and isinstance(w, MSet) and x.kind != "multi":
+        w = _m._witness_elt(w)
+        vs = x.items if isinstance(x, MSet) else x
+        ys = [v if v is _UNDEF else real_places(v, w) for v in vs]
+        if any(y is not v for y, v in zip(ys, vs)):
+            return MSet(ys, x.kind) if isinstance(x, MSet) else _m._seq(ys)
+    return x
+
+
+def real_and_poly(s, n):
+    """Whether s holds n-tuples alone, with polynomials beside real or complex numbers, whose ring isn't modelled."""
+    if not len(s) or not all(isinstance(x, MTuple) and len(x) == n for x in s):
+        return False
+    kinds = _part_types(s)
+    return any(issubclass(t, _sp.Polynomial) for t in kinds) and any(issubclass(t, MReal) or issubclass(t, _m._MComplex) for t in kinds)
 
 
 def _part_types(*xs):

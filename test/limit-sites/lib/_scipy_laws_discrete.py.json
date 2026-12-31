@@ -29,6 +29,11 @@
   "owner": "scipy.stats",
   "reason": "A constant or a bound inside a formula of a distribution; no resource refusal"
  },
+ "lib/_scipy_laws_discrete.py :: poisson_binom_gen.expect :: def expect(self, func=None, args=(), loc=0, lb=None, ub=None, conditional=False, maxcount=1000, tolerance=1e-10, chunksize=32): #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "The parameters of SciPy's expect in its signature; the sum here is whole, no resource refusal"
+ },
  "lib/_scipy_laws_discrete.py :: skellam_gen._logs :: m = np.maximum(n, 100.) #0": {
   "class": "none",
   "owner": "scipy.stats",
