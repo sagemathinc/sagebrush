@@ -457,11 +457,36 @@ def product(*args, repeat=1):
 
 
 def _product(pools):
-    result = [[]]
+    # (only the pools and one position in each are kept, as CPython's: the
+    # tuples are made as they are asked for, so a loop over a large product
+    # that ends early costs only what it read. The last pool turns fastest.)
+    if not pools:
+        yield ()
+        return
     for pool in pools:
-        result = [x + [y] for x in result for y in pool]
-    for prod in result:
-        yield tuple(prod)
+        if not pool:
+            return
+    last = pools[-1]
+    n = len(pools) - 1
+    indices = [0] * n
+    items = [pools[i][0] for i in range(n)]
+    while True:
+        head = tuple(items)
+        for y in last:
+            yield head + (y,)
+        i = n - 1
+        while i >= 0:
+            pool = pools[i]
+            k = indices[i] + 1
+            if k < len(pool):
+                indices[i] = k
+                items[i] = pool[k]
+                break
+            indices[i] = 0
+            items[i] = pool[0]
+            i -= 1
+        else:
+            return
 
 
 def permutations(iterable, r=None):
