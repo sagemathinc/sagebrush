@@ -97,6 +97,7 @@
   "test_int_negzero.py",
   "test_interp_audit_b1902.py",
   "test_interp_knots.py",
+  "test_isclose.py",
   "test_isin_audit.py",
   "test_item.py",
   "test_item_conversion.py",
