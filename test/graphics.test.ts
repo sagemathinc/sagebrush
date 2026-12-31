@@ -1076,3 +1076,112 @@ for g in [polar_plot(1,(x,0,pi),**opts), ellipse((0,0),2,1,**opts), disk((0,0),1
   assert.equal(svgs.length, 3);
   for (const svg of svgs) assert.equal(svg.match(/stroke="red" stroke-width="3"/g)?.length, 2);
 });
+
+test("Sage flip_x: the larger x on the left, together with the other options of a picture", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sbflip-"));
+  try {
+    const lines = cli("--sage", "-c", `
+G = line([(0, 0), (10, 5)])
+def ends(g, **o):
+    return [round(float(v), 6) for v in g._panel(**o)[0].ranges(600, 400)[:4]]
+print(ends(G))
+print(ends(G, flip_x=True))
+print(ends(G, flip_y=True))
+print(ends(G, flip_x=True, flip_y=True))
+print(ends(G, flip_x=False))
+print(ends(G, flip_x=True, xmin=-2, xmax=12))
+print(ends(G, flip_x=True, aspect_ratio=1))
+for scale in ("semilogx", "loglog"):
+    H = line([(2, 3), (700, 40)])
+    a, b = ends(H, scale=(scale, 2)), ends(H, scale=(scale, 2), flip_x=True)
+    print(b == [a[1], a[0], a[2], a[3]], a[0] < a[1])
+G.save('${dir}/a.svg', flip_x=True)
+G.save('${dir}/b.svg')
+print(ends(G))
+H = line([(-3, -2), (10, 5)])
+H.save('${dir}/c.svg', flip_x=True)
+H.save('${dir}/d.svg')
+`).trim().split("\n");
+    assert.deepEqual(lines, [
+      "[0.0, 10.0, 0.0, 5.0]", "[10.0, 0.0, 0.0, 5.0]", "[0.0, 10.0, 5.0, 0.0]", "[10.0, 0.0, 5.0, 0.0]", "[0.0, 10.0, 0.0, 5.0]",
+      "[12.0, -2.0, 0.0, 5.0]", "[10.0, 0.0, 0.0, 5.0]", "True True", "True True", "[0.0, 10.0, 0.0, 5.0]",
+    ]);
+    // the saved files: the line runs from the lower right to the upper left, and from the lower left without the option
+    const run = (name: string) => {
+      const m = /<path d="M(-?[\d.]+)[ ,](-?[\d.]+)[ ]?L(-?[\d.]+)[ ,](-?[\d.]+)" fill="none"/.exec(readFileSync(join(dir, name), "utf8"));
+      assert.ok(m, name);
+      const [x0, y0, x1, y1] = m.slice(1).map(Number);
+      return [Math.sign(x1 - x0), Math.sign(y1 - y0)];
+    };
+    assert.deepEqual(run("a.svg"), [-1, -1]);
+    assert.deepEqual(run("b.svg"), [1, -1]);
+    // the axes: with 0 inside the picture the y axis stands at x = 0, flipped or not; with 0 at the end it is on the left
+    const upright = (name: string) => {
+      const svg = readFileSync(join(dir, name), "utf8");
+      const [left, , width] = /data-box="([^"]+)"/.exec(svg)![1].split(" ").map(Number);
+      return (Number(/<path d="M[\d.]+ [\d.]+H[\d.]+M([\d.]+) /.exec(svg)![1]) - left) / width;
+    };
+    assert.ok(Math.abs(upright("c.svg") - 10 / 13) < 1e-3, String(upright("c.svg")));
+    assert.ok(Math.abs(upright("d.svg") - 3 / 13) < 1e-3, String(upright("d.svg")));
+    assert.equal(upright("a.svg"), 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Sage show(G, H): the pictures side by side in one figure; other values stay on one line", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sbshow-"));
+  try {
+    const text = cli("--sage", "--figures", dir, "-c", `
+G = line([(0, 0), (10, 5)])
+show(G, circle((0, 0), 1))
+show(G, G, G, flip_x=True, figsize=(9, 3))
+show(1, 2/3)
+show(G)
+try:
+    show(G, G, no_such_option=1)
+except TypeError as e:
+    print(e)
+`);
+    // (the command line names each figure it saves: two rows of pictures, then one picture)
+    assert.deepEqual(text.match(/^Graphics .*$/gm), ["Graphics Array of size 1 x 2", "Graphics Array of size 1 x 3",
+      "Graphics object consisting of 1 graphics primitive"]);
+    assert.match(text, /^1 2\/3$/m);
+    assert.match(text, /no_such_option/);
+    const files = [...text.matchAll(/^Saved (\S+\.svg)/gm)].map((m) => readFileSync(m[1], "utf8"));
+    assert.equal(files.length, 3);
+    const xr = (svg: string) => [...svg.matchAll(/class="sb-panel"[^>]*data-xr="([^"]+)"/g)].map((m) => m[1].split(" ").map(Number));
+    assert.deepEqual(files.map((f) => xr(f).length), [2, 3, 1]);
+    assert.deepEqual(xr(files[0])[0], [0, 10]);
+    assert.ok(xr(files[1]).every(([a, b]) => a === 10 && b === 0));
+    assert.match(files[1], /^<svg [^>]*width="900" height="300"/);
+    // each picture keeps to its own half of the width, the round one (as high as it is wide) in the middle of the height
+    const [p, q] = [...files[0].matchAll(/data-box="([^"]+)"/g)].map((m) => m[1].split(" ").map(Number));
+    assert.ok(p[0] + p[2] < 320 && q[0] > 320, `${p} | ${q}`);
+    assert.ok(Math.abs(p[1] + p[3] / 2 - q[1] - q[3] / 2) < 1 && Math.abs(q[2] - q[3]) < 1, `${p} | ${q}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Sage flip_y: with 0 inside the picture the x axis stays at y = 0, with 0 at the end or outside at the bottom", () => {
+  const lines = cli("--sage", "-c", `
+import re
+def across(g, **o):
+    """the x axis's height over the bottom of the picture, and the y axis's place from its left, as parts of the picture"""
+    svg = g._svg(**o)
+    left, top, w, h = [float(v) for v in re.search('data-box="([^"]+)"', svg).group(1).split()]
+    y, x = re.search('<path d="M[0-9.]+ ([0-9.]+)H[0-9.]+M([0-9.]+) ', svg).groups()
+    return round((top + h - float(y))/h, 3), round((float(x) - left)/w, 3)
+G = line([(-4, -2), (12, 6)])
+print(across(G), across(G, flip_y=True), across(G, flip_x=True), across(G, flip_x=True, flip_y=True))
+print(across(G, flip_y=True, ymin=-10, ymax=10), across(line([(0, 0), (10, 5)]), flip_y=True), across(line([(1, 1), (10, 5)]), flip_y=True))
+# (the label 0 of each axis is left out where the axes cross)
+print([len(re.findall('>0</text>', G._svg(flip_x=fx, flip_y=fy))) for fx in (False, True) for fy in (False, True)])
+`).trim().split("\n");
+  assert.deepEqual(lines, [
+    "(0.25, 0.25) (0.75, 0.25) (0.25, 0.75) (0.75, 0.75)",
+    "(0.5, 0.25) (0.0, 0.0) (0.0, 0.0)",
+    "[0, 0, 0, 0]",
+  ]);
+});

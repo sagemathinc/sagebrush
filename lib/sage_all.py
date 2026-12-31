@@ -536,6 +536,8 @@ def show(obj, *more, **options):
     """Show a picture (2D or 3D), or typeset anything else with LaTeX (in
     the notebook and Jupyter; its text form elsewhere): one display, of
     every argument (separated by spaces, as Sage's show(a, b) prints them).
+    Several 2D pictures, and nothing else, stand side by side in one figure;
+    the options hold for each of them, and figsize= for the whole.
 
     EXAMPLES::
 
@@ -544,8 +546,13 @@ def show(obj, *more, **options):
         Elliptic Curve defined by y^2 + x*y = x^3 - x^2 - 79*x + 289 over Rational Field
         sage: show(1, 2/3)
         1 2/3
+        sage: show(line([(0, 0), (2, 1)]), circle((0, 0), 1), figsize=(8, 3))  # random
     """
-    if not more:
+    if more:
+        p2 = _sys0.modules.get("sage_plot")
+        if p2 is not None and all(isinstance(g, p2.Graphics) for g in (obj, *more)):
+            return p2.graphics_array([obj, *more]).show(**options)
+    else:
         # (a picture is an instance of a plot module's class only once that
         # module is loaded: show(1) doesn't load them)
         p3, p2 = _sys0.modules.get("sage_plot3d"), _sys0.modules.get("sage_plot")
