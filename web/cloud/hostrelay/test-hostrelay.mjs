@@ -1141,7 +1141,14 @@ const gone = (cookie) => db.prepare("DELETE FROM sessions WHERE token_hash = ?1"
 /** a host of an account, and pipes to it: {c, a}, both sides, one message through */
 async function hostOf(cookie, headers = {}) {
   const t = (await newToken(cookie, "ends")).body, s = newSigner(), h = await register(s, t.token, { headers });
-  const pipe = async (o) => { const c = await connect(h.id, o), said = await h.L.json(15_000); if (!said?.pipe) throw new Error(`the host heard of no pipe within 15 s (it heard ${JSON.stringify(said)}; the client's end: ${c.leg ? c.leg.closed ?? "open" : `refused, ${c.status}`}, the host's: ${h.L.closed ?? "open"})`); const a = await accept(s, h.id, said.pipe); c.leg.send("x"); return { c: c.leg, a: a.leg, open: await a.leg.next() === "x" }; };
+  const pipe = async (o) => {
+    const c = await connect(h.id, o), said = await h.L.json(15_000);
+    if (!said?.pipe) throw new Error(`the host heard of no pipe within 15 s (it heard ${JSON.stringify(said)}; the client's end: ${c.leg ? c.leg.closed ?? "open" : `refused, ${c.status}`}, the host's: ${h.L.closed ?? "open"})`);
+    const a = await accept(s, h.id, said.pipe);
+    if (!a.leg) throw new Error(`the relay refused the host's accept (HTTP ${a.status}, client's end: ${c.leg?.closed ?? "open"}, host's: ${h.L.closed ?? "open"})`);
+    c.leg.send("x");
+    return { c: c.leg, a: a.leg, open: await a.leg.next() === "x" };
+  };
   return { t, s, id: h.id, L: h.L, pipe };
 }
 /** each time a host's object woke, its next alarm is at the latest when the pipe looked at longest ago is due, `ms` after
@@ -1191,13 +1198,21 @@ const asleep = (async () => {
 
 // ---- …to its time, though another pipe opens at that host shortly before (its accept is the object's next alarm)
 const lateOpen = (async () => {
-  const lim = { "x-test-limits": JSON.stringify({ recheckMs: 6000, acceptMs: 400 }) };
+  // Deliver each accept alarm only once the host has actually accepted. At the second alarm the first pipe
+  // is 5400 + 400 ms old, so its check must still be scheduled for 200 ms later, not another 6000 ms.
+  const lim = { "x-test-limits": JSON.stringify({ recheckMs: 6000, acceptMs: 400, stepAlarms: true }) };
   const [one, two] = [await session(A), await session(A)], h = await hostOf(two, lim);
   const t0 = Date.now(), p = await h.pipe({ cookie: one, headers: lim });
   await gone(one);
-  await sleep(5400 - (Date.now() - t0));
+  const step = async (gap) => {
+    const r = await site(`/__acceptAlarm?host=${h.id}&ms=${gap}`);
+    if (!r.ok) throw new Error(`accept alarm: ${await r.text()}`);
+  };
+  await step(0);
   const q = await h.pipe({ cookie: two, headers: lim });
-  return { open: p.open && q.open && p.c.closed === null, ended: await ended(p, 10_000), ms: Date.now() - t0, looks: await inTime(h.id, 6000), stays: await through(q), h };
+  const open = p.open && q.open && p.c.closed === null;
+  await step(5400);
+  return { open, ended: await ended(p, 10_000), ms: Date.now() - t0, looks: await inTime(h.id, 6000), stays: await through(q), h };
 })();
 
 // ---- …and a host's own link, with no pipe open, within hostRecheckMs (the alarm at registerMs is the first to look when)

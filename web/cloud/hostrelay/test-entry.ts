@@ -14,8 +14,40 @@ import { HostRelay, HOST_RELAY_LIMITS } from "./relay.ts";
 export class TestHostRelay extends HostRelay {
   /** when this object came to memory: another number, and it was put to sleep in between */
   born = Date.now();
+  // lateOpen runs this object's first two accept alarms by hand. The system can deliver one while the
+  // host is still accepting. Remember it, but don't run it until the test has seen a message through.
+  stepAlarms = false;
+  rang = false;
+  firstPipe?: string;
+  async acceptAlarm(gap: number) {
+    const at = await this.ctx.storage.getAlarm();
+    const clients = this.live("connect").map((w) => ({ w, a: this.att(w) }));
+    const latest = clients.find(({ a }) => a.k === "connect" && a.pipe !== this.firstPipe)?.a;
+    if (!this.stepAlarms || clients.length !== (gap ? 2 : 1) || latest?.k !== "connect" || !latest.taken || latest.openedAt === undefined)
+      return new Response("expected a newly accepted pipe", { status: 409 });
+    if (!this.rang && (at === null || at > latest.openedAt + this.L.acceptMs))
+      return new Response("no alarm by the accept deadline", { status: 409 });
+    await this.ctx.storage.deleteAlarm();
+    this.rang = false;
+    // Set the ages at the instant of the alarm. From the second alarm on, the relay schedules and
+    // performs the recheck itself, on the ordinary clock. No other object's clock changes.
+    const seen = Date.now() - this.L.acceptMs;
+    for (const { w, a } of clients) if (a.k === "connect") this.set(w, { ...a, seen: a.pipe === this.firstPipe ? seen - gap : seen });
+    this.firstPipe ??= latest.pipe;
+    if (gap) this.stepAlarms = false;
+    await super.alarm();
+    await this.looked();
+    if (this.looks.at(-1)?.seen !== seen - gap) return new Response("the older pipe did not stay open until its check", { status: 409 });
+    return new Response("ok");
+  }
   /** (the limits kept over a sleep, by x-test-keep: an alarm that wakes the object has them too) */
-  async alarm() { const l = await this.ctx.storage.get<object>("test-limits"); if (l) this.L = { ...HOST_RELAY_LIMITS, ...l }; await super.alarm(); await this.looked(); }
+  async alarm() {
+    if (this.stepAlarms) { this.rang = true; return; }
+    const l = await this.ctx.storage.get<object>("test-limits");
+    if (l) this.L = { ...HOST_RELAY_LIMITS, ...l };
+    await super.alarm();
+    await this.looked();
+  }
   /** after each alarm: the time then, the next alarm, and when the open pipe looked at longest ago was (/__looks) */
   looks: { now: number; alarm: number | null; seen: number | null }[] = [];
   async looked() {
@@ -28,6 +60,7 @@ export class TestHostRelay extends HostRelay {
     if (ms) this.metering.add(new Promise((r) => setTimeout(r, ms)));
   }
   async fetch(req: Request): Promise<Response> {
+    if (new URL(req.url).pathname === "/__acceptAlarm") return this.acceptAlarm(Number(req.headers.get("x-ms")));
     // (/__held: how many held messages the object keeps in its storage)
     if (new URL(req.url).pathname === "/__held") return new Response(String((await this.ctx.storage.list({ prefix: "h:" })).size));
     // (/__stored: the names of all it keeps in its storage)
@@ -66,7 +99,11 @@ export class TestHostRelay extends HostRelay {
       const hook = this;
     }
     const l = req.headers.get("x-test-limits");
-    if (l) this.L = { ...HOST_RELAY_LIMITS, ...JSON.parse(l) };
+    if (l) {
+      const { stepAlarms, ...limits } = JSON.parse(l);
+      this.stepAlarms = !!stepAlarms;
+      this.L = { ...HOST_RELAY_LIMITS, ...limits };
+    }
     if (l && req.headers.get("x-test-keep")) await this.ctx.storage.put("test-limits", JSON.parse(l));
     // (x-test-accounts: HOST_RELAY_ACCOUNTS as changed by a deploy, for this object from now on)
     const acc = req.headers.get("x-test-accounts");
@@ -100,7 +137,7 @@ const waiting: (() => void)[] = [];
 export default {
   async fetch(req: Request, env: HostRelayServerEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
     const url = new URL(req.url);
-    if (["/__held", "/__sids", "/__stored", "/__old", "/__born", "/__looks", "/__again"].includes(url.pathname)) { const id = url.searchParams.get("host") ?? ""; return env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(id)).fetch(`https://relay${url.pathname}`, { headers: { "x-hr-id": id, ...(url.searchParams.get("alarm") ? { "x-alarm": "1" } : {}), "x-ms": url.searchParams.get("ms") ?? "0" } }); }
+    if (["/__held", "/__sids", "/__stored", "/__old", "/__born", "/__looks", "/__acceptAlarm", "/__again"].includes(url.pathname)) { const id = url.searchParams.get("host") ?? ""; return env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(id)).fetch(`https://relay${url.pathname}`, { headers: { "x-hr-id": id, ...(url.searchParams.get("alarm") ? { "x-alarm": "1" } : {}), "x-ms": url.searchParams.get("ms") ?? "0" } }); }
     if (url.pathname === "/__purge") { await purgeHostRelay(env as ShareEnv, url.searchParams.get("account") ?? ""); return new Response("ok"); }
     if (url.pathname === "/__disable") { await disableAccount(env as ShareEnv, url.searchParams.get("account") ?? ""); return new Response("ok"); }
     let e: HostRelayServerEnv = {
