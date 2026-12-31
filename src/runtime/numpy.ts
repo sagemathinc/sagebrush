@@ -1114,6 +1114,15 @@ function wideAdd(d: DType): (x: number, y: number) => number {
     return Number.isSafeInteger(r) && Number.isSafeInteger(x) && Number.isSafeInteger(y) ? r : wideExact(d, "add", r, x, y);
   };
 }
+// (a running sum's step in rt: in a dtype of 32 bits or fewer each value and each partial sum taken modulo 2**32, as C's
+// fixed-width addition is, and wrapped to rt's width when stored. A sum of doubles wrapped only at its end is rounded
+// once it passes 2**53: 2**21 elements of a uint32 array, or two of an int64 one, are enough)
+function addIn(rt: DType): (x: number, y: number) => number {
+  if (isWide(rt)) return wideAdd(rt);
+  if (rt.isInt) return (x, y) => ((x | 0) + (y | 0)) | 0;
+  // (bools added are or'ed, each value first converted to a bool: 2 and -2 give True)
+  return rt.kind === "b" ? (x, y) => (x !== 0 || y !== 0 ? 1 : 0) : (x, y) => x + y;
+}
 function allNonNeg(a: NDArray): boolean {
   let ok = true;
   loop1(a.shape, a.strides, a.offset, (p) => {
@@ -8177,14 +8186,14 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
     // (the operand itself, in its own layout (NumPy's iterator orders the axes by it), its values converted as read)
     const ax = axs === null ? a.shape.map((_, i) => i) : axs;
     if (rt === D.float32) return finish(maskedSum(a, mask, ax, keepdims, rt, (x, y) => f32(x + y), part ? pairwiseCplx32 : pairwise32, cast || rt !== a.dt), axis, keepdims);
-    const add = isWide(rt) ? wideAdd(rt) : (x: number, y: number) => x + y;
+    const add = addIn(rt);
     const r = maskedSum(a, mask, ax, keepdims, rt, add, rt.kind === "f" ? (part ? pairwiseCplx : pairwise) : undefined, cast || rt !== a.dt);
     warnInvalidReduce();
     return finish(r, axis, keepdims);
   }
   if (rt === D.float32) return finish(reduceAxes(src, axesArg(axis, a.ndim), keepdims, rt, init, (x, y) => f32(x + y), part ? pairwiseCplx32 : pairwise32, first), axis, keepdims);
-  // (int64: each partial sum checked, as wideExact)
-  const add = isWide(rt) ? wideAdd(rt) : (x: number, y: number) => x + y;
+  // (each partial sum checked or wrapped: addIn)
+  const add = addIn(rt);
   return finish(reduceAxes(src, axesArg(axis, a.ndim), keepdims, rt, init, add, rt.kind === "f" ? (part ? pairwiseCplx : pairwise) : undefined, first), axis, keepdims);
 }
 // The product of a complex array (or of one into a complex dtype) over the
@@ -8895,7 +8904,7 @@ function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray
   // (a complex operand in a real dtype was taken as its real parts above; never here)
   if (a.dt.cplx) raise(T.TypeError, `${isProd ? "cumprod" : "cumsum"}: a complex array accumulated in the real dtype ${rt.name} would lose its imaginary parts; take .real first`);
   const mul = mulIn(rt, "cumprod");
-  const add = isWide(rt) ? (x: number, y: number) => wideExact(rt, "add", x + y, x, y) : (x: number, y: number) => x + y;
+  const add = addIn(rt);
   // (each element cast to rt before it is accumulated, as NumPy's buffer casts it: a float operand in an integer or bool
   // dtype truncated as floatToInt converts it (a uint64 one kept congruent, wrapped when stored), with the cast's
   // warning; into float32 rounded)
@@ -9449,8 +9458,9 @@ function matmul(x: any, y: any, laid = true, mode: "matmul" | "dot" | "vdot" | "
     });
     return squeezeMatmul(out, a, b, ct);
   }
-  // (int32 and uint32 where a sum may pass 2**53, which a double no longer holds: in 32-bit arithmetic, wrapped as C's)
-  if ((ct === D.int32 || ct === D.uint32) && largest(A) * largest(B) * m >= 2 ** 53) {
+  // (integers of 32 bits or fewer where a sum may pass 2**53, which a double no longer holds: in 32-bit arithmetic,
+  // wrapped as C's; 2**21 values of uint16 are enough. The values are looked at only where the dtype allows such a sum)
+  if (ct.isInt && 2 ** (16 * ct.itemsize) * m >= 2 ** 53 && largest(A) * largest(B) * m >= 2 ** 53) {
     const row = new Int32Array(p);
     loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
       const o = ob(bk);
