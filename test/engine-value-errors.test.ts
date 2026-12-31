@@ -4,8 +4,14 @@ import assert from "node:assert/strict";
 // The library asks the symbolic engine some questions by their errors (is it a polynomial in x? is the system linear?).
 // Such an error is a plain reply: thrown, it trapped the WebAssembly engine, and each question cost an engine instance,
 // also under a call that then answered.  A script of answered solves ran out of the memory its instances were counted for.
+// (always on the WebAssembly engine, whichever the environment asks for: the native one has no instances)
+process.env.SAGEBRUSH_ENGINE = "wasm";
 const c = require("../src/compile.js");
 const E = require("../src/runtime/engine");
+// (chosen, and not what is left when the native one can't start: that says "wasm" too)
+test("these tests have chosen the WebAssembly engine", () => {
+  assert.deepEqual(E.engineInfo(), { backend: "wasm", why: "SAGEBRUSH_ENGINE=wasm" });
+});
 const H = E.retireTest;
 const GiB = 2 ** 30;
 
@@ -15,7 +21,7 @@ function run(code: string): string {
   return String(c.R.importModule("sys")._said);
 }
 
-test("a question answered by an error costs no engine instance, and says what it always said", { skip: E.engineInfo().backend !== "wasm" && "the native engine has no instances" }, async () => {
+test("a question answered by an error costs no engine instance, and says what it always said", async () => {
   if (c.initParser) await c.initParser();
   c.R.importModule("sys").path.push(c.libDir());
   H.setTotals({ instance: null, shared: [3 * GiB, 0], uncertified: 0 });
@@ -61,7 +67,7 @@ say(lambda: expand((x + 1)^3))`.replace(/\^/g, "**"));
   }
 });
 
-test("a call refused as a whole costs no engine instance, and says what it always said", { skip: E.engineInfo().backend !== "wasm" && "the native engine has no instances" }, async () => {
+test("a call refused as a whole costs no engine instance, and says what it always said", async () => {
   if (c.initParser) await c.initParser();
   c.R.importModule("sys").path.push(c.libDir());
   H.setTotals({ instance: null, shared: [3 * GiB, 0], uncertified: 0 });
