@@ -37,7 +37,7 @@ export async function agentCli(argv: string[]): Promise<void> {
   const dir = expand(String(got["--dir"] ?? defaultDir())), file = resolve(expand(what === "export" ? rest[1] ?? nameFor(rest[0] ?? "") : rest.at(-1) ?? ""));
   const ask = async (body: unknown) => {
     const r = await adminCall(dir, "agentfile", body, 1_800_000);
-    if (!r) throw new Error(`no host runs on ${dir.replace(homedir(), "~")}, or it doesn't know this command yet: start it, or upgrade it, and try again`);
+    if (!r) throw new Error(`Sagebrush isn't running on ${dir.replace(homedir(), "~")}, or it doesn't know this command yet: start it, or upgrade it, and try again`);
     if (!r.ok) throw new Error(r.error);
     return r;
   };
@@ -55,5 +55,5 @@ export async function agentCli(argv: string[]): Promise<void> {
     return;
   }
   const t = (await ask({ take: file, how: { mine: !!got["--mine"], moved: !!got["--moved"], asMine: !!got["--as-mine"], again: !!got["--again"], ...(got["--name"] ? { name: String(got["--name"]) } : {}) } })).taken!;
-  console.log(`\nIt's in: "${t.title}"${t.handle ? `, @${t.handle}` : ""}, with ${t.messages} messages${t.files ? ` and ${t.files} files` : ""}. It does nothing until you write to it.${t.unnamed ? `\nIt couldn't have the name it was to have: ${t.unnamed}. You can give it another in the Agents page.` : ""}${t.dropped ? `\n${t.dropped} lines of its log were of kinds this host doesn't know: left out.` : ""}`);
+  console.log(`\nIt's in: "${t.title}"${t.handle ? `, @${t.handle}` : ""}, with ${t.messages} messages${t.files ? ` and ${t.files} files` : ""}. It does nothing until you write to it.${t.unnamed ? `\nIt couldn't have the name it was to have: ${t.unnamed}. You can give it another in the Agents page.` : ""}${t.dropped ? `\n${t.dropped} lines of its log were of kinds Sagebrush doesn't know: left out.` : ""}`);
 }

@@ -18,9 +18,12 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { userInfo } from "node:os";
+import { family, table } from "../agents/left.ts";
+import { endMarked, isOf, mark, marked } from "../agents/marks.ts";
 import { agentEnv } from "../agents/turn.ts";
 import type { Place } from "../files/place.ts";
 import { fingerprint } from "../sessions.ts";
+import { placeFor, tooMany } from "../share.ts";
 
 export const MAIN = "main";
 export const KEEP = 1 << 20, WINDOW = 384 << 10, PIECE = 48 << 10, INPUT_WAITING = 1 << 20, OWN_MAX = 4, ALL_MAX = 16;
@@ -64,6 +67,10 @@ export type TermsOptions = {
   /** a sign-in's terminal ended, however it did: its status is read again */
   signInEnded?: (agent: string, id: string) => void;
   log?: (s: string) => void;
+  /** a device opened a terminal, or typed in one */
+  used?: (key: string) => void;
+  /** everything here is stopped (link/stopping.ts): no terminal ends for want of a page */
+  halted?: () => boolean;
   /** (tests) */
   detachedMs?: number; graceMs?: number; shell?: string[];
 };
@@ -73,7 +80,7 @@ type Kind = "shell" | "folder" | "sign-in";
  *  `me`: what this page is called here, for as long as its connection lasts (as its join is told) */
 type Sub = { v: Viewer; me: string; sent: number; acked: number; size?: Size; told?: string };
 type Term = {
-  id: string; run: string; kind: Kind; dev: string; since: number; size: Size; signIn?: SignIn;
+  id: string; run: string; kind: Kind; dev: string; /** the devices that typed in it */ hands: Set<string>; since: number; size: Size; signIn?: SignIn;
   /** a folder's shell: the folder it was opened in */
   folder?: string;
   p: { pid: number; exitCode: number | null; signalCode: unknown; exited: Promise<number>; kill(s?: number): void };
@@ -108,6 +115,7 @@ export class Terms {
   private stopped = false;
   constructor(private o: TermsOptions) {}
 
+  private uses(key: string) { try { this.o.used?.(key); } catch (e) { this.log(`who used a terminal couldn't be written down: ${(e as Error).message}`); } }
   private log(s: string) { try { this.o.log?.(`[terminal] ${s}`); } catch {} }
   // (the shell is everybody's; any other is found only by its own device's key)
   private at(dev: string, id: string) { return id === MAIN ? MAIN : `${dev}/${id}`; }
@@ -119,14 +127,14 @@ export class Terms {
   }
 
   async open(v: Viewer, id: string, size: Size, from: { cwd?: string; signIn?: SignIn } = {}): Promise<Joined> {
-    if (process.platform === "win32") throw new TermError("this host has no terminal on Windows yet", "unsupported");
+    if (process.platform === "win32") throw new TermError("Sagebrush has no terminal on Windows yet", "unsupported");
     const had = this.live(v, id);
     if (had) return this.join(v, had, null);
     if (id === MAIN && (from.cwd !== undefined || from.signIn)) throw new TermError(`"${MAIN}" is the shell in the home folder`, "refused");
     const kind: Kind = from.signIn ? "sign-in" : id === MAIN ? "shell" : "folder";
     let argv = this.o.shell ?? [loginShell(), "-l"], extra: Record<string, string> = {}, cwd = this.o.place.home, note: string | undefined;
     if (from.signIn) {
-      if (!this.o.signIn) throw new TermError("this host can't sign in from here yet", "unsupported");
+      if (!this.o.signIn) throw new TermError("Sagebrush can't sign in from here yet", "unsupported");
       // (while it's looked up another call may open more: this one is counted until it's done)
       const key = this.at(v.key, id);
       this.room(v.key, key);
@@ -158,7 +166,7 @@ export class Terms {
 
   attach(v: Viewer, id: string, have: number, run?: string): Joined {
     const t = this.terms.get(this.at(v.key, id));
-    if (!t) throw new TermError("that terminal isn't running on the host any more", "gone", this.life);
+    if (!t) throw new TermError("that terminal isn't running any more", "gone", this.life);
     // (bytes counted in another run of it say nothing of this one: all that's kept is sent)
     return this.join(v, t, run === t.run ? have : null);
   }
@@ -183,6 +191,7 @@ export class Terms {
     if (t.waiting + data.length > INPUT_WAITING) throw new TermError("the program isn't reading what's typed: nothing of this was sent to it", "busy");
     for (let i = 0; i < data.length; i += WRITE) t.queue.push(data.subarray(i, i + WRITE));
     t.waiting += data.length;
+    if (data.length && !t.hands.has(v.key)) { t.hands.add(v.key); this.uses(v.key); }
     this.write(t);
     if (key === undefined) return {};
     return { typed: (t.typed.get(key)!.n += data.length), ...(hides(t) ? { hidden: true as const } : {}) };
@@ -253,6 +262,24 @@ export class Terms {
     this.end(t, "ended by the person, in this or another browser");
     return true;
   }
+  /** While everything is stopped: the shell ends, and with it all that was ever started in it, also what was put in the
+   *  background to go on, before the shell does (its end would wake that). Held till then, nothing of it goes on after. How
+   *  many were ended, and how many couldn't be. It throws if what runs can't be told: nothing is said to be ended then. */
+  endShell(): { ended: number; left: number } {
+    if (!this.o.halted?.()) throw new TermError("that's for while everything here is stopped: end the shell instead", "refused");
+    for (const o of this.opening.get(MAIN) ?? []) o.stopped = true;
+    const t = this.terms.get(MAIN), were = endMarked(t && !t.over ? [t.p.pid] : [], (m) => isOf(m, "shell"));
+    if (t) this.end(t, "ended by the person, with all that was started in it");
+    return { ended: were.filter(Boolean).length, left: were.filter((x) => !x).length };
+  }
+  /** While everything is stopped: how many programs there are that were started in the shell, besides itself. */
+  inShell(): number | undefined {
+    if (!this.o.halted?.()) return undefined;
+    const t = this.terms.get(MAIN), all = table(), its = new Set(t && !t.over ? family(all, t.p.pid) : []);
+    for (const [p, m] of marked()) if (isOf(m, "shell") && all.started.has(p) && !family(all, p).has(process.pid)) for (const x of family(all, p)) its.add(x);
+    if (t) its.delete(t.p.pid);
+    return its.size;
+  }
   /** Those running now. The folder of one is said to its own browser only. */
   list(v: Pick<Viewer, "key">) {
     return [...this.terms.values()].filter((t) => !t.over).map((t) => ({ id: t.id, run: t.run, kind: t.kind, since: t.since, attached: t.subs.size, mine: t.dev === v.key, device: fingerprint(t.dev), ...(t.folder !== undefined && t.dev === v.key ? { folder: t.folder } : {}) }));
@@ -262,6 +289,12 @@ export class Terms {
   /** A device was removed from this host: its own terminals end now, and none of its calls under way opens one. */
   deviceRemoved(key: string) {
     this.removed.add(key);
+    // (while everything is stopped, all that its terminals ever started ends with them, and before their shells do: with
+    //  its shell gone the system would wake what was put in the background to go on)
+    if (this.o.halted?.()) try {
+      const its = [...this.terms.values()].filter((t) => t.dev === key && t.kind !== "shell" && !t.over).map((t) => t.p.pid);
+      endMarked(its, (m) => isOf(m, key));
+    } catch (e) { this.log(`not all that a removed device had left here was ended: ${(e as Error).message}`); }
     for (const t of [...this.terms.values()]) if (t.dev === key && t.kind !== "shell") this.end(t, "its device was removed");
   }
   /** End the terminals signing one of these in, whichever device's; when this returns, what ran in them is gone
@@ -300,27 +333,33 @@ export class Terms {
     const opening = [...this.opening.values()].reduce((n, x) => n + x.size, 0);
     if (its.length >= OWN_MAX) throw new TermError(`at most ${OWN_MAX} terminals at once in a browser, besides the shell${its.some((t) => t.over) ? " (one that ended counts until its page has the last of its output)" : ""}: close one first`, "limit");
     // (one place is always the shell's)
-    if (own.length + opening >= ALL_MAX - 1) throw new TermError("too many terminals are open on this host: close one first", "limit");
+    if (own.length + opening >= ALL_MAX - 1) throw new TermError("too many terminals are open here: close one first", "limit");
   }
 
   private start(id: string, kind: Kind, dev: string, size: Size, argv: string[], extra: Record<string, string>, cwd: string, signIn?: SignIn): Term {
-    const t: Term = { id, run: randomBytes(9).toString("base64url"), kind, dev, since: Date.now(), size, signIn, p: null as never, pty: null, ring: Buffer.alloc(KEEP), total: 0, subs: new Map(), queue: [], waiting: 0, writing: false, typed: new Map(), asked: 0, marks: [] };
+    this.uses(dev);
+    const t: Term = { id, run: randomBytes(9).toString("base64url"), kind, dev, hands: new Set(), since: Date.now(), size, signIn, p: null as never, pty: null, ring: Buffer.alloc(KEEP), total: 0, subs: new Map(), queue: [], waiting: 0, writing: false, typed: new Map(), asked: 0, marks: [] };
     let eof!: () => void;
     const read = new Promise<void>((r) => { eof = r; });
-    const p = Bun.spawn(argv, {
-      cwd, env: { ...agentEnv(), ...extra, TERM: "xterm-256color", COLORTERM: "truecolor" },
+    const env = { ...agentEnv(), ...extra, ...(kind === "shell" ? mark("shell") : mark(dev)), TERM: "xterm-256color", COLORTERM: "truecolor" };
+    const full = tooMany();
+    if (full) throw new TermError(full, "limit");
+    const place = placeFor(argv, env, cwd, true);
+    let p!: Term["p"] & { terminal: NonNullable<Term["pty"]> };
+    try { p = Bun.spawn(place.argv, {
+      cwd, env,
       terminal: {
         ...size,
         data: (_: unknown, d: Uint8Array) => this.took(t, d),
         drain: () => { t.writing = false; this.write(t); },
         exit: () => eof(),
       },
-    } as never) as unknown as Term["p"] & { terminal: NonNullable<Term["pty"]> };
+    } as never) as unknown as typeof p; } catch (e) { place.over(); throw e; }
     t.p = p; t.pty = p.terminal;
     this.terms.set(this.at(dev, id), t);
     this.log(`${kind} opened by ${fingerprint(dev)}`);
     // (its last output comes before its end is said; something it left running may hold the terminal open: not waited for)
-    void p.exited.then(async (code) => { await Promise.race([read, new Promise((r) => setTimeout(r, 200))]); this.exited(t, p.signalCode ? -1 : code); });
+    void p.exited.then(async (code) => { place.over(); await Promise.race([read, new Promise((r) => setTimeout(r, 200))]); this.exited(t, p.signalCode ? -1 : code); });
     return t;
   }
 
@@ -401,8 +440,15 @@ export class Terms {
   /** Not kept longer than this: one no page shows, and one that's over whose pages haven't taken the last of its output. */
   private expire(t: Term) {
     clearTimeout(t.detached);
-    t.detached = setTimeout(() => (t.over ? this.drop(this.at(t.dev, t.id)) : this.end(t, "no page came back to it")), this.o.detachedMs ?? 10 * 60_000);
+    const ms = this.o.detachedMs ?? 10 * 60_000, over = () => {
+      if (t.over) this.drop(this.at(t.dev, t.id)); else if (this.o.halted?.()) t.detached = setTimeout(over, ms); else this.end(t, "no page came back to it");
+    };
+    t.detached = setTimeout(over, ms);
   }
+  /** Everything here goes on after a stop: a terminal no page shows has its whole time to be opened again. */
+  goOn() { for (const t of this.terms.values()) if (!t.over && t.detached) this.expire(t); }
+  /** The processes of those that only devices opened and typed in of which `its` is so. */
+  only(its: (key: string) => boolean) { return [...this.terms.values()].filter((t) => !t.over && [t.dev, ...t.hands].every(its)).map((t) => t.p.pid); }
 
   /** End it now: its pages are told why at once, whatever of its output they still lack. */
   private end(t: Term, why: string, later = true) {

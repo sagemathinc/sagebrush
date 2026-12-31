@@ -52,7 +52,7 @@ function forgotten(id?: string) {
   for (const k of [...drafts.keys()]) if (id === undefined || k.startsWith(`${id}:`)) { drafts.delete(k); given.delete(k); changed.delete(k); }
   let shown = "";
   for (const [d, h] of [...windows]) if (id === undefined || h.id === id) { shown = h.name; windows.delete(d); d.close(); d.remove(); }
-  if (shown) toast(id === undefined ? "Sign out was chosen in this browser, so its hosts' chats were closed." : `${shown} was forgotten in this browser, so its chats were closed.`, 5000);
+  if (shown) toast(id === undefined ? "Sign out was chosen in this browser, so its computers' chats were closed." : `${shown} was forgotten in this browser, so its chats were closed.`, 5000);
 }
 if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () => forgotten());
 
@@ -112,7 +112,7 @@ const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "shor
 /** The window of one host's chats. */
 export async function openHostChats(id: string) {
   const record = hostRecords().find((r) => r.id === id);
-  if (!record) { toast("That host isn't paired with this browser."); return; }
+  if (!record) { toast("That computer isn't paired with this browser."); return; }
   const d = document.createElement("dialog");
   d.className = "arts-dlg sb-hostchats";
   d.innerHTML = `<div class="hc-top"><h3>Chats on ${esc(record.name)}</h3><span class="hc-state muted small" role="status"></span><button type="button" class="hc-close ghost" aria-label="Close">✕</button></div>
@@ -122,7 +122,7 @@ export async function openHostChats(id: string) {
         <div class="hc-head"></div>
         <div class="hc-log" aria-live="polite"></div>
         <div class="hc-ask" hidden></div>
-        <form class="hc-compose"><textarea class="hc-text" rows="3" placeholder="Message the agent on this host…"></textarea>
+        <form class="hc-compose"><textarea class="hc-text" rows="3" placeholder="Message the agent on ${esc(record.name)}…"></textarea>
           <div class="hc-row"><label class="hc-steer-l" hidden><input type="checkbox" class="hc-steer" checked> Steer into the running turn</label><span class="hc-grow"></span><button type="button" class="hc-stop" hidden>Stop</button><button type="submit" class="primary hc-send">Send</button></div></form>
       </section>
     </div>`;
@@ -189,7 +189,7 @@ export async function openHostChats(id: string) {
     const chats = [...l!.chats.chats].sort((a, b) => b.updated - a.updated);
     list.innerHTML = chats.length
       ? chats.map((c) => `<button type="button" role="listitem" class="hc-item${c.id === shown ? " on" : ""}" data-id="${esc(c.id)}"><b>${esc(c.title || "New chat")}</b><small class="muted">${esc(AGENT_NAMES[c.agent] ?? c.agent)} · ${esc(when(c.updated))}${c.running ? " · working" : ""}${c.asking ? " · needs you" : ""}</small></button>`).join("")
-      : `<p class="muted small">No chats on this host yet.</p>`;
+      : `<p class="muted small">No chats on ${esc(record!.name)} yet.</p>`;
     for (const b of list.querySelectorAll<HTMLButtonElement>(".hc-item")) b.onclick = () => show(b.dataset.id!);
   }
   function drawChat() {
@@ -225,7 +225,7 @@ export async function openHostChats(id: string) {
     head.innerHTML = `<b class="hc-title">${esc(c.title || "New chat")}</b> <span class="muted small">${esc(AGENT_NAMES[c.agent] ?? c.agent)}</span><span class="hc-grow"></span>
       <select class="hc-model" aria-label="Model">${(named ? models.map((x) => ({ v: x.slug, t: x.name })) : rows(models.map((x) => ({ v: x.slug, t: x.name })), one && { v: one.model, t: one.name }, "Default model")).map((x) => opt(x.v, x.t, x.v === (named ? model : rowOf(model, one?.model)))).join("")}</select>
       ${efforts.length ? `<select class="hc-effort" aria-label="Thinking">${rows(efforts.map((e) => ({ v: e, t: e })), level ? { v: level, t: level } : undefined, "Default thinking").map((x) => opt(x.v, x.t, x.v === rowOf(effort, level))).join("")}</select>` : ""}
-      <button type="button" class="ghost hc-remove" title="Remove this chat from the host (its folder is kept aside there)">Remove</button>`;
+      <button type="button" class="ghost hc-remove" title="Remove this chat from ${esc(record!.name)} (its folder is kept aside there)">Remove</button>`;
     const sel = (cls: string, key: "model" | "effort") => {
       const s = head.querySelector(cls) as HTMLSelectElement | null;
       if (!s) return;
@@ -341,7 +341,7 @@ export async function openHostChats(id: string) {
     const v = document.createElement("dialog");
     v.className = "arts-dlg sb-hostart";
     const body = a.kind === "markdown" ? `<div class="hc-doc">${md(a.body)}</div>`
-      : a.kind === "notebook" ? `<p class="muted">A notebook on ${esc(record!.name)}${a.path ? `: <code>${esc(a.path)}</code>` : ""}. Opening a host's notebooks here comes with notebooks on hosts.</p>`
+      : a.kind === "notebook" ? `<p class="muted">A notebook on ${esc(record!.name)}${a.path ? `: <code>${esc(a.path)}</code>` : ""}. Notebooks of your computers can't be opened here yet.</p>`
       : `<pre class="hc-code">${a.body.length <= 65536 ? colorBlock(a.body, a.lang ?? "") ?? esc(a.body) : esc(a.body)}</pre>`;
     v.innerHTML = `<div class="hc-top"><h3>${esc(a.title)}</h3>${a.path ? `<span class="muted small">${esc(a.path)}</span>` : ""}<button type="button" class="hc-close ghost" aria-label="Close">✕</button></div>${body}`;
     (v.querySelector(".hc-close") as HTMLButtonElement).onclick = () => v.close();

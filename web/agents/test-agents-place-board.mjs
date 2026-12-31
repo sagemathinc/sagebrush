@@ -115,7 +115,7 @@ const PIC = "i" + createHash("sha256").update(Buffer.from(PNG, "base64")).digest
 
 // ---- in the page
 const WRITES = 'open("out.csv", "w").write("a,b\\n1,2\\n")\nimport os\nos.makedirs("/tmp", exist_ok=True)\nopen("/tmp/temporary.txt", "w").write("x")\nprint("wrote", 6 * 7)';
-const FILES = { "/plan.board.json": board([{ id: "a", text: "A note on a host.", x: 0, y: 0 }, { id: "b", text: "Another.", x: 420, y: 0 }], { tools: { keep: "me" } }), "/broken.board.json": "{ not a board",
+const FILES = { "/plan.board.json": board([{ id: "a", text: "A note on a computer.", x: 0, y: 0 }, { id: "b", text: "Another.", x: 420, y: 0 }], { tools: { keep: "me" } }), "/broken.board.json": "{ not a board",
   ...Object.fromEntries([["python", "2 + 389"], ["sage", "factor(2^67-1)"], ["python-own", "3 + 389"], ["writes", WRITES]].map(([n, code]) => [`/run-${n}.board.json`, board([{ id: "c1", code, x: 0, y: 0 }], { mode: n === "writes" ? "python" : n.split("-")[0] })])) };
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
@@ -300,7 +300,7 @@ try {
   await load(true);
   await dbl("plan.board.json");
   await editable();
-  ok("PB-shown", await until(`${node("a")}?.text === "A note on a host."`, 20000, inBoard), "the file's board, in its frame");
+  ok("PB-shown", await until(`${node("a")}?.text === "A note on a computer."`, 20000, inBoard), "the file's board, in its frame");
   const head = await inBoard(`({ name: getComputedStyle(${top("home")}).display, title: ${top("title")}.textContent, edit: !document.querySelector('[data-sbb="edit"]').hidden })`);
   ok("PB-head", head.name === "none" && head.title === "Plan" && head.edit, "in the pane: no name of the site over it, the board's own title, and Edit", head);
   ok("PB-sandbox", await ev(`(() => { const f = ${shown}.querySelector('iframe.board-frame'); try { return !f.contentDocument; } catch { return true; } })()`), "its frame is an origin of its own");

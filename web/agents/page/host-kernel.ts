@@ -509,7 +509,7 @@ export class HostKernelWorker {
     return yes;
   }
   /** The host has no notebooks (it's older, or was put back to an older version). */
-  private old() { return this.refused(`${this.o.place.label} runs an older Sagebrush host, which can't run notebooks: update it.`); }
+  private old() { return this.refused(`${this.o.place.label} runs an older Sagebrush, which can't run notebooks: update it.`); }
   private async refused(why: string) {
     if (this.asking) return;
     this.asking = true;

@@ -119,6 +119,14 @@
   /* (icons.ts's line icons: the size of the words they stand beside) */
   .ic { width: 1.15em; height: 1.15em; vertical-align: -.2em; flex: none; } .artifact-card .ic { width: 20px; height: 20px; } .composer #mic .ic { width: 19px; height: 19px; }
   #threads .thost button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; border-radius: 6px; }
+  #threads .tarch-h { display: flex; align-items: center; gap: 4px; width: 100%; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; padding: 12px 5px 3px 11px; cursor: pointer; text-align: left; }
+  #threads .tarch-h .tcount { margin-left: auto; font-weight: 400; }
+  #threads .tarch { display: flex; align-items: baseline; gap: 5px; padding: 3px 5px 3px 10px; font-size: 14px; color: var(--muted); }
+  #threads .tarch .tname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #threads .tarch small { flex: none; font-size: 12px; }
+  #threads .tarch-out { flex: none; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; padding: 4px; border-radius: 6px; cursor: pointer; text-decoration: underline; }
+  #threads .tarch-out:hover { background: light-dark(#e2ded2, #303431); }
+  #threads .tarch-h:focus-visible, #threads .tarch-out:focus-visible { outline: 2px solid var(--accent2); outline-offset: -1px; }
+  @media (hover: none), (pointer: coarse) { #threads .tarch-h, #threads .tarch-out { min-height: 40px; } }
   #threads .tnone { font-size: 13px; color: var(--muted); padding: 2px 9px 6px 22px; }
   /* (projects: a closed one says what's inside, and a chat of one of several places where it is, quietly) */
   #threads .tmore-room { flex: none; width: 29px; }
@@ -176,6 +184,10 @@
   #ask-drawer .ask-sash:hover, #ask-drawer .ask-sash:focus-visible { background: light-dark(#0001, rgba(255,255,255,.09)); outline: none; }
   #ask-drawer .ask-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 6px 14px; flex: none; }
   #ask-drawer .grow { flex: 1; }
+  #ask-drawer .ask-list:has(+ .ask-desk) { flex: 0 1 auto; }
+  #ask-drawer .ask-desk { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 14px 8px; color: var(--muted); font-size: 12.5px; }
+  #ask-drawer .ask-desk button { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; padding: 3px 4px; border-radius: 6px; }
+  #ask-drawer .ask-tell { text-decoration: underline; text-underline-offset: 2px; }
   #ask-drawer .ask-x { border: 0; background: none; cursor: pointer; font-size: 15px; color: var(--muted); padding: 4px 8px; border-radius: 6px; }
   #ask-drawer .ask-x:hover { background: light-dark(#e2ded2, #303431); color: var(--ink); }
   #ask-drawer .ask-list { overflow-y: auto; flex: 1; min-height: 0; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 12px; }
@@ -1019,6 +1031,8 @@
   /* ==== end of the next UI's shell ==== */
   /* ==== the next UI's chat view (page landing S2): classes only the new parts use (a tool's code, a model getting ready
      on this browser's GPU, a turn's speeds and cost), so the classic page draws as it did ==== */
+  .drawn { display: block; box-sizing: border-box; padding: 0; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--side); color: var(--muted); cursor: pointer; width: min(100%, var(--w) * 1px, min(60vh, 520px) * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h); }
+  .drawn img { display: block; width: 100%; height: 100%; } .drawn span { display: grid; place-items: center; height: 100%; } .drawn:hover { border-color: light-dark(#c9c5b8, #4e514e); }
   details.tool pre.in { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--code); color: inherit; max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 13px; }
   details.tool pre.in:last-child { border-radius: 0 0 8px 8px; }
   /* (tool calls: one that's over is a quiet line of text, several one after the other a line of steps that opens to them;
@@ -1239,6 +1253,7 @@
   .code-more:hover { background: var(--code); }
   .copy-code[hidden] { display: none; }
   .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .back-soon { font-size: 13px; padding: 4px 0; color: var(--muted); }
   .turn-afresh { margin-top: 6px; font-size: 14px; } .turn-afresh p { margin: 0 0 6px; } .turn-afresh label { display: block; margin: 6px 0 0; font-size: 13px; } .turn-afresh small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; } .turn-afresh details { margin-top: 6px; } .turn-afresh summary { color: var(--muted); font-size: 13px; cursor: pointer; width: fit-content; } .turn-afresh details[open] summary { margin-bottom: 6px; }
   :is(.retry-row, .turn-afresh) button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
   .retry-row a.credit-link { font-size: 13px; padding: 4px 6px; align-self: center; color: inherit; } .hcs-key a { color: inherit; }
@@ -1603,8 +1618,8 @@
     <!-- (the next UI: the message board of the person's computers, page/board.ts; there once one of them has a board) -->
     <div id="side-places">
     <button id="side-board" type="button" hidden><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2.3" width="12.4" height="11.4" rx="2"/><path d="M4.8 6h6.4M4.8 9.6h4"/></svg><span>Board</span><span class="bcount" hidden></span></button>
-    <button id="side-memory" type="button" hidden title="What your agents keep in mind, on every host"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h8v8H4zM6.6 6.6h2.8v2.8H6.6zM6 1.8V4M10 1.8V4M6 12v2.2M10 12v2.2M1.8 6H4M1.8 10H4M12 6h2.2M12 10h2.2"/></svg><span>Memory</span><span class="bcount" hidden></span></button>
-    <button id="side-marks" type="button" hidden title="Bookmarks and history from this browser and your paired hosts"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.2h8v11.6l-4-3-4 3z"/></svg><span>Bookmarks and history</span></button>
+    <button id="side-memory" type="button" hidden title="What your agents keep in mind, on every computer"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h8v8H4zM6.6 6.6h2.8v2.8H6.6zM6 1.8V4M10 1.8V4M6 12v2.2M10 12v2.2M1.8 6H4M1.8 10H4M12 6h2.2M12 10h2.2"/></svg><span>Memory</span><span class="bcount" hidden></span></button>
+    <button id="side-marks" type="button" hidden title="Bookmarks and history from this browser and your paired computers"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.2h8v11.6l-4-3-4 3z"/></svg><span>Bookmarks and history</span></button>
     </div>
     <div class="side-split" id="side-split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize the chat list against the files" aria-controls="side-agents"></div>
     <section class="side-sec open" id="side-files">

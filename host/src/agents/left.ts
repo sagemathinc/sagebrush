@@ -28,22 +28,23 @@ function runsStill(by: any): boolean {
 
 /** Every process now (none that has ended and only waits to be collected), with what's right under each, which lead a
  *  session, and which this system tells nothing about. Throws if the list can't be read, or not all of it. */
-type Table = { started: Map<number, string>; under: Map<number, number[]>; leads: Set<number>; kept: number[] };
-function table(): Table {
-  const started = new Map<number, string>(), under = new Map<number, number[]>(), leads = new Set<number>(), kept: number[] = [];
+/** halted: those that are stopped already */
+export type Table = { started: Map<number, string>; under: Map<number, number[]>; leads: Set<number>; kept: number[]; halted: Set<number> };
+export function table(): Table {
+  const started = new Map<number, string>(), under = new Map<number, number[]>(), leads = new Set<number>(), kept: number[] = [], halted = new Set<number>();
   const add = (pid: number, parent: number, at: string, leader: boolean) => { started.set(pid, at); if (leader) leads.add(pid); const u = under.get(parent); if (u) u.push(pid); else under.set(parent, [pid]); };
   if (process.platform === "linux") {
-    for (const n of readdirSync("/proc")) if (/^\d+$/.test(n)) { const s = statOf(Number(n), true); if (s === "kept") kept.push(Number(n)); else if (s) add(Number(n), s.parent, s.started, s.session === Number(n)); }
+    for (const n of readdirSync("/proc")) if (/^\d+$/.test(n)) { const s = statOf(Number(n), true); if (s === "kept") kept.push(Number(n)); else if (s) { add(Number(n), s.parent, s.started, s.session === Number(n)); if (s.halted) halted.add(Number(n)); } }
   } else {
     const r = spawnSync("ps", ["-A", "-o", "pid=,ppid=,stat=,lstart="], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 10_000, maxBuffer: 16 << 20 });
     if (r.status !== 0) throw r.error ?? new Error("the list of processes couldn't be read");
     // (its state says it with an "s")
-    for (const l of (r.stdout ?? "").split("\n")) { const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/.exec(l); if (m && !m[3].startsWith("Z")) add(Number(m[1]), Number(m[2]), m[4], m[3].slice(1).includes("s")); }
+    for (const l of (r.stdout ?? "").split("\n")) { const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/.exec(l); if (m && !m[3].startsWith("Z") && Number(m[1]) !== r.pid) { add(Number(m[1]), Number(m[2]), m[4], m[3].slice(1).includes("s")); if (/^[Tt]/.test(m[3])) halted.add(Number(m[1])); } }
   }
-  return { started, under, leads, kept };
+  return { started, under, leads, kept, halted };
 }
 /** `pid` and every process under it. `within`: but for what leads a session of its own there, and what's under that. */
-function family(t: Table, pid: number, within = false): Set<number> {
+export function family(t: Table, pid: number, within = false): Set<number> {
   const all = new Set([pid]);
   for (const p of all) for (const u of t.under.get(p) ?? []) if (!within || !t.leads.has(u)) all.add(u);
   return all;
@@ -75,6 +76,8 @@ function ending(find: (t: Table) => Set<number>) {
   };
   return { hold, end };
 }
+/** All that `find` finds ends now; whether each could be ended. */
+export const endAll = (find: (t: Table) => Set<number>) => ending(find).end();
 
 /** The commands an agent's program runs: what's under it in a session of its own. Claude Code and Codex both give each
  *  command one, and neither ends it when its turn is stopped; their helpers have none. By process, when it started
@@ -165,23 +168,29 @@ export function runningPrograms(dir: string, log: (s: string) => void = () => {}
     /** false: one that it left may still run. */
     endLeft(): boolean {
       let names: string[], all = true;
-      try { names = readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") log(`[agents] what a killed host left running couldn't be looked up: ${(e as Error).message}`); return (e as NodeJS.ErrnoException).code === "ENOENT"; }
+      try { names = readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") log(`[agents] what a killed Sagebrush left running couldn't be looked up: ${(e as Error).message}`); return (e as NodeJS.ErrnoException).code === "ENOENT"; }
       for (const n of names) {
         const m = LIST.exec(n), f = join(dir, n);
         if (!m) continue;
         if (m[2]) { if (startedAt(Number(m[1])) === null) try { rmSync(f, { force: true }); } catch {} continue; }
         let text: string, k: Kept;
         // (one that can't be read is left for the next start)
-        try { text = readFileSync(f, "utf8"); } catch (e) { log(`[agents] a list of what a host left running couldn't be read; it's kept: ${(e as Error).message}`); all = false; continue; }
-        try { k = JSON.parse(text); if (!Array.isArray(k?.runs)) throw 0; } catch { log("[agents] a list of what a host left running wasn't one; it's removed"); all = false; try { rmSync(f, { force: true }); } catch {} continue; }
+        try { text = readFileSync(f, "utf8"); } catch (e) { log(`[agents] a list of what Sagebrush left running couldn't be read; it's kept: ${(e as Error).message}`); all = false; continue; }
+        try { k = JSON.parse(text); if (!Array.isArray(k?.runs)) throw 0; } catch { log("[agents] a list of what Sagebrush left running wasn't one; it's removed"); all = false; try { rmSync(f, { force: true }); } catch {} continue; }
         // (another host running on this folder: they're its own)
         if (runsStill(k.by)) continue;
         try {
           const ended = ending((t) => left(k, t)).end();
-          if (ended.length) log(`[agents] ended ${ended.length} process${ended.length === 1 ? "" : "es"} left from before the host was killed`);
+          if (ended.length) log(`[agents] ended ${ended.length} process${ended.length === 1 ? "" : "es"} left from before Sagebrush was killed`);
           if (ended.every(Boolean)) rmSync(f, { force: true }); else { all = false; log("[agents] …but not all of them could be; tried again at the next start"); }
-        } catch (e) { log(`[agents] what a killed host left running couldn't be ended; tried again at the next start: ${(e as Error).message}`); all = false; }
+        } catch (e) { log(`[agents] what a killed Sagebrush left running couldn't be ended; tried again at the next start: ${(e as Error).message}`); all = false; }
       }
+      return all;
+    },
+    /** Each process known to be an agent's, a job's or a script's, or to have been under one, by when it started. */
+    known(): Map<number, string> {
+      const all = new Map(runs);
+      for (const l of found.values()) for (const [p, at] of l) all.set(p, at);
       return all;
     },
     onProcess(pid: number | undefined, on: boolean) {

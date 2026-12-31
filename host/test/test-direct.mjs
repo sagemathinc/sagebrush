@@ -20,7 +20,7 @@ import { openAdmission } from "../src/relay/admission.ts";
 import { startRelay } from "../src/relay/relay.ts";
 import { startTransport } from "../src/transport.ts";
 import { VerbTable } from "../src/verbs.ts";
-import { connectClient, keyOf, newDevice } from "./client.mjs";
+import { connectClient, keyOf, newDevice, yes } from "./client.mjs";
 import { check, freePort, tempHome, until } from "./kit.mjs";
 import { sleep, watchdog } from "./relay-kit.mjs";
 
@@ -62,7 +62,7 @@ const limits = { offersPerDevice: 100, offers: 100, connsPerDevice: 3, conns: 6,
 const T = host("h", { mode: "local", limits });
 const at = (H) => ({ url: `${origin}/v1/connect?host=${H.keys.id}`, token: "", hostId: H.keys.id, hostKey: H.keys.noise.raw });
 await until(() => T.link.up);
-const paired = async (H = T, device = newDevice()) => { const r = await connectClient({ ...at(H), device }); const hello = await r.client.hello({ code: H.pairing().code }); return { device, client: r.client, hello }; };
+const paired = async (H = T, device = newDevice()) => { const r = await connectClient({ ...at(H), device }); const hello = await r.client.hello({ code: H.pairing().code }); if (hello.result?.answered === false) yes(H, device); return { device, client: r.client, hello }; };
 
 /** What the page does: a data channel offered over `client`. {answer, pc, open(): its socket once it's open} */
 async function offer(client, change = (s) => s) {
@@ -112,8 +112,8 @@ ok(A.hello.result?.direct === "local", "a host that takes direct connections say
   const B = await paired(off), p = await offer(B.client);
   ok(B.hello.result && B.hello.result.direct === undefined && p.reply.error?.code === ERR.UNKNOWN_METHOD && !off.direct, "a host with it off says nothing of it, and takes none", [B.hello, p.reply]);
   await p.pc.close(); off.stop();
-  const cli = await connectClient({ ...at(T), device: newDevice() });
-  await cli.client.hello({ kind: "cli", code: T.pairing().code });
+  const cd = newDevice(), cli = await connectClient({ ...at(T), device: cd });
+  await cli.client.hello({ kind: "cli", code: T.pairing().code }); yes(T, cd);
   const q = await offer(cli.client);
   ok(!!q.reply.error, "a client that isn't a browser: none", q.reply);
   await q.pc.close(); cli.client.close();

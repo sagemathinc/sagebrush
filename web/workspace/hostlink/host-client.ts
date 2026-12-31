@@ -119,7 +119,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     import("../fleet/channel/noise-core.mjs"), import("../fleet/channel/crypto-noble.mjs"), import("../../../host/src/link/channel.mjs"),
   ]);
   const rs = unb64u(a.key);
-  if (rs.length !== 32) return { failed: { code: 4400, reason: "the host's key isn't 32 bytes" } };
+  if (rs.length !== 32) return { failed: { code: 4400, reason: "that computer's key isn't 32 bytes" } };
   const s = await o.device.noiseKey([rs]);
   const noise = makeNoise(nobleCrypto);
   const hs = initiate(noise, { s, rs, hostId: a.host });
@@ -164,11 +164,11 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   const kill = (code: number, reason: string) => { line?.stop(); try { ws.close(code, reason); } catch {} end(code, reason); };
   const put = (m: Uint8Array | string) => ws.send(m as Uint8Array<ArrayBuffer>);
   // (through the relay: what this browser sends waits here while the host is behind, not at the relay)
-  const line = viaRelay ? paced(put, () => kill(4413, "too much waiting for the host")) : null;
+  const line = viaRelay ? paced(put, () => kill(4413, "too much waiting for that computer")) : null;
   // (open or opening, it's closed by a sign-out, in this tab or another, and the host is told: this browser's key is gone)
   untrack = trackLink(() => { if (ch && !ended) try { for (const m of ch.seal(JSON.stringify({ jsonrpc: "2.0", id: ++n, method: "device.leave", params: {} }))) (line?.send ?? put)(m); } catch {} kill(1000, "signed out"); });
   // (the handshake has `limit` to finish: a socket that opens but never answers fails, and the next way is tried)
-  const late = () => { if (!ch) kill(4408, "the host didn't answer in time"); };
+  const late = () => { if (!ch) kill(4408, "that computer didn't answer in time"); };
   // (to this device, `limit` starts once the socket is open: until then the browser may be asking the person)
   const asks = onThisDevice(a.way);
   let shake = setTimeout(late, asks ? o.askMs ?? ASK_MS : limit);

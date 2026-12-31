@@ -57,7 +57,7 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
     draw(into) {
       const said = el("p", { className: "use-note" });
       said.setAttribute("role", "status");
-      const words = `From its next turn. ${o.agent} keeps to this itself: the host doesn't check it. A command you allow can do anything you can on that host, and use the host's own tools.`;
+      const words = `From its next turn. ${o.agent} keeps to this itself: Sagebrush doesn't check it. A command you allow can do anything you can on that computer, and use Sagebrush's own tools.`;
       // (`kept`: what the person sees as the chat's; `now`: with what they choose)
       let kept = o.mode() ?? "", now: (string | undefined)[] = [], busy = false, wants: string | null = null;
       const lists = o.modes.parts.map((p, i) => choiceList({ name: `mode-${i}`, label: p.label, choices: p.choices.map((c) => ({ value: c.id, label: c.label, about: c.about })), set: (v) => { now[i] = v; void go(); } }));

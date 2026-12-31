@@ -302,7 +302,7 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
     // (before anything is written)
     const read = await readHead(store, job.state), { repo, key } = await openRepo(store, o.core, job.password, job.state);
     let head = read ? parseHead(read.body) : null, etag = read?.etag ?? null;
-    if (head && head.host !== job.host) throw new SaveError("other-host", "another host saves there");
+    if (head && head.host !== job.host) throw new SaveError("other-host", "another computer saves there");
     const staged = new Map<string, Uint8Array>();
     const fetch = partsOf(async (k: string) => {
       const kept = staged.get(k) ?? cache.get(k);

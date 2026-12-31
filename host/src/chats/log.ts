@@ -1,7 +1,8 @@
 // A conversation's event log. The host is its only writer, and numbers every event (seq, from 1, never reused); a
 // client keeps its own copy and asks for "everything after N", and nothing is ever edited in place, so catching up
 // costs only what's new. On disk, per conversation (a folder named by its id):
-//   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META, CHAT_META_HELD)
+//   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META, CHAT_META_HELD,
+//                         CHAT_META_ARCHIVED)
 //   live.jsonl            the events since the last closed chunk, one JSON object per line, appended
 //   waiting.json          only while messages wait, for the turn before them, for their agent's program, or to be tried
 //                         again: what they came with that no event says (Waits), so they're given as they were sent
@@ -27,6 +28,9 @@ export type ChatMeta = {
   thread?: string;
   /** the person's choices for it: a model, a thinking level */
   model?: string; effort?: string;
+  /** an open model's: its temperature, and the most steps of a turn (0: no limit); none: as the host has them. They stay
+   *  with the conversation, whichever agent it's on */
+  temperature?: number; maxSteps?: number;
   /** what its agent may do without asking (agents/modes.ts); none: everything, as its program's default here */
   mode?: string;
   /** the folder the person chose for it to work in while it's on such a mode (agents/folder.ts); none: the host's */
@@ -60,7 +64,13 @@ export type ChatMeta = {
   /** its program no longer had its session, and it goes on in a new one that hasn't been given the end of the chat yet: where
    *  in its log that was, and which agent's (Chats.lost) */
   lost?: { at: number; agent: ChatAgent; };
+  /** its person archived it (Chats.archive): since when, what it was called then, and what that stopped */
+  archived?: { at: number; title: string; stopped: Stopped; /** whoever waited for it was told */ told?: true };
 };
+/** What archiving a conversation stopped, a line for each: its watches, its sensors, its jobs, and what they had seen that its
+ *  agent wasn't told yet. */
+export type Stopped = { watches: string[]; sensors: string[]; jobs: string[]; wakes: string[] };
+export const STOPPED = ["watches", "sensors", "jobs", "wakes"] as const;
 /** Somewhere in an agent's own record: of which session, and what stands there (each driver's own). */
 export type Spot = { in: string; id: string };
 export type Place = Spot & { turn: string; at: number; agent: ChatAgent };
@@ -105,6 +115,7 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.thread === undefined || (typeof m.thread === "string" && THREAD_RE.test(m.thread)))
   && (m.model === undefined || (typeof m.model === "string" && OPT_RE.test(m.model)))
   && (m.effort === undefined || (typeof m.effort === "string" && OPT_RE.test(m.effort)))
+  && (m.temperature === undefined || validTemperature(m.temperature)) && (m.maxSteps === undefined || validSteps(m.maxSteps))
   && (m.mode === undefined || (typeof m.mode === "string" && OPT_RE.test(m.mode)))
   && (m.others === undefined || (typeof m.others === "object" && m.others !== null && Object.entries(m.others).every(([a, c]: [string, any]) => (CHAT_AGENTS as readonly string[]).includes(a) && !!c && typeof c === "object"
     && [c.model, c.effort, c.mode].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))
@@ -113,6 +124,7 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.held === undefined || m.held === true)
   && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
   && (m.lost === undefined || (!!m.lost && Number.isSafeInteger(m.lost.at) && m.lost.at > 0 && CHAT_AGENTS.includes(m.lost.agent)))
+  && (m.archived === undefined || (!!m.archived && Number.isSafeInteger(m.archived.at) && typeof m.archived.title === "string" && !!m.archived.stopped && STOPPED.every((k) => Array.isArray(m.archived.stopped[k]) && m.archived.stopped[k].every((x: unknown) => typeof x === "string"))))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {
@@ -125,20 +137,25 @@ export const CHAT_META: StateFormat<ChatMeta | null> = {
  *  host put back to one from before modes leaves it closed (it says to upgrade), rather than run it without its limits.
  *  One no longer held back is written as version 1 again. */
 const CHAT_META_HELD: StateFormat<ChatMeta | null> = { ...CHAT_META, version: 2 };
+/** The same, of an archived one: a host from before there were any leaves it closed, rather than run it. Taken back out, it's
+ *  written as before. */
+const CHAT_META_ARCHIVED: StateFormat<ChatMeta | null> = { ...CHAT_META, version: 3 };
 const isHeld = (m: ChatMeta) => m.mode !== undefined || m.held === true || Object.values(m.others ?? {}).some((c) => c?.mode !== undefined);
 export function readMeta(path: string): ChatMeta | null {
   let v: unknown;
   try { v = JSON.parse(readFileSync(path, "utf8"))?.v; } catch {}
-  return readState(path, v === 2 ? CHAT_META_HELD : CHAT_META);
+  return readState(path, v === 3 ? CHAT_META_ARCHIVED : v === 2 ? CHAT_META_HELD : CHAT_META);
 }
 export const validOption = (s: string) => OPT_RE.test(s);
+export const validTemperature = (n: unknown): n is number => typeof n === "number" && n >= 0 && n <= 2;
+export const validSteps = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
 /** What no event says of what waits: the turn that waits for its program (`turn`), with the model and thinking level it
  *  started with; the turn whose agent wasn't signed in, and is by now, but no turn could begin yet (`go`); the turn an update
- *  cut off, which goes on after it (`on`), and the one that was to before that, should its agent never have had this one
+ *  cut off, which goes on after it (`on`; `stop`: "Stop everything" did), and the one that was to before that, should its agent never have had this one
  *  (`was`); whose the person said that a message is, by its id (`to`: chats.ts promise); and what was
  *  open beside the chat as each message was sent (by the message's id). */
-export type Waits = { turn?: { id: string; model?: string; effort?: string }; go?: string; on?: string; was?: string; to?: Record<string, string>; context: Record<string, unknown> };
+export type Waits = { turn?: { id: string; model?: string; effort?: string }; go?: string; on?: string; stop?: true; was?: string; to?: Record<string, string>; context: Record<string, unknown> };
 export const WAITING: StateFormat<Waits | null> = {
   name: "waiting messages",
   version: 1,
@@ -176,7 +193,7 @@ export class ConversationLog {
     else {
       const m = readMeta(join(dir, "meta.json"));
       if (!m) throw new Error(`${dir}: no conversation here`);
-      if (m.log > LOG_FORMAT) throw new Error(`${dir}: its log was written by a newer host (format ${m.log}; this host reads up to ${LOG_FORMAT}): upgrade this host`);
+      if (m.log > LOG_FORMAT) throw new Error(`${dir}: its log was written by a newer Sagebrush (format ${m.log}; this one reads up to ${LOG_FORMAT}): upgrade Sagebrush`);
       this.meta = m;
       // (one that can't be read costs the messages what they came with, never the conversation)
       try { this.waits = readState(join(dir, "waiting.json"), WAITING); } catch {}
@@ -248,7 +265,7 @@ export class ConversationLog {
   }
 
   /** Write the meta (or `next`, which becomes the meta only once it's on disk). */
-  saveMeta(next: ChatMeta = this.meta) { writeState(join(this.dir, "meta.json"), isHeld(next) ? CHAT_META_HELD : CHAT_META, next); this.meta = next; }
+  saveMeta(next: ChatMeta = this.meta) { writeState(join(this.dir, "meta.json"), next.archived ? CHAT_META_ARCHIVED : isHeld(next) ? CHAT_META_HELD : CHAT_META, next); this.meta = next; }
 
   /** Write what a restart needs of what waits; null: nothing. */
   saveWaits(next: Waits | null) {

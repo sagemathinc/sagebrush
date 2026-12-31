@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { check, tempHome } from "../../host/test/kit.mjs";
 import { startServe } from "../test-port.mjs";
@@ -20,16 +20,16 @@ const here = dirname(fileURLToPath(import.meta.url)), sleep = (ms) => new Promis
 const { ok, done } = check("agents-settings-walk");
 /** What has the focus: `is`, the words of the control itself (its label, its group's); `in`, the title of the window it's in. */
 const WANT = {
-  "Appearance": { is: /^Appearance/ }, "Terminal colours": { is: /^Terminal/ }, "Voice": { is: /Dictate with the microphone/ },
+  "Appearance": { is: /^Appearance/ }, "Terminal colours": { is: /^Terminal/ }, "Voice": { is: /Dictate with the microphone/ }, "Notifications": { is: /Tell me on the desktop/ },
   "Wakes a day": { is: /^Wakes a day on lab box, at most/ }, "Wakes a day for each paid chat": { is: /^Wakes a day on lab box for each chat with a paid OpenRouter model/ }, "Pause all wake-ups": { is: /^Pause all wake-ups/ },
-  "Agents may read each other's chats": { is: /^They may read each other's chats/ }, "Hold agents' messages to each other": { is: /^Hold their messages to each other/ }, "Messages a day from each other host": { is: /^Messages a day from each other host/ },
-  "Works with your other hosts": { is: /^Its agents share notes and the board with your other hosts/ }, "Paired browsers": { is: /\(this browser\)/ }, "Forget this host": { is: /^Forget this host$/ },
+  "Agents may read each other's chats": { is: /^They may read each other's chats/ }, "Hold agents' messages to each other": { is: /^Hold their messages to each other/ }, "Messages a day from each other computer": { is: /^Messages a day from each other computer/ },
+  "Works with your other computers": { is: /^Its agents share notes and the board with your other computers/ }, "Paired browsers": { is: /\(this browser\)/ }, "Forget a computer": { is: /^Forget lab box$/ },
   "Sign-ins": { in: /^Sign-ins on lab box/ }, "Version and updates": { in: /^Version on lab box/ }, "Memory": { in: /Memory/ },
   "Agent and model": { in: /^Agent and model/ }, "Model settings": { in: /^Model settings/ }, "What it may do": { in: /^What it may do/ }, "What it may use": { in: /^What it may use/ },
   "Open model and its API key": { in: /^(Use an open model|Open model in this browser)$/ },
   "Rename this chat": { is: /^Chat name/ }, "Name and project": { in: /^Name and project/ }, "Project": { in: /^Project/ }, "Import an agent": { in: /^Import an agent/ },
   "Account": { is: /^Account…$/ }, "Sync and storage": { is: /^Sync and storage…$/ }, "Browsers and recovery": { is: /^Browsers and recovery…$/ }, "Sign out everywhere": { is: /^Sign out everywhere…$/ }, "Sign out": { is: /^Sign out$/ }, "Delete account": { is: /^Delete account…$/ },
-  "Help": { is: /^Help$/ }, "Add a host": { in: /host/i }, "Usage and cost": { in: /Usage/ }, "Activity": { in: /Activity/ },
+  "Help": { is: /^Help$/ }, "Add a computer": { in: /computer/i }, "Usage and cost": { in: /Usage/ }, "Activity": { in: /Activity/ },
 };
 const KEYS = "Open model and its API key";
 const OF_CHAT = ["Agent and model", "Model settings", "What it may do", "What it may use", "Rename this chat", "Name and project", "Project"];

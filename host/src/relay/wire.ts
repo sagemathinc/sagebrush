@@ -25,6 +25,12 @@ export function relayOrigin(url: string): string {
   return `${scheme}//${u.hostname.toLowerCase()}${port}`;
 }
 
+/** Which run of a host's program registers ("run" in its register message): a number it makes as it starts, never kept or
+ *  signed. It gives no right; it only tells a host that comes again from a second computer with the same key. */
+export const RUN_RE = /^[A-Za-z0-9_-]{16,64}$/;
+/** Said to that second one, which is kept out (4410) while the first one answers */
+export const TWICE = "another computer is running as this host";
+
 /** What a host signs to register: bound to the relay's own origin and the fresh nonce of this one connection, so a
  *  signature made for one relay, or for an earlier connection, proves nothing at another or later. */
 export const registerText = (origin: string, nonce: string) => `sb-relay/1 register ${origin} ${nonce}`;

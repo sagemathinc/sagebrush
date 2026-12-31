@@ -10,7 +10,7 @@ const CREDENTIAL_G = new RegExp(CREDENTIAL.source, "g");
  *  ordinary word too): in a note, a message or a post that one is masked instead (scrubCredentials), but never in a name (inName) */
 const MIN_KNOWN = 16;
 /** What whoever wrote a text is told when one was masked in it. */
-export const MASKED = "a key this host knows was in it: [key] is in its place";
+export const MASKED = "a key Sagebrush knows was in it: [key] is in its place";
 
 /** Whether text carries a credential: one of the patterns, or one of the host's known secrets. */
 export function hasCredential(text: string, known: readonly string[] = []): boolean {

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 let boot = "";
-type Stat = { parent: number; session: number; started: string };
+type Stat = { parent: number; session: number; started: string; /** it was stopped (Ctrl+Z, a debugger), or is frozen (agents/freeze.ts) */ halted?: true };
 /** Linux: process `pid`'s parent, its session (the process that leads it), and when it started (with the boot it was in);
  *  null: no such process, or one that has ended and only waits to be collected. `sure`: throws where it couldn't be told
  *  (no file could be opened, say), for a list that must not miss one; "kept": this system doesn't tell about that one. */
@@ -17,7 +17,7 @@ export function statOf(pid: number, sure = false): Stat | "kept" | null {
     const f = s.slice(s.lastIndexOf(")") + 2).split(" ");
     if (!f[19] || f[0] === "Z" || f[0] === "X") return null;
     boot ||= readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
-    return { parent: Number(f[1]), session: Number(f[3]), started: `${boot} ${f[19]}` };
+    return { parent: Number(f[1]), session: Number(f[3]), started: `${boot} ${f[19]}`, ...(f[0] === "T" || f[0] === "t" ? { halted: true as const } : {}) };
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code ?? "";
     if (!sure || code === "ENOENT" || code === "ESRCH") return null; // (not there any more)

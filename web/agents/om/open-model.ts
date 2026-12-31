@@ -24,6 +24,7 @@ import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSess
 import { blindNote, changedNote, idsIn, idsOf, idsHeld, leftLine, leftNote, picturesIn, picturesNamed, readsWith, RECENT, recalled, unblinded, withoutPictures, type Earlier, type MessageReader, type Pic, type ReadFile } from "./pictures";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
+import * as whiteboards from "./whiteboard-tools";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
 import { FIND_MESSAGE, findMessage } from "../find-message";
 import { FIND_RULE } from "../../workspace/message-link";
@@ -49,7 +50,7 @@ import { estimatedOpen, keepOpenPrices, openPriceIn, openPriceOf, type OpenPrice
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { allowTraining, everyKey, forgetTraining, keepKey, keepTraining, maySendTraining, mayTrain, offered, onKept, recordWriter, sender, takesKey, theirKey, toAskTraining, writersOf, type Sender } from "./kept-for";
 import { onWhose, whoseNow } from "../../workspace/signed-in";
-import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, tick, type Section } from "./settings";
+import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, STEPS_NOTE, TEMPERATURE_NOTE, tick, type Section } from "./settings";
 
 /** The step cap: a chat that never chose one gets DEFAULT_STEPS (50 since Dec 20; was 12: a chat that chose 12 or 40
  *  keeps it); 0 is unlimited (William, Dec 20: "it's my money, and i'm running this in my browser watching it"): until
@@ -257,7 +258,7 @@ export function tidyReply(t: string, address: (a: string) => boolean = isAddress
 /** What the browsers call a request that ended before its answer did. */
 const LOST = /^(TypeError: )?(network error|Failed to fetch|Load failed|NetworkError\b.*|The network connection was lost)\.?$/i;
 /** A tool call's row in the turn: its words ("Read", "Edited") and what it was about (the address). */
-const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject", find_message: "Looked in this chat" };
+const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", whiteboard_read: "Read the whiteboard", whiteboard_add: "Added to the whiteboard", whiteboard_change: "Changed the whiteboard", whiteboard_delete: "Deleted from the whiteboard", whiteboard_run: "Ran code of the whiteboard", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject", find_message: "Looked in this chat" };
 /** A Python call's first line of code, for its row (the whole code goes with the row, shown when it's opened). */
 const codeLine = (c: unknown) => { const l = String(c ?? "").split("\n").map((x) => x.trim()).filter((x) => x && !x.startsWith("#") && !/^(import|from) /.test(x)); return (l[0] ?? "").slice(0, 120) + (l.length > 1 ? " …" : ""); };
 export function toolRow(tool: string, args: Record<string, unknown> | undefined): { name: string; summary: string } {
@@ -649,6 +650,8 @@ export function openModels(d: OMDeps) {
       //  history fitted to its context: tool results but the last two cut to a line, the rest shortened past the
       //  context's characters; its speeds its own figures)
       const ctxTokens = local ? await orStop(contextFor(m)).catch(() => 0) : 0;
+      // (the whiteboards' tools take about 1,400 characters of what is sent at each step: not in the smallest context)
+      const noBoards = local && ctxTokens > 0 && ctxTokens < 4096;
       if (ac.signal.aborted) return finish("interrupted");
       try {
         spec = local
@@ -725,6 +728,7 @@ export function openModels(d: OMDeps) {
         // (notebook_check's code cells: run on a copy, in this browser's Python)
         runCells: d.files.runCells ?? runCells,
         get sees() { return eyes(); }, seesPlots: true,
+        whiteboards: async () => whiteboards, whiteboardLean: local ? (noBoards ? "none" : true) : false,
       } : null;
       const ft = files ? fileTools(files) : null;
       // (Python's working folder: the chat's own in this browser; its files given to the run, what it saved kept by the
@@ -804,7 +808,7 @@ export function openModels(d: OMDeps) {
           // (this browser's model has the same file tools as any other; the lean prompt only when it has none, as every
           //  prompt token is prefill time on a laptop)
           // (the same tools whichever: on this browser's GPU said in a few words each, with the lean prompt that uses them)
-          specs: files ? (eyes() ? withEyes : (x: ToolSpec[]) => x)((cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : OM_TOOLS)) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
+          specs: files ? (eyes() ? withEyes : (x: ToolSpec[]) => x)((cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN.filter((t) => !noBoards || !t.name.startsWith("whiteboard_")) : OM_TOOLS)) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
           onCall: (s: Step) => {
             if (!s.tool || s.tool === "final") return;
             const id = `t${runs}-${++callNo}`; rowOf.set(s, id); startOf.set(s, Date.now());
@@ -1005,8 +1009,8 @@ export function openModels(d: OMDeps) {
       { title: "Model", cls: "om-set-model", body: [row(Object.assign(document.createElement("span"), { className: "om-set-val", textContent: labelOf(m) }), chg),
         ...(m.provider === "endpoint" ? [tick("om-sees", "It sees pictures", !!m.sees, (v) => update((live) => { live.sees = v; })), note("On: the pictures in your messages, and the plots it makes, are sent to it.")] : seesOf(m) === null ? [] : [note(seesOf(m) ? "It sees pictures: those in your messages, and the plots it makes." : "It can't see pictures.")])] },
       ...(think ? [{ title: "Thinking", cls: "om-set-think", body: [row(think), note("How much it thinks before each step. More is better for mathematics, slower, and costs more: it's paid as output.")] }] : []),
-      { title: "Temperature", body: [row(temp), note("0 gives the steadiest answers; higher ones vary more. A model that thinks does so best at its own.")] },
-      { title: "Max steps", body: [row(steps), note("The most model steps in one turn before it must answer. Unlimited: until it answers, you press Stop, or your key's limit is reached.")] },
+      { title: "Temperature", body: [row(temp), note(TEMPERATURE_NOTE)] },
+      { title: "Max steps", body: [row(steps), note(STEPS_NOTE)] },
       { title: "Web search", cls: "om-set-web", body: or && m.tools !== false
         ? [tick("om-web", "Let the model search the web", webOn(m), (v) => update((live) => { live.web = v; setWebPref(v); })),
           note(`OpenRouter's search (about $0.007 a search, from your key), at most ${WEB_TURN_MAX} a turn; each shown in the chat with its pages. Off: to save money, for privacy, or to benchmark the model alone.`)]

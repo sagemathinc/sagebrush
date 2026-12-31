@@ -54,7 +54,7 @@ const browser = async () => {
   ok(!of(g2, [B.key], [A.key]), "…but none it says after");
   {
     let t = Date.now();
-    const DAY = 86_400_000, S = new Sessions({ path: join(home, "sessions.json"), now: () => t }), pair = (b) => { S.hello(keyOf(b.dev), { code: S.newCode().code, kind: "browser" }); S.setSigner(keyOf(b.dev), b.key); };
+    const DAY = 86_400_000, S = new Sessions({ path: join(home, "sessions.json"), now: () => t }), pair = (b) => { S.hello(keyOf(b.dev), { code: S.newCode().code, kind: "browser" }); S.answerHere(keyOf(b.dev)); S.setSigner(keyOf(b.dev), b.key); };
     pair(A); t += 60 * DAY; pair(B); t += 60 * DAY;
     ok(S.signers().join() === B.key && S.signersLeft().join() === A.key, "a browser unused for 90 days is let go of, and known to have only gone");
     S.removeHere(keyOf(B.dev));
@@ -117,7 +117,7 @@ const keyOfHost = (H) => b64u(H.transport.keys.noise.raw), dataOf = (H, name, li
 const viaRelay = (H) => ({ url: `${url}/v1/connect?host=${H.transport.keys.id}`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, token: TOKEN });
 /** The person's page for a moment: paired with a host, it gives it records, and is gone. */
 async function page(H, who, records, paired = false) {
-  const { client, reply } = await pairedClient({ ...viaRelay(H), device: who.dev }, { kind: "browser", ...(paired ? {} : { code: H.pairingLink().code }) });
+  const { client, reply } = await pairedClient({ yes: H, ...viaRelay(H), device: who.dev }, { kind: "browser", ...(paired ? {} : { code: H.pairingLink().code }) });
   if (!reply?.result) throw new Error(JSON.stringify(reply));
   await client.call("global.hello", { key: who.key });
   const r = await client.call("global.give", { records });
@@ -175,7 +175,7 @@ ok(await until(() => has(B, "before they met")), "what one had: the other has it
 // ---- signed out of the only browser there was, for good, and both hosts start again
 {
   const at = { ...viaRelay(A), device: P.dev };
-  for (const H of [A, B]) { const { client } = await pairedClient({ ...viaRelay(H), device: P.dev }, { kind: "browser" }); await client.call("device.leave", {}); ok((await client.closed).code === 4403, "a browser signs out: its connection ends"); }
+  for (const H of [A, B]) { const { client } = await pairedClient({ yes: H, ...viaRelay(H), device: P.dev }, { kind: "browser" }); await client.call("device.leave", {}); ok((await client.closed).code === 4403, "a browser signs out: its connection ends"); }
   const l = A.transport.sessions.list(), back = await pairedClient(at, { kind: "browser" });
   ok(!l.devices.length && l.left.length === 1 && l.left[0].key === keyOf(P.dev) && back.reply.error?.code === -32003, "…it's in the host's list still, as signed out, and has no way in", l);
   A.stop(); B.stop();
@@ -184,7 +184,7 @@ ok(await until(() => has(B, "before they met")), "what one had: the other has it
   note(A, "with no browser at all");
   ok(await until(() => connected(A) === "beta" && connected(B) === "alpha" && has(B, "with no browser at all")), "both start again, with no browser left: connected, and a note goes over", [A.peers.list(), B.peers.list()]);
   // (…and taken from that list, by another browser: what it had said goes with it)
-  const Q1 = await browser(), { client } = await pairedClient({ ...viaRelay(A), device: Q1.dev }, { kind: "browser", code: A.pairingLink().code });
+  const Q1 = await browser(), { client } = await pairedClient({ yes: A, ...viaRelay(A), device: Q1.dev }, { kind: "browser", code: A.pairingLink().code });
   const listed = (await client.call("device.list", {})).result.left;
   ok(listed.length === 1 && listed[0].left > 0 && connected(A) === "beta", "(another browser has it in the list, as signed out)", listed);
   const r = await client.call("device.remove", { key: listed[0].key });
@@ -227,7 +227,7 @@ const hello = (c) => c.hello({ kind: "host" });
   ok(h.result?.host.id === A.transport.keys.id && ["deployment", "loopback", "direct"].every((k) => !(k in h.result)) && names.has("link.offer"), "a linked one's: let in, and told of no other way in", h);
   const open = [], asked = [...names].filter((n) => n !== "hello");
   for (const n of asked) { const a = await c.call(n, {}); if (!(a.error?.code === -32003 && /isn't for a host/.test(a.error.message))) open.push(n); }
-  const may = ["global.have", "global.hello", "global.take", "peer.agents", "peer.became", "peer.ended", "peer.message", "ping"];
+  const may = ["global.have", "global.hello", "global.take", "peer.agents", "peer.became", "peer.can", "peer.ended", "peer.message", "ping"];
   ok(asked.length > 60 && open.sort().join() === may.join(), `of ${asked.length} verbs it may call ${may.length}`, open);
   ok((await c.call("global.hello", { key: P.key })).error?.code === -32003, "…and may not say that a signing key is its");
   ok((await c.call("global.give", { records: [] })).error, "…nor give records");
@@ -248,13 +248,13 @@ const hello = (c) => c.hello({ kind: "host" });
   const code = A.pairingLink().code, loop = (await asHost(A, keys.noise)).client, b = await loop.hello({ kind: "browser", code });
   ok(b.error?.data?.reason === "unknown" && A.transport.sessions.pairing().state === "open" && !A.transport.sessions.knows(b64u(keys.noise.raw)), "a host's key that says it's a browser, with a pairing code: refused, and the code isn't used", b);
   // (a browser's key that is said to be a host's: neither)
-  const T = await browser(), t = await pairedClient({ ...viaRelay(A), device: T.dev }, { kind: "browser", code });
+  const T = await browser(), t = await pairedClient({ yes: A, ...viaRelay(A), device: T.dev }, { kind: "browser", code });
   ok(t.reply.result, "(a browser is paired)");
   A.global.add([await P.sign("host", keyOf(T.dev), { id: "b".repeat(26), name: "twice", linked: true })], "page");
   ok((await t.client.closed).code === 4403, "a paired browser's key that is said to be a host's: its connection ends");
   for (const kind of ["browser", "host"]) { const x = (await asHost(A, T.dev)).client; ok((await x.hello({ kind })).error?.data?.reason === "unknown", `…and it's refused as a ${kind}`); }
   await sleep(300);
-  ok(logs.some((x) => /alpha: \[hosts\] the key of twice is one of this host's browsers' too/.test(x)), "…nor is it dialed");
+  ok(logs.some((x) => /alpha: \[hosts\] the key of twice is one of this computer's browsers' too/.test(x)), "…nor is it dialed");
   A.transport.sessions.removeHere(keyOf(T.dev));
 }
 // ---- a no while a call of that host's is under way
@@ -322,7 +322,7 @@ const hello = (c) => c.hello({ kind: "host" });
 // ---- much at once: said in few messages, and all of it is there
 {
   await until(() => connected(A) === "beta" && connected(B) === "alpha");
-  const { client } = await pairedClient({ url: `ws://127.0.0.1:${A.transport.loopbackPort}/sagebrush`, hostId: A.transport.keys.id, hostKey: A.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: A.pairingLink().code });
+  const { client } = await pairedClient({ yes: A, url: `ws://127.0.0.1:${A.transport.loopbackPort}/sagebrush`, hostId: A.transport.keys.id, hostKey: A.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: A.pairingLink().code });
   const n0 = B.global.count(), cuts = logs.filter((l) => /4430/.test(l)).length;
   for (let i = 0; i < 900; i++) { A.global.make("note", `muchmuch-${i.toString(16).padStart(8, "0")}`, { kind: "fact", description: `much ${i}`, body: "" }, { host: A.transport.keys.id, name: "alpha" }); if (i % 30 === 0) await sleep(5); }
   ok(await until(() => [...B.global.all()].filter((k) => /^much /.test(k.rec.data.description)).length === 900, 20_000) && logs.filter((l) => /4430/.test(l)).length === cuts, "900 new ones at once: the other has them all, over the same connection", B.global.count() - n0);

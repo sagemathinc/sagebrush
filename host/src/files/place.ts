@@ -223,7 +223,7 @@ export class Place {
     this.race = o.race ?? (() => {});
     this.copyMax = o.copyMax ?? { entries: COPY_ENTRIES_MAX, bytes: COPY_BYTES_MAX };
     const h = normPath(o.home), d = normPath(o.dir);
-    if (!h || !d) throw new Error("the home folder and the host's folder must be absolute paths");
+    if (!h || !d) throw new Error("the home folder and Sagebrush's folder must be absolute paths");
     this.home = h; this.dir = d;
     this.trashDir = join(d, "trash");
     this.dirAtStart = realish(d);
@@ -242,7 +242,7 @@ export class Place {
    *  real path. */
   private reach(abs: string, entry = false): string {
     const r = realish(abs, entry);
-    if (this.inRoots(abs) || this.inRoots(r) || (!entry && this.inRoots(realish(abs, true)))) throw new FsError(`${abs} is this host's own folder: it isn't reachable through Files or an agent's file tools`, "denied");
+    if (this.inRoots(abs) || this.inRoots(r) || (!entry && this.inRoots(realish(abs, true)))) throw new FsError(`${abs} is Sagebrush's own folder: it isn't reachable through Files or an agent's file tools`, "denied");
     return r;
   }
   /** Why `abs` can't be moved away or trashed: the root, the home folder, or a folder holding the host's (as
@@ -251,7 +251,7 @@ export class Place {
     if (abs === "/") throw new FsError("not the whole filesystem", "refused");
     const r = this.reach(abs, true);
     if (abs === this.home || r === realish(this.home)) throw new FsError("not the home folder itself", "refused");
-    if (this.roots().some((d) => under(d, r) || under(d, abs))) throw new FsError(`not ${abs}: this host's own folder is inside it`, "refused");
+    if (this.roots().some((d) => under(d, r) || under(d, abs))) throw new FsError(`not ${abs}: Sagebrush's own folder is inside it`, "refused");
     return r;
   }
   /** Whether `abs` may be reached (for a caller deciding without throwing): null, or why not. */
@@ -560,7 +560,7 @@ export class Place {
     this.reach(from); this.reach(to, true); this.reach(dirname(to));
     // (nothing of the host's folder inside what's copied either)
     const rf = realish(from);
-    if (this.roots().some((d) => under(d, rf) || under(d, from))) throw new FsError(`not ${from}: this host's own folder is inside it`, "refused");
+    if (this.roots().some((d) => under(d, rf) || under(d, from))) throw new FsError(`not ${from}: Sagebrush's own folder is inside it`, "refused");
     this.refuseTaken(to); this.refuseInside(from, to);
     if (!existsSync(dirname(to))) throw new FsError(`no folder ${dirname(to)}`, "not_found");
     // (a link is copied as a link, its text byte for byte (dangling or not), never as what it leads to)
@@ -666,7 +666,7 @@ export class Place {
         settleFolder(this.dir);
       }
     } catch (e) { throw fsError(e); }
-    if (l.dev !== statSync(this.trashDir).dev) throw new FsError(`${abs} is on another disk than this host's Trash: it isn't trashed (move it to the same disk first, or remove it yourself)`, "refused");
+    if (l.dev !== statSync(this.trashDir).dev) throw new FsError(`${abs} is on another disk than the Trash: it isn't trashed (move it to the same disk first, or remove it yourself)`, "refused");
     // A folder reached through a link at its root stays where it is. Only the link goes to Trash.
     const check = expect && l.isDirectory(), link = expect && l.isSymbolicLink();
     const size = l.isDirectory() ? await countAsync(abs, { entries: COUNT_ENTRIES_MAX, bytes: Infinity }).then((c) => (c.over ? -1 : c.bytes)) : l.size;
@@ -723,6 +723,22 @@ export class Place {
       } finally { this.checking.delete(id); }
     }
     return item;
+  }
+  /** A file as it was, put in the Trash before an agent changes it: `data`, called `name`, which a restore puts beside
+   *  `p` (in the home folder, if `p` is on another disk). `p` itself isn't touched. */
+  keep(p: unknown, name: string, data: Uint8Array): TrashItem {
+    const real = this.reach(absOf(p)), base = bytesCut(name.replace(/[\u0000-\u001f/]/g, ""), 150) || "item";
+    try {
+      mkdirSync(join(this.trashDir, ".meta"), { recursive: true, mode: 0o700 });
+      const dir = statSync(dirname(real)).dev === statSync(this.trashDir).dev ? dirname(real) : this.home, now = Date.now();
+      let id = `${now}-${base}`;
+      for (let i = 2; exists(join(this.trashDir, id)) || exists(join(this.trashDir, ".meta", id + ".json")); i++) id = `${now}-${i}-${base}`;
+      const item: TrashItem = { id, path: join(dir, base), time: now, kind: "file", size: data.length }, meta = join(this.trashDir, ".meta", id + ".json"), tmp = `${meta}.${process.pid}.part`;
+      // (the file whole before its record: what the Trash lists is there)
+      try { writeFileSync(join(this.trashDir, id), data, { mode: 0o600, flag: "wx" }); writeFileSync(tmp, JSON.stringify(item), { mode: 0o600 }); renameSync(tmp, meta); }
+      catch (e) { for (const f of [tmp, join(this.trashDir, id)]) try { unlinkSync(f); } catch {} throw e; }
+      return item;
+    } catch (e) { throw fsError(e); }
   }
   trashList(): TrashItem[] {
     let names: string[] = []; try { names = readdirSync(join(this.trashDir, ".meta")); } catch {}

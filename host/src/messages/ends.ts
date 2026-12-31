@@ -82,7 +82,7 @@ export const ENDS_STATE: StateFormat<State> = {
     if (d.news !== undefined && !(Array.isArray(d.news) && d.news.every((x: any) => obj(x) && S(x.host) && N(x.at) && obj(x.news)))) throw new Error("bad news for coordinators");
     if (!Object.values(d.owed).every((l: any) => Array.isArray(l) && l.every((x: any) => obj(x) && S(x.chat) && N(x.at)))) throw new Error("bad messages without an answer");
     if (d.led !== undefined && (!obj(d.led) || !Object.values(d.led).every((x: any) => obj(x) && S(x.turn) && N(x.at) && (x.to === undefined || Array.isArray(x.to) && x.to.every(S))))) throw new Error("bad turns that coordinators heard of");
-    if (d.came !== undefined && (!Array.isArray(d.came) || !d.came.every((x: any) => Array.isArray(x) && S(x[0]) && N(x[1])))) throw new Error("bad ends that other hosts handed over");
+    if (d.came !== undefined && (!Array.isArray(d.came) || !d.came.every((x: any) => Array.isArray(x) && S(x[0]) && N(x[1])))) throw new Error("bad ends that other computers handed over");
     if (d.had !== undefined && (!Array.isArray(d.had) || !d.had.every(S))) throw new Error("bad ends that coordinators had");
     return d as State;
   },
@@ -107,7 +107,7 @@ const utc = (t: number) => `${new Date(t).toISOString().slice(0, 16).replace("T"
 const PROVIDER: ReadonlySet<EndKind> = new Set(["filter", "limit", "credit", "overloaded"]);
 /** What is sensible now. `t`: how the agent is written to. */
 const NOW: Record<EndKind, (t: string) => string> = {
-  filter: () => "This host doesn't try it again and doesn't send it to another provider. Describe the work more clearly, and truthfully, or give it to somebody else, or ask the person. Never try to get round the filter.",
+  filter: () => "Sagebrush doesn't try it again and doesn't send it to another provider. Describe the work more clearly, and truthfully, or give it to somebody else, or ask the person. Never try to get round the filter.",
   full: () => "The person can clear its context and have it go on: ask them, or give the work to somebody else. A new message there may be refused too.",
   limit: (t) => `${t} can't go on until its limit is over: wait for that, or give the work to somebody else.`,
   credit: () => "Only the person can change that: ask them, or give the work to somebody else.",
@@ -187,7 +187,7 @@ export type Ends = ReturnType<typeof openEnds>;
 export function openEnds(o: EndsOptions) {
   const now = o.now ?? Date.now, log = o.log ?? (() => {}), T = { tick: 15_000, off: 15 * 60_000, more: 30_000, ...o.times }, first = join(o.dir, "ends.json"), second = join(o.dir, "ends-2.json");
   let st: State = ENDS_STATE.initial(), stopped = false, writable = true, path = existsSync(second) ? second : first;
-  const clean = (s: string) => scrubCredentials(s, o.known?.() ?? []), place = (h: string) => o.place?.(h) ?? "another host";
+  const clean = (s: string) => scrubCredentials(s, o.known?.() ?? []), place = (h: string) => o.place?.(h) ?? "another computer";
   openFolder(o.dir, log);
   /** What an older file has for coordinators, as it's kept now: which agent each piece is about is known by its turn. */
   function newsOf(b: Before): { out: Out[]; led: Record<string, Led> } {
@@ -216,7 +216,7 @@ export function openEnds(o: EndsOptions) {
       log("[messages] who waits for whom was read from an older kind of ends.json, and is kept in ends-2.json from now on");
     } catch { writable = false; log(`[messages] who waits for whom can't be read (${(e as Error).message}): begun afresh, the file left as it is`); }
   }
-  const commit = (s: Partial<State>) => { if (stopped) throw new Error("this host is stopping"); const next = { ...st, ...s }; if (writable) writeState(path, ENDS_STATE, kept(next)); st = next; arm(); };
+  const commit = (s: Partial<State>) => { if (stopped) throw new Error("Sagebrush is stopping"); const next = { ...st, ...s }; if (writable) writeState(path, ENDS_STATE, kept(next)); st = next; arm(); };
   /** What is said beside something that's done already must not undo it: tried now, and said in the log. */
   const beside = (f: () => void) => { try { f(); } catch (e) { log(`[messages] what became of agents' messages wasn't written down (${(e as Error).message})`); } };
   const them = (e: Asked) => (e.to !== undefined ? `@${o.handleOf(e.to) ?? e.name}` : `@${(e.is && o.nameAway?.(e.host!, e.is)) || e.name}@${place(e.host!)}`);
@@ -228,7 +228,7 @@ export function openEnds(o: EndsOptions) {
   function line(l: Asked[], x: About): string {
     const t = them(l[0]), many = l.length > 1, it = many ? "them" : "it", says = x.says && x.kind ? ` ${PROVIDER.has(x.kind) ? "The provider said" : "The error says"}: ${q(x.says)}.` : "";
     if (x.never) return `[turn ended] ${t} never got ${message(l)}: ${x.kind === "stopped" ? `the person stopped it, or cleared its chat, before ${it === "it" ? "that was" : "they were"} read. ${NOW.stopped(t)}` : x.why ?? `${it} couldn't be given to it. Send ${it} again if ${many ? "they matter" : "it matters"}.`}`;
-    if (x.unsure) return `[turn ended] It isn't known whether ${t} got ${message(l)}: its host stopped just as ${many ? "they were" : "it was"} being given. ${many ? "They aren't" : "It isn't"} given again by itself, so that nothing is done twice. If ${many ? "they still matter" : "it still matters"}, send ${it} again.`;
+    if (x.unsure) return `[turn ended] It isn't known whether ${t} got ${message(l)}: Sagebrush there stopped just as ${many ? "they were" : "it was"} being given. ${many ? "They aren't" : "It isn't"} given again by itself, so that nothing is done twice. If ${many ? "they still matter" : "it still matters"}, send ${it} again.`;
     if (!x.kind) return `[turn ended] ${t} finished its turn without an answer to you. It had ${message(l)}, and ended at ${utc(x.at)}.${x.asks ? " It asked the person something, and may be waiting for that." : ""}${x.wrote ? ` It wrote last, in its own chat: ${q(x.wrote)}.` : ""} Write to it if you still need an answer.`;
     if (x.waits) return `[turn ended] ${t} couldn't begin: ${WHY[x.kind]}.${says} At ${utc(x.at)}, with ${message(l)}. ${many ? "They wait" : "It waits"} there and ${many ? "are" : "is"} given to it once the person has seen to that, so don't send ${it} again. If it can't wait, ask the person or somebody else.`;
     if (x.again) return `[turn ended] ${t}'s turn was cut short: ${WHY[x.kind]}.${says} At ${utc(x.at)}, with ${message(l)}. It goes on by itself at ${utc(x.again)}, so don't send ${it} again. If it can't wait, give the work to somebody else, or ask the person.`;
@@ -441,7 +441,7 @@ export function openEnds(o: EndsOptions) {
         if (r && !r.result && r.error?.code !== ERR.UNKNOWN_METHOD && !l.every((x) => now() - x.at > OUT_MS)) return;
         commit({ out: st.out.filter((x) => !l.includes(x)) });
       }
-    } catch (e) { log(`[messages] another host wasn't told of a turn's end (${(e as Error).message}): tried again`); }
+    } catch (e) { log(`[messages] another computer wasn't told of a turn's end (${(e as Error).message}): tried again`); }
     finally { going.delete(host); }
   }
   /** Another host says what became of messages from here: each is known by its id, and was sent to that host. Throws if it can't
@@ -498,14 +498,14 @@ export function openEnds(o: EndsOptions) {
       // (taken out: nothing more comes from there)
       if (!h) {
         const wait = its.filter((e) => e.expects && !e.old);
-        if (bySender(wait).every((x) => wake(x[0].chat, `[can't be reached] ${them(x[0])} is on a host that doesn't work with this one any more, so you won't hear what became of ${message(x)}. Ask the person.`, `out:${x[0].id}`)) && its.length) drop(its);
+        if (bySender(wait).every((x) => wake(x[0].chat, `[can't be reached] ${them(x[0])} is on a computer that doesn't work with this one any more, so you won't hear what became of ${message(x)}. Ask the person.`, `out:${x[0].id}`)) && its.length) drop(its);
         continue;
       }
       if (h.connected) { off.delete(host); continue; }
       if (!off.has(host)) off.set(host, t);
       const since = off.get(host)!, wait = its.filter((e) => e.expects && !e.off && !e.old);
       if (t - since < T.off) continue;
-      const said = bySender(wait).filter((x) => wake(x[0].chat, `[can't be reached] ${place(host)}, where ${them(x[0])} is, hasn't been connected since ${utc(since)}. It had ${message(x)}, and may still work there: don't send ${x.length > 1 ? "them" : "it"} again. You hear what became of ${x.length > 1 ? "them" : "it"} when that host is back. If you can't wait, ask somebody else, or the person.`, `off:${x[0].id}`)).flat();
+      const said = bySender(wait).filter((x) => wake(x[0].chat, `[can't be reached] ${place(host)}, where ${them(x[0])} is, hasn't been connected since ${utc(since)}. It had ${message(x)}, and may still work there: don't send ${x.length > 1 ? "them" : "it"} again. You hear what became of ${x.length > 1 ? "them" : "it"} when that computer is back. If you can't wait, ask somebody else, or the person.`, `off:${x[0].id}`)).flat();
       if (said.length) commit({ asked: st.asked.map((e) => (said.some((x) => x.id === e.id) ? { ...e, off: true as const } : e)) });
     }
   }
@@ -560,6 +560,15 @@ export function openEnds(o: EndsOptions) {
     for (const chat of chats) look(chat);
   }
   const find = (id: string) => st.asked.find((e) => e.id === id);
+  /** Nothing is kept any more of what a conversation was sent, or sent; `out`: what other hosts are still told of it. */
+  function without(chat: string, out: Out[], gone = false) {
+    const { [chat]: told, ...led } = st.led ?? {};
+    if (!out.length && !(gone && told) && !again.has(chat) && !st.owed[chat] && !st.asked.some((e) => e.chat === chat || e.to === chat) && !st.due.some((e) => e.chat === chat) && !Object.values(st.owed).some((l) => l.some((x) => x.chat === chat))) return;
+    const owed = Object.fromEntries(Object.entries(st.owed).flatMap(([k, l]) => { const rest = l.filter((x) => x.chat !== chat); return k !== chat && rest.length ? [[k, rest]] : []; }));
+    again.delete(chat);
+    commit({ asked: st.asked.filter((e) => e.chat !== chat && e.to !== chat), due: st.due.filter((e) => e.chat !== chat), out: [...st.out, ...out], owed, ...(gone && told ? { led } : {}) });
+    for (const host of new Set(out.map((x) => x.host))) void send(host);
+  }
   return {
     /** The host is up: what ended as it stopped, or before anyone was told. */
     start() { if (st.since === undefined) beside(() => commit({ since: now() })); for (const chat of o.chats.ids()) fresh.add(chat); tick(); },
@@ -589,7 +598,7 @@ export function openEnds(o: EndsOptions) {
     old(id: string, say: boolean) {
       const e = find(id);
       if (!e || e.old) return;
-      if (say && e.expects) wake(e.chat, `[can't be told] ${them(e)} has ${message([e])}, but ${place(e.host!)} has an older version of this host, which can't say when a turn ends: you won't be told if there's no answer.`, `old:${id}`);
+      if (say && e.expects) wake(e.chat, `[can't be told] ${them(e)} has ${message([e])}, but ${place(e.host!)} has an older Sagebrush, which can't say when a turn ends: you won't be told if there's no answer.`, `old:${id}`);
       beside(() => commit({ asked: st.asked.map((x) => (x.id === id ? { ...x, old: true as const } : x)) }));
     },
     failed,
@@ -627,11 +636,16 @@ export function openEnds(o: EndsOptions) {
     forget(chat: string) {
       for (const e of st.asked.filter((x) => x.to === chat && x.chat !== chat)) wake(e.chat, `[turn ended] ${them(e)} won't answer ${message([e])}: its chat was removed before it was done with that. Ask the person if you still need it.`, `never:${e.id}`);
       const out = st.due.filter((e) => e.chat === chat).map((e): Out => ({ host: e.host, at: now(), end: { turn: e.id, at: now(), kind: "stopped", never: true, ids: [e.orig] } }));
-      const owed = Object.fromEntries(Object.entries(st.owed).flatMap(([k, l]) => { const rest = l.filter((x) => x.chat !== chat); return k !== chat && rest.length ? [[k, rest]] : []; }));
-      again.delete(chat); fresh.delete(chat);
-      const { [chat]: _, ...led } = st.led ?? {};
-      beside(() => commit({ led, asked: st.asked.filter((e) => e.chat !== chat && e.to !== chat), due: st.due.filter((e) => e.chat !== chat), out: [...st.out, ...out], owed }));
-      for (const e of out) void send(e.host);
+      fresh.delete(chat);
+      beside(() => without(chat, out, true));
+    },
+    /** A conversation was archived. Who wrote what its agent never got hears that elsewhere (main.ts onArchived; a sender on another
+     *  host, as that asks); here, who wrote what it had, of a turn that was still to go on. False: one couldn't be told now. */
+    archived(chat: string): boolean {
+      const had = (e: { id: string }) => { const is = o.chats.became?.(chat, e.id); return is === "had" || is === "unsure"; };
+      for (const e of st.asked.filter((x) => x.to === chat && x.chat !== chat && !x.answered && had(x))) if (!wake(e.chat, `[turn ended] ${them(e)} won't answer ${message([e])}: its person archived it before it was done with that. Don't wait for it: nothing reaches it till its person takes it back out.`, `archived:${e.id}`)) return false;
+      without(chat, st.due.filter((e) => e.chat === chat && had(e)).map((e): Out => ({ host: e.host, at: now(), end: { turn: e.id, at: now(), kind: e.answered ? null : "stopped", ids: [e.orig], ...(e.answered ? { answered: [e.orig] } : {}) } })));
+      return true;
     },
     stop() { stopped = true; clearInterval(timer); clearTimeout(next); },
   };

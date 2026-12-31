@@ -24,7 +24,7 @@ const heardLate = (agent) => (agent === "claude" ? lines(process.env.STUB_REQUES
 const given = (agent) => agent === "claude" ? lines(process.env.STUB_REQUESTS).map((x) => x.text) : lines(process.env.STUB_LOG).filter((x) => x.turnStart).map((x) => x.turnStart.text);
 const FROM = "[From this host, not the person's words: ";
 const PERSON = /^\[From this host, not the person's words: the person stopped (your last turn|an earlier turn of yours)\. Don't take that work up again unless [^\]]*\]\n\n/;
-const NOBODY = (why) => (t) => t.startsWith(`${FROM}your last turn was cut off because ${why}. This host had received no Stop from the person, whatever your session says. Check what the commands it cut off did, then go on.]\n\n`);
+const NOBODY = (why) => (t) => t.startsWith(`${FROM}your last turn was cut off because ${why}. Sagebrush had received no Stop from the person, whatever your session says. Check what the commands it cut off did, then go on.]\n\n`);
 
 const HELD = (which) => (x) => x.startsWith(`${FROM}the person stopped ${which}, and hasn't written since. Don't take that work up again unless they ask.]\n\n`);
 
@@ -236,7 +236,7 @@ for (const agent of ["claude", "codex"]) {
   ok(ends().at(-1).ended?.by === "host" && ends().at(-1).ended.why === "stopped", `${agent}: the host stops: the log says it was the host`, ends().at(-1));
   C = open(name);
   t = await next("the tests pass", { from: "helper" });
-  ok(NOBODY("this host stopped or restarted")(t) && /A message from @helper/.test(t), `${agent}: …said after the restart, before whatever comes next`, t);
+  ok(NOBODY("Sagebrush stopped or restarted")(t) && /A message from @helper/.test(t), `${agent}: …said after the restart, before whatever comes next`, t);
   await only("said");
 
   // ---- its service stopped: the program is ended too, at the same moment, and the host while it finds out why
@@ -252,7 +252,7 @@ for (const agent of ["claude", "codex"]) {
   delete process.env.STUB_SLOW_END;
   C = open(name);
   t = await next("go on");
-  ok(NOBODY("this host stopped or restarted")(t), `${agent}: …and it wasn't the person`, t);
+  ok(NOBODY("Sagebrush stopped or restarted")(t), `${agent}: …and it wasn't the person`, t);
 
   // ---- the host killed (what's on disk at that moment is all there is)
   await running();
@@ -262,7 +262,7 @@ for (const agent of ["claude", "codex"]) {
   name = killed; C = open(name);
   C.stopAll(); C = open(name); // (and started twice)
   { const k = given(agent).length; C.wake(id, { id: `w${++n}`, text: "the build is green" }); await until(() => given(agent).length > k); await idle(); t = given(agent).at(-1); }
-  ok(NOBODY("this host or this computer stopped without warning")(t) && t.endsWith("the build is green"), `${agent}: the host killed: the line says so, before a wake too`, t);
+  ok(NOBODY("Sagebrush or this computer stopped without warning")(t) && t.endsWith("the build is green"), `${agent}: the host killed: the line says so, before a wake too`, t);
   await only("said");
 
   // ---- an upgrade that can't wait
@@ -271,7 +271,7 @@ for (const agent of ["claude", "codex"]) {
   ok(ends().at(-1).ended?.by === "host" && ends().at(-1).ended.why === "upgrade", `${agent}: an upgrade that can't wait: the log says the host ended it`, ends().at(-1));
   C.stopAll(); C = open(name);
   t = await next("go on");
-  ok(NOBODY("this host restarted for an upgrade")(t), `${agent}: …and so does its next turn`, t);
+  ok(NOBODY("Sagebrush restarted for an upgrade")(t), `${agent}: …and so does its next turn`, t);
   await only("said");
 
   // ---- stopped, then a turn that never reached the agent's work: still said
@@ -288,13 +288,13 @@ for (const agent of ["claude", "codex"]) {
   { const l = C.get(id), append = l.append; let full = true; l.append = (...a) => { if (full) throw new Error("the disk is full"); return append.call(l, ...a); };
     await idle(); await sleep(200); full = false; l.append = append; }
   t = await next("go on");
-  ok(NOBODY("this host couldn't write the conversation to its disk")(t), `${agent}: a turn the host ended as its log couldn't be written: the line says so`, t);
+  ok(NOBODY("Sagebrush couldn't write the conversation to its disk")(t), `${agent}: a turn the host ended as its log couldn't be written: the line says so`, t);
   await running();
   { const l = C.get(id), append = l.append; l.append = () => { throw new Error("the disk is full"); };
     await idle(); await sleep(200); C.stopAll(); l.append = append; }
   C = open(name);
   t = await next("go on");
-  ok(NOBODY("this host or this computer stopped without warning")(t), `${agent}: …and restarted before it could say why`, t);
+  ok(NOBODY("Sagebrush or this computer stopped without warning")(t), `${agent}: …and restarted before it could say why`, t);
   await only("said");
 
   // ---- another agent's message and a wake while a tool runs: neither ends the turn, nor its tool

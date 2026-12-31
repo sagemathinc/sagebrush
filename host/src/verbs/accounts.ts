@@ -9,7 +9,7 @@
 //                                       all a host's own window shows, at once: the sign-ins as last heard (asking: not
 //                                       yet), asked again behind the answer. accounts.list waits for the programs
 //   accounts.choice {ask?, move?}     -> {ask, move}   (what's chosen for the subscriptions here, changed first by what's given. ask:
-//                                       Claude Code is asked how much each is used, on until turned off; move: a chat goes to
+//                                       Claude Code and Codex are asked how much each is used, on until turned off; move: a chat goes to
 //                                       another one while its own has room, off until turned on. An older host has no such verb)
 //   accounts.who {identity}           -> {who?} (a past turn, even after sign-out, till that sign-in is removed)
 //   accounts.add {agent, name?}       -> {id}               (not signed in yet: that's done in a terminal on the host)
@@ -43,12 +43,12 @@ export function registerAccountVerbs(t: VerbTable, accounts: Pick<AccountChoice,
     try { return await f(); } catch (e) {
       if (e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message);
       log(`[accounts] ${what} failed (${String((e as NodeJS.ErrnoException)?.code ?? "no code").slice(0, 40)})`);
-      throw new VerbError(ERR.INTERNAL, "the host couldn't do that: its log says more");
+      throw new VerbError(ERR.INTERNAL, "Sagebrush couldn't do that: its log says more");
     }
   };
   t.register({ name: "accounts.who", params: (raw) => str(only(raw, "identity"), "identity", { max: 32 }), handler: (id) => ({ who: accounts.who(id) }) });
   t.register({ name: "accounts.list", params: (raw) => (only(raw), {}), handler: () => told("the list", async () => ({ agents: await accounts.list() })) });
-  t.register({ name: "host.facts", params: (raw) => (only(raw), {}), handler: (_p, ctx) => told("the host's facts", async () => ({ agents: accounts.now(), ...devices(ctx), ends: true })) });
+  t.register({ name: "host.facts", params: (raw) => (only(raw), {}), handler: (_p, ctx) => told("Sagebrush's facts", async () => ({ agents: accounts.now(), ...devices(ctx), ends: true })) });
   t.register({
     name: "accounts.choice",
     params: (raw) => { const o = only(raw, "ask", "move"); for (const k of ["ask", "move"]) if (o[k] !== undefined && typeof o[k] !== "boolean") throw new VerbError(ERR.BAD_PARAMS, `${k}: true or false`); return o as { ask?: boolean; move?: boolean }; },

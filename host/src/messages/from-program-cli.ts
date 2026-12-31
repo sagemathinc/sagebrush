@@ -31,7 +31,7 @@ export async function fromProgramCli(argv: string[]): Promise<void> {
   const until = Date.now() + wait * 1000;
   let r = await adminCall(dir, "send", body);
   while (!r && Date.now() < until) { await new Promise((ok) => setTimeout(ok, Math.min(1000, Math.max(50, until - Date.now())))); r = await adminCall(dir, "send", body); }
-  if (!r) throw new Error(`not known to be sent: no host answered on ${dir.replace(homedir(), "~")} for ${wait} seconds, or it doesn't know this command yet`);
+  if (!r) throw new Error(`not known to be sent: Sagebrush didn't answer on ${dir.replace(homedir(), "~")} for ${wait} seconds, or it doesn't know this command yet`);
   if (!r.ok) throw new Error(r.error);
   for (const s of r.sent) (s.is === "failed" ? console.error : console.log)(`@${s.name}  ${s.is === "sent" ? "sent" : s.is === "held" ? "written down, and held for now" : "NOT sent"}${s.why ? `: ${s.why}` : ""}`);
   if (r.sent.some((s) => s.is === "failed") || !r.sent.length) process.exitCode = 1;

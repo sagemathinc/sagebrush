@@ -10,6 +10,7 @@ import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkPublicKey } from "../../web/workspace/fleet/core/ed25519.mjs";
 import { parse, signedBytes, TYPES } from "../../web/workspace/e2e/core/envelope.mjs";
+import { browserCode } from "../../web/workspace/hostlink/device-code.ts";
 import { LABELS } from "../../web/workspace/e2e/labels.ts";
 import { AccountLists, LIST_MAX } from "../src/link/account-lists.ts";
 import { CHANNEL_LABEL, channelText, readIdentity, readVoucher, VOUCHER_LABEL, voucherText } from "../src/link/vouch.ts";
@@ -44,7 +45,7 @@ const says = (b, ch, { of = OF, host = H, kind = "browser", voucher } = {}) => (
 /** A voucher by `a` for `b`; `o` changes what it says before it's signed. */
 const vouch = (a, b, o = {}) => { const v = { of: OF, host: H.id, hostKey: H.key, identity: b.id, kind: "browser", name: b.name, by: a.id, at: t, ...o }; return { ...v, sig: a.sign(voucherText(v)) }; };
 /** `b` paired with `s` by its code; its channel key. */
-const pair = (s, b, kind = "browser") => { const ch = key(); const r = s.hello(ch, { kind, code: s.newCode().code, identity: says(b, ch, { kind }) }); if (!r.ok) throw new Error(r.message); return ch; };
+const pair = (s, b, kind = "browser") => { const ch = key(); const r = s.hello(ch, { kind, code: s.newCode().code, identity: says(b, ch, { kind }) }); if (!r.ok) throw new Error(r.message); if (r.device.unanswered) s.answerHere(ch); return ch; };
 const enter = (s, b, voucher, o = {}) => { const ch = o.ch ?? key(); return { ch, ...s.hello(ch, { kind: o.kind ?? "browser", name: "what it calls itself", identity: says(b, ch, { kind: o.kind, of: o.of, voucher }) }) }; };
 const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; } ok(e instanceof DeviceError && re.test(e.message), what, e?.message); };
 /** the key a browser has now */
@@ -107,7 +108,7 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   const s = S(), A = browser(), face = "\u{1f600}";
   pair(s, A);
   const names = [face.repeat(40), face.repeat(41), face.repeat(80), `x${face.repeat(79)}`, "x".repeat(80)].map((name) => { const b = browser(name); if (!enter(s, b, vouch(A, b)).ok) throw new Error("not let in"); return s.list().devices.find((d) => d.identity === b.id).name; });
-  ok(names.join() === [face.repeat(40), face.repeat(40), face.repeat(40), `x${face.repeat(39)}`, "x".repeat(80)].join(), "a voucher with a long name of emoji: let in, the name cut between two of them", names);
+  ok(names.join() === [face.repeat(20), face.repeat(20), face.repeat(20), `x${face.repeat(19)}`, "x".repeat(40)].join(), "a voucher with a long name of emoji: let in, the name cut between two of them", names);
   let again = null, e = null; try { again = new Sessions({ path: s.o.path, now, host: H }); } catch (x) { e = x; }
   ok(again?.list().devices.length === 6 && again.list().devices.slice(1).every((d, i) => d.name === names[i]), "…and the list has them so when it's read again", e?.message);
 }
@@ -216,7 +217,7 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
     refused(enter(s, A, undefined, { of }), "identity", `a known browser that says it's ${w}: refused, with a new channel key`);
     refused(s.hello(chA, { kind: "browser", identity: says(A, chA, { of }) }), "identity", "…and with its own");
     const X = browser(), chX = key();
-    ok(s.hello(chX, { kind: "browser", code: s.newCode().code, identity: says(X, chX, { of }) }).ok && enter(s, B, vouch(X, B, { of }), { of }).ok, `(${w} browser, paired by the host's code, lets in its own)`);
+    ok(s.hello(chX, { kind: "browser", code: s.newCode().code, identity: says(X, chX, { of }) }).ok && !enter(s, B, vouch(X, B, { of }), { of }).ok && s.answerHere(chX) && enter(s, B, vouch(X, B, { of }), { of }).ok, `(${w} browser, paired by the host's code, lets in its own once the person said yes to it, and not before)`);
     refused(enter(s, browser(), vouch(X, browser())), "voucher", "(but none of this one)");
   }
 }
@@ -272,6 +273,37 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   const l = new Sessions({ path: s2.o.path, now, host: H }).list();
   ok(r.ok && day() === 91 && l.left.length === 0 && l.devices.length === 1 && l.devices[0].lastUsed === day0 + 89 * DAY, "unused for 89 days, it says who it is: that is its last use, also in the file, and it isn't let go two days later", l);
 }
+// ---- a browser that waits, back with a new channel key: another code, and the same request
+{
+  const s = S(), A = browser(), ch = key(), shows = (k) => browserCode(H.id, unb64u(k, 32)); pair(s, browser());
+  const by = s.list().devices[0].key; s.hello(ch, { kind: "browser", code: s.newCode().code, identity: says(A, ch) });
+  s.answer(by, ch, "0000-0000-0000"); const ends = s.asking(s.here(ch)).ends; t += 60_000;
+  const ch2 = key(), r = s.hello(ch2, { kind: "browser", identity: says(A, ch2) });
+  ok(r.ok && r.device.unanswered && s.asking(r.device).ends === ends && s.answer(by, ch2, shows(ch)).left === 3 && s.answer(by, ch2, shows(ch2)).answered === true && s.allowed(ch2) !== null, "one that waits comes back with a new key: its end and its count go on, its old code is wrong, its new one right", r);
+}
+// ---- how often it may ask goes by who it is, over new keys and new codes; removed, a new key of the same browser is refused
+{
+  const s = S(), A = browser(), MIN = 60_000, ks = [key(), key(), key(), key()], code = () => s.newCode().code; pair(s, browser());
+  const by = s.list().devices[0].key; s.hello(ks[0], { kind: "browser", code: code() });
+  s.identify(ks[0], says(A, ks[0])); t += 10 * MIN; s.askAgain(ks[0]);
+  s.remove(by, ks[0]);
+  let no; try { s.askAgain(ks[0]); } catch (e) { no = e.message; }
+  ok(/only a device that computer knows/.test(no) && s.hello(ks[1], { kind: "browser", identity: says(A, ks[1]) }).reason === "browser-removed", "removed while it waited: it can't ask, nor can the same browser with a new key", no);
+  const r = s.hello(ks[1], { kind: "browser", code: code(), identity: says(A, ks[1]) }); t += 10 * MIN;
+  ok(r.ok && r.device.unanswered && s.asking(s.here(ks[1])).over === "asked", "by a new link it asks once more: its third request today, though its key is new", s.asking(s.here(ks[1])));
+  s.remove(by, ks[1]); const r2 = s.hello(ks[2], { kind: "browser", code: code(), identity: says(A, ks[2]) });
+  ok(r2.ok && s.asking(r2.device).over === "asked" && s.answer(by, ks[2], browserCode(H.id, unb64u(ks[2], 32))).over === "asked", "…and by the link after that it comes in having no request left", s.asking(r2.device));
+}
+// ---- one that waits proves who it is: let in at once if that one is here or signed out, not if it was let go as idle
+{
+  const day = 86400_000; for (const [away, what, yes] of [[[1], "signed out yesterday", true], [[45, 46], "signed out 91 days ago", false]]) {
+    const s = S(), A = browser(), first = key(), ch = key(), by = key(); s.hello(by, { kind: "browser", code: s.newCode().code });
+    s.hello(first, { kind: "browser", code: s.newCode().code, identity: says(A, first) }); s.answerHere(first); s.leave(first);
+    for (const d of away) { t += d * day; s.here(by); }
+    s.hello(ch, { kind: "browser", code: s.newCode().code }); const r = s.identify(ch, says(A, ch));
+    ok(r.ok && !!r.device.unanswered === !yes, `one that waits proves it's a browser ${what}: ${yes ? "it's in" : "it waits on"}`, r);
+  }
+}
 // ---- removed from the account, or from this host
 {
   const s = S(), A = browser(), B = browser(), C = browser(), chA = pair(s, A);
@@ -288,7 +320,7 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   ok(s.refuse(chA, [B.id, C.id]).removed === 0 && events.length === 0 && file() === before, "said again at each connection: nothing changes, nothing is written");
   throws(() => s.refuse(chA, [A.id]), /can't refuse itself/, "a browser can't refuse itself");
   ok(s.allowed(chA) !== null, "…and is still there");
-  throws(() => s.refuse(key(), [A.id]), /only a device this host knows/, "a device the host doesn't know can refuse nobody");
+  throws(() => s.refuse(key(), [A.id]), /only a device that computer knows/, "a device the host doesn't know can refuse nobody");
   ok(new Sessions({ path: s.o.path, now, host: H }).hello(rB.ch, { kind: "browser" }).reason === "removed" && enter(new Sessions({ path: s.o.path, now, host: H }), B, vouch(A, B)).reason === "browser-removed", "a host started again refuses them still");
   const chB = pair(s, B);
   ok(s.allowed(chB) !== null, "the host's own one-time code lets it in again");
@@ -324,7 +356,7 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
 {
   // (let in before its browser said who it is; that browser then removed by hand, and refused after that)
   const s = S(), A = browser("A"), B = browser("B"), C = browser("C"), chA = pair(s, A), chB = key(), k = key();
-  s.hello(chB, { kind: "browser", code: s.newCode().code });
+  s.hello(chB, { kind: "browser", code: s.newCode().code }); s.answerHere(chB);
   s.requestAdd(chB, k, { name: "added", kind: "cli" }); s.confirmAdd(chB, k, fingerprint(k));
   ok(s.identify(chB, says(B, chB)).ok, "(it says who it is)");
   const chB2 = enter(s, B).ch, rC = enter(s, C, vouch(B, C));
@@ -429,7 +461,7 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   for (let i = 0; i < 100; i++) { const x = browser(`x${i}`), ch = key(); s.requestAdd(by, ch, { name: x.name }); s.confirmAdd(by, ch, fingerprint(ch)); s.identify(ch, says(x, ch)); s.remove(chA, by); by = ch; }
   s.requestAdd(by, g, { name: "G" }); s.confirmAdd(by, g, fingerprint(g)); s.remove(chA, by);
   const f = JSON.parse(readFileSync(s.o.path, "utf8")), d = f.data.devices.find((x) => x.key === g), { over, ...before } = d;
-  ok(f.v === 1 && over.length === 60 && over.every((x) => typeof x === "string") && Object.keys(before).every((k) => ["key", "kind", "name", "via", "added", "lastUsed", "addedBy", "letInBy"].includes(k)), "a hundred gone above one: at most 60 names kept, in a field of its own, in a file of the version it was", [f.v, over?.length, before]);
+  ok(f.v === 1 && over.length === 60 && over.every((x) => typeof x === "string") && Object.keys(before).every((k) => ["key", "kind", "name", "via", "added", "lastUsed", "addedBy", "letInBy", "ran", "ranAt"].includes(k)), "a hundred gone above one: at most 60 names kept, in a field of its own, in a file of the version it was", [f.v, over?.length, before]);
   ok(new Sessions({ path: s.o.path, now, host: H }).allowed(g) !== null, "…which is read again");
 }
 {
@@ -479,7 +511,7 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   const s = S(), A = browser(), B = browser(), chA = pair(s, A), k = key(), k2 = key();
   enter(s, B, vouch(A, B));
   s.confirmAdd(chA, k, s.requestAdd(chA, k).fingerprint);
-  const plain = key(); s.hello(plain, { kind: "browser", code: s.newCode().code });
+  const plain = key(); s.hello(plain, { kind: "browser", code: s.newCode().code }); s.answerHere(plain);
   s.confirmAdd(plain, k2, s.requestAdd(plain, k2).fingerprint);
   const by = (x) => s.list().devices.find(x)?.letInBy;
   ok(by((d) => d.identity === B.id) === A.id && by((d) => d.key === k) === A.id && by((d) => d.key === k2) === undefined, "device.list says which identity let a device in, by voucher or by fingerprint");
@@ -517,7 +549,7 @@ const ended = [];
 const T = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "test host" }, loopback: { port: await freePort(), origins: ["https://sagebrush.example"] }, log: (l) => lines.push(l), onDeviceRemoved: (k) => ended.push(k) });
 const at = { url: `ws://127.0.0.1:${T.loopbackPort}/sagebrush`, hostId: T.keys.id, hostKey: T.keys.noise.raw }, real = { id: T.keys.id, key: b64u(T.keys.noise.raw) };
 const within = (p, ms = 5000) => Promise.race([p, sleep(ms).then(() => ({ code: "timeout" }))]);
-const come = async (b, o = {}) => { const device = o.device ?? newDevice(); return { device, ...(await pairedClient({ ...at, device }, { ...(o.code ? { code: o.code } : {}), identity: says(b, keyOf(device), { host: real, voucher: o.voucher }) })) }; };
+const come = async (b, o = {}) => { const device = o.device ?? newDevice(); return { device, ...(await pairedClient({ ...(o.waits ? {} : { yes: T }), ...at, device }, { ...(o.code ? { code: o.code } : {}), identity: says(b, keyOf(device), { host: real, voucher: o.voucher }) })) }; };
 // ---- the account's signed list, as its browsers make it (web/workspace/e2e)
 async function account(id = id26()) {
   const E = e2eCore(), ctx = { aud: "https://sagebrush.space", account: id }, text = (b) => new TextDecoder().decode(b);
@@ -537,7 +569,7 @@ async function firstList(X, { A, B, C, D, F, M }, now, cut) {
   const of = X.of, dir = join(home, "first"), port = await freePort(), start = () => startTransport({ stateDir: dir, verbs: new VerbTable(), host: { name: "first" }, loopback: { port, origins: ["https://sagebrush.example"] }, log: () => {} });
   let L = start();
   const me = { id: L.keys.id, key: b64u(L.keys.noise.raw) }, v = (x, y) => vouch(x, y, { of, host: me.id, hostKey: me.key, at: Date.now() });
-  const come = async (b, o = {}) => { const device = o.device ?? newDevice(), r = await pairedClient({ url: `ws://127.0.0.1:${L.loopbackPort}/sagebrush`, hostId: L.keys.id, hostKey: L.keys.noise.raw, device }, { ...(o.code ? { code: o.code } : {}), identity: says(b, keyOf(device), { of: o.of ?? of, host: me, voucher: o.voucher }) }); return { ...r.client, reply: r.reply, device }; };
+  const come = async (b, o = {}) => { const device = o.device ?? newDevice(), r = await pairedClient({ ...(o.waits ? {} : { yes: L }), url: `ws://127.0.0.1:${L.loopbackPort}/sagebrush`, hostId: L.keys.id, hostKey: L.keys.noise.raw, device }, { ...(o.code ? { code: o.code } : {}), identity: says(b, keyOf(device), { of: o.of ?? of, host: me, voucher: o.voucher }) }); return { ...r.client, reply: r.reply, device }; };
   const a = await come(A, { code: L.pairing().code }), b = await come(B, { voucher: v(A, B) }), c = await come(C, { voucher: v(B, C) }), m = await come(M, { voucher: v(B, M) });
   const names = (l) => l?.map((x) => x.name).sort().join(), took = () => { try { return JSON.parse(readFileSync(join(dir, "account-lists.json"), "utf8")).data.lists.length; } catch (e) { return e.code === "ENOENT" ? 0 : e; } };
   const refuse = async (by, chain) => (await by.call("device.refuse", { identities: [B.id], list: { of, chain } })).result;
@@ -561,44 +593,40 @@ async function firstList(X, { A, B, C, D, F, M }, now, cut) {
   a2.close(); c3.close(); await L.stop(); L = start();
   const m3 = await come(M, { device: m.device });
   ok(m3.reply.error?.data?.reason === "removed", "started again: that one stays out", m3.reply);
-  // ---- device.remove, once a list was taken
-  const a4 = await come(A, { device: a.device }), c4 = await come(C, { device: c3.device }), m4 = await come(M, { voucher: v(A, M) }), plain = keyOf(newDevice());
+  // ---- device.remove and device.refuse, once a list was taken: any the person answered for may, and a list protects nobody
+  const a4 = await come(A, { device: a.device }), m4 = await come(M, { voucher: v(A, M) }), plain = keyOf(newDevice());
+  let c4 = await come(C, { device: c3.device });
   await m4.call("device.add", { key: plain, name: "says nothing" }); await m4.call("device.add", { key: plain, confirm: fingerprint(plain) });
-  const out = (by, x, o = {}) => by.call("device.remove", { key: typeof x === "string" ? x : keyOf(x.device), ...o });
-  for (const o of [{}, { forget: true }]) {
-    const no = await out(m4, c4, o);
-    ok(no.error?.code === ERR.NOT_ALLOWED && /only a browser that this host knows as one of the same account/.test(no.error.message) && !c4.closeInfo && !!(await c4.call("ping", {})).result, `one that isn't on the last list can't remove one that is${o.forget ? ", nor forget it" : ""}`, no);
-  }
-  ok((await out(m4, plain)).result?.removed === true, "…one that isn't on it either, it can");
-  await c4.call("device.leave", {}); await within(c4.closed);
-  ok((await out(m4, c4)).error?.code === ERR.NOT_ALLOWED, "…nor one on it that signed out");
-  const c5 = await come(C);
-  ok((await out(m4, c4)).error?.code === ERR.NOT_ALLOWED && !c5.closeInfo, "…nor by a key it had before");
-  const keys = (l) => l?.map((x) => x.key).join(), c5key = keyOf(c5.device);
-  // …and device.refuse, by one that isn't on the last list
-  const fd = newDevice(), fk = keyOf(fd);
-  await c5.call("device.add", { key: fk, name: "F" }); await c5.call("device.add", { key: fk, confirm: fingerprint(fk) });
-  const f5 = await come(F, { device: fd }), refusedNow = () => { const d = JSON.parse(readFileSync(join(dir, "sessions.json"), "utf8")).data; return [...d.removed, ...(d.refused ?? [])]; };
+  const out = (by, x, o = {}) => by.call("device.remove", { key: typeof x === "string" ? x : keyOf(x.device), ...o }), keys = (l) => l?.map((x) => x.key).join();
+  const refusedNow = () => { const d = JSON.parse(readFileSync(join(dir, "sessions.json"), "utf8")).data; return [...d.removed, ...(d.refused ?? [])]; }, stays = async (x) => !x.closeInfo && !!(await x.call("ping", {})).result;
+  ok((await out(m4, plain)).result?.removed === true, "one that isn't on the last list can remove one that isn't either");
+  ok((await out(m4, c4, { forget: true })).result?.removed === true && (await within(c4.closed)).code === 4403, "…and one that is");
+  c4 = await come(C, { voucher: v(A, C) });
+  // (somebody else, with an account of their own and its list, who got a code of this host's)
   const other = await account(), y = await other.dev("Y"), x = await other.dev("X"); await other.start(y); await other.add(y, x);
-  const y5 = await come(y, { code: L.pairing().code, of: other.of });
-  ok(!!f5.reply.result && !!y5.reply.result && !!m4.reply.result, "(they are in, one let in by it too)", [f5.reply, y5.reply, m4.reply]);
-  for (const [what, by, list] of [["no list", m4], ["one that doesn't hold", m4, { of, chain: cut }], ["its own account's, another one", y5, { of: other.of, chain: other.chain }]]) {
-    const r = (await by.call("device.refuse", { identities: [C.id], ...(list ? { list } : {}) })).result;
-    ok(r?.removed === 0 && !r.gone.length && !r.also.length && keys(r.stay) === c5key && r.checked === (by === y5) && !c5.closeInfo && !f5.closeInfo && !!(await c5.call("ping", {})).result && !!(await f5.call("ping", {})).result && !refusedNow().includes(C.id), `one that isn't on the last list names one that is, with ${what}: it stays, and so does what it let in`, r);
-  }
-  const far = (await m4.call("device.refuse", { identities: [D.id] })).result;
-  ok(far?.removed === 0 && !refusedNow().includes(D.id), "…also one on it that never came here: not refused", far);
-  // (another account's list has it as well: its own account's counts)
-  await other.add(y, M); await y5.call("device.refuse", { identities: [], list: { of: other.of, chain: other.chain } });
-  const mm = (await a4.call("device.refuse", { identities: [M.id], ask: true })).result;
-  ok(names(mm?.gone) === "made up", "one that isn't on its own account's list goes, though another account has it on its own", mm);
-  const dd = newDevice(), dk = keyOf(dd);
+  const y5 = await come(y, { code: L.pairing().code, of: other.of, waits: true }), y5key = keyOf(y5.device), list = { of: other.of, chain: other.chain };
+  ok(y5.reply.result?.paired === "new" && y5.reply.result.answered === false && y5.reply.result.others === true, "a stranger's browser, let in by a code: it waits for the person's yes", y5.reply);
+  const tries = [["device.refuse", { identities: [A.id, C.id, M.id], list }], ["device.refuse", { identities: [], list }], ["device.remove", { key: keyOf(c4.device) }], ["device.add", { key: plain }], ["device.answer", { key: y5key, code: "0000-0000-0000" }], ["device.list", {}]], said = [];
+  for (const [m, q] of tries) said.push((await y5.call(m, q)).error?.data?.reason);
+  ok(said.every((x) => x === "unanswered") && took() === 1 && !refusedNow().includes(A.id) && await stays(a4) && await stays(c4) && await stays(m4), "…it can bring no list, refuse, remove or add nobody, say yes to nobody, and sees no device", said);
+  const X5 = await come(x, { voucher: vouch(y, x, { of: other.of, host: me.id, hostKey: me.key, at: Date.now() }), of: other.of });
+  ok(X5.reply.error?.data?.reason === "voucher", "…and lets in none of its own", X5.reply);
+  ok((await out(c4, y5)).result?.removed === true && (await within(y5.closed)).code === 4403 && !y5.notes.length, "the person's No, on any browser of theirs: it's gone, and was told nothing", y5.notes);
+  // (the same, had the person said yes to it, and then thought again: its own list keeps it from nothing)
+  const y6 = await come(x, { code: L.pairing().code, of: other.of }); await y6.call("device.refuse", { identities: [], list });
+  ok(took() === 2, "(one answered for, of another account, brought that account's list)");
+  const r6 = (await a4.call("device.refuse", { identities: [x.id] })).result;
+  ok(keys(r6?.gone) === keyOf(y6.device) && !r6.stay.length && (await within(y6.closed)).code === 4403 && refusedNow().includes(x.id), "…one that is on a list of its own account can be removed all the same", r6);
+  const y7 = await come(x, { code: L.pairing().code, of: other.of });
+  ok((await out(a4, y7)).result?.removed === true, "…by device.remove too");
+  // (what a refused browser let in stays if it's on its account's last list, also when one of another account asks)
+  const y8 = await come(y, { code: L.pairing().code, of: other.of }), dd = newDevice(), dk = keyOf(dd);
   await m4.call("device.add", { key: dk, name: "D" }); await m4.call("device.add", { key: dk, confirm: fingerprint(dk) });
-  const d5 = await come(D, { device: dd }), byY = (await y5.call("device.refuse", { identities: [M.id], ask: true })).result;
-  ok(!!d5.reply.result && names(byY?.gone) === "made up" && !byY.also.length, "…and what it let in stays, being on its account's last list, also when one of another account asks", byY);
-  const same = (await a4.call("device.refuse", { identities: [C.id], ask: true })).result;
-  ok(keys(same?.gone) === c5key && !same.stay.length, "the same call from one that's on the list: it would go", same);
-  ok((await out(a4, m4)).result?.removed === true, "one on it can remove one that isn't");
+  const d5 = await come(D, { device: dd }), byY = (await y8.call("device.refuse", { identities: [M.id], ask: true })).result;
+  ok(!!d5.reply.result && names(byY?.gone) === "made up" && !byY.also.length, "what one let in is named, and stays, when one of another account asks", byY);
+  const c5 = c4, c5key = keyOf(c5.device), fd = newDevice(), fk = keyOf(fd);
+  await c5.call("device.add", { key: fk, name: "F" }); await c5.call("device.add", { key: fk, confirm: fingerprint(fk) });
+  const f5 = await come(F, { device: fd });
   // (a newer list, brought by one that wasn't on the last)
   const N = await X.dev("N"), n5 = await come(N, { voucher: v(A, N) });
   await X.add(A, N); await X.remove(A, C);
@@ -606,8 +634,7 @@ async function firstList(X, { A, B, C, D, F, M }, now, cut) {
   ok(first?.checked === true && keys(first.gone) === c5key && names(first.also) === "F" && !first.stay.length && !c5.closeInfo, "asked with a newer list that hasn't it any more, from one that wasn't on the last: it says what would come of it", first);
   const newer = (await n5.call("device.refuse", { identities: [C.id], list: { of, chain: X.chain } })).result;
   ok(newer?.checked === true && keys(newer.gone) === c5key && names(newer.also) === "F" && !newer.stay.length && (await within(c5.closed)).code === 4403 && (await within(f5.closed)).code === 4403 && refusedNow().includes(C.id), "a newer list that hasn't it any more, from one that is on it: it goes, with what it let in", newer);
-  ok((await out(n5, y5)).error?.code === ERR.NOT_ALLOWED && (await out(a4, n5)).result?.removed === true, "one on the list can remove another on it, and none of another account's list");
-  ok((await out(a4, a4)).result?.removed === true, "…and itself");
+  ok((await out(a4, n5)).result?.removed === true && (await out(a4, a4)).result?.removed === true, "one on the list can remove another on it, and itself");
   await L.stop();
 }
 async function lists() {
@@ -617,7 +644,7 @@ async function lists() {
   const X = await account(), [A, B, C, D, M] = await Promise.all(["A", "B", "C", "D", "made up"].map(X.dev));
   await X.start(A); for (const d of [B, C, D]) await X.add(A, d);
   const full = [...X.chain];
-  const come = async (b, o = {}) => { const device = newDevice(), r = await pairedClient({ ...at(), device }, { ...(o.code ? { code: o.code } : {}), identity: says(b, keyOf(device), { of: o.of ?? X.of, host: me, voucher: o.voucher }) }); if (!r.reply.result) throw new Error(JSON.stringify(r.reply)); return { ...r.client, key: keyOf(device) }; };
+  const come = async (b, o = {}) => { const device = newDevice(), r = await pairedClient({ yes: L, ...at(), device }, { ...(o.code ? { code: o.code } : {}), identity: says(b, keyOf(device), { of: o.of ?? X.of, host: me, voucher: o.voucher }) }); if (!r.reply.result) throw new Error(JSON.stringify(r.reply)); return { ...r.client, key: keyOf(device) }; };
   const v = (a, b) => vouch(a, b, { of: X.of, host: me.id, hostKey: me.key, at: Date.now() });
   const a = await come(A, { code: L.pairing().code }), b = await come(B, { voucher: v(A, B) }), c = await come(C, { voucher: v(B, C) }), m = await come(M, { voucher: v(B, M) });
   const plain = keyOf(newDevice()); await b.call("device.add", { key: plain, name: "says nothing" }); await b.call("device.add", { key: plain, confirm: fingerprint(plain) });
@@ -660,7 +687,7 @@ async function lists() {
     ok(x?.checked === false && names(x.gone) === "B" && names(x.also) === "made up" && names(x.stay) === "C,says nothing", `the list brought is ${what}: it isn't gone by; the person's others stay, by the last one that held`, x);
   }
   // …and at a host that never took one
-  const fresh = new Sessions({ path: join(home, "nolist.json"), host: H }), pl = (x) => { const ch = key(), r = fresh.hello(ch, { kind: "browser", code: fresh.newCode().code, identity: says(x, ch) }); return r.ok && ch; }, f1 = pl(A), f2 = pl(B), f3 = pl(C);
+  const fresh = new Sessions({ path: join(home, "nolist.json"), host: H }), pl = (x) => { const ch = key(), r = fresh.hello(ch, { kind: "browser", code: fresh.newCode().code, identity: says(x, ch) }); if (r.ok && r.device.unanswered) fresh.answerHere(ch); return r.ok && ch; }, f1 = pl(A), f2 = pl(B), f3 = pl(C);
   ok(fresh.refuse(f1, [B.id]).removed === 1 && fresh.allowed(f3) && !fresh.allowed(f2), "a host that has no list yet: those that the refused one didn't let in stay");
   const L2 = new AccountLists(join(home, "nolist-lists.json")), own = await account(X.ctx.account), word = key();
   await own.start(C);
@@ -754,7 +781,7 @@ const vouchReal = (a, b, o = {}) => vouch(a, b, { host: real.id, hostKey: real.k
   ok(bad.reply.error?.code === ERR.BAD_PARAMS, "a hello whose identity isn't one: refused, never read as none", bad.reply);
 
   // a page from before this: exactly its hello
-  const old = newDevice(), first = await pairedClient({ ...at, device: old }, { code: T.pairing().code });
+  const old = newDevice(), first = await pairedClient({ yes: T, ...at, device: old }, { code: T.pairing().code });
   ok(first.reply.result?.paired === "new", "a page from before this pairs as it did");
   // …updated while it's connected, its keys here only after its hello
   const X = browser("X"), late = (o = {}) => first.client.call("device.identify", { identity: says(o.as ?? X, o.ch ?? keyOf(old), { host: real }) });

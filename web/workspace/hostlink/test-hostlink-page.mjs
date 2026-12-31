@@ -15,6 +15,7 @@ import { agentsPagePolicy } from "../../csp-policy.mts";
 import { pairingUrl } from "../../../host/src/link/pair-link.ts";
 import { startTransport } from "../../../host/src/transport.ts";
 import { VerbTable } from "../../../host/src/verbs.ts";
+import { yesToAll } from "../../../host/test/host-yes.mjs";
 import { check, cleanup, freePort, spawnTracked, tempHome, until } from "../../../host/test/kit.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
@@ -62,18 +63,18 @@ const relay = spawnTracked(process.execPath, [new URL("../../../host/src/relay/m
 relay.stdout.on("data", (b) => out.push(String(b)));
 relay.stderr.on("data", (b) => out.push(String(b)));
 ok(await until(() => out.join("").includes("listening"), 10_000), "the relay program starts", out.join(""));
-const H = startTransport({ stateDir: join(home, "state"), verbs: new VerbTable(), host: { name: "lab box" }, relay: { url: front }, log: () => {} });
+const H = yesToAll(startTransport({ stateDir: join(home, "state"), verbs: new VerbTable(), host: { name: "lab box" }, relay: { url: front }, log: () => {} }));
 ok(await until(() => H.link.up, 10_000), "the host registers at the relay");
 
 // (a second host, for two pairings at once)
-const H2 = startTransport({ stateDir: join(home, "state2"), verbs: new VerbTable(), host: { name: "box two" }, relay: { url: front }, log: () => {} });
+const H2 = yesToAll(startTransport({ stateDir: join(home, "state2"), verbs: new VerbTable(), host: { name: "box two" }, relay: { url: front }, log: () => {} }));
 ok(await until(() => H2.link.up, 10_000), "a second host registers at the relay");
 
 // (the same page as a public site has it: Chrome takes this server's address for a public one, so it guards the way to
 //  this device; a host on this device only)
 const pub = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => fetch(site + new URL(r.url).pathname) });
 const pubSite = `http://page.test:${pub.port}`;
-const L = startTransport({ stateDir: join(home, "local"), verbs: new VerbTable(), host: { name: "desk box" }, loopback: { port: await freePort(), origins: [pubSite] }, log: () => {} });
+const L = yesToAll(startTransport({ stateDir: join(home, "local"), verbs: new VerbTable(), host: { name: "desk box" }, loopback: { port: await freePort(), origins: [pubSite] }, log: () => {} }));
 
 const B = await browser({ args: [`--ip-address-space-overrides=127.0.0.1:${pub.port}=public`, "--host-resolver-rules=MAP page.test 127.0.0.1", `--unsafely-treat-insecure-origin-as-secure=${pubSite}`] });
 const settle = async (P, before) => { for (const t = Date.now(); P.loads === before && Date.now() - t < 10000; ) await new Promise((r) => setTimeout(r, 50)); await P.until(`window.ready === true`, 10000); };
@@ -257,7 +258,7 @@ try {
     const other = "B".repeat(42) + "E"; H.sessions.hello(other, { code: H.pairing().code, kind: "browser" });
     H.sessions.remove(other, now[0].key);
     const failed = await P.ev(`h.open()`), back = await again(), ends = H.sessions.list().devices.map((x) => x.key);
-    ok(/removed from this host.*new link/.test(failed.failed ?? "") && back.open === null && back.n === 1 && ends.length === 2 && !ends.includes(now[0].key) && (await P.ev(`h.open()`))?.open, "P-11: removed on the host from another browser: it's told to use a new link, which pairs it, with a new key", { failed, back });
+    ok(/removed from that computer.*new link/.test(failed.failed ?? "") && back.open === null && back.n === 1 && ends.length === 2 && !ends.includes(now[0].key) && (await P.ev(`h.open()`))?.open, "P-11: removed on the host from another browser: it's told to use a new link, which pairs it, with a new key", { failed, back });
     ok([listed[0].key, now[0].key].every((k) => H.sessions.hello(k, { code: H.pairing().code, kind: "browser" }).reason === "removed"), "P-12: …the keys it had stay refused, with a good code too");
     H.sessions.remove(other, ends.find((k) => k !== other)); H.sessions.remove(other, other);
     await P.ev(`h.forget()`);
@@ -299,7 +300,7 @@ try {
     ok(refused.sel.trim() === LINE && /Selected/.test(refused.says), "W-5: …no clipboard: the command selected, said", refused);
     await go(P, `${site}/agents/?ui=classic`);
     const classic = await ways();
-    ok(classic.header === "Hosts" && classic.files === "" && classic.home === "", "W-6: the classic UI: Hosts in the header, as before", classic);
+    ok(classic.header === "Computers" && classic.files === "" && classic.home === "", "W-6: the classic UI: Hosts in the header, as before", classic);
     // (a self-hosted site that serves its own relay: the host is to come through it)
     meAnswer = () => Response.json({ relay: "self" }, { headers: { "cache-control": "no-store" } });
     await P.ev(`document.getElementById("sb-hosts-btn").click()`);
@@ -1066,7 +1067,7 @@ try {
       ok(r.first?.answered && r.first.at >= 700, `P-10: …(${with_}) and nothing said before it answered`, r);
       await P.ev(`h.forget()`);
       const n = await P.ev(`o.forgetOne(${args}, null)`);
-      ok(n.told && /^Forgot lab box here\..* The copies of its chats here go when the Agents page is next opened\.( Your other hosts may still work with it: .*)?$/.test(n.said) && / Your other hosts may still/.test(n.said) === !other && n.left.includes(one.id) && n.first?.at >= 2900, `P-10: …(${with_}) without an answer: said all the same, after 3 s, and when they go`, n);
+      ok(n.told && /^Forgot lab box here\..* The copies of its chats here go when the Agents page is next opened\.( Your other computers may still work with it: .*)?$/.test(n.said) && / Your other computers may still/.test(n.said) === !other && n.left.includes(one.id) && n.first?.at >= 2900, `P-10: …(${with_}) without an answer: said all the same, after 3 s, and when they go`, n);
       // (the other hosts: this page has no copy of their records to say it in. The second time round it's the classic UI, which has none ever)
       // (and so they do, in the classic UI; in the next one the hosts' own page sees to it (test-host-chats))
       await go(P, site + "/agents/?ui=classic");

@@ -290,9 +290,9 @@ try {
 
   // ---- the list can't be asked for again
   {
-    const plain = at["accounts.list"]; at["accounts.list"] = () => ({ error: { code: -32603, message: "the host couldn't do that" } });
+    const plain = at["accounts.list"]; at["accounts.list"] = () => ({ error: { code: -32603, message: "Sagebrush couldn't do that" } });
     await of("codex/default"); await choose("Sign out…");
-    ok("HA-stale", await seen(`/may be out of date: the host couldn't do that/.test(${notes})`, 5000) && await seenNote(), "signed out, but the list couldn't be asked for again: it says that what's shown may be out of date", await ev(notes));
+    ok("HA-stale", await seen(`/may be out of date: Sagebrush couldn't do that/.test(${notes})`, 5000) && await seenNote(), "signed out, but the list couldn't be asked for again: it says that what's shown may be out of date", await ev(notes));
     at["accounts.list"] = plain; H.transport.notify("accounts.changed", {});
     ok("HA-fresh", await seen(`!/out of date/.test(${notes}) && /own · not signed in/.test(${list})`, 5000), "…until it is", await ev(notes));
     Object.assign(acc.codex[0], { signedIn: true, who: "ChatGPT" });
@@ -395,9 +395,9 @@ try {
     ok("HA-no-answer-stays", /hasn't answered yet/.test(await ev(list)), "…which stays while it's asked again by itself", await ev(list));
     await ev(`(${again}.focus(), ${again}.click(), true)`);
     ok("HA-try-again", /Asking…/.test(await ev(list)) && await ev(`document.activeElement === ${again}`) && await seen(`/hasn't answered yet/.test(${list})`, 4000), "pressed: asked again, the keyboard still on it, and said again if nothing comes", await ev(list));
-    at["accounts.list"] = () => ({ error: { code: -32603, message: "the host couldn't do that" } });
+    at["accounts.list"] = () => ({ error: { code: -32603, message: "Sagebrush couldn't do that" } });
     await ev(`(${again}.click(), true)`);
-    ok("HA-try-failed", await seen(`/Couldn't be shown: the host couldn't do that/.test(${list}) && !!${again}`, 4000), "the host refuses: said, with Try again too", await ev(list));
+    ok("HA-try-failed", await seen(`/Couldn't be shown: Sagebrush couldn't do that/.test(${list}) && !!${again}`, 4000), "the host refuses: said, with Try again too", await ev(list));
     at["accounts.list"] = plain; await ev(`(${again}.click(), true)`);
     ok("HA-try-answered", await seen(`/ChatGPT/.test(${list}) && !${again}`, 4000), "…and then the list", await rows());
     await close();
@@ -409,7 +409,7 @@ try {
     const none = `/Couldn't be shown: lab box answered in a way this page doesn't know/.test(${list}) && !!${again}`;
     for (const [id, says, reply, what] of [
       ["empty", none, { result: { agents: [] } }, "a list with nothing in it"],
-      ["old", `/Update the host on lab box/.test(${list})`, { error: { code: -32601, message: "no such method" } }, "a host from before these verbs"],
+      ["old", `/Update Sagebrush on lab box/.test(${list})`, { error: { code: -32601, message: "no such method" } }, "a host from before these verbs"],
     ]) {
       let on = true;
       at["accounts.list"] = async () => { await sleep(400); return reply; };
@@ -465,7 +465,7 @@ try {
   // ---- a host from before these verbs
   at["accounts.list"] = () => ({ error: { code: -32601, message: 'no method "accounts.list"' } });
   await open();
-  ok("HA-old-host", await seen(`/Update the host on lab box/.test(${list})`, 5000) && await ev(`/connected/.test(document.querySelector("${page} .hp-state").textContent) && !!document.querySelector('${page} [data-key="add"].off')`), "an older host: said to update it, the rest of its page as it was", await ev(list));
+  ok("HA-old-host", await seen(`/Update Sagebrush on lab box/.test(${list})`, 5000) && await ev(`/connected/.test(document.querySelector("${page} .hp-state").textContent) && !!document.querySelector('${page} [data-key="add"].off')`), "an older host: said to update it, the rest of its page as it was", await ev(list));
   await close();
   // ---- the host goes before it has answered, and comes back: asked again by itself
   at["accounts.list"] = () => new Promise(() => {}); await unknown(); await open(); await seen(`/hasn't answered yet/.test(${list})`, 4000);

@@ -110,7 +110,7 @@ await part("a restart", async () => {
   a.js.stop();
   ok((await until(() => !alive(pid), 3000)) && !told.length, "the host stops: the job ends with it");
   const b = harness("again", { tell }); b.js.tick(); b.js.tick();
-  ok(told.length === 1 && /a restart of this host ended it/.test(told[0].line) && /"working"/.test(told[0].line) && !b.js.running().length && readFileSync(join(home, "ran"), "utf8") === "ran\n", "the next start tells its agent, with its last lines, and doesn't run it again", told);
+  ok(told.length === 1 && /a restart of Sagebrush ended it/.test(told[0].line) && /"working"/.test(told[0].line) && !b.js.running().length && readFileSync(join(home, "ran"), "utf8") === "ran\n", "the next start tells its agent, with its last lines, and doesn't run it again", told);
   b.js.stop();
   const c = harness("again", { tell }); c.js.tick(); c.js.stop();
   ok(told.length === 1, "…and the one after says nothing more");
@@ -133,7 +133,7 @@ else { setTimeout(() => { const id = H.chats.list()[0].id; console.log(JSON.stri
   ok(alive(pid), "(it runs)"); process.kill(a.p.pid, "SIGKILL");
   const b = run(); await until(() => b.said().includes("jobs"), 20_000);
   const s = JSON.parse(b.said().trim() || "{}");
-  ok(!alive(pid) && s.jobs?.length === 1 && s.jobs[0].by === "restart" && s.said.some((x) => /a restart of this host ended it/.test(x) && /"going"/.test(x)), "killed outright: the next start ends what's left of the job, and tells its agent", { alive: alive(pid), s });
+  ok(!alive(pid) && s.jobs?.length === 1 && s.jobs[0].by === "restart" && s.said.some((x) => /a restart of Sagebrush ended it/.test(x) && /"going"/.test(x)), "killed outright: the next start ends what's left of the job, and tells its agent", { alive: alive(pid), s });
 });
 
 await part("a disk that can't be written for a while", async () => {

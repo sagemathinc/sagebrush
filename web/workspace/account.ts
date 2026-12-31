@@ -336,7 +336,7 @@ function footOf(dlg: HTMLDialogElement, ...buttons: [string, () => void][]): HTM
 const hostsHere = (): number => { try { const l = JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]"); return Array.isArray(l) ? l.length : 0; } catch { return 0; } };
 
 /** What a sign-out means for them, in words; "" with none. */
-const hostsWords = (n = hostsHere()): string => (!n ? "" : n === 1 ? "This browser forgets its host, and anything not yet sent to it. Pair it again next time." : `This browser forgets its ${n} hosts, and anything not yet sent to them. Pair them again next time.`);
+const hostsWords = (n = hostsHere()): string => (!n ? "" : n === 1 ? "This browser forgets your computer, and anything not yet sent to it. Pair it again next time." : `This browser forgets your ${n} computers, and anything not yet sent to them. Pair them again next time.`);
 
 /** Sign out, asked first: what stays, and what this browser forgets (its hosts, paired again after). Cancel has the
  *  focus, so the Enter that chose Sign out in the menu doesn't also answer this. */
@@ -604,13 +604,13 @@ export const ONLY_HERE_QUESTION =
   "Some changes, such as notes or board posts, are saved only in this browser. Signing out deletes them. Sign out anyway?";
 /** …and when this browser can't say whether anything is (it's slow to answer, or can't read it). */
 export const MAYBE_ONLY_HERE_QUESTION =
-  "This browser can't tell whether your hosts have all your bookmarks, notes and board posts. Signing out deletes any that are only here. Sign out anyway?";
+  "This browser can't tell whether your computers have all your bookmarks, notes and board posts. Signing out deletes any that are only here. Sign out anyway?";
 
 /** What the account's deletion asks in the same cases, before the site is asked for anything. */
 export const DELETE_ONLY_HERE_QUESTION =
   "Some changes, such as notes or board posts, are saved only in this browser. Deleting your account deletes them too, and nothing brings them back. Delete it anyway?";
 export const DELETE_MAYBE_ONLY_HERE_QUESTION =
-  "This browser can't tell whether your hosts have all your bookmarks, notes and board posts. Deleting your account deletes any that are only here, and nothing brings them back. Delete it anyway?";
+  "This browser can't tell whether your computers have all your bookmarks, notes and board posts. Deleting your account deletes any that are only here, and nothing brings them back. Delete it anyway?";
 
 /** Keeping a bookmark at sign-in makes it yours here. Only a host can carry it to another browser. */
 async function mayForget(deleting: boolean, ask: (text: string) => boolean): Promise<boolean> {

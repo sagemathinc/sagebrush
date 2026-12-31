@@ -33,7 +33,7 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
   const behind = new Set<string>();
   function adopt(n: Note) {
     try { memory.adopt(n); behind.delete(n.id); } catch (e) {
-      if (!behind.size) log(`[global] notes for every host stay as they were in this one's memory, what the person said of them too, until its disk takes them: ${n.id}: ${(e as Error).message}`);
+      if (!behind.size) log(`[global] notes for every computer stay as they were in this one's memory, what the person said of them too, until its disk takes them: ${n.id}: ${(e as Error).message}`);
       behind.add(n.id);
     }
   }
@@ -66,7 +66,7 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
     let no: string | undefined;
     try { global.make("note", n.id, dataOf(n, false, n.updated), by, n.updated, (why) => { no = why; }); } catch (e) {
       left.add(n.id);
-      if (!told) log(`[global] notes for every host stay on this one until its disk takes them: ${(e as Error).message}`);
+      if (!told) log(`[global] notes for every computer stay on this one until its disk takes them: ${(e as Error).message}`);
       told = true;
       return `it couldn't be saved: ${(e as Error).message}`;
     }
@@ -76,12 +76,12 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
   /** Another host's, whose records went to make room: gone here too, or it would seem one from before there were records. */
   function drop(id: string) {
     if (left.has(id)) return;
-    try { memory.drop(id); behind.delete(id); } catch (e) { log(`[global] ${id} stays in this host's memory till its next start: ${(e as Error).message}`); return; }
+    try { memory.drop(id); behind.delete(id); } catch (e) { log(`[global] ${id} stays in this computer's memory till its next start: ${(e as Error).message}`); return; }
     for (const x of kin.get(id) ?? []) kin.get(x)?.delete(id);
     kin.delete(id);
   }
   global.onGone((l) => l.forEach(drop));
-  memory.onChange((n) => { if (adopting) return; if (!mine(n)) { if (behind.size) { again(); sync([]); } return; } const why = put(n); if (left.size && !left.has(n.id)) again(); sync([n.id]); return why && `${memory.get(n.id)?.version === n.version ? "it stays on this host, the others don't get it" : "it stays as it was, here too"}: ${why}`; });
+  memory.onChange((n) => { if (adopting) return; if (!mine(n)) { if (behind.size) { again(); sync([]); } return; } const why = put(n); if (left.size && !left.has(n.id)) again(); sync([n.id]); return why && `${memory.get(n.id)?.version === n.version ? "it's kept, but the other computers don't get it" : "it stays as it was, here too"}: ${why}`; });
   global.onChange((came) => {
     link(came);
     if (came.some((k) => k.rec.kind === "browser")) return sync();
@@ -108,6 +108,6 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
     /** …or will be, once the disk takes it. */
     shared: (id: string) => left.has(id) || global.of(id).length > 0,
     /** what keeps this host from taking part in what's for every host, for the person; or null */
-    trouble: () => (left.size ? `${left.size === 1 ? "a note" : `${left.size} notes`} for every host ${left.size === 1 ? "is" : "are"} on that one only, as its disk took no more (it's full, or can't be written)` : null),
+    trouble: () => (left.size ? `${left.size === 1 ? "a note" : `${left.size} notes`} for every computer ${left.size === 1 ? "is" : "are"} on that one only, as its disk took no more (it's full, or can't be written)` : null),
   };
 }

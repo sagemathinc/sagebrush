@@ -343,7 +343,7 @@ const approved = (ss, chat, spec) => { const p = ss.propose(chat, spec); if (!p.
   const nn = harness("nonode", { which: (n) => (n === "node" ? null : Bun.which(n, { PATH: SYSTEM_PATH })) });
   const s4 = approved(nn.ss, "c1", { kind: "script", title: "n", language: "node", script: "console.log(1)", schedule: { kind: "interval", minutes: 1 } });
   nn.ss.runNow(s4.id); await nn.ss.idle(); await settle();
-  ok(/no node in this host's system folders/.test(s4.runs.at(-1)?.error ?? "") && !nn.delivered.some((d) => /PRELOAD|ENV/.test(d.text)), "node not there: the run fails and says why (no other runtime stands in)", s4.runs.at(-1));
+  ok(/no node in the system folders/.test(s4.runs.at(-1)?.error ?? "") && !nn.delivered.some((d) => /PRELOAD|ENV/.test(d.text)), "node not there: the run fails and says why (no other runtime stands in)", s4.runs.at(-1));
   nn.ss.stop(); nn.ws.stop();
   process.env.PATH = oldPath; process.env.HOME = oldHome;
 }

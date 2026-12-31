@@ -174,7 +174,7 @@ try {
     await act(P);
     await sleep(1200);
     const st = { buttons: await P.ev(`[...document.querySelectorAll("button")].map((b) => b.textContent)`), text: await P.ev(`document.getElementById("app").textContent`) };
-    ok(st.buttons.length === 0 && /Waiting for your hosts page/.test(st.text) && chainPosts() === before, `B-10/B1: ${what}: ignored, nothing shown, nothing sent`, st);
+    ok(st.buttons.length === 0 && /Waiting for your computers page/.test(st.text) && chainPosts() === before, `B-10/B1: ${what}: ignored, nothing shown, nothing sent`, st);
     return P;
   };
   const kx = await W.ev(`newKey()`);
@@ -185,12 +185,12 @@ try {
     const E = await tab(`${EVIL}/`);
     await E.ev(`(window.w = window.open(${JSON.stringify(SIGNER + "/fleet/#bind")}, "signer"), true)`);
     const PE = await popup();
-    await PE.until(`/Waiting for your hosts page/.test(document.getElementById("app").textContent)`);
+    await PE.until(`/Waiting for your computers page/.test(document.getElementById("app").textContent)`);
     const before = chainPosts();
     await E.ev(`send(${JSON.stringify({ type: "sagebrush.bind.request", fleet, ...kx })})`);
     await sleep(1200);
     const st = { buttons: await PE.ev(`[...document.querySelectorAll("button")].map((b) => b.textContent)`), text: await PE.ev(`document.getElementById("app").textContent`) };
-    ok(st.buttons.length === 0 && /Waiting for your hosts page/.test(st.text) && chainPosts() === before, "B-10/B1: a request from another origin (a stranger that opened the signer itself): ignored, nothing shown, nothing sent", st);
+    ok(st.buttons.length === 0 && /Waiting for your computers page/.test(st.text) && chainPosts() === before, "B-10/B1: a request from another origin (a stranger that opened the signer itself): ignored, nothing shown, nothing sent", st);
     await E.close();
   }
   // (another window of the site's own origin: an iframe in the site page posting to the signer's window: same origin,
@@ -304,7 +304,7 @@ try {
   {
     const statusText = (Q) => Q.ev(`document.getElementById("status").textContent`);
     const gone = () => json(503, {}), fork = () => json(409, { error: "chain_fork" }), no = () => json(403, { error: "device_tier" }), moved = () => json(409, { error: "session_changed" });
-    const allowed = /^Allowed\./, unconfirmed = /^Not confirmed: .*doesn't show it so far\. Reload your hosts page/, unread = /^Not confirmed: .*couldn't be checked \(.*503.*\)\. Reload your hosts page/;
+    const allowed = /^Allowed\./, unconfirmed = /^Not confirmed: .*doesn't show it so far\. Reload your computers page/, unread = /^Not confirmed: .*couldn't be checked \(.*503.*\)\. Reload your computers page/;
     for (const [what, set, says, reads] of [
       ["kept, then a 503", { answer: gone, keep: true }, allowed, 1],
       ["kept, then a 409 (the entry sent twice)", { answer: fork, keep: true }, allowed, 1],

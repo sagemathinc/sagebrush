@@ -51,7 +51,7 @@ await rig("agents-files-places", async (K) => {
   await key("ArrowLeft"); const closed = !(await P.ev(OPEN(L))); await key("ArrowRight");
   ok(byKey && closed && await P.ev(OPEN(L)), "FP-keys: Enter on a host: its window; the arrows close and open it", [byKey, closed]);
   const hint = await P.ev(`[...document.querySelectorAll(${js(`${place(L)} .ft-name, ${place(L)} .ft-caret, ${place("browser")} .ft-name`)})].map((e) => e.title)`);
-  ok(/^Hide its files$/.test(hint[0]) && /Click for this host's page; drag to move it$/.test(hint[1]) && /Click to open or close it; drag to move it$/.test(hint[2]), "FP-hint: each says what a click on it does", hint);
+  ok(/^Hide its files$/.test(hint[0]) && /Click for its page; drag to move it$/.test(hint[1]) && /Click to open or close it; drag to move it$/.test(hint[2]), "FP-hint: each says what a click on it does", hint);
 
   // ---- dragged
   for (const k of [L, G, "browser"]) if (await P.ev(OPEN(k))) await click(await box(k, ".ft-caret"));

@@ -47,7 +47,7 @@ export function agentPaths(o: { work: string; home: string; place: () => string;
       if (before !== undefined && !file(s) && (/^[^\/~]+:[\/~]/.test(s) || [o.place(), CLOUD_PLACE, BROWSER_PLACE].includes(before))) {
         let a;
         try { a = parse(s); } catch (e) { return no((e as Error).message); }
-        if (a.place !== o.place()) return no(a.place === CLOUD_PLACE ? "the Cloud drive isn't on this host" : `${a.place} isn't this host (this host is ${o.place()})`);
+        if (a.place !== o.place()) return no(a.place === CLOUD_PLACE ? "the Cloud drive isn't on this computer" : `${a.place} isn't this computer (this computer is ${o.place()})`);
         abs = within(resolve(resolveHome(a, home).path));
       } else if (s === "~" || s.startsWith("~/")) abs = within(resolve(home, "./" + s.slice(1)));
       else {

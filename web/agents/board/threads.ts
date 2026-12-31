@@ -63,7 +63,7 @@ export function openThreads(boards: Asks) {
     asked.set(key, q); q.n++;
     return whole(host, thread, least, from).then((r): Answer<Page> => {
       // (its host was forgotten meanwhile, or the person signed out)
-      if (asked.get(key) !== q) return { no: "That host isn't paired with this browser any more." };
+      if (asked.get(key) !== q) return { no: "That computer isn't paired with this browser any more." };
       if (q.last && q.last.nth > mine) return q.last.r;
       const gone = !("ok" in r) && r.no === GONE;
       if ("ok" in r || gone) q.last = { nth: mine, r };

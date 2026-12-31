@@ -317,7 +317,7 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const hr1 = await shared.call("read", { path: join(H0, "open-models.json") }, sig);
   const dot = await strictT.call("write", { path: ".bashrc", content: "evil" }, sig);
   const dot2 = await strictT.call("write", { path: "proj/.git/hooks/pre-commit", content: "evil" }, sig);
-  ok(hr1.isError && /host's own folder/.test(hr1.text) && dot.isError && dot2.isError && !existsSync(join(cwd, ".bashrc")), "the host's own folder is never reached by the FILE tools; strict mode refuses dotfiles (.bashrc, .git/hooks)", { hr1: hr1.text, dot: dot.text });
+  ok(hr1.isError && /Sagebrush's own folder/.test(hr1.text) && dot.isError && dot2.isError && !existsSync(join(cwd, ".bashrc")), "the host's own folder is never reached by the FILE tools; strict mode refuses dotfiles (.bashrc, .git/hooks)", { hr1: hr1.text, dot: dot.text });
   const leak = await shared.call("run", { command: `base64 -w0 ${join(H0, "open-models.json")}` }, sig);
   ok(!leak.isError && Buffer.from(leak.text.split("\n")[0], "base64").toString() === "secret" && !(await strictT.call("run", { command: "true" }, sig)).text.includes("[exit"), "shared host: run CAN read the host's own folder (as the docs say: scrubbing isn't a boundary); strict mode has no run", leak.text.slice(0, 80));
 }
@@ -722,7 +722,7 @@ await part("steers after failure", async () => {
 
 await part("turns on the host", async () => {
 const H = startHost({ dir: join(home, "state"), name: "test host", work, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: (s) => logs.push(s) });
-ok(logs.some((l) => /\[open models\] strict by default[\s\S]*run is the person's per-model choice[\s\S]*can read this host's keys/.test(l)), "every start says the isolation plainly: strict by default, run a per-model choice that can read the keys");
+ok(logs.some((l) => /\[open models\] strict by default[\s\S]*run is the person's per-model choice[\s\S]*can read Sagebrush's keys/.test(l)), "every start says the isolation plainly: strict by default, run a per-model choice that can read the keys");
 const m = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "DeepSeek", key: KEY });
 const newChat = (title, model = m.id) => { const c = H.chats.create("open", title); H.chats.set(c.id, { model }); return { id: c.id, L: H.chats.get(c.id) }; };
 
@@ -1068,8 +1068,9 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
 {
   script = (b, n) => (b.messages.some((x) => x.role === "tool") ? { text: "I wrote hello.txt." } : { call: { name: "write", args: { path: "hello.txt", content: "hi there" } } });
   const { id, L } = newChat("write");
-  H.chats.send(id, { id: "m1", text: "write hello.txt" });
+  H.chats.send(id, { id: "m1", text: "write hello.txt, as @package.json and @~/x say" });
   ok(await until(() => finished(L).length === 1), "(a turn)");
+  ok(lastUser(seen.at(-1).body).startsWith("write hello.txt, as @package.json and @~/x say") && seen.at(-1).body.messages.filter((m) => m.role === "user").length === 1, "a text goes to the model as it is, with nothing beside it", seen.at(-1).body.messages.filter((m) => m.role === "user"));
   const ev = events(L);
   const req = seen.at(-1);
   ok(readFileSync(join(work, "hello.txt"), "utf8") === "hi there" && ev.some((e) => e.type === "tool_call_started" && e.name === "Wrote") && ev.some((e) => e.type === "text_delta" && /I wrote hello/.test(e.text)) && finished(L)[0].outcome === "completed", "a turn: the model's native tool call runs here, then its answer; the turn completes", ev.map((e) => e.type));
@@ -1404,7 +1405,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   // (a :batch model can't be a chat's, even one kept from before)
   const { id, L } = newChat("gone", "om00000000");
   H.chats.send(id, { id: "g1", text: "hi" });
-  ok(await until(() => finished(L).length === 1) && /isn't on this host any more/.test(events(L).find((e) => e.type === "turn_error")?.message ?? ""), "a conversation whose open model was removed says so");
+  ok(await until(() => finished(L).length === 1) && /open model isn't on this host any more/.test(events(L).find((e) => e.type === "turn_error")?.message ?? ""), "a conversation whose open model was removed says so");
 }
 
 {
@@ -1781,6 +1782,42 @@ H.stop();
 });
 
 // ================= the host's end cuts a turn off before its session is written
+await part("temperature and steps", async () => {
+  const opts = { dir: join(home, "steps"), name: "steps", work, port: 0, origins: [], site: "https://sagebrush.space", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: () => {} };
+  let S = startHost(opts);
+  mkdirSync(work, { recursive: true });
+  const sm = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY }), p = S.pairingLink();
+  const { client } = await pairedClient({ url: `ws://127.0.0.1:${S.transport.loopbackPort}/sagebrush`, hostId: S.transport.keys.id, hostKey: S.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code });
+  const [a, b] = ["a", "b"].map((t) => { const { id } = S.chats.create("open", t); S.chats.set(id, { model: sm.id }); return id; }), set = (o) => client.call("chat.set", { conversation: a, ...o });
+  // (a model that lists a folder of its own each time, and never answers by itself)
+  let n = 0; const more = () => ({ call: { name: "ls", args: { path: "./".repeat(1 + (++n % 5)) } } });
+  const turn = async (id, text) => { const L = S.chats.get(id), was = finished(L).length, n0 = seen.length; S.chats.send(id, { id: `s${++n}`, text }); await until(() => finished(L).length > was, 60_000); return seen.slice(n0).filter((r) => r.body?.messages); };
+  const words = (id) => events(S.chats.get(id)).filter((e) => e.type === "text_delta").map((e) => e.text).join("");
+  script = more;
+  const list = (await client.call("models.list", {})).result, r = await set({ temperature: 0.7, maxSteps: 3 }), three = await turn(a, "count the primes");
+  ok(list.maxSteps === 50 && r.result?.conversation?.maxSteps === 3 && r.result.conversation.temperature === 0.7 && three.length === 3 && three.every((x) => x.body.temperature === 0.7) && words(a).endsWith("_I stopped after 3 steps without an answer._"), "a temperature and a step limit chosen for a conversation: its next turn has both", { max: list.maxSteps, r, n: three.length, words: words(a).slice(-200) });
+  script = () => ({ text: "ok" });
+  const other = await turn(b, "hi");
+  ok(other[0].body.temperature === 0 && S.chats.get(b).meta.maxSteps === undefined, "another conversation has the host's own", other[0].body.temperature);
+  for (const bad of [{ temperature: "1" }, { temperature: 3 }, { temperature: -1 }, { maxSteps: 1.5 }, { maxSteps: -1 }, { maxSteps: "50" }]) {
+    const no = await client.call("chat.set", { conversation: b, title: "changed", ...bad });
+    ok(/temperature: a number|maxSteps: a (whole )?number/.test(no.error?.message ?? "") && S.chats.get(b).meta.title === "b", `chat.set ${JSON.stringify(bad)}: refused, nothing changed`, no);
+  }
+  // (on another agent and back, and after a restart)
+  S.chats.set(a, { agent: "claude" }); S.chats.set(a, { agent: "open" });
+  S.stop(); S = startHost(opts); script = more;
+  const later = await turn(a, "go on");
+  ok(later.length === 3 && later[0].body.temperature === 0.7, "kept with the conversation, whatever agent it was on between, and over a restart", later.length);
+  // (no limit: more than the host's own, until it answers)
+  S.chats.set(a, { maxSteps: 0 }); let left = 60; script = () => (left-- ? more() : { text: "Done at last." });
+  const all = await turn(a, "to the end");
+  ok(all.length === 61 && words(a).endsWith("Done at last."), "0 steps: no limit, until it answers", all.length);
+  const { id: c } = S.chats.create("open", "c"); S.chats.set(c, { like: S.chats.get(a).meta, model: sm.id });
+  ok(S.chats.get(c).meta.temperature === 0.7 && S.chats.get(c).meta.maxSteps === 0, "a clone has them too", S.chats.get(c).meta);
+  S.chats.set(a, { temperature: "", maxSteps: "" }); script = () => ({ text: "ok" }); const none = await turn(a, "and now");
+  ok(none[0].body.temperature === 0 && !("temperature" in S.chats.get(a).meta) && !("maxSteps" in S.chats.get(a).meta), "neither chosen any more: the host's own again");
+  S.stop();
+});
 await part("a turn that the host's end cuts off", async () => {
   const opts = { name: "ends", work, origins: [], site: "https://sagebrush.space", port: 0, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: () => {} };
   for (const how of ["an update now", "killed", "killed in a call", "killed, by the steps a host before this one kept"]) {
@@ -1803,7 +1840,7 @@ await part("a turn that the host's end cuts off", async () => {
     await until(() => seen.length > n2 && !T.chats.busy(), 15_000);
     const ms = seen[n2]?.body.messages ?? [], asked = ms.filter((x) => x.role === "user").map((x) => textOf(x.content)), result = ms.filter((x) => x.role === "tool").map((x) => textOf(x.content));
     const well = asked.length === 3 && asked[0].includes("an earlier word") && asked[1].includes("count the quokkas") && ms.filter((x) => x.tool_calls?.[0]?.function?.name === "write").length === 1 && result.length === 1;
-    ok(well && asked[2].includes(how === "an update now" ? "[after the host's update] Go on" : "where were you?") && /not known: the host stopped while this ran/.test(result[0]) === (how === "killed in a call"), `${how}: the model has its task and what it did, once${how === "killed in a call" ? ", and that it isn't known what became of the call that ran" : ""}`, ms.map((x) => [x.role, textOf(x.content).slice(0, 90)]));
+    ok(well && asked[2].includes(how === "an update now" ? "[after the host's update] Go on" : "where were you?") && /not known: Sagebrush stopped while this ran/.test(result[0]) === (how === "killed in a call"), `${how}: the model has its task and what it did, once${how === "killed in a call" ? ", and that it isn't known what became of the call that ran" : ""}`, ms.map((x) => [x.role, textOf(x.content).slice(0, 90)]));
     ok(readFileSync(join(`${dir}-after`, "chats", id, "agent", "openmodel-session.json"), "utf8").split("count the quokkas").length === 2, "…and its session, once that turn is over, has that once");
     T.stop();
   }
@@ -1876,7 +1913,7 @@ await part("strict mode", async () => {
   const L = S.chats.get(c.id);
   S.chats.send(c.id, { id: "s1", text: "escape" });
   ok(await until(() => finished(L).length === 1), "(a strict-mode turn)");
-  ok(!seen.at(-1).body.tools.some((t) => t.function?.name === "run") && !existsSync(join(home, "escape.txt")) && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error" && /strict mode/.test(e.body)) && logs.some((l) => /\[open models\] strict on this host/.test(l)), "strict mode: no run offered, a write outside the working folder refused, and the start says so");
+  ok(!seen.at(-1).body.tools.some((t) => t.function?.name === "run") && !existsSync(join(home, "escape.txt")) && events(L).some((e) => e.type === "tool_call_finished" && e.status === "error" && /strict mode/.test(e.body)) && logs.some((l) => /\[open models\] strict on this computer/.test(l)), "strict mode: no run offered, a write outside the working folder refused, and the start says so");
   S.stop();
 });
 
@@ -1983,7 +2020,7 @@ await part("a file watch's reach", async () => {
     W = startHost({ ...opts, dir: D6 }); await new Promise((r) => setTimeout(r, 300)); n6 = 10; let next6;
     script = (b) => { next6 = b; return { text: "on it" }; }; W.chats.send(id6b, { id: "s2", text: "where were you?" }); await until(() => next6 && !W.chats.isRunning(id6b), 10_000);
     const ms = (next6?.messages ?? []).filter((m) => m.role !== "system"), asked6 = ms.map((m) => textOf(m.content)), calls6 = ms.flatMap((m) => m.tool_calls ?? []), res6 = ms.filter((m) => m.role === "tool");
-    ok(asked6.filter((x) => x.includes("count the quokkas")).length === 1 && asked6.some((x) => x.includes("earlier words")) && asked6.at(-1).includes("where were you?") && calls6.length === 3 && res6.length === 3 && calls6.every((c) => res6.some((r) => r.tool_call_id === c.id)) && /not known: the host stopped while this ran/.test(textOf(res6[2].content)) && !/not known/.test(textOf(res6[1].content)), "…its host killed in it: the next turn remembers what it was asked and did, once, and that it isn't known what became of the call that ran", ms.map((m) => [m.role, textOf(m.content).slice(0, 80)]));
+    ok(asked6.filter((x) => x.includes("count the quokkas")).length === 1 && asked6.some((x) => x.includes("earlier words")) && asked6.at(-1).includes("where were you?") && calls6.length === 3 && res6.length === 3 && calls6.every((c) => res6.some((r) => r.tool_call_id === c.id)) && /not known: Sagebrush stopped while this ran/.test(textOf(res6[2].content)) && !/not known/.test(textOf(res6[1].content)), "…its host killed in it: the next turn remembers what it was asked and did, once, and that it isn't known what became of the call that ran", ms.map((m) => [m.role, textOf(m.content).slice(0, 80)]));
     const kept6 = readFileSync(join(agentDir(D6), "openmodel-session.json"), "utf8"); W.stop(); W = startHost({ ...opts, dir: D6 });
     script = (b) => { next6 = b; return { text: "yes" }; }; next6 = null; W.chats.send(id6b, { id: "s3", text: "still there?" }); await until(() => next6 && !W.chats.isRunning(id6b), 10_000);
     ok(kept6.split("count the quokkas").length === 2 && JSON.stringify(next6.messages).split("count the quokkas").length === 2, "…and once only, also after another start");
@@ -2008,7 +2045,7 @@ await part("a file watch's reach", async () => {
       const other = startHost({ ...opts, dir: D8 }); await new Promise((r) => setTimeout(r, 300)); script = () => ({ text: "yes" });
       other.chats.send(id8, { id: "t2", text: "what now?" }); await until(() => /what now/.test(JSON.stringify(seen.at(-1).body.messages)) && !other.chats.isRunning(id8), 10_000); other.stop();
       const all8 = seen.at(-1).body.messages.map((m) => textOf(m.content)), its8 = all8.filter((x) => /Its result/.test(x));
-      ok(cut8 && its8.length === 1 && (when === "ran" ? /Its result \(an error\):\nError: not known: the host stopped while this ran/ : /Its result:\nWrote /).test(its8[0]) && all8.filter((x) => x.includes("make t8.txt")).length === 1, `a call written as text, its host killed when it ${when}: ${when === "ran" ? "it's said that it isn't known what became of it" : "its result is there"}`, all8.slice(1).map((x) => x.slice(0, 260)));
+      ok(cut8 && its8.length === 1 && (when === "ran" ? /Its result \(an error\):\nError: not known: Sagebrush stopped while this ran/ : /Its result:\nWrote /).test(its8[0]) && all8.filter((x) => x.includes("make t8.txt")).length === 1, `a call written as text, its host killed when it ${when}: ${when === "ran" ? "it's said that it isn't known what became of it" : "its result is there"}`, all8.slice(1).map((x) => x.slice(0, 260)));
     }
   } finally { W.stop(); for (const k of ["HOME", "PATH"]) process.env[k] = was[k]; }
 });

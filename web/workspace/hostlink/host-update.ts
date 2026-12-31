@@ -48,6 +48,8 @@ export type HostStatus = {
   /** while it waits to update, it keeps the messages it's sent and begins on them after, and so go the turns "now" stops
    *  (a host from before that, or one going back to an older version: takes none) */
   keeps?: true;
+  /** another computer asks to run as this host, and is kept out while this one runs */
+  twice?: true;
 };
 
 function updaterOf(status: unknown, url: boolean): UpdaterState {
@@ -75,6 +77,7 @@ export function readStatus(x: unknown): HostStatus | null {
     ...(notebooks ? { notebooks } : {}),
     ...(terminals ? { terminals } : {}),
     ...(x.keeps === true ? { keeps: true as const } : {}),
+    ...(x.twice === true ? { twice: true as const } : {}),
     ...(to ? { draining: { to, now: d!.when === "now", waiting: count(d!.waiting) ?? 0, paused: d!.paused !== false } } : {}),
     ...(n && noteTo && (n.kind === "rolled-back" || n.kind === "failed") ? { note: { back: n.kind === "rolled-back", ...(from ? { from } : {}), to: noteTo, why: whyOf(n.text) } } : {}),
   };
@@ -99,21 +102,27 @@ const whyOf = (text: unknown) => plain(/ failed: (.+); rolled back to /.exec(pla
 /** A failed check, in plain words. */
 export function troubleWords(words: string): string {
   const is = (re: RegExp) => re.test(words);
-  if (is(/\bexpired\b/)) return "The newest release is past its date, so the host refused it.";
-  if (is(/isn't signed|signature|release key|recovery key|key statement|recovery|valid for too long|valid time span/)) return "The newest release isn't signed the way this host requires, so the host refused it.";
+  if (is(/\bexpired\b/)) return "The newest release is past its date, so Sagebrush refused it.";
+  if (is(/isn't signed|signature|release key|recovery key|key statement|recovery|valid for too long|valid time span/)) return "The newest release isn't signed the way that computer requires, so Sagebrush refused it.";
   if (is(/\bchannel\b/)) return "The releases it looks at are for another channel than its own.";
   if (is(/has no build for/)) return "The newest release has no program for that kind of machine.";
-  if (is(/is already here/)) return "The newest release has the number of one that's there already, with other contents, so the host refused it.";
-  if (is(/EACCES|EPERM|EROFS|ENOSPC|EDQUOT|permission denied|read-only|no space/i)) return "The host couldn't keep the download: its disk is full, or the host's folder can't be written.";
-  if (is(/sha256|\bbytes\b/)) return "The download wasn't what its release says, so the host threw it away.";
-  if (is(/HTTP \d|connect|time[d-]? ?out|too long|stall|network|resolve|refused|fetch|socket|certificate|ECONN|ENOTFOUND/i)) return "The host couldn't download it.";
-  return "The host's last look for a new version failed.";
+  if (is(/is already here/)) return "The newest release has the number of one that's there already, with other contents, so Sagebrush refused it.";
+  if (is(/EACCES|EPERM|EROFS|ENOSPC|EDQUOT|permission denied|read-only|no space/i)) return "That computer couldn't keep the download: its disk is full, or Sagebrush's folder can't be written.";
+  if (is(/sha256|\bbytes\b/)) return "The download wasn't what its release says, so Sagebrush threw it away.";
+  if (is(/HTTP \d|connect|time[d-]? ?out|too long|stall|network|resolve|refused|fetch|socket|certificate|ECONN|ENOTFOUND/i)) return "That computer couldn't download it.";
+  return "Its last look for a new version failed.";
 }
 
 /** The version, quietly: one line, and a second one when there's more to say. `ready`: that version can be installed from
  *  here; `check`: looking for a newer one makes sense; `hand`: it's updated on that computer, never from here. */
 export type VersionWords = { text: string; detail?: string; words?: string; ready?: string; check?: boolean; hand?: boolean };
 export function versionWords(s: HostStatus): VersionWords {
+  const w = updateWords(s);
+  return s.twice ? { ...w, detail: [TWICE, w.detail].filter(Boolean).join(" ") } : w;
+}
+/** (the one that was there first stays, so it may be the other that's the person's own) */
+const TWICE = "Another computer is trying to run as this one, and is kept out while this one runs. Stop one of the two. If you don't know the other one, revoke this computer's relay token and give yours a new one.";
+function updateWords(s: HostStatus): VersionWords {
   const v = s.version, u = s.updater;
   if (!s.service) return { text: `${v}, doesn't update itself`, detail: "It was started by hand, so nothing would start it again after an update.", hand: true };
   if (!s.installed) return { text: `${v}, doesn't update itself`, detail: "Its program isn't where its installer puts it, so it can't replace it.", hand: true };
@@ -135,5 +144,5 @@ export function versionWords(s: HostStatus): VersionWords {
 /** What became of an update that didn't come up. */
 export function wentBack(n: NonNullable<HostStatus["note"]>): string {
   if (!n.back) return `${n.to} didn't start as it should there, and the version before it was no longer there to go back to.`;
-  return `${n.to} didn't start there${n.why ? ` (${n.why})` : ""}, so the host went back to ${n.from ?? "the version before it"}.`;
+  return `${n.to} didn't start there${n.why ? ` (${n.why})` : ""}, so Sagebrush went back to ${n.from ?? "the version before it"}.`;
 }

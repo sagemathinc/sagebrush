@@ -52,6 +52,7 @@ one rule: the host's own folder (its keys, devices, admin token, conversations) 
 | `src/term/terms.ts`, `src/verbs/term.ts` | the person's terminals on this host, for their paired browsers only: `term.open`, `term.attach`, `term.input`, `term.ack`, `term.resize`, `term.close`, `term.end`, `term.list`; `term.data` and `term.exit` to the pages attached ([docs/terminal.md](docs/terminal.md)) |
 | `src/tools/file-tools.ts` | the agents' `ls`, `read`, `write`, `edit`, `search`, `copy`, `move`, `trash`, by address (`<place>:~/…`, `<place>:/…`) |
 | `src/tools/check-tools.ts` | the agents' `latex_build`, `notebook_check` and `open`: a .tex built and seen, a notebook's cells run, a file shown beside the chat ([docs/tools.md](docs/tools.md)) |
+| `src/tools/whiteboard-tools.ts` | the agents' five whiteboard tools, the browser's own by the same code: read, add, change, delete, run ([docs/tools.md](docs/tools.md)) |
 
 ## P8a, open models
 
@@ -204,9 +205,14 @@ The token list (`--tokens FILE`) is a versioned state file. It holds each token'
   `openssl rand -base64 32`.
 - `account`: 1 to 200 characters, any name you choose. A client reaches only hosts registered under its own token's
   account, so give a person's host and their clients the same one.
-- The file is read again when it changes, so adding or removing a line needs no restart. A removed token opens nothing
-  new; what it has open stays open. A bad file stops the relay at start. After a bad edit later nobody new is let in until it's
-  right again: they're told to come again (4408), not that they aren't allowed.
+- The file is read again when it changes, so adding or removing a line needs no restart. What a removed
+  token has open ends within a few seconds: its host's registration, and every pipe to that host or opened with it. A bad file stops the relay at start. After a bad edit later nobody new is let in until it's
+  right again: they're told to come again (4408), not that they aren't allowed. What's open stays open meanwhile.
+
+Two computers that run as one host (a copied folder): the first one there stays while it runs, and the other is kept out
+(4410) and asks again, at most a minute apart. Both logs say so, and so does the host's line on the page. The first one
+there may be the copy, which then keeps the other out. The way back is a new token: take the host's token out of the list,
+put a new one in, and give that one to the host that should run.
 
 A self-hosted Sagebrush site can be the relay itself, with no token file
 (`web/cloud/portable/RUNBOOK.md`, section 14).
@@ -218,6 +224,7 @@ A self-hosted Sagebrush site can be the relay itself, with no token file
 | `src/protocol.ts` | version negotiation at `hello`; the method families each slice owns; bound contexts for wrapped keys (`wrapAad`, `wrapKey`, `unwrapKey`) |
 | `src/verbs.ts` | the verb table: each method registered by its own module, in its family, once |
 | `src/state-file.ts` | versioned state files: `{v, data}`, migrations, newer versions refused, atomic writes at mode 0600 |
+| `src/agents/week-book.ts`, `src/agents/ask-limits.ts` | how the weekly limits of the sign-ins are used: each number with its time; and the programs asked for it, without a turn |
 | `src/pool.ts` | several Claude subscriptions used in turn (CoCalc's Auto pool, re-implemented), its file versioned |
 | `src/address.ts` | addresses (`place:~/path:line`), one name per file everywhere |
 | `src/safe-regex.ts` | the linear-time matcher for patterns agents give watches |

@@ -12,6 +12,8 @@ import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
 import { factsOf, text } from "./host-facts";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
+import { leftLine, paidLine } from "../usage/line";
+import { type Its, numberOf, weeksFrom } from "../usage/weeks";
 import { openPricesSoon } from "./open-models";
 import { drawAnew } from "./render";
 import { current, state } from "./session";
@@ -47,7 +49,7 @@ function priceOld(threads: Pick<Thread, "entries">[]) {
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./usage.js", import.meta.url).href) as Promise<Mod>).then((m) => { usage = m.openUsage({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), mine, changed: () => { view?.changed(); priceOld([]); } }); return (view = m.mountUsage({
-    usage,
+    usage, computers: { hosts: ourHosts, link: linkOf, open: (r) => openLink(r) },
     // (a chat is its own computer's: one that names another's has no name here)
     title: (place, id) => { if (!place) return state.threads.find((t) => t.id === id)?.title ?? null; const l = hostAgents?.about(id); return l?.host === place ? l.title : null; },
     subs: () => (ourHosts() ?? []).flatMap((r) => factsOf(linkOf(r)).programs.flatMap((p) => (p.installed ? p.accounts : []).flatMap((s) => (s.usage && s.signedIn ? [{ place: r.id, where: r.name, program: p.name, name: s.id === "default" ? `${r.name}'s own` : text(s.id, 64), own: s.id === "default", who: s.who, usage: s.usage }] : [])))),
@@ -58,14 +60,38 @@ async function load(): Promise<View | null> {
 }
 /** while the window is open, whose facts redraw it */
 const watched = new Set<Set<() => void>>(), subsChanged = () => view?.changed();
-async function show() {
+async function show(for_?: import("../usage/weeks").At) {
   const at = forgotten, v = await load();
   if (at !== forgotten) return;
   // (how much of the subscriptions is used: as it's known, and asked for now)
   if (v) for (const r of ourHosts() ?? []) { const f = factsOf(linkOf(r)); f.told.add(subsChanged); watched.add(f.told); if (linkOf(r).client) void f.afresh(); }
-  if (v) { v.open(); priceOld(state.threads.filter((t) => !hostAgents?.has(t.id))); } else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
+  if (v) { v.open(for_); priceOld(state.threads.filter((t) => !hostAgents?.has(t.id))); } else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
 }
 
+/** What was last heard for that line, by computer, and what an open model cost, by computer and model; nothing of it is kept. */
+const lines = { its: new Map<string, Its[]>(), paid: new Map<string, string | null>(), clear() { this.its.clear(); this.paid.clear(); } };
+hooks.usageLine = ({ record, agent, signIn, model }) => {
+  const open = agent === "open", k = JSON.stringify([record.id, model?.id]);
+  // (only of computers that are linked now, as in the window: also an answer that comes after one was forgotten)
+  const mine = () => ourHosts() ?? [record], linked = () => { const l = mine(); for (const id of lines.its.keys()) if (!l.some((r) => r.id === id)) lines.its.delete(id); return lines.its; };
+  const words = () => (open ? lines.paid.get(k) : leftLine(agent === "claude" ? "Claude" : "Codex", numberOf(linked(), { place: record.id, agent, id: signIn }))) ?? "Show usage";
+  return {
+    t: words(),
+    live(say) {
+      const at = forgotten;
+      if (open ? !model : signIn === undefined) return;
+      const d = new Date(), day = (by: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + by).getTime();
+      // (its subscription may be signed in on others too, and heard of there since: as the window has it, all that are connected)
+      for (const r of open ? [record] : mine()) void (open ? linkOf(r).client?.call("usage.get", { from: day(-6), to: day(1), tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, 30_000) : linkOf(r).client?.call("usage.weeks", {}, 30_000))?.then((x) => {
+        // (signed out meanwhile: it's nobody's here)
+        if (at !== forgotten || !x.result || !mine().some((h) => h.id === r.id)) return;
+        if (open) lines.paid.set(k, paidLine(model!.name, x.result, model!.id)); else lines.its.set(r.id, weeksFrom(x.result, r.name));
+        say(words());
+      });
+    },
+    run: () => void show({ place: record.id, agent, ...(open ? {} : { id: signIn }) }),
+  };
+};
 if (typeof window !== "undefined" && uiNext()) {
   side = Object.assign(document.createElement("button"), { id: "usage-btn", type: "button", hidden: true, title: "Usage and cost" });
   side.setAttribute("aria-label", "Usage and cost"); side.setAttribute("aria-haspopup", "dialog");
@@ -78,12 +104,12 @@ if (typeof window !== "undefined" && uiNext()) {
   hooks.start.push(() => { $("#side-agents .sec-h").after(side); row(); });
   hooks.sideRender.push(row);
   // (out of sight for now, or for as long as nobody is signed in: the window and what it had of the hosts go)
-  onOurs.add(() => { if (hostsHidden()) { forgotten++; view?.gone(); } row(); });
+  onOurs.add(() => { if (hostsHidden()) { forgotten++; lines.clear(); view?.gone(); } row(); });
   const changed = () => { row(); view?.changed(); };
   window.addEventListener(HOSTS_CHANGED, changed);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) changed(); });
   // (signed out, here or in another tab: nothing of it stays on the page)
-  window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; view?.gone(); side.hidden = true; row(); });
+  window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; lines.clear(); view?.gone(); side.hidden = true; row(); });
   // (the box a click on a turn's tokens opens: a turn of before with no cost gets its estimate)
   document.addEventListener("toggle", async (e) => {
     const d = e.target as HTMLDetailsElement;

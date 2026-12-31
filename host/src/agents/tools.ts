@@ -18,6 +18,12 @@ const WORDS: Record<string, (a: Args) => [string, string]> = {
   web_search: (a) => /^open_?page$/i.test(s(a.action?.type)) ? ["Opened", s(a.action.url)]
     : /^find_?in_?page$/i.test(s(a.action?.type)) ? ["Looked in", `${s(a.action.url)}${a.action.pattern ? ` for “${s(a.action.pattern)}”` : ""}`]
     : ["Searched the web for", s(a.action?.query ?? a.query)],
+  // (a picture it drew: drawn.ts)
+  imageGeneration: (a) => ["Drew a picture", s(a.prompt)],
+  // (one it looked at, an agent of its own, a pause, a plan; `unshown`: an item of a kind not known here)
+  imageView: (a) => ["Looked at", s(a.path)], collabAgentToolCall: (a) => ["Used a helper agent", s(a.prompt)],
+  sleep: (a) => ["Waited", typeof a.ms === "number" ? `${Math.round(a.ms / 1000)} s` : ""], plan: (a) => ["Made a plan", s(a.text)],
+  unshown: (a) => ["Codex did something this version can't show:", s(a.kind)],
   // (the host's own tools over MCP, by address)
   volumes: () => ["Listed the places", ""], ls: (a) => ["Listed files", s(a.path)], read: (a) => ["Read", s(a.path)], write: (a) => ["Wrote", s(a.path)],
   search: (a) => ["Searched file names for", `${s(a.query)}${a.path ? ` in ${s(a.path)}` : ""}`],

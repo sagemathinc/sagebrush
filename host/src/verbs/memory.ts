@@ -67,7 +67,7 @@ const int0 = (o: Record<string, unknown>, k: string, def: number, max: number) =
 };
 
 /** The paired device that calls, from its channel: what is the person's own word needs one. */
-const deviceOf = (ctx: CallContext | undefined) => { const p = ctx?.peer, c = ctx?.conn; if (!p || !c?.paired || !c.key || c.key !== p.id || !(CLIENT_KINDS as readonly unknown[]).includes(p.kind)) throw new VerbError(ERR.NOT_ALLOWED, "only the person does that, on a device paired with this host"); };
+const deviceOf = (ctx: CallContext | undefined) => { const p = ctx?.peer, c = ctx?.conn; if (!p || !c?.paired || !c.key || c.key !== p.id || !(CLIENT_KINDS as readonly unknown[]).includes(p.kind)) throw new VerbError(ERR.NOT_ALLOWED, "only the person does that, on a device paired here"); };
 const versionOf = (o: Record<string, unknown>) => (o.version === undefined ? undefined : int0(o, "version", 1, Number.MAX_SAFE_INTEGER));
 
 /** shared: whether a note is on every host, and in the page (global/memory.ts) */

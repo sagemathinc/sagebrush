@@ -36,7 +36,7 @@ export type WatchReachOptions = {
   uses: readonly string[];
 };
 
-const GONE = "the open model this conversation uses isn't on this host any more";
+const GONE = "the open model this conversation uses isn't here any more";
 const OFF = "GitHub reads, which watches come with, are off for the model this conversation uses now";
 const NOT_ITS = "the model this conversation uses now can't read that file";
 const inWork = (work: string, p: string) => p === work || p.startsWith(work.endsWith(sep) ? work : work + sep);
@@ -72,7 +72,7 @@ export function watchReach(o: WatchReachOptions): WatchReach {
       const r = each(chat)?.[0];
       if (!r || !r.strict) return given;
       const real = pathFor(given, r.cwd, true, r.hostDir);
-      if (!inWork(o.work, real)) throw new Error("path is a file in this host's folders");
+      if (!inWork(o.work, real)) throw new Error("path is a file in this computer's folders");
       // (kept by the name it's asked for, not the file it is now: a link (current.log) pointed at another file since is
       //  followed there. Each read asks again what the name is then, and whether this model may read that: why, opened.
       //  A name that isn't in the agents' folder, or that this folder reads another way, is kept as the file itself)

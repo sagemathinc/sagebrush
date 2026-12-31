@@ -13,12 +13,15 @@
 //     conversation had that was removed.
 import { createHmac, randomBytes } from "node:crypto";
 import { placeOf } from "../address.ts";
+import { ARCHIVED } from "../chats/chats.ts";
 import { AWAY_ID } from "../chats/log.ts";
 import { HANDLE_RE } from "../memory/store.ts";
 import { ERR } from "../protocol.ts";
 import { hasCredential } from "../secrets.ts";
 import { type AgentNow, stateOf, type Wants } from "./ends.ts";
-import { type As, AWAY_MAX, type Core, type Held, HOLD, HOST_MINUTE, HOST_SAID, MASKED, MAX_HELD, MAX_TAGS, type Named, thatOne } from "./messages.ts";
+import type { Passed } from "../xchat/passed.ts";
+import { type Word, WORDS_MAX } from "../xchat/word.ts";
+import { type As, AWAY_MAX, type Core, fullOf, type Held, HOST_MINUTE, HOST_SAID, MASKED, MAX_TAGS, type Named, thatOne, toHold } from "./messages.ts";
 
 type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown };
 /** The person's other hosts that work with this one. place: this one's name (address.ts placeOf); secret: what only that
@@ -27,17 +30,17 @@ export type Others = { place: string; list(): { id: string; name: string; connec
 
 /** Why another host doesn't take a message (receive), and what its sender is told of that. */
 /** What the author of a message for a group is told where that host is from before a waiting message kept its group. */
-export const LOOSE = "has an older version of this host", looseOn = (place: string, to: string) => `${place} ${LOOSE}: if @${to} leaves the group before it reads this, it's given it all the same.`;
-const NO = { message: "it isn't one it reads", agent: "no agent of that name there shares a project or tag with you", several: "two agents there have that name for you: the person can give one another name", credential: "it contains what looks like a credential", repeat: "it's the same message again and again" };
+export const LOOSE = "has an older Sagebrush", looseOn = (place: string, to: string) => `${place} ${LOOSE}: if @${to} leaves the group before it reads this, it's given it all the same.`;
+const NO = { archived: `that agent was ${ARCHIVED}`, message: "it isn't one it reads", agent: "no agent of that name there shares a project or tag with you", several: "two agents there have that name for you: the person can give one another name", credential: "it contains what looks like a credential", words: "it names more of the person's messages than may go with one", repeat: "it's the same message again and again" };
 /** …doesn't now. The first two hold for all that goes there; "order": it lacks the one that goes before. */
-const LATER = { paused: "the person paused messages between agents", many: "this host's agents have written as many as they may for now", rate: "you have written as many as you may for now", failed: "it couldn't be given to that agent", order: "one you sent before it goes first" };
+const LATER = { paused: "the person paused messages between agents", many: "this computer's agents have written as many as they may for now", rate: "you have written as many as you may for now", failed: "it couldn't be given to that agent", order: "one you sent before it goes first" };
 const oneOf = (l: Record<string, string>, k: unknown) => (typeof k === "string" && Object.hasOwn(l, k) ? l[k] : undefined);
 /** What became of a message at its recipient's host. starting: its turn has begun, and its agent isn't given it yet. ago: how long since its turn began, in ms, if that's known. */
-export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number; /** (with "started", which is all that a host from before this knows) nobody can say whether its agent got it */ unsure?: true; /** "stopped", as it was too old before its agent got to it (an older host says that the person stopped it) */ late?: true; /** it went into a turn, whose agent hasn't read it yet */ unread?: true };
+export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number; /** (with "started", which is all that a host from before this knows) nobody can say whether its agent got it */ unsure?: true; /** "stopped", as its agent was archived before it got to it */ archived?: true; /** "stopped", as it was too old before its agent got to it (an older host says that the person stopped it) */ late?: true; /** it went into a turn, whose agent hasn't read it yet */ unread?: true };
 /** ends: that host says how the turn that had it ends (ends.ts); an older one doesn't */
 export type Told = Became & { ends?: true };
 /** At this part of the day's limit it's said that it comes near. */
-const NEAR = 0.8, MORE = "Only the person can have it take more: on this host's page, under Details.";
+const NEAR = 0.8, more = (place: string) => `Only the person can have it take more: on the page of ${place}, under Details.`;
 const utc = (t: number) => `${new Date(t).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 export type Received = Told & { /** it keeps the group that this is for */ group?: true } | { no: keyof typeof NO } | { later: keyof typeof LATER; /** many: as many as in a day */ day?: true };
 /** What became of one here: over (ok, no), there (and waiting: queued), or waiting here (why; all: so does all else that goes there). */
@@ -92,7 +95,7 @@ export function openAway(c: Core, others: Others | undefined) {
   const keyIs = (e: Named) => `${e.handle} ${e.is ?? ""}`;
   /** Ask a host which agents there have one of these tags (handle: only of that one), and keep it. False: it can't say now. */
   async function askAway(id: string, tags: string[], handle?: string): Promise<boolean> {
-    const by = new Map(tags.flatMap((t) => { const h = tagAs(id, t); return h ? [[h, t] as const] : []; })), found = new Map<string, Named>(), all = [...by.keys()];
+    const by = new Map(tags.flatMap((t) => { const h = tagAs(id, t); return h ? [[h, t] as const] : []; })), found = new Map<string, Named>(), all = [...by.keys()], off: Named[] = [];
     for (let i = 0; i < all.length; i += ASK_MAX) for (let after = "", pages = 1; ; pages++) {
       const r = (await others!.call(id, "peer.agents", { tags: all.slice(i, i + ASK_MAX), ...(handle ? { to: handle } : {}), ...(after ? { after } : {}) }, CALL_MS)).result, l = r?.agents;
       if (!Array.isArray(l)) return false;
@@ -104,20 +107,25 @@ export function openAway(c: Core, others: Others | undefined) {
         if (s) { const l = does.get(id) ?? new Map<string, { at: number; s: AgentNow }>(); l.set(is!, { at: now(), s: { ...s, ...(s.owes ? { owes: s.owes.map((x) => ({ ...x, tags: x.tags.flatMap((t) => by.get(t) ?? []) })).filter((x) => x.tags.length) } : {}) } }); while (l.size > AWAY_MAX) l.delete(l.keys().next().value!); does.set(id, l); }
         if (its.length && (found.size < AWAY_MAX || found.has(key))) found.set(key, { ...one, tags: its });
       }
+      if (handle && Array.isArray(r.archived)) for (const e of r.archived.slice(0, PAGE)) if (e?.handle === handle && Array.isArray(e.tags)) off.push({ handle, tags: e.tags.flatMap((t: unknown) => by.get(t as string) ?? []), ...(typeof e.is === "string" ? { is: e.is } : {}) });
       const last = l.at(-1)?.handle;
       if (r.more !== true || typeof last !== "string" || last <= after || handle || pages >= AWAY_MAX / PAGE || found.size >= AWAY_MAX) break;
       after = last;
     }
     if (!isOther(id)) return false;
+    if (handle) { if (offThere.size > 5000) offThere.clear(); if (off.length) offThere.set(`${id} ${handle}`, off); else offThere.delete(`${id} ${handle}`); }
     // (of the tags asked for, as it says now; of others, as it said before. Two of one name, each with tags of its own, are two)
     const st = c.state(), had = new Map((st.away?.[id] ?? []).map((e) => [keyIs(e), !handle || e.handle === handle ? { ...e, tags: e.tags.filter((t) => !tags.includes(t)) } : e]));
     const its: Named[] = [...new Set([...found.keys(), ...had.keys()])].map((k) => { const e = found.get(k) ?? had.get(k)!; return { ...e, tags: [...new Set([...(found.get(k)?.tags ?? []), ...(had.get(k)?.tags ?? [])])].slice(0, MAX_TAGS) }; }).filter((e) => e.tags.length).slice(0, AWAY_MAX);
-    if (JSON.stringify(st.away?.[id] ?? []) !== JSON.stringify(its)) try { c.commit({ ...st, away: Object.fromEntries(Object.entries({ ...st.away, [id]: its }).filter(([h]) => isOther(h))) }); } catch (e) { log(`[messages] another host's agents weren't kept: ${(e as Error).message}`); return false; }
+    if (JSON.stringify(st.away?.[id] ?? []) !== JSON.stringify(its)) try { c.commit({ ...st, away: Object.fromEntries(Object.entries({ ...st.away, [id]: its }).filter(([h]) => isOther(h))) }); } catch (e) { log(`[messages] another computer's agents weren't kept: ${(e as Error).message}`); return false; }
     if (asked.size > 5000) asked.clear();
     asked.set(askKey(id, tags, handle), now());
     return true;
   }
   /** Those of a name there that have one of these tags, as their host last said. */
+  /** …and those of them that it says are archived: which, by a name asked for. */
+  const offThere = new Map<string, Named[]>();
+  const isOff = (id: string, handle: string, tags: string[], is?: string) => !!offThere.get(`${id} ${handle}`)?.some((e) => e.tags.some((t) => tags.includes(t)) && (!is || !e.is || e.is === is));
   const those = (id: string, handle: string, tags: string[]) => (c.state().away?.[id] ?? []).filter((e) => e.handle === handle && e.tags.some((t) => tags.includes(t)));
   const inGroup = (tags: string[], tag?: string) => (tag === undefined ? tags : tags.filter((t) => t === tag));
   /** The tags an agent there has too. is: of that one only, where its host says which is which. */
@@ -162,10 +170,11 @@ export function openAway(c: Core, others: Others | undefined) {
     const e = (c.state().away?.[id] ?? []).find((x) => x.is === is && x.tags.some((t) => tags().includes(t)));
     return e && `${e.handle}@${placeNow(id) ?? id}`;
   }
-  /** Who on other hosts a conversation's agent may write to. */
+  /** Who on other hosts a conversation's agent may write to, each host asked now: one may have been archived there, or come, a
+   *  moment ago. */
   async function reachable(conversation: string) {
     const tags = () => c.entry(conversation)?.tags ?? [], mine = tags();
-    if (mine.length) await Promise.all(places().filter((h) => h.connected && !fresh(askKey(h.id, mine))).map((h) => listOf(h.id, mine)));
+    if (mine.length) await Promise.all(places().filter((h) => h.connected).map((h) => listOf(h.id, mine)));
     return places().flatMap((h) => (c.state().away?.[h.id] ?? []).map((e) => ({ to: `${e.handle}@${h.place}`, tags: e.tags.filter((t) => tags().includes(t)), connected: h.connected, state: h.connected ? c.words(conversation, doing(h.id, e)) : undefined, two: isTwo(h.id, e.handle, tags()) })).filter((e) => e.tags.length && !e.two).map(({ two: _, ...e }) => e));
   }
 
@@ -184,12 +193,12 @@ export function openAway(c: Core, others: Others | undefined) {
   /** The calls that wait to hear what became of theirs. */
   const ends = new Map<string, (r: End) => void>();
   /** Why one waits here. */
-  const waitsFor = (m: Held) => { const place = placeNow(m.host!) ?? m.place ?? "its host"; return !connected(m.host!) ? `${place} isn't connected now` : maybe(m) ? `${place} hasn't said yet whether it came` : !c.ready(m.fromConversation, thatOne(m.host!, m.to, m.is)) ? "it waits its turn: many were sent in a minute" : "it hasn't been taken there yet"; };
+  const waitsFor = (m: Held) => { const place = placeNow(m.host!) ?? m.place ?? "its computer"; return !connected(m.host!) ? `${place} isn't connected now` : maybe(m) ? `${place} hasn't said yet whether it came` : !c.ready(m.fromConversation, thatOne(m.host!, m.to, m.is)) ? "it waits its turn: many were sent in a minute" : "it hasn't been taken there yet"; };
   const tell = (id: string, r: End) => { const f = ends.get(id); ends.delete(id); f?.(r); return !!f; };
   /** One is over. False: that can't be written, so it isn't yet. */
   function over(m: Held, r: Over): boolean {
     if (!still(m)) return true;
-    const st = { ...c.state() }, at = `@${m.to}@${placeNow(m.host!) ?? m.place ?? "a host that's gone"}`, how = "no" in r && r.unsure ? "may not have been delivered" : "wasn't delivered";
+    const st = { ...c.state() }, at = `@${m.to}@${placeNow(m.host!) ?? m.place ?? "a computer that's gone"}`, how = "no" in r && r.unsure ? "may not have been delivered" : "wasn't delivered";
     // (its sender went on: the person is told, in its conversation, and it's kept till they are)
     const t = c.mask(m).text.replace(/\s+/g, " ").trim(), line = "ok" in r || ends.has(m.id) ? "" : `The message from @${m.from} to ${at} ${how}: ${r.no} It began: ${JSON.stringify(t.length > 80 ? `${t.slice(0, 80)}…` : t)}`;
     // (known as sent before it's no longer held: a retry never finds neither)
@@ -226,10 +235,10 @@ export function openAway(c: Core, others: Others | undefined) {
   function settle(m: Held, x: any): End | null {
     const st = x?.state;
     if ((st === "started" || st === "queued" || st === "starting") && x.ends !== true && !x.unsure) c.ends?.old(m.id, !ends.has(m.id));
-    if (st === "started" && x.unsure === true) { const r = { no: `its host stopped as it was being given to @${m.to}, and it isn't given again by itself. Send it again if it still matters.`, unsure: true as const }; over(m, r); return r; }
+    if (st === "started" && x.unsure === true) { const r = { no: `Sagebrush there stopped as it was being given to @${m.to}, and it isn't given again by itself. Send it again if it still matters.`, unsure: true as const }; over(m, r); return r; }
     if (st === "started" && x.unread !== true) c.ends?.begun(m.id);
     if (st === "started") { const r = { ok: true as const, ...(Number.isFinite(x.ago) && x.ago >= 0 ? { ago: x.ago as number } : {}) }; over(m, r); return r; }
-    if (st === "stopped") { const r = { no: x.late === true ? late(m) ? "its deadline passed." : `it waited there for more than a day before @${m.to} got to it.` : `the person stopped @${m.to} before it got to it.` }; cut.set(m.id, r); discard(m); return r; }
+    if (st === "stopped") { const r = { no: x.archived === true ? `@${m.to} was ${ARCHIVED} before it got to it.` : x.late === true ? late(m) ? "its deadline passed." : `it waited there for more than a day before @${m.to} got to it.` : `the person stopped @${m.to} before it got to it.` }; cut.set(m.id, r); discard(m); return r; }
     if (st !== "queued" && st !== "starting") return null;
     if (st === "starting") askSoon(m);
     if (!still(m)?.there) try { change(new Set([m.id]), { there: true }); } catch (e) { log(`[messages] ${m.id}: ${(e as Error).message}`); }
@@ -257,37 +266,56 @@ export function openAway(c: Core, others: Others | undefined) {
     const place = placeNow(id) ?? m0.place ?? "it", tags = () => inGroup(c.entry(m0.fromConversation)?.tags ?? [], m0.tag), away = { later: `${place} isn't connected now`, all: true as const };
     // (the text stays here till that host has said, not long ago, that the two share a tag)
     if (!(await agreed(id, m0.to, tags))) return connected(id) ? { later: `${place} couldn't say now who's there` } : away;
+    // (whether it can take the person's words is asked before all that's looked at below: from there on nothing waits till
+    //  the message goes, so a pause, or something new in the chat it names, counts)
+    const can = m0.word?.length ? await others!.call(id, "peer.can", {}, ASKED_MS) : null;
     // (none of that name is the one it's for: it may be called something else there now)
     if (m0.is && tags().length && !shared(id, m0.to, tags(), m0.is).length) {
       if (!(await askAway(id, tags()))) return connected(id) ? { later: `${place} couldn't say now who's there` } : away;
       const now = (c.state().away?.[id] ?? []).find((e) => e.is === m0.is && e.tags.some((t) => tags().includes(t))), x = still(m0);
-      if (now && x && now.handle !== x.to) try { change(new Set([x.id]), { to: now.handle, sent: c.keyOf(x) }); } catch (e) { return { later: `it couldn't be kept on this host (${(e as Error).message})`, all: true }; }
+      if (now && x && now.handle !== x.to) try { change(new Set([x.id]), { to: now.handle, sent: c.keyOf(x) }); } catch (e) { return { later: `it couldn't be kept on this computer (${(e as Error).message})`, all: true }; }
     }
     // (one written down by the name alone, as by a host from before it could change: it's for the one that has it, if no
     //  other had it before. All of them at once, so that they stay in their order)
     const its = m0.is ? undefined : theOne(id, m0.to, tags());
-    if (its?.is && !its.taken) try { change(new Set(c.state().held.filter((x) => x.host === id && !x.is && !x.over && x.to === m0.to && x.fromConversation === m0.fromConversation).map((x) => x.id)), { is: its.is }); } catch (e) { return { later: `it couldn't be kept on this host (${(e as Error).message})`, all: true }; }
+    if (its?.is && !its.taken) try { change(new Set(c.state().held.filter((x) => x.host === id && !x.is && !x.over && x.to === m0.to && x.fromConversation === m0.fromConversation).map((x) => x.id)), { is: its.is }); } catch (e) { return { later: `it couldn't be kept on this computer (${(e as Error).message})`, all: true }; }
     let m = still(m0);
     if (!m || cut.has(m.id)) return { no: "it isn't held any more." };
-    if (c.state().paused) return { later: "the person paused messages between agents on this host", all: true };
-    const end = (r: { no: string }) => (over(m!, r) ? r : { later: "what became of it can't be written on this host now" });
+    if (c.waits()) return { later: c.waits(), all: true };
+    const end = (r: { no: string }) => (over(m!, r) ? r : { later: "what became of it can't be written on this computer now" });
     if (late(m)) return end({ no: "its deadline passed." });
     if (!c.entry(m.fromConversation)?.handle) return end({ no: "its sender has no name for agents any more." });
     if (its?.taken) return end({ no: `another agent had the name @${m.to} there before, and it isn't known which of the two it was for. Send it again if you mean the one that has it now.` });
     const both = shared(id, m.to, tags(), m.is);
+    if (!both.length && isOff(id, m.to, tags(), m.is)) return end({ no: `@${m.to} was ${ARCHIVED}.` });
     if (!both.length && shared(id, m.to, tags()).length) return end({ no: `another agent has the name @${m.to} there now.` });
     if (!both.length) return end({ no: `no agent @${m.to} there ${m.tag ? `is in ${c.group(m.tag)}` : "shares a project or tag"} with @${m.from} any more.` });
     // (in the order they were sent)
     const first = held(id).find((x) => !x.there && pairOf(x) === pairOf(m!));
     if (first && first.id !== m.id) return { later: LATER.order, order: true };
+    // (the person's words it names, as they stand now: that host checks them for itself, and one that can't is never sent
+    //  the message without them)
+    const words: Passed[] = [];
+    for (const x of m.word ?? []) {
+      const w = wordFor(id, m, x);
+      if ("no" in w) return end({ no: `${x.slice(0, 200)} can't be shown there as the person's word: ${w.no}.` });
+      words.push(w);
+    }
+    if (can) {
+      // (only a host that doesn't know the question is too old: any other error may pass)
+      if (can.error?.code === ERR.UNKNOWN_METHOD) return end({ no: old(place) });
+      if (can.closed || !connected(id)) return away;
+      if (can.error) return { later: `${place} couldn't take it now` };
+      if (can.result?.words !== 1) return end({ no: old(place) });
+    }
     // (…and on disk that it went, before it does)
-    if (!m.went) try { change(new Set([m.id]), { went: true }); m = still(m)!; } catch (e) { return { later: `it couldn't be kept on this host (${(e as Error).message})`, all: true }; }
+    if (!m.went) try { change(new Set([m.id]), { went: true }); m = still(m)!; } catch (e) { return { later: `it couldn't be kept on this computer (${(e as Error).message})`, all: true }; }
     const pair = pairOf(m), before = held(id).filter((x) => x.there && pairOf(x) === pair).at(-1);
     back.delete(m.id);
     const attempt = { pending: true };
     attempts.set(m.id, attempt);
     let r: Reply;
-    try { r = await others!.call(id, "peer.message", { id: m.id, from: m.from, by: isOf(id, m.fromConversation), tags: both.map((t) => tagAs(id, t)), to: m.to, ...(m.is ? { is: m.is } : {}), ...(m.tag !== undefined ? { group: true } : {}), text: c.mask(m).text, ...(before ? { after: before.id } : {}), ...(m.expires ? { left: Math.max(0, m.expires - now()) } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())); }
+    try { r = await others!.call(id, "peer.message", { id: m.id, from: m.from, by: isOf(id, m.fromConversation), tags: both.map((t) => tagAs(id, t)), to: m.to, ...(m.is ? { is: m.is } : {}), ...(m.tag !== undefined ? { group: true } : {}), text: c.mask(m).text, ...(words.length ? { words } : {}), ...(before ? { after: before.id } : {}), ...(m.expires ? { left: Math.max(0, m.expires - now()) } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())); }
     finally { attempt.pending = false; }
     const x = r.result;
     if (!still(m)) return { no: "it isn't held any more." };
@@ -302,15 +330,15 @@ export function openAway(c: Core, others: Others | undefined) {
       if (!still(m)) return { no: "it isn't held any more." };
     }
     if (typeof x?.no === "string") { back.add(m.id); return end({ no: `${place} didn't take it: ${oneOf(NO, x.no) ?? "it gave no reason"}.` }); }
-    if (x?.later === "many" && x.day === true) c.limit({ key: `there:@${id}`, tags: tags(), text: `Messages from the agents on this host to ${place} wait here now: ${place} has taken as many from this host as it may in 24 hours. They aren't lost, and go on by themselves as room comes free there. Only the person can have it take more, on the page of ${place}, under Details.` });
+    if (x?.later === "many" && x.day === true) c.limit({ key: `there:@${id}`, tags: tags(), text: `Messages from the agents on ${others!.place} to ${place} wait on ${others!.place} now: ${place} has taken as many from it as it may in 24 hours. They aren't lost, and go on by themselves as room comes free there. ${more(place)}` });
     if (typeof x?.later === "string") { back.add(m.id); return { later: `on ${place}, ${oneOf(LATER, x.later) ?? "it can't be taken now"}`, ...(x.later === "paused" || x.later === "many" ? { all: true as const } : {}), ...(x.later === "order" ? { order: true as const } : {}) }; }
     if (r.error?.code === ERR.LATE) { back.add(m.id); if (late(m)) return end({ no: "its deadline passed." }); }
     return r.closed || !connected(id) ? away : { later: `${place} couldn't take it now` };
   }
   /** One go through what waits for a host. first: ask what became of those in a queue there too. */
   async function pass(id: string, first: boolean) {
-    const place = placeNow(id) ?? "that host", off = new Map<string, string>();
-    let all = c.state().paused ? "the person paused messages between agents on this host" : "";
+    const place = placeNow(id) ?? "that computer", off = new Map<string, string>();
+    let all = c.waits();
     const known = !connected(id) ? false : await ask(id, held(id).filter((m) => maybe(m) || (first && m.there)));
     if (!known) all ||= connected(id) ? `${place} can't say now what became of those before it` : `${place} isn't connected now`;
     for (const m of held(id)) if (!m.there && !maybe(m) && late(m)) over(m, { no: "its deadline passed." });
@@ -341,7 +369,7 @@ export function openAway(c: Core, others: Others | undefined) {
   }
   const goAll = (first: boolean) => { if (c.state().held.some((m) => m.over || (m.host && parted(m)))) hostsChanged(); return Promise.all([...new Set(c.state().held.flatMap((m) => m.host ?? []))].filter(isOther).map((id) => go(id, first))); };
   function discard(m: Held) {
-    const r = cut.get(m.id) ?? { no: "that host doesn't work with this one any more.", ...(m.there || maybe(m) ? { unsure: true as const } : {}) };
+    const r = cut.get(m.id) ?? { no: "that computer doesn't work with this one any more.", ...(m.there || maybe(m) ? { unsure: true as const } : {}) };
     cut.set(m.id, r);
     if (over(m, r)) cut.delete(m.id);
   }
@@ -358,6 +386,16 @@ export function openAway(c: Core, others: Others | undefined) {
     if (gone.length) try { c.commit({ ...st, away: Object.fromEntries(Object.entries(st.away!).filter(([id]) => !gone.includes(id))) }); } catch (e) { log(`[messages] ${(e as Error).message}`); }
   }
 
+  // ---- the person's own words with it (person_said)
+  const old = (place: string) => `${place} has an older Sagebrush, which can't check the person's words for itself: the person can update it. Or send it without person_said, and say that it's your word.`;
+  /** One of the person's messages as that agent there may have it. Its sender must be able to read that chat, and the chat
+   *  must share a project or tag with the agent it goes to: that's how the person lets the two know of each other. */
+  function wordFor(id: string, m: { to: string; is?: string; fromConversation: string }, link: string): Passed | { no: string } {
+    const w = c.pass?.(link, m.fromConversation) ?? { no: "Sagebrush here can't do that" };
+    if ("no" in w || w.where.chat === m.fromConversation) return w;
+    return shared(id, m.to, c.entry(w.where.chat)?.tags ?? [], m.is).length ? w : { no: "the chat it's in shares no project or tag with that agent" };
+  }
+
   // ---- an agent here sends
   /** Those from one agent to another are taken in the order of the calls, though one may wait for an answer first. */
   const lines = new Map<string, Promise<unknown>>();
@@ -368,9 +406,9 @@ export function openAway(c: Core, others: Others | undefined) {
     return p;
   }
   /** at: when it was called. */
-  async function send(fromConversation: string, handle: string, name: string, text: string, at: number, mins?: number, as?: As, wants: Wants = {}): Promise<string> {
+  async function send(fromConversation: string, handle: string, name: string, text: string, at: number, mins?: number, as?: As, wants: Wants = {}, word: string[] = []): Promise<string> {
     const host = hostBy(name);
-    if (Array.isArray(host)) return host.length ? `Not sent: "${name}" could be any of ${host.map((p) => `"${p}"`).join(", ")}: write @${handle}@ and one of those.` : `There's no host "${name.slice(0, 70)}" that works with this one (list_agents shows who you can write to).`;
+    if (Array.isArray(host)) return host.length ? `Not sent: "${name}" could be any of ${host.map((p) => `"${p}"`).join(", ")}: write @${handle}@ and one of those.` : `There's no computer "${name.slice(0, 70)}" that works with this one (list_agents shows who you can write to).`;
     const { id, place } = host, to = `@${handle}@${place}`, expires = mins ? at + mins * 60_000 : undefined;
     let end!: Promise<End>;
     const m = await inLine(`${fromConversation}>${handle}@${id}`, async (): Promise<Held | string> => {
@@ -380,16 +418,18 @@ export function openAway(c: Core, others: Others | undefined) {
       if (isTwo(id, handle, tags())) return `Not sent: ${twoThere(handle, place)}.`;
       // (nobody has told its agent yet)
       const is = whoIs(id, handle, tags()) ?? as?.one?.split("@")[0];
-      if (as?.one && as.one !== thatOne(id, handle, is)) return `Not sent: another agent on ${place} is called @${handle} now, and the one this was for shares no tag with you any more, as far as this host knows.`;
+      if (as?.one && as.one !== thatOne(id, handle, is)) return `Not sent: another agent on ${place} is called @${handle} now, and the one this was for shares no tag with you any more, as far as Sagebrush knows.`;
       if (knew && is && knew !== is) return `Not sent: @${handle} on ${place} is another agent now than it was (list_agents shows who's there). Send it again if you mean that one.`;
       const me = c.entry(fromConversation);
       if (!me?.handle) return "Not sent: this conversation is gone, or has no name now.";
-      if (!isOther(id)) return `Not sent: ${place} doesn't work with this host any more.`;
-      if (as?.tag && !shared(id, handle, tags()).length) return `Not sent: as far as this host knows, @${handle} on ${place} isn't in the group this thread is for.`;
-      if (!shared(id, handle, me.tags).length) return `There's no agent @${handle} on ${place} that shares a project or tag with you${connected(id) ? "" : `, as far as this host knows (${place} isn't connected now)`}. The person decides that (each conversation's project and tags).`;
+      if (!isOther(id)) return `Not sent: ${place} doesn't work with this computer any more.`;
+      if (!shared(id, handle, me.tags).length && isOff(id, handle, me.tags)) return `Not sent: @${handle} on ${place} was ${ARCHIVED}. It reads nothing till it's taken back out.`;
+      if (as?.tag && !shared(id, handle, tags()).length) return `Not sent: as far as Sagebrush knows, @${handle} on ${place} isn't in the group this thread is for.`;
+      if (!shared(id, handle, me.tags).length) return `There's no agent @${handle} on ${place} that shares a project or tag with you${connected(id) ? "" : `, as far as Sagebrush knows (${place} isn't connected now)`}. The person decides that (each conversation's project and tags).`;
+      for (const x of word) { const w = wordFor(id, { to: handle, is, fromConversation }, x); if ("no" in w) return `Not sent: ${x.slice(0, 200)} can't be shown there as the person's word: ${w.no}. Say what you know in your own words, or ask the person where it matters.`; }
       // (a retried send is one message: while it waits, here or there, or within 20 s of its turn, unless that failed)
       // (what was written down by the name alone is this one's only if no other had that name before)
-      const its = [...new Set([thatOne(id, handle, is), ...(is && theOne(id, handle, tags())?.taken ? [] : [thatOne(id, handle)])])], keys = c.keysOf(fromConversation, its, text), find = () => c.state().held.find((x) => !x.over && x.host === id && (!x.is || !is || x.is === is) && keys.includes(c.keyOf(x)) && !cut.has(x.id));
+      const its = [...new Set([thatOne(id, handle, is), ...(is && theOne(id, handle, tags())?.taken ? [] : [thatOne(id, handle)])])], keys = c.keysOf(fromConversation, its, word.length ? `${text}\0${word.join("\0")}` : text), find = () => c.state().held.find((x) => !x.over && x.host === id && (!x.is || !is || x.is === is) && keys.includes(c.keyOf(x)) && !cut.has(x.id));
       const was = find();
       if (was && (was.there || maybe(was)) && connected(id)) await ask(id, [was]);
       let same = find();
@@ -406,9 +446,10 @@ export function openAway(c: Core, others: Others | undefined) {
       // (what's over is on disk as that before a later one is: else a restart would send it after that one)
       retryCuts();
       const st = c.state();
-      if (st.held.some((x) => x.host === id && cut.has(x.id))) return "Not sent: it couldn't be held (this host's disk can't be written now).";
-      if (st.held.length >= MAX_HELD) return `Not sent: ${MAX_HELD} messages wait already; wait for the person.`;
-      const m = c.mask({ id: as?.id ?? `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(is ? { is } : {}), ...(as?.tag ? { tag: as.tag } : {}), ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !st.paused ? { went: true as const } : {}) });
+      if (st.held.some((x) => x.host === id && cut.has(x.id))) return "Not sent: it couldn't be held (this computer's disk can't be written now).";
+      const full = fullOf(st.held, fromConversation);
+      if (full) return `Not sent: ${full}; wait for the person.`;
+      const m = c.mask({ id: as?.id ?? `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(is ? { is } : {}), ...(word.length ? { word, sent: keys[0] } : {}), ...(as?.tag ? { tag: as.tag } : {}), ...(expires !== undefined ? { expires } : {}), ...(connected(id) && !c.waits() ? { went: true as const } : {}) });
       // (on disk before it goes: whatever stops this host now, it goes on from there)
       back.add(m.id);
       end = new Promise<End>((done) => {
@@ -422,7 +463,7 @@ export function openAway(c: Core, others: Others | undefined) {
     });
     if (typeof m === "string") return m;
     void go(id);
-    const r = await end, told = `${(wants.expects === true && c.ends?.isOld(m.id)) ? ` ${place} has an older version of this host, which can't say when a turn ends: expect_reply does nothing there.` : ""}${m.text === text ? "" : MASKED}`;
+    const r = await end, told = `${(wants.expects === true && c.ends?.isOld(m.id)) ? ` ${place} has an older Sagebrush, which can't say when a turn ends: expect_reply does nothing there.` : ""}${m.text === text ? "" : MASKED}`;
     if ("no" in r) return r.unsure ? `It isn't known whether ${to} had it: ${r.no}` : `Not delivered: ${r.no}`;
     if ("ok" in r) return `Delivered to ${to}.${told}`;
     const loose = "there" in r && r.loose ? ` ${looseOn(place, handle)}` : "";
@@ -439,11 +480,12 @@ export function openAway(c: Core, others: Others | undefined) {
   /** Who here has one of those tags: of theirs, only those; in the order of their handles, so many at a time. Two of one name
    *  are two here, each with its own of those tags: whether both are meant depends on who asks.
    *  all: none with one of those tags is left out for want of a name. */
-  function sharing(host: string, p: { tags: string[]; to?: string; after?: string }): { agents: (Named & { /** what it does now (ends.ts AgentNow) */ does?: Record<string, unknown> })[]; more?: true; all: boolean } {
-    const l: (Named & { is: string; chat: string })[] = [];
+  function sharing(host: string, p: { tags: string[]; to?: string; after?: string }): { agents: (Named & { /** what it does now (ends.ts AgentNow) */ does?: Record<string, unknown> })[]; more?: true; all: boolean; /** (asked for one name) those that have it and are archived */ archived?: Named[] } {
+    const l: (Named & { is: string; chat: string })[] = [], off: Named[] = [];
     let all = true;
     for (const [chat, e] of Object.entries(c.state().agents)) {
       const its = theirs(host, e.tags, p.tags);
+      if (c.off(chat)) { if (its.length && e.handle && e.handle === p.to) off.push({ handle: e.handle, tags: its, is: isOf(host, chat) }); continue; }
       if (its.length && !e.handle) all = false;
       if (!its.length || !e.handle || (p.to !== undefined && e.handle !== p.to) || (p.after !== undefined && e.handle <= p.after)) continue;
       c.known1(chat);
@@ -460,7 +502,7 @@ export function openAway(c: Core, others: Others | undefined) {
       const { owes, ...is } = s, o = (owes ?? []).flatMap((x) => { const both = theirs(host, x.tags, p.tags); return both.length ? [{ ...x, tags: both }] : []; });
       return { ...e, does: { ...is, ...(o.length ? { owes: o } : {}) } };
     });
-    return { agents: its, ...(l.length > n ? { more: true as const } : {}), all };
+    return { agents: its, ...(l.length > n ? { more: true as const } : {}), all, ...(off.length ? { archived: off } : {}) };
   }
   /** A message is known by its host's own id for it, under that host: no other's can stand in its way. */
   const idHere = (host: string, id: string) => `${AWAY_ID}${c.hash(`${host}\0${id}`).slice(0, 32)}`;
@@ -481,6 +523,7 @@ export function openAway(c: Core, others: Others | undefined) {
     if (x === undefined) return { state: "unknown" };
     if (x === "unsure") return { state: "started", unsure: true };
     if (x === "late") return { state: "stopped", late: true };
+    if (x === "archived") return { state: "stopped", archived: true };
     if (x !== "had") return { state: x };
     const t = at && chats.messageState(at, idHere(host, m.id))?.at;
     const f = at ? chats.fateOf?.(at, idHere(host, m.id)) : null;
@@ -492,18 +535,19 @@ export function openAway(c: Core, others: Others | undefined) {
     const said = "state" in r ? { ...r, ends: true as const } : r;
     return p.group && "state" in r && c.hadName(p.to).some((chat) => chats.groupOf?.(chat, its) !== undefined) ? { ...said, group: true } as Received : said;
   }
-  function take(host: string, p: { id: string; from: string; /** which agent of its that is, as it names them for this host */ by?: string; tags: string[]; to: string; is?: string; /** it's for those in the group its tag names, and for nobody who left that */ group?: true; text: string; after?: string; left?: number }): Received {
+  function take(host: string, p: { id: string; from: string; /** which agent of its that is, as it names them for this host */ by?: string; tags: string[]; to: string; is?: string; /** it's for those in the group its tag names, and for nobody who left that */ group?: true; text: string; /** the person's own messages it names (xchat/passed.ts), not checked yet */ words?: unknown[]; after?: string; left?: number }): Received {
+    if ((p.words?.length ?? 0) > WORDS_MAX) return { no: "words" };
     if (!HANDLE_RE.test(p.from) || !p.id || !p.text.trim()) return { no: "message" };
     // (first what became of it, if it came before: whatever changed here since, that stays so)
     const had = became(host, p);
     if (had) return had;
     // (that host's agent may share a tag with each of two that have one name here: then neither is meant)
-    const place = placeNow(host) ?? "a host that's gone", from = `${p.from}@${place}`, those = HANDLE_RE.test(p.to) ? c.named(p.to).filter((x) => theirs(host, c.entry(x)!.tags, p.tags).length && (!p.is || isOf(host, x) === p.is)) : [], to = those[0];
-    if (!to) return { no: "agent" };
+    const place = placeNow(host) ?? "a computer that's gone", from = `${p.from}@${place}`, those = HANDLE_RE.test(p.to) ? c.named(p.to).filter((x) => theirs(host, c.entry(x)!.tags, p.tags).length && (!p.is || isOf(host, x) === p.is)) : [], to = those[0];
+    if (!to) return { no: HANDLE_RE.test(p.to) && c.hadName(p.to).some((x) => c.off(x) && theirs(host, c.entry(x)!.tags, p.tags).length && (!p.is || isOf(host, x) === p.is)) ? "archived" : "agent" };
     if (those.length > 1) return { no: "several" };
     if (hasCredential(p.text, c.known())) return { no: "credential" };
     if (p.after !== undefined && became(host, { id: p.after, to: p.to }) === null) return { later: "order" };
-    if (c.state().paused) return { later: "paused" };
+    if (c.waits()) return { later: "paused" };
     const id = idHere(host, p.id), t = now(), key = `@${host}`, all = (c.sentAt.get(key) ?? []).filter((x) => Math.abs(t - x) < DAY), minute = all.filter((x) => Math.abs(t - x) < 60_000).length;
     // (one let in before, that never ran as this host stopped, isn't counted again)
     const again = chats.became(to, id) === "dropped";
@@ -513,13 +557,13 @@ export function openAway(c: Core, others: Others | undefined) {
       if (all.length >= max) {
         // (the time at which the next is taken: the one that is `max` back is a day old then)
         const from = [...all].sort((a, b) => a - b)[all.length - max] + DAY;
-        c.limit({ key: `day${max}:${key}`, tags, chat: to, text: `Messages from the agents on ${place} wait there now: this host has taken ${max.toLocaleString("en")} from it in 24 hours, as many as it may. They aren't lost, and go on by themselves from ${utc(from)} on, as room comes free. ${MORE}` });
+        c.limit({ key: `day${max}:${key}`, tags, chat: to, text: `Messages from the agents on ${place} wait there now: ${others!.place} has taken ${max.toLocaleString("en")} from it in 24 hours, as many as it may. They aren't lost, and go on by themselves from ${utc(from)} on, as room comes free. ${more(others!.place)}` });
         return { later: "many", day: true };
       }
       if (minute >= HOST_MINUTE) {
         const over = c.lasting(`min:${key}`);
         if (over.begins) log(`[messages] ${place} waits: more than ${HOST_MINUTE} messages in a minute`);
-        if (over.long) c.alertOnce(`min:${key}`, HOUR, to, `Messages from the agents on ${place} have had to wait there for ten minutes now: more than ${HOST_MINUTE} messages in a minute came from that host. None is lost: they go on by themselves.`);
+        if (over.long) c.alertOnce(`min:${key}`, HOUR, to, `Messages from the agents on ${place} have had to wait there for ten minutes now: more than ${HOST_MINUTE} messages in a minute came from that computer. None is lost: they go on by themselves.`);
         return { later: "many" };
       }
       const g = c.guard({ key: `${p.from}@${host}`, shown: from }, { key: to, shown: p.to }, p.text, to);
@@ -534,12 +578,14 @@ export function openAway(c: Core, others: Others | undefined) {
         c.went(`${p.from}@${host}`, to);
         c.sentAt.set(key, [...all, t]); g.count();
         const n = all.length + 1;
-        if (n >= HOST_SAID && n < max * NEAR) c.alertOnce(`many:${key}`, DAY, to, `${HOST_SAID.toLocaleString("en")} messages from the agents on ${place} in a day. ${HOLD}`);
-        if (n >= max * NEAR) c.limit({ key: `near${max}:${key}`, tags, chat: to, text: `The agents on ${place} have sent this host ${n.toLocaleString("en")} of the ${max.toLocaleString("en")} messages that it takes from one other host in 24 hours. Once that's full, their messages wait there. ${MORE}` });
+        if (n >= HOST_SAID && n < max * NEAR) c.alertOnce(`many:${key}`, DAY, to, `${HOST_SAID.toLocaleString("en")} messages from the agents on ${place} in a day. ${toHold(others!.place)}`);
+        if (n >= max * NEAR) c.limit({ key: `near${max}:${key}`, tags, chat: to, text: `The agents on ${place} have sent ${others!.place} ${n.toLocaleString("en")} of the ${max.toLocaleString("en")} messages that it takes from one other computer in 24 hours. Once that's full, their messages wait there. ${more(others!.place)}` });
       };
     }
     try { c.ends?.took({ id, host, orig: p.id, from: p.from, ...(p.by ? { by: p.by } : {}), chat: to }); } catch (e) { log(`[messages] one from ${from} couldn't be written down: ${(e as Error).message}`); return { later: "failed" }; }
-    const r = c.deliver({ id, from, to: p.to, text: p.text, at: t, fromConversation: "", toConversation: to, ...(p.group ? { tag: c.entry(to)!.tags.find((x) => theirs(host, [x], p.tags).length) } : {}) }, { host, ...(p.left !== undefined ? { until: t + p.left } : {}) });
+    // (what can't be checked is said to be so: the message itself still comes)
+    const words = (p.words ?? []).map((x): Word => c.passed?.(host, x, to) ?? { link: "a message", no: "Sagebrush here can't check it" });
+    const r = c.deliver({ id, from, to: p.to, text: p.text, at: t, fromConversation: "", toConversation: to, ...(p.group ? { tag: c.entry(to)!.tags.find((x) => theirs(host, [x], p.tags).length) } : {}) }, { host, ...(p.left !== undefined ? { until: t + p.left } : {}), ...(words.length ? { words } : {}) });
     if (!r.ok) { c.ends?.untook(id); log(`[messages] one from ${from} couldn't be given to @${p.to}: ${r.why}`); return { later: "failed" }; }
     count(); c.ends?.paid(thatOne(host, p.from, p.by), to);
     return became(host, p) ?? { later: "failed" };

@@ -130,8 +130,8 @@ try {
   });
   await row("KP-put-right", "a thread that took no posts, put right since: its reply box is there again", async (T) => {
     const t = T.thread("Changed outside", [T.post("one")], { untrusted: true }), S = await T.open({ threads: [t] });
-    await T.show("k", t.id); const was = await T.has(/changed outside the host/), none = !T.main().querySelector(".reply textarea"); await T.away(); t.untrusted = false; S.K.off(); S.K.on(); await T.sleep(100); await T.show("k", t.id); await T.sleep(100);
-    return [was && none && !/changed outside the host/.test(T.text()) && !!T.main().querySelector(".reply textarea")?.getClientRects().length, [was, none, T.text()]];
+    await T.show("k", t.id); const was = await T.has(/changed outside Sagebrush/), none = !T.main().querySelector(".reply textarea"); await T.away(); t.untrusted = false; S.K.off(); S.K.on(); await T.sleep(100); await T.show("k", t.id); await T.sleep(100);
+    return [was && none && !/changed outside Sagebrush/.test(T.text()) && !!T.main().querySelector(".reply textarea")?.getClientRects().length, [was, none, T.text()]];
   });
   await row("KP-let-go", "a thread that is gone while it's shown: that is said, and nothing of it stays but words typed for it", async (T) => {
     const t = T.thread("Goes", [T.post("still here"), T.post("Mine here.", T.person)]), S = await T.open({ threads: [t] });

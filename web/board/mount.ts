@@ -66,6 +66,7 @@ import { COLORS } from "./colors";
 import type { Version } from "./history";
 import { track, active } from "./focus";
 import { shortcutMode, EDIT_TITLE, EDITING_TITLE } from "../doc-mode";
+import { versionLine } from "../workspace/author";
 import { keepView, viewToRestore, type View, type ViewKey } from "../workspace/view-state";
 import css from "./board.css" with { type: "text" };
 
@@ -123,6 +124,8 @@ export interface BoardTimeTravel {
   /** the history's head as a board, the base of a catch-up to a newer one (none: no versions yet) */
   docOfHead?(): BoardDoc | { noVersions: true };
   versions(): Version[];
+  /** who made a version, an agent's (history.ts; the versions' own `meta`) */
+  metaOf?(time: string): unknown;
   docAt(time: string): BoardDoc;
   on(f: () => void): () => void;
   close?(): void;
@@ -2878,7 +2881,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (atEnd) slider.value = slider.max;
     const i = Number(slider.value), v = vs[i];
     if (!v) return;
-    $("ttwhen").textContent = `Version ${i + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` + (ttSince && i < vs.length - 1 ? " · the board has changed meanwhile" : "");
+    $("ttwhen").textContent = `Version ${i + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` + (((w) => (w ? ` · ${w}` : ""))(versionLine(vs.map((x) => x.meta), i))) + (ttSince && i < vs.length - 1 ? " · the board has changed meanwhile" : "");
     ($("ttrevert") as HTMLButtonElement).disabled = i === vs.length - 1;
     viewing = boardHistory!.docAt(v.time);
     // (a version being looked at: its questions shown, not answered, CORR-448-3)

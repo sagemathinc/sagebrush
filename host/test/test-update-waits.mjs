@@ -74,7 +74,7 @@ await part("a whole host", async () => {
     ok(receipts(H.chats, other, "o1") === "queued/update", "…and said to wait for the update", receipts(H.chats, other, "o1"));
     // ---- another agent's
     const said = (await H.tools.call(other, "send_message", { to: "@idle", text: "second for idle, from an agent" })).text;
-    ok(/^Delivered to @idle\. This host is about to update: it's read once that's done\. Don't send it again\.$/.test(said), "an agent's message is taken, and its sender told when it's read", said);
+    ok(/^Delivered to @idle\. Sagebrush is about to update: it's read once that's done\. Don't send it again\.$/.test(said), "an agent's message is taken, and its sender told when it's read", said);
     ok((await send(idle, "i2", "third for idle")) === "queued" && (await send(idle, "i3", "taken back")) === "queued", "more of the person's behind it");
     ok((await client.call("chat.cancel", { conversation: idle, id: "i3" })).result?.state === "withdrawn", "one of them taken back while it waits");
     // ---- a wake
@@ -190,7 +190,7 @@ for (const agent of ["claude", "codex"]) await part(`"now" cuts turns off, and t
   C.stopAll();
   const went = () => given().filter((t) => t.includes(GO_ON)), n0 = went().length;
   const early = killed(dir), D = await started(dir);
-  ok(went().length === n0 + 1 && /cut off because this host restarted for an upgrade\./.test(went().at(-1)) && /Check what the commands it cut off did, then go on\./.test(went().at(-1)), "after the update its agent goes on, told why it was cut off and to look at what its commands did", went().at(-1));
+  ok(went().length === n0 + 1 && /cut off because Sagebrush restarted for an upgrade\./.test(went().at(-1)) && /Check what the commands it cut off did, then go on\./.test(went().at(-1)), "after the update its agent goes on, told why it was cut off and to look at what its commands did", went().at(-1));
   ok(turns(D, id) === 2 && ends(D, id).at(-1).outcome === "completed" && evs(D, id).filter((e) => e.method === "chat.message" && e.params.author === "host").length === 1, "…in one turn, the host's words, not the person's", [turns(D, id), ends(D, id).at(-1)]);
   ok(turns(D, stopped) === 1 && turns(D, late) === 1, "one the person had stopped stays stopped, and so does one they stop once it's cut off", [turns(D, stopped), turns(D, late)]);
   ok(turns(D, behind) === 2 && times(`${agent} behind it`) === 1, "one with a message behind it: that begins its next turn, and nothing else does", [turns(D, behind), times(`${agent} behind it`)]);

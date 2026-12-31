@@ -9,7 +9,7 @@ export const STEPS = 20;
 const line = (s: string, max: number) => { const l = s.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, " ").trim(); return l.length > max ? `${l.slice(0, max - 1)}…` : l; };
 export const stepOf = (ev: Record<string, unknown>): Step => ({ what: line([ev.name ?? ev.tool, ev.summary].filter(Boolean).map(String).join(": "), 200), done: null });
 /** The last steps of `n`, a line each. */
-export const stepLines = (steps: readonly Step[], n: number, whose: string) => `The steps ${whose} had begun, as this host saw them${n > steps.length ? ` (the last ${steps.length} of ${n})` : ""}:\n${steps.map((s) => `> ${s.what} (${s.done === "ok" ? "done" : s.done === "error" ? "failed" : "not known whether it finished"})`).join("\n")}`;
+export const stepLines = (steps: readonly Step[], n: number, whose: string) => `The steps ${whose} had begun, as Sagebrush saw them${n > steps.length ? ` (the last ${steps.length} of ${n})` : ""}:\n${steps.map((s) => `> ${s.what} (${s.done === "ok" ? "done" : s.done === "error" ? "failed" : "not known whether it finished"})`).join("\n")}`;
 const quoted = (s: string) => s.replace(/^/gm, "> ");
 /** The most that is given again, quoted: many times the longest message (chats.ts MAX_MESSAGE), and well under what an
  *  agent's program takes at once (Codex: 1,048,576 characters). */

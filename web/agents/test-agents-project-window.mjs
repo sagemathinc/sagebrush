@@ -5,6 +5,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-project-window.mjs
 import { MOUSE, rig, sleep, until } from "./projects-kit.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
+import { unheard } from "../../host/test/told.mjs";
 
 await rig("agents-project-window", async (K) => {
   const { ok, P, H1, H2, seen } = K;
@@ -30,7 +31,7 @@ await rig("agents-project-window", async (K) => {
   await name(S);
   ok(await seen(`${D}?.querySelector("h3").textContent === "Sagebrush"`) && await K.has("Sagebrush", ["Relay tests", "Upgrade the kernels"]), "PW-open: a project's name opens its window; its chats stay as they are in the list");
   ok(await are(["Relay tests @relay-tests on lite idle, last active …", "Upgrade the kernels @upgrade-the-kernels on big-server idle, last active …"]), "PW-who: its agents: what others call each, its computer, how it is", await rows());
-  ok(await P.ev(`(() => { const d = ${D}.querySelector(".hp-details"), few = !/can write to each other/.test(${D}.innerText) && /Agents that work on one thing\\./.test(${D}.innerText); d.open = true; const t = d.innerText; d.open = false; return few && /can write to each other by their names, also from one host to another when the two work together/.test(t) && /as its word, never as yours/.test(t) && /on the host they were written on\\. They aren't copied to the others/.test(t) && /no files, terminals or commands of one host to agents on another/.test(t); })()`), "PW-says: what it gives them, and what it doesn't", await P.ev(`${D}.innerText`));
+  ok(await P.ev(`(() => { const d = ${D}.querySelector(".hp-details"), few = !/can write to each other/.test(${D}.innerText) && /Agents that work on one thing\\./.test(${D}.innerText); d.open = true; const t = d.innerText; d.open = false; return few && /can write to each other by their names, also from one computer to another when the two work together/.test(t) && /as its word, never as yours/.test(t) && /on the computer they were written on\\. They aren't copied to the others/.test(t) && /no files, terminals or commands of one computer to agents on another/.test(t); })()`), "PW-says: what it gives them, and what it doesn't", await P.ev(`${D}.innerText`));
   await K.shot("a14-window");
   // (one comes in from elsewhere, one is renamed: in place)
   await P.ev(`(window.__row = ${D}.querySelector(".pp-row"), true)`);
@@ -101,7 +102,7 @@ await rig("agents-project-window", async (K) => {
   await K.has("CoCalc", []);
   // (…and where this page hasn't heard of it: a host from before it told of that)
   await sleep(1500);
-  { const tell = H2.transport.notify; H2.transport.notify = () => {}; H2.messages.setAgent(up, { tags: [C] }); H2.transport.notify = tell; }
+  await unheard(H2.transport, () => H2.messages.setAgent(up, { tags: [C] }));
   await P.ev(`(document.querySelector("#toast").hidden = true, true)`);
   await K.press(`${K.sec(C)} .thread-more`); await K.item("Remove");
   ok(await seen(`!document.querySelector("#toast").hidden && /has agents/.test(document.querySelector("#toast").innerText)`, 4000) && !K.names(H2).find(p => p.id === C)?.gone, "PW-unheard: Remove asks the hosts first: an agent added elsewhere, which this page hasn't heard of, keeps the project", await K.said());

@@ -77,7 +77,7 @@ export function totals(lanes: Lane[]): [Cause, number][] {
 }
 /** The picture in one or two sentences, computed. */
 export function dayWords(d: Day): string {
-  const old = "This computer's host program is too old to say";
+  const old = "Sagebrush there is too old to say";
   if (!d.whole) return d.n ? `What is known of the last 24 hours: how many wakes each agent had by watches, scripts and schedules that are still there (one by several of them is counted for each), and a mark for the last, where its time is known. ${old} more: commands, messages and what was deleted since are missing.`
     : d.used ? `${old} what ${d.used === 1 ? "that wake" : `those ${d.used.toLocaleString("en")} wakes`} came from, or when: a command, a message, or something deleted since.` : "Nothing woke an agent in the last 24 hours.";
   if (!d.n) return "Nothing woke an agent in the last 24 hours.";

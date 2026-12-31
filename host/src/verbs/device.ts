@@ -15,6 +15,13 @@
 //       that takes it says so, `identities: 1`, in the answer and in a refusal's data. One from before it reads past the
 //       field and says neither: it knows a paired browser as before, and no other can be vouched for there until it's
 //       updated.
+//       `answered: false`: this device is let in, but the person hasn't said yet that it's theirs. Until they do on another
+//       one (`others`: there's one here that can), or on the host itself (`sagebrush-host browsers yes CODE`), by typing the twelve
+//       characters it shows (web/workspace/hostlink/device-code.ts), it's told nothing but device.over, and every call but
+//       ping, device.identify, device.ask, device.leave and a device.remove of itself is refused with data
+//       {reason: "unanswered"}. Then
+//       device.answered comes to it, and to the others. `ends`: till when it asks (ms), or `over`: why it doesn't any more,
+//       "tries", "time", or "asked" (as often as it may in a day: only the host's own command lets it in then), which comes as device.over {fingerprint, why} to it and to the others too. A host that doesn't know of this says no `answered` at all.
 //   device.identify {identity}                 -> {}: the same `identity`, said later on a connection that has said hello
 //                                                without it (the page's keys were slower than its connection)
 //   ping {}                                    -> {beat}: the connection is alive, and the host's time
@@ -26,8 +33,6 @@
 //                                                 (letIn: what it let in here, at any remove, which stays till it's removed too.
 //                                                 One that has no way in any more is said with lastUsed, and out: since when it's
 //                                                 signed out, or idle: let go as it wasn't used. So are those device.refuse names)
-//                                                 Once this host took a list of an account (device.refuse), one that's on the
-//                                                 last of them can be removed only by one that is too, or by itself
 //   device.refuse {identities, list?, ask?}    -> {removed: how many were known, gone, also, stay: [{key, fingerprint, name, kind}], checked}:
 //                                                 browsers the account has removed, by the word of the one that calls (gone:
 //                                                 those that were known). What they let in here goes with them, at any remove
@@ -39,20 +44,31 @@
 //                                                 it never took one of that account, all that they let in stays; and the
 //                                                 first is taken only from a browser let in by a code typed at
 //                                                 the host, and never refused there.
-//                                                 One that's on the last list of its account stays, though it's named,
-//                                                 unless the caller is on that list too.
 //                                                 stay: those that stay though they were named, or let in by one that went,
 //                                                 the account's browsers too; the caller, which stays always, isn't named.
 //                                                 ask: the same answer, and nothing is changed: what a page says before the
 //                                                 person presses. A host from before this answers without `also`
+//   device.answer {key, code}                  -> {answered: true, already?} | {answered: false, left} | {answered: false, over}: the
+//                                                 person says on the caller that this device is theirs, and typed there what
+//                                                 it shows (already: somebody had said so). left: a wrong code, and how many
+//                                                 more may be typed; over: none, till it asks anew. Refused to that device itself, to one it let in, and
+//                                                 to one nobody has answered for; a No is device.remove
+//   device.ask {}                              -> {ends} | {answered: true} | {over: "asked"}: the caller, that waits, asks anew once its request is
+//                                                 over (the others hear device.asks {fingerprint, ends}); while it isn't, nothing changes.
+//                                                 Refused with reason "many" while too many others wait
 //   device.leave {}                            -> {}: the caller is signed out: its key is refused from then on, and it stays in the list
-//   device.list {}                             -> {devices: [...with fingerprint, lastUsed, current], left: [...and since when], waiting: [...], ends: true}
+//   device.list {}                             -> {devices: [...with fingerprint, lastUsed, current], left: [...and since when], waiting: [...], turnedAway?, ends: true}
+//       (turnedAway: how many new ones were refused in the last day, as too many waited or came: hello's reason "many", before the
+//       pairing code is used up. The answered hear device.turnedAway {n} as it changes)
 //       (letIn, of each: the fingerprints of those it let in, at any remove, that are still here: said before it's removed)
+//       (answered, of each: false till the person says it's theirs. mayAnswer: they can say so on the caller. ends, or over, as hello
+//       says it, and tries: how many more codes may be typed for it)
 //       (left: with no way in any more, signed out or let go as idle; device.remove takes one from there too)
 //       (ends: removing a device ends what runs here for it alone, which a host before this didn't do)
 import type { Beats } from "../beat.ts";
 import type { DirectMode } from "../link/direct-offer.ts";
 import { DEPLOYMENT, ERR, negotiate, PROTOCOL } from "../protocol.ts";
+import { typedCode } from "../../../web/workspace/hostlink/device-code.ts";
 import { DEFAULTS } from "../defaults.ts";
 import { type AccountLists, LIST_MAX } from "../link/account-lists.ts";
 import { isKey, readAccount, readIdentity } from "../link/vouch.ts";
@@ -70,15 +86,21 @@ const by = (ctx: CallContext) => {
 };
 /** A device as an answer names it. */
 const shownAs = (x: Device | Left) => ({ key: x.key, fingerprint: fingerprint(x.key), name: x.name, kind: x.kind, ...("left" in x ? { lastUsed: x.lastUsed, ...(x.idle ? { idle: true } : { out: x.left }) } : {}) });
-const asVerbError = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof DeviceError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; } };
+const asVerbError = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof DeviceError) throw new VerbError(ERR.NOT_ALLOWED, e.message, e.reason ? { reason: e.reason } : undefined); throw e; } };
 
-/** The paired devices, the caller's own marked, and those with no way in any more. */
-export const devicesFor = (sessions: Sessions, ctx: CallContext) => {
+/** The paired devices, the caller's own marked, and those with no way in any more. `wellBefore`, while everything is stopped: the
+ *  person had answered for this one well before the stop, by the note this host made at the stop. Not there: that isn't known.
+ *  `needsCode`, after a stop: only a new yes of the person's lets it in again, with a code typed at this computer or in a
+ *  browser that is in; not there: it's in, goes on by itself, or comes in by signing in again. */
+export const devicesFor = (sessions: Sessions, ctx: CallContext, after?: (key: string) => { before: boolean; never: boolean }) => {
   const me = by(ctx), l = sessions.list(), withIts = <T extends { key: string }>(x: T) => { const its = sessions.letIn(x.key).map((d) => fingerprint(d.key)); return its.length ? { ...x, letIn: its } : x; };
-  return { devices: l.devices.map((x) => ({ ...withIts(x), current: x.key === me })), left: l.left.map(withIts) };
+  const shown = <T extends Device>({ unanswered, asks: _, over: _o, ...x }: T) => ({ ...withIts(x), answered: !unanswered });
+  const stop = (d: Device) => { const a = after?.(d.key); return { ...(a?.before ? { wellBefore: true } : {}), ...(a?.never && !d.unanswered ? { needsCode: true } : {}) }; };
+  const asks = (d: Device) => (d.unanswered ? { ...sessions.asking(d), tries: Math.max(0, DEFAULTS.maxAskWrong - (d.asks?.wrong ?? 0)) } : {});
+  return { devices: l.devices.map((x) => ({ ...shown(x), ...asks(x), current: x.key === me, ...(sessions.mayAnswer(me, x.key) ? { mayAnswer: true } : {}), ...stop(x) })), left: l.left.map(shown) };
 };
 
-export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; /** the lists taken of its browsers' accounts */ lists: AccountLists; host: { id: string; name: string }; beats: Beats; /** the port it listens on for this device, and the pages it takes there */ loopback?: () => { port: number; takes(page: string): boolean } | null; /** it takes direct connections, and how */ direct?: DirectMode; /** whose key it is, by what this host knows: another host's that works with this one, a device's, or both */ whose: (key: string) => "host" | "device" | "both" }) {
+export function registerDeviceVerbs(t: VerbTable, d: { /** how it is with a stop, if this one is to know (link/stopping.ts) */ stop?: (key: string) => object | null; /** what a stop means for one device (devicesFor) */ after?: (key: string) => { before: boolean; never: boolean }; sessions: Sessions; /** the lists taken of its browsers' accounts */ lists: AccountLists; host: { id: string; name: string }; beats: Beats; /** the port it listens on for this device, and the pages it takes there */ loopback?: () => { port: number; takes(page: string): boolean } | null; /** it takes direct connections, and how */ direct?: DirectMode; /** whose key it is, by what this host knows: another host's that works with this one, a device's, or both */ whose: (key: string) => "host" | "device" | "both" }) {
   t.register({
     name: "hello",
     params: (raw) => {
@@ -93,19 +115,19 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; /** t
       if (!conn) throw new VerbError(ERR.NOT_ALLOWED, "hello is for a connection's channel");
       if (conn.paired) throw new VerbError(ERR.NOT_ALLOWED, "this connection has said hello already");
       const v = negotiate(p.protocol);
-      if (v === null) throw new VerbError(ERR.PROTOCOL_UNSUPPORTED, `this host speaks protocol ${PROTOCOL.min} to ${PROTOCOL.max}`, { protocol: { ...PROTOCOL } });
+      if (v === null) throw new VerbError(ERR.PROTOCOL_UNSUPPORTED, `Sagebrush speaks protocol ${PROTOCOL.min} to ${PROTOCOL.max}`, { protocol: { ...PROTOCOL } });
       const whose = d.whose(conn.key);
       if (p.kind === "host" || whose !== "device") {
         // (a direct connection is a browser's: link.offer (link.ts) takes no host's offer, and none is taken as one here)
-        if (p.kind !== "host" || whose !== "host" || conn.via === "direct") throw new VerbError(ERR.NOT_ALLOWED, "that host doesn't work with this one", { reason: "unknown" });
+        if (p.kind !== "host" || whose !== "host" || conn.via === "direct") throw new VerbError(ERR.NOT_ALLOWED, "that computer doesn't work with this one", { reason: "unknown" });
         conn.pair("host", v);
         return { protocol: v, host: d.host, beat: d.beats.now() };
       }
       const r = d.sessions.hello(conn.key, { code: p.code, kind: p.kind, name: p.name, identity: p.identity });
       if (!r.ok) throw new VerbError(ERR.NOT_ALLOWED, r.message, { identities: 1, reason: r.reason, ...(r.fingerprint ? { fingerprint: r.fingerprint } : {}) });
       conn.pair(r.device.kind, v);
-      const port = d.loopback?.();
-      return { ...(port ? { loopback: { port: port.port, ...(p.page === undefined ? {} : { page: port.takes(p.page) }) } } : {}), ...(d.direct && conn.via === "relay" ? { direct: d.direct } : {}), protocol: v, host: d.host, deployment: DEPLOYMENT, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, identities: 1, beat: d.beats.now() };
+      const port = d.loopback?.(), stop = r.device.unanswered ? null : d.stop?.(conn.key);
+      return { ...(stop ? { stop } : {}), ...(port ? { loopback: { port: port.port, ...(p.page === undefined ? {} : { page: port.takes(p.page) }) } } : {}), ...(d.direct && conn.via === "relay" ? { direct: d.direct } : {}), protocol: v, host: d.host, deployment: DEPLOYMENT, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, answered: !r.device.unanswered, ...(r.device.unanswered ? { others: d.sessions.answers(), ...d.sessions.asking(r.device) } : {}), identities: 1, beat: d.beats.now() };
     },
   });
   t.register({
@@ -143,7 +165,7 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; /** t
     },
     handler: (p, ctx) => asVerbError(() => {
       const me = by(ctx), its = p.forget ? [] : d.sessions.letIn(p.key).filter((x) => x.key !== me && x.key !== p.key);
-      return { removed: d.sessions.remove(me, p.key, { forget: p.forget, guards: (k, of, me) => d.lists.guards(k, of, me) }), ...(its.length ? { letIn: its.map(shownAs) } : {}) };
+      return { removed: d.sessions.remove(me, p.key, { forget: p.forget }), ...(its.length ? { letIn: its.map(shownAs) } : {}) };
     }),
   });
   t.register({
@@ -161,7 +183,7 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; /** t
       const me = by(ctx), own = d.sessions.accountOf(me);
       const looked = p.list && own && accountOf(p.list.of) === own.account ? await d.lists.look(p.list.of, own.account, own, p.list.chain) : null, list = looked?.goesOn() ? looked : null, account = list?.now;
       return asVerbError(() => {
-        const o = { account, last: d.lists.last(own?.account), guards: (k: string, of: string | undefined, me: string | undefined) => d.lists.guards(k, of, me, list && own && { account: own.account, now: list.now }) };
+        const o = { account, last: d.lists.last(own?.account), elsewhere: d.lists.elsewhere(own?.account) };
         // (what it comes to first: one that's asked only, or refused, leaves the last list as it is)
         const would = d.sessions.refuse(by(ctx), p.identities, { ...o, ask: true });
         if (!p.ask) list?.keep();
@@ -171,6 +193,16 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; /** t
     },
   });
   t.register({
+    name: "device.answer",
+    params: (raw) => {
+      const o = obj(raw), code = typedCode(str(o, "code", { max: 100 }));
+      if (!code) throw new VerbError(ERR.BAD_PARAMS, "code: the twelve characters that the new browser shows");
+      return { key: str(o, "key", { max: 64 }), code };
+    },
+    handler: (p, ctx) => asVerbError(() => d.sessions.answer(by(ctx), p.key, p.code)),
+  });
+  t.register({ name: "device.ask", params: (raw) => (obj(raw), {}), handler: (_, ctx) => asVerbError(() => d.sessions.askAgain(by(ctx))) });
+  t.register({
     name: "device.leave",
     params: (raw) => (obj(raw ?? {}), {}),
     handler: (_p, ctx) => asVerbError(() => { d.sessions.leave(by(ctx)); return {}; }),
@@ -178,6 +210,6 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; /** t
   t.register({
     name: "device.list",
     params: (raw) => (obj(raw ?? {}), {}),
-    handler: (_p, ctx) => ({ ...devicesFor(d.sessions, ctx), waiting: d.sessions.list().waiting, ends: true }),
+    handler: (_p, ctx) => ({ ...devicesFor(d.sessions, ctx, d.after), waiting: d.sessions.list().waiting, ...(d.sessions.turnedAway() ? { turnedAway: d.sessions.turnedAway() } : {}), ends: true }),
   });
 }

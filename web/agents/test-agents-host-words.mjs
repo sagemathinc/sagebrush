@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
 
@@ -45,7 +45,7 @@ try {
   await P.until(`!!document.getElementById("sb-hosts-btn") && ${known}`);
   await P.ev(`(document.getElementById("who").click(), true)`);
   const pop = await P.ev(`document.getElementById("who-info").innerText`);
-  ok(/Nobody answers in this chat yet/.test(pop) && /Add a host…/.test(pop) && /Use an open model/.test(pop) && !/Use your own Claude/.test(pop), "a new chat's popover has the ways to an agent", pop);
+  ok(/Nobody answers in this chat yet/.test(pop) && /Add a computer…/.test(pop) && /Use an open model/.test(pop) && !/Use your own Claude/.test(pop), "a new chat's popover has the ways to an agent", pop);
   ok(/Use an open model…/.test(pop) && pop.includes("Use a model online with your key, or run one in this browser (needs a graphics card)."), "the two ways to run an open model are clear before choosing it", pop);
   await P.ev(`(document.querySelector("#who-info .who-host")?.click(), true)`);
   ok(await seen(`${DLG}?.querySelector("h3")?.textContent === "Connect a computer"`, 3000), "…and its button opens Connect a computer");
@@ -92,7 +92,7 @@ try {
 
   // ---- the menus, and a link of a host this browser knows
   await P.ev(`(document.getElementById("new").click(), true)`);
-  ok(await seen(`/Add a host…/.test(${text(`document.querySelector(".new-menu")`)}) && !/computer/i.test(${text(`document.querySelector(".new-menu")`)})`, 5000), "+ New chat: Add a host, too", await P.ev(text(`document.querySelector(".new-menu")`)));
+  ok(await seen(`/Add a computer…/.test(${text(`document.querySelector(".new-menu")`)}) && !/\\bhosts?\\b/i.test(${text(`document.querySelector(".new-menu")`)})`, 5000), "+ New chat: Add a host, too", await P.ev(text(`document.querySelector(".new-menu")`)));
   await P.key("Escape");
   await P.ev(`(location.hash = ${JSON.stringify(H.transport.pairing().query)}, true)`);
   ok(await seen(`/^Pair this browser with lab box\\?/.test(${text(DLG)})`, 5000), "a link of a host this browser knows: asked about by its name", await P.ev(text(DLG)));
@@ -120,7 +120,7 @@ try {
   await P.ev(`(${DLG}.querySelector(".sb-chats").click(), true)`);
   await P.until(`!!document.querySelector("dialog.host-page-dlg[open] .hp-state")`);
   const STATE = `document.querySelector("dialog.host-page-dlg[open] .hp-state .hp-v")?.textContent ?? ""`;
-  ok(await seen(`/^not connected · 0 chats · lab box may be off, or its host program not running$/.test(${STATE})`, 15_000), "a host that isn't there: said so, without a code", await P.ev(STATE));
+  ok(await seen(`/^not connected · 0 chats · lab box may be off, or Sagebrush not running there$/.test(${STATE})`, 15_000), "a host that isn't there: said so, without a code", await P.ev(STATE));
   ok(!/computer/i.test(await P.ev(text(`document.querySelector("dialog.host-page-dlg[open]")`))), "…and its page calls it a host");
   ok(P.errors.length === 0, "no exceptions on the page", P.errors);
 } catch (e) {

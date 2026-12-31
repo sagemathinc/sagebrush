@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { open } from "../zip/read.ts";
 
@@ -140,7 +140,7 @@ try {
   await menuOf(A); await press("Export…", ".tmenu"); await until(`!!document.querySelector("${dlg} .primary")`); await press("Export");
   ok("AF-export-no", await seen(`/Not exported: it's working just now\\./.test(${D})`) && await ev(`!document.querySelector("${dlg} .primary").disabled`), "refused: why, and it can be tried again", await ev(D));
   at["agentfile.export"] = () => ({ error: { code: -32601, message: "no" } }); await press("Export");
-  ok("AF-old", await seen(`/Not exported: update the host on lab box first\\./.test(${D})`), "a host from before it: said to update it", await ev(D));
+  ok("AF-old", await seen(`/Not exported: update Sagebrush on lab box first\\./.test(${D})`), "a host from before it: said to update it", await ev(D));
   delete at["agentfile.export"]; await press("Cancel");
 
   // ---- someone else's file, from ＋ New chat

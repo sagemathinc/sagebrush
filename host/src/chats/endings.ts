@@ -24,14 +24,15 @@ import { works } from "./questions.ts";
 type Cut = { by: Ended["by"] | "nobody"; why?: Ended["why"]; turn: string; told?: true };
 
 const WHY: Record<NonNullable<Ended["why"]>, string> = {
-  stopped: "this host stopped or restarted", upgrade: "this host restarted for an upgrade", disk: "this host couldn't write the conversation to its disk",
+  stopped: "Sagebrush stopped or restarted", upgrade: "Sagebrush restarted for an upgrade",
+  halt: "everything on this computer was stopped at once by the person, and has been started again since: the step you were at may have run half way, so look before you do it again", disk: "Sagebrush couldn't write the conversation to its disk",
   memory: "your program was ended, probably as memory ran out", signal: "something on this computer ended your program", exit: "your program ended",
 };
 const HEAD = "[From this host, not the person's words: ";
 /** The line for `cut`; `person`: the message after it is the person's own. */
 export const cutLine = (cut: Omit<Cut, "turn">, person: boolean) => `${HEAD}${cut.by === "person"
   ? `the person stopped ${cut.told ? "an earlier turn of yours" : "your last turn"}${person ? "" : ", and hasn't written since"}. Don't take that work up again unless ${person ? "their message here asks for it or goes on from it" : "they ask"}.`
-  : `your last turn was cut off because ${cut.why && Object.hasOwn(WHY, cut.why) ? WHY[cut.why] : cut.by === "nobody" ? "this host or this computer stopped without warning" : "it ended early"}. This host had received no Stop from the person, whatever your session says. Check what the commands it cut off did, then go on.`}]\n\n`;
+  : `your last turn was cut off because ${cut.why && Object.hasOwn(WHY, cut.why) ? WHY[cut.why] : cut.by === "nobody" ? "Sagebrush or this computer stopped without warning" : "it ended early"}. ${cut.why === "halt" ? "That was no Stop of this conversation by the person" : "Sagebrush had received no Stop from the person"}, whatever your session says. Check what the commands it cut off did, then go on.`}]\n\n`;
 /** What a turn is told that began with such a line, when the person's Stop for the turn before it came only then. */
 export const LATE_STOP = `${HEAD}the person has now pressed Stop for the turn before this one. Don't take that turn's work up again unless they ask.]`;
 /** A message's text without the host's lines: the one before it, and a late Stop's. */
@@ -68,7 +69,7 @@ export class Endings {
   apply(e: Ev) {
     const p = e.params, turn = p.turn_id as string, id = String(p.id);
     const gets = () => { if (turn && !this.first.has(turn)) this.first.set(turn, id); if (turn) this.given.set(turn, (this.given.get(turn) ?? new Set()).add(id)); };
-    if (e.method === "chat.message") { this.kinds.set(id, p.command === true ? "command" : p.author === "host" && isFresh(p.fresh) ? "fresh" : p.author === "host" && id.startsWith("on-") ? p.person === true ? "on+" : "on" : p.author === "agent" && id.startsWith(AWAY_ID) ? "away" : String(p.author)); gets(); }
+    if (e.method === "chat.message") { this.kinds.set(id, p.command === true || p.own === true ? "command" : p.author === "host" && isFresh(p.fresh) ? "fresh" : p.author === "host" && id.startsWith("on-") ? p.person === true ? "on+" : "on" : p.author === "agent" && id.startsWith(AWAY_ID) ? "away" : String(p.author)); gets(); }
     else if (e.method === "chat.receipt") {
       if (p.state === "dispatching" && this.now?.turn === turn) this.now.handed = true;
       if (p.state === "started" || p.state === "delivered") gets();

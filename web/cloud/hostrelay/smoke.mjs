@@ -7,7 +7,10 @@
 //                                                 end-to-end check's synthetic account that dev-session.mjs left in FILE;
 //                                                 it pairs from the page in headless Chrome)
 //   SMOKE_SITE=https://sagebrush.space SB_RELAY_TOKEN=... bun web/cloud/hostrelay/smoke.mjs --link      (any site: a
-//                                                 token made on the site by a person who is signed in there; they open
+//                                                 new token (each run is a host of its own), made on the site by a person
+//                                                 who is signed in there, and in
+//                                                 SB_CLIENT_TOKEN another, for the client that comes without a
+//                                                 session (without it, that's not checked); they open
 //                                                 the pairing link it prints in a private window, signed in, press
 //                                                 Pair, and close the window: the host it pairs with is gone after)
 //
@@ -31,7 +34,7 @@ import { readPairing } from "../../workspace/hostlink/pair-url.ts";
 const session = process.env.SMOKE_SESSION ? JSON.parse(readFileSync(process.env.SMOKE_SESSION, "utf8")) : null;
 const site = new URL(session?.site ?? process.env.SMOKE_SITE ?? "https://dev.sagebrush.space").origin;
 const relay = `${site.replace(/^http/, "ws")}/relay`;
-const given = process.env.SB_RELAY_TOKEN?.trim();
+const given = process.env.SB_RELAY_TOKEN?.trim(), givenToo = process.env.SB_CLIENT_TOKEN?.trim();
 const chrome = !!process.env.CHROME, asks = process.argv.includes("--link");
 if (!session === !given) { console.error("set SMOKE_SESSION (dev-session.mjs's file), or SB_RELAY_TOKEN (a relay token made on the site): one of them"); process.exit(2); }
 
@@ -53,7 +56,7 @@ const ended = (path, first, most) => new Promise((r) => {
 const nobody = () => [...crypto.getRandomValues(new Uint8Array(26))].map((b) => "abcdefghijklmnopqrstuvwxyz234567"[b & 31]).join("");
 
 const cookie = session?.cookie ?? null;
-let H = null, made = null, B = null, pipes = 0, account = null;
+let H = null, made = [], B = null, pipes = 0, account = null;
 try {
   // ---- the routes are there, and closed to who isn't signed in
   const out = await ask("/api/relay/v1/tokens");
@@ -65,15 +68,18 @@ try {
   const deadline = DEFAULTS.relay.registerMs;
   const silent = Promise.all(["host", "connect"].map(async (leg) => ({ leg, end: await ended(`/v1/${leg}?host=${nobody()}`, null, deadline + 20_000) })));
 
-  // ---- a relay token
-  let token = given;
+  // ---- a relay token for the host, and one for a client: a token is one host's alone
+  let token = given, theirs = givenToo;
   if (cookie) {
     account = (await (await ask("/api/share/me", { headers: { cookie } })).json().catch(() => ({}))).account_id ?? null;
     if (!ok(/^[0-9a-f-]{36}$/.test(account ?? ""), "the session is an account's")) throw new Error("no session");
-    const t = await post("/api/relay/v1/tokens", { label: "smoke test" }, cookie), b = await t.json().catch(() => ({}));
-    if (t.status === 503) throw new Error(`the site has no relay tables: is migration 0023 applied? (503 ${b.error})`);
-    made = b.id ?? null; token = b.token;
-    if (!ok(t.status === 200 && /^sbr_/.test(token ?? "") && !!made, "a relay token made on the site", { status: t.status, error: b.error })) throw new Error("no token");
+    for (const label of ["smoke test", "smoke test client"]) {
+      const t = await post("/api/relay/v1/tokens", { label }, cookie), b = await t.json().catch(() => ({}));
+      if (t.status === 503) throw new Error(`the site's relay tables aren't as they should be: are migrations 0023 and 0031 applied? (503 ${b.error})`);
+      if (b.id) made.push(b.id);
+      if (made.length === 1) token = b.token; else theirs = b.token;
+      if (!ok(t.status === 200 && /^sbr_/.test(b.token ?? "") && !!b.id, made.length === 1 ? "a relay token made on the site" : "…and one for a client", { status: t.status, error: b.error })) throw new Error("no token");
+    }
   } else left("making a token (this one was given)");
 
   // ---- a host, reached through the relay alone
@@ -82,15 +88,18 @@ try {
   H = startTransport({ stateDir: join(tempHome("sb-smoke-"), "state"), verbs, host: { name: "relay smoke test" }, relay: { url: relay, token }, log: () => {} });
   if (!ok(await until(() => H.link.up, 30_000), "a host registers at the relay with it")) throw new Error("no host");
 
+  const bare = await ended(`/v1/connect?host=${H.keys.id}`, { t: "connect", token }, 15_000);
+  ok(bare?.code === 4403, "the host's token without the host's signature admits no client (4403)", bare);
+
   // ---- a client with a token pairs from the host's link, by the page's own code, and calls it
   const memStore = () => { let k; return { get: async () => k, put: async (p) => (k ? "exists" : ((k = p), "put")), clear: async () => { k = undefined; } }; };
   const kept = new Map(), storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
   const link = () => pairingUrl(site, H.pairing().query);
-  const read = readPairing(link()), opts = { device: await deviceKey(memStore()), relays: [relay], storage, token: async () => token, name: "smoke test client" };
+  const read = readPairing(link()), opts = { device: await deviceKey(memStore()), relays: [relay], storage, token: async () => theirs, name: "smoke test client" };
   ok(read.pairing?.relay === relay, "the pairing link names this site's relay", read.pairing?.relay ?? read);
-  const p = await pairFromLink(read.pairing, opts);
-  pipes++;
-  if (ok(p.ok === true, "a client pairs through it", p.message)) {
+  const p = theirs ? await pairFromLink(read.pairing, opts) : null;
+  if (p) pipes++; else left("a client with a token of its own (SB_CLIENT_TOKEN has none)");
+  if (p && ok(p.ok === true, "a client pairs through it", p.message)) {
     const o = await openHost(p.record, opts);
     pipes++;
     const said = "client" in o ? await o.client.call("chat.echo", { text: "through the relay" }) : o;
@@ -127,9 +136,9 @@ try {
     ok(end?.code === 4408 && end.ms >= deadline - 1000 && end.ms <= deadline + 5000, `a silent ${leg} socket is closed at its deadline (4408 after ${deadline / 1000} s)`, end ?? "still open");
 
   // ---- the token revoked: its host is gone at once
-  if (made) {
-    const r = await post("/api/relay/v1/tokens/revoke", { id: made }, cookie);
-    if (ok(r.status === 200, "the token is revoked", r.status)) made = null;
+  if (made.length) {
+    const [its, clients] = made, r = await post("/api/relay/v1/tokens/revoke", { id: its }, cookie);
+    if (ok(r.status === 200, "the token is revoked", r.status)) made = [clients];
     ok(await until(() => !H.link.up, 15_000), "…and its host's registration ends at once");
     const again = await ended(`/v1/connect?host=${H.keys.id}`, { t: "connect", token }, 15_000);
     ok(again?.code === 4403, "…and the token admits no client (4403)", again);
@@ -143,7 +152,7 @@ try {
   // (a browser's error can name the page's address, which has the pairing link's code)
   ok(false, "the check ran to its end", String(e?.message ?? e).replace(/#\S*/g, "#…"));
 } finally {
-  if (made) { const r = await post("/api/relay/v1/tokens/revoke", { id: made }, cookie).catch(() => null); if (r?.status !== 200) console.log(`LEFT BEHIND: the relay token ${made} (its id) isn't revoked`); }
+  for (const id of made) { const r = await post("/api/relay/v1/tokens/revoke", { id }, cookie).catch(() => null); if (r?.status !== 200) console.log(`LEFT BEHIND: the relay token ${id} (its id) isn't revoked`); }
   await B?.close().catch(() => {});
   H?.stop?.();
 }

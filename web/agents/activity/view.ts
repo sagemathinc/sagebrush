@@ -215,7 +215,7 @@ export function mountActivity(o: ViewOptions): View {
   function limit(h: Host, paid = false) { win.close(); o.limit(h.id, paid); }
   /** What a computer says before its list: how much may wake its agents, and what's held. */
   function top(h: Host): Kid[] {
-    if (h.has === false) return [el("p", "act-none", {}, `${h.name} runs an older host program, which can't list what wakes its agents. Update it there.`)];
+    if (h.has === false) return [el("p", "act-none", {}, `${h.name} runs an older Sagebrush, which can't list what wakes its agents. Update it there.`)];
     if (h.has === undefined) return [el("p", "act-none", {}, h.on ? (h.failed ? `${h.name} didn't answer: ${h.failed}. Asking again…` : `Asking ${h.name}…`) : h.coming ? `${h.name}: ${h.coming}` : `${h.name} isn't connected${h.failed ? `: ${h.failed}` : ""}.`)];
     // (what holds them, with what the person may do, and by a chat's own list an ordinary wait, in plain words. The pause is
     //  said once)

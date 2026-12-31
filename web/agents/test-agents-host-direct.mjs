@@ -44,7 +44,7 @@ await hostPage("host-direct page", { ms: 100 }, async (K) => {
   ok("HD-moved", one.ok && await K.quiet(), "…in the middle of a chat: none of it lost or doubled, and nothing said about it", [one.got, await ev(`window.away`)]);
   // (nearer than the relay, which is 200 ms; a busy machine may need a few more questions to show it)
   const w = await way(/^straight over the network, encrypted end to end, 1?\d{1,2} ms there and back$/, 30_000);
-  ok("HD-window", w.ok && /straight to the host/.test(w.title), "the host's own window says so, under Details, and how much nearer that is than the relay", w);
+  ok("HD-window", w.ok && /straight to that computer/.test(w.title), "the host's own window says so, under Details, and how much nearer that is than the relay", w);
 
   // ---- much at once, both ways
   const words = Array.from({ length: 9000 }, (_, i) => `w${i}`).join(" ");

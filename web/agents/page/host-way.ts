@@ -99,10 +99,10 @@ export function wayOf(record: HostRecord): Way | null {
   if (!L.client || !L.way) return null;
   const trip = L.client.trip, ms = trip && steady(L.client, trip.ms), t = ms === undefined ? "" : ` · ${about(ms)}`;
   const long = ms === undefined ? "" : ` There and back takes ${about(ms)}.`;
-  const refused = L.port?.refused ? " If the host is on this device: it doesn't take this page there, and its log says how to allow it." : "";
+  const refused = L.port?.refused ? " If it's on this device: Sagebrush there doesn't take this page, and its log says how to allow it." : "";
   const said: Record<WayIn, [string, string]> = {
     near: ["this device", "Connected on this device, not through the relay."],
-    direct: ["direct", "Connected straight to the host, not through the relay."],
+    direct: ["direct", "Connected straight to that computer, not through the relay."],
     relay: ["relay", `Connected through the relay${L.record.relay ? ` ${L.record.relay.replace(/^wss?:\/\//, "")}` : ""}.`],
   };
   return { way: L.way, ...(ms === undefined ? {} : { ms }), text: said[L.way][0] + t, title: said[L.way][1] + long + (L.way === "relay" ? refused : "") };

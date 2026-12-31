@@ -19,7 +19,7 @@ export function missing(): Missing[] {
 }
 function away(): Missing[] {
   const l = ourHosts();
-  if (!l) return [{ text: "Looking for your hosts…" }];
+  if (!l) return [{ text: "Looking for your computers…" }];
   return l.flatMap((r): Missing[] => {
     const L = linkOf(r);
     if (L.client) return [];
