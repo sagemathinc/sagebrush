@@ -298,6 +298,68 @@ export function bumpVersion(cls: PyType) {
 // for the instances' __dict__ before it, where CPython's type_new puts it (types.ts's ClassMap)
 const firstAdded = new WeakMap<PyType, string>();
 export const firstAddedName = (cls: PyType): string | undefined => firstAdded.get(cls);
+// The namespace of a class made from a dict (type(name, bases, dict)) that has keys other than plain strs. As in the dict
+// it was copied from (PyDict's own store): a str subclass's key that hashes and compares as its value is stored under its
+// value, the key itself kept in `orig`; one with a __hash__ or __eq__ of its own, or another object, under its {k, h}
+// entry in `buckets`, found by a name of the same hash it compares equal to, as CPython's look-up in a type's dict finds it.
+export class KeyedMap extends Map<any, any> {
+  orig: Map<any, any> | null;
+  buckets: Map<number, any[]> | null = null;
+  hasNum: boolean;
+  constructor(d: PyDict) {
+    super(d.$m);
+    this.orig = d.$orig === null ? null : new Map(d.$orig);
+    this.hasNum = d.$hasNum;
+    for (const mk of super.keys())
+      if (mk !== null && typeof mk === "object") {
+        const b = bucketOf(mk.h), l = (this.buckets ??= new Map()).get(b);
+        if (l === undefined) this.buckets.set(b, [mk]);
+        else l.push(mk);
+      }
+  }
+  // (a dict's copy if a key isn't a plain str, else a Map)
+  static of(d: PyDict): Map<any, any> {
+    if (d.$orig !== null && d.$orig.size) return new KeyedMap(d);
+    for (const mk of d.$m.keys()) if (typeof mk !== "string") return new KeyedMap(d);
+    return new Map(d.$m);
+  }
+  // (what a dict over this one, the class's __dict__, needs to give its keys back)
+  lend(d: PyDict): void {
+    d.$orig = this.orig;
+    d.$buckets = this.buckets;
+    d.$hasNum = this.hasNum;
+  }
+  // (a key as the dict's owner wrote it)
+  keyOf(mk: any): any {
+    return mk !== null && typeof mk === "object" ? mk.k : this.orig?.get(mk) ?? mk;
+  }
+  private at(k: any): any {
+    if (this.buckets === null || typeof k !== "string" || super.has(k)) return k;
+    const h = hooks.hash(k), l = this.buckets.get(bucketOf(h));
+    if (l !== undefined) for (const e of l.slice()) if (e.h === h && hooks.eq(e.k, k)) return e;
+    return k;
+  }
+  get(k: any): any {
+    return super.get(this.at(k));
+  }
+  has(k: any): boolean {
+    return super.has(this.at(k));
+  }
+  set(k: any, v: any): this {
+    // (while Map's own constructor fills it, there are no buckets yet)
+    return super.set(this.buckets == null ? k : this.at(k), v);
+  }
+  delete(k: any): boolean {
+    const mk = this.at(k);
+    this.orig?.delete(mk);
+    if (mk !== null && typeof mk === "object") {
+      const l = this.buckets!.get(bucketOf(mk.h))!;
+      l.splice(l.indexOf(mk), 1);
+    }
+    return super.delete(mk);
+  }
+}
+
 export function classSet(cls: PyType, name: string, value: any): void {
   if (!cls.$dict.has(name) && firstAdded.get(cls) === undefined) firstAdded.set(cls, name);
   cls.$dict.set(name, value);
@@ -730,7 +792,9 @@ export function callKw(f: any, pos: any[], names: string[], values: any[]): any 
 // Instances of a metaclass that overrides __call__ are created by it.
 function metaCall(cls: any): any {
   const call = lookupType(cls.$meta, "__call__");
-  return call === hooks.typeCall ? undefined : dunderOf(call);
+  if (call === hooks.typeCall) return undefined;
+  // (a classmethod, a staticmethod or a callable object there, bound as any special method is)
+  return typeof call === "function" ? dunderFn(call) : hooks.special(cls, "__call__");
 }
 
 function construct(cls: PyType, args: any[]): any {

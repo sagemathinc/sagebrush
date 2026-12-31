@@ -7,7 +7,7 @@ import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
   type Hash, checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
-  classSet, classDelete, firstAddedName,
+  classSet, classDelete, KeyedMap, firstAddedName,
   isinstance, attrName, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, setDictClearedOf, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, isNumericKey, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, instanceDictMade, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, NS_LAZY, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords, adoptInstanceDict, dictDeleteEntry, strBucket,
@@ -504,6 +504,7 @@ getset(type, "__dict__", (c) => {
   if (d === undefined) {
     d = new PyDict();
     (d as any).$m = new ClassMap(c);
+    if (c.$dict instanceof KeyedMap) c.$dict.lend(d);
     classDicts.set(c, d);
   }
   return new MappingProxy(d);
@@ -596,8 +597,7 @@ function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, 
   if (!isType(mcls) || !mcls.$mro.includes(type)) raise(T.TypeError, `type.__new__(X): X is not a type object (${typeName(mcls)})`);
   if (typeof name !== "string") raise(T.TypeError, `type.__new__() argument 1 must be str, not ${typeName(name)}`);
   if (!(ns instanceof PyDict)) raise(T.TypeError, `type.__new__() argument 3 must be dict, not ${typeName(ns)}`);
-  const m = new Map<string, any>();
-  for (const [k, v] of (ns as PyDict).$m) m.set(dictKeyOf(ns, k), v);
+  const m = KeyedMap.of(ns);
   // (the bases tuple by its items, a subclass's __iter__ unused, as CPython's type_new)
   const b: any[] = Array.isArray(bases) ? bases.slice() : O.toArray(bases);
   let winner: PyType = mcls;
@@ -848,14 +848,23 @@ export class PyStaticMethod {
   constructor(public f: any) {}
   $d: any;
   asDunder(): any {
-    return (this.$d ??= pyfn((_self: any, ...a: any[]) => callObj(this.f, a), "staticmethod"));
+    if (this.$d === undefined) {
+      this.$d = pyfn((_self: any, ...a: any[]) => callObj(this.f, a), "staticmethod");
+      this.$d.$kw = (pos: any[], names: string[], values: any[]) => callKw(this.f, pos.slice(1), names, values);
+    }
+    return this.$d;
   }
 }
 export class PyClassMethod {
   constructor(public f: any) {}
   $d: any;
+  // (bound to the type the method was found on: a metaclass's, called for a class, to the metaclass)
   asDunder(): any {
-    return (this.$d ??= pyfn((self: any, ...a: any[]) => callObj(this.f, [isType(self) ? self : typeOf(self), ...a]), "classmethod"));
+    if (this.$d === undefined) {
+      this.$d = pyfn((self: any, ...a: any[]) => callObj(this.f, [typeOf(self), ...a]), "classmethod");
+      this.$d.$kw = (pos: any[], names: string[], values: any[]) => callKw(this.f, [typeOf(pos[0]), ...pos.slice(1)], names, values);
+    }
+    return this.$d;
   }
 }
 // staticmethod(f) and classmethod(f) have an attribute dict, and in it f's __module__, __name__, __qualname__ and __doc__
@@ -894,7 +903,7 @@ wrappedAnnotations(staticmethod);
 const boundTo = (o: any, t: any): void => {
   if (o === null && t === null) raise(T.TypeError, "__get__(None, None) is invalid");
 };
-method(staticmethod, "__get__", (s: PyStaticMethod, o: any, t: any = null) => (boundTo(o, t), s.f));
+method(staticmethod, "__get__", (s: PyStaticMethod, o: any, t: any = null) => (boundTo(o, t), s.f), null, [2, 3]);
 // (callable since CPython 3.10: a staticmethod used directly, as a __get__)
 const staticCall = method(staticmethod, "__call__", (s: PyStaticMethod, ...a: any[]) => callObj(s.f, a));
 staticCall.$kw = (pos: any[], names: string[], values: any[]) => callKw(pos[0].f, pos.slice(1), names, values);
@@ -922,7 +931,7 @@ wrappedAnnotations(classmethod);
   };
   object.$dict.set("__init_subclass__", new PyClassMethod(isub));
 }
-method(classmethod, "__get__", (s: PyClassMethod, o: any, t: any = null) => (boundTo(o, t), bindCallable(s.f, t === null ? typeOf(o) : t)));
+method(classmethod, "__get__", (s: PyClassMethod, o: any, t: any = null) => (boundTo(o, t), bindCallable(s.f, t === null ? typeOf(o) : t)), null, [2, 3]);
 getset(classmethod, "__func__", (s) => s.f);
 getset(classmethod, "__isabstractmethod__", (s: PyClassMethod) => isAbstractAttr(s.f));
 
@@ -1538,12 +1547,18 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   if (dcell !== undefined) classDictHooks.bind!(dcell, cls);
   if (meta !== T.type) (cls as any).$meta = meta;
   cls.$qualname = ns.get("__qualname__");
+  if (typeof cls.$qualname !== "string" && !isinstance(cls.$qualname, T.str)) raise(T.TypeError, `type __qualname__ must be a str, not ${typeName(cls.$qualname)}`);
   ns.delete("__qualname__");
+  // (a key that is no str at all: kept, with CPython's warning)
+  if (ns instanceof KeyedMap && [...ns.keys()].some((k) => !isinstance(ns.keyOf(k), T.str)))
+    callObj(getattr(hooks.importModule("warnings"), "warn"), [`non-string key in the __dict__ of class ${name}`, T.RuntimeWarning, 1]);
   // __set_name__ hooks see the original namespace even if one changes it.
+  // (each given its key as the dict had it)
+  const keyOf = ns instanceof KeyedMap ? new Map([...ns.keys()].map((k) => [k, ns.keyOf(k)])) : null;
   for (const [k, v] of [...ns]) {
     if (v !== null && typeof v === "object") {
       const sn = lookupType(typeOf(v), "__set_name__");
-      if (sn !== undefined) callDescrHook(sn, v, [cls, k]);
+      if (sn !== undefined) callDescrHook(sn, v, [cls, keyOf === null ? k : keyOf.get(k)]);
     }
   }
   // (super(cls, cls).__init_subclass__(**kw), as CPython's init_subclass: the first class after cls in its MRO that
@@ -5401,6 +5416,16 @@ export function dir(x: any = undefined): any[] {
   return defaultDir(x);
 }
 function defaultDir(x: any): any[] {
+  const mro: any[] = (isType(x) ? x : typeOf(x)).$mro;
+  // (a class made with keys that aren't plain strs: the keys themselves, the first of equal ones, sorted as Python sorts)
+  if (mro.some((c) => c.$dict instanceof KeyedMap)) {
+    const all = new PyDict();
+    if (!isType(x) && hasInstanceDict(x)) for (const k of attrNames(x)) dictSet(all, k, true);
+    for (const { $dict: d } of mro) for (const k of d.keys()) dictSet(all, d instanceof KeyedMap ? d.keyOf(k) : k, true);
+    const keys = [...all.$m.keys()].map((k) => dictKeyOf(all, k));
+    hooks.sortList(keys);
+    return keys;
+  }
   const names = new Set<string>();
   if (isType(x)) for (const c of x.$mro) for (const k of c.$dict.keys()) names.add(k);
   else {
