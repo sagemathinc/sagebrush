@@ -678,6 +678,11 @@ control from SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18,
 BSD-3-Clause): the starting step (`select_initial_step`) and the step size
 factors (0.9, at least 0.2, at most 10, no growth after a rejected step).
 
+`lib/_matlab_ode_stiff.py` (MATLAB mode's ode15s): `_rescale` takes the same
+steps as, and `_NDF` closely follows, SciPy 1.18.1's
+`scipy/integrate/_ivp/bdf.py` (BSD-3-Clause); both are treated as adapted
+from it.
+
 `lib/scipy/integrate.py` follows SciPy's `scipy/integrate`: `solve_ivp` and
 its explicit Runge-Kutta solvers (`_ivp/ivp.py`, `rk.py`, `common.py`,
 `base.py`: the step-size control, initial step, error norms, dense output
