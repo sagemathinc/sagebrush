@@ -144,7 +144,9 @@ await hostPage("agents-turns-stay", { ms: 5 }, async (K) => {
     const n = Number((await look()).pos.match(/of (\d+)/)[1]), there = () => ev(`(() => { const g = document.querySelector("#turn-go"); return !g.hidden && !g.classList.contains("fades"); })()`), mouse = (x, y) => K.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
     /** how long it stays from now on, in ms (at most `max`) */
     const stays = async (max) => { const t = Date.now(); while (Date.now() - t < max && await there()) await sleep(50); return Date.now() - t; };
-    await K.say("slow, then left alone"); await goes(/^Answering/); const t = await stays(12000); await sleep(700); const a = await look();
+    // (by the page's own clock: on a busy computer this test sees the button later than it came)
+    await ev(`(() => { const at = [], on = () => { const g = document.querySelector("#turn-go"); return !g.hidden && !g.classList.contains("fades"); }; window.goAt = at; new MutationObserver((_, o) => { if (on() !== !!(at.length % 2)) at.push(performance.now()); if (at.length > 1) o.disconnect(); }).observe(document.body, { subtree: true, childList: true, attributes: true }); return true; })()`);
+    await K.say("slow, then left alone"); await goes(/^Answering/); await stays(12000); await sleep(700); const a = await look(), t = await ev("Math.round(goAt[1] - goAt[0])");
     ok("TS-fades", t > 7000 && t < 9500 && !a.go && nth(a, 3) && a.top === 300, "not pressed: gone after 8 s, and nothing moves", { t, a });
     await idle(id); await sleep(500); const b = await look();
     ok("TS-faded-answered", !b.go && b.unread === "1 unread", "…it doesn't come back with the answer: the bar says 1 unread", b);
